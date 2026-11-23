@@ -36,7 +36,7 @@ const variantLabel = (variant: DocumentVariantDto, index: number): string =>
 /**
  * Один договор — один срок и один вид поставки. Фронт отсекает такие наборы
  * вариантов сам, здесь страховка: расхождение даёт ответ 400 с понятным
- * текстом, а не договор с цифрами одного варианта под условиями другого.
+ * текстом. Так в договор не попадут цифры одного варианта под условиями другого.
  */
 export const assertVariantsFitOneContract = (
     variants: readonly DocumentVariantDto[],

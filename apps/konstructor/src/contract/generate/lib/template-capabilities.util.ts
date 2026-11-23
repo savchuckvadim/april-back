@@ -43,7 +43,7 @@ const decodeEntities = (text: string): string =>
 /**
  * Тексты абзацев части документа. Word рвёт один тег на несколько `<w:r>`
  * (`{#spec` + `ifications}` лежат в разных фрагментах), поэтому поиск идёт по
- * склеенному тексту абзаца, а не по сырому XML.
+ * склеенному тексту абзаца.
  */
 export const paragraphTexts = (xml: string): string[] => {
     const paragraphs: string[] = xml.match(PARAGRAPH) ?? [];
