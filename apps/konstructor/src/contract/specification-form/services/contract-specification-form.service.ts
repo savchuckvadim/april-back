@@ -1,7 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { SupplyTextService } from '@lib/garant';
 import { ComplectDto } from '@app/konstructor/document-generate/dto/complect/complect.dto';
-import { INFOBLOCK_GROUP_TYPE } from '@app/konstructor/document-generate/dto/complect/complect.type';
 import { FormFieldDto } from '@app/konstructor/document-generate/dto/form-field/form-field.dto';
 import { ProductRowDto } from '@app/konstructor/document-generate/dto/product-row/product-row.dto';
 import { ProductTypeEnum } from '@app/konstructor/document-generate/dto/product/product.dto';
@@ -25,6 +24,10 @@ import {
     type SpecificationInput,
     type SpecificationLt,
 } from '../lib/contract-form.util';
+import {
+    consaltingFromComplect,
+    HOTLINE_NAME,
+} from '../lib/contract-consalting.util';
 import { getContractIBlocks } from '../lib/contract-iblocks.util';
 import { legacyFreeLt } from '../lib/legacy-free-lt.util';
 
@@ -42,9 +45,6 @@ export interface LegacySpecificationArgs {
     /** `legalTech` легаси: `packages` по весу и каталог `value`. */
     legalTech?: unknown;
 }
-
-const HOTLINE_CODE = 'hotline';
-const HOTLINE_NAME = 'Горячая Линия';
 
 const toSupplyType = (value: unknown): SupplyTypeEnum =>
     value === SupplyTypeEnum.PROXIMA
@@ -91,10 +91,7 @@ export class ContractSpecificationFormService {
             contractCoefficient,
             productNames: this.productNames(request.rows),
             rows: money,
-            consalting: this.consaltingFromComplect(
-                request.complect,
-                request.rows,
-            ),
+            consalting: consaltingFromComplect(request.complect, request.rows),
             lt: request.lt,
             iblocks: getContractIBlocks(request.complect),
         };
@@ -209,30 +206,5 @@ export class ContractSpecificationFormService {
             )
             .map(row => row.product?.name || row.name)
             .filter(Boolean);
-    }
-
-    /**
-     * ПК/ГЛ из группы «Правовая поддержка»: платный консалтинг — его
-     * название, иначе горячая линия, если она в комплекте. Текстов договора
-     * у консалтинга в новой модели нет (легаси брал их из таблицы products).
-     */
-    private consaltingFromComplect(
-        complect: ComplectDto[],
-        rows: ProductRowDto[],
-    ): SpecificationConsalting {
-        const group = complect.find(
-            item => item.type === INFOBLOCK_GROUP_TYPE.CONSULTING,
-        );
-        const paid = group?.value.find(
-            block => block.code !== HOTLINE_CODE && block.checked !== false,
-        );
-        const hotline =
-            group?.value.some(block => block.code === HOTLINE_CODE) ||
-            rows.some(row => row.product?.withConsalting);
-        return {
-            name: paid?.title || paid?.name || (hotline ? HOTLINE_NAME : ''),
-            prop: '',
-            comment: '',
-        };
     }
 }
