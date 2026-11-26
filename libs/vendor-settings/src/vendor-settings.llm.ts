@@ -51,6 +51,9 @@ export const LLM_INTEGER_SETTING_RULES = {
         defaultValue: 25_000,
     },
     CALL_LONG_PART_CHARS: { min: 3_000, max: 20_000, defaultValue: 9_000 },
+    // Несколько записей — один разговор: окно между записями, минут. Окно
+    // приложения event-sales (CONVERSATION_WINDOW_MIN) берёт умолчание отсюда.
+    CALL_CONVERSATION_WINDOW_MIN: { min: 5, max: 180, defaultValue: 30 },
 } as const satisfies Record<string, IntegerSettingRule>;
 export type LlmIntegerSettingKey = keyof typeof LLM_INTEGER_SETTING_RULES;
 
@@ -80,6 +83,21 @@ export const CALL_LONG_SETTING_KEYS = [
     'CALL_LONG_PART_CHARS',
 ] as const;
 
+/**
+ * Несколько записей одного звонка — один разговор: выключатель. `off` —
+ * каждая запись разбирается отдельно, как раньше; `on` — записи, между
+ * которыми оборвалась связь, склеиваются, разбор стоит у последней записи.
+ */
+export const CALL_CONVERSATION_MODES = ['off', 'on'] as const;
+export type CallConversationMode = (typeof CALL_CONVERSATION_MODES)[number];
+export const CALL_CONVERSATION_MODE_DEFAULT: CallConversationMode = 'off';
+
+/** Настройки склейки записей в один разговор — их читает сервис event-sales. */
+export const CALL_CONVERSATION_SETTING_KEYS = [
+    'CALL_CONVERSATION_MODE',
+    'CALL_CONVERSATION_WINDOW_MIN',
+] as const;
+
 /** Группа «Разборы звонков: очередь к модели, ожидание и предохранитель». */
 export const LLM_GATEWAY_SETTING_KEYS = [
     'VIBECODE_ANALYSIS_TIMEOUT_MS',
@@ -89,6 +107,7 @@ export const LLM_GATEWAY_SETTING_KEYS = [
     'LLM_CIRCUIT_WINDOW_SEC',
     'LLM_CIRCUIT_COOLDOWN_SEC',
     ...CALL_LONG_SETTING_KEYS,
+    ...CALL_CONVERSATION_SETTING_KEYS,
 ] as const;
 
 /** Свой запасной поставщик разборов — в группе ключей AI-сервисов. */
@@ -184,6 +203,24 @@ export const LLM_GATEWAY_SETTINGS: readonly VendorSettingDefinition[] = [
         description:
             'Сколько знаков в одной части. Меньше — больше запросов к модели, но каждый короче. Соседние части перекрываются примерно на десятую долю размера, чтобы не потерять фразу на стыке. По умолчанию 9 000.',
         howTo: `Держите размер части заметно меньше порога длинного разговора: иначе разговор у порога не разрежется на части. ${LIVE}`,
+    }),
+    {
+        key: 'CALL_CONVERSATION_MODE',
+        group: 'llm-gateway',
+        label: 'Несколько записей — один разговор',
+        description:
+            'Если связь оборвалась и разговор продолжился следующей записью, записи разбираются как один разговор. Разбор стоит у последней записи, остальные показываются как её части. Выключено — каждая запись разбирается отдельно, как раньше. По умолчанию выключено.',
+        howTo: `Впишите on, чтобы включить, или off, чтобы выключить. Сначала проверьте на нескольких звонках с оборвавшейся связью, что записи склеились верно. ${LIVE}`,
+        secret: false,
+        example: CALL_CONVERSATION_MODE_DEFAULT,
+        defaultValue: CALL_CONVERSATION_MODE_DEFAULT,
+        validate: oneOf(CALL_CONVERSATION_MODES),
+    },
+    integerSetting('CALL_CONVERSATION_WINDOW_MIN', 'llm-gateway', {
+        label: 'Несколько записей: сколько минут между записями считать одним разговором',
+        description:
+            'Следующая запись того же менеджера по той же сделке считается продолжением, если началась не позже этого числа минут после конца предыдущей и модель подтвердила по тексту, что это тот же разговор. Работает, когда включена склейка записей. По умолчанию 30.',
+        howTo: `Меньше — склеивается меньше записей и проверок у модели меньше. Больше — находится и долгий перезвон, но проверяется больше записей, которые одним разговором не были. ${LIVE}`,
     }),
 ];
 

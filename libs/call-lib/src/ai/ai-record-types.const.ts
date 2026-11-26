@@ -33,3 +33,9 @@ export const CALL_COMPLIANCE_REVIEW_TYPE = 'call-compliance-review';
  * 08.09.2026). Запись служит и вердиктом, и маркером идемпотентности.
  */
 export const CALL_REFUSAL_AUDIT_TYPE = 'call-refusal-audit';
+/**
+ * Запись звонка — не последняя в разговоре из нескольких записей: её разбор
+ * хранится у последней записи. В `user_result` — ConversationRecordResult
+ * (у какой записи разбор и каким по счёту идёт эта).
+ */
+export const CONVERSATION_RECORD_TYPE = 'conversation-record';
