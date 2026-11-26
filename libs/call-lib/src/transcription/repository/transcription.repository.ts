@@ -1,5 +1,9 @@
 import { Prisma, Transcription } from 'generated/prisma';
 import { TranscriptionBaseDto } from '../dto/transcription.store.dto';
+import type {
+    TranscriptionConversationCandidate,
+    TranscriptionConversationKey,
+} from '../types/transcription-conversation.types';
 import {
     TranscriptionPipelineUpdateInput,
     TranscriptionPipelineUpsertInput,
@@ -180,4 +184,18 @@ export abstract class TranscriptionRepository {
      * С этого момента на портале идёт AI-разбор звонков.
      */
     abstract findFirstDonePipelineAt(domain: string): Promise<Date | null>;
+
+    /**
+     * Кандидаты в записи одного разговора (склейка записей): готовые (done)
+     * строки того же домена, менеджера и сущности CRM со временем звонка в
+     * отрезке [from, to]. Лёгкие строки без текста и сегментов, по времени
+     * звонка, затем по номеру; не больше
+     * TRANSCRIPTION_CONVERSATION_CANDIDATES_LIMIT.
+     */
+    abstract findConversationCandidates(
+        domain: string,
+        key: TranscriptionConversationKey,
+        from: Date,
+        to: Date,
+    ): Promise<TranscriptionConversationCandidate[]>;
 }

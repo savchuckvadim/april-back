@@ -18,6 +18,8 @@ export {
 export * from './transcription/services/whisper-compatible-transcription.service';
 export * from './transcription/types/transcription-pipeline.types';
 export * from './transcription/types/transcript-segment.types';
+export * from './transcription/types/transcription-conversation.types';
+export { parseTranscriptionDurationSec } from './transcription/lib/transcription-duration.util';
 export * from './ai/services/ai.service';
 export * from './ai/dto/ai-entity.dto';
 export * from './ai/ai-record-types.const';

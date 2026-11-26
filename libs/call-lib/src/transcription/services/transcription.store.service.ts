@@ -1,6 +1,10 @@
 import { parseTranscriptSegments } from '../types/transcript-segment.types';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { Transcription } from 'generated/prisma';
+import type {
+    TranscriptionConversationCandidate,
+    TranscriptionConversationKey,
+} from '../types/transcription-conversation.types';
 import {
     TranscriptionPipelineLiteRow,
     TranscriptionRepository,
@@ -261,6 +265,25 @@ export class TranscriptionStoreService {
             ids,
         );
         return rows.map(row => this.toPipelineLiteView(row));
+    }
+
+    /**
+     * Кандидаты в записи одного разговора (склейка записей): готовые строки
+     * того же менеджера по той же сущности CRM со временем звонка в отрезке
+     * [from, to] — без текста, по порядку звонков.
+     */
+    async findConversationCandidates(
+        domain: string,
+        key: TranscriptionConversationKey,
+        from: Date,
+        to: Date,
+    ): Promise<TranscriptionConversationCandidate[]> {
+        return this.transcriptionRepository.findConversationCandidates(
+            domain,
+            key,
+            from,
+            to,
+        );
     }
 
     /** Строка по id в pipeline-представлении (с dedup/call-полями). */
