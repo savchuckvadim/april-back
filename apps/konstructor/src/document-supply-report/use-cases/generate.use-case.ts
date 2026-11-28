@@ -5,6 +5,8 @@ import { SupplyReportDataService } from '../services/data/supply-report-data.ser
 import { SupplyReportTemplateService } from '../services/template/supply-report-template.service';
 import { SupplyReportTemplateSourceService } from '../services/template/supply-report-template-source.service';
 import { SupplyReportPdfService } from '../services/pdf/supply-report-pdf.service';
+import { SupplyReportPdfBuildService } from '../direct-pdf/services/supply-report-pdf-build.service';
+import { SupplyReportFormat } from '../lib/supply-report-format';
 import { SupplyReportBitrixService } from '../services/bitrix/supply-report-bitrix.service';
 import { PortalService } from '@lib/portal-lib/portal';
 import { FileLinkService } from '@lib/core/file-link/file-link.service';
@@ -12,6 +14,14 @@ import dayjs from 'dayjs';
 import { PBXService } from '@lib/pbx';
 import { getErrorString } from '@lib/shared';
 import { SupplyReportGenerateResultDto } from '../dto/document-supply-report-response.dto';
+
+/** Файл отчёта и ссылки на него. */
+interface ReportFiles {
+    fileName: string;
+    /** Ссылка на основной файл: docx, у PDF-отчёта сам PDF. */
+    link: string;
+    pdfLink?: string;
+}
 
 @Injectable()
 export class GenerateUseCase {
@@ -22,6 +32,7 @@ export class GenerateUseCase {
         private readonly templateService: SupplyReportTemplateService,
         private readonly templateSource: SupplyReportTemplateSourceService,
         private readonly pdfService: SupplyReportPdfService,
+        private readonly directPdf: SupplyReportPdfBuildService,
         private readonly pbx: PBXService,
         private readonly portalService: PortalService,
         private readonly fileLinkService: FileLinkService,
@@ -39,11 +50,53 @@ export class GenerateUseCase {
     async execute(
         dto: DocumentSupplyReportGenerateDto,
     ): Promise<SupplyReportGenerateResultDto> {
-        const { domain, userId, dealId } = dto;
+        const { domain, dealId } = dto;
         const { bitrix } = await this.pbx.init(domain);
         const bitrixService = new SupplyReportBitrixService(bitrix);
 
         const portal = await this.portalService.getPortalByDomain(domain);
+
+        const isPdf = dto.format === SupplyReportFormat.PDF;
+
+        const { fileName, link, pdfLink } = isPdf
+            ? await this.createPdfReport(dto)
+            : await this.createWordReport(dto);
+
+        if (dealId) {
+            try {
+                // у PDF-отчёта своей второй ссылки нет: он сам и есть ссылка
+                await bitrixService.addTimelineComment(
+                    portal,
+                    dealId,
+                    fileName,
+                    link,
+                    isPdf ? undefined : pdfLink,
+                );
+            } catch (error) {
+                this.logger.warn(
+                    `Комментарий в таймлайн сделки ${dealId} не ушёл: ${getErrorString(error)}`,
+                );
+            }
+        }
+
+        return {
+            link,
+            // отдельного base64-роута (Laravel supply-report) в несте нет,
+            // а init-supply скачивает файл именно по прямой ссылке
+            document: link,
+            file: link,
+            pdfLink,
+        };
+    }
+
+    /**
+     * Word-отчёт: шаблон (БД или storage) → docx → PDF-копия через LibreOffice.
+     * Путь по умолчанию: старые вызовы без `format` идут сюда.
+     */
+    private async createWordReport(
+        dto: DocumentSupplyReportGenerateDto,
+    ): Promise<ReportFiles> {
+        const { domain, userId } = dto;
 
         // Единственная точка выбора шаблона: строка из БД, без неё — зонд
         // по storage (домен → общий файл).
@@ -81,30 +134,33 @@ export class GenerateUseCase {
             currentYear,
         );
 
-        if (dealId) {
-            try {
-                await bitrixService.addTimelineComment(
-                    portal,
-                    dealId,
-                    fileName,
-                    link,
-                    pdfLink,
-                );
-            } catch (error) {
-                this.logger.warn(
-                    `Комментарий в таймлайн сделки ${dealId} не ушёл: ${getErrorString(error)}`,
-                );
-            }
-        }
+        return { fileName, link, pdfLink };
+    }
 
-        return {
-            link,
-            // отдельного base64-роута (Laravel supply-report) в несте нет,
-            // а init-supply скачивает файл именно по прямой ссылке
-            document: link,
-            file: link,
-            pdfLink,
-        };
+    /**
+     * PDF-отчёт (`format: 'pdf'`): рисуется сразу из данных отчёта, без
+     * Word-шаблона и LibreOffice. Шаблон не ищется: отсутствие файла шаблона
+     * этот путь не ломает. Ссылки link, document и file ведут на PDF, pdfLink
+     * совпадает с ними.
+     */
+    private async createPdfReport(
+        dto: DocumentSupplyReportGenerateDto,
+    ): Promise<ReportFiles> {
+        const { domain, userId } = dto;
+        const templateData = this.dataService.prepareTemplateData(dto);
+
+        const { fileName, year } = await this.directPdf.createPdfDocument(
+            templateData,
+            domain,
+            userId,
+        );
+        const link = await this.buildAbsoluteLink(
+            domain,
+            userId,
+            year,
+            fileName,
+        );
+        return { fileName, link, pdfLink: link };
     }
 
     /**
