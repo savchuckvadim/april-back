@@ -1,9 +1,22 @@
+import type { TranscriptSegment } from '@lib/call-lib';
 import { CallAnalysisBitrixService } from '@lib/call-lib/call-analysis/services/call-analysis-bitrix.service';
 
 /**
  * Общие типы приёма разбора агента — вынесены из intake-сервиса по лимиту
  * файла; их делят оркестратор, загрузчик контекста, маппер и таймлайн.
  */
+
+/**
+ * Откуда сверять цитаты и секунды разбора: сегменты и длительность записи
+ * либо, при склейке записей в один разговор, всего разговора на общей оси
+ * времени. Не передан — по строке записи, как раньше.
+ */
+export interface AnalysisEvidenceSource {
+    /** Сегменты для сверки цитат; null — меток времени нет. */
+    segments: TranscriptSegment[] | null;
+    /** Длительность для проверки секунд; null — неизвестна. */
+    durationSec: number | null;
+}
 
 /** Активность звонка из Битрикса; null — не получена или её нет. */
 export type AgentCallActivity = Awaited<

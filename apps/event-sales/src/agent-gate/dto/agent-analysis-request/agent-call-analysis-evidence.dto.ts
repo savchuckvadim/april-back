@@ -1,6 +1,7 @@
 import { ApiHideProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { IsArray, IsOptional, ValidateNested } from 'class-validator';
+import type { ConversationBlock } from '@lib/call-lib';
 import { AgentCallAnalysisContentDto } from './agent-call-analysis-content.dto';
 import {
     AgentChecklistEvidenceDto,
@@ -60,4 +61,16 @@ export class AgentCallAnalysisEvidenceDto extends AgentCallAnalysisContentDto {
      */
     @ApiHideProperty()
     taskCallType?: string | null;
+
+    /**
+     * Служебное: состав разговора из нескольких записей (склейка записей),
+     * по которому сделан разбор главной (последней) записи; лежит в
+     * `user_result.conversation`, по нему повторные разборы восстанавливают
+     * склеенную расшифровку. У одиночной записи поля нет. Ставит код после
+     * разбора; из тела запроса не принимается (без декораторов
+     * class-validator whitelist вырезает поле): внешний агент не должен
+     * подсунуть чужой состав — по нему читаются другие записи.
+     */
+    @ApiHideProperty()
+    conversation?: ConversationBlock;
 }

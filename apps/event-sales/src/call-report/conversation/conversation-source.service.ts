@@ -63,8 +63,9 @@ import {
  * счётчики), живёт в ConversationCheckRun, который создаётся на каждый вызов
  * resolve. Bitrix сервису не нужен.
  *
- * Подключение к разбору звонков — следующие задания; пока сервис только
- * зарегистрирован в CallReportModule.
+ * К первичному разбору звонка сервис подключён через
+ * ConversationAnalysisService; повторные разборы (догон, переразбор,
+ * перепроверка, предпросмотр) — следующие задания.
  */
 @Injectable()
 export class ConversationSourceService {
@@ -86,6 +87,16 @@ export class ConversationSourceService {
             settings ?? envOnlyReader(key => configService.get<string>(key));
         this.cache = new ConversationCheckCache(redis);
         this.reader = new ConversationRowReader(transcriptions);
+    }
+
+    /**
+     * Включена ли склейка записей: те же настройки, что читает `resolve`.
+     * Нужна вызывающему, чтобы при выключенном режиме не делать ничего
+     * лишнего (ни обращений к базе, ни проверок). Сбой чтения настроек —
+     * значения по умолчанию (режим выключен).
+     */
+    async isEnabled(): Promise<boolean> {
+        return (await this.readSettings()).mode !== 'off';
     }
 
     /**

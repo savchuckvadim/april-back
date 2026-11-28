@@ -3,6 +3,7 @@ import { PBXService } from '@lib/pbx/pbx.service';
 import {
     AiService,
     CallPageLinkService,
+    CONVERSATION_RECORD_TYPE,
     pickActiveAnalysis,
     TranscriptionPipelineView,
     TranscriptionStoreService,
@@ -17,7 +18,10 @@ import {
     AGENT_ANALYSIS_TYPE,
     CALL_CLASSIFY_TYPE,
 } from './agent-call-package.service';
-import { SmartItemWriteResult } from './agent-analysis-intake.types';
+import {
+    AnalysisEvidenceSource,
+    SmartItemWriteResult,
+} from './agent-analysis-intake.types';
 import {
     durationSecOf,
     prepareAgentAnalysis,
@@ -62,11 +66,16 @@ export class AgentAnalysisIntakeService {
         private readonly callPageLinks: CallPageLinkService,
     ) {}
 
+    /**
+     * `source` — склейка записей: сегменты и длительность всего разговора
+     * для сверки цитат вместо строки записи (не передан — по строке записи).
+     */
     async intake(
         transcriptionId: string,
         agentName: string,
         dto: AgentCallAnalysisDto,
         allowedDomains: string[] | null = null,
+        source: AnalysisEvidenceSource | null = null,
     ): Promise<AgentAnalysisResponseDto> {
         const row =
             await this.transcriptionStore.findPipelineById(transcriptionId);
@@ -91,9 +100,9 @@ export class AgentAnalysisIntakeService {
             transcriptionId,
             agentName,
             dto,
-            durationSecOf(row),
+            source ? source.durationSec : durationSecOf(row),
             this.logger,
-            row.segments,
+            source ? source.segments : row.segments,
         );
 
         // Идемпотентность: ретрай push-back (потерянный ответ, повтор скилла)
@@ -101,6 +110,19 @@ export class AgentAnalysisIntakeService {
         // Предпочитается АКТИВНАЯ запись (после переразбора старая —
         // superseded); замещённая без преемника тоже держит идемпотентность.
         const records = await this.aiService.findByTranscriptionIds([row.id]);
+        // Запись уже помечена ранней в разговоре из нескольких записей: её
+        // разбор у главной записи, одиночный не пишется (без записи и карточки).
+        const marked = pickActiveAnalysis(records, CONVERSATION_RECORD_TYPE);
+        if (marked) {
+            this.logger.log(
+                `Запись ${row.id} — часть разговора из нескольких записей: одиночный разбор не записывается`,
+            );
+            return {
+                aiId: String(marked.id),
+                smartItemId: null,
+                smartInstalled: false,
+            };
+        }
         const existing =
             pickActiveAnalysis(records) ??
             records.find(record => record.type === AGENT_ANALYSIS_TYPE);

@@ -1,0 +1,118 @@
+import type { Logger } from '@nestjs/common';
+import {
+    AI_RECORD_SUPERSEDED_STATUS,
+    CONVERSATION_RECORD_TYPE,
+    pickActiveAnalysis,
+    readConversationRecordResult,
+    type AiEntityDto,
+    type AiService,
+    type ConversationRecordResult,
+    type TranscriptionPipelineView,
+} from '@lib/call-lib';
+import { buildConversationRecordRecord } from './conversation-record-ais.util';
+
+/** Ранняя запись разговора: строка и её порядковый номер в разговоре. */
+export interface EarlyRecord {
+    row: TranscriptionPipelineView;
+    /** Порядковый номер записи в разговоре, с 1. */
+    order: number;
+}
+
+/**
+ * Пометка ранних записей разговора из нескольких записей: запись `ais` типа
+ * CONVERSATION_RECORD_TYPE («разбор этой записи — у главной») и снятие
+ * действующего одиночного разбора ранней записи (статус `superseded`, сама
+ * запись остаётся). Не `@Injectable`: состояния на звонок нет, хранилище и
+ * журнал приходят из сервиса, который его создаёт.
+ *
+ * Идемпотентна: повторный вызов с тем же составом ничего не дублирует;
+ * разговор вырос и главная сменилась — прежняя пометка становится
+ * `superseded`, создаётся новая.
+ */
+export class ConversationRecordMarker {
+    constructor(
+        private readonly ai: AiService,
+        private readonly logger: Logger,
+    ) {}
+
+    /** Пометка записи, если она уже ранняя запись разговора (действующая и читаемая), иначе null. */
+    async markOf(
+        transcriptionId: string,
+    ): Promise<ConversationRecordResult | null> {
+        const records = await this.ai.findByTranscriptionIds([transcriptionId]);
+        const marker = pickActiveAnalysis(records, CONVERSATION_RECORD_TYPE);
+
+        return marker === null
+            ? null
+            : readConversationRecordResult(marker.user_result);
+    }
+
+    /**
+     * Пометить ранние записи: разбор у `mainTranscriptionId`. Сбой на одной
+     * записи не мешает остальным; после всех первая ошибка пробрасывается.
+     */
+    async mark(
+        early: readonly EarlyRecord[],
+        mainTranscriptionId: number,
+    ): Promise<void> {
+        if (early.length === 0) return;
+        const stored = await this.ai.findByTranscriptionIds(
+            early.map(item => item.row.id),
+        );
+        let failure: Error | null = null;
+        for (const item of early) {
+            try {
+                await this.markOne(
+                    item,
+                    mainTranscriptionId,
+                    stored.filter(
+                        record =>
+                            String(record.transcription_id) === item.row.id,
+                    ),
+                );
+            } catch (error) {
+                this.logger.warn(
+                    `Запись ${item.row.id} не помечена ранней записью разговора: ${(error as Error).message}`,
+                );
+                failure ??= error as Error;
+            }
+        }
+        if (failure !== null) throw failure;
+    }
+
+    /** Одна запись: пометка (если нужна) и снятие её одиночного разбора. */
+    private async markOne(
+        item: EarlyRecord,
+        mainTranscriptionId: number,
+        own: readonly AiEntityDto[],
+    ): Promise<void> {
+        const marker = pickActiveAnalysis(own, CONVERSATION_RECORD_TYPE);
+        const current =
+            marker === null
+                ? null
+                : readConversationRecordResult(marker.user_result);
+        if (current?.mainTranscriptionId !== mainTranscriptionId) {
+            if (marker !== null) {
+                await this.ai.update(marker.id, {
+                    status: AI_RECORD_SUPERSEDED_STATUS,
+                });
+            }
+            await this.ai.create(
+                buildConversationRecordRecord(
+                    item.row,
+                    mainTranscriptionId,
+                    item.order,
+                ),
+            );
+        }
+        const analysis = pickActiveAnalysis(own);
+        if (analysis !== null) {
+            await this.ai.update(analysis.id, {
+                status: AI_RECORD_SUPERSEDED_STATUS,
+            });
+            this.logger.log(
+                `Запись ${item.row.id}: одиночный разбор ${analysis.id} снят — запись входит в разговор, разбор у записи ${mainTranscriptionId}`,
+            );
+        }
+    }
+}

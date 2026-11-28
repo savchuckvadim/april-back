@@ -6,6 +6,7 @@ import { CallReportSmartWriterService } from '@lib/call-lib/call-report/services
 import { CallReportDealFamilyService } from '@lib/call-lib/call-report/services/call-report-deal-family.service';
 import { CallReportDealVerifyService } from '@lib/call-lib/call-report/services/call-report-deal-verify.service';
 import { AgentCallAnalysisDto } from '../dto/agent-analysis-request.dto';
+import type { AnalysisEvidenceSource } from './agent-analysis-intake.types';
 import {
     durationSecOf,
     prepareAgentAnalysis,
@@ -70,8 +71,13 @@ export class AgentAnalysisSmartRewriteService {
         private readonly dealVerify: CallReportDealVerifyService,
     ) {}
 
+    /**
+     * `source` — склейка записей: сегменты и длительность всего разговора
+     * для сверки цитат вместо строки записи (не передан — по строке записи).
+     */
     async rewrite(
         record: AgentAnalysisRewriteSource,
+        source: AnalysisEvidenceSource | null = null,
     ): Promise<AgentAnalysisRewriteOutcome> {
         const stored = analysisOfRecord(record.user_result);
         if (stored === null || !record.transcription_id) {
@@ -98,9 +104,9 @@ export class AgentAnalysisSmartRewriteService {
             row.id,
             agentName,
             stored,
-            durationSecOf(row),
+            source ? source.durationSec : durationSecOf(row),
             this.logger,
-            row.segments,
+            source ? source.segments : row.segments,
         );
         const { bitrix } = await this.pbxService.init(row.domain);
         const writer = new CallReportSmartWriterService(bitrix, smartInfo);

@@ -40,6 +40,7 @@ import { CallDeepAnalysisService } from './services/call-deep-analysis.service';
 import { CallFocusAnalysisService } from './services/call-focus-analysis.service';
 import { LongCallInputService } from './long-call/long-call-input.service';
 import { ConversationSourceService } from './conversation/conversation-source.service';
+import { ConversationAnalysisService } from './conversation/conversation-analysis.service';
 import { MethodologyModule } from '@lib/call-lib/call-report/methodology';
 import { CallReportSettingsService } from './services/call-report-settings.service';
 import { CallRevisionService } from './services/call-revision.service';
@@ -141,9 +142,12 @@ import { PresentationAuditScheduler } from './cron/presentation-audit.scheduler'
         // настройках вендора (CALL_LONG_PARTS_MODE) выключен по умолчанию.
         LongCallInputService,
         // Несколько записей — один разговор: источник разбора (одиночная
-        // запись или склейка). Подключение к разбору — следующий этап, режим
-        // в настройках вендора (CALL_CONVERSATION_MODE) выключен по умолчанию.
+        // запись или склейка). Режим в настройках вендора
+        // (CALL_CONVERSATION_MODE) выключен по умолчанию.
         ConversationSourceService,
+        // Первичный разбор разговора из нескольких записей: ранняя запись /
+        // главная / одиночная, пометка ранних записей, замена разбора главной
+        ConversationAnalysisService,
         CallReportSettingsService,
         CallRevisionService,
         // Проверка по документам компании (Фаза 3 rag-driven-analysis-plan)

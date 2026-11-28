@@ -1,0 +1,83 @@
+import {
+    CALL_REPORT_ENTITY_TYPE_DEAL,
+    CALL_REPORT_ENTITY_TYPE_LEAD,
+    parseTranscriptionDurationSec,
+    type CallReportEntityType,
+    type TranscriptionPipelineView,
+} from '@lib/call-lib';
+import type { CallReportAnalyzeStagePayload } from '../use-cases/call-report-pipeline.use-case';
+import {
+    CONVERSATION_JOB_ID_PREFIX,
+    CONVERSATION_JOB_ID_STAGE,
+    CONVERSATION_JOB_ID_WORD,
+} from './conversation-analysis.const';
+
+/**
+ * Задание на разбор главной записи разговора (его ставит ранняя запись):
+ * номер задания и данные задания, собранные из строки главной записи.
+ * Чистые функции: без DI, Bitrix и Prisma.
+ */
+
+/** Целое неотрицательное число из строки таблицы; иначе null. */
+function idOf(raw: string | null): number | null {
+    if (raw === null || !/^\d+$/.test(raw.trim())) return null;
+
+    return Number(raw.trim());
+}
+
+/** Тип владельца звонка из строки таблицы; чужое значение — null. */
+function entityTypeOf(raw: string | null): CallReportEntityType | null {
+    return raw === CALL_REPORT_ENTITY_TYPE_DEAL ||
+        raw === CALL_REPORT_ENTITY_TYPE_LEAD
+        ? raw
+        : null;
+}
+
+/**
+ * Номер задания: `call-report:<домен>:analyze:conversation-<главная>-<записей>`.
+ * Тот же состав разговора — тот же номер, и очередь сама отбросит повтор,
+ * пока задание не выполнено; вырос разговор — номер другой.
+ */
+export function conversationJobId(
+    domain: string,
+    mainTranscriptionId: number | string,
+    recordsCount: number,
+): string {
+    return [
+        CONVERSATION_JOB_ID_PREFIX,
+        domain,
+        CONVERSATION_JOB_ID_STAGE,
+        `${CONVERSATION_JOB_ID_WORD}-${mainTranscriptionId}-${recordsCount}`,
+    ].join(':');
+}
+
+/**
+ * Данные задания ANALYZE для главной записи. Адрес звонка, сущность, время
+ * и длительность берутся из строки главной записи (их туда записала стадия
+ * распознавания), флаги задания (`createSmartItem`, `ignoreDurationGate`) и
+ * домен — из задания ранней записи. Нет номера активности или сущности
+ * главной записи (старая строка) — собрать задание нельзя, null.
+ */
+export function mainAnalyzePayload(
+    payload: CallReportAnalyzeStagePayload,
+    main: TranscriptionPipelineView,
+): CallReportAnalyzeStagePayload | null {
+    const activityId = idOf(main.activityId);
+    const dealId = idOf(main.entityId);
+    if (activityId === null || dealId === null) return null;
+
+    return {
+        domain: payload.domain,
+        activityId,
+        dealId,
+        entityType: entityTypeOf(main.entityType) ?? undefined,
+        callId: main.callId ?? undefined,
+        callStartedAtIso: main.callStartedAt?.toISOString(),
+        durationSec:
+            parseTranscriptionDurationSec(main.durationSec) ?? undefined,
+        callerUserId: idOf(main.userId) ?? undefined,
+        createSmartItem: payload.createSmartItem,
+        ignoreDurationGate: payload.ignoreDurationGate,
+        transcriptionId: main.id,
+    };
+}
