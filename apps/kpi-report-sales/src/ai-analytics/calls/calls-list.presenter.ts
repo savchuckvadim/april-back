@@ -14,6 +14,7 @@ import {
     isMainPoint,
     type CallListMainOverride,
 } from './calls-list-badges.filter';
+import { linkIdOf } from './calls-list-conversation.util';
 import { pointStatusAt } from './calls-list-points.util';
 import type {
     CallListBadgeContext,
@@ -98,6 +99,29 @@ export function presentItemBadges(
     return [...problems, ...missed];
 }
 
+/**
+ * Поля разговора из нескольких записей: у главной записи — сколько записей,
+ * у ранней — номер главной и свой порядок. У обычного звонка полей нет.
+ */
+function conversationFieldsOf(
+    row: CallListRow,
+): Pick<
+    CallsListItemDto,
+    'recordsCount' | 'mainTranscriptionId' | 'recordOrder'
+> {
+    return {
+        ...(row.recordsCount !== undefined
+            ? { recordsCount: row.recordsCount }
+            : {}),
+        ...(row.mainTranscriptionId !== undefined
+            ? {
+                  mainTranscriptionId: row.mainTranscriptionId,
+                  recordOrder: row.recordOrder,
+              }
+            : {}),
+    };
+}
+
 /** Строка ответа из строки выборки. */
 export function presentCallListItem(
     row: CallListRow,
@@ -122,6 +146,7 @@ export function presentCallListItem(
             requesterId,
         ),
         badges: presentItemBadges(row, context),
-        url: urls.get(row.transcriptionId) ?? null,
+        url: urls.get(linkIdOf(row)) ?? null,
+        ...conversationFieldsOf(row),
     };
 }

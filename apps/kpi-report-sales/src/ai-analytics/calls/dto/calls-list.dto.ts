@@ -1,4 +1,4 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import type { CallListReviewsSummary } from '../calls-list.types';
 import { CallsListItemBadgeDto } from './calls-list-badges.dto';
 import { CallsListFacetsDto } from './calls-list-facets.dto';
@@ -166,6 +166,35 @@ export class CallsListItemDto {
             'https://next.april-app.ru/call/7wl-3q2x8Yk0mXo1p7cT5vB9nW4sZ6aQeR/lead/eyJ2IjoxfQ.abc',
     })
     url: string | null;
+
+    @ApiPropertyOptional({
+        description:
+            'Сколько записей в разговоре: связь прерывалась, и разговор ' +
+            'продолжился следующим звонком. Поля нет — обычный звонок.',
+        type: Number,
+        example: 2,
+    })
+    recordsCount?: number;
+
+    @ApiPropertyOptional({
+        description:
+            'Этот звонок — часть разговора; разбор всего разговора — в звонке ' +
+            'с этим номером. Поле есть только у ранней записи разговора: у неё ' +
+            'нет оценки, бейджей и пунктов методики, а адрес страницы ведёт на ' +
+            'звонок с этим номером.',
+        type: String,
+        example: '10246',
+    })
+    mainTranscriptionId?: string;
+
+    @ApiPropertyOptional({
+        description:
+            'Порядковый номер этой записи в разговоре, с 1. Есть только у ' +
+            'ранней записи разговора.',
+        type: Number,
+        example: 1,
+    })
+    recordOrder?: number;
 }
 
 /** Страница списка разборов. */
@@ -182,6 +211,17 @@ export class CallsListResponseDto {
         example: 134,
     })
     total: number;
+
+    @ApiPropertyOptional({
+        description:
+            'Сколько из «всего» — ранние записи разговоров: это не отдельные ' +
+            'звонки, разбор всего разговора лежит у последней записи. Звонков ' +
+            'под фильтры — «всего» минус это число. Поля нет — ранних записей ' +
+            'в выборке нет.',
+        type: Number,
+        example: 3,
+    })
+    earlyRecordsTotal?: number;
 
     @ApiProperty({
         description: 'Номер страницы, с 1.',

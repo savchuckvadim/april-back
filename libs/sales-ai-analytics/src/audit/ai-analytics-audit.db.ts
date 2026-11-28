@@ -8,7 +8,7 @@
  */
 import { PrismaClient } from 'generated/prisma';
 import {
-    AUDIT_AI_TYPES,
+    AUDIT_AI_READ_TYPES,
     AuditAiDepth,
     AuditAiRow,
     AuditDb,
@@ -58,12 +58,13 @@ export class PrismaAuditDb implements AuditDb {
         const rows = await this.prisma.ai.findMany({
             where: {
                 transcription_id: { in: transcriptionIds },
-                type: { in: [...AUDIT_AI_TYPES] },
+                type: { in: [...AUDIT_AI_READ_TYPES] },
             },
             select: {
                 id: true,
                 transcription_id: true,
                 type: true,
+                status: true,
                 result: true,
                 user_result: true,
             },
@@ -77,6 +78,7 @@ export class PrismaAuditDb implements AuditDb {
                           id: row.id,
                           transcriptionId: row.transcription_id,
                           type: row.type,
+                          status: row.status,
                           result: row.result,
                           userResult: row.user_result,
                       },
