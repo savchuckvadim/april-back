@@ -41,7 +41,7 @@ Bitrix и LLM модулю НЕ нужны — отчёты строятся и�
 ### Лёгкая выборка `loadLite` (AI-аналитика ОП)
 
 `CallReportAnalyticsDataService.loadLite(query)` →
-`AnalyticsLiteDataset { rows: AnalyticsCallLiteRow[], totalCalls, skippedNoManager }`
+`AnalyticsLiteDataset { rows: AnalyticsCallLiteRow[], totalCalls, skippedNoManager, earlyRecords? }`
 (типы экспортируются из `@lib/call-lib`): транскрипции за период **без
 текста** (Prisma `select` только нужных колонок —
 `TranscriptionStoreService.findDoneInPeriodLite`) + ais-записи
@@ -54,6 +54,18 @@ asWas, alternatives}`, `objections[] {category, topic, quote, handled, outcome}`
 null и пустые списки, см. `analytics-lite-report.mapper.ts`),
 `versions`. Отсутствующее в разборе → `null` / `[]`. Фильтры запроса — те же,
 что у `load` (менеджеры, длительность, тип звонка).
+
+**Разговор из нескольких записей** (связь оборвалась, менеджер перезвонил): это один
+звонок. У ГЛАВНОЙ (последней) записи строка несёт `conversation {records, ownDurationSec}`,
+а `durationSec` — длительность ВСЕГО разговора (сумма записей блока
+`user_result.conversation` её разбора), поэтому порог минимальной длительности
+длинный разговор не отсекает. РАННИЕ записи (действующая пометка
+`conversation-record`) в `rows` не попадают и в `totalCalls` не считаются — они
+отдельным списком `earlyRecords` (менеджер, время, длительность, тип из
+классификатора, номер главной записи и порядок; фильтр — только по менеджерам
+запроса). `conversation` и `earlyRecords` необязательные: старые сохранённые
+наборы их не несут — читатель готов к `undefined`. Полная выборка `load` ранние
+записи тоже не отдаёт. Чтение — `lib/analytics-lite-conversation.mapper.ts`.
 
 ## Endpoints
 

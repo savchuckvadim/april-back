@@ -3,6 +3,7 @@ import {
     renderOwnOrgNamesHint,
 } from '../contracts/own-org-names.contract';
 import type { CallPassport } from './call-context-builder.service';
+import { renderHistoryLine } from './call-context-history-render.util';
 import { renderCallTypePrior } from './call-type-prior.util';
 
 /**
@@ -11,9 +12,6 @@ import { renderCallTypePrior } from './call-type-prior.util';
  * классификатору. Сборка самого паспорта — в CallContextBuilderService,
  * здесь только рендер.
  */
-
-const trim = (value: string, max: number): string =>
-    value.length > max ? `${value.slice(0, max)}…` : value;
 
 /**
  * Строка о сделке: стадия и воронка — русскими названиями из слепка
@@ -126,12 +124,7 @@ export function renderPassportForPrompt(passport: CallPassport): string {
     if (passport.history.length) {
         lines.push('- История прошлых звонков этой сущности (новые первыми):');
         for (const item of passport.history) {
-            const date = item.startedAt
-                ? new Date(item.startedAt).toLocaleDateString('ru-RU')
-                : 'дата неизвестна';
-            lines.push(
-                `  • [${date}] ${trim(item.resume ?? 'резюме отсутствует', 400)}`,
-            );
+            lines.push(renderHistoryLine(item));
         }
         lines.push(
             '  Сверь этот разговор с историей: невыполненные обещания и потерянные договорённости — обязательный флаг в разборе.',

@@ -6,11 +6,13 @@ import {
     callBadgesOf,
     parseCallReviewPayload,
     toScore10,
+    type DatedEarlyRecord,
     type DatedLiteRow,
 } from '@lib/sales-ai-analytics';
 import { normalizeUserId } from '../domain/access/perimeter.util';
 import type { AiAnalyticsFeedbackRecord } from '../store/ai-analytics-feedback.store';
 import type { CallListReview, CallListRow } from './calls-list.types';
+import { buildEarlyRows, listDurationOf } from './calls-list-conversation.util';
 import { collectPointCodes, encodePoints } from './calls-list-points.util';
 
 /** Звонки периода с разбором и коды пунктов методики, встретившиеся в них. */
@@ -24,27 +26,37 @@ export interface CallListRows {
  * (по алфавиту): статусы пунктов каждого звонка записаны по этим кодам.
  * Звонок без глубокого разбора в раздел не попадает: страница такого
  * звонка открылась бы пустой.
+ *
+ * Разговор из нескольких записей — один звонок (главная запись, у неё число
+ * записей и длительность всего разговора); ранние записи идут отдельными
+ * строками без оценки (`earlyRecords`; не переданы — их нет).
  */
-export function buildCallListRows(rows: readonly DatedLiteRow[]): CallListRows {
+export function buildCallListRows(
+    rows: readonly DatedLiteRow[],
+    earlyRecords: readonly DatedEarlyRecord[] = [],
+): CallListRows {
     const analysed = rows.filter(row => row.analysisPresent);
     const pointCodes = collectPointCodes(analysed);
+    const calls = analysed.map(
+        (row): CallListRow => ({
+            transcriptionId: row.transcriptionId,
+            managerId: normalizeUserId(row.managerId),
+            startedAt: row.callStartedAt.toISOString(),
+            durationSec: listDurationOf(row.durationSec),
+            callType: row.callType,
+            aiScore: toScore10(row.score),
+            badges: callBadgesOf(row),
+            points: encodePoints(row.methodology?.points, pointCodes),
+            ...(typeof row.conversation?.records === 'number'
+                ? { recordsCount: row.conversation.records }
+                : {}),
+        }),
+    );
     return {
         pointCodes,
-        rows: analysed
-            .map(row => ({
-                transcriptionId: row.transcriptionId,
-                managerId: normalizeUserId(row.managerId),
-                startedAt: row.callStartedAt.toISOString(),
-                durationSec:
-                    typeof row.durationSec === 'number' && row.durationSec > 0
-                        ? Math.round(row.durationSec)
-                        : null,
-                callType: row.callType,
-                aiScore: toScore10(row.score),
-                badges: callBadgesOf(row),
-                points: encodePoints(row.methodology?.points, pointCodes),
-            }))
-            .sort((a, b) => b.startedAt.localeCompare(a.startedAt)),
+        rows: [...calls, ...buildEarlyRows(earlyRecords, pointCodes)].sort(
+            (a, b) => b.startedAt.localeCompare(a.startedAt),
+        ),
     };
 }
 

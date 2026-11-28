@@ -23,11 +23,13 @@ import type { CallListIndex } from './calls-list.types';
 /**
  * Версия формы выборки в кэше: меняется вместе с CallListIndex, чтобы
  * после выкладки не читать записи старой формы. v2 — у звонка бейджи и
- * статусы пунктов методики, у выборки — коды пунктов.
+ * статусы пунктов методики, у выборки — коды пунктов. v3 — разговор из
+ * нескольких записей: у главной записи число записей, ранние записи —
+ * отдельными строками.
  */
-const CALL_LIST_KEY_VERSION = 'v2';
+const CALL_LIST_KEY_VERSION = 'v3';
 
-/** Ключ выборки периода: `sales-ai-analytics:v1:{domain}:call-list:v2:{from}_{to}`. */
+/** Ключ выборки периода: `sales-ai-analytics:v1:{domain}:call-list:v3:{from}_{to}`. */
 export function buildCallListKey(
     domain: string,
     from: string,
@@ -168,10 +170,13 @@ export class CallListIndexLoader {
         const range = portalRangeUtc(from, to, calendar.timeZone);
         const reviewsUntil = now > range.to ? now : range.to;
         const [lite, feedback] = await Promise.all([
-            this.calls.loadLite(domain, range.from, range.to),
+            this.calls.loadLiteWithEarly(domain, range.from, range.to),
             this.feedback.listInPeriod(domain, range.from, reviewsUntil),
         ]);
-        const { rows, pointCodes } = buildCallListRows(lite);
+        const { rows, pointCodes } = buildCallListRows(
+            lite.rows,
+            lite.earlyRecords,
+        );
         const managerIds = [
             ...new Set(
                 rows

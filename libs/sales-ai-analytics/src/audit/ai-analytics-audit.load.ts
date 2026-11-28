@@ -6,8 +6,14 @@
 import {
     AGENT_ANALYSIS_TYPE,
     CALL_CLASSIFY_TYPE,
+    CONVERSATION_RECORD_TYPE,
 } from '@lib/call-lib/ai/ai-record-types.const';
+import { isSupersededRecord } from '@lib/call-lib/ai/lib/ai-active-record.util';
 import { AuditCallRow } from './ai-analytics-audit.calc';
+import {
+    conversationDurationSec,
+    isEarlyConversationRecord,
+} from './ai-analytics-audit.conversation';
 import {
     parseAnalysisFacts,
     parseClassifyCallType,
@@ -19,6 +25,16 @@ import { monthKeyOf, windowLowerBound } from './ai-analytics-audit.time';
 export const AUDIT_AI_TYPES = [
     CALL_CLASSIFY_TYPE,
     AGENT_ANALYSIS_TYPE,
+] as const;
+
+/**
+ * Типы записей, которые аудит читает из ais: типы строк и пометка ранней
+ * записи разговора (по ней запись в выборку аудита не идёт). Глубина истории
+ * считается только по AUDIT_AI_TYPES.
+ */
+export const AUDIT_AI_READ_TYPES = [
+    ...AUDIT_AI_TYPES,
+    CONVERSATION_RECORD_TYPE,
 ] as const;
 
 /** Размер порции id для выборки ais (ограничение SQL IN). */
@@ -37,6 +53,8 @@ export interface AuditAiRow {
     id: bigint;
     transcriptionId: bigint;
     type: string;
+    /** Статус записи; superseded — разбор замещён более новым. Нет — как у живой. */
+    status?: string | null;
     result: string | null;
     userResult: unknown;
 }
@@ -74,12 +92,16 @@ export interface AuditDataset {
     outsideWindow: number;
 }
 
-/** Последняя по id запись каждого типа на транскрипцию. */
+/**
+ * Действующая запись каждого типа на транскрипцию: замещённые (superseded)
+ * пропускаются, из остальных — с наибольшим id.
+ */
 export function latestAiByTranscription(
     records: AuditAiRow[],
 ): Map<string, Map<string, AuditAiRow>> {
     const byTranscription = new Map<string, Map<string, AuditAiRow>>();
     for (const record of [...records].sort((a, b) => (a.id < b.id ? -1 : 1))) {
+        if (isSupersededRecord(record)) continue;
         const key = String(record.transcriptionId);
         const byType =
             byTranscription.get(key) ?? new Map<string, AuditAiRow>();
@@ -111,7 +133,10 @@ export function buildAuditRow(
         transcriptionId: String(transcription.id),
         managerId: transcription.userId,
         month: monthKeyOf(startedAt, timeZone),
-        durationSec: parseDurationSec(transcription.duration),
+        // Разговор из нескольких записей — один звонок на всю его длительность.
+        durationSec:
+            conversationDurationSec(analysis) ??
+            parseDurationSec(transcription.duration),
         callType,
         analysisPresent: analysis !== undefined,
         versionKey: facts?.versionKey ?? null,
@@ -130,11 +155,11 @@ export function buildAuditRows(
     const rows: AuditCallRow[] = [];
     let outsideWindow = 0;
     for (const transcription of transcriptions) {
-        const row = buildAuditRow(
-            transcription,
-            aiByTranscription.get(String(transcription.id)),
-            options.timeZone,
-        );
+        const byType = aiByTranscription.get(String(transcription.id));
+        // Ранняя запись разговора — не звонок: ни в окне, ни вне него.
+        if (isEarlyConversationRecord(String(transcription.id), byType))
+            continue;
+        const row = buildAuditRow(transcription, byType, options.timeZone);
         if (row && months.has(row.month)) {
             rows.push(row);
         } else {

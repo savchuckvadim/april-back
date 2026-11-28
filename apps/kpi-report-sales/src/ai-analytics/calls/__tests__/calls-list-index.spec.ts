@@ -236,14 +236,17 @@ describe('CallListIndexLoader', () => {
             ),
         };
         const calls = {
-            loadLite: jest.fn(() =>
-                Promise.resolve([
-                    liteOf('1', {
-                        methodology: methodologyOf([
-                            { code: 'pres.a', status: 'missed' },
-                        ]),
-                    }),
-                ]),
+            loadLiteWithEarly: jest.fn(() =>
+                Promise.resolve({
+                    rows: [
+                        liteOf('1', {
+                            methodology: methodologyOf([
+                                { code: 'pres.a', status: 'missed' },
+                            ]),
+                        }),
+                    ],
+                    earlyRecords: [],
+                }),
             ),
         };
         const feedback = {
@@ -280,17 +283,17 @@ describe('CallListIndexLoader', () => {
         return { loader, calls, feedback, cache, pbx };
     }
 
-    it('ключ кэша — портал и период, версия v2, срок — 5 минут, только Redis', async () => {
+    it('ключ кэша — портал и период, версия v3, срок — 5 минут, только Redis', async () => {
         const { loader, cache } = harness();
         await loader.load(DOMAIN, FROM, TO);
         expect(cache.remember).toHaveBeenCalledWith(
-            'sales-ai-analytics:v1:gsr.bitrix24.ru:call-list:v2:2026-11-01_2026-11-19',
+            'sales-ai-analytics:v1:gsr.bitrix24.ru:call-list:v3:2026-11-01_2026-11-19',
             300,
             expect.any(Function),
             { volatile: true },
         );
         expect(buildCallListKey('d', 'a', 'b')).toBe(
-            'sales-ai-analytics:v1:d:call-list:v2:a_b',
+            'sales-ai-analytics:v1:d:call-list:v3:a_b',
         );
     });
 
@@ -309,7 +312,7 @@ describe('CallListIndexLoader', () => {
 
         const index = await loader.load(DOMAIN, FROM, TO, now);
 
-        expect(calls.loadLite).toHaveBeenCalledWith(
+        expect(calls.loadLiteWithEarly).toHaveBeenCalledWith(
             DOMAIN,
             new Date('2026-10-31T21:00:00.000Z'),
             expect.any(Date),
@@ -359,7 +362,7 @@ describe('CallListIndexLoader', () => {
             const third = await loader.load(DOMAIN, FROM, TO);
 
             expect(cache.remember).toHaveBeenCalledTimes(1);
-            expect(calls.loadLite).toHaveBeenCalledTimes(1);
+            expect(calls.loadLiteWithEarly).toHaveBeenCalledTimes(1);
             expect(second).toBe(first);
             expect(third).toBe(first);
             // Каждый запрос читает только метку, но не выборку.
@@ -381,7 +384,7 @@ describe('CallListIndexLoader', () => {
             const rebuilt = await loader.load(DOMAIN, FROM, TO);
 
             expect(cache.remember).toHaveBeenCalledTimes(2);
-            expect(calls.loadLite).toHaveBeenCalledTimes(2);
+            expect(calls.loadLiteWithEarly).toHaveBeenCalledTimes(2);
             expect(rebuilt.rows).toHaveLength(1);
             const nextStamp = cache.store.get(STAMP_KEY);
             expect(nextStamp).toEqual(expect.any(String));
@@ -397,7 +400,7 @@ describe('CallListIndexLoader', () => {
 
             expect(cache.remember).toHaveBeenCalledTimes(2);
             // Из Redis (другой объект), а не из памяти и не пересобрана.
-            expect(calls.loadLite).toHaveBeenCalledTimes(1);
+            expect(calls.loadLiteWithEarly).toHaveBeenCalledTimes(1);
             expect(second).not.toBe(first);
             expect(second).toEqual(first);
             expect(cache.store.get(STAMP_KEY)).toEqual(expect.any(String));
@@ -417,7 +420,7 @@ describe('CallListIndexLoader', () => {
             const loaded = await loader.load(DOMAIN, FROM, TO);
 
             expect(loaded).toEqual(seeded);
-            expect(calls.loadLite).not.toHaveBeenCalled();
+            expect(calls.loadLiteWithEarly).not.toHaveBeenCalled();
             expect(cache.setVolatileJson).toHaveBeenCalledTimes(1);
             expect(cache.setVolatileJson).toHaveBeenCalledWith(
                 STAMP_KEY,

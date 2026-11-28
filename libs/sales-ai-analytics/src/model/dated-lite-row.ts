@@ -7,7 +7,10 @@
  * 17.11.2026): те же строки нужны итогам периода по менеджерам в
  * event-sales; старый путь — реэкспорт.
  */
-import type { AnalyticsCallLiteRow } from '@lib/call-lib/call-report-analytics/types/analytics-lite.types';
+import type {
+    AnalyticsCallLiteRow,
+    AnalyticsEarlyRecord,
+} from '@lib/call-lib/call-report-analytics/types/analytics-lite.types';
 import type { AgendaCallRow } from './agenda.types';
 import type { PulseCallRow } from './pulse.types';
 
@@ -17,6 +20,15 @@ export type DatedLiteRow = AnalyticsCallLiteRow & { callStartedAt: Date };
 export const hasCallDate = (row: AnalyticsCallLiteRow): row is DatedLiteRow =>
     row.callStartedAt instanceof Date &&
     !Number.isNaN(row.callStartedAt.getTime());
+
+/** Ранняя запись разговора из нескольких записей с известным временем звонка. */
+export type DatedEarlyRecord = AnalyticsEarlyRecord & { callStartedAt: Date };
+
+export const hasEarlyCallDate = (
+    record: AnalyticsEarlyRecord,
+): record is DatedEarlyRecord =>
+    record.callStartedAt instanceof Date &&
+    !Number.isNaN(record.callStartedAt.getTime());
 
 export function toPulseRow(row: DatedLiteRow): PulseCallRow {
     return {
