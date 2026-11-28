@@ -11,6 +11,7 @@ import {
     CONVERSATION_JOB_ID_STAGE,
     CONVERSATION_JOB_ID_WORD,
 } from './conversation-analysis.const';
+import { CONVERSATION_MIN_RECORDS } from './conversation-service.const';
 
 /**
  * Задание на разбор главной записи разговора (его ставит ранняя запись):
@@ -55,12 +56,16 @@ export function conversationJobId(
  * Данные задания ANALYZE для главной записи. Адрес звонка, сущность, время
  * и длительность берутся из строки главной записи (их туда записала стадия
  * распознавания), флаги задания (`createSmartItem`, `ignoreDurationGate`) и
- * домен — из задания ранней записи. Нет номера активности или сущности
- * главной записи (старая строка) — собрать задание нельзя, null.
+ * домен — из задания ранней записи. `recordIds` — подтверждённый состав
+ * разговора (номера записей по порядку): главная запись разбирается по нему
+ * без повторной проверки моделью; не задан — поля в задании нет. Нет номера
+ * активности или сущности главной записи (старая строка) — собрать задание
+ * нельзя, null.
  */
 export function mainAnalyzePayload(
     payload: CallReportAnalyzeStagePayload,
     main: TranscriptionPipelineView,
+    recordIds?: readonly string[],
 ): CallReportAnalyzeStagePayload | null {
     const activityId = idOf(main.activityId);
     const dealId = idOf(main.entityId);
@@ -79,5 +84,31 @@ export function mainAnalyzePayload(
         createSmartItem: payload.createSmartItem,
         ignoreDurationGate: payload.ignoreDurationGate,
         transcriptionId: main.id,
+        ...(recordIds === undefined
+            ? {}
+            : { conversationRecordIds: [...recordIds] }),
     };
+}
+
+/**
+ * Подтверждённый состав разговора из задания: номера записей по порядку.
+ * Состав годится, если в нём не меньше двух записей, все номера — целые
+ * числа и последняя запись — та, что разбирается (`transcriptionId`).
+ * Иначе — null: главная запись собирается обычным путём.
+ */
+export function knownRecordIdsOf(
+    payload: CallReportAnalyzeStagePayload,
+    transcriptionId: string,
+): number[] | null {
+    const ids = payload.conversationRecordIds;
+    if (
+        !Array.isArray(ids) ||
+        ids.length < CONVERSATION_MIN_RECORDS ||
+        ids[ids.length - 1] !== transcriptionId
+    ) {
+        return null;
+    }
+    const numbers = ids.map(id => idOf(typeof id === 'string' ? id : null));
+
+    return numbers.every((id): id is number => id !== null) ? numbers : null;
 }

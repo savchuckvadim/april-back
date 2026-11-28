@@ -5,6 +5,7 @@ import {
     AiService,
     buildDedupKey,
     CallTypeRegistryService,
+    isConversationEarlyRecord,
     type AiEntityDto,
 } from '@lib/call-lib';
 import {
@@ -14,10 +15,7 @@ import {
 import { JobNames, QueueDispatcherService, QueueNames } from '@lib/queue';
 import { REANALYSIS_PROVIDER } from '@lib/sales-ai-analytics';
 import type { AgentCallAnalysisDto } from '../../agent-gate/dto/agent-analysis-request.dto';
-import {
-    durationSecOf,
-    prepareAgentAnalysis,
-} from '../../agent-gate/services/agent-analysis-prepare.util';
+import { prepareAgentAnalysis } from '../../agent-gate/services/agent-analysis-prepare.util';
 import { AgentAnalysisSmartRewriteService } from '../../agent-gate/services/agent-analysis-smart-rewrite.service';
 import {
     buildAnalysisVersions,
@@ -26,6 +24,10 @@ import {
     CALL_REPORT_REGISTRY_BUILTIN,
     methodologyTagOf,
 } from '../contracts/call-report-versions.const';
+import {
+    evidenceOf,
+    rewriteCardOf,
+} from '../conversation/conversation-restore.util';
 import { CallAnalysisRepairStore } from '../services/call-analysis-repair.store';
 import { CallAnalysisRerunService } from '../services/call-analysis-rerun.service';
 import {
@@ -166,7 +168,12 @@ export class CallAnalysisRepairUseCase {
                 continue;
             }
             const records = await this.aiService.findByTranscriptionIds([id]);
-            if (records.some(record => record.type === AGENT_ANALYSIS_TYPE)) {
+            // Есть разбор или запись — ранняя запись разговора из нескольких
+            // записей: её разбор у главной, заново её не разбирают.
+            if (
+                records.some(record => record.type === AGENT_ANALYSIS_TYPE) ||
+                isConversationEarlyRecord(records)
+            ) {
                 await this.store.dropFailed(domain, id);
                 continue;
             }
@@ -249,13 +256,15 @@ export class CallAnalysisRepairUseCase {
                 await this.keepPasses(record, outcome.dto, kept);
                 return 'partial';
             }
+            // Разбор по разговору — длительность и сегменты всего разговора.
+            const evidence = evidenceOf(outcome.row, outcome.conversation);
             const dto = prepareAgentAnalysis(
                 transcriptionId,
                 REANALYSIS_PROVIDER,
                 outcome.dto,
-                durationSecOf(outcome.row),
+                evidence.durationSec,
                 this.logger,
-                outcome.row.segments,
+                evidence.segments,
             );
             const created = await this.aiService.create(
                 buildReanalysisRecord({
@@ -268,6 +277,7 @@ export class CallAnalysisRepairUseCase {
                     ),
                     usage: outcome.usage,
                     model,
+                    conversation: outcome.conversation?.block,
                 }),
             );
             await this.aiService.update(record.id, {
@@ -277,12 +287,16 @@ export class CallAnalysisRepairUseCase {
                     ? { user_result: withoutFocusPasses(record.user_result) }
                     : {}),
             });
-            const card = await this.smartRewrite.rewrite({
-                id: created.id,
-                transcription_id: created.transcription_id || null,
-                user_result: created.user_result as unknown,
-                provider: created.provider || null,
-            });
+            const card = await rewriteCardOf(
+                this.smartRewrite,
+                {
+                    id: created.id,
+                    transcription_id: created.transcription_id || null,
+                    user_result: created.user_result as unknown,
+                    provider: created.provider || null,
+                },
+                outcome.conversation,
+            );
             this.logger.log(
                 `Догон разбора ${domain}, transcription ${transcriptionId}: ` +
                     `дособраны ${candidate.parts.join(', ')}` +

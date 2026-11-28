@@ -42,15 +42,13 @@ import {
     type AnalysisVersions,
     type ReanalysisJobData,
 } from '@lib/sales-ai-analytics';
-import {
-    durationSecOf,
-    prepareAgentAnalysis,
-} from '../../agent-gate/services/agent-analysis-prepare.util';
+import { prepareAgentAnalysis } from '../../agent-gate/services/agent-analysis-prepare.util';
 import {
     buildAnalysisVersions,
     buildRegistryHash,
     CALL_REPORT_REGISTRY_BUILTIN,
 } from '../contracts/call-report-versions.const';
+import { evidenceOf } from '../conversation/conversation-restore.util';
 import { MethodologyRegistryService } from '@lib/call-lib/call-report/methodology';
 import { CallAnalysisRerunService } from '../services/call-analysis-rerun.service';
 import { CallReportReanalysisReportService } from '../services/call-report-reanalysis-report.service';
@@ -247,13 +245,15 @@ export class CallReportReanalyzeUseCase {
             if (outcome === null) {
                 return { ok: false, error: 'модель не вернула разбор' };
             }
+            // Разбор по разговору — длительность и сегменты всего разговора.
+            const evidence = evidenceOf(outcome.row, outcome.conversation);
             const dto = prepareAgentAnalysis(
                 candidate.transcriptionId,
                 REANALYSIS_PROVIDER,
                 outcome.dto,
-                durationSecOf(outcome.row),
+                evidence.durationSec,
                 this.logger,
-                outcome.row.segments,
+                evidence.segments,
             );
             await this.aiService.create(
                 buildReanalysisRecord({
@@ -263,6 +263,7 @@ export class CallReportReanalyzeUseCase {
                     versions,
                     usage: outcome.usage,
                     model,
+                    conversation: outcome.conversation?.block,
                 }),
             );
             await this.aiService.update(candidate.old.id, {

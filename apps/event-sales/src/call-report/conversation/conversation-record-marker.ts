@@ -48,6 +48,36 @@ export class ConversationRecordMarker {
     }
 
     /**
+     * Запись сама разбирается как главная (состав изменился): её действующая
+     * пометка снимается — статус `superseded`, сама запись остаётся. `records`
+     * — записи `ais` этой расшифровки. true — пометка была и снята; сбой
+     * записи не бросается (пометка остаётся, ошибка идёт в журнал).
+     */
+    async release(
+        transcriptionId: string,
+        records: readonly AiEntityDto[],
+    ): Promise<boolean> {
+        const marker = pickActiveAnalysis(records, CONVERSATION_RECORD_TYPE);
+        if (marker === null) return false;
+        try {
+            await this.ai.update(marker.id, {
+                status: AI_RECORD_SUPERSEDED_STATUS,
+            });
+        } catch (error) {
+            this.logger.warn(
+                `Запись ${transcriptionId}: пометка ранней записи не снята: ${(error as Error).message}`,
+            );
+
+            return false;
+        }
+        this.logger.log(
+            `Запись ${transcriptionId}: пометка ранней записи снята — запись разбирается как главная`,
+        );
+
+        return true;
+    }
+
+    /**
      * Пометить ранние записи: разбор у `mainTranscriptionId`. Сбой на одной
      * записи не мешает остальным; после всех первая ошибка пробрасывается.
      */

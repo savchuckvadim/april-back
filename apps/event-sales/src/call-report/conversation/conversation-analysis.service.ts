@@ -1,8 +1,8 @@
 import { Injectable, Logger } from '@nestjs/common';
 import {
     AiService,
-    pickActiveAnalysis,
     readConversationBlock,
+    type AiEntityDto,
     type TranscriptionPipelineView,
 } from '@lib/call-lib';
 import { JobNames, QueueDispatcherService, QueueNames } from '@lib/queue';
@@ -16,9 +16,12 @@ import type { CallReportAnalyzeStagePayload } from '../use-cases/call-report-pip
 import { sameConversationRecords } from './conversation-block.util';
 import { withConversation } from './conversation-dto.util';
 import { earlyRecordsOf, mainRowOf, orderOf } from './conversation-early.util';
+import { ConversationEarlyCardService } from './conversation-early-card.service';
 import { conversationJobId, mainAnalyzePayload } from './conversation-job.util';
 import { ConversationMainReplacer } from './conversation-main-replacer';
+import { replacedAnalysisOf } from './conversation-old-analysis.util';
 import { ConversationRecordMarker } from './conversation-record-marker';
+import { resolveForJob } from './conversation-resolve';
 import {
     SINGLE_ROUTE,
     type ConversationRoute,
@@ -54,6 +57,7 @@ export class ConversationAnalysisService {
         private readonly intake: AgentAnalysisIntakeService,
         rewrite: AgentAnalysisSmartRewriteService,
         llmPrice: LlmPriceResolverService,
+        private readonly earlyCards: ConversationEarlyCardService,
     ) {
         this.marker = new ConversationRecordMarker(ai, this.logger);
         this.replacer = new ConversationMainReplacer(
@@ -70,7 +74,9 @@ export class ConversationAnalysisService {
      * - `early` — ранняя запись разговора: отдельно не разбирается; у неё
      *   уже есть пометка либо она только что помечена, а разбор главной
      *   записи поставлен в очередь;
-     * - `main` — главная запись: разбор по склеенной расшифровке.
+     * - `main` — главная запись: разбор по склеенной расшифровке. В задании
+     *   есть подтверждённый состав и запись в нём последняя — состав читается
+     *   без обращения к модели, не вышло — обычная сборка.
      * Любой сбой — `single`.
      */
     async route(
@@ -86,10 +92,7 @@ export class ConversationAnalysisService {
                     mainTranscriptionId: String(marked.mainTranscriptionId),
                 };
             }
-            const resolution = await this.source.resolve(
-                payload.domain,
-                Number(row.id),
-            );
+            const resolution = await resolveForJob(this.source, payload, row);
             if (resolution === null) return SINGLE_ROUTE;
             if (resolution.anchorIsMain) return { kind: 'main', resolution };
 
@@ -108,8 +111,12 @@ export class ConversationAnalysisService {
      * добавляются состав разговора (`user_result.conversation`) и расход
      * проверок «это продолжение?». У главной записи уже есть одиночный
      * разбор (или разбор другого состава) — он заменяется; иначе обычный
-     * приём. После записи ранние записи помечаются; сбой пометки не
-     * отменяет записанный разбор — ошибка идёт в журнал.
+     * приём. Запись с действующей пометкой ранней записи (состав изменился,
+     * она теперь главная) сначала теряет пометку (`superseded`), а её прежний
+     * разбор, снятый пометкой, заменяется новым. После записи ранние записи
+     * помечаются, а в Битриксе у них остаётся след (ConversationEarlyCardService);
+     * сбой пометки или Битрикса не отменяет записанный разбор — ошибка идёт в
+     * журнал.
      */
     async writeMain(
         transcriptionId: string,
@@ -118,13 +125,20 @@ export class ConversationAnalysisService {
         resolution: ConversationResolution,
     ): Promise<AgentAnalysisResponseDto> {
         const analysis = withConversation(dto, resolution);
+        const records = await this.ai.findByTranscriptionIds([transcriptionId]);
+        const released = await this.marker.release(transcriptionId, records);
         const written = await this.writeAnalysis(
             transcriptionId,
             agentName,
             analysis,
             resolution,
+            { records, released },
         );
         await this.markEarly(resolution);
+        await this.earlyCards.noteEarlyRecords(
+            resolution,
+            written.smartItemId ?? null,
+        );
 
         return written;
     }
@@ -141,7 +155,13 @@ export class ConversationAnalysisService {
     ): Promise<ConversationRoute> {
         const main = mainRowOf(resolution);
         const mainPayload =
-            main === undefined ? null : mainAnalyzePayload(payload, main);
+            main === undefined
+                ? null
+                : mainAnalyzePayload(
+                      payload,
+                      main,
+                      resolution.rows.map(item => item.id),
+                  );
         if (mainPayload === null) {
             this.logger.warn(
                 `Разговор из нескольких записей (${payload.domain}), запись ${row.id}: у главной записи ${resolution.mainId} нет номера активности или сущности — разбор главной не поставить, запись разбирается отдельно`,
@@ -175,32 +195,38 @@ export class ConversationAnalysisService {
         };
     }
 
-    /** Замена прежнего разбора главной записи либо обычный приём по склеенному источнику. */
+    /**
+     * Замена прежнего разбора главной записи либо обычный приём по склеенному
+     * источнику. `records` — записи `ais` главной записи, `released` — её
+     * пометка ранней записи только что снята.
+     */
     private async writeAnalysis(
         transcriptionId: string,
         agentName: string,
         dto: AgentCallAnalysisDto,
         resolution: ConversationResolution,
+        stored: { records: readonly AiEntityDto[]; released: boolean },
     ): Promise<AgentAnalysisResponseDto> {
         const main = mainRowOf(resolution);
-        const records = await this.ai.findByTranscriptionIds([transcriptionId]);
-        const old = pickActiveAnalysis(records);
+        const { records } = stored;
+        const replaced = replacedAnalysisOf(records, stored.released);
         if (
             main !== undefined &&
             main.id === transcriptionId &&
             main.domain &&
-            old !== null &&
-            !sameConversationRecords(
-                readConversationBlock(old.user_result),
-                dto.conversation ?? null,
-            )
+            replaced !== null &&
+            (replaced.always ||
+                !sameConversationRecords(
+                    readConversationBlock(replaced.old.user_result),
+                    dto.conversation ?? null,
+                ))
         ) {
             return this.replacer.replace({
                 row: main,
                 agentName,
                 dto,
                 source: resolution.source,
-                old,
+                old: replaced.old,
                 records,
             });
         }

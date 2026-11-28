@@ -12,6 +12,8 @@ import {
     CALL_CLASSIFY_TYPE,
     CallTypeRegistry,
     CallTypeRegistryService,
+    conversationMarkedIds,
+    isConversationEarlyRecord,
     TranscriptionPipelineView,
     TranscriptionStoreService,
 } from '@lib/call-lib';
@@ -119,6 +121,9 @@ export class AgentCallPackageService {
                     .filter(record => record.type === AGENT_ANALYSIS_TYPE)
                     .map(record => String(record.transcription_id)),
             );
+            // Ранняя запись разговора из нескольких записей: её разбор у
+            // главной, агенту она не ждёт разбора.
+            const earlyIds = conversationMarkedIds(agentRecords);
             // Тип звонка от дешёвого классификатора конвейера — для
             // группировки ночного батча агента по (domain, callType).
             const callTypes = new Map<string, string>(
@@ -134,7 +139,7 @@ export class AgentCallPackageService {
             );
 
             for (const row of rows) {
-                if (analyzedIds.has(row.id)) continue;
+                if (analyzedIds.has(row.id) || earlyIds.has(row.id)) continue;
                 pending.push(
                     this.toPendingDto(row, false, callTypes.get(row.id)),
                 );
@@ -183,9 +188,11 @@ export class AgentCallPackageService {
         }
 
         const aiRecords = await this.aiService.findByTranscriptionIds([row.id]);
-        const hasAgentAnalysis = aiRecords.some(
-            record => record.type === AGENT_ANALYSIS_TYPE,
-        );
+        // Ранняя запись разговора из нескольких записей отвечает как уже
+        // разобранная: её разбор у главной записи.
+        const hasAgentAnalysis =
+            aiRecords.some(record => record.type === AGENT_ANALYSIS_TYPE) ||
+            isConversationEarlyRecord(aiRecords);
         const classifyRecord = aiRecords.find(
             record => record.type === CALL_CLASSIFY_TYPE && record.result,
         );

@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import {
     renderTranscriptWithTimecodes,
     TranscriptionStoreService,
@@ -10,6 +10,8 @@ import {
     type AnalysisUsageColumns,
 } from '../../agent-gate/services/agent-analysis-usage.util';
 import { LlmPriceResolverService } from '../../agent-gate/services/llm-price-resolver.service';
+import { restoreConversation } from '../conversation/conversation-restore.util';
+import { ConversationSourceService } from '../conversation/conversation-source.service';
 import {
     buildFactsCatchupUserContent,
     FACTS_CATCHUP_PROMPT,
@@ -55,6 +57,8 @@ export class CallFactsCatchupService {
         private readonly contextBuilder: CallContextBuilderService,
         private readonly llmPrice: LlmPriceResolverService,
         private readonly longCall: LongCallInputService,
+        @Optional()
+        private readonly conversationSource?: ConversationSourceService,
     ) {}
 
     /**
@@ -67,9 +71,17 @@ export class CallFactsCatchupService {
         const row = await this.transcriptionStore.findPipelineById(
             input.transcriptionId,
         );
+        // Разбор по разговору из нескольких записей — склейка по сохранённому
+        // составу (без модели), иначе одна запись, как раньше.
+        const conversation = await restoreConversation(
+            this.conversationSource,
+            row,
+            input.source,
+        );
         const transcript =
-            renderTranscriptWithTimecodes(row.segments ?? []) ||
-            (row.text ?? '');
+            conversation?.source.transcript ??
+            (renderTranscriptWithTimecodes(row.segments ?? []) ||
+                (row.text ?? ''));
         if (!transcript.trim()) return null;
         const domain = row.domain as string;
         // Длинный разговор — текст «целиком» вместо расшифровки; null —
