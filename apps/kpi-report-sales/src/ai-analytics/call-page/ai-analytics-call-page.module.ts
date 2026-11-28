@@ -14,6 +14,7 @@ import { CallPageLinksUseCase } from './call-page-links.use-case';
 import { PbxAicallSmartModule } from '@lib/portal-lib/pbx/pbx-aicall-smart';
 import { CallPageAudioService } from './call-page-audio.service';
 import { CallPageCallResolver } from './call-page-call.resolver';
+import { CallPageConversationService } from './call-page-conversation.service';
 import { CallPageLeadAccess } from './call-page-lead.access';
 import { CallPageLeadController } from './call-page-lead.controller';
 import { CallPageLeadUseCase } from './call-page-lead.use-case';
@@ -34,7 +35,9 @@ import { CallReviewRateLimiter } from './call-review-rate-limit';
  * `TranscriptionStoreModule` (только сервисы), отзывы руководителей —
  * записи `ais` (`AiModule`), частота сохранений — Redis (`RedisModule`),
  * портал для имени менеджера и записи — `PBXModule`, карточка разбора в
- * Битриксе — `PbxAicallSmartModule`. Собственный @Module по правилу
+ * Битриксе — `PbxAicallSmartModule`. Разговор из нескольких записей
+ * (`CallPageConversationService`) читает строки записей и их `ais` через
+ * те же `TranscriptionStoreModule` и `AiModule`. Собственный @Module по правилу
  * владения общими файлами: корневой модуль его только импортирует.
  */
 @Module({
@@ -57,6 +60,7 @@ import { CallReviewRateLimiter } from './call-review-rate-limit';
     ],
     providers: [
         CallPageCallResolver,
+        CallPageConversationService,
         CallPageManagerNameService,
         CallPageAudioService,
         CallPageUseCase,

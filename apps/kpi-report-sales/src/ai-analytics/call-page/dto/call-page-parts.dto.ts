@@ -9,6 +9,7 @@ import {
     type CallPageSpeaker,
     type CallPageTone,
 } from '../call-page.const';
+import { CallPageRecordPlaceDto } from './call-page-conversation.dto';
 
 // Строка «Итогов» и её пункты — в call-page-fact.dto.ts (лимит файла).
 export { CallPageFactDto, CallPageFactItemDto } from './call-page-fact.dto';
@@ -242,7 +243,7 @@ export class CallPageMethodologyDto {
     checkpoints: CallPageCheckpointDto[];
 }
 
-export class CallPageSegmentDto {
+export class CallPageSegmentDto extends CallPageRecordPlaceDto {
     @ApiProperty({
         description: 'Номер реплики в расшифровке, с нуля.',
         example: 12,
@@ -252,8 +253,9 @@ export class CallPageSegmentDto {
 
     @ApiProperty({
         description:
-            'Начало реплики, секунд от начала записи; null — расшифровка ' +
-            'без таймкодов.',
+            'Начало реплики, секунд от начала записи (у разговора из ' +
+            'нескольких записей — от начала всего разговора); null — ' +
+            'расшифровка без таймкодов.',
         example: 94.2,
         type: Number,
         nullable: true,
@@ -286,7 +288,7 @@ export class CallPageSegmentDto {
     text: string;
 }
 
-export class CallPageHighlightDto {
+export class CallPageHighlightDto extends CallPageRecordPlaceDto {
     @ApiProperty({
         description: 'Идентификатор подсветки в пределах страницы.',
         example: 'objection-1',
@@ -357,7 +359,9 @@ export class CallPageHighlightDto {
 
     @ApiProperty({
         description:
-            'С какой секунды включить запись; null — время неизвестно.',
+            'С какой секунды включить запись; null — время неизвестно. У ' +
+            'разговора из нескольких записей — секунда общей оси, а ' +
+            'секунда внутри записи — в поле «recordStartSec».',
         example: 94.2,
         type: Number,
         nullable: true,

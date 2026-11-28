@@ -13,7 +13,18 @@ import {
     rangeHeaderOf,
     type AudioResponsePlan,
 } from './call-page-audio.util';
-import { CallPageCallResolver } from './call-page-call.resolver';
+import { parseRecordParam } from './call-page-audio-record.util';
+import {
+    CallPageCallResolver,
+    type CallPageCall,
+} from './call-page-call.resolver';
+import { CallPageConversationService } from './call-page-conversation.service';
+
+/** Запись, чей звук отдаём: расшифровка и её дело со звуком. */
+interface AudioTarget {
+    transcriptionId: string;
+    activityId: string | null;
+}
 
 /** Ответ с записью: статус, заголовки и поток байт. */
 export interface CallPageAudio {
@@ -46,6 +57,9 @@ const headerText = (value: unknown): string | null =>
  *
  * Инстанс Битрикса берётся на запрос и в сервисе не хранится; пакетные
  * команды не используются — у инстанса общий на портал буфер команд.
+ *
+ * Разговор из нескольких записей: параметр `record` — порядковый номер
+ * записи в разговоре этой ссылки; без него — запись, чья ссылка.
  */
 @Injectable()
 export class CallPageAudioService {
@@ -55,17 +69,20 @@ export class CallPageAudioService {
     constructor(
         private readonly calls: CallPageCallResolver,
         private readonly pbx: PBXService,
+        private readonly conversations: CallPageConversationService,
     ) {}
 
     async open(
         token: string,
         rangeHeader: string | undefined,
+        record?: string | string[],
     ): Promise<CallPageAudio> {
         const call = await this.calls.resolve(token);
+        const target = await this.targetOf(call, record);
         const url = await this.fileUrl(
-            call.row.id,
+            target.transcriptionId,
             call.domain,
-            call.row.activityId,
+            target.activityId,
         );
         const range = parseRangeHeader(rangeHeader);
         const response = await axios.get<Readable>(url, {
@@ -75,9 +92,9 @@ export class CallPageAudioService {
         });
         if (response.status >= 400) {
             response.data.destroy();
-            this.urls.delete(call.row.id);
+            this.urls.delete(target.transcriptionId);
             this.logger.warn(
-                `Запись звонка ${call.row.id} (${call.domain}) не отдана порталом: статус ${response.status}`,
+                `Запись звонка ${target.transcriptionId} (${call.domain}) не отдана порталом: статус ${response.status}`,
             );
             throw new NotFoundException(CALL_PAGE_MESSAGES.noAudio);
         }
@@ -94,6 +111,35 @@ export class CallPageAudioService {
             status: plan.status,
             headers: plan.headers,
             body: this.bodyOf(response.data, plan),
+        };
+    }
+
+    /**
+     * Чей звук отдаём. Номера нет — записи, чья ссылка. Номер есть — записи
+     * разговора этой ссылки с таким порядковым номером; номер негодный или
+     * не из этого разговора — «звука нет», как у записи без файла.
+     */
+    private async targetOf(
+        call: CallPageCall,
+        record: string | string[] | undefined,
+    ): Promise<AudioTarget> {
+        const order = parseRecordParam(record);
+        if (order === undefined) {
+            return {
+                transcriptionId: call.row.id,
+                activityId: call.row.activityId,
+            };
+        }
+        const placements =
+            order === null ? null : await this.conversations.placements(call);
+        const found = placements?.find(placement => placement.order === order);
+        if (found === undefined) {
+            throw new NotFoundException(CALL_PAGE_MESSAGES.noAudio);
+        }
+
+        return {
+            transcriptionId: String(found.transcriptionId),
+            activityId: found.activityId,
         };
     }
 

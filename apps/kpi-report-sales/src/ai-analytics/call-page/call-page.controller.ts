@@ -1,10 +1,11 @@
-import { Controller, Get, Headers, Param, Res } from '@nestjs/common';
+import { Controller, Get, Headers, Param, Query, Res } from '@nestjs/common';
 import {
     ApiNotFoundResponse,
     ApiOkResponse,
     ApiOperation,
     ApiParam,
     ApiProduces,
+    ApiQuery,
     ApiTags,
 } from '@nestjs/swagger';
 import { Response } from 'express';
@@ -16,6 +17,18 @@ import { CallPageAudioService } from './call-page-audio.service';
 import { CALL_PAGE_AUDIO_ROUTE, CALL_PAGE_ROUTE } from './call-page.const';
 import { CallPageUseCase } from './call-page.use-case';
 import { CallPageDto } from './dto/call-page.dto';
+
+const RECORD_QUERY = {
+    name: 'record',
+    required: false,
+    type: Number,
+    description:
+        'Порядковый номер записи разговора из нескольких записей (с 1, ' +
+        'как в составе разговора страницы): звук именно этой записи. Без ' +
+        'параметра — запись, на чью ссылку пришли. Номера не из этого ' +
+        'разговора, ноль, не число и запись без звука — 404 «звука нет».',
+    example: 2,
+} as const;
 
 const TOKEN_PARAM = {
     name: 'token',
@@ -70,9 +83,11 @@ export class CallPageController {
             'Отдаёт запись потоком через наш сервер и поддерживает перемотку ' +
             '(заголовок Range): если портал не умеет отдавать кусок файла, ' +
             'кусок вырезается на лету. Адрес файла в Битриксе не раскрывается. ' +
-            'Записи нет или ссылка недействительна — 404.',
+            'У разговора из нескольких записей звук каждой записи — по её ' +
+            'порядковому номеру. Записи нет или ссылка недействительна — 404.',
     })
     @ApiParam(TOKEN_PARAM)
+    @ApiQuery(RECORD_QUERY)
     @ApiProduces('audio/mpeg')
     @ApiOkResponse({
         description:
@@ -81,14 +96,17 @@ export class CallPageController {
         schema: { type: 'string', format: 'binary' },
     })
     @ApiNotFoundResponse({
-        description: 'Ссылка недействительна либо записи у звонка нет.',
+        description:
+            'Ссылка недействительна, записи у звонка нет или номер записи ' +
+            'разговора неверный.',
     })
     async getAudio(
         @Param('token') token: string,
         @Headers('range') range: string | undefined,
+        @Query('record') record: string | string[] | undefined,
         @Res() res: Response,
     ): Promise<void> {
-        const audio = await this.audio.open(token, range);
+        const audio = await this.audio.open(token, range, record);
         res.status(audio.status).set(audio.headers);
         if (audio.body === null) {
             res.end();

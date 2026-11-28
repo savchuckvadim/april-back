@@ -1,12 +1,14 @@
 import { NotFoundException } from '@nestjs/common';
 import {
     AiEntityDto,
+    AiService,
     CallPageLinkService,
     TranscriptionStoreService,
     type TranscriptionPipelineView,
 } from '@lib/call-lib';
 import { PbxAicallSmartService } from '@lib/portal-lib/pbx/pbx-aicall-smart';
 import { CallPageCallResolver } from '../call-page-call.resolver';
+import { CallPageConversationService } from '../call-page-conversation.service';
 import { CallPageManagerNameService } from '../call-page-manager-name.service';
 import { CALL_PAGE_MESSAGES } from '../call-page.const';
 import { CallPageUseCase, crmEntityUrl } from '../call-page.use-case';
@@ -91,6 +93,10 @@ function build(setup: Setup = {}) {
         ),
         managers as CallPageManagerNameService,
         smart as PbxAicallSmartService,
+        new CallPageConversationService(
+            transcriptions as TranscriptionStoreService,
+            { findByTranscriptionIds: jest.fn() } as unknown as AiService,
+        ),
     );
     return { useCase, managers };
 }

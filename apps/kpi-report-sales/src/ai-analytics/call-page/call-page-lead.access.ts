@@ -9,6 +9,7 @@ import {
     CallPageCallResolver,
     type CallPageCall,
 } from './call-page-call.resolver';
+import { CallPageConversationService } from './call-page-conversation.service';
 import { CALL_PAGE_LEAD_MESSAGES } from './call-page-lead.const';
 
 /** Открытая личная страница: звонок и чей ключ. */
@@ -39,12 +40,16 @@ export function canReviewCall(
  * тот же звонок, ссылка звонка не отозвана, тот же портал. Подделка, чужой
  * звонок или отозванная ссылка — 404 «Ссылка недействительна»; срок вышел
  * — 410 с подсказкой открыть разбор из отчёта заново.
+ *
+ * Ссылка на раннюю запись разговора из нескольких записей открывает его
+ * главную запись: разбор и отзывы руководителей — у неё.
  */
 @Injectable()
 export class CallPageLeadAccess {
     constructor(
         private readonly leads: CallPageLeadService,
         private readonly calls: CallPageCallResolver,
+        private readonly conversations: CallPageConversationService,
     ) {}
 
     async open(
@@ -68,6 +73,9 @@ export class CallPageLeadAccess {
         if (call === null || call.domain !== check.payload.d) {
             throw new NotFoundException(CALL_PAGE_LEAD_MESSAGES.invalid);
         }
-        return { call, lead: check.payload };
+        return {
+            call: await this.conversations.mainCall(call),
+            lead: check.payload,
+        };
     }
 }

@@ -2,6 +2,7 @@ import { GoneException, NotFoundException } from '@nestjs/common';
 import type { CallPageLeadPayload, CallPageLeadService } from '@lib/call-lib';
 import { CallPageLeadAccess, canReviewCall } from '../call-page-lead.access';
 import type { CallPageCallResolver } from '../call-page-call.resolver';
+import type { CallPageConversationService } from '../call-page-conversation.service';
 
 const LEAD: CallPageLeadPayload = {
     v: 1,
@@ -27,6 +28,9 @@ function harness(
     const access = new CallPageLeadAccess(
         leads as unknown as CallPageLeadService,
         calls as unknown as CallPageCallResolver,
+        {
+            mainCall: jest.fn((call: unknown) => Promise.resolve(call)),
+        } as unknown as CallPageConversationService,
     );
     return { access, leads, calls };
 }

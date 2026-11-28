@@ -190,6 +190,10 @@ export interface CallPageSegmentView {
     /** manager / client; null — кто говорит, неизвестно. */
     speaker: 'manager' | 'client' | null;
     text: string;
+    /** Номер записи разговора (с 1) — только у разговора из нескольких записей. */
+    record?: number;
+    /** Секунда от начала этой записи — только вместе с `record`. */
+    recordStartSec?: number;
 }
 
 /**
