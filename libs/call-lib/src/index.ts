@@ -62,6 +62,7 @@ export * from './call-report/conversation/conversation-gap.util';
 export * from './call-report/conversation/conversation-separator.util';
 export * from './call-report/conversation/conversation-stitch.util';
 export * from './call-report/conversation/conversation-record.util';
+export * from './call-report/conversation/conversation-marker.util';
 export * from './call-analysis/call-analysis.module';
 export * from './ai/ai.module';
 export * from './call-page/call-page-link.module';

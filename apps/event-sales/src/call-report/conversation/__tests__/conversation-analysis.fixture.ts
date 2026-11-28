@@ -125,6 +125,8 @@ export function makeAnalysisService(
     options: {
         enabled?: boolean;
         resolution?: ConversationResolution | null;
+        /** Что отвечает чтение по подтверждённому составу (resolveKnown); по умолчанию — null. */
+        known?: ConversationResolution | null;
         records?: FakeAiRow[];
         rewriteOutcome?: unknown;
     } = {},
@@ -133,6 +135,11 @@ export function makeAnalysisService(
     const source = {
         isEnabled: jest.fn().mockResolvedValue(options.enabled ?? true),
         resolve: jest.fn().mockResolvedValue(options.resolution ?? null),
+        resolveKnown: jest.fn().mockResolvedValue(options.known ?? null),
+    };
+    // След в Битриксе у ранних записей: подставка, настоящий Битрикс не нужен.
+    const earlyCards = {
+        noteEarlyRecords: jest.fn().mockResolvedValue(undefined),
     };
     const queue = { dispatch: jest.fn().mockResolvedValue({}) };
     const intake = {
@@ -161,9 +168,19 @@ export function makeAnalysisService(
         intake as never,
         rewrite as never,
         llmPrice as never,
+        earlyCards as never,
     );
 
-    return { service, source, queue, intake, rewrite, llmPrice, ...store };
+    return {
+        service,
+        source,
+        queue,
+        intake,
+        rewrite,
+        llmPrice,
+        earlyCards,
+        ...store,
+    };
 }
 
 /** Аргументы вызова подставной функции (jest хранит их как any). */

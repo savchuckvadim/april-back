@@ -10,7 +10,7 @@
  * use-case (разные типы записей и правила замещения).
  * `@Injectable` без bitrix-состояния.
  */
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import {
     renderTranscriptWithTimecodes,
     TranscriptionStoreService,
@@ -22,6 +22,11 @@ import {
     type AnalysisUsageColumns,
 } from '../../agent-gate/services/agent-analysis-usage.util';
 import { LlmPriceResolverService } from '../../agent-gate/services/llm-price-resolver.service';
+import {
+    restoreConversation,
+    type RestoredConversation,
+} from '../conversation/conversation-restore.util';
+import { ConversationSourceService } from '../conversation/conversation-source.service';
 import { CallContextBuilderService } from './call-context-builder.service';
 import { CallFocusAnalysisService } from './call-focus-analysis.service';
 import type { StoredFocusPasses } from './call-focus-stored.util';
@@ -56,6 +61,14 @@ export interface CallAnalysisRerunOutcome {
     dto: AgentCallAnalysisDto;
     /** Колонки расхода ais (tokens_count / price); без учёта — пусто. */
     usage: AnalysisUsageColumns;
+    /**
+     * Разбор шёл по разговору из нескольких записей (в разборе-источнике есть
+     * состав `conversation`): состав и источник — склеенный текст, сегменты и
+     * длительность всего разговора. Вызывающие передают их в сверку цитат
+     * (prepareAgentAnalysis), переписывание карточки и новую запись разбора.
+     * Одиночная запись — null, всё как раньше.
+     */
+    conversation: RestoredConversation | null;
 }
 
 /**
@@ -78,6 +91,8 @@ export class CallAnalysisRerunService {
         private readonly focusAnalysis: CallFocusAnalysisService,
         private readonly contextBuilder: CallContextBuilderService,
         private readonly llmPrice: LlmPriceResolverService,
+        @Optional()
+        private readonly conversationSource?: ConversationSourceService,
     ) {}
 
     /**
@@ -91,9 +106,17 @@ export class CallAnalysisRerunService {
         const row = await this.transcriptionStore.findPipelineById(
             input.transcriptionId,
         );
+        // Разбор по разговору из нескольких записей: текст — склейка по
+        // сохранённому составу (без модели), иначе — одна запись, как раньше.
+        const conversation = await restoreConversation(
+            this.conversationSource,
+            row,
+            input.source,
+        );
         const transcript =
-            renderTranscriptWithTimecodes(row.segments ?? []) ||
-            (row.text ?? '');
+            conversation?.source.transcript ??
+            (renderTranscriptWithTimecodes(row.segments ?? []) ||
+                (row.text ?? ''));
         if (!transcript.trim()) return null;
         const domain = row.domain as string;
         // Без модели портала и без сохранённых проходов опции не передаются.
@@ -128,7 +151,7 @@ export class CallAnalysisRerunService {
               )
             : {};
 
-        return { row, dto, usage };
+        return { row, dto, usage, conversation };
     }
 
     /** Паспорт звонка тем же построителем, что у штатного разбора; сбой — без паспорта. */

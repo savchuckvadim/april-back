@@ -102,6 +102,13 @@ export interface CallReportJobPayload {
  */
 export interface CallReportAnalyzeStagePayload extends CallReportJobPayload {
     transcriptionId: string;
+    /**
+     * Подтверждённый состав разговора из нескольких записей: номера записей по
+     * порядку, последняя — главная. Кладёт ранняя запись, когда ставит разбор
+     * главной: так главная собирается по известному составу без повторной
+     * проверки моделью. Отсутствует у одиночных записей и старых джобов.
+     */
+    conversationRecordIds?: string[];
 }
 
 /** Результат стадии транскрибации. */

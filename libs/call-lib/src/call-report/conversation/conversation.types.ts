@@ -64,4 +64,9 @@ export interface ConversationRecordResult {
     mainTranscriptionId: number;
     /** Порядковый номер этой записи в разговоре, с 1. */
     order: number;
+    /**
+     * В карточку этой записи («AI-анализ звонков») уже записано, что звонок —
+     * часть разговора. Признак идемпотентности: повтор не дублирует запись.
+     */
+    cardNoted?: true;
 }

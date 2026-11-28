@@ -85,8 +85,10 @@ export function readConversationRecordResult(
     userResult: unknown,
 ): ConversationRecordResult | null {
     if (!isRecord(userResult)) return null;
-    const { mainTranscriptionId, order } = userResult;
+    const { mainTranscriptionId, order, cardNoted } = userResult;
     if (!isNumber(mainTranscriptionId) || !isNumber(order)) return null;
 
-    return { mainTranscriptionId, order };
+    return cardNoted === true
+        ? { mainTranscriptionId, order, cardNoted }
+        : { mainTranscriptionId, order };
 }

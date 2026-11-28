@@ -21,6 +21,7 @@ import {
 } from './conversation-chain.util';
 import { ConversationCheckCache } from './conversation-check.cache';
 import { ConversationCheckRun } from './conversation-check-run';
+import { resolveKnownConversation } from './conversation-known';
 import { ConversationRowReader } from './conversation-row-reader';
 import { CONVERSATION_MAX_RECORDS } from './conversation.const';
 import { formatConversationLog } from './conversation-log.util';
@@ -55,17 +56,16 @@ import {
  * записи одного разговора: разбирать их надо вместе.
  *
  * resolve — первичный разбор: ищет соседние записи того же менеджера по той
- * же сделке, цепочку по времени проверяет моделью и склеивает. restore —
- * повторные разборы (догон, переразбор, предпросмотр): состав разговора уже
- * сохранён, модель не нужна.
+ * же сделке, цепочку по времени проверяет моделью и склеивает. resolveKnown —
+ * то же по уже подтверждённому составу. restore — повторные разборы (догон,
+ * переразбор, предпросмотр): состав разговора уже сохранён, модель не нужна.
  *
  * Состояния на звонок здесь нет: всё, что копится за разговор (ответы,
  * счётчики), живёт в ConversationCheckRun, который создаётся на каждый вызов
  * resolve. Bitrix сервису не нужен.
  *
  * К первичному разбору звонка сервис подключён через
- * ConversationAnalysisService; повторные разборы (догон, переразбор,
- * перепроверка, предпросмотр) — следующие задания.
+ * ConversationAnalysisService, к повторным — через restoreConversation.
  */
 @Injectable()
 export class ConversationSourceService {
@@ -122,6 +122,23 @@ export class ConversationSourceService {
 
             return null;
         }
+    }
+
+    /**
+     * Главная запись по подтверждённому составу (его положила в задание
+     * ранняя запись): записи `recordIds` читаются и склеиваются, модель не
+     * зовётся. Что-то не так — `null`: вызывающий идёт обычным `resolve`.
+     */
+    resolveKnown(
+        domain: string,
+        recordIds: readonly number[],
+    ): Promise<ConversationResolution | null> {
+        return resolveKnownConversation(
+            this.reader,
+            this.logger,
+            domain,
+            recordIds,
+        );
     }
 
     /**
