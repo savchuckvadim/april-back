@@ -1,7 +1,4 @@
-import { CallContextBuilderService } from '../services/call-context-builder.service';
 import { CALL_HISTORY_LOOKUP_LIMIT } from '../services/call-context-history.const';
-import type { HistoryAiRecord } from '../services/call-context-history-result.util';
-import type { HistoryRow } from '../services/call-context-history.util';
 import {
     analysisRecord,
     fullAnalysis,
@@ -11,56 +8,11 @@ import {
     resumeRecord,
     supersededAnalysis,
 } from './call-context-history.fixture';
-
-const DOMAIN = 'test.bitrix24.ru';
-
-const currentRow = {
-    id: '115',
-    domain: DOMAIN,
-    activityId: '901',
-    entityType: 'deal',
-    entityId: '555',
-    callStartedAt: new Date('2026-08-05T10:00:00Z'),
-    text: 'текст',
-};
-
-/**
- * Построитель паспорта с одной живой частью — историей: CRM недоступна
- * (паспорт naked), хранилище и ais отдают заданные строки и записи.
- */
-function makeBuilder(options: {
-    previous?: HistoryRow[];
-    records?: HistoryAiRecord[];
-    recordsError?: boolean;
-}) {
-    const transcriptionStore = {
-        findRecentByEntity: jest.fn().mockResolvedValue(options.previous ?? []),
-    };
-    const aiService = {
-        findByTranscriptionIds: options.recordsError
-            ? jest.fn().mockRejectedValue(new Error('db down'))
-            : jest.fn().mockResolvedValue(options.records ?? []),
-    };
-    const service = new CallContextBuilderService(
-        {
-            init: jest.fn().mockRejectedValue(new Error('portal down')),
-        } as never,
-        transcriptionStore as never,
-        aiService as never,
-        {
-            getClient: () => ({
-                get: jest.fn().mockResolvedValue(null),
-                set: jest.fn().mockResolvedValue('OK'),
-            }),
-        } as never,
-        { resolve: jest.fn() } as never,
-        {
-            resolve: jest.fn().mockResolvedValue({ ownOrgNames: [] }),
-        } as never,
-    );
-
-    return { service, transcriptionStore, aiService };
-}
+import {
+    currentRow,
+    DOMAIN,
+    makeBuilder,
+} from './call-context-builder.history.fixture';
 
 describe('CallContextBuilderService: история прошлых звонков из разбора', () => {
     beforeEach(resetRecordIds);
@@ -98,6 +50,7 @@ describe('CallContextBuilderService: история прошлых звонко�
 
         expect(passport.history).toEqual([
             {
+                transcriptionId: '90',
                 startedAt: '2026-08-01T09:00:00.000Z',
                 resume: 'Клиент просил прислать КП на трёх сотрудников.',
                 outcome: 'Перезвон с датой',
@@ -108,12 +61,14 @@ describe('CallContextBuilderService: история прошлых звонко�
                 },
             },
             {
+                transcriptionId: '80',
                 startedAt: '2026-07-20T09:00:00.000Z',
                 resume: 'Обещали выслать КП в среду',
                 outcome: null,
                 nextStep: null,
             },
             {
+                transcriptionId: '70',
                 startedAt: '2026-07-10T09:00:00.000Z',
                 resume: null,
                 outcome: null,

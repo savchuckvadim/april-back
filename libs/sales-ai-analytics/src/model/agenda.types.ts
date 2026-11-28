@@ -1,3 +1,4 @@
+import type { CallReportConnectionLostSource } from '@lib/portal-lib/pbx/pbx-aicall-smart/type/call-report-connection-lost.util';
 import type { AnalysisSection } from './sections.util';
 
 /**
@@ -45,6 +46,12 @@ export interface AgendaCallRow {
     riskEvidence?: AgendaRiskEvidence[];
     /** Следующий шаг разбора; нет поля — «без даты» не определяется. */
     nextStep?: AgendaNextStep | null;
+    /**
+     * Факты отчёта разбора — из них читаются исход разговора и сбои: если
+     * отмечен обрыв связи, шаг без даты — «неизвестно», а не «без даты».
+     * Поле необязательное — без него звонок считается без обрыва.
+     */
+    report?: CallReportConnectionLostSource | null;
     text: string | null;
 }
 

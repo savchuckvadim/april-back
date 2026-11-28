@@ -15,6 +15,13 @@ export interface CallHistoryNextStep {
 
 /** Один прошлый звонок той же сущности — для контекста истории. */
 export interface CallPassportHistoryItem {
+    /**
+     * Номер расшифровки этого звонка. Нужен, чтобы убрать из истории записи
+     * того же разговора (call-context-history-conversation.util). Поле
+     * необязательное: паспорт, положенный в кэш до появления поля, его не
+     * содержит — такой элемент из истории не убирается.
+     */
+    transcriptionId?: string;
     startedAt: string | null;
     /**
      * Краткое резюме звонка: summary действующего разбора, а если разбора

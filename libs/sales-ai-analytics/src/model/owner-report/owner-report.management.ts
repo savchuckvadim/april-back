@@ -2,6 +2,7 @@ import { CRM_ISSUE_CODES } from './owner-report.objections';
 import { buildTypeGroups, postponedWithDate } from './owner-report.overview';
 import {
     advancedShare,
+    nextStepDatedOf,
     shareOf,
     shareWhere,
     talkedOf,
@@ -105,7 +106,7 @@ export function buildManagement(input: ManagementInput): OwnerReportManagement {
         row => row.group === 'presentation',
     );
     const repeat = presentation?.advancedOfContacted ?? shareOf(0, 0);
-    const stage = shareWhere(contacted, call => call.nextStepDated);
+    const stage = shareWhere(contacted, nextStepDatedOf);
     const needs = shareWhere(contacted, call => call.needsFound);
     const upsell = shareWhere(contacted, call => call.upsellAttempted);
     const objections = shareWhere(

@@ -28,6 +28,7 @@ import {
 } from '../conversation/conversation-restore.util';
 import { ConversationSourceService } from '../conversation/conversation-source.service';
 import { CallContextBuilderService } from './call-context-builder.service';
+import { passportWithoutConversationRecords } from './call-context-history-conversation.util';
 import { CallFocusAnalysisService } from './call-focus-analysis.service';
 import type { StoredFocusPasses } from './call-focus-stored.util';
 
@@ -129,7 +130,7 @@ export class CallAnalysisRerunService {
             domain,
             transcript,
             callTypeOfAnalysis(input.source),
-            await this.passportBlock(row),
+            await this.passportBlock(row, conversation),
             hasOptions
                 ? {
                       ...(input.model === null ? {} : { model: input.model }),
@@ -154,12 +155,20 @@ export class CallAnalysisRerunService {
         return { row, dto, usage, conversation };
     }
 
-    /** Паспорт звонка тем же построителем, что у штатного разбора; сбой — без паспорта. */
+    /**
+     * Паспорт звонка тем же построителем, что у штатного разбора; сбой — без
+     * паспорта. У разговора из нескольких записей — без записей своего
+     * разговора в истории прошлых звонков.
+     */
     private async passportBlock(
         row: TranscriptionPipelineView,
+        conversation: RestoredConversation | null,
     ): Promise<string | undefined> {
         try {
-            const passport = await this.contextBuilder.build(row);
+            const passport = passportWithoutConversationRecords(
+                await this.contextBuilder.build(row),
+                conversation?.source.conversation,
+            );
 
             return this.contextBuilder.renderForPrompt(passport) || undefined;
         } catch {

@@ -1,4 +1,4 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
     ANALYSIS_PREVIEW_POINT_KINDS,
     type AnalysisPreviewCoverage,
@@ -8,6 +8,7 @@ import {
     type AnalysisPreviewResult,
     type AnalysisPreviewSectionScore,
 } from '@lib/call-lib/call-report/analysis-preview';
+import { AnalysisPreviewTextsDto } from './analysis-preview-texts.dto';
 
 const POINT_KIND_DESCRIPTION =
     'Вид места: section — раздел разговора, need — потребность клиента, ' +
@@ -244,4 +245,13 @@ export class AnalysisPreviewResultDto implements AnalysisPreviewResult {
         required: false,
     })
     longCall?: AnalysisPreviewLongCallDto | null;
+
+    @ApiPropertyOptional({
+        description:
+            'Тексты проверочного разбора и действующего (резюме, ' +
+            'рекомендации, шаг, разделы, возражения, методика) — чтобы ' +
+            'сравнить два разбора рядом; нет — читаемых текстов нет.',
+        type: AnalysisPreviewTextsDto,
+    })
+    texts?: AnalysisPreviewTextsDto;
 }

@@ -1,5 +1,6 @@
 import { registryDefault } from '../params/registry.access';
 import { MetricValue, rateMetric } from './metric';
+import { isNextStepUnknown } from './next-step-known';
 import { minDurationSecOf, type MinDurationSecByType } from './pulse-duration';
 import {
     PULSE_EXEMPLAR_MIN_SCORE,
@@ -96,13 +97,18 @@ function groupBy<T>(
     return groups;
 }
 
+/** Звонки, по которым судят о шаге: оборванные связью без даты — «неизвестно». */
+const knownStepRows = (rows: readonly DatedRow[]): DatedRow[] =>
+    rows.filter(item => !isNextStepUnknown(item.row));
+
 function nextStepRate(
     rows: readonly DatedRow[],
     noneBelow?: number,
 ): MetricValue {
+    const known = knownStepRows(rows);
     return rateMetric(
-        rows.filter(item => hasNextStepDate(item.row)).length,
-        rows.length,
+        known.filter(item => hasNextStepDate(item.row)).length,
+        known.length,
         noneBelow,
     );
 }
@@ -135,7 +141,11 @@ function buildByManager(
                 analyzed: rows.length,
                 nextStepDateRate: nextStepRate(rows, managerMinN),
                 noDateCallIds: sorted
-                    .filter(item => !hasNextStepDate(item.row))
+                    .filter(
+                        item =>
+                            !hasNextStepDate(item.row) &&
+                            !isNextStepUnknown(item.row),
+                    )
                     .slice(0, PULSE_DEFAULTS.examplesPerManager)
                     .map(item => item.row.transcriptionId),
                 dateCallId: exemplarCallId(
@@ -154,8 +164,8 @@ function buildDaily(
 ): XmrPoint[] {
     const byDay = groupBy(analyzed, item => item.day);
     return historyDays.flatMap(day => {
-        const rows = byDay.get(day);
-        if (!rows || rows.length === 0) {
+        const rows = knownStepRows(byDay.get(day) ?? []);
+        if (rows.length === 0) {
             return [];
         }
         const hits = rows.filter(item => hasNextStepDate(item.row)).length;

@@ -40,6 +40,7 @@ export function toPulseRow(row: DatedLiteRow): PulseCallRow {
         callType: row.callType,
         analysisPresent: row.analysisPresent,
         nextStep: row.nextStep,
+        report: row.report,
         riskFlags: row.riskFlags,
         coachingPriority: row.coachingPriority,
         // Для звонка-образца «С кем поработать»: лучшая оценка, не свежесть.
@@ -68,6 +69,7 @@ export function toAgendaRow(row: DatedLiteRow): AgendaCallRow {
             quote: item.quote,
         })),
         nextStep: row.nextStep,
+        report: row.report,
         text: null,
     };
 }

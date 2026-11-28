@@ -93,7 +93,8 @@ const EVIDENCE_TITLES = {
     fact: 'факт разговора, цитата по возможности',
 } as const;
 
-const STATUS_TITLES = {
+/** Русские подписи статусов пункта методики в разборе. */
+export const CHECKPOINT_STATUS_TITLES = {
     done: 'выполнен',
     missed: 'пропущен',
     not_applicable: 'не применимо',
@@ -158,7 +159,7 @@ export function buildMethodologyCatalog(): MethodologyCatalog {
         })),
         statuses: CHECKPOINT_STATUSES.map(code => ({
             code,
-            title: STATUS_TITLES[code],
+            title: CHECKPOINT_STATUS_TITLES[code],
         })),
         capTargets: METHODOLOGY_CAP_TARGETS.map(code => ({
             code,

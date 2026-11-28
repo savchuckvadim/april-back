@@ -1,6 +1,10 @@
 import { CALL_REPORT_SECTION_CODES } from '@lib/portal-lib/pbx/pbx-aicall-smart/type/pbx-aicall-smart.type';
 import { markedOf } from './owner-report.overview';
-import { advancedShare, shareWhere } from './owner-report.share';
+import {
+    advancedShare,
+    nextStepDatedOf,
+    shareWhere,
+} from './owner-report.share';
 import type {
     OwnerReportCall,
     OwnerReportPresentationManagerRow,
@@ -75,7 +79,7 @@ export function buildPresentations(
         advancedByNeeds: advancedShare(byNeeds),
         advancedTemplate: advancedShare(template),
         closingAttempted: shareWhere(rows, call => call.closingAttempted),
-        nextStepDated: shareWhere(rows, call => call.nextStepDated),
+        nextStepDated: shareWhere(rows, nextStepDatedOf),
         objectionsHandled: shareWhere(
             rows.flatMap(call => call.objections),
             objection => objection.handled,

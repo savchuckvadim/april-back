@@ -1,3 +1,4 @@
+import type { CallReportConnectionLostSource } from '@lib/portal-lib/pbx/pbx-aicall-smart/type/call-report-connection-lost.util';
 import type { MetricValue } from './metric';
 import type { MinDurationSecByType } from './pulse-duration';
 import type { WorkCalendar } from './workdays.util';
@@ -22,6 +23,12 @@ export interface PulseCallRow {
     callType?: string | null;
     analysisPresent: boolean;
     nextStep: PulseNextStep | null;
+    /**
+     * Факты отчёта разбора — из них читаются исход разговора и сбои: если
+     * отмечен обрыв связи, шаг без даты — «неизвестно» и в долях шага не
+     * считается. Поле необязательное — без него звонок считается без обрыва.
+     */
+    report?: CallReportConnectionLostSource | null;
     riskFlags: string[];
     coachingPriority: string | null;
     /**

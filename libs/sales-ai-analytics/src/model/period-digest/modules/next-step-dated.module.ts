@@ -1,3 +1,4 @@
+import { withKnownNextStep } from '../../next-step-known';
 import { ruCount } from '../../ru-text.util';
 import { hasDatedNextStep } from '../period-digest.anchors';
 import {
@@ -67,7 +68,9 @@ export const nextStepDatedModule: DigestModule = {
             norm: Math.max(...norms),
             comparison: comparison.join(', '),
             evidence: digestEvidenceOf(
-                context.rows.filter(row => !hasDatedNextStep(row)),
+                withKnownNextStep(context.rows).filter(
+                    row => !hasDatedNextStep(row),
+                ),
             ),
         };
     },
