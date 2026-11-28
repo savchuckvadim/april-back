@@ -73,6 +73,38 @@ const setRow = (name: string) => ({
     ProductName: name,
 });
 
+/**
+ * Короткая таблица цен с заголовками наборов, как в КП 27.11.2026: одна
+ * общая строка и два набора по строке. Таблица до трёх строк не рвётся.
+ */
+const oneGeneralTwoSetsByOne = productRowsWithSets(
+    base.ProductRows.slice(0, 1),
+    [
+        [setRow('ГАРАНТ-Профессионал. Бухгалтерия, 3 одновременных доступа')],
+        [setRow('Правовой консалтинг и Академия ГАРАНТ')],
+    ],
+);
+
+/** Подпись под «Стоимостью» в две строки, как у договора сопровождения */
+const LONG_PRICE_CAPTION =
+    'Услуги по сопровождению экземпляров Систем ГАРАНТ: информационное обслуживание, обновление и консультации на весь срок договора';
+
+/**
+ * Короткая таблица цен после наполнения с `regions` региональными блоками:
+ * от их числа зависит, где на листе начнётся раздел «Стоимость». Заголовок
+ * с подписью уходят на следующий лист вместе с таблицей (orphan-price-heading).
+ */
+const smallPriceAfterRegions = (
+    regions: number,
+    rows: Partial<IOfferWordRenderData>,
+): Partial<OfferPdfDocumentModel> => ({
+    data: createOfferRenderDataFixture({
+        infoblocksByGroups: withRegions(regions),
+        GeneralProductByContractName: LONG_PRICE_CAPTION,
+        ...rows,
+    }),
+});
+
 /** Общий набор из двух строк и два набора для сравнения по две строки */
 const twoSetsByTwoRows = productRowsWithSets(base.ProductRows, [
     [
@@ -763,6 +795,33 @@ export const AUDIT_SCENARIOS: AuditScenario[] = [
             }),
         },
     },
+    // короткая таблица цен с наборами после наполнения разной длины: «Стоимость»
+    // с подписью не остаются внизу листа без таблицы (КП 27.11.2026)
+    ...[2, 5, 8, 11].map(
+        (regions): AuditScenario => ({
+            name: `38-small-price-sets-after-regions-${regions}`,
+            settings: {},
+            model: smallPriceAfterRegions(regions, {
+                ProductRows: oneGeneralTwoSetsByOne,
+                TotalRow: undefined,
+            }),
+        }),
+    ),
+    // то же с итогом и фразой об акции: неделимый блок выше
+    ...[3, 7, 10].map(
+        (regions): AuditScenario => ({
+            name: `39-small-price-totals-after-regions-${regions}`,
+            settings: {
+                salePhrase: 'Специальное предложение действует до конца месяца',
+            },
+            model: smallPriceAfterRegions(regions, {
+                ProductRows: [
+                    ...base.ProductRows,
+                    setRow('Правовой консалтинг и Академия ГАРАНТ'),
+                ],
+            }),
+        }),
+    ),
     // печать, подпись руководителя и логотип поставщика (картинки из
     // provider_images): блок подписи под длинным письмом становится выше
     // (96 pt вместо 36), логотип стоит в шапке «Классики» и «Призмы»
@@ -772,6 +831,32 @@ export const AUDIT_SCENARIOS: AuditScenario[] = [
         images: createAuditProviderImages,
         model: {
             letter: { appeal: 'Уважаемый Иван Петрович!', text: letterText(6) },
+        },
+    },
+    // КП без сопроводительного письма (withLetter: false): письма и подписи
+    // нет, хотя печать и подпись поставщика включены и картинки есть. «Сначала
+    // цена» с большим наполнением: цена идёт своим листом, наполнение со
+    // следующего; у «Модерна» страница письма не печатается вовсе
+    {
+        name: '40-no-letter-price-first-many-rows',
+        settings: { withLetter: false, isPriceFirst: true },
+        images: createAuditProviderImages,
+        model: {
+            data: createOfferRenderDataFixture({
+                ProductRows: manyRows,
+                infoblocksByGroups: withRegions(12),
+            }),
+        },
+    },
+    // то же при обычном порядке: 14 цен после наполнения открывают свой лист
+    {
+        name: '41-no-letter-many-prices-after-infoblocks',
+        settings: { withLetter: false },
+        model: {
+            data: createOfferRenderDataFixture({
+                ProductRows: fourteenRows,
+                infoblocksByGroups: withRegions(12),
+            }),
         },
     },
     // латиница в заголовке и у получателя после документов без неё: при

@@ -39,6 +39,32 @@ describe('настройки PDF-КП', () => {
         );
     });
 
+    it('письмо по умолчанию включено (старые запросы без поля), выключается явно', () => {
+        expect(resolveOfferPdfSettings().withLetter).toBe(true);
+        expect(resolveOfferPdfSettings({}).withLetter).toBe(true);
+        expect(resolveOfferPdfSettings({ withLetter: null }).withLetter).toBe(
+            true,
+        );
+        expect(resolveOfferPdfSettings({ withLetter: false }).withLetter).toBe(
+            false,
+        );
+    });
+
+    it('скидка в таблице цен по умолчанию показывается (старые запросы как раньше), скрывается явно', () => {
+        expect(OFFER_PDF_DEFAULT_SETTINGS.showDiscount).toBe(true);
+        expect(resolveOfferPdfSettings().showDiscount).toBe(true);
+        expect(resolveOfferPdfSettings({}).showDiscount).toBe(true);
+        expect(
+            resolveOfferPdfSettings({ showDiscount: null }).showDiscount,
+        ).toBe(true);
+        expect(
+            resolveOfferPdfSettings({ showDiscount: false }).showDiscount,
+        ).toBe(false);
+        expect(
+            resolveOfferPdfSettings({ showDiscount: true }).showDiscount,
+        ).toBe(true);
+    });
+
     it('фраза об акции обрезается, пустая → null', () => {
         expect(
             resolveOfferPdfSettings({ salePhrase: '  акция  ' }).salePhrase,

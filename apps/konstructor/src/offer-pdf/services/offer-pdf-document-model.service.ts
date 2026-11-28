@@ -16,6 +16,7 @@ import {
     OfferPdfImages,
     OfferPdfSigner,
 } from '../model/offer-pdf-document.model';
+import { readErrorText } from '../lib/read-error-text.util';
 import { OfferPdfPrintInput } from '../model/offer-pdf-print-input';
 import { resolveOfferPdfSettings } from '../model/offer-pdf-settings';
 import { OFFER_PDF_DEFAULT_TEMPLATE_CODE } from '../model/offer-pdf-template-code';
@@ -57,17 +58,6 @@ const imageSlot = (role: ProviderImageRole): keyof OfferPdfImages | null => {
     }
 };
 
-/** Ошибка чтения одной строкой: переносы в тексте ошибки Prisma лог не ломают. */
-const readErrorText = (error: unknown): string => {
-    const code =
-        typeof error === 'object' && error !== null && 'code' in error
-            ? error.code
-            : null;
-    if (code === 'P2021') return 'нет таблицы provider_images';
-    const message = error instanceof Error ? error.message : String(error);
-    return message.replace(/\s+/g, ' ').trim().slice(0, 300);
-};
-
 export interface OfferPdfModelOptions {
     /** Название варианта комплекта для титульника и первого листа */
     variantTitle?: string | null;
@@ -94,19 +84,27 @@ export class OfferPdfDocumentModelService {
         dto: OfferPdfPrintInput,
         options: OfferPdfModelOptions = {},
     ): Promise<OfferPdfDocumentModel> {
-        const letterText = cleanText(dto.letter?.text);
+        const settings = resolveOfferPdfSettings(dto.settings);
+        // письма нет — текст запроса и письмо портала не нужны, портал не читаем
+        const letterText = settings.withLetter
+            ? cleanText(dto.letter?.text)
+            : null;
+        const needPortalLetter = settings.withLetter && !letterText;
         const [data, provider, portalLetter] = await Promise.all([
             this.renderDataService.getOfferRenderData(dto),
             this.providerService.findById(Number(dto.providerId)),
-            letterText ? Promise.resolve(null) : this.portalLetter(dto.domain),
+            needPortalLetter
+                ? this.portalLetter(dto.domain)
+                : Promise.resolve(null),
         ]);
 
-        const settings = resolveOfferPdfSettings(dto.settings);
         // логотип читается всегда, печать и подпись руководителя — при «с
-        // печатями и подписями»
+        // печатями и подписями» и только с письмом: подпись стоит под ним
         const images = await this.providerImageSet(
             provider,
-            settings.withStamps ? PDF_IMAGE_ROLES : PDF_LOGO_ROLES,
+            settings.withStamps && settings.withLetter
+                ? PDF_IMAGE_ROLES
+                : PDF_LOGO_ROLES,
         );
 
         return {

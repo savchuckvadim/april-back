@@ -49,7 +49,19 @@ export class OfferPdfSettingsDto implements OfferPdfSettingsInput {
     viewMode?: DocumentFieldViewMode;
 
     @ApiPropertyOptional({
-        description: 'Блок подписи руководителя и печати в конце документа.',
+        description:
+            'Сопроводительное письмо. false: КП без письма, печать и подпись поставщика, что стоят под ним, тоже не печатаются (withStamps на них не влияет). Без поля КП печатается с письмом, как раньше. У стиля, где письмо стоит на промо-странице (moderne), страница тоже не печатается.',
+        type: Boolean,
+        default: true,
+        example: true,
+    })
+    @IsOptional()
+    @IsBoolean()
+    withLetter?: boolean;
+
+    @ApiPropertyOptional({
+        description:
+            'Блок подписи руководителя и печати под письмом. Без письма (withLetter: false) не печатается.',
         type: Boolean,
         default: true,
         example: true,
@@ -110,9 +122,23 @@ export class OfferPdfSettingsDto implements OfferPdfSettingsInput {
     @IsOptional()
     @IsBoolean()
     withPromo?: boolean;
+
+    @ApiPropertyOptional({
+        description:
+            'Показывать скидку в таблице цен КП: колонку «Скидка» и цену до скидки. false: колонки нет, в «Цене» цена со скидкой, в итогах и в остальном КП скидки тоже нет. Без поля скидка показывается, как раньше. На счёт настройка не влияет: в счёте скидка видна всегда, когда она есть у строк.',
+        type: Boolean,
+        default: true,
+        example: true,
+    })
+    @IsOptional()
+    @IsBoolean()
+    showDiscount?: boolean;
 }
 
-/** Сопроводительное письмо; пустые поля шаблон заполняет сам. */
+/**
+ * Сопроводительное письмо; пустые поля шаблон заполняет сам. Выключается
+ * настройкой `settings.withLetter`: тогда письмо в документ не попадает.
+ */
 export class OfferPdfLetterDto {
     @ApiPropertyOptional({
         description: 'Обращение над текстом письма.',
@@ -141,8 +167,7 @@ export class OfferPdfLetterDto {
  * Запрос на КП в PDF: те же данные, что для Word-шаблона (цены, наполнение,
  * реквизиты, получатель, менеджер), без полей Word-шаблона, плюс код
  * PDF-шаблона, настройки, письмо и номер документа. Счёт необязателен: он
- * собирается тем же сервисом и тем же шаблоном счёта, что у Word-КП, и
- * переводится в PDF.
+ * рисуется сразу в PDF тем же движком, что КП, по данным счёта Word-КП.
  */
 export class OfferPdfGenerateDto extends OmitType(
     OfferWordByTemplateGenerateDto,
@@ -154,11 +179,13 @@ export class OfferPdfGenerateDto extends OmitType(
         'isWord',
         'withoutQueue',
         'onlyBitrixSave',
+        // у PDF-КП флаг письма лежит в settings.withLetter
+        'withLetter',
     ] as const,
 ) {
     @ApiPropertyOptional({
         description:
-            'Данные счёта: нужен ли общий счёт и счета по наборам для сравнения, дата оплаты, номер. Нужен хотя бы один из флагов needGeneralInvoice и needManyInvoices: тогда после КП собираются счета тем же шаблоном, что у Word-КП (шаблон подбирается по порталу, поставщику, типу клиента и виду поставки), и переводятся в PDF. Без поля счёт не делается. Превью (preview) счёт не собирает никогда.',
+            'Данные счёта: нужен ли общий счёт и счета по наборам для сравнения, дата оплаты, номер. Нужен хотя бы один из флагов needGeneralInvoice и needManyInvoices: тогда после КП счета рисуются сразу в PDF (без Word-шаблона и LibreOffice) по тем же данным, что идут в Word-счёт: реквизиты поставщика, получатель, строки, итоги. Печать и подписи идут по settings.withStamps, QR для оплаты печатается, когда он загружен у реквизитов поставщика (роль qr). Скидка в счёте видна всегда, когда она есть у строк. Без поля счёт не делается. Превью (preview) счёт не собирает никогда.',
         type: InvoiceDataDto,
     })
     @IsOptional()
@@ -168,7 +195,7 @@ export class OfferPdfGenerateDto extends OmitType(
 
     @ApiPropertyOptional({
         description:
-            'Идентификатор шаблона счёта. Пустой или не передан — шаблон подбирается сам по порталу, поставщику, типу клиента и виду поставки.',
+            'Не используется: счёт PDF-КП рисуется без Word-шаблона. Поле оставлено, чтобы прежние запросы проходили проверку.',
         type: String,
         example: '',
     })

@@ -104,6 +104,41 @@ describe('классический PDF-шаблон КП', () => {
         expect(text).not.toContain('А. В. Кузнецов');
     });
 
+    it('письмо выключено: письма и подписи нет, наполнение, цена и менеджер на месте', () => {
+        const text = renderTexts({ withLetter: false });
+        expect(text).not.toContain('Здравствуйте, Иван Петрович!');
+        expect(text).not.toContain('Благодарим за интерес');
+        // подпись и печать стоят под письмом: настройка withStamps включена, но без письма их нет
+        expect(OFFER_PDF_DEFAULT_SETTINGS.withStamps).toBe(true);
+        expect(text).not.toContain('А. В. Кузнецов');
+        expect(text).toContain('Информационное наполнение');
+        expect(text).toContain('Стоимость');
+        expect(text).toContain('Мария Сидорова');
+    });
+
+    it('письмо выключено и «сначала цена»: цена, затем наполнение, без письма и подписи', () => {
+        const text = renderTexts({ withLetter: false, isPriceFirst: true });
+        expect(text).not.toContain('Здравствуйте, Иван Петрович!');
+        expect(text).not.toContain('А. В. Кузнецов');
+        expect(text.indexOf('Стоимость')).toBeLessThan(
+            text.indexOf('Информационное наполнение'),
+        );
+    });
+
+    it('письмо выключено: текст письма из запроса в документ не попадает', () => {
+        const text = renderTexts(
+            { withLetter: false },
+            {
+                letter: {
+                    appeal: 'Уважаемый Иван Петрович!',
+                    text: 'Свой текст письма с <color>акцентом</color>.',
+                },
+            },
+        );
+        expect(text).not.toContain('Уважаемый Иван Петрович!');
+        expect(text).not.toContain('акцентом');
+    });
+
     it('письмо и обращение из запроса заменяют текст по умолчанию', () => {
         const text = renderTexts(
             {},
@@ -142,6 +177,47 @@ describe('классический PDF-шаблон КП', () => {
             },
         );
         expect(withoutDiscount).not.toContain('Скидка');
+    });
+
+    describe('настройка showDiscount', () => {
+        it('по умолчанию скидка показывается: колонка, процент и цена до скидки', () => {
+            const text = renderTexts();
+            expect(text).toContain('Скидка');
+            expect(text).toContain('15 %');
+            expect(text).toContain('12 500,00');
+        });
+
+        it('выключена: колонки «Скидка» нет, в «Цене» цена со скидкой', () => {
+            const text = renderTexts({ showDiscount: false });
+            expect(text).not.toContain('Скидка');
+            expect(text).not.toContain('15 %');
+            // цена до скидки (по прайсу) не печатается, цена со скидкой — да
+            expect(text).not.toContain('12 500,00');
+            expect(text).toContain('10 625,00');
+            // сумма строки и итог остаются
+            expect(text).toContain('127 500,00');
+            expect(text).toContain('145 500,00');
+        });
+
+        it('итоги КП скидку не печатают ни при какой настройке', () => {
+            // TotalDiscountSum образца
+            expect(renderTexts()).not.toContain('22 500,00');
+            expect(renderTexts({ showDiscount: false })).not.toContain(
+                '22 500,00',
+            );
+        });
+
+        it('строки без скидки: настройка ничего не меняет', () => {
+            const rows = createOfferRenderDataFixture().ProductRows.map(
+                row => ({ ...row, ProductDiscountPercent: '0' }),
+            );
+            const overrides = {
+                data: createOfferRenderDataFixture({ ProductRows: rows }),
+            };
+            expect(renderTexts({ showDiscount: false }, overrides)).toBe(
+                renderTexts({ showDiscount: true }, overrides),
+            );
+        });
     });
 
     it('фраза об акции и пустое наполнение', () => {

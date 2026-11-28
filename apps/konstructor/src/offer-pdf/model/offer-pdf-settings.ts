@@ -10,6 +10,12 @@ import {
 export interface OfferPdfSettings {
     descriptionMode: DocumentFieldDescriptionMode;
     viewMode: DocumentFieldViewMode;
+    /**
+     * Сопроводительное письмо. Выключено: КП идёт без письма, а печать и
+     * подпись поставщика, что стоят под ним, не печатаются (решение владельца
+     * 27.11.2026). Запросы без поля печатают письмо, как раньше.
+     */
+    withLetter: boolean;
     withStamps: boolean;
     withManager: boolean;
     isPriceFirst: boolean;
@@ -18,6 +24,12 @@ export interface OfferPdfSettings {
     withCover: boolean;
     /** Промо-страница после титульника — у стилей, где она есть */
     withPromo: boolean;
+    /**
+     * Скидка в таблице цен: колонка «Скидка» и цена до скидки. Выключено:
+     * колонки нет, в «Цене» цена со скидкой, как у КП без скидок. На счёт не
+     * влияет: в счёте скидка видна всегда, когда она есть у строк.
+     */
+    showDiscount: boolean;
 }
 
 /** Вход с фронта: любое поле можно не передавать — подставится умолчание. */
@@ -28,12 +40,14 @@ export type OfferPdfSettingsInput = {
 export const OFFER_PDF_DEFAULT_SETTINGS: Readonly<OfferPdfSettings> = {
     descriptionMode: DocumentFieldDescriptionMode.SMALL,
     viewMode: DocumentFieldViewMode.LIST,
+    withLetter: true,
     withStamps: true,
     withManager: true,
     isPriceFirst: false,
     salePhrase: null,
     withCover: true,
     withPromo: true,
+    showDiscount: true,
 };
 
 export const resolveOfferPdfSettings = (
@@ -45,6 +59,7 @@ export const resolveOfferPdfSettings = (
             input?.descriptionMode ??
             OFFER_PDF_DEFAULT_SETTINGS.descriptionMode,
         viewMode: input?.viewMode ?? OFFER_PDF_DEFAULT_SETTINGS.viewMode,
+        withLetter: input?.withLetter ?? OFFER_PDF_DEFAULT_SETTINGS.withLetter,
         withStamps: input?.withStamps ?? OFFER_PDF_DEFAULT_SETTINGS.withStamps,
         withManager:
             input?.withManager ?? OFFER_PDF_DEFAULT_SETTINGS.withManager,
@@ -53,5 +68,7 @@ export const resolveOfferPdfSettings = (
         salePhrase: salePhrase.length > 0 ? salePhrase : null,
         withCover: input?.withCover ?? OFFER_PDF_DEFAULT_SETTINGS.withCover,
         withPromo: input?.withPromo ?? OFFER_PDF_DEFAULT_SETTINGS.withPromo,
+        showDiscount:
+            input?.showDiscount ?? OFFER_PDF_DEFAULT_SETTINGS.showDiscount,
     };
 };
