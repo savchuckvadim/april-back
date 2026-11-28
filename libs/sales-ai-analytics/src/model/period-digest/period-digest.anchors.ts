@@ -4,6 +4,7 @@ import {
 } from '../attention.sections.util';
 import { bucketOfCallType } from '../buckets';
 import type { DatedLiteRow } from '../dated-lite-row';
+import { withKnownNextStep } from '../next-step-known';
 import { sectionMeansOf } from '../quality-facts.assembler';
 import { nonEmptyText } from '../sections.util';
 import {
@@ -63,6 +64,16 @@ export const digestMean = (values: readonly number[]): DigestValue => ({
 export const hasDatedNextStep = (row: DatedLiteRow): boolean =>
     row.nextStep?.set === true && nonEmptyText(row.nextStep.date) !== null;
 
+/**
+ * Доля звонков со следующим шагом с датой. Оборванный связью разговор без
+ * даты — «неизвестно» (next-step-known): ни в числителе, ни в знаменателе.
+ */
+const datedStepShare = (rows: readonly DatedLiteRow[]): DigestValue => {
+    const known = withKnownNextStep(rows);
+
+    return digestShare(known.filter(hasDatedNextStep).length, known.length);
+};
+
 /** Оценка 1–10 звонка с корзиной; типы вне корзин (прочее) — null. */
 export const digestBucketScore = (row: DatedLiteRow): number | null =>
     row.score !== null && bucketOfCallType(row.callType) !== null
@@ -97,17 +108,18 @@ export const DIGEST_ANCHORS: Readonly<
     [DIGEST_ANCHOR_METRIC.nextStepDatedShare]: {
         unit: DIGEST_UNIT.share,
         direction: DIGEST_DIRECTION.up,
-        measure: rows =>
-            digestShare(rows.filter(hasDatedNextStep).length, rows.length),
+        measure: rows => datedStepShare(rows),
     },
     [DIGEST_ANCHOR_METRIC.nextStepSetShare]: {
         unit: DIGEST_UNIT.share,
         direction: DIGEST_DIRECTION.up,
-        measure: rows =>
-            digestShare(
-                rows.filter(row => row.nextStep?.set === true).length,
-                rows.length,
-            ),
+        measure: rows => {
+            const known = withKnownNextStep(rows);
+            return digestShare(
+                known.filter(row => row.nextStep?.set === true).length,
+                known.length,
+            );
+        },
     },
     [DIGEST_ANCHOR_METRIC.objectionUnhandledShare]: {
         unit: DIGEST_UNIT.share,
@@ -128,7 +140,9 @@ export const DIGEST_ANCHORS: Readonly<
         direction: DIGEST_DIRECTION.down,
         defaultCallTypes: FOLLOWUP_TYPES,
         measure: rows => {
-            const withStep = rows.filter(row => row.nextStep?.set === true);
+            const withStep = withKnownNextStep(rows).filter(
+                row => row.nextStep?.set === true,
+            );
             return digestShare(
                 withStep.filter(row => !hasDatedNextStep(row)).length,
                 withStep.length,

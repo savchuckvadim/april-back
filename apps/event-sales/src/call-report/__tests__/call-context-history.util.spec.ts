@@ -85,6 +85,7 @@ describe('buildCallHistory: отсев и сборка истории паспо
 
         expect(history).toEqual([
             {
+                transcriptionId: '90',
                 startedAt: '2026-08-01T09:00:00.000Z',
                 resume: 'Клиент просил прислать КП на трёх сотрудников.',
                 outcome: 'Перезвон с датой',
@@ -95,6 +96,7 @@ describe('buildCallHistory: отсев и сборка истории паспо
                 },
             },
             {
+                transcriptionId: '80',
                 startedAt: '2026-07-20T09:00:00.000Z',
                 resume: 'Обещали выслать КП в среду',
                 outcome: null,
@@ -107,7 +109,13 @@ describe('buildCallHistory: отсев и сборка истории паспо
         const history = buildCallHistory([previousRow('90')], []);
 
         expect(history).toEqual([
-            { startedAt: null, resume: null, outcome: null, nextStep: null },
+            {
+                transcriptionId: '90',
+                startedAt: null,
+                resume: null,
+                outcome: null,
+                nextStep: null,
+            },
         ]);
     });
 

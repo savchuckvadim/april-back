@@ -16,6 +16,7 @@ import type {
     AgentChecklistEvidenceDto,
 } from '../../agent-gate/dto/agent-analysis-request.dto';
 import { readLongCallMark } from '../long-call/long-call-mark.util';
+import { buildAnalysisPreviewTexts } from './analysis-preview-texts.util';
 
 /**
  * Итог проверки разбора на звонке (задание focus-v3.4): места разбора в
@@ -161,6 +162,7 @@ export function buildAnalysisPreviewResult(input: {
             dto.fiveKEvidence,
         ),
     ];
+    const texts = buildAnalysisPreviewTexts(dto, input.before);
     return {
         promptVersion: input.promptVersion,
         callType: input.callType,
@@ -175,5 +177,6 @@ export function buildAnalysisPreviewResult(input: {
         incompleteParts: [...(dto.incompleteParts ?? [])],
         tokens: dto.usage?.tokens ?? null,
         longCall: readLongCallMark(dto.extra),
+        ...(texts ? { texts } : {}),
     };
 }

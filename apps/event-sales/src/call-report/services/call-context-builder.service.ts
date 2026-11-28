@@ -15,7 +15,7 @@ import { LeadRequestDetectorService } from '../../sales-hooks/lead-to-work/servi
 import { LeadWorkKind } from '../../shared/event-title';
 import { CALL_HISTORY_LOOKUP_LIMIT } from './call-context-history.const';
 import type { CallPassportHistoryItem } from './call-context-history.types';
-import { buildCallHistory } from './call-context-history.util';
+import { buildCallHistoryParts } from './call-context-history.util';
 import {
     renderPassportClassifyHint,
     renderPassportForPrompt,
@@ -149,6 +149,13 @@ export interface CallPassport {
     identity: CallPassportIdentity[];
     /** Последние разборы той же сущности, новые первыми. */
     history: CallPassportHistoryItem[];
+    /**
+     * Запас истории: следующие прошлые звонки той же выборки (до пяти),
+     * в промпт не идут. Из него добирается история, когда из неё убирают
+     * записи разговора текущего звонка. Нет поля — запаса нет (паспорт из
+     * кэша до появления поля, либо звонков больше нет).
+     */
+    historyReserve?: CallPassportHistoryItem[];
 }
 
 /**
@@ -733,7 +740,12 @@ export class CallContextBuilderService {
             const records = await this.aiService.findByTranscriptionIds(
                 previous.map(item => item.id),
             );
-            passport.history = buildCallHistory(previous, records);
+            const { history, reserve } = buildCallHistoryParts(
+                previous,
+                records,
+            );
+            passport.history = history;
+            if (reserve.length) passport.historyReserve = reserve;
         } catch (error) {
             this.logger.warn(
                 `Паспорт: история не собрана (${row.domain}): ${(error as Error).message}`,

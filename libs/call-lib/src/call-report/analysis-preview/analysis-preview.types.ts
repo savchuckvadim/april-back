@@ -11,6 +11,7 @@ import {
     METHODOLOGY_PREVIEW_ID_PATTERN,
     METHODOLOGY_PREVIEW_STATUSES,
 } from '../methodology/methodology-preview.types';
+import type { AnalysisPreviewTexts } from './analysis-preview-texts.types';
 
 /** Сколько хранится состояние проверки, сек. */
 export const ANALYSIS_PREVIEW_TTL_SEC = 3600;
@@ -115,6 +116,12 @@ export interface AnalysisPreviewResult {
      * расшифровке. Нет поля — состояние записано до появления блока.
      */
     longCall?: AnalysisPreviewLongCall | null;
+    /**
+     * Тексты проверочного разбора и действующего — чтобы сравнить два разбора
+     * с текстами рядом. Нет поля — читаемых текстов нет или состояние записано
+     * до появления блока.
+     */
+    texts?: AnalysisPreviewTexts;
 }
 
 /** Состояние проверки в Redis — ответ админки на опрос. */

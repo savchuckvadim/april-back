@@ -14,6 +14,7 @@ import {
     ratePctMetric,
     shiftDate,
     toPortalDate,
+    withKnownNextStep,
 } from '@lib/sales-ai-analytics';
 import { AI_ANALYTICS_ATTENTION_WINDOW_DAYS } from '../../constants/ai-overview.const';
 import { defaultAttentionThresholds } from '../loaders/attention-thresholds.util';
@@ -47,7 +48,11 @@ const isQualityRow = (row: DatedLiteRow, shortCallSec: number): boolean =>
     row.analysisPresent &&
     (row.durationSec === null || row.durationSec >= shortCallSec);
 
-/** Доля «шаг с датой» среди разобранных звонков в окне дней портала. */
+/**
+ * Доля «шаг с датой» среди разобранных звонков в окне дней портала.
+ * Оборванный связью разговор без даты шага — «неизвестно»: ни в числителе,
+ * ни в знаменателе.
+ */
 function windowRate(
     rows: readonly DatedLiteRow[],
     from: string,
@@ -58,7 +63,8 @@ function windowRate(
         const day = toPortalDate(row.callStartedAt, timeZone);
         return day >= from && day <= to;
     });
-    return rateMetric(inWindow.filter(hasNextStepDate).length, inWindow.length);
+    const known = withKnownNextStep(inWindow);
+    return rateMetric(known.filter(hasNextStepDate).length, known.length);
 }
 
 /** Текущее окно — последние windowDays дней периода, предыдущее — перед ним. */

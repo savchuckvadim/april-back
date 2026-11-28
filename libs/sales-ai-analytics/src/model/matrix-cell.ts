@@ -1,6 +1,7 @@
 import { versionsSeriesKey } from '../contracts/versions.types';
 import { MetricValue, scoreMetric } from './metric';
 import { ratePctMetric } from './metric-pct.util';
+import { withKnownNextStep } from './next-step-known';
 import {
     EvidenceCallIds,
     MatrixCallRow,
@@ -122,10 +123,12 @@ function flagRatePct(
 export function buildChecklists(
     rows: readonly MatrixCallRow[],
 ): MatrixChecklists {
+    // Оборванный связью разговор без даты шага — «неизвестно» (next-step-known).
+    const stepKnown = withKnownNextStep(rows);
     const checklists: MatrixChecklists = {
         nextStepDateRatePct: ratePctMetric(
-            rows.filter(hasNextStepDate).length,
-            rows.length,
+            stepKnown.filter(hasNextStepDate).length,
+            stepKnown.length,
         ),
     };
     const hvost = flagRatePct(rows, row => row.hvostDone);

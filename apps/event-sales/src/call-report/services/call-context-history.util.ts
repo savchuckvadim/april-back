@@ -54,28 +54,51 @@ function groupByTranscription(
     return grouped;
 }
 
+/** История паспорта и запас: следующие прошлые звонки той же выборки. */
+export interface CallHistoryParts {
+    /** До {@link CALL_HISTORY_LIMIT} самых свежих звонков — для промпта. */
+    history: CallPassportHistoryItem[];
+    /**
+     * Остальные звонки выборки без ранних записей разговоров, новые первыми.
+     * В промпт не идут: из них история добирается, когда из неё убирают
+     * записи разговора текущего звонка (call-context-history-conversation.util).
+     */
+    reserve: CallPassportHistoryItem[];
+}
+
 /**
  * История паспорта: из прошлых расшифровок (новые первыми) отсеиваются
- * ранние записи разговоров, остаются первые {@link CALL_HISTORY_LIMIT} —
- * самые свежие; у каждой — итог из её разбора (резюме, исход, шаг).
+ * ранние записи разговоров; первые {@link CALL_HISTORY_LIMIT} — самые
+ * свежие — идут в историю, остальные — в запас. У каждого звонка — итог из
+ * его разбора (резюме, исход, шаг) и номер расшифровки.
  */
-export function buildCallHistory(
+export function buildCallHistoryParts(
     previous: readonly HistoryRow[],
     records: readonly HistoryAiRecord[],
-): CallPassportHistoryItem[] {
+): CallHistoryParts {
     const byTranscription = groupByTranscription(records);
     const history: CallPassportHistoryItem[] = [];
+    const reserve: CallPassportHistoryItem[] = [];
     for (const row of previous) {
-        if (history.length >= CALL_HISTORY_LIMIT) break;
         const own = byTranscription.get(row.id) ?? [];
         if (isEarlyConversationRecord(own)) continue;
-        history.push({
+        const item: CallPassportHistoryItem = {
+            transcriptionId: row.id,
             startedAt: row.callStartedAt
                 ? new Date(row.callStartedAt).toISOString()
                 : null,
             ...readCallHistoryResult(own),
-        });
+        };
+        (history.length < CALL_HISTORY_LIMIT ? history : reserve).push(item);
     }
 
-    return history;
+    return { history, reserve };
+}
+
+/** История паспорта без запаса — первые {@link CALL_HISTORY_LIMIT} звонков. */
+export function buildCallHistory(
+    previous: readonly HistoryRow[],
+    records: readonly HistoryAiRecord[],
+): CallPassportHistoryItem[] {
+    return buildCallHistoryParts(previous, records).history;
 }

@@ -15,6 +15,7 @@ import {
     applyScoringCaps,
     findStopWords,
     provenRiskFlagCodes,
+    scoringCapRulesFor,
     type AiScoringSettings,
     type ScoringCapSkipped,
     type ScoringFacts,
@@ -115,9 +116,11 @@ export function applyPeriodScoring(
     const byManager = new Map<string, ManagerScoringTrace>();
     const skipped: ScoringCapSkipped[] = [];
     const capped = rows.map(row => {
+        // Шаг оборванного связью разговора без даты — «неизвестно»: правила по
+        // фактам шага к нему не применяются (scoring-caps-next-step).
         const result = applyScoringCaps(
             row.sections,
-            scoring.caps,
+            scoringCapRulesFor(scoring.caps, row),
             scoringFactsOf(row),
         );
         for (const item of result.skipped) {

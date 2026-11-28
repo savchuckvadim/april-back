@@ -33,6 +33,7 @@ import type {
 } from './attention.types';
 import { bucketOfCallType } from './buckets';
 import type { DatedLiteRow } from './dated-lite-row';
+import { isNextStepUnknown } from './next-step-known';
 import type {
     AttentionThresholds,
     ManagerFollowupFacts,
@@ -78,9 +79,14 @@ const hasWeakSection = (
     max: number,
 ): boolean => scoredSections(row, codes).some(section => section.score <= max);
 
-/** Следующий шаг назначен, а даты нет. */
+/**
+ * Следующий шаг назначен, а даты нет. Оборванный связью разговор без даты —
+ * «неизвестно» (next-step-known): сюда не входит.
+ */
 const isNextStepWithoutDate = (row: DatedLiteRow): boolean =>
-    row.nextStep?.set === true && nonEmptyText(row.nextStep.date) === null;
+    row.nextStep?.set === true &&
+    nonEmptyText(row.nextStep.date) === null &&
+    !isNextStepUnknown(row);
 
 const sortedIds = (rows: readonly DatedLiteRow[]): string[] =>
     rows.map(row => row.transcriptionId).sort();
@@ -120,7 +126,9 @@ function followupFactsOf(
     const known = followups.flatMap(row =>
         row.objections.filter(objection => objection.handled !== null),
     );
-    const withStep = followups.filter(row => row.nextStep?.set === true);
+    const withStep = followups.filter(
+        row => row.nextStep?.set === true && !isNextStepUnknown(row),
+    );
     return {
         n: followups.length,
         objectionsKnown: known.length,

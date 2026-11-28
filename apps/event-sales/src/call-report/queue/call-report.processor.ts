@@ -56,6 +56,7 @@ import {
     CallContextBuilderService,
     CallPassport,
 } from '../services/call-context-builder.service';
+import { passportWithoutConversationRecords } from '../services/call-context-history-conversation.util';
 import { CallDeepAnalysisService } from '../services/call-deep-analysis.service';
 import { CallFocusAnalysisService } from '../services/call-focus-analysis.service';
 import { CallReportSettingsService } from '../services/call-report-settings.service';
@@ -410,7 +411,13 @@ export class CallReportProcessor {
             }
             // Слой 0: «паспорт звонка» (CRM-контекст, направление, история) —
             // fail-open, пустой паспорт не мешает разбору.
-            const passport = await this.contextBuilder.build(row);
+            // Главная запись разговора: ранние записи своего разговора в
+            // истории прошлых звонков паспорта не нужны (их пометку ставит
+            // запись разбора, а паспорт собран раньше).
+            const passport = passportWithoutConversationRecords(
+                await this.contextBuilder.build(row),
+                conversation?.source.conversation,
+            );
             this.logger.log(
                 `Паспорт звонка ${transcriptionId}: certainty=${passport.certainty}, ` +
                     `история=${passport.history.length}, identity=${passport.identity.length}`,
