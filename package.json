@@ -66,7 +66,8 @@
     "offer-pdf:snapshot": "ts-node -T -r tsconfig-paths/register apps/konstructor/src/offer-pdf/dev/offer-pdf-snapshot.ts",
     "invoice-pdf:snapshot": "ts-node -T -r tsconfig-paths/register apps/konstructor/src/offer-pdf/dev/invoice-pdf-snapshot.ts",
     "offer-pdf:audit": "ts-node -T -r tsconfig-paths/register apps/konstructor/src/offer-pdf/dev/offer-pdf-layout-audit.ts",
-    "offer-pdf:assets": "ts-node -T -r tsconfig-paths/register apps/konstructor/src/offer-pdf/dev/offer-pdf-assets.ts"
+    "offer-pdf:assets": "ts-node -T -r tsconfig-paths/register apps/konstructor/src/offer-pdf/dev/offer-pdf-assets.ts",
+    "supply-report-template:build": "ts-node -T -r tsconfig-paths/register apps/konstructor/src/document-supply-report/dev/supply-report-template-snapshot.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.810.0",
