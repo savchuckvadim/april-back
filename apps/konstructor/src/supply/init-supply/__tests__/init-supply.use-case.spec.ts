@@ -9,6 +9,10 @@ import {
 } from '../services/disk/init-supply-disk.service';
 import { InitSupplyDealFileFieldsService } from '../services/file/init-supply-deal-file-fields.service';
 import { InitSupplyRpaFieldsService } from '../services/rpa-fields/init-supply-rpa-fields.service';
+import {
+    InitSupplyContactsResult,
+    InitSupplyContactsService,
+} from '../services/contacts/init-supply-contacts.service';
 import { InitSupplyTimelineCommentService } from '../services/rpa-timeline-comment/init-supply-timeline-comment.service';
 import { InnerDealService } from '../../../modules/inner-deal/services/inner-deal.service';
 import { DocumentVariantDto } from '@app/konstructor/document-generate/dto/document-variant/document-variant.dto';
@@ -72,6 +76,7 @@ const setup = async (
         listVariantsError?: Error;
         failItemUpdateFor?: number;
         dispatch?: DispatchMock;
+        contacts?: InitSupplyContactsResult;
     } = {},
 ) => {
     const {
@@ -83,6 +88,7 @@ const setup = async (
         listVariantsError,
         failItemUpdateFor,
         dispatch = okDispatch(),
+        contacts = { contactIds: [], linked: [], warnings: [] },
     } = options;
 
     const rpaAdd = jest
@@ -124,6 +130,14 @@ const setup = async (
             ? Promise.reject(new Error('Битрикс отказал'))
             : Promise.resolve({ result: { item: { id } } }),
     );
+    const syncContacts = jest.fn<
+        Promise<InitSupplyContactsResult>,
+        [InitSupplyDto, unknown]
+    >(() => Promise.resolve(contacts));
+    const getRpaFields = jest.fn<
+        Promise<object>,
+        [InitSupplyDto, unknown, unknown, (readonly number[])?]
+    >(() => Promise.resolve({}));
     const listVariants = jest.fn<
         Promise<{ smartId: number }[]>,
         [string, number]
@@ -158,7 +172,11 @@ const setup = async (
             },
             {
                 provide: InitSupplyRpaFieldsService,
-                useValue: { getRpaFields: jest.fn().mockResolvedValue({}) },
+                useValue: { getRpaFields },
+            },
+            {
+                provide: InitSupplyContactsService,
+                useValue: { sync: syncContacts },
             },
             {
                 provide: InitSupplyTimelineCommentService,
@@ -193,6 +211,8 @@ const setup = async (
         itemUpdate,
         listVariants,
         dispatch,
+        syncContacts,
+        getRpaFields,
     };
 };
 
@@ -685,5 +705,64 @@ describe('InitSupplyUseCase: событие в поток продаж', () => {
         const result = await useCase.initSupply(salesDto());
 
         expect(result.id_rpa).toBe(77);
+    });
+});
+
+/**
+ * Контакты клиента: форма ∪ сделка ∪ компания. Шаг идёт до записи заявки,
+ * полный список уходит в getRpaFields, сбой шага заявку не роняет.
+ */
+describe('InitSupplyUseCase: контакты клиента', () => {
+    it('шаг контактов идёт до сборки полей RPA и до создания заявки', async () => {
+        const { useCase, syncContacts, getRpaFields, rpaAdd } = await setup({
+            contacts: { contactIds: [11, 12, 13], linked: [], warnings: [] },
+        });
+        const dto = dtoOf();
+
+        await useCase.initSupply(dto);
+
+        expect(syncContacts).toHaveBeenCalledTimes(1);
+        expect(syncContacts.mock.calls[0][0]).toBe(dto);
+        expect(syncContacts.mock.invocationCallOrder[0]).toBeLessThan(
+            getRpaFields.mock.invocationCallOrder[0],
+        );
+        expect(getRpaFields.mock.invocationCallOrder[0]).toBeLessThan(
+            rpaAdd.mock.invocationCallOrder[0],
+        );
+    });
+
+    it('полный список контактов передан в поля RPA четвёртым аргументом', async () => {
+        const { useCase, getRpaFields } = await setup({
+            contacts: { contactIds: [11, 12, 13], linked: [], warnings: [] },
+        });
+
+        await useCase.initSupply(dtoOf());
+
+        expect(getRpaFields.mock.calls[0][3]).toEqual([11, 12, 13]);
+    });
+
+    it('привязанные контакты и предупреждение приходят в ответе', async () => {
+        const { useCase } = await setup({
+            contacts: {
+                contactIds: [11, 12],
+                linked: [12],
+                warnings: ['Первое', 'Второе'],
+            },
+        });
+
+        const result = await useCase.initSupply(dtoOf());
+
+        expect(result.contactsLinked).toEqual([12]);
+        expect(result.contactsWarning).toBe('Первое; Второе');
+    });
+
+    it('без привязок и сбоев полей контактов в ответе нет, заявка создана', async () => {
+        const { useCase } = await setup();
+
+        const result = await useCase.initSupply(dtoOf());
+
+        expect(result.id_rpa).toBe(77);
+        expect(result).not.toHaveProperty('contactsLinked');
+        expect(result).not.toHaveProperty('contactsWarning');
     });
 });

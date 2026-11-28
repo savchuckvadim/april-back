@@ -24,6 +24,8 @@ export class InitSupplyRpaFieldsService {
         dto: InitSupplyDto,
         PortalModel: PortalModel,
         bitrix: BitrixService,
+        /** Полный список контактов клиента для `rpa_crm_contacts`. */
+        contactIds?: readonly number[],
     ) {
         // название заявки, галка «Перезаключение» и тип договора: по ним отдел
         // сервиса отличает поставку от перезаключения и фильтрует заявки
@@ -61,6 +63,7 @@ export class InitSupplyRpaFieldsService {
                 dto,
                 PortalModel,
                 bitrix,
+                contactIds,
             );
 
         // ссылки на элементы вариантов — если поле на портале заведено
