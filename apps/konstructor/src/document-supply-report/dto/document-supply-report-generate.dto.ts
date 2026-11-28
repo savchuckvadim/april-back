@@ -30,6 +30,7 @@ import {
     ApiExtraModels,
 } from '@nestjs/swagger';
 import { ContractDto } from '../../dto/contract.dto';
+import { SupplyReportFormat } from '../lib/supply-report-format';
 import {
     ConsaltingPayload,
     ContractProviderStatePayload,
@@ -147,6 +148,18 @@ export class DocumentSupplyReportGenerateDto {
     @ApiProperty({ description: 'ID of the user' })
     @IsNumber()
     userId: number;
+
+    @ApiPropertyOptional({
+        description:
+            'Формат отчёта. docx (по умолчанию): Word по шаблону и PDF-копия через LibreOffice. pdf: отчёт рисуется сразу в PDF из данных отчёта, шаблон Word не нужен; ссылки link, document и file ведут на PDF.',
+        enum: SupplyReportFormat,
+        enumName: 'SupplyReportFormat',
+        default: SupplyReportFormat.DOCX,
+        example: SupplyReportFormat.PDF,
+    })
+    @IsOptional()
+    @IsEnum(SupplyReportFormat)
+    format?: SupplyReportFormat;
 
     @ApiProperty({
         description: 'Type of the contract',

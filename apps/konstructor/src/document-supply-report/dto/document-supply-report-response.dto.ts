@@ -15,7 +15,7 @@ export class SupplyReportGenerateResultDto {
     @ApiProperty({
         type: String,
         description:
-            'Абсолютная ссылка на docx-файл отчёта. Её же нест кладёт в комментарий таймлайна сделки.',
+            'Абсолютная ссылка на файл отчёта: docx, а при format=pdf сам PDF. Её же нест кладёт в комментарий таймлайна сделки.',
         example: 'https://api.konstructor.april-app.ru/api/files/<token>',
     })
     link: string;
@@ -39,7 +39,7 @@ export class SupplyReportGenerateResultDto {
     @ApiPropertyOptional({
         type: String,
         description:
-            'Ссылка на PDF-версию отчёта. Отсутствует, если конвертация LibreOffice не удалась — генерация из-за этого не падает.',
+            'Ссылка на PDF-версию отчёта. При format=docx отсутствует, если конвертация LibreOffice не удалась (генерация из-за этого не падает). При format=pdf совпадает с link.',
     })
     pdfLink?: string;
 }

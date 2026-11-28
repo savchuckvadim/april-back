@@ -74,7 +74,7 @@ export class DocumentSupplyReportController {
     @ApiOperation({
         summary: 'Сгенерировать отчёт о поставке',
         description:
-            'Собирает docx по шаблону, конвертирует в PDF, пишет комментарий в таймлайн сделки и возвращает абсолютные ссылки. Ссылка file уходит дальше в konstructor/init-supply, где файл скачивается и пишется в RPA-поле supply/current_supply.',
+            'По умолчанию (format не передан или docx) собирает docx по шаблону, конвертирует его в PDF, пишет комментарий в таймлайн сделки и возвращает абсолютные ссылки. При format=pdf рисует PDF сразу из данных отчёта, без Word-шаблона. Ссылка file уходит дальше в konstructor/init-supply, где файл скачивается и пишется в RPA-поле supply/current_supply.',
     })
     @ApiBody({
         type: DocumentSupplyReportGenerateDto,

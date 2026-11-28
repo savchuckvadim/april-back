@@ -13,6 +13,9 @@ import { FileLinkModule } from '@lib/core/file-link/file-link.module';
 import { DocumentTemplateModule } from '@lib/portal-lib/konstructor/document-template';
 import { SupplyReportTemplateSourceService } from './services/template/supply-report-template-source.service';
 import { ContractSpecificationFormModule } from '../contract/specification-form/contract-specification-form.module';
+import { SupplyReportPdfBuildService } from './direct-pdf/services/supply-report-pdf-build.service';
+import { SupplyReportPdfModelService } from './direct-pdf/services/supply-report-pdf-model.service';
+import { SupplyReportPdfRenderService } from './direct-pdf/services/supply-report-pdf-render.service';
 
 /**
  * `DocumentTemplateModule` — подбор шаблона отчёта из БД, без строки — зонд
@@ -37,6 +40,10 @@ import { ContractSpecificationFormModule } from '../contract/specification-form/
 
         SupplyReportDataService,
         SupplyReportPdfService,
+        // PDF сразу из данных отчёта (format=pdf): без Word и LibreOffice
+        SupplyReportPdfModelService,
+        SupplyReportPdfRenderService,
+        SupplyReportPdfBuildService,
         SupplyReportTemplateService,
         SupplyReportTemplateSourceService,
     ],
