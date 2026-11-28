@@ -9,6 +9,12 @@ export class InitSupplyRpaCrmFieldsService {
         dto: InitSupplyDto,
         PortalModel: PortalModel,
         bitrix: BitrixService,
+        /**
+         * Полный список контактов клиента (форма ∪ сделка ∪ компания), его
+         * собирает InitSupplyContactsService. Нет списка — только контакты
+         * из формы, как было раньше.
+         */
+        contactIds?: readonly number[],
     ) {
         const companyFieldBitrixId = PortalModel.getRpaFieldBitrixIdByCode(
             'supply',
@@ -50,9 +56,9 @@ export class InitSupplyRpaCrmFieldsService {
             [`${baseDealFieldBitrixId}`]: dto.dealId,
             [`${managerOpFieldBitrixId}`]: dto.userId,
             [`${managerOsFieldBitrixId}`]: dto.userId,
-            [`${contactsFieldBitrixId}`]: dto.bxContacts.map(
-                contact => contact.ID,
-            ),
+            [`${contactsFieldBitrixId}`]: contactIds
+                ? contactIds.map(id => String(id))
+                : dto.bxContacts.map(contact => contact.ID),
             [`${serviceSmartIdFieldBitrixId}`]: dto.serviceSmartId,
         } as Partial<IBxRpaItem>;
     }

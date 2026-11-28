@@ -256,3 +256,36 @@ describe('Отчёт о поставке: тела через глобальны
         });
     });
 });
+
+/**
+ * Формат отчёта: необязательное поле, без него отчёт собирается в Word, как
+ * раньше. Старые вызовы поэтому не меняются.
+ */
+describe('POST generate-document: format', () => {
+    const pipe = createGlobalValidationPipe();
+    const formatErrors = async (body: Json) =>
+        (
+            await errorMessages(pipe, body, DocumentSupplyReportGenerateDto)
+        ).filter(message => message.startsWith('format'));
+
+    it('поля нет — ошибки про format нет, значение не подставляется', async () => {
+        expect(await formatErrors({})).toEqual([]);
+        const dto = plainToInstance(
+            DocumentSupplyReportGenerateDto,
+            {},
+            GLOBAL_VALIDATION_PIPE_OPTIONS.transformOptions,
+        );
+        expect(dto.format).toBeUndefined();
+    });
+
+    it('docx и pdf проходят', async () => {
+        expect(await formatErrors({ format: 'docx' })).toEqual([]);
+        expect(await formatErrors({ format: 'pdf' })).toEqual([]);
+    });
+
+    it('другое значение отклоняется', async () => {
+        const messages = await formatErrors({ format: 'xlsx' });
+        expect(messages).toHaveLength(1);
+        expect(messages[0]).toContain('format must be one of the following');
+    });
+});

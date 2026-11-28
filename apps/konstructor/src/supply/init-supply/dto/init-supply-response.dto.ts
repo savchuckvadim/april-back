@@ -12,6 +12,9 @@ import { ApiProperty } from '@nestjs/swagger';
  *
  * `closedVariantIds` — варианты сделки, закрытые стадией «Не состоялся»
  * вместе с заявкой: в поставку идут только проданные.
+ *
+ * `contactsLinked` и `contactsWarning` — шаг «контакты клиента → в сделку»:
+ * привязанные к сделке контакты и причины сбоев (заявку сбой не роняет).
  */
 export class InitSupplyResponseDto {
     @ApiProperty({
@@ -80,4 +83,24 @@ export class InitSupplyResponseDto {
         required: false,
     })
     closedVariantIds?: number[];
+
+    @ApiProperty({
+        description:
+            'Id контактов компании (и формы), которые заявка привязала к сделке: ' +
+            'их в сделке не было. Уже привязанные контакты сделки не меняются. ' +
+            'Поля нет, если привязывать было нечего',
+        type: [Number],
+        required: false,
+    })
+    contactsLinked?: number[];
+
+    @ApiProperty({
+        description:
+            'Что не удалось с контактами клиента: чтение контактов сделки или компании, ' +
+            'привязка контакта к сделке. Заявка при этом создана, в поле контактов лежит ' +
+            'собранный список. Поля нет, если всё прошло',
+        type: String,
+        required: false,
+    })
+    contactsWarning?: string;
 }

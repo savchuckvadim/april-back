@@ -9,6 +9,7 @@ import { InitSupplyRpaRqFieldsService } from './services/rpa-fields/rq-fields.se
 import { InitSupplyRpaCrmFieldsService } from './services/rpa-fields/crm-fields.service';
 import { InitSupplyRpaSupplyReportFieldsService } from './services/rpa-fields/supply-report-fields.service';
 import { InitSupplyRpaPbxItemsFieldsService } from './services/rpa-fields/pbx-items-fields.service';
+import { InitSupplyContactsService } from './services/contacts/init-supply-contacts.service';
 import { InitSupplyFileService } from './services/file/init-supply-file.service';
 import { InitSupplyDealFileFieldsService } from './services/file/init-supply-deal-file-fields.service';
 import { InitSupplyTimelineCommentService } from './services/rpa-timeline-comment/init-supply-timeline-comment.service';
@@ -62,6 +63,9 @@ import { SalesDocumentFlowModule } from '../../modules/sales-document-flow/sales
         InitSupplyRpaCrmFieldsService,
         InitSupplyRpaSupplyReportFileFieldService,
         InitSupplyFileService,
+
+        // контакты клиента: компания → сделка → rpa_crm_contacts
+        InitSupplyContactsService,
         InitSupplyDealFileFieldsService,
 
         // документы заявки на Диске Битрикса

@@ -974,8 +974,13 @@ export class SupplyReportDataService {
                         }
                     } else if (code === 'ork_call_frequency') {
                         if (field.field && field.current) {
-                            contactDataForTemplate.contact_comment += `${fieldTitle}: `;
-                            contactDataForTemplate.contact_comment += `${currentTitle}\n\n`;
+                            // комментарий из карточки контакта и частота звонков
+                            // стоят на разных строках, а не слитно
+                            const comment =
+                                contactDataForTemplate.contact_comment;
+                            const separator =
+                                comment && !comment.endsWith('\n') ? '\n' : '';
+                            contactDataForTemplate.contact_comment += `${separator}${fieldTitle}: ${currentTitle}\n\n`;
                         }
                     }
                 }

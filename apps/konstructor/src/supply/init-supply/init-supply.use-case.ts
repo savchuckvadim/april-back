@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { InitSupplyDto, InitSupplyFlow } from './dto/init-supply.dto';
 import { InitSupplyTimelineCommentService } from './services/rpa-timeline-comment/init-supply-timeline-comment.service';
 import { InitSupplyRpaFieldsService } from './services/rpa-fields/init-supply-rpa-fields.service';
+import { InitSupplyContactsService } from './services/contacts/init-supply-contacts.service';
 import { PBXService } from '@lib/pbx/pbx.service';
 import { IBxRpaItem } from '@lib/bitrix/domain/rpa/item/interface/bx-rpa-item.interface';
 import { EBXEntity, IBXDeal } from '@lib/bitrix';
@@ -31,6 +32,7 @@ export class InitSupplyUseCase {
     constructor(
         private readonly pbx: PBXService,
         private readonly initSupplyRpaFieldsService: InitSupplyRpaFieldsService,
+        private readonly initSupplyContactsService: InitSupplyContactsService,
         private readonly initSupplyTimelineCommentService: InitSupplyTimelineCommentService,
         private readonly initSupplyDealFileFieldsService: InitSupplyDealFileFieldsService,
         private readonly initSupplyDiskService: InitSupplyDiskService,
@@ -50,11 +52,17 @@ export class InitSupplyUseCase {
             throw new Error('Rpa type id not found');
         }
 
+        // Контакты клиента: форма ∪ сделка ∪ компания. Недостающие в сделке
+        // контакты привязываются к ней до записи заявки, полный список идёт в
+        // rpa_crm_contacts. Сбой шага заявку не роняет: причина в ответе.
+        const contacts = await this.initSupplyContactsService.sync(dto, bitrix);
+
         let rpaResponse: IBxRpaItem | null = null;
         const rpaFields = await this.initSupplyRpaFieldsService.getRpaFields(
             dto,
             PortalModel,
             bitrix,
+            contacts.contactIds,
         );
 
         if (dto.rpa_id && rpaTypeId) {
@@ -212,6 +220,12 @@ export class InitSupplyUseCase {
                 ? { diskWarning: diskWarnings.join('; ') }
                 : {}),
             ...(closedVariantIds.length > 0 ? { closedVariantIds } : {}),
+            ...(contacts.linked.length > 0
+                ? { contactsLinked: contacts.linked }
+                : {}),
+            ...(contacts.warnings.length > 0
+                ? { contactsWarning: contacts.warnings.join('; ') }
+                : {}),
         };
     }
 
