@@ -15,6 +15,11 @@ export interface AiOwnerReportJobData {
     from: string;
     to: string;
     requestKey: string;
+    /**
+     * Предварительный отчёт: месяц не закончен, `to` — вчера. Такая джоба
+     * не пишет снапшот месяца, а кэш — с коротким сроком. Нет — закрытый период.
+     */
+    preliminary?: boolean;
     forceRefresh?: boolean;
     socketId?: string;
     requesterUserId?: string;
@@ -46,6 +51,11 @@ export interface OwnerReportSnapshotPayload {
     narrative: OwnerReportNarrativeMeta;
     /** Ссылки на карточки разборов по id транскрипции (только найденные). */
     links: Record<string, string>;
+    /**
+     * Только у предварительного отчёта (месяц не закончен, `to` — вчера); в
+     * снапшот такая нагрузка не пишется. У закрытых периодов поля нет.
+     */
+    preliminary?: true;
 }
 
 export type AiOwnerReportCacheEntry =

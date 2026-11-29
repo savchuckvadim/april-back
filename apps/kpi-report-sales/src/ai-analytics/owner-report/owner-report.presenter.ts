@@ -75,6 +75,8 @@ export function toOwnerReportDto(
             glossary: text.glossary,
         },
         availablePeriods: [...availablePeriods],
+        preliminary: payload.preliminary === true,
+        ...(payload.preliminary ? { preliminaryTo: payload.to } : {}),
     };
 }
 

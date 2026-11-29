@@ -4,7 +4,6 @@ import { WsService } from '@/core/ws';
 import { AlertThrottle } from '@lib/logger';
 import {
     applyNarrative,
-    buildOwnerReportFacts,
     buildOwnerReportText,
     OWNER_REPORT_NARRATIVE_VERSION,
     previousOwnerReportPeriod,
@@ -26,10 +25,8 @@ import {
     type OwnerReportInputs,
 } from '../../owner-report/owner-report-monthly.composer';
 import { OwnerReportSnapshotReader } from '../../owner-report/owner-report-snapshot.reader';
-import {
-    OwnerReportSourcesLoader,
-    type OwnerReportSources,
-} from '../../owner-report/owner-report-sources.loader';
+import { ownerReportFactsOf } from '../../owner-report/owner-report-facts.util';
+import { OwnerReportSourcesLoader } from '../../owner-report/owner-report-sources.loader';
 import {
     AI_OWNER_REPORT_ALERT_KEY_PREFIX,
     AI_OWNER_REPORT_PAYLOAD_VERSION,
@@ -79,10 +76,14 @@ export class OwnerReportJobUseCase {
     ): Promise<AiOwnerReportDto> {
         try {
             const payload = await this.build(data, now);
-            await this.snapshots.upsert<OwnerReportSnapshotPayload>(
-                await this.envelope(data, payload),
-                { force: true },
-            );
+            // Снапшот месяца принадлежит финальному отчёту: предварительный
+            // (месяц не закончен) живёт только в кэше и недолго.
+            if (!data.preliminary) {
+                await this.snapshots.upsert<OwnerReportSnapshotPayload>(
+                    await this.envelope(data, payload),
+                    { force: true },
+                );
+            }
             const dto = toOwnerReportDto(
                 payload,
                 await this.reader.availablePeriods(data.domain, data.kind),
@@ -90,7 +91,9 @@ export class OwnerReportJobUseCase {
             await this.store(
                 data.requestKey,
                 { status: 'ready', data: dto },
-                AI_OWNER_REPORT_TTL_SECONDS.ready,
+                data.preliminary
+                    ? AI_OWNER_REPORT_TTL_SECONDS.preliminary
+                    : AI_OWNER_REPORT_TTL_SECONDS.ready,
             );
             this.notify<AiOwnerReportWsDonePayload>(
                 data.socketId,
@@ -114,6 +117,7 @@ export class OwnerReportJobUseCase {
         const template = buildOwnerReportText(facts, {
             previous: previousFacts,
             names,
+            preliminary: data.preliminary === true,
         });
         const { text, narrative } = await this.narrate(data.domain, template);
         return {
@@ -128,6 +132,7 @@ export class OwnerReportJobUseCase {
             text,
             narrative,
             links: await this.links(data.domain, facts),
+            ...(data.preliminary ? { preliminary: true as const } : {}),
         };
     }
 
@@ -143,8 +148,8 @@ export class OwnerReportJobUseCase {
             now,
         );
         return {
-            facts: factsOf(sources, 'current'),
-            previousFacts: factsOf(sources, 'previous'),
+            facts: ownerReportFactsOf(sources, 'current'),
+            previousFacts: ownerReportFactsOf(sources, 'previous'),
             names: sources.names,
         };
     }
@@ -290,20 +295,4 @@ export class OwnerReportJobUseCase {
         if (!socketId) return;
         this.ws.sendToClient(socketId, { event, data });
     }
-}
-
-function factsOf(
-    sources: OwnerReportSources,
-    which: 'current' | 'previous',
-): OwnerReportFacts {
-    const period =
-        which === 'current' ? sources.period : sources.previousPeriod;
-    const rows = which === 'current' ? sources.rows : sources.previousRows;
-    return buildOwnerReportFacts(rows, period, {
-        managerIds: sources.managerIds,
-        minDurationByType: sources.minDurationByType,
-        telephony: which === 'current' ? sources.telephony : null,
-        crm: which === 'current' ? sources.crm : null,
-        qualityLink: which === 'current' ? sources.qualityLink : null,
-    });
 }
