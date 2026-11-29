@@ -9,6 +9,7 @@ import {
 import {
     OWNER_REPORT_PERIOD_KINDS,
     type OwnerReportPeriodKind,
+    type OwnerReportPreliminaryPeriod,
 } from '@lib/sales-ai-analytics';
 import { AiOwnerReportTextDto } from './ai-owner-report-text.dto';
 import { AiRequestBaseDto } from './ai-request-base.dto';
@@ -30,7 +31,10 @@ export class AiOwnerReportRequestDto extends AiRequestBaseDto {
     @ApiPropertyOptional({
         description:
             'Ключ периода: месяц — ГГГГ-ММ, квартал — ГГГГ-Q1…Q4, полугодие — ' +
-            'ГГГГ-H1/H2, год — ГГГГ. Пусто — последний закрытый период.',
+            'ГГГГ-H1/H2, год — ГГГГ. Пусто — последний закрытый период. ' +
+            'Ключ текущего месяца (kind = month) — предварительный отчёт: с ' +
+            'первого числа по вчера, какой период доступен сейчас, подсказывает ' +
+            'поле preliminaryPeriod ответа.',
         type: String,
         example: '2026-10',
     })
@@ -64,6 +68,27 @@ export class AiOwnerReportRequestDto extends AiRequestBaseDto {
     forceRefresh?: boolean;
 }
 
+/** Предварительный период, доступный на сегодня. */
+export class AiOwnerReportPreliminaryPeriodDto
+    implements OwnerReportPreliminaryPeriod
+{
+    @ApiProperty({
+        description:
+            'Ключ текущего месяца (ГГГГ-ММ): его передают в periodKey при kind = month.',
+        type: String,
+        example: '2026-11',
+    })
+    periodKey: string;
+
+    @ApiProperty({
+        description:
+            'Последний день, по который будет собран отчёт: вчера по часовому поясу портала.',
+        type: String,
+        example: '2026-11-29',
+    })
+    to: string;
+}
+
 /** Отчёт собственнику за период. */
 export class AiOwnerReportDto {
     @ApiProperty({
@@ -88,7 +113,8 @@ export class AiOwnerReportDto {
     from: string;
 
     @ApiProperty({
-        description: 'Последний день периода (TZ портала).',
+        description:
+            'Последний день периода (TZ портала); у предварительного отчёта — вчера.',
         type: String,
         example: '2026-10-31',
     })
@@ -130,6 +156,36 @@ export class AiOwnerReportDto {
         example: ['2026-10', '2026-09'],
     })
     availablePeriods: string[];
+
+    @ApiPropertyOptional({
+        description:
+            'Предварительный отчёт: месяц ещё не закончился, данные собраны ' +
+            'с первого числа по вчера (TZ портала), сравнение идёт с прошлым ' +
+            'месяцем целиком. У отчёта закрытого периода — false.',
+        type: Boolean,
+        example: false,
+    })
+    preliminary?: boolean;
+
+    @ApiPropertyOptional({
+        description:
+            'Последний день, по который собран предварительный отчёт (TZ ' +
+            'портала, вчера на момент сборки). У отчёта закрытого периода поля нет.',
+        type: String,
+        example: '2026-11-29',
+    })
+    preliminaryTo?: string;
+
+    @ApiPropertyOptional({
+        description:
+            'Какой предварительный период можно запросить сейчас. Считается при ' +
+            'каждом ответе по часовому поясу портала. null — сегодня первое ' +
+            'число месяца и завершённых дней ещё нет. Чтобы получить отчёт, ' +
+            'отправьте тот же запрос с kind = month и periodKey из этого поля.',
+        type: AiOwnerReportPreliminaryPeriodDto,
+        nullable: true,
+    })
+    preliminaryPeriod?: AiOwnerReportPreliminaryPeriodDto | null;
 }
 
 /** Конверт ответа ручки отчёта собственнику. */

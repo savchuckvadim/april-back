@@ -1,7 +1,10 @@
 import { BadRequestException } from '@nestjs/common';
 import { OwnerReportUseCase } from '../../domain/use-cases/owner-report.use-case';
 import type { AiOwnerReportDto } from '../../dto/ai-owner-report.dto';
-import { AI_OWNER_REPORT_KEY_VERSION } from '../owner-report.const';
+import {
+    AI_OWNER_REPORT_ERRORS,
+    AI_OWNER_REPORT_KEY_VERSION,
+} from '../owner-report.const';
 
 const NOW = new Date('2026-11-06T09:00:00Z');
 const KEY = `sales-ai-analytics:v1:test.bitrix24.ru:owner-report:${AI_OWNER_REPORT_KEY_VERSION}:month:2026-10`;
@@ -80,14 +83,26 @@ describe('OwnerReportUseCase.lookup', () => {
         );
     });
 
-    it('чужой ключ и незакрытый период — 400', async () => {
+    it('чужой ключ и незакрытый период, кроме текущего месяца, — 400 прежним текстом', async () => {
         const { useCase } = makeUseCase();
         await expect(
             useCase.lookup(request({ periodKey: '2026-Q4' }), NOW),
         ).rejects.toBeInstanceOf(BadRequestException);
         await expect(
-            useCase.lookup(request({ periodKey: '2026-11' }), NOW),
-        ).rejects.toBeInstanceOf(BadRequestException);
+            useCase.lookup(request({ periodKey: '2026-Q4' }), NOW),
+        ).rejects.toThrow(AI_OWNER_REPORT_ERRORS.periodKey);
+        // Текущий месяц теперь — предварительный отчёт
+        // (owner-report-preliminary.use-case.spec), остальное незакрытое
+        // по-прежнему отклоняется.
+        await expect(
+            useCase.lookup(
+                request({ kind: 'quarter', periodKey: '2026-Q4' }),
+                NOW,
+            ),
+        ).rejects.toThrow(AI_OWNER_REPORT_ERRORS.periodOpen);
+        await expect(
+            useCase.lookup(request({ periodKey: '2026-12' }), NOW),
+        ).rejects.toThrow(AI_OWNER_REPORT_ERRORS.periodOpen);
     });
 
     it('кэш → ready без джобы; снапшот → ready и запись в кэш', async () => {

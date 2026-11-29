@@ -24,6 +24,11 @@ import {
     TOPIC_LABELS,
 } from './owner-report.labels';
 import { OWNER_REPORT_GLOSSARY } from './owner-report.glossary';
+import {
+    OWNER_REPORT_PRELIMINARY_TEXT,
+    preliminaryPeriodLabel,
+    withPreliminaryNote,
+} from './owner-report.text.preliminary';
 import { buildOwnerReportAttention } from './owner-report.attention';
 import {
     buildOverview,
@@ -60,6 +65,11 @@ export interface OwnerReportTextOptions {
     previous?: OwnerReportFacts | null;
     /** Имена сотрудников по Bitrix ID; нет — «Сотрудник N». */
     names?: Readonly<Record<string, string>>;
+    /**
+     * Предварительный отчёт (месяц не закончен, данные по `period.to`):
+     * свой заголовок, подпись периода и примечание в шапке.
+     */
+    preliminary?: boolean;
 }
 
 export function buildOwnerReportText(
@@ -67,10 +77,17 @@ export function buildOwnerReportText(
     options: OwnerReportTextOptions = {},
 ): OwnerReportText {
     const previous = options.previous ?? null;
+    const { from, to } = facts.period;
+    const preliminary = options.preliminary === true;
+    const base = baseLineOf(facts);
     return {
-        title: `Управленческий отчёт по отделу продаж за ${PERIOD_KIND_LABELS[facts.period.kind]}`,
-        periodLabel: periodText(facts.period.from, facts.period.to),
-        base: baseLineOf(facts),
+        title: preliminary
+            ? OWNER_REPORT_PRELIMINARY_TEXT.title
+            : `Управленческий отчёт по отделу продаж за ${PERIOD_KIND_LABELS[facts.period.kind]}`,
+        periodLabel: preliminary
+            ? preliminaryPeriodLabel(from, to)
+            : periodText(from, to),
+        base: preliminary ? withPreliminaryNote(base, to) : base,
         tiles: buildTiles(facts, previous),
         attention: buildOwnerReportAttention(facts),
         summary: buildSummaryParagraphs(facts),
