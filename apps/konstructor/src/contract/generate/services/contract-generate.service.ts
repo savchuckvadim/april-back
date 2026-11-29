@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { ContractGenerateDto } from '../dto/contract-generate.dto';
 import { StorageService, StorageType } from '@lib/core/storage';
 import { FileLinkService } from '@lib/core/file-link/file-link.service';
@@ -16,6 +16,10 @@ import {
 } from '@lib/portal-lib/konstructor/provider';
 import { DocumentTotalRowService } from '../../../document-generate/product-rows/total-row.service';
 import { getWithTax } from '../../../document-generate/lib/get-with-tax.util';
+import {
+    normalizeContractMonths,
+    usesContractMonths,
+} from '../../../document-generate/lib/contract-months.util';
 import {
     blank,
     BLANK,
@@ -52,6 +56,7 @@ const nullAsBlank = (part: {
 
 @Injectable()
 export class ContractGenerateService {
+    private readonly logger = new Logger(ContractGenerateService.name);
     private readonly baseUrl: string;
     private currentYear: string;
 
@@ -203,6 +208,20 @@ export class ContractGenerateService {
         return contractFileName(name, number, documentCount);
     }
 
+    /**
+     * Бюджетник на договоре услуг без `contractMonths`: сумма договора
+     * считается как раньше (цена × количество). Фронт обязан присылать
+     * месяцы, поэтому отсутствие поля попадает в лог.
+     */
+    private logMissingContractMonths(dto: ContractGenerateDto): void {
+        if (!usesContractMonths(dto.clientType, dto.contractType)) return;
+        if (normalizeContractMonths(dto.contractMonths) !== null) return;
+        this.logger.warn(
+            `Договор ${dto.domain}, сделка ${dto.dealId}: бюджетник, договор услуг, но contractMonths не пришёл (${String(dto.contractMonths)}). ` +
+                'Общая сумма договора посчитана по-старому: цена × количество товара.',
+        );
+    }
+
     private formatDocumentDate(date: string): string {
         const formattedDate = formatRu(dayjs(date), 'D MMMM YYYY [г.]');
         return formattedDate;
@@ -225,17 +244,24 @@ export class ContractGenerateService {
     ): ContractGenerateTemplateProps {
         const contractData = this.getContractData(dto.contract);
         // итоги и строка товара — по главной строке (total), как в легаси PHP
+        const withTax = getWithTax(provider, dto.contractType);
         const totals = this.totalRowService.getContractData(
             dto.total,
             dto.clientType,
-            getWithTax(provider, dto.contractType),
+            withTax,
+            {
+                contractType: dto.contractType,
+                contractMonths: dto.contractMonths,
+            },
         );
+        this.logMissingContractMonths(dto);
         const [mainProduct] = this.documentProductRowService.getProducts(
             [dto.total],
             contractData.contractProductName,
             dto.contractType !== CONTRACT_LTYPE.SERVICE,
             dto.contract.prepayment,
             dto.clientType,
+            withTax,
         );
 
         // пустые номер и даты — короткие места под ручку
@@ -270,6 +296,7 @@ export class ContractGenerateService {
             dto.contractType !== CONTRACT_LTYPE.SERVICE,
             dto.contract.prepayment,
             dto.clientType,
+            withTax,
         );
         const specificationData = this.specificationService.getSpecification(
             dto.domain,
@@ -336,10 +363,31 @@ export class ContractGenerateService {
                 specificationData.contract_internet_email,
             ),
             contract_city: blank(contractCityOf(provider.registredAdress)),
+            // общая сумма договора: у бюджетника на услугах — сумма за месяц ×
+            // contractMonths, иначе цена × количество (аванс) или срок лицензии
             contract_total_sum: totals.contract_total_sum,
             contract_total_sum_string: totals.contract_total_sum_string,
-            // срок договора прописью: количество × месяцев в договоре
+            contract_total_sum_without_tax:
+                totals.contract_total_sum_without_tax,
+            contract_total_sum_without_tax_string:
+                totals.contract_total_sum_without_tax_string,
+            // НДС: фразы шаблона зависят от поставщика и вида договора
+            with_tax: totals.with_tax,
+            tax_rate: totals.tax_rate,
+            tax_clause: totals.tax_clause,
+            tax_note: totals.tax_note,
+            tax_note_month: totals.tax_note_month,
+            tax_sum: totals.tax_sum,
+            tax_sum_string: totals.tax_sum_string,
+            tax_sum_month: totals.tax_sum_month,
+            tax_sum_month_string: totals.tax_sum_month_string,
+            total_full_string: totals.total_full_string,
+            // срок договора по товару прописью: количество × месяцев в единице
+            // (от contractMonths не зависит, его может печатать спецификация)
             total_quantity_string: totals.total_month_quantity_string,
+            // срок, за который посчитана общая сумма договора: для п. 4.5
+            contract_months: totals.contract_months,
+            contract_months_string: totals.contract_months_string,
             contract_pay_date:
                 (dto.firstPayDate &&
                     this.formatDocumentDate(dto.firstPayDate)) ||

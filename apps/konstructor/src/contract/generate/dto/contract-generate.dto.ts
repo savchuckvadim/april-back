@@ -3,10 +3,12 @@ import {
     IsArray,
     IsBoolean,
     IsEnum,
+    IsInt,
     IsNumber,
     IsObject,
     IsOptional,
     IsString,
+    Min,
     ValidateNested,
 } from 'class-validator';
 import {
@@ -167,6 +169,21 @@ export class ContractGenerateDto {
     @IsOptional()
     @IsString()
     contractEnd?: string;
+
+    @ApiProperty({
+        description:
+            'Число месяцев действия договора (целое больше нуля). Фронт выбирает его сам: из дат «с–по», иначе из поля срока, иначе из количества. ' +
+            'Учитывается у бюджетников на договоре услуг: общая сумма договора = сумма за месяц за одну единицу × contractMonths. ' +
+            'Не пришло — прежний расчёт (цена × количество) и запись в лог; не целое или меньше 1 — ошибка валидации.',
+        type: Number,
+        required: false,
+        minimum: 1,
+        example: 12,
+    })
+    @IsOptional()
+    @IsInt()
+    @Min(1)
+    contractMonths?: number;
 
     @ApiProperty({
         description: 'Contract number of the contract',

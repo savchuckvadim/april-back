@@ -77,9 +77,42 @@ export type ContractGenerateTemplateProps = {
     contract_city: string;
     /** Фактический адрес клиента — место оказания услуг */
     client_adress: string;
+    /**
+     * Общая сумма договора («Стоимость оплаты услуг по настоящему Договору»,
+     * п. 4.5). Бюджетник на договоре услуг: сумма за месяц за одну единицу ×
+     * contractMonths; лицензия и абонемент: цена за срок лицензии; прочие:
+     * цена × количество (аванс).
+     */
     contract_total_sum: string;
     contract_total_sum_string: string;
-    /** Срок договора прописью: «12 месяцев» */
+    contract_total_sum_without_tax: string;
+    contract_total_sum_without_tax_string: string;
+    /** НДС начисляется: поставщик на НДС и вид договора не лицензия */
+    with_tax: boolean;
+    /** «5%» */
+    tax_rate: string;
+    /** Пункт про НДС целым предложением: «Оплата услуг производится без учета НДС в соответствии с абз. 3 п. 1 ст. 145 НК РФ.» */
+    tax_clause: string;
+    /** После общей суммы: «без налога на добавленную стоимость» либо «в т.ч. НДС 5% — … (…)» */
+    tax_note: string;
+    /** То же после суммы за месяц */
+    tax_note_month: string;
+    /** НДС общей суммы цифрами и прописью, пусто без НДС */
+    tax_sum: string;
+    tax_sum_string: string;
+    /** НДС суммы за месяц цифрами и прописью, пусто без НДС */
+    tax_sum_month: string;
+    tax_sum_month_string: string;
+    /** Сумма цифрами и прописью с НДС одной строкой (как в счёте) */
+    total_full_string: string;
+    /**
+     * Срок, за который посчитана общая сумма договора: contractMonths у
+     * бюджетника на договоре услуг, иначе срок по товару.
+     */
+    contract_months: number;
+    /** То же прописью: «двенадцать месяцев» */
+    contract_months_string: string;
+    /** Срок по товару цифрами: «12 месяцев» (количество × месяцев в единице) */
     total_quantity_string: string;
     contract_pay_date: string;
     /** Ответственный за получение справочника (поле сделки) */

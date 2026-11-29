@@ -84,6 +84,7 @@ export class OfferRenderDataService {
         const productPrices = this.offerRenderPriceService.renderProductPrices(
             dto.rows,
             dto.contract,
+            withTax,
         );
         const generalProduct =
             this.offerRenderGeneralProductService.renderTotalPrice(
