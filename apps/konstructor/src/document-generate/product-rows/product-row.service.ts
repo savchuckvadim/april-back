@@ -3,6 +3,7 @@ import { ProductRowDto } from '../dto/product-row/product-row.dto';
 import { ProductTypeEnum } from '../dto/product/product.dto';
 import { ClientTypeEnum } from '../type/client.type';
 import { formatRuble, formatMoney, getCaseMonthes } from '../lib/rubles.util';
+import { taxIncludedIn } from '../lib/tax.util';
 
 export interface Product {
     productNumber: number;
@@ -45,6 +46,12 @@ export class DocumentProductRowService {
         contractCoefficient: number,
         /** Договор: тип клиента (бюджетник — одна единица). КП и счёт: null — количество как есть. */
         clientType: ClientTypeEnum | null,
+        /**
+         * Начисляется ли НДС (`getWithTax`: поставщик на НДС и вид договора не
+         * лицензия). Нет — налог строки пустой, как и в итогах. По умолчанию
+         * true: прежние вызовы без признака печатали налог по ставке.
+         */
+        withTax: boolean = true,
     ): Product[] {
         const contractFullName = isProduct
             ? `${contractName} длительность ${contractCoefficient} мес.`
@@ -107,11 +114,9 @@ export class DocumentProductRowService {
             const discountSumMonth = formatMoney(discountSumMonthNum);
             const discountSumStringMonth = formatRuble(discountSumMonthNum);
 
-            const taxSumNum = Number(
-                ((Number(row.price.sum) * 5) / 105).toFixed(2),
-            );
-            const taxSum = formatMoney(taxSumNum);
-            const taxSumString = formatRuble(taxSumNum);
+            const taxSumNum = withTax ? taxIncludedIn(row.price.sum) : 0;
+            const taxSum = withTax ? formatMoney(taxSumNum) : '';
+            const taxSumString = withTax ? formatRuble(taxSumNum) : '';
 
             // Академия — обучение, а не сопровождение ЭПС: формулировку
             // договора («Услуги по сопровождению…») к ней не подставляем
