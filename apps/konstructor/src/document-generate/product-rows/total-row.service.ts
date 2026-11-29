@@ -2,6 +2,7 @@ import { ProductRowDto } from '../dto/product-row/product-row.dto';
 import { Injectable } from '@nestjs/common';
 import { ClientTypeEnum } from '../type/client.type';
 import { CONTRACT_LTYPE } from '../type/contract.type';
+import { numberToWords } from '@lib/garant/supply/lib/supply-template.util';
 import { formatRuble, formatMoney, getCaseMonthes } from '../lib/rubles.util';
 import { taxIncludedIn } from '../lib/tax.util';
 import {
@@ -41,8 +42,23 @@ export interface ITotalRowData extends IContractTotalRowData {
     contract_total_sum_without_tax: string;
     contract_total_sum_without_tax_string: string;
 }
-/** Итоги ДОГОВОРА: общие итоги плюс метки про НДС (фразы шаблона зависят от поставщика). */
-export interface IContractTotalData extends ITotalRowData, ContractTaxTexts {}
+/** Срок, за который посчитана общая сумма договора (отдельные метки для п. 4.5). */
+export interface IContractMonthsData {
+    /** Число месяцев: contractMonths у бюджетника на услугах, иначе срок по товару (количество × месяцев в единице) */
+    contract_months: number;
+    /** Тот же срок прописью: «двенадцать месяцев» */
+    contract_months_string: string;
+}
+/**
+ * Итоги ДОГОВОРА: общие итоги плюс метки срока и НДС (фразы шаблона зависят
+ * от поставщика). Количество и строки количества (`total_month_quantity*`,
+ * `total_prepayment_quantity*`, `total_product_quantity*`) считаются по товару
+ * и от `contractMonths` не зависят: их печатает спецификация.
+ */
+export interface IContractTotalData
+    extends ITotalRowData,
+        ContractTaxTexts,
+        IContractMonthsData {}
 /** Параметры сборки итогов договора, которых нет в строке «Итого». */
 export interface IContractTotalParams {
     /** Вид договора: от него зависят формула суммы и подпись про НДС */
@@ -126,8 +142,11 @@ export class DocumentTotalRowService {
             ? normalizeContractMonths(params.contractMonths)
             : null;
         const totals = this.buildTotals(total, withTax, months);
+        const termMonths = months ?? totals.total_month_quantity;
         const result: IContractTotalData = {
             ...totals,
+            contract_months: termMonths,
+            contract_months_string: this.getMonthsInWords(termMonths),
             ...getContractTaxTexts({
                 withTax,
                 contractType: params.contractType,
@@ -171,8 +190,10 @@ export class DocumentTotalRowService {
 
     /**
      * Общие итоги набора: предоплата — вся сумма за весь срок.
-     * `contractMonths` задан — сумма договора и срок считаются от него:
-     * цена за месяц × месяцы, налог и скидка пересчитываются от этой суммы.
+     * `contractMonths` задан — от него считается только сумма договора
+     * (цена за месяц × месяцы), налог и скидка пересчитываются от этой суммы.
+     * Количество и строки количества остаются по товару: их печатает
+     * спецификация.
      */
     private buildTotals(
         total: ProductRowDto,
@@ -192,8 +213,7 @@ export class DocumentTotalRowService {
         const productQuantityString =
             this.getMonthWithTitleAccusative(productQuantity);
         const productContractCoefficient = total.product.contractCoefficient;
-        const totalMonthQuantity =
-            contractMonths ?? productQuantity * productContractCoefficient;
+        const totalMonthQuantity = productQuantity * productContractCoefficient;
 
         const totalMonthQuantityString =
             this.getMonthWithTitleAccusative(totalMonthQuantity);
@@ -314,6 +334,11 @@ export class DocumentTotalRowService {
             total_month_sum_string: totalSumMonthString,
             total_measure: total.price.measure.name,
         };
+    }
+
+    /** «двенадцать месяцев», «один месяц», «три месяца» */
+    private getMonthsInWords(months: number): string {
+        return `${numberToWords(months)} ${getCaseMonthes(months)}`;
     }
 
     private getMonthWithTitleAccusative(quantity: number): string {

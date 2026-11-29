@@ -129,8 +129,38 @@ describe('ContractGenerateService: общая сумма договора бюд
         expect(data.contract_total_sum_string).toBe(
             '(Шестьсот семьдесят семь тысяч восемьсот тридцать девять рублей 92 копейки)',
         );
-        expect(data.total_quantity_string).toBe('12 месяцев');
+        // срок для п. 4.5 — новые метки
+        expect(data.contract_months).toBe(12);
+        expect(data.contract_months_string).toBe('двенадцать месяцев');
+        // количество по товару от contractMonths не зависит
+        expect(data.total_quantity_string).toBe('4 месяца');
         expect(warn).not.toHaveBeenCalled();
+    });
+
+    it('все данные документа, кроме суммы договора и меток срока, не зависят от contractMonths', async () => {
+        const without = (await build().generateContract(dto())).data;
+        const withMonths = (
+            await build().generateContract(dto({ contractMonths: 12 }))
+        ).data;
+        const asRecord = (data: object) => data as Record<string, unknown>;
+        const changed = Object.keys(withMonths)
+            .filter(
+                key =>
+                    JSON.stringify(asRecord(withMonths)[key]) !==
+                    JSON.stringify(asRecord(without)[key]),
+            )
+            .sort();
+
+        expect(changed).toEqual(
+            [
+                'contract_months',
+                'contract_months_string',
+                'contract_total_sum',
+                'contract_total_sum_string',
+                'contract_total_sum_without_tax',
+                'total_full_string',
+            ].sort(),
+        );
     });
 
     it('спецификация №2 собирается так же, как без contractMonths', async () => {
@@ -154,7 +184,12 @@ describe('ContractGenerateService: общая сумма договора бюд
             without.total_prepayment_sum,
         );
         expect(withMonths.total_prepayment_quantity_string).toBe('1 месяц');
+        // итоговая строка «Итого: 56486.66 | 1 | мес. | 56486.66»
+        expect(withMonths.total_quantity).toBe('1');
         expect(withMonths.total_quantity).toBe(without.total_quantity);
+        expect(withMonths.total_quantity_string).toBe(
+            without.total_quantity_string,
+        );
         expect(withMonths.productSum).toBe(without.productSum);
         expect(withMonths.productPrice).toBe(without.productPrice);
         expect(withMonths.productQuantity).toBe(without.productQuantity);

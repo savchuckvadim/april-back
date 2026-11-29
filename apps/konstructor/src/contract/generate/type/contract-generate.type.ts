@@ -105,7 +105,14 @@ export type ContractGenerateTemplateProps = {
     tax_sum_month_string: string;
     /** Сумма цифрами и прописью с НДС одной строкой (как в счёте) */
     total_full_string: string;
-    /** Срок договора прописью: «12 месяцев» */
+    /**
+     * Срок, за который посчитана общая сумма договора: contractMonths у
+     * бюджетника на договоре услуг, иначе срок по товару.
+     */
+    contract_months: number;
+    /** То же прописью: «двенадцать месяцев» */
+    contract_months_string: string;
+    /** Срок по товару цифрами: «12 месяцев» (количество × месяцев в единице) */
     total_quantity_string: string;
     contract_pay_date: string;
     /** Ответственный за получение справочника (поле сделки) */

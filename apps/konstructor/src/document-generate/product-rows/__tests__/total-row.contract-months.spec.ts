@@ -95,18 +95,44 @@ describe('DocumentTotalRowService.getContractData: общая сумма дог�
             expect(data.total_prepayment_sum).toBe('56486.66');
         });
 
-        it('срок договора прописью — contractMonths', () => {
+        it('число месяцев договора отдаётся новыми метками contract_months(_string)', () => {
             const twelve = budget(service4, CONTRACT_LTYPE.SERVICE, 12);
-            expect(twelve.total_month_quantity).toBe(12);
-            expect(twelve.total_month_quantity_string).toBe('12 месяцев');
+            expect(twelve.contract_months).toBe(12);
+            expect(twelve.contract_months_string).toBe('двенадцать месяцев');
 
             const one = budget(service4, CONTRACT_LTYPE.SERVICE, 1);
-            expect(one.total_month_quantity_string).toBe('1 месяц');
+            expect(one.contract_months).toBe(1);
+            expect(one.contract_months_string).toBe('один месяц');
             expect(one.contract_total_sum).toBe('8187.00');
 
             const three = budget(service4, CONTRACT_LTYPE.SERVICE, 3);
-            expect(three.total_month_quantity_string).toBe('3 месяца');
+            expect(three.contract_months_string).toBe('три месяца');
             expect(three.contract_total_sum).toBe('24561.00');
+
+            expect(
+                budget(service4, CONTRACT_LTYPE.SERVICE, 24)
+                    .contract_months_string,
+            ).toBe('двадцать четыре месяца');
+        });
+
+        it('количество и строки количества остаются по товару: их печатает спецификация', () => {
+            const data = budget(service4, CONTRACT_LTYPE.SERVICE, 12);
+
+            expect(data.total_month_quantity).toBe(4);
+            expect(data.total_month_quantity_string).toBe('4 месяца');
+            expect(data.total_product_quantity).toBe(4);
+            expect(data.total_product_quantity_string).toBe('4 месяца');
+            expect(data.total_measure).toBe('мес.');
+            // бюджетник без аванса: одна единица
+            expect(data.total_prepayment_quantity).toBe(1);
+            expect(data.total_prepayment_quantity_string).toBe('1 месяц');
+        });
+
+        it('нет contractMonths: contract_months — срок по товару', () => {
+            const data = budget(service4, CONTRACT_LTYPE.SERVICE);
+
+            expect(data.contract_months).toBe(4);
+            expect(data.contract_months_string).toBe('четыре месяца');
         });
 
         it('копейки: сумма округляется до копеек', () => {
@@ -194,6 +220,8 @@ describe('DocumentTotalRowService.getContractData: общая сумма дог�
             // срок — месяцы самой лицензии (количество × коэффициент), не даты договора
             expect(withMonths.total_month_quantity).toBe(6);
             expect(withMonths.total_month_quantity_string).toBe('6 месяцев');
+            expect(withMonths.contract_months).toBe(6);
+            expect(withMonths.contract_months_string).toBe('шесть месяцев');
         });
 
         it('бюджетник, абонемент: contractMonths не влияет', () => {
@@ -293,26 +321,96 @@ describe('DocumentTotalRowService.getContractData: общая сумма дог�
         });
     });
 
-    describe('бюджетник: остальные поля итогов не меняются от contractMonths', () => {
-        it('все поля, кроме суммы договора, налога и срока, совпадают с расчётом без месяцев', () => {
-            const without = budget(service4, CONTRACT_LTYPE.SERVICE);
-            const withMonths = budget(service4, CONTRACT_LTYPE.SERVICE, 12);
-            const changed = new Set([
-                'contract_total_sum',
-                'contract_total_sum_string',
-                'contract_total_sum_without_tax',
-                'contract_total_sum_without_tax_string',
+    describe('бюджетник: contractMonths меняет только общую сумму договора и метки срока', () => {
+        /** Ключи, значения которых различаются у двух наборов итогов. */
+        const diffKeys = (a: object, b: object): string[] => {
+            const left = a as Record<string, unknown>;
+            const right = b as Record<string, unknown>;
+            return Object.keys(left)
+                .filter(
+                    key =>
+                        JSON.stringify(left[key]) !==
+                        JSON.stringify(right[key]),
+                )
+                .sort();
+        };
+
+        it('без НДС: отличаются сумма договора, сумма без налога, строка «с налогом» и contract_months', () => {
+            const without = budget(example(4), CONTRACT_LTYPE.SERVICE);
+            const withMonths = budget(example(4), CONTRACT_LTYPE.SERVICE, 12);
+
+            expect(diffKeys(withMonths, without)).toEqual(
+                [
+                    'contract_months',
+                    'contract_months_string',
+                    'contract_total_sum',
+                    'contract_total_sum_string',
+                    'contract_total_sum_without_tax',
+                    'total_full_string',
+                ].sort(),
+            );
+        });
+
+        it('с НДС и скидкой: к ним добавляются налог и скидка от общей суммы', () => {
+            const discounted = {
+                ...service4,
+                price: {
+                    ...service4.price,
+                    discount: { precent: 0.8 },
+                },
+            } as unknown as ProductRowDto;
+            const without = budget(
+                discounted,
+                CONTRACT_LTYPE.SERVICE,
+                null,
+                true,
+            );
+            const withMonths = budget(
+                discounted,
+                CONTRACT_LTYPE.SERVICE,
+                12,
+                true,
+            );
+
+            expect(diffKeys(withMonths, without)).toEqual(
+                [
+                    'contract_months',
+                    'contract_months_string',
+                    'contract_total_sum',
+                    'contract_total_sum_string',
+                    'contract_total_sum_without_tax',
+                    'contract_total_sum_without_tax_string',
+                    'tax_note',
+                    'tax_sum',
+                    'tax_sum_string',
+                    'total_discount_sum',
+                    'total_discount_sum_string',
+                    'total_full_string',
+                ].sort(),
+            );
+        });
+
+        it('количество, строки количества, помесячные и предоплатные поля совпадают', () => {
+            const without = budget(example(4), CONTRACT_LTYPE.SERVICE);
+            const withMonths = budget(example(4), CONTRACT_LTYPE.SERVICE, 12);
+            const printedBySpecification = [
+                'total_product_name',
+                'total_month_sum',
+                'total_month_sum_string',
+                'total_measure',
                 'total_month_quantity',
                 'total_month_quantity_string',
-                'total_full_string',
-                'total_discount_sum',
-                'total_discount_sum_string',
-            ]);
+                'total_product_quantity',
+                'total_product_quantity_string',
+                'total_prepayment_quantity',
+                'total_prepayment_quantity_string',
+                'total_prepayment_sum',
+                'total_prepayment_sum_string',
+                'total_discount_sum_month',
+                'total_discount_sum_month_string',
+            ] as const;
 
-            for (const key of Object.keys(without) as Array<
-                keyof typeof without
-            >) {
-                if (changed.has(key)) continue;
+            for (const key of printedBySpecification) {
                 expect({ key, value: withMonths[key] }).toEqual({
                     key,
                     value: without[key],

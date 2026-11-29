@@ -382,9 +382,12 @@ export class ContractGenerateService {
             tax_sum_month: totals.tax_sum_month,
             tax_sum_month_string: totals.tax_sum_month_string,
             total_full_string: totals.total_full_string,
-            // срок договора прописью: contractMonths у бюджетника на услугах,
-            // иначе количество × месяцев в договоре
+            // срок договора по товару прописью: количество × месяцев в единице
+            // (от contractMonths не зависит, его может печатать спецификация)
             total_quantity_string: totals.total_month_quantity_string,
+            // срок, за который посчитана общая сумма договора: для п. 4.5
+            contract_months: totals.contract_months,
+            contract_months_string: totals.contract_months_string,
             contract_pay_date:
                 (dto.firstPayDate &&
                     this.formatDocumentDate(dto.firstPayDate)) ||
