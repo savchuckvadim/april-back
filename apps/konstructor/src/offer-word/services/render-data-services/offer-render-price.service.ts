@@ -195,6 +195,8 @@ export class OfferRenderPriceService {
     public renderProductPrices(
         rows: ProductRowDto[],
         contract: ContractDto,
+        /** Налог строк: нет — пусто, как в итогах (`getWithTax`; лицензия без НДС) */
+        withTax: boolean = true,
     ): IProductRenderData {
         const isProduct = true;
         const contractName = contract.aprilName || contract.bitrixName;
@@ -206,6 +208,7 @@ export class OfferRenderPriceService {
             isProduct,
             contractCoefficient,
             null,
+            withTax,
         );
         // getProducts отдаёт товары в порядке строк, признаки набора — тоже
         const setMarks = getProductSetMarks(rows);

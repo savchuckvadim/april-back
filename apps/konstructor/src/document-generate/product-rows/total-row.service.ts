@@ -1,7 +1,17 @@
 import { ProductRowDto } from '../dto/product-row/product-row.dto';
 import { Injectable } from '@nestjs/common';
 import { ClientTypeEnum } from '../type/client.type';
+import { CONTRACT_LTYPE } from '../type/contract.type';
 import { formatRuble, formatMoney, getCaseMonthes } from '../lib/rubles.util';
+import { taxIncludedIn } from '../lib/tax.util';
+import {
+    ContractTaxTexts,
+    getContractTaxTexts,
+} from '../lib/contract-tax-text.util';
+import {
+    normalizeContractMonths,
+    usesContractMonths,
+} from '../lib/contract-months.util';
 
 interface IContractTotalRowData {
     total_product_name: string;
@@ -30,6 +40,18 @@ export interface ITotalRowData extends IContractTotalRowData {
     total_discount_sum_month_string: string;
     contract_total_sum_without_tax: string;
     contract_total_sum_without_tax_string: string;
+}
+/** Итоги ДОГОВОРА: общие итоги плюс метки про НДС (фразы шаблона зависят от поставщика). */
+export interface IContractTotalData extends ITotalRowData, ContractTaxTexts {}
+/** Параметры сборки итогов договора, которых нет в строке «Итого». */
+export interface IContractTotalParams {
+    /** Вид договора: от него зависят формула суммы и подпись про НДС */
+    contractType?: CONTRACT_LTYPE;
+    /**
+     * Число месяцев действия договора с фронта. Учитывается только у
+     * бюджетников на договоре услуг (`usesContractMonths`).
+     */
+    contractMonths?: number | null;
 }
 /** Итоги КП: плюс честная цена за месяц (сумма / количество / месяцев договора). */
 export interface IOfferTotalRowData extends ITotalRowData {
@@ -78,18 +100,42 @@ export class DocumentTotalRowService {
     }
 
     /**
-     * Итоги ДОГОВОРА (и счёта КП). `total_month_sum` — цена ЕДИНИЦЫ товара
+     * Итоги ДОГОВОРА. `total_month_sum` — цена ЕДИНИЦЫ товара
      * (`price.current`): в договоре называем единицу и её цену («лицензия на
      * 6 мес. — X ₽»), раскладывать лицензию помесячно юридически нельзя. У
-     * услуг на месяц единица и есть месяц. Бюджетник платит без аванса:
-     * «предоплата» — одна единица.
+     * услуг на месяц единица и есть месяц.
+     *
+     * Общая сумма договора (`contract_total_sum`):
+     * - бюджетник на договоре услуг: сумма за месяц × `contractMonths`
+     *   (количество товара в строках не учитывается); без `contractMonths`
+     *   прежнее поведение — цена × количество;
+     * - лицензия и абонемент: цена единицы за срок лицензии (абонемента) ×
+     *   количество, даты «с–по» и `contractMonths` не влияют;
+     * - остальные клиенты: цена × количество (аванс).
+     *
+     * Бюджетник платит без аванса: «предоплата» — одна единица, помесячная
+     * сумма спецификации остаётся помесячной.
      */
     public getContractData(
         total: ProductRowDto,
         clientType: ClientTypeEnum,
         withTax: boolean,
-    ): ITotalRowData {
-        const result = this.buildTotals(total, withTax);
+        params: IContractTotalParams = {},
+    ): IContractTotalData {
+        const months = usesContractMonths(clientType, params.contractType)
+            ? normalizeContractMonths(params.contractMonths)
+            : null;
+        const totals = this.buildTotals(total, withTax, months);
+        const result: IContractTotalData = {
+            ...totals,
+            ...getContractTaxTexts({
+                withTax,
+                contractType: params.contractType,
+                monthSum: Number(total.price.current.toFixed(2)),
+                taxSum: totals.tax_sum,
+                taxSumString: totals.tax_sum_string,
+            }),
+        };
         if (clientType !== ClientTypeEnum.ORG_STATE) return result;
         return {
             ...result,
@@ -123,10 +169,21 @@ export class DocumentTotalRowService {
         };
     }
 
-    /** Общие итоги набора: предоплата — вся сумма за весь срок. */
-    private buildTotals(total: ProductRowDto, withTax: boolean): ITotalRowData {
-        const contractSumNum = Number(total.price.sum.toFixed(2));
+    /**
+     * Общие итоги набора: предоплата — вся сумма за весь срок.
+     * `contractMonths` задан — сумма договора и срок считаются от него:
+     * цена за месяц × месяцы, налог и скидка пересчитываются от этой суммы.
+     */
+    private buildTotals(
+        total: ProductRowDto,
+        withTax: boolean,
+        contractMonths: number | null = null,
+    ): ITotalRowData {
         const totalSumMonthNum = Number(total.price.current.toFixed(2));
+        const contractSumNum =
+            contractMonths !== null
+                ? Number((totalSumMonthNum * contractMonths).toFixed(2))
+                : Number(total.price.sum.toFixed(2));
 
         const contractSum = formatMoney(contractSumNum);
         const totalSumMonth = formatMoney(totalSumMonthNum);
@@ -135,7 +192,8 @@ export class DocumentTotalRowService {
         const productQuantityString =
             this.getMonthWithTitleAccusative(productQuantity);
         const productContractCoefficient = total.product.contractCoefficient;
-        const totalMonthQuantity = productQuantity * productContractCoefficient;
+        const totalMonthQuantity =
+            contractMonths ?? productQuantity * productContractCoefficient;
 
         const totalMonthQuantityString =
             this.getMonthWithTitleAccusative(totalMonthQuantity);
@@ -144,7 +202,11 @@ export class DocumentTotalRowService {
         const totalSumMonthString = `(${formatRuble(totalSumMonthNum)})`;
 
         const taxSumNum = withTax
-            ? Number(((Number(total.price.sum) * 5) / 105).toFixed(2))
+            ? taxIncludedIn(
+                  contractMonths !== null
+                      ? contractSumNum
+                      : Number(total.price.sum),
+              )
             : 0;
         const taxSum = withTax ? formatMoney(taxSumNum) : '';
         const taxSumString = withTax ? `(${formatRuble(taxSumNum)})` : '';

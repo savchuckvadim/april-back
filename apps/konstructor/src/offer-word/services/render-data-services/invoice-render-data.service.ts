@@ -176,6 +176,7 @@ export class InvoiceRenderDataService {
                 rows: this.offerRenderPriceService.renderProductPrices(
                     rows,
                     contract,
+                    withTax,
                 ),
                 // счёт как КП: бюджетнику на 4 месяца — на 4 месяца
                 total: this.offerRenderPriceService.renderTotalPrice(
