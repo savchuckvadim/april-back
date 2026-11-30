@@ -178,6 +178,53 @@ describe('CallReportScheduler (конфигурация — только БД)',
         expect(scan.execute).not.toHaveBeenCalled();
     });
 
+    it('интервал 30 минут: прошлый скан 29,5 минуты назад — пора (запас 2 минуты на время самого скана)', async () => {
+        const { scheduler, scan } = makeDeps({
+            dbPortals: [{ portalId: 5, domain: 'db.bitrix24.ru' }],
+            settingsByDomain: {
+                'db.bitrix24.ru': {
+                    scanIntervalMinutes: 30,
+                    lastScanAt: new Date(Date.now() - 29.5 * 60_000),
+                },
+            },
+        });
+        await scheduler.tick();
+        expect(scan.execute).toHaveBeenCalledTimes(1);
+    });
+
+    it('интервал 30 минут: прошлый скан 20 минут назад — рано', async () => {
+        const { scheduler, scan } = makeDeps({
+            dbPortals: [{ portalId: 5, domain: 'db.bitrix24.ru' }],
+            settingsByDomain: {
+                'db.bitrix24.ru': {
+                    scanIntervalMinutes: 30,
+                    lastScanAt: new Date(Date.now() - 20 * 60_000),
+                },
+            },
+        });
+        await scheduler.tick();
+        expect(scan.execute).not.toHaveBeenCalled();
+    });
+
+    it('интервал 60 минут остаётся часовым: через 58 минут пора, через 50 — рано', async () => {
+        for (const [minutes, due] of [
+            [58, true],
+            [50, false],
+        ] as const) {
+            const { scheduler, scan } = makeDeps({
+                dbPortals: [{ portalId: 5, domain: 'db.bitrix24.ru' }],
+                settingsByDomain: {
+                    'db.bitrix24.ru': {
+                        scanIntervalMinutes: 60,
+                        lastScanAt: new Date(Date.now() - minutes * 60_000),
+                    },
+                },
+            });
+            await scheduler.tick();
+            expect(scan.execute).toHaveBeenCalledTimes(due ? 1 : 0);
+        }
+    });
+
     it('scanIntervalMinutes: свежий lastScanAt пропускает портал, старый — нет', async () => {
         const { scheduler, scan } = makeDeps({
             dbPortals: [

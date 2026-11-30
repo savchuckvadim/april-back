@@ -3,6 +3,7 @@ import {
     InstallCallReportSmartResult,
     InstallFieldFailureDto,
 } from '@lib/call-lib';
+import { CallDurationBreakdownDto } from '@lib/call-lib/call-report/call-catch-up';
 import { CallReportScanResult } from '../use-cases/call-report-scan.use-case';
 import { CallReportPipelineResult } from '../use-cases/call-report-pipeline.use-case';
 import { CallRevisionDomainResult } from '../services/call-revision.service';
@@ -126,6 +127,51 @@ export class CallReportScanResponseDto implements CallReportScanResult {
         type: Number,
     })
     skippedNotSales: number;
+
+    @ApiProperty({
+        description:
+            'Сколько звонков пропущено: они закончились недавно, портал ещё ' +
+            'не обработал запись. Возьмутся следующим обходом.',
+        example: 1,
+        type: Number,
+    })
+    skippedTooFresh: number;
+
+    @ApiProperty({
+        description:
+            'Сколько взято звонков, чьё дело не у сделки и не у лида (контакт, ' +
+            'компания, смарт-процесс). Берутся при включённой настройке «брать ' +
+            'все звонки сотрудников отдела продаж».',
+        example: 0,
+        type: Number,
+    })
+    takenByClientCard: number;
+
+    @ApiProperty({
+        description:
+            'Из таких звонков — у скольких нашлась сделка для контекста: ' +
+            'разбор привязан к ней. У остальных — к компании или контакту, ' +
+            'только в базе, без карточки в Битриксе.',
+        example: 0,
+        type: Number,
+    })
+    resolvedDeal: number;
+
+    @ApiProperty({
+        description:
+            'Сколько звонков взято в разбор (в режиме подсчёта — сколько ' +
+            'было бы взято).',
+        example: 2,
+        type: Number,
+    })
+    willTake: number;
+
+    @ApiProperty({
+        description:
+            'Взятые звонки по длительности: до 3 минут, 3–10, 10–25, от 25.',
+        type: CallDurationBreakdownDto,
+    })
+    willTakeByDuration: CallDurationBreakdownDto;
 
     @ApiProperty({
         description: 'Сколько звонков поставлено в очередь на обработку.',

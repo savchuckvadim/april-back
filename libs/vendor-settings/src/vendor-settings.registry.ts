@@ -6,6 +6,10 @@
  */
 
 import {
+    CALL_SCAN_SETTING_KEYS,
+    CALL_SCAN_SETTINGS,
+} from './vendor-settings.call-scan';
+import {
     KONSTRUKTOR_SETTING_KEYS,
     KONSTRUKTOR_SETTINGS,
 } from './vendor-settings.konstructor';
@@ -73,6 +77,7 @@ export const VENDOR_SETTING_KEYS = [
     'ANTHROPIC_API_KEY',
     ...LLM_FALLBACK_SETTING_KEYS,
     ...LLM_GATEWAY_SETTING_KEYS,
+    ...CALL_SCAN_SETTING_KEYS,
     ...TRANSCRIPTION_SPEND_SETTING_KEYS,
     ...TELEGRAM_BOT_SETTING_KEYS,
     ...WIDGET_URL_SETTING_KEYS,
@@ -127,7 +132,7 @@ export const VENDOR_SETTING_GROUP_INFO: Readonly<
     'llm-gateway': {
         title: 'Разборы звонков: очередь к модели, ожидание и предохранитель',
         description:
-            'Как приложения April ходят к модели. Запросы к VibeCode идут через очередь с пределом одновременных запросов, у каждого запроса есть срок ожидания ответа. Серия сбоев ставит поставщика на паузу, и запросы идут к запасному. Сорвавшиеся разборы звонков дозаполняет ежечасный догон. Здесь же включается разбор очень длинных разговоров по частям. Значения действуют в течение минуты, без перезапуска. Пустое поле — действует значение по умолчанию (оно показано у поля); значение, заданное здесь, важнее переменной окружения с тем же именем в любом приложении.',
+            'Как приложения April ходят к модели. Запросы к VibeCode идут через очередь с пределом одновременных запросов, у каждого запроса есть срок ожидания ответа. Серия сбоев ставит поставщика на паузу, и запросы идут к запасному. Сорвавшиеся разборы звонков дозаполняет ежечасный догон. Здесь же включается разбор очень длинных разговоров по частям и настраивается, какие звонки берёт сканер: все звонки сотрудников отдела продаж или только из сделки и лида, и выдержка после конца звонка. Значения действуют в течение минуты, без перезапуска. Пустое поле — действует значение по умолчанию (оно показано у поля); значение, заданное здесь, важнее переменной окружения с тем же именем в любом приложении.',
     },
     support: {
         title: 'Модуль технической поддержки',
@@ -206,6 +211,7 @@ export const VENDOR_SETTINGS: readonly VendorSettingDefinition[] = [
     },
     ...LLM_FALLBACK_SETTINGS,
     ...LLM_GATEWAY_SETTINGS,
+    ...CALL_SCAN_SETTINGS,
     ...TRANSCRIPTION_SPEND_SETTINGS,
     {
         key: 'ANTHROPIC_API_KEY',

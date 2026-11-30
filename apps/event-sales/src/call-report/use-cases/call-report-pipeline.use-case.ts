@@ -1,5 +1,10 @@
 import { renderTranscriptWithTimecodes } from '@lib/call-lib/transcription/types/transcript-segment.types';
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import {
+    Injectable,
+    Logger,
+    NotFoundException,
+    Optional,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Prisma } from 'generated/prisma';
 import { PBXService } from '@lib/pbx/pbx.service';
@@ -9,6 +14,7 @@ import {
     CALL_REPORT_ENTITY_TYPE_DEAL,
     CALL_REPORT_ENTITY_TYPE_LEAD,
     CALL_RESUME_TYPE,
+    isCardEntityType,
     CallAnalysisBitrixService,
     CallReportEntityType,
     isTranscribedRow,
@@ -16,6 +22,7 @@ import {
     TranscriptionRouterService,
     TranscriptionStoreService,
     AiService,
+    PortalStubGuard,
     YandexCallBusyError,
 } from '@lib/call-lib';
 import { LlmOrchestratorService, LlmModel, LLM_MODELS } from '@lib/ai-rag';
@@ -31,6 +38,8 @@ import {
     resolveAnalysisStop,
 } from '../services/call-duration-gate.util';
 import { CallReportSettingsService } from '../services/call-report-settings.service';
+import { aiEntityOf, entityColumnsOf, hasCardOf } from './call-entity.util';
+import { supersedeAnalysisRecords } from './call-retranscribe-supersede.util';
 
 /** Итог контура 1: тексты (null — не посчитано) и модель, которой считали. */
 interface LlmAnalysisOutcome {
@@ -55,7 +64,8 @@ export interface CallReportJobPayload {
     activityId: number;
     /**
      * Id сущности-владельца звонка. Историческое имя: для entityType='lead'
-     * здесь лежит id ЛИДА (менять имя нельзя — payload живёт в Redis-джобах).
+     * здесь лежит id ЛИДА, для 'company' и 'contact' — компании и контакта,
+     * для 'none' — 0 (менять имя нельзя — payload живёт в Redis-джобах).
      */
     dealId: number;
     /** Тип владельца; отсутствует в старых джобах → 'deal'. */
@@ -85,6 +95,23 @@ export interface CallReportJobPayload {
      * только ручной скан; отсутствует в старых джобах и у крона → false.
      */
     ignoreDurationGate?: boolean;
+    /**
+     * Не создавать карточку «AI-анализ звонков» и записи в таймлайне сделки:
+     * разбор пишется только в базу. Ставит сканер звонку без сделки и лида
+     * (контакт, компания, смарт-процесс без сделки) и догон прошлого из
+     * админки. Нет флага — как всегда.
+     */
+    skipCard?: boolean;
+    /** Не слать РОПу алерт по риску в разборе (догон прошлых звонков). */
+    skipAlerts?: boolean;
+    /**
+     * Повторное распознавание из админки: запись скачивается и
+     * распознаётся заново, даже если строка уже `done` с текстом; после
+     * удачи классификация и разбор по прежнему тексту получают
+     * `superseded`, дальше — обычный конвейер. Не удалось — строка и её
+     * записи не меняются. Ставит только воркер повторного распознавания.
+     */
+    retranscribe?: boolean;
 }
 
 /**
@@ -164,6 +191,7 @@ export class CallReportPipelineUseCase {
         private readonly contextBuilder: CallContextBuilderService,
         private readonly settingsService: CallReportSettingsService,
         configService: ConfigService,
+        @Optional() private readonly stubGuard?: PortalStubGuard,
     ) {
         this.fallbackLlmModel = resolveFallbackLlmModel(
             configService.get<string>('CALL_REPORT_LLM_FALLBACK_MODEL'),
@@ -195,7 +223,7 @@ export class CallReportPipelineUseCase {
         const dedupKey = buildDedupKey(payload.domain, payload.activityId);
         const existing =
             await this.transcriptionStore.findPipelineByDedupKey(dedupKey);
-        if (isTranscribedRow(existing)) {
+        if (!payload.retranscribe && isTranscribedRow(existing)) {
             this.logger.log(
                 `Стадия TRANSCRIBE: ${payload.domain}, activity ${payload.activityId} уже распознан ` +
                     `(строка ${existing.id}, ${existing.provider ?? '—'}) — беру сохранённый текст`,
@@ -205,19 +233,23 @@ export class CallReportPipelineUseCase {
                 provider: existing.provider ?? 'unknown',
             };
         }
-        const row = await this.transcriptionStore.startPipeline({
-            dedupKey,
-            domain: payload.domain,
-            activityId: String(payload.activityId),
-            callId: payload.callId,
-            callStartedAt: payload.callStartedAtIso
-                ? new Date(payload.callStartedAtIso)
-                : undefined,
-            entityType: payload.entityType ?? CALL_REPORT_ENTITY_TYPE_DEAL,
-            entityId: String(payload.dealId),
-            durationSec: payload.durationSec,
-            app: APP_NAME,
-        });
+        // Повторное распознавание строку не трогает, пока не удалось: статус
+        // и текст остаются прежними.
+        const row =
+            payload.retranscribe && existing
+                ? existing
+                : await this.transcriptionStore.startPipeline({
+                      dedupKey,
+                      domain: payload.domain,
+                      activityId: String(payload.activityId),
+                      callId: payload.callId,
+                      callStartedAt: payload.callStartedAtIso
+                          ? new Date(payload.callStartedAtIso)
+                          : undefined,
+                      ...entityColumnsOf(payload),
+                      durationSec: payload.durationSec,
+                      app: APP_NAME,
+                  });
 
         try {
             this.logger.log(
@@ -249,7 +281,14 @@ export class CallReportPipelineUseCase {
                     durationSec: payload.durationSec,
                     // Страж Яндекса: замок, лимит и номер операции — по звонку.
                     callKey: dedupKey,
+                    ...(payload.retranscribe ? { fresh: true } : {}),
                 });
+            // Заглушка портала вместо записи — сбой распознавания, а не текст.
+            await this.stubGuard?.assertNotStub(text, {
+                key: dedupKey,
+                domain: payload.domain,
+                label: `из дела ${payload.activityId}`,
+            });
 
             // Менеджер звонка — ТОТ, КТО ЗВОНИЛ (из телефонии). Ответственный
             // сделки берётся только как запасной вариант: звонок Софьи по
@@ -278,6 +317,9 @@ export class CallReportPipelineUseCase {
                         ? String(responsibleId)
                         : undefined,
             });
+            if (payload.retranscribe) {
+                await supersedeAnalysisRecords(this.aiService, row.id);
+            }
             this.logger.log(
                 `Стадия TRANSCRIBE готова: строка ${row.id}, ${provider}, ${text.length} симв.`,
             );
@@ -285,7 +327,10 @@ export class CallReportPipelineUseCase {
         } catch (error) {
             // Звонок распознаёт другой запуск (замок стража Яндекса) —
             // строка его, ошибкой её не помечаем.
-            if (!(error instanceof YandexCallBusyError)) {
+            if (
+                !(error instanceof YandexCallBusyError) &&
+                !payload.retranscribe
+            ) {
                 await this.transcriptionStore
                     .finishPipeline(row.id, { status: 'error' })
                     .catch(() => undefined);
@@ -432,7 +477,7 @@ export class CallReportPipelineUseCase {
             usedModel,
         );
 
-        if (resume) {
+        if (resume && hasCardOf(payload)) {
             const { bitrix } = await this.pbxService.init(payload.domain);
             const bx = new CallAnalysisBitrixService(bitrix);
             await this.addResumeToTimeline(bx, payload, resume).catch(error =>
@@ -545,8 +590,7 @@ export class CallReportPipelineUseCase {
                 result,
                 user_result: { text: result } as Prisma.JsonValue,
                 activity_id: String(payload.activityId),
-                entity_type: payload.entityType ?? CALL_REPORT_ENTITY_TYPE_DEAL,
-                entity_id: payload.dealId,
+                ...aiEntityOf(payload),
                 domain: payload.domain,
                 app: APP_NAME,
                 transcription_id: transcriptionId,
@@ -578,7 +622,10 @@ export class CallReportPipelineUseCase {
             `${resume.slice(0, 3000)}${resume.length > 3000 ? '...' : ''}`;
         await bitrix.timeline.addTimelineComment({
             ENTITY_ID: payload.dealId,
-            ENTITY_TYPE: payload.entityType ?? CALL_REPORT_ENTITY_TYPE_DEAL,
+            ENTITY_TYPE:
+                payload.entityType === CALL_REPORT_ENTITY_TYPE_LEAD
+                    ? CALL_REPORT_ENTITY_TYPE_LEAD
+                    : CALL_REPORT_ENTITY_TYPE_DEAL,
             COMMENT: comment,
             AUTHOR_ID: String(responsibleId ?? 1),
         });
@@ -590,6 +637,8 @@ export class CallReportPipelineUseCase {
         bx: CallAnalysisBitrixService,
         payload: CallReportJobPayload,
     ): Promise<number | undefined> {
+        // У компании, контакта и звонка без сущности «ответственного сделки» нет.
+        if (!isCardEntityType(payload.entityType)) return undefined;
         if (payload.entityType === CALL_REPORT_ENTITY_TYPE_LEAD) {
             const response = (await bitrix.api.call('crm.lead.get', {
                 id: payload.dealId,

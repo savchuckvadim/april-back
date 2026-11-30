@@ -25,6 +25,12 @@ export interface FindRecentCallsParams {
     /** Нижняя граница CALL_START_DATE (ISO). */
     sinceIso: string;
     /**
+     * Верхняя граница CALL_START_DATE (ISO), НЕ включая её: «звонки раньше
+     * этого момента». Нужна догону за период; обход по расписанию её не
+     * передаёт, и запрос остаётся прежним.
+     */
+    untilIso?: string;
+    /**
      * Минимальная длительность звонка в секундах, ВКЛЮЧИТЕЛЬНО: порог 60
      * означает «60 секунд и длиннее» (оператор `>=`).
      */
@@ -148,6 +154,7 @@ export class VoximplantCallsService {
             '>=CALL_DURATION': params.minDurationSec,
             '>CALL_START_DATE': params.sinceIso,
         };
+        if (params.untilIso) filter['<CALL_START_DATE'] = params.untilIso;
         if (params.userIds?.length) {
             filter.PORTAL_USER_ID = params.userIds.map(String);
         }

@@ -19,6 +19,13 @@ import {
 
 const LOCK_KEY = 'call-report:scan-lock';
 const LOCK_TTL_SEC = 25 * 60;
+/**
+ * Запас при сверке интервала. `lastScanAt` пишется ПОСЛЕ скана, а обход
+ * идёт ровно каждые 30 минут: интервал 30 минут без запаса давал «прошло
+ * 29,5 — рано» и пропускал каждый второй обход (28.11.2026 портал со
+ * «скан раз в 30 минут» сканировался раз в час).
+ */
+const SCAN_INTERVAL_SLACK_MS = 2 * 60_000;
 
 /**
  * Планировщик автоконвейера AI-отчётности по звонкам.
@@ -135,7 +142,8 @@ export class CallReportScheduler implements OnModuleInit {
         const interval = this.currentIntervalMinutes(settings, now);
         if (interval == null || settings.lastScanAt == null) return true;
         return (
-            now.getTime() - settings.lastScanAt.getTime() >= interval * 60_000
+            now.getTime() - settings.lastScanAt.getTime() >=
+            interval * 60_000 - SCAN_INTERVAL_SLACK_MS
         );
     }
 

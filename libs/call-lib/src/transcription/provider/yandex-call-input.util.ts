@@ -11,6 +11,8 @@ export interface YandexBufferCall {
     durationSec?: number;
     /** Ключ звонка для стража (dedupKey); нет — по хэшу записи. */
     callKey?: string;
+    /** Отправить запись заново, не продолжая сохранённую операцию Яндекса. */
+    fresh?: boolean;
 }
 
 /** Ключ записи звонка конвейера в Object Storage. */
@@ -43,6 +45,7 @@ export function yandexBufferInput(
             durationSec: call.durationSec,
         },
         channels: mp3ChannelCount(call.buffer),
+        fresh: call.fresh,
         upload: async () => ({
             objectKey,
             uri: await storage.uploadFile(call.buffer, objectKey, 'audio/mpeg'),

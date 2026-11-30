@@ -118,6 +118,10 @@ export enum JobNames {
     CALL_REPORT_METHODOLOGY_PREVIEW = 'call-report-methodology-preview',
     /** Проверка разбора на одном звонке из админки: фокус-разбор с цитатами без записи, итог в Redis */
     CALL_REPORT_ANALYSIS_PREVIEW = 'call-report-analysis-preview',
+    /** Догон звонков за период из админки: подсчёт или запуск скана с окном по датам, итог в Redis */
+    CALL_REPORT_CATCH_UP = 'call-report-catch-up',
+    /** Повторное распознавание звонков из админки: по строке ставит заново распознавание и разбор */
+    CALL_REPORT_RETRANSCRIBE = 'call-report-retranscribe',
 
     /** Импорт СКАП: один run-джоб на домен (скан Диска + обработка файлов с тайм-бюджетом) */
     SKAP_IMPORT_RUN = 'skap-import-run',

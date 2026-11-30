@@ -13,12 +13,15 @@ import {
     CallTypeRegistryService,
     TranscriptionStoreService,
     TranscriptionPipelineView,
+    PortalStubTranscriptError,
     YandexCallBusyError,
     YandexSubmitLimitError,
 } from '@lib/call-lib';
 import { AgentAnalysisIntakeService } from '../../agent-gate/services/agent-analysis-intake.service';
 import { CALL_ANALYSIS_FOCUS_PARTS } from '../../agent-gate/dto/agent-analysis-request.dto';
 import { CallAnalysisRepairStore } from '../services/call-analysis-repair.store';
+import type { AgentAnalysisIntakeOptions } from '../../agent-gate/services/agent-analysis-intake.types';
+import { hasCardOf } from '../use-cases/call-entity.util';
 import type {
     FactsCatchupJobData,
     ReanalysisJobData,
@@ -276,10 +279,13 @@ export class CallReportProcessor {
             // Звонок уже распознаёт другой запуск (замок стража Яндекса): он
             // сам сохранит текст и поставит ANALYZE — это задание лишнее.
             // Лимит отправок исчерпан: тревогу один раз уже дал страж,
-            // строка в error. В обоих случаях — без тревоги и ретрая Bull.
+            // строка в error. Портал отдал заглушку вместо записи: строка в
+            // error, звонок возьмёт сканер (счёт и тревога — у стража).
+            // Во всех случаях — без тревоги и ретрая Bull.
             if (
                 error instanceof YandexCallBusyError ||
-                error instanceof YandexSubmitLimitError
+                error instanceof YandexSubmitLimitError ||
+                error instanceof PortalStubTranscriptError
             ) {
                 this.logger.warn(`TRANSCRIBE пропущен: ${error.message}`);
                 return;
@@ -336,7 +342,7 @@ export class CallReportProcessor {
                 );
                 return;
             }
-            if (job.data.createSmartItem) {
+            if (job.data.createSmartItem && hasCardOf(job.data)) {
                 await this.createSmartItem(
                     result.transcriptionId,
                     result.callType,
@@ -485,10 +491,10 @@ export class CallReportProcessor {
                 finalCallType,
             );
 
-            const written = await this.analysisIntake.intake(
+            const written = await this.intakeAnalysis(
                 transcriptionId,
-                CallReportProcessor.ANALYZER_NAME,
                 analysis,
+                payload,
             );
             this.logger.log(
                 `Глубокий разбор записан: ais ${written.aiId}, ` +
@@ -496,12 +502,14 @@ export class CallReportProcessor {
             );
             // Алерт РОПу в день звонка (риск-флаг / срочный коучинг) —
             // после успешной записи разбора; fail-open внутри сервиса.
-            await this.alerts.notifyIfNeeded(
-                payload.domain,
-                analysis,
-                row,
-                written.smartItemId ?? null,
-            );
+            if (!payload.skipAlerts) {
+                await this.alerts.notifyIfNeeded(
+                    payload.domain,
+                    analysis,
+                    row,
+                    written.smartItemId ?? null,
+                );
+            }
             return finalCallType;
         } catch (error) {
             this.logger.warn(
@@ -510,6 +518,37 @@ export class CallReportProcessor {
             );
             return callType;
         }
+    }
+
+    /**
+     * Запись разбора. После повторного распознавания старый разбор замещён
+     * (superseded): он не держит идемпотентность приёма, новый пишется рядом
+     * (в карточку Битрикса — по тому же ключу дела). Звонок без сделки и лида
+     * и догон прошлого — только в базу, без карточки и таймлайна. Обычный
+     * путь — без дополнительных параметров приёма.
+     */
+    private intakeAnalysis(
+        transcriptionId: string,
+        analysis: AgentCallAnalysisDto,
+        payload: CallReportJobPayload,
+    ) {
+        const options: AgentAnalysisIntakeOptions = {
+            ...(payload.retranscribe ? { ignoreSuperseded: true } : {}),
+            ...(hasCardOf(payload) ? {} : { skipCard: true }),
+        };
+        return Object.keys(options).length
+            ? this.analysisIntake.intake(
+                  transcriptionId,
+                  CallReportProcessor.ANALYZER_NAME,
+                  analysis,
+                  null,
+                  options,
+              )
+            : this.analysisIntake.intake(
+                  transcriptionId,
+                  CallReportProcessor.ANALYZER_NAME,
+                  analysis,
+              );
     }
 
     /** Хэш реестра типов домена — часть версий разбора; недоступен → builtin. */

@@ -209,8 +209,8 @@ export class TranscriptionPrismaRepository implements TranscriptionRepository {
         const meta = {
             domain: input.domain,
             activity_id: input.activityId,
-            entity_type: input.entityType,
-            entity_id: input.entityId,
+            entity_type: input.entityType ?? null,
+            entity_id: input.entityId ?? null,
             app: input.app,
             call_id: input.callId ?? null,
             call_started_at: input.callStartedAt ?? null,

@@ -152,6 +152,7 @@ export class ChunkedRouteRunner {
                         Math.round(info.endSec - info.startSec),
                     ),
                     callKey: chunkCallKey(input.callKey, info),
+                    fresh: input.call.fresh,
                 });
                 if (
                     recognized.segments === null &&

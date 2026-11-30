@@ -11,6 +11,10 @@ export * from './transcription/provider/transcription-provider.module';
 export * from './transcription/provider/transcription-router.service';
 export * from './transcription/provider/transcription-prefs.util';
 export * from './transcription/provider/yandex-submission.errors';
+export * from './transcription/provider/yandex-submission.module';
+export * from './transcription/provider/portal-stub.errors';
+export * from './transcription/provider/portal-stub-guard.service';
+export * from './transcription/lib/portal-stub-transcript.util';
 export {
     transcribeJobTimeoutMs,
     yandexTranscribeBudgetMs,

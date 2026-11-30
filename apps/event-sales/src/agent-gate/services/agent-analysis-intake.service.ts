@@ -3,6 +3,7 @@ import { PBXService } from '@lib/pbx/pbx.service';
 import {
     AiService,
     CallPageLinkService,
+    isSupersededRecord,
     pickActiveAnalysis,
     TranscriptionPipelineView,
     TranscriptionStoreService,
@@ -17,7 +18,10 @@ import {
     AGENT_ANALYSIS_TYPE,
     CALL_CLASSIFY_TYPE,
 } from './agent-call-package.service';
-import { SmartItemWriteResult } from './agent-analysis-intake.types';
+import {
+    AgentAnalysisIntakeOptions,
+    SmartItemWriteResult,
+} from './agent-analysis-intake.types';
 import {
     durationSecOf,
     prepareAgentAnalysis,
@@ -67,6 +71,7 @@ export class AgentAnalysisIntakeService {
         agentName: string,
         dto: AgentCallAnalysisDto,
         allowedDomains: string[] | null = null,
+        options: AgentAnalysisIntakeOptions = {},
     ): Promise<AgentAnalysisResponseDto> {
         const row =
             await this.transcriptionStore.findPipelineById(transcriptionId);
@@ -99,13 +104,26 @@ export class AgentAnalysisIntakeService {
         // Идемпотентность: ретрай push-back (потерянный ответ, повтор скилла)
         // не должен плодить дубликаты ais-записей и смарт-элементов.
         // Предпочитается АКТИВНАЯ запись (после переразбора старая —
-        // superseded); замещённая без преемника тоже держит идемпотентность.
-        const records = await this.aiService.findByTranscriptionIds([row.id]);
+        // superseded); замещённая без преемника тоже держит идемпотентность —
+        // кроме повторного распознавания: там старые записи замещены
+        // нарочно, и новый разбор должен лечь рядом (ignoreSuperseded).
+        const found = await this.aiService.findByTranscriptionIds([row.id]);
+        const records = options.ignoreSuperseded
+            ? found.filter(record => !isSupersededRecord(record))
+            : found;
         const existing =
             pickActiveAnalysis(records) ??
             records.find(record => record.type === AGENT_ANALYSIS_TYPE);
         if (existing) {
-            return this.completeExisting(existing, row, agentName, dto);
+            return options.skipCard
+                ? {
+                      aiId: String(existing.id),
+                      smartItemId: existing.report_item_id
+                          ? Number(existing.report_item_id)
+                          : null,
+                      smartInstalled: Boolean(existing.report_item_id),
+                  }
+                : this.completeExisting(existing, row, agentName, dto);
         }
 
         // Кросс-валидация: расхождение типа звонка агента с дешёвым
@@ -135,16 +153,22 @@ export class AgentAnalysisIntakeService {
             }),
         );
 
-        const written = await this.writeSmartItem(row, agentName, dto);
+        // Без карточки и таймлайна (звонок без сделки и лида, догон прошлого):
+        // разбор остаётся только в базе, молча — это не сбой.
+        const written = options.skipCard
+            ? null
+            : await this.writeSmartItem(row, agentName, dto);
         if (written) {
             await this.attachSmartItem(String(aiRecord.id), row, written, dto);
         }
-        await this.duplicateToTimeline(row, dto, written?.managerId).catch(
-            error =>
-                this.logger.warn(
-                    `Дубль анализа в таймлайн не записан: ${(error as Error).message}`,
-                ),
-        );
+        if (!options.skipCard) {
+            await this.duplicateToTimeline(row, dto, written?.managerId).catch(
+                error =>
+                    this.logger.warn(
+                        `Дубль анализа в таймлайн не записан: ${(error as Error).message}`,
+                    ),
+            );
+        }
 
         return {
             aiId: String(aiRecord.id),

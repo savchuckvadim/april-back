@@ -2,6 +2,7 @@ import { BxActivityRepository } from '../bx-activity.repository';
 import {
     BXActivityRequestFields,
     IBXActivity,
+    IBXActivityBinding,
 } from '../interfaces/bx-activity.interface';
 import { BitrixBaseApi } from 'src/modules/bitrix/core/base/bitrix-base-api';
 
@@ -66,6 +67,16 @@ export class ActivityService {
         entityId: number | string,
     ) {
         return this.repo.addBinding(activityId, entityTypeId, entityId);
+    }
+
+    /**
+     * Связи дела с элементами CRM (`crm.activity.binding.list`): тип и id
+     * каждого элемента, к которому привязано дело.
+     */
+    async bindingList(
+        activityId: number | string,
+    ): Promise<IBXActivityBinding[]> {
+        return this.repo.bindingList(activityId);
     }
 
     /** Снятие привязки активности (`crm.activity.binding.delete`). */

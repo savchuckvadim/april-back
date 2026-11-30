@@ -18,6 +18,7 @@ import {
     TranscriptionModule,
     TranscriptionProviderModule,
     TranscriptionSpendModule,
+    YandexSubmissionModule,
     AiModule,
     CallPageLinkModule,
     CallReportAnalyticsModule,
@@ -64,8 +65,17 @@ import { MethodologyPreviewStore } from '@lib/call-lib/call-report/methodology';
 import { MethodologyPreviewProcessor } from './queue/methodology-preview.processor';
 import { MethodologyPreviewUseCase } from './use-cases/methodology-preview.use-case';
 import { AnalysisPreviewStore } from '@lib/call-lib/call-report/analysis-preview';
+import { CallOperationStore } from '@lib/call-lib/call-report/call-catch-up';
 import { AnalysisPreviewProcessor } from './queue/analysis-preview.processor';
 import { AnalysisPreviewUseCase } from './use-cases/analysis-preview.use-case';
+import { CallCatchUpProcessor } from './queue/call-catch-up.processor';
+import { CallCatchUpUseCase } from './use-cases/call-catch-up.use-case';
+import { CallRetranscribeProcessor } from './queue/call-retranscribe.processor';
+import { CallRetranscribeUseCase } from './use-cases/call-retranscribe.use-case';
+import { CallScanSettingsService } from './scan/call-scan-settings.service';
+import { CallReconciliationService } from './services/call-reconciliation.service';
+import { CallSilenceAlertService } from './scan/call-silence-alert.service';
+import { PortalWorkingHoursService } from '../shared/working-hours/portal-working-hours.service';
 import { CallAnalysisRepairUseCase } from './use-cases/call-analysis-repair.use-case';
 import { CallPageLinksRepairStore } from './services/call-page-links-repair.store';
 import { CallPageLinksRepairUseCase } from './use-cases/call-page-links-repair.use-case';
@@ -93,6 +103,9 @@ import { PresentationAuditScheduler } from './cron/presentation-audit.scheduler'
         TranscriptionProviderModule,
         // Расход на распознавание — для оповещения о месячном лимите Яндекса
         TranscriptionSpendModule,
+        // Страж записей-заглушек портала: сканер не берёт звонок, у которого
+        // заглушек набралось на лимит; конвейер не принимает заглушку за текст
+        YandexSubmissionModule,
         AiModule,
         AiRagModule,
         // Шлюз структурных LLM-вызовов: VibeCode + запасной OpenAI-совместимый
@@ -175,7 +188,22 @@ import { PresentationAuditScheduler } from './cron/presentation-audit.scheduler'
         AnalysisPreviewStore,
         AnalysisPreviewUseCase,
         AnalysisPreviewProcessor,
+        // Настройки сканера звонков (вендорные): звонки из карточки клиента и
+        // выдержка после конца звонка
+        CallScanSettingsService,
+        // Сверка звонков телефонии с нашей базой — итог режима подсчёта догона
+        CallReconciliationService,
+        // Тревога «несколько часов нет новых звонков» (рабочее время по календарю портала)
+        PortalWorkingHoursService,
+        CallSilenceAlertService,
         CallReportScanUseCase,
+        // Догон звонков за период и повторное распознавание из админки:
+        // джобы CALL_REPORT_CATCH_UP / CALL_REPORT_RETRANSCRIBE, ход и итог в Redis
+        CallOperationStore,
+        CallCatchUpUseCase,
+        CallCatchUpProcessor,
+        CallRetranscribeUseCase,
+        CallRetranscribeProcessor,
         CallReportProcessor,
         CallReportDomainRosterService,
         CallReportScheduler,

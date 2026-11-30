@@ -9,6 +9,7 @@ import { IBitrixResponse } from '../../core/interface/bitrix-api-http.intterface
 import {
     BXActivityRequestFields,
     IBXActivity,
+    IBXActivityBinding,
 } from './interfaces/bx-activity.interface';
 
 export class BxActivityRepository {
@@ -34,6 +35,22 @@ export class BxActivityRepository {
             entityTypeId,
             entityId: Number(entityId),
         });
+    }
+
+    /**
+     * `crm.activity.binding.list` — все связи дела с элементами CRM (одним
+     * ответом, без страниц). У звонка из карточки контакта это контакт и
+     * компания, у звонка из сделки — сделка. Параметр плоский, как у add.
+     * Нет связей или ответ без result — пустой список.
+     */
+    async bindingList(
+        activityId: number | string,
+    ): Promise<IBXActivityBinding[]> {
+        const response = (await this.bitrixService.call(
+            'crm.activity.binding.list',
+            { activityId: Number(activityId) },
+        )) as { result?: IBXActivityBinding[] } | null;
+        return Array.isArray(response?.result) ? response.result : [];
     }
 
     /** `crm.activity.binding.delete` — снимает привязку активности с сущности. */

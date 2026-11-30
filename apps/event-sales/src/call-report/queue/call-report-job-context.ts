@@ -4,7 +4,10 @@ import {
     CallContextAnnotation,
 } from '@lib/core/call-context';
 import {
+    CALL_REPORT_ENTITY_TYPE_COMPANY,
+    CALL_REPORT_ENTITY_TYPE_CONTACT,
     CALL_REPORT_ENTITY_TYPE_LEAD,
+    CALL_REPORT_ENTITY_TYPE_NONE,
     CallReportEntityType,
 } from '@lib/call-lib/transcription/types/transcription-pipeline.types';
 
@@ -18,6 +21,16 @@ interface CallReportJobRef {
     callerUserId?: number;
 }
 
+/** Тип карточки для подписи: сделка, лид, компания или контакт (старые задания — сделка). */
+function contextEntityTypeOf(
+    type: CallReportEntityType | undefined,
+): 'deal' | 'lead' | 'company' | 'contact' {
+    if (type === CALL_REPORT_ENTITY_TYPE_LEAD) return 'lead';
+    if (type === CALL_REPORT_ENTITY_TYPE_COMPANY) return 'company';
+    if (type === CALL_REPORT_ENTITY_TYPE_CONTACT) return 'contact';
+    return 'deal';
+}
+
 /**
  * Подпись тревог и журнала сбоев Битрикса для джобов разбора звонков:
  * портал всегда, карточка и сотрудник — у джобов одного звонка.
@@ -27,10 +40,10 @@ export function callReportJobCallContext(
 ): CallContextAnnotation {
     return {
         domain: data.domain,
-        entity: callEntity(
-            data.entityType === CALL_REPORT_ENTITY_TYPE_LEAD ? 'lead' : 'deal',
-            data.dealId,
-        ),
+        entity:
+            data.entityType === CALL_REPORT_ENTITY_TYPE_NONE
+                ? undefined
+                : callEntity(contextEntityTypeOf(data.entityType), data.dealId),
         actor: callActor(data.callerUserId),
     };
 }

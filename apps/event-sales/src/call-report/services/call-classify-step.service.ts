@@ -3,7 +3,6 @@ import { Prisma } from 'generated/prisma';
 import {
     AiService,
     CALL_CLASSIFY_TYPE,
-    CALL_REPORT_ENTITY_TYPE_DEAL,
     CallTypeRegistry,
     CallTypeRegistryService,
 } from '@lib/call-lib';
@@ -17,6 +16,7 @@ import { LLM_PROVIDER_AIS_CODE, StructuredLlmGateway } from '@lib/llm-gateway';
 import { plainToInstance } from 'class-transformer';
 import { CallClassifyInstructionService } from './call-classify-instruction.service';
 import { CallTypePrior } from './call-type-prior.util';
+import { aiEntityOf } from '../use-cases/call-entity.util';
 import { CallReportJobPayload } from '../use-cases/call-report-pipeline.use-case';
 
 /** app-метка ais-записей конвейера. */
@@ -140,8 +140,7 @@ export class CallClassifyStepService {
                     JSON.stringify({ ...classification, needsEscalation }),
                 ) as Prisma.JsonValue,
                 activity_id: String(payload.activityId),
-                entity_type: CALL_REPORT_ENTITY_TYPE_DEAL,
-                entity_id: payload.dealId,
+                ...aiEntityOf(payload),
                 domain: payload.domain,
                 app: APP_NAME,
                 transcription_id: transcriptionId,

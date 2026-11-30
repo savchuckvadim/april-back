@@ -149,6 +149,10 @@ export class SomeRepository {
 - `crm.timeline.comment.list` — `timeline.getTimelineComments`.
 - `crm.activity.binding.add/delete` batch — `batch.activity.addBinding/deleteBinding`
   (сырой addCmdBatch: параметры ПЛОСКИЕ, обёртка fields ломает метод — боевой лог 2026-07-27).
+- `crm.activity.binding.list` — `bitrix.activity.bindingList(activityId)` → `IBXActivityBinding[]`
+  (`entityTypeId`, `entityId`; одним ответом, без страниц; параметр плоский; поля — по MCP b24-dev-mcp,
+  метод помечен «развитие остановлено», замены в документации нет). Нужен сканеру звонков, чтобы по
+  делу из карточки контакта найти компанию (2026-11).
 - Привязки задач `UF_CRM_TASK` — util `taskCrmBinding/parseTaskCrmBinding/mergeTaskCrmBindings`
   (`domain/tasks/task/lib/task-crm-binding.util.ts`) вместо magic strings `'CO_' + id`.
 

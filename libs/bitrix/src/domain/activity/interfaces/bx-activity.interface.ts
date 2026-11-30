@@ -73,6 +73,15 @@ export type BXActivityCommunication = {
     TYPE_ID: BitrixActivityTypeId;
 };
 
+/**
+ * Связь дела с элементом CRM (ответ crm.activity.binding.list): тип элемента
+ * (1 — лид, 2 — сделка, 3 — контакт, 4 — компания, смарты — свой id) и его id.
+ */
+export interface IBXActivityBinding {
+    entityTypeId: number | string;
+    entityId: number | string;
+}
+
 export type BXActivityFile = {
     // activityId: st
     // ring | number

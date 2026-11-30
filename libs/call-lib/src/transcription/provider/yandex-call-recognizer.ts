@@ -26,6 +26,8 @@ export interface YandexCallInput {
     call: YandexCallRef;
     /** Каналов по заголовку MP3; null — не определено (спецификация на 1). */
     channels: YandexChannelCount | null;
+    /** Отправить заново: сохранённая операция звонка забывается, а не продолжается. */
+    fresh?: boolean;
     /** Загрузить запись — только когда отправка действительно нужна. */
     upload(): Promise<YandexUploadedAudio>;
 }
@@ -79,7 +81,8 @@ export class YandexCallRecognizer {
     private async recognizeLocked(
         input: YandexCallInput,
     ): Promise<YandexTranscriptionDetailed> {
-        const resumed = await this.resume(input.call);
+        if (input.fresh) await this.deps.guard.forgetOperation(input.call);
+        const resumed = input.fresh ? null : await this.resume(input.call);
         if (resumed) return resumed;
 
         const audio = await input.upload();

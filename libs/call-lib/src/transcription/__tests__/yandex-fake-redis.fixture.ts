@@ -7,9 +7,9 @@ type Reply = [Error | null, unknown];
 
 /**
  * Redis в памяти — ровно те команды, которыми пользуются страж отправок в
- * Яндекс и счётчик расхода: SET с EX/NX, GET, DEL, EVAL трёх скриптов
- * (снять замок, продлить замок, счётчик попыток в окне), MULTI с HINCRBY и
- * EXPIRE, PIPELINE с HGETALL. Сроки запоминаются, но сами не истекают:
+ * Яндекс, страж заглушек и счётчик расхода: SET с EX/NX, GET, MGET, DEL,
+ * EVAL трёх скриптов (снять замок, продлить замок, счётчик попыток в окне),
+ * MULTI с HINCRBY и EXPIRE, PIPELINE с HGETALL. Сроки запоминаются, но сами не истекают:
  * «прошло время» тест моделирует удалением ключа.
  */
 export class YandexFakeRedis {
@@ -33,6 +33,11 @@ export class YandexFakeRedis {
 
     readonly del = jest.fn((key: string) =>
         Promise.resolve(this.values.delete(key) ? 1 : 0),
+    );
+
+    /** Значения нескольких ключей разом; нет ключа — null (как у Redis). */
+    readonly mget = jest.fn((...keys: string[]) =>
+        Promise.resolve(keys.map(key => this.values.get(key) ?? null)),
     );
 
     readonly eval = jest.fn(

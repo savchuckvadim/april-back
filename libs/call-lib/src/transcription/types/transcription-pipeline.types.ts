@@ -40,9 +40,36 @@ export const TRANSCRIPTION_BUSY_STATUSES: TranscriptionPipelineStatus[] = [
 export const CALL_REPORT_ENTITY_TYPE_DEAL = 'deal';
 /** Звонок по лиду (активные продажи: до конвертации в сделку). */
 export const CALL_REPORT_ENTITY_TYPE_LEAD = 'lead';
+/**
+ * Звонок из карточки компании, контакта или смарт-процесса, у которого не
+ * нашлась сделка (30.11.2026: берём все звонки сотрудников ОП, сделку ищем
+ * только для контекста). Разбор привязан к компании.
+ */
+export const CALL_REPORT_ENTITY_TYPE_COMPANY = 'company';
+/** То же, когда у дела нет компании — разбор привязан к контакту. */
+export const CALL_REPORT_ENTITY_TYPE_CONTACT = 'contact';
+/**
+ * У дела звонка нет ни сделки, ни лида, ни компании, ни контакта: сущности
+ * нет. В строку расшифровки в этом случае пишется NULL.
+ */
+export const CALL_REPORT_ENTITY_TYPE_NONE = 'none';
 export type CallReportEntityType =
     | typeof CALL_REPORT_ENTITY_TYPE_DEAL
-    | typeof CALL_REPORT_ENTITY_TYPE_LEAD;
+    | typeof CALL_REPORT_ENTITY_TYPE_LEAD
+    | typeof CALL_REPORT_ENTITY_TYPE_COMPANY
+    | typeof CALL_REPORT_ENTITY_TYPE_CONTACT
+    | typeof CALL_REPORT_ENTITY_TYPE_NONE;
+
+/**
+ * Сущности, у которых бывает карточка «AI-анализ звонков» и записи в
+ * таймлайне: сделка и лид. У остальных (компания, контакт, «нет») их нет.
+ */
+export const isCardEntityType = (
+    type: CallReportEntityType | undefined,
+): boolean =>
+    type === undefined ||
+    type === CALL_REPORT_ENTITY_TYPE_DEAL ||
+    type === CALL_REPORT_ENTITY_TYPE_LEAD;
 
 /** Собирает ключ идемпотентности автоконвейера. */
 export function buildDedupKey(
@@ -70,8 +97,9 @@ export interface TranscriptionPipelineUpsertInput {
     activityId: string;
     callId?: string;
     callStartedAt?: Date;
-    entityType: string;
-    entityId: string;
+    /** Нет сущности (звонок без сделки, лида, компании и контакта) — не задаётся. */
+    entityType?: string;
+    entityId?: string;
     userId?: string;
     durationSec?: number;
     app: string;
