@@ -95,6 +95,19 @@ describe('Отчёт о поставке: тела через глобальны
             );
         });
 
+        it.each([
+            ['нет поля', undefined],
+            ['null', null],
+            ['объект', { inComplect: [], noWidth: [] }],
+        ])('complect.regions: %s — читается пустым списком, без 400', async (_name, regions) => {
+            const body = loadInitFormExample();
+            if (regions === undefined) delete body.complect.regions;
+            else body.complect.regions = regions;
+
+            const dto = await runPipe(pipe, body, DocumentSupplyInitFormDto);
+            expect(dto.complect.regions).toEqual([]);
+        });
+
         it('пустые массивы допустимы', async () => {
             const body = loadInitFormExample();
             body.legalTech.value = [];
