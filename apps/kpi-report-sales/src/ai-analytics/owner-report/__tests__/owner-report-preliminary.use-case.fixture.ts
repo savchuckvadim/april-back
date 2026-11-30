@@ -18,6 +18,9 @@ export const PRELIMINARY_KEY = buildOwnerReportKey(
     '2026-11-05',
 );
 
+/** Запрос суперпользователя вендора: предварительный отчёт разрешён. */
+export const SUPER = { allowPreliminary: true } as const;
+
 export const dto = (periodKey = '2026-11'): AiOwnerReportDto =>
     ({ kind: 'month', periodKey }) as AiOwnerReportDto;
 

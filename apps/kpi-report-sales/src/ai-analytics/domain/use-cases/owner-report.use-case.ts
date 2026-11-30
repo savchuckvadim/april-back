@@ -35,10 +35,22 @@ export type OwnerReportLookup =
     | { status: 'queued' | 'processing'; requestKey: string; jobId: string }
     | { status: 'error'; requestKey: string; message: string };
 
+/** Параметры запроса отчёта, которые зависят от того, кто спрашивает. */
+export interface OwnerReportLookupOptions {
+    /**
+     * Запросившему разрешён предварительный отчёт (месяц не закончен).
+     * Клиентам он недоступен (владелец, 30.11.2026: «у клиента так быть
+     * не должно») — только суперпользователю вендора. По умолчанию — не
+     * разрешён.
+     */
+    allowPreliminary?: boolean;
+}
+
 /**
  * Ручка отчёта собственнику (паттерн очередь + WS + кэш): период по виду и
  * ключу (пусто — последний закрытый), кэш → снапшот → идущая джоба →
- * постановка в очередь. Права (cup|op) проверяет контроллер.
+ * постановка в очередь. Права (cup|op) проверяет контроллер; он же решает,
+ * разрешён ли запросившему предварительный отчёт.
  */
 @Injectable()
 export class OwnerReportUseCase {
@@ -54,9 +66,16 @@ export class OwnerReportUseCase {
     async lookup(
         dto: AiOwnerReportRequestDto,
         now = new Date(),
+        options: OwnerReportLookupOptions = {},
     ): Promise<OwnerReportLookup> {
+        const allowPreliminary = options.allowPreliminary === true;
         const { period: bounds, today } = await this.resolvePeriod(dto, now);
         const { preliminary } = bounds;
+        // Незаконченный месяц без разрешения — тот же отказ, что у любого
+        // незакрытого периода: ни кэш не читается, ни джоба не ставится.
+        if (preliminary && !allowPreliminary) {
+            throw new BadRequestException(AI_OWNER_REPORT_ERRORS.periodOpen);
+        }
         const requestKey = buildOwnerReportKey(
             dto.domain,
             dto.kind,
@@ -65,7 +84,11 @@ export class OwnerReportUseCase {
         );
         const forceRefresh = dto.forceRefresh === true;
         if (!forceRefresh) {
-            const cached = await this.readEntry(requestKey, today);
+            const cached = await this.readEntry(
+                requestKey,
+                today,
+                allowPreliminary,
+            );
             if (cached) return cached;
             // Снапшот месяца принадлежит финальному отчёту: предварительный
             // его ни читает, ни пишет.
@@ -81,7 +104,11 @@ export class OwnerReportUseCase {
                 return {
                     status: 'ready',
                     requestKey,
-                    data: withPreliminaryPeriod(stored, today),
+                    data: withPreliminaryPeriod(
+                        stored,
+                        today,
+                        allowPreliminary,
+                    ),
                 };
             }
         }
@@ -168,6 +195,7 @@ export class OwnerReportUseCase {
     private async readEntry(
         requestKey: string,
         today: string,
+        allowPreliminary: boolean,
     ): Promise<OwnerReportLookup | null> {
         const entry =
             await this.cache.getJson<AiOwnerReportCacheEntry>(requestKey);
@@ -178,7 +206,7 @@ export class OwnerReportUseCase {
         return {
             status: 'ready',
             requestKey,
-            data: withPreliminaryPeriod(entry.data, today),
+            data: withPreliminaryPeriod(entry.data, today, allowPreliminary),
         };
     }
 
