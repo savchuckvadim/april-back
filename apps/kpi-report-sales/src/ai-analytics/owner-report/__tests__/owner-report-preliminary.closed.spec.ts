@@ -4,7 +4,6 @@ import { AI_OWNER_REPORT_ERRORS } from '../owner-report.const';
 import {
     DOMAIN,
     NOW,
-    SUPER,
     dto,
     makeUseCase,
     request,
@@ -19,7 +18,7 @@ import {
 describe('OwnerReportUseCase.lookup: закрытый период не меняется', () => {
     it('ключ без даты, джоба без признака preliminary', async () => {
         const { useCase, queue } = makeUseCase();
-        await useCase.lookup(request({ periodKey: '2026-10' }), NOW, SUPER);
+        await useCase.lookup(request({ periodKey: '2026-10' }), NOW);
         const closedKey = buildOwnerReportKey(DOMAIN, 'month', '2026-10');
         expect(closedKey).not.toContain('preliminary');
         const [, , data, jobId] = queue.dispatch.mock.calls[0] as [
@@ -40,7 +39,6 @@ describe('OwnerReportUseCase.lookup: закрытый период не меня
         const result = await useCase.lookup(
             request({ periodKey: '2026-10' }),
             NOW,
-            SUPER,
         );
         expect(reader.read).toHaveBeenCalledWith(DOMAIN, 'month', '2026-10');
         expect(cache.setJson).toHaveBeenCalledWith(
@@ -64,7 +62,6 @@ describe('OwnerReportUseCase.lookup: закрытый период не меня
         const result = await useCase.lookup(
             request({ periodKey: '2026-10' }),
             new Date('2026-11-01T09:00:00Z'),
-            SUPER,
         );
         expect(result).toMatchObject({
             status: 'ready',

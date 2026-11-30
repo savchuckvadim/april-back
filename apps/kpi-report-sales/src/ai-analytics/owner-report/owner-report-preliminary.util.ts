@@ -28,17 +28,11 @@ export const periodRefusalMessage = (
  * Ответ с актуальным `preliminaryPeriod` на сегодня портала. Считается при
  * каждой выдаче, а не хранится в кэше: кэшированный отчёт закрытого месяца
  * живёт 30 суток, а доступный предварительный период меняется каждый день.
- * Запросившему предварительный отчёт не разрешён (`allowed = false`) —
- * периода в ответе нет (null): пункт в списке периодов у него не появляется.
  * Исходный объект не меняется.
  */
 export function withPreliminaryPeriod(
     data: AiOwnerReportDto,
     today: string,
-    allowed: boolean,
 ): AiOwnerReportDto {
-    return {
-        ...data,
-        preliminaryPeriod: allowed ? preliminaryOwnerReportPeriod(today) : null,
-    };
+    return { ...data, preliminaryPeriod: preliminaryOwnerReportPeriod(today) };
 }

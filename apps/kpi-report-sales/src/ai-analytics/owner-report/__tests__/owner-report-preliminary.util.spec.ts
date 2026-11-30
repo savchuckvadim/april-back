@@ -101,7 +101,7 @@ describe('withPreliminaryPeriod: доступный предварительны
     const base = { kind: 'month', periodKey: '2026-10' } as AiOwnerReportDto;
 
     it('середина месяца — ключ месяца и вчера по поясу портала; исходный объект цел', () => {
-        const result = withPreliminaryPeriod(base, '2026-11-06', true);
+        const result = withPreliminaryPeriod(base, '2026-11-06');
         expect(result.preliminaryPeriod).toEqual({
             periodKey: '2026-11',
             to: '2026-11-05',
@@ -111,15 +111,8 @@ describe('withPreliminaryPeriod: доступный предварительны
 
     it('первое число — null', () => {
         expect(
-            withPreliminaryPeriod(base, '2026-11-01', true).preliminaryPeriod,
+            withPreliminaryPeriod(base, '2026-11-01').preliminaryPeriod,
         ).toBeNull();
-    });
-
-    it('запросившему предварительный отчёт не разрешён — null в любой день', () => {
-        expect(
-            withPreliminaryPeriod(base, '2026-11-06', false).preliminaryPeriod,
-        ).toBeNull();
-        expect('preliminaryPeriod' in base).toBe(false);
     });
 });
 

@@ -72,11 +72,8 @@ export class AiAnalyticsOwnerReportController {
             'текущего месяца (kind = month) даёт предварительный отчёт: с ' +
             'первого числа по вчера, свой ключ кэша с датой «по» на два часа, ' +
             'в снапшот месяца не пишется (preliminary = true). Первого числа ' +
-            'предварительного отчёта нет — 400. Предварительный отчёт доступен ' +
-            'только суперпользователю вендора: остальным ключ текущего месяца ' +
-            'даёт 400 «период ещё не закончился», а поле preliminaryPeriod ' +
-            'ответа — null. Суперпользователю preliminaryPeriod отдаёт, какой ' +
-            'предварительный период доступен сейчас.',
+            'предварительного отчёта нет — 400. Какой предварительный период ' +
+            'доступен сейчас, отдаёт поле preliminaryPeriod ответа.',
     })
     @ApiBody({ type: AiOwnerReportRequestDto })
     @ApiOkResponse({
@@ -93,9 +90,7 @@ export class AiAnalyticsOwnerReportController {
             dto.requesterUserId,
         );
         this.access.assertLeader(access, AI_ANALYTICS_ADMIN_ROLES);
-        const lookup = await this.ownerReport.lookup(dto, new Date(), {
-            allowPreliminary: access.isSuperUser === true,
-        });
+        const lookup = await this.ownerReport.lookup(dto);
         switch (lookup.status) {
             case 'ready':
                 return {

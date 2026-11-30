@@ -4,7 +4,6 @@ import {
     CLOSED_KEY,
     DOMAIN,
     NOW,
-    SUPER,
     PRELIMINARY_KEY,
     dto,
     makeUseCase,
@@ -19,11 +18,7 @@ import {
 describe('OwnerReportUseCase.lookup: предварительный отчёт', () => {
     it('текущий месяц — джоба с датой «по» вчера, своим ключом и jobId, признак preliminary', async () => {
         const { useCase, queue } = makeUseCase();
-        const result = await useCase.lookup(
-            request({ socketId: 's1' }),
-            NOW,
-            SUPER,
-        );
+        const result = await useCase.lookup(request({ socketId: 's1' }), NOW);
 
         expect(PRELIMINARY_KEY).not.toBe(CLOSED_KEY);
         expect(PRELIMINARY_KEY).toContain('2026-11-05');
@@ -53,7 +48,7 @@ describe('OwnerReportUseCase.lookup: предварительный отчёт',
         const { useCase, reader, cache, queue } = makeUseCase({
             stored: dto(),
         });
-        const result = await useCase.lookup(request(), NOW, SUPER);
+        const result = await useCase.lookup(request(), NOW);
         expect(reader.read).not.toHaveBeenCalled();
         expect(cache.getJson).toHaveBeenCalledWith(PRELIMINARY_KEY);
         expect(cache.getJson).not.toHaveBeenCalledWith(CLOSED_KEY);
@@ -65,7 +60,7 @@ describe('OwnerReportUseCase.lookup: предварительный отчёт',
         const { useCase, queue } = makeUseCase({
             cached: { status: 'ready', data: { ...dto(), preliminary: true } },
         });
-        expect(await useCase.lookup(request(), NOW, SUPER)).toMatchObject({
+        expect(await useCase.lookup(request(), NOW)).toMatchObject({
             status: 'ready',
             requestKey: PRELIMINARY_KEY,
             data: {
@@ -78,9 +73,7 @@ describe('OwnerReportUseCase.lookup: предварительный отчёт',
 
     it('идущая сборка финального отчёта месяца не считается предварительной сборкой', async () => {
         const { useCase, queue } = makeUseCase({ runningKey: CLOSED_KEY });
-        expect((await useCase.lookup(request(), NOW, SUPER)).status).toBe(
-            'queued',
-        );
+        expect((await useCase.lookup(request(), NOW)).status).toBe('queued');
         expect(queue.getJob).toHaveBeenCalledWith(
             expect.anything(),
             PRELIMINARY_KEY,
@@ -92,7 +85,7 @@ describe('OwnerReportUseCase.lookup: предварительный отчёт',
         const { useCase, queue } = makeUseCase({
             runningKey: PRELIMINARY_KEY,
         });
-        expect(await useCase.lookup(request(), NOW, SUPER)).toEqual({
+        expect(await useCase.lookup(request(), NOW)).toEqual({
             status: 'processing',
             requestKey: PRELIMINARY_KEY,
             jobId: PRELIMINARY_KEY,
@@ -104,7 +97,7 @@ describe('OwnerReportUseCase.lookup: предварительный отчёт',
         const { useCase, cache, queue } = makeUseCase({
             cached: { status: 'ready', data: dto() },
         });
-        await useCase.lookup(request({ forceRefresh: true }), NOW, SUPER);
+        await useCase.lookup(request({ forceRefresh: true }), NOW);
         expect(cache.getJson).not.toHaveBeenCalled();
         expect(queue.dispatch).toHaveBeenCalledWith(
             expect.anything(),
@@ -121,11 +114,7 @@ describe('OwnerReportUseCase.lookup: предварительный отчёт',
 
     it('последний день месяца — тоже предварительный: по 29-е включительно', async () => {
         const { useCase, queue } = makeUseCase();
-        await useCase.lookup(
-            request(),
-            new Date('2026-11-30T09:00:00Z'),
-            SUPER,
-        );
+        await useCase.lookup(request(), new Date('2026-11-30T09:00:00Z'));
         expect(queue.dispatch).toHaveBeenCalledWith(
             expect.anything(),
             expect.anything(),
@@ -138,10 +127,10 @@ describe('OwnerReportUseCase.lookup: предварительный отчёт',
     it('первое число месяца — 400 с понятным текстом, джоба не ставится', async () => {
         const { useCase, queue } = makeUseCase();
         const first = new Date('2026-11-01T09:00:00Z');
-        await expect(
-            useCase.lookup(request(), first, SUPER),
-        ).rejects.toBeInstanceOf(BadRequestException);
-        await expect(useCase.lookup(request(), first, SUPER)).rejects.toThrow(
+        await expect(useCase.lookup(request(), first)).rejects.toBeInstanceOf(
+            BadRequestException,
+        );
+        await expect(useCase.lookup(request(), first)).rejects.toThrow(
             'В этом месяце ещё нет завершённых дней: предварительный отчёт будет доступен завтра',
         );
         expect(queue.dispatch).not.toHaveBeenCalled();
@@ -152,7 +141,7 @@ describe('OwnerReportUseCase.lookup: предварительный отчёт',
         const instant = new Date('2026-11-30T22:30:00Z');
 
         const moscow = makeUseCase({ timeZone: 'Europe/Moscow' });
-        await moscow.useCase.lookup(request(), instant, SUPER);
+        await moscow.useCase.lookup(request(), instant);
         expect(moscow.queue.dispatch).toHaveBeenCalledWith(
             expect.anything(),
             expect.anything(),
@@ -169,7 +158,7 @@ describe('OwnerReportUseCase.lookup: предварительный отчёт',
         );
 
         const newYork = makeUseCase({ timeZone: 'America/New_York' });
-        await newYork.useCase.lookup(request(), instant, SUPER);
+        await newYork.useCase.lookup(request(), instant);
         expect(newYork.queue.dispatch).toHaveBeenCalledWith(
             expect.anything(),
             expect.anything(),
