@@ -1,4 +1,4 @@
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
     IsArray,
     IsBoolean,
@@ -639,10 +639,20 @@ class ComplectDto {
     @IsNumber({}, { each: true })
     star: number[];
 
-    @ApiProperty({ description: 'Regions', type: [Number] })
+    /**
+     * Форме отчёта о поставке регионы комплекта не нужны. Легаси-конструктор
+     * присылает комплект из сохранённого слепка сделки как есть, а в старых
+     * слепках поля нет: без поблажки init-form отвечал 400. Нет поля —
+     * пустой список (значение по умолчанию: при отсутствии ключа @Transform не
+     * зовётся), всё, что не массив чисел, — тоже пустой список.
+     */
+    @ApiPropertyOptional({ description: 'Regions', type: [Number] })
+    @Transform(({ value }: { value: unknown }) =>
+        Array.isArray(value) ? value.filter(item => typeof item === 'number') : [],
+    )
     @IsArray()
     @IsNumber({}, { each: true })
-    regions: number[];
+    regions: number[] = [];
 }
 
 export class DocumentSupplyInitFormDto {
