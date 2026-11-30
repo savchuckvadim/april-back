@@ -53,7 +53,7 @@ describe('AgentAnalysisIntakeService: skipCard', () => {
         const { service, aiService, pbxService, smartResolver } = makeService(
             [],
         );
-        const result = await service.intake('42', 'agent', DTO, null, {
+        const result = await service.intake('42', 'agent', DTO, null, null, {
             skipCard: true,
         });
         expect(aiService.create).toHaveBeenCalledTimes(1);
@@ -85,7 +85,7 @@ describe('AgentAnalysisIntakeService: skipCard', () => {
                 report_item_id: '600',
             },
         ]);
-        const result = await service.intake('42', 'agent', DTO, null, {
+        const result = await service.intake('42', 'agent', DTO, null, null, {
             skipCard: true,
         });
         expect(result).toEqual({
@@ -101,7 +101,7 @@ describe('AgentAnalysisIntakeService: skipCard', () => {
         const { service, smartResolver, pbxService } = makeService([
             { id: '8', type: 'agent-analysis', status: 'done' },
         ]);
-        const result = await service.intake('42', 'agent', DTO, null, {
+        const result = await service.intake('42', 'agent', DTO, null, null, {
             skipCard: true,
         });
         expect(result).toEqual({

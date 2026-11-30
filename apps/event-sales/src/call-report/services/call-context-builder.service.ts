@@ -6,7 +6,6 @@ import { PortalModel } from '@lib/portal-lib/portal/services/portal.model';
 import { PBX_SALES_EVENT_FIELD_CODES } from '@lib/portal-lib/pbx';
 import {
     AiService,
-    CALL_RESUME_TYPE,
     CallAnalysisBitrixService,
     TranscriptionPipelineView,
     TranscriptionStoreService,
@@ -14,6 +13,9 @@ import {
 import { CallReportDealFamilyService } from '@lib/call-lib/call-report/services/call-report-deal-family.service';
 import { LeadRequestDetectorService } from '../../sales-hooks/lead-to-work/services/lead-request-detector.service';
 import { LeadWorkKind } from '../../shared/event-title';
+import { CALL_HISTORY_LOOKUP_LIMIT } from './call-context-history.const';
+import type { CallPassportHistoryItem } from './call-context-history.types';
+import { buildCallHistoryParts } from './call-context-history.util';
 import {
     renderPassportClassifyHint,
     renderPassportForPrompt,
@@ -36,11 +38,7 @@ export interface CallPassportIdentity {
     confidence: 'suspected';
 }
 
-/** Один прошлый звонок той же сущности — для контекста истории. */
-export interface CallPassportHistoryItem {
-    startedAt: string | null;
-    resume: string | null;
-}
+export type { CallPassportHistoryItem };
 
 /** Поля карточки лида/контакта, из которых собирается персона собеседника. */
 interface PersonaFields {
@@ -151,6 +149,13 @@ export interface CallPassport {
     identity: CallPassportIdentity[];
     /** Последние разборы той же сущности, новые первыми. */
     history: CallPassportHistoryItem[];
+    /**
+     * Запас истории: следующие прошлые звонки той же выборки (до пяти),
+     * в промпт не идут. Из него добирается история, когда из неё убирают
+     * записи разговора текущего звонка. Нет поля — запаса нет (паспорт из
+     * кэша до появления поля, либо звонков больше нет).
+     */
+    historyReserve?: CallPassportHistoryItem[];
 }
 
 /**
@@ -713,7 +718,11 @@ export class CallContextBuilderService {
         }
     }
 
-    /** Последние разборы той же сущности с их gigachat-резюме. */
+    /**
+     * Последние звонки той же сущности с итогом из их разбора (резюме,
+     * исход, следующий шаг). Хранилище опрашивается с запасом, ранние
+     * записи разговоров отсеиваются (call-context-history.util).
+     */
     private async fillHistory(
         row: TranscriptionPipelineView,
         passport: CallPassport,
@@ -725,23 +734,18 @@ export class CallContextBuilderService {
                 row.entityType,
                 row.entityId,
                 row.id,
-                3,
+                CALL_HISTORY_LOOKUP_LIMIT,
             );
             if (!previous.length) return;
             const records = await this.aiService.findByTranscriptionIds(
                 previous.map(item => item.id),
             );
-            passport.history = previous.map(item => ({
-                startedAt: item.callStartedAt
-                    ? new Date(item.callStartedAt).toISOString()
-                    : null,
-                resume:
-                    records.find(
-                        record =>
-                            String(record.transcription_id) === item.id &&
-                            record.type === CALL_RESUME_TYPE,
-                    )?.result ?? null,
-            }));
+            const { history, reserve } = buildCallHistoryParts(
+                previous,
+                records,
+            );
+            passport.history = history;
+            if (reserve.length) passport.historyReserve = reserve;
         } catch (error) {
             this.logger.warn(
                 `Паспорт: история не собрана (${row.domain}): ${(error as Error).message}`,

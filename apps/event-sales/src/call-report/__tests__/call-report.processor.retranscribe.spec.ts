@@ -161,6 +161,7 @@ describe('CallReportProcessor: приём разбора после повтор
             'call-report-analyzer',
             expect.objectContaining({ callType: 'cold' }),
             null,
+            null,
             { ignoreSuperseded: true },
         );
     });

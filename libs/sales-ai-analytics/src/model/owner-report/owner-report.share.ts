@@ -1,4 +1,6 @@
+import { isConnectionLostReported } from '@lib/portal-lib/pbx/pbx-aicall-smart/type/call-report-connection-lost.util';
 import { CALL_REPORT_OUTCOME_CONNECTION_LOST } from '@lib/portal-lib/pbx/pbx-aicall-smart/type/pbx-aicall-report-facts.type';
+import { isNextStepUnknownBy } from '../next-step-known';
 import type { OwnerReportCall, OwnerShare } from './owner-report.types';
 
 /**
@@ -64,6 +66,24 @@ export function advancedShare(calls: readonly OwnerReportCall[]): OwnerShare {
 export const isConnectionLostCall = (
     call: Pick<OwnerReportCall, 'outcome'>,
 ): boolean => call.outcome === CALL_REPORT_OUTCOME_CONNECTION_LOST;
+
+/**
+ * Шаг с датой для доли «шаг с датой»: разговор, в разборе которого отмечен
+ * обрыв связи (исход или сбой), без даты шага — «неизвестно» (null), в долю
+ * не входит (правило — next-step-known).
+ */
+export const nextStepDatedOf = (
+    call: Pick<OwnerReportCall, 'outcome' | 'issues' | 'nextStepDated'>,
+): boolean | null => {
+    const connectionLost = isConnectionLostReported({
+        outcome: call.outcome,
+        issues: call.issues?.map(code => ({ code })) ?? null,
+    });
+
+    return isNextStepUnknownBy(connectionLost, call.nextStepDated)
+        ? null
+        : call.nextStepDated;
+};
 
 /** Разговоры с размеченным исходом, включая «связь прервалась». */
 export const withOutcomeOf = (

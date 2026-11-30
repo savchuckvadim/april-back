@@ -14,10 +14,8 @@ import {
 } from '../workdays.util';
 import {
     DigestMeasureContext,
-    hasDatedNextStep,
     digestMean,
     measureDigestAnchor,
-    digestShare,
 } from './period-digest.anchors';
 import {
     DIGEST_ANCHOR_METRIC,
@@ -200,13 +198,15 @@ export function buildDigestMetrics(input: DigestMetricsInput): DigestMetrics {
         recorded: input.rows.length,
         analyzed: quality.length,
         byType: byTypeOf(quality),
-        nextStepSet: digestShare(
-            quality.filter(row => row.nextStep?.set === true).length,
-            quality.length,
+        nextStepSet: measureDigestAnchor(
+            { metric: DIGEST_ANCHOR_METRIC.nextStepSetShare },
+            quality,
+            context,
         ),
-        nextStepDated: digestShare(
-            quality.filter(hasDatedNextStep).length,
-            quality.length,
+        nextStepDated: measureDigestAnchor(
+            { metric: DIGEST_ANCHOR_METRIC.nextStepDatedShare },
+            quality,
+            context,
         ),
         workdays: workdaysOf(input.period, input.calendar),
         silentWorkdays: silentWorkdays(

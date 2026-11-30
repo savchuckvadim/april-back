@@ -1,4 +1,5 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { CallPageConversationDto } from './call-page-conversation.dto';
 import {
     CallPageFactDto,
     CallPageHighlightDto,
@@ -19,7 +20,8 @@ export class CallPageCallDto {
 
     @ApiProperty({
         description:
-            'Когда начался звонок (ISO 8601); null — время неизвестно.',
+            'Когда начался звонок (ISO 8601); null — время неизвестно. У ' +
+            'разговора из нескольких записей — начало первой записи.',
         example: '2026-11-12T09:41:00.000Z',
         type: String,
         nullable: true,
@@ -27,7 +29,9 @@ export class CallPageCallDto {
     startedAt: string | null;
 
     @ApiProperty({
-        description: 'Длительность разговора, секунд.',
+        description:
+            'Длительность разговора, секунд. У разговора из нескольких ' +
+            'записей — сумма длительностей всех записей (общая ось).',
         example: 412,
         type: Number,
         nullable: true,
@@ -52,7 +56,9 @@ export class CallPageCallDto {
 
     @ApiProperty({
         description:
-            'Есть ли у звонка запись, которую можно слушать на странице.',
+            'Есть ли у звонка запись, которую можно слушать на странице. ' +
+            'У разговора из нескольких записей — есть ли звук хотя бы у ' +
+            'одной записи (по каждой — в составе разговора).',
         example: true,
         type: Boolean,
     })
@@ -77,6 +83,15 @@ export class CallPageCallDto {
         nullable: true,
     })
     crmUrl: string | null;
+
+    @ApiPropertyOptional({
+        description:
+            'Состав разговора, если он из нескольких записей (связь ' +
+            'оборвалась, менеджер перезвонил): записи, их смещения на общей ' +
+            'оси и наличие звука. У обычного звонка поля нет.',
+        type: CallPageConversationDto,
+    })
+    conversation?: CallPageConversationDto;
 }
 
 export class CallPageScoreDto {

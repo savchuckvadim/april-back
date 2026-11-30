@@ -113,6 +113,7 @@ describe('CallReportProcessor: карточка и алерты', () => {
                 'call-report-analyzer',
                 expect.anything(),
                 null,
+                null,
                 { skipCard: true },
             );
         },
@@ -126,7 +127,7 @@ describe('CallReportProcessor: карточка и алерты', () => {
             createSmartItem: true,
         });
         expect(baseItem.createBaseItem).not.toHaveBeenCalled();
-        expect((analysisIntake.intake.mock.calls as unknown[][])[0][4]).toEqual(
+        expect((analysisIntake.intake.mock.calls as unknown[][])[0][5]).toEqual(
             {
                 skipCard: true,
             },
@@ -137,7 +138,7 @@ describe('CallReportProcessor: карточка и алерты', () => {
         const { processor, baseItem, analysisIntake } = makeDeps();
         await analyze(processor, { createSmartItem: true, skipCard: true });
         expect(baseItem.createBaseItem).not.toHaveBeenCalled();
-        expect((analysisIntake.intake.mock.calls as unknown[][])[0][4]).toEqual(
+        expect((analysisIntake.intake.mock.calls as unknown[][])[0][5]).toEqual(
             {
                 skipCard: true,
             },
@@ -151,7 +152,7 @@ describe('CallReportProcessor: карточка и алерты', () => {
             dealId: 11,
             retranscribe: true,
         });
-        expect((analysisIntake.intake.mock.calls as unknown[][])[0][4]).toEqual(
+        expect((analysisIntake.intake.mock.calls as unknown[][])[0][5]).toEqual(
             {
                 ignoreSuperseded: true,
                 skipCard: true,

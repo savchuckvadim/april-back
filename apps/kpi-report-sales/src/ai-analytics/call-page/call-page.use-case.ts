@@ -8,6 +8,7 @@ import {
     CallPageCallResolver,
     type CallPageCall,
 } from './call-page-call.resolver';
+import { CallPageConversationService } from './call-page-conversation.service';
 import { CallPageManagerNameService } from './call-page-manager-name.service';
 import { CALL_PAGE_MESSAGES } from './call-page.const';
 import { presentCallPage } from './call-page.presenter';
@@ -27,7 +28,9 @@ export function crmEntityUrl(
 
 /**
  * Страница разбора звонка по ссылке-пропуску: строка расшифровки, действующий
- * разбор, имя менеджера и ссылки в Битрикс — в готовую карточку.
+ * разбор, имя менеджера и ссылки в Битрикс — в готовую карточку. Звонок из
+ * нескольких записей показывается целиком, где бы ни открыли ссылку
+ * (CallPageConversationService).
  */
 @Injectable()
 export class CallPageUseCase {
@@ -35,10 +38,13 @@ export class CallPageUseCase {
         private readonly calls: CallPageCallResolver,
         private readonly managers: CallPageManagerNameService,
         private readonly aicallSmart: PbxAicallSmartService,
+        private readonly conversations: CallPageConversationService,
     ) {}
 
     async load(token: string): Promise<CallPageDto> {
-        const call = await this.calls.resolve(token);
+        const { call, source } = await this.conversations.resolve(
+            await this.calls.resolve(token),
+        );
         const analysis = pickActiveAnalysis(call.records);
         const view = analysis
             ? readCallPageAnalysis(analysis.user_result as unknown)
@@ -51,13 +57,7 @@ export class CallPageUseCase {
             this.smartUrl(call, analysis.report_item_id),
         ]);
         return presentCallPage({
-            call: {
-                startedAt: call.row.callStartedAt,
-                durationSec: call.row.durationSec,
-                segments: call.row.segments,
-                text: call.row.text,
-                hasAudio: Number(call.row.activityId) > 0,
-            },
+            call: source,
             view,
             managerName,
             smartUrl,

@@ -9,14 +9,19 @@ import { pickActiveAnalysis } from '../../ai/lib/ai-active-record.util';
 import { TranscriptionStoreService } from '../../transcription/services/transcription.store.service';
 import { asRecord, asString } from '../lib/json-value.util';
 import { mapLiteAnalysis } from '../lib/analytics-lite.mapper';
-import { mapLiteStyle } from '../lib/analytics-lite-style.mapper';
 import {
-    AnalyticsFilterResult,
-    filterAnalyticsRows,
-} from '../lib/analytics-query-filter';
+    earlyRecordOf,
+    filterEarlyRecords,
+    readLiteConversation,
+} from '../lib/analytics-lite-conversation.mapper';
+import { mapLiteStyle } from '../lib/analytics-lite-style.mapper';
+import { logAnalyticsOutcome } from '../lib/analytics-outcome.logger';
+import { filterAnalyticsRows } from '../lib/analytics-query-filter';
 import { CallReportAnalyticsQueryDto } from '../dto/call-report-analytics-query.dto';
 import {
     AnalyticsCallLiteRow,
+    AnalyticsEarlyRecord,
+    AnalyticsLiteConversation,
     AnalyticsLiteDataset,
 } from '../types/analytics-lite.types';
 
@@ -76,6 +81,13 @@ interface CallAiRecords {
     classification: Record<string, unknown> | null;
 }
 
+/** Звонок периода: записи `ais`, базовая строка и состав разговора (главная запись). */
+interface CallUnit {
+    ai: CallAiRecords;
+    base: AnalyticsRowBase;
+    conversation: AnalyticsLiteConversation | null;
+}
+
 /**
  * Выборка сырья для отчётов: transcriptions за период (по call_started_at)
  * + связанные ais-записи (агент/классификатор), затем фильтры запроса
@@ -101,32 +113,36 @@ export class CallReportAnalyticsDataService {
             new Date(query.from),
             new Date(query.to),
         );
-        const aiByTranscription = await this.loadAiRecords(
-            transcriptions.map(row => row.id),
-        );
-        const candidates = transcriptions.map((row): AnalyticsCallRow => {
-            const ai = this.unpackAi(aiByTranscription.get(row.id) ?? []);
-            return {
-                ...this.baseRow(row, ai),
+        const { calls } = await this.partitionCalls(transcriptions);
+        // Ранние записи разговоров — не звонки без разбора: в отчёты не идут.
+        const candidates = calls.map(
+            ({ ai, base }): AnalyticsCallRow => ({
+                ...base,
                 analysis: ai.analysis,
                 classification: ai.classification,
-            };
-        });
+            }),
+        );
         const result = filterAnalyticsRows(candidates, query);
-        this.logOutcome(
+        logAnalyticsOutcome(
+            this.logger,
             'Выборка отчёта',
             query,
-            transcriptions.length,
+            candidates.length,
             result,
             started,
         );
-        return { ...result, totalCalls: transcriptions.length };
+        return { ...result, totalCalls: candidates.length };
     }
 
     /**
      * Лёгкая выборка для AI-аналитики ОП (пульс / повестка / дайджест):
      * транскрипции БЕЗ текста (select нужных колонок) + только нужные поля
      * разбора (см. AnalyticsCallLiteRow). Фильтры — те же, что у load.
+     *
+     * Разговор из нескольких записей — один звонок: у главной записи
+     * `durationSec` — весь разговор, `conversation` — состав. Ранние записи
+     * в `rows` не попадают и в `totalCalls` не считаются, они отдельным
+     * списком `earlyRecords` (фильтр по менеджерам запроса).
      */
     async loadLite(
         query: CallReportAnalyticsQueryDto,
@@ -138,28 +154,67 @@ export class CallReportAnalyticsDataService {
                 new Date(query.from),
                 new Date(query.to),
             );
-        const aiByTranscription = await this.loadAiRecords(
-            transcriptions.map(row => row.id),
-        );
-        const candidates = transcriptions.map((row): AnalyticsCallLiteRow => {
-            const ai = this.unpackAi(aiByTranscription.get(row.id) ?? []);
-            return {
-                ...this.baseRow(row, ai),
+        const { calls, early } = await this.partitionCalls(transcriptions);
+        const candidates = calls.map(
+            ({ ai, base, conversation }): AnalyticsCallLiteRow => ({
+                ...base,
                 ...mapLiteAnalysis(ai.analysis),
                 // Маркеры стиля (S3): поля разбора, которые проекция
                 // раньше теряла, — оси 1, 2, 6 и оффсет роли.
                 style: mapLiteStyle(ai.analysis),
-            };
-        });
+                ...(conversation ? { conversation } : {}),
+            }),
+        );
         const result = filterAnalyticsRows(candidates, query);
-        this.logOutcome(
+        logAnalyticsOutcome(
+            this.logger,
             'Лёгкая выборка',
             query,
-            transcriptions.length,
+            candidates.length,
             result,
             started,
         );
-        return { ...result, totalCalls: transcriptions.length };
+        return {
+            ...result,
+            totalCalls: candidates.length,
+            earlyRecords: filterEarlyRecords(early, query),
+        };
+    }
+
+    /**
+     * Строки периода → звонки и ранние записи разговоров. У главной записи
+     * разговора длительность базовой строки — длительность всего разговора
+     * (иначе порог минимальной длительности отсёк бы длинный разговор с
+     * коротким последним звонком). Одиночный звонок — как раньше.
+     */
+    private async partitionCalls(
+        transcriptions: readonly TranscriptionSource[],
+    ): Promise<{ calls: CallUnit[]; early: AnalyticsEarlyRecord[] }> {
+        const aiByTranscription = await this.loadAiRecords(
+            transcriptions.map(row => row.id),
+        );
+        const calls: CallUnit[] = [];
+        const early: AnalyticsEarlyRecord[] = [];
+        for (const row of transcriptions) {
+            const ai = this.unpackAi(aiByTranscription.get(row.id) ?? []);
+            const base = this.baseRow(row, ai);
+            const record = earlyRecordOf(
+                base,
+                ai.records,
+                this.resolveClassifierType(ai),
+            );
+            if (record !== null) {
+                early.push(record);
+                continue;
+            }
+            const view = readLiteConversation(ai.analysis, base.durationSec);
+            calls.push({
+                ai,
+                base: view ? { ...base, durationSec: view.durationSec } : base,
+                conversation: view?.conversation ?? null,
+            });
+        }
+        return { calls, early };
     }
 
     /** Идентификаторы, время, менеджер и итоговый тип звонка. */
@@ -182,7 +237,13 @@ export class CallReportAnalyticsDataService {
      */
     private resolveCallType(ai: CallAiRecords): string | null {
         return (
-            asString(ai.analysis?.callType) ??
+            asString(ai.analysis?.callType) ?? this.resolveClassifierType(ai)
+        );
+    }
+
+    /** Тип звонка из классификатора: его user_result → его result (код типа). */
+    private resolveClassifierType(ai: CallAiRecords): string | null {
+        return (
             asString(ai.classification?.callType) ??
             ai.records.find(
                 record => record.type === CALL_CLASSIFY_TYPE && record.result,
@@ -226,38 +287,5 @@ export class CallReportAnalyticsDataService {
         type: string,
     ): Record<string, unknown> | null {
         return asRecord(pickActiveAnalysis(records, type)?.user_result);
-    }
-
-    private logOutcome(
-        label: string,
-        query: CallReportAnalyticsQueryDto,
-        totalCalls: number,
-        result: AnalyticsFilterResult<unknown>,
-        started: number,
-    ): void {
-        this.logger.log(
-            `${label} (${query.domain}, ${query.from}..${query.to}): ` +
-                `всего ${totalCalls}, после фильтров ${result.rows.length}, ` +
-                `без менеджера отброшено ${result.skippedNoManager}, ` +
-                `${Date.now() - started}мс`,
-        );
-        if (totalCalls === 0) {
-            // Диагностика пустого отчёта: чаще всего это не баг, а отсутствие
-            // обработанных звонков домена в БД этого окружения.
-            this.logger.warn(
-                `Период пуст: нет done-строк автоконвейера для ${query.domain}. ` +
-                    `Проверьте, что конвейер работал в этом окружении ` +
-                    `(POST /call-report/analyze или cron-скан) и период верный.`,
-            );
-        } else if (result.rows.length === 0) {
-            this.logger.warn(
-                `Все ${totalCalls} звонков отсеяны фильтрами ` +
-                    `(managerId=${query.managerId ?? '—'}, ` +
-                    `managerIds=${query.managerIds?.join(',') ?? '—'}, ` +
-                    `callType=${query.callType ?? '—'}, ` +
-                    `duration=${query.minDurationSec ?? 0}..${query.maxDurationSec ?? '∞'}). ` +
-                    `Попробуйте без фильтров, чтобы увидеть распределение.`,
-            );
-        }
     }
 }

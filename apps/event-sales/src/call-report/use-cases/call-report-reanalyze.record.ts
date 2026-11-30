@@ -9,6 +9,7 @@ import { methodologyTagOf } from '../contracts/call-report-versions.const';
 import {
     AiService,
     pickActiveAnalysis,
+    type ConversationBlock,
     type TranscriptionPipelineView,
 } from '@lib/call-lib';
 import {
@@ -42,7 +43,10 @@ function stringField(source: unknown, field: string): string | null {
  * приёма (buildAgentAnalysisRecord), поверх — версии, `reanalysisOf`,
  * провайдер переразбора и ссылки старой записи (карточка смарта, дело,
  * сущность, владелец): карточку в Битриксе не трогаем, ссылки витрины
- * должны продолжать работать.
+ * должны продолжать работать. Разбор по разговору из нескольких записей
+ * (`conversation`) сохраняет состав разговора прежней записи в
+ * `user_result.conversation` — при замене он не теряется; у одиночной
+ * записи поля нет.
  */
 export function buildReanalysisRecord(input: {
     row: TranscriptionPipelineView;
@@ -51,6 +55,7 @@ export function buildReanalysisRecord(input: {
     versions: AnalysisVersions;
     usage: AnalysisUsageColumns;
     model: string | null;
+    conversation?: ConversationBlock | null;
 }): Parameters<AiService['create']>[0] {
     const { row, old, versions, usage } = input;
     // Метка методики — из нового разбора: переразбор мог пойти уже с методикой.
@@ -58,6 +63,7 @@ export function buildReanalysisRecord(input: {
     const dto: AgentCallAnalysisDto = {
         ...input.dto,
         versions: methodology ? { ...versions, methodology } : versions,
+        ...(input.conversation ? { conversation: input.conversation } : {}),
     };
     const classifierCallType = stringField(
         old.user_result,

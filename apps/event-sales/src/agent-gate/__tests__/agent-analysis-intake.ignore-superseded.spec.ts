@@ -71,7 +71,7 @@ describe('AgentAnalysisIntakeService: ignoreSuperseded', () => {
 
     it('только замещённый разбор + флаг → новая запись ais создаётся, старая карточка не возвращается', async () => {
         const { service, aiService } = makeService([OLD_ANALYSIS]);
-        const result = await service.intake('42', 'agent', DTO, null, {
+        const result = await service.intake('42', 'agent', DTO, null, null, {
             ignoreSuperseded: true,
         });
         expect(aiService.create).toHaveBeenCalledTimes(1);
@@ -101,7 +101,7 @@ describe('AgentAnalysisIntakeService: ignoreSuperseded', () => {
                 report_item_id: '600',
             },
         ]);
-        const result = await service.intake('42', 'agent', DTO, null, {
+        const result = await service.intake('42', 'agent', DTO, null, null, {
             ignoreSuperseded: true,
         });
         expect(aiService.create).not.toHaveBeenCalled();
@@ -122,7 +122,7 @@ describe('AgentAnalysisIntakeService: ignoreSuperseded', () => {
                 result: 'presentation',
             },
         ]);
-        await service.intake('42', 'agent', DTO, null, {
+        await service.intake('42', 'agent', DTO, null, null, {
             ignoreSuperseded: true,
         });
         const record = (aiService.create.mock.calls as unknown[][])[0][0] as {

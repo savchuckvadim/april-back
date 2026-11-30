@@ -172,6 +172,9 @@ describe('CallReportReanalyzeUseCase: продолжения и сбои', () =>
                 finished: boolean;
             };
         expect(statusOf()).toMatchObject({ done: 0, total: 4, concurrency: 3 });
+        // Чистое время звонка считается по часам: без паузы три ответа могут
+        // уложиться в одну миллисекунду, и оценки остатка времени не будет.
+        await new Promise<void>(resolve => setTimeout(resolve, 5));
 
         expect(release()).toBe(3);
         await flush();

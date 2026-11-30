@@ -10,6 +10,11 @@ import {
     type RequesterAccess,
 } from '../domain/access/perimeter.util';
 import type { CallsListSort } from './calls-list.const';
+import {
+    callRowsOf,
+    earlyRowsVisible,
+    isEarlyRow,
+} from './calls-list-conversation.util';
 import type {
     CallListCallTypeFacet,
     CallListIndex,
@@ -53,7 +58,11 @@ function matchesScore(row: CallListRow, query: CallListQuery): boolean {
     );
 }
 
-/** Строки под фильтры запроса (менеджеры, типы, оценка AI, отзывы). */
+/**
+ * Строки под фильтры запроса (менеджеры, типы, оценка AI, отзывы). Ранние
+ * записи разговоров видны только в обычном просмотре: при фильтре по оценке,
+ * отзывам, бейджам или пунктам методики они скрыты.
+ */
 export function filterCallRows(
     rows: readonly CallListRow[],
     reviews: CallListIndex['reviews'],
@@ -61,8 +70,10 @@ export function filterCallRows(
 ): CallListRow[] {
     const managers = new Set(query.managerIds);
     const types = new Set(query.callTypes);
+    const showEarly = earlyRowsVisible(query);
     return rows.filter(
         row =>
+            (showEarly || !isEarlyRow(row)) &&
             (managers.size === 0 ||
                 (row.managerId !== null && managers.has(row.managerId))) &&
             (types.size === 0 ||
@@ -80,7 +91,10 @@ function byDateDesc(a: CallListRow, b: CallListRow): number {
     );
 }
 
-/** Порядок строк; звонки без оценки при сортировке по оценке — в конце. */
+/**
+ * Порядок строк; звонки без оценки при сортировке по оценке — в конце, а
+ * после них — ранние записи разговоров.
+ */
 export function sortCallRows(
     rows: readonly CallListRow[],
     sort: CallsListSort,
@@ -90,6 +104,8 @@ export function sortCallRows(
     if (sort === 'date_asc') return sorted.sort((a, b) => byDateDesc(b, a));
     const sign = sort === 'score_asc' ? 1 : -1;
     return sorted.sort((a, b) => {
+        const early = Number(isEarlyRow(a)) - Number(isEarlyRow(b));
+        if (early !== 0) return early;
         if (a.aiScore === null || b.aiScore === null) {
             if (a.aiScore === b.aiScore) return byDateDesc(a, b);
             return a.aiScore === null ? 1 : -1;
@@ -151,20 +167,22 @@ function countBy(
 
 /**
  * Фасеты по видимым звонкам периода (без фильтров запроса и страницы):
- * менеджеры по имени, типы звонка — по числу звонков.
+ * менеджеры по имени, типы звонка — по числу звонков. Ранние записи
+ * разговоров — не звонки, в числа фасетов не входят.
  */
 export function callListFacets(
     rows: readonly CallListRow[],
     managerNames: CallListIndex['managerNames'],
 ): { managers: CallListManagerFacet[]; callTypes: CallListCallTypeFacet[] } {
-    const managers = [...countBy(rows, row => row.managerId)]
+    const calls = callRowsOf(rows);
+    const managers = [...countBy(calls, row => row.managerId)]
         .map(([id, count]) => ({ id, name: managerNames[id] ?? null, count }))
         .sort(
             (a, b) =>
                 (a.name ?? '￿').localeCompare(b.name ?? '￿', 'ru') ||
                 Number(a.id) - Number(b.id),
         );
-    const callTypes = [...countBy(rows, row => row.callType)]
+    const callTypes = [...countBy(calls, row => row.callType)]
         .map(([code, count]) => ({ code, title: callTypeTitle(code), count }))
         .sort((a, b) => b.count - a.count || a.code.localeCompare(b.code));
     return { managers, callTypes };

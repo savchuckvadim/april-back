@@ -22,6 +22,7 @@ import {
     riskTitleOf,
     sectionTitleOf,
 } from './dictionary-titles.util';
+import { isNextStepUnknown } from './next-step-known';
 import { provenRiskFlags } from './risk-flags.util';
 import { ruDecimal } from './ru-text.util';
 import { ScoredSection, nonEmptyText, pickWorstSection } from './sections.util';
@@ -105,8 +106,11 @@ function followupCandidate(
 ): AgendaCandidate | null {
     if (!isFollowupCallType(row.callType)) return null;
     const disputed = row.objections.filter(isDisputed);
+    // Оборванный связью разговор без даты — «неизвестно», а не «без даты».
     const noDate =
-        row.nextStep?.set === true && nonEmptyText(row.nextStep.date) === null;
+        row.nextStep?.set === true &&
+        nonEmptyText(row.nextStep.date) === null &&
+        !isNextStepUnknown(row);
     const weak = worstOf(row, ATTENTION_FOLLOWUP_SECTIONS);
     const weakSection =
         weak && weak.score <= thresholds.weakSectionScoreMax ? weak : null;

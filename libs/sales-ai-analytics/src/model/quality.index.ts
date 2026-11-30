@@ -15,4 +15,6 @@ export * from './section-shrink';
 export * from './form-content.const';
 export * from './reliability';
 export * from './scoring-caps';
+export * from './scoring-caps-next-step';
+export * from './next-step-known';
 export * from './applicability';

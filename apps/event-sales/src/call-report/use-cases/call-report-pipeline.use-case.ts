@@ -38,6 +38,9 @@ import {
     resolveAnalysisStop,
 } from '../services/call-duration-gate.util';
 import { CallReportSettingsService } from '../services/call-report-settings.service';
+import { ConversationAnalysisService } from '../conversation/conversation-analysis.service';
+import { conversationRecordResult } from '../conversation/conversation-result.util';
+import type { ConversationResolution } from '../conversation/conversation-source.types';
 import { aiEntityOf, entityColumnsOf, hasCardOf } from './call-entity.util';
 import { supersedeAnalysisRecords } from './call-retranscribe-supersede.util';
 
@@ -121,6 +124,13 @@ export interface CallReportJobPayload {
  */
 export interface CallReportAnalyzeStagePayload extends CallReportJobPayload {
     transcriptionId: string;
+    /**
+     * Подтверждённый состав разговора из нескольких записей: номера записей по
+     * порядку, последняя — главная. Кладёт ранняя запись, когда ставит разбор
+     * главной: так главная собирается по известному составу без повторной
+     * проверки моделью. Отсутствует у одиночных записей и старых джобов.
+     */
+    conversationRecordIds?: string[];
 }
 
 /** Результат стадии транскрибации. */
@@ -146,6 +156,10 @@ export interface CallReportPipelineResult {
     irrelevant?: boolean;
     /** Порог ТИПА (А.1) сработал: звонок короче порога своего типа — остановлен после классификации, как irrelevant. */
     shortCall?: boolean;
+    /** Запись ранняя в разговоре из нескольких записей: остановлена до классификации, разбор у главной записи. */
+    conversationRecord?: { mainTranscriptionId: string };
+    /** Запись главная в разговоре из нескольких записей: процессору — склеенная расшифровка и состав разговора. */
+    conversation?: ConversationResolution;
 }
 
 const APP_NAME = 'call-report';
@@ -191,6 +205,8 @@ export class CallReportPipelineUseCase {
         private readonly contextBuilder: CallContextBuilderService,
         private readonly settingsService: CallReportSettingsService,
         configService: ConfigService,
+        @Optional()
+        private readonly conversationAnalysis?: ConversationAnalysisService,
         @Optional() private readonly stubGuard?: PortalStubGuard,
     ) {
         this.fallbackLlmModel = resolveFallbackLlmModel(
@@ -361,9 +377,22 @@ export class CallReportPipelineUseCase {
             );
         }
         const provider = row.provider ?? 'unknown';
+        // Склейка записей (режим выключен — route даёт single): ранняя
+        // запись отдельно не разбирается, главная идёт по склеенному тексту.
+        const route = await this.conversationAnalysis?.route(payload, row);
+        if (route?.kind === 'early') {
+            return conversationRecordResult(
+                payload.transcriptionId,
+                provider,
+                route.mainTranscriptionId,
+            );
+        }
+        const resolution = route?.kind === 'main' ? route.resolution : null;
+        const stitched = resolution?.source.transcript;
         // Расшифровка с таймкодами для LLM (П6); без сегментов — текст.
         const transcript =
-            renderTranscriptWithTimecodes(row.segments ?? []) || text;
+            stitched ??
+            (renderTranscriptWithTimecodes(row.segments ?? []) || text);
 
         // Настройки портала (склейка портал → env → дефолт): классификация
         // и модель первичного анализа управляются из админки без деплоя.
@@ -390,7 +419,7 @@ export class CallReportPipelineUseCase {
                 .join('') || null;
 
         const classification = await this.classifyStep.run(
-            text,
+            stitched ?? text,
             payload,
             payload.transcriptionId,
             settings.classifyEnabled,
@@ -406,10 +435,10 @@ export class CallReportPipelineUseCase {
         // выключает только порог типа — флагом задачи.
         const stop = resolveAnalysisStop({
             classification,
-            durationSec: callDurationSecOf(
-                payload.durationSec,
-                row.durationSec,
-            ),
+            // Разговор из нескольких записей — длительность всего разговора.
+            durationSec: resolution
+                ? resolution.source.durationSec
+                : callDurationSecOf(payload.durationSec, row.durationSec),
             settings,
             ignoreDurationGate: payload.ignoreDurationGate === true,
         });
@@ -443,6 +472,7 @@ export class CallReportPipelineUseCase {
                 recomendationSaved: false,
                 callType: classification?.callType ?? null,
                 classifyConfidence: classification?.confidence ?? null,
+                ...(resolution ? { conversation: resolution } : {}),
             };
         }
 
@@ -494,6 +524,7 @@ export class CallReportPipelineUseCase {
             recomendationSaved,
             callType: classification?.callType ?? null,
             classifyConfidence: classification?.confidence ?? null,
+            ...(resolution ? { conversation: resolution } : {}),
         };
     }
 

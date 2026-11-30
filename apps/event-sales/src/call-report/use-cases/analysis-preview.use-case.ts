@@ -12,11 +12,9 @@ import {
     type AnalysisPreviewResult,
     type AnalysisPreviewState,
 } from '@lib/call-lib/call-report/analysis-preview';
-import {
-    durationSecOf,
-    prepareAgentAnalysis,
-} from '../../agent-gate/services/agent-analysis-prepare.util';
+import { prepareAgentAnalysis } from '../../agent-gate/services/agent-analysis-prepare.util';
 import { promptVersionFor } from '../contracts/call-report-versions.const';
+import { evidenceOf } from '../conversation/conversation-restore.util';
 import {
     CallAnalysisRerunService,
     callTypeOfAnalysis,
@@ -111,14 +109,18 @@ export class AnalysisPreviewUseCase {
                 'Разбор не собрался: расшифровка пустая или модель не ответила. Попробуйте позже.',
             );
         }
-        const durationSec = durationSecOf(row);
+        // Разбор по разговору — длительность и сегменты всего разговора.
+        const { durationSec, segments } = evidenceOf(
+            { durationSec: row.durationSec, segments: outcome.row.segments },
+            outcome.conversation,
+        );
         const dto = prepareAgentAnalysis(
             row.id,
             PREVIEW_AGENT,
             outcome.dto,
             durationSec,
             this.logger,
-            outcome.row.segments,
+            segments,
         );
         return buildAnalysisPreviewResult({
             dto,

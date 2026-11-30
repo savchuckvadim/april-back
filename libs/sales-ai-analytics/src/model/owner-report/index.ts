@@ -19,5 +19,6 @@ export * from './owner-report.managers';
 export * from './owner-report';
 export * from './text';
 export * from './owner-report.period';
+export * from './owner-report.preliminary';
 export * from './owner-report.schedule';
 export * from './owner-report.reactivation';

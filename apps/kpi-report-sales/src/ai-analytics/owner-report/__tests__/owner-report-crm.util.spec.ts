@@ -157,4 +157,22 @@ describe('buildOwnerReportCrmFacts — CRM-факты отчёта собств�
             }),
         ).toBeNull();
     });
+
+    it('предварительный период (месяц по вчера): берётся доля месячного плана по дням, не весь план', () => {
+        const planOf = (to: string) =>
+            buildOwnerReportCrmFacts({
+                kpi: null,
+                finance: finance(),
+                plans: plans(true),
+                from: '2026-11-01',
+                to,
+                managerIds: ['7'],
+            })?.byManager['7'].plan;
+        // План 40 000 на ноябрь (30 дней): по 29-е — 29/30, по 5-е — 5/30.
+        expect(planOf('2026-11-29')).toBeCloseTo((40_000 * 29) / 30, 2);
+        expect(planOf('2026-11-05')).toBeCloseTo((40_000 * 5) / 30, 2);
+        expect(planOf('2026-11-29')).toBeLessThan(40_000);
+        // Весь месяц — весь план, как у закрытого периода.
+        expect(planOf('2026-11-30')).toBe(40_000);
+    });
 });

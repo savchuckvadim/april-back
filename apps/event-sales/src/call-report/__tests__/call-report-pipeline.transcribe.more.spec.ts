@@ -122,6 +122,7 @@ const makeDeps = (options: Options = {}) => {
         {} as never,
         {} as never,
         { get: jest.fn() } as never,
+        undefined,
         stubGuard as never,
     );
     return { useCase, router, store, aiService, stubGuard, order };

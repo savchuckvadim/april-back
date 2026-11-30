@@ -40,6 +40,10 @@ import { CallContextBuilderService } from './services/call-context-builder.servi
 import { CallDeepAnalysisService } from './services/call-deep-analysis.service';
 import { CallFocusAnalysisService } from './services/call-focus-analysis.service';
 import { LongCallInputService } from './long-call/long-call-input.service';
+import { ConversationSourceService } from './conversation/conversation-source.service';
+import { ConversationAnalysisService } from './conversation/conversation-analysis.service';
+import { ConversationEarlyCardService } from './conversation/conversation-early-card.service';
+import { ConversationRecordSourceService } from './conversation/conversation-record-source.service';
 import { MethodologyModule } from '@lib/call-lib/call-report/methodology';
 import { CallReportSettingsService } from './services/call-report-settings.service';
 import { CallRevisionService } from './services/call-revision.service';
@@ -152,6 +156,18 @@ import { PresentationAuditScheduler } from './cron/presentation-audit.scheduler'
         // расшифровки. Подключение к разбору — следующий этап, режим в
         // настройках вендора (CALL_LONG_PARTS_MODE) выключен по умолчанию.
         LongCallInputService,
+        // Несколько записей — один разговор: источник разбора (одиночная
+        // запись или склейка). Режим в настройках вендора
+        // (CALL_CONVERSATION_MODE) выключен по умолчанию.
+        ConversationSourceService,
+        // Первичный разбор разговора из нескольких записей: ранняя запись /
+        // главная / одиночная, пометка ранних записей, замена разбора главной
+        ConversationAnalysisService,
+        // След в Битриксе у ранних записей разговора (запись в таймлайн их
+        // карточки, дело звонка — к карточке главной)
+        ConversationEarlyCardService,
+        // Разговор по записи разбора: дописывание карточек без модели
+        ConversationRecordSourceService,
         CallReportSettingsService,
         CallRevisionService,
         // Проверка по документам компании (Фаза 3 rag-driven-analysis-plan)

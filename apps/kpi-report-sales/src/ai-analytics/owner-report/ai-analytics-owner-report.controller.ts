@@ -68,7 +68,12 @@ export class AiAnalyticsOwnerReportController {
             'ai-analytics:owner-report:done|error с requestKey — затем ' +
             'повторить POST. forceRefresh пересобирает. Текст резюме, утечек ' +
             'и карточек сотрудников пишет модель поверх шаблона с факт-чеком ' +
-            'чисел; без модели приходит шаблон (source = template).',
+            'чисел; без модели приходит шаблон (source = template). Ключ ' +
+            'текущего месяца (kind = month) даёт предварительный отчёт: с ' +
+            'первого числа по вчера, свой ключ кэша с датой «по» на два часа, ' +
+            'в снапшот месяца не пишется (preliminary = true). Первого числа ' +
+            'предварительного отчёта нет — 400. Какой предварительный период ' +
+            'доступен сейчас, отдаёт поле preliminaryPeriod ответа.',
     })
     @ApiBody({ type: AiOwnerReportRequestDto })
     @ApiOkResponse({
@@ -116,7 +121,8 @@ export class AiAnalyticsOwnerReportController {
         description:
             'Готовый отчёт периода (снапшот) в PDF: те же разделы, что на ' +
             'витрине, шрифты встроены, нумерация страниц. Отчёт должен быть ' +
-            'уже собран ручкой owner-report — иначе 404. Только cup|op.',
+            'уже собран ручкой owner-report — иначе 404. Для предварительного ' +
+            'отчёта (месяц не закончен) — 400. Только cup|op.',
     })
     @ApiBody({ type: AiOwnerReportRequestDto })
     @ApiProduces('application/pdf')
@@ -134,7 +140,10 @@ export class AiAnalyticsOwnerReportController {
             dto.requesterUserId,
         );
         this.access.assertLeader(access, AI_ANALYTICS_ADMIN_ROLES);
-        const bounds = await this.ownerReport.resolveBounds(dto, new Date());
+        const bounds = await this.ownerReport.resolveClosedBounds(
+            dto,
+            new Date(),
+        );
         const report = await this.reader.read(
             dto.domain,
             dto.kind,
@@ -166,6 +175,7 @@ export class AiAnalyticsOwnerReportController {
             'сборка на месте — до пары минут), PDF на Диск портала, личные ' +
             'сообщения получателям. recipients — тест «отправить себе» вместо ' +
             'настроек портала (режим «только считать» на них не действует). ' +
+            'Для предварительного отчёта (месяц не закончен) — 400. ' +
             'Только cup|op.',
     })
     @ApiBody({
@@ -189,7 +199,7 @@ export class AiAnalyticsOwnerReportController {
         );
         this.access.assertLeader(access, AI_ANALYTICS_ADMIN_ROLES);
         const now = new Date();
-        const bounds = await this.ownerReport.resolveBounds(dto, now);
+        const bounds = await this.ownerReport.resolveClosedBounds(dto, now);
         const { calendar } = await this.settings.load(dto.domain);
         const data = await this.delivery.execute(
             {

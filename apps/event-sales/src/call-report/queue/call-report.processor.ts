@@ -2,6 +2,7 @@ import { renderTranscriptWithTimecodes } from '@lib/call-lib/transcription/types
 import { Process, Processor } from '@nestjs/bull';
 import { annotateCallContext, CallSource } from '@lib/core/call-context';
 import { callReportJobCallContext } from './call-report-job-context';
+import { analyzeJobOptions } from './call-report-analyze-job.options';
 import { Logger, Optional } from '@nestjs/common';
 import { Job } from 'bull';
 import { QueueNames } from '@lib/queue/constants/queue-names.enum';
@@ -58,10 +59,13 @@ import {
     CallContextBuilderService,
     CallPassport,
 } from '../services/call-context-builder.service';
+import { passportWithoutConversationRecords } from '../services/call-context-history-conversation.util';
 import { CallDeepAnalysisService } from '../services/call-deep-analysis.service';
 import { CallFocusAnalysisService } from '../services/call-focus-analysis.service';
 import { CallReportSettingsService } from '../services/call-report-settings.service';
 import { CallReportListLinkService } from '../services/call-report-list-link.service';
+import { ConversationAnalysisService } from '../conversation/conversation-analysis.service';
+import type { ConversationResolution } from '../conversation/conversation-source.types';
 import {
     CallReportAnalyzeStagePayload,
     CallReportJobPayload,
@@ -92,14 +96,6 @@ function resolveConcurrency(envName: string, fallback: number): number {
     const parsed = Number.parseInt(process.env[envName] ?? '', 10);
     return Number.isFinite(parsed) && parsed >= 1 ? parsed : fallback;
 }
-
-/** Опции джоба стадии анализа (ретраи как у транскрибации). */
-const ANALYZE_JOB_OPTS = {
-    attempts: 2,
-    backoff: { type: 'fixed', delay: 60_000 },
-    removeOnComplete: true,
-    removeOnFail: true,
-};
 
 /**
  * Воркер очереди CALL_REPORT, две стадии отдельными джобами:
@@ -141,6 +137,8 @@ export class CallReportProcessor {
         @Optional()
         private readonly factsCatchup?: CallReportFactsCatchupUseCase,
         @Optional() private readonly repairStore?: CallAnalysisRepairStore,
+        @Optional()
+        private readonly conversationAnalysis?: ConversationAnalysisService,
     ) {}
 
     /**
@@ -323,6 +321,15 @@ export class CallReportProcessor {
                     `provider ${result.provider}, callType=${result.callType ?? '—'}, ` +
                     `resume=${result.resumeSaved}, recomendation=${result.recomendationSaved}`,
             );
+            // Запись — ранняя в разговоре из нескольких записей: отдельно не
+            // разбирается (смарт, глубокий разбор, проверка регламента), её
+            // разбор делается у главной записи.
+            if (result.conversationRecord) {
+                this.logger.log(
+                    `Запись ${result.transcriptionId} — часть разговора, разбор у записи ${result.conversationRecord.mainTranscriptionId}`,
+                );
+                return;
+            }
             // Гейт нерелевантности: чужой/посторонний разговор — смарт и
             // глубокий разбор не делаем (классификация уже в ais).
             if (result.irrelevant) {
@@ -359,6 +366,7 @@ export class CallReportProcessor {
                 result.callType,
                 job.data,
                 result.classifyConfidence ?? null,
+                result.conversation ?? null,
             );
             // Проверка по документам компании — ПОСЛЕ разбора: ей нужны
             // установленные факты звонка (продукты, возражения, хвост/5К).
@@ -387,6 +395,7 @@ export class CallReportProcessor {
         callType: string | null,
         payload: CallReportJobPayload,
         classifyConfidence: number | null = null,
+        conversation: ConversationResolution | null = null,
     ): Promise<string | null> {
         try {
             // Включение и модель шага — из настроек портала (склейка
@@ -408,7 +417,13 @@ export class CallReportProcessor {
             }
             // Слой 0: «паспорт звонка» (CRM-контекст, направление, история) —
             // fail-open, пустой паспорт не мешает разбору.
-            const passport = await this.contextBuilder.build(row);
+            // Главная запись разговора: ранние записи своего разговора в
+            // истории прошлых звонков паспорта не нужны (их пометку ставит
+            // запись разбора, а паспорт собран раньше).
+            const passport = passportWithoutConversationRecords(
+                await this.contextBuilder.build(row),
+                conversation?.source.conversation,
+            );
             this.logger.log(
                 `Паспорт звонка ${transcriptionId}: certainty=${passport.certainty}, ` +
                     `история=${passport.history.length}, identity=${passport.identity.length}`,
@@ -416,8 +431,11 @@ export class CallReportProcessor {
             const passportBlock = this.contextBuilder.renderForPrompt(passport);
             // Расшифровка с таймкодами (П6): модель ссылается на метки
             // [mm:ss] в startSec/endSec цитат; без сегментов — текст.
+            // Главная запись разговора из нескольких записей — склеенная
+            // расшифровка всего разговора.
             const transcript =
-                renderTranscriptWithTimecodes(row.segments ?? []) || row.text;
+                conversation?.source.transcript ??
+                (renderTranscriptWithTimecodes(row.segments ?? []) || row.text);
             // Режим разбора: focus — четыре фокус-вызова + синтез (Фаза 2
             // плана v2, глубже и точнее); иначе — цельный разбор.
             const model = settings.deepAnalysisModel ?? undefined;
@@ -491,11 +509,22 @@ export class CallReportProcessor {
                 finalCallType,
             );
 
-            const written = await this.intakeAnalysis(
-                transcriptionId,
-                analysis,
-                payload,
-            );
+            // Разговор из нескольких записей пишется у главной записи; правила
+            // «без карточки» и «после повторного распознавания» — те же.
+            const written =
+                conversation && this.conversationAnalysis
+                    ? await this.conversationAnalysis.writeMain(
+                          transcriptionId,
+                          CallReportProcessor.ANALYZER_NAME,
+                          analysis,
+                          conversation,
+                          ...this.conversationIntakeArgs(payload),
+                      )
+                    : await this.intakeAnalysis(
+                          transcriptionId,
+                          analysis,
+                          payload,
+                      );
             this.logger.log(
                 `Глубокий разбор записан: ais ${written.aiId}, ` +
                     `смарт-элемент ${written.smartItemId ?? '—'}`,
@@ -532,15 +561,13 @@ export class CallReportProcessor {
         analysis: AgentCallAnalysisDto,
         payload: CallReportJobPayload,
     ) {
-        const options: AgentAnalysisIntakeOptions = {
-            ...(payload.retranscribe ? { ignoreSuperseded: true } : {}),
-            ...(hasCardOf(payload) ? {} : { skipCard: true }),
-        };
+        const options = this.intakeOptionsOf(payload);
         return Object.keys(options).length
             ? this.analysisIntake.intake(
                   transcriptionId,
                   CallReportProcessor.ANALYZER_NAME,
                   analysis,
+                  null,
                   null,
                   options,
               )
@@ -549,6 +576,24 @@ export class CallReportProcessor {
                   CallReportProcessor.ANALYZER_NAME,
                   analysis,
               );
+    }
+
+    /** Параметры приёма для разговора: обычный звонок — без лишнего аргумента. */
+    private conversationIntakeArgs(
+        payload: CallReportJobPayload,
+    ): [AgentAnalysisIntakeOptions] | [] {
+        const options = this.intakeOptionsOf(payload);
+        return Object.keys(options).length ? [options] : [];
+    }
+
+    /** Параметры приёма разбора по заданию: без карточки, поверх замещённых. */
+    private intakeOptionsOf(
+        payload: CallReportJobPayload,
+    ): AgentAnalysisIntakeOptions {
+        return {
+            ...(payload.retranscribe ? { ignoreSuperseded: true } : {}),
+            ...(hasCardOf(payload) ? {} : { skipCard: true }),
+        };
     }
 
     /** Хэш реестра типов домена — часть версий разбора; недоступен → builtin. */
@@ -707,21 +752,12 @@ export class CallReportProcessor {
             transcriptionId,
         };
         const jobId = `${buildDedupKey(payload.domain, payload.activityId)}:analyze`;
-        const timeoutMs = Number.parseInt(
-            process.env.CALL_REPORT_JOB_TIMEOUT_MS ?? '',
-            10,
-        );
         await this.queueDispatcher.dispatch(
             QueueNames.CALL_REPORT,
             JobNames.CALL_REPORT_ANALYZE,
             stagePayload,
             jobId,
-            {
-                ...ANALYZE_JOB_OPTS,
-                ...(Number.isFinite(timeoutMs) && timeoutMs > 0
-                    ? { timeout: timeoutMs }
-                    : {}),
-            },
+            analyzeJobOptions(),
         );
         this.logger.log(
             `Стадия ANALYZE поставлена в очередь (${jobId}, transcription ${transcriptionId})`,

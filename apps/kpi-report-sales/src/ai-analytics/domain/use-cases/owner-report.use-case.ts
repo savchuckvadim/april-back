@@ -3,10 +3,9 @@ import { JobNames } from '@/modules/queue/constants/job-names.enum';
 import { QueueNames } from '@/modules/queue/constants/queue-names.enum';
 import { QueueDispatcherService } from '@/modules/queue/dispatch/queue-dispatcher.service';
 import {
-    latestClosedOwnerReportPeriod,
-    ownerReportPeriodBounds,
+    resolveOwnerReportPeriod,
     toPortalDate,
-    type OwnerReportPeriodBounds,
+    type OwnerReportResolvedPeriod,
 } from '@lib/sales-ai-analytics';
 import { AiAnalyticsCacheService } from '../../cache/ai-analytics-cache.service';
 import { AI_ANALYTICS_JOB_RUNNING_STATES } from '../../constants/ai-overview.const';
@@ -14,6 +13,10 @@ import type {
     AiOwnerReportDto,
     AiOwnerReportRequestDto,
 } from '../../dto/ai-owner-report.dto';
+import {
+    periodRefusalMessage,
+    withPreliminaryPeriod,
+} from '../../owner-report/owner-report-preliminary.util';
 import { OwnerReportSnapshotReader } from '../../owner-report/owner-report-snapshot.reader';
 import { buildOwnerReportKey } from '../../owner-report/owner-report.cache-key.util';
 import {
@@ -52,24 +55,34 @@ export class OwnerReportUseCase {
         dto: AiOwnerReportRequestDto,
         now = new Date(),
     ): Promise<OwnerReportLookup> {
-        const bounds = await this.resolveBounds(dto, now);
+        const { period: bounds, today } = await this.resolvePeriod(dto, now);
+        const { preliminary } = bounds;
         const requestKey = buildOwnerReportKey(
             dto.domain,
             dto.kind,
             bounds.periodKey,
+            preliminary ? bounds.to : undefined,
         );
         const forceRefresh = dto.forceRefresh === true;
         if (!forceRefresh) {
-            const cached = await this.readEntry(requestKey);
+            const cached = await this.readEntry(requestKey, today);
             if (cached) return cached;
-            const stored = await this.reader.read(
-                dto.domain,
-                dto.kind,
-                bounds.periodKey,
-            );
+            // Снапшот месяца принадлежит финальному отчёту: предварительный
+            // его ни читает, ни пишет.
+            const stored = preliminary
+                ? null
+                : await this.reader.read(
+                      dto.domain,
+                      dto.kind,
+                      bounds.periodKey,
+                  );
             if (stored) {
                 await this.store(requestKey, { status: 'ready', data: stored });
-                return { status: 'ready', requestKey, data: stored };
+                return {
+                    status: 'ready',
+                    requestKey,
+                    data: withPreliminaryPeriod(stored, today),
+                };
             }
         }
         if (await this.isRunning(requestKey)) {
@@ -82,6 +95,7 @@ export class OwnerReportUseCase {
             from: bounds.from,
             to: bounds.to,
             requestKey,
+            ...(preliminary ? { preliminary } : {}),
             ...(forceRefresh ? { forceRefresh } : {}),
             ...(dto.socketId ? { socketId: dto.socketId } : {}),
             ...(dto.requesterUserId
@@ -91,22 +105,50 @@ export class OwnerReportUseCase {
         return { status: 'queued', requestKey, jobId: requestKey };
     }
 
-    /** Границы периода: ключ из запроса или последний закрытый; открытый период — 400. */
+    /**
+     * Границы периода: ключ из запроса или последний закрытый. Текущий месяц —
+     * предварительный период (с первого числа по вчера, `preliminary: true`);
+     * остальное незакрытое и чужой ключ — 400.
+     */
     async resolveBounds(
         dto: Pick<AiOwnerReportRequestDto, 'domain' | 'kind' | 'periodKey'>,
         now: Date,
-    ): Promise<OwnerReportPeriodBounds> {
+    ): Promise<OwnerReportResolvedPeriod> {
+        return (await this.resolvePeriod(dto, now)).period;
+    }
+
+    /** Закрытый период для PDF и отправки: предварительный — 400. */
+    async resolveClosedBounds(
+        dto: Pick<AiOwnerReportRequestDto, 'domain' | 'kind' | 'periodKey'>,
+        now: Date,
+    ): Promise<OwnerReportResolvedPeriod> {
+        const period = await this.resolveBounds(dto, now);
+        if (period.preliminary) {
+            throw new BadRequestException(
+                AI_OWNER_REPORT_ERRORS.preliminaryNoExport,
+            );
+        }
+        return period;
+    }
+
+    /** Период запроса и «сегодня» портала; отказ — 400 с текстом по причине. */
+    private async resolvePeriod(
+        dto: Pick<AiOwnerReportRequestDto, 'domain' | 'kind' | 'periodKey'>,
+        now: Date,
+    ): Promise<{ period: OwnerReportResolvedPeriod; today: string }> {
         const { calendar } = await this.settings.load(dto.domain);
         const today = toPortalDate(now, calendar.timeZone);
-        if (!dto.periodKey)
-            return latestClosedOwnerReportPeriod(dto.kind, today);
-        const bounds = ownerReportPeriodBounds(dto.kind, dto.periodKey);
-        if (!bounds)
-            throw new BadRequestException(AI_OWNER_REPORT_ERRORS.periodKey);
-        if (bounds.to >= today) {
-            throw new BadRequestException(AI_OWNER_REPORT_ERRORS.periodOpen);
+        const resolution = resolveOwnerReportPeriod(
+            dto.kind,
+            dto.periodKey,
+            today,
+        );
+        if (!resolution.ok) {
+            throw new BadRequestException(
+                periodRefusalMessage(resolution.reason),
+            );
         }
-        return bounds;
+        return { period: resolution.period, today };
     }
 
     async dispatch(data: AiOwnerReportJobData): Promise<string> {
@@ -125,6 +167,7 @@ export class OwnerReportUseCase {
 
     private async readEntry(
         requestKey: string,
+        today: string,
     ): Promise<OwnerReportLookup | null> {
         const entry =
             await this.cache.getJson<AiOwnerReportCacheEntry>(requestKey);
@@ -132,7 +175,11 @@ export class OwnerReportUseCase {
         if (entry.status === 'error') {
             return { status: 'error', requestKey, message: entry.message };
         }
-        return { status: 'ready', requestKey, data: entry.data };
+        return {
+            status: 'ready',
+            requestKey,
+            data: withPreliminaryPeriod(entry.data, today),
+        };
     }
 
     private async store(

@@ -1,6 +1,7 @@
 import { postponedWithDate } from './owner-report.overview';
 import {
     advancedShare,
+    nextStepDatedOf,
     shareOf,
     shareWhere,
     talkedOf,
@@ -70,7 +71,7 @@ function managerRow(
         needsFound: shareWhere(contacted, call => call.needsFound),
         presentationByNeeds: shareWhere(rows, call => call.presentationByNeeds),
         closingAttempted: shareWhere(contacted, call => call.closingAttempted),
-        nextStepDated: shareWhere(contacted, call => call.nextStepDated),
+        nextStepDated: shareWhere(contacted, nextStepDatedOf),
         objectionsHandled: shareWhere(
             contacted.flatMap(call => call.objections),
             objection => objection.handled,

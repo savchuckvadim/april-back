@@ -5,6 +5,7 @@ import { CallAnalysisBitrixService } from '@lib/call-lib/call-analysis/services/
 import { resolveCallManagerId } from '@lib/call-lib/call-report/services/call-manager.util';
 import { CallReportSmartInfo } from '@lib/call-lib/call-report/services/call-report-smart-resolver.service';
 import { AgentCallAnalysisDto } from '../dto/agent-analysis-request.dto';
+import { renderConversationRecordNote } from './agent-analysis-conversation-note.util';
 import { SmartItemWriteResult } from './agent-analysis-intake.types';
 import { renderMethodologyCheckpointComments } from './agent-analysis-methodology-render.util';
 import { resolveCallDirection } from './agent-analysis-smart-input.mapper';
@@ -126,6 +127,40 @@ export class AgentAnalysisTimelineWriter {
             ),
             AUTHOR_ID: this.resolveAuthorId(row, managerId),
         });
+    }
+
+    /**
+     * Запись в таймлайн карточки ранней записи разговора из нескольких
+     * записей: «звонок — часть разговора», со ссылкой на разбор всего
+     * разговора. Поля карточки не меняются; сбой пробрасывается — решает
+     * вызывающий.
+     */
+    async writeConversationRecordNote(
+        smartInfo: CallReportSmartInfo,
+        row: TranscriptionPipelineView,
+        itemId: number,
+        recordsCount: number,
+        pageUrl: string | null,
+    ): Promise<void> {
+        await this.bitrix.timeline.addTimelineComment({
+            ENTITY_ID: itemId,
+            ENTITY_TYPE: `DYNAMIC_${smartInfo.entityTypeId}`,
+            COMMENT: renderConversationRecordNote(recordsCount, pageUrl),
+            AUTHOR_ID: this.resolveAuthorId(row, undefined),
+        });
+    }
+
+    /**
+     * Привязка дела звонка записи к карточке (разговор из нескольких записей:
+     * в карточке главной записи видны все записи разговора); «уже привязано»
+     * — успех, false — не удалось (причина в журнале).
+     */
+    bindActivityToItem(
+        smartInfo: CallReportSmartInfo,
+        row: TranscriptionPipelineView,
+        itemId: number,
+    ): Promise<boolean> {
+        return this.bindCallActivity(smartInfo, row, { itemId });
     }
 
     /** Привязка активности звонка к смарт-элементу; false — не удалось. */

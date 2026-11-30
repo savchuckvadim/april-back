@@ -7,6 +7,7 @@ import {
     CallPageCallResolver,
     type CallPageCall,
 } from '../call-page-call.resolver';
+import type { CallPageConversationService } from '../call-page-conversation.service';
 import { CALL_PAGE_MESSAGES } from '../call-page.const';
 
 jest.mock('axios');
@@ -68,7 +69,9 @@ function build(options: { activityId?: string | null; files?: number[] } = {}) {
         ),
     } as unknown as PBXService;
     return {
-        service: new CallPageAudioService(calls as CallPageCallResolver, pbx),
+        service: new CallPageAudioService(calls as CallPageCallResolver, pbx, {
+            placements: jest.fn(() => Promise.resolve(null)),
+        } as unknown as CallPageConversationService),
         getAllFresh,
         fileGet,
     };

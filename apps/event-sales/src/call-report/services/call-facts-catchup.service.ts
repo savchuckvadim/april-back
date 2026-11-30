@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import {
     renderTranscriptWithTimecodes,
     TranscriptionStoreService,
@@ -11,6 +11,11 @@ import {
 } from '../../agent-gate/services/agent-analysis-usage.util';
 import { LlmPriceResolverService } from '../../agent-gate/services/llm-price-resolver.service';
 import {
+    restoreConversation,
+    type RestoredConversation,
+} from '../conversation/conversation-restore.util';
+import { ConversationSourceService } from '../conversation/conversation-source.service';
+import {
     buildFactsCatchupUserContent,
     FACTS_CATCHUP_PROMPT,
     FACTS_CATCHUP_SCHEMA,
@@ -22,6 +27,7 @@ import { LongCallInputService } from '../long-call/long-call-input.service';
 import { callTypeOfAnalysis } from './call-analysis-rerun.service';
 import { sumCompletionUsage } from './call-analysis-usage.util';
 import { CallContextBuilderService } from './call-context-builder.service';
+import { passportWithoutConversationRecords } from './call-context-history-conversation.util';
 
 export interface CallFactsCatchupInput {
     transcriptionId: string;
@@ -55,6 +61,8 @@ export class CallFactsCatchupService {
         private readonly contextBuilder: CallContextBuilderService,
         private readonly llmPrice: LlmPriceResolverService,
         private readonly longCall: LongCallInputService,
+        @Optional()
+        private readonly conversationSource?: ConversationSourceService,
     ) {}
 
     /**
@@ -67,9 +75,17 @@ export class CallFactsCatchupService {
         const row = await this.transcriptionStore.findPipelineById(
             input.transcriptionId,
         );
+        // Разбор по разговору из нескольких записей — склейка по сохранённому
+        // составу (без модели), иначе одна запись, как раньше.
+        const conversation = await restoreConversation(
+            this.conversationSource,
+            row,
+            input.source,
+        );
         const transcript =
-            renderTranscriptWithTimecodes(row.segments ?? []) ||
-            (row.text ?? '');
+            conversation?.source.transcript ??
+            (renderTranscriptWithTimecodes(row.segments ?? []) ||
+                (row.text ?? ''));
         if (!transcript.trim()) return null;
         const domain = row.domain as string;
         // Длинный разговор — текст «целиком» вместо расшифровки; null —
@@ -83,7 +99,7 @@ export class CallFactsCatchupService {
                 longInput?.texts.whole ?? transcript,
                 callTypeOfAnalysis(input.source),
                 input.source,
-                await this.passportBlock(row),
+                await this.passportBlock(row, conversation),
             ),
             FACTS_CATCHUP_SCHEMA_NAME,
             FACTS_CATCHUP_SCHEMA,
@@ -105,12 +121,20 @@ export class CallFactsCatchupService {
         };
     }
 
-    /** Паспорт звонка тем же построителем, что у штатного разбора; сбой — без паспорта. */
+    /**
+     * Паспорт звонка тем же построителем, что у штатного разбора; сбой — без
+     * паспорта. У разговора из нескольких записей — без записей своего
+     * разговора в истории прошлых звонков.
+     */
     private async passportBlock(
         row: TranscriptionPipelineView,
+        conversation: RestoredConversation | null,
     ): Promise<string | undefined> {
         try {
-            const passport = await this.contextBuilder.build(row);
+            const passport = passportWithoutConversationRecords(
+                await this.contextBuilder.build(row),
+                conversation?.source.conversation,
+            );
             return this.contextBuilder.renderForPrompt(passport) || undefined;
         } catch {
             return undefined;

@@ -343,7 +343,8 @@ export class CallReportAnalyzeUseCase {
             // Полный flow одним вызовом: базовый смарт-элемент (транскрипт,
             // связи, gigachat, запись звонка) без глубокого анализа агента —
             // агент потом дополнит тот же элемент (upsert по xmlId).
-            if (createSmartItem) {
+            // Ранняя запись разговора из нескольких записей карточки не имеет.
+            if (createSmartItem && !result.conversationRecord) {
                 item.smartItemId = await this.baseItem
                     .createBaseItem(result.transcriptionId, result.callType)
                     .catch((error: Error) => {

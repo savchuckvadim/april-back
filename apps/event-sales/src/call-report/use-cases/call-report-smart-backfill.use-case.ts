@@ -19,7 +19,7 @@
  *
  * `@Injectable` без bitrix-состояния.
  */
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { AGENT_ANALYSIS_TYPE, AiService } from '@lib/call-lib';
 import { JobNames, QueueDispatcherService, QueueNames } from '@lib/queue';
 import {
@@ -34,6 +34,8 @@ import {
     AgentAnalysisSmartRewriteService,
     type AgentAnalysisRewriteOutcome,
 } from '../../agent-gate/services/agent-analysis-smart-rewrite.service';
+import { ConversationRecordSourceService } from '../conversation/conversation-record-source.service';
+import { rewriteCardOf } from '../conversation/conversation-restore.util';
 import { CallReportSmartBackfillStatusService } from '../services/call-report-smart-backfill-status.service';
 import { windowBounds } from './call-report-reanalyze.util';
 import {
@@ -58,6 +60,8 @@ export class CallReportSmartBackfillUseCase {
         private readonly rewrite: AgentAnalysisSmartRewriteService,
         private readonly statusStore: CallReportSmartBackfillStatusService,
         private readonly queueDispatcher: QueueDispatcherService,
+        @Optional()
+        private readonly conversationRecords?: ConversationRecordSourceService,
     ) {}
 
     async execute(
@@ -159,12 +163,22 @@ export class CallReportSmartBackfillUseCase {
     ): Promise<AgentAnalysisRewriteOutcome> {
         try {
             const record = await this.aiService.findById(candidate.id);
-            return await this.rewrite.rewrite({
+            const rewriteSource = {
                 id: record.id,
                 transcription_id: record.transcription_id || null,
                 user_result: record.user_result as unknown,
                 provider: record.provider || null,
-            });
+            };
+            // Разбор по разговору из нескольких записей — цитаты сверяются по
+            // источнику разговора; одиночная запись — вызов прежний.
+            const conversation =
+                await this.conversationRecords?.forAnalysis(rewriteSource);
+
+            return await rewriteCardOf(
+                this.rewrite,
+                rewriteSource,
+                conversation,
+            );
         } catch (error) {
             return {
                 kind: 'failed',

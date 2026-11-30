@@ -21,6 +21,7 @@ import {
     sortCallRows,
     visibleCallRows,
 } from './calls-list.filter';
+import { linkIdOf, isEarlyRow } from './calls-list-conversation.util';
 import { CallListIndexLoader } from './calls-list-index.loader';
 import { pointIndexMap } from './calls-list-points.util';
 import { CallListPointsProvider } from './calls-list-points.provider';
@@ -92,11 +93,14 @@ export class CallsListUseCase {
         );
         const rows = pageOfRows(matched, query.page, query.pageSize);
         const ids = rows.map(row => row.transcriptionId);
+        // Ранняя запись разговора ведёт на страницу главной записи.
+        const linkIds = [...new Set(rows.map(linkIdOf))];
         const requesterId = normalizeUserId(dto.requesterUserId);
         const [clients, urls] = await Promise.all([
             this.clients.titlesFor(dto.domain, ids),
-            this.urlsFor(dto.domain, ids, requesterId, access),
+            this.urlsFor(dto.domain, linkIds, requesterId, access),
         ]);
+        const earlyTotal = matched.filter(isEarlyRow).length;
         return {
             items: rows.map(row =>
                 presentCallListItem(row, {
@@ -109,6 +113,7 @@ export class CallsListUseCase {
                 }),
             ),
             total: matched.length,
+            ...(earlyTotal > 0 ? { earlyRecordsTotal: earlyTotal } : {}),
             page: query.page,
             pageSize: query.pageSize,
             facets: {

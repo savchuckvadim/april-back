@@ -1,4 +1,5 @@
 import { isFollowupCallType } from '../../attention.sections.util';
+import { isNextStepUnknown } from '../../next-step-known';
 import { ruCount } from '../../ru-text.util';
 import { hasDatedNextStep } from '../period-digest.anchors';
 import {
@@ -46,7 +47,8 @@ export const followupStepDateModule: DigestModule = {
                     row =>
                         isFollowupCallType(row.callType) &&
                         row.nextStep?.set === true &&
-                        !hasDatedNextStep(row),
+                        !hasDatedNextStep(row) &&
+                        !isNextStepUnknown(row),
                 ),
             ),
         };

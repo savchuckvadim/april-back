@@ -4,13 +4,19 @@
  * репликам. Чистые функции — всё, что нужно прочитать (имя менеджера,
  * ссылки), приходит готовым.
  */
-import { methodologyDisplayTitle, type TranscriptSegment } from '@lib/call-lib';
+import { methodologyDisplayTitle } from '@lib/call-lib';
 import { objectionTitleOf } from '@lib/sales-ai-analytics';
 import {
     CALL_PAGE_CHECKPOINT_STATUS_TITLES,
     CALL_PAGE_CHECKPOINT_STATUSES,
     type CallPageCheckpointStatus,
 } from './call-page.const';
+import { presentConversation } from './call-page-conversation.presenter';
+import type { CallPageCallSource } from './call-page-conversation.types';
+import {
+    buildConversationTranscript,
+    withHighlightPlaces,
+} from './call-page-conversation-transcript.util';
 import { buildCallPageFacts } from './call-page-facts.presenter';
 import { buildCallPageHighlights } from './call-page-highlights.presenter';
 import { buildCallPagePointHighlights } from './call-page-points.presenter';
@@ -31,6 +37,7 @@ import type {
 } from './call-page.types';
 import type {
     CallPageCheckpointDto,
+    CallPageHighlightDto,
     CallPageMethodologyDto,
     CallPageObjectionDto,
 } from './dto/call-page-parts.dto';
@@ -38,15 +45,8 @@ import type { CallPageDto, CallPageScoreDto } from './dto/call-page.dto';
 
 /** Всё, из чего собирается страница. */
 export interface CallPageSource {
-    call: {
-        startedAt: Date | null;
-        /** Длительность из строки расшифровки (секунды строкой) или null. */
-        durationSec: string | null;
-        segments: readonly TranscriptSegment[] | null;
-        text: string | null;
-        /** Есть ли у звонка дело с записью. */
-        hasAudio: boolean;
-    };
+    /** Одна запись звонка или склеенный разговор из нескольких записей. */
+    call: CallPageCallSource;
     view: CallPageAnalysisView;
     managerName: string | null;
     smartUrl: string | null;
@@ -143,7 +143,23 @@ function methodologyOf(
 
 export function presentCallPage(source: CallPageSource): CallPageDto {
     const { view } = source;
-    const transcript = buildCallPageTranscript(source.call, view.dialog);
+    const { conversation } = source.call;
+    const transcript = conversation
+        ? buildConversationTranscript(
+              conversation.records,
+              source.call.text,
+              view.dialog,
+          )
+        : buildCallPageTranscript(source.call, view.dialog);
+    // У разговора из нескольких записей подсветка знает свою запись.
+    const placed = (items: CallPageHighlightDto[]): CallPageHighlightDto[] =>
+        conversation
+            ? withHighlightPlaces(
+                  items,
+                  transcript.segments,
+                  conversation.records,
+              )
+            : items;
     // Время из разбора за пределами записи — места нет (решение 18.11.2026).
     const durationSec = durationOf(source);
     const { highlights, objectionIds, checkpointIds, factIds } =
@@ -169,6 +185,9 @@ export function presentCallPage(source: CallPageSource): CallPageDto {
             hasAudio: source.call.hasAudio,
             smartUrl: source.smartUrl,
             crmUrl: source.crmUrl,
+            ...(conversation
+                ? { conversation: presentConversation(conversation) }
+                : {}),
         },
         score: scoreOf(view),
         summary: view.summary,
@@ -183,7 +202,10 @@ export function presentCallPage(source: CallPageSource): CallPageDto {
         methodology: methodologyOf(view.methodology, checkpointIds),
         transcript: transcript.segments,
         transcriptTimed: transcript.timed,
-        highlights,
-        sectionHighlights: [...sectionMarks.highlights, ...points.highlights],
+        highlights: placed(highlights),
+        sectionHighlights: placed([
+            ...sectionMarks.highlights,
+            ...points.highlights,
+        ]),
     };
 }
