@@ -5,7 +5,12 @@ import {
     NotFoundException,
 } from '@nestjs/common';
 import type { CallPageLeadPayload } from '@lib/call-lib';
+import {
+    CALL_VIEW_DEFAULTS,
+    type CallViewSettings,
+} from '@lib/portal-lib/store/app-settings';
 import type { AiAnalyticsCacheService } from '../../cache/ai-analytics-cache.service';
+import { callViewReaderOf } from '../../call-view/__tests__/call-view.fixtures';
 import type { RequesterAccess } from '../../domain/access/perimeter.util';
 import type { RequesterAccessService } from '../../domain/access/requester-access.service';
 import type {
@@ -75,6 +80,7 @@ const LEADER: RequesterAccess = { role: 'op', visibleManagerIds: ['447'] };
 function harness(
     access: RequesterAccess = LEADER,
     context: CallPageLeadContext = contextOf(),
+    callView: CallViewSettings = CALL_VIEW_DEFAULTS,
 ) {
     const leadAccess = { open: jest.fn(() => Promise.resolve(context)) };
     const accessService = { resolve: jest.fn(() => Promise.resolve(access)) };
@@ -94,6 +100,7 @@ function harness(
         names as unknown as CallPageManagerNameService,
         rate as unknown as CallReviewRateLimiter,
         cache as unknown as AiAnalyticsCacheService,
+        callViewReaderOf(callView),
     );
     return { useCase, accessService, store, rate, cache };
 }
@@ -146,6 +153,36 @@ describe('CallPageLeadUseCase.view', () => {
         expect(view.mine).toBeNull();
         expect(view.colleagues).toEqual([]);
         expect(store.listForCall).not.toHaveBeenCalled();
+    });
+
+    it('вид разбора по умолчанию — оценки в отзывах как были', async () => {
+        const { useCase } = harness();
+
+        const view = await useCase.view('call', 'lead');
+
+        expect(view.mine).toMatchObject({ leaderScore: 7, aiScore: 6.4 });
+        expect(view.colleagues[0]).toMatchObject({
+            leaderScore: 7,
+            aiScore: 6.4,
+        });
+    });
+
+    it('оценки скрыты видом разбора — в отзывах нет оценки руководителя и AI', async () => {
+        const { useCase } = harness(LEADER, contextOf(), {
+            ...CALL_VIEW_DEFAULTS,
+            hideScores: true,
+        });
+
+        const view = await useCase.view('call', 'lead');
+
+        expect(view.mine).toMatchObject({
+            agree: false,
+            leaderScore: null,
+            aiScore: null,
+        });
+        expect(view.colleagues).toEqual([
+            expect.objectContaining({ leaderScore: null, aiScore: null }),
+        ]);
     });
 });
 

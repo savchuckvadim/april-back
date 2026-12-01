@@ -38,6 +38,21 @@ const TOKEN_PARAM = {
     example: '1g9gd-3q2x8Yk0mXo1p7cT5vB9nW4sZ6aQeR',
 } as const;
 
+const LEAD_QUERY = {
+    name: 'lead',
+    required: false,
+    type: String,
+    description:
+        'Личный ключ руководителя к этому звонку — хвост адреса ' +
+        '/call/{token}/lead/{lead}, если страницу открыли по личной ссылке ' +
+        'из отчёта. Нужен порталу с видом разбора «рекомендации только ' +
+        'руководителям»: с действующим ключом руководителя или ' +
+        'суперпользователя (роль проверяется по структуре сейчас) ' +
+        'рекомендации отдаются. Без ключа, с чужим или просроченным ключом ' +
+        'страница открывается без рекомендаций, не с ошибкой.',
+    example: 'eyJ2IjoxLCJkIjoiZ3NyLmJpdHJpeDI0LnJ1In0.Qm9vZ3VzU2lnbmF0dXJl',
+} as const;
+
 /**
  * Страница разбора звонка на сайте «Отчёта». Ручки открытые: страницу
  * открывают по ссылке без входа, поэтому доступ проверяется подписью в
@@ -61,9 +76,13 @@ export class CallPageController {
             'методике, расшифровка по репликам и подсветки — места разбора, ' +
             'уже привязанные к репликам (по времени в звонке, иначе по ' +
             'тексту цитаты). Подписи по-русски, коды справочников наружу не ' +
-            'отдаются. Ссылка неверная или отозвана — 404.',
+            'отдаются. Вид разбора портала (поле view) может скрыть оценки, ' +
+            'общий разбор по разделам, чек-листы, рекомендации и числа ' +
+            'сводки методики — скрытое в ответ не попадает. Ссылка неверная ' +
+            'или отозвана — 404.',
     })
     @ApiParam(TOKEN_PARAM)
+    @ApiQuery(LEAD_QUERY)
     @ApiOkResponse({
         type: CallPageDto,
         description: 'Карточка звонка, готовая к показу.',
@@ -72,8 +91,15 @@ export class CallPageController {
         description:
             'Ссылка недействительна или отозвана, либо по звонку нет разбора.',
     })
-    async getPage(@Param('token') token: string): Promise<CallPageDto> {
-        return this.page.load(token);
+    async getPage(
+        @Param('token') token: string,
+        @Query('lead') lead: string | string[] | undefined,
+    ): Promise<CallPageDto> {
+        // Параметр, переданный дважды, — не ключ: страница без рекомендаций.
+        return this.page.load(
+            token,
+            typeof lead === 'string' ? lead : undefined,
+        );
     }
 
     @Get(CALL_PAGE_AUDIO_ROUTE)

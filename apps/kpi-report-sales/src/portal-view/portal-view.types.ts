@@ -1,4 +1,5 @@
 import type {
+    CallViewSettings,
     EnumPortalAppCode,
     PortalAppSettingsPatch,
     PortalAppSettingsValues,
@@ -27,6 +28,13 @@ export const PORTAL_VIEW_SETTING_KEYS = [
     'reportViewPlanColumnsHidden',
     'reportViewUpdatedBy',
     'reportViewUpdatedAt',
+    // Вид разбора звонка (CALL_VIEW_SETTING_KEYS): та же страница настроек.
+    'callViewMode',
+    'callViewHideScores',
+    'callViewHideBase',
+    'callViewHideChecklists',
+    'callViewRecommendations',
+    'callViewSummaryNumber',
 ] as const;
 
 /** Сохранённые значения вида отчёта (как их отдаёт PortalAppSettingsService). */
@@ -68,6 +76,8 @@ export interface PortalViewState extends PortalViewLabelsState {
     chartsEnabled: boolean;
     /** Идентификаторы основных бейджей в порядке показа; пусто — набор по умолчанию. */
     badgesMain: string[];
+    /** Вид разбора звонка: раскладка и что скрыто; не задано — прежний вид. */
+    callView: CallViewSettings;
     /** «Фамилия Имя» того, кто менял последним; null — не меняли. */
     updatedBy: string | null;
     /** Когда меняли последний раз (ISO); null — не меняли. */
@@ -79,6 +89,8 @@ export interface PortalViewChanges extends Partial<PortalViewLabelsState> {
     tabsHidden?: ReportViewTabCode[];
     chartsEnabled?: boolean;
     badgesMain?: string[];
+    /** Только переданные поля вида разбора; пустой объект не передаётся. */
+    callView?: Partial<CallViewSettings>;
 }
 
 /** Кто и когда сохранил: пишется в служебные ключи вида отчёта. */

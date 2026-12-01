@@ -1,13 +1,16 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
+import { Type } from 'class-transformer';
 import {
     ArrayMaxSize,
     IsArray,
     IsBoolean,
     IsIn,
+    IsObject,
     IsOptional,
     IsString,
     Matches,
     MaxLength,
+    ValidateNested,
 } from 'class-validator';
 import {
     REPORT_VIEW_COMMON_TAB_NAMES,
@@ -23,6 +26,7 @@ import {
     PORTAL_VIEW_MESSAGES,
 } from '../portal-view.const';
 import type { PortalViewChanges } from '../portal-view.types';
+import { PortalViewCallViewChangesDto } from './portal-view-call-view.dto';
 import { IsReportViewLabels } from './report-view-labels.validator';
 
 /** Запрос вида отчёта портала: домен и пользователь, от имени которого читают. */
@@ -173,4 +177,18 @@ export class PortalViewSaveRequestDto
         message: PORTAL_VIEW_MESSAGES.unknownPlanColumn,
     })
     planColumnsHidden?: ReportViewPlanColumnCode[];
+
+    @ApiPropertyOptional({
+        description:
+            'Вид разбора звонка у всех на портале: раскладка страницы звонка, ' +
+            'скрыть оценки, общий разбор по разделам, чек-листы, кому ' +
+            'отдавать рекомендации, число в сводке методики. Меняются только ' +
+            'переданные поля объекта.',
+        type: PortalViewCallViewChangesDto,
+    })
+    @IsOptional()
+    @Type(() => PortalViewCallViewChangesDto)
+    @ValidateNested()
+    @IsObject({ message: PORTAL_VIEW_MESSAGES.callViewShape })
+    callView?: PortalViewCallViewChangesDto;
 }

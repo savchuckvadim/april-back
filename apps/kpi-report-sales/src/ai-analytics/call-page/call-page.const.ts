@@ -70,6 +70,23 @@ export const CALL_PAGE_PLACE_NEAR_RULE: EvidenceNearRule = {
     minWordShare: 0.6,
 };
 
+/**
+ * Подписи строк «Итогов разговора», по которым вид разбора портала их
+ * находит (call-view): продвижение сделки — его балл, чек-листы — целиком.
+ */
+export const CALL_PAGE_FACT_LABELS = {
+    dealProgress: 'Продвижение сделки',
+    hvost: 'Чек-лист ХВОСТ',
+    fiveK: 'Чек-лист 5К',
+} as const;
+
+/** Шкала продвижения сделки в итогах: «3 из 5». */
+export const CALL_PAGE_DEAL_PROGRESS_SCALE = 5;
+
+/** Балл продвижения сделки словами — начало значения строки итогов. */
+export const dealProgressScoreTitle = (score: number): string =>
+    `${score} из ${CALL_PAGE_DEAL_PROGRESS_SCALE}`;
+
 /** Подписи моментов разговора. */
 export const CALL_PAGE_MOMENT_TITLES = {
     needs: 'Выяснение потребностей',

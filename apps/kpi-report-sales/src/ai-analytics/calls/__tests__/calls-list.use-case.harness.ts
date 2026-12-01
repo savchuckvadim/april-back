@@ -1,4 +1,8 @@
 import type { CallPageLeadService, CallPageLinkService } from '@lib/call-lib';
+import {
+    CALL_VIEW_DEFAULTS,
+    type CallViewSettings,
+} from '@lib/portal-lib/store/app-settings';
 import type { PortalViewReader } from '../../../portal-view/portal-view.reader';
 import type { RequesterAccess } from '../../domain/access/perimeter.util';
 import type { CallClientTitlesService } from '../call-client-titles.service';
@@ -57,12 +61,14 @@ export const dtoOf = (
     }) as CallsListRequestDto;
 
 /** Читатель «Вида отчёта» портала в объёме, нужном списку. */
-type BadgesMainReader = Pick<PortalViewReader, 'badgesMain'>;
+type BadgesMainReader = Pick<PortalViewReader, 'badgesMain' | 'callView'>;
 
 export function harness(
     portalPoints: CallListPointsView = PORTAL_POINTS,
     /** Основные бейджи из настроек портала; null — портал не выбирал. */
     badgesMain: BadgesMainReader['badgesMain'] = () => Promise.resolve(null),
+    /** Вид разбора портала; по умолчанию — прежний вид. */
+    callView: CallViewSettings = CALL_VIEW_DEFAULTS,
 ) {
     const index = indexOf(
         [
@@ -127,6 +133,9 @@ export function harness(
     };
     const portalView: jest.Mocked<BadgesMainReader> = {
         badgesMain: jest.fn(badgesMain),
+        callView: jest.fn<Promise<CallViewSettings>, [string]>(() =>
+            Promise.resolve({ ...callView }),
+        ),
     };
     const useCase = new CallsListUseCase(
         loader as unknown as CallListIndexLoader,

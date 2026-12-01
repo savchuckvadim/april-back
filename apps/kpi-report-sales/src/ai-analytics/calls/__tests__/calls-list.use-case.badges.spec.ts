@@ -28,7 +28,11 @@ describe('CallsListUseCase: бейджи и пункты методики', () =
         ]);
         expect(
             result.facets.badges.find(facet => facet.id === 'step_missing'),
-        ).toMatchObject({ count: 2, main: true, title: 'Шаг не назначен' });
+        ).toMatchObject({
+            count: 2,
+            main: true,
+            title: 'Следующий контакт не назначен',
+        });
         expect(result.facets.points).toEqual([
             {
                 code: 'pres.a',
@@ -65,7 +69,8 @@ describe('CallsListUseCase: бейджи и пункты методики', () =
         const count = (id: string) =>
             result.facets.badges.find(facet => facet.id === id)?.count;
         expect(count('step_missing')).toBe(2);
-        // Выбранный «шаг не назначен» оставляет звонки 1 и 3; сигнал — только у 3.
+        // Выбранный «следующий контакт не назначен» оставляет звонки 1 и 3;
+        // сигнал — только у 3.
         expect(count('signal')).toBe(1);
         expect(count('needs_missing')).toBe(0);
     });
@@ -144,12 +149,20 @@ describe('CallsListUseCase: бейджи и пункты методики', () =
         const badgesOf = (id: string) =>
             result.items.find(item => item.transcriptionId === id)?.badges;
         expect(badgesOf('1')).toEqual([
-            { id: 'step_missing', title: 'Шаг не назначен', tone: 'bad' },
+            {
+                id: 'step_missing',
+                title: 'Следующий контакт не назначен',
+                tone: 'bad',
+            },
             { id: 'm:pres.a', title: 'Спирали презентации', tone: 'warn' },
         ]);
         // Звонок 3: две проблемы, пункт исполнен — пункта в строке нет.
         expect(badgesOf('3')).toEqual([
-            { id: 'step_missing', title: 'Шаг не назначен', tone: 'bad' },
+            {
+                id: 'step_missing',
+                title: 'Следующий контакт не назначен',
+                tone: 'bad',
+            },
             { id: 'signal', title: 'Сигнал руководителю', tone: 'bad' },
         ]);
         // Звонок 4: pres.b исполнен и не основной; pres.a не исполнен — в строке.
@@ -179,7 +192,11 @@ describe('CallsListUseCase: бейджи и пункты методики', () =
         expect(
             plain.items.find(item => item.transcriptionId === '1')?.badges,
         ).toEqual([
-            { id: 'step_missing', title: 'Шаг не назначен', tone: 'bad' },
+            {
+                id: 'step_missing',
+                title: 'Следующий контакт не назначен',
+                tone: 'bad',
+            },
         ]);
     });
 

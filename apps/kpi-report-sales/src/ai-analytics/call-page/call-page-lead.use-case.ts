@@ -7,7 +7,9 @@ import {
     NotFoundException,
 } from '@nestjs/common';
 import { pickActiveAnalysis } from '@lib/call-lib';
+import { PortalViewReader } from '../../portal-view/portal-view.reader';
 import { AiAnalyticsCacheService } from '../cache/ai-analytics-cache.service';
+import { applyCallViewToLead } from '../call-view/call-page-view.strip';
 import { normalizeUserId } from '../domain/access/perimeter.util';
 import { RequesterAccessService } from '../domain/access/requester-access.service';
 import { resetFeedbackCaches } from '../domain/use-cases/feedback-cache-reset.util';
@@ -40,7 +42,8 @@ import type {
  * при КАЖДОМ открытии и сохранении (`RequesterAccessService.resolve`):
  * руководитель или суперпользователь, и менеджер звонка в периметре.
  * Права нет — страница без отзывов, сохранение — 403. После записи
- * сбрасывается выборка раздела «Разборы звонков» портала.
+ * сбрасывается выборка раздела «Разборы звонков» портала. Оценки в
+ * отзывах — по виду разбора портала: скрыты оценки — их нет и здесь.
  */
 @Injectable()
 export class CallPageLeadUseCase {
@@ -53,6 +56,7 @@ export class CallPageLeadUseCase {
         private readonly names: CallPageManagerNameService,
         private readonly rate: CallReviewRateLimiter,
         private readonly cache: AiAnalyticsCacheService,
+        private readonly portalView: PortalViewReader,
     ) {}
 
     async view(
@@ -122,12 +126,16 @@ export class CallPageLeadUseCase {
         canReview: boolean,
     ): Promise<CallPageLeadViewDto> {
         const { call, lead } = context;
-        const [viewerName, reviews] = await Promise.all([
+        const [viewerName, reviews, callView] = await Promise.all([
             this.names.nameOf(call.domain, lead.u),
             canReview
                 ? this.reviews.listForCall(call.domain, call.row.id)
                 : Promise.resolve([]),
+            this.portalView.callView(call.domain),
         ]);
-        return presentCallPageLead({ lead, viewerName, canReview, reviews });
+        return applyCallViewToLead(
+            presentCallPageLead({ lead, viewerName, canReview, reviews }),
+            callView,
+        );
     }
 }

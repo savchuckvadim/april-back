@@ -16,6 +16,7 @@ import { PortalViewController } from '../portal-view.controller';
 import { PortalViewIndicatorsService } from '../portal-view-indicators.service';
 import { PortalViewModule } from '../portal-view.module';
 import { PortalViewReader } from '../portal-view.reader';
+import { PortalViewReaderModule } from '../portal-view-reader.module';
 import { PortalViewUseCase } from '../portal-view.use-case';
 
 /**
@@ -90,5 +91,22 @@ describe('DI-граф PortalViewModule', () => {
         expect(metadataList(AiAnalyticsModule, 'imports')).not.toContain(
             PortalViewModule,
         );
+    });
+});
+
+describe('DI-граф PortalViewReaderModule', () => {
+    it('только читатель вида: без контроллеров, зависимости на месте', () => {
+        expect(
+            missingDependencies(PortalViewReaderModule, GLOBAL_PROVIDERS),
+        ).toEqual([]);
+        expect(metadataList(PortalViewReaderModule, 'controllers')).toEqual([]);
+        expect([...exportsOf(PortalViewReaderModule)]).toEqual([
+            PortalViewReader,
+        ]);
+        expect(
+            importsDeep(PortalViewReaderModule).filter(
+                imported => metadataList(imported, 'controllers').length,
+            ),
+        ).toEqual([]);
     });
 });

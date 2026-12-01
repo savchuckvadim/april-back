@@ -1,3 +1,4 @@
+import { CALL_VIEW_DEFAULTS } from '@lib/portal-lib/store/app-settings';
 import type { CallListPointsProvider } from '../../ai-analytics/calls/calls-list-points.provider';
 import type {
     RequesterAccess,
@@ -44,6 +45,7 @@ export const DEFAULT_VIEW: PortalViewState = {
     plansMerged: false,
     plansCallings: false,
     planColumnsHidden: [],
+    callView: { ...CALL_VIEW_DEFAULTS },
     updatedBy: null,
     updatedAt: null,
 };
@@ -63,6 +65,12 @@ export function settingValues(
         reportViewPlanColumnsHidden: '',
         reportViewUpdatedBy: '',
         reportViewUpdatedAt: '',
+        callViewMode: 'full',
+        callViewHideScores: false,
+        callViewHideBase: false,
+        callViewHideChecklists: false,
+        callViewRecommendations: 'all',
+        callViewSummaryNumber: true,
         ...overrides,
     };
 }

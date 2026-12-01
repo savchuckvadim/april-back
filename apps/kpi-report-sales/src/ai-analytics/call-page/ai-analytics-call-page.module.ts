@@ -7,11 +7,13 @@ import {
     CallPageLinkModule,
     TranscriptionStoreModule,
 } from '@lib/call-lib';
+import { PortalViewReaderModule } from '../../portal-view/portal-view-reader.module';
 import { AiAnalyticsCoreModule } from '../core/ai-analytics-core.module';
 import { AiAnalyticsCallReviewStore } from '../store/ai-analytics-call-review.store';
 import { CallPageLinksController } from './call-page-links.controller';
 import { CallPageLinksUseCase } from './call-page-links.use-case';
 import { PbxAicallSmartModule } from '@lib/portal-lib/pbx/pbx-aicall-smart';
+import { CallPageViewerResolver } from './call-page-viewer.resolver';
 import { CallPageAudioService } from './call-page-audio.service';
 import { CallPageCallResolver } from './call-page-call.resolver';
 import { CallPageConversationService } from './call-page-conversation.service';
@@ -39,6 +41,9 @@ import { CallReviewRateLimiter } from './call-review-rate-limit';
  * (`CallPageConversationService`) читает строки записей и их `ais` через
  * те же `TranscriptionStoreModule` и `AiModule`. Собственный @Module по правилу
  * владения общими файлами: корневой модуль его только импортирует.
+ *
+ * Вид разбора портала — читатель «Вида отчёта» из `PortalViewReaderModule`,
+ * как в срезе списка, без импорта `PortalViewModule` с его контроллером.
  */
 @Module({
     imports: [
@@ -52,6 +57,7 @@ import { CallReviewRateLimiter } from './call-review-rate-limit';
         PbxAicallSmartModule,
         AiModule,
         RedisModule,
+        PortalViewReaderModule,
     ],
     controllers: [
         CallPageController,
@@ -69,6 +75,7 @@ import { CallReviewRateLimiter } from './call-review-rate-limit';
         CallReviewRateLimiter,
         CallPageLeadAccess,
         CallPageLeadUseCase,
+        CallPageViewerResolver,
     ],
 })
 export class AiAnalyticsCallPageModule {}

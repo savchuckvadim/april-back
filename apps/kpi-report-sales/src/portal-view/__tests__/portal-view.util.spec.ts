@@ -158,6 +158,34 @@ describe('portal-view.util: вид отчёта из сохранённых кл
         expect(view.updatedAt).toBeNull();
         expect(view.chartsEnabled).toBe(true);
     });
+
+    it('вид разбора звонка: сохранённое читается, мусор — прежний вид', () => {
+        expect(
+            viewFromSettings(
+                settingValues({
+                    callViewMode: 'goal',
+                    callViewHideScores: true,
+                    callViewRecommendations: 'leaders',
+                    callViewSummaryNumber: false,
+                }),
+            ).callView,
+        ).toEqual({
+            mode: 'goal',
+            hideScores: true,
+            hideBase: false,
+            hideChecklists: false,
+            recommendations: 'leaders',
+            summaryNumber: false,
+        });
+        expect(
+            viewFromSettings(
+                settingValues({
+                    callViewMode: 'compact',
+                    callViewRecommendations: 'managers',
+                }),
+            ).callView,
+        ).toEqual(DEFAULT_VIEW.callView);
+    });
 });
 
 describe('portal-view.util: сохранение', () => {
@@ -193,6 +221,24 @@ describe('portal-view.util: сохранение', () => {
         expect(patch.reportViewTabsHidden).toBe('');
         expect(patch.reportViewBadgesMain).toBe('');
         expect(patch).not.toHaveProperty('reportViewChartsEnabled');
+    });
+
+    it('toSettingsPatch: вид разбора — только переданные поля, кто и когда — общие', () => {
+        expect(
+            toSettingsPatch(
+                { callView: { hideScores: true, recommendations: 'none' } },
+                stamp,
+            ),
+        ).toEqual({
+            callViewHideScores: true,
+            callViewRecommendations: 'none',
+            reportViewUpdatedBy: 'Иванов Пётр',
+            reportViewUpdatedAt: '2026-11-25T09:30:00.000Z',
+        });
+        expect(changeFields({ callView: { mode: 'goal' } })).toEqual([
+            'вид разбора звонка',
+        ]);
+        expect(hasChanges({ callView: { summaryNumber: false } })).toBe(true);
     });
 
     it('hasChanges и changeFields: пустой запрос — без полей, иначе подписи полей по порядку', () => {

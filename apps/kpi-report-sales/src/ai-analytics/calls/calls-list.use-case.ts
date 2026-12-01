@@ -2,6 +2,11 @@ import { ForbiddenException, Injectable, Logger } from '@nestjs/common';
 import { CallPageLeadService, CallPageLinkService } from '@lib/call-lib';
 import { PortalViewReader } from '../../portal-view/portal-view.reader';
 import {
+    applyCallViewToList,
+    applyCallViewToQuery,
+} from '../call-view/calls-list-view.strip';
+import { callViewFor, isLeaderViewer } from '../call-view/call-view.util';
+import {
     normalizeUserId,
     type RequesterAccess,
 } from '../domain/access/perimeter.util';
@@ -55,6 +60,10 @@ export function assertCallsListAccess(access: RequesterAccess): void {
  * добавить бейдж к выбранным. Какие бейджи видны в строке фильтров сразу —
  * из настроек отчёта портала («Вид отчёта», `PortalViewReader`); портал не
  * выбирал — основные по справочнику бейджей и по отметкам методики.
+ *
+ * Вид разбора портала («Вид разбора», `PortalViewReader.callView`) решает,
+ * что скрыть: запрос не сортирует и не отбирает по скрытому, ответ —
+ * без скрытых оценок и бейджей (call-view/calls-list-view.strip).
  */
 @Injectable()
 export class CallsListUseCase {
@@ -75,12 +84,16 @@ export class CallsListUseCase {
         now: Date = new Date(),
     ): Promise<CallsListResponseDto> {
         assertCallsListAccess(access);
-        const [index, portalPoints, mainOverride] = await Promise.all([
-            this.index.load(dto.domain, dto.from, dto.to, now),
-            this.points.forDomain(dto.domain),
-            this.mainBadges(dto.domain),
-        ]);
-        const query = callListQueryOf(dto);
+        const [index, portalPoints, mainOverride, settings] = await Promise.all(
+            [
+                this.index.load(dto.domain, dto.from, dto.to, now),
+                this.points.forDomain(dto.domain),
+                this.mainBadges(dto.domain),
+                this.portalView.callView(dto.domain),
+            ],
+        );
+        const view = callViewFor(settings, isLeaderViewer(access));
+        const query = applyCallViewToQuery(callListQueryOf(dto), view);
         const visible = visibleCallRows(index, access);
         const base = filterCallRows(visible, index.reviews, query);
         const badgeContext: CallListBadgeContext = {
@@ -101,29 +114,42 @@ export class CallsListUseCase {
             this.urlsFor(dto.domain, linkIds, requesterId, access),
         ]);
         const earlyTotal = matched.filter(isEarlyRow).length;
-        return {
-            items: rows.map(row =>
-                presentCallListItem(row, {
-                    index,
-                    requesterId,
-                    clients,
-                    urls,
-                    points: badgeContext,
-                    mainOverride,
-                }),
-            ),
-            total: matched.length,
-            ...(earlyTotal > 0 ? { earlyRecordsTotal: earlyTotal } : {}),
-            page: query.page,
-            pageSize: query.pageSize,
-            facets: {
-                ...callListFacets(visible, index.managerNames),
-                badges: badgeFacets(base, query, badgeContext, mainOverride),
-                points: pointFacets(base, query, badgeContext, mainOverride),
-                methodology: portalPoints.methodology,
+        return applyCallViewToList(
+            {
+                items: rows.map(row =>
+                    presentCallListItem(row, {
+                        index,
+                        requesterId,
+                        clients,
+                        urls,
+                        points: badgeContext,
+                        mainOverride,
+                    }),
+                ),
+                total: matched.length,
+                ...(earlyTotal > 0 ? { earlyRecordsTotal: earlyTotal } : {}),
+                page: query.page,
+                pageSize: query.pageSize,
+                facets: {
+                    ...callListFacets(visible, index.managerNames),
+                    badges: badgeFacets(
+                        base,
+                        query,
+                        badgeContext,
+                        mainOverride,
+                    ),
+                    points: pointFacets(
+                        base,
+                        query,
+                        badgeContext,
+                        mainOverride,
+                    ),
+                    methodology: portalPoints.methodology,
+                },
+                callTypesLock: callTypesLockOf(query.points, portalPoints.defs),
             },
-            callTypesLock: callTypesLockOf(query.points, portalPoints.defs),
-        };
+            view,
+        );
     }
 
     /**
