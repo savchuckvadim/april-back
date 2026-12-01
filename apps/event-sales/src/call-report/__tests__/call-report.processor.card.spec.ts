@@ -1,9 +1,10 @@
 import { CallReportProcessor } from '../queue/call-report.processor';
 
 /**
- * Звонок без сделки и лида и догон прошлого (30.11.2026): разбор пишется
- * только в базу — без базового элемента смарта, карточки, записей в
- * таймлайне и алерта РОПу. Обычный звонок по сделке — как всегда.
+ * Звонок без сделки и лида, догон прошлого (30.11.2026) и портал с
+ * выключенными карточками: разбор пишется только в базу — без базового
+ * элемента смарта, карточки и записей в таймлайне (алерт РОПу — только по
+ * своему флагу skipAlerts). Обычный звонок по сделке — как всегда.
  */
 const PAYLOAD = {
     domain: 'test.bitrix24.ru',
@@ -143,6 +144,38 @@ describe('CallReportProcessor: карточка и алерты', () => {
                 skipCard: true,
             },
         );
+    });
+
+    it.each([
+        ['сделка', { entityType: 'deal', dealId: 555 }],
+        ['лид', { entityType: 'lead', dealId: 66 }],
+    ])(
+        'карточки выключены на портале, «%s»: ни базового элемента, ни карточки разбора и таймлайна; алерт РОПу — как всегда',
+        async (_name, entity) => {
+            const { processor, baseItem, analysisIntake, alerts } = makeDeps();
+            await analyze(processor, {
+                ...entity,
+                createSmartItem: false,
+                skipCard: true,
+            });
+            expect(baseItem.createBaseItem).not.toHaveBeenCalled();
+            expect(analysisIntake.intake).toHaveBeenCalledWith(
+                '42',
+                'call-report-analyzer',
+                expect.anything(),
+                null,
+                null,
+                { skipCard: true },
+            );
+            expect(alerts.notifyIfNeeded).toHaveBeenCalledTimes(1);
+        },
+    );
+
+    it('ручной скан без базового элемента (createSmartItem: false, без skipCard) — карточку создаёт разбор, как раньше', async () => {
+        const { processor, baseItem, analysisIntake } = makeDeps();
+        await analyze(processor, { createSmartItem: false });
+        expect(baseItem.createBaseItem).not.toHaveBeenCalled();
+        expect(analysisIntake.intake.mock.calls[0]).toHaveLength(3);
     });
 
     it('повторное распознавание звонка без сделки: оба флага приёма вместе', async () => {

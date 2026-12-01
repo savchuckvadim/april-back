@@ -104,8 +104,10 @@ export class PortalAiSettingsResponseDto implements PortalAiSettingsRecord {
 
     @ApiProperty({
         description:
-            'Создавать элемент смарт-процесса «AI-анализ звонков» в Битриксе. ' +
-            'При false результаты остаются только в БД и в таймлайне сделки.',
+            'Создавать элемент смарт-процесса «AI-анализ звонков» в Битриксе ' +
+            'и писать разбор в таймлайн сделки (лида). При false карточка не ' +
+            'создаётся и в таймлайн сделки разбор не пишется: разбор остаётся ' +
+            'в нашей базе и в отчёте. null — по умолчанию (включено).',
         example: true,
         type: Boolean,
         nullable: true,
@@ -533,7 +535,10 @@ export class UpdatePortalAiSettingsDto implements PortalAiSettingsUpdate {
     deepAnalysisEnabled?: boolean | null;
 
     @ApiPropertyOptional({
-        description: 'Создавать элемент смарт-процесса «AI-анализ звонков».',
+        description:
+            'Создавать элемент смарт-процесса «AI-анализ звонков» и писать ' +
+            'разбор в таймлайн сделки (лида). false — без карточки и записей ' +
+            'в таймлайне, разбор только в нашей базе и в отчёте.',
         example: true,
         type: Boolean,
         nullable: true,

@@ -264,6 +264,17 @@ describe('CallReportPipelineUseCase', () => {
         );
     });
 
+    it('без карточки (skipCard: карточки выключены на портале) — записи ais есть, AI-резюме в таймлайн сделки не пишется', async () => {
+        const { useCase, aiService, bitrix } = makeDeps();
+        await useCase.execute({
+            ...PAYLOAD,
+            createSmartItem: false,
+            skipCard: true,
+        });
+        expect(aiService.create).toHaveBeenCalledTimes(2);
+        expect(bitrix.timeline.addTimelineComment).not.toHaveBeenCalled();
+    });
+
     it('стадия транскрибации сохраняет менеджера (ответственного сделки)', async () => {
         const { useCase, store } = makeDeps();
         await useCase.execute(PAYLOAD);

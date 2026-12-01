@@ -3,6 +3,7 @@ import { Cron } from '@nestjs/schedule';
 import { CallSource } from '@lib/core/call-context';
 import { RedisService } from '@lib/core/redis/redis.service';
 import { CallReportScanUseCase } from '../use-cases/call-report-scan.use-case';
+import { portalCardFlagsOf } from '../use-cases/call-card-setting.util';
 import { CallReportSettingsService } from '../services/call-report-settings.service';
 import { CallReportDomainRosterService } from './call-report-domain-roster.service';
 
@@ -106,7 +107,8 @@ export class CallReportCatchUpScheduler implements OnModuleInit {
                 windowHours: CATCH_UP_WINDOW_HOURS,
                 maxPerRun: CATCH_UP_MAX_PER_RUN,
                 allowedUserIds: settings.allowedUserIds ?? undefined,
-                createSmartItem: settings.createSmartEnabled,
+                // Карточки выключены на портале — без карточки и таймлайна сделки.
+                ...portalCardFlagsOf(settings.createSmartEnabled),
                 salesOnly: settings.salesOnly,
             });
             totalEnqueued += result.enqueued;
