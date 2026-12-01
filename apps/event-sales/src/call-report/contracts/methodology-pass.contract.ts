@@ -8,6 +8,12 @@ import {
     type SpiralResult,
 } from '@lib/call-lib';
 import { DEEP_ANALYSIS_RULES_WITH_CONNECTION_LOST } from './call-deep-analysis.contract';
+import {
+    GROUP_NO_CHECKPOINTS_LINE,
+    GROUP_SPIRALS_ELSEWHERE_LINE,
+    checkpointMarkers,
+    checkpointRulesNotes,
+} from './methodology-pass-markers.contract';
 
 /**
  * Контракт прохода «МЕТОДИКА» (этап 1 плана методики Полянского): отдельный
@@ -36,6 +42,27 @@ export const spiralsEnabledFor = (
     callType !== null &&
     (methodology.spirals.types as readonly string[]).includes(callType);
 
+/**
+ * Часть прохода — один запрос режима групп: его пункты (порядок конфига)
+ * и спрашивать ли в нём спирали. Нет части — весь проход одним запросом,
+ * задание прежнее до байта.
+ */
+export interface MethodologyPassScope {
+    checkpoints: readonly MethodologyCheckpoint[];
+    spirals: boolean;
+}
+
+/** Пункты и спирали запроса: часть режима групп или весь тип звонка. */
+const scopeOf = (
+    methodology: Methodology,
+    callType: string | null,
+    scope: MethodologyPassScope | undefined,
+): MethodologyPassScope =>
+    scope ?? {
+        checkpoints: modelCheckpointsFor(methodology, callType),
+        spirals: spiralsEnabledFor(methodology, callType),
+    };
+
 const SPIRAL_SCHEMA: Record<string, unknown> = {
     type: 'object',
     properties: {
@@ -57,14 +84,19 @@ const SPIRAL_SCHEMA: Record<string, unknown> = {
     additionalProperties: false,
 };
 
-/** Схема ответа прохода; null — модели нечего спрашивать (нет пунктов и спиралей). */
+/**
+ * Схема ответа прохода; null — модели нечего спрашивать (нет пунктов и
+ * спиралей). `scope` — один запрос режима групп; у запроса одних спиралей
+ * код пункта без пустого enum (пунктов в нём нет).
+ */
 export function buildMethodologyPassSchema(
     methodology: Methodology,
     callType: string | null,
+    scope?: MethodologyPassScope,
 ): Record<string, unknown> | null {
-    const checkpoints = modelCheckpointsFor(methodology, callType);
-    const spirals = spiralsEnabledFor(methodology, callType);
+    const { checkpoints, spirals } = scopeOf(methodology, callType, scope);
     if (checkpoints.length === 0 && !spirals) return null;
+    const codes = checkpoints.map(checkpoint => checkpoint.code);
     return {
         type: 'object',
         properties: {
@@ -73,12 +105,10 @@ export function buildMethodologyPassSchema(
                 items: {
                     type: 'object',
                     properties: {
-                        code: {
-                            type: 'string',
-                            enum: checkpoints.map(
-                                checkpoint => checkpoint.code,
-                            ),
-                        },
+                        code:
+                            scope !== undefined && codes.length === 0
+                                ? { type: 'string' }
+                                : { type: 'string', enum: codes },
                         status: {
                             type: 'string',
                             enum: [...CHECKPOINT_STATUSES],
@@ -117,16 +147,21 @@ const evidenceNote = (checkpoint: MethodologyCheckpoint): string =>
         ? '[нужна дословная цитата]'
         : '[факт разговора, цитата по возможности]';
 
-/** Системный промпт прохода: правила ядра, правила методики, пункты, статусы, спирали. */
+/**
+ * Системный промпт прохода: правила ядра, правила методики, пункты, статусы,
+ * спирали. Пометки ошибки и слов клиента и их пояснения — только у
+ * конфигов с такими пунктами; `scope` — один запрос режима групп.
+ */
 export function buildMethodologyPassPrompt(
     methodology: Methodology,
     callType: string | null,
+    scope?: MethodologyPassScope,
 ): string {
-    const checkpoints = modelCheckpointsFor(methodology, callType);
+    const { checkpoints, spirals } = scopeOf(methodology, callType, scope);
     const lines = checkpoints
         .map(
             checkpoint =>
-                `- ${checkpoint.code} — ${checkpoint.title} ${evidenceNote(checkpoint)}` +
+                `- ${checkpoint.code} — ${checkpoint.title} ${evidenceNote(checkpoint)}${checkpointMarkers(checkpoint)}` +
                 (checkpoint.hint ? ` (${checkpoint.hint})` : ''),
         )
         .join('\n');
@@ -151,11 +186,15 @@ ${lines}
   (недозвон, секретарь, автоответчик) или тема по ситуации не нужна. Не прячь
   пропуски за «неприменимо»: дошёл до этапа и пропустил шаг — это missed.
   Пункты, до которых разговор не дошёл из-за обрыва связи (резюме
-  договорённостей, следующий шаг, прощание), — not_applicable, а не missed.`
-        : '\n\nПунктов для проверки у этого типа звонка нет — верни checkpoints: [].';
-    const spiralsBlock = spiralsEnabledFor(methodology, callType)
+  договорённостей, следующий шаг, прощание), — not_applicable, а не missed.${checkpointRulesNotes(checkpoints)}`
+        : scope !== undefined
+          ? GROUP_NO_CHECKPOINTS_LINE
+          : '\n\nПунктов для проверки у этого типа звонка нет — верни checkpoints: [].';
+    const spiralsBlock = spirals
         ? `\n\n${SPIRALS_SPEC}`
-        : '\n\nspirals — верни null: для этого типа звонка спирали не считаются.';
+        : scope !== undefined && spiralsEnabledFor(methodology, callType)
+          ? GROUP_SPIRALS_ELSEWHERE_LINE
+          : '\n\nspirals — верни null: для этого типа звонка спирали не считаются.';
     return `${DEEP_ANALYSIS_RULES_WITH_CONNECTION_LOST}
 
 ТВОЙ ФОКУС В ЭТОМ ЗАПРОСЕ — ПРОВЕРКА ПО МЕТОДИКЕ «${methodology.title}». Не
@@ -178,7 +217,8 @@ const secOrNull = (value: unknown): number | null =>
 /**
  * Ответ модели → сырой результат прохода: чужие коды и неизвестные статусы
  * отбрасываются, дубли кода — первый, полнота витка считается кодом.
- * Ответа нет или он не объект — null.
+ * Ответа нет или он не объект — null. Склеенный ответ режима групп несёт
+ * `groupsUnchecked` — коды групп, чей запрос не удался.
  */
 export function parseMethodologyPass(
     result: unknown,
@@ -208,7 +248,14 @@ export function parseMethodologyPass(
     const spirals = Array.isArray(result.spirals)
         ? result.spirals.filter(isRecord).map(toSpiral)
         : null;
-    return { checkpoints, spirals };
+    const groupsUnchecked = Array.isArray(result.groupsUnchecked)
+        ? result.groupsUnchecked.filter(
+              (item): item is string => typeof item === 'string',
+          )
+        : [];
+    return groupsUnchecked.length > 0
+        ? { checkpoints, spirals, groupsUnchecked }
+        : { checkpoints, spirals };
 }
 
 function toSpiral(item: Record<string, unknown>): SpiralResult {

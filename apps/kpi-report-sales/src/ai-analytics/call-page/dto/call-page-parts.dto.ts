@@ -1,10 +1,8 @@
 import { ApiProperty } from '@nestjs/swagger';
 import {
-    CALL_PAGE_CHECKPOINT_STATUSES,
     CALL_PAGE_HIGHLIGHT_KINDS,
     CALL_PAGE_SPEAKERS,
     CALL_PAGE_TONES,
-    type CallPageCheckpointStatus,
     type CallPageHighlightKind,
     type CallPageSpeaker,
     type CallPageTone,
@@ -13,6 +11,11 @@ import { CallPageRecordPlaceDto } from './call-page-conversation.dto';
 
 // Строка «Итогов» и её пункты — в call-page-fact.dto.ts (лимит файла).
 export { CallPageFactDto, CallPageFactItemDto } from './call-page-fact.dto';
+// Блок методики — в call-page-methodology.dto.ts (лимит файла).
+export {
+    CallPageCheckpointDto,
+    CallPageMethodologyDto,
+} from './call-page-methodology.dto';
 
 export class CallPageSectionDto {
     @ApiProperty({
@@ -150,97 +153,6 @@ export class CallPageObjectionDto {
         nullable: true,
     })
     highlightId: string | null;
-}
-
-export class CallPageCheckpointDto {
-    @ApiProperty({
-        description: 'Пункт методики продаж портала.',
-        example: 'Назвал выгоду под потребность клиента',
-        type: String,
-    })
-    title: string;
-
-    @ApiProperty({
-        description:
-            'Статус пункта: done — выполнен, missed — пропущен, ' +
-            'not_applicable — к этому звонку не относится.',
-        enum: CALL_PAGE_CHECKPOINT_STATUSES,
-        example: 'missed',
-    })
-    status: CallPageCheckpointStatus;
-
-    @ApiProperty({
-        description: 'Статус пункта словами.',
-        example: 'Пропущен',
-        type: String,
-    })
-    statusTitle: string;
-
-    @ApiProperty({
-        description: 'Обязательный ли пункт по методике.',
-        example: true,
-        type: Boolean,
-    })
-    mandatory: boolean;
-
-    @ApiProperty({
-        description: 'Цитата из разговора, подтверждающая статус.',
-        example: '«Это позволит вам не держать штатного юриста»',
-        type: String,
-        nullable: true,
-    })
-    quote: string | null;
-
-    @ApiProperty({
-        description:
-            'Подсветка пункта в расшифровке (id из `highlights`); null — ' +
-            'подсветки нет.',
-        example: 'methodology-3',
-        type: String,
-        nullable: true,
-    })
-    highlightId: string | null;
-}
-
-export class CallPageMethodologyDto {
-    @ApiProperty({
-        description:
-            'Название методики продаж, по которой проверен звонок, — имя для ' +
-            'людей: «Методика Полянского», своя — «Методика «Название»».',
-        example: 'Методика Полянского',
-        type: String,
-    })
-    title: string;
-
-    @ApiProperty({
-        description: 'Сколько пунктов методики выполнено.',
-        example: 7,
-        type: Number,
-    })
-    checkpointsDone: number;
-
-    @ApiProperty({
-        description: 'Сколько пунктов методики относится к этому звонку.',
-        example: 11,
-        type: Number,
-    })
-    checkpointsTotal: number;
-
-    @ApiProperty({
-        description:
-            'Сведение о связках «потребность — свойство — выгода» в ' +
-            'презентации; null — методика их не считает.',
-        example: 'Полных связок в презентации: 1 из 3 нужных',
-        type: String,
-        nullable: true,
-    })
-    spiralsNote: string | null;
-
-    @ApiProperty({
-        description: 'Пункты методики со статусами и цитатами.',
-        type: [CallPageCheckpointDto],
-    })
-    checkpoints: CallPageCheckpointDto[];
 }
 
 export class CallPageSegmentDto extends CallPageRecordPlaceDto {

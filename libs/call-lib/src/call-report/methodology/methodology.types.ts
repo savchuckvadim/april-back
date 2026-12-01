@@ -45,6 +45,48 @@ export const CHECKPOINT_STATUSES = [
 export type CheckpointStatus = (typeof CHECKPOINT_STATUSES)[number];
 
 /**
+ * Вид пункта (01.12.2026): check — проверка «менеджер сделал» (done —
+ * сделал); error — ошибка «менеджер допустил» (done — ошибка БЫЛА, с
+ * цитатой; missed — ошибки не было; not_applicable — ситуация не
+ * возникла). Запрет «Не подменил демо…» модель судила наоборот —
+ * формулировка ошибкой («Подменил демо…») судится верно. Ошибки не входят
+ * в долю выполнения: у них свои счётчики. Не задан — check.
+ */
+export const CHECKPOINT_KINDS = ['check', 'error'] as const;
+export type CheckpointKind = (typeof CHECKPOINT_KINDS)[number];
+export const CHECKPOINT_KIND_DEFAULT: CheckpointKind = 'check';
+
+/**
+ * Чьи слова подтверждают пункт: manager — реплика менеджера (как было);
+ * client — реплика КЛИЕНТА («Клиент сказал, что хочет работать с …»),
+ * слова менеджера цитатой не считаются. Не задан — manager.
+ */
+export const CHECKPOINT_SUBJECTS = ['manager', 'client'] as const;
+export type CheckpointSubject = (typeof CHECKPOINT_SUBJECTS)[number];
+export const CHECKPOINT_SUBJECT_DEFAULT: CheckpointSubject = 'manager';
+
+/**
+ * Как спрашивать модель (01.12.2026): single — все пункты типа одним
+ * запросом (как было); groups — каждая группа пунктов отдельным запросом
+ * с той же расшифровкой и теми же общими правилами, спирали — своим
+ * запросом. 21 пункт одним запросом судились заметно хуже, чем те же
+ * пункты тремя запросами по 6–10. Не задан — single.
+ */
+export const METHODOLOGY_PASS_MODES = ['single', 'groups'] as const;
+export type MethodologyPassMode = (typeof METHODOLOGY_PASS_MODES)[number];
+export const METHODOLOGY_PASS_MODE_DEFAULT: MethodologyPassMode = 'single';
+
+/**
+ * Группа пунктов без `group` в режиме групп; явная группа `default` — та же
+ * группа. Число пунктов в группе не ограничено — разумно 6–10.
+ */
+export const CHECKPOINT_GROUP_DEFAULT = 'default';
+/** Код запроса спиралей в режиме групп — занят, группой пунктов быть не может. */
+export const CHECKPOINT_GROUP_SPIRALS = 'spirals';
+/** Предел групп пунктов на тип звонка в режиме групп (запросов к модели на звонок). */
+export const METHODOLOGY_GROUPS_MAX = 12;
+
+/**
  * Факты разбора, по которым код считает условия ограничителей и пунктов
  * с правилом. Значения собирает ядро из разбора (`MethodologyFacts`);
  * отсутствующий факт — «неизвестно», условие на нём не срабатывает
@@ -150,6 +192,16 @@ export interface MethodologyCheckpoint {
      * «пропущен» становится «не применимо».
      */
     ending?: boolean;
+    /** Вид пункта: проверка или ошибка; не задан — проверка (CHECKPOINT_KINDS). */
+    kind?: CheckpointKind;
+    /** Чьи слова подтверждают пункт; не задан — менеджера (CHECKPOINT_SUBJECTS). */
+    subject?: CheckpointSubject;
+    /**
+     * Группа пунктов для режима `passMode: 'groups'` (код вида
+     * CHECKPOINT_CODE_PATTERN); не задана — группа CHECKPOINT_GROUP_DEFAULT.
+     * В режиме single не действует.
+     */
+    group?: string;
 }
 
 /** Цель ограничителя: раздел или итоговая оценка. */
@@ -216,6 +268,8 @@ export interface Methodology {
     relevance?: MethodologyRelevance;
     /** kind базы знаний → слой: `shared` или код методики. */
     knowledge?: Record<string, string>;
+    /** Как спрашивать модель; не задан — single (METHODOLOGY_PASS_MODES). */
+    passMode?: MethodologyPassMode;
 }
 
 /** Методика, выбранная для портала, с происхождением. */
@@ -242,6 +296,26 @@ export const checkpointsForType = (
         : methodology.checkpoints.filter(checkpoint =>
               (checkpoint.types as readonly string[]).includes(callType),
           );
+
+/** Вид пункта с учётом умолчания. */
+export const checkpointKindOf = (
+    checkpoint: Pick<MethodologyCheckpoint, 'kind'>,
+): CheckpointKind => checkpoint.kind ?? CHECKPOINT_KIND_DEFAULT;
+
+/** Чьи слова подтверждают пункт, с учётом умолчания. */
+export const checkpointSubjectOf = (
+    checkpoint: Pick<MethodologyCheckpoint, 'subject'>,
+): CheckpointSubject => checkpoint.subject ?? CHECKPOINT_SUBJECT_DEFAULT;
+
+/** Группа пункта с учётом умолчания. */
+export const checkpointGroupOf = (
+    checkpoint: Pick<MethodologyCheckpoint, 'group'>,
+): string => checkpoint.group ?? CHECKPOINT_GROUP_DEFAULT;
+
+/** Режим прохода методики с учётом умолчания. */
+export const methodologyPassModeOf = (
+    methodology: Pick<Methodology, 'passMode'>,
+): MethodologyPassMode => methodology.passMode ?? METHODOLOGY_PASS_MODE_DEFAULT;
 
 /** Ограничители, применимые к типу звонка (без `types` — все типы). */
 export const capsForType = (

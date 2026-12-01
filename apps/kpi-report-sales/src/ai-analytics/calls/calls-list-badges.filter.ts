@@ -247,6 +247,7 @@ export function pointFacets(
             main: isMainPoint(def, mainOverride),
             done,
             missed,
+            ...(def.kind ? { kind: def.kind } : {}),
         };
     });
 }

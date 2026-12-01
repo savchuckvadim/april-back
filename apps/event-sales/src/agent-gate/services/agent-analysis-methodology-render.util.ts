@@ -31,8 +31,32 @@ const mmss = (seconds: number): string => {
     return `${String(minutes).padStart(2, '0')}:${String(rest).padStart(2, '0')}`;
 };
 
+/**
+ * Пункт-ошибка (01.12.2026): «выполнен» — ошибка была (✗ с цитатой),
+ * «пропущен» — ошибки не было (✓).
+ */
+const ERROR_STATUS_MARK: Readonly<
+    Record<AgentCheckpointResultDto['status'], string>
+> = {
+    done: '✗',
+    missed: '✓',
+    not_applicable: '–',
+};
+
+/** Пояснение без цитаты: пропущенный пункт или пункт-ошибка. */
+function noQuoteNote(checkpoint: AgentCheckpointResultDto): string {
+    if (checkpoint.kind === 'error') {
+        return checkpoint.status === 'done'
+            ? ' — ошибка допущена'
+            : ' — ошибки нет';
+    }
+    return checkpoint.status === 'missed' ? ' — пропущено' : '';
+}
+
 function checkpointLine(checkpoint: AgentCheckpointResultDto): string {
-    const mark = STATUS_MARK[checkpoint.status];
+    const mark = (
+        checkpoint.kind === 'error' ? ERROR_STATUS_MARK : STATUS_MARK
+    )[checkpoint.status];
     const optional = checkpoint.mandatory ? '' : ' (по желанию)';
     if (checkpoint.status === 'not_applicable') {
         return `${mark} ${checkpoint.title}${optional} — не применимо к этому разговору`;
@@ -43,9 +67,7 @@ function checkpointLine(checkpoint: AgentCheckpointResultDto): string {
                   ? ` (${mmss(checkpoint.startSec)})`
                   : ''
           }`
-        : checkpoint.status === 'missed'
-          ? ' — пропущено'
-          : '';
+        : noQuoteNote(checkpoint);
     return `${mark} ${checkpoint.title}${optional}${quote}`;
 }
 
@@ -59,7 +81,11 @@ export function renderMethodologyCheckpointsComment(
 ): string | null {
     const outcome = dto.methodology;
     if (!outcome || outcome.checkpoints.length === 0) return null;
-    const header = `📋 [b]${methodologyDisplayTitle(outcome)}: пунктов выполнено ${outcome.checkpointsDone} из ${outcome.checkpointsTotal}[/b]`;
+    const errors =
+        outcome.errorsFound !== undefined && outcome.errorsChecked !== undefined
+            ? `, ошибок допущено ${outcome.errorsFound} из ${outcome.errorsChecked}`
+            : '';
+    const header = `📋 [b]${methodologyDisplayTitle(outcome)}: пунктов выполнено ${outcome.checkpointsDone} из ${outcome.checkpointsTotal}${errors}[/b]`;
     const lines = outcome.checkpoints.map(checkpointLine);
     const spirals =
         outcome.spirals !== null && outcome.spiralsFull !== null

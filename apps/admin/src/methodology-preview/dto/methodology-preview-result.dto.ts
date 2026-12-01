@@ -1,12 +1,16 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
+    CHECKPOINT_KINDS,
     CHECKPOINT_SOURCES,
     CHECKPOINT_STATUSES,
+    CHECKPOINT_SUBJECTS,
     METHODOLOGY_CAP_TARGETS,
     type CapTriggered,
+    type CheckpointKind,
     type CheckpointResult,
     type CheckpointSource,
     type CheckpointStatus,
+    type CheckpointSubject,
     type MethodologyCapTarget,
     type MethodologyOutcome,
     type MethodologyPreviewResult,
@@ -74,6 +78,23 @@ export class PreviewCheckpointDto implements CheckpointResult {
         nullable: true,
     })
     endSec: number | null;
+
+    @ApiPropertyOptional({
+        description:
+            'Вид пункта; есть только у ошибки (error): «выполнен» — ошибка ' +
+            'была (цитата — где), «пропущен» — ошибки не было. Нет — проверка.',
+        enum: CHECKPOINT_KINDS,
+        example: 'error',
+    })
+    kind?: CheckpointKind;
+
+    @ApiPropertyOptional({
+        description:
+            'Чьи слова в цитате; есть только у пункта о клиенте (client). Нет — слова менеджера.',
+        enum: CHECKPOINT_SUBJECTS,
+        example: 'client',
+    })
+    subject?: CheckpointSubject;
 }
 
 /** Виток спирали презентации. */
@@ -227,11 +248,38 @@ export class PreviewOutcomeDto implements MethodologyOutcome {
     checkpointsDone: number;
 
     @ApiProperty({
-        description: 'Сколько обязательных пунктов применимо к разговору.',
+        description:
+            'Сколько обязательных пунктов применимо к разговору (без пунктов-ошибок).',
         example: 6,
         type: Number,
     })
     checkpointsTotal: number;
+
+    @ApiPropertyOptional({
+        description:
+            'Сколько обязательных пунктов-ошибок допущено; есть, только когда ' +
+            'у типа звонка есть пункты-ошибки.',
+        example: 1,
+        type: Number,
+    })
+    errorsFound?: number;
+
+    @ApiPropertyOptional({
+        description:
+            'Сколько обязательных пунктов-ошибок проверено (без «неприменимо»).',
+        example: 4,
+        type: Number,
+    })
+    errorsChecked?: number;
+
+    @ApiPropertyOptional({
+        description:
+            'Режим групп: коды групп пунктов (и spirals), чей запрос к модели ' +
+            'не удался, — их пункты «не применимо». Нет — всё проверено.',
+        example: ['pres.demo'],
+        type: [String],
+    })
+    groupsUnchecked?: string[];
 
     @ApiProperty({
         description: 'Витки спирали; null — для этого типа не считаются.',

@@ -72,7 +72,8 @@ export interface CallListItemContext {
 
 /**
  * Бейджи строки: общие бейджи-проблемы звонка (по порядку справочника), затем
- * основные пункты методики, не исполненные в этом звонке (по порядку методики).
+ * основные пункты методики, не исполненные в этом звонке (по порядку методики);
+ * у пункта-ошибки проблема — «исполнен»: ошибка была.
  */
 export function presentItemBadges(
     row: CallListRow,
@@ -88,7 +89,8 @@ export function presentItemBadges(
             return (
                 isMainPoint(def, context.mainOverride) &&
                 index !== undefined &&
-                pointStatusAt(row.points, index) === 'missed'
+                pointStatusAt(row.points, index) ===
+                    (def.kind === 'error' ? 'done' : 'missed')
             );
         })
         .map(def => ({

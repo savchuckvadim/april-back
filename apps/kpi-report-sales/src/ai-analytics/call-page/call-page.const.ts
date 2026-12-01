@@ -96,6 +96,15 @@ export const CALL_PAGE_CHECKPOINT_STATUS_TITLES: Readonly<
     not_applicable: 'Не относится к звонку',
 };
 
+/** Статусы пункта-ошибки методики: done — ошибка была, missed — не было. */
+export const CALL_PAGE_CHECKPOINT_ERROR_STATUS_TITLES: Readonly<
+    Record<CallPageCheckpointStatus, string>
+> = {
+    done: 'Ошибка допущена',
+    missed: 'Ошибки нет',
+    not_applicable: 'Не относится к звонку',
+};
+
 /** Тексты ошибок для человека: без кодов и названий сервисов. */
 export const CALL_PAGE_MESSAGES = {
     invalidLink: 'Ссылка недействительна или отозвана',

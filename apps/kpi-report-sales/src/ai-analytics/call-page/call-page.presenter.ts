@@ -7,6 +7,7 @@
 import { methodologyDisplayTitle } from '@lib/call-lib';
 import { objectionTitleOf } from '@lib/sales-ai-analytics';
 import {
+    CALL_PAGE_CHECKPOINT_ERROR_STATUS_TITLES,
     CALL_PAGE_CHECKPOINT_STATUS_TITLES,
     CALL_PAGE_CHECKPOINT_STATUSES,
     type CallPageCheckpointStatus,
@@ -119,14 +120,22 @@ function methodologyOf(
         checkpoints.push({
             title: checkpoint.title,
             status: checkpoint.status,
-            statusTitle: CALL_PAGE_CHECKPOINT_STATUS_TITLES[checkpoint.status],
+            // У пункта-ошибки «выполнен» — «ошибка допущена» (01.12.2026).
+            statusTitle: (checkpoint.kind === 'error'
+                ? CALL_PAGE_CHECKPOINT_ERROR_STATUS_TITLES
+                : CALL_PAGE_CHECKPOINT_STATUS_TITLES)[checkpoint.status],
             mandatory: checkpoint.mandatory,
             quote: checkpoint.quote,
             highlightId: highlightIds[position] ?? null,
+            ...(checkpoint.kind ? { kind: checkpoint.kind } : {}),
+            ...(checkpoint.subject ? { subject: checkpoint.subject } : {}),
         });
     });
+    // Ошибки в долю выполнения не входят — и в запасном счёте старых записей.
     const applicable = checkpoints.filter(
-        checkpoint => checkpoint.status !== 'not_applicable',
+        checkpoint =>
+            checkpoint.status !== 'not_applicable' &&
+            checkpoint.kind !== 'error',
     );
     return {
         // Имя для людей (18.11.2026) — и у старых разборов: это показ, запись не меняется.
@@ -136,6 +145,13 @@ function methodologyOf(
             applicable.filter(checkpoint => checkpoint.status === 'done')
                 .length,
         checkpointsTotal: methodology.checkpointsTotal ?? applicable.length,
+        ...(methodology.errorsFound !== null &&
+        methodology.errorsChecked !== null
+            ? {
+                  errorsFound: methodology.errorsFound,
+                  errorsChecked: methodology.errorsChecked,
+              }
+            : {}),
         spiralsNote: spiralsNote(methodology),
         checkpoints,
     };

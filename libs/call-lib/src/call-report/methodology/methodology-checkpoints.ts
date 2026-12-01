@@ -14,6 +14,10 @@ import type {
     MethodologyPassRaw,
 } from './methodology-result.types';
 import {
+    CHECKPOINT_KIND_DEFAULT,
+    CHECKPOINT_SUBJECT_DEFAULT,
+    checkpointKindOf,
+    checkpointSubjectOf,
     checkpointsForType,
     type CheckpointStatus,
     type Methodology,
@@ -29,6 +33,21 @@ import {
 /** Текст без пробелов по краям; пусто — null. */
 export const cleanText = (value: string | null | undefined): string | null =>
     typeof value === 'string' && value.trim() !== '' ? value.trim() : null;
+
+/**
+ * Вид пункта и чьи слова — в итог пункта, только когда они не по
+ * умолчанию: итог прежних методик не меняется ни на поле.
+ */
+function kindFieldsOf(
+    checkpoint: MethodologyCheckpoint,
+): Pick<CheckpointResult, 'kind' | 'subject'> {
+    const kind = checkpointKindOf(checkpoint);
+    const subject = checkpointSubjectOf(checkpoint);
+    return {
+        ...(kind !== CHECKPOINT_KIND_DEFAULT ? { kind } : {}),
+        ...(subject !== CHECKPOINT_SUBJECT_DEFAULT ? { subject } : {}),
+    };
+}
 
 /** Правило применимо, когда все его факты, нормы и пункты известны. */
 function ruleApplicable(
@@ -73,6 +92,7 @@ function fromModel(
         // (placeCheckpointTimes, methodology-checkpoint-times).
         startSec: null,
         endSec: null,
+        ...kindFieldsOf(checkpoint),
     };
 }
 
@@ -101,6 +121,7 @@ function fromRule(
         quote: null,
         startSec: null,
         endSec: null,
+        ...kindFieldsOf(checkpoint),
     };
 }
 

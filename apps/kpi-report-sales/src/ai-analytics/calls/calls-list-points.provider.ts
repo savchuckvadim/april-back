@@ -3,6 +3,7 @@ import { methodologyDisplayTitle } from '@lib/call-lib/call-report/methodology/m
 import { MethodologyRegistryService } from '@lib/call-lib/call-report/methodology/methodology-registry.service';
 import {
     CHECKPOINT_BADGE_MAX_LENGTH,
+    checkpointKindOf,
     type MethodologyCheckpoint,
 } from '@lib/call-lib/call-report/methodology/methodology.types';
 import type { CallListPointDef, CallListPointsView } from './calls-list.types';
@@ -40,6 +41,10 @@ export function pointDefOf(
         title: checkpoint.title,
         callTypes: [...checkpoint.types],
         main: checkpoint.badgeMain === true,
+        // Пункт-ошибка (01.12.2026): проблема звонка — «исполнен».
+        ...(checkpointKindOf(checkpoint) === 'error'
+            ? { kind: 'error' as const }
+            : {}),
     };
 }
 

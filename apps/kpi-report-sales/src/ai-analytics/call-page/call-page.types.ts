@@ -4,6 +4,10 @@
  * event-sales). Типы свои: приложение не импортирует DTO другого приложения,
  * а нагрузка — произвольный JSON, поля читаются терпимо к пропускам.
  */
+import type {
+    CheckpointKind,
+    CheckpointSubject,
+} from '@lib/call-lib/call-report/methodology';
 import type { TranscriptAnchor } from '@lib/call-lib/call-report/transcript-anchor';
 
 export interface CallPageSectionView {
@@ -63,6 +67,10 @@ export interface CallPageCheckpointView {
     quote: string | null;
     startSec: number | null;
     endSec: number | null;
+    /** Вид пункта из разбора; есть только у ошибки (error). */
+    kind?: CheckpointKind;
+    /** Чьи слова в цитате; есть только у пункта о клиенте (client). */
+    subject?: CheckpointSubject;
 }
 
 export interface CallPageMethodologyView {
@@ -72,6 +80,9 @@ export interface CallPageMethodologyView {
     checkpoints: CallPageCheckpointView[];
     checkpointsDone: number | null;
     checkpointsTotal: number | null;
+    /** Ошибок допущено / проверено; null — в разборе нет (нет пунктов-ошибок или старый разбор). */
+    errorsFound: number | null;
+    errorsChecked: number | null;
     spiralsFull: number | null;
     spiralsMinFull: number | null;
 }

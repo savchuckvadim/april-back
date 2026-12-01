@@ -1,6 +1,8 @@
 import type { CallReportSectionCode } from '@lib/portal-lib/pbx/pbx-aicall-smart';
 import type {
+    CheckpointKind,
     CheckpointStatus,
+    CheckpointSubject,
     Methodology,
     MethodologyCap,
     MethodologyCapTarget,
@@ -28,6 +30,13 @@ export interface CheckpointResult {
     quote: string | null;
     startSec: number | null;
     endSec: number | null;
+    /**
+     * Вид пункта; есть только у ошибки (`error`: done — ошибка была,
+     * missed — не было). Нет — проверка, как у прежних разборов.
+     */
+    kind?: CheckpointKind;
+    /** Чьи слова в цитате; есть только у пункта о клиенте (`client`). */
+    subject?: CheckpointSubject;
 }
 
 /** Виток спирали презентации: потребность → свойство → связка → выгода → вопрос. */
@@ -71,9 +80,22 @@ export interface MethodologyOutcome {
     version: string;
     title: string;
     checkpoints: CheckpointResult[];
-    /** Обязательные выполненные / обязательные применимые. */
+    /** Обязательные выполненные / обязательные применимые (без пунктов-ошибок). */
     checkpointsDone: number;
     checkpointsTotal: number;
+    /**
+     * Обязательных ошибок допущено (статус done); есть, только когда у
+     * типа звонка есть пункты-ошибки.
+     */
+    errorsFound?: number;
+    /** Обязательных ошибок проверено (done или missed, без «неприменимо»). */
+    errorsChecked?: number;
+    /**
+     * Режим групп: коды групп пунктов (и `spirals`), чей запрос к модели не
+     * удался, — их пункты «не применимо»; нет — всё проверено или режим
+     * одного запроса.
+     */
+    groupsUnchecked?: string[];
     /** null — спирали для этого типа не считались. */
     spirals: SpiralResult[] | null;
     spiralsFull: number | null;
@@ -140,6 +162,11 @@ export interface MethodologyPassRaw {
     }[];
     /** null — спирали не запрашивались. */
     spirals: SpiralResult[] | null;
+    /**
+     * Режим групп: группы, чей запрос не удался (их пунктов в ответе нет);
+     * нет — всё проверено или режим одного запроса.
+     */
+    groupsUnchecked?: string[];
 }
 
 export interface MethodologyEvaluationInput {

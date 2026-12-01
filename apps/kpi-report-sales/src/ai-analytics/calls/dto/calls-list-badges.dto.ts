@@ -1,6 +1,10 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsIn, IsString, Matches, MaxLength } from 'class-validator';
-import { CHECKPOINT_CODE_PATTERN } from '@lib/call-lib/call-report/methodology/methodology.types';
+import {
+    CHECKPOINT_CODE_PATTERN,
+    CHECKPOINT_KINDS,
+    type CheckpointKind,
+} from '@lib/call-lib/call-report/methodology/methodology.types';
 import {
     CALL_BADGE_FAMILIES,
     CALL_BADGE_IDS,
@@ -205,6 +209,16 @@ export class CallsListPointFacetDto implements CallListPointFacet {
         example: 5,
     })
     missed: number;
+
+    @ApiPropertyOptional({
+        description:
+            'Вид пункта; есть только у ошибки (error): пункт называет ошибку ' +
+            'менеджера, «исполнен» (done) — ошибка была, «не исполнен» ' +
+            '(missed) — ошибки не было. Нет — обычный пункт.',
+        enum: CHECKPOINT_KINDS,
+        example: 'error',
+    })
+    kind?: CheckpointKind;
 }
 
 /** Методика портала, по которой разбираются звонки. */

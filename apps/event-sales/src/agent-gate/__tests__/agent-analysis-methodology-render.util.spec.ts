@@ -229,3 +229,59 @@ describe('agent-analysis-methodology-render.util', () => {
         ).toContain('📋 [b]Методика Воронежа: пунктов выполнено 0 из 0[/b]');
     });
 });
+
+/**
+ * Пункты-ошибки в ленте (01.12.2026): «выполнен» у ошибки — ошибка была
+ * (✗ с цитатой), «пропущен» — ошибки не было (✓); в заголовке — счётчик
+ * ошибок, только когда он есть.
+ */
+describe('agent-analysis-methodology-render.util: пункты-ошибки', () => {
+    const point = (
+        code: string,
+        status: 'done' | 'missed' | 'not_applicable',
+        quote: string | null,
+    ) => ({
+        code,
+        title: `Пункт ${code}`,
+        status,
+        mandatory: true,
+        source: 'model' as const,
+        quote,
+        startSec: quote ? 61 : null,
+        endSec: quote ? 64 : null,
+        kind: 'error' as const,
+    });
+
+    it('ошибка была — ✗ с цитатой, не было — ✓ «ошибки нет», счётчик ошибок в заголовке', () => {
+        const comment = renderMethodologyCheckpointsComment(
+            dto({
+                methodology: {
+                    code: 'new-client',
+                    version: '1.0.0',
+                    title: 'Новый клиент',
+                    checkpointsDone: 0,
+                    checkpointsTotal: 0,
+                    errorsFound: 1,
+                    errorsChecked: 2,
+                    spirals: null,
+                    spiralsFull: null,
+                    spiralsMinFull: null,
+                    checkpoints: [
+                        point('demo', 'done', 'Пришлю демо-доступ'),
+                        point('price', 'missed', null),
+                        point('slang', 'done', null),
+                    ],
+                },
+            }),
+        );
+
+        expect(comment).toContain(
+            'пунктов выполнено 0 из 0, ошибок допущено 1 из 2[/b]',
+        );
+        expect(comment).toContain(
+            '✗ Пункт demo — «Пришлю демо-доступ» (01:01)',
+        );
+        expect(comment).toContain('✓ Пункт price — ошибки нет');
+        expect(comment).toContain('✗ Пункт slang — ошибка допущена');
+    });
+});

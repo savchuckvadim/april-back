@@ -172,7 +172,12 @@ export function buildCallPageHighlights(
                 : collector.add({
                       kind: 'methodology',
                       label: shortTitle(checkpoint.title),
-                      tone: checkpoint.status === 'done' ? 'good' : 'bad',
+                      // У пункта-ошибки «выполнен» — ошибка была: плохо.
+                      tone:
+                          (checkpoint.status === 'done') !==
+                          (checkpoint.kind === 'error')
+                              ? 'good'
+                              : 'bad',
                       note: null,
                       anchor: checkpoint,
                   }),

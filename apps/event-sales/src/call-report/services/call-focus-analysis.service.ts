@@ -60,6 +60,7 @@ import {
     type WaveAttempt,
     type WaveCall,
     type WaveResult,
+    type WaveSettleDeps,
 } from './call-focus-retry.util';
 import {
     STORED_FOCUS_PASSES_KEY,
@@ -87,6 +88,10 @@ import {
     buildMethodologyPass,
     type MethodologyPassSpec,
 } from './call-focus-methodology.util';
+import {
+    methodologyCompletionsOf,
+    runMethodologyGroups,
+} from './call-focus-methodology-groups.util';
 import { longTokens, longUserContent } from '../long-call/long-call-focus.util';
 import { LongCallInputService } from '../long-call/long-call-input.service';
 import { withLongCallMark } from '../long-call/long-call-mark.util';
@@ -278,7 +283,7 @@ export class CallFocusAnalysisService {
             knowledge: resolved.methodology.knowledge,
             relevance: methodologyRelevanceFor(resolved, callType),
         });
-        const response = await this.callFocus(
+        const response = await this.callMethodology(
             pass,
             methodologyContextOf(materials) +
                 (await this.commonTailOf(domain, callType)),
@@ -418,7 +423,7 @@ export class CallFocusAnalysisService {
                           {
                               key: methodologyPass.key,
                               run: (attempt: WaveAttempt) =>
-                                  this.callFocus(
+                                  this.callMethodology(
                                       methodologyPass,
                                       methodologyContextOf(materials) +
                                           commonTail,
@@ -531,7 +536,8 @@ export class CallFocusAnalysisService {
                     [
                         ...responses,
                         synthesisResponse,
-                        methodologyResponse,
+                        // Режим групп методики — каждый запрос отдельно.
+                        ...methodologyCompletionsOf(methodologyResponse),
                         ...(longInput?.completions ?? []),
                     ].filter(
                         (response): response is FocusCompletion =>
@@ -725,6 +731,59 @@ export class CallFocusAnalysisService {
         );
     }
 
+    /**
+     * Проход методики: один запрос или (passMode groups) запрос на каждую
+     * группу пунктов и спирали — не больше трёх одновременно, ответы
+     * склеены в один (call-focus-methodology-groups.util). Сорвавшаяся
+     * группа — в журнал и тревогу здесь, проход идёт дальше без неё.
+     */
+    private callMethodology(
+        pass: MethodologyPassSpec,
+        sharedContext: string,
+        userContent: string,
+        domain: string,
+        attempt: WaveAttempt,
+        model?: string,
+    ): Promise<FocusCompletion> {
+        if (pass.mode === 'single') {
+            return this.callFocus(
+                pass,
+                sharedContext,
+                userContent,
+                domain,
+                attempt,
+                model,
+            );
+        }
+        return runMethodologyGroups(pass, {
+            call: request =>
+                this.callFocus(
+                    {
+                        key: pass.key,
+                        prompt: request.prompt,
+                        schema: request.schema,
+                    },
+                    sharedContext,
+                    userContent,
+                    domain,
+                    attempt,
+                    model,
+                ),
+            settleFailure: async (request, error) => {
+                await settleWaveCall(
+                    { ok: false, error, attempts: attempt },
+                    {
+                        title: `Запрос группы «${request.group}» прохода «${pass.label}»`,
+                        schemaName: focusSchemaName(pass.key),
+                        domain,
+                    },
+                    this.settleDeps(),
+                );
+            },
+            warn: message => this.logger.warn(`${message} (${domain})`),
+        });
+    }
+
     /** Синтез итоговых полей по выжимкам фокусов (ответ + usage); ошибку бросает. */
     private callSynthesis(
         byKey: Readonly<FocusResultsByKey>,
@@ -765,13 +824,18 @@ export class CallFocusAnalysisService {
                 schemaName: focusSchemaName(pass.key),
                 domain,
             },
-            {
-                warn: message => this.logger.warn(message),
-                reportExhausted: (error, request) =>
-                    this.llm.reportExhausted(error, request),
-            },
+            this.settleDeps(),
             failures,
         );
+    }
+
+    /** Журнал и отложенная тревога сорвавшегося вызова. */
+    private settleDeps(): WaveSettleDeps {
+        return {
+            warn: message => this.logger.warn(message),
+            reportExhausted: (error, request) =>
+                this.llm.reportExhausted(error, request),
+        };
     }
 
     /**

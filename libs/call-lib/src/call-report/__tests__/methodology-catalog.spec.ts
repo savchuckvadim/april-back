@@ -67,3 +67,31 @@ describe('каталог формы методики: материалы баз�
         }
     });
 });
+
+describe('каталог формы методики: вид пункта, слова клиента, режим прохода', () => {
+    it('справочники отдают все коды с подписями и пояснениями, предел групп — числом', () => {
+        const catalog = buildMethodologyCatalog();
+
+        expect(catalog.checkpointKinds.map(item => item.code)).toEqual([
+            'check',
+            'error',
+        ]);
+        expect(catalog.checkpointSubjects.map(item => item.code)).toEqual([
+            'manager',
+            'client',
+        ]);
+        expect(catalog.passModes.map(item => item.code)).toEqual([
+            'single',
+            'groups',
+        ]);
+        for (const item of [
+            ...catalog.checkpointKinds,
+            ...catalog.checkpointSubjects,
+            ...catalog.passModes,
+        ]) {
+            expect(item.title).not.toBe('');
+            expect(item.hint).toBeTruthy();
+        }
+        expect(catalog.groupsMax).toBe(12);
+    });
+});

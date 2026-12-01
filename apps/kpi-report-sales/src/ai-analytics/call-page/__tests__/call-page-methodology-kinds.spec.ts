@@ -1,0 +1,137 @@
+import type { TranscriptSegment } from '@lib/call-lib';
+import { readCallPageAnalysis } from '../call-page-analysis.reader';
+import { presentCallPage } from '../call-page.presenter';
+
+const SEGMENTS: TranscriptSegment[] = [
+    {
+        startSec: 0,
+        endSec: 6,
+        speaker: 'unknown',
+        text: 'Я вам просто пришлю демо-доступ, посмотрите сами.',
+    },
+    {
+        startSec: 7,
+        endSec: 12,
+        speaker: 'unknown',
+        text: 'Да, мы хотим работать с вашей системой.',
+    },
+];
+
+const point = (
+    title: string,
+    status: string,
+    quote: string | null,
+    over: Record<string, unknown> = {},
+) => ({
+    title,
+    status,
+    mandatory: true,
+    quote,
+    startSec: null,
+    endSec: null,
+    ...over,
+});
+
+/** Разбор с методикой нового вида: ошибки, слова клиента, счётчики ошибок. */
+const ANALYSIS = {
+    callType: 'presentation',
+    summary: 'Показ.',
+    methodology: {
+        code: 'new-client',
+        title: 'Новый клиент',
+        checkpointsDone: 1,
+        checkpointsTotal: 1,
+        errorsFound: 1,
+        errorsChecked: 2,
+        spiralsFull: null,
+        spiralsMinFull: null,
+        checkpoints: [
+            point(
+                'Подменил совместный просмотр демо-доступом',
+                'done',
+                'пришлю демо-доступ',
+                { kind: 'error' },
+            ),
+            point('Назвал цену до показа', 'missed', null, { kind: 'error' }),
+            point(
+                'Клиент сказал, что хочет работать с системой',
+                'done',
+                'мы хотим работать с вашей системой',
+                { subject: 'client' },
+            ),
+        ],
+    },
+};
+
+const pageOf = (analysis: unknown) => {
+    const view = readCallPageAnalysis(analysis);
+    if (view === null) throw new Error('разбор не прочитан');
+    return presentCallPage({
+        call: {
+            startedAt: new Date('2026-12-01T09:00:00.000Z'),
+            durationSec: '60',
+            segments: SEGMENTS,
+            text: SEGMENTS.map(segment => segment.text).join(' '),
+            hasAudio: false,
+        },
+        view,
+        managerName: null,
+        smartUrl: null,
+        crmUrl: null,
+    });
+};
+
+/**
+ * Страница звонка и пункты нового вида (01.12.2026): у ошибки «выполнен» —
+ * «ошибка допущена» и плохая подсветка; счётчики ошибок — отдельно от доли.
+ */
+describe('страница звонка: пункты-ошибки и слова клиента', () => {
+    const page = pageOf(ANALYSIS);
+
+    it('статусы ошибок словами, вид и чьи слова — у пунктов, счётчики ошибок — в блоке', () => {
+        expect(
+            page.methodology?.checkpoints.map(item => [
+                item.statusTitle,
+                item.kind,
+                item.subject,
+            ]),
+        ).toEqual([
+            ['Ошибка допущена', 'error', undefined],
+            ['Ошибки нет', 'error', undefined],
+            ['Выполнен', undefined, 'client'],
+        ]);
+        expect(page.methodology).toMatchObject({
+            checkpointsDone: 1,
+            checkpointsTotal: 1,
+            errorsFound: 1,
+            errorsChecked: 2,
+        });
+    });
+
+    it('подсветка: допущенная ошибка — плохо, выполненный пункт о клиенте — хорошо', () => {
+        const toneOf = (index: number) =>
+            page.highlights.find(
+                item =>
+                    item.id ===
+                    page.methodology?.checkpoints[index].highlightId,
+            )?.tone;
+        expect(toneOf(0)).toBe('bad');
+        expect(toneOf(2)).toBe('good');
+    });
+
+    it('старый разбор без счётчиков: ошибки не входят в запасной счёт доли, счётчиков ошибок нет', () => {
+        const legacy = pageOf({
+            ...ANALYSIS,
+            methodology: {
+                ...ANALYSIS.methodology,
+                checkpointsDone: undefined,
+                checkpointsTotal: undefined,
+                errorsFound: undefined,
+                errorsChecked: undefined,
+            },
+        });
+        expect(legacy.methodology?.checkpointsDone).toBe(1);
+        expect(legacy.methodology?.checkpointsTotal).toBe(1);
+        expect(legacy.methodology?.errorsFound).toBeUndefined();
+    });
+});

@@ -3,6 +3,7 @@
  * (портал, период) и из чего каждый запрос собирает свою страницу. Только
  * JSON-значения: запись проходит через кэш витрины как есть.
  */
+import type { CheckpointKind } from '@lib/call-lib/call-report/methodology/methodology.types';
 import type {
     CallBadgeFamily,
     CallBadgeId,
@@ -132,6 +133,8 @@ export interface CallListPointDef {
     callTypes: readonly string[];
     /** Показывается в строке фильтров сразу. */
     main: boolean;
+    /** Вид пункта; есть только у ошибки: её проблема — «исполнен» (ошибка была). */
+    kind?: CheckpointKind;
 }
 
 /** Методика портала для списка: действующая методика и её пункты. */
@@ -169,4 +172,6 @@ export interface CallListPointFacet {
     main: boolean;
     done: number;
     missed: number;
+    /** Вид пункта; есть только у ошибки. */
+    kind?: CheckpointKind;
 }

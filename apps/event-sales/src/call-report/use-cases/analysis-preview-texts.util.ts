@@ -1,4 +1,8 @@
-import { CALL_REPORT_SECTIONS, CHECKPOINT_STATUS_TITLES } from '@lib/call-lib';
+import {
+    CALL_REPORT_SECTIONS,
+    CHECKPOINT_ERROR_STATUS_TITLES,
+    CHECKPOINT_STATUS_TITLES,
+} from '@lib/call-lib';
 import type {
     AnalysisPreviewTextCheckpoint,
     AnalysisPreviewTextDealProgress,
@@ -155,7 +159,13 @@ function checkpointTexts(value: unknown): AnalysisPreviewTextCheckpoint[] {
     return value.flatMap((item): AnalysisPreviewTextCheckpoint[] => {
         if (!isRecord(item)) return [];
         const title = textOf(item.title);
-        const status = mapTitleOf(CHECKPOINT_STATUS_TITLES, item.status);
+        // У пункта-ошибки «выполнен» — «ошибка допущена» (01.12.2026).
+        const status = mapTitleOf(
+            item.kind === 'error'
+                ? CHECKPOINT_ERROR_STATUS_TITLES
+                : CHECKPOINT_STATUS_TITLES,
+            item.status,
+        );
         if (title === undefined || status === undefined) return [];
 
         return [compact({ title, status, comment: textOf(item.quote) })];

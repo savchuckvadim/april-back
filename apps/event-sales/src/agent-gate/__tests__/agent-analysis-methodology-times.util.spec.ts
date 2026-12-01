@@ -222,3 +222,49 @@ describe('время пунктов методики при приёме раз�
         expect(placed.methodology?.checkpoints[0]?.startSec).toBe(693);
     });
 });
+
+/**
+ * Режим групп методики (01.12.2026): склеенный итог несёт вид пункта, чьи
+ * слова и непроверенные группы — время ставится так же, по цитате, а новые
+ * поля проходят приём нетронутыми.
+ */
+describe('время пунктов методики: склеенный итог режима групп', () => {
+    it('ошибка и слова клиента — время по цитате, вид и чьи слова сохранены, непроверенные группы на месте', () => {
+        const { logger } = makeLogger();
+        const dto = analysis([
+            checkpoint({
+                code: 'pres.client_wants',
+                quote: 'созвонимся в четверг',
+                startSec: 1133,
+                subject: 'client',
+            }),
+            checkpoint({
+                code: 'pres.demo_swap',
+                quote: 'вам важны практика и формы',
+                kind: 'error',
+            }),
+            checkpoint({
+                code: 'pres.step',
+                status: 'not_applicable',
+                kind: 'error',
+            }),
+        ]);
+        if (dto.methodology) dto.methodology.groupsUnchecked = ['demo'];
+
+        const placed = placeMethodologyTimes('9', dto, SEGMENTS, logger);
+
+        expect(
+            placed.methodology?.checkpoints.map(item => [
+                item.code,
+                item.kind,
+                item.subject,
+                item.startSec,
+            ]),
+        ).toEqual([
+            ['pres.client_wants', undefined, 'client', 693],
+            ['pres.demo_swap', 'error', undefined, 341],
+            ['pres.step', 'error', undefined, null],
+        ]);
+        expect(placed.methodology?.groupsUnchecked).toEqual(['demo']);
+    });
+});

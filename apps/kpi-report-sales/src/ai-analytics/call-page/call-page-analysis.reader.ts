@@ -107,6 +107,9 @@ function checkpointOf(item: Json): CallPageCheckpointView | null {
         quote: text(item.quote),
         startSec: seconds(item.startSec),
         endSec: seconds(item.endSec),
+        // Вид и чьи слова — только у пунктов с непривычным смыслом (01.12.2026).
+        ...(item.kind === 'error' ? { kind: 'error' as const } : {}),
+        ...(item.subject === 'client' ? { subject: 'client' as const } : {}),
     };
 }
 
@@ -122,6 +125,8 @@ function methodologyOf(value: unknown): CallPageMethodologyView | null {
             .filter((item): item is CallPageCheckpointView => item !== null),
         checkpointsDone: asNumber(record.checkpointsDone),
         checkpointsTotal: asNumber(record.checkpointsTotal),
+        errorsFound: asNumber(record.errorsFound),
+        errorsChecked: asNumber(record.errorsChecked),
         spiralsFull: asNumber(record.spiralsFull),
         spiralsMinFull: asNumber(record.spiralsMinFull),
     };

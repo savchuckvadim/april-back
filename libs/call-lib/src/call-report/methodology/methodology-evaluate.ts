@@ -208,7 +208,44 @@ export function evaluateMethodology(
         methodology:
             methodology === null
                 ? null
-                : outcomeOf(methodology, checkpoints, spirals),
+                : outcomeOf(
+                      methodology,
+                      checkpoints,
+                      spirals,
+                      input.pass?.groupsUnchecked,
+                  ),
+    };
+}
+
+/** Счётчики пунктов в итоге методики. */
+export type CheckpointCounters = Pick<
+    MethodologyOutcome,
+    'checkpointsDone' | 'checkpointsTotal' | 'errorsFound' | 'errorsChecked'
+>;
+
+/**
+ * Счётчики пунктов: доля выполнения — только проверки (обязательные
+ * применимые); ошибки — свои счётчики «допущено / проверено» по
+ * обязательным, и только когда у типа звонка есть пункты-ошибки.
+ */
+export function checkpointCounters(
+    checkpoints: readonly CheckpointResult[],
+): CheckpointCounters {
+    const applicable = checkpoints.filter(
+        result => result.mandatory && result.status !== 'not_applicable',
+    );
+    const checks = applicable.filter(result => result.kind !== 'error');
+    const counters: CheckpointCounters = {
+        checkpointsDone: checks.filter(result => result.status === 'done')
+            .length,
+        checkpointsTotal: checks.length,
+    };
+    if (!checkpoints.some(result => result.kind === 'error')) return counters;
+    const errors = applicable.filter(result => result.kind === 'error');
+    return {
+        ...counters,
+        errorsFound: errors.filter(result => result.status === 'done').length,
+        errorsChecked: errors.length,
     };
 }
 
@@ -216,18 +253,25 @@ function outcomeOf(
     methodology: Methodology,
     checkpoints: CheckpointResult[],
     spirals: SpiralResult[] | null,
+    groupsUnchecked: readonly string[] | undefined,
 ): MethodologyOutcome {
-    const mandatory = checkpoints.filter(
-        result => result.mandatory && result.status !== 'not_applicable',
-    );
+    const counters = checkpointCounters(checkpoints);
     return {
         code: methodology.code,
         version: methodology.version,
         title: methodology.title,
         checkpoints,
-        checkpointsDone: mandatory.filter(result => result.status === 'done')
-            .length,
-        checkpointsTotal: mandatory.length,
+        checkpointsDone: counters.checkpointsDone,
+        checkpointsTotal: counters.checkpointsTotal,
+        ...(counters.errorsFound !== undefined
+            ? {
+                  errorsFound: counters.errorsFound,
+                  errorsChecked: counters.errorsChecked,
+              }
+            : {}),
+        ...(groupsUnchecked !== undefined && groupsUnchecked.length > 0
+            ? { groupsUnchecked: [...groupsUnchecked] }
+            : {}),
         spirals,
         spiralsFull:
             spirals === null

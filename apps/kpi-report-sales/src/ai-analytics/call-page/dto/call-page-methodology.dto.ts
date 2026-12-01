@@ -1,0 +1,143 @@
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import {
+    CHECKPOINT_KINDS,
+    CHECKPOINT_SUBJECTS,
+    type CheckpointKind,
+    type CheckpointSubject,
+} from '@lib/call-lib';
+import {
+    CALL_PAGE_CHECKPOINT_STATUSES,
+    type CallPageCheckpointStatus,
+} from '../call-page.const';
+
+/** Блок методики страницы звонка — вынесен из call-page-parts.dto.ts по лимиту файла. */
+
+export class CallPageCheckpointDto {
+    @ApiProperty({
+        description: 'Пункт методики продаж портала.',
+        example: 'Назвал выгоду под потребность клиента',
+        type: String,
+    })
+    title: string;
+
+    @ApiProperty({
+        description:
+            'Статус пункта: done — выполнен, missed — пропущен, ' +
+            'not_applicable — к этому звонку не относится. У пункта-ошибки ' +
+            '(kind = error): done — ошибка допущена, missed — ошибки нет.',
+        enum: CALL_PAGE_CHECKPOINT_STATUSES,
+        example: 'missed',
+    })
+    status: CallPageCheckpointStatus;
+
+    @ApiProperty({
+        description:
+            'Статус пункта словами; у пункта-ошибки — «Ошибка допущена» / «Ошибки нет».',
+        example: 'Пропущен',
+        type: String,
+    })
+    statusTitle: string;
+
+    @ApiProperty({
+        description: 'Обязательный ли пункт по методике.',
+        example: true,
+        type: Boolean,
+    })
+    mandatory: boolean;
+
+    @ApiProperty({
+        description: 'Цитата из разговора, подтверждающая статус.',
+        example: '«Это позволит вам не держать штатного юриста»',
+        type: String,
+        nullable: true,
+    })
+    quote: string | null;
+
+    @ApiProperty({
+        description:
+            'Подсветка пункта в расшифровке (id из `highlights`); null — ' +
+            'подсветки нет.',
+        example: 'methodology-3',
+        type: String,
+        nullable: true,
+    })
+    highlightId: string | null;
+
+    @ApiPropertyOptional({
+        description:
+            'Вид пункта; есть только у ошибки (error) — пункт называет ошибку ' +
+            'менеджера, «выполнен» значит «ошибка допущена». Нет — обычный пункт.',
+        enum: CHECKPOINT_KINDS,
+        example: 'error',
+    })
+    kind?: CheckpointKind;
+
+    @ApiPropertyOptional({
+        description:
+            'Чьи слова в цитате; есть только у пункта о клиенте (client). ' +
+            'Нет — слова менеджера.',
+        enum: CHECKPOINT_SUBJECTS,
+        example: 'client',
+    })
+    subject?: CheckpointSubject;
+}
+
+export class CallPageMethodologyDto {
+    @ApiProperty({
+        description:
+            'Название методики продаж, по которой проверен звонок, — имя для ' +
+            'людей: «Методика Полянского», своя — «Методика «Название»».',
+        example: 'Методика Полянского',
+        type: String,
+    })
+    title: string;
+
+    @ApiProperty({
+        description: 'Сколько пунктов методики выполнено (без пунктов-ошибок).',
+        example: 7,
+        type: Number,
+    })
+    checkpointsDone: number;
+
+    @ApiProperty({
+        description:
+            'Сколько пунктов методики относится к этому звонку (без пунктов-ошибок).',
+        example: 11,
+        type: Number,
+    })
+    checkpointsTotal: number;
+
+    @ApiPropertyOptional({
+        description:
+            'Сколько ошибок из методики допущено; есть, только когда у ' +
+            'методики есть пункты-ошибки для этого звонка.',
+        example: 1,
+        type: Number,
+    })
+    errorsFound?: number;
+
+    @ApiPropertyOptional({
+        description:
+            'Сколько ошибок из методики проверено на этом звонке (без «не ' +
+            'относится»); есть вместе с errorsFound.',
+        example: 4,
+        type: Number,
+    })
+    errorsChecked?: number;
+
+    @ApiProperty({
+        description:
+            'Сведение о связках «потребность — свойство — выгода» в ' +
+            'презентации; null — методика их не считает.',
+        example: 'Полных связок в презентации: 1 из 3 нужных',
+        type: String,
+        nullable: true,
+    })
+    spiralsNote: string | null;
+
+    @ApiProperty({
+        description: 'Пункты методики со статусами и цитатами.',
+        type: [CallPageCheckpointDto],
+    })
+    checkpoints: CallPageCheckpointDto[];
+}

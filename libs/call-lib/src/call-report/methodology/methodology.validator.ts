@@ -1,24 +1,33 @@
 import {
-    CALL_REPORT_CALL_TYPE_CODES,
     CALL_REPORT_SECTION_CODES,
-    type CallReportCallTypeCode,
     type CallReportSectionCode,
 } from '@lib/portal-lib/pbx/pbx-aicall-smart';
-import { toCondition, validateCondition } from './methodology-condition';
+import {
+    parseCheckpoints,
+    validateGroupLimit,
+} from './methodology-checkpoint.validator';
+import {
+    isCallType,
+    isRecord,
+    isSection,
+    parseConditions,
+    parseOption,
+    parseTypes,
+    text,
+} from './methodology-validator.util';
 import {
     ANCHOR_BANDS,
     CAP_MAX_MAX,
     CAP_MAX_MIN,
-    CHECKPOINT_BADGE_MAX_LENGTH,
     CHECKPOINT_CODE_PATTERN,
-    CHECKPOINT_EVIDENCE_KINDS,
     METHODOLOGY_CAP_TARGETS,
     METHODOLOGY_CODE_PATTERN,
+    METHODOLOGY_PASS_MODES,
     METHODOLOGY_VERSION_PATTERN,
     type Methodology,
     type MethodologyAnchors,
     type MethodologyCap,
-    type MethodologyCheckpoint,
+    type MethodologyPassMode,
     type MethodologyRelevance,
 } from './methodology.types';
 
@@ -26,187 +35,6 @@ import {
 export type MethodologyParseResult =
     | { ok: true; value: Methodology }
     | { ok: false; errors: string[] };
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-    value !== null && typeof value === 'object' && !Array.isArray(value);
-
-const text = (value: unknown): string | null =>
-    typeof value === 'string' && value.trim() !== '' ? value.trim() : null;
-
-const isCallType = (value: unknown): value is CallReportCallTypeCode =>
-    typeof value === 'string' &&
-    (CALL_REPORT_CALL_TYPE_CODES as readonly string[]).includes(value);
-
-const isSection = (value: unknown): value is CallReportSectionCode =>
-    typeof value === 'string' &&
-    (CALL_REPORT_SECTION_CODES as readonly string[]).includes(value);
-
-/** Коды типов из массива: ошибки на чужие коды, пустой список — ошибка. */
-function parseTypes(
-    input: unknown,
-    path: string,
-    allowed: ReadonlySet<string> | null,
-    errors: string[],
-): CallReportCallTypeCode[] {
-    if (!Array.isArray(input) || input.length === 0) {
-        errors.push(`${path}: нужен непустой список типов звонков`);
-        return [];
-    }
-    const types: CallReportCallTypeCode[] = [];
-    for (const item of input) {
-        if (!isCallType(item)) {
-            errors.push(`${path}: неизвестный тип звонка «${String(item)}»`);
-        } else if (allowed !== null && !allowed.has(item)) {
-            errors.push(`${path}: тип «${item}» не входит в типы методики`);
-        } else {
-            types.push(item);
-        }
-    }
-    return types;
-}
-
-/**
- * Бейдж пункта: пусто или null — не задан; не строка или длиннее предела —
- * ошибка. Возвращает обрезанное название либо undefined.
- */
-function parseBadge(
-    input: unknown,
-    path: string,
-    errors: string[],
-): string | undefined {
-    if (input === undefined || input === null) return undefined;
-    if (typeof input !== 'string') {
-        errors.push(`${path}.badge: название бейджа — строка`);
-        return undefined;
-    }
-    const badge = input.trim();
-    if (badge === '') return undefined;
-    if (badge.length > CHECKPOINT_BADGE_MAX_LENGTH) {
-        errors.push(
-            `${path}.badge: название бейджа — не длиннее ${CHECKPOINT_BADGE_MAX_LENGTH} знаков`,
-        );
-        return undefined;
-    }
-    return badge;
-}
-
-/** Необязательный признак пункта (badgeMain, ending): только true или false. */
-function parseFlag(
-    input: unknown,
-    path: string,
-    field: 'badgeMain' | 'ending',
-    errors: string[],
-): boolean {
-    if (input === undefined) return false;
-    if (typeof input !== 'boolean') {
-        errors.push(`${path}.${field}: укажите true или false`);
-        return false;
-    }
-    return input;
-}
-
-function parseCheckpoints(
-    input: unknown,
-    allowedTypes: ReadonlySet<string>,
-    errors: string[],
-): MethodologyCheckpoint[] {
-    if (!Array.isArray(input)) {
-        errors.push('checkpoints: нужен список пунктов');
-        return [];
-    }
-    const seen = new Set<string>();
-    const codes = new Set(
-        input.map(item =>
-            isRecord(item) && typeof item.code === 'string' ? item.code : '',
-        ),
-    );
-    const result: MethodologyCheckpoint[] = [];
-    input.forEach((item, index) => {
-        const path = `checkpoints[${index}]`;
-        if (!isRecord(item)) {
-            errors.push(`${path}: пункт должен быть объектом`);
-            return;
-        }
-        const code = text(item.code);
-        if (code === null || !CHECKPOINT_CODE_PATTERN.test(code)) {
-            errors.push(
-                `${path}.code: код пункта — латиница, цифры, точка, подчёркивание, дефис`,
-            );
-            return;
-        }
-        if (seen.has(code))
-            errors.push(`${path}.code: пункт «${code}» повторяется`);
-        seen.add(code);
-        const title = text(item.title);
-        if (title === null)
-            errors.push(`${path}.title: нужна формулировка пункта`);
-        const evidence = typeof item.evidence === 'string' ? item.evidence : '';
-        if (
-            !(CHECKPOINT_EVIDENCE_KINDS as readonly string[]).includes(evidence)
-        ) {
-            errors.push(
-                `${path}.evidence: quote (с цитатой) или fact (факт разговора)`,
-            );
-        }
-        if (typeof item.mandatory !== 'boolean') {
-            errors.push(`${path}.mandatory: укажите true или false`);
-        }
-        const types = parseTypes(
-            item.types,
-            `${path}.types`,
-            allowedTypes,
-            errors,
-        );
-        const rule =
-            item.rule === undefined
-                ? undefined
-                : parseConditions(item.rule, `${path}.rule`, codes, errors);
-        const checkpoint: MethodologyCheckpoint = {
-            code,
-            title: title ?? '',
-            types,
-            evidence: evidence as MethodologyCheckpoint['evidence'],
-            mandatory: item.mandatory === true,
-        };
-        const hint = text(item.hint);
-        if (hint !== null) checkpoint.hint = hint;
-        const product = text(item.product);
-        if (product !== null) checkpoint.product = product;
-        const badge = parseBadge(item.badge, path, errors);
-        if (badge !== undefined) checkpoint.badge = badge;
-        if (parseFlag(item.badgeMain, path, 'badgeMain', errors))
-            checkpoint.badgeMain = true;
-        if (parseFlag(item.ending, path, 'ending', errors)) {
-            checkpoint.ending = true;
-        }
-        if (rule !== undefined) checkpoint.rule = rule;
-        result.push(checkpoint);
-    });
-    return result;
-}
-
-function parseConditions(
-    input: unknown,
-    path: string,
-    checkpointCodes: ReadonlySet<string>,
-    errors: string[],
-): MethodologyCap['when'] {
-    if (!Array.isArray(input) || input.length === 0) {
-        errors.push(`${path}: нужен непустой список условий`);
-        return [];
-    }
-    const result: MethodologyCap['when'] = [];
-    input.forEach((item, index) => {
-        const found = validateCondition(
-            item,
-            `${path}[${index}]`,
-            checkpointCodes,
-        );
-        if (found.length) errors.push(...found);
-        else result.push(toCondition(item as Record<string, unknown>));
-    });
-    return result;
-}
 
 function parseCaps(
     input: unknown,
@@ -462,6 +290,14 @@ export function parseMethodology(input: unknown): MethodologyParseResult {
     const sectionAnchors = parseAnchors(input.sectionAnchors, errors);
     const relevance = parseRelevance(input.relevance, allowedTypes, errors);
     const knowledge = parseKnowledge(input.knowledge, errors);
+    const passMode = parseOption<MethodologyPassMode>(
+        input.passMode,
+        METHODOLOGY_PASS_MODES,
+        'passMode',
+        'single (все пункты одним запросом) или groups (запрос на каждую группу пунктов)',
+        errors,
+    );
+    if (passMode === 'groups') validateGroupLimit(types, checkpoints, errors);
     if (checkpoints.length === 0 && caps.length === 0 && !spirals.enabled) {
         errors.push(
             'методика пуста: нужен хотя бы один пункт, ограничитель или спирали',
@@ -482,5 +318,6 @@ export function parseMethodology(input: unknown): MethodologyParseResult {
     if (sectionAnchors !== undefined) value.sectionAnchors = sectionAnchors;
     if (relevance !== undefined) value.relevance = relevance;
     if (knowledge !== undefined) value.knowledge = knowledge;
+    if (passMode !== undefined) value.passMode = passMode;
     return { ok: true, value };
 }
