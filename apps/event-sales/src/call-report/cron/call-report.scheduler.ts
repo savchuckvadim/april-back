@@ -11,6 +11,7 @@ import {
     CallReportSettingsService,
     EffectiveCallReportSettings,
 } from '../services/call-report-settings.service';
+import { portalCardFlagsOf } from '../use-cases/call-card-setting.util';
 import { CallReportScanUseCase } from '../use-cases/call-report-scan.use-case';
 import {
     CallReportDomainEntry,
@@ -117,7 +118,8 @@ export class CallReportScheduler implements OnModuleInit {
             windowHours: settings.windowHours,
             maxPerRun: settings.maxPerRun,
             allowedUserIds: settings.allowedUserIds ?? undefined,
-            createSmartItem: settings.createSmartEnabled,
+            // Карточки выключены на портале — без карточки и таймлайна сделки.
+            ...portalCardFlagsOf(settings.createSmartEnabled),
             salesOnly: settings.salesOnly,
         });
 

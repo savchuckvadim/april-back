@@ -25,14 +25,20 @@ const DTO = {
     presentationDone: false,
 };
 
-function makeService(records: unknown[]) {
-    const store = { findPipelineById: jest.fn().mockResolvedValue(ROW) };
+/** Звонок по сделке: без skipCard разбор дублируется в таймлайн сделки. */
+const DEAL_ROW = { ...ROW, entityType: 'deal', entityId: '555' };
+
+function makeService(records: unknown[], row: typeof ROW = ROW) {
+    const store = { findPipelineById: jest.fn().mockResolvedValue(row) };
     const aiService = {
         create: jest.fn().mockResolvedValue({ id: '9' }),
         update: jest.fn(),
         findByTranscriptionIds: jest.fn().mockResolvedValue(records),
     };
-    const pbxService = { init: jest.fn() };
+    const timeline = { addTimelineComment: jest.fn().mockResolvedValue({}) };
+    const pbxService = {
+        init: jest.fn().mockResolvedValue({ bitrix: { timeline } }),
+    };
     const smartResolver = { resolve: jest.fn().mockResolvedValue(null) };
     const callPageLinks = { urlFor: jest.fn().mockResolvedValue(null) };
     const service = new AgentAnalysisIntakeService(
@@ -45,7 +51,7 @@ function makeService(records: unknown[]) {
         {} as never,
         callPageLinks as never,
     );
-    return { service, aiService, pbxService, smartResolver };
+    return { service, aiService, pbxService, smartResolver, timeline };
 }
 
 describe('AgentAnalysisIntakeService: skipCard', () => {
@@ -65,6 +71,34 @@ describe('AgentAnalysisIntakeService: skipCard', () => {
             smartItemId: null,
             smartInstalled: false,
         });
+    });
+
+    it('звонок по сделке, карточки выключены на портале: ais есть, ни карточки, ни дубля разбора в таймлайн сделки', async () => {
+        const { service, aiService, pbxService, smartResolver, timeline } =
+            makeService([], DEAL_ROW);
+        const result = await service.intake('42', 'agent', DTO, null, null, {
+            skipCard: true,
+        });
+        expect(aiService.create).toHaveBeenCalledTimes(1);
+        expect(smartResolver.resolve).not.toHaveBeenCalled();
+        expect(pbxService.init).not.toHaveBeenCalled();
+        expect(timeline.addTimelineComment).not.toHaveBeenCalled();
+        expect(result).toEqual({
+            aiId: '9',
+            smartItemId: null,
+            smartInstalled: false,
+        });
+    });
+
+    it('звонок по сделке без флага — разбор дублируется в таймлайн сделки (то, что снимает skipCard)', async () => {
+        const { service, timeline } = makeService([], DEAL_ROW);
+        jest.spyOn(Logger.prototype, 'warn').mockImplementation(
+            () => undefined,
+        );
+        await service.intake('42', 'agent', DTO);
+        expect(timeline.addTimelineComment).toHaveBeenCalledWith(
+            expect.objectContaining({ ENTITY_ID: 555, ENTITY_TYPE: 'deal' }),
+        );
     });
 
     it('без флага (как раньше) смарт опрашивается', async () => {

@@ -97,7 +97,7 @@ describe('CallRetranscribeUseCase', () => {
         expect(dispatcher.dispatch).toHaveBeenCalledTimes(1);
     });
 
-    it('карточки: createSmartItem берётся из настройки портала', async () => {
+    it('карточки выключены на портале: лид перераспознаётся без базового элемента и без карточки разбора (skipCard)', async () => {
         const { useCase, dispatcher } = makeDeps(
             { '4461': rowOf() },
             { createSmartEnabled: false },
@@ -106,7 +106,11 @@ describe('CallRetranscribeUseCase', () => {
         expect(dispatcher.dispatch).toHaveBeenCalledWith(
             QueueNames.CALL_REPORT,
             JobNames.CALL_REPORT_TRANSCRIBE,
-            expect.objectContaining({ createSmartItem: false }),
+            expect.objectContaining({
+                entityType: 'lead',
+                createSmartItem: false,
+                skipCard: true,
+            }),
             expect.any(String),
             expect.anything(),
         );
@@ -167,6 +171,34 @@ describe('retranscribePayloadOf: звонки не из сделки и не и�
         expect(
             retranscribePayloadOf(rowOf() as never, true),
         ).not.toHaveProperty('skipCard');
+    });
+
+    it.each([
+        ['deal', '555'],
+        ['lead', '95725'],
+    ])(
+        'карточки выключены на портале: «%s» — без карточки (skipCard)',
+        (entityType, entityId) => {
+            expect(
+                retranscribePayloadOf(
+                    rowOf({ entityType, entityId }) as never,
+                    false,
+                ),
+            ).toMatchObject({
+                entityType,
+                createSmartItem: false,
+                skipCard: true,
+            });
+        },
+    );
+
+    it('карточки выключены, звонок по компании — skipCard как и был (настройка его не снимает)', () => {
+        expect(
+            retranscribePayloadOf(
+                rowOf({ entityType: 'company', entityId: '22' }) as never,
+                false,
+            ),
+        ).toMatchObject({ entityType: 'company', skipCard: true });
     });
 
     it('тип без номера — строка не звонок конвейера', () => {

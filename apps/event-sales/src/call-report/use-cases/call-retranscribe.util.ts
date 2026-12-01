@@ -8,6 +8,7 @@ import {
     type CallReportEntityType,
     type TranscriptionPipelineView,
 } from '@lib/call-lib';
+import { portalCardFlagsOf } from './call-card-setting.util';
 import type { CallReportJobPayload } from './call-report-pipeline.use-case';
 
 /** Причины, по которым строку нельзя перераспознать (текст — для админки). */
@@ -60,13 +61,14 @@ function entityOfRow(
 
 /**
  * Задание TRANSCRIBE по строке расшифровки: тот же звонок (дело, сущность,
- * кто звонил), но с флагом повторного распознавания. Звонок без сделки и
- * лида остаётся без карточки (skipCard). null — строка не звонок конвейера
- * (нет ключа, дела или понятной сущности).
+ * кто звонил), но с флагом повторного распознавания. Карточка — по настройке
+ * портала `createSmartEnabled`: выключена — без карточки (skipCard); звонок
+ * без сделки и лида остаётся без карточки всегда. null — строка не звонок
+ * конвейера (нет ключа, дела или понятной сущности).
  */
 export function retranscribePayloadOf(
     row: TranscriptionPipelineView,
-    createSmartItem: boolean,
+    createSmartEnabled: boolean,
 ): CallReportJobPayload | null {
     const activityId = positive(row.activityId);
     const entity = entityOfRow(row);
@@ -86,7 +88,7 @@ export function retranscribePayloadOf(
         callStartedAtIso: row.callStartedAt?.toISOString(),
         durationSec: positive(row.durationSec),
         callerUserId: positive(row.userId),
-        createSmartItem,
+        ...portalCardFlagsOf(createSmartEnabled),
         ...(isCardEntityType(entity.entityType) ? {} : { skipCard: true }),
         retranscribe: true,
     };

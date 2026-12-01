@@ -18,6 +18,8 @@ const makeDeps = (options?: {
     passes?: { enqueued: number; truncated?: boolean }[];
     portals?: { portalId: number; domain: string }[];
     disabled?: boolean;
+    /** Настройка портала «создавать карточки» (по умолчанию включена). */
+    createSmartEnabled?: boolean;
 }) => {
     const redisClient = {
         set: jest.fn().mockResolvedValue(options?.lockTaken ? null : 'OK'),
@@ -32,11 +34,12 @@ const makeDeps = (options?: {
             ),
     };
     const settingsService = {
-        resolve: jest
-            .fn()
-            .mockResolvedValue(
-                settings(options?.disabled ? { enabled: false } : undefined),
-            ),
+        resolve: jest.fn().mockResolvedValue(
+            settings({
+                ...(options?.disabled ? { enabled: false } : {}),
+                createSmartEnabled: options?.createSmartEnabled ?? true,
+            }),
+        ),
     };
     const passes = options?.passes ?? [{ enqueued: 0 }];
     let call = 0;
@@ -81,6 +84,28 @@ describe('CallReportCatchUpScheduler (вечерний догон)', () => {
                 minDurationSec: 60,
                 allowedUserIds: [622],
                 salesOnly: true,
+            }),
+        );
+    });
+
+    it('карточки включены (дефолт) — createSmartItem, без skipCard: как раньше', async () => {
+        const { scheduler, scanUseCase } = makeDeps();
+        await scheduler.tick();
+        const options = (scanUseCase.execute.mock.calls as unknown[][])[0][1];
+        expect(options).toMatchObject({ createSmartItem: true });
+        expect(options).not.toHaveProperty('skipCard');
+    });
+
+    it('карточки выключены на портале — догон ставит звонки без карточки (skipCard)', async () => {
+        const { scheduler, scanUseCase } = makeDeps({
+            createSmartEnabled: false,
+        });
+        await scheduler.tick();
+        expect(scanUseCase.execute).toHaveBeenCalledWith(
+            DOMAIN,
+            expect.objectContaining({
+                createSmartItem: false,
+                skipCard: true,
             }),
         );
     });

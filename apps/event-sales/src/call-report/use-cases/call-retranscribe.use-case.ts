@@ -34,7 +34,8 @@ const FAILURE_MESSAGE =
  * `done` с текстом. Дальше всё делает обычный конвейер: после УДАЧНОГО
  * нового распознавания старые классификация и разбор получают `superseded`,
  * затем классификация, разбор и карточка в Битриксе (обновляется по ключу
- * дела). Не удалось — строка и её записи не меняются.
+ * дела; карточки выключены на портале — без карточки и таймлайна сделки).
+ * Не удалось — строка и её записи не меняются.
  *
  * Итог операции — сколько строк поставлено и какие нет (с причиной словами);
  * само распознавание идёт позже, в очереди звонков. Счётчики стража Яндекса
@@ -110,7 +111,7 @@ export class CallRetranscribeUseCase {
     private async queueOne(
         domain: string,
         transcriptionId: string,
-        createSmartItem: boolean,
+        createSmartEnabled: boolean,
     ): Promise<string | null> {
         try {
             const row =
@@ -119,7 +120,7 @@ export class CallRetranscribeUseCase {
                 return RETRANSCRIBE_REASONS.foreignPortal;
             }
             if (isRowBusy(row)) return RETRANSCRIBE_REASONS.busy;
-            const payload = retranscribePayloadOf(row, createSmartItem);
+            const payload = retranscribePayloadOf(row, createSmartEnabled);
             if (!payload || !row.dedupKey) return RETRANSCRIBE_REASONS.noCall;
             await this.queueDispatcher.dispatch(
                 QueueNames.CALL_REPORT,

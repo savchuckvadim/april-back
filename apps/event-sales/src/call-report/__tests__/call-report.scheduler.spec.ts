@@ -129,9 +129,28 @@ describe('CallReportScheduler (конфигурация — только БД)',
             maxPerRun: 3,
             allowedUserIds: [222],
             createSmartItem: false,
+            // Карточки выключены: без карточки и таймлайна сделки.
+            skipCard: true,
             salesOnly: false,
         });
         expect(portalAiSettings.markScanned).toHaveBeenCalledWith(5);
+    });
+
+    it('карточки включены (дефолт) — как раньше: createSmartItem, без skipCard', async () => {
+        const { scheduler, scan } = makeDeps({
+            dbPortals: [{ portalId: 5, domain: 'db.bitrix24.ru' }],
+        });
+        await scheduler.tick();
+        expect(scan.execute).toHaveBeenCalledWith('db.bitrix24.ru', {
+            minDurationSec: 300,
+            windowHours: 25,
+            maxPerRun: 10,
+            allowedUserIds: undefined,
+            createSmartItem: true,
+            salesOnly: true,
+        });
+        const options = (scan.execute.mock.calls as unknown[][])[0][1];
+        expect(options).not.toHaveProperty('skipCard');
     });
 
     it('нет включённых порталов — тик no-op (но реанимация выполняется)', async () => {

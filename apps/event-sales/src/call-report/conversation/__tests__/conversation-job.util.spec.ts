@@ -114,6 +114,20 @@ describe('mainAnalyzePayload', () => {
         expect(plain).not.toHaveProperty('skipAlerts');
     });
 
+    it('карточки выключены на портале: главная запись (сделка) тоже без карточки и без базового элемента', () => {
+        const payload = mainAnalyzePayload(
+            analyzePayload('1', { createSmartItem: false, skipCard: true }),
+            main,
+        );
+
+        expect(payload).toMatchObject({
+            entityType: 'deal',
+            createSmartItem: false,
+            skipCard: true,
+        });
+        expect(payload).not.toHaveProperty('skipAlerts');
+    });
+
     it('лид: тип сущности сохраняется', () => {
         const payload = mainAnalyzePayload(
             analyzePayload('1'),
