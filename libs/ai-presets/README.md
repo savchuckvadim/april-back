@@ -26,6 +26,17 @@
 (`@lib/egress-proxy`), иначе из РФ не ответит. Лимит файла на бесплатном
 тарифе Groq — 25 МБ (≈25 минут mp3), длинные записи резерв не вытянет.
 
+## Cloud.ru (`cloudru.preset.ts`)
+
+`CLOUDRU_DEFAULT_BASE_URL` (`https://foundation-models.api.cloud.ru/v1`) и
+`CLOUDRU_DEFAULT_MODEL` (`ai-sage/GigaChat3.5-432B-A28B`) — одно место правды
+для запасного поставщика шлюза (`envEndpointOf` в `@lib/llm-gateway`), модели
+«cloudru» контура резюме (`CloudRuProvider` в `@lib/ai-rag`) и умолчания
+настройки «Модель Cloud.ru» (`CLOUDRU_MODEL`) в админке. Каталог Cloud.ru
+меняется: убранная модель отвечает HTTP 503 с пустым телом. Живое имя для
+запасного поставщика задаётся в админке без выкладки; модель «cloudru» берёт
+ключ и модель только из env (`CLOUDRU_API_KEY`, `CLOUDRU_MODEL`).
+
 ## Модели облаков по хосту (`cloud-whisper-models.ts`)
 
 `cloudWhisperModelOf(baseUrl)` — модель транскрибации по умолчанию, когда

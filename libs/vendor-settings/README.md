@@ -12,7 +12,7 @@ env. Секреты хранятся зашифрованными и наруж�
 | Группа | Ключи |
 |---|---|
 | Исходящий прокси за рубеж | `EGRESS_PROXY_URL`, `EGRESS_PROXY_TOKEN` (секрет), `EGRESS_PROXY_HOSTS` |
-| Ключи AI-сервисов приложения | `GROQ_API_KEY`, `CLOUDRU_API_KEY` (секреты) |
+| Ключи AI-сервисов приложения | `GROQ_API_KEY`, `CLOUDRU_API_KEY` (секреты), `CLOUDRU_MODEL` (модель Cloud.ru запасного поставщика; по умолчанию — `CLOUDRU_DEFAULT_MODEL` из `@lib/ai-presets`) |
 | Модуль поддержки | `ANTHROPIC_API_KEY` (секрет; подключение модуля — следующий шаг) |
 | Конструктор КП: цены | `KONSTRUKTOR_RABS_VAT_COEFFICIENT` — множитель НДС рабса региона, по умолчанию 1.22; читает `RabsVatService` из `@lib/garant` |
 

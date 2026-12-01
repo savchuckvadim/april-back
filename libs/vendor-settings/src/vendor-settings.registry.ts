@@ -5,6 +5,7 @@
  * логика чтения работает и для env, и для админки.
  */
 
+import { CLOUDRU_DEFAULT_MODEL } from '@lib/ai-presets';
 import {
     CALL_SCAN_SETTING_KEYS,
     CALL_SCAN_SETTINGS,
@@ -74,6 +75,7 @@ export const VENDOR_SETTING_KEYS = [
     'EGRESS_PROXY_HOSTS',
     'GROQ_API_KEY',
     'CLOUDRU_API_KEY',
+    'CLOUDRU_MODEL',
     'ANTHROPIC_API_KEY',
     ...LLM_FALLBACK_SETTING_KEYS,
     ...LLM_GATEWAY_SETTING_KEYS,
@@ -204,10 +206,21 @@ export const VENDOR_SETTINGS: readonly VendorSettingDefinition[] = [
         group: 'ai-keys',
         label: 'Ключ Cloud.ru',
         description:
-            'Российское облако Сбера, открытые модели (Qwen3) по OpenAI-совместимому API. При заданном ключе становится запасным LLM разборов впереди Groq; прокси не нужен, данные остаются в России. Также модель «cloudru» для резюме и рекомендаций.',
-        howTo: 'console.cloud.ru → Evolution Foundation Models (AI Factory) → API-ключи → создать ключ. Использовать только открытые модели, размещённые в России (Qwen, bge-m3); «внешние» модели каталога (Claude, GPT, Gemini) уводят данные за рубеж.',
+            'Российское облако Сбера, модели по OpenAI-совместимому API. При заданном ключе Cloud.ru становится запасным поставщиком разборов впереди Groq; прокси не нужен, данные остаются в России. Какой моделью отвечать, задаёт соседнее поле «Модель Cloud.ru». Модели «cloudru» для резюме и рекомендаций ключ отсюда не передаётся: она читает ключ и модель только из окружения сервера.',
+        howTo: 'console.cloud.ru → Evolution Foundation Models (AI Factory) → API-ключи → создать ключ. Модель задаётся в поле «Модель Cloud.ru»: берите только модели с пометкой «Данные остаются в РФ», «внешние» модели каталога (Claude, GPT, Gemini) уводят данные за рубеж.',
         secret: true,
         example: 'ключ из консоли Cloud.ru',
+    },
+    {
+        key: 'CLOUDRU_MODEL',
+        group: 'ai-keys',
+        label: 'Модель Cloud.ru',
+        description:
+            'Какой моделью Cloud.ru отвечает запасной разбор, когда задан «Ключ Cloud.ru». Пусто — действует модель по умолчанию, она показана у поля.',
+        howTo: 'console.cloud.ru → Foundation Models → Модели → карточка модели → кнопка «Использовать»: имя — в строке model примера вызова, пишется с автором через косую черту, как в примере у поля. Берите модели с пометкой «Данные остаются в РФ». Если модель убрали из каталога, запасной разбор перестаёт отвечать — тогда впишите здесь имя живой модели, выкладка не нужна.',
+        secret: false,
+        example: CLOUDRU_DEFAULT_MODEL,
+        defaultValue: CLOUDRU_DEFAULT_MODEL,
     },
     ...LLM_FALLBACK_SETTINGS,
     ...LLM_GATEWAY_SETTINGS,

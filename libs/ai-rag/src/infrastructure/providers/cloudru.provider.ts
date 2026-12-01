@@ -5,6 +5,10 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { ChatOpenAI, OpenAIEmbeddings } from '@langchain/openai';
+import {
+    CLOUDRU_DEFAULT_BASE_URL,
+    CLOUDRU_DEFAULT_MODEL,
+} from '@lib/ai-presets';
 import { Semaphore, parseConcurrency } from '@lib/shared';
 import { ChainBuilderService } from '../../application/chain-builder.service';
 import {
@@ -16,10 +20,6 @@ import { extractResult } from '../../application/extract-result.util';
 import { CombinedCallAnalysisService } from '../../application/combined-call-analysis.service';
 import { invokeChat } from '../../application/invoke-chat.util';
 
-/** OpenAI-совместимый endpoint Cloud.ru Evolution Foundation Models. */
-const DEFAULT_CLOUDRU_BASE_URL = 'https://foundation-models.api.cloud.ru/v1';
-/** Дефолтная LLM каталога (id в формате vendor/model — сверять с каталогом Cloud.ru). */
-const DEFAULT_CLOUDRU_MODEL = 'Qwen/Qwen3-235B-A22B-Instruct-2507';
 /** Дефолтные embeddings — открытая мультиязычная bge-m3 (русский поддерживает). */
 const DEFAULT_CLOUDRU_EMBEDDINGS_MODEL = 'BAAI/bge-m3';
 /** Дефолтный лимит одновременных обращений (env CLOUDRU_CONCURRENCY). */
@@ -64,9 +64,9 @@ export class CloudRuProvider implements LlmProvider {
         this.apiKey = configService.get<string>('CLOUDRU_API_KEY');
         this.baseUrl =
             configService.get<string>('CLOUDRU_BASE_URL') ??
-            DEFAULT_CLOUDRU_BASE_URL;
+            CLOUDRU_DEFAULT_BASE_URL;
         this.model =
-            configService.get<string>('CLOUDRU_MODEL') ?? DEFAULT_CLOUDRU_MODEL;
+            configService.get<string>('CLOUDRU_MODEL') ?? CLOUDRU_DEFAULT_MODEL;
         this.embeddingsModel =
             configService.get<string>('CLOUDRU_EMBEDDINGS_MODEL') ??
             DEFAULT_CLOUDRU_EMBEDDINGS_MODEL;

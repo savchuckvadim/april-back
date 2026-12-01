@@ -109,7 +109,7 @@ export class PortalKeysResponseDto implements PortalKeysRecord {
         description:
             'Id модели в каталоге провайдера клиента. Не задан — берётся ' +
             'модель по умолчанию для выбранного провайдера.',
-        example: 'Qwen/Qwen3-235B-A22B-Instruct-2507',
+        example: 'ai-sage/GigaChat3.5-432B-A28B',
         type: String,
         nullable: true,
     })

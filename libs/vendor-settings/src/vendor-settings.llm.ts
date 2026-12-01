@@ -1,3 +1,4 @@
+import { CLOUDRU_DEFAULT_MODEL } from '@lib/ai-presets';
 import type { VendorSettingDefinition } from './vendor-settings.registry';
 import {
     type IntegerSettingRule,
@@ -251,9 +252,9 @@ export const LLM_FALLBACK_SETTINGS: readonly VendorSettingDefinition[] = [
         group: 'ai-keys',
         label: 'Свой запасной поставщик разборов: модель',
         description: 'Имя модели у поставщика. Без модели адрес не действует.',
-        howTo: 'Как в каталоге поставщика, например Qwen/Qwen3-235B-A22B-Instruct-2507 у Cloud.ru.',
+        howTo: `Как в каталоге поставщика, например ${CLOUDRU_DEFAULT_MODEL} у Cloud.ru.`,
         secret: false,
-        example: 'Qwen/Qwen3-235B-A22B-Instruct-2507',
+        example: CLOUDRU_DEFAULT_MODEL,
     },
     {
         key: 'LLM_FALLBACK_JSON_MODE',

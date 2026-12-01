@@ -241,4 +241,34 @@ describe('VendorSettingsService', () => {
             defaultValue: null,
         });
     });
+
+    it('модель Cloud.ru: из админки — открыто и важнее env; пусто — снова env, без env — умолчание', async () => {
+        const { service } = setup({ CLOUDRU_MODEL: 'env/model' });
+        const saved = await service.save(
+            'CLOUDRU_MODEL',
+            ' ai-sage/GigaChat3-10B-A1.8B ',
+            'vadim',
+        );
+        expect(saved).toMatchObject({
+            secret: false,
+            value: 'ai-sage/GigaChat3-10B-A1.8B',
+            source: 'admin',
+            defaultValue: 'ai-sage/GigaChat3.5-432B-A28B',
+        });
+        expect(
+            await service.getMany(['CLOUDRU_API_KEY', 'CLOUDRU_MODEL']),
+        ).toEqual({
+            CLOUDRU_API_KEY: null,
+            CLOUDRU_MODEL: 'ai-sage/GigaChat3-10B-A1.8B',
+        });
+
+        await service.save('CLOUDRU_MODEL', '  ', 'vadim');
+        expect(await service.get('CLOUDRU_MODEL')).toBe('env/model');
+
+        const bare = setup().service;
+        expect(
+            (await bare.list()).find(item => item.key === 'CLOUDRU_MODEL'),
+        ).toMatchObject({ source: 'default', isSet: false, envSet: false });
+        expect(await bare.get('CLOUDRU_MODEL')).toBeNull();
+    });
 });

@@ -49,7 +49,7 @@ const { result, usage, model, provider } =
 
 | Группа в админке | Ключи |
 |---|---|
-| Ключи AI-сервисов приложения | `CLOUDRU_API_KEY`, `GROQ_API_KEY`, свой запасной поставщик `LLM_FALLBACK_BASE_URL / _API_KEY / _MODEL / _JSON_MODE / _TIMEOUT_MS` |
+| Ключи AI-сервисов приложения | `CLOUDRU_API_KEY`, `CLOUDRU_MODEL` (пусто — модель по умолчанию из `@lib/ai-presets`), `GROQ_API_KEY`, свой запасной поставщик `LLM_FALLBACK_BASE_URL / _API_KEY / _MODEL / _JSON_MODE / _TIMEOUT_MS` |
 | Разборы звонков: очередь к модели, ожидание и предохранитель | `VIBECODE_ANALYSIS_TIMEOUT_MS` (180 000, 30 000–300 000), `LLM_VIBECODE_KEY_CONCURRENCY` (6), `LLM_VIBECODE_CONCURRENCY` (12), `LLM_CIRCUIT_FAILURES` (5), `LLM_CIRCUIT_WINDOW_SEC` (600), `LLM_CIRCUIT_COOLDOWN_SEC` (300) |
 
 Читает их `LlmGatewaySettingsService` (разбор и значения по умолчанию —

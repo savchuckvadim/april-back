@@ -1,3 +1,4 @@
+import { CLOUDRU_DEFAULT_MODEL } from '@lib/ai-presets';
 import { envOnlyReader } from '../vendor-settings.contract';
 import {
     LLM_FALLBACK_SETTING_KEYS,
@@ -202,6 +203,53 @@ describe('реестр: шлюз модели разборов', () => {
         expect(integerSettingValue(' 7 ', rule)).toBe(7);
         expect(integerSettingValue('0', rule)).toBe(1);
         expect(integerSettingValue('99', rule)).toBe(10);
+    });
+});
+
+/**
+ * Модель Cloud.ru в админке (01.12.2026): прежняя модель по умолчанию ушла
+ * из каталога, а имя задавалось только в env — запасной разбор молчал.
+ */
+describe('реестр: модель Cloud.ru', () => {
+    it('в ключах AI сразу после ключа Cloud.ru, не секрет, умолчание и пример — живая модель', () => {
+        const setting = vendorSettingOf('CLOUDRU_MODEL');
+        expect(isVendorSettingKey('CLOUDRU_MODEL')).toBe(true);
+        expect(setting.group).toBe('ai-keys');
+        expect(setting.label).toBe('Модель Cloud.ru');
+        expect(setting.secret).toBe(false);
+        expect(VENDOR_SECRET_KEYS).not.toContain('CLOUDRU_MODEL');
+        expect(setting.defaultValue).toBe('ai-sage/GigaChat3.5-432B-A28B');
+        expect(setting.defaultValue).toBe(CLOUDRU_DEFAULT_MODEL);
+        expect(setting.example).toBe(CLOUDRU_DEFAULT_MODEL);
+        expect(setting.validate).toBeUndefined();
+
+        const aiKeys = VENDOR_SETTINGS.filter(
+            item => item.group === 'ai-keys',
+        ).map(item => item.key);
+        expect(aiKeys.indexOf('CLOUDRU_MODEL')).toBe(
+            aiKeys.indexOf('CLOUDRU_API_KEY') + 1,
+        );
+    });
+
+    it('подсказки: где взять имя модели; ключ не обещает модель «cloudru» и не называет Qwen', () => {
+        const model = vendorSettingOf('CLOUDRU_MODEL');
+        expect(model.description).toContain('«Ключ Cloud.ru»');
+        expect(model.description).toContain('модель по умолчанию');
+        expect(model.howTo).toContain('«Использовать»');
+        expect(model.howTo).toContain('«Данные остаются в РФ»');
+        expect(model.howTo).toContain('выкладка не нужна');
+
+        const key = vendorSettingOf('CLOUDRU_API_KEY');
+        expect(key.description).toContain('«Модель Cloud.ru»');
+        expect(key.description).not.toContain('Также модель «cloudru»');
+        expect(key.description).toContain('только из окружения сервера');
+        for (const item of VENDOR_SETTINGS) {
+            expect(`${item.description} ${item.howTo}`).not.toContain('Qwen');
+            expect(item.example).not.toContain('Qwen');
+        }
+        expect(vendorSettingOf('LLM_FALLBACK_MODEL').example).toBe(
+            CLOUDRU_DEFAULT_MODEL,
+        );
     });
 });
 
