@@ -71,6 +71,8 @@ export interface CallPageCheckpointView {
     kind?: CheckpointKind;
     /** Чьи слова в цитате; есть только у пункта о клиенте (client). */
     subject?: CheckpointSubject;
+    /** Не проверен из-за сбоя запроса к модели; нет — проверен. */
+    unchecked?: true;
 }
 
 export interface CallPageMethodologyView {

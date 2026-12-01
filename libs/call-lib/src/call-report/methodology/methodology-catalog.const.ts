@@ -117,6 +117,9 @@ export const CHECKPOINT_ERROR_STATUS_TITLES: Readonly<
     not_applicable: 'не применимо',
 };
 
+/** Подпись пункта, не проверенного из-за сбоя запроса его группы. */
+export const CHECKPOINT_UNCHECKED_TITLE = 'не проверено из-за сбоя';
+
 /** Виды пункта — подписи и пояснения для формы. */
 export const CHECKPOINT_KIND_ENTRIES: Readonly<
     Record<CheckpointKind, Omit<CatalogEntry, 'code'>>

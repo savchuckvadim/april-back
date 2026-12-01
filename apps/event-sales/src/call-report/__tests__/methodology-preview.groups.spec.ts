@@ -196,12 +196,14 @@ describe('проверка черновика методики: вид пунк�
         expect(result?.scoreAfter).toBe(4);
     });
 
-    it('группа сорвалась — проверка готова, её пункты «не применимо», группа в списке непроверенных', async () => {
-        const { execute } = makeUseCase('pres.demo_swap');
+    it('группа сорвалась и на повторе — проверка готова, её пункты «не проверено», группа в списке непроверенных', async () => {
+        const { execute, llm } = makeUseCase('pres.demo_swap');
 
         const state = await execute();
 
         expect(state.status).toBe('done');
+        // Четыре запроса и один повтор группы demo.
+        expect(llm.structuredCompletionWithUsage).toHaveBeenCalledTimes(5);
         const methodology = state.result?.methodology;
         expect(methodology?.groupsUnchecked).toEqual(['demo']);
         expect(
@@ -209,8 +211,11 @@ describe('проверка черновика методики: вид пунк�
                 .filter(item =>
                     ['pres.demo_swap', 'pres.step'].includes(item.code),
                 )
-                .map(item => item.status),
-        ).toEqual(['not_applicable', 'not_applicable']);
+                .map(item => [item.status, item.unchecked]),
+        ).toEqual([
+            ['not_applicable', true],
+            ['not_applicable', true],
+        ]);
         expect(methodology?.errorsChecked).toBe(0);
         // Ошибка не проверена — ограничитель на неё не сработал.
         expect(state.result?.scoreAfter).toBe(8);

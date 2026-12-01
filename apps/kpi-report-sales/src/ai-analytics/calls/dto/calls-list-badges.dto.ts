@@ -6,6 +6,10 @@ import {
     type CheckpointKind,
 } from '@lib/call-lib/call-report/methodology/methodology.types';
 import {
+    CHECKPOINT_TONES,
+    type CheckpointTone,
+} from '@lib/call-lib/call-report/methodology/methodology-tone';
+import {
     CALL_BADGE_FAMILIES,
     CALL_BADGE_IDS,
     CALL_BADGE_TONES,
@@ -209,6 +213,25 @@ export class CallsListPointFacetDto implements CallListPointFacet {
         example: 5,
     })
     missed: number;
+
+    @ApiProperty({
+        description:
+            'Тон состояния «исполнен» для показа, посчитан сервером с учётом ' +
+            'вида пункта: у проверки — good, у пункта-ошибки — bad (ошибка ' +
+            'была). Красить по тону, а не по названию состояния.',
+        enum: CHECKPOINT_TONES,
+        example: 'good',
+    })
+    doneTone: CheckpointTone;
+
+    @ApiProperty({
+        description:
+            'Тон состояния «не исполнен»: у проверки — bad, у пункта-ошибки — ' +
+            'good (ошибки не было).',
+        enum: CHECKPOINT_TONES,
+        example: 'bad',
+    })
+    missedTone: CheckpointTone;
 
     @ApiPropertyOptional({
         description:

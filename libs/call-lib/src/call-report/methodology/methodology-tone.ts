@@ -1,0 +1,24 @@
+import type { CheckpointKind, CheckpointStatus } from './methodology.types';
+
+/**
+ * Тон пункта методики для показа (правка ревью 02.12.2026): фронт красит
+ * пункт по тону, а не по статусу — у пункта-ошибки «выполнен» значит
+ * «ошибка была», и по статусу она вышла бы зелёной. Одно выражение для
+ * страницы звонка (пункты и подсветки) и списка разборов. Чистые функции.
+ */
+
+/** Тон пункта: good — хорошо для менеджера, bad — плохо, neutral — не судим. */
+export const CHECKPOINT_TONES = ['good', 'bad', 'neutral'] as const;
+export type CheckpointTone = (typeof CHECKPOINT_TONES)[number];
+
+/**
+ * Тон по статусу и виду: «не применимо» — neutral; проверка выполнена или
+ * ошибки не было — good; проверка пропущена или ошибка была — bad.
+ */
+export function checkpointToneOf(
+    status: CheckpointStatus,
+    kind?: CheckpointKind,
+): CheckpointTone {
+    if (status === 'not_applicable') return 'neutral';
+    return (status === 'done') !== (kind === 'error') ? 'good' : 'bad';
+}

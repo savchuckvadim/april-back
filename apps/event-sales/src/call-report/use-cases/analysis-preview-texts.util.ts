@@ -2,6 +2,7 @@ import {
     CALL_REPORT_SECTIONS,
     CHECKPOINT_ERROR_STATUS_TITLES,
     CHECKPOINT_STATUS_TITLES,
+    CHECKPOINT_UNCHECKED_TITLE as UNCHECKED_STATUS_TITLE,
 } from '@lib/call-lib';
 import type {
     AnalysisPreviewTextCheckpoint,
@@ -159,13 +160,17 @@ function checkpointTexts(value: unknown): AnalysisPreviewTextCheckpoint[] {
     return value.flatMap((item): AnalysisPreviewTextCheckpoint[] => {
         if (!isRecord(item)) return [];
         const title = textOf(item.title);
-        // У пункта-ошибки «выполнен» — «ошибка допущена» (01.12.2026).
-        const status = mapTitleOf(
-            item.kind === 'error'
-                ? CHECKPOINT_ERROR_STATUS_TITLES
-                : CHECKPOINT_STATUS_TITLES,
-            item.status,
-        );
+        // У пункта-ошибки «выполнен» — «ошибка допущена» (01.12.2026); не
+        // проверенный из-за сбоя группы — так и подписан (02.12.2026).
+        const status =
+            item.unchecked === true
+                ? UNCHECKED_STATUS_TITLE
+                : mapTitleOf(
+                      item.kind === 'error'
+                          ? CHECKPOINT_ERROR_STATUS_TITLES
+                          : CHECKPOINT_STATUS_TITLES,
+                      item.status,
+                  );
         if (title === undefined || status === undefined) return [];
 
         return [compact({ title, status, comment: textOf(item.quote) })];

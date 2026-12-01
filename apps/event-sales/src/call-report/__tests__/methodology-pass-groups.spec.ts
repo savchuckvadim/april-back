@@ -1,6 +1,8 @@
+import { LlmUnavailableError } from '@lib/llm-gateway';
 import type { VibecodeStructuredCompletionWithUsage } from '@lib/vibecode';
 import {
     buildMethodologyGroupRequests,
+    hasUncheckedGroups,
     mergeMethodologyGroupAnswers,
     type MethodologyPassRequest,
 } from '../contracts/methodology-pass-groups.contract';
@@ -8,6 +10,7 @@ import {
     METHODOLOGY_GROUP_PARALLEL,
     methodologyCompletionsOf,
     runMethodologyGroups,
+    settleGroupFailures,
     type MethodologyGroupsDeps,
 } from '../services/call-focus-methodology-groups.util';
 import {
@@ -90,6 +93,12 @@ describe('mergeMethodologyGroupAnswers', () => {
         ]);
         expect(merged.spirals).toBeNull();
         expect(merged.groupsUnchecked).toEqual(['needs', 'demo', 'spirals']);
+        // Ответ с непроверенными группами — неполный проход.
+        expect(hasUncheckedGroups(merged)).toBe(true);
+        expect(hasUncheckedGroups({ checkpoints: [], spirals: null })).toBe(
+            false,
+        );
+        expect(hasUncheckedGroups(null)).toBe(false);
     });
 
     it('часть пунктов группы модель не вернула — группа проверена, пропавшие пункты просто отсутствуют', () => {
@@ -132,7 +141,7 @@ describe('runMethodologyGroups', () => {
                     inFlight -= 1;
                 }
             }),
-            settleFailure: jest.fn().mockResolvedValue(undefined),
+            settleFailures: jest.fn().mockResolvedValue(undefined),
             warn: jest.fn(),
         } satisfies MethodologyGroupsDeps;
         return { deps, maxInFlight: () => maxInFlight };
@@ -163,11 +172,11 @@ describe('runMethodologyGroups', () => {
                 outcome.result as { checkpoints: { code: string }[] }
             ).checkpoints.map(entry => entry.code),
         ).toEqual(ORDER);
-        expect(deps.settleFailure).not.toHaveBeenCalled();
+        expect(deps.settleFailures).not.toHaveBeenCalled();
         expect(deps.warn).not.toHaveBeenCalled();
     });
 
-    it('одна группа сорвалась: проход идёт дальше, группа в списке непроверенных, сбой в журнал и тревогу', async () => {
+    it('одна группа сорвалась и на повторе: проход идёт дальше, группа в списке непроверенных, сбой — одним вызовом', async () => {
         const failure = new Error('таймаут');
         const { deps } = makeDeps(request =>
             request.group === 'demo'
@@ -180,22 +189,82 @@ describe('runMethodologyGroups', () => {
             deps,
         );
 
+        // Четыре запроса и один повтор группы demo.
+        expect(deps.call).toHaveBeenCalledTimes(5);
         expect(
             (outcome.result as { groupsUnchecked?: string[] }).groupsUnchecked,
         ).toEqual(['demo']);
         expect(outcome.parts).toHaveLength(3);
         expect(outcome.usage.totalTokens).toBe(360);
-        expect(deps.settleFailure).toHaveBeenCalledTimes(1);
-        expect(deps.settleFailure).toHaveBeenCalledWith(
-            expect.objectContaining({ group: 'demo' }),
-            failure,
+        expect(deps.settleFailures).toHaveBeenCalledTimes(1);
+        const [failures, passFailed] = deps.settleFailures.mock
+            .calls[0] as unknown as [
+            { request: MethodologyPassRequest; error: unknown }[],
+            boolean,
+        ];
+        expect(failures.map(item => [item.request.group, item.error])).toEqual([
+            ['demo', failure],
+        ]);
+        expect(passFailed).toBe(false);
+        expect(deps.warn).toHaveBeenCalledWith(
+            expect.stringContaining('повтор групп demo'),
         );
         expect(deps.warn).toHaveBeenCalledWith(
             expect.stringContaining('не проверены группы demo из 4'),
         );
     });
 
-    it('сорвались все запросы — ошибка первого бросается, как у одного запроса', async () => {
+    it('группа сорвалась один раз — повтор удался: всё проверено, сбоев нет', async () => {
+        let demoCalls = 0;
+        const { deps } = makeDeps(request => {
+            if (request.group === 'demo' && demoCalls++ === 0) {
+                return Promise.reject(new Error('таймаут'));
+            }
+            return Promise.resolve(groupAnswer(request.schema));
+        });
+
+        const outcome = await runMethodologyGroups(
+            { ...PASS, requests: requests() },
+            deps,
+        );
+
+        expect(deps.call).toHaveBeenCalledTimes(5);
+        expect(
+            (outcome.result as { groupsUnchecked?: string[] }).groupsUnchecked,
+        ).toBeUndefined();
+        expect(
+            (
+                outcome.result as { checkpoints: { code: string }[] }
+            ).checkpoints.map(entry => entry.code),
+        ).toEqual(ORDER);
+        expect(outcome.parts).toHaveLength(4);
+        expect(deps.settleFailures).not.toHaveBeenCalled();
+    });
+
+    it('мусор в ответе группы — повтор; расход считается и у негодного ответа', async () => {
+        let demoCalls = 0;
+        const { deps } = makeDeps(request =>
+            Promise.resolve(
+                request.group === 'demo' && demoCalls++ === 0
+                    ? { checkpoints: [], spirals: null }
+                    : groupAnswer(request.schema),
+            ),
+        );
+
+        const outcome = await runMethodologyGroups(
+            { ...PASS, requests: requests() },
+            deps,
+        );
+
+        expect(deps.call).toHaveBeenCalledTimes(5);
+        expect(
+            (outcome.result as { groupsUnchecked?: string[] }).groupsUnchecked,
+        ).toBeUndefined();
+        expect(outcome.parts).toHaveLength(5);
+        expect(outcome.usage.totalTokens).toBe(600);
+    });
+
+    it('сорвались все запросы и повторы — сбои одним вызовом с пометкой «весь проход», затем ошибка первого', async () => {
         const { deps } = makeDeps(request =>
             Promise.reject(new Error(`сбой ${request.group}`)),
         );
@@ -203,7 +272,12 @@ describe('runMethodologyGroups', () => {
         await expect(
             runMethodologyGroups({ ...PASS, requests: requests() }, deps),
         ).rejects.toThrow('сбой needs');
-        expect(deps.settleFailure).not.toHaveBeenCalled();
+        expect(deps.call).toHaveBeenCalledTimes(8);
+        expect(deps.settleFailures).toHaveBeenCalledTimes(1);
+        const [failures, passFailed] = deps.settleFailures.mock
+            .calls[0] as unknown as [unknown[], boolean];
+        expect(failures).toHaveLength(4);
+        expect(passFailed).toBe(true);
     });
 
     it('расход прохода по вызовам: у режима групп — ответы запросов, иначе — сам ответ', () => {
@@ -214,5 +288,82 @@ describe('runMethodologyGroups', () => {
         expect(
             methodologyCompletionsOf({ ...completion({}), parts } as never),
         ).toBe(parts);
+    });
+});
+
+/** Сбои групп после повтора: журнал по каждому, тревога — одна на проход. */
+describe('settleGroupFailures', () => {
+    const unavailable = (message: string) =>
+        new LlmUnavailableError(message, [
+            { provider: 'vibecode', transient: true },
+        ]);
+    const failuresOf = (...errors: unknown[]) =>
+        requests()
+            .slice(0, errors.length)
+            .map((request, index) => ({ request, error: errors[index] }));
+    const makeSettleDeps = () => ({
+        warn: jest.fn(),
+        reportExhausted: jest.fn().mockResolvedValue(undefined),
+    });
+    const context = (attempt: 1 | 2) => ({
+        label: 'методика «Новый клиент»',
+        schemaName: 'call_focus_methodology',
+        domain: 'new.bitrix24.ru',
+        attempt,
+    });
+
+    it('две группы сорвались на поставщике — в журнал обе, тревога одна', async () => {
+        const deps = makeSettleDeps();
+        const first = unavailable('никто не ответил');
+
+        await settleGroupFailures(
+            failuresOf(first, unavailable('и снова')),
+            false,
+            context(1),
+            deps,
+        );
+
+        expect(deps.warn).toHaveBeenCalledTimes(2);
+        expect(deps.reportExhausted).toHaveBeenCalledTimes(1);
+        expect(deps.reportExhausted).toHaveBeenCalledWith(first, {
+            schemaName: 'call_focus_methodology',
+            domain: 'new.bitrix24.ru',
+        });
+    });
+
+    it('весь проход не удался на первой попытке волны — тревогу отправит волна; на повторе — здесь, одну', async () => {
+        const firstTry = makeSettleDeps();
+        await settleGroupFailures(
+            failuresOf(unavailable('a'), unavailable('b')),
+            true,
+            context(1),
+            firstTry,
+        );
+        expect(firstTry.reportExhausted).not.toHaveBeenCalled();
+
+        const secondTry = makeSettleDeps();
+        await settleGroupFailures(
+            failuresOf(unavailable('a'), unavailable('b')),
+            true,
+            context(2),
+            secondTry,
+        );
+        expect(secondTry.reportExhausted).toHaveBeenCalledTimes(1);
+    });
+
+    it('сбой не на поставщике (не LlmUnavailableError) — только журнал', async () => {
+        const deps = makeSettleDeps();
+
+        await settleGroupFailures(
+            failuresOf(new Error('таймаут')),
+            false,
+            context(2),
+            deps,
+        );
+
+        expect(deps.warn).toHaveBeenCalledWith(
+            expect.stringContaining('и после повтора: таймаут'),
+        );
+        expect(deps.reportExhausted).not.toHaveBeenCalled();
     });
 });

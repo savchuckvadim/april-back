@@ -107,6 +107,26 @@ describe('methodology-pass.contract: вид пункта, слова клиен�
         expect(plain).not.toContain('СЛОВА КЛИЕНТА');
     });
 
+    it('пункт-ошибка — всегда «нужна дословная цитата», без противоречия с «цитата по возможности» (K7)', () => {
+        const methodology = groupedMethodology();
+        const factError: Methodology = {
+            ...methodology,
+            checkpoints: methodology.checkpoints.map(item =>
+                item.code === 'pres.demo_swap'
+                    ? { ...item, evidence: 'fact' as const }
+                    : item,
+            ),
+        };
+        const prompt = buildMethodologyPassPrompt(factError, 'presentation');
+        expect(prompt).toContain(
+            `- pres.demo_swap — Подменил совместный просмотр демо-доступом [нужна дословная цитата] ${ERROR_CHECKPOINT_MARKER}`,
+        );
+        // Обычный пункт-факт — по-прежнему «цитата по возможности».
+        expect(prompt).toContain(
+            '- pres.price — Назвал цену после показа [факт разговора, цитата по возможности]',
+        );
+    });
+
     it('явные значения по умолчанию (check, manager, группа в режиме single) — задание то же, что без полей', () => {
         const base = withoutNewFields(groupedMethodology());
         const explicit: Methodology = {

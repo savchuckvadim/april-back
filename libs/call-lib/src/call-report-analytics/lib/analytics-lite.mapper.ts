@@ -107,6 +107,7 @@ export function mapMethodology(
 /**
  * Пункты методики со статусами (checkpoints разбора): только объекты с
  * непустым кодом и статусом из справочника; повтор кода — первое вхождение.
+ * Пункт-ошибка несёт свой вид (список сверяет его с текущей методикой).
  * Нет методики или массива → [].
  */
 function mapPoints(
@@ -121,7 +122,11 @@ function mapPoints(
             continue;
         }
         seen.add(code);
-        points.push({ code, status });
+        points.push(
+            item.kind === 'error'
+                ? { code, status, kind: 'error' }
+                : { code, status },
+        );
     }
     return points;
 }

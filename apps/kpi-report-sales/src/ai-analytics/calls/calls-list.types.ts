@@ -4,6 +4,7 @@
  * JSON-значения: запись проходит через кэш витрины как есть.
  */
 import type { CheckpointKind } from '@lib/call-lib/call-report/methodology/methodology.types';
+import type { CheckpointTone } from '@lib/call-lib/call-report/methodology/methodology-tone';
 import type {
     CallBadgeFamily,
     CallBadgeId,
@@ -172,6 +173,10 @@ export interface CallListPointFacet {
     main: boolean;
     done: number;
     missed: number;
+    /** Тон состояния «исполнен» с учётом вида пункта (у ошибки — bad). */
+    doneTone: CheckpointTone;
+    /** Тон состояния «не исполнен» с учётом вида пункта (у ошибки — good). */
+    missedTone: CheckpointTone;
     /** Вид пункта; есть только у ошибки. */
     kind?: CheckpointKind;
 }

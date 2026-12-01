@@ -3,6 +3,8 @@ export * from './methodology-condition';
 export * from './methodology-result.types';
 export * from './methodology-evaluate';
 export * from './methodology-checkpoint-times';
+export * from './methodology-tone';
+export * from './methodology-kind-guard';
 export * from './methodology.validator';
 export * from './core-caps.const';
 export * from './polyansky.methodology';

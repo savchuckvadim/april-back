@@ -119,6 +119,52 @@ describe('страница звонка: пункты-ошибки и слова
         expect(toneOf(2)).toBe('good');
     });
 
+    it('тон пункта посчитан сервером с учётом вида: допущенная ошибка — bad, не было — good, выполненная проверка — good', () => {
+        expect(page.methodology?.checkpoints.map(item => item.tone)).toEqual([
+            'bad',
+            'good',
+            'good',
+        ]);
+    });
+
+    it('тон и подпись для всех сочетаний: проверка/ошибка × выполнен/пропущен/не относится; пункт непроверенной группы — нейтрально', () => {
+        const all = pageOf({
+            ...ANALYSIS,
+            methodology: {
+                ...ANALYSIS.methodology,
+                checkpoints: [
+                    point('Проверка выполнена', 'done', null),
+                    point('Проверка пропущена', 'missed', null),
+                    point('Проверка не к звонку', 'not_applicable', null),
+                    point('Ошибка была', 'done', null, { kind: 'error' }),
+                    point('Ошибки не было', 'missed', null, { kind: 'error' }),
+                    point('Ошибка не к звонку', 'not_applicable', null, {
+                        kind: 'error',
+                    }),
+                    point('Сбой группы', 'not_applicable', null, {
+                        kind: 'error',
+                        unchecked: true,
+                    }),
+                ],
+            },
+        });
+        expect(
+            all.methodology?.checkpoints.map(item => [
+                item.statusTitle,
+                item.tone,
+                item.unchecked,
+            ]),
+        ).toEqual([
+            ['Выполнен', 'good', undefined],
+            ['Пропущен', 'bad', undefined],
+            ['Не относится к звонку', 'neutral', undefined],
+            ['Ошибка допущена', 'bad', undefined],
+            ['Ошибки нет', 'good', undefined],
+            ['Не относится к звонку', 'neutral', undefined],
+            ['Не проверено из-за сбоя', 'neutral', true],
+        ]);
+    });
+
     it('старый разбор без счётчиков: ошибки не входят в запасной счёт доли, счётчиков ошибок нет', () => {
         const legacy = pageOf({
             ...ANALYSIS,

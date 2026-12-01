@@ -8,7 +8,10 @@
  * handled / outcome, nextStep {set, date}, riskFlags, coachingPriority,
  * weightedScore, versions.
  */
-import type { CheckpointStatus } from '../../call-report/methodology/methodology.types';
+import type {
+    CheckpointKind,
+    CheckpointStatus,
+} from '../../call-report/methodology/methodology.types';
 
 /** Раздел разговора (GREETING, NEEDS, …) с фразой «как было» и вариантами. */
 export interface AnalyticsLiteSection {
@@ -191,6 +194,12 @@ export interface AnalyticsLitePoint {
     /** Код пункта методики (`pres.spirals_min`). */
     code: string;
     status: CheckpointStatus;
+    /**
+     * Вид пункта в разборе; есть только у ошибки (error). Список разборов
+     * сверяет его с видом пункта в текущей методике: не совпал — пункт
+     * читается как «не проверялся» (статус хранится по коду).
+     */
+    kind?: CheckpointKind;
 }
 
 /**

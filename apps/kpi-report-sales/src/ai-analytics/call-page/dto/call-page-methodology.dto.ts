@@ -2,8 +2,10 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
     CHECKPOINT_KINDS,
     CHECKPOINT_SUBJECTS,
+    CHECKPOINT_TONES,
     type CheckpointKind,
     type CheckpointSubject,
+    type CheckpointTone,
 } from '@lib/call-lib';
 import {
     CALL_PAGE_CHECKPOINT_STATUSES,
@@ -37,6 +39,17 @@ export class CallPageCheckpointDto {
         type: String,
     })
     statusTitle: string;
+
+    @ApiProperty({
+        description:
+            'Тон пункта для показа, посчитан сервером с учётом вида пункта: ' +
+            'good — проверка выполнена или ошибки нет, bad — проверка ' +
+            'пропущена или ошибка допущена, neutral — не относится к звонку ' +
+            'или не проверен. Красить пункт по тону, а не по status.',
+        enum: CHECKPOINT_TONES,
+        example: 'bad',
+    })
+    tone: CheckpointTone;
 
     @ApiProperty({
         description: 'Обязательный ли пункт по методике.',
@@ -80,6 +93,16 @@ export class CallPageCheckpointDto {
         example: 'client',
     })
     subject?: CheckpointSubject;
+
+    @ApiPropertyOptional({
+        description:
+            'Пункт не проверен из-за сбоя запроса к модели: статус ' +
+            'not_applicable, подпись «Не проверено из-за сбоя». Нет — проверен.',
+        type: Boolean,
+        enum: [true],
+        example: true,
+    })
+    unchecked?: true;
 }
 
 export class CallPageMethodologyDto {

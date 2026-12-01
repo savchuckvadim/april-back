@@ -1,5 +1,6 @@
 import {
     CHECKPOINT_STATUSES,
+    checkpointKindOf,
     checkpointsForType,
     type CheckpointStatus,
     type Methodology,
@@ -142,8 +143,13 @@ const SPIRALS_SPEC = `СПИРАЛИ ПРЕЗЕНТАЦИИ (spirals) — каж
 вопрос) считает код — не оценивай полноту сам. Показа не было — пустой
 массив [].`;
 
+/**
+ * Пометка о доказательстве. Пункт-ошибка — всегда «нужна дословная
+ * цитата» (правка ревью 02.12.2026): пояснение ошибок требует цитату, и
+ * «цитата по возможности» ему противоречила бы.
+ */
 const evidenceNote = (checkpoint: MethodologyCheckpoint): string =>
-    checkpoint.evidence === 'quote'
+    checkpoint.evidence === 'quote' || checkpointKindOf(checkpoint) === 'error'
         ? '[нужна дословная цитата]'
         : '[факт разговора, цитата по возможности]';
 

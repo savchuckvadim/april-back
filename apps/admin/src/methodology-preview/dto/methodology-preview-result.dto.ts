@@ -95,6 +95,17 @@ export class PreviewCheckpointDto implements CheckpointResult {
         example: 'client',
     })
     subject?: CheckpointSubject;
+
+    @ApiPropertyOptional({
+        description:
+            'Пункт не проверен из-за сбоя: запрос его группы к модели не ' +
+            'удался и после повтора. Статус not_applicable, но это не «не ' +
+            'относится к разговору». Нет — проверен.',
+        type: Boolean,
+        enum: [true],
+        example: true,
+    })
+    unchecked?: true;
 }
 
 /** Виток спирали презентации. */

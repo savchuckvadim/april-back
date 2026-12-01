@@ -4,6 +4,7 @@ import {
 } from '@lib/portal-lib/pbx/pbx-aicall-smart';
 import {
     parseCheckpoints,
+    validateErrorConditions,
     validateGroupLimit,
 } from './methodology-checkpoint.validator';
 import {
@@ -286,6 +287,7 @@ export function parseMethodology(input: unknown): MethodologyParseResult {
         checkpoints.map(checkpoint => checkpoint.code),
     );
     const caps = parseCaps(input.caps, allowedTypes, checkpointCodes, errors);
+    validateErrorConditions(checkpoints, caps, errors);
     const spirals = parseSpirals(input.spirals, allowedTypes, errors);
     const sectionAnchors = parseAnchors(input.sectionAnchors, errors);
     const relevance = parseRelevance(input.relevance, allowedTypes, errors);

@@ -7,11 +7,10 @@
 import { methodologyDisplayTitle } from '@lib/call-lib';
 import { objectionTitleOf } from '@lib/sales-ai-analytics';
 import {
-    CALL_PAGE_CHECKPOINT_ERROR_STATUS_TITLES,
-    CALL_PAGE_CHECKPOINT_STATUS_TITLES,
     CALL_PAGE_CHECKPOINT_STATUSES,
     type CallPageCheckpointStatus,
 } from './call-page.const';
+import { presentCallPageCheckpoint } from './call-page-checkpoint.presenter';
 import { presentConversation } from './call-page-conversation.presenter';
 import type { CallPageCallSource } from './call-page-conversation.types';
 import {
@@ -117,19 +116,15 @@ function methodologyOf(
     const checkpoints: CallPageCheckpointDto[] = [];
     methodology.checkpoints.forEach((checkpoint, position) => {
         if (!isCheckpointStatus(checkpoint.status)) return;
-        checkpoints.push({
-            title: checkpoint.title,
-            status: checkpoint.status,
-            // У пункта-ошибки «выполнен» — «ошибка допущена» (01.12.2026).
-            statusTitle: (checkpoint.kind === 'error'
-                ? CALL_PAGE_CHECKPOINT_ERROR_STATUS_TITLES
-                : CALL_PAGE_CHECKPOINT_STATUS_TITLES)[checkpoint.status],
-            mandatory: checkpoint.mandatory,
-            quote: checkpoint.quote,
-            highlightId: highlightIds[position] ?? null,
-            ...(checkpoint.kind ? { kind: checkpoint.kind } : {}),
-            ...(checkpoint.subject ? { subject: checkpoint.subject } : {}),
-        });
+        // Подпись и тон — по виду пункта (у ошибки «выполнен» — «ошибка
+        // допущена», плохо), не проверенный из-за сбоя — отдельной подписью.
+        checkpoints.push(
+            presentCallPageCheckpoint(
+                checkpoint,
+                checkpoint.status,
+                highlightIds[position] ?? null,
+            ),
+        );
     });
     // Ошибки в долю выполнения не входят — и в запасном счёте старых записей.
     const applicable = checkpoints.filter(

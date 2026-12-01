@@ -261,6 +261,19 @@ export class AgentCheckpointResultDto implements CheckpointResult {
     @IsString()
     @IsIn(CHECKPOINT_SUBJECTS)
     subject?: CheckpointSubject;
+
+    @ApiPropertyOptional({
+        description:
+            'Пункт не проверен из-за сбоя: запрос его группы к модели не ' +
+            'удался (режим групп). Статус not_applicable, но показывается ' +
+            '«не проверено из-за сбоя». Нет — пункт проверен.',
+        type: Boolean,
+        enum: [true],
+        example: true,
+    })
+    @IsOptional()
+    @IsIn([true])
+    unchecked?: true;
 }
 
 /** Сработавший ограничитель оценки. */

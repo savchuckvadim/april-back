@@ -279,9 +279,61 @@ describe('agent-analysis-methodology-render.util: пункты-ошибки', ()
             'пунктов выполнено 0 из 0, ошибок допущено 1 из 2[/b]',
         );
         expect(comment).toContain(
-            '✗ Пункт demo — «Пришлю демо-доступ» (01:01)',
+            '✗ Пункт demo — ошибка допущена — «Пришлю демо-доступ» (01:01)',
         );
         expect(comment).toContain('✓ Пункт price — ошибки нет');
         expect(comment).toContain('✗ Пункт slang — ошибка допущена');
+    });
+
+    it('ошибки не было, но цитата есть — всё равно «ошибки нет», без цитаты рядом с названием ошибки', () => {
+        const comment = renderMethodologyCheckpointsComment(
+            dto({
+                methodology: {
+                    code: 'new-client',
+                    version: '1.0.0',
+                    title: 'Новый клиент',
+                    checkpointsDone: 0,
+                    checkpointsTotal: 0,
+                    errorsFound: 0,
+                    errorsChecked: 1,
+                    spirals: null,
+                    spiralsFull: null,
+                    spiralsMinFull: null,
+                    checkpoints: [
+                        point('demo', 'missed', 'Давайте посмотрим вместе'),
+                    ],
+                },
+            }),
+        );
+
+        expect(comment).toContain('✓ Пункт demo — ошибки нет');
+        expect(comment).not.toContain('Давайте посмотрим вместе');
+    });
+
+    it('пункт непроверенной группы — «не проверено из-за сбоя», не «не применимо»', () => {
+        const comment = renderMethodologyCheckpointsComment(
+            dto({
+                methodology: {
+                    code: 'new-client',
+                    version: '1.0.0',
+                    title: 'Новый клиент',
+                    checkpointsDone: 0,
+                    checkpointsTotal: 0,
+                    groupsUnchecked: ['demo'],
+                    spirals: null,
+                    spiralsFull: null,
+                    spiralsMinFull: null,
+                    checkpoints: [
+                        {
+                            ...point('demo', 'not_applicable', null),
+                            unchecked: true as const,
+                        },
+                    ],
+                },
+            }),
+        );
+
+        expect(comment).toContain('– Пункт demo — не проверено из-за сбоя');
+        expect(comment).not.toContain('не применимо к этому разговору');
     });
 });

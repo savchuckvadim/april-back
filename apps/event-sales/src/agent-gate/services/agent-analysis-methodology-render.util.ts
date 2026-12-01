@@ -1,4 +1,8 @@
-import { CALL_REPORT_SECTIONS, methodologyDisplayTitle } from '@lib/call-lib';
+import {
+    CALL_REPORT_SECTIONS,
+    CHECKPOINT_UNCHECKED_TITLE,
+    methodologyDisplayTitle,
+} from '@lib/call-lib';
 import type { AgentCallAnalysisDto } from '../dto/agent-analysis-request.dto';
 import type {
     AgentCapTriggeredDto,
@@ -43,14 +47,24 @@ const ERROR_STATUS_MARK: Readonly<
     not_applicable: '–',
 };
 
-/** Пояснение без цитаты: пропущенный пункт или пункт-ошибка. */
-function noQuoteNote(checkpoint: AgentCheckpointResultDto): string {
-    if (checkpoint.kind === 'error') {
-        return checkpoint.status === 'done'
-            ? ' — ошибка допущена'
-            : ' — ошибки нет';
-    }
-    return checkpoint.status === 'missed' ? ' — пропущено' : '';
+/** Цитата с временем: « — «…» (мм:сс)»; цитаты нет — пусто. */
+function quoteNote(checkpoint: AgentCheckpointResultDto): string {
+    if (!checkpoint.quote) return '';
+    const time =
+        checkpoint.startSec !== null ? ` (${mmss(checkpoint.startSec)})` : '';
+    return ` — «${checkpoint.quote}»${time}`;
+}
+
+/**
+ * Пункт-ошибка: пояснение есть всегда (правка ревью 02.12.2026), чтобы
+ * строка не читалась как подтверждение ошибки. «Была» — с цитатой, где
+ * прозвучала; «не было» — без цитаты: цитата пропуска — что прозвучало
+ * вместо, рядом с названием ошибки она читалась бы как сама ошибка.
+ */
+function errorNote(checkpoint: AgentCheckpointResultDto): string {
+    return checkpoint.status === 'done'
+        ? ` — ошибка допущена${quoteNote(checkpoint)}`
+        : ' — ошибки нет';
 }
 
 function checkpointLine(checkpoint: AgentCheckpointResultDto): string {
@@ -58,17 +72,19 @@ function checkpointLine(checkpoint: AgentCheckpointResultDto): string {
         checkpoint.kind === 'error' ? ERROR_STATUS_MARK : STATUS_MARK
     )[checkpoint.status];
     const optional = checkpoint.mandatory ? '' : ' (по желанию)';
+    if (checkpoint.unchecked === true) {
+        return `${mark} ${checkpoint.title}${optional} — ${CHECKPOINT_UNCHECKED_TITLE}`;
+    }
     if (checkpoint.status === 'not_applicable') {
         return `${mark} ${checkpoint.title}${optional} — не применимо к этому разговору`;
     }
-    const quote = checkpoint.quote
-        ? ` — «${checkpoint.quote}»${
-              checkpoint.startSec !== null
-                  ? ` (${mmss(checkpoint.startSec)})`
-                  : ''
-          }`
-        : noQuoteNote(checkpoint);
-    return `${mark} ${checkpoint.title}${optional}${quote}`;
+    if (checkpoint.kind === 'error') {
+        return `${mark} ${checkpoint.title}${optional}${errorNote(checkpoint)}`;
+    }
+    const note =
+        quoteNote(checkpoint) ||
+        (checkpoint.status === 'missed' ? ' — пропущено' : '');
+    return `${mark} ${checkpoint.title}${optional}${note}`;
 }
 
 /**

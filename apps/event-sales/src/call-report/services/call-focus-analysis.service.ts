@@ -91,7 +91,12 @@ import {
 import {
     methodologyCompletionsOf,
     runMethodologyGroups,
+    settleGroupFailures,
 } from './call-focus-methodology-groups.util';
+import {
+    methodologyPassToStore,
+    reusableMethodologyPass,
+} from './call-focus-methodology-stored.util';
 import { longTokens, longUserContent } from '../long-call/long-call-focus.util';
 import { LongCallInputService } from '../long-call/long-call-input.service';
 import { withLongCallMark } from '../long-call/long-call-mark.util';
@@ -394,14 +399,10 @@ export class CallFocusAnalysisService {
             // и по частям не смешиваем.
             const stored = longInput ? undefined : options?.stored;
             // Ответ прохода методики годится, пока у портала та же методика
-            // той же версии.
-            const keptMethodology = stored?.methodology;
-            const storedMethodology =
-                methodologyPass &&
-                keptMethodology &&
-                keptMethodology.tag === resolved?.versionTag
-                    ? keptMethodology.result
-                    : null;
+            // той же версии и тех же пунктов, и только полный.
+            const storedMethodology = methodologyPass
+                ? reusableMethodologyPass(stored?.methodology, resolved)
+                : null;
             const livePasses = passes.filter(pass => !stored?.passes[pass.key]);
             // Проходы идут одновременно; сорвался ровно один и по временной
             // причине — он повторяется (call-focus-retry.util.ts).
@@ -558,14 +559,11 @@ export class CallFocusAnalysisService {
             if (incompleteParts.length > 0 && !longInput) {
                 dto.extra = {
                     ...(dto.extra ?? {}),
+                    // Неполный ответ методики (непроверенные группы) не
+                    // хранится: догон переспросит проход.
                     [STORED_FOCUS_PASSES_KEY]: buildStoredFocusPasses(
                         byKey,
-                        methodologyResult && resolved
-                            ? {
-                                  tag: resolved.versionTag,
-                                  result: methodologyResult,
-                              }
-                            : null,
+                        methodologyPassToStore(methodologyResult, resolved),
                         promptVersionFor(quoteEvidence),
                     ),
                 };
@@ -735,7 +733,9 @@ export class CallFocusAnalysisService {
      * Проход методики: один запрос или (passMode groups) запрос на каждую
      * группу пунктов и спирали — не больше трёх одновременно, ответы
      * склеены в один (call-focus-methodology-groups.util). Сорвавшаяся
-     * группа — в журнал и тревогу здесь, проход идёт дальше без неё.
+     * группа повторяется один раз; не удался и повтор — в журнал и не
+     * больше одной тревоги на проход, проход идёт дальше без неё (разбор
+     * неполный — focusIncompleteParts).
      */
     private callMethodology(
         pass: MethodologyPassSpec,
@@ -756,6 +756,8 @@ export class CallFocusAnalysisService {
             );
         }
         return runMethodologyGroups(pass, {
+            // Тревога у запросов групп всегда отложена (попытка 1): на
+            // проход — не больше одной (settleGroupFailures).
             call: request =>
                 this.callFocus(
                     {
@@ -766,20 +768,21 @@ export class CallFocusAnalysisService {
                     sharedContext,
                     userContent,
                     domain,
-                    attempt,
+                    1,
                     model,
                 ),
-            settleFailure: async (request, error) => {
-                await settleWaveCall(
-                    { ok: false, error, attempts: attempt },
+            settleFailures: (failures, passFailed) =>
+                settleGroupFailures(
+                    failures,
+                    passFailed,
                     {
-                        title: `Запрос группы «${request.group}» прохода «${pass.label}»`,
+                        label: pass.label,
                         schemaName: focusSchemaName(pass.key),
                         domain,
+                        attempt,
                     },
                     this.settleDeps(),
-                );
-            },
+                ),
             warn: message => this.logger.warn(`${message} (${domain})`),
         });
     }

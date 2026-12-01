@@ -244,6 +244,90 @@ describe('MethodologyAdminService', () => {
         });
     });
 
+    it('save: смена вида пункта у существующего кода — 409 с подсказкой завести новый код; новый код и тот же вид — сохраняются', async () => {
+        const stored = row();
+        const { service, repository } = makeService([stored]);
+        const asError = {
+            ...OWN_CONFIG,
+            checkpoints: [
+                {
+                    ...OWN_CONFIG.checkpoints[0],
+                    evidence: 'quote',
+                    kind: 'error',
+                },
+            ],
+        };
+
+        const rejected = service.save({
+            id: stored.id,
+            scope: 'portal',
+            portalDomain: DOMAIN,
+            isActive: true,
+            config: asError,
+            updatedBy: 'vadim',
+        });
+        await expect(rejected).rejects.toBeInstanceOf(ConflictException);
+        await rejected.catch((error: ConflictException) => {
+            expect(error.getResponse()).toMatchObject({
+                errors: [
+                    expect.stringMatching(
+                        /^checkpoints\[0\]\.kind: у пункта «pres\.own» нельзя менять вид \(было «проверка», стало «ошибка»\).*новым кодом/,
+                    ),
+                ],
+            });
+        });
+        expect(repository.upsert).not.toHaveBeenCalled();
+
+        // Ошибка под новым кодом рядом с прежним пунктом — можно.
+        await service.save({
+            id: stored.id,
+            scope: 'portal',
+            portalDomain: DOMAIN,
+            isActive: true,
+            config: {
+                ...OWN_CONFIG,
+                checkpoints: [
+                    ...OWN_CONFIG.checkpoints,
+                    { ...asError.checkpoints[0], code: 'pres.own_error' },
+                ],
+            },
+            updatedBy: 'vadim',
+        });
+        expect(repository.upsert).toHaveBeenCalledTimes(1);
+    });
+
+    it('save новой строки с кодом встроенной методики: вид её пунктов тоже не меняется', async () => {
+        const { service, repository } = makeService();
+        const [first, ...rest] = POLYANSKY_METHODOLOGY.checkpoints;
+
+        await expect(
+            service.save({
+                id: null,
+                scope: 'common',
+                portalDomain: null,
+                isActive: true,
+                config: {
+                    ...POLYANSKY_METHODOLOGY,
+                    checkpoints: [
+                        {
+                            ...first,
+                            evidence: 'quote',
+                            rule: undefined,
+                            kind: 'error',
+                        },
+                        ...rest,
+                    ],
+                },
+                updatedBy: 'vadim',
+            }),
+        ).rejects.toMatchObject({
+            response: {
+                errors: [expect.stringContaining('нельзя менять вид')],
+            },
+        });
+        expect(repository.upsert).not.toHaveBeenCalled();
+    });
+
     it('save общего слоя: домен не пишется даже если передан', async () => {
         const { service, repository } = makeService();
         await service.save({

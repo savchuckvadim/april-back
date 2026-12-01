@@ -16,6 +16,7 @@ import type {
 import {
     CHECKPOINT_KIND_DEFAULT,
     CHECKPOINT_SUBJECT_DEFAULT,
+    checkpointGroupOf,
     checkpointKindOf,
     checkpointSubjectOf,
     checkpointsForType,
@@ -67,32 +68,58 @@ function ruleApplicable(
     });
 }
 
+/**
+ * Статус ответа модели. Пункт, который модель не вернула, — «не применимо»:
+ * менеджера нельзя штрафовать за сбой модели. Ошибка «была» без цитаты —
+ * тоже «не применимо» (правка ревью 02.12.2026): обвинение без цитаты не
+ * считается и не срезает оценку.
+ */
+function modelStatusOf(
+    checkpoint: MethodologyCheckpoint,
+    raw: MethodologyPassRaw['checkpoints'][number] | undefined,
+    quote: string | null,
+): CheckpointStatus {
+    const status = raw?.status ?? 'not_applicable';
+    return checkpointKindOf(checkpoint) === 'error' &&
+        status === 'done' &&
+        quote === null
+        ? 'not_applicable'
+        : status;
+}
+
 function fromModel(
     checkpoint: MethodologyCheckpoint,
     pass: MethodologyPassRaw | null,
     connectionLost: boolean,
 ): CheckpointResult {
     const raw = pass?.checkpoints.find(item => item.code === checkpoint.code);
+    const quote = cleanText(raw?.quote);
+    // Группа пункта не проверена (её запрос не удался) — не «не относится к
+    // звонку», а «не проверено из-за сбоя».
+    const unchecked =
+        raw === undefined &&
+        (pass?.groupsUnchecked ?? []).includes(checkpointGroupOf(checkpoint));
     return {
         code: checkpoint.code,
         title: checkpoint.title,
-        // Пункт, который модель не вернула, не считаем ни выполненным, ни
-        // пропущенным — менеджера нельзя штрафовать за сбой модели. Пропуск
-        // пункта о завершении разговора при обрыве связи не засчитывается.
+        // Винящий статус пункта о завершении разговора при обрыве связи не
+        // засчитывается (у ошибки — «была», у проверки — «пропущен»).
         status: statusUnderConnectionLost(
-            raw?.status ?? 'not_applicable',
+            modelStatusOf(checkpoint, raw, quote),
             checkpoint.ending === true,
             connectionLost,
+            checkpointKindOf(checkpoint),
         ),
         mandatory: checkpoint.mandatory,
         source: 'model',
-        quote: cleanText(raw?.quote),
+        quote,
         // Секундам модели не верим (01.12.2026: [05:41] → 5, [11:33] → 1133):
         // время ставит код по цитате в расшифровке при приёме разбора
         // (placeCheckpointTimes, methodology-checkpoint-times).
         startSec: null,
         endSec: null,
         ...kindFieldsOf(checkpoint),
+        ...(unchecked ? { unchecked: true as const } : {}),
     };
 }
 
@@ -106,11 +133,13 @@ function fromRule(
             ? 'done'
             : 'missed'
         : 'not_applicable';
-    // Правило про конец разговора при обрыве связи не может быть «не выполнено».
+    // Правило про конец разговора при обрыве связи не винит: проверка не
+    // «пропущена», ошибка не «была».
     const status = statusUnderConnectionLost(
         evaluated,
         ruleEndsCall(checkpoint),
         isConnectionLostFacts(context.facts),
+        checkpointKindOf(checkpoint),
     );
     return {
         code: checkpoint.code,

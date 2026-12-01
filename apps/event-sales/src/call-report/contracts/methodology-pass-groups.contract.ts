@@ -120,6 +120,24 @@ function usableAnswer(
 }
 
 /**
+ * Ответ группы годится в склейку (объект, есть свои пункты или спирали):
+ * негодный ответ запрос группы повторяет.
+ */
+export const isUsableGroupAnswer = (answer: MethodologyGroupAnswer): boolean =>
+    usableAnswer(answer) !== null;
+
+/**
+ * В ответе прохода есть непроверенные группы — проход неполный: разбор
+ * помечается недоделанным, ответ не сохраняется для повторного
+ * использования (догон переспросит проход).
+ */
+export const hasUncheckedGroups = (result: unknown): boolean =>
+    typeof result === 'object' &&
+    result !== null &&
+    Array.isArray((result as { groupsUnchecked?: unknown }).groupsUnchecked) &&
+    (result as { groupsUnchecked: unknown[] }).groupsUnchecked.length > 0;
+
+/**
  * Ответы групп → один ответ прохода той же формы, что у одного запроса:
  * пункты в порядке конфига (`order` — коды модельных пунктов типа),
  * спирали из запроса спиралей. Группа, чей запрос не удался или вернул

@@ -25,13 +25,21 @@ export const rowOf = (
     ...fields,
 });
 
-/** Статусы пунктов звонка в записи по кодам выборки (нет в `statuses` — не проверялся). */
+/**
+ * Статусы пунктов звонка в записи по кодам выборки (нет в `statuses` — не
+ * проверялся); `errorCodes` — пункты, которые в разборе были ошибками.
+ */
 export const pointsOf = (
     codes: readonly string[],
     statuses: Record<string, CheckpointStatus>,
+    errorCodes: readonly string[] = [],
 ): string =>
     encodePoints(
-        Object.entries(statuses).map(([code, status]) => ({ code, status })),
+        Object.entries(statuses).map(([code, status]) =>
+            errorCodes.includes(code)
+                ? { code, status, kind: 'error' as const }
+                : { code, status },
+        ),
         codes,
     );
 

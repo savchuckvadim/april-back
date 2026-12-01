@@ -26,6 +26,7 @@ import {
 } from './methodology.types';
 import { BUILTIN_METHODOLOGIES } from './polyansky.methodology';
 import { methodologyDisplayTitle } from './methodology-display-title';
+import { checkpointKindChanges } from './methodology-kind-guard';
 
 /** Строка списка методик в админке: таблица или встроенная (id null). */
 export interface MethodologyListItem {
@@ -179,6 +180,18 @@ export class MethodologyAdminService {
                 'Своей методике портала нужен домен портала',
             );
         }
+        // Вид пункта у существующего кода не меняется: прежние разборы
+        // хранят статус по коду (methodology-kind-guard).
+        const kindErrors = checkpointKindChanges(
+            await this.storedConfigOf(input.id, parsed.value.code),
+            parsed.value,
+        );
+        if (kindErrors.length > 0) {
+            throw new ConflictException({
+                message: 'Конфиг методики не прошёл проверку',
+                errors: kindErrors,
+            });
+        }
         const upsert: MethodologyUpsert = {
             id: input.id,
             code: parsed.value.code,
@@ -196,6 +209,18 @@ export class MethodologyAdminService {
             `Методика «${row.code}» ${row.version} (${row.scope}${row.portalDomain ? `, ${row.portalDomain}` : ''}) сохранена ${input.updatedBy ?? ''}`.trim(),
         );
         return this.detailOf(row);
+    }
+
+    /**
+     * Прежний конфиг этой методики: сохраняемая строка (по id), иначе
+     * встроенная с тем же кодом; нет — null.
+     */
+    private async storedConfigOf(
+        id: string | null,
+        code: string,
+    ): Promise<unknown> {
+        const row = id === null ? null : await this.repository.findById(id);
+        return row?.config ?? BUILTIN_METHODOLOGIES[code] ?? null;
     }
 
     private itemOf(row: MethodologyRow): MethodologyListItem {

@@ -7,9 +7,12 @@ import {
     CHECKPOINT_SUBJECTS,
     METHODOLOGY_GROUPS_MAX,
     checkpointGroupOf,
+    checkpointKindOf,
     type CheckpointKind,
     type CheckpointSubject,
+    type MethodologyCap,
     type MethodologyCheckpoint,
+    type MethodologyCondition,
 } from './methodology.types';
 import {
     isRecord,
@@ -196,6 +199,17 @@ export function parseCheckpoints(
         }
         if (rule !== undefined) checkpoint.rule = rule;
         Object.assign(checkpoint, parseCheckpointOptions(item, path, errors));
+        // Ошибку модель засчитывает только с цитатой (правка ревью
+        // 02.12.2026): пункт-ошибка без правила — только evidence: quote.
+        if (
+            checkpoint.kind === 'error' &&
+            checkpoint.rule === undefined &&
+            evidence === 'fact'
+        ) {
+            errors.push(
+                `${path}.evidence: пункт-ошибка подтверждается только дословной цитатой — укажите quote`,
+            );
+        }
         result.push(checkpoint);
     });
     return result;
@@ -227,4 +241,46 @@ export function validateGroupLimit(
             );
         }
     }
+}
+
+/**
+ * Условие «пункт пропущен» по пункту-ошибке (правка ревью 02.12.2026):
+ * у ошибки «пропущен» значит «ошибки не было» — ограничитель или правило
+ * на нём срабатывали бы за хорошую работу. Условие по ошибке — только
+ * checkpoint_done («ошибка допущена»).
+ */
+export function validateErrorConditions(
+    checkpoints: readonly MethodologyCheckpoint[],
+    caps: readonly MethodologyCap[],
+    errors: string[],
+): void {
+    const errorCodes = new Set(
+        checkpoints
+            .filter(checkpoint => checkpointKindOf(checkpoint) === 'error')
+            .map(checkpoint => checkpoint.code),
+    );
+    if (errorCodes.size === 0) return;
+    const check = (
+        conditions: readonly MethodologyCondition[],
+        path: string,
+    ): void =>
+        conditions.forEach((condition, index) => {
+            if (
+                condition.op === 'checkpoint_missed' &&
+                condition.checkpoint !== undefined &&
+                errorCodes.has(condition.checkpoint)
+            ) {
+                errors.push(
+                    `${path}[${index}].op: «${condition.checkpoint}» — пункт-ошибка, ` +
+                        'у него «пропущен» значит «ошибки не было»; условие по ошибке — ' +
+                        'checkpoint_done (ошибка допущена)',
+                );
+            }
+        });
+    checkpoints.forEach((checkpoint, index) => {
+        if (checkpoint.rule !== undefined) {
+            check(checkpoint.rule, `checkpoints[${index}].rule`);
+        }
+    });
+    caps.forEach((cap, index) => check(cap.when, `caps[${index}].when`));
 }

@@ -122,14 +122,16 @@ describe('CallFocusAnalysisService: проход методики по груп�
             groupedResolved(),
         );
 
+        // Тревога у запросов групп всегда отложена: на проход — не больше
+        // одной (settleGroupFailures), даже у разовой проверки.
         expect(methodologyCalls()).toEqual([
             {
                 codes: ['pres.needs', 'pres.client_wants'],
-                defer: false,
+                defer: true,
             },
-            { codes: ['pres.demo_swap', 'pres.step'], defer: false },
-            { codes: ['pres.price'], defer: false },
-            { codes: [], defer: false },
+            { codes: ['pres.demo_swap', 'pres.step'], defer: true },
+            { codes: ['pres.price'], defer: true },
+            { codes: [], defer: true },
         ]);
         expect(outcome?.tokens).toBe(4 * 9400);
         expect(outcome?.model).toBe('bitrix/bitrixgpt-5.5');
@@ -149,8 +151,8 @@ describe('CallFocusAnalysisService: проход методики по груп�
         expect(result.groupsUnchecked).toBeUndefined();
     });
 
-    it('проверка черновика: группа сорвалась — проход не падает, группа в списке непроверенных', async () => {
-        const { service, llm } = makeService({
+    it('проверка черновика: группа сорвалась и на повторе — проход не падает, группа в списке непроверенных', async () => {
+        const { service, llm, methodologyCalls } = makeService({
             fail: failDemo(new Error('таймаут')),
         });
 
@@ -161,6 +163,12 @@ describe('CallFocusAnalysisService: проход методики по груп�
             groupedResolved(),
         );
 
+        // Группа demo спрошена дважды: первый раз и повтор.
+        expect(
+            methodologyCalls().filter(call =>
+                call.codes.includes('pres.demo_swap'),
+            ),
+        ).toHaveLength(2);
         expect(
             (outcome?.result as { groupsUnchecked?: string[] }).groupsUnchecked,
         ).toEqual(['demo']);
@@ -168,7 +176,7 @@ describe('CallFocusAnalysisService: проход методики по груп�
         expect(llm.reportExhausted).not.toHaveBeenCalled();
     });
 
-    it('штатный разбор: итог методики с непроверенной группой, ошибками и расходом по каждому запросу', async () => {
+    it('штатный разбор: группа не ответила и на повторе — разбор неполный, ответ методики не сохраняется, тревога одна', async () => {
         const unavailable = new LlmUnavailableError('никто не ответил', [
             { provider: 'vibecode', transient: true },
         ]);
@@ -179,11 +187,18 @@ describe('CallFocusAnalysisService: проход методики по груп�
 
         const dto = await service.run(DOMAIN, 'текст', 'presentation');
 
-        // Первая попытка — тревога отложена у всех запросов групп.
+        // Тревога отложена у всех запросов групп, повтор группы — тоже.
+        expect(methodologyCalls()).toHaveLength(5);
         expect(methodologyCalls().every(call => call.defer)).toBe(true);
-        // Группа сорвалась, а проход удался — отложенная тревога уходит сразу.
+        // Группа сорвалась и на повторе, проход удался — тревога одна.
         expect(llm.reportExhausted).toHaveBeenCalledTimes(1);
-        expect(dto?.incompleteParts).toEqual([]);
+        // Неполный проход методики — разбор неполный, догон переспросит.
+        expect(dto?.incompleteParts).toEqual(['methodology']);
+        const stored = dto?.extra?.focusPasses as
+            | { methodology?: unknown }
+            | undefined;
+        expect(stored).toBeDefined();
+        expect(stored?.methodology).toBeUndefined();
         expect(dto?.methodology?.groupsUnchecked).toEqual(['demo']);
         const byCode = new Map(
             (dto?.methodology?.checkpoints ?? []).map(item => [
@@ -191,10 +206,13 @@ describe('CallFocusAnalysisService: проход методики по груп�
                 item,
             ]),
         );
+        // Не «не относится к звонку», а «не проверено из-за сбоя».
         expect(byCode.get('pres.demo_swap')).toMatchObject({
             kind: 'error',
             status: 'not_applicable',
+            unchecked: true,
         });
+        expect(byCode.get('pres.needs')).not.toHaveProperty('unchecked');
         expect(byCode.get('pres.client_wants')).toMatchObject({
             subject: 'client',
             status: 'done',

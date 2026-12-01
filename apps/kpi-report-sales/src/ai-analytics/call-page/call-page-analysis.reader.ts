@@ -109,6 +109,8 @@ function checkpointOf(item: Json): CallPageCheckpointView | null {
         endSec: seconds(item.endSec),
         // Вид и чьи слова — только у пунктов с непривычным смыслом (01.12.2026).
         ...(item.kind === 'error' ? { kind: 'error' as const } : {}),
+        // Не проверен из-за сбоя запроса группы (правка ревью 02.12.2026).
+        ...(item.unchecked === true ? { unchecked: true as const } : {}),
         ...(item.subject === 'client' ? { subject: 'client' as const } : {}),
     };
 }
