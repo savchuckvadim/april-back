@@ -17,6 +17,19 @@ export class CopyProductRowsService {
         // private readonly telegram: TelegramService,
     ) {}
 
+    /**
+     * В новой сделке уже есть товарные строки. Оба копирования ЗАМЕНЯЮТ
+     * строки целиком (productrows.set), поэтому повтор по сделке, где
+     * строки есть, перетёр бы правку человека — повтор их не копирует.
+     */
+    async targetHasRows(): Promise<boolean> {
+        const response = await this.bitrix.productRow.list({
+            '=ownerType': BitrixOwnerType.DEAL,
+            '=ownerId': this.newDealId,
+        });
+        return (response?.result?.productRows ?? []).length > 0;
+    }
+
     async copyProductFromSmartToDeal(
         serviceSmartId: number,
         portalSmart: IPSmart,
