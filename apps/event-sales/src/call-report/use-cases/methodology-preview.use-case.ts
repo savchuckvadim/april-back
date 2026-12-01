@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import {
     AiService,
     TranscriptionStoreService,
@@ -21,6 +21,8 @@ import { callTypeOfAnalysis } from '../services/call-analysis-rerun.service';
 import { CallContextBuilderService } from '../services/call-context-builder.service';
 import { CallFocusAnalysisService } from '../services/call-focus-analysis.service';
 import { CallReportSettingsService } from '../services/call-report-settings.service';
+import { labelledRowOf } from '../speaker-labels/speaker-labels-row.util';
+import { SpeakerLabelsService } from '../speaker-labels/speaker-labels.service';
 import {
     MethodologyPreviewError,
     buildMethodologyPreviewResult,
@@ -47,6 +49,7 @@ export class MethodologyPreviewUseCase {
         private readonly focusAnalysis: CallFocusAnalysisService,
         private readonly contextBuilder: CallContextBuilderService,
         private readonly settingsService: CallReportSettingsService,
+        @Optional() private readonly speakerLabels?: SpeakerLabelsService,
     ) {}
 
     async execute(
@@ -95,7 +98,11 @@ export class MethodologyPreviewUseCase {
             versionTag: methodologyVersionTag(parsed.value),
         };
 
-        const row = await this.rowOf(data);
+        // Подписи говорящих (настройка портала) — те же, что у штатного разбора.
+        const row = await labelledRowOf(
+            this.speakerLabels,
+            await this.rowOf(data),
+        );
         const transcript =
             renderTranscriptWithTimecodes(row.segments ?? []) ||
             (row.text ?? '');

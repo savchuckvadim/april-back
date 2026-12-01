@@ -8,6 +8,7 @@ import {
     TranscriptionPipelineUpdateInput,
     TranscriptionPipelineUpsertInput,
 } from '../types/transcription-pipeline.types';
+import type { TranscriptSegment } from '../types/transcript-segment.types';
 
 /**
  * Колонки лёгкой выборки done-строк (без text и прочих LongText) — для
@@ -82,6 +83,15 @@ export abstract class TranscriptionRepository {
         id: string,
         input: TranscriptionPipelineUpdateInput,
     ): Promise<Transcription>;
+
+    /**
+     * Только сегменты строки (подписи говорящих после разметки): статус,
+     * текст и updated_at не трогаются — это не новый результат обработки.
+     */
+    abstract updateSegments(
+        id: string,
+        segments: TranscriptSegment[],
+    ): Promise<void>;
 
     /** Какие из dedup-ключей уже заняты (status в списке). */
     abstract findBusyDedupKeys(

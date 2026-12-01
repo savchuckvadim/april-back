@@ -27,6 +27,8 @@ import {
     type RestoredConversation,
 } from '../conversation/conversation-restore.util';
 import { ConversationSourceService } from '../conversation/conversation-source.service';
+import { labelledRowOf } from '../speaker-labels/speaker-labels-row.util';
+import { SpeakerLabelsService } from '../speaker-labels/speaker-labels.service';
 import { CallContextBuilderService } from './call-context-builder.service';
 import { passportWithoutConversationRecords } from './call-context-history-conversation.util';
 import { CallFocusAnalysisService } from './call-focus-analysis.service';
@@ -94,6 +96,7 @@ export class CallAnalysisRerunService {
         private readonly llmPrice: LlmPriceResolverService,
         @Optional()
         private readonly conversationSource?: ConversationSourceService,
+        @Optional() private readonly speakerLabels?: SpeakerLabelsService,
     ) {}
 
     /**
@@ -104,8 +107,13 @@ export class CallAnalysisRerunService {
     async rerun(
         input: CallAnalysisRerunInput,
     ): Promise<CallAnalysisRerunOutcome | null> {
-        const row = await this.transcriptionStore.findPipelineById(
-            input.transcriptionId,
+        // Подписи говорящих (настройка портала): звонок, разобранный до
+        // включения разметки, размечается при первом повторном разборе.
+        const row = await labelledRowOf(
+            this.speakerLabels,
+            await this.transcriptionStore.findPipelineById(
+                input.transcriptionId,
+            ),
         );
         // Разбор по разговору из нескольких записей: текст — склейка по
         // сохранённому составу (без модели), иначе — одна запись, как раньше.
@@ -113,6 +121,7 @@ export class CallAnalysisRerunService {
             this.conversationSource,
             row,
             input.source,
+            this.speakerLabels ? { labelSpeakers: true } : undefined,
         );
         const transcript =
             conversation?.source.transcript ??

@@ -161,6 +161,8 @@ export const AI_GUIDE_PORTAL_AI_SETTING_TITLES: Readonly<
     weeklyReportDelivery: 'Доставка недельного отчёта (chat / task / notify)',
     complianceReviewEnabled: 'Проверка по документам компании после разбора',
     ownOrgNames: 'Свои названия организации на портале («это мы»)',
+    speakerLabelsEnabled:
+        'Разметка говорящих («Менеджер» / «Клиент») перед разбором: лишний вызов модели на звонок',
     llmProviderOrder:
         'Порядок провайдеров LLM для разборов портала (основной → запасные)',
     transcriptionMode:

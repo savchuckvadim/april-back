@@ -11,7 +11,10 @@ import type {
     AgentAnalysisSmartRewriteService,
 } from '../../agent-gate/services/agent-analysis-smart-rewrite.service';
 import type { ConversationSourceService } from './conversation-source.service';
-import type { AnalysisSource } from './conversation-source.types';
+import type {
+    AnalysisSource,
+    ConversationRestoreOptions,
+} from './conversation-source.types';
 
 /**
  * Повторные разборы (догон, переразбор, перепроверка, предпросмотр, догон
@@ -33,16 +36,21 @@ export interface RestoredConversation {
  * Разговор по составу из `user_result` разбора записи `row`. Блока нет,
  * источника восстановления нет либо запись состава не нашлась или пуста
  * (источник откатился к одиночной записи) — `null`: разбор идёт по одной
- * записи, как раньше. Сбой хранилища пробрасывается.
+ * записи, как раньше. Сбой хранилища пробрасывается. `options` — только у
+ * путей, которые по источнику разбирают звонок заново (разметка говорящих
+ * у записей разговора); без них вызов восстановления прежний.
  */
 export async function restoreConversation(
     restorer: Pick<ConversationSourceService, 'restore'> | undefined,
     row: TranscriptionPipelineView,
     userResult: unknown,
+    options?: ConversationRestoreOptions,
 ): Promise<RestoredConversation | null> {
     const block = readConversationBlock(userResult);
     if (block === null || restorer === undefined) return null;
-    const source = await restorer.restore(row, block);
+    const source = options
+        ? await restorer.restore(row, block, options)
+        : await restorer.restore(row, block);
 
     return source.conversation === null ? null : { block, source };
 }

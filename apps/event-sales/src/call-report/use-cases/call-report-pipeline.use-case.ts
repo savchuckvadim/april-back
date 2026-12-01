@@ -41,6 +41,8 @@ import { CallReportSettingsService } from '../services/call-report-settings.serv
 import { ConversationAnalysisService } from '../conversation/conversation-analysis.service';
 import { conversationRecordResult } from '../conversation/conversation-result.util';
 import type { ConversationResolution } from '../conversation/conversation-source.types';
+import { classificationInputOf } from '../speaker-labels/speaker-labels-classify.util';
+import { SpeakerLabelsService } from '../speaker-labels/speaker-labels.service';
 import { aiEntityOf, entityColumnsOf, hasCardOf } from './call-entity.util';
 import { supersedeAnalysisRecords } from './call-retranscribe-supersede.util';
 
@@ -210,6 +212,7 @@ export class CallReportPipelineUseCase {
         @Optional()
         private readonly conversationAnalysis?: ConversationAnalysisService,
         @Optional() private readonly stubGuard?: PortalStubGuard,
+        @Optional() private readonly speakerLabels?: SpeakerLabelsService,
     ) {
         this.fallbackLlmModel = resolveFallbackLlmModel(
             configService.get<string>('CALL_REPORT_LLM_FALLBACK_MODEL'),
@@ -369,9 +372,18 @@ export class CallReportPipelineUseCase {
         this.logger.log(
             `Стадия ANALYZE: ${payload.domain}, activity ${payload.activityId} (строка ${payload.transcriptionId})`,
         );
-        const row = await this.transcriptionStore.findPipelineById(
+        // Разметка говорящих (настройка портала, по умолчанию выключена) —
+        // до первого прохода по расшифровке: подписи сохраняются в строку, и
+        // их видят классификация, склейка записей и все проходы разбора.
+        const stored = await this.transcriptionStore.findPipelineById(
             payload.transcriptionId,
         );
+        const row = this.speakerLabels
+            ? await this.speakerLabels.ensureSpeakerLabels(
+                  stored,
+                  payload.domain,
+              )
+            : stored;
         const text = row.text ?? '';
         if (!text) {
             throw new NotFoundException(
@@ -421,7 +433,12 @@ export class CallReportPipelineUseCase {
                 .join('') || null;
 
         const classification = await this.classifyStep.run(
-            stitched ?? text,
+            classificationInputOf({
+                stitched,
+                text,
+                segments: row.segments,
+                speakerLabelsEnabled: settings.speakerLabelsEnabled,
+            }),
             payload,
             payload.transcriptionId,
             settings.classifyEnabled,

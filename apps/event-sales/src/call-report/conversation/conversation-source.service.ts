@@ -9,7 +9,6 @@ import {
 import { RedisService } from '@lib/core/redis/redis.service';
 import { StructuredLlmGateway } from '@lib/llm-gateway';
 import {
-    CALL_CONVERSATION_SETTING_KEYS,
     VENDOR_SETTINGS_READER,
     envOnlyReader,
     type VendorSettingsReader,
@@ -36,12 +35,14 @@ import {
 } from './conversation-rows.util';
 import { CONVERSATION_MIN_RECORDS } from './conversation-service.const';
 import {
-    conversationSettingsOf,
+    readConversationSettings,
     type ConversationSettings,
 } from './conversation-settings.util';
+import { SpeakerLabelsService } from '../speaker-labels/speaker-labels.service';
 import type {
     AnalysisSource,
     ConversationResolution,
+    ConversationRestoreOptions,
 } from './conversation-source.types';
 import {
     conversationSourceOf,
@@ -73,6 +74,8 @@ export class ConversationSourceService {
     private readonly settings: VendorSettingsReader;
     private readonly cache: ConversationCheckCache;
     private readonly reader: ConversationRowReader;
+    /** Читатель с разметкой говорящих: записи размечаются до склейки. */
+    private readonly labelledReader: ConversationRowReader;
 
     constructor(
         private readonly transcriptions: TranscriptionStoreService,
@@ -82,11 +85,13 @@ export class ConversationSourceService {
         @Inject(VENDOR_SETTINGS_READER)
         settings?: VendorSettingsReader,
         @Optional() redis?: RedisService,
+        @Optional() speakerLabels?: SpeakerLabelsService,
     ) {
         this.settings =
             settings ?? envOnlyReader(key => configService.get<string>(key));
         this.cache = new ConversationCheckCache(redis);
         this.reader = new ConversationRowReader(transcriptions);
+        this.labelledReader = this.reader.withSpeakerLabels(speakerLabels);
     }
 
     /**
@@ -97,6 +102,11 @@ export class ConversationSourceService {
      */
     async isEnabled(): Promise<boolean> {
         return (await this.readSettings()).mode !== 'off';
+    }
+
+    /** Настройки склейки одним обращением; сбой чтения — значения по умолчанию. */
+    private readSettings(): Promise<ConversationSettings> {
+        return readConversationSettings(this.settings, this.logger);
     }
 
     /**
@@ -134,7 +144,7 @@ export class ConversationSourceService {
         recordIds: readonly number[],
     ): Promise<ConversationResolution | null> {
         return resolveKnownConversation(
-            this.reader,
+            this.labelledReader,
             this.logger,
             domain,
             recordIds,
@@ -147,11 +157,12 @@ export class ConversationSourceService {
      * читается: состав разговора уже зафиксирован. Запись блока не нашлась,
      * пуста или это не запись главной строки — предупреждение и одиночный
      * источник. Сбой хранилища пробрасывается: вызывающий решает, повторить
-     * ли задание.
+     * ли задание. `labelSpeakers` — разметить говорящих у прочих записей.
      */
     async restore(
         row: TranscriptionPipelineView,
         block: ConversationBlock | null,
+        options: ConversationRestoreOptions = {},
     ): Promise<AnalysisSource> {
         if (block === null) return singleSourceOf(row);
         const ids = [...block.records]
@@ -164,7 +175,10 @@ export class ConversationSourceService {
 
             return singleSourceOf(row);
         }
-        const rows = await this.reader.readMany(ids, row);
+        const reader = options.labelSpeakers
+            ? this.labelledReader
+            : this.reader;
+        const rows = await reader.readMany(ids, row);
         const usable = rows.filter(isUsableRow);
         if (usable.length < rows.length) {
             this.logger.warn(
@@ -177,21 +191,6 @@ export class ConversationSourceService {
         return conversationSourceOf(
             stitchConversation(usable.map(recordSourceOf)),
         );
-    }
-
-    /** Настройки склейки одним обращением; сбой чтения — значения по умолчанию. */
-    private async readSettings(): Promise<ConversationSettings> {
-        try {
-            return conversationSettingsOf(
-                await this.settings.getMany(CALL_CONVERSATION_SETTING_KEYS),
-            );
-        } catch (error) {
-            this.logger.warn(
-                `Настройки склейки записей не прочитаны (${(error as Error).message}) — действуют значения по умолчанию`,
-            );
-
-            return conversationSettingsOf({});
-        }
     }
 
     /** Якорь → соседи по времени → полные строки цепочки → проверка и склейка. */
@@ -224,7 +223,8 @@ export class ConversationSourceService {
 
             return null;
         }
-        const rows = await this.reader.readMany(
+        // Якорь конвейер разметил сам; соседние записи — до проверки и склейки.
+        const rows = await this.labelledReader.readMany(
             chain.map(candidate => candidate.transcriptionId),
             anchor,
         );

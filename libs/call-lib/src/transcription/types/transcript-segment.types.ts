@@ -71,6 +71,17 @@ export function formatTimecode(sec: number): string {
     return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
 }
 
+/**
+ * Есть ли в сегментах подписи говорящих: хотя бы у одного сегмента manager
+ * или client. Провайдеры распознавания подписей не дают (все unknown), их
+ * проставляет разметка говорящих в event-sales.
+ */
+export function hasSpeakerLabels(
+    segments: readonly TranscriptSegment[] | null | undefined,
+): boolean {
+    return (segments ?? []).some(segment => segment.speaker !== 'unknown');
+}
+
 /** Подпись говорящего в расшифровке для модели (у unknown подписи нет). */
 export const TRANSCRIPT_SPEAKER_LABELS: Record<TranscriptSpeaker, string> = {
     manager: 'Менеджер',

@@ -1,4 +1,7 @@
-import { parseTranscriptSegments } from '../types/transcript-segment.types';
+import {
+    parseTranscriptSegments,
+    type TranscriptSegment,
+} from '../types/transcript-segment.types';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { Transcription } from 'generated/prisma';
 import type {
@@ -125,6 +128,14 @@ export class TranscriptionStoreService {
             input,
         );
         return this.toPipelineView(row);
+    }
+
+    /** Сегменты строки с подписями говорящих; прочие колонки не меняются. */
+    async saveSegments(
+        id: string,
+        segments: TranscriptSegment[],
+    ): Promise<void> {
+        await this.transcriptionRepository.updateSegments(id, segments);
     }
 
     /**
