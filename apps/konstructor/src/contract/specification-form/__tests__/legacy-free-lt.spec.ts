@@ -10,7 +10,9 @@ import { ContractSpecificationFormService } from '../services/contract-specifica
  * Бесплатный LT для легаси-клиентов (init-form отчёта о поставке) — порт
  * Laravel SupplyController::getSpecification. До 17.11.2026 Nest ставил
  * пустые specification_lt_free*, и «Бесплатный LegalTech» пропадал из отчёта
- * и комментария заявки RPA (gsr, сделка 212925, Гарант-Юрист).
+ * и комментария заявки RPA (gsr, сделка 212925, Гарант-Юрист). С 01.12.2026
+ * состав не теряется и без пакета нужного веса: вместо названия — пометка
+ * «собран нестандартно».
  */
 type Json = Record<string, any>;
 
@@ -51,10 +53,51 @@ describe('legacyFreeLt', () => {
         ).not.toContain(undefined);
     });
 
-    it('пакета такого веса нет → бесплатного LT нет (как в Laravel)', () => {
+    it('пакета такого веса нет → состав остаётся, вместо названия пометка', () => {
         expect(legacyFreeLt([0, 1, 2], example().legalTech)).toEqual({
-            freePacket: '',
-            freeServices: [],
+            freePacket: 'собран нестандартно (вес 3, пакета такого веса нет)',
+            freeServices: [
+                SUTYAZHNIK,
+                KONSTRUKTOR,
+                'Экспресс Проверка контрагентов',
+            ],
+        });
+    });
+
+    it('Гарант-Офис (gsr, сделка 219603): четыре сервиса и ЧекДок Премиум → вес 6', () => {
+        const legalTech = {
+            packages: {
+                '2': { fullName: 'ГАРАНТ-LegalTech. Малый пакет' },
+                '4': { fullName: 'Средний пакет (Устаревший)' },
+                '5': { fullName: 'ГАРАНТ-LegalTech. Средний пакет' },
+                '10': { fullName: 'ГАРАНТ-LegalTech. Большой пакет' },
+            },
+            value: [
+                { number: 0, name: SUTYAZHNIK },
+                { number: 1, name: KONSTRUKTOR },
+                { number: 2, name: 'Экспресс Проверка контрагентов' },
+                { number: 8, name: 'Интернет-семинары' },
+                { number: 16, name: 'Гарант ЧекДок Премиум' },
+            ],
+        };
+        expect(legacyFreeLt([0, 1, 8, 2, 16], legalTech)).toEqual({
+            freePacket: 'собран нестандартно (вес 6, пакета такого веса нет)',
+            freeServices: [
+                SUTYAZHNIK,
+                KONSTRUKTOR,
+                'Экспресс Проверка контрагентов',
+                'Интернет-семинары',
+                'Гарант ЧекДок Премиум',
+            ],
+        });
+    });
+
+    it('без пакетов в каталоге состав тоже не теряется', () => {
+        expect(
+            legacyFreeLt([0, 1], { value: [{ number: 0, name: SUTYAZHNIK }, { number: 1, name: KONSTRUKTOR }] }),
+        ).toEqual({
+            freePacket: 'собран нестандартно (вес 2, пакета такого веса нет)',
+            freeServices: [SUTYAZHNIK, KONSTRUKTOR],
         });
     });
 
@@ -64,6 +107,7 @@ describe('legacyFreeLt', () => {
         expect(legacyFreeLt(undefined, example().legalTech)).toEqual(empty);
         expect(legacyFreeLt([0, 1], undefined)).toEqual(empty);
         expect(legacyFreeLt([0, 1], { value: [] })).toEqual(empty);
+        expect(legacyFreeLt([99], example().legalTech)).toEqual(empty);
     });
 });
 

@@ -13,8 +13,10 @@
  *
  * Пакет — `packages[вес]`, где вес = число сервисов комплекта, и сервисы
  * 16, 1000, 1001 весят вдвое (+1). Состав — сервисы каталога с номерами из
- * `complect.lt`. Пакета такого веса нет — бесплатного LT нет вовсе (как в
- * Laravel: состав считался только внутри найденного пакета).
+ * `complect.lt`, он считается всегда. Пакета такого веса нет (у «Офиса»
+ * вес 6, пакеты 2/4/5/10) — вместо названия пакета пометка «собран
+ * нестандартно» с весом: Laravel в этом случае молча терял бесплатный LT, и
+ * отчёт о поставке выходил без него (gsr, сделка 219603, 01.12.2026).
  *
  * Без этого расчёта (Nest до 17.11.2026) пункты спецификации
  * `specification_lt_free*` были пустыми, и бесплатный LT пропадал из отчёта
@@ -29,6 +31,10 @@ export interface LegacyFreeLt {
 const DOUBLE_WEIGHT_LT_NUMBERS = [16, 1000, 1001];
 
 const EMPTY: LegacyFreeLt = { freePacket: '', freeServices: [] };
+
+/** Вместо названия пакета, когда пакета такого веса нет. */
+export const nonstandardFreeLtTitle = (weight: number): string =>
+    `собран нестандартно (вес ${weight}, пакета такого веса нет)`;
 
 const asRecord = (value: unknown): Record<string, unknown> | null =>
     value && typeof value === 'object' && !Array.isArray(value)
@@ -50,17 +56,6 @@ export const legacyFreeLt = (
     if (!numbers.length) return EMPTY;
 
     const lt = asRecord(legalTech);
-    const packages = asRecord(lt?.packages);
-    if (!packages) return EMPTY;
-
-    const weight =
-        numbers.length +
-        DOUBLE_WEIGHT_LT_NUMBERS.filter(code => numbers.includes(code)).length;
-    const packet = asRecord(packages[String(weight)]);
-    if (!packet) return EMPTY;
-
-    const freePacket =
-        typeof packet.fullName === 'string' ? packet.fullName : '';
     const catalog = Array.isArray(lt?.value) ? lt.value : [];
     const freeServices = catalog
         .map(asRecord)
@@ -72,6 +67,17 @@ export const legacyFreeLt = (
                 numbers.includes(Number(service.number)),
         )
         .map(service => service.name as string);
+    if (!freeServices.length) return EMPTY;
 
-    return { freePacket, freeServices };
+    const weight =
+        numbers.length +
+        DOUBLE_WEIGHT_LT_NUMBERS.filter(code => numbers.includes(code)).length;
+    const packet = asRecord(asRecord(lt?.packages)?.[String(weight)]);
+    const packetName =
+        typeof packet?.fullName === 'string' ? packet.fullName.trim() : '';
+
+    return {
+        freePacket: packetName || nonstandardFreeLtTitle(weight),
+        freeServices,
+    };
 };
