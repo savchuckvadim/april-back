@@ -1,6 +1,7 @@
 import { NotFoundException } from '@nestjs/common';
 import { PrismaService } from '@/core/prisma';
 import { PortalAppSettingsService } from '@lib/portal-lib/store/app-settings/portal-app-settings.service';
+import { EnumPortalAppCode } from '@lib/portal-lib/store/app-settings/portal-app-settings.schema';
 import {
     BtxCategoryService,
     BtxStageRepository,
@@ -8,7 +9,10 @@ import {
     PortalDealService,
     PortalLeadService,
 } from '@lib/portal-lib/pbx-domain';
-import { HookReadinessService } from '../hook-readiness.service';
+import {
+    HookReadinessService,
+    settingsAppsOf,
+} from '../hook-readiness.service';
 import { HookCatalogEntry } from '../../catalog/hook-catalog.types';
 
 /**
@@ -196,5 +200,67 @@ describe('HookReadinessService', () => {
         await expect(service.evaluateOne(7, entry)).rejects.toThrow(
             NotFoundException,
         );
+    });
+
+    it('настройки хука конструктора читаются из приложения konstructor', async () => {
+        resolveWithStored.mockImplementation((_domain: string, app: string) =>
+            Promise.resolve(
+                app === String(EnumPortalAppCode.konstructor)
+                    ? {
+                          values: { initDealRescueEnabled: true },
+                          storedKeys: ['initDealRescueEnabled'],
+                      }
+                    : { values: {}, storedKeys: [] },
+            ),
+        );
+        const konstructorEntry: HookCatalogEntry = {
+            ...entry,
+            settings: [
+                {
+                    key: 'initDealRescueEnabled',
+                    app: EnumPortalAppCode.konstructor,
+                    role: 'gate',
+                    note: 'рубильник',
+                },
+            ],
+        };
+
+        const { readiness } = await service.evaluateOne(7, konstructorEntry);
+
+        expect(resolveWithStored).toHaveBeenCalledWith(
+            'gsr.bitrix24.ru',
+            EnumPortalAppCode.konstructor,
+        );
+        expect(readiness.settings[0]).toEqual(
+            expect.objectContaining({
+                app: EnumPortalAppCode.konstructor,
+                value: true,
+                stored: true,
+            }),
+        );
+    });
+});
+
+describe('settingsAppsOf', () => {
+    it('event-sales всегда, плюс приложения из настроек записей', () => {
+        const base = {
+            settings: [{ key: 'x', role: 'gate', note: 'n' }],
+        } as unknown as HookCatalogEntry;
+        const kpi = {
+            settings: [
+                {
+                    key: 'y',
+                    app: EnumPortalAppCode.kpiSales,
+                    role: 'param',
+                    note: 'n',
+                },
+            ],
+        } as unknown as HookCatalogEntry;
+
+        expect(settingsAppsOf([base, kpi])).toEqual([
+            EnumPortalAppCode.eventSales,
+            EnumPortalAppCode.kpiSales,
+        ]);
+        expect(settingsAppsOf([])).toEqual([EnumPortalAppCode.eventSales]);
     });
 });
