@@ -68,8 +68,11 @@ function fromModel(
         mandatory: checkpoint.mandatory,
         source: 'model',
         quote: cleanText(raw?.quote),
-        startSec: raw?.startSec ?? null,
-        endSec: raw?.endSec ?? null,
+        // Секундам модели не верим (01.12.2026: [05:41] → 5, [11:33] → 1133):
+        // время ставит код по цитате в расшифровке при приёме разбора
+        // (placeCheckpointTimes, methodology-checkpoint-times).
+        startSec: null,
+        endSec: null,
     };
 }
 

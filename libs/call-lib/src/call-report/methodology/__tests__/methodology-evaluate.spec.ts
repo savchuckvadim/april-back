@@ -160,11 +160,14 @@ describe('evaluateCheckpoints', () => {
             NORMS,
         );
         const byCode = Object.fromEntries(results.map(r => [r.code, r]));
+        // Секунды модели (120–130) в пункт не идут: время ставит код по
+        // цитате при приёме разбора (methodology-checkpoint-times).
         expect(byCode['pres.needs_confirmed']).toMatchObject({
             status: 'done',
             source: 'model',
             quote: 'Итак, вам важно…',
-            startSec: 120,
+            startSec: null,
+            endSec: null,
         });
         expect(byCode['pres.summary_by_needs'].status).toBe('missed');
         expect(byCode['pres.kit_12m'].status).toBe('not_applicable');

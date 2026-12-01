@@ -2,6 +2,7 @@ export * from './methodology.types';
 export * from './methodology-condition';
 export * from './methodology-result.types';
 export * from './methodology-evaluate';
+export * from './methodology-checkpoint-times';
 export * from './methodology.validator';
 export * from './core-caps.const';
 export * from './polyansky.methodology';

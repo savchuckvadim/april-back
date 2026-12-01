@@ -128,11 +128,13 @@ export class MethodologyPreviewUseCase {
         const analysis = JSON.parse(
             JSON.stringify(active.user_result),
         ) as AgentCallAnalysisDto;
+        // Время пунктов — по цитатам в тех же репликах, что видела модель.
         return buildMethodologyPreviewResult(
             analysis,
             callType,
             resolved,
             outcome,
+            row.segments ?? null,
         );
     }
 

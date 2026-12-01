@@ -131,6 +131,10 @@ export interface MethodologyPassRaw {
         code: string;
         status: CheckpointStatus;
         quote: string | null;
+        /**
+         * Секунды со слов модели — в итог пункта не идут: время ставит код
+         * по цитате (methodology-checkpoint-times).
+         */
         startSec: number | null;
         endSec: number | null;
     }[];

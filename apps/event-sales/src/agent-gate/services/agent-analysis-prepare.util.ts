@@ -2,6 +2,7 @@ import { Logger } from '@nestjs/common';
 import type { TranscriptSegment } from '@lib/call-lib';
 import { AgentCallAnalysisDto } from '../dto/agent-analysis-request.dto';
 import { verifyAnalysisEvidence } from './agent-analysis-evidence.util';
+import { placeMethodologyTimes } from './agent-analysis-methodology-times.util';
 import {
     clampObjectionTimecodes,
     normalizeAgentAnalysis,
@@ -17,7 +18,8 @@ import { dedupeSectionsWithLog } from './agent-analysis-sections.util';
  * консистентность, риск-флаги по доказательствам) и таймкоды цитат (П6) в
  * пределах длительности записи — возражения и доказательства риск-флагов;
  * места разбора в разговоре (задание с цитатами focus-v3.4) — по репликам
- * расшифровки (segments; нет — только «внутри записи»). Один порядок шагов
+ * расшифровки (segments; нет — только «внутри записи»); время пунктов
+ * методики — только по их цитатам в тех же репликах. Один порядок шагов
  * для всех путей, иначе переразбор дал бы записи другой формы. Чистая
  * функция.
  */
@@ -61,12 +63,14 @@ export function prepareAgentAnalysis(
     );
     // После правил показа: у не-презентаций чек-листов уже нет — и мест их
     // пунктов тоже.
-    return verifyAnalysisEvidence(
+    const verified = verifyAnalysisEvidence(
         transcriptionId,
         clamped,
         { durationSec, segments },
         logger,
     );
+    // Время пунктов методики — только по цитате: секундам модели не верим.
+    return placeMethodologyTimes(transcriptionId, verified, segments, logger);
 }
 
 /** Длительность записи в секундах из строки транскрипции; нет — null. */

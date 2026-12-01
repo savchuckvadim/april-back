@@ -49,7 +49,7 @@ const NO_EVIDENCE_QUOTES: ReadonlySet<string> = new Set([
 ]);
 
 /** Цитата написана, но доказательства в ней нет: заглушка или одни знаки. */
-function isNoEvidenceQuote(
+export function isNoEvidenceQuote(
     quote: string | null,
     quoteWords: readonly string[],
 ): boolean {
