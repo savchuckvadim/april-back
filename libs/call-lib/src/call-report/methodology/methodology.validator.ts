@@ -14,6 +14,7 @@ import {
     parseConditions,
     parseOption,
     parseTypes,
+    parseVerify,
     text,
 } from './methodology-validator.util';
 import {
@@ -300,6 +301,7 @@ export function parseMethodology(input: unknown): MethodologyParseResult {
         errors,
     );
     if (passMode === 'groups') validateGroupLimit(types, checkpoints, errors);
+    const verify = parseVerify(input.verify, errors);
     if (checkpoints.length === 0 && caps.length === 0 && !spirals.enabled) {
         errors.push(
             'методика пуста: нужен хотя бы один пункт, ограничитель или спирали',
@@ -321,5 +323,6 @@ export function parseMethodology(input: unknown): MethodologyParseResult {
     if (relevance !== undefined) value.relevance = relevance;
     if (knowledge !== undefined) value.knowledge = knowledge;
     if (passMode !== undefined) value.passMode = passMode;
+    if (verify !== undefined) value.verify = verify;
     return { ok: true, value };
 }

@@ -8,6 +8,7 @@ import {
     focusBudgetLines,
     isPresentationContour,
     methodologyBudgetLines,
+    type TranscriptSegment,
 } from '@lib/call-lib';
 import {
     EnumPortalAppCode,
@@ -97,6 +98,12 @@ import {
     methodologyPassToStore,
     reusableMethodologyPass,
 } from './call-focus-methodology-stored.util';
+import {
+    quoteCheckDepsOf,
+    verifyMethodologyOfDto,
+    type MethodologyVerifyInput,
+    type MethodologyVerifyOutcome,
+} from './call-focus-methodology-verify.util';
 import { longTokens, longUserContent } from '../long-call/long-call-focus.util';
 import { LongCallInputService } from '../long-call/long-call-input.service';
 import { withLongCallMark } from '../long-call/long-call-mark.util';
@@ -128,6 +135,13 @@ export interface CallFocusRunOptions {
     quoteEvidence?: boolean;
     /** Резать длинный разговор по частям, даже если режим выключен. */
     longParts?: 'force';
+    /**
+     * Реплики, из которых собран текст расшифровки для модели (у разговора
+     * из нескольких записей — склеенные): по ним проверяются вердикты
+     * методики (`verify`). Не заданы — проверки кодом без реплик (цитаты
+     * искать негде, спорных по ним нет).
+     */
+    segments?: readonly TranscriptSegment[] | null;
 }
 
 /** Ответ одного вызова модели с расходом токенов. */
@@ -304,6 +318,25 @@ export class CallFocusAnalysisService {
             tokens: longTokens(response.usage?.totalTokens ?? null, long),
             talkRatioMax: materials.talkRatioMax,
         };
+    }
+
+    /**
+     * Проверка вердиктов методики (`verify` конфига) по тем же репликам, что
+     * видела модель: код по расшифровке и (verify.quotes) короткий запрос к
+     * модели тем же шлюзом, доменом и моделью, что у прохода. Методика без
+     * verify — ничего не делает. Сбой запроса не бросает.
+     */
+    verifyMethodology(
+        domain: string,
+        input: MethodologyVerifyInput,
+        model?: string,
+    ): Promise<MethodologyVerifyOutcome> {
+        return verifyMethodologyOfDto(
+            input,
+            quoteCheckDepsOf(this.llm, domain, model, message =>
+                this.logger.warn(message),
+            ),
+        );
     }
 
     /**

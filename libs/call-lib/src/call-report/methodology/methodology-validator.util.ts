@@ -6,6 +6,7 @@ import {
 } from '@lib/portal-lib/pbx/pbx-aicall-smart';
 import { toCondition, validateCondition } from './methodology-condition';
 import type { MethodologyCondition } from './methodology.types';
+import type { MethodologyVerify } from './methodology-verify.types';
 
 /**
  * Общие проверки валидатора конфига методики: вынесены из
@@ -95,4 +96,30 @@ export function parseOption<T extends string>(
         return undefined;
     }
     return input as T;
+}
+
+/**
+ * Проверка вердиктов `verify`: нет или null — не задана; объект — проверки
+ * кодом, `quotes: true` — и проверка цитат моделью. Лишние поля
+ * отбрасываются.
+ */
+export function parseVerify(
+    input: unknown,
+    errors: string[],
+): MethodologyVerify | undefined {
+    if (input === undefined || input === null) return undefined;
+    if (!isRecord(input)) {
+        errors.push(
+            'verify: нужен объект проверки вердиктов, например { "quotes": true }',
+        );
+        return undefined;
+    }
+    if (input.quotes === undefined || input.quotes === null) return {};
+    if (typeof input.quotes !== 'boolean') {
+        errors.push(
+            'verify.quotes: true — проверять цитаты моделью, false — только проверки по расшифровке',
+        );
+        return undefined;
+    }
+    return { quotes: input.quotes };
 }

@@ -1,0 +1,201 @@
+import type { TranscriptSegment } from '@lib/call-lib';
+import {
+    checkCheckpointQuotes,
+    withDisputeReason,
+    type CheckpointDisputeReason,
+    type MethodologyVerification,
+    type ResolvedMethodology,
+} from '@lib/call-lib/call-report/methodology';
+import type { StructuredLlmGateway } from '@lib/llm-gateway';
+import { Semaphore } from '@lib/shared/lib/utils/semaphore.util';
+import type { VibecodeStructuredCompletionWithUsage } from '@lib/vibecode';
+import type { AgentCallAnalysisDto } from '../../agent-gate/dto/agent-analysis-request.dto';
+import {
+    QUOTE_CHECK_SCHEMA_NAME,
+    buildQuoteCheckRequests,
+    parseQuoteCheck,
+    quoteCheckItemsOf,
+    type QuoteCheckRequest,
+} from '../contracts/methodology-quote-check.contract';
+import { METHODOLOGY_GROUP_PARALLEL } from './call-focus-methodology-groups.util';
+import { evaluateMethodologyOfDto } from './call-focus-methodology.util';
+import { settleWaveCall } from './call-focus-retry.util';
+
+/**
+ * Проверка вердиктов методики (`verify` конфига, 02.12.2026) перед
+ * расчётом пунктов и ограничителей: какие «выполнен» спорные. Сначала код
+ * по тем же репликам, что видела модель (цитата не нашлась, слова не той
+ * стороны), затем (`verify.quotes`) короткий запрос к модели без
+ * расшифровки по пунктам с найденной цитатой: доказывает ли она пункт.
+ *
+ * Без `verify` ничего не делает: ни расчёта, ни запросов — разбор прежний.
+ * Запрос проверки не удался — разбор не падает: предупреждение в журнал,
+ * пункты запроса не помечаются, их коды — в `quotesUnchecked`. Чистая
+ * оркестровка: модель зовёт переданная зависимость.
+ */
+
+type Completion = VibecodeStructuredCompletionWithUsage;
+
+/** Из чего проверяются вердикты: собранный разбор и реплики, что видела модель. */
+export interface MethodologyVerifyInput {
+    dto: AgentCallAnalysisDto;
+    resolved: ResolvedMethodology | null;
+    /** Сырой ответ прохода методики (как его разбирает parseMethodologyPass). */
+    passResult: unknown;
+    talkRatioMax: number | null;
+    /** Реплики расшифровки, по которым собран текст для модели; нет — null. */
+    segments: readonly TranscriptSegment[] | null;
+}
+
+export interface MethodologyVerifyOutcome {
+    /** Итог проверки; нет — проверка в методике не включена. */
+    verification?: MethodologyVerification;
+    /** Удавшиеся запросы проверки цитат — в расход разбора. */
+    completions: Completion[];
+}
+
+export interface QuoteCheckDeps {
+    /** Вызов модели на один запрос; ошибку бросает. */
+    call(request: QuoteCheckRequest): Promise<Completion>;
+    /** Запрос не удался: журнал и (если отложена) тревога. */
+    settleFailure(request: QuoteCheckRequest, error: unknown): Promise<void>;
+    warn(message: string): void;
+}
+
+/** Итог проверки цитат моделью. */
+interface QuoteCheckOutcome {
+    /** Пункты, чью цитату модель сочла недоказывающей. */
+    notProving: string[];
+    /** Пункты, чей запрос не удался. */
+    unchecked: string[];
+    completions: Completion[];
+}
+
+/** Запросы проверки цитат: не больше METHODOLOGY_GROUP_PARALLEL одновременно. */
+async function runQuoteChecks(
+    requests: readonly QuoteCheckRequest[],
+    deps: QuoteCheckDeps,
+): Promise<QuoteCheckOutcome> {
+    const slots = new Semaphore(METHODOLOGY_GROUP_PARALLEL);
+    const settled = await Promise.allSettled(
+        requests.map(request => slots.run(() => deps.call(request))),
+    );
+    const outcome: QuoteCheckOutcome = {
+        notProving: [],
+        unchecked: [],
+        completions: [],
+    };
+    for (const [index, result] of settled.entries()) {
+        const request = requests[index];
+        if (result.status === 'rejected') {
+            await deps.settleFailure(request, result.reason as unknown);
+            outcome.unchecked.push(...request.codes);
+            continue;
+        }
+        outcome.completions.push(result.value);
+        const answers = parseQuoteCheck(result.value.result, request.codes);
+        if (answers === null) {
+            deps.warn(
+                `Проверка цитат методики: ответ модели не разобран — пункты ${request.codes.join(', ')} не проверены`,
+            );
+            outcome.unchecked.push(...request.codes);
+            continue;
+        }
+        const missing = request.codes.filter(code => !answers.has(code));
+        if (missing.length > 0) {
+            deps.warn(
+                `Проверка цитат методики: модель не ответила по пунктам ${missing.join(', ')} — они не спорные`,
+            );
+        }
+        for (const code of request.codes) {
+            if (answers.get(code) === false) outcome.notProving.push(code);
+        }
+    }
+    return outcome;
+}
+
+/** Спорные пункты разбора: проверки кодом и (verify.quotes) моделью. */
+export async function verifyMethodologyOfDto(
+    input: MethodologyVerifyInput,
+    deps: QuoteCheckDeps,
+): Promise<MethodologyVerifyOutcome> {
+    const methodology = input.resolved?.methodology;
+    if (methodology?.verify === undefined) return { completions: [] };
+    const checkpoints =
+        evaluateMethodologyOfDto(
+            input.dto,
+            input.resolved,
+            input.passResult,
+            input.talkRatioMax,
+        ).methodology?.checkpoints ?? [];
+    const code = checkCheckpointQuotes(
+        methodology,
+        checkpoints,
+        input.segments,
+    );
+    if (methodology.verify.quotes !== true || code.located.length === 0) {
+        return { verification: { disputes: code.disputes }, completions: [] };
+    }
+    const quotes = await runQuoteChecks(
+        buildQuoteCheckRequests(
+            quoteCheckItemsOf(methodology, code.located, input.segments ?? []),
+        ),
+        deps,
+    );
+    let disputes: Record<string, CheckpointDisputeReason[]> = code.disputes;
+    for (const notProving of quotes.notProving) {
+        disputes = withDisputeReason(disputes, notProving, 'quote_not_proving');
+    }
+    return {
+        verification: {
+            disputes,
+            ...(quotes.unchecked.length > 0
+                ? { quotesUnchecked: quotes.unchecked }
+                : {}),
+        },
+        completions: quotes.completions,
+    };
+}
+
+/**
+ * Зависимости проверки цитат у сервиса разбора: тот же шлюз, домен и
+ * модель, что у прохода методики; тревога «не ответил никто» отложена и
+ * уходит при сбое (повтора у проверки нет) — одна на запрос.
+ */
+export function quoteCheckDepsOf(
+    llm: Pick<
+        StructuredLlmGateway,
+        'structuredCompletionWithUsage' | 'reportExhausted'
+    >,
+    domain: string,
+    model: string | undefined,
+    warn: (message: string) => void,
+): QuoteCheckDeps {
+    return {
+        call: request =>
+            llm.structuredCompletionWithUsage(
+                request.prompt,
+                request.userContent,
+                QUOTE_CHECK_SCHEMA_NAME,
+                request.schema,
+                domain,
+                { model, deferExhaustedAlert: true },
+            ),
+        settleFailure: async (request, error) => {
+            await settleWaveCall(
+                { ok: false, error, attempts: 1 },
+                {
+                    title: `Запрос проверки цитат методики (пунктов ${request.codes.length}, спорными не помечены)`,
+                    schemaName: QUOTE_CHECK_SCHEMA_NAME,
+                    domain,
+                },
+                {
+                    warn,
+                    reportExhausted: (exhausted, info) =>
+                        llm.reportExhausted(exhausted, info),
+                },
+            );
+        },
+        warn: message => warn(`${message} (${domain})`),
+    };
+}

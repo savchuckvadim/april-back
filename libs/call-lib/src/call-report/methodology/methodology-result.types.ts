@@ -8,6 +8,10 @@ import type {
     MethodologyCapTarget,
 } from './methodology.types';
 import type { MethodologyNorms } from './methodology-condition';
+import type {
+    CheckpointDisputeReason,
+    MethodologyVerification,
+} from './methodology-verify.types';
 
 /**
  * Результаты методики в разборе звонка и срез разбора, по которому они
@@ -43,6 +47,14 @@ export interface CheckpointResult {
      * проверено из-за сбоя», а не «не относится к звонку». Нет — проверен.
      */
     unchecked?: true;
+    /**
+     * Вердикт «выполнен» ненадёжен (проверка `verify` методики): статус
+     * хранится сырым (done), но пункт не считается выполненным — ни в
+     * счётчиках, ни в условиях и ограничителях. Нет — вердикт не оспорен.
+     */
+    disputed?: true;
+    /** Почему спорно; есть только вместе с `disputed`. */
+    disputeReasons?: CheckpointDisputeReason[];
 }
 
 /** Виток спирали презентации: потребность → свойство → связка → выгода → вопрос. */
@@ -102,6 +114,17 @@ export interface MethodologyOutcome {
      * одного запроса.
      */
     groupsUnchecked?: string[];
+    /**
+     * Сколько пунктов «спорно» (любого вида, обязательных и нет); есть,
+     * только когда такие пункты есть.
+     */
+    checkpointsDisputed?: number;
+    /**
+     * Проверка цитат моделью (`verify.quotes`): коды пунктов, чей запрос
+     * проверки не удался, — спорными они не помечены. Нет — проверка
+     * прошла или не запрашивалась.
+     */
+    quotesUnchecked?: string[];
     /** null — спирали для этого типа не считались. */
     spirals: SpiralResult[] | null;
     spiralsFull: number | null;
@@ -182,6 +205,11 @@ export interface MethodologyEvaluationInput {
     pass: MethodologyPassRaw | null;
     coreCaps: readonly MethodologyCap[];
     norms: MethodologyNorms;
+    /**
+     * Итог проверки вердиктов (`verify` методики): спорные пункты не
+     * считаются выполненными. Нет — проверки не было, расчёт прежний.
+     */
+    verification?: MethodologyVerification;
 }
 
 export interface MethodologyEvaluation {

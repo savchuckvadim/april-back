@@ -1,4 +1,12 @@
-import { cleanText, evaluateCheckpoints } from './methodology-checkpoints';
+import {
+    cleanText,
+    conditionStatusOf,
+    evaluateCheckpoints,
+} from './methodology-checkpoints';
+import {
+    checkpointCounters,
+    type CheckpointCounters,
+} from './methodology-counters';
 import {
     evaluateAll,
     type MethodologyConditionContext,
@@ -24,9 +32,16 @@ import {
     type Methodology,
     type MethodologyCap,
 } from './methodology.types';
+import type { MethodologyVerification } from './methodology-verify.types';
 
-// Пункты методики считает methodology-checkpoints; имя осталось здесь.
-export { evaluateCheckpoints };
+// Пункты методики считает methodology-checkpoints, счётчики —
+// methodology-counters; имена остались здесь.
+export {
+    checkpointCounters,
+    conditionStatusOf,
+    evaluateCheckpoints,
+    type CheckpointCounters,
+};
 
 /**
  * Вычисление методики по разбору КОДОМ: факты из разбора, пункты с
@@ -187,9 +202,11 @@ export function evaluateMethodology(
                   input.pass,
                   facts,
                   input.norms,
+                  input.verification?.disputes,
               );
+    // Спорный «выполнен» ограничители видят невыполненным.
     const statuses: Record<string, CheckpointStatus> = Object.fromEntries(
-        checkpoints.map(result => [result.code, result.status]),
+        checkpoints.map(result => [result.code, conditionStatusOf(result)]),
     );
     const context: MethodologyConditionContext = {
         facts,
@@ -213,47 +230,26 @@ export function evaluateMethodology(
                       checkpoints,
                       spirals,
                       input.pass?.groupsUnchecked,
+                      input.verification,
                   ),
     };
 }
 
-/** Счётчики пунктов в итоге методики. */
-export type CheckpointCounters = Pick<
-    MethodologyOutcome,
-    'checkpointsDone' | 'checkpointsTotal' | 'errorsFound' | 'errorsChecked'
->;
-
-/**
- * Счётчики пунктов: доля выполнения — только проверки (обязательные
- * применимые); ошибки — свои счётчики «допущено / проверено» по
- * обязательным, и только когда у типа звонка есть пункты-ошибки.
- */
-export function checkpointCounters(
-    checkpoints: readonly CheckpointResult[],
-): CheckpointCounters {
-    const applicable = checkpoints.filter(
-        result => result.mandatory && result.status !== 'not_applicable',
-    );
-    const checks = applicable.filter(result => result.kind !== 'error');
-    const counters: CheckpointCounters = {
-        checkpointsDone: checks.filter(result => result.status === 'done')
-            .length,
-        checkpointsTotal: checks.length,
-    };
-    if (!checkpoints.some(result => result.kind === 'error')) return counters;
-    const errors = applicable.filter(result => result.kind === 'error');
-    return {
-        ...counters,
-        errorsFound: errors.filter(result => result.status === 'done').length,
-        errorsChecked: errors.length,
-    };
-}
+/** Непустой список кодов — копией; пусто или нет — поля нет. */
+const listField = <K extends 'groupsUnchecked' | 'quotesUnchecked'>(
+    key: K,
+    codes: readonly string[] | undefined,
+): Partial<Record<K, string[]>> =>
+    codes !== undefined && codes.length > 0
+        ? ({ [key]: [...codes] } as Partial<Record<K, string[]>>)
+        : {};
 
 function outcomeOf(
     methodology: Methodology,
     checkpoints: CheckpointResult[],
     spirals: SpiralResult[] | null,
     groupsUnchecked: readonly string[] | undefined,
+    verification: MethodologyVerification | undefined,
 ): MethodologyOutcome {
     const counters = checkpointCounters(checkpoints);
     return {
@@ -269,9 +265,11 @@ function outcomeOf(
                   errorsChecked: counters.errorsChecked,
               }
             : {}),
-        ...(groupsUnchecked !== undefined && groupsUnchecked.length > 0
-            ? { groupsUnchecked: [...groupsUnchecked] }
+        ...(counters.checkpointsDisputed !== undefined
+            ? { checkpointsDisputed: counters.checkpointsDisputed }
             : {}),
+        ...listField('groupsUnchecked', groupsUnchecked),
+        ...listField('quotesUnchecked', verification?.quotesUnchecked),
         spirals,
         spiralsFull:
             spirals === null

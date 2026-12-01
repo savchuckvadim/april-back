@@ -15,7 +15,9 @@ import type { CheckpointResult } from './methodology-result.types';
  * времени нет. Пункты правил кода (без цитаты) не меняются.
  *
  * Сегменты — ровно те, что показывали модели: у разговора из нескольких
- * записей склеенные, на общей оси. Чистые функции.
+ * записей склеенные, на общей оси. Проверке вердиктов нужны и сами
+ * найденные реплики (кто их сказал) — их отдаёт locateCheckpointTimes;
+ * placeCheckpointTimes — то же время без реплик. Чистые функции.
  */
 
 /** Поля пункта, от которых зависит его место в разговоре. */
@@ -24,23 +26,58 @@ export type CheckpointPlaceFields = Pick<
     'source' | 'quote' | 'startSec' | 'endSec'
 >;
 
+/** Пункт с временем по цитате и найденными репликами. */
+export interface LocatedCheckpoint<T extends CheckpointPlaceFields> {
+    checkpoint: T;
+    /**
+     * Позиции найденных реплик в `segments` по возрастанию; null — цитата
+     * не нашлась, её нет или пункт правила кода.
+     */
+    positions: number[] | null;
+}
+
+/** Время и реплики одного пункта по цитате; пункт правила — как есть. */
+export function locateCheckpointTime<T extends CheckpointPlaceFields>(
+    checkpoint: T,
+    index: TranscriptAnchorIndex | null,
+): LocatedCheckpoint<T> {
+    if (checkpoint.source === 'rule') return { checkpoint, positions: null };
+    const location =
+        index === null ? null : locateQuote(index, checkpoint.quote);
+    if (location === null) {
+        return {
+            checkpoint: { ...checkpoint, startSec: null, endSec: null },
+            positions: null,
+        };
+    }
+    const startSec = Math.round(location.startSec);
+    return {
+        checkpoint: {
+            ...checkpoint,
+            startSec,
+            endSec: Math.max(startSec, Math.round(location.endSec)),
+        },
+        positions: [...location.positions],
+    };
+}
+
 /** Время одного пункта по цитате; пункт правила — как есть. */
 export function placeCheckpointTime<T extends CheckpointPlaceFields>(
     checkpoint: T,
     index: TranscriptAnchorIndex | null,
 ): T {
-    if (checkpoint.source === 'rule') return checkpoint;
-    const location =
-        index === null ? null : locateQuote(index, checkpoint.quote);
-    if (location === null) {
-        return { ...checkpoint, startSec: null, endSec: null };
-    }
-    const startSec = Math.round(location.startSec);
-    return {
-        ...checkpoint,
-        startSec,
-        endSec: Math.max(startSec, Math.round(location.endSec)),
-    };
+    return locateCheckpointTime(checkpoint, index).checkpoint;
+}
+
+/** Время и найденные реплики пунктов методики по их цитатам. */
+export function locateCheckpointTimes<T extends CheckpointPlaceFields>(
+    checkpoints: readonly T[],
+    segments: readonly TranscriptSegment[] | null | undefined,
+): LocatedCheckpoint<T>[] {
+    const index = evidenceIndexOf(segments);
+    return checkpoints.map(checkpoint =>
+        locateCheckpointTime(checkpoint, index),
+    );
 }
 
 /** Время пунктов методики по их цитатам в репликах расшифровки. */
@@ -48,8 +85,7 @@ export function placeCheckpointTimes<T extends CheckpointPlaceFields>(
     checkpoints: readonly T[],
     segments: readonly TranscriptSegment[] | null | undefined,
 ): T[] {
-    const index = evidenceIndexOf(segments);
-    return checkpoints.map(checkpoint =>
-        placeCheckpointTime(checkpoint, index),
+    return locateCheckpointTimes(checkpoints, segments).map(
+        located => located.checkpoint,
     );
 }

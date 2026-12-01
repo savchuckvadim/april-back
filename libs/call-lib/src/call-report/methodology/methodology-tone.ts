@@ -12,13 +12,15 @@ export const CHECKPOINT_TONES = ['good', 'bad', 'neutral'] as const;
 export type CheckpointTone = (typeof CHECKPOINT_TONES)[number];
 
 /**
- * Тон по статусу и виду: «не применимо» — neutral; проверка выполнена или
- * ошибки не было — good; проверка пропущена или ошибка была — bad.
+ * Тон по статусу и виду: «не применимо» и спорный вердикт (проверка
+ * вердиктов методики) — neutral; проверка выполнена или ошибки не было —
+ * good; проверка пропущена или ошибка была — bad.
  */
 export function checkpointToneOf(
     status: CheckpointStatus,
     kind?: CheckpointKind,
+    disputed?: boolean,
 ): CheckpointTone {
-    if (status === 'not_applicable') return 'neutral';
+    if (status === 'not_applicable' || disputed === true) return 'neutral';
     return (status === 'done') !== (kind === 'error') ? 'good' : 'bad';
 }

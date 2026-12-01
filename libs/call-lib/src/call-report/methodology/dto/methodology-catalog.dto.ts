@@ -19,6 +19,10 @@ import {
     MethodologyCheckpointDto,
     MethodologyConditionDto,
 } from './methodology-config.dto';
+import {
+    CatalogDisputeReasonDto,
+    CatalogVerifyOptionDto,
+} from './methodology-verify-catalog.dto';
 
 /** Запись справочника каталога: код и русская подпись. */
 export class CatalogEntryDto implements CatalogEntry {
@@ -221,6 +225,21 @@ export class MethodologyCatalogDto implements MethodologyCatalog {
         type: Number,
     })
     groupsMax: number;
+
+    @ApiProperty({
+        description:
+            'Поля проверки вердиктов (verify): проверки по расшифровке и ' +
+            'проверка цитат моделью — подписи и пояснения галочек.',
+        type: [CatalogVerifyOptionDto],
+    })
+    verifyOptions: CatalogVerifyOptionDto[];
+
+    @ApiProperty({
+        description:
+            'Причины «спорно» у пункта в разборе: подписи и пояснения.',
+        type: [CatalogDisputeReasonDto],
+    })
+    disputeReasons: CatalogDisputeReasonDto[];
 
     @ApiProperty({
         description: 'Статусы пункта в разборе.',

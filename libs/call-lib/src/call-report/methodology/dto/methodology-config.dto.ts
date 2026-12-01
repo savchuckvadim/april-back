@@ -29,6 +29,7 @@ import {
     type MethodologyRelevance,
     type MethodologySpirals,
 } from '../methodology.types';
+import type { MethodologyVerify } from '../methodology-verify.types';
 
 /**
  * Swagger-описание конфига методики для генерируемого клиента админки:
@@ -261,6 +262,22 @@ export class MethodologySpiralsDto implements MethodologySpirals {
     types: Methodology['types'];
 }
 
+/** Проверка вердиктов: «выполнен» без надёжного доказательства — «спорно». */
+export class MethodologyVerifyDto implements MethodologyVerify {
+    @ApiPropertyOptional({
+        description:
+            'Вдобавок к проверкам по расшифровке спрашивать модель, ' +
+            'доказывает ли цитата пункт сама по себе: один короткий запрос ' +
+            'на разбор без расшифровки (больше 25 пунктов — несколько). ' +
+            'Не доказывает — пункт «спорно» с причиной quote_not_proving. ' +
+            'Не задано или false — только проверки по расшифровке.',
+        type: Boolean,
+        example: true,
+        default: false,
+    })
+    quotes?: boolean;
+}
+
 /** Конфиг методики целиком. */
 export class MethodologyConfigDto implements Methodology {
     @ApiProperty({
@@ -359,4 +376,19 @@ export class MethodologyConfigDto implements Methodology {
         example: 'groups',
     })
     passMode?: MethodologyPassMode;
+
+    @ApiPropertyOptional({
+        description:
+            'Проверка вердиктов. Задан объект (хотя бы пустой) — пункт ' +
+            '«выполнен» по ответу модели становится «спорно», если его ' +
+            'дословная цитата не нашлась в расшифровке (quote_not_found) или ' +
+            'её сказала не та сторона (wrong_speaker); quotes: true — ещё и ' +
+            'проверка цитат моделью (quote_not_proving). Спорный пункт хранит ' +
+            'статус done, но не входит в выполненные, не снимает ' +
+            'ограничители и не включает ограничитель «ошибка допущена». Не ' +
+            'задан — проверок нет, разбор прежний.',
+        type: MethodologyVerifyDto,
+        example: { quotes: true },
+    })
+    verify?: MethodologyVerifyDto;
 }

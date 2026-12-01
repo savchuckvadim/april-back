@@ -21,6 +21,12 @@ import {
 
 /** Пункт у звонка не проверялся. */
 const NOT_CHECKED = '-';
+/**
+ * Вердикт пункта оспорен (проверка вердиктов методики): в фильтрах и
+ * плашках строки — как «не проверялся», ни выполненным, ни пропущенным
+ * не считается.
+ */
+const DISPUTED = 's';
 
 /** Символ записи по статусу пункта-проверки: тип Record не даёт забыть новый статус. */
 const SYMBOL_BY_STATUS: Record<CheckpointStatus, string> = {
@@ -35,11 +41,13 @@ const STATUS_BY_SYMBOL: ReadonlyMap<string, CheckpointStatus> = new Map(
     ),
 );
 
-/** Символ пункта: у ошибки — заглавный. */
-const symbolOf = (point: AnalyticsLitePoint): string =>
-    point.kind === 'error'
+/** Символ пункта: спорный — свой, у ошибки — заглавный. */
+const symbolOf = (point: AnalyticsLitePoint): string => {
+    if (point.disputed === true) return DISPUTED;
+    return point.kind === 'error'
         ? SYMBOL_BY_STATUS[point.status].toUpperCase()
         : SYMBOL_BY_STATUS[point.status];
+};
 
 /** Коды пунктов методики, встретившиеся в звонках, по алфавиту и без повторов. */
 export function collectPointCodes(
@@ -56,7 +64,8 @@ export function collectPointCodes(
 
 /**
  * Статусы пунктов звонка одной строкой: символ на каждый код из `codes`
- * (та же позиция). Пункта нет у звонка (или методики нет) — «-».
+ * (та же позиция). Пункта нет у звонка (или методики нет) — «-»; спорный
+ * пункт — свой символ, который читается как «не проверялся».
  */
 export function encodePoints(
     points: readonly AnalyticsLitePoint[] | undefined,
@@ -73,8 +82,9 @@ export function encodePoints(
 
 /**
  * Статус пункта на позиции `index` записи; null — пункт не проверялся,
- * позиции нет (индекса нет, запись короче) или вид пункта в разборе не
- * совпал с видом `kind` в текущей методике (по умолчанию — проверка).
+ * спорный вердикт (проверка методики), позиции нет (индекса нет, запись
+ * короче) или вид пункта в разборе не совпал с видом `kind` в текущей
+ * методике (по умолчанию — проверка).
  */
 export function pointStatusAt(
     encoded: string,

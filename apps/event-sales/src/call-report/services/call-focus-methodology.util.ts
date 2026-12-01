@@ -5,7 +5,9 @@ import {
     methodologyPassModeOf,
     type Methodology,
     type MethodologyAnalysisView,
+    type MethodologyEvaluation,
     type MethodologyOutcome,
+    type MethodologyVerification,
     type ResolvedMethodology,
 } from '@lib/call-lib/call-report/methodology';
 import { isConnectionLostReported } from '@lib/portal-lib/pbx/pbx-aicall-smart/type/call-report-connection-lost.util';
@@ -147,17 +149,17 @@ export interface MethodologyApplySummary {
 }
 
 /**
- * Ограничители ядра (всегда) и методика портала поверх собранного dto:
- * оценки разделов и итог срезаются до потолков, список сработавших
- * ограничителей и итог методики пишутся в dto. Исходные (несрезанные)
- * оценки остаются в `capsTriggered[].before`.
+ * Расчёт методики по dto без записи в него: пункты, ограничители, итог.
+ * `verification` — итог проверки вердиктов (спорные пункты не выполнены);
+ * нет — расчёт прежний.
  */
-export function applyMethodologyToDto(
+export function evaluateMethodologyOfDto(
     dto: AgentCallAnalysisDto,
     resolved: ResolvedMethodology | null,
     passResult: unknown,
     talkRatioMax: number | null,
-): MethodologyApplySummary {
+    verification?: MethodologyVerification,
+): MethodologyEvaluation {
     const methodology = resolved?.methodology ?? null;
     const pass =
         methodology === null
@@ -168,13 +170,37 @@ export function applyMethodologyToDto(
                       checkpoint => checkpoint.code,
                   ),
               );
-    const evaluation = evaluateMethodology({
+    return evaluateMethodology({
         view: toMethodologyView(dto),
         methodology,
         pass,
         coreCaps: CORE_CAPS,
         norms: { talkRatioPct: talkRatioMax },
+        ...(verification ? { verification } : {}),
     });
+}
+
+/**
+ * Ограничители ядра (всегда) и методика портала поверх собранного dto:
+ * оценки разделов и итог срезаются до потолков, список сработавших
+ * ограничителей и итог методики пишутся в dto. Исходные (несрезанные)
+ * оценки остаются в `capsTriggered[].before`. `verification` — итог
+ * проверки вердиктов (verify методики).
+ */
+export function applyMethodologyToDto(
+    dto: AgentCallAnalysisDto,
+    resolved: ResolvedMethodology | null,
+    passResult: unknown,
+    talkRatioMax: number | null,
+    verification?: MethodologyVerification,
+): MethodologyApplySummary {
+    const evaluation = evaluateMethodologyOfDto(
+        dto,
+        resolved,
+        passResult,
+        talkRatioMax,
+        verification,
+    );
     for (const section of dto.sections ?? []) {
         const capped = evaluation.sections.find(
             item => item.section === section.section,

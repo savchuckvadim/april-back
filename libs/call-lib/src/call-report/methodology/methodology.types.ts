@@ -4,6 +4,7 @@ import {
     type CallReportSectionCode,
 } from '@lib/portal-lib/pbx/pbx-aicall-smart';
 import { AI_METHODOLOGY_CODE_PATTERN } from '@lib/portal-lib/store/ai-settings/portal-ai-settings.types';
+import type { MethodologyVerify } from './methodology-verify.types';
 
 /**
  * Методика продаж как КОНФИГ (решения владельца 27.10 и 01.11.2026): набор
@@ -270,6 +271,11 @@ export interface Methodology {
     knowledge?: Record<string, string>;
     /** Как спрашивать модель; не задан — single (METHODOLOGY_PASS_MODES). */
     passMode?: MethodologyPassMode;
+    /**
+     * Проверка вердиктов: пункт с ненадёжным «выполнен» — «спорно»
+     * (methodology-verify.types); не задана — проверок нет.
+     */
+    verify?: MethodologyVerify;
 }
 
 /** Методика, выбранная для портала, с происхождением. */

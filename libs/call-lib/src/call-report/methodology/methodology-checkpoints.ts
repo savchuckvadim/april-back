@@ -25,6 +25,10 @@ import {
     type MethodologyCheckpoint,
     type MethodologyCondition,
 } from './methodology.types';
+import {
+    orderedDisputeReasons,
+    type CheckpointDisputes,
+} from './methodology-verify.types';
 
 /**
  * Пункты методики по разбору: ответы модели и правила кода. Вынесено из
@@ -123,6 +127,29 @@ function fromModel(
     };
 }
 
+/**
+ * Пометка «спорно» — только у «выполнен» с причинами проверки; без причин
+ * пункт не меняется ни на поле.
+ */
+function withDispute(
+    result: CheckpointResult,
+    disputes: CheckpointDisputes | undefined,
+): CheckpointResult {
+    const reasons = orderedDisputeReasons(disputes?.[result.code] ?? []);
+    if (result.status !== 'done' || reasons.length === 0) return result;
+    return { ...result, disputed: true, disputeReasons: reasons };
+}
+
+/**
+ * Статус пункта для условий (checkpoint_done / checkpoint_missed и
+ * ограничители): спорный «выполнен» считается невыполненным — ненадёжный
+ * вердикт не снимает ограничитель «пункт пропущен» и не включает
+ * ограничитель «ошибка допущена».
+ */
+export const conditionStatusOf = (
+    result: Pick<CheckpointResult, 'status' | 'disputed'>,
+): CheckpointStatus => (result.disputed === true ? 'missed' : result.status);
+
 function fromRule(
     checkpoint: MethodologyCheckpoint,
     rule: readonly MethodologyCondition[],
@@ -156,7 +183,8 @@ function fromRule(
 
 /**
  * Пункты методики для типа звонка: сначала ответы модели, затем правила
- * кода (они могут ссылаться на статусы модельных пунктов).
+ * кода (они могут ссылаться на статусы модельных пунктов). `disputes` —
+ * спорные пункты проверки вердиктов: правила видят их невыполненными.
  */
 export function evaluateCheckpoints(
     methodology: Methodology,
@@ -164,14 +192,17 @@ export function evaluateCheckpoints(
     pass: MethodologyPassRaw | null,
     facts: MethodologyFacts,
     norms: MethodologyNorms,
+    disputes?: CheckpointDisputes,
 ): CheckpointResult[] {
     const applicable = checkpointsForType(methodology, callType);
     const connectionLost = isConnectionLostFacts(facts);
     const results = applicable
         .filter(checkpoint => checkpoint.rule === undefined)
-        .map(checkpoint => fromModel(checkpoint, pass, connectionLost));
+        .map(checkpoint =>
+            withDispute(fromModel(checkpoint, pass, connectionLost), disputes),
+        );
     const statuses: Record<string, CheckpointStatus> = Object.fromEntries(
-        results.map(result => [result.code, result.status]),
+        results.map(result => [result.code, conditionStatusOf(result)]),
     );
     for (const checkpoint of applicable) {
         if (checkpoint.rule === undefined) continue;

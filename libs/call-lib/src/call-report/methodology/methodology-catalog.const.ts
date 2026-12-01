@@ -30,6 +30,17 @@ import {
     type MethodologyFactField,
     type MethodologyPassMode,
 } from './methodology.types';
+import {
+    CHECKPOINT_DISPUTE_REASON_HINTS,
+    CHECKPOINT_DISPUTE_REASON_TITLES,
+    METHODOLOGY_VERIFY_OPTION_ENTRIES,
+    METHODOLOGY_VERIFY_OPTIONS,
+    type MethodologyVerifyOption,
+} from './methodology-verify.const';
+import {
+    CHECKPOINT_DISPUTE_REASONS,
+    type CheckpointDisputeReason,
+} from './methodology-verify.types';
 
 /**
  * Каталог для формы-брифа методики в админке: справочники с русскими
@@ -189,6 +200,10 @@ export interface MethodologyCatalog {
     passModes: CatalogEntry<MethodologyPassMode>[];
     /** Предел групп пунктов на тип звонка в режиме групп. */
     groupsMax: number;
+    /** Поля проверки вердиктов (`verify`, `verify.quotes`). */
+    verifyOptions: CatalogEntry<MethodologyVerifyOption>[];
+    /** Причины «спорно» у пункта в разборе. */
+    disputeReasons: CatalogEntry<CheckpointDisputeReason>[];
     statuses: CatalogEntry[];
     capTargets: CatalogEntry<MethodologyCapTarget>[];
     anchorBands: string[];
@@ -240,6 +255,15 @@ export function buildMethodologyCatalog(): MethodologyCatalog {
             ...METHODOLOGY_PASS_MODE_ENTRIES[code],
         })),
         groupsMax: METHODOLOGY_GROUPS_MAX,
+        verifyOptions: METHODOLOGY_VERIFY_OPTIONS.map(code => ({
+            code,
+            ...METHODOLOGY_VERIFY_OPTION_ENTRIES[code],
+        })),
+        disputeReasons: CHECKPOINT_DISPUTE_REASONS.map(code => ({
+            code,
+            title: CHECKPOINT_DISPUTE_REASON_TITLES[code],
+            hint: CHECKPOINT_DISPUTE_REASON_HINTS[code],
+        })),
         statuses: CHECKPOINT_STATUSES.map(code => ({
             code,
             title: CHECKPOINT_STATUS_TITLES[code],
