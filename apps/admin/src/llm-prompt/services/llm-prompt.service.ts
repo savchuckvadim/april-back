@@ -29,6 +29,11 @@ export interface LlmPromptInput {
     userContent: string;
     /** Имя модели для исполнителей, которые его принимают. */
     model: string | null;
+    /**
+     * Температура модели для провайдеров шлюза — проверить, примет ли её
+     * поставщик; null — как у портала (его настройка или без температуры).
+     */
+    temperature: number | null;
     /** Логин админа — в журнал: вызов платный. */
     requestedBy: string | null;
 }
@@ -39,6 +44,8 @@ export interface LlmPromptResult {
     model: string | null;
     elapsedMs: number;
     usage: StructuredLlmUsage | null;
+    /** Ушла ли температура с запросом, получившим ответ (не отброшена после отказа). */
+    temperatureSent: boolean;
 }
 
 export interface LlmPromptTargetInfo extends LlmPromptTargetMeta {
@@ -116,7 +123,10 @@ export class LlmPromptService {
         const systemPrompt =
             input.systemPrompt?.trim() || LLM_PROMPT_DEFAULT_SYSTEM;
         this.logger.log(
-            `Произвольный промпт: ${input.requestedBy ?? 'без логина'} → ${input.target}${input.domain ? ` (${input.domain})` : ''}, ${input.userContent.length} знаков`,
+            `Произвольный промпт: ${input.requestedBy ?? 'без логина'} → ${input.target}${input.domain ? ` (${input.domain})` : ''}, ${input.userContent.length} знаков` +
+                (input.temperature === null
+                    ? ''
+                    : `, температура ${input.temperature}`),
         );
         try {
             const outcome = isLlmPromptModelTarget(input.target)
@@ -146,7 +156,14 @@ export class LlmPromptService {
             systemPrompt,
             userContent,
         );
-        return { text, provider: model, model, usage: null };
+        // Оркестратор температуру не принимает — она не уходит никогда.
+        return {
+            text,
+            provider: model,
+            model,
+            usage: null,
+            temperatureSent: false,
+        };
     }
 
     private async viaGateway(
@@ -167,12 +184,16 @@ export class LlmPromptService {
             schema: LLM_PROMPT_ANSWER_SCHEMA,
             ...(model ? { model } : {}),
             ...(provider ? { providers: [provider] } : {}),
+            ...(input.temperature === null
+                ? {}
+                : { temperature: input.temperature }),
         });
         return {
             text: answerTextOf(response.result),
             provider: response.provider,
             model: response.model,
             usage: response.usage,
+            temperatureSent: response.temperature !== undefined,
         };
     }
 

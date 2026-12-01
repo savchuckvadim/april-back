@@ -76,6 +76,8 @@ const fakeOrderResolver = (
     return {
         fallbackOrder,
         orderFor: jest.fn().mockResolvedValue(portalOrder ?? fallbackOrder),
+        // Температура портала не задана — запросы как до неё.
+        temperatureFor: jest.fn().mockResolvedValue(null),
         invalidate: jest.fn(),
     };
 };

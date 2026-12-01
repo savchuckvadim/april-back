@@ -412,6 +412,7 @@ describe('VibecodeStructuredAdapter в шлюзе — ожидание слот�
         };
         const orderResolver = {
             orderFor: jest.fn().mockResolvedValue(['vibecode']),
+            temperatureFor: jest.fn().mockResolvedValue(null),
         };
         const gateway = new StructuredLlmGateway(
             orderResolver as never,

@@ -5,6 +5,7 @@ import {
     LLM_FALLBACK_JSON_MODES,
     type LlmFallbackJsonMode,
 } from '@lib/vendor-settings';
+import { temperatureField } from '@lib/vibecode/chat-temperature.util';
 import { withJsonInstruction } from '../json-instruction.util';
 import {
     LlmEndpointResolverService,
@@ -12,6 +13,7 @@ import {
 } from '../llm-endpoint-resolver.service';
 import { LlmGatewaySettingsService } from '../llm-gateway-settings.service';
 import { LlmRequestSizeMemory } from '../llm-request-size-memory';
+import { LlmTemperatureSupport } from '../llm-temperature-support';
 import type {
     LlmSendGuard,
     StructuredLlmAdapter,
@@ -40,7 +42,10 @@ interface ChatCompletionsResponse {
     model?: string;
 }
 
-/** Тело chat/completions: та же форма, что у VibeCode, — потому замена и возможна. */
+/**
+ * Тело chat/completions: та же форма, что у VibeCode, — потому замена и
+ * возможна. Температура — только конечным числом; не задана — тело прежнее.
+ */
 export function buildChatCompletionBody(
     model: string,
     request: StructuredLlmRequest,
@@ -67,6 +72,7 @@ export function buildChatCompletionBody(
                       },
                   }
                 : { type: 'json_object' },
+        ...temperatureField(request.temperature),
     };
 }
 
@@ -112,7 +118,8 @@ const usageOf = (
  * ключ и модель — из кредов портала или общих настроек
  * (LlmEndpointResolverService); режим JSON и срок ответа — «Настройки
  * приложения» в админке (LlmGatewaySettingsService), читаются на каждом
- * вызове.
+ * вызове. Температура запроса (01.12.2026) — через LlmTemperatureSupport:
+ * endpoint с моделью, отказавший параметру, получает повтор без него.
  */
 @Injectable()
 export class OpenAiCompatibleStructuredAdapter implements StructuredLlmAdapter {
@@ -129,6 +136,8 @@ export class OpenAiCompatibleStructuredAdapter implements StructuredLlmAdapter {
 
     /** Размеры запросов, на которых поставщик ответил 413 (память процесса, час). */
     private readonly tooLarge = new LlmRequestSizeMemory();
+    /** Endpoint'ы с моделью, отказавшие температуре (память процесса). */
+    private readonly temperature = new LlmTemperatureSupport(this.logger);
 
     async configurationIssue(domain: string): Promise<string | null> {
         return (await this.endpoints.resolve(domain))
@@ -166,11 +175,57 @@ export class OpenAiCompatibleStructuredAdapter implements StructuredLlmAdapter {
         }
         const { jsonMode, timeoutMs } = await this.settings.fallbackCall();
         const where = `LLM (${endpoint.source}, ${endpoint.model}) ${request.schemaName}`;
-        const body = JSON.stringify(
-            buildChatCompletionBody(endpoint.model, request, jsonMode),
-        );
         // Проверка шлюза у самой отправки: пауза предохранителя, замок пробы.
+        // Один раз: повтор без температуры идёт по той же проверке.
         await guard?.beforeSend();
+        const sent = await this.temperature.send(
+            {
+                provider: this.code,
+                model: `${endpoint.model} @ ${endpoint.baseUrl}`,
+            },
+            request.temperature,
+            temperature =>
+                this.post(
+                    endpoint,
+                    JSON.stringify(
+                        buildChatCompletionBody(
+                            endpoint.model,
+                            { ...request, temperature },
+                            jsonMode,
+                        ),
+                    ),
+                    timeoutMs,
+                    where,
+                ),
+        );
+        const data = sent.value;
+        const content = data.choices?.[0]?.message?.content;
+        if (!content) throw new Error(`${where}: пустой ответ модели`);
+        this.logger.log(
+            `${where}: ответ получен (${content.length} знаков, режим ${jsonMode})`,
+        );
+        return {
+            result: parseJsonContent(content),
+            usage: usageOf(data.usage),
+            model: typeof data.model === 'string' ? data.model : endpoint.model,
+            provider: this.code,
+            ...(sent.temperature === undefined
+                ? {}
+                : { temperature: sent.temperature }),
+        };
+    }
+
+    /**
+     * Один POST в /chat/completions: не-200 — ошибка с кодом в скобках
+     * (по нему шлюз решает про предохранитель, откат — про температуру),
+     * 413 — размер запоминается.
+     */
+    private async post(
+        endpoint: LlmEndpoint,
+        body: string,
+        timeoutMs: number,
+        where: string,
+    ): Promise<ChatCompletionsResponse> {
         let response: Response;
         try {
             // Зарубежный endpoint (OpenAI, Groq…) — через исходящий прокси,
@@ -207,17 +262,6 @@ export class OpenAiCompatibleStructuredAdapter implements StructuredLlmAdapter {
                 `${where} failed [${response.status}]: ${text.slice(0, 500)}`,
             );
         }
-        const data = (await response.json()) as ChatCompletionsResponse;
-        const content = data.choices?.[0]?.message?.content;
-        if (!content) throw new Error(`${where}: пустой ответ модели`);
-        this.logger.log(
-            `${where}: ответ получен (${content.length} знаков, режим ${jsonMode})`,
-        );
-        return {
-            result: parseJsonContent(content),
-            usage: usageOf(data.usage),
-            model: typeof data.model === 'string' ? data.model : endpoint.model,
-            provider: this.code,
-        };
+        return (await response.json()) as ChatCompletionsResponse;
     }
 }

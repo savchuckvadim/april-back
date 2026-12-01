@@ -1,3 +1,4 @@
+import { finiteTemperature } from '@lib/vibecode/chat-temperature.util';
 import type {
     LlmProviderCode,
     StructuredLlmRequest,
@@ -35,23 +36,28 @@ const tokensOf = (value: number | null): string =>
  *
  * `elapsedMs` — замер шлюза вокруг `adapter.complete`; ожидание слота в
  * него входит, поэтому время ответа печатается за вычетом `queueMs`.
+ * Температура дописывается в конец, только если ушла с запросом
+ * (01.12.2026): строки вызовов без неё прежние.
  */
 export function describeLlmCallSuccess(
     request: LoggedLlmRequest,
     provider: LlmProviderCode,
-    response: Pick<StructuredLlmResponse, 'usage' | 'queueMs'>,
+    response: Pick<StructuredLlmResponse, 'usage' | 'queueMs' | 'temperature'>,
     elapsedMs: number,
 ): string {
     const queueMs = wholeMs(response.queueMs);
     const waited = queueMs > 0 ? `, ждал слота ${queueMs} мс` : '';
     const inputChars = request.systemPrompt.length + request.userContent.length;
     const { promptTokens, completionTokens } = response.usage;
+    const temperature = finiteTemperature(response.temperature);
+    const sampled =
+        temperature === undefined ? '' : `, температура ${temperature}`;
     return (
         `LLM ${provider} ${request.schemaName} (${request.domain}): ` +
         `ответ за ${wholeMs(elapsedMs - queueMs)} мс${waited}, ` +
         `вход ${inputChars} знаков, ` +
         `токены промпта ${tokensOf(promptTokens)}, ` +
-        `ответа ${tokensOf(completionTokens)}`
+        `ответа ${tokensOf(completionTokens)}${sampled}`
     );
 }
 

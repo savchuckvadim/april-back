@@ -4,6 +4,7 @@ import {
     AI_TRANSCRIPTION_MODES,
     AiLlmProviderCode,
     AiTranscriptionMode,
+    isAiLlmTemperature,
     PRESENTATION_STRICTNESS_LEVELS,
     PresentationStrictnessLevel,
     WEEKLY_REPORT_DELIVERY_MODES,
@@ -55,6 +56,7 @@ export function parseAiSettingsJson(value: Prisma.JsonValue | undefined): {
     ownOrgNames?: string[];
     speakerLabelsEnabled?: boolean;
     llmProviderOrder?: AiLlmProviderCode[];
+    llmTemperature?: number;
     transcriptionMode?: AiTranscriptionMode;
     whisperBaseUrl?: string;
     whisperModel?: string;
@@ -99,6 +101,7 @@ export function parseAiSettingsJson(value: Prisma.JsonValue | undefined): {
         llmProviderOrder:
             toProviderOrder(raw.llmProviderOrder as Prisma.JsonValue) ??
             undefined,
+        llmTemperature: toLlmTemperature(raw.llmTemperature),
         transcriptionMode: (
             AI_TRANSCRIPTION_MODES as readonly string[]
         ).includes(String(raw.transcriptionMode))
@@ -161,6 +164,15 @@ export function positiveInteger(value: unknown): number | undefined {
     if (parsed === undefined) return undefined;
     const whole = Math.floor(parsed);
     return whole > 0 ? whole : undefined;
+}
+
+/**
+ * Температура модели из JSON или из запроса: число в границах
+ * AI_LLM_TEMPERATURE_RANGE (ноль — значение, а не «не задано»); null,
+ * строка, мусор, вне границ — undefined (ключ в JSON не хранится).
+ */
+export function toLlmTemperature(value: unknown): number | undefined {
+    return isAiLlmTemperature(value) ? value : undefined;
 }
 
 /** Непустая строка из JSON; иначе undefined. */

@@ -167,6 +167,15 @@ export interface PortalAiSettingsRecord {
      */
     llmProviderOrder: AiLlmProviderCode[] | null;
     /**
+     * ТЕМПЕРАТУРА МОДЕЛИ в запросах разборов портала (шлюз @lib/llm-gateway),
+     * AI_LLM_TEMPERATURE_RANGE: 0 — самые повторяемые ответы. Два одинаковых
+     * прогона без неё разошлись в 20 % вердиктов (01.12.2026): запросы шли с
+     * температурой поставщика по умолчанию. Поставщик, отказавший параметру,
+     * получает запрос без него. Живёт в JSON `settings` (без миграции).
+     * NULL — параметр не шлётся, как раньше.
+     */
+    llmTemperature: number | null;
+    /**
      * ТРАНСКРИБАТОР портала: auto — по длительности (Яндекс длинные,
      * VibeCode короткие), yandex / vibecode / whisper — принудительно.
      * NULL — режим приложения (env TRANSCRIPTION_PROVIDER).
@@ -230,6 +239,19 @@ export const AI_LLM_PROVIDER_CODES = [
     'ai-rag',
 ] as const;
 export type AiLlmProviderCode = (typeof AI_LLM_PROVIDER_CODES)[number];
+
+/**
+ * Допустимая температура модели (`llmTemperature`, поле `temperature` ручки
+ * «любой промпт»): OpenAI-совместимые API принимают 0–2.
+ */
+export const AI_LLM_TEMPERATURE_RANGE = { min: 0, max: 2 } as const;
+
+/** Температура в допустимых границах: конечное число от min до max. */
+export const isAiLlmTemperature = (value: unknown): value is number =>
+    typeof value === 'number' &&
+    Number.isFinite(value) &&
+    value >= AI_LLM_TEMPERATURE_RANGE.min &&
+    value <= AI_LLM_TEMPERATURE_RANGE.max;
 
 /**
  * Режимы транскрибации — дубль TRANSCRIPTION_ROUTER_MODES из @lib/call-lib
@@ -305,6 +327,7 @@ export const EMPTY_PORTAL_AI_SETTINGS: PortalAiSettingsRecord = {
     ownOrgNames: null,
     speakerLabelsEnabled: null,
     llmProviderOrder: null,
+    llmTemperature: null,
     transcriptionMode: null,
     whisperBaseUrl: null,
     whisperModel: null,

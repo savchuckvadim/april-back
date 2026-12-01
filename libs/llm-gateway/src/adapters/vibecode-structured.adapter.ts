@@ -1,14 +1,35 @@
-import { Injectable } from '@nestjs/common';
-import { VibeCodeClient, VibeKeyResolverService } from '@lib/vibecode';
+import { Injectable, Logger } from '@nestjs/common';
+import {
+    VibeCodeClient,
+    VibeKeyResolverService,
+    vibecodeAnalysisModel,
+    type VibecodeStructuredCompletionOptions,
+} from '@lib/vibecode';
 import { KeyedConcurrencyLimiter } from '../llm-concurrency.util';
 import { LlmGatewaySettingsService } from '../llm-gateway-settings.service';
 import { vibecodeConcurrencyOf } from '../llm-gateway-settings.util';
+import { LlmTemperatureSupport } from '../llm-temperature-support';
 import type {
     LlmSendGuard,
     StructuredLlmAdapter,
     StructuredLlmRequest,
     StructuredLlmResponse,
 } from '../structured-llm.types';
+
+/**
+ * Опции клиента: модель и температура, только заданные; ни той, ни другой —
+ * undefined, как до температуры (вызов клиента не меняется).
+ */
+function clientOptions(
+    model: string | undefined,
+    temperature: number | undefined,
+): VibecodeStructuredCompletionOptions | undefined {
+    if (!model && temperature === undefined) return undefined;
+    return {
+        ...(model ? { model } : {}),
+        ...(temperature === undefined ? {} : { temperature }),
+    };
+}
 
 /**
  * VibeCode Битрикса (vibecode.bitrix24.tech, модель BitrixGPT): основной
@@ -21,6 +42,9 @@ import type {
  * админке, перечитываются на каждом вызове (кэш читателя — минута).
  * Ожидание уходит в `queueMs` ответа — журнал шлюза пишет его отдельно от
  * времени ответа модели.
+ *
+ * Температура запроса (01.12.2026) — через LlmTemperatureSupport: модель,
+ * отказавшая параметру, получает повтор без него в том же слоте.
  */
 @Injectable()
 export class VibecodeStructuredAdapter implements StructuredLlmAdapter {
@@ -28,6 +52,10 @@ export class VibecodeStructuredAdapter implements StructuredLlmAdapter {
     /** Один на процесс: адаптер — синглтон модуля шлюза. */
     private readonly limiter = new KeyedConcurrencyLimiter(
         vibecodeConcurrencyOf({}),
+    );
+    /** Модели, отказавшие температуре (память процесса). */
+    private readonly temperature = new LlmTemperatureSupport(
+        new Logger(VibecodeStructuredAdapter.name),
     );
 
     constructor(
@@ -51,6 +79,10 @@ export class VibecodeStructuredAdapter implements StructuredLlmAdapter {
     ): Promise<StructuredLlmResponse> {
         const apiKey = await this.keys.resolve(request.domain);
         this.limiter.setLimits(await this.settings.vibecodeConcurrency());
+        const target = {
+            provider: this.code,
+            model: vibecodeAnalysisModel(request.model),
+        };
         // Клиент вызывается только внутри слота: AbortSignal.timeout
         // (срок ответа на разбор) он создаёт в момент fetch, так что таймаут
         // меряет работу модели, а не очередь. Ожидание слота ошибок не
@@ -59,15 +91,27 @@ export class VibecodeStructuredAdapter implements StructuredLlmAdapter {
         // встал — запрос не уходит, слот сразу свободен.
         const { value, queueMs } = await this.limiter.run(apiKey, async () => {
             await guard?.beforeSend();
-            return this.client.structuredCompletionWithUsage(
-                request.systemPrompt,
-                request.userContent,
-                request.schemaName,
-                request.schema,
-                apiKey,
-                request.model ? { model: request.model } : undefined,
+            return this.temperature.send(
+                target,
+                request.temperature,
+                temperature =>
+                    this.client.structuredCompletionWithUsage(
+                        request.systemPrompt,
+                        request.userContent,
+                        request.schemaName,
+                        request.schema,
+                        apiKey,
+                        clientOptions(request.model, temperature),
+                    ),
             );
         });
-        return { ...value, provider: this.code, queueMs };
+        return {
+            ...value.value,
+            provider: this.code,
+            queueMs,
+            ...(value.temperature === undefined
+                ? {}
+                : { temperature: value.temperature }),
+        };
     }
 }

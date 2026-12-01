@@ -8,7 +8,9 @@ import { PortalRepository } from '../portal.repository';
 import { PortalAiSettingsRepository } from './portal-ai-settings.repository';
 import {
     AI_LLM_PROVIDER_CODES,
+    AI_LLM_TEMPERATURE_RANGE,
     AI_TRANSCRIPTION_MODES,
+    isAiLlmTemperature,
     PortalAiSettingsRecord,
     PortalAiSettingsUpdate,
     PortalAiSettingsWithDomain,
@@ -140,7 +142,8 @@ export class PortalAiSettingsService {
 
     /**
      * Провайдеры AI на портал: коды порядка LLM и режим транскрибации —
-     * только из списков, адрес своего Whisper — только http(s). Неверный
+     * только из списков, температура модели — в границах
+     * AI_LLM_TEMPERATURE_RANGE, адрес своего Whisper — только http(s). Неверный
      * код молча выпал бы при чтении, и портал считал бы не тем, чем ждут.
      */
     private assertProvidersValid(update: PortalAiSettingsUpdate): void {
@@ -157,6 +160,19 @@ export class PortalAiSettingsService {
                         `(допустимы ${AI_LLM_PROVIDER_CODES.join(', ')})`,
                 );
             }
+        }
+        // Температура вне границ молча выпала бы при записи — и портал думал
+        // бы, что закрепил её, а запросы шли бы без неё.
+        const temperature = update.llmTemperature;
+        if (
+            temperature !== undefined &&
+            temperature !== null &&
+            !isAiLlmTemperature(temperature)
+        ) {
+            const { min, max } = AI_LLM_TEMPERATURE_RANGE;
+            throw new BadRequestException(
+                `Температура модели должна быть числом от ${min} до ${max} (передано ${String(temperature)})`,
+            );
         }
         if (
             typeof update.transcriptionMode === 'string' &&

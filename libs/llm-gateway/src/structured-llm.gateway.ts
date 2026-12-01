@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { finiteTemperature } from '@lib/vibecode/chat-temperature.util';
 import { AiRagStructuredAdapter } from './adapters/ai-rag-structured.adapter';
 import { OpenAiCompatibleStructuredAdapter } from './adapters/openai-compatible-structured.adapter';
 import { VibecodeStructuredAdapter } from './adapters/vibecode-structured.adapter';
@@ -138,10 +139,12 @@ export class StructuredLlmGateway {
      * Провайдеры по порядку (явный `providers` запроса важнее настройки
      * портала); отказали все — LlmUnavailableError: текст со всеми
      * причинами и сорвавшиеся вызовы с признаком временного сбоя.
+     * Температура — своя у запроса, иначе портала (см. withPortalTemperature).
      */
     async complete(
-        request: StructuredLlmRequest,
+        incoming: StructuredLlmRequest,
     ): Promise<StructuredLlmResponse> {
+        const request = await this.withPortalTemperature(incoming);
         const trail: LlmCallTrail = { notes: [], failures: [] };
         const paused: StructuredLlmAdapter[] = [];
         /** Первый настроенный поставщик — по нему решается «временный ли отказ». */
@@ -200,6 +203,24 @@ export class StructuredLlmGateway {
             primary,
             trail.notes,
         );
+    }
+
+    /**
+     * Температура запроса (01.12.2026): своя конечная у запроса важнее
+     * настройки портала `llmTemperature`; своей нет — портала, из того же
+     * чтения с кэшем, что и порядок провайдеров. Домен без настроек
+     * (заглушка ручек админки) — без температуры, запрос как раньше.
+     */
+    private async withPortalTemperature(
+        request: StructuredLlmRequest,
+    ): Promise<StructuredLlmRequest> {
+        if (finiteTemperature(request.temperature) !== undefined) {
+            return request;
+        }
+        const temperature = await this.orderResolver.temperatureFor(
+            request.domain,
+        );
+        return temperature === null ? request : { ...request, temperature };
     }
 
     /**
