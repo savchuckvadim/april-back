@@ -348,6 +348,15 @@ export const PORTAL_APP_SETTING_GROUPS = {
             '«3 КП для торгов».',
         links: [],
     },
+    init_deal_rescue: {
+        title: 'Поставка: подстраховка сервисной сделки',
+        description:
+            'Крон, который перезапускает создание сервисной сделки по ' +
+            'закрытой заявке RPA «Поставка», если вызов робота не дошёл или ' +
+            'джоба упала. Работает по полям заявки «Отправлена в очередь», ' +
+            '«Сервисная сделка», «Сделка заведена».',
+        links: [],
+    },
     tmc_approval_rescue: {
         title: 'ТМЦ: подстраховка согласования заявок',
         description:
@@ -509,6 +518,7 @@ const GROUP_RULES: Record<EnumPortalAppCode, readonly GroupRule[]> = {
     ],
     [EnumPortalAppCode.konstructor]: [
         { group: 'konstructor_features', codes: ['zakupki_enabled'] },
+        { group: 'init_deal_rescue', prefixes: ['init_deal_rescue_'] },
     ],
     [EnumPortalAppCode.skap]: [{ group: 'skap_import', prefixes: [''] }],
 };

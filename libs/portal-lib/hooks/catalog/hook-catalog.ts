@@ -4,6 +4,7 @@ import { LEAD_REQUEST_FAMILY_ENTRIES } from './entries/lead-request.family';
 import { COLD_CALL_FAMILY_ENTRIES } from './entries/cold-call.family';
 import { DUPLICATES_FAMILY_ENTRIES } from './entries/duplicates.family';
 import { PERIOD_DIGEST_ENTRY } from './entries/period-digest.entry';
+import { INIT_DEAL_RESCUE_ENTRY } from './entries/init-deal-rescue.entry';
 
 /** Порядок показа семейств в админке. */
 export const HOOK_FAMILY_ORDER: readonly HookFamily[] = [
@@ -28,6 +29,8 @@ export const HOOK_CATALOG: readonly HookCatalogEntry[] = [
     ...DUPLICATES_FAMILY_ENTRIES,
     // Отчёты РОПу на каркасе @lib/rop-reports (этап 7.4)
     PERIOD_DIGEST_ENTRY,
+    // Подстраховка приложения konstructor: сервисная сделка после поставки
+    INIT_DEAL_RESCUE_ENTRY,
 ];
 
 export const HOOK_CODES: readonly string[] = HOOK_CATALOG.map(

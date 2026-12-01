@@ -40,10 +40,29 @@ export interface PortalHooksReadiness {
 }
 
 /**
+ * Приложения, настройки которых упоминают записи каталога (по умолчанию
+ * event-sales). Хук конструктора читает настройки konstructor, дайджест —
+ * kpi-sales: без их чтения админка показала бы дефолты вместо значений
+ * портала.
+ */
+export const settingsAppsOf = (
+    entries: readonly HookCatalogEntry[],
+): EnumPortalAppCode[] => {
+    const apps = new Set<EnumPortalAppCode>([EnumPortalAppCode.eventSales]);
+    for (const entry of entries) {
+        for (const ref of entry.settings) {
+            apps.add(ref.app ?? EnumPortalAppCode.eventSales);
+        }
+    }
+    return [...apps];
+};
+
+/**
  * Готовность хуков на портале по слепку PortalDB: установленные поля
  * лида/сделки/компании (`bitrixfields` через сервисы сущностей),
  * сопоставленные стадии лида (лид-якорь в `btx_categories` + `btx_stages`),
- * стадии воронки ОП и действующие настройки event-sales. В Битрикс не
+ * стадии воронки ОП и действующие настройки приложений, на которые
+ * ссылаются записи ({@link settingsAppsOf}). В Битрикс не
  * ходит — это то же, что показывают экраны PBX админки, только разрезом
  * «что нужно этому хуку».
  */
@@ -79,7 +98,7 @@ export class HookReadinessService {
         entries: readonly HookCatalogEntry[],
     ): Promise<PortalHooksReadiness> {
         const domain = await this.requireDomain(portalId);
-        const snapshot = await this.loadSnapshot(portalId, domain);
+        const snapshot = await this.loadSnapshot(portalId, domain, entries);
         const deps = this.deps();
         return {
             portalId,
@@ -95,7 +114,7 @@ export class HookReadinessService {
         entry: HookCatalogEntry,
     ): Promise<{ domain: string; readiness: HookReadiness }> {
         const domain = await this.requireDomain(portalId);
-        const snapshot = await this.loadSnapshot(portalId, domain);
+        const snapshot = await this.loadSnapshot(portalId, domain, [entry]);
         return {
             domain,
             readiness: evaluateHookReadiness(entry, snapshot, this.deps()),
@@ -125,12 +144,13 @@ export class HookReadinessService {
     private async loadSnapshot(
         portalId: number,
         domain: string,
+        entries: readonly HookCatalogEntry[],
     ): Promise<HookReadinessSnapshot> {
         const [fields, leadStages, dealStages, settings] = await Promise.all([
             this.loadFields(portalId),
             this.loadLeadStages(portalId),
             this.loadDealStages(portalId),
-            this.loadSettings(domain),
+            this.loadSettings(domain, settingsAppsOf(entries)),
         ]);
         return { fields, leadStages, dealStages, ...settings };
     }
@@ -205,15 +225,16 @@ export class HookReadinessService {
         );
     }
 
-    private async loadSettings(domain: string): Promise<{
+    private async loadSettings(
+        domain: string,
+        apps: readonly EnumPortalAppCode[],
+    ): Promise<{
         settings: Record<string, Record<string, unknown>>;
         storedKeys: Record<string, ReadonlySet<string>>;
     }> {
         const settings: Record<string, Record<string, unknown>> = {};
         const storedKeys: Record<string, ReadonlySet<string>> = {};
-        // Хуки читают только event-sales; остальные приложения добавятся
-        // сюда, когда появятся в каталоге.
-        for (const app of [EnumPortalAppCode.eventSales]) {
+        for (const app of apps) {
             try {
                 const resolved = await this.appSettings.resolveWithStored(
                     domain,

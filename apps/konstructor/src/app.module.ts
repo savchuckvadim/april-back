@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { ScheduleModule } from '@nestjs/schedule';
 import { VendorSettingsModule } from '@lib/portal-lib/store/vendor-settings/vendor-settings.module';
 import { ConfigModule } from '@nestjs/config';
 import { LoggerModule } from '@lib/logger';
@@ -88,6 +89,10 @@ import { DocumentTemplatePublicModule } from '@lib/portal-lib/konstructor/docume
         PrismaModule,
         TelegramModule,
         HealthModule,
+        // Кроны приложения: подстраховка сервисной сделки после поставки
+        // (supply/init-deal, konstructor-init-deal-rescue) и чистка
+        // протухшего app_cache (AppCacheService, app-cache-purge).
+        ScheduleModule.forRoot(),
         KonstructorModule,
         OfferWordModule,
         // Воркеры очередей КП и превью — только здесь, не в admin
