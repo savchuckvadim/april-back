@@ -4,13 +4,20 @@ import {
     type TranscriptSegment,
 } from '@lib/call-lib';
 import { applySpeakerLabels } from '../speaker-labels-apply.util';
-import { classificationInputOf } from '../speaker-labels-classify.util';
-import { labelledRowOf } from '../speaker-labels-row.util';
-import { rowWith, unlabelledSegments } from './speaker-labels.fixture';
+import {
+    preparedRowOf,
+    withoutSpeakerLabels,
+} from '../speaker-labels-row.util';
+import {
+    DOMAIN,
+    labelledSegments,
+    rowWith,
+    unlabelledSegments,
+} from './speaker-labels.fixture';
 
 /**
- * Подписи на сегментах, их вид в расшифровке для модели, текст для
- * классификатора и строка для путей повторного разбора.
+ * Подписи на сегментах, их вид в расшифровке для модели и строка для путей
+ * разбора: без подписей при выключенной настройке, по режиму — с ними.
  */
 describe('applySpeakerLabels', () => {
     it('подписывает сегменты без стороны, остальные поля не трогает', () => {
@@ -83,87 +90,71 @@ describe('hasSpeakerLabels', () => {
     });
 });
 
-describe('classificationInputOf', () => {
-    const labelled = applySpeakerLabels(unlabelledSegments(2), [
-        'manager',
-        'client',
-    ]);
+describe('withoutSpeakerLabels', () => {
+    it('сохранённые подписи снимаются для рендера, строка в базе не меняется', () => {
+        const row = rowWith(labelledSegments(2));
 
-    it('склеенный разговор — как раньше, независимо от разметки', () => {
-        expect(
-            classificationInputOf({
-                stitched: 'СКЛЕЙКА',
-                text: 'текст',
-                segments: labelled,
-                speakerLabelsEnabled: true,
-            }),
-        ).toBe('СКЛЕЙКА');
+        const plain = withoutSpeakerLabels(row);
+
+        expect(plain.segments?.map(segment => segment.speaker)).toEqual([
+            'unknown',
+            'unknown',
+        ]);
+        expect(renderTranscriptWithTimecodes(plain.segments ?? [])).not.toMatch(
+            /Менеджер|Клиент/,
+        );
+        expect(row.segments?.[0].speaker).toBe('manager');
     });
 
-    it('разметка выключена — обычный текст, даже если подписи есть', () => {
-        expect(
-            classificationInputOf({
-                stitched: undefined,
-                text: 'текст',
-                segments: labelled,
-                speakerLabelsEnabled: false,
-            }),
-        ).toBe('текст');
-    });
+    it('подписей нет или сегментов нет — та же строка (тот же объект)', () => {
+        const unlabelled = rowWith(unlabelledSegments(2));
+        const empty = rowWith(null);
 
-    it('разметка включена, но подписей нет — обычный текст', () => {
-        expect(
-            classificationInputOf({
-                stitched: undefined,
-                text: 'текст',
-                segments: unlabelledSegments(2),
-                speakerLabelsEnabled: true,
-            }),
-        ).toBe('текст');
-    });
-
-    it('разметка включена и подписи есть — расшифровка с подписями', () => {
-        expect(
-            classificationInputOf({
-                stitched: undefined,
-                text: 'текст',
-                segments: labelled,
-                speakerLabelsEnabled: true,
-            }),
-        ).toBe('[00:00] Менеджер: Реплика 0\n[00:05] Клиент: Реплика 1');
+        expect(withoutSpeakerLabels(unlabelled)).toBe(unlabelled);
+        expect(withoutSpeakerLabels(empty)).toBe(empty);
     });
 });
 
-describe('labelledRowOf', () => {
-    it('разметки нет — та же строка', async () => {
+describe('preparedRowOf', () => {
+    it('разметки нет — та же строка, без ответов модели', async () => {
         const row = rowWith(unlabelledSegments(2));
 
-        await expect(labelledRowOf(undefined, row)).resolves.toBe(row);
+        await expect(preparedRowOf(undefined, row, 'persist')).resolves.toEqual(
+            { row, completions: [] },
+        );
     });
 
     it('у строки нет домена — разметка не зовётся', async () => {
         const row = rowWith(unlabelledSegments(2), { domain: null });
-        const labeller = { ensureSpeakerLabels: jest.fn() };
+        const labeller = { prepareRow: jest.fn() };
 
-        await expect(labelledRowOf(labeller, row)).resolves.toBe(row);
-        expect(labeller.ensureSpeakerLabels).not.toHaveBeenCalled();
+        const prepared = await preparedRowOf(labeller, row, 'persist');
+
+        expect(prepared.row).toBe(row);
+        expect(labeller.prepareRow).not.toHaveBeenCalled();
     });
 
-    it('разметка есть — строка из разметки по домену строки', async () => {
+    it('разметка есть — её ответ, по домену строки (или заданному) и режиму', async () => {
         const row = rowWith(unlabelledSegments(2));
-        const labelledRow = rowWith(labelled2());
-        const labeller = {
-            ensureSpeakerLabels: jest.fn().mockResolvedValue(labelledRow),
-        };
+        const answer = { row: rowWith(labelledSegments(2)), completions: [] };
+        const labeller = { prepareRow: jest.fn().mockResolvedValue(answer) };
 
-        await expect(labelledRowOf(labeller, row)).resolves.toBe(labelledRow);
-        expect(labeller.ensureSpeakerLabels).toHaveBeenCalledWith(
+        await expect(preparedRowOf(labeller, row, 'memory')).resolves.toBe(
+            answer,
+        );
+        await preparedRowOf(labeller, row, 'stored', 'other.bitrix24.ru');
+
+        expect(labeller.prepareRow).toHaveBeenNthCalledWith(
+            1,
             row,
-            row.domain,
+            DOMAIN,
+            'memory',
+        );
+        expect(labeller.prepareRow).toHaveBeenNthCalledWith(
+            2,
+            row,
+            'other.bitrix24.ru',
+            'stored',
         );
     });
 });
-
-function labelled2(): TranscriptSegment[] {
-    return applySpeakerLabels(unlabelledSegments(2), ['manager', 'client']);
-}

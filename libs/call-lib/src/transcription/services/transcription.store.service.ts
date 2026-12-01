@@ -130,12 +130,21 @@ export class TranscriptionStoreService {
         return this.toPipelineView(row);
     }
 
-    /** Сегменты строки с подписями говорящих; прочие колонки не меняются. */
-    async saveSegments(
+    /**
+     * Сегменты строки с подписями говорящих, если строка не менялась с
+     * чтения (`readUpdatedAt` — updated_at прочитанной строки); прочие
+     * колонки не меняются. false — строку переписали, ничего не сохранено.
+     */
+    saveSegments(
         id: string,
         segments: TranscriptSegment[],
-    ): Promise<void> {
-        await this.transcriptionRepository.updateSegments(id, segments);
+        readUpdatedAt: Date | null,
+    ): Promise<boolean> {
+        return this.transcriptionRepository.updateSegmentsIfUnchanged(
+            id,
+            segments,
+            readUpdatedAt,
+        );
     }
 
     /**

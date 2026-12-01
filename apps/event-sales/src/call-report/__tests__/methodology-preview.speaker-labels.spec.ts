@@ -4,18 +4,19 @@ import type {
     Methodology,
     MethodologyPreviewState,
 } from '@lib/call-lib/call-report/methodology';
-import { applySpeakerLabels } from '../speaker-labels/speaker-labels-apply.util';
 import {
     callArg,
     DOMAIN,
+    labelledSegments,
     rowWith,
     unlabelledSegments,
 } from '../speaker-labels/__tests__/speaker-labels.fixture';
 import { MethodologyPreviewUseCase } from '../use-cases/methodology-preview.use-case';
 
 /**
- * Проверка черновика методики на звонке и разметка говорящих: проход
- * методики получает ту же размеченную расшифровку, что и штатный разбор.
+ * Проверка черновика методики на звонке и подписи говорящих (S4, S7):
+ * размечается только после проверок (звонок разобран), и только на этот
+ * прогон — режим memory, проверка ничего не пишет.
  */
 
 /** Черновик: один пункт холодного звонка. */
@@ -42,10 +43,21 @@ const STORED_ROW = rowWith(unlabelledSegments(2));
 
 const LABELLED_ROW: TranscriptionPipelineView = {
     ...STORED_ROW,
-    segments: applySpeakerLabels(unlabelledSegments(2), ['manager', 'client']),
+    segments: labelledSegments(2),
 };
 
-function makeUseCase(speakerLabels?: unknown) {
+const ANALYSIS = {
+    id: '900',
+    type: 'agent-analysis',
+    status: 'done',
+    transcription_id: STORED_ROW.id,
+    user_result: { callType: 'cold', score: 6 },
+};
+
+function makeUseCase(
+    speakerLabels?: { prepareRow: jest.Mock },
+    records: unknown[] = [ANALYSIS],
+) {
     const focusAnalysis = {
         runMethodologyPass: jest.fn().mockResolvedValue({
             result: { checkpoints: [], spirals: null },
@@ -62,15 +74,7 @@ function makeUseCase(speakerLabels?: unknown) {
         } as never,
         { findPipelineById: jest.fn().mockResolvedValue(STORED_ROW) } as never,
         {
-            findByTranscriptionIds: jest.fn().mockResolvedValue([
-                {
-                    id: '900',
-                    type: 'agent-analysis',
-                    status: 'done',
-                    transcription_id: STORED_ROW.id,
-                    user_result: { callType: 'cold', score: 6 },
-                },
-            ]),
+            findByTranscriptionIds: jest.fn().mockResolvedValue(records),
         } as never,
         focusAnalysis as never,
         {
@@ -91,36 +95,52 @@ const DATA = {
     config: DRAFT,
 };
 
-describe('MethodologyPreviewUseCase: разметка говорящих', () => {
+const labeller = () => ({
+    prepareRow: jest
+        .fn()
+        .mockResolvedValue({ row: LABELLED_ROW, completions: [] }),
+});
+
+describe('MethodologyPreviewUseCase: подписи говорящих', () => {
     beforeEach(() => {
         jest.spyOn(Logger.prototype, 'warn').mockImplementation();
     });
     afterEach(() => jest.restoreAllMocks());
 
-    it('проход методики получает расшифровку с подписями', async () => {
-        const speakerLabels = {
-            ensureSpeakerLabels: jest.fn().mockResolvedValue(LABELLED_ROW),
-        };
+    it('после проверок — режим memory, проход методики видит подписи', async () => {
+        const speakerLabels = labeller();
         const { useCase, focusAnalysis } = makeUseCase(speakerLabels);
 
         await useCase.execute(DATA);
 
-        expect(speakerLabels.ensureSpeakerLabels).toHaveBeenCalledWith(
+        expect(speakerLabels.prepareRow).toHaveBeenCalledWith(
             STORED_ROW,
             DOMAIN,
+            'memory',
         );
         expect(callArg(focusAnalysis.runMethodologyPass, 1)).toBe(
-            '[00:00] Менеджер: Реплика 0\n[00:05] Клиент: Реплика 1',
+            '[00:00] Менеджер: Фраза 0 без подписи говорящего\n[00:05] Клиент: Фраза 1 без подписи говорящего',
         );
     });
 
-    it('сервис разметки не подключён — расшифровка как раньше', async () => {
+    it('звонок не разобран — проверка отказывает до разметки, модель на подписи не зовётся', async () => {
+        const speakerLabels = labeller();
+        const { useCase, focusAnalysis } = makeUseCase(speakerLabels, []);
+
+        const state = await useCase.execute(DATA);
+
+        expect(state.status).toBe('failed');
+        expect(speakerLabels.prepareRow).not.toHaveBeenCalled();
+        expect(focusAnalysis.runMethodologyPass).not.toHaveBeenCalled();
+    });
+
+    it('разметка не подключена — расшифровка как раньше', async () => {
         const { useCase, focusAnalysis } = makeUseCase();
 
         await useCase.execute(DATA);
 
         expect(callArg(focusAnalysis.runMethodologyPass, 1)).toBe(
-            '[00:00] Реплика 0\n[00:05] Реплика 1',
+            '[00:00] Фраза 0 без подписи говорящего\n[00:05] Фраза 1 без подписи говорящего',
         );
     });
 });

@@ -172,8 +172,11 @@ describe('ConversationSourceService.resolve — ответы модели', () =
 
         await service.resolve(DOMAIN, 2);
 
-        expect(calls[0].user).toContain('[00:00] Менеджер: Запись №1 говорит.');
-        expect(calls[0].user).toContain('[00:25] Клиент: Слушаю вас');
+        // Первичный разбор идёт без подписей говорящих, даже сохранённых
+        // (разметка — у глубокого разбора, после гейтов).
+        expect(calls[0].user).toContain('[00:00] Запись №1 говорит.');
+        expect(calls[0].user).toContain('[00:25] Слушаю вас');
+        expect(calls[0].user).not.toMatch(/Менеджер|Клиент/);
     });
 
     it('расход: по ответу модели на каждую проверенную пару', async () => {

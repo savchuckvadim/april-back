@@ -24,6 +24,8 @@ import {
     type FactsCatchupResult,
 } from '../contracts/call-report-facts-catchup.contract';
 import { LongCallInputService } from '../long-call/long-call-input.service';
+import { preparedRowOf } from '../speaker-labels/speaker-labels-row.util';
+import { SpeakerLabelsService } from '../speaker-labels/speaker-labels.service';
 import { callTypeOfAnalysis } from './call-analysis-rerun.service';
 import { sumCompletionUsage } from './call-analysis-usage.util';
 import { CallContextBuilderService } from './call-context-builder.service';
@@ -63,6 +65,7 @@ export class CallFactsCatchupService {
         private readonly longCall: LongCallInputService,
         @Optional()
         private readonly conversationSource?: ConversationSourceService,
+        @Optional() private readonly speakerLabels?: SpeakerLabelsService,
     ) {}
 
     /**
@@ -72,8 +75,15 @@ export class CallFactsCatchupService {
     async run(
         input: CallFactsCatchupInput,
     ): Promise<CallFactsCatchupOutcome | null> {
-        const row = await this.transcriptionStore.findPipelineById(
-            input.transcriptionId,
+        // Подписи говорящих — только сохранённые (ночной догон с лимитом в
+        // рублях и звонках модель на разметку не тратит), и только если
+        // разметка включена на портале: выключена — без подписей.
+        const prepare = async (item: TranscriptionPipelineView) =>
+            (await preparedRowOf(this.speakerLabels, item, 'stored')).row;
+        const row = await prepare(
+            await this.transcriptionStore.findPipelineById(
+                input.transcriptionId,
+            ),
         );
         // Разбор по разговору из нескольких записей — склейка по сохранённому
         // составу (без модели), иначе одна запись, как раньше.
@@ -81,6 +91,7 @@ export class CallFactsCatchupService {
             this.conversationSource,
             row,
             input.source,
+            this.speakerLabels ? { prepareRow: prepare } : undefined,
         );
         const transcript =
             conversation?.source.transcript ??

@@ -5,28 +5,38 @@ import {
     type TranscriptSegment,
     type TranscriptionPipelineView,
 } from '@lib/call-lib';
-import { describeLlmError, StructuredLlmGateway } from '@lib/llm-gateway';
-import { CallReportSettingsService } from '../services/call-report-settings.service';
+import { StructuredLlmGateway } from '@lib/llm-gateway';
+import {
+    CallReportSettingsService,
+    type EffectiveCallReportSettings,
+} from '../services/call-report-settings.service';
 import { applySpeakerLabels } from './speaker-labels-apply.util';
+import {
+    withoutSpeakerLabels,
+    type PreparedTranscriptRow,
+    type SpeakerLabeller,
+    type SpeakerLabelsMode,
+} from './speaker-labels-row.util';
 import { runSpeakerLabelsPass } from './speaker-labels.pass';
 
 /**
  * Разметка говорящих перед разбором (настройка портала
  * `speakerLabelsEnabled`, по умолчанию выключена): распознавание не
  * подписывает реплики, и без разметки проходы разбора угадывают стороны сами.
- * Сервис один раз размечает сегменты строки расшифровки коротким вызовом
- * модели и сохраняет подписи в ту же строку — дальше их видят все проходы
- * (рендер расшифровки печатает «Менеджер:» / «Клиент:»), промпты не меняются.
+ * Сервис готовит строку расшифровки к прогону разбора по режиму
+ * (SpeakerLabelsMode): размечает её коротким вызовом модели и сохраняет
+ * подписи в ту же строку либо держит их только в памяти; рендер расшифровки
+ * печатает «Менеджер:» / «Клиент:», промпты разбора не меняются.
  *
- * Ничего не делает, если настройка выключена, сегментов нет или подписи уже
- * есть (разметка была раньше). Любой сбой — модель, шлюз, запись в базу —
- * уходит в журнал, а вызывающий получает строку как была: разбор не падает
- * и идёт без подписей, как раньше.
+ * Настройка выключена — строка без подписей, даже если они сохранены раньше
+ * (выключатель обратим, сохранённое не удаляется). Любой сбой — модель,
+ * шлюз, неполный ответ, срок, запись в базу — уходит в журнал, строка
+ * остаётся без новых подписей, разбор не падает.
  *
  * `@Injectable` без bitrix-состояния: всё, что нужно звонку, — аргументы.
  */
 @Injectable()
-export class SpeakerLabelsService {
+export class SpeakerLabelsService implements SpeakerLabeller {
     private readonly logger = new Logger(SpeakerLabelsService.name);
 
     constructor(
@@ -35,43 +45,112 @@ export class SpeakerLabelsService {
         private readonly transcriptionStore: TranscriptionStoreService,
     ) {}
 
-    /**
-     * Строка с подписями говорящих у сегментов. Размечать нечего или не
-     * нужно — та же строка (тот же объект); разметка удалась и сохранена —
-     * копия строки с размеченными сегментами.
-     */
-    async ensureSpeakerLabels(
+    async prepareRow(
         row: TranscriptionPipelineView,
         domain: string,
-    ): Promise<TranscriptionPipelineView> {
+        mode: SpeakerLabelsMode,
+    ): Promise<PreparedTranscriptRow> {
+        const plain: PreparedTranscriptRow = {
+            row: withoutSpeakerLabels(row),
+            completions: [],
+        };
+        if (mode === 'none') return plain;
+        const settings = await this.settingsOf(domain);
+        if (!settings?.speakerLabelsEnabled) return plain;
         const segments = row.segments;
-        if (!segments?.length || hasSpeakerLabels(segments)) return row;
-        try {
-            const settings = await this.settingsService.resolve(domain);
-            if (!settings.speakerLabelsEnabled) return row;
-            const { labels, windows } = await runSpeakerLabelsPass(this.llm, {
-                domain,
-                segments,
-                ownOrgNames: settings.ownOrgNames,
-                model: settings.deepAnalysisModel ?? undefined,
-            });
-            const labelled = applySpeakerLabels(segments, labels);
-            if (!hasSpeakerLabels(labelled)) {
-                this.logger.log(
-                    `Разметка говорящих (${domain}, расшифровка ${row.id}): модель не определила ни одной стороны — подписи не сохранены`,
-                );
-                return row;
-            }
-            await this.transcriptionStore.saveSegments(row.id, labelled);
-            this.logger.log(
-                `Разметка говорящих (${domain}, расшифровка ${row.id}): ${describeCounts(labelled)}, запросов ${windows}`,
+        if (
+            mode === 'stored' ||
+            !segments?.length ||
+            hasSpeakerLabels(segments)
+        ) {
+            return { row, completions: [] };
+        }
+
+        return this.label(row, segments, domain, settings, mode === 'persist');
+    }
+
+    /** Разметка строки без подписей; сохранение — только в режиме persist. */
+    private async label(
+        row: TranscriptionPipelineView,
+        segments: TranscriptSegment[],
+        domain: string,
+        settings: EffectiveCallReportSettings,
+        persist: boolean,
+    ): Promise<PreparedTranscriptRow> {
+        const title = `Разметка говорящих (${domain}, расшифровка ${row.id})`;
+        const pass = await runSpeakerLabelsPass(this.llm, {
+            domain,
+            segments,
+            ownOrgNames: settings.ownOrgNames,
+            model: settings.deepAnalysisModel ?? undefined,
+        });
+        const unchanged = { row, completions: pass.completions };
+        if (!pass.ok) {
+            this.logger.warn(
+                `${title} не выполнена — разбор идёт без подписей: ${pass.reason}`,
             );
-            return { ...row, segments: labelled };
+            return unchanged;
+        }
+        const labelled = applySpeakerLabels(segments, pass.labels);
+        if (!hasSpeakerLabels(labelled)) {
+            this.logger.log(
+                `${title}: модель не определила ни одной стороны — подписей нет`,
+            );
+            return unchanged;
+        }
+        if (persist && !(await this.save(row, labelled, title))) {
+            return unchanged;
+        }
+        this.logger.log(
+            `${title}${persist ? '' : ' (только на этот прогон)'}: ${describeCounts(labelled)}, запросов ${pass.requests}`,
+        );
+
+        return {
+            row: { ...row, segments: labelled },
+            completions: pass.completions,
+        };
+    }
+
+    /**
+     * Подписи в строку — только если её не переписали, пока шла разметка
+     * (повторное распознавание двигает updated_at). Сбой базы — false.
+     */
+    private async save(
+        row: TranscriptionPipelineView,
+        labelled: TranscriptSegment[],
+        title: string,
+    ): Promise<boolean> {
+        try {
+            const saved = await this.transcriptionStore.saveSegments(
+                row.id,
+                labelled,
+                row.updatedAt,
+            );
+            if (!saved) {
+                this.logger.warn(
+                    `${title}: строку переписали, пока шла разметка (повторное распознавание) — подписи не сохранены`,
+                );
+            }
+            return saved;
         } catch (error) {
             this.logger.warn(
-                `Разметка говорящих (${domain}, расшифровка ${row.id}) не выполнена — разбор идёт без подписей: ${describeLlmError(error)}`,
+                `${title}: подписи не сохранены — ${(error as Error).message}`,
             );
-            return row;
+            return false;
+        }
+    }
+
+    /** Настройки портала; не прочитались — null (разметка как выключенная). */
+    private async settingsOf(
+        domain: string,
+    ): Promise<EffectiveCallReportSettings | null> {
+        try {
+            return await this.settingsService.resolve(domain);
+        } catch (error) {
+            this.logger.warn(
+                `Разметка говорящих (${domain}): настройки не прочитаны — без подписей: ${(error as Error).message}`,
+            );
+            return null;
         }
     }
 }

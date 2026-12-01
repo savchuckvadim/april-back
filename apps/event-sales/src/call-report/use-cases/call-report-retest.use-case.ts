@@ -55,6 +55,7 @@ import {
     promptVersionOf,
     RETEST_SIGMA_SCALE,
     toAgreementPair,
+    withRetestSpeakerLabels,
 } from './call-report-retest.util';
 
 /** Payload джобы CALL_REPORT_RETEST (ставит админ-ручка golden-set/run). */
@@ -296,13 +297,21 @@ export class CallReportRetestUseCase {
             });
             if (outcome === null) return null;
             const { row, dto, usage } = outcome;
+            // Метки подписей говорящих прогона и исходного разбора — разбор
+            // с подписями не сравнивается молча с разбором без них.
             const payload = JSON.parse(
-                JSON.stringify({
-                    ...dto,
-                    versions,
-                    retestOf: original.id,
-                    agentName: RETEST_DEFAULTS.provider,
-                }),
+                JSON.stringify(
+                    withRetestSpeakerLabels(
+                        {
+                            ...dto,
+                            versions,
+                            retestOf: original.id,
+                            agentName: RETEST_DEFAULTS.provider,
+                        },
+                        original.user_result,
+                        outcome.speakerLabels === true,
+                    ),
+                ),
             ) as Prisma.JsonValue;
             await this.aiService.create({
                 provider: RETEST_DEFAULTS.provider,

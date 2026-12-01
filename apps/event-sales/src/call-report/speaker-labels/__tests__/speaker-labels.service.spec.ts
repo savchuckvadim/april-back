@@ -2,7 +2,6 @@ import { Logger } from '@nestjs/common';
 import {
     fakeGateway,
     permanentError,
-    transientError,
     type ModelHandler,
 } from '../../conversation/__tests__/conversation-model.fixture';
 import { SpeakerLabelsService } from '../speaker-labels.service';
@@ -10,14 +9,16 @@ import {
     alternatingLabels,
     DOMAIN,
     expectedLabel,
+    labelledSegments,
+    READ_AT,
     rowWith,
     unlabelledSegments,
 } from './speaker-labels.fixture';
 
 /**
- * SpeakerLabelsService.ensureSpeakerLabels: когда разметка зовёт модель и
- * пишет подписи в строку, а когда отдаёт строку как есть — и что любой сбой
- * не роняет разбор.
+ * SpeakerLabelsService.prepareRow: какую строку видит модель в прогоне по
+ * режиму и настройке портала, когда зовётся модель и когда подписи пишутся
+ * в базу — и что любой сбой не роняет разбор.
  */
 
 interface SettingsOptions {
@@ -41,7 +42,7 @@ function makeService(
         }),
     };
     const model = fakeGateway(handler);
-    const store = { saveSegments: jest.fn().mockResolvedValue(undefined) };
+    const store = { saveSegments: jest.fn().mockResolvedValue(true) };
     const service = new SpeakerLabelsService(
         settings as never,
         model.gateway as never,
@@ -51,7 +52,10 @@ function makeService(
     return { service, settings, store, ...model };
 }
 
-describe('SpeakerLabelsService.ensureSpeakerLabels', () => {
+const speakersOf = (row: { segments: { speaker: string }[] | null }) =>
+    row.segments?.map(segment => segment.speaker);
+
+describe('SpeakerLabelsService.prepareRow', () => {
     let warn: jest.SpyInstance;
 
     beforeEach(() => {
@@ -60,202 +64,175 @@ describe('SpeakerLabelsService.ensureSpeakerLabels', () => {
     });
     afterEach(() => jest.restoreAllMocks());
 
-    describe('ничего не делает', () => {
-        it('настройка выключена — ни модели, ни записи, та же строка', async () => {
+    describe('настройка выключена (S6): без подписей, даже если они сохранены', () => {
+        it('сохранённые подписи снимаются для прогона; ни модели, ни записи', async () => {
             const { service, calls, store } = makeService(alternatingLabels, {
                 enabled: false,
             });
-            const row = rowWith(unlabelledSegments(4));
+            const row = rowWith(labelledSegments(3));
 
-            await expect(
-                service.ensureSpeakerLabels(row, DOMAIN),
-            ).resolves.toBe(row);
+            const prepared = await service.prepareRow(row, DOMAIN, 'persist');
+
+            expect(speakersOf(prepared.row)).toEqual([
+                'unknown',
+                'unknown',
+                'unknown',
+            ]);
+            expect(prepared.completions).toEqual([]);
             expect(calls).toHaveLength(0);
             expect(store.saveSegments).not.toHaveBeenCalled();
+            // В базе подписи остаются: строка не изменена.
+            expect(row.segments?.[0].speaker).toBe('manager');
         });
 
-        it('сегментов нет (null или пусто) — настройки даже не читаются', async () => {
-            const { service, settings, calls } = makeService();
+        it('подписей нет — та же строка, всё как раньше', async () => {
+            const { service, calls } = makeService(alternatingLabels, {
+                enabled: false,
+            });
+            const row = rowWith(unlabelledSegments(3));
 
-            for (const segments of [null, []]) {
-                const row = rowWith(segments);
-                await expect(
-                    service.ensureSpeakerLabels(row, DOMAIN),
-                ).resolves.toBe(row);
-            }
+            const prepared = await service.prepareRow(row, DOMAIN, 'persist');
+
+            expect(prepared.row).toBe(row);
+            expect(calls).toHaveLength(0);
+        });
+
+        it('настройки не прочитались — как выключенная', async () => {
+            const { service, settings, calls } = makeService();
+            settings.resolve.mockRejectedValue(new Error('нет связи'));
+            const row = rowWith(labelledSegments(2));
+
+            const prepared = await service.prepareRow(row, DOMAIN, 'persist');
+
+            expect(speakersOf(prepared.row)).toEqual(['unknown', 'unknown']);
+            expect(calls).toHaveLength(0);
+        });
+    });
+
+    describe('режимы без модели', () => {
+        it('none — без подписей при любой настройке, настройки даже не читаются', async () => {
+            const { service, settings, calls } = makeService();
+            const row = rowWith(labelledSegments(2));
+
+            const prepared = await service.prepareRow(row, DOMAIN, 'none');
+
+            expect(speakersOf(prepared.row)).toEqual(['unknown', 'unknown']);
             expect(settings.resolve).not.toHaveBeenCalled();
             expect(calls).toHaveLength(0);
         });
 
-        it('подписи уже есть хотя бы у одного сегмента — повторно не размечает', async () => {
-            const { service, settings, calls, store } = makeService();
-            const segments = unlabelledSegments(3);
-            segments[1] = { ...segments[1], speaker: 'client' };
-            const row = rowWith(segments);
+        it('stored — сохранённые подписи как есть, без них — без подписей; модель не зовётся', async () => {
+            const { service, calls } = makeService();
+            const labelled = rowWith(labelledSegments(2));
+            const unlabelled = rowWith(unlabelledSegments(2));
 
-            await expect(
-                service.ensureSpeakerLabels(row, DOMAIN),
-            ).resolves.toBe(row);
-            expect(settings.resolve).not.toHaveBeenCalled();
+            expect(
+                (await service.prepareRow(labelled, DOMAIN, 'stored')).row,
+            ).toBe(labelled);
+            expect(
+                (await service.prepareRow(unlabelled, DOMAIN, 'stored')).row,
+            ).toBe(unlabelled);
+            expect(calls).toHaveLength(0);
+        });
+
+        it('подписи уже есть или сегментов нет — повторно не размечает', async () => {
+            const { service, calls, store } = makeService();
+            const labelled = rowWith(labelledSegments(2));
+            const empty = rowWith(null);
+
+            expect(
+                (await service.prepareRow(labelled, DOMAIN, 'persist')).row,
+            ).toBe(labelled);
+            expect(
+                (await service.prepareRow(empty, DOMAIN, 'memory')).row,
+            ).toBe(empty);
             expect(calls).toHaveLength(0);
             expect(store.saveSegments).not.toHaveBeenCalled();
         });
     });
 
-    describe('разметка удалась', () => {
-        it('подписи — в строку через хранилище и в возвращённую строку', async () => {
-            const { service, store } = makeService();
-            const row = rowWith(unlabelledSegments(4));
-
-            const result = await service.ensureSpeakerLabels(row, DOMAIN);
-
-            const expected = unlabelledSegments(4).map((segment, index) => ({
-                ...segment,
-                speaker: expectedLabel(index),
-            }));
-            expect(result).toEqual({ ...row, segments: expected });
-            expect(store.saveSegments).toHaveBeenCalledWith('42', expected);
-            // Исходная строка не меняется.
-            expect(row.segments?.[0].speaker).toBe('unknown');
-        });
-
-        it('один запрос: роль, домен, модель портала, тревога отложена, наши названия во входе', async () => {
-            const { service, calls } = makeService(alternatingLabels, {
+    describe('разметка', () => {
+        it('persist — подписи в строку (с моментом чтения) и в возвращённую строку, расход отдаётся', async () => {
+            const { service, store, calls } = makeService(alternatingLabels, {
                 ownOrgNames: ['Альфа-центр'],
             });
+            const row = rowWith(unlabelledSegments(4));
 
-            await service.ensureSpeakerLabels(
-                rowWith(unlabelledSegments(4)),
-                DOMAIN,
+            const prepared = await service.prepareRow(row, DOMAIN, 'persist');
+
+            const expected = labelledSegments(4);
+            expect(prepared.row).toEqual({ ...row, segments: expected });
+            expect(prepared.completions).toHaveLength(1);
+            expect(store.saveSegments).toHaveBeenCalledWith(
+                '42',
+                expected,
+                READ_AT,
             );
-
-            expect(calls).toHaveLength(1);
             expect(calls[0]).toMatchObject({
                 schemaName: 'call_speaker_labels',
                 domain: DOMAIN,
                 options: { model: 'bitrix/deep', deferExhaustedAlert: true },
             });
             expect(calls[0].user).toContain('«Альфа-центр»');
-            expect(calls[0].user).toContain('РАЗМЕТЬ СТРОКИ 0–3:');
+            expect(row.segments?.[0].speaker).toBe('unknown');
         });
 
-        it('модели портала нет — модель не передаётся', async () => {
-            const { service, calls } = makeService(alternatingLabels, {
-                deepAnalysisModel: null,
-            });
+        it('memory (проверки из админки, S7) — подписи только в прогоне, в базу ничего', async () => {
+            const { service, store } = makeService();
 
-            await service.ensureSpeakerLabels(
+            const prepared = await service.prepareRow(
                 rowWith(unlabelledSegments(2)),
                 DOMAIN,
+                'memory',
             );
 
-            expect(calls[0].options).toEqual({ deferExhaustedAlert: true });
-        });
-
-        it('длинная расшифровка — по окну на запрос, подписи строк контекста не берутся', async () => {
-            const { service, calls, store } = makeService();
-
-            const result = await service.ensureSpeakerLabels(
-                rowWith(unlabelledSegments(320)),
-                DOMAIN,
-            );
-
-            expect(calls).toHaveLength(3);
-            expect(result.segments?.map(segment => segment.speaker)).toEqual(
-                Array.from({ length: 320 }, (_, index) => expectedLabel(index)),
-            );
-            expect(store.saveSegments).toHaveBeenCalledTimes(1);
-        });
-
-        it('пропущенные строки ответа — unknown, остальные подписаны', async () => {
-            const { service } = makeService(() => ({
-                labels: [{ i: 0, s: 'manager' }],
-            }));
-
-            const result = await service.ensureSpeakerLabels(
-                rowWith(unlabelledSegments(3)),
-                DOMAIN,
-            );
-
-            expect(result.segments?.map(segment => segment.speaker)).toEqual([
-                'manager',
-                'unknown',
-                'unknown',
+            expect(speakersOf(prepared.row)).toEqual([
+                expectedLabel(0),
+                expectedLabel(1),
             ]);
+            expect(store.saveSegments).not.toHaveBeenCalled();
         });
 
-        it('ответ не той формы, затем верный — повтор одного окна', async () => {
-            const { service, calls } = makeService((call, index) =>
-                index === 1 ? { wrong: true } : alternatingLabels(call, index),
-            );
+        it('строку переписали, пока шла разметка (S5) — подписи не сохранены и не используются', async () => {
+            const { service, store } = makeService();
+            store.saveSegments.mockResolvedValue(false);
+            const row = rowWith(unlabelledSegments(2));
 
-            const result = await service.ensureSpeakerLabels(
-                rowWith(unlabelledSegments(2)),
-                DOMAIN,
-            );
+            const prepared = await service.prepareRow(row, DOMAIN, 'persist');
 
-            expect(calls).toHaveLength(2);
-            expect(result.segments?.[0].speaker).toBe('manager');
+            expect(prepared.row).toBe(row);
+            expect(prepared.completions).toHaveLength(1);
+            expect(warn).toHaveBeenCalledWith(
+                expect.stringContaining('строку переписали'),
+            );
         });
 
-        it('временный сбой поставщика, затем ответ — повтор одного окна', async () => {
-            const { service, calls } = makeService((call, index) => {
-                if (index === 1) throw transientError();
-                return alternatingLabels(call, index);
-            });
+        it('запись в базу упала — строка как была', async () => {
+            const { service, store } = makeService();
+            store.saveSegments.mockRejectedValue(new Error('база недоступна'));
+            const row = rowWith(unlabelledSegments(2));
 
-            const result = await service.ensureSpeakerLabels(
-                rowWith(unlabelledSegments(2)),
-                DOMAIN,
+            const prepared = await service.prepareRow(row, DOMAIN, 'persist');
+
+            expect(prepared.row).toBe(row);
+            expect(warn).toHaveBeenCalledWith(
+                expect.stringContaining('база недоступна'),
             );
-
-            expect(calls).toHaveLength(2);
-            expect(result.segments?.[1].speaker).toBe('client');
         });
-    });
 
-    describe('сбой не роняет разбор: строка как была, ничего не записано', () => {
-        it('модель недоступна (постоянная ошибка) — без повтора', async () => {
-            const { service, calls, store } = makeService(() => {
+        it('проход не удался — строка как была, ничего не записано, причина в журнале', async () => {
+            const { service, store } = makeService(() => {
                 throw permanentError();
             });
             const row = rowWith(unlabelledSegments(2));
 
-            await expect(
-                service.ensureSpeakerLabels(row, DOMAIN),
-            ).resolves.toBe(row);
-            expect(calls).toHaveLength(1);
+            const prepared = await service.prepareRow(row, DOMAIN, 'persist');
+
+            expect(prepared.row).toBe(row);
             expect(store.saveSegments).not.toHaveBeenCalled();
             expect(warn).toHaveBeenCalledWith(
                 expect.stringContaining('Разметка говорящих'),
             );
-        });
-
-        it('ответ не той формы обе попытки', async () => {
-            const { service, calls, store } = makeService(() => ({
-                labels: 'manager',
-            }));
-            const row = rowWith(unlabelledSegments(2));
-
-            await expect(
-                service.ensureSpeakerLabels(row, DOMAIN),
-            ).resolves.toBe(row);
-            expect(calls).toHaveLength(2);
-            expect(store.saveSegments).not.toHaveBeenCalled();
-        });
-
-        it('одно окно из нескольких не разметилось — частичная разметка не сохраняется', async () => {
-            const { service, store } = makeService((call, index) =>
-                call.user.includes('РАЗМЕТЬ СТРОКИ 150–')
-                    ? { nope: index }
-                    : alternatingLabels(call, index),
-            );
-            const row = rowWith(unlabelledSegments(200));
-
-            await expect(
-                service.ensureSpeakerLabels(row, DOMAIN),
-            ).resolves.toBe(row);
-            expect(store.saveSegments).not.toHaveBeenCalled();
         });
 
         it('модель не определила ни одной стороны — подписи не сохраняются', async () => {
@@ -267,34 +244,10 @@ describe('SpeakerLabelsService.ensureSpeakerLabels', () => {
             }));
             const row = rowWith(unlabelledSegments(2));
 
-            await expect(
-                service.ensureSpeakerLabels(row, DOMAIN),
-            ).resolves.toBe(row);
+            const prepared = await service.prepareRow(row, DOMAIN, 'persist');
+
+            expect(prepared.row).toBe(row);
             expect(store.saveSegments).not.toHaveBeenCalled();
-        });
-
-        it('запись в базу упала — строка как была', async () => {
-            const { service, store } = makeService();
-            store.saveSegments.mockRejectedValue(new Error('база недоступна'));
-            const row = rowWith(unlabelledSegments(2));
-
-            await expect(
-                service.ensureSpeakerLabels(row, DOMAIN),
-            ).resolves.toBe(row);
-            expect(warn).toHaveBeenCalledWith(
-                expect.stringContaining('база недоступна'),
-            );
-        });
-
-        it('настройки не прочитались — строка как была', async () => {
-            const { service, settings, calls } = makeService();
-            settings.resolve.mockRejectedValue(new Error('нет связи'));
-            const row = rowWith(unlabelledSegments(2));
-
-            await expect(
-                service.ensureSpeakerLabels(row, DOMAIN),
-            ).resolves.toBe(row);
-            expect(calls).toHaveLength(0);
         });
     });
 });

@@ -1,10 +1,11 @@
 import type { TranscriptSpeaker } from '@lib/call-lib';
 import {
     buildSpeakerLabelWindows,
-    mergeSpeakerLabels,
+    requiredAnswers,
+    windowLabels,
 } from '../speaker-labels-window.util';
 
-/** Окна разметки говорящих и сведение ответов окон в подпись на каждую строку. */
+/** Окна разметки говорящих, доля обязательных ответов и подписи строк окна. */
 describe('speaker-labels-window.util', () => {
     describe('buildSpeakerLabelWindows', () => {
         it('пустая расшифровка или нулевой размер окна — окон нет', () => {
@@ -41,50 +42,25 @@ describe('speaker-labels-window.util', () => {
         });
     });
 
-    describe('mergeSpeakerLabels', () => {
-        const windows = buildSpeakerLabelWindows(6, 3, 1);
+    it('requiredAnswers — доля строк окна вверх до целого', () => {
+        const [window] = buildSpeakerLabelWindows(150, 150, 5);
+        const [small] = buildSpeakerLabelWindows(7, 150, 5);
 
-        it('строка берёт подпись только из своего окна, не из соседнего с контекстом', () => {
-            const first = new Map<number, TranscriptSpeaker>([
-                [0, 'manager'],
-                [1, 'client'],
-                [2, 'manager'],
-                // Строка 3 — контекст первого окна: её подпись не берётся.
-                [3, 'manager'],
-            ]);
-            const second = new Map<number, TranscriptSpeaker>([
-                // Строка 2 — контекст второго окна.
-                [2, 'client'],
-                [3, 'client'],
-                [4, 'manager'],
-                [5, 'client'],
-            ]);
+        expect(requiredAnswers(window, 0.9)).toBe(135);
+        expect(requiredAnswers(small, 0.9)).toBe(7);
+    });
 
-            expect(mergeSpeakerLabels(6, windows, [first, second])).toEqual([
-                'manager',
-                'client',
-                'manager',
-                'client',
-                'manager',
-                'client',
-            ]);
-        });
+    it('windowLabels — подписи строк окна по порядку, без ответа — unknown', () => {
+        const [, second] = buildSpeakerLabelWindows(6, 3, 1);
+        const answered = new Map<number, TranscriptSpeaker>([
+            [3, 'manager'],
+            [5, 'client'],
+        ]);
 
-        it('нет подписи в ответе или ответа окна — unknown', () => {
-            const first = new Map<number, TranscriptSpeaker>([[1, 'client']]);
-
-            expect(mergeSpeakerLabels(6, windows, [first, null])).toEqual([
-                'unknown',
-                'client',
-                'unknown',
-                'unknown',
-                'unknown',
-                'unknown',
-            ]);
-        });
-
-        it('пустая расшифровка — пустой список', () => {
-            expect(mergeSpeakerLabels(0, [], [])).toEqual([]);
-        });
+        expect(windowLabels(second, answered)).toEqual([
+            'manager',
+            'unknown',
+            'client',
+        ]);
     });
 });

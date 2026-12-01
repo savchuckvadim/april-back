@@ -6,10 +6,11 @@ import type { TranscriptSpeaker } from '@lib/call-lib';
  * контекста до и после (только для понимания). Итог по строке берётся из
  * того окна, где она размечаемая, — подписи строк контекста не берутся.
  *
- * Чистые функции: без DI, Bitrix и Prisma. Номер строки — индекс сегмента.
+ * Чистые функции: без DI, Bitrix и Prisma. Номер строки — номер фразы,
+ * которую отдали модели.
  */
 
-/** Окно разметки: индексы строк, все концы — не включая. */
+/** Окно разметки: номера строк, все концы — не включая. */
 export interface SpeakerLabelWindow {
     /** Первая строка контекста до окна. */
     contextFrom: number;
@@ -47,30 +48,29 @@ export function buildSpeakerLabelWindows(
     return windows;
 }
 
-/**
- * Подписи всех строк по ответам окон (`results[k]` — ответ окна
- * `windows[k]`). Строка берёт подпись только из своего окна; нет её в ответе
- * или ответа нет — unknown.
- */
-export function mergeSpeakerLabels(
-    total: number,
-    windows: readonly SpeakerLabelWindow[],
-    results: readonly (ReadonlyMap<number, TranscriptSpeaker> | null)[],
-): TranscriptSpeaker[] {
-    const labels = Array.from(
-        { length: Math.max(0, total) },
-        (): TranscriptSpeaker => 'unknown',
-    );
-    windows.forEach((window, position) => {
-        const result = results[position] ?? null;
-        for (
-            let index = window.from;
-            index < Math.min(window.to, labels.length);
-            index++
-        ) {
-            labels[index] = result?.get(index) ?? 'unknown';
-        }
-    });
+/** Строк, которые окно размечает. */
+export const windowSize = (window: SpeakerLabelWindow): number =>
+    window.to - window.from;
 
-    return labels;
+/**
+ * Сколько строк окна модель должна покрыть ответом: не меньше доли
+ * `minCoverage` (вверх до целого).
+ */
+export const requiredAnswers = (
+    window: SpeakerLabelWindow,
+    minCoverage: number,
+): number => Math.ceil(windowSize(window) * minCoverage);
+
+/**
+ * Подписи строк окна по порядку из ответа модели (только строки окна);
+ * строки без ответа — unknown.
+ */
+export function windowLabels(
+    window: SpeakerLabelWindow,
+    answered: ReadonlyMap<number, TranscriptSpeaker>,
+): TranscriptSpeaker[] {
+    return Array.from(
+        { length: windowSize(window) },
+        (_, offset) => answered.get(window.from + offset) ?? 'unknown',
+    );
 }

@@ -15,6 +15,9 @@ import type {
 
 export const DOMAIN = 'test.bitrix24.ru';
 
+/** Момент чтения строки (updated_at) — по нему сохранение проверяет, что строку не переписали. */
+export const READ_AT = new Date('2026-12-01T10:00:00.000Z');
+
 /** Аргумент `arg` вызова `call` подставной функции. */
 export const callArg = (mock: jest.Mock, arg: number, call = 0): unknown =>
     (mock.mock.calls[call] as unknown[])[arg];
@@ -23,13 +26,44 @@ export const callArg = (mock: jest.Mock, arg: number, call = 0): unknown =>
 export const callArgsOf = (mock: jest.Mock, call = 0): unknown[] =>
     mock.mock.calls[call] as unknown[];
 
-/** `count` сегментов без подписей: «Реплика N», по 5 секунд. */
+/** Текст фразового сегмента: пять слов — расшифровка не пословная. */
+export const phraseText = (index: number): string =>
+    `Фраза ${index} без подписи говорящего`;
+
+/**
+ * `count` фразовых сегментов без подписей (по 5 секунд, паузы по 2 секунды):
+ * склейки во фразы нет — одна строка для модели на сегмент.
+ */
 export function unlabelledSegments(count: number): TranscriptSegment[] {
     return Array.from({ length: count }, (_, index) => ({
         startSec: index * 5,
-        endSec: index * 5 + 4,
+        endSec: index * 5 + 3,
         speaker: 'unknown' as const,
-        text: `Реплика ${index}`,
+        text: phraseText(index),
+    }));
+}
+
+/**
+ * Пословная расшифровка: `count` сегментов по слову подряд, без пауз;
+ * каждое `sentenceEvery`-е слово кончает предложение (точка).
+ */
+export function wordSegments(
+    count: number,
+    sentenceEvery = 4,
+): TranscriptSegment[] {
+    return Array.from({ length: count }, (_, index) => ({
+        startSec: index * 0.5,
+        endSec: index * 0.5 + 0.25,
+        speaker: 'unknown' as const,
+        text: `слово${index}${(index + 1) % sentenceEvery === 0 ? '.' : ''}`,
+    }));
+}
+
+/** Сегменты с подписями «менеджер, клиент, менеджер…» (сохранённая разметка). */
+export function labelledSegments(count: number): TranscriptSegment[] {
+    return unlabelledSegments(count).map((segment, index) => ({
+        ...segment,
+        speaker: expectedLabel(index),
     }));
 }
 
@@ -47,14 +81,14 @@ export function rowWith(
         callStartedAt: null,
         provider: 'yandex',
         status: 'done',
-        text: 'Реплика 0 Реплика 1',
+        text: 'Текст расшифровки без меток',
         segments,
         durationSec: '60',
         entityType: 'deal',
         entityId: '9001',
         userId: '17',
         createdAt: null,
-        updatedAt: null,
+        updatedAt: READ_AT,
         ...over,
     };
 }
@@ -67,8 +101,9 @@ export function windowOf(call: ModelCall): [number, number] {
 }
 
 /** Подпись строки в ответах подставной модели: чётные — менеджер, нечётные — клиент. */
-export const expectedLabel = (index: number): TranscriptSpeaker =>
-    index % 2 === 0 ? 'manager' : 'client';
+export function expectedLabel(index: number): TranscriptSpeaker {
+    return index % 2 === 0 ? 'manager' : 'client';
+}
 
 /** Подпись «наоборот» — такой у строки быть не должно. */
 const oppositeLabel = (index: number): TranscriptSpeaker =>
@@ -91,3 +126,17 @@ export const alternatingLabels: ModelHandler = call => {
 
     return { labels };
 };
+
+/** Ответ модели только на первые `share` строк окна (доля 0..1). */
+export const partialLabels =
+    (share: number): ModelHandler =>
+    call => {
+        const [from, to] = windowOf(call);
+        const answered = Math.floor((to - from + 1) * share);
+        return {
+            labels: Array.from({ length: answered }, (_, offset) => ({
+                i: from + offset,
+                s: expectedLabel(from + offset),
+            })),
+        };
+    };

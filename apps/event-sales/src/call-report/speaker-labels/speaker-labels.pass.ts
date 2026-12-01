@@ -1,46 +1,35 @@
 import type { TranscriptSegment, TranscriptSpeaker } from '@lib/call-lib';
+import type { StructuredLlmResponse } from '@lib/llm-gateway';
 import {
-    describeLlmError,
-    isRetryableLlmError,
-    type StructuredLlmGateway,
-} from '@lib/llm-gateway';
-import { Semaphore } from '@lib/shared';
-import {
-    buildSpeakerLabelsUserContent,
-    CALL_SPEAKER_LABELS_PROMPT,
-    CALL_SPEAKER_LABELS_SCHEMA,
-    CALL_SPEAKER_LABELS_SCHEMA_NAME,
-    parseSpeakerLabelsResponse,
-} from '../contracts/call-speaker-labels.contract';
-import {
-    SPEAKER_LABELS_CONCURRENCY,
     SPEAKER_LABELS_CONTEXT_LINES,
-    SPEAKER_LABELS_MAX_ATTEMPTS,
     SPEAKER_LABELS_WINDOW_LINES,
 } from './speaker-labels.const';
 import {
-    buildSpeakerLabelWindows,
-    mergeSpeakerLabels,
-    type SpeakerLabelWindow,
-} from './speaker-labels-window.util';
+    DEFAULT_SPEAKER_LABELS_LIMITS,
+    SpeakerLabelsPassError,
+    SpeakerLabelsRun,
+    type SpeakerLabelsGateway,
+    type SpeakerLabelsLimits,
+} from './speaker-labels-run';
+import {
+    groupSpeakerLabelUnits,
+    isLabelableUnit,
+    unitLabelsToSegments,
+    type SpeakerLabelUnit,
+} from './speaker-labels-units.util';
+import { buildSpeakerLabelWindows } from './speaker-labels-window.util';
 
 /**
- * Проход модели «кто говорит» по всей расшифровке: окна по
- * SPEAKER_LABELS_WINDOW_LINES строк (не больше SPEAKER_LABELS_CONCURRENCY
- * одновременно), до SPEAKER_LABELS_MAX_ATTEMPTS попыток на окно — повтор на
- * временный сбой поставщика и на ответ не той формы. Хоть одно окно не
- * разметилось — проход бросает SpeakerLabelsPassError: частичная разметка не
- * сохраняется, следующий разбор попробует заново.
+ * Проход модели «кто говорит» по всей расшифровке: сегменты склеиваются во
+ * фразы, фразы длиннее предела модели не отдаются (остаются unknown),
+ * остальные размечаются окнами по SPEAKER_LABELS_WINDOW_LINES строк — по
+ * очереди, с подписанным хвостом предыдущего окна. Окон больше, чем запас
+ * запросов, — проход не начинается. Первое неразмеченное окно останавливает
+ * проход: следующие не запрашиваются, итог — неудача, сохранять нечего.
  *
- * Тревогу «не ответил никто» шлюзу велим отложить: разметка не обязательна,
- * разбор без неё идёт как раньше, а сбой поставщика заметят его проходы.
+ * Не бросает: итог — подписи сегментов либо причина неудачи; в обоих
+ * случаях — полученные ответы модели с расходом.
  */
-
-/** Шлюз, как его видит проход: запрос с расходом. */
-export type SpeakerLabelsGateway = Pick<
-    StructuredLlmGateway,
-    'structuredCompletionWithUsage'
->;
 
 export interface SpeakerLabelsPassInput {
     domain: string;
@@ -51,76 +40,68 @@ export interface SpeakerLabelsPassInput {
     model: string | undefined;
 }
 
-export interface SpeakerLabelsPassResult {
-    /** Подпись на каждый сегмент по порядку. */
-    labels: TranscriptSpeaker[];
-    /** Сколько окон (запросов без повторов) понадобилось. */
-    windows: number;
-}
-
-/** Окно не разметилось ни с одной попытки. */
-export class SpeakerLabelsPassError extends Error {}
+export type SpeakerLabelsPassResult =
+    | {
+          ok: true;
+          /** Подпись на каждый сегмент по порядку. */
+          labels: TranscriptSpeaker[];
+          requests: number;
+          completions: StructuredLlmResponse[];
+      }
+    | {
+          ok: false;
+          reason: string;
+          requests: number;
+          completions: StructuredLlmResponse[];
+      };
 
 export async function runSpeakerLabelsPass(
     gateway: SpeakerLabelsGateway,
     input: SpeakerLabelsPassInput,
+    limits: SpeakerLabelsLimits = DEFAULT_SPEAKER_LABELS_LIMITS,
 ): Promise<SpeakerLabelsPassResult> {
+    const units = groupSpeakerLabelUnits(input.segments);
+    const lines = units.filter(isLabelableUnit);
     const windows = buildSpeakerLabelWindows(
-        input.segments.length,
+        lines.length,
         SPEAKER_LABELS_WINDOW_LINES,
         SPEAKER_LABELS_CONTEXT_LINES,
     );
-    const semaphore = new Semaphore(SPEAKER_LABELS_CONCURRENCY);
-    const results = await Promise.all(
-        windows.map(window =>
-            semaphore.run(() => labelWindow(gateway, input, window)),
-        ),
-    );
-
-    return {
-        labels: mergeSpeakerLabels(input.segments.length, windows, results),
-        windows: windows.length,
-    };
-}
-
-/** Подписи строк одного окна; не вышло — SpeakerLabelsPassError. */
-async function labelWindow(
-    gateway: SpeakerLabelsGateway,
-    input: SpeakerLabelsPassInput,
-    window: SpeakerLabelWindow,
-): Promise<Map<number, TranscriptSpeaker>> {
-    const user = buildSpeakerLabelsUserContent({
-        segments: input.segments,
-        window,
-        ownOrgNames: input.ownOrgNames,
-    });
-    let reason = 'запрос не отправлен';
-    for (let attempt = 1; attempt <= SPEAKER_LABELS_MAX_ATTEMPTS; attempt++) {
-        try {
-            const response = await gateway.structuredCompletionWithUsage(
-                CALL_SPEAKER_LABELS_PROMPT,
-                user,
-                CALL_SPEAKER_LABELS_SCHEMA_NAME,
-                CALL_SPEAKER_LABELS_SCHEMA,
-                input.domain,
-                {
-                    ...(input.model ? { model: input.model } : {}),
-                    deferExhaustedAlert: true,
-                },
-            );
-            const labels = parseSpeakerLabelsResponse(
-                response.result,
-                window.from,
-                window.to,
-            );
-            if (labels !== null) return labels;
-            reason = 'ответ модели не той формы';
-        } catch (error) {
-            reason = describeLlmError(error);
-            if (!isRetryableLlmError(error)) break;
-        }
+    if (windows.length > limits.maxRequests) {
+        return {
+            ok: false,
+            reason: `фраз для разметки ${lines.length}: нужно ${windows.length} запросов, предел ${limits.maxRequests} — разметка пропущена`,
+            requests: 0,
+            completions: [],
+        };
     }
-    throw new SpeakerLabelsPassError(
-        `строки ${window.from}–${window.to - 1}: ${reason}`,
-    );
+    const run = new SpeakerLabelsRun(gateway, { ...input, lines }, limits);
+    try {
+        const lineLabels: TranscriptSpeaker[] = [];
+        for (const window of windows) {
+            lineLabels.push(...(await run.labelWindow(window, lineLabels)));
+        }
+        const byUnit = new Map<SpeakerLabelUnit, TranscriptSpeaker>(
+            lines.map((unit, index) => [unit, lineLabels[index]]),
+        );
+
+        return {
+            ok: true,
+            labels: unitLabelsToSegments(input.segments.length, units, unit =>
+                byUnit.get(unit),
+            ),
+            requests: run.requestsSent,
+            completions: run.completions,
+        };
+    } catch (error) {
+        return {
+            ok: false,
+            reason:
+                error instanceof SpeakerLabelsPassError
+                    ? error.message
+                    : `сбой разметки: ${(error as Error).message}`,
+            requests: run.requestsSent,
+            completions: run.completions,
+        };
+    }
 }

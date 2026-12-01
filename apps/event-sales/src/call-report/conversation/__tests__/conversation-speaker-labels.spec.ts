@@ -5,7 +5,7 @@ import {
     type TranscriptionPipelineView,
 } from '@lib/call-lib';
 import { applySpeakerLabels } from '../../speaker-labels/speaker-labels-apply.util';
-import { unlabelledSegments } from '../../speaker-labels/__tests__/speaker-labels.fixture';
+import { withoutSpeakerLabels } from '../../speaker-labels/speaker-labels-row.util';
 import { ConversationRowReader } from '../conversation-row-reader';
 import { restoreConversation } from '../conversation-restore.util';
 import { ConversationSourceService } from '../conversation-source.service';
@@ -15,33 +15,27 @@ import {
     MODE_ON,
     chainRows,
     fakeStore,
+    segmentsOf,
 } from './conversation-source.fixture';
 
 /**
- * Разметка говорящих у записей разговора: каждая запись размечается до
- * склейки — при первичном разборе и при повторных разборах по сохранённому
- * составу; дописывание карточек без модели (restore без параметров) записи
- * не размечает.
+ * Подписи говорящих у записей разговора. Первичный разбор (склейка,
+ * проверка «это продолжение?», классификация) идёт по записям без подписей,
+ * даже если они сохранены. Повторные разборы размечают записи состава только
+ * после проверки пригодности (prepareRow), дописывание карточек без модели
+ * берёт записи как в базе.
  */
 
-/** Записи одного разговора с репликами без подписей. */
-const rowsOf = (count: number): TranscriptionPipelineView[] =>
-    chainRows(count).map(row => ({ ...row, segments: unlabelledSegments(2) }));
+/** Записи одного разговора с сохранёнными подписями (менеджер, клиент). */
+const labelledRows = (count: number): TranscriptionPipelineView[] =>
+    chainRows(count).map(row => ({
+        ...row,
+        segments: segmentsOf(`Запись №${row.id} говорит.`),
+    }));
 
-/** Разметка-двойник: каждой записи подписывает «менеджер, клиент». */
-function fakeLabeller() {
-    return {
-        ensureSpeakerLabels: jest.fn((row: TranscriptionPipelineView) =>
-            Promise.resolve({
-                ...row,
-                segments: applySpeakerLabels(row.segments ?? [], [
-                    'manager',
-                    'client',
-                ]),
-            }),
-        ),
-    };
-}
+/** Те же записи без подписей. */
+const plainRows = (count: number): TranscriptionPipelineView[] =>
+    labelledRows(count).map(withoutSpeakerLabels);
 
 const blockOf = (...recordIds: number[]): ConversationBlock => ({
     records: recordIds.map((transcriptionId, index) => ({
@@ -57,7 +51,6 @@ const blockOf = (...recordIds: number[]): ConversationBlock => ({
 function makeService(rows: readonly TranscriptionPipelineView[]) {
     const store = fakeStore(rows);
     const model = fakeGateway(alwaysYes);
-    const labeller = fakeLabeller();
     const settings = {
         get: jest.fn(),
         getMany: jest.fn((keys: readonly string[]) =>
@@ -76,76 +69,101 @@ function makeService(rows: readonly TranscriptionPipelineView[]) {
         model.gateway as never,
         { get: jest.fn() } as never,
         settings,
-        undefined,
-        labeller as never,
     );
 
-    return { service, labeller, ...store };
+    return { service, model, ...store };
 }
 
-/** Номера записей, которые разметка получила, по порядку вызовов. */
-const labelledIds = (labeller: ReturnType<typeof fakeLabeller>): string[] =>
-    labeller.ensureSpeakerLabels.mock.calls.map(([row]) => row.id);
+/** Подготовка-двойник: подписывает «менеджер, клиент» каждой записи. */
+const labelPrepare = () =>
+    jest.fn((row: TranscriptionPipelineView) =>
+        Promise.resolve({
+            ...row,
+            segments: applySpeakerLabels(row.segments ?? [], [
+                'manager',
+                'client',
+            ]),
+        }),
+    );
 
-describe('разметка говорящих у записей разговора', () => {
+describe('подписи говорящих у записей разговора', () => {
     beforeEach(() => {
         jest.spyOn(Logger.prototype, 'log').mockImplementation();
         jest.spyOn(Logger.prototype, 'warn').mockImplementation();
     });
     afterEach(() => jest.restoreAllMocks());
 
-    describe('ConversationSourceService.restore', () => {
-        it('labelSpeakers — прочие записи размечаются до склейки, главная (уже размеченная вызывающим) — нет', async () => {
-            const rows = rowsOf(2);
-            const { service, labeller } = makeService(rows);
+    describe('первичный разбор — без подписей, даже сохранённых', () => {
+        it('resolve: проверка «продолжение?» и склейка — без подписей', async () => {
+            const { service, model } = makeService(labelledRows(2));
 
-            const source = await service.restore(rows[1], blockOf(1, 2), {
-                labelSpeakers: true,
-            });
+            const resolution = await service.resolve(DOMAIN, 2);
 
-            expect(labelledIds(labeller)).toEqual(['1']);
-            expect(source.conversation).not.toBeNull();
-            expect(source.transcript).toContain('Менеджер: Реплика 0');
-            expect(source.segments?.[0].speaker).toBe('manager');
+            expect(resolution).not.toBeNull();
+            expect(resolution?.source.transcript).not.toMatch(
+                /Менеджер|Клиент/,
+            );
+            expect(
+                resolution?.rows.every(row => !hasSpeakerLabels(row.segments)),
+            ).toBe(true);
+            expect(model.calls[0].user).not.toMatch(/Менеджер|Клиент/);
         });
 
-        it('без параметров (дописывание карточек без модели) — записи не размечаются', async () => {
-            const rows = rowsOf(2);
-            const { service, labeller } = makeService(rows);
+        it('resolveKnown: склейка без подписей', async () => {
+            const { service } = makeService(labelledRows(2));
+
+            const resolution = await service.resolveKnown(DOMAIN, [1, 2]);
+
+            expect(resolution?.source.transcript).not.toMatch(
+                /Менеджер|Клиент/,
+            );
+        });
+    });
+
+    describe('restore — повторные разборы', () => {
+        it('prepareRow — прочие записи готовятся до склейки, строка вызывающего — нет', async () => {
+            const rows = plainRows(2);
+            const { service } = makeService(rows);
+            const prepareRow = labelPrepare();
+
+            const source = await service.restore(rows[1], blockOf(1, 2), {
+                prepareRow,
+            });
+
+            expect(prepareRow.mock.calls.map(([row]) => row.id)).toEqual(['1']);
+            expect(source.conversation).not.toBeNull();
+            expect(source.transcript).toContain('Менеджер: Запись №1 говорит.');
+        });
+
+        it('запись состава непригодна — разметка не зовётся, разбор по одной записи', async () => {
+            const rows = plainRows(2);
+            rows[0] = { ...rows[0], text: '', segments: null };
+            const { service } = makeService(rows);
+            const prepareRow = labelPrepare();
+
+            const source = await service.restore(rows[1], blockOf(1, 2), {
+                prepareRow,
+            });
+
+            expect(prepareRow).not.toHaveBeenCalled();
+            expect(source.conversation).toBeNull();
+        });
+
+        it('без параметров (дописывание карточек без модели) — записи как в базе', async () => {
+            const rows = labelledRows(2);
+            const { service } = makeService(rows);
 
             const source = await service.restore(rows[1], blockOf(1, 2));
 
-            expect(labeller.ensureSpeakerLabels).not.toHaveBeenCalled();
-            expect(hasSpeakerLabels(source.segments)).toBe(false);
+            expect(hasSpeakerLabels(source.segments)).toBe(true);
         });
-    });
-
-    it('resolveKnown — каждая запись состава размечается до склейки', async () => {
-        const rows = rowsOf(2);
-        const { service, labeller } = makeService(rows);
-
-        const resolution = await service.resolveKnown(DOMAIN, [1, 2]);
-
-        expect(labelledIds(labeller).sort()).toEqual(['1', '2']);
-        expect(resolution?.source.segments?.[0].speaker).toBe('manager');
-    });
-
-    it('resolve — соседние записи размечаются, якорь (его размечает конвейер) повторно — нет', async () => {
-        const rows = rowsOf(2);
-        const { service, labeller } = makeService(rows);
-
-        const resolution = await service.resolve(DOMAIN, 2);
-
-        expect(resolution).not.toBeNull();
-        expect(labelledIds(labeller)).toEqual(['1']);
-        expect(resolution?.source.transcript).toContain('Менеджер: Реплика 0');
     });
 
     describe('restoreConversation', () => {
         const userResult = { conversation: blockOf(1, 2) };
 
         it('без параметров — восстановление зовётся как раньше, двумя аргументами', async () => {
-            const rows = rowsOf(2);
+            const rows = plainRows(2);
             const restorer = {
                 restore: jest.fn().mockResolvedValue({ conversation: null }),
             };
@@ -156,40 +174,45 @@ describe('разметка говорящих у записей разговор
         });
 
         it('с параметрами — они доходят до восстановления', async () => {
-            const rows = rowsOf(2);
+            const rows = plainRows(2);
             const restorer = {
                 restore: jest.fn().mockResolvedValue({ conversation: null }),
             };
+            const prepareRow = labelPrepare();
 
             await restoreConversation(restorer, rows[1], userResult, {
-                labelSpeakers: true,
+                prepareRow,
             });
 
             expect(restorer.restore).toHaveBeenCalledWith(
                 rows[1],
                 userResult.conversation,
-                { labelSpeakers: true },
+                { prepareRow },
             );
         });
     });
 
     describe('ConversationRowReader', () => {
-        it('без разметки — читатель тот же, строки как в базе', async () => {
-            const rows = rowsOf(1);
-            const reader = new ConversationRowReader(fakeStore(rows).store);
+        it('без вида — строка как в базе; с видом — через него', async () => {
+            const rows = labelledRows(1);
 
-            expect(reader.withSpeakerLabels(undefined)).toBe(reader);
-            await expect(reader.read(1)).resolves.toBe(rows[0]);
+            await expect(
+                new ConversationRowReader(fakeStore(rows).store).read(1),
+            ).resolves.toBe(rows[0]);
+            const plain = await new ConversationRowReader(
+                fakeStore(rows).store,
+                withoutSpeakerLabels,
+            ).read(1);
+            expect(hasSpeakerLabels(plain?.segments)).toBe(false);
         });
 
-        it('запись не нашлась — null, разметка не зовётся', async () => {
-            const labeller = fakeLabeller();
-            const reader = new ConversationRowReader(
-                fakeStore([]).store,
-            ).withSpeakerLabels(labeller);
-
-            await expect(reader.read(7)).resolves.toBeNull();
-            expect(labeller.ensureSpeakerLabels).not.toHaveBeenCalled();
+        it('запись не нашлась — null', async () => {
+            await expect(
+                new ConversationRowReader(
+                    fakeStore([]).store,
+                    withoutSpeakerLabels,
+                ).read(7),
+            ).resolves.toBeNull();
         });
     });
 });
