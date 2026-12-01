@@ -78,10 +78,19 @@ describe('hiddenCallBadgeIds', () => {
         expect([...hiddenCallBadgeIds(CALL_VIEW_DEFAULTS)]).toEqual([]);
     });
 
-    it('оценки скрыты — «Оценка срезана»', () => {
+    it('оценки скрыты — «Оценка срезана» и все «Слабо: раздел»; «Сделка не продвинулась» остаётся', () => {
+        const hidden = hiddenCallBadgeIds({
+            hideScores: true,
+            hideBase: false,
+        });
+        expect([...hidden]).toEqual(['capped', ...CALL_VIEW_BASE_BADGE_IDS]);
+        expect(hidden.has('progress_low')).toBe(false);
+    });
+
+    it('оценки и общий разбор скрыты — без повторов', () => {
         expect([
-            ...hiddenCallBadgeIds({ hideScores: true, hideBase: false }),
-        ]).toEqual(['capped']);
+            ...hiddenCallBadgeIds({ hideScores: true, hideBase: true }),
+        ]).toEqual(['capped', ...CALL_VIEW_BASE_BADGE_IDS]);
     });
 
     it('общий разбор скрыт — все «Слабо: раздел» и только они', () => {

@@ -159,7 +159,7 @@ describe('portal-view.util: вид отчёта из сохранённых кл
         expect(view.chartsEnabled).toBe(true);
     });
 
-    it('вид разбора звонка: сохранённое читается, мусор — прежний вид', () => {
+    it('вид разбора звонка: сохранённое читается; мусор в раскладке — прежний вид, в рекомендациях — никому', () => {
         expect(
             viewFromSettings(
                 settingValues({
@@ -184,7 +184,7 @@ describe('portal-view.util: вид отчёта из сохранённых кл
                     callViewRecommendations: 'managers',
                 }),
             ).callView,
-        ).toEqual(DEFAULT_VIEW.callView);
+        ).toEqual({ ...DEFAULT_VIEW.callView, recommendations: 'none' });
     });
 });
 

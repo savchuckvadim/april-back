@@ -24,6 +24,7 @@ import { CALL_PAGE_LEAD_MESSAGES } from './call-page-lead.const';
 import {
     analysisAiScore,
     callReviewPayloadOf,
+    leaderScoreToSave,
     presentCallPageLead,
 } from './call-page-lead.presenter';
 import { CallPageManagerNameService } from './call-page-manager-name.service';
@@ -90,18 +91,24 @@ export class CallPageLeadUseCase {
         if (analysis === null || view === null) {
             throw new NotFoundException(CALL_PAGE_MESSAGES.noAnalysis);
         }
-        const authorName = await this.names.nameOf(call.domain, lead.u);
+        const [authorName, leaderScore] = await Promise.all([
+            this.names.nameOf(call.domain, lead.u),
+            this.leaderScoreOf(context, dto.leaderScore),
+        ]);
         await this.reviews.save({
             domain: call.domain,
             transcriptionId: call.row.id,
             managerId: normalizeUserId(call.row.userId),
             authorId: lead.u,
-            review: callReviewPayloadOf(dto, {
-                aiScore: analysisAiScore(view),
-                analysisId: analysis.id,
-                authorRole: lead.r,
-                authorName: authorName ?? '',
-            }),
+            review: callReviewPayloadOf(
+                { ...dto, leaderScore },
+                {
+                    aiScore: analysisAiScore(view),
+                    analysisId: analysis.id,
+                    authorRole: lead.r,
+                    authorName: authorName ?? '',
+                },
+            ),
         });
         await resetFeedbackCaches(
             this.cache,
@@ -110,6 +117,31 @@ export class CallPageLeadUseCase {
             this.logger,
         );
         return this.present(context, true);
+    }
+
+    /**
+     * Своя оценка для нового отзыва (leaderScoreToSave): прислана — она;
+     * не прислана при скрытых оценках — прежняя из своего актуального
+     * отзыва. Настройки и прежний отзыв читаются, только когда оценки нет
+     * в запросе.
+     */
+    private async leaderScoreOf(
+        context: CallPageLeadContext,
+        requested: number | null | undefined,
+    ): Promise<number | null> {
+        if (requested !== undefined && requested !== null) return requested;
+        const { call, lead } = context;
+        const { hideScores } = await this.portalView.callView(call.domain);
+        const previous = hideScores
+            ? (await this.reviews.listForCall(call.domain, call.row.id)).find(
+                  review => review.authorId === lead.u,
+              )
+            : undefined;
+        return leaderScoreToSave(
+            requested,
+            hideScores,
+            previous?.leaderScore ?? null,
+        );
     }
 
     /** Право на отзыв сейчас — по структуре, не по роли из ссылки. */

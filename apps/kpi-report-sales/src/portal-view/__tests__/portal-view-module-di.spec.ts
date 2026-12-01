@@ -109,4 +109,13 @@ describe('DI-граф PortalViewReaderModule', () => {
             ),
         ).toEqual([]);
     });
+
+    it('читатель объявлен один раз: модуль настроек берёт его из модуля читателя', () => {
+        expect(metadataList(PortalViewModule, 'providers')).not.toContain(
+            PortalViewReader,
+        );
+        expect(metadataList(PortalViewModule, 'imports')).toContain(
+            PortalViewReaderModule,
+        );
+    });
 });

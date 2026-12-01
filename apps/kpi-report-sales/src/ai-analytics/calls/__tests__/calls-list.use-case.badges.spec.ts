@@ -210,13 +210,15 @@ describe('CallsListUseCase: бейджи и пункты методики', () =
     });
 
     it('основные бейджи — из настроек отчёта портала: они заменяют набор по умолчанию и в фасетах, и в строке', async () => {
-        const { useCase, portalView } = harness(undefined, () =>
-            Promise.resolve(new Set(['signal', 'm:pres.b'])),
-        );
+        const { useCase, portalView } = harness(undefined, {
+            badgesMain: ['signal', 'm:pres.b'],
+        });
 
         const result = await useCase.execute(dtoOf(), LEADER);
 
-        expect(portalView.badgesMain).toHaveBeenCalledWith(DOMAIN);
+        // Вид отчёта читается один раз: и бейджи, и вид разбора.
+        expect(portalView.read).toHaveBeenCalledTimes(1);
+        expect(portalView.read).toHaveBeenCalledWith(DOMAIN);
         const mainBadges = result.facets.badges
             .filter(facet => facet.main)
             .map(facet => facet.id);
@@ -233,10 +235,10 @@ describe('CallsListUseCase: бейджи и пункты методики', () =
         ).toEqual([]);
     });
 
-    it('настройки портала не прочитались — набор по умолчанию, список отвечает', async () => {
-        const { useCase } = harness(undefined, () =>
-            Promise.reject(new Error('настройки недоступны')),
-        );
+    it('настройки портала не прочитались — набор по умолчанию, список отвечает, но без оценок', async () => {
+        const { useCase } = harness(undefined, {
+            error: new Error('настройки недоступны'),
+        });
 
         const result = await useCase.execute(dtoOf(), LEADER);
 
@@ -247,5 +249,12 @@ describe('CallsListUseCase: бейджи и пункты методики', () =
         expect(
             result.facets.points.find(facet => facet.code === 'pres.a'),
         ).toMatchObject({ main: true });
+        // Вид разбора неизвестен — в безопасную сторону.
+        expect(result.view).toMatchObject({
+            hideScores: true,
+            recommendations: 'none',
+            recommendationsShown: false,
+        });
+        expect(result.items.every(item => item.aiScore === null)).toBe(true);
     });
 });

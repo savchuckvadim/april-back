@@ -4,6 +4,7 @@ import {
     CALL_VIEW_MODES,
     CALL_VIEW_RECOMMENDATIONS,
     CALL_VIEW_RECOMMENDATIONS_OPTIONS,
+    CALL_VIEW_RECOMMENDATIONS_UNKNOWN,
     CALL_VIEW_SETTING_KEYS,
     isCallViewMode,
     isCallViewRecommendations,
@@ -61,23 +62,34 @@ describe('resolveCallViewSettings', () => {
         });
     });
 
-    it('неизвестный вариант и значение не того типа — значение по умолчанию', () => {
+    it('неизвестная раскладка и флаги не того типа — значение по умолчанию', () => {
         expect(
             resolveCallViewSettings({
                 callViewMode: 'compact',
                 callViewHideScores: 'true',
                 callViewHideBase: 1,
                 callViewHideChecklists: null,
-                callViewRecommendations: 'managers',
                 callViewSummaryNumber: 'false',
             }),
         ).toEqual(CALL_VIEW_DEFAULTS);
+        expect(resolveCallViewSettings({ callViewMode: 'GOAL' })).toEqual(
+            CALL_VIEW_DEFAULTS,
+        );
+    });
+
+    it('рекомендации: не задано — всем, записано непонятное — никому', () => {
+        expect(resolveCallViewSettings({}).recommendations).toBe('all');
         expect(
-            resolveCallViewSettings({
-                callViewMode: 'GOAL',
-                callViewRecommendations: '',
-            }),
-        ).toEqual(CALL_VIEW_DEFAULTS);
+            resolveCallViewSettings({ callViewRecommendations: null })
+                .recommendations,
+        ).toBe('all');
+        for (const raw of ['managers', '', 'ALL', 1, true]) {
+            expect(
+                resolveCallViewSettings({ callViewRecommendations: raw })
+                    .recommendations,
+            ).toBe(CALL_VIEW_RECOMMENDATIONS_UNKNOWN);
+        }
+        expect(CALL_VIEW_RECOMMENDATIONS_UNKNOWN).toBe('none');
     });
 
     it('один заданный ключ не трогает остальные', () => {

@@ -59,6 +59,21 @@ export function presentCallPageLead(
 }
 
 /**
+ * Своя оценка руководителя в новом отзыве. Пришла в запросе — она. Не
+ * пришла, а оценки скрыты видом разбора: руководитель своей прежней оценки
+ * не видит и прислать её не может — прежняя остаётся, а не затирается
+ * пустой. Оценки видны — как раньше: не прислал, значит без оценки.
+ */
+export function leaderScoreToSave(
+    requested: number | null | undefined,
+    hideScores: boolean,
+    previous: number | null,
+): number | null {
+    if (requested !== undefined && requested !== null) return requested;
+    return hideScores ? previous : null;
+}
+
+/**
  * Оценка AI на момент отзыва — по тому же правилу, что строка витрины:
  * взвешенная оценка разбора (0–100), у старых разборов — итоговая 1–10.
  */

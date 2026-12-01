@@ -93,12 +93,12 @@ describe('applyCallViewToQuery', () => {
         expect(applyCallViewToQuery(query, DEFAULT_CALL_VIEW)).toEqual(query);
     });
 
-    it('оценки скрыты — без границ оценки, порядок по оценке → по дате, без «Оценка срезана»', () => {
+    it('оценки скрыты — без границ оценки, порядок по оценке → по дате, без «Оценка срезана» и «Слабо: раздел»', () => {
         const query = queryOf({
             scoreMin: 3,
             scoreMax: 8,
             sort: 'score_asc',
-            badges: ['capped', 'weak_needs', 'signal'],
+            badges: ['capped', 'weak_needs', 'signal', 'progress_low'],
         });
         expect(
             applyCallViewToQuery(query, callViewOf({ hideScores: true })),
@@ -107,7 +107,7 @@ describe('applyCallViewToQuery', () => {
             scoreMin: null,
             scoreMax: null,
             sort: 'date_desc',
-            badges: ['weak_needs', 'signal'],
+            badges: ['signal', 'progress_low'],
         });
     });
 
@@ -138,7 +138,7 @@ describe('applyCallViewToList', () => {
         });
     });
 
-    it('оценки скрыты — нет оценки AI, средней и моей оценки, бейджа «Оценка срезана»', () => {
+    it('оценки скрыты — нет оценки AI, средней и моей оценки, бейджей «Оценка срезана» и «Слабо: раздел»', () => {
         const result = applyCallViewToList(
             listOf(),
             callViewOf({ hideScores: true }),
@@ -153,15 +153,43 @@ describe('applyCallViewToList', () => {
             mine: { leaderScore: null, agree: false },
             lastAt: '2026-11-11T08:00:00.000Z',
         });
-        expect(first.badges.map(badge => badge.id)).toEqual([
-            'step_missing',
-            'weak_needs',
-        ]);
+        expect(first.badges.map(badge => badge.id)).toEqual(['step_missing']);
         expect(second.reviews.mine).toBeNull();
         expect(second.badges.map(badge => badge.id)).toEqual(['m:pres.a']);
         expect(facetIdsOf(result)).not.toContain('capped');
-        expect(facetIdsOf(result)).toContain('weak_needs');
+        expect(facetIdsOf(result).filter(id => id.startsWith('weak_'))).toEqual(
+            [],
+        );
         expect(result.view.hideScores).toBe(true);
+    });
+
+    it('оценки скрыты — «Сделка не продвинулась» остаётся, но подсказка без баллов', () => {
+        const result = applyCallViewToList(
+            listOf(),
+            callViewOf({ hideScores: true }),
+        );
+
+        const progress = result.facets.badges.find(
+            badge => badge.id === 'progress_low',
+        );
+        expect(progress).toMatchObject({
+            title: 'Сделка не продвинулась',
+            hint: 'По итогам звонка сделка не продвинулась.',
+        });
+        expect(
+            JSON.stringify(result.facets.badges.map(badge => badge.hint)),
+        ).not.toMatch(/\d+\s+из\s+(5|10)\b/);
+    });
+
+    it('оценки видны — подсказка «Сделка не продвинулась» из справочника', () => {
+        const result = applyCallViewToList(
+            listOf(),
+            callViewOf({ hideBase: true }),
+        );
+        expect(
+            result.facets.badges.find(badge => badge.id === 'progress_low')
+                ?.hint,
+        ).toBe(CALL_BADGES.find(def => def.id === 'progress_low')?.hint);
     });
 
     it('общий разбор скрыт — нет бейджей «Слабо: раздел» ни в строках, ни в фасетах', () => {

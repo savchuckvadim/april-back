@@ -6,12 +6,16 @@
 import type { CallViewSettings } from '@lib/portal-lib/store/app-settings';
 import type { CallsListSort } from '../calls/calls-list.const';
 import type { CallListQuery } from '../calls/calls-list.types';
+import type { CallsListBadgeFacetDto } from '../calls/dto/calls-list-badges.dto';
 import type {
     CallsListItemDto,
     CallsListResponseDto,
 } from '../calls/dto/calls-list.dto';
 import type { CallView } from './call-view.types';
-import { hiddenCallBadgeIds } from './call-view.util';
+import {
+    CALL_VIEW_SCORELESS_HINTS,
+    hiddenCallBadgeIds,
+} from './call-view.util';
 
 /** Ответ списка до применения вида разбора портала. */
 export type CallsListContent = Omit<CallsListResponseDto, 'view'>;
@@ -60,30 +64,56 @@ const unscoredItem = (item: CallsListItemDto): CallsListItemDto => ({
     },
 });
 
+/** Подсказка фасета без баллов, если у бейджа есть такая замена. */
+const scorelessHint = (
+    facet: CallsListBadgeFacetDto,
+): CallsListBadgeFacetDto => {
+    const hint = CALL_VIEW_SCORELESS_HINTS[facet.id];
+    return hint === undefined ? facet : { ...facet, hint };
+};
+
+/**
+ * Фасеты общих бейджей: без скрытых, а при скрытых оценках — с
+ * подсказками без баллов.
+ */
+function facetBadgesOf(
+    badges: readonly CallsListBadgeFacetDto[],
+    hidden: ReadonlySet<string>,
+    hideScores: boolean,
+): CallsListBadgeFacetDto[] {
+    const shown = badges.filter(badge => !hidden.has(badge.id));
+    return hideScores ? shown.map(scorelessHint) : shown;
+}
+
 /** Ответ списка по виду разбора портала. */
 export function applyCallViewToList(
     response: CallsListContent,
     view: CallView,
 ): CallsListResponseDto {
     const hidden = hiddenCallBadgeIds(view);
-    const visible = <T extends { id: string }>(badges: readonly T[]): T[] =>
-        badges.filter(badge => !hidden.has(badge.id));
     const items = response.items.map(item => {
         const scored = view.hideScores ? unscoredItem(item) : item;
         return hidden.size === 0
             ? scored
-            : { ...scored, badges: visible(scored.badges) };
+            : {
+                  ...scored,
+                  badges: scored.badges.filter(badge => !hidden.has(badge.id)),
+              };
     });
+    const touchesFacets = hidden.size > 0 || view.hideScores;
     return {
         ...response,
         items,
-        facets:
-            hidden.size === 0
-                ? response.facets
-                : {
-                      ...response.facets,
-                      badges: visible(response.facets.badges),
-                  },
+        facets: touchesFacets
+            ? {
+                  ...response.facets,
+                  badges: facetBadgesOf(
+                      response.facets.badges,
+                      hidden,
+                      view.hideScores,
+                  ),
+              }
+            : response.facets,
         view: { ...view },
     };
 }

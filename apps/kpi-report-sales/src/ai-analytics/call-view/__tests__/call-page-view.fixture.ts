@@ -21,11 +21,19 @@ const mark = (
     startSec: segment * 10,
 });
 
+/** Пометка о неполном разборе, как её пишет presenter. */
+export const INCOMPLETE_NOTE =
+    'Разбор неполный: часть ещё дозаполняется, оценка и разделы могут измениться.';
+
+/** Пояснение к сигналу «Ошибки менеджера» с оценкой раздела. */
+export const SIGNAL_NOTE = '«Презентация под потребности» — 3 из 10';
+
 /**
  * Карточка звонка со всем, что умеет скрывать вид разбора: оценки,
- * рекомендации, три раздела (полный; только оценка, совет и фразы; только
- * оценка), «Продвижение сделки», оба чек-листа с местами, потребность с
- * местом, методика со счётчиками.
+ * рекомендации, пометка о неполном разборе, три раздела (полный; только
+ * оценка, совет и фразы; только оценка), «Продвижение сделки», оба
+ * чек-листа с местами и сверка по ним, потребность с местом, методика со
+ * счётчиками, сигнал «Ошибки менеджера» с оценкой в пояснении.
  */
 export function fullPage(): CallPageContent {
     return {
@@ -45,7 +53,7 @@ export function fullPage(): CallPageContent {
             scriptCompliance: 70,
             explanation: 'Хороший контакт, но нет выгод.',
             coachingTitle: 'Срочно на разбор',
-            incompleteNote: null,
+            incompleteNote: INCOMPLETE_NOTE,
         },
         summary: 'Клиент согласился на доступ.',
         recommendations: ['Выяснять причину возражения.'],
@@ -99,6 +107,13 @@ export function fullPage(): CallPageContent {
                 items: [
                     { label: 'Клиент', tone: 'good', highlightId: 'five_k-1' },
                 ],
+            },
+            {
+                label: CALL_PAGE_FACT_LABELS.reportComparison,
+                value: 'В отчёте «хвост» отмечен, в разговоре — нет.',
+                tone: 'neutral',
+                highlightId: null,
+                items: [],
             },
         ],
         sections: [
@@ -183,6 +198,10 @@ export function fullPage(): CallPageContent {
         ],
         transcriptTimed: true,
         highlights: [
+            {
+                ...mark('signal-1', 'signal', 'bad', 0),
+                note: SIGNAL_NOTE,
+            },
             mark('objection-1', 'objection', 'bad', 0),
             mark('methodology-1', 'methodology', 'good', 0),
         ],

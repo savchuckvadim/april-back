@@ -1,5 +1,5 @@
 import type { CallPageLeadService, CallPageLinkService } from '@lib/call-lib';
-import { CALL_VIEW_DEFAULTS } from '@lib/portal-lib/store/app-settings';
+import { DEFAULT_VIEW } from '../../../portal-view/__tests__/portal-view.fixtures';
 import type { PortalViewReader } from '../../../portal-view/portal-view.reader';
 import type { RequesterAccess } from '../../domain/access/perimeter.util';
 import type { CallClientTitlesService } from '../call-client-titles.service';
@@ -95,8 +95,7 @@ function harness(index: CallListIndex = conversationIndex()) {
             ),
         } as unknown as CallListPointsProvider,
         {
-            badgesMain: jest.fn(() => Promise.resolve(null)),
-            callView: jest.fn(() => Promise.resolve({ ...CALL_VIEW_DEFAULTS })),
+            read: jest.fn(() => Promise.resolve(DEFAULT_VIEW)),
         } as unknown as PortalViewReader,
     );
     return { useCase, clients, leads };

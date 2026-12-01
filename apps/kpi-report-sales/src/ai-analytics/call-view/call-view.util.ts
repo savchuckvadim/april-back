@@ -6,20 +6,47 @@ import {
     CALL_BADGE_WEAK_SECTIONS,
     type CallBadgeId,
 } from '@lib/sales-ai-analytics';
-import type { CallViewSettings } from '@lib/portal-lib/store/app-settings';
+import {
+    CALL_VIEW_DEFAULTS,
+    type CallViewSettings,
+} from '@lib/portal-lib/store/app-settings';
 import { AI_ANALYTICS_LEADER_ROLES } from '../constants/ai-analytics.const';
 import type { RequesterAccess } from '../domain/access/perimeter.util';
 import type { CallView } from './call-view.types';
 
-/** Бейджи, чей смысл — сама оценка: скрываются вместе с оценками. */
-export const CALL_VIEW_SCORE_BADGE_IDS = [
-    'capped',
-] as const satisfies readonly CallBadgeId[];
-
-/** Бейджи «Слабо: раздел» — вывод общего разбора по разделам. */
+/** Бейджи «Слабо: раздел» — раздел общего разбора оценён на 5 из 10 и ниже. */
 export const CALL_VIEW_BASE_BADGE_IDS = Object.keys(
     CALL_BADGE_WEAK_SECTIONS,
 ) as readonly CallBadgeId[];
+
+/**
+ * Бейджи, чей смысл — порог оценки: «Оценка срезана» и «Слабо: раздел».
+ * Скрываются вместе с оценками.
+ */
+export const CALL_VIEW_SCORE_BADGE_IDS: readonly CallBadgeId[] = [
+    'capped',
+    ...CALL_VIEW_BASE_BADGE_IDS,
+];
+
+/**
+ * Подсказки бейджей без чисел — для списка со скрытыми оценками: сам бейдж
+ * словесный и остаётся, а подсказка справочника называет баллы.
+ */
+export const CALL_VIEW_SCORELESS_HINTS: Readonly<
+    Partial<Record<CallBadgeId, string>>
+> = {
+    progress_low: 'По итогам звонка сделка не продвинулась.',
+};
+
+/**
+ * Вид разбора, когда настройки портала не прочитались: список отвечает, но
+ * в безопасную сторону — без оценок и рекомендаций.
+ */
+export const CALL_VIEW_UNREADABLE: Readonly<CallViewSettings> = {
+    ...CALL_VIEW_DEFAULTS,
+    hideScores: true,
+    recommendations: 'none',
+};
 
 /** Руководитель по структуре (ЦУП, ОП, группа) или суперпользователь вендора. */
 export function isLeaderViewer(
@@ -51,8 +78,8 @@ export function callViewFor(
 }
 
 /**
- * Общие бейджи, скрытые видом разбора: «Оценка срезана» — вместе с
- * оценками, «Слабо: раздел» — вместе с общим разбором по разделам.
+ * Общие бейджи, скрытые видом разбора: «Оценка срезана» и «Слабо: раздел»
+ * — вместе с оценками, «Слабо: раздел» — и вместе с общим разбором.
  */
 export function hiddenCallBadgeIds(
     settings: Pick<CallViewSettings, 'hideScores' | 'hideBase'>,

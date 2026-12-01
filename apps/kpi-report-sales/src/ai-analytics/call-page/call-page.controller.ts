@@ -95,10 +95,11 @@ export class CallPageController {
         @Param('token') token: string,
         @Query('lead') lead: string | string[] | undefined,
     ): Promise<CallPageDto> {
-        // Параметр, переданный дважды, — не ключ: страница без рекомендаций.
+        // Параметр без значения или переданный дважды — не ключ: страница
+        // открывается как по обычной ссылке.
         return this.page.load(
             token,
-            typeof lead === 'string' ? lead : undefined,
+            typeof lead === 'string' && lead !== '' ? lead : undefined,
         );
     }
 

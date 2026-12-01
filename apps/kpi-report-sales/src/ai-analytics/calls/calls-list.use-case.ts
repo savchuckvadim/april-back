@@ -1,11 +1,18 @@
 import { ForbiddenException, Injectable, Logger } from '@nestjs/common';
 import { CallPageLeadService, CallPageLinkService } from '@lib/call-lib';
+import type { CallViewSettings } from '@lib/portal-lib/store/app-settings';
 import { PortalViewReader } from '../../portal-view/portal-view.reader';
+import { badgesMainSetOf } from '../../portal-view/portal-view.util';
+import { viewerCallPageUrls } from '../call-page/call-page-viewer-links.util';
 import {
     applyCallViewToList,
     applyCallViewToQuery,
 } from '../call-view/calls-list-view.strip';
-import { callViewFor, isLeaderViewer } from '../call-view/call-view.util';
+import {
+    CALL_VIEW_UNREADABLE,
+    callViewFor,
+    isLeaderViewer,
+} from '../call-view/call-view.util';
 import {
     normalizeUserId,
     type RequesterAccess,
@@ -45,6 +52,12 @@ export function assertCallsListAccess(access: RequesterAccess): void {
     }
 }
 
+/** Из «Вида отчёта» портала списку нужны основные бейджи и вид разбора. */
+interface CallsListPortalView {
+    mainOverride: CallListMainOverride;
+    settings: CallViewSettings;
+}
+
 /**
  * Раздел «Разборы звонков» отчёта KPI: страница списка разборов за период
  * с фильтрами, порядком, фасетами и сводкой отзывов руководителей.
@@ -61,9 +74,9 @@ export function assertCallsListAccess(access: RequesterAccess): void {
  * из настроек отчёта портала («Вид отчёта», `PortalViewReader`); портал не
  * выбирал — основные по справочнику бейджей и по отметкам методики.
  *
- * Вид разбора портала («Вид разбора», `PortalViewReader.callView`) решает,
- * что скрыть: запрос не сортирует и не отбирает по скрытому, ответ —
- * без скрытых оценок и бейджей (call-view/calls-list-view.strip).
+ * Вид разбора портала (тот же «Вид отчёта», одно чтение на запрос) решает,
+ * что скрыть: запрос не сортирует и не отбирает по скрытому, ответ — без
+ * скрытых оценок и бейджей (call-view/calls-list-view.strip).
  */
 @Injectable()
 export class CallsListUseCase {
@@ -84,15 +97,13 @@ export class CallsListUseCase {
         now: Date = new Date(),
     ): Promise<CallsListResponseDto> {
         assertCallsListAccess(access);
-        const [index, portalPoints, mainOverride, settings] = await Promise.all(
-            [
-                this.index.load(dto.domain, dto.from, dto.to, now),
-                this.points.forDomain(dto.domain),
-                this.mainBadges(dto.domain),
-                this.portalView.callView(dto.domain),
-            ],
-        );
-        const view = callViewFor(settings, isLeaderViewer(access));
+        const [index, portalPoints, portal] = await Promise.all([
+            this.index.load(dto.domain, dto.from, dto.to, now),
+            this.points.forDomain(dto.domain),
+            this.portalViewOf(dto.domain),
+        ]);
+        const { mainOverride } = portal;
+        const view = callViewFor(portal.settings, isLeaderViewer(access));
         const query = applyCallViewToQuery(callListQueryOf(dto), view);
         const visible = visibleCallRows(index, access);
         const base = filterCallRows(visible, index.reviews, query);
@@ -111,7 +122,14 @@ export class CallsListUseCase {
         const requesterId = normalizeUserId(dto.requesterUserId);
         const [clients, urls] = await Promise.all([
             this.clients.titlesFor(dto.domain, ids),
-            this.urlsFor(dto.domain, linkIds, requesterId, access),
+            // Все строки списка — менеджеров из периметра руководителя:
+            // личная ссылка с правом на отзыв уместна на каждую.
+            viewerCallPageUrls(
+                { links: this.links, leads: this.leads },
+                dto.domain,
+                linkIds,
+                { requesterId, access },
+            ),
         ]);
         const earlyTotal = matched.filter(isEarlyRow).length;
         return applyCallViewToList(
@@ -153,37 +171,24 @@ export class CallsListUseCase {
     }
 
     /**
-     * Набор «основных» бейджей портала (id общего бейджа или «m:» и код
-     * пункта); null — портал не выбирал. Настройки не прочитались — тоже
-     * null: список работает с набором по умолчанию, это не ошибка запроса.
+     * «Вид отчёта» портала одним чтением: основные бейджи (id общего
+     * бейджа или «m:» и код пункта; null — портал не выбирал) и вид
+     * разбора. Настройки не прочитались — список всё равно отвечает: набор
+     * бейджей по умолчанию, а вид разбора — в безопасную сторону, без
+     * оценок и рекомендаций (CALL_VIEW_UNREADABLE).
      */
-    private async mainBadges(domain: string): Promise<CallListMainOverride> {
+    private async portalViewOf(domain: string): Promise<CallsListPortalView> {
         try {
-            return await this.portalView.badgesMain(domain);
+            const view = await this.portalView.read(domain);
+            return {
+                mainOverride: badgesMainSetOf(view.badgesMain),
+                settings: view.callView,
+            };
         } catch (error) {
             this.logger.warn(
-                `Основные бейджи портала ${domain} не прочитаны, берём набор по умолчанию: ${(error as Error).message}`,
+                `Вид отчёта портала ${domain} не прочитан: набор бейджей по умолчанию, оценки и рекомендации скрыты: ${(error as Error).message}`,
             );
-            return null;
+            return { mainOverride: null, settings: CALL_VIEW_UNREADABLE };
         }
-    }
-
-    /**
-     * Личные ссылки руководителя с правом на отзыв (7 дней): все строки
-     * списка — менеджеров из его периметра, значит право есть на каждую.
-     * Роль в ключе — суперпользователь или руководитель; на сохранении она
-     * всё равно перепроверяется. Id пользователя не число — обычные ссылки.
-     */
-    private urlsFor(
-        domain: string,
-        ids: readonly string[],
-        requesterId: string | null,
-        access: RequesterAccess,
-    ): Promise<Map<string, string>> {
-        if (requesterId === null) return this.links.urlsFor(domain, ids);
-        return this.leads.urlsFor(domain, ids, {
-            userId: requesterId,
-            role: access.isSuperUser === true ? 'superuser' : 'leader',
-        });
     }
 }

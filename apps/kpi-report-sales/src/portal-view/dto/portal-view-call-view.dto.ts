@@ -1,5 +1,6 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsBoolean, IsIn, IsOptional, IsString } from 'class-validator';
+import { IsIn, IsOptional, IsString } from 'class-validator';
+import { IsBooleanFlag } from '@lib/core/decorators/dto/boolean-flag.decorator';
 import {
     CALL_VIEW_MODES,
     CALL_VIEW_RECOMMENDATIONS,
@@ -14,6 +15,9 @@ const FLAG_MESSAGE = { message: PORTAL_VIEW_MESSAGES.callViewFlag } as const;
 /**
  * Изменения вида разбора звонка в запросе сохранения «Настроек отчёта»:
  * меняются только переданные поля, не переданное (и null) остаётся как было.
+ *
+ * Флаги — через `@IsBooleanFlag`: под глобальным пайпом с неявным
+ * приведением голый `@IsBoolean` пропускал строку `"false"` как `true`.
  */
 export class PortalViewCallViewChangesDto implements CallViewChangesInput {
     @ApiPropertyOptional({
@@ -32,12 +36,12 @@ export class PortalViewCallViewChangesDto implements CallViewChangesInput {
     @ApiPropertyOptional({
         description:
             'Скрыть числовые оценки разбора на странице звонка и в списке ' +
-            '«Разборы звонков».',
+            '«Разборы звонков» (и бейджи «Оценка срезана», «Слабо: раздел»).',
         type: Boolean,
         example: true,
     })
     @IsOptional()
-    @IsBoolean(FLAG_MESSAGE)
+    @IsBooleanFlag(FLAG_MESSAGE)
     hideScores?: boolean;
 
     @ApiPropertyOptional({
@@ -48,22 +52,25 @@ export class PortalViewCallViewChangesDto implements CallViewChangesInput {
         example: true,
     })
     @IsOptional()
-    @IsBoolean(FLAG_MESSAGE)
+    @IsBooleanFlag(FLAG_MESSAGE)
     hideBase?: boolean;
 
     @ApiPropertyOptional({
-        description: 'Скрыть чек-листы «Хвост» и «5К» на странице звонка.',
+        description:
+            'Скрыть чек-листы «Хвост» и «5К» и сверку с отчётом менеджера на ' +
+            'странице звонка.',
         type: Boolean,
         example: true,
     })
     @IsOptional()
-    @IsBoolean(FLAG_MESSAGE)
+    @IsBooleanFlag(FLAG_MESSAGE)
     hideChecklists?: boolean;
 
     @ApiPropertyOptional({
         description:
             'Кому отдавать рекомендации разбора: all — всем; leaders — ' +
-            'только руководителям и суперпользователю; none — никому.',
+            'руководителю и суперпользователю, открывшему разбор по своей ' +
+            'личной ссылке из отчёта; none — никому.',
         type: String,
         enum: CALL_VIEW_RECOMMENDATIONS,
         example: 'leaders',
@@ -83,6 +90,6 @@ export class PortalViewCallViewChangesDto implements CallViewChangesInput {
         example: false,
     })
     @IsOptional()
-    @IsBoolean(FLAG_MESSAGE)
+    @IsBooleanFlag(FLAG_MESSAGE)
     summaryNumber?: boolean;
 }

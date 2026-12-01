@@ -81,6 +81,16 @@ export function parseBadgesMain(raw: unknown): string[] {
         .slice(0, PORTAL_VIEW_LIMITS.badges);
 }
 
+/**
+ * Основные бейджи для списка разборов набором; null — портал не выбирал
+ * (список пуст), действует набор по умолчанию.
+ */
+export function badgesMainSetOf(
+    badgesMain: readonly string[],
+): ReadonlySet<string> | null {
+    return badgesMain.length > 0 ? new Set(badgesMain) : null;
+}
+
 /** Строка настройки → непустой текст либо null. */
 function textOrNull(raw: unknown): string | null {
     return typeof raw === 'string' && raw.trim() !== '' ? raw.trim() : null;

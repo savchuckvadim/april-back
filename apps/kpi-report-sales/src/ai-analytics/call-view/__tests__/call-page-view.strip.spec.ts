@@ -1,22 +1,39 @@
-import { CALL_PAGE_FACT_LABELS } from '../../call-page/call-page.const';
-import type { CallPageContent } from '../../call-page/dto/call-page.dto';
 import {
-    applyCallViewToLead,
-    applyCallViewToPage,
-} from '../call-page-view.strip';
-import { callViewOf, DEFAULT_CALL_VIEW } from './call-view.fixtures';
-import { fullPage, leadView } from './call-page-view.fixture';
+    CALL_PAGE_FACT_LABELS,
+    CALL_PAGE_INCOMPLETE_NOTE_NEUTRAL,
+} from '../../call-page/call-page.const';
+import type { CallPageContent } from '../../call-page/dto/call-page.dto';
+import { applyCallViewToLead } from '../call-page-view.strip';
+import {
+    applyView,
+    callViewOf,
+    DEFAULT_CALL_VIEW,
+    SIGNAL_FROM_SECTIONS,
+} from './call-view.fixtures';
+import { fullPage, leadView, SIGNAL_NOTE } from './call-page-view.fixture';
 
 const labelsOf = (page: Pick<CallPageContent, 'facts'>): string[] =>
     page.facts.map(fact => fact.label);
 const markIdsOf = (page: Pick<CallPageContent, 'sectionHighlights'>) =>
     page.sectionHighlights.map(highlight => highlight.id);
+const highlightIdsOf = (page: Pick<CallPageContent, 'highlights'>) =>
+    page.highlights.map(highlight => highlight.id);
+const signalOf = (page: Pick<CallPageContent, 'highlights'>) =>
+    page.highlights.find(highlight => highlight.kind === 'signal');
 
 describe('applyCallViewToPage: значения по умолчанию', () => {
     it('ничего не скрыто — карточка та же, плюс view', () => {
-        const page = fullPage();
+        const result = applyView(fullPage(), DEFAULT_CALL_VIEW);
 
-        const result = applyCallViewToPage(page, DEFAULT_CALL_VIEW);
+        expect(result).toEqual({ ...fullPage(), view: DEFAULT_CALL_VIEW });
+    });
+
+    it('сигнал из оценки раздела при видимом общем разборе тоже на месте', () => {
+        const result = applyView(
+            fullPage(),
+            DEFAULT_CALL_VIEW,
+            SIGNAL_FROM_SECTIONS,
+        );
 
         expect(result).toEqual({ ...fullPage(), view: DEFAULT_CALL_VIEW });
     });
@@ -24,7 +41,7 @@ describe('applyCallViewToPage: значения по умолчанию', () => 
     it('исходная карточка не меняется ни при каком виде', () => {
         const page = fullPage();
 
-        applyCallViewToPage(
+        applyView(
             page,
             callViewOf({
                 hideScores: true,
@@ -33,6 +50,7 @@ describe('applyCallViewToPage: значения по умолчанию', () => 
                 recommendationsShown: false,
                 summaryNumber: false,
             }),
+            SIGNAL_FROM_SECTIONS,
         );
 
         expect(page).toEqual(fullPage());
@@ -40,20 +58,22 @@ describe('applyCallViewToPage: значения по умолчанию', () => 
 });
 
 describe('applyCallViewToPage: оценки скрыты', () => {
-    const result = applyCallViewToPage(
-        fullPage(),
-        callViewOf({ hideScores: true }),
-    );
+    const result = applyView(fullPage(), callViewOf({ hideScores: true }));
 
-    it('итоговая, взвешенная, скрипт и пояснение — null; пометка разбора остаётся', () => {
+    it('итоговая, взвешенная, скрипт и пояснение — null; пометка разбора — без слов про оценку', () => {
         expect(result.score).toEqual({
             score: null,
             weightedScore: null,
             scriptCompliance: null,
             explanation: null,
             coachingTitle: 'Срочно на разбор',
-            incompleteNote: null,
+            incompleteNote: CALL_PAGE_INCOMPLETE_NOTE_NEUTRAL,
         });
+    });
+
+    it('сигнал «Ошибки менеджера» остаётся, но без пояснения с оценкой', () => {
+        expect(signalOf(result)).toMatchObject({ id: 'signal-1', note: null });
+        expect(highlightIdsOf(result)).toEqual(highlightIdsOf(fullPage()));
     });
 
     it('оценки разделов — null; раздел, где была только оценка, убран вместе с местом', () => {
@@ -101,10 +121,7 @@ describe('applyCallViewToPage: оценки скрыты', () => {
                 ? { ...fact, value: '2 из 5' }
                 : fact,
         );
-        const stripped = applyCallViewToPage(
-            page,
-            callViewOf({ hideScores: true }),
-        );
+        const stripped = applyView(page, callViewOf({ hideScores: true }));
         expect(labelsOf(stripped)).not.toContain(
             CALL_PAGE_FACT_LABELS.dealProgress,
         );
@@ -124,11 +141,16 @@ describe('applyCallViewToPage: оценки скрыты', () => {
         expect(labelsOf(result)).toEqual(labelsOf(page));
         expect(result.view.hideScores).toBe(true);
     });
+
+    it('во всём ответе нет баллов «N из 5» и «N из 10»', () => {
+        expect(JSON.stringify(result)).not.toMatch(/\d+\s+из\s+(5|10)\b/);
+        expect(JSON.stringify(fullPage())).toMatch(/\d+\s+из\s+(5|10)\b/);
+    });
 });
 
 describe('applyCallViewToPage: рекомендации', () => {
     it('не отданы зрителю — нет советов, «что потренировать», срочности, советов и фраз разделов', () => {
-        const result = applyCallViewToPage(
+        const result = applyView(
             fullPage(),
             callViewOf({
                 recommendations: 'leaders',
@@ -140,6 +162,9 @@ describe('applyCallViewToPage: рекомендации', () => {
         expect(result.employeeRecommendations).toBeNull();
         expect(result.score.coachingTitle).toBeNull();
         expect(result.score.score).toBe(6);
+        expect(result.score.incompleteNote).toBe(
+            fullPage().score.incompleteNote,
+        );
         expect(
             result.sections.map(({ title, advice, alternatives, score }) => ({
                 title,
@@ -170,7 +195,7 @@ describe('applyCallViewToPage: рекомендации', () => {
 
     it('отданы руководителю при «только руководителям» — как было', () => {
         const page = fullPage();
-        const result = applyCallViewToPage(
+        const result = applyView(
             page,
             callViewOf({ recommendations: 'leaders' }),
         );
@@ -180,7 +205,7 @@ describe('applyCallViewToPage: рекомендации', () => {
     });
 
     it('вместе со скрытыми оценками раздел из одного совета исчезает целиком', () => {
-        const result = applyCallViewToPage(
+        const result = applyView(
             fullPage(),
             callViewOf({ hideScores: true, recommendationsShown: false }),
         );
@@ -190,13 +215,10 @@ describe('applyCallViewToPage: рекомендации', () => {
     });
 });
 
-describe('applyCallViewToPage: общий разбор, чек-листы, число методики', () => {
-    it('без общего разбора — нет разделов и их мест; методика, итоги и расшифровка остаются', () => {
+describe('applyCallViewToPage: общий разбор', () => {
+    it('без общего разбора — нет разделов и их мест; методика, итоги, сигнал и расшифровка остаются', () => {
         const page = fullPage();
-        const result = applyCallViewToPage(
-            page,
-            callViewOf({ hideBase: true }),
-        );
+        const result = applyView(page, callViewOf({ hideBase: true }));
 
         expect(result.sections).toEqual([]);
         expect(markIdsOf(result)).toEqual(['need-1', 'hvost-1', 'five_k-1']);
@@ -204,15 +226,49 @@ describe('applyCallViewToPage: общий разбор, чек-листы, чи�
         expect(result.facts).toEqual(page.facts);
         expect(result.transcript).toEqual(page.transcript);
         expect(result.highlights).toEqual(page.highlights);
-        expect(result.score).toEqual(page.score);
+        expect(result.score).toEqual({
+            ...page.score,
+            incompleteNote: CALL_PAGE_INCOMPLETE_NOTE_NEUTRAL,
+        });
     });
 
-    it('без чек-листов — нет строк «Хвост» и «5К» и мест их пунктов', () => {
-        const page = fullPage();
-        const result = applyCallViewToPage(
-            page,
-            callViewOf({ hideChecklists: true }),
+    it('сигнал из оценки раздела «Презентация» уходит вместе с общим разбором, возражения и методика остаются', () => {
+        const result = applyView(
+            fullPage(),
+            callViewOf({ hideBase: true }),
+            SIGNAL_FROM_SECTIONS,
         );
+
+        expect(highlightIdsOf(result)).toEqual([
+            'objection-1',
+            'methodology-1',
+        ]);
+    });
+
+    it('сигнал из оценки раздела при показанном общем разборе не трогается', () => {
+        const result = applyView(
+            fullPage(),
+            callViewOf({ hideChecklists: true }),
+            SIGNAL_FROM_SECTIONS,
+        );
+        expect(signalOf(result)).toMatchObject({ note: SIGNAL_NOTE });
+    });
+
+    it('пометки о неполном разборе нет — так и остаётся', () => {
+        const page = fullPage();
+        page.score = { ...page.score, incompleteNote: null };
+        const result = applyView(
+            page,
+            callViewOf({ hideBase: true, hideScores: true }),
+        );
+        expect(result.score.incompleteNote).toBeNull();
+    });
+});
+
+describe('applyCallViewToPage: чек-листы и число методики', () => {
+    it('без чек-листов — нет строк «Хвост», «5К», сверки с отчётом и мест пунктов', () => {
+        const page = fullPage();
+        const result = applyView(page, callViewOf({ hideChecklists: true }));
 
         expect(labelsOf(result)).toEqual([
             'Результат звонка',
@@ -221,14 +277,12 @@ describe('applyCallViewToPage: общий разбор, чек-листы, чи�
         ]);
         expect(markIdsOf(result)).toEqual(['section-1', 'section-2', 'need-1']);
         expect(result.sections).toEqual(page.sections);
+        expect(result.score).toEqual(page.score);
     });
 
-    it('без числа в сводке методики — счётчики и связки null, статусы пунктов остаются', () => {
+    it('без числа в сводке методики — счётчики, связки и пояснение сигнала null, статусы пунктов остаются', () => {
         const page = fullPage();
-        const result = applyCallViewToPage(
-            page,
-            callViewOf({ summaryNumber: false }),
-        );
+        const result = applyView(page, callViewOf({ summaryNumber: false }));
 
         expect(result.methodology).toEqual({
             ...page.methodology,
@@ -239,20 +293,19 @@ describe('applyCallViewToPage: общий разбор, чек-листы, чи�
         expect(
             result.methodology?.checkpoints.map(item => item.status),
         ).toEqual(['done', 'missed']);
+        expect(signalOf(result)).toMatchObject({ note: null });
+        expect(result.score).toEqual(page.score);
     });
 
     it('без методики число скрывать негде — methodology остаётся null', () => {
         const page = { ...fullPage(), methodology: null };
-        const result = applyCallViewToPage(
-            page,
-            callViewOf({ summaryNumber: false }),
-        );
+        const result = applyView(page, callViewOf({ summaryNumber: false }));
         expect(result.methodology).toBeNull();
     });
 });
 
 describe('applyCallViewToPage: всё сразу (вид нового клиента)', () => {
-    it('нет оценок, общего разбора, чек-листов, рекомендаций и чисел методики', () => {
+    it('нет оценок, общего разбора, чек-листов, рекомендаций, чисел методики и сигнала из раздела', () => {
         const view = callViewOf({
             mode: 'goal',
             hideScores: true,
@@ -263,7 +316,7 @@ describe('applyCallViewToPage: всё сразу (вид нового клиен
             summaryNumber: false,
         });
 
-        const result = applyCallViewToPage(fullPage(), view);
+        const result = applyView(fullPage(), view, SIGNAL_FROM_SECTIONS);
 
         expect(result.view).toEqual(view);
         expect(result.score).toEqual({
@@ -272,7 +325,7 @@ describe('applyCallViewToPage: всё сразу (вид нового клиен
             scriptCompliance: null,
             explanation: null,
             coachingTitle: null,
-            incompleteNote: null,
+            incompleteNote: CALL_PAGE_INCOMPLETE_NOTE_NEUTRAL,
         });
         expect(result.recommendations).toEqual([]);
         expect(result.employeeRecommendations).toBeNull();
@@ -283,6 +336,10 @@ describe('applyCallViewToPage: всё сразу (вид нового клиен
             CALL_PAGE_FACT_LABELS.dealProgress,
         ]);
         expect(markIdsOf(result)).toEqual(['need-1']);
+        expect(highlightIdsOf(result)).toEqual([
+            'objection-1',
+            'methodology-1',
+        ]);
         expect(result.methodology).toMatchObject({
             checkpointsDone: null,
             checkpointsTotal: null,
@@ -290,6 +347,7 @@ describe('applyCallViewToPage: всё сразу (вид нового клиен
         });
         expect(result.summary).toBe('Клиент согласился на доступ.');
         expect(result.objections).toEqual(fullPage().objections);
+        expect(JSON.stringify(result)).not.toMatch(/\d+\s+из\s+(5|10)\b/);
     });
 });
 

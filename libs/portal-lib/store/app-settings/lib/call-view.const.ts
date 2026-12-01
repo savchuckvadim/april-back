@@ -85,14 +85,32 @@ export const isCallViewRecommendations = (
 ): value is CallViewRecommendations =>
     (CALL_VIEW_RECOMMENDATIONS as readonly unknown[]).includes(value);
 
+/**
+ * Кому рекомендации, если в настройке записано непонятное значение:
+ * никому — в безопасную сторону. Не заданное значение — по умолчанию.
+ */
+export const CALL_VIEW_RECOMMENDATIONS_UNKNOWN: CallViewRecommendations =
+    'none';
+
 /** Флаг из настройки: не булево значение — значение по умолчанию. */
 const flagOr = (raw: unknown, fallback: boolean): boolean =>
     typeof raw === 'boolean' ? raw : fallback;
 
+/** Кому рекомендации: не задано — всем, задано непонятное — никому. */
+function recommendationsOf(raw: unknown): CallViewRecommendations {
+    if (raw === undefined || raw === null) {
+        return CALL_VIEW_DEFAULTS.recommendations;
+    }
+    return isCallViewRecommendations(raw)
+        ? raw
+        : CALL_VIEW_RECOMMENDATIONS_UNKNOWN;
+}
+
 /**
- * Сохранённые ключи → вид разбора. Не задано, неизвестный вариант или
- * значение не того типа (настройку можно поправить в админке руками) —
- * значение по умолчанию, то есть прежний вид.
+ * Сохранённые ключи → вид разбора. Не задано, неизвестная раскладка или
+ * флаг не того типа (настройку можно поправить в админке руками) —
+ * значение по умолчанию, то есть прежний вид. Исключение — рекомендации:
+ * записано непонятное значение — не отдаются никому.
  */
 export function resolveCallViewSettings(
     values: CallViewSettingValues,
@@ -100,7 +118,6 @@ export function resolveCallViewSettings(
     const keys = CALL_VIEW_SETTING_KEYS;
     const defaults = CALL_VIEW_DEFAULTS;
     const mode = values[keys.mode];
-    const recommendations = values[keys.recommendations];
     return {
         mode: isCallViewMode(mode) ? mode : defaults.mode,
         hideScores: flagOr(values[keys.hideScores], defaults.hideScores),
@@ -109,9 +126,7 @@ export function resolveCallViewSettings(
             values[keys.hideChecklists],
             defaults.hideChecklists,
         ),
-        recommendations: isCallViewRecommendations(recommendations)
-            ? recommendations
-            : defaults.recommendations,
+        recommendations: recommendationsOf(values[keys.recommendations]),
         summaryNumber: flagOr(
             values[keys.summaryNumber],
             defaults.summaryNumber,

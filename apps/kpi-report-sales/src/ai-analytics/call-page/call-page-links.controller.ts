@@ -39,7 +39,10 @@ export class CallPageLinksController {
             'пользователя (как у остальных ручек витрины: руководителю — ' +
             'его отдел, менеджеру — свои звонки при включённом самопросмотре, ' +
             'иначе 403). Номера вне периметра и несуществующие в ответ не ' +
-            'попадают. Только чтение базы.',
+            'попадают. Руководителю и суперпользователю — личные ссылки ' +
+            '(…/lead/{ключ}, 7 дней): с отзывом и рекомендациями при виде ' +
+            'разбора «только руководителям»; остальным — обычные. Только ' +
+            'чтение базы.',
     })
     @ApiBody({ type: CallPageLinksRequestDto })
     @ApiOkResponse({ type: CallPageLinksResponseDto })
@@ -55,6 +58,7 @@ export class CallPageLinksController {
                 dto.domain,
                 dto.transcriptionIds,
                 access,
+                dto.requesterUserId,
             ),
         };
     }

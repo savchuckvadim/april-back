@@ -72,13 +72,18 @@ export const CALL_PAGE_PLACE_NEAR_RULE: EvidenceNearRule = {
 
 /**
  * Подписи строк «Итогов разговора», по которым вид разбора портала их
- * находит (call-view): продвижение сделки — его балл, чек-листы — целиком.
+ * находит (call-view): продвижение сделки — его балл, чек-листы и сверка с
+ * отчётом менеджера (она по «хвосту» и 5К) — целиком.
  */
 export const CALL_PAGE_FACT_LABELS = {
     dealProgress: 'Продвижение сделки',
     hvost: 'Чек-лист ХВОСТ',
     fiveK: 'Чек-лист 5К',
+    reportComparison: 'Сверка с отчётом менеджера',
 } as const;
+
+/** Пометка о неполном разборе, когда оценки или разделы скрыты видом разбора. */
+export const CALL_PAGE_INCOMPLETE_NOTE_NEUTRAL = 'Разбор ещё дополняется.';
 
 /** Шкала продвижения сделки в итогах: «3 из 5». */
 export const CALL_PAGE_DEAL_PROGRESS_SCALE = 5;

@@ -256,7 +256,7 @@ export function buildCallPageFacts(
             view.fiveKAnalysis,
             items.fiveK,
         ),
-        fact('Сверка с отчётом менеджера', view.reportComparison),
+        fact(CALL_PAGE_FACT_LABELS.reportComparison, view.reportComparison),
         fact('Речь менеджера', view.speechAnalysis),
     ];
     return facts.filter((item): item is CallPageFactDto => item !== null);

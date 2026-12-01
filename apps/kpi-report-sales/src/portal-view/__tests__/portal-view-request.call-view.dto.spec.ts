@@ -74,6 +74,51 @@ describe('PortalViewSaveRequestDto: вид разбора звонка', () => {
         expect(message).toContain(PORTAL_VIEW_MESSAGES.callViewRecommendations);
     });
 
+    it.each([
+        ['false', false],
+        ['0', false],
+        [0, false],
+        ['true', true],
+        ['1', true],
+        [false, false],
+        [true, true],
+    ])(
+        'флаг %p читается как %p, а не как «непустое — значит да»',
+        async (raw, expected) => {
+            const dto = await validateSave({
+                callView: {
+                    hideScores: raw,
+                    hideBase: raw,
+                    hideChecklists: raw,
+                    summaryNumber: raw,
+                },
+            });
+            expect({ ...dto.callView }).toEqual({
+                hideScores: expected,
+                hideBase: expected,
+                hideChecklists: expected,
+                summaryNumber: expected,
+            });
+        },
+    );
+
+    it.each([['ага'], [5], [-1], [{}], [['true']]])(
+        'флаг не того вида (%p) — 400 с понятным текстом',
+        async raw => {
+            for (const field of [
+                'hideScores',
+                'hideBase',
+                'hideChecklists',
+                'summaryNumber',
+            ]) {
+                const message = await messageOf({
+                    callView: { [field]: raw },
+                });
+                expect(message).toContain(PORTAL_VIEW_MESSAGES.callViewFlag);
+            }
+        },
+    );
+
     it('вид разбора не объектом — 400 с понятным текстом', async () => {
         const message = await messageOf({ callView: 'hide' });
         expect(message).toContain(PORTAL_VIEW_MESSAGES.callViewShape);

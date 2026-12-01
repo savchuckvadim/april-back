@@ -9,6 +9,7 @@ import {
     CALL_VIEW_DEFAULTS,
     type CallViewSettings,
 } from '@lib/portal-lib/store/app-settings';
+import type { AiAnalyticsCallReviewPayload } from '@lib/sales-ai-analytics';
 import type { AiAnalyticsCacheService } from '../../cache/ai-analytics-cache.service';
 import { callViewReaderOf } from '../../call-view/__tests__/call-view.fixtures';
 import type { RequesterAccess } from '../../domain/access/perimeter.util';
@@ -122,6 +123,15 @@ const dtoOf = (
     ...fields,
 });
 
+/** Отзыв, ушедший в хранилище первым сохранением. */
+function savedReviewOf(save: jest.Mock): AiAnalyticsCallReviewPayload {
+    const [first] = save.mock.calls as unknown as [
+        { review: AiAnalyticsCallReviewPayload },
+    ][];
+    if (first === undefined) throw new Error('отзыв не сохранялся');
+    return first[0].review;
+}
+
 describe('CallPageLeadUseCase.view', () => {
     it('мой отзыв отдельно, коллеги — без моего; право — по структуре', async () => {
         const { useCase, accessService } = harness();
@@ -219,6 +229,59 @@ describe('CallPageLeadUseCase.save', () => {
             `sales-ai-analytics:v1:${DOMAIN}:call-list:*`,
         );
         expect(view.viewer.canReview).toBe(true);
+    });
+
+    it('оценки скрыты, оценки в запросе нет — прежняя своя оценка сохраняется, а не затирается', async () => {
+        const { useCase, store } = harness(LEADER, contextOf(), {
+            ...CALL_VIEW_DEFAULTS,
+            hideScores: true,
+        });
+
+        const view = await useCase.save(
+            'call',
+            'lead',
+            dtoOf({ leaderScore: undefined, comment: 'Только комментарий' }),
+        );
+
+        expect(savedReviewOf(store.save)).toMatchObject({
+            leaderScore: 7,
+            comment: 'Только комментарий',
+        });
+        // В ответе оценок по-прежнему нет.
+        expect(view.mine?.leaderScore).toBeNull();
+    });
+
+    it('оценки скрыты, прежнего отзыва нет — без оценки', async () => {
+        const { useCase, store } = harness(LEADER, contextOf(), {
+            ...CALL_VIEW_DEFAULTS,
+            hideScores: true,
+        });
+        store.listForCall.mockResolvedValueOnce([reviewOf('11')]);
+
+        await useCase.save('call', 'lead', dtoOf({ leaderScore: null }));
+
+        expect(savedReviewOf(store.save).leaderScore).toBeNull();
+    });
+
+    it('оценки скрыты, оценка в запросе есть — пишется присланная', async () => {
+        const { useCase, store } = harness(LEADER, contextOf(), {
+            ...CALL_VIEW_DEFAULTS,
+            hideScores: true,
+        });
+
+        await useCase.save('call', 'lead', dtoOf({ leaderScore: 9 }));
+
+        expect(savedReviewOf(store.save).leaderScore).toBe(9);
+    });
+
+    it('оценки видны, оценки в запросе нет — как раньше, без оценки и без чтения прежнего отзыва', async () => {
+        const { useCase, store } = harness();
+
+        await useCase.save('call', 'lead', dtoOf({ leaderScore: undefined }));
+
+        expect(savedReviewOf(store.save).leaderScore).toBeNull();
+        // Прежние отзывы читаются только для ответа — один раз, после записи.
+        expect(store.listForCall).toHaveBeenCalledTimes(1);
     });
 
     it('суперпользователю писать можно', async () => {

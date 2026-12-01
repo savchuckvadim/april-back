@@ -8,7 +8,7 @@ import { AiAnalyticsCoreModule } from '../ai-analytics/core/ai-analytics-core.mo
 import { PortalViewAuthorReader } from './portal-view.author.reader';
 import { PortalViewController } from './portal-view.controller';
 import { PortalViewIndicatorsService } from './portal-view-indicators.service';
-import { PortalViewReader } from './portal-view.reader';
+import { PortalViewReaderModule } from './portal-view-reader.module';
 import { PortalViewSupportUrlReader } from './portal-view.support-url.reader';
 import { PortalViewUseCase } from './portal-view.use-case';
 import { PortalViewWriter } from './portal-view.writer';
@@ -26,22 +26,22 @@ import { PortalViewWriter } from './portal-view.writer';
  * основных бейджей (`CallListPointsProvider` — тот же источник, что у
  * списка разборов; объявлен и здесь, чтобы не править модуль среза).
  *
- * `PortalViewReader` экспортируется: список разборов читает из него
- * основные бейджи, публичная ссылка — свои названия показателей. Инстанс
- * Битрикса нигде не хранится — имя сотрудника и каталог показателей
- * читаются на вызов (`PBXService.init`).
+ * `PortalViewReader` объявлен один раз — в `PortalViewReaderModule`; модуль
+ * его импортирует и отдаёт дальше: публичная ссылка читает свои названия
+ * показателей. Инстанс Битрикса нигде не хранится — имя сотрудника и
+ * каталог показателей читаются на вызов (`PBXService.init`).
  */
 @Module({
     imports: [
         PBXModule,
         PortalSessionModule,
         PortalAppSettingsModule,
+        PortalViewReaderModule,
         MethodologyModule,
         AiAnalyticsCoreModule,
     ],
     controllers: [PortalViewController],
     providers: [
-        PortalViewReader,
         PortalViewWriter,
         PortalViewAuthorReader,
         PortalViewSupportUrlReader,
@@ -49,6 +49,6 @@ import { PortalViewWriter } from './portal-view.writer';
         CallListPointsProvider,
         PortalViewUseCase,
     ],
-    exports: [PortalViewReader],
+    exports: [PortalViewReaderModule],
 })
 export class PortalViewModule {}

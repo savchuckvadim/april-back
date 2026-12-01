@@ -7,6 +7,7 @@
 import {
     CALL_PAGE_DEAL_PROGRESS_SCALE,
     CALL_PAGE_FACT_LABELS,
+    CALL_PAGE_INCOMPLETE_NOTE_NEUTRAL,
     type CallPageHighlightKind,
     type CallPageTone,
 } from '../call-page/call-page.const';
@@ -22,8 +23,9 @@ import type {
 import type {
     CallPageContent,
     CallPageDto,
+    CallPageScoreDto,
 } from '../call-page/dto/call-page.dto';
-import type { CallView } from './call-view.types';
+import type { CallPageViewSource, CallView } from './call-view.types';
 
 type PageStep = (page: CallPageContent) => CallPageContent;
 
@@ -40,9 +42,11 @@ const CHECKLIST_HIGHLIGHT_KINDS: readonly CallPageHighlightKind[] = [
     'hvost',
     'five_k',
 ];
+/** Строки итогов про чек-листы: сами чек-листы и сверка по ним с отчётом. */
 const CHECKLIST_FACT_LABELS: readonly string[] = [
     CALL_PAGE_FACT_LABELS.hvost,
     CALL_PAGE_FACT_LABELS.fiveK,
+    CALL_PAGE_FACT_LABELS.reportComparison,
 ];
 
 /** В разделе не осталось ничего, кроме названия и цитаты. */
@@ -85,22 +89,43 @@ const sectionToneless = (
     highlight.kind === 'section' ? { ...highlight, tone: NEUTRAL } : highlight;
 
 /**
+ * Пояснение к сигналу «Ошибки менеджера» несёт число: оценку раздела
+ * («— 3 из 10») или счёт витков спирали. Без пояснения сигнал остаётся.
+ */
+const withoutSignalNotes = (
+    highlights: readonly CallPageHighlightDto[],
+): CallPageHighlightDto[] =>
+    highlights.map(highlight =>
+        highlight.kind === 'signal' ? { ...highlight, note: null } : highlight,
+    );
+
+/** Пометка о неполном разборе без слов про оценку и разделы. */
+const neutralIncomplete = (score: CallPageScoreDto): CallPageScoreDto => ({
+    ...score,
+    incompleteNote:
+        score.incompleteNote === null
+            ? null
+            : CALL_PAGE_INCOMPLETE_NOTE_NEUTRAL,
+});
+
+/**
  * Без оценок: итоговая, взвешенная, соответствие скрипту и пояснение к
  * оценке, оценки разделов (и окраска их мест по оценке), балл продвижения
- * сделки в итогах.
+ * сделки в итогах, число в пояснении к сигналу «Ошибки менеджера».
  */
 const withoutScores: PageStep = page =>
     withoutEmptySections({
         ...page,
-        score: {
+        score: neutralIncomplete({
             ...page.score,
             score: null,
             weightedScore: null,
             scriptCompliance: null,
             explanation: null,
-        },
+        }),
         sections: page.sections.map(section => ({ ...section, score: null })),
         facts: page.facts.flatMap(dealProgressWithoutScore),
+        highlights: withoutSignalNotes(page.highlights),
         sectionHighlights: page.sectionHighlights.map(sectionToneless),
     });
 
@@ -121,16 +146,25 @@ const withoutRecommendations: PageStep = page =>
         })),
     });
 
-/** Без общего разбора по разделам и мест разделов в разговоре. */
-const withoutBase: PageStep = page => ({
-    ...page,
-    sections: [],
-    sectionHighlights: page.sectionHighlights.filter(
-        highlight => highlight.kind !== 'section',
-    ),
-});
+/**
+ * Без общего разбора по разделам: разделы и их места в разговоре, а если
+ * сигнал «Ошибки менеджера» выведен из оценки раздела — и он.
+ */
+const withoutBase =
+    (source: CallPageViewSource): PageStep =>
+    page => ({
+        ...page,
+        score: neutralIncomplete(page.score),
+        sections: [],
+        highlights: source.signalFromSections
+            ? page.highlights.filter(highlight => highlight.kind !== 'signal')
+            : page.highlights,
+        sectionHighlights: page.sectionHighlights.filter(
+            highlight => highlight.kind !== 'section',
+        ),
+    });
 
-/** Без строк «Чек-лист ХВОСТ» / «Чек-лист 5К» и мест их пунктов. */
+/** Без строк чек-листов «Хвост» / «5К», сверки по ним и мест их пунктов. */
 const withoutChecklists: PageStep = page => ({
     ...page,
     facts: page.facts.filter(
@@ -141,7 +175,7 @@ const withoutChecklists: PageStep = page => ({
     ),
 });
 
-/** Сводка методики без чисел: статусы пунктов остаются. */
+/** Сводка методики без чисел (и сигнал без счёта витков): статусы пунктов остаются. */
 const withoutSummaryNumbers: PageStep = page => ({
     ...page,
     methodology:
@@ -153,13 +187,14 @@ const withoutSummaryNumbers: PageStep = page => ({
                   checkpointsTotal: null,
                   spiralsNote: null,
               },
+    highlights: withoutSignalNotes(page.highlights),
 });
 
-function pageSteps(view: CallView): PageStep[] {
+function pageSteps(view: CallView, source: CallPageViewSource): PageStep[] {
     const steps: (PageStep | null)[] = [
         view.hideScores ? withoutScores : null,
         view.recommendationsShown ? null : withoutRecommendations,
-        view.hideBase ? withoutBase : null,
+        view.hideBase ? withoutBase(source) : null,
         view.hideChecklists ? withoutChecklists : null,
         view.summaryNumber ? null : withoutSummaryNumbers,
     ];
@@ -170,8 +205,12 @@ function pageSteps(view: CallView): PageStep[] {
 export function applyCallViewToPage(
     page: CallPageContent,
     view: CallView,
+    source: CallPageViewSource,
 ): CallPageDto {
-    const shaped = pageSteps(view).reduce((acc, step) => step(acc), page);
+    const shaped = pageSteps(view, source).reduce(
+        (acc, step) => step(acc),
+        page,
+    );
     return { ...shaped, view: { ...view } };
 }
 

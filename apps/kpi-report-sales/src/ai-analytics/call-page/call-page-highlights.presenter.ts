@@ -55,11 +55,15 @@ export interface CallPageHighlights {
     factIds: CallPageFactHighlightIds;
 }
 
-/** Ошибка менеджера в показе: без потребностей или без «свойство — выгода». */
-function signalDraft(
+/**
+ * Ошибка менеджера в показе: без потребностей или без «свойство — выгода».
+ * Риск-флаги и возражения на странице — своими подсветками, поэтому здесь
+ * их нет.
+ */
+function presentationSignalOf(
     view: CallPageAnalysisView,
-): CallPageHighlightDraft | null {
-    const signal = resolveManagerSignal(
+): ReturnType<typeof resolveManagerSignal> {
+    return resolveManagerSignal(
         {
             riskFlags: [],
             objections: [],
@@ -70,6 +74,26 @@ function signalDraft(
         },
         [],
     );
+}
+
+/**
+ * Сигнал «Ошибки менеджера» — вывод общего разбора по разделам: показ без
+ * «свойство — связка — выгода», решённый по оценке раздела «Презентация»
+ * (витков спирали методика не посчитала). Вид разбора скрывает его вместе
+ * с общим разбором; сигнал по виткам методики и по невыявленным
+ * потребностям остаётся.
+ */
+export function isSectionScoreSignal(view: CallPageAnalysisView): boolean {
+    return (
+        presentationSignalOf(view)?.kind === 'presentation_no_ssv' &&
+        (view.methodology?.spiralsFull ?? null) === null
+    );
+}
+
+function signalDraft(
+    view: CallPageAnalysisView,
+): CallPageHighlightDraft | null {
+    const signal = presentationSignalOf(view);
     if (signal === null || !isCallMistakeSignalKind(signal.kind)) return null;
     return {
         kind: 'signal',

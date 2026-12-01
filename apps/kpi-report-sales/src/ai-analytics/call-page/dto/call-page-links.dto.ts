@@ -39,7 +39,8 @@ export class CallPageLinkItemDto implements CallPageLinkItem {
     @ApiProperty({
         description:
             'Адрес страницы разбора звонка на сайте «Отчёта». Открывается ' +
-            'без входа — по подписи в самой ссылке.',
+            'без входа — по подписи в самой ссылке. Руководителю и ' +
+            'суперпользователю — личная ссылка …/lead/{ключ} (7 дней).',
         type: String,
         example:
             'https://next.april-app.ru/call/7wl-3q2x8Yk0mXo1p7cT5vB9nW4sZ6aQeR',

@@ -13,6 +13,7 @@ import {
     type CallPageCall,
 } from './call-page-call.resolver';
 import { CallPageConversationService } from './call-page-conversation.service';
+import { isSectionScoreSignal } from './call-page-highlights.presenter';
 import { CallPageManagerNameService } from './call-page-manager-name.service';
 import { CallPageViewerResolver } from './call-page-viewer.resolver';
 import { CALL_PAGE_MESSAGES } from './call-page.const';
@@ -92,7 +93,9 @@ export class CallPageUseCase {
             token,
             leadToken,
         );
-        return applyCallViewToPage(page, callViewFor(settings, leader));
+        return applyCallViewToPage(page, callViewFor(settings, leader), {
+            signalFromSections: isSectionScoreSignal(view),
+        });
     }
 
     /** Роль зрителя — только если от неё что-то зависит. */

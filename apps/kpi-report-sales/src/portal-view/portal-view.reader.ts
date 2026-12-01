@@ -6,15 +6,15 @@ import {
     type ReportViewLabels,
 } from '@lib/portal-lib/store/app-settings';
 import type { PortalViewState } from './portal-view.types';
-import { viewFromSettings } from './portal-view.util';
+import { badgesMainSetOf, viewFromSettings } from './portal-view.util';
 
 /**
  * Чтение вида отчёта портала: ключи «Вид отчёта» приложения kpi-sales
  * (`PortalAppSettingsService.resolve`, кэш настроек сбрасывает запись).
  *
- * Экспортируется модулем: список разборов берёт отсюда основные бейджи и
- * вид разбора звонка, страница звонка — вид разбора, публичная ссылка —
- * свои названия показателей.
+ * Экспортируется модулем: список разборов берёт отсюда вид отчёта целиком
+ * (основные бейджи и вид разбора одним чтением), страница звонка — вид
+ * разбора, публичная ссылка — свои названия показателей.
  */
 @Injectable()
 export class PortalViewReader {
@@ -35,7 +35,7 @@ export class PortalViewReader {
      */
     async badgesMain(domain: string): Promise<ReadonlySet<string> | null> {
         const { badgesMain } = await this.read(domain);
-        return badgesMain.length > 0 ? new Set(badgesMain) : null;
+        return badgesMainSetOf(badgesMain);
     }
 
     /** Свои названия показателей портала; не заданы — пустой объект. */
