@@ -1,4 +1,5 @@
 import { NotFoundException } from '@nestjs/common';
+import type { TranscriptSegment } from '@lib/call-lib';
 import type {
     Methodology,
     MethodologyPreviewState,
@@ -114,6 +115,22 @@ const passOutcome = (status: 'done' | 'missed') => ({
     talkRatioMax: 60,
 });
 
+/** Реплики звонка, по которым модели показывали расшифровку: выгода — у [05:41]. */
+const SEGMENTS: TranscriptSegment[] = [
+    {
+        startSec: 3.2,
+        endSec: 7.9,
+        speaker: 'unknown',
+        text: 'Добрый день, компания Гарант.',
+    },
+    {
+        startSec: 341.3,
+        endSec: 346.6,
+        speaker: 'unknown',
+        text: 'Это сэкономит вам час в день на поиске.',
+    },
+];
+
 describe('проверка черновика методики: расчёт', () => {
     it('оценки возвращаются к значениям до ограничителей — по первому сработавшему на цели', () => {
         const dto = storedAnalysis();
@@ -130,6 +147,7 @@ describe('проверка черновика методики: расчёт', (
             'presentation',
             RESOLVED,
             null,
+            SEGMENTS,
         );
 
         expect(result).toEqual({
@@ -150,6 +168,7 @@ describe('проверка черновика методики: расчёт', (
             'cold',
             RESOLVED,
             passOutcome('done'),
+            SEGMENTS,
         );
 
         expect(result).toMatchObject({
@@ -164,12 +183,14 @@ describe('проверка черновика методики: расчёт', (
             checkpointsDone: 1,
             checkpointsTotal: 1,
         });
+        // Время — по цитате в репликах (модель назвала 42-ю секунду).
         expect(result.methodology?.checkpoints[0]).toMatchObject({
             code: 'cold.benefit',
             title: 'Назвал выгоду для клиента',
             status: 'done',
             quote: 'Это сэкономит вам час в день.',
-            startSec: 42,
+            startSec: 341,
+            endSec: 347,
         });
         expect(
             result.capsTriggered.some(cap => cap.code === 'cap.no_benefit'),
@@ -180,12 +201,29 @@ describe('проверка черновика методики: расчёт', (
         );
     });
 
+    it('цитаты нет в репликах — времени нет, секунды модели не берутся', () => {
+        const result = buildMethodologyPreviewResult(
+            storedAnalysis(),
+            'cold',
+            RESOLVED,
+            passOutcome('done'),
+            SEGMENTS.slice(0, 1),
+        );
+
+        expect(result.methodology?.checkpoints[0]).toMatchObject({
+            quote: 'Это сэкономит вам час в день.',
+            startSec: null,
+            endSec: null,
+        });
+    });
+
     it('пункт пропущен: ограничитель черновика срезает итог от исходной оценки', () => {
         const result = buildMethodologyPreviewResult(
             storedAnalysis(),
             'cold',
             RESOLVED,
             passOutcome('missed'),
+            SEGMENTS,
         );
 
         expect(result.methodology).toMatchObject({

@@ -2,9 +2,11 @@
  * Проверка черновика методики на звонке: расчёт итога поверх готового
  * разбора (этап 6.6). Чистые функции: без DI, Bitrix и модели.
  */
-import type {
-    MethodologyPreviewResult,
-    ResolvedMethodology,
+import type { TranscriptSegment } from '@lib/call-lib';
+import {
+    placeCheckpointTimes,
+    type MethodologyPreviewResult,
+    type ResolvedMethodology,
 } from '@lib/call-lib/call-report/methodology';
 import type { AgentCallAnalysisDto } from '../../agent-gate/dto/agent-analysis-request.dto';
 import type { CallMethodologyPassOutcome } from '../services/call-focus-analysis.service';
@@ -45,12 +47,16 @@ export function restoreUncappedScores(dto: AgentCallAnalysisDto): void {
  * меняется на месте — оригинал вызывающий не передаёт.
  * @param analysis копия действующего разбора звонка
  * @param outcome ответ прохода методики; null — у методики нет прохода для типа
+ * @param segments реплики, по которым модели показывали расшифровку: по ним
+ * время пунктов ставится по цитате (секундам модели не верим); null — без
+ * времени
  */
 export function buildMethodologyPreviewResult(
     analysis: AgentCallAnalysisDto,
     callType: string | null,
     resolved: ResolvedMethodology,
     outcome: CallMethodologyPassOutcome | null,
+    segments: readonly TranscriptSegment[] | null,
 ): MethodologyPreviewResult {
     const scoreBefore = analysis.score ?? null;
     if (outcome === null) {
@@ -74,6 +80,12 @@ export function buildMethodologyPreviewResult(
         outcome.result,
         outcome.talkRatioMax,
     );
+    if (analysis.methodology) {
+        analysis.methodology.checkpoints = placeCheckpointTimes(
+            analysis.methodology.checkpoints,
+            segments,
+        );
+    }
     return {
         callType,
         applicable: true,
