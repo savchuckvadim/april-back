@@ -25,6 +25,7 @@ import { PlansModule } from './plans';
 import { AiAnalyticsModule } from './ai-analytics';
 import { DigestModule } from './digest';
 import { PortalViewModule } from './portal-view';
+import { PortalSessionViewAsModule } from './portal-session-view-as';
 
 /**
  * Корневой модуль приложения kpi-report-sales.
@@ -103,6 +104,10 @@ import { PortalViewModule } from './portal-view';
         // Обмен AUTH_ID фрейма на portal-context JWT (POST auth/portal-session)
         // для guard'а мутирующих ручек ai-analytics (PORTAL_SESSION_GUARD_MODE).
         PortalSessionApiModule,
+        // «Смотреть как…»: guard сессии пропускает чужой requesterUserId от
+        // суперпользователя вендора (@Global — порт виден guard'у в каждом
+        // модуле с PortalSessionModule).
+        PortalSessionViewAsModule,
 
         // from shared: эндпоинты отделов/команд Bitrix наружу
         BxDepartmentModule,

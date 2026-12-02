@@ -176,6 +176,13 @@ pnpm jest libs/auth
 - Guard требует `Authorization: Bearer <jwt>` роли CLIENT и сверяет
   `body.domain` с `domain` токена, `body.requesterUserId` — с `bitrixUserId`.
   Токен без claim-а домена к ручкам с доменом в теле не допускается.
+- «Смотреть как…»: чужой `requesterUserId` пропускается, только если
+  приложение дало необязательный порт `PORTAL_SESSION_VIEW_AS_CHECK`
+  (`PortalSessionViewAsCheck.canViewAs(domain, sessionUserId)`) и тот
+  подтвердил владельца ключа; в `request.user` остаётся владелец ключа,
+  в журнал — строка `суперпользователь … смотрит как …`. Без порта, при
+  `false` или ошибке порта — прежний `requester_mismatch`
+  (kpi-report-sales даёт порт по `vendor_super_users`).
 - Режим `PORTAL_SESSION_GUARD_MODE` (`AuthModuleOptions.portalSession.guardMode`):
   `off` — проверок нет; `report` (по умолчанию) — нарушения в лог, запрос
   проходит (выкатка бэка раньше фронта); `enforce` — 401 / 403. Не зависит

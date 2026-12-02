@@ -43,6 +43,12 @@ export {
     PortalSessionGuard,
     type PortalSessionRequest,
 } from './portal-session/portal-session.guard';
+// Необязательный порт «Смотреть как…»: приложение решает, кому можно
+// слать чужой requesterUserId (суперпользователь вендора).
+export {
+    PORTAL_SESSION_VIEW_AS_CHECK,
+    type PortalSessionViewAsCheck,
+} from './portal-session/portal-session-view-as.port';
 export {
     PortalSessionProtected,
     type PortalSessionProtectedOptions,
