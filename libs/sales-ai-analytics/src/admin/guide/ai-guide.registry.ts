@@ -165,6 +165,8 @@ export const AI_GUIDE_PORTAL_AI_SETTING_TITLES: Readonly<
         'Разметка говорящих («Менеджер» / «Клиент») перед разбором: лишний вызов модели на звонок',
     llmProviderOrder:
         'Порядок провайдеров LLM для разборов портала (основной → запасные)',
+    llmTemperature:
+        'Температура модели в разборах (0–2, ниже — повторяемее); пусто — не передаётся',
     transcriptionMode:
         'Транскрибатор портала (авто / Яндекс / VibeCode / свой Whisper)',
     whisperBaseUrl: 'Адрес своего Whisper портала',

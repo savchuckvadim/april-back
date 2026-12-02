@@ -115,3 +115,110 @@ describe('LlmProviderOrderResolver — порядок портала важне�
         expect(await resolver.orderFor(DOMAIN)).toEqual(['openai-compatible']);
     });
 });
+
+/** Резолвер над записью настроек портала целиком (null — строки нет). */
+const resolverOver = (record: Record<string, unknown> | null) => {
+    const portalAiSettings = {
+        getByDomain: jest.fn().mockResolvedValue(record),
+    };
+    return {
+        resolver: new LlmProviderOrderResolver(
+            { get: () => undefined } as never,
+            portalAiSettings as never,
+        ),
+        portalAiSettings,
+    };
+};
+
+describe('LlmProviderOrderResolver — температура портала', () => {
+    beforeEach(() => {
+        jest.spyOn(Logger.prototype, 'warn').mockImplementation(
+            () => undefined,
+        );
+    });
+    afterEach(() => jest.restoreAllMocks());
+
+    it('llmTemperature портала — как задана, ноль — значение', async () => {
+        expect(
+            await resolverOver({ llmTemperature: 0.3 }).resolver.temperatureFor(
+                DOMAIN,
+            ),
+        ).toBe(0.3);
+        expect(
+            await resolverOver({ llmTemperature: 0 }).resolver.temperatureFor(
+                DOMAIN,
+            ),
+        ).toBe(0);
+    });
+
+    it('не задана, строки нет, не число или ошибка чтения — null', async () => {
+        for (const record of [
+            { llmTemperature: null },
+            {},
+            null,
+            { llmTemperature: NaN },
+        ]) {
+            expect(
+                await resolverOver(record).resolver.temperatureFor(DOMAIN),
+            ).toBeNull();
+        }
+        const failing = resolverOver({ llmTemperature: 0.3 });
+        failing.portalAiSettings.getByDomain.mockRejectedValueOnce(
+            new Error('БД недоступна'),
+        );
+        expect(await failing.resolver.temperatureFor(DOMAIN)).toBeNull();
+    });
+
+    it('пустой домен — портала нет, настройки не читаются', async () => {
+        const { resolver, portalAiSettings } = resolverOver({
+            llmTemperature: 0.3,
+        });
+
+        expect(await resolver.temperatureFor('  ')).toBeNull();
+        expect(portalAiSettings.getByDomain).not.toHaveBeenCalled();
+    });
+
+    it('порядок и температура — одним чтением на домен, и подряд, и параллельно', async () => {
+        const { resolver, portalAiSettings } = resolverOver({
+            llmProviderOrder: ['openai-compatible'],
+            llmTemperature: 0.2,
+        });
+
+        const [order, temperature] = await Promise.all([
+            resolver.orderFor(DOMAIN),
+            resolver.temperatureFor(DOMAIN),
+        ]);
+        expect(order).toEqual(['openai-compatible']);
+        expect(temperature).toBe(0.2);
+        expect(await resolver.temperatureFor(DOMAIN)).toBe(0.2);
+        expect(await resolver.orderFor(DOMAIN)).toEqual(['openai-compatible']);
+        expect(portalAiSettings.getByDomain).toHaveBeenCalledTimes(1);
+
+        // Другой домен — своё чтение; сброс — перечитать.
+        await resolver.temperatureFor('other.bitrix24.ru');
+        expect(portalAiSettings.getByDomain).toHaveBeenCalledTimes(2);
+        resolver.invalidate(DOMAIN);
+        await resolver.temperatureFor(DOMAIN);
+        expect(portalAiSettings.getByDomain).toHaveBeenCalledTimes(3);
+    });
+
+    it('кэш живёт минуту: по истечении настройки перечитываются', async () => {
+        let clock = 1_700_000_000_000;
+        jest.spyOn(Date, 'now').mockImplementation(() => clock);
+        const { resolver, portalAiSettings } = resolverOver({
+            llmTemperature: 0.2,
+        });
+
+        await resolver.temperatureFor(DOMAIN);
+        clock += 59_000;
+        await resolver.temperatureFor(DOMAIN);
+        expect(portalAiSettings.getByDomain).toHaveBeenCalledTimes(1);
+
+        clock += 2_000;
+        portalAiSettings.getByDomain.mockResolvedValueOnce({
+            llmTemperature: 1,
+        });
+        expect(await resolver.temperatureFor(DOMAIN)).toBe(1);
+        expect(portalAiSettings.getByDomain).toHaveBeenCalledTimes(2);
+    });
+});

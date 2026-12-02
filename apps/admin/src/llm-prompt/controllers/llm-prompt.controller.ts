@@ -83,11 +83,13 @@ export class LlmPromptController {
     @ApiBody({
         type: LlmPromptRunDto,
         description:
-            'Исполнитель, домен портала, системный промпт, текст запроса и ' +
-            'имя модели (только для VibeCode).',
+            'Исполнитель, домен портала, системный промпт, текст запроса, ' +
+            'имя модели (только для VibeCode) и температура (только для ' +
+            'провайдеров шлюза разборов).',
     })
     @ApiOkResponse({
-        description: 'Ответ модели, кто ответил, время и расход.',
+        description:
+            'Ответ модели, кто ответил, время, расход и ушла ли температура.',
         type: LlmPromptRunResultDto,
     })
     @ApiBadGatewayResponse({
@@ -105,6 +107,7 @@ export class LlmPromptController {
             systemPrompt: dto.systemPrompt ?? null,
             userContent: dto.userContent,
             model: dto.model?.trim() || null,
+            temperature: dto.temperature ?? null,
             requestedBy: user?.login ?? null,
         });
     }

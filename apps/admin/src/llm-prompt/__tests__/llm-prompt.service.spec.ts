@@ -21,6 +21,7 @@ const input = (over: Partial<LlmPromptInput> = {}): LlmPromptInput => ({
     systemPrompt: null,
     userContent: 'Сделай резюме',
     model: null,
+    temperature: null,
     requestedBy: 'vadim',
     ...over,
 });
@@ -90,6 +91,7 @@ describe('LlmPromptService.run', () => {
             model: 'gigachat',
             usage: null,
             elapsedMs: 400,
+            temperatureSent: false,
         });
     });
 
@@ -113,6 +115,7 @@ describe('LlmPromptService.run', () => {
             model: 'bitrix/bitrixgpt-5.5',
             usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 },
             elapsedMs: 400,
+            temperatureSent: false,
         });
     });
 

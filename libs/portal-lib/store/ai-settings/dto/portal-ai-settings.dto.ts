@@ -16,6 +16,7 @@ import {
 } from 'class-validator';
 import {
     AI_LLM_PROVIDER_CODES,
+    AI_LLM_TEMPERATURE_RANGE,
     AI_METHODOLOGY_CODE_PATTERN,
     AI_TRANSCRIPTION_MODES,
     AiLlmProviderCode,
@@ -68,6 +69,7 @@ export class PortalAiSettingsResponseDto implements PortalAiSettingsRecord {
         this.ownOrgNames = source.ownOrgNames ?? null;
         this.speakerLabelsEnabled = source.speakerLabelsEnabled ?? null;
         this.llmProviderOrder = source.llmProviderOrder ?? null;
+        this.llmTemperature = source.llmTemperature ?? null;
         this.transcriptionMode = source.transcriptionMode ?? null;
         this.whisperBaseUrl = source.whisperBaseUrl ?? null;
         this.whisperModel = source.whisperModel ?? null;
@@ -424,6 +426,23 @@ export class PortalAiSettingsResponseDto implements PortalAiSettingsRecord {
         nullable: true,
     })
     llmProviderOrder: AiLlmProviderCode[] | null;
+
+    @ApiProperty({
+        description:
+            'Температура модели в запросах разборов портала, от 0 до 2: чем ' +
+            'ниже, тем повторяемее ответы (0 — один и тот же разбор при ' +
+            'повторном прогоне чаще всего даёт те же вердикты). Уходит ' +
+            'провайдерам vibecode и openai-compatible (ai-rag её не ' +
+            'получает); провайдер, который параметр не принимает, получает ' +
+            'запрос без него. null — температура не передаётся, действует ' +
+            'значение провайдера по умолчанию.',
+        example: 0.2,
+        type: Number,
+        minimum: AI_LLM_TEMPERATURE_RANGE.min,
+        maximum: AI_LLM_TEMPERATURE_RANGE.max,
+        nullable: true,
+    })
+    llmTemperature: number | null;
 
     @ApiProperty({
         description:
@@ -896,6 +915,23 @@ export class UpdatePortalAiSettingsDto implements PortalAiSettingsUpdate {
     @IsArray()
     @IsIn(AI_LLM_PROVIDER_CODES as unknown as string[], { each: true })
     llmProviderOrder?: AiLlmProviderCode[] | null;
+
+    @ApiPropertyOptional({
+        description:
+            'Температура модели в запросах разборов портала, от 0 до 2 ' +
+            '(0 — самые повторяемые ответы). null — сбросить: температура ' +
+            'не передаётся, как раньше.',
+        example: 0.2,
+        type: Number,
+        minimum: AI_LLM_TEMPERATURE_RANGE.min,
+        maximum: AI_LLM_TEMPERATURE_RANGE.max,
+        nullable: true,
+    })
+    @IsOptional()
+    @IsNumber({ allowNaN: false, allowInfinity: false })
+    @Min(AI_LLM_TEMPERATURE_RANGE.min)
+    @Max(AI_LLM_TEMPERATURE_RANGE.max)
+    llmTemperature?: number | null;
 
     @ApiPropertyOptional({
         description:

@@ -8,6 +8,7 @@ import {
     integerSettingValue,
     type VendorSettingsReader,
 } from '@lib/vendor-settings';
+import { temperatureField } from './chat-temperature.util';
 import { CallSalesAnalysisResultDto } from './dto/call-sales-analysis.dto';
 import { CallClassificationResultDto } from './dto/call-classification.dto';
 import {
@@ -76,6 +77,11 @@ export interface VibecodeStructuredCompletionWithUsage {
 export interface VibecodeStructuredCompletionOptions {
     /** Модель VibeCode вместо дефолтной (например, из настроек портала). */
     model?: string;
+    /**
+     * Температура выборки (поле `temperature` тела запроса). Не задана или
+     * не конечное число — поля в теле нет, действует температура модели.
+     */
+    temperature?: number;
 }
 
 /** Базовый адрес VibeCode; экспортируется ради чек-листа провайдеров в админке. */
@@ -87,7 +93,15 @@ export const VIBECODE_BASE_URL = 'https://vibecode.bitrix24.tech/v1';
  * значение по умолчанию слало бы отключённую модель.
  */
 export const VIBECODE_TRANSCRIPTION_MODEL = 'bitrix/bitrixgpt-5.6-transcribe';
-const ANALYSIS_MODEL = 'bitrix/bitrixgpt-5.5';
+/**
+ * Модель разбора по умолчанию — когда вызывающий свою не задал. Экспорт —
+ * для адаптера шлюза: он помнит, какая модель не принимает температуру.
+ */
+export const VIBECODE_ANALYSIS_MODEL = 'bitrix/bitrixgpt-5.5';
+
+/** Модель запроса chat/completions: заданная (без пробелов по краям), иначе по умолчанию. */
+export const vibecodeAnalysisModel = (model?: string): string =>
+    model?.trim() || VIBECODE_ANALYSIS_MODEL;
 
 /**
  * Клиент VibeCode API (vibecode.bitrix24.tech).
@@ -318,7 +332,7 @@ export class VibeCodeClient {
             schemaName,
             schema,
             apiKey,
-            options?.model,
+            options,
         );
     }
 
@@ -342,7 +356,7 @@ export class VibeCodeClient {
             schemaName,
             schema,
             apiKey,
-            options?.model,
+            options,
         );
     }
 
@@ -353,7 +367,7 @@ export class VibeCodeClient {
         schemaName: string,
         schema: Record<string, unknown>,
         apiKey: string,
-        model?: string,
+        options?: VibecodeStructuredCompletionOptions,
     ): Promise<unknown> {
         const { result } = await this.chatCompletionWithUsage(
             systemPrompt,
@@ -361,22 +375,26 @@ export class VibeCodeClient {
             schemaName,
             schema,
             apiKey,
-            model,
+            options,
         );
         return result;
     }
 
-    /** Общий вызов chat/completions со strict JSON-схемой ответа + usage/model. */
+    /**
+     * Общий вызов chat/completions со strict JSON-схемой ответа + usage/model.
+     * Температура — только когда задана конечным числом: без неё тело
+     * запроса прежнее, поле не появляется.
+     */
     private async chatCompletionWithUsage(
         systemPrompt: string,
         userContent: string,
         schemaName: string,
         schema: Record<string, unknown>,
         apiKey: string,
-        model?: string,
+        options?: VibecodeStructuredCompletionOptions,
     ): Promise<VibecodeStructuredCompletionWithUsage> {
         const body = {
-            model: model?.trim() || ANALYSIS_MODEL,
+            model: vibecodeAnalysisModel(options?.model),
             messages: [
                 { role: 'system', content: systemPrompt },
                 { role: 'user', content: userContent },
@@ -389,6 +407,7 @@ export class VibeCodeClient {
                     schema,
                 },
             },
+            ...temperatureField(options?.temperature),
         };
 
         // AbortSignal.timeout действует и на чтение тела ответа — в try весь

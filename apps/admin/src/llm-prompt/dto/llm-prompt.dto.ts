@@ -2,11 +2,15 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
     IsIn,
     IsNotEmpty,
+    IsNumber,
     IsOptional,
     IsString,
+    Max,
     MaxLength,
+    Min,
 } from 'class-validator';
 import type { StructuredLlmUsage } from '@lib/llm-gateway';
+import { AI_LLM_TEMPERATURE_RANGE } from '@lib/portal-lib/store/ai-settings/portal-ai-settings.types';
 import {
     LLM_PROMPT_LIMITS,
     LLM_PROMPT_TARGET_KINDS,
@@ -88,6 +92,26 @@ export class LlmPromptRunDto {
     @IsString()
     @MaxLength(LLM_PROMPT_LIMITS.model)
     model?: string;
+
+    @ApiPropertyOptional({
+        description:
+            'Температура модели, от 0 до 2 (0 — самые повторяемые ответы): ' +
+            'проверить, принимает ли её поставщик. Только для провайдеров ' +
+            'шлюза разборов (auto, vibecode, openai-compatible), модели ' +
+            'контура резюме поле игнорируют. Важнее настройки портала. ' +
+            'Поставщик отказал параметру — запрос повторяется без него, ' +
+            'ответ это покажет полем temperatureSent. Пусто — температура ' +
+            'портала, если задана, иначе без неё.',
+        type: Number,
+        example: 0,
+        minimum: AI_LLM_TEMPERATURE_RANGE.min,
+        maximum: AI_LLM_TEMPERATURE_RANGE.max,
+    })
+    @IsOptional()
+    @IsNumber({ allowNaN: false, allowInfinity: false })
+    @Min(AI_LLM_TEMPERATURE_RANGE.min)
+    @Max(AI_LLM_TEMPERATURE_RANGE.max)
+    temperature?: number;
 }
 
 /** Расход токенов одного вызова. */
@@ -159,6 +183,19 @@ export class LlmPromptRunResultDto implements LlmPromptResult {
         nullable: true,
     })
     usage: LlmPromptUsageDto | null;
+
+    @ApiProperty({
+        description:
+            'Ушла ли температура поставщику с запросом, на который получен ' +
+            'ответ: true — ответ получен с температурой (из запроса или из ' +
+            'настройки портала); false — температуры не было, поставщик ей ' +
+            'отказал и запрос повторён без неё (или отказывал раньше — до ' +
+            'перезапуска она туда не шлётся), либо исполнитель — модель ' +
+            'контура резюме.',
+        type: Boolean,
+        example: true,
+    })
+    temperatureSent: boolean;
 }
 
 /** Параметры списка исполнителей. */

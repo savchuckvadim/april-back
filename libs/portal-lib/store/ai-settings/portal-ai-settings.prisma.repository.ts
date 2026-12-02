@@ -13,6 +13,7 @@ import {
     parseAiSettingsJson,
     positiveInteger,
     positiveNumber,
+    toLlmTemperature,
     toOrgNames,
     toProviderOrder,
     toUserIds,
@@ -158,6 +159,7 @@ export class PortalAiSettingsPrismaRepository
             update.ownOrgNames !== undefined ||
             update.speakerLabelsEnabled !== undefined ||
             update.llmProviderOrder !== undefined ||
+            update.llmTemperature !== undefined ||
             update.transcriptionMode !== undefined ||
             update.whisperBaseUrl !== undefined ||
             update.whisperModel !== undefined ||
@@ -225,6 +227,10 @@ export class PortalAiSettingsPrismaRepository
                     toProviderOrder(
                         update.llmProviderOrder as Prisma.JsonValue,
                     ) ?? undefined;
+            }
+            if (update.llmTemperature !== undefined) {
+                // null — «не слать температуру»: ключ убираем; 0 — значение.
+                json.llmTemperature = toLlmTemperature(update.llmTemperature);
             }
             if (update.transcriptionMode !== undefined) {
                 json.transcriptionMode = update.transcriptionMode ?? undefined;
@@ -339,6 +345,8 @@ export class PortalAiSettingsPrismaRepository
                 parseAiSettingsJson(row.settings).speakerLabelsEnabled ?? null,
             llmProviderOrder:
                 parseAiSettingsJson(row.settings).llmProviderOrder ?? null,
+            llmTemperature:
+                parseAiSettingsJson(row.settings).llmTemperature ?? null,
             transcriptionMode:
                 parseAiSettingsJson(row.settings).transcriptionMode ?? null,
             whisperBaseUrl:
