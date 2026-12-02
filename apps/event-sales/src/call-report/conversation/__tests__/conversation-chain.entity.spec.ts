@@ -4,14 +4,16 @@ import {
 } from '../conversation.const';
 import {
     buildConversationChain,
+    planConversationChain,
     type ConversationCandidate,
+    type ConversationChainOptions,
 } from '../conversation-chain.util';
 
 /**
- * Цепочка записей разных сущностей CRM (ослабленный ключ поиска): запись
- * другой сущности встаёт в цепочку только при паузе не больше короткого окна
- * и только когда связанного соседа той же сущности нет. Записи одной
- * сущности связываются по прежнему окну.
+ * Цепочка записей разных сущностей CRM (перезвон из другой карточки):
+ * цепочки своей сущности строятся как раньше, а соседние по времени цепочки
+ * разных сущностей сцепляются короткой паузой. Состав одинаков от любой
+ * записи цепочки.
  */
 
 const T0 = new Date('2026-11-20T10:00:00.000Z');
@@ -34,14 +36,38 @@ const cand = (
     entity,
 });
 
-const OPTIONS = {
+const OPTIONS: ConversationChainOptions = {
     windowSec: CONVERSATION_WINDOW_SEC,
     maxRecords: 5,
     otherEntityWindowSec: CONVERSATION_OTHER_ENTITY_GAP_SEC,
 };
 
+/** Окна разных сущностей нет — перезвон из другой карточки выключен. */
+const OFF: ConversationChainOptions = {
+    ...OPTIONS,
+    otherEntityWindowSec: null,
+};
+
 const ids = (chain: readonly ConversationCandidate[]): number[] =>
     chain.map(item => item.transcriptionId);
+
+/** Цепочка от каждой записи: номер якоря → номера цепочки. */
+const chainsFrom = (
+    candidates: readonly ConversationCandidate[],
+    options = OPTIONS,
+): Record<number, number[]> =>
+    Object.fromEntries(
+        candidates.map(item => [
+            item.transcriptionId,
+            ids(
+                buildConversationChain(
+                    item.transcriptionId,
+                    candidates,
+                    options,
+                ),
+            ),
+        ]),
+    );
 
 /** Две записи: первая — сделка (0–100 с), вторая — контакт через `gapSec` после её конца. */
 const pairWithGap = (gapSec: number) => [
@@ -50,23 +76,31 @@ const pairWithGap = (gapSec: number) => [
 ];
 
 describe('buildConversationChain: записи разных сущностей CRM', () => {
-    it('пауза 9 минут — связаны с обеих сторон', () => {
-        const pair = pairWithGap(9 * MINUTE);
-
-        expect(ids(buildConversationChain(1, pair, OPTIONS))).toEqual([1, 2]);
-        expect(ids(buildConversationChain(2, pair, OPTIONS))).toEqual([1, 2]);
+    it('пауза 9 минут — сцеплены, с обеих сторон одна цепочка', () => {
+        expect(chainsFrom(pairWithGap(9 * MINUTE))).toEqual({
+            1: [1, 2],
+            2: [1, 2],
+        });
     });
 
-    it('пауза ровно 10 минут — связаны; 11 минут — нет', () => {
+    it('пауза ровно 10 минут — сцеплены; 11 минут — нет', () => {
         expect(
             ids(buildConversationChain(2, pairWithGap(10 * MINUTE), OPTIONS)),
         ).toEqual([1, 2]);
-        const far = pairWithGap(11 * MINUTE);
-        expect(ids(buildConversationChain(1, far, OPTIONS))).toEqual([1]);
-        expect(ids(buildConversationChain(2, far, OPTIONS))).toEqual([2]);
+        expect(chainsFrom(pairWithGap(11 * MINUTE))).toEqual({
+            1: [1],
+            2: [2],
+        });
     });
 
-    it('та же сущность — прежнее окно: 25 минут связаны, а у разных сущностей те же 25 минут — нет', () => {
+    it('окна разных сущностей нет (режим off) — не сцепляются даже через минуту', () => {
+        expect(chainsFrom(pairWithGap(MINUTE), OFF)).toEqual({
+            1: [1],
+            2: [2],
+        });
+    });
+
+    it('та же сущность — прежнее окно: 25 минут связаны; разные сущности через 25 минут — нет', () => {
         const same = [cand(1, DEAL, 0), cand(2, DEAL, 100 + 25 * MINUTE)];
         const other = [cand(1, DEAL, 0), cand(2, CONTACT, 100 + 25 * MINUTE)];
 
@@ -74,66 +108,25 @@ describe('buildConversationChain: записи разных сущностей C
         expect(ids(buildConversationChain(2, other, OPTIONS))).toEqual([2]);
     });
 
-    it('окно разных сущностей null — записи разных сущностей не связываются (как до ослабления)', () => {
-        const pair = pairWithGap(2 * MINUTE);
-
-        expect(
-            ids(
-                buildConversationChain(1, pair, {
-                    ...OPTIONS,
-                    otherEntityWindowSec: null,
-                }),
-            ),
-        ).toEqual([1]);
+    it('наложение больше допуска не сцепляет и разные сущности', () => {
+        expect(chainsFrom([cand(1, DEAL, 0), cand(2, CONTACT, 30)])).toEqual({
+            1: [1],
+            2: [2],
+        });
     });
 
-    it('наложение больше допуска не связывает и разные сущности', () => {
-        const pair = [cand(1, DEAL, 0), cand(2, CONTACT, 30)];
-
-        expect(ids(buildConversationChain(1, pair, OPTIONS))).toEqual([1]);
-    });
-
-    it('связанный сосед той же сущности важнее: запись другой сущности между ними не встаёт в цепочку', () => {
-        // 1 — сделка; 2 — контакт через 2 мин; 3 — снова сделка через 20 мин после 1.
-        const candidates = [
-            cand(1, DEAL, 0),
-            cand(2, CONTACT, 100 + 2 * MINUTE),
-            cand(3, DEAL, 100 + 20 * MINUTE),
-        ];
-
-        expect(ids(buildConversationChain(1, candidates, OPTIONS))).toEqual([
-            1, 3,
-        ]);
-        expect(ids(buildConversationChain(3, candidates, OPTIONS))).toEqual([
-            1, 3,
-        ]);
-    });
-
-    it('сосед той же сущности дальше окна — берётся запись другой сущности при короткой паузе', () => {
-        const candidates = [
-            cand(1, DEAL, 0),
-            cand(2, CONTACT, 100 + 3 * MINUTE),
-            cand(3, DEAL, 100 + 40 * MINUTE),
-        ];
-
-        expect(ids(buildConversationChain(1, candidates, OPTIONS))).toEqual([
-            1, 2,
-        ]);
-    });
-
-    it('цепочка идёт дальше по сущности новой записи: сделка → контакт → контакт по окну', () => {
+    it('сцепка идёт дальше по своей сущности новой записи: сделка → контакт → контакт по окну', () => {
         const candidates = [
             cand(1, DEAL, 0),
             cand(2, CONTACT, 100 + 2 * MINUTE),
             cand(3, CONTACT, 320 + 20 * MINUTE),
         ];
 
-        expect(ids(buildConversationChain(1, candidates, OPTIONS))).toEqual([
-            1, 2, 3,
-        ]);
-        expect(ids(buildConversationChain(3, candidates, OPTIONS))).toEqual([
-            1, 2, 3,
-        ]);
+        expect(chainsFrom(candidates)).toEqual({
+            1: [1, 2, 3],
+            2: [1, 2, 3],
+            3: [1, 2, 3],
+        });
     });
 
     it('другая сделка того же менеджера — тоже другая сущность', () => {
@@ -143,7 +136,76 @@ describe('buildConversationChain: записи разных сущностей C
     });
 });
 
-describe('buildConversationChain: предел записей с ослабленным ключом', () => {
+describe('buildConversationChain: состав не зависит от якоря', () => {
+    it('сделка D1 (0–5 мин), контакт C (7–12), сделка D2 с 24-й: от D1 и D2 — [D1, D2], от C — только C', () => {
+        const candidates = [
+            cand(1, DEAL, 0, 5 * MINUTE),
+            cand(2, CONTACT, 7 * MINUTE, 5 * MINUTE),
+            cand(3, DEAL, 24 * MINUTE, 5 * MINUTE),
+        ];
+
+        expect(chainsFrom(candidates)).toEqual({
+            1: [1, 3],
+            2: [2],
+            3: [1, 3],
+        });
+    });
+
+    it('тот же сценарий, сделка D2 дальше окна: [D1, C] от обоих, D2 одна', () => {
+        const candidates = [
+            cand(1, DEAL, 0, 5 * MINUTE),
+            cand(2, CONTACT, 7 * MINUTE, 5 * MINUTE),
+            cand(3, DEAL, 40 * MINUTE, 5 * MINUTE),
+        ];
+
+        expect(chainsFrom(candidates)).toEqual({
+            1: [1, 2],
+            2: [1, 2],
+            3: [3],
+        });
+    });
+
+    it('шесть звонков разным клиентам подряд через 2 минуты — у каждого своя цепочка из одной записи, без строки «не разговор»', () => {
+        const candidates = Array.from({ length: 6 }, (_, index) =>
+            cand(index + 1, `contact:${index + 1}`, index * (100 + 2 * MINUTE)),
+        );
+
+        expect(chainsFrom(candidates)).toEqual({
+            1: [1],
+            2: [2],
+            3: [3],
+            4: [4],
+            5: [5],
+            6: [6],
+        });
+        for (const item of candidates) {
+            expect(
+                planConversationChain(item.transcriptionId, candidates, OPTIONS)
+                    .overlongLength,
+            ).toBeNull();
+        }
+    });
+
+    it('пять звонков разным клиентам подряд — одна сцепка от любого звонка (дальше решает модель)', () => {
+        const candidates = Array.from({ length: 5 }, (_, index) =>
+            cand(index + 1, `contact:${index + 1}`, index * (100 + 2 * MINUTE)),
+        );
+
+        for (const item of candidates) {
+            expect(
+                ids(
+                    buildConversationChain(
+                        item.transcriptionId,
+                        candidates,
+                        OPTIONS,
+                    ),
+                ),
+            ).toEqual([1, 2, 3, 4, 5]);
+        }
+    });
+});
+
+describe('planConversationChain: запасная цепочка и предел', () => {
     /** Четыре записи сделки подряд и две записи контакта сразу за ними. */
     const candidates = [
         cand(1, DEAL, 0),
@@ -154,29 +216,44 @@ describe('buildConversationChain: предел записей с ослабле�
         cand(6, CONTACT, 1300),
     ];
 
-    it('записи другой сущности удлинили цепочку за предел — цепочка только по своей сущности', () => {
-        expect(ids(buildConversationChain(1, candidates, OPTIONS))).toEqual([
-            1, 2, 3, 4,
-        ]);
+    it('сцепка длиннее предела — у каждой записи цепочка своей сущности, строки «не разговор» нет', () => {
+        expect(chainsFrom(candidates)).toEqual({
+            1: [1, 2, 3, 4],
+            2: [1, 2, 3, 4],
+            3: [1, 2, 3, 4],
+            4: [1, 2, 3, 4],
+            5: [5, 6],
+            6: [5, 6],
+        });
+        expect(
+            planConversationChain(1, candidates, OPTIONS).overlongLength,
+        ).toBeNull();
     });
 
-    it('и своя цепочка длиннее предела — цепочка из одного якоря', () => {
-        expect(
-            ids(
-                buildConversationChain(1, candidates, {
-                    ...OPTIONS,
-                    maxRecords: 3,
-                }),
-            ),
-        ).toEqual([1]);
+    it('и своя цепочка длиннее предела — якорь один; длина — своей сущности, без записей контакта', () => {
+        const plan = planConversationChain(1, candidates, {
+            ...OPTIONS,
+            maxRecords: 3,
+        });
+
+        expect(ids(plan.records)).toEqual([1]);
+        expect(ids(plan.ownRecords)).toEqual([1]);
+        expect(plan.overlongLength).toBe(4);
     });
 
-    it('без предела — все шесть записей', () => {
-        expect(
-            buildConversationChain(1, candidates, {
-                ...OPTIONS,
-                maxRecords: Number.MAX_SAFE_INTEGER,
-            }),
-        ).toHaveLength(6);
+    it('своя цепочка отдельно от сцепки: для теневого режима', () => {
+        const pair = pairWithGap(2 * MINUTE);
+        const plan = planConversationChain(1, pair, OPTIONS);
+
+        expect(ids(plan.records)).toEqual([1, 2]);
+        expect(ids(plan.ownRecords)).toEqual([1]);
+    });
+
+    it('якоря нет — пусто', () => {
+        expect(planConversationChain(99, candidates, OPTIONS)).toEqual({
+            records: [],
+            ownRecords: [],
+            overlongLength: null,
+        });
     });
 });

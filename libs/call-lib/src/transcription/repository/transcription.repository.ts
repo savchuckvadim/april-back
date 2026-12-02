@@ -201,11 +201,11 @@ export abstract class TranscriptionRepository {
 
     /**
      * Кандидаты в записи одного разговора (склейка записей): готовые (done)
-     * строки того же домена и менеджера (любой сущности CRM — она есть в
-     * строке) со временем звонка в отрезке [from, to]. Лёгкие строки без
-     * текста и сегментов, по времени звонка, затем по номеру; ближайшие к
-     * звонку-якорю, не больше TRANSCRIPTION_CONVERSATION_CANDIDATES_LIMIT с
-     * каждой стороны от него.
+     * строки того же домена и менеджера — одной сущности CRM или любой (тогда
+     * сущность есть в строке) — со временем звонка в отрезке [from, to].
+     * Лёгкие строки без текста и сегментов, по времени звонка, затем по
+     * номеру; предел — TRANSCRIPTION_CONVERSATION_CANDIDATES_LIMIT для одной
+     * сущности, TRANSCRIPTION_CONVERSATION_MANAGER_CANDIDATES_LIMIT для всех.
      */
     abstract findConversationCandidates(
         domain: string,

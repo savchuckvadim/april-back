@@ -35,7 +35,9 @@ describe('ранняя запись кладёт состав в задание 
             conversationRecordIds: ['1', '2', '3'],
             activityId: 503,
         });
-        expect(jobId).toBe(`call-report:${DOMAIN}:analyze:conversation-3-3`);
+        expect(jobId).toBe(
+            `call-report:${DOMAIN}:analyze:conversation-3-1_2_3`,
+        );
     });
 });
 

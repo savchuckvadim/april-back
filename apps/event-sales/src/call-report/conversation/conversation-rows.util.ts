@@ -5,15 +5,14 @@ import {
     type TranscriptionPipelineView,
 } from '@lib/call-lib';
 import {
-    buildConversationChain,
+    planConversationChain,
     type ConversationCandidate,
     type ConversationChainOptions,
 } from './conversation-chain.util';
-import {
-    CONVERSATION_MAX_RECORDS,
-    CONVERSATION_OTHER_ENTITY_GAP_SEC,
-} from './conversation.const';
+import { conversationEntityOf } from './conversation-entity.util';
+import { CONVERSATION_MAX_RECORDS } from './conversation.const';
 import { CONVERSATION_CANDIDATE_RADIUS_MS } from './conversation-service.const';
+import type { ConversationSettings } from './conversation-settings.util';
 import { singleSourceOf } from './conversation-source.util';
 
 /**
@@ -44,37 +43,6 @@ export function isUsableRow(
 
 const isFilled = (value: string | null): value is string =>
     value !== null && value.trim() !== '';
-
-/**
- * Сущность CRM одной строкой («deal:9001»): так сравниваются записи цепочки.
- * Не задан тип или номер — null.
- */
-export function conversationEntityOf(
-    entityType: string | null,
-    entityId: string | null,
-): string | null {
-    return isFilled(entityType) && isFilled(entityId)
-        ? `${entityType}:${entityId}`
-        : null;
-}
-
-/** Сущность CRM строки расшифровки одной строкой; не задана — null. */
-export const rowEntityOf = (
-    row: Pick<TranscriptionPipelineView, 'entityType' | 'entityId'>,
-): string | null => conversationEntityOf(row.entityType, row.entityId);
-
-/**
- * Записи привязаны к разным сущностям CRM (или у одной из них сущность не
- * задана) — пара найдена по ослабленному ключу.
- */
-export function isOtherEntity(
-    left: Pick<TranscriptionPipelineView, 'entityType' | 'entityId'>,
-    right: Pick<TranscriptionPipelineView, 'entityType' | 'entityId'>,
-): boolean {
-    const entity = rowEntityOf(left);
-
-    return entity === null || entity !== rowEntityOf(right);
-}
 
 /**
  * Менеджер и сущность CRM якоря. Не задано что-то одно — null (без менеджера
@@ -108,36 +76,47 @@ export function searchRangeOf(
 }
 
 /**
- * Запрос соседей якоря к хранилищу: записи того же менеджера (любой сущности
- * CRM) рядом по времени. У якоря нет менеджера, сущности или времени — null.
+ * Запрос соседей якоря к хранилищу: перезвон из другой карточки выключен —
+ * записи менеджера по сущности якоря (запрос как до него); теневой режим или
+ * включено — записи менеджера любой сущности. У якоря нет менеджера,
+ * сущности или времени — null.
  */
 export function conversationQueryOf(
     anchor: TranscriptionPipelineView,
+    otherEntityMode: ConversationSettings['otherEntityMode'],
 ): TranscriptionConversationQuery | null {
     const key = conversationKeyOf(anchor);
     const range = searchRangeOf(anchor.callStartedAt);
-    if (key === null || range === null || anchor.callStartedAt === null) {
-        return null;
-    }
+    if (key === null || range === null) return null;
 
-    return { userId: key.userId, around: anchor.callStartedAt, ...range };
+    return {
+        userId: key.userId,
+        entity:
+            otherEntityMode === 'off'
+                ? { type: key.entityType, id: key.entityId }
+                : null,
+        ...range,
+    };
 }
 
 /**
  * Параметры цепочки: окно одной сущности — из настройки, записей — не больше
- * CONVERSATION_MAX_RECORDS, окно разных сущностей — не больше
- * CONVERSATION_OTHER_ENTITY_GAP_SEC и не шире окна одной сущности.
+ * CONVERSATION_MAX_RECORDS; окно разных сущностей — только когда перезвон из
+ * другой карточки не выключен (настройки уже не дают ему быть шире окна).
  */
 export function conversationChainOptionsOf(
-    windowSec: number,
+    settings: Pick<
+        ConversationSettings,
+        'windowSec' | 'otherEntityMode' | 'otherEntityWindowSec'
+    >,
 ): ConversationChainOptions {
     return {
-        windowSec,
+        windowSec: settings.windowSec,
         maxRecords: CONVERSATION_MAX_RECORDS,
-        otherEntityWindowSec: Math.min(
-            windowSec,
-            CONVERSATION_OTHER_ENTITY_GAP_SEC,
-        ),
+        otherEntityWindowSec:
+            settings.otherEntityMode === 'off'
+                ? null
+                : Math.min(settings.windowSec, settings.otherEntityWindowSec),
     };
 }
 
@@ -195,19 +174,15 @@ export function toChainCandidates(
 }
 
 /**
- * Сколько записей подряд рядом с якорем, если их число не ограничивать, —
- * когда это больше предела (цепочка — не разговор, чистая функция вернула
- * один якорь). Не больше предела или якоря нет — null.
+ * Сколько записей в цепочке своей сущности якоря, когда это больше предела
+ * (не разговор, якорь разбирается один). Не больше предела или якоря нет —
+ * null. Записи других сущностей не в счёт: сцепка длиннее предела — это
+ * запасная цепочка своей сущности, а не отказ.
  */
 export function overlongChainLength(
     anchorId: number,
     candidates: readonly ConversationCandidate[],
     options: ConversationChainOptions,
 ): number | null {
-    const unlimited = buildConversationChain(anchorId, candidates, {
-        ...options,
-        maxRecords: Number.MAX_SAFE_INTEGER,
-    });
-
-    return unlimited.length > options.maxRecords ? unlimited.length : null;
+    return planConversationChain(anchorId, candidates, options).overlongLength;
 }

@@ -43,20 +43,23 @@ function entityTypeOf(raw: string | null): CallReportEntityType | null {
 }
 
 /**
- * Номер задания: `call-report:<домен>:analyze:conversation-<главная>-<записей>`.
- * Тот же состав разговора — тот же номер, и очередь сама отбросит повтор,
- * пока задание не выполнено; вырос разговор — номер другой.
+ * Номер задания:
+ * `call-report:<домен>:analyze:conversation-<главная>-<записи через _>`.
+ * В номере весь состав, а не только число записей: очередь отбрасывает
+ * задание с уже стоящим номером, и это должно значить «такой же разговор уже
+ * в очереди» — тогда пометка ранней записи верна. Состав из того же числа
+ * записей, но других, — другой номер, задание не потеряется.
  */
 export function conversationJobId(
     domain: string,
     mainTranscriptionId: number | string,
-    recordsCount: number,
+    recordIds: readonly (number | string)[],
 ): string {
     return [
         CONVERSATION_JOB_ID_PREFIX,
         domain,
         CONVERSATION_JOB_ID_STAGE,
-        `${CONVERSATION_JOB_ID_WORD}-${mainTranscriptionId}-${recordsCount}`,
+        `${CONVERSATION_JOB_ID_WORD}-${mainTranscriptionId}-${recordIds.join('_')}`,
     ].join(':');
 }
 

@@ -89,12 +89,22 @@ export function chainRows(
 export interface FakeStoreOptions {
     /** Номера записей, которые хранилище видит в выборке кандидатов, но не отдаёт по номеру. */
     unreadable?: readonly number[];
+    /** Названия сущностей CRM по номеру записи (колонка entity_name). */
+    entityNames?: Readonly<Record<number, string>>;
 }
+
+/** Строка подходит под сущность запроса (null — любая сущность). */
+const matchesEntity = (
+    row: TranscriptionPipelineView,
+    entity: TranscriptionConversationQuery['entity'],
+): boolean =>
+    entity === null ||
+    (row.entityType === entity.type && row.entityId === entity.id);
 
 /**
  * Подставное хранилище: выборка кандидатов повторяет условия настоящего
- * запроса (домен, готовая расшифровка, менеджер, отрезок времени; сущность
- * CRM не ограничивается — она есть в строке кандидата).
+ * запроса (домен, готовая расшифровка, менеджер, сущность CRM, если задана,
+ * отрезок времени). Названия сущностей — из `entityNames` по номеру записи.
  */
 export function fakeStore(
     rows: readonly TranscriptionPipelineView[],
@@ -117,6 +127,7 @@ export function fakeStore(
                             row.domain === domain &&
                             row.status === 'done' &&
                             row.userId === query.userId &&
+                            matchesEntity(row, query.entity) &&
                             row.callStartedAt !== null &&
                             row.callStartedAt >= query.from &&
                             row.callStartedAt <= query.to,
@@ -136,6 +147,8 @@ export function fakeStore(
                         ),
                         entityType: row.entityType,
                         entityId: row.entityId,
+                        entityName:
+                            options.entityNames?.[Number(row.id)] ?? null,
                     })),
             ),
     );
@@ -158,8 +171,14 @@ export interface ServiceFixtureOptions {
     readerFails?: boolean;
 }
 
-/** Режим «включён». */
+/** Режим «включён» (перезвон из другой карточки — по умолчанию выключен). */
 export const MODE_ON = { CALL_CONVERSATION_MODE: 'on' } as const;
+
+/** Склейка включена, перезвон из другой карточки — в режиме `mode`. */
+export const otherEntityMode = (mode: 'off' | 'shadow' | 'on') => ({
+    ...MODE_ON,
+    CALL_CONVERSATION_OTHER_ENTITY_MODE: mode,
+});
 
 /** Служба и всё, что в неё подставлено. */
 export function makeConversationService(options: ServiceFixtureOptions = {}) {

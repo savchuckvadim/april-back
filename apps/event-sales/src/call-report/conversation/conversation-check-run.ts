@@ -17,8 +17,11 @@ import {
 } from '../contracts/call-continuation.contract';
 import { isRecord } from '../long-call/long-call-parse.util';
 import type { ConversationCheckCache } from './conversation-check.cache';
-import { formatPairCheckLog } from './conversation-log.util';
-import { isOtherEntity, rowEntityOf } from './conversation-rows.util';
+import { pairCardsOf, pairEntitiesOf } from './conversation-entity.util';
+import {
+    formatPairCheckLog,
+    formatShadowCheckLog,
+} from './conversation-log.util';
 import { CONVERSATION_CHECK_MAX_ATTEMPTS } from './conversation-service.const';
 import { pairGapSec, singleSourceOf } from './conversation-source.util';
 
@@ -34,9 +37,10 @@ import { pairGapSec, singleSourceOf } from './conversation-source.util';
  * о сбое модели отсюда не шлём: шлюзу всегда говорим её откладывать, а сам
  * сбой для разбора не критичен — записи просто разберутся по одной.
  *
- * Пара, которая не склеилась (отказ, неуверенность, сбой), и пара записей
- * разных сущностей CRM — строка журнала уровня log: ответ, уверенность и
- * пояснение модели, без текста разговора.
+ * Записи разных карточек CRM: модели говорится, что карточки разные, и
+ * называются обе. Журнал (уровень log): пара, которая не склеилась (отказ,
+ * неуверенность, сбой), пара разных карточек и каждая теневая проверка —
+ * ответ и уверенность модели, без её пояснения.
  */
 
 /** Шлюз, как его видит проверка: запрос с расходом. */
@@ -54,6 +58,12 @@ export interface ConfirmedRange {
     to: number;
 }
 
+/** Ответ по паре: от модели или из кэша; null — проверка не удалась. */
+interface PairAnswer {
+    answer: CallContinuationAnswer | null;
+    cached: boolean;
+}
+
 export class ConversationCheckRun {
     /** Ответы модели с расходом — только полученные, кэш сюда не входит. */
     readonly completions: StructuredLlmResponse[] = [];
@@ -65,6 +75,8 @@ export class ConversationCheckRun {
         private readonly cache: ConversationCheckCache,
         private readonly logger: ConversationLogger,
         private readonly domain: string,
+        /** Названия сущностей CRM по номеру записи — для подписи карточек модели. */
+        private readonly entityNames: ReadonlyMap<number, string> = new Map(),
     ) {}
 
     /** Сколько запросов ушло к модели, включая сорвавшиеся и повторы. */
@@ -75,6 +87,14 @@ export class ConversationCheckRun {
     /** Сколько проверок взято из кэша. */
     get cacheHits(): number {
         return this.hits;
+    }
+
+    /** Токенов в полученных ответах; поставщик не сообщил — не в счёт. */
+    get tokensSpent(): number {
+        return this.completions.reduce(
+            (sum, response) => sum + (response.usage.totalTokens ?? 0),
+            0,
+        );
     }
 
     /**
@@ -105,51 +125,42 @@ export class ConversationCheckRun {
         return { from, to };
     }
 
-    /** Продолжает ли `next` разговор `previous`: из кэша или от модели. */
+    /**
+     * Теневая проверка пары записей разных карточек: модель спрашивается (или
+     * ответ берётся из кэша), в журнал — была бы склейка; записи не
+     * склеиваются. Пара одной карточки — ничего не делается.
+     */
+    async shadowCheck(
+        previous: TranscriptionPipelineView,
+        next: TranscriptionPipelineView,
+    ): Promise<void> {
+        const otherEntity = pairEntitiesOf(previous, next);
+        if (otherEntity === null) return;
+        const { answer, cached } = await this.answerFor(previous, next);
+        this.logger.log(
+            formatShadowCheckLog({
+                domain: this.domain,
+                previousId: Number(previous.id),
+                nextId: Number(next.id),
+                answer,
+                glued: answer !== null && isConfidentContinuation(answer),
+                cached,
+                otherEntity,
+            }),
+        );
+    }
+
+    /**
+     * Продолжает ли `next` разговор `previous`. Строка журнала — когда пара не
+     * склеена (отказ, неуверенность, сбой) или записи в разных карточках.
+     */
     private async isContinuation(
         previous: TranscriptionPipelineView,
         next: TranscriptionPipelineView,
     ): Promise<boolean> {
-        const previousId = Number(previous.id);
-        const nextId = Number(next.id);
-        const cached = await this.cache.get(previousId, nextId);
-        const cachedAnswer =
-            cached === undefined ? null : readCallContinuationAnswer(cached);
-        if (cachedAnswer !== null) {
-            this.hits += 1;
-
-            return this.settle(previous, next, cachedAnswer, true);
-        }
-        const user = buildCallContinuationUserContent({
-            previousText: singleSourceOf(previous).transcript,
-            nextText: singleSourceOf(next).transcript,
-            gapSec: pairGapSec(previous, next),
-        });
-        const asked = await this.ask(previousId, nextId, user);
-        if (asked !== null) await this.cache.set(previousId, nextId, asked.raw);
-
-        return this.settle(previous, next, asked?.answer ?? null, false);
-    }
-
-    /**
-     * Итог пары по ответу (null — проверка не удалась) и строка журнала: её
-     * пишем, когда пара не склеена (отказ, неуверенность, сбой) или записи
-     * привязаны к разным сущностям CRM — чтобы было видно, почему разговор
-     * не склеился и что склеилось по ослабленному ключу.
-     */
-    private settle(
-        previous: TranscriptionPipelineView,
-        next: TranscriptionPipelineView,
-        answer: CallContinuationAnswer | null,
-        cached: boolean,
-    ): boolean {
+        const { answer, cached } = await this.answerFor(previous, next);
         const glued = answer !== null && isConfidentContinuation(answer);
-        const otherEntity = isOtherEntity(previous, next)
-            ? {
-                  previous: rowEntityOf(previous) ?? 'не задана',
-                  next: rowEntityOf(next) ?? 'не задана',
-              }
-            : null;
+        const otherEntity = pairEntitiesOf(previous, next);
         if (!glued || otherEntity !== null) {
             this.logger.log(
                 formatPairCheckLog({
@@ -165,6 +176,33 @@ export class ConversationCheckRun {
         }
 
         return glued;
+    }
+
+    /** Ответ по паре: из кэша или от модели (удавшийся кладётся в кэш). */
+    private async answerFor(
+        previous: TranscriptionPipelineView,
+        next: TranscriptionPipelineView,
+    ): Promise<PairAnswer> {
+        const previousId = Number(previous.id);
+        const nextId = Number(next.id);
+        const stored = await this.cache.get(previousId, nextId);
+        const cachedAnswer =
+            stored === undefined ? null : readCallContinuationAnswer(stored);
+        if (cachedAnswer !== null) {
+            this.hits += 1;
+
+            return { answer: cachedAnswer, cached: true };
+        }
+        const user = buildCallContinuationUserContent({
+            previousText: singleSourceOf(previous).transcript,
+            nextText: singleSourceOf(next).transcript,
+            gapSec: pairGapSec(previous, next),
+            cards: pairCardsOf(previous, next, this.entityNames),
+        });
+        const asked = await this.ask(previousId, nextId, user);
+        if (asked !== null) await this.cache.set(previousId, nextId, asked.raw);
+
+        return { answer: asked?.answer ?? null, cached: false };
     }
 
     /**

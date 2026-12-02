@@ -1,20 +1,21 @@
+import { CONVERSATION_MAX_RECORDS } from '../conversation.const';
 import {
-    CONVERSATION_MAX_RECORDS,
-    CONVERSATION_OTHER_ENTITY_GAP_SEC,
-} from '../conversation.const';
-import {
-    conversationChainOptionsOf,
     conversationEntityOf,
-    conversationQueryOf,
+    entityNamesOf,
+    entityTitleOf,
     isOtherEntity,
     rowEntityOf,
+} from '../conversation-entity.util';
+import {
+    conversationChainOptionsOf,
+    conversationQueryOf,
 } from '../conversation-rows.util';
 import { T0, makeRow } from './conversation-source.fixture';
 
 /**
- * Сущность CRM записей при склейке (ослабленный ключ поиска): строка
- * сущности, «разные сущности», запрос соседей без ограничения по сущности и
- * окна цепочки.
+ * Сущность CRM записей при склейке (перезвон из другой карточки): строка
+ * сущности, «разные сущности», подпись карточки для модели, запрос соседей
+ * по режиму и окна цепочки.
  */
 
 describe('conversationEntityOf и rowEntityOf', () => {
@@ -57,15 +58,61 @@ describe('isOtherEntity', () => {
     });
 });
 
+describe('entityTitleOf и entityNamesOf', () => {
+    it('тип словами, название в кавычках, если оно есть', () => {
+        expect(entityTitleOf('deal', 'ООО Ромашка')).toBe(
+            'сделка «ООО Ромашка»',
+        );
+        expect(entityTitleOf('contact', null)).toBe('контакт');
+        expect(entityTitleOf('company', ' ')).toBe('компания');
+        expect(entityTitleOf('lead', null)).toBe('лид');
+        expect(entityTitleOf('smart', null)).toBe('карточка');
+        expect(entityTitleOf(null, null)).toBe('карточка');
+    });
+
+    it('названия кандидатов по номеру записи — только заданные', () => {
+        const base = {
+            activityId: null,
+            callStartedAt: T0,
+            durationSec: 60,
+            entityType: 'deal',
+            entityId: '9001',
+        };
+
+        expect([
+            ...entityNamesOf([
+                { ...base, id: 1, entityName: ' ООО Ромашка ' },
+                { ...base, id: 2, entityName: null },
+                { ...base, id: 3, entityName: '' },
+            ]),
+        ]).toEqual([[1, 'ООО Ромашка']]);
+    });
+});
+
 describe('conversationQueryOf', () => {
-    it('менеджер якоря, время его звонка и отрезок ± 12 часов — без сущности CRM', () => {
-        expect(conversationQueryOf(makeRow(1))).toEqual({
+    const range = {
+        from: new Date(T0.getTime() - 12 * 3_600_000),
+        to: new Date(T0.getTime() + 12 * 3_600_000),
+    };
+
+    it('перезвон из другой карточки выключен — запрос по сущности якоря, как раньше', () => {
+        expect(conversationQueryOf(makeRow(1), 'off')).toEqual({
             userId: '17',
-            around: T0,
-            from: new Date(T0.getTime() - 12 * 3_600_000),
-            to: new Date(T0.getTime() + 12 * 3_600_000),
+            entity: { type: 'deal', id: '9001' },
+            ...range,
         });
     });
+
+    it.each(['shadow', 'on'] as const)(
+        'режим %s — запрос по менеджеру без сущности',
+        mode => {
+            expect(conversationQueryOf(makeRow(1), mode)).toEqual({
+                userId: '17',
+                entity: null,
+                ...range,
+            });
+        },
+    );
 
     it.each([
         ['менеджера', { userId: null }],
@@ -73,21 +120,43 @@ describe('conversationQueryOf', () => {
         ['времени звонка', { callStartedAt: null }],
         ['времени звонка (битое)', { callStartedAt: new Date('нет') }],
     ])('у якоря нет %s — null', (_title, over) => {
-        expect(conversationQueryOf(makeRow(1, over))).toBeNull();
+        expect(conversationQueryOf(makeRow(1, over), 'on')).toBeNull();
     });
 });
 
 describe('conversationChainOptionsOf', () => {
-    it('окно по умолчанию (30 минут): разные сущности — 10 минут, записей не больше 5', () => {
-        expect(conversationChainOptionsOf(1800)).toEqual({
+    const settings = {
+        windowSec: 1800,
+        otherEntityMode: 'on' as const,
+        otherEntityWindowSec: 600,
+    };
+
+    it('перезвон из другой карточки выключен — окна разных сущностей нет', () => {
+        expect(
+            conversationChainOptionsOf({ ...settings, otherEntityMode: 'off' }),
+        ).toEqual({
             windowSec: 1800,
             maxRecords: CONVERSATION_MAX_RECORDS,
-            otherEntityWindowSec: CONVERSATION_OTHER_ENTITY_GAP_SEC,
+            otherEntityWindowSec: null,
         });
-        expect(CONVERSATION_OTHER_ENTITY_GAP_SEC).toBe(600);
     });
 
-    it('окно уже 10 минут — для разных сущностей действует оно же', () => {
-        expect(conversationChainOptionsOf(300).otherEntityWindowSec).toBe(300);
+    it('теневой режим и включено — окно разных сущностей из настройки', () => {
+        expect(conversationChainOptionsOf(settings).otherEntityWindowSec).toBe(
+            600,
+        );
+        expect(
+            conversationChainOptionsOf({
+                ...settings,
+                otherEntityMode: 'shadow',
+            }).otherEntityWindowSec,
+        ).toBe(600);
+    });
+
+    it('окно разных сущностей не шире окна склейки', () => {
+        expect(
+            conversationChainOptionsOf({ ...settings, windowSec: 300 })
+                .otherEntityWindowSec,
+        ).toBe(300);
     });
 });

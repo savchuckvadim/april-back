@@ -2,10 +2,15 @@ import type { CallContinuationAnswer } from '../contracts/call-continuation.cont
 
 /**
  * Строки журнала склейки записей: одна на найденный разговор (какие записи
- * склеены и сколько это стоило) и одна на проверку пары, которая записи не
- * склеила или нашла их по ослабленному ключу (разные сущности CRM). Чистые
- * функции — формат проверяется тестом.
+ * склеены и сколько это стоило), одна на проверку пары, которая записи не
+ * склеила или нашла их в разных карточках CRM, одна на теневую проверку и
+ * одна на расход проверок, которые склейкой не кончились. Пояснение модели в
+ * журнал не пишется: в нём бывают имена, компании и реплики. Чистые функции —
+ * формат проверяется тестом.
  */
+
+/** Начало каждой строки журнала склейки. */
+const PREFIX = 'Разговор из нескольких записей';
 
 export interface ConversationLogFacts {
     domain: string;
@@ -26,11 +31,17 @@ const gapText = (gapSec: number | null): string =>
 /** Строка журнала по найденному разговору. */
 export function formatConversationLog(facts: ConversationLogFacts): string {
     return (
-        `Разговор из нескольких записей (${facts.domain}): ` +
+        `${PREFIX} (${facts.domain}): ` +
         `записи ${facts.transcriptionIds.join(', ')}; ` +
         `паузы ${facts.gapsSec.map(gapText).join(', ')}; ` +
         `проверок у модели ${facts.requests}, из кэша ${facts.cacheHits}`
     );
+}
+
+/** Сущности CRM первой и второй записи пары, если они разные. */
+export interface ConversationPairEntities {
+    previous: string;
+    next: string;
 }
 
 /** Что известно о проверке одной пары записей «вторая продолжает первую?». */
@@ -44,39 +55,76 @@ export interface ConversationPairCheckFacts {
     glued: boolean;
     /** Ответ взят из кэша. */
     cached: boolean;
-    /**
-     * Сущности CRM первой и второй записи, если они разные (кандидат найден
-     * по ослабленному ключу); одна сущность — null.
-     */
-    otherEntity: { previous: string; next: string } | null;
+    /** Записи в разных карточках CRM — их сущности; одна карточка — null. */
+    otherEntity: ConversationPairEntities | null;
 }
 
-/** «ответ «нет», уверенность high: причина» или «проверка не удалась». */
+/** «ответ «нет», уверенность high» или «проверка не удалась (сбой модели)». */
 function answerText(answer: CallContinuationAnswer | null): string {
     if (answer === null) return 'проверка не удалась (сбой модели)';
-    const reason = answer.reason === '' ? '' : `: ${answer.reason}`;
 
-    return `ответ «${answer.continuation ? 'да' : 'нет'}», уверенность ${answer.confidence ?? 'не указана'}${reason}`;
+    return `ответ «${answer.continuation ? 'да' : 'нет'}», уверенность ${answer.confidence ?? 'не указана'}`;
 }
 
+/** «записей 1 и 2 (из кэша)». */
+const pairText = (
+    facts: Pick<ConversationPairCheckFacts, 'previousId' | 'nextId' | 'cached'>,
+): string =>
+    `записей ${facts.previousId} и ${facts.nextId}${facts.cached ? ' (из кэша)' : ''}`;
+
+/** «; разные карточки CRM (deal:9001 и contact:55)». */
+const entitiesText = (entities: ConversationPairEntities | null): string =>
+    entities === null
+        ? ''
+        : `; разные карточки CRM (${entities.previous} и ${entities.next})`;
+
 /**
- * Строка журнала по проверке пары: номера записей, ответ модели, уверенность
- * и её пояснение (без текста разговора), склеиваем ли, и пометка, если
- * записи привязаны к разным сущностям CRM.
+ * Строка журнала по проверке пары: номера записей, ответ модели и
+ * уверенность, склеиваем ли, и пометка, если записи в разных карточках CRM.
  */
 export function formatPairCheckLog(facts: ConversationPairCheckFacts): string {
-    const source = facts.cached ? ' (из кэша)' : '';
     const decision = facts.glued
         ? 'записи склеиваются'
         : 'записи считаются отдельными разговорами';
-    const entity =
-        facts.otherEntity === null
-            ? ''
-            : `; кандидат по ослабленному ключу — разные сущности CRM (${facts.otherEntity.previous} и ${facts.otherEntity.next})`;
 
     return (
-        `Разговор из нескольких записей (${facts.domain}), ` +
-        `проверка записей ${facts.previousId} и ${facts.nextId}${source}: ` +
-        `${answerText(facts.answer)} — ${decision}${entity}`
+        `${PREFIX} (${facts.domain}), проверка ${pairText(facts)}: ` +
+        `${answerText(facts.answer)} — ${decision}${entitiesText(facts.otherEntity)}`
+    );
+}
+
+/**
+ * Строка журнала по теневой проверке пары записей разных карточек: что
+ * ответила модель и была бы склейка; записи при этом не склеиваются.
+ */
+export function formatShadowCheckLog(
+    facts: Omit<ConversationPairCheckFacts, 'otherEntity'> & {
+        otherEntity: ConversationPairEntities;
+    },
+): string {
+    return (
+        `${PREFIX} (${facts.domain}), теневая проверка ${pairText(facts)}` +
+        `${entitiesText(facts.otherEntity)}: ${answerText(facts.answer)} — ` +
+        `была бы склейка: ${facts.glued ? 'да' : 'нет'}; записи не склеиваются`
+    );
+}
+
+/** Расход проверок у записи, где склейки не вышло. */
+export interface ConversationSpendFacts {
+    domain: string;
+    transcriptionId: number;
+    requests: number;
+    cacheHits: number;
+    /** Токенов в ответах модели; поставщик не сообщил — не в счёт. */
+    tokens: number;
+}
+
+/** Строка журнала: склейки нет, а проверки были — сколько их и во что обошлись. */
+export function formatConversationSpendLog(
+    facts: ConversationSpendFacts,
+): string {
+    return (
+        `${PREFIX} (${facts.domain}), запись ${facts.transcriptionId}: склейки нет; ` +
+        `проверок у модели ${facts.requests}, из кэша ${facts.cacheHits}, токенов ${facts.tokens}`
     );
 }

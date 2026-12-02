@@ -179,11 +179,10 @@ describe('ConversationSourceService — состояния на звонок н�
     afterEach(() => jest.restoreAllMocks());
 
     it('два разговора разбираются одновременно, ответы и расход не смешиваются', async () => {
-        // Второй разговор — по другой сделке тем же днём, через пять часов.
         const rows = [
             ...chainRows(2),
-            makeRow(3, { entityId: '9002', callStartedAt: at(18_000) }),
-            makeRow(4, { entityId: '9002', callStartedAt: at(18_120) }),
+            makeRow(3, { entityId: '9002', callStartedAt: at(0) }),
+            makeRow(4, { entityId: '9002', callStartedAt: at(120) }),
         ];
         const { service, calls } = makeConversationService({
             rows,

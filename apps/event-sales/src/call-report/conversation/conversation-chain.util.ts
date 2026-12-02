@@ -1,17 +1,23 @@
 /**
  * Цепочка записей одного разговора по времени звонков.
  *
- * Записи менеджера связаны, если вторая началась не позже окна после конца
- * первой (и не раньше допуска на наложение). Окно зависит от сущности CRM:
- * - соседняя запись ТОЙ ЖЕ сущности — по окну `windowSec` (как всегда);
- * - запись ДРУГОЙ сущности — только если той же сущности связанного соседа
- *   нет, и по короткому окну `otherEntityWindowSec` (менеджер перезвонил из
- *   другой карточки).
- * Цепочка растёт от записи-якоря назад и вперёд, пока есть связанный сосед.
+ * Две записи связаны, если вторая началась не позже окна после конца первой
+ * (и не раньше допуска на наложение). Построение не зависит от того, с какой
+ * записи начали: кандидаты целиком раскладываются на цепочки, и якорь
+ * получает ту, в которой лежит.
+ * 1. Цепочки своей сущности CRM: записи одной сущности подряд по времени,
+ *    связанные по окну `windowSec` (записи других сущностей между ними не
+ *    мешают) — ровно как до перезвона из другой карточки.
+ * 2. Окно разных сущностей задано — соседние по времени начала цепочки
+ *    разных сущностей сцепляются, если вторая началась не позже
+ *    `otherEntityWindowSec` после конца первой. Цепочка, внутри которой по
+ *    времени лежит чужая, с ней не сцепляется.
+ * 3. Сцепка длиннее предела — у каждой записи остаётся цепочка своей
+ *    сущности; и она длиннее — запись разбирается одна.
  * Решает ли модель, что связанные записи — один разговор, сервис проверяет
  * потом по тексту.
  *
- * Чистая функция: без DI, Bitrix и Prisma.
+ * Чистые функции: без DI, Bitrix и Prisma.
  */
 import { conversationGapSec, conversationTimeMs } from '@lib/call-lib';
 import { CONVERSATION_OVERLAP_TOLERANCE_SEC } from './conversation.const';
@@ -34,13 +40,25 @@ export interface ConversationChainOptions {
     maxRecords: number;
     /**
      * Самая длинная пауза между записями разных сущностей CRM, секунд;
-     * null — записи разных сущностей не связываются.
+     * null — записи разных сущностей не сцепляются.
      */
     otherEntityWindowSec: number | null;
 }
 
-/** В какую сторону по времени ищем соседа: назад (-1) или вперёд (1). */
-type Direction = -1 | 1;
+/** Цепочка якоря. */
+export interface ConversationChain {
+    /** Записи цепочки по времени (с записями других сущностей, если окно задано). */
+    records: ConversationCandidate[];
+    /** Только цепочка своей сущности якоря. */
+    ownRecords: ConversationCandidate[];
+    /**
+     * Цепочка своей сущности длиннее предела — сколько в ней записей (это не
+     * разговор, якорь разбирается один); иначе null.
+     */
+    overlongLength: number | null;
+}
+
+type Segment = ConversationCandidate[];
 
 /** Длительность для расчёта конца записи: нет или не положительная — 0. */
 const durationOf = (candidate: ConversationCandidate): number =>
@@ -95,110 +113,106 @@ function orderedTimed(
     return [...unique.values()].sort(byTimeThenId);
 }
 
-/** Ближайшая по порядку запись в сторону `direction`, подходящая под `match`. */
-function nearestIndex(
+/**
+ * Цепочки своей сущности по порядку их начала: запись продолжает цепочку
+ * своей сущности, если связана с её последней записью, иначе начинает новую.
+ */
+function ownSegments(
     timed: readonly ConversationCandidate[],
-    index: number,
-    direction: Direction,
-    match: (candidate: ConversationCandidate) => boolean,
-): number | null {
-    for (
-        let next = index + direction;
-        next >= 0 && next < timed.length;
-        next += direction
-    ) {
-        if (match(timed[next])) return next;
+    windowSec: number,
+): Segment[] {
+    const segments: Segment[] = [];
+    const open = new Map<string, Segment>();
+    for (const candidate of timed) {
+        const current = open.get(candidate.entity);
+        if (
+            current &&
+            isLinked(current[current.length - 1], candidate, windowSec)
+        ) {
+            current.push(candidate);
+            continue;
+        }
+        const segment = [candidate];
+        segments.push(segment);
+        open.set(candidate.entity, segment);
     }
 
-    return null;
+    return segments;
 }
 
-/**
- * Сосед записи `index` в цепочке в сторону `direction`: ближайшая запись
- * той же сущности, если она связана по окну; иначе — ближайшая запись другой
- * сущности, если она связана по короткому окну. Нет — null.
- */
-function neighbourIndex(
-    timed: readonly ConversationCandidate[],
-    index: number,
-    direction: Direction,
-    options: ConversationChainOptions,
-): number | null {
-    const current = timed[index];
-    const linked = (other: number, windowSec: number): boolean =>
-        direction > 0
-            ? isLinked(current, timed[other], windowSec)
-            : isLinked(timed[other], current, windowSec);
-    const same = nearestIndex(
-        timed,
-        index,
-        direction,
-        item => item.entity === current.entity,
+/** Сцепляется ли цепочка `next` с предыдущей по началу цепочкой `previous`. */
+function joins(previous: Segment, next: Segment, windowSec: number): boolean {
+    return (
+        previous[0].entity !== next[0].entity &&
+        isLinked(previous[previous.length - 1], next[0], windowSec)
     );
-    if (same !== null && linked(same, options.windowSec)) return same;
-    if (options.otherEntityWindowSec === null) return null;
-    const other = nearestIndex(
-        timed,
-        index,
-        direction,
-        item => item.entity !== current.entity,
-    );
-
-    return other !== null && linked(other, options.otherEntityWindowSec)
-        ? other
-        : null;
 }
 
-/** Номера (в `timed`) связанных записей от якоря в сторону `direction`, по удалению. */
-function linkedIndexes(
-    timed: readonly ConversationCandidate[],
-    anchorIndex: number,
-    direction: Direction,
-    options: ConversationChainOptions,
-): number[] {
-    const indexes: number[] = [];
-    let next = neighbourIndex(timed, anchorIndex, direction, options);
-    while (next !== null) {
-        indexes.push(next);
-        next = neighbourIndex(timed, next, direction, options);
+/** Сцепки: подряд идущие цепочки разных сущностей, сцепленные коротким окном. */
+function joinedRuns(
+    segments: readonly Segment[],
+    windowSec: number,
+): Segment[][] {
+    const runs: Segment[][] = [];
+    for (const segment of segments) {
+        const run = runs[runs.length - 1];
+        if (run && joins(run[run.length - 1], segment, windowSec)) {
+            run.push(segment);
+        } else {
+            runs.push([segment]);
+        }
     }
 
-    return indexes;
+    return runs;
 }
 
-/**
- * Цепочка записей, в которую входит запись `anchorId`, по порядку времени.
- * - Якоря среди кандидатов нет — пустой массив; у якоря нет даты — цепочка
- *   из одного якоря. Кандидаты без даты в цепочку не входят.
- * - Цепочка длиннее `maxRecords` — это не разговор. Если её удлинили записи
- *   других сущностей, берётся цепочка только по своей сущности (как без
- *   ослабленного ключа); и она длиннее — цепочка из одного якоря (вызывающий
- *   запишет это в журнал).
- */
+/** Цепочка якоря: своя сущность, сцепка (если окно задано и в пределе), пределы. */
+export function planConversationChain(
+    anchorId: number,
+    candidates: readonly ConversationCandidate[],
+    options: ConversationChainOptions,
+): ConversationChain {
+    const anchor = candidates.find(item => item.transcriptionId === anchorId);
+    if (anchor === undefined) {
+        return { records: [], ownRecords: [], overlongLength: null };
+    }
+    const segments = ownSegments(orderedTimed(candidates), options.windowSec);
+    const own = segments.find(segment => segment.includes(anchor));
+    // У якоря нет даты — в цепочки он не попал.
+    if (own === undefined) {
+        return {
+            records: [anchor],
+            ownRecords: [anchor],
+            overlongLength: null,
+        };
+    }
+    if (own.length > options.maxRecords) {
+        return {
+            records: [anchor],
+            ownRecords: [anchor],
+            overlongLength: own.length,
+        };
+    }
+    const run =
+        options.otherEntityWindowSec === null
+            ? [own]
+            : (joinedRuns(segments, options.otherEntityWindowSec).find(item =>
+                  item.includes(own),
+              ) ?? [own]);
+    const joined = run.flat();
+
+    return {
+        records: joined.length > options.maxRecords ? own : joined,
+        ownRecords: own,
+        overlongLength: null,
+    };
+}
+
+/** Записи цепочки якоря по времени (см. planConversationChain). */
 export function buildConversationChain(
     anchorId: number,
     candidates: readonly ConversationCandidate[],
     options: ConversationChainOptions,
 ): ConversationCandidate[] {
-    const anchor = candidates.find(item => item.transcriptionId === anchorId);
-    if (anchor === undefined) return [];
-    const timed = orderedTimed(candidates);
-    const anchorIndex = timed.findIndex(
-        item => item.transcriptionId === anchorId,
-    );
-    if (anchorIndex === -1) return [anchor];
-
-    const chain = [
-        ...linkedIndexes(timed, anchorIndex, -1, options).reverse(),
-        anchorIndex,
-        ...linkedIndexes(timed, anchorIndex, 1, options),
-    ].map(index => timed[index]);
-    if (chain.length <= options.maxRecords) return chain;
-
-    return options.otherEntityWindowSec === null
-        ? [anchor]
-        : buildConversationChain(anchorId, candidates, {
-              ...options,
-              otherEntityWindowSec: null,
-          });
+    return planConversationChain(anchorId, candidates, options).records;
 }

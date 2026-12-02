@@ -1,6 +1,7 @@
 import type { Prisma, Transcription } from 'generated/prisma';
 import {
     TRANSCRIPTION_CONVERSATION_CANDIDATES_LIMIT,
+    TRANSCRIPTION_CONVERSATION_MANAGER_CANDIDATES_LIMIT,
     type TranscriptionConversationCandidate,
     type TranscriptionConversationQuery,
 } from '../types/transcription-conversation.types';
@@ -17,6 +18,7 @@ export const TRANSCRIPTION_CONVERSATION_CANDIDATE_SELECT = {
     duration: true,
     entity_type: true,
     entity_id: true,
+    entity_name: true,
 } as const satisfies Prisma.TranscriptionSelect;
 
 /** Строка выборки — только колонки TRANSCRIPTION_CONVERSATION_CANDIDATE_SELECT. */
@@ -25,7 +27,7 @@ export type TranscriptionConversationCandidateRow = Pick<
     keyof typeof TRANSCRIPTION_CONVERSATION_CANDIDATE_SELECT
 >;
 
-/** Аргументы одной выборки кандидатов: условия, колонки, порядок, предел. */
+/** Аргументы выборки кандидатов: условия, колонки, порядок, предел. */
 export interface ConversationCandidateFindArgs {
     where: Prisma.TranscriptionWhereInput;
     select: typeof TRANSCRIPTION_CONVERSATION_CANDIDATE_SELECT;
@@ -34,45 +36,35 @@ export interface ConversationCandidateFindArgs {
 }
 
 /**
- * Две выборки кандидатов: готовые (done) строки домена и менеджера в отрезке
- * [from, to] — ближайшие к звонку-якорю до него (включая записи с тем же
- * временем, от поздних к ранним) и после него (от ранних к поздним), в каждой
- * не больше предела. Так плотный день менеджера не отрезает якорь и его
- * соседей от выборки.
+ * Одна выборка кандидатов: готовые (done) строки домена и менеджера со
+ * временем звонка в [from, to], по времени звонка, затем по номеру. С
+ * сущностью — только её строки и прежний предел (запрос как до перезвона из
+ * другой карточки); без сущности — строки менеджера любой сущности и предел
+ * побольше.
  */
 export function conversationCandidateFindArgs(
     domain: string,
     query: TranscriptionConversationQuery,
-): [
-    before: ConversationCandidateFindArgs,
-    after: ConversationCandidateFindArgs,
-] {
-    const base: Prisma.TranscriptionWhereInput = {
-        domain,
-        status: 'done',
-        user_id: query.userId,
-    };
+): ConversationCandidateFindArgs {
+    const { entity } = query;
 
-    return [
-        {
-            where: {
-                ...base,
-                call_started_at: { gte: query.from, lte: query.around },
-            },
-            select: TRANSCRIPTION_CONVERSATION_CANDIDATE_SELECT,
-            orderBy: [{ call_started_at: 'desc' }, { id: 'desc' }],
-            take: TRANSCRIPTION_CONVERSATION_CANDIDATES_LIMIT,
+    return {
+        where: {
+            domain,
+            status: 'done',
+            user_id: query.userId,
+            ...(entity === null
+                ? {}
+                : { entity_type: entity.type, entity_id: entity.id }),
+            call_started_at: { gte: query.from, lte: query.to },
         },
-        {
-            where: {
-                ...base,
-                call_started_at: { gt: query.around, lte: query.to },
-            },
-            select: TRANSCRIPTION_CONVERSATION_CANDIDATE_SELECT,
-            orderBy: [{ call_started_at: 'asc' }, { id: 'asc' }],
-            take: TRANSCRIPTION_CONVERSATION_CANDIDATES_LIMIT,
-        },
-    ];
+        select: TRANSCRIPTION_CONVERSATION_CANDIDATE_SELECT,
+        orderBy: [{ call_started_at: 'asc' }, { id: 'asc' }],
+        take:
+            entity === null
+                ? TRANSCRIPTION_CONVERSATION_MANAGER_CANDIDATES_LIMIT
+                : TRANSCRIPTION_CONVERSATION_CANDIDATES_LIMIT,
+    };
 }
 
 /** Строка выборки → кандидат: номер и длительность приводятся к числам. */
@@ -86,16 +78,6 @@ export function toConversationCandidate(
         durationSec: parseTranscriptionDurationSec(row.duration),
         entityType: row.entity_type,
         entityId: row.entity_id,
+        entityName: row.entity_name,
     };
-}
-
-/**
- * Обе выборки → кандидаты по порядку звонков: ранние пришли от поздних к
- * ранним — разворачиваются (копией, входные массивы не меняются).
- */
-export function mergeConversationCandidates(
-    before: readonly TranscriptionConversationCandidateRow[],
-    after: readonly TranscriptionConversationCandidateRow[],
-): TranscriptionConversationCandidate[] {
-    return [...before].reverse().concat(after).map(toConversationCandidate);
 }

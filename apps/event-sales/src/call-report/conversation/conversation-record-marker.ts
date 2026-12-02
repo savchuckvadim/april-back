@@ -18,6 +18,33 @@ export interface EarlyRecord {
     order: number;
 }
 
+/** Запись — уже ранняя запись другого действующего разговора. */
+export interface ForeignMark {
+    transcriptionId: string;
+    /** Главная запись того разговора. */
+    mainTranscriptionId: number;
+}
+
+/** Записи `ais` одной расшифровки. */
+const ownRecords = (
+    stored: readonly AiEntityDto[],
+    transcriptionId: string,
+): AiEntityDto[] =>
+    stored.filter(
+        record => String(record.transcription_id) === transcriptionId,
+    );
+
+/** Главная запись по действующей пометке ранней записи; пометки нет — null. */
+function activeMainOf(own: readonly AiEntityDto[]): number | null {
+    const marker = pickActiveAnalysis(own, CONVERSATION_RECORD_TYPE);
+    if (marker === null) return null;
+
+    return (
+        readConversationRecordResult(marker.user_result)?.mainTranscriptionId ??
+        null
+    );
+}
+
 /**
  * Пометка ранних записей разговора из нескольких записей: запись `ais` типа
  * CONVERSATION_RECORD_TYPE («разбор этой записи — у главной») и снятие
@@ -78,12 +105,44 @@ export class ConversationRecordMarker {
     }
 
     /**
-     * Пометить ранние записи: разбор у `mainTranscriptionId`. Сбой на одной
-     * записи не мешает остальным; после всех первая ошибка пробрасывается.
+     * Записи `rows`, которые уже ранние записи действующего разговора с
+     * главной НЕ из `conversationIds` (то есть не рост этого же разговора, а
+     * другой разговор). Такие записи молча не перепомечаются: вызывающий
+     * разбирает запись отдельно.
+     */
+    async foreignMarksOf(
+        rows: readonly TranscriptionPipelineView[],
+        conversationIds: readonly number[],
+    ): Promise<ForeignMark[]> {
+        if (rows.length === 0) return [];
+        const stored = await this.ai.findByTranscriptionIds(
+            rows.map(row => row.id),
+        );
+        const foreign: ForeignMark[] = [];
+        for (const row of rows) {
+            const main = activeMainOf(ownRecords(stored, row.id));
+            if (main !== null && !conversationIds.includes(main)) {
+                foreign.push({
+                    transcriptionId: row.id,
+                    mainTranscriptionId: main,
+                });
+            }
+        }
+
+        return foreign;
+    }
+
+    /**
+     * Пометить ранние записи: разбор у `mainTranscriptionId`, в разговоре
+     * записи `conversationIds`. Запись, которая уже ранняя запись другого
+     * действующего разговора (её главная не из этого состава), не
+     * перепомечается — предупреждение в журнал. Сбой на одной записи не мешает
+     * остальным; после всех первая ошибка пробрасывается.
      */
     async mark(
         early: readonly EarlyRecord[],
         mainTranscriptionId: number,
+        conversationIds: readonly number[],
     ): Promise<void> {
         if (early.length === 0) return;
         const stored = await this.ai.findByTranscriptionIds(
@@ -94,11 +153,8 @@ export class ConversationRecordMarker {
             try {
                 await this.markOne(
                     item,
-                    mainTranscriptionId,
-                    stored.filter(
-                        record =>
-                            String(record.transcription_id) === item.row.id,
-                    ),
+                    { mainTranscriptionId, conversationIds },
+                    ownRecords(stored, item.row.id),
                 );
             } catch (error) {
                 this.logger.warn(
@@ -113,14 +169,29 @@ export class ConversationRecordMarker {
     /** Одна запись: пометка (если нужна) и снятие её одиночного разбора. */
     private async markOne(
         item: EarlyRecord,
-        mainTranscriptionId: number,
+        target: {
+            mainTranscriptionId: number;
+            conversationIds: readonly number[];
+        },
         own: readonly AiEntityDto[],
     ): Promise<void> {
+        const { mainTranscriptionId } = target;
         const marker = pickActiveAnalysis(own, CONVERSATION_RECORD_TYPE);
         const current =
             marker === null
                 ? null
                 : readConversationRecordResult(marker.user_result);
+        if (
+            current !== null &&
+            current.mainTranscriptionId !== mainTranscriptionId &&
+            !target.conversationIds.includes(current.mainTranscriptionId)
+        ) {
+            this.logger.warn(
+                `Запись ${item.row.id} не перепомечена: она уже ранняя запись разговора с главной записью ${current.mainTranscriptionId}, а не ${mainTranscriptionId}`,
+            );
+
+            return;
+        }
         if (current?.mainTranscriptionId !== mainTranscriptionId) {
             if (marker !== null) {
                 await this.ai.update(marker.id, {

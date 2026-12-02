@@ -30,6 +30,10 @@ export function mainRowOf(
     return resolution.rows.find(row => Number(row.id) === resolution.mainId);
 }
 
+/** Номера всех записей разговора по порядку. */
+export const idsOf = (resolution: ConversationResolution): number[] =>
+    resolution.rows.map(row => Number(row.id));
+
 /** Все записи разговора, кроме главной, по порядку, с номерами. */
 export function earlyRecordsOf(
     resolution: ConversationResolution,

@@ -9,18 +9,24 @@ import {
 import { DOMAIN, makeRow } from './conversation-source.fixture';
 
 describe('conversationJobId', () => {
-    it('собирается из домена, главной записи и числа записей', () => {
-        expect(conversationJobId(DOMAIN, 42, 3)).toBe(
-            `call-report:${DOMAIN}:analyze:conversation-42-3`,
+    it('собирается из домена, главной записи и всего состава', () => {
+        expect(conversationJobId(DOMAIN, 42, [40, 41, 42])).toBe(
+            `call-report:${DOMAIN}:analyze:conversation-42-40_41_42`,
         );
     });
 
     it('вырос состав — другой номер, тот же состав — тот же номер', () => {
-        expect(conversationJobId(DOMAIN, 42, 2)).toBe(
-            conversationJobId(DOMAIN, 42, 2),
+        expect(conversationJobId(DOMAIN, 42, [41, 42])).toBe(
+            conversationJobId(DOMAIN, 42, ['41', '42']),
         );
-        expect(conversationJobId(DOMAIN, 42, 2)).not.toBe(
-            conversationJobId(DOMAIN, 42, 3),
+        expect(conversationJobId(DOMAIN, 42, [41, 42])).not.toBe(
+            conversationJobId(DOMAIN, 42, [40, 41, 42]),
+        );
+    });
+
+    it('тот же главный и то же число записей, но другой состав — другой номер (задание не отбрасывается)', () => {
+        expect(conversationJobId(DOMAIN, 42, [40, 42])).not.toBe(
+            conversationJobId(DOMAIN, 42, [41, 42]),
         );
     });
 });

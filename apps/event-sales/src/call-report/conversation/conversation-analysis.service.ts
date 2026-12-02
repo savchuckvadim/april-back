@@ -15,8 +15,14 @@ import { LlmPriceResolverService } from '../../agent-gate/services/llm-price-res
 import { analyzeJobOptions } from '../queue/call-report-analyze-job.options';
 import type { CallReportAnalyzeStagePayload } from '../use-cases/call-report-pipeline.use-case';
 import { sameConversationRecords } from './conversation-block.util';
+import { isClaimedElsewhere } from './conversation-claim';
 import { withConversation } from './conversation-dto.util';
-import { earlyRecordsOf, mainRowOf, orderOf } from './conversation-early.util';
+import {
+    earlyRecordsOf,
+    idsOf,
+    mainRowOf,
+    orderOf,
+} from './conversation-early.util';
 import { ConversationEarlyCardService } from './conversation-early-card.service';
 import { conversationJobId, mainAnalyzePayload } from './conversation-job.util';
 import { ConversationMainReplacer } from './conversation-main-replacer';
@@ -78,7 +84,8 @@ export class ConversationAnalysisService {
      * - `main` — главная запись: разбор по склеенной расшифровке. В задании
      *   есть подтверждённый состав и запись в нём последняя — состав читается
      *   без обращения к модели, не вышло — обычная сборка.
-     * Любой сбой — `single`.
+     * Ранняя запись найденного разговора уже входит в другой действующий
+     * разговор — `single` (молча не перепомечаем). Любой сбой — `single`.
      */
     async route(
         payload: CallReportAnalyzeStagePayload,
@@ -95,6 +102,16 @@ export class ConversationAnalysisService {
             }
             const resolution = await resolveForJob(this.source, payload, row);
             if (resolution === null) return SINGLE_ROUTE;
+            if (
+                await isClaimedElsewhere(
+                    this.marker,
+                    this.logger,
+                    payload.domain,
+                    resolution,
+                )
+            ) {
+                return SINGLE_ROUTE;
+            }
             if (resolution.anchorIsMain) return { kind: 'main', resolution };
 
             return await this.stopEarly(payload, row, resolution);
@@ -177,7 +194,7 @@ export class ConversationAnalysisService {
         const jobId = conversationJobId(
             payload.domain,
             resolution.mainId,
-            resolution.rows.length,
+            idsOf(resolution),
         );
         await this.queue.dispatch(
             QueueNames.CALL_REPORT,
@@ -189,6 +206,7 @@ export class ConversationAnalysisService {
         await this.marker.mark(
             [{ row, order: orderOf(resolution, row.id) }],
             resolution.mainId,
+            idsOf(resolution),
         );
         this.logger.log(
             `Запись ${row.id} — ранняя запись разговора: разбор главной записи ${resolution.mainId} поставлен в очередь (${jobId})`,
@@ -262,6 +280,7 @@ export class ConversationAnalysisService {
             await this.marker.mark(
                 earlyRecordsOf(resolution),
                 resolution.mainId,
+                idsOf(resolution),
             );
         } catch (error) {
             this.logger.error(

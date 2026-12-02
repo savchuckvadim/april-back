@@ -1,18 +1,20 @@
-import { fakeRedis, verdict } from './conversation-model.fixture';
+import { verdict } from './conversation-model.fixture';
 import {
     DOMAIN,
     MODE_ON,
     at,
     makeConversationService,
     makeRow,
+    otherEntityMode,
     spyOnServiceLog,
 } from './conversation-source.fixture';
 
 /**
- * ConversationSourceService.resolve — ослабленный ключ поиска: перезвон из
- * другой карточки CRM (контакт вместо сделки) встаёт в цепочку при паузе не
- * больше 10 минут, окончательно решает модель. Журнал: отказ и сбой проверки,
- * пометка «разные сущности». Хранилище, шлюз и Redis подставные.
+ * ConversationSourceService.resolve — перезвон из другой карточки CRM
+ * (контакт вместо сделки) по режиму CALL_CONVERSATION_OTHER_ENTITY_MODE:
+ * `off` (по умолчанию) — такие записи не ищутся; `shadow` — проверяются для
+ * журнала, не склеиваются; `on` — склеиваются при уверенном «да» модели.
+ * Хранилище, шлюз и Redis подставные.
  */
 
 const ids = (rows: { id: string }[] | undefined) => rows?.map(row => row.id);
@@ -36,16 +38,35 @@ const conversationLines = (log: ReturnType<typeof spyOnServiceLog>) =>
         .map(([line]) => String(line))
         .filter(line => line.startsWith('Разговор из нескольких записей'));
 
-describe('ConversationSourceService.resolve — записи разных сущностей CRM', () => {
+describe('перезвон из другой карточки: режим off (по умолчанию) — как раньше', () => {
     beforeEach(() => {
         spyOnServiceLog();
     });
     afterEach(() => jest.restoreAllMocks());
 
-    it('перезвон из другой карточки через 9 минут: модель спрошена, «да» — разговор, главная — поздняя запись', async () => {
+    it('запись другой карточки через 2 минуты — не кандидат, модель не спрашивается', async () => {
+        for (const settings of [MODE_ON, otherEntityMode('off')]) {
+            const { service, calls } = makeConversationService({
+                rows: contactCallback(2),
+                settings,
+            });
+
+            await expect(service.resolve(DOMAIN, 2)).resolves.toBeNull();
+            expect(calls).toHaveLength(0);
+        }
+    });
+});
+
+describe('перезвон из другой карточки: режим on', () => {
+    beforeEach(() => {
+        spyOnServiceLog();
+    });
+    afterEach(() => jest.restoreAllMocks());
+
+    it('через 9 минут: модель спрошена, «да» — разговор, главная — поздняя запись', async () => {
         const { service, calls } = makeConversationService({
             rows: contactCallback(9),
-            settings: MODE_ON,
+            settings: otherEntityMode('on'),
         });
 
         const found = await service.resolve(DOMAIN, 1);
@@ -54,23 +75,49 @@ describe('ConversationSourceService.resolve — записи разных сущ
         expect(ids(found?.rows)).toEqual(['1', '2']);
         expect(found?.mainId).toBe(2);
         expect(found?.anchorIsMain).toBe(false);
-        expect(found?.rows[1].entityType).toBe('contact');
+    });
+
+    it('модели сказано, что карточки разные, и названы обе (с названием, если оно записано)', async () => {
+        const { service, calls } = makeConversationService({
+            rows: contactCallback(3),
+            settings: otherEntityMode('on'),
+            store: { entityNames: { 1: 'ООО Ромашка' } },
+        });
+
+        await service.resolve(DOMAIN, 2);
+
+        expect(
+            calls[0].user.startsWith(
+                'ЗАПИСИ ПРИВЯЗАНЫ К РАЗНЫМ КАРТОЧКАМ CRM: первая — сделка «ООО Ромашка», вторая — контакт.\n\nКОНЕЦ ПЕРВОЙ ЗАПИСИ:',
+            ),
+        ).toBe(true);
+    });
+
+    it('записи одной карточки — строки о карточках во входе нет', async () => {
+        const { service, calls } = makeConversationService({
+            rows: [makeRow(1), makeRow(2, { callStartedAt: afterMinutes(2) })],
+            settings: otherEntityMode('on'),
+        });
+
+        await service.resolve(DOMAIN, 2);
+
+        expect(calls[0].user.startsWith('КОНЕЦ ПЕРВОЙ ЗАПИСИ:')).toBe(true);
     });
 
     it('через 11 минут — не кандидат: к модели не обращаемся', async () => {
         const { service, calls } = makeConversationService({
             rows: contactCallback(11),
-            settings: MODE_ON,
+            settings: otherEntityMode('on'),
         });
 
         await expect(service.resolve(DOMAIN, 2)).resolves.toBeNull();
         expect(calls).toHaveLength(0);
     });
 
-    it('другая сущность через 9 минут, но модель «нет» — записи остаются раздельными', async () => {
+    it('модель «нет» — записи остаются раздельными', async () => {
         const { service, calls } = makeConversationService({
             rows: contactCallback(9),
-            settings: MODE_ON,
+            settings: otherEntityMode('on'),
             handler: () => verdict(false),
         });
 
@@ -91,95 +138,155 @@ describe('ConversationSourceService.resolve — записи разных сущ
         ];
         const { service, calls } = makeConversationService({
             rows,
-            settings: MODE_ON,
+            settings: otherEntityMode('on'),
         });
 
         await expect(service.resolve(DOMAIN, 1)).resolves.toBeNull();
         expect(calls).toHaveLength(0);
     });
 
-    it('та же сущность — прежнее окно (25 минут склеиваются), другая сущность через 25 минут — нет', async () => {
-        const same = makeConversationService({
-            rows: [makeRow(1), makeRow(2, { callStartedAt: afterMinutes(25) })],
-            settings: MODE_ON,
-        });
-        const other = makeConversationService({
-            rows: contactCallback(25),
-            settings: MODE_ON,
-        });
-
-        expect(ids((await same.service.resolve(DOMAIN, 2))?.rows)).toEqual([
-            '1',
-            '2',
-        ]);
-        await expect(other.service.resolve(DOMAIN, 2)).resolves.toBeNull();
-        expect(other.calls).toHaveLength(0);
-    });
-
-    it('окно склейки уже 10 минут (настройка 5) — для другой сущности действует оно', async () => {
+    it('настроенная пауза для другой карточки действует (3 минуты: через 4 — не кандидат)', async () => {
         const { service, calls } = makeConversationService({
-            rows: contactCallback(7),
-            settings: { ...MODE_ON, CALL_CONVERSATION_WINDOW_MIN: '5' },
+            rows: contactCallback(4),
+            settings: {
+                ...otherEntityMode('on'),
+                CALL_CONVERSATION_OTHER_ENTITY_WINDOW_MIN: '3',
+            },
         });
 
         await expect(service.resolve(DOMAIN, 2)).resolves.toBeNull();
         expect(calls).toHaveLength(0);
     });
+
+    it('сделка — контакт — сделка: от любой записи тот же состав', async () => {
+        // Сделка 0–5 мин, контакт 7–12, снова сделка с 24-й (в окне своей сделки).
+        const rows = [
+            makeRow(1, { durationSec: '300' }),
+            makeRow(2, {
+                entityType: 'contact',
+                entityId: '55',
+                callStartedAt: at(420),
+                durationSec: '300',
+            }),
+            makeRow(3, { callStartedAt: at(1440), durationSec: '300' }),
+        ];
+        const found = await Promise.all(
+            [1, 2, 3].map(anchor =>
+                makeConversationService({
+                    rows,
+                    settings: otherEntityMode('on'),
+                }).service.resolve(DOMAIN, anchor),
+            ),
+        );
+
+        expect(found.map(item => ids(item?.rows))).toEqual([
+            ['1', '3'],
+            undefined,
+            ['1', '3'],
+        ]);
+    });
 });
 
-describe('ConversationSourceService.resolve — журнал проверки пары', () => {
+describe('перезвон из другой карточки: режим shadow', () => {
     let log: ReturnType<typeof spyOnServiceLog>;
     beforeEach(() => {
         log = spyOnServiceLog();
     });
     afterEach(() => jest.restoreAllMocks());
 
-    it('отказ модели — строка уровня log: номера пары, ответ, уверенность, пояснение', async () => {
-        const { service } = makeConversationService({
-            rows: [makeRow(1), makeRow(2, { callStartedAt: afterMinutes(2) })],
-            settings: MODE_ON,
-            handler: () => verdict(false),
+    it('пара проверена моделью, в журнал — «была бы склейка: да», но записи не склеены', async () => {
+        const { service, calls } = makeConversationService({
+            rows: contactCallback(3),
+            settings: otherEntityMode('shadow'),
         });
 
-        await service.resolve(DOMAIN, 2);
+        await expect(service.resolve(DOMAIN, 2)).resolves.toBeNull();
 
-        expect(conversationLines(log)).toEqual([
-            `Разговор из нескольких записей (${DOMAIN}), проверка записей 1 и 2: ответ «нет», уверенность high: по тексту видно — записи считаются отдельными разговорами`,
-        ]);
-        expect(log.warn).not.toHaveBeenCalled();
-    });
-
-    it('в строке нет текста разговора', async () => {
-        const { service } = makeConversationService({
-            rows: [makeRow(1), makeRow(2, { callStartedAt: afterMinutes(2) })],
-            settings: MODE_ON,
-            handler: () => verdict(true, 'low'),
-        });
-
-        await service.resolve(DOMAIN, 2);
-
-        const [line] = conversationLines(log);
-        expect(line).toContain('ответ «да», уверенность low');
-        expect(line).not.toContain('говорит');
-    });
-
-    it('отказ из кэша — та же строка с пометкой «из кэша»', async () => {
-        const { service } = makeConversationService({
-            rows: [makeRow(1), makeRow(2, { callStartedAt: afterMinutes(2) })],
-            settings: MODE_ON,
-            redis: fakeRedis(),
-            handler: () => verdict(false),
-        });
-
-        await service.resolve(DOMAIN, 2);
-        await service.resolve(DOMAIN, 2);
-
-        expect(conversationLines(log)[1]).toContain(
-            'проверка записей 1 и 2 (из кэша): ответ «нет»',
+        expect(calls).toHaveLength(1);
+        expect(conversationLines(log)).toContain(
+            `Разговор из нескольких записей (${DOMAIN}), теневая проверка записей 1 и 2; разные карточки CRM (deal:9001 и contact:55): ответ «да», уверенность high — была бы склейка: да; записи не склеиваются`,
         );
     });
 
-    it('склейка той же сущности — строки о паре нет, только строка о разговоре', async () => {
+    it('«нет» — «была бы склейка: нет»', async () => {
+        const { service } = makeConversationService({
+            rows: contactCallback(3),
+            settings: otherEntityMode('shadow'),
+            handler: () => verdict(false),
+        });
+
+        await service.resolve(DOMAIN, 1);
+
+        expect(conversationLines(log).join('\n')).toContain(
+            'ответ «нет», уверенность high — была бы склейка: нет',
+        );
+    });
+
+    it('своя карточка склеивается как обычно; запись другой карточки в разговор не входит', async () => {
+        const rows = [
+            makeRow(1),
+            makeRow(2, { callStartedAt: afterMinutes(2) }),
+            makeRow(3, {
+                entityType: 'contact',
+                entityId: '55',
+                callStartedAt: at(180 + 60 + 120),
+            }),
+        ];
+        const { service, calls } = makeConversationService({
+            rows,
+            settings: otherEntityMode('shadow'),
+        });
+
+        const found = await service.resolve(DOMAIN, 2);
+
+        expect(ids(found?.rows)).toEqual(['1', '2']);
+        // Пара своей карточки и теневая пара с контактом.
+        expect(calls).toHaveLength(2);
+    });
+});
+
+describe('журнал проверки пары', () => {
+    let log: ReturnType<typeof spyOnServiceLog>;
+    beforeEach(() => {
+        log = spyOnServiceLog();
+    });
+    afterEach(() => jest.restoreAllMocks());
+
+    it('пояснение модели в журнал не попадает, даже с именами и репликами', async () => {
+        const { service } = makeConversationService({
+            rows: [makeRow(1), makeRow(2, { callStartedAt: afterMinutes(2) })],
+            settings: MODE_ON,
+            handler: () => ({
+                continuation: false,
+                confidence: 'high',
+                reason: 'Иван Петров из ООО «Ромашка» сказал «до свидания»',
+            }),
+        });
+
+        await service.resolve(DOMAIN, 2);
+
+        const lines = conversationLines(log);
+        expect(lines).toContain(
+            `Разговор из нескольких записей (${DOMAIN}), проверка записей 1 и 2: ответ «нет», уверенность high — записи считаются отдельными разговорами`,
+        );
+        expect(lines.join('\n')).not.toMatch(/Иван|Ромашка|до свидания/);
+    });
+
+    it('склейки не вышло — строка о расходе: проверки и токены', async () => {
+        const { service } = makeConversationService({
+            rows: [makeRow(1), makeRow(2, { callStartedAt: afterMinutes(2) })],
+            settings: MODE_ON,
+            handler: () => verdict(false),
+        });
+
+        await service.resolve(DOMAIN, 2);
+
+        expect(conversationLines(log)).toContain(
+            `Разговор из нескольких записей (${DOMAIN}), запись 2: склейки нет; проверок у модели 1, из кэша 0, токенов 120`,
+        );
+    });
+
+    it('склейка той же карточки — строки о паре и о расходе нет, только о разговоре', async () => {
         const { service } = makeConversationService({
             rows: [makeRow(1), makeRow(2, { callStartedAt: afterMinutes(2) })],
             settings: MODE_ON,
@@ -192,28 +299,45 @@ describe('ConversationSourceService.resolve — журнал проверки п
         ]);
     });
 
-    it('пара разных сущностей — строка с пометкой и при «да», и при «нет»', async () => {
-        const yes = makeConversationService({
-            rows: contactCallback(3),
-            settings: MODE_ON,
-        });
-        await yes.service.resolve(DOMAIN, 2);
-        const no = makeConversationService({
-            rows: contactCallback(3),
-            settings: MODE_ON,
-            handler: () => verdict(false),
-        });
-        await no.service.resolve(DOMAIN, 2);
-
-        const marked = conversationLines(log).filter(line =>
-            line.includes(
-                'кандидат по ослабленному ключу — разные сущности CRM (deal:9001 и contact:55)',
+    it('сцепка с другой карточкой длиннее пяти — запасная цепочка своей сделки, строки «не разговор» нет', async () => {
+        const rows = [
+            ...[0, 300, 600, 900].map((sec, index) =>
+                makeRow(index + 1, { callStartedAt: at(sec) }),
             ),
+            makeRow(5, {
+                entityType: 'contact',
+                entityId: '55',
+                callStartedAt: at(1020),
+            }),
+            makeRow(6, {
+                entityType: 'contact',
+                entityId: '55',
+                callStartedAt: at(1140),
+            }),
+        ];
+        const { service } = makeConversationService({
+            rows,
+            settings: otherEntityMode('on'),
+        });
+
+        const found = await service.resolve(DOMAIN, 1);
+
+        expect(ids(found?.rows)).toEqual(['1', '2', '3', '4']);
+        expect(conversationLines(log).join('\n')).not.toContain(
+            'записей подряд',
         );
-        expect(marked).toHaveLength(2);
-        expect(marked[0]).toContain('— записи склеиваются;');
-        expect(marked[1]).toContain(
-            '— записи считаются отдельными разговорами;',
+    });
+
+    it('пара разных карточек в режиме on — строка с пометкой и при «да»', async () => {
+        const { service } = makeConversationService({
+            rows: contactCallback(3),
+            settings: otherEntityMode('on'),
+        });
+
+        await service.resolve(DOMAIN, 2);
+
+        expect(conversationLines(log)).toContain(
+            `Разговор из нескольких записей (${DOMAIN}), проверка записей 1 и 2: ответ «да», уверенность high — записи склеиваются; разные карточки CRM (deal:9001 и contact:55)`,
         );
     });
 });

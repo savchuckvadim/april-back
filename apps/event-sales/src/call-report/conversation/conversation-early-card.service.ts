@@ -16,7 +16,7 @@ import {
     type PendingCardNote,
 } from './conversation-early-card.util';
 import { earlyRecordsOf, mainRowOf } from './conversation-early.util';
-import { isOtherEntity, rowEntityOf } from './conversation-rows.util';
+import { isOtherEntity, rowEntityOf } from './conversation-entity.util';
 import type { ConversationResolution } from './conversation-source.types';
 
 /** Ранняя запись и что для неё сделать в Битриксе. */

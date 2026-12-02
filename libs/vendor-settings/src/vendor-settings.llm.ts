@@ -55,6 +55,13 @@ export const LLM_INTEGER_SETTING_RULES = {
     // Несколько записей — один разговор: окно между записями, минут. Окно
     // приложения event-sales (CONVERSATION_WINDOW_MIN) берёт умолчание отсюда.
     CALL_CONVERSATION_WINDOW_MIN: { min: 5, max: 180, defaultValue: 30 },
+    // Перезвон из другой карточки CRM: самая длинная пауза, минут. Шире окна
+    // склейки не действует — сервис берёт меньшее из двух.
+    CALL_CONVERSATION_OTHER_ENTITY_WINDOW_MIN: {
+        min: 1,
+        max: 180,
+        defaultValue: 10,
+    },
 } as const satisfies Record<string, IntegerSettingRule>;
 export type LlmIntegerSettingKey = keyof typeof LLM_INTEGER_SETTING_RULES;
 
@@ -93,10 +100,28 @@ export const CALL_CONVERSATION_MODES = ['off', 'on'] as const;
 export type CallConversationMode = (typeof CALL_CONVERSATION_MODES)[number];
 export const CALL_CONVERSATION_MODE_DEFAULT: CallConversationMode = 'off';
 
+/**
+ * Склейка записей, привязанных к разным карточкам CRM (менеджер перезвонил из
+ * контакта вместо сделки, из другой сделки): `off` — такие записи не ищутся
+ * вовсе, как раньше; `shadow` — пары ищутся и проверяются моделью, ответ
+ * пишется в журнал, но записи не склеиваются; `on` — склеиваются.
+ */
+export const CALL_CONVERSATION_OTHER_ENTITY_MODES = [
+    'off',
+    'shadow',
+    'on',
+] as const;
+export type CallConversationOtherEntityMode =
+    (typeof CALL_CONVERSATION_OTHER_ENTITY_MODES)[number];
+export const CALL_CONVERSATION_OTHER_ENTITY_MODE_DEFAULT: CallConversationOtherEntityMode =
+    'off';
+
 /** Настройки склейки записей в один разговор — их читает сервис event-sales. */
 export const CALL_CONVERSATION_SETTING_KEYS = [
     'CALL_CONVERSATION_MODE',
     'CALL_CONVERSATION_WINDOW_MIN',
+    'CALL_CONVERSATION_OTHER_ENTITY_MODE',
+    'CALL_CONVERSATION_OTHER_ENTITY_WINDOW_MIN',
 ] as const;
 
 /** Группа «Разборы звонков: очередь к модели, ожидание и предохранитель». */
@@ -222,6 +247,24 @@ export const LLM_GATEWAY_SETTINGS: readonly VendorSettingDefinition[] = [
         description:
             'Следующая запись того же менеджера по той же сделке считается продолжением, если началась не позже этого числа минут после конца предыдущей и модель подтвердила по тексту, что это тот же разговор. Работает, когда включена склейка записей. По умолчанию 30.',
         howTo: `Меньше — склеивается меньше записей и проверок у модели меньше. Больше — находится и долгий перезвон, но проверяется больше записей, которые одним разговором не были. ${LIVE}`,
+    }),
+    {
+        key: 'CALL_CONVERSATION_OTHER_ENTITY_MODE',
+        group: 'llm-gateway',
+        label: 'Несколько записей: перезвон из другой карточки',
+        description:
+            'Склеивать ли записи, привязанные к разным карточкам: менеджер перезвонил из карточки контакта вместо сделки или из другой сделки. Выключено — ищутся только записи той же карточки, как раньше. Теневой режим — такие пары проверяются моделью и пишутся в журнал строкой «теневая проверка», но записи не склеиваются и ничего не помечается. Включено — записи склеиваются, если модель уверенно подтвердила тот же разговор с тем же собеседником. Ошибочную склейку назад не разобрать, поэтому по умолчанию выключено. Работает, когда включена склейка записей.',
+        howTo: `Впишите off, shadow или on. Сначала включите shadow на несколько дней и посмотрите в журнале строки «теневая проверка»: сколько пар нашлось, что ответила модель и сколько это стоило. ${LIVE}`,
+        secret: false,
+        example: CALL_CONVERSATION_OTHER_ENTITY_MODE_DEFAULT,
+        defaultValue: CALL_CONVERSATION_OTHER_ENTITY_MODE_DEFAULT,
+        validate: oneOf(CALL_CONVERSATION_OTHER_ENTITY_MODES),
+    },
+    integerSetting('CALL_CONVERSATION_OTHER_ENTITY_WINDOW_MIN', 'llm-gateway', {
+        label: 'Несколько записей: пауза для перезвона из другой карточки, минут',
+        description:
+            'Запись из другой карточки считается возможным продолжением, только если началась не позже этого числа минут после конца предыдущей. Больше окна склейки записей не действует: тогда действует оно. Работает, когда перезвон из другой карточки включён или в теневом режиме. По умолчанию 10.',
+        howTo: `Меньше — меньше пар на проверку и меньше риск склеить звонки двум разным клиентам подряд. ${LIVE}`,
     }),
 ];
 

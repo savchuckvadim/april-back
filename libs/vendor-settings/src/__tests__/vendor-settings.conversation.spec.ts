@@ -1,6 +1,8 @@
 import {
     CALL_CONVERSATION_MODE_DEFAULT,
     CALL_CONVERSATION_MODES,
+    CALL_CONVERSATION_OTHER_ENTITY_MODE_DEFAULT,
+    CALL_CONVERSATION_OTHER_ENTITY_MODES,
     CALL_CONVERSATION_SETTING_KEYS,
     LLM_GATEWAY_SETTING_KEYS,
     LLM_INTEGER_SETTING_RULES,
@@ -20,10 +22,12 @@ import {
 describe('реестр: несколько записей — один разговор', () => {
     const LATIN = /[A-Za-z]/;
 
-    it('две настройки — в группе шлюза, не секреты; режим по умолчанию выключен', () => {
+    it('четыре настройки — в группе шлюза, не секреты; режим по умолчанию выключен', () => {
         expect([...CALL_CONVERSATION_SETTING_KEYS]).toEqual([
             'CALL_CONVERSATION_MODE',
             'CALL_CONVERSATION_WINDOW_MIN',
+            'CALL_CONVERSATION_OTHER_ENTITY_MODE',
+            'CALL_CONVERSATION_OTHER_ENTITY_WINDOW_MIN',
         ]);
         for (const key of CALL_CONVERSATION_SETTING_KEYS) {
             expect(LLM_GATEWAY_SETTING_KEYS).toContain(key);
@@ -91,15 +95,46 @@ describe('реестр: несколько записей — один разг�
         );
     });
 
-    it('тексты для админки по-русски: в названии и описании нет латиницы, в подсказке — только on и off', () => {
+    it('тексты для админки по-русски: в названии и описании нет латиницы, в подсказке — только значения режима', () => {
         for (const key of CALL_CONVERSATION_SETTING_KEYS) {
             const setting = vendorSettingOf(key);
             expect(setting.label).not.toMatch(LATIN);
             expect(setting.description).not.toMatch(LATIN);
-            expect(setting.howTo.replace(/\b(on|off)\b/g, '')).not.toMatch(
-                LATIN,
-            );
+            expect(
+                setting.howTo.replace(/\b(on|off|shadow)\b/g, ''),
+            ).not.toMatch(LATIN);
         }
+    });
+
+    it('перезвон из другой карточки: off, shadow или on, по умолчанию off', () => {
+        expect([...CALL_CONVERSATION_OTHER_ENTITY_MODES]).toEqual([
+            'off',
+            'shadow',
+            'on',
+        ]);
+        expect(CALL_CONVERSATION_OTHER_ENTITY_MODE_DEFAULT).toBe('off');
+        const mode = vendorSettingOf('CALL_CONVERSATION_OTHER_ENTITY_MODE');
+        expect(mode.defaultValue).toBe('off');
+        expect(mode.example).toBe('off');
+        expect(mode.validate!('shadow')).toBeNull();
+        expect(mode.validate!('on')).toBeNull();
+        expect(mode.validate!('тень')).toBe('Допустимо: off или shadow или on');
+        expect(mode.description).toContain('Теневой режим');
+        expect(mode.description).toContain('по умолчанию выключено');
+    });
+
+    it('пауза для другой карточки: 1…180 минут, по умолчанию 10', () => {
+        expect(
+            LLM_INTEGER_SETTING_RULES.CALL_CONVERSATION_OTHER_ENTITY_WINDOW_MIN,
+        ).toEqual({ min: 1, max: 180, defaultValue: 10 });
+        const windowRule = vendorSettingOf(
+            'CALL_CONVERSATION_OTHER_ENTITY_WINDOW_MIN',
+        );
+        expect(windowRule.defaultValue).toBe('10');
+        expect(windowRule.validate!('0')).toBe('Нужно целое число от 1 до 180');
+        expect(windowRule.description).toContain(
+            'Больше окна склейки записей не действует',
+        );
     });
 
     it('описание группы шлюза упоминает склейку записей', () => {

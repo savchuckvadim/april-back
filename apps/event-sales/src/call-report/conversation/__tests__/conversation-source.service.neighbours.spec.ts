@@ -4,6 +4,7 @@ import {
     T0,
     chainRows,
     makeConversationService,
+    otherEntityMode,
     spyOnServiceLog,
 } from './conversation-source.fixture';
 
@@ -20,7 +21,7 @@ describe('ConversationSourceService.resolve — запрос соседних з
     });
     afterEach(() => jest.restoreAllMocks());
 
-    it('ищет в том же домене у того же менеджера (любой сущности CRM) рядом со звонком, в отрезке ± 12 часов', async () => {
+    it('ищет в том же домене у того же менеджера по той же сделке в отрезке ± 12 часов', async () => {
         const { service, findConversationCandidates } = makeConversationService(
             {
                 rows: chainRows(2),
@@ -33,11 +34,32 @@ describe('ConversationSourceService.resolve — запрос соседних з
         expect(findConversationCandidates).toHaveBeenCalledTimes(1);
         expect(findConversationCandidates).toHaveBeenCalledWith(DOMAIN, {
             userId: '17',
-            around: T0,
+            entity: { type: 'deal', id: '9001' },
             from: new Date(T0.getTime() - 12 * 3_600_000),
             to: new Date(T0.getTime() + 12 * 3_600_000),
         });
     });
+
+    it.each(['shadow', 'on'] as const)(
+        'перезвон из другой карточки «%s» — тот же один запрос, но по менеджеру без сущности',
+        async mode => {
+            const { service, findConversationCandidates } =
+                makeConversationService({
+                    rows: chainRows(2),
+                    settings: otherEntityMode(mode),
+                });
+
+            await service.resolve(DOMAIN, 1);
+
+            expect(findConversationCandidates).toHaveBeenCalledTimes(1);
+            expect(findConversationCandidates).toHaveBeenCalledWith(DOMAIN, {
+                userId: '17',
+                entity: null,
+                from: new Date(T0.getTime() - 12 * 3_600_000),
+                to: new Date(T0.getTime() + 12 * 3_600_000),
+            });
+        },
+    );
 
     it('якорь читается один раз; записи цепочки — по разу каждая', async () => {
         const { service, findPipelineById } = makeConversationService({

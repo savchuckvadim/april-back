@@ -124,7 +124,11 @@ describe('usableRowsAround', () => {
 });
 
 describe('toChainCandidates и overlongChainLength', () => {
-    const options = conversationChainOptionsOf(1800);
+    const options = conversationChainOptionsOf({
+        windowSec: 1800,
+        otherEntityMode: 'off',
+        otherEntityWindowSec: 600,
+    });
     const stored = (count: number) =>
         toChainCandidates(
             chainRows(count).map(row => ({
@@ -134,6 +138,7 @@ describe('toChainCandidates и overlongChainLength', () => {
                 durationSec: 60,
                 entityType: row.entityType,
                 entityId: row.entityId,
+                entityName: null,
             })),
         );
 
@@ -147,6 +152,7 @@ describe('toChainCandidates и overlongChainLength', () => {
                     durationSec: 9,
                     entityType: 'deal',
                     entityId: '9001',
+                    entityName: null,
                 },
                 {
                     id: 5,
@@ -155,6 +161,7 @@ describe('toChainCandidates и overlongChainLength', () => {
                     durationSec: null,
                     entityType: 'contact',
                     entityId: '55',
+                    entityName: 'Иванов',
                 },
             ]),
         ).toEqual([
@@ -178,6 +185,7 @@ describe('toChainCandidates и overlongChainLength', () => {
             activityId: null,
             callStartedAt: at(5),
             durationSec: 9,
+            entityName: null,
         };
 
         expect(

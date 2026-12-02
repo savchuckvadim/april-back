@@ -11,7 +11,7 @@ import { Prisma, Transcription } from 'generated/prisma';
 import { TranscriptionBaseDto } from '../dto/transcription.store.dto';
 import {
     conversationCandidateFindArgs,
-    mergeConversationCandidates,
+    toConversationCandidate,
 } from '../lib/conversation-candidate.mapper';
 import type {
     TranscriptionConversationCandidate,
@@ -426,13 +426,11 @@ export class TranscriptionPrismaRepository implements TranscriptionRepository {
         domain: string,
         query: TranscriptionConversationQuery,
     ): Promise<TranscriptionConversationCandidate[]> {
-        const [before, after] = conversationCandidateFindArgs(domain, query);
-        const [earlier, later] = await Promise.all([
-            this.prisma.transcription.findMany(before),
-            this.prisma.transcription.findMany(after),
-        ]);
+        const rows = await this.prisma.transcription.findMany(
+            conversationCandidateFindArgs(domain, query),
+        );
 
-        return mergeConversationCandidates(earlier, later);
+        return rows.map(toConversationCandidate);
     }
 
     /** Done-строки автоконвейера домена — общее условие выборок. */

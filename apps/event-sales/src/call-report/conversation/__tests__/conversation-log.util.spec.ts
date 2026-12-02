@@ -1,6 +1,8 @@
 import {
     formatConversationLog,
+    formatConversationSpendLog,
     formatPairCheckLog,
+    formatShadowCheckLog,
     type ConversationPairCheckFacts,
 } from '../conversation-log.util';
 
@@ -35,8 +37,8 @@ describe('formatConversationLog', () => {
     });
 });
 
-/** Строка журнала по проверке одной пары записей. */
-describe('formatPairCheckLog', () => {
+/** Строки журнала по проверке пары: без пояснения модели. */
+describe('formatPairCheckLog и formatShadowCheckLog', () => {
     const facts = (
         over: Partial<ConversationPairCheckFacts> = {},
     ): ConversationPairCheckFacts => ({
@@ -46,7 +48,7 @@ describe('formatPairCheckLog', () => {
         answer: {
             continuation: false,
             confidence: 'high',
-            reason: 'стороны попрощались',
+            reason: 'Мария из ООО «Ромашка» сказала «до свидания»',
         },
         glued: false,
         cached: false,
@@ -54,36 +56,31 @@ describe('formatPairCheckLog', () => {
         ...over,
     });
 
-    it('отказ: номера пары, ответ, уверенность и пояснение модели', () => {
-        expect(formatPairCheckLog(facts())).toBe(
+    it('отказ: номера пары, ответ и уверенность; пояснения модели в строке нет', () => {
+        const line = formatPairCheckLog(facts());
+
+        expect(line).toBe(
             'Разговор из нескольких записей (garant.bitrix24.ru), проверка записей 5386 и 5387: ' +
-                'ответ «нет», уверенность high: стороны попрощались — записи считаются отдельными разговорами',
+                'ответ «нет», уверенность high — записи считаются отдельными разговорами',
         );
+        expect(line).not.toMatch(/Мария|Ромашка|до свидания/);
     });
 
-    it('«да», но неуверенно — видно и ответ, и уверенность', () => {
+    it('«да», но неуверенно; сбой модели; ответ из кэша без уверенности', () => {
         expect(
             formatPairCheckLog(
                 facts({
                     answer: {
                         continuation: true,
                         confidence: 'low',
-                        reason: 'судить не по чему',
+                        reason: '',
                     },
                 }),
             ),
-        ).toContain(
-            'ответ «да», уверенность low: судить не по чему — записи считаются отдельными разговорами',
-        );
-    });
-
-    it('сбой модели — «проверка не удалась»', () => {
+        ).toContain('ответ «да», уверенность low — записи считаются');
         expect(formatPairCheckLog(facts({ answer: null }))).toContain(
             'проверка записей 5386 и 5387: проверка не удалась (сбой модели) — записи считаются отдельными разговорами',
         );
-    });
-
-    it('ответ из кэша помечен; пустое пояснение и неизвестная уверенность не ломают строку', () => {
         expect(
             formatPairCheckLog(
                 facts({
@@ -96,11 +93,11 @@ describe('formatPairCheckLog', () => {
                 }),
             ),
         ).toContain(
-            'проверка записей 5386 и 5387 (из кэша): ответ «нет», уверенность не указана — записи',
+            'проверка записей 5386 и 5387 (из кэша): ответ «нет», уверенность не указана',
         );
     });
 
-    it('разные сущности CRM — отдельная пометка; склеенная пара так и подписана', () => {
+    it('разные карточки CRM — пометка с сущностями; склеенная пара так и подписана', () => {
         expect(
             formatPairCheckLog(
                 facts({
@@ -108,7 +105,7 @@ describe('formatPairCheckLog', () => {
                     answer: {
                         continuation: true,
                         confidence: 'high',
-                        reason: 'перезвонил после сбоя демонстрации',
+                        reason: 'перезвонил Марии',
                     },
                     otherEntity: {
                         previous: 'deal:9001',
@@ -118,8 +115,39 @@ describe('formatPairCheckLog', () => {
             ),
         ).toBe(
             'Разговор из нескольких записей (garant.bitrix24.ru), проверка записей 5386 и 5387: ' +
-                'ответ «да», уверенность high: перезвонил после сбоя демонстрации — записи склеиваются; ' +
-                'кандидат по ослабленному ключу — разные сущности CRM (deal:9001 и contact:55)',
+                'ответ «да», уверенность high — записи склеиваются; ' +
+                'разные карточки CRM (deal:9001 и contact:55)',
+        );
+    });
+
+    it('теневая проверка: была бы склейка, записи не склеиваются; без пояснения', () => {
+        const line = formatShadowCheckLog({
+            ...facts({ glued: true, cached: true }),
+            otherEntity: { previous: 'deal:9001', next: 'contact:55' },
+        });
+
+        expect(line).toBe(
+            'Разговор из нескольких записей (garant.bitrix24.ru), теневая проверка записей 5386 и 5387 (из кэша); ' +
+                'разные карточки CRM (deal:9001 и contact:55): ответ «нет», уверенность high — ' +
+                'была бы склейка: да; записи не склеиваются',
+        );
+        expect(line).not.toContain('Мария');
+    });
+});
+
+describe('formatConversationSpendLog', () => {
+    it('склейки нет: проверки у модели, из кэша и токены', () => {
+        expect(
+            formatConversationSpendLog({
+                domain: 'garant.bitrix24.ru',
+                transcriptionId: 5387,
+                requests: 2,
+                cacheHits: 1,
+                tokens: 840,
+            }),
+        ).toBe(
+            'Разговор из нескольких записей (garant.bitrix24.ru), запись 5387: склейки нет; ' +
+                'проверок у модели 2, из кэша 1, токенов 840',
         );
     });
 });
