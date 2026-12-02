@@ -3,6 +3,11 @@ import { PBX_DEAL_SALES_BASE_STAGES } from '@lib/portal-lib/pbx-domain/portal-de
 import { DEAL_SALES_BASE_STAGE_TITLES } from '@lib/portal-lib/hooks/catalog/lib/stage-titles';
 import { APP_PARTS, APP_WIDGETS } from './lib/app-widgets.registry';
 import {
+    CALL_VIEW_DEFAULTS,
+    CALL_VIEW_MODE_OPTIONS,
+    CALL_VIEW_RECOMMENDATIONS_OPTIONS,
+} from './lib/call-view.const';
+import {
     DEAL_AUDIT_DIGEST_CHANNEL_OPTIONS,
     DEAL_AUDIT_DIGEST_DEFAULT_CHANNEL,
 } from './lib/deal-audit-digest-channels.const';
@@ -954,6 +959,85 @@ export const PORTAL_APP_SETTINGS_SCHEMA = {
                 '(ISO). Заполняется само.',
             type: 'string',
             default: '',
+        }),
+        // --- Вид разбора звонка (страница звонка и список «Разборы
+        // звонков»): что сервер убирает из ответа при показе. Дефолты — как
+        // было до настройки; меняются там же, на странице «Настройки
+        // отчёта» (кто и когда — общие report_view_updated_*). Разбор
+        // `lib/call-view.const` (resolveCallViewSettings).
+        callViewMode: setting({
+            code: 'call_view_mode',
+            name: 'Вид разбора: раскладка страницы звонка',
+            description:
+                'Полный разбор — как раньше. «От цели» — другая раскладка ' +
+                'страницы звонка: разбор строится от цели звонка и пунктов ' +
+                'методики. Данные разбора не меняются, меняется только показ.',
+            type: 'string',
+            default: CALL_VIEW_DEFAULTS.mode,
+            options: CALL_VIEW_MODE_OPTIONS,
+        }),
+        callViewHideScores: setting({
+            code: 'call_view_hide_scores',
+            name: 'Вид разбора: скрыть оценки',
+            description:
+                'Включено — из страницы звонка и списка «Разборы звонков» ' +
+                'убираются все числовые оценки: итоговая и взвешенная оценка ' +
+                'с пояснением, соответствие скрипту, оценки разделов, баллы ' +
+                'продвижения сделки, балл в пояснении к ошибке менеджера, ' +
+                'оценки руководителей и бейджи «Оценка срезана» и «Слабо: ' +
+                'раздел»; порядок и отбор по оценке в списке не действуют.',
+            type: 'boolean',
+            default: CALL_VIEW_DEFAULTS.hideScores,
+        }),
+        callViewHideBase: setting({
+            code: 'call_view_hide_base',
+            name: 'Вид разбора: скрыть общий разбор по разделам',
+            description:
+                'Включено — на странице звонка нет общего разбора по разделам ' +
+                'разговора (приветствие, потребности, презентация и т. д.) и ' +
+                'ошибки менеджера, выведенной из оценки раздела «Презентация», ' +
+                'а в списке — бейджей «Слабо: раздел». Проверка по методике, ' +
+                'итоги, возражения и расшифровка остаются.',
+            type: 'boolean',
+            default: CALL_VIEW_DEFAULTS.hideBase,
+        }),
+        callViewHideChecklists: setting({
+            code: 'call_view_hide_checklists',
+            name: 'Вид разбора: скрыть чек-листы «Хвост» и «5К»',
+            description:
+                'Включено — на странице звонка нет строк «Чек-лист ХВОСТ», ' +
+                '«Чек-лист 5К» и «Сверка с отчётом менеджера» (она по этим ' +
+                'чек-листам) и мест их пунктов в разговоре.',
+            type: 'boolean',
+            default: CALL_VIEW_DEFAULTS.hideChecklists,
+        }),
+        callViewRecommendations: setting({
+            code: 'call_view_recommendations',
+            name: 'Вид разбора: кому показывать рекомендации',
+            description:
+                'Рекомендации разбора: советы по звонку, что потренировать, ' +
+                'советы и варианты фраз в разделах, пометка о срочности ' +
+                'разбора с руководителем. «Всем» — как раньше. «Только ' +
+                'руководителям» — рекомендации включает личная ссылка ' +
+                'руководителя или суперпользователя: её выдают «Разборы ' +
+                'звонков» и списки AI-аналитики («Внимание», «Повестка»), ' +
+                'роль проверяется при открытии. По обычной ссылке (из сделки ' +
+                'или карточки разбора) рекомендаций нет. «Никому» — не ' +
+                'отдаются вовсе. Записано неизвестное значение — никому.',
+            type: 'string',
+            default: CALL_VIEW_DEFAULTS.recommendations,
+            options: CALL_VIEW_RECOMMENDATIONS_OPTIONS,
+        }),
+        callViewSummaryNumber: setting({
+            code: 'call_view_summary_number',
+            name: 'Вид разбора: число в сводке методики',
+            description:
+                'Включено — как раньше: в сводке проверки по методике видно, ' +
+                'сколько пунктов выполнено из скольких, и счёт связок ' +
+                '«потребность — свойство — выгода». Выключено — чисел нет ' +
+                '(и в пояснении к ошибке менеджера), статусы пунктов остаются.',
+            type: 'boolean',
+            default: CALL_VIEW_DEFAULTS.summaryNumber,
         }),
     },
     [EnumPortalAppCode.eventSales]: {

@@ -7,6 +7,7 @@ import {
     type ReportViewPlanColumnCode,
     type ReportViewTabCode,
 } from '@lib/portal-lib/store/app-settings';
+import { CallViewSettingsDto } from '../../ai-analytics/call-view/dto/call-view.dto';
 import {
     PORTAL_VIEW_BADGE_GROUPS,
     PORTAL_VIEW_INDICATOR_GROUPS,
@@ -118,6 +119,15 @@ export class PortalViewStateDto implements PortalViewState {
         example: ['sales_count'],
     })
     planColumnsHidden: ReportViewPlanColumnCode[];
+
+    @ApiProperty({
+        description:
+            'Вид разбора звонка на портале: раскладка страницы звонка и что ' +
+            'сервер убирает из страницы звонка и списка «Разборы звонков». ' +
+            'Не задано — прежний вид: всё видно, раскладка полная.',
+        type: CallViewSettingsDto,
+    })
+    callView: CallViewSettingsDto;
 
     @ApiProperty({
         description:

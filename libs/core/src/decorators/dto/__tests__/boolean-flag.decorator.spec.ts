@@ -11,6 +11,15 @@ class FlagDto {
     flag?: boolean;
 }
 
+const FLAG_MESSAGE = 'Флаг — «да» или «нет»';
+
+/** Флаг со своим текстом ошибки. */
+class MessageFlagDto {
+    @IsOptional()
+    @IsBooleanFlag({ message: FLAG_MESSAGE })
+    flag?: boolean;
+}
+
 /** Прежний приём DTO AI-аналитики: @Transform по `value` + @IsBoolean. */
 class OldTransformDto {
     @IsOptional()
@@ -59,6 +68,17 @@ describe('IsBooleanFlag под глобальным ValidationPipe', () => {
 
     it('почему нужен помощник: прежний @Transform по value получает уже приведённое true', async () => {
         expect((await parse(OldTransformDto, 'false')).flag).toBe(true);
+    });
+
+    it('свой текст ошибки передаётся в @IsBoolean, разбор — тот же', async () => {
+        const error = await parse(MessageFlagDto, 'ага').catch(
+            (caught: unknown) => caught,
+        );
+        expect(error).toBeInstanceOf(BadRequestException);
+        expect(
+            JSON.stringify((error as BadRequestException).getResponse()),
+        ).toContain(FLAG_MESSAGE);
+        expect((await parse(MessageFlagDto, 'false')).flag).toBe(false);
     });
 
     it('разбор строк сам по себе', () => {

@@ -1,4 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { CallViewDto } from '../../call-view/dto/call-view.dto';
 import type { CallListReviewsSummary } from '../calls-list.types';
 import { CallsListItemBadgeDto } from './calls-list-badges.dto';
 import { CallsListFacetsDto } from './calls-list-facets.dto';
@@ -6,7 +7,9 @@ import { CallsListFacetsDto } from './calls-list-facets.dto';
 /** Мой отзыв о разборе — коротко, для колонки списка. */
 export class CallsListMyReviewDto {
     @ApiProperty({
-        description: 'Моя оценка звонка 1–10; null — оценку не ставил.',
+        description:
+            'Моя оценка звонка 1–10; null — оценку не ставил или оценки ' +
+            'скрыты видом разбора.',
         type: Number,
         nullable: true,
         example: 7,
@@ -40,7 +43,8 @@ export class CallsListReviewsDto implements CallListReviewsSummary {
 
     @ApiProperty({
         description:
-            'Средняя оценка руководителей (1–10, один знак); null — оценок нет.',
+            'Средняя оценка руководителей (1–10, один знак); null — оценок ' +
+            'нет или оценки скрыты видом разбора.',
         type: Number,
         nullable: true,
         example: 6.5,
@@ -123,7 +127,8 @@ export class CallsListItemDto {
 
     @ApiProperty({
         description:
-            'Оценка AI по шкале витрины (до 10, один знак); null — оценки нет.',
+            'Оценка AI по шкале витрины (до 10, один знак); null — оценки нет ' +
+            'или оценки скрыты видом разбора.',
         type: Number,
         nullable: true,
         example: 6.4,
@@ -253,4 +258,14 @@ export class CallsListResponseDto {
         example: ['presentation'],
     })
     callTypesLock: string[] | null;
+
+    @ApiProperty({
+        description:
+            'Вид разбора на портале: раскладка и что скрыто. При скрытых ' +
+            'оценках у строк нет оценки AI и оценок руководителей, а отбор и ' +
+            'порядок по оценке не действуют (порядок — по дате); скрытые ' +
+            'бейджи отсутствуют и в строках, и в фасетах.',
+        type: CallViewDto,
+    })
+    view: CallViewDto;
 }

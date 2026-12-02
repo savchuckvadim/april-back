@@ -41,7 +41,7 @@ import type {
     CallPageMethodologyDto,
     CallPageObjectionDto,
 } from './dto/call-page-parts.dto';
-import type { CallPageDto, CallPageScoreDto } from './dto/call-page.dto';
+import type { CallPageContent, CallPageScoreDto } from './dto/call-page.dto';
 
 /** Всё, из чего собирается страница. */
 export interface CallPageSource {
@@ -141,7 +141,11 @@ function methodologyOf(
     };
 }
 
-export function presentCallPage(source: CallPageSource): CallPageDto {
+/**
+ * Карточка звонка целиком, как её видит портал без настроек вида разбора;
+ * что скрыть — решает call-view (applyCallViewToPage) в use-case.
+ */
+export function presentCallPage(source: CallPageSource): CallPageContent {
     const { view } = source;
     const { conversation } = source.call;
     const transcript = conversation

@@ -1,4 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { CallViewDto } from '../../call-view/dto/call-view.dto';
 import { CallPageConversationDto } from './call-page-conversation.dto';
 import {
     CallPageFactDto,
@@ -96,7 +97,9 @@ export class CallPageCallDto {
 
 export class CallPageScoreDto {
     @ApiProperty({
-        description: 'Итоговая оценка работы менеджера в звонке, от 1 до 10.',
+        description:
+            'Итоговая оценка работы менеджера в звонке, от 1 до 10; null — ' +
+            'оценки нет или оценки скрыты видом разбора.',
         example: 6,
         type: Number,
         nullable: true,
@@ -106,7 +109,8 @@ export class CallPageScoreDto {
     @ApiProperty({
         description:
             'Взвешенная оценка от 0 до 100: учитывает только разделы, ' +
-            'которые относятся к этому типу звонка.',
+            'которые относятся к этому типу звонка; null — оценки нет или ' +
+            'оценки скрыты видом разбора.',
         example: 58,
         type: Number,
         nullable: true,
@@ -116,7 +120,8 @@ export class CallPageScoreDto {
     @ApiProperty({
         description:
             'Соответствие скрипту разговора, процентов. null — скрипта ' +
-            'разговора в разборе не было (показатель не показывается).',
+            'разговора в разборе не было или оценки скрыты видом разбора ' +
+            '(показатель не показывается).',
         example: 70,
         type: Number,
         nullable: true,
@@ -124,7 +129,9 @@ export class CallPageScoreDto {
     scriptCompliance: number | null;
 
     @ApiProperty({
-        description: 'Из чего сложилась оценка.',
+        description:
+            'Из чего сложилась оценка; null — пояснения нет или оценки ' +
+            'скрыты видом разбора.',
         example:
             'Хороший контакт, но презентация без выгод и нет следующего шага.',
         type: String,
@@ -135,7 +142,7 @@ export class CallPageScoreDto {
     @ApiProperty({
         description:
             'Пометка о приоритете разбора руководителем; null — разбирать ' +
-            'не требуется.',
+            'не требуется или рекомендации этому зрителю не отдаются.',
         example: 'Срочно на разбор',
         type: String,
         nullable: true,
@@ -145,7 +152,8 @@ export class CallPageScoreDto {
     @ApiProperty({
         description:
             'Пометка, если разбор собран не полностью и будет дозаполнен; ' +
-            'null — разбор полный.',
+            'null — разбор полный. При скрытых видом разбора оценках или ' +
+            'общем разборе — нейтральная «Разбор ещё дополняется.».',
         example:
             'Разбор неполный: часть ещё дозаполняется, оценка может измениться.',
         type: String,
@@ -181,14 +189,18 @@ export class CallPageDto {
     summary: string | null;
 
     @ApiProperty({
-        description: 'Рекомендации по этому звонку.',
+        description:
+            'Рекомендации по этому звонку; пусто — их нет или этому зрителю ' +
+            'рекомендации не отдаются (view.recommendationsShown).',
         example: ['Перед скидкой выяснить, с чем клиент сравнивает цену.'],
         type: [String],
     })
     recommendations: string[];
 
     @ApiProperty({
-        description: 'Что менеджеру потренировать на будущее.',
+        description:
+            'Что менеджеру потренировать на будущее; null — нет или ' +
+            'рекомендации этому зрителю не отдаются.',
         example: 'Связку «свойство — выгода» на трёх продуктах.',
         type: String,
         nullable: true,
@@ -204,7 +216,8 @@ export class CallPageDto {
     @ApiProperty({
         description:
             'Разделы разговора с оценками и советами — только те, что ' +
-            'относятся к этому типу звонка.',
+            'относятся к этому типу звонка. Пусто, если общий разбор по ' +
+            'разделам скрыт видом разбора.',
         type: [CallPageSectionDto],
     })
     sections: CallPageSectionDto[];
@@ -257,4 +270,17 @@ export class CallPageDto {
         type: [CallPageHighlightDto],
     })
     sectionHighlights: CallPageHighlightDto[];
+
+    @ApiProperty({
+        description:
+            'Вид разбора на портале (настройки «Вид разбора» страницы ' +
+            '«Настройки отчёта»): раскладка и что скрыто. Скрытое сервер уже ' +
+            'убрал из ответа: оценки и рекомендации — пустые (null или пустой ' +
+            'список), разделы, строки чек-листов и их места — отсутствуют.',
+        type: CallViewDto,
+    })
+    view: CallViewDto;
 }
+
+/** Страница звонка до применения вида разбора портала (сборка presenter-а). */
+export type CallPageContent = Omit<CallPageDto, 'view'>;

@@ -24,7 +24,8 @@ export class CallPageSectionDto {
 
     @ApiProperty({
         description:
-            'Оценка раздела от 1 до 10; null — раздел оценён без балла.',
+            'Оценка раздела от 1 до 10; null — раздел оценён без балла или ' +
+            'оценки скрыты видом разбора.',
         example: 6,
         type: Number,
         nullable: true,
@@ -56,7 +57,9 @@ export class CallPageSectionDto {
     weaknesses: string | null;
 
     @ApiProperty({
-        description: 'Совет: как стоило поступить.',
+        description:
+            'Совет: как стоило поступить; null — совета нет или рекомендации ' +
+            'этому зрителю не отдаются.',
         example: 'Сначала уточнить, с чем клиент сравнивает цену.',
         type: String,
         nullable: true,
@@ -64,7 +67,9 @@ export class CallPageSectionDto {
     advice: string | null;
 
     @ApiProperty({
-        description: 'Варианты фраз, которыми можно было ответить.',
+        description:
+            'Варианты фраз, которыми можно было ответить; пусто — их нет или ' +
+            'рекомендации этому зрителю не отдаются.',
         example: ['«А с чем вы сравниваете?»'],
         type: [String],
     })
@@ -213,23 +218,30 @@ export class CallPageMethodologyDto {
     title: string;
 
     @ApiProperty({
-        description: 'Сколько пунктов методики выполнено.',
+        description:
+            'Сколько пунктов методики выполнено; null — число в сводке ' +
+            'методики выключено видом разбора портала.',
         example: 7,
         type: Number,
+        nullable: true,
     })
-    checkpointsDone: number;
+    checkpointsDone: number | null;
 
     @ApiProperty({
-        description: 'Сколько пунктов методики относится к этому звонку.',
+        description:
+            'Сколько пунктов методики относится к этому звонку; null — число ' +
+            'в сводке методики выключено видом разбора портала.',
         example: 11,
         type: Number,
+        nullable: true,
     })
-    checkpointsTotal: number;
+    checkpointsTotal: number | null;
 
     @ApiProperty({
         description:
             'Сведение о связках «потребность — свойство — выгода» в ' +
-            'презентации; null — методика их не считает.',
+            'презентации; null — методика их не считает или число в сводке ' +
+            'методики выключено видом разбора портала.',
         example: 'Полных связок в презентации: 1 из 3 нужных',
         type: String,
         nullable: true,

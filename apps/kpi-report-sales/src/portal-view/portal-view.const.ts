@@ -76,6 +76,12 @@ export const PORTAL_VIEW_MESSAGES = {
     tooManyLabels: `Своих названий — не больше ${REPORT_VIEW_LABEL_LIMITS.entries}`,
     unknownPlanColumn:
         'Неизвестный плановый показатель в списке скрытых колонок планов',
+    callViewShape: 'Вид разбора звонка — объект с полями настроек',
+    callViewMode:
+        'Неизвестная раскладка страницы разбора: можно полный разбор или разбор «от цели»',
+    callViewRecommendations:
+        'Неизвестный вариант «кому показывать рекомендации»: можно всем, только руководителям или никому',
+    callViewFlag: 'Переключатель вида разбора звонка — «да» или «нет»',
 } as const;
 
 export type PortalViewMessageCode = keyof typeof PORTAL_VIEW_MESSAGES;
@@ -90,4 +96,5 @@ export const PORTAL_VIEW_FIELD_LABELS = {
     plansMerged: 'колонки планов в объединённом отчёте',
     plansCallings: 'колонки планов в звонках',
     planColumnsHidden: 'какие планы колонками',
+    callView: 'вид разбора звонка',
 } as const;

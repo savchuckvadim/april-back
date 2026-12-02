@@ -50,7 +50,7 @@ describe('внутренняя документация категорий на�
      * отправила бы сотрудника искать несуществующую настройку.
      */
     const SETTING_ONLY_PREFIX =
-        /^(lead_intake_|lead_work_|lead_client_|xo_rescue_|tmc_approval_rescue_|init_deal_rescue_|reject_revive_|deal_audit_|deal_movement_|duplicate_report_|period_digest_|with_|checklist_|ai_analytics_|bitrix_|visibility_|report_view_|support_monitor_|call_transcription_)[a-z0-9_]*[a-z0-9]$/;
+        /^(lead_intake_|lead_work_|lead_client_|xo_rescue_|tmc_approval_rescue_|init_deal_rescue_|reject_revive_|deal_audit_|deal_movement_|duplicate_report_|period_digest_|with_|checklist_|ai_analytics_|bitrix_|visibility_|report_view_|call_view_|support_monitor_|call_transcription_)[a-z0-9_]*[a-z0-9]$/;
 
     it.each(Object.entries(APP_SETTING_GROUP_DOCS))(
         '%s: упомянутые коды настроек существуют, клиентских оборотов нет',
@@ -213,6 +213,19 @@ describe('категории настроек приложений', () => {
             expect(
                 resolveAppSettingGroup(EnumPortalAppCode.kpiSales, code),
             ).toBe('kpi_report_view');
+        }
+        // Вид разбора звонка — своя категория рядом с видом отчёта.
+        for (const code of [
+            'call_view_mode',
+            'call_view_hide_scores',
+            'call_view_hide_base',
+            'call_view_hide_checklists',
+            'call_view_recommendations',
+            'call_view_summary_number',
+        ]) {
+            expect(
+                resolveAppSettingGroup(EnumPortalAppCode.kpiSales, code),
+            ).toBe('kpi_call_view');
         }
     });
 

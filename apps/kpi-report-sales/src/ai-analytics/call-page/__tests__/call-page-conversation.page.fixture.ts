@@ -4,8 +4,10 @@ import type {
     TranscriptionStoreService,
 } from '@lib/call-lib';
 import type { PbxAicallSmartService } from '@lib/portal-lib/pbx/pbx-aicall-smart';
+import { callViewReaderOf } from '../../call-view/__tests__/call-view.fixtures';
 import { CallPageCallResolver } from '../call-page-call.resolver';
 import type { CallPageManagerNameService } from '../call-page-manager-name.service';
+import type { CallPageViewerResolver } from '../call-page-viewer.resolver';
 import { CallPageUseCase } from '../call-page.use-case';
 import {
     conversationHarness,
@@ -68,6 +70,10 @@ export function build(setup: PageSetup) {
         managers as CallPageManagerNameService,
         smart as PbxAicallSmartService,
         harness.service,
+        callViewReaderOf(),
+        {
+            isLeader: jest.fn(() => Promise.resolve(false)),
+        } as unknown as CallPageViewerResolver,
     );
 
     return { useCase, managers, ...harness };

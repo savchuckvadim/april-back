@@ -2,9 +2,10 @@ import { isCallBadgeId } from '@lib/sales-ai-analytics';
 import {
     isReportViewTabCode,
     keepCommonReportTabVisible,
+    resolveCallViewSettings,
     type ReportViewTabCode,
 } from '@lib/portal-lib/store/app-settings';
-import { AI_ANALYTICS_LEADER_ROLES } from '../ai-analytics/constants/ai-analytics.const';
+import { isLeaderViewer } from '../ai-analytics/call-view/call-view.util';
 import type { RequesterAccess } from '../ai-analytics/domain/access/requester-access.service';
 import {
     PORTAL_VIEW_BADGE_ID_PATTERN,
@@ -19,6 +20,7 @@ import type {
     PortalViewStamp,
     PortalViewState,
 } from './portal-view.types';
+import { callViewSettingsPatch } from './portal-view-call-view.util';
 import { joinCsvList, parseCsvList, uniqueList } from './portal-view-csv.util';
 import {
     labelsSettingsPatch,
@@ -79,6 +81,16 @@ export function parseBadgesMain(raw: unknown): string[] {
         .slice(0, PORTAL_VIEW_LIMITS.badges);
 }
 
+/**
+ * Основные бейджи для списка разборов набором; null — портал не выбирал
+ * (список пуст), действует набор по умолчанию.
+ */
+export function badgesMainSetOf(
+    badgesMain: readonly string[],
+): ReadonlySet<string> | null {
+    return badgesMain.length > 0 ? new Set(badgesMain) : null;
+}
+
 /** Строка настройки → непустой текст либо null. */
 function textOrNull(raw: unknown): string | null {
     return typeof raw === 'string' && raw.trim() !== '' ? raw.trim() : null;
@@ -104,6 +116,7 @@ export function viewFromSettings(
                 : true,
         badgesMain: parseBadgesMain(values.reportViewBadgesMain),
         ...labelsViewFromSettings(values),
+        callView: resolveCallViewSettings(values),
         updatedBy: textOrNull(values.reportViewUpdatedBy),
         updatedAt: isoOrNull(values.reportViewUpdatedAt),
     };
@@ -143,6 +156,7 @@ export function toSettingsPatch(
             ? { reportViewBadgesMain: joinCsvList(changes.badgesMain) }
             : {}),
         ...labelsSettingsPatch(changes),
+        ...callViewSettingsPatch(changes.callView),
         reportViewUpdatedBy: stamp.updatedBy,
         reportViewUpdatedAt: stamp.updatedAt,
     };
@@ -155,10 +169,7 @@ export function toSettingsPatch(
 export function mayEditView(
     access: Pick<RequesterAccess, 'role' | 'isSuperUser'>,
 ): boolean {
-    return (
-        access.isSuperUser === true ||
-        (AI_ANALYTICS_LEADER_ROLES as readonly string[]).includes(access.role)
-    );
+    return isLeaderViewer(access);
 }
 
 /** Подпись сотрудника, когда имя из Битрикса не прочитано. */

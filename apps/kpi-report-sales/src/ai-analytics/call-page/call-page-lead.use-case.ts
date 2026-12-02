@@ -7,7 +7,9 @@ import {
     NotFoundException,
 } from '@nestjs/common';
 import { pickActiveAnalysis } from '@lib/call-lib';
+import { PortalViewReader } from '../../portal-view/portal-view.reader';
 import { AiAnalyticsCacheService } from '../cache/ai-analytics-cache.service';
+import { applyCallViewToLead } from '../call-view/call-page-view.strip';
 import { normalizeUserId } from '../domain/access/perimeter.util';
 import { RequesterAccessService } from '../domain/access/requester-access.service';
 import { resetFeedbackCaches } from '../domain/use-cases/feedback-cache-reset.util';
@@ -22,6 +24,7 @@ import { CALL_PAGE_LEAD_MESSAGES } from './call-page-lead.const';
 import {
     analysisAiScore,
     callReviewPayloadOf,
+    leaderScoreToSave,
     presentCallPageLead,
 } from './call-page-lead.presenter';
 import { CallPageManagerNameService } from './call-page-manager-name.service';
@@ -40,7 +43,8 @@ import type {
  * при КАЖДОМ открытии и сохранении (`RequesterAccessService.resolve`):
  * руководитель или суперпользователь, и менеджер звонка в периметре.
  * Права нет — страница без отзывов, сохранение — 403. После записи
- * сбрасывается выборка раздела «Разборы звонков» портала.
+ * сбрасывается выборка раздела «Разборы звонков» портала. Оценки в
+ * отзывах — по виду разбора портала: скрыты оценки — их нет и здесь.
  */
 @Injectable()
 export class CallPageLeadUseCase {
@@ -53,6 +57,7 @@ export class CallPageLeadUseCase {
         private readonly names: CallPageManagerNameService,
         private readonly rate: CallReviewRateLimiter,
         private readonly cache: AiAnalyticsCacheService,
+        private readonly portalView: PortalViewReader,
     ) {}
 
     async view(
@@ -86,18 +91,24 @@ export class CallPageLeadUseCase {
         if (analysis === null || view === null) {
             throw new NotFoundException(CALL_PAGE_MESSAGES.noAnalysis);
         }
-        const authorName = await this.names.nameOf(call.domain, lead.u);
+        const [authorName, leaderScore] = await Promise.all([
+            this.names.nameOf(call.domain, lead.u),
+            this.leaderScoreOf(context, dto.leaderScore),
+        ]);
         await this.reviews.save({
             domain: call.domain,
             transcriptionId: call.row.id,
             managerId: normalizeUserId(call.row.userId),
             authorId: lead.u,
-            review: callReviewPayloadOf(dto, {
-                aiScore: analysisAiScore(view),
-                analysisId: analysis.id,
-                authorRole: lead.r,
-                authorName: authorName ?? '',
-            }),
+            review: callReviewPayloadOf(
+                { ...dto, leaderScore },
+                {
+                    aiScore: analysisAiScore(view),
+                    analysisId: analysis.id,
+                    authorRole: lead.r,
+                    authorName: authorName ?? '',
+                },
+            ),
         });
         await resetFeedbackCaches(
             this.cache,
@@ -106,6 +117,31 @@ export class CallPageLeadUseCase {
             this.logger,
         );
         return this.present(context, true);
+    }
+
+    /**
+     * Своя оценка для нового отзыва (leaderScoreToSave): прислана — она;
+     * не прислана при скрытых оценках — прежняя из своего актуального
+     * отзыва. Настройки и прежний отзыв читаются, только когда оценки нет
+     * в запросе.
+     */
+    private async leaderScoreOf(
+        context: CallPageLeadContext,
+        requested: number | null | undefined,
+    ): Promise<number | null> {
+        if (requested !== undefined && requested !== null) return requested;
+        const { call, lead } = context;
+        const { hideScores } = await this.portalView.callView(call.domain);
+        const previous = hideScores
+            ? (await this.reviews.listForCall(call.domain, call.row.id)).find(
+                  review => review.authorId === lead.u,
+              )
+            : undefined;
+        return leaderScoreToSave(
+            requested,
+            hideScores,
+            previous?.leaderScore ?? null,
+        );
     }
 
     /** Право на отзыв сейчас — по структуре, не по роли из ссылки. */
@@ -122,12 +158,16 @@ export class CallPageLeadUseCase {
         canReview: boolean,
     ): Promise<CallPageLeadViewDto> {
         const { call, lead } = context;
-        const [viewerName, reviews] = await Promise.all([
+        const [viewerName, reviews, callView] = await Promise.all([
             this.names.nameOf(call.domain, lead.u),
             canReview
                 ? this.reviews.listForCall(call.domain, call.row.id)
                 : Promise.resolve([]),
+            this.portalView.callView(call.domain),
         ]);
-        return presentCallPageLead({ lead, viewerName, canReview, reviews });
+        return applyCallViewToLead(
+            presentCallPageLead({ lead, viewerName, canReview, reviews }),
+            callView,
+        );
     }
 }

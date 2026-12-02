@@ -12,7 +12,7 @@ export type CallBadgeFamily = (typeof CALL_BADGE_FAMILIES)[number];
 
 export interface CallBadgeDef {
     id: string;
-    /** Короткая подпись плашки (до 28 знаков). */
+    /** Короткая подпись плашки (до 30 знаков). */
     title: string;
     /** Одно предложение: что именно означает бейдж (подсказка). */
     hint: string;

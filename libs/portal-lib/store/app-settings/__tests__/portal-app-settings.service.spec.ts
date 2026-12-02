@@ -211,8 +211,20 @@ describe('PortalAppSettingsService: кэш', () => {
         await service.resolveWithStored(DOMAIN, APP);
 
         expect([...redis.store.keys()]).toEqual([
-            `portal-app-settings:v2:${DOMAIN}:${APP}`,
+            `portal-app-settings:v3:${DOMAIN}:${APP}`,
         ]);
+    });
+
+    it('запись прошлой версии кэша (v2) не читается: значения — из базы', async () => {
+        const { service, redis, repository } = makeService(null);
+        redis.store.set(
+            `portal-app-settings:v2:${DOMAIN}:${APP}`,
+            JSON.stringify({ values: { stale: true }, storedKeys: [] }),
+        );
+
+        await service.resolveWithStored(DOMAIN, APP);
+
+        expect(repository.findByDomain).toHaveBeenCalledTimes(1);
     });
 });
 

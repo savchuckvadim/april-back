@@ -1,6 +1,10 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { pickActiveAnalysis } from '@lib/call-lib';
 import { PbxAicallSmartService } from '@lib/portal-lib/pbx/pbx-aicall-smart';
+import type { CallViewSettings } from '@lib/portal-lib/store/app-settings';
+import { PortalViewReader } from '../../portal-view/portal-view.reader';
+import { applyCallViewToPage } from '../call-view/call-page-view.strip';
+import { callViewFor, viewerRoleMatters } from '../call-view/call-view.util';
 import { toCallEntityType } from '../domain/loaders/call-entity.loader';
 import { buildSmartItemLink } from '../domain/presenter/smart-link.util';
 import { readCallPageAnalysis } from './call-page-analysis.reader';
@@ -9,7 +13,9 @@ import {
     type CallPageCall,
 } from './call-page-call.resolver';
 import { CallPageConversationService } from './call-page-conversation.service';
+import { isSectionScoreSignal } from './call-page-highlights.presenter';
 import { CallPageManagerNameService } from './call-page-manager-name.service';
+import { CallPageViewerResolver } from './call-page-viewer.resolver';
 import { CALL_PAGE_MESSAGES } from './call-page.const';
 import { presentCallPage } from './call-page.presenter';
 import type { CallPageDto } from './dto/call-page.dto';
@@ -31,6 +37,12 @@ export function crmEntityUrl(
  * разбор, имя менеджера и ссылки в Битрикс — в готовую карточку. Звонок из
  * нескольких записей показывается целиком, где бы ни открыли ссылку
  * (CallPageConversationService).
+ *
+ * Вид разбора портала (`PortalViewReader.callView`) убирает из карточки
+ * скрытое (call-view/call-page-view.strip). Чтение настроек не глушится:
+ * без них не понять, что скрыть, и отдавать скрытое нельзя. Роль зрителя
+ * нужна только при «рекомендации только руководителям» — тогда её узнаёт
+ * CallPageViewerResolver по личному ключу руководителя.
  */
 @Injectable()
 export class CallPageUseCase {
@@ -39,9 +51,16 @@ export class CallPageUseCase {
         private readonly managers: CallPageManagerNameService,
         private readonly aicallSmart: PbxAicallSmartService,
         private readonly conversations: CallPageConversationService,
+        private readonly portalView: PortalViewReader,
+        private readonly viewer: CallPageViewerResolver,
     ) {}
 
-    async load(token: string): Promise<CallPageDto> {
+    /**
+     * @param token ссылка-пропуск звонка
+     * @param leadToken личный ключ руководителя к этому звонку, если страницу
+     * открыли по личной ссылке из отчёта
+     */
+    async load(token: string, leadToken?: string): Promise<CallPageDto> {
         const { call, source } = await this.conversations.resolve(
             await this.calls.resolve(token),
         );
@@ -52,11 +71,12 @@ export class CallPageUseCase {
         if (analysis === null || view === null) {
             throw new NotFoundException(CALL_PAGE_MESSAGES.noAnalysis);
         }
-        const [managerName, smartUrl] = await Promise.all([
+        const [managerName, smartUrl, settings] = await Promise.all([
             this.managers.nameOf(call.domain, call.row.userId),
             this.smartUrl(call, analysis.report_item_id),
+            this.portalView.callView(call.domain),
         ]);
-        return presentCallPage({
+        const page = presentCallPage({
             call: source,
             view,
             managerName,
@@ -67,6 +87,26 @@ export class CallPageUseCase {
                 call.row.entityId,
             ),
         });
+        const leader = await this.viewerIsLeader(
+            settings,
+            call.domain,
+            token,
+            leadToken,
+        );
+        return applyCallViewToPage(page, callViewFor(settings, leader), {
+            signalFromSections: isSectionScoreSignal(view),
+        });
+    }
+
+    /** Роль зрителя — только если от неё что-то зависит. */
+    private async viewerIsLeader(
+        settings: CallViewSettings,
+        domain: string,
+        token: string,
+        leadToken: string | undefined,
+    ): Promise<boolean> {
+        if (!viewerRoleMatters(settings)) return false;
+        return this.viewer.isLeader(domain, token, leadToken);
     }
 
     /** Карточка разбора в Битриксе; смарт не установлен или элемента нет — null. */

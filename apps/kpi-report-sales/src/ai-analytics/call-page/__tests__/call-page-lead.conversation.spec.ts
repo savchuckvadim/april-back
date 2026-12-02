@@ -7,6 +7,7 @@ import type {
     TranscriptionStoreService,
 } from '@lib/call-lib';
 import type { AiAnalyticsCacheService } from '../../cache/ai-analytics-cache.service';
+import { callViewReaderOf } from '../../call-view/__tests__/call-view.fixtures';
 import type { RequesterAccess } from '../../domain/access/perimeter.util';
 import type { RequesterAccessService } from '../../domain/access/requester-access.service';
 import type { AiAnalyticsCallReviewStore } from '../../store/ai-analytics-call-review.store';
@@ -91,6 +92,7 @@ function build(
         {
             resetByPattern: jest.fn(() => Promise.resolve(1)),
         } as unknown as AiAnalyticsCacheService,
+        callViewReaderOf(),
     );
 
     return { access, useCase, store, ...harness };

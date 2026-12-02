@@ -1,6 +1,6 @@
 import { applyDecorators } from '@nestjs/common';
 import { Transform, Type } from 'class-transformer';
-import { IsBoolean } from 'class-validator';
+import { IsBoolean, type ValidationOptions } from 'class-validator';
 
 /** Строки, которые считаются «да» / «нет» в query и multipart. */
 const TRUE_VALUES = ['1', 'true', 'yes', 'on'];
@@ -62,11 +62,14 @@ export const parseBooleanish = ({ value }: { value: unknown }): unknown => {
  * Последствия ошибки были реальными: в шаблонах документов `'false'`
  * включал шаблон и ставил флаг умолчания; в ручках AI-аналитики админки
  * строка `'false'` в `forceRefresh` / `dryRun` становилась `true`.
+ *
+ * `options` — параметры проверки `@IsBoolean()` (например, свой текст
+ * ошибки по-русски); без них — как раньше.
  */
-export function IsBooleanFlag(): PropertyDecorator {
+export function IsBooleanFlag(options?: ValidationOptions): PropertyDecorator {
     return applyDecorators(
         Type(() => Object),
         Transform(parseBooleanish),
-        IsBoolean(),
+        IsBoolean(options),
     );
 }

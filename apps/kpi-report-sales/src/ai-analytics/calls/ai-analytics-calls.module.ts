@@ -6,8 +6,7 @@ import {
     MethodologyModule,
     TranscriptionStoreModule,
 } from '@lib/call-lib';
-import { PortalAppSettingsModule } from '@lib/portal-lib/store/app-settings';
-import { PortalViewReader } from '../../portal-view/portal-view.reader';
+import { PortalViewReaderModule } from '../../portal-view/portal-view-reader.module';
 import { AiAnalyticsCoreModule } from '../core/ai-analytics-core.module';
 import { CallClientTitlesService } from './call-client-titles.service';
 import { CallListIndexLoader } from './calls-list-index.loader';
@@ -26,11 +25,10 @@ import { CallsListUseCase } from './calls-list.use-case';
  * `CallPageLinkModule`, сущность звонка — `TranscriptionStoreModule`
  * (только сервисы), пункты методики портала для фильтров —
  * `MethodologyModule` (реестр методик, без контроллеров), имена менеджеров
- * и названия клиентов — портал (`PBXModule`). Основные бейджи портала —
- * читатель «Вида отчёта» (`PortalViewReader`): объявлен здесь своим
- * провайдером поверх `PortalAppSettingsModule`, без импорта
- * `PortalViewModule` — иначе срез тянул бы за собой чужой контроллер.
- * Собственный @Module: корневой модуль его только импортирует.
+ * и названия клиентов — портал (`PBXModule`). Основные бейджи и вид
+ * разбора портала — читатель «Вида отчёта» из `PortalViewReaderModule`
+ * (без импорта `PortalViewModule` — иначе срез тянул бы за собой чужой
+ * контроллер). Собственный @Module: корневой модуль его только импортирует.
  */
 @Module({
     imports: [
@@ -40,13 +38,12 @@ import { CallsListUseCase } from './calls-list.use-case';
         CallPageLinkModule,
         TranscriptionStoreModule,
         MethodologyModule,
-        PortalAppSettingsModule,
+        PortalViewReaderModule,
     ],
     controllers: [CallsListController],
     providers: [
         CallListIndexLoader,
         CallListPointsProvider,
-        PortalViewReader,
         CallClientTitlesService,
         CallsListUseCase,
     ],

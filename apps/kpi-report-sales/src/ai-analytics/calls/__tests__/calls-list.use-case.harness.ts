@@ -1,11 +1,17 @@
 import type { CallPageLeadService, CallPageLinkService } from '@lib/call-lib';
+import {
+    CALL_VIEW_DEFAULTS,
+    type CallViewSettings,
+} from '@lib/portal-lib/store/app-settings';
+import { DEFAULT_VIEW } from '../../../portal-view/__tests__/portal-view.fixtures';
 import type { PortalViewReader } from '../../../portal-view/portal-view.reader';
+import type { PortalViewState } from '../../../portal-view/portal-view.types';
 import type { RequesterAccess } from '../../domain/access/perimeter.util';
 import type { CallClientTitlesService } from '../call-client-titles.service';
 import type { CallListIndexLoader } from '../calls-list-index.loader';
 import type { CallListPointsProvider } from '../calls-list-points.provider';
 import { CallsListUseCase } from '../calls-list.use-case';
-import type { CallListPointsView } from '../calls-list.types';
+import type { CallListIndex, CallListPointsView } from '../calls-list.types';
 import type { CallsListRequestDto } from '../dto/calls-list-request.dto';
 import {
     indexOf,
@@ -56,15 +62,21 @@ export const dtoOf = (
         ...fields,
     }) as CallsListRequestDto;
 
-/** Читатель «Вида отчёта» портала в объёме, нужном списку. */
-type BadgesMainReader = Pick<PortalViewReader, 'badgesMain'>;
+/** «Вид отчёта» портала в объёме, нужном списку. */
+export interface HarnessPortalView {
+    /** Основные бейджи из настроек портала; пусто — портал не выбирал. */
+    badgesMain?: string[];
+    /** Вид разбора портала; по умолчанию — прежний вид. */
+    callView?: CallViewSettings;
+    /** Настройки не прочитались. */
+    error?: Error;
+    /** Своя выборка периода вместо стандартной. */
+    index?: CallListIndex;
+}
 
-export function harness(
-    portalPoints: CallListPointsView = PORTAL_POINTS,
-    /** Основные бейджи из настроек портала; null — портал не выбирал. */
-    badgesMain: BadgesMainReader['badgesMain'] = () => Promise.resolve(null),
-) {
-    const index = indexOf(
+/** Стандартная выборка: три звонка менеджера 447 и один — 512. */
+function defaultIndex(): CallListIndex {
+    return indexOf(
         [
             rowOf('1', {
                 managerId: '447',
@@ -92,6 +104,13 @@ export function harness(
         { '447': 'Иванова Мария' },
         POINT_CODES,
     );
+}
+
+export function harness(
+    portalPoints: CallListPointsView = PORTAL_POINTS,
+    portal: HarnessPortalView = {},
+) {
+    const index = portal.index ?? defaultIndex();
     const loader = { load: jest.fn(() => Promise.resolve(index)) };
     const clients = {
         titlesFor: jest.fn((_d: string, ids: readonly string[]) =>
@@ -125,8 +144,17 @@ export function harness(
     const points = {
         forDomain: jest.fn(() => Promise.resolve(portalPoints)),
     };
-    const portalView: jest.Mocked<BadgesMainReader> = {
-        badgesMain: jest.fn(badgesMain),
+    const state: PortalViewState = {
+        ...DEFAULT_VIEW,
+        badgesMain: portal.badgesMain ?? [],
+        callView: { ...(portal.callView ?? CALL_VIEW_DEFAULTS) },
+    };
+    const portalView = {
+        read: jest.fn<Promise<PortalViewState>, [string]>(() =>
+            portal.error
+                ? Promise.reject(portal.error)
+                : Promise.resolve(state),
+        ),
     };
     const useCase = new CallsListUseCase(
         loader as unknown as CallListIndexLoader,

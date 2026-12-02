@@ -49,7 +49,11 @@ const EXPECTED_IDS = [
     'weak_refusal',
 ];
 
-const TITLE_MAX_LENGTH = 28;
+/**
+ * Плашка в строке звонка. 30, а не 28 — с «Следующий контакт не назначен»
+ * (29 знаков, формулировка владельца 01.12.2026).
+ */
+const TITLE_MAX_LENGTH = 30;
 
 describe('справочник бейджей звонков', () => {
     it('состав и порядок кодов — как в постановке, коды уникальны', () => {
@@ -58,7 +62,7 @@ describe('справочник бейджей звонков', () => {
         expect(new Set(CALL_BADGE_IDS).size).toBe(CALL_BADGE_IDS.length);
     });
 
-    it('у каждого бейджа есть подпись не длиннее 28 знаков', () => {
+    it(`у каждого бейджа есть подпись не длиннее ${TITLE_MAX_LENGTH} знаков`, () => {
         for (const badge of CALL_BADGES) {
             expect(badge.title.trim()).not.toBe('');
             expect(badge.title.length).toBeLessThanOrEqual(TITLE_MAX_LENGTH);
@@ -142,7 +146,20 @@ describe('справочник бейджей звонков', () => {
     it('isCallBadgeId и callBadgeDef работают по справочнику', () => {
         expect(isCallBadgeId('signal')).toBe(true);
         expect(isCallBadgeId('нет_такого')).toBe(false);
-        expect(callBadgeDef('step_no_date').title).toBe('Шаг без даты');
+        expect(callBadgeDef('step_no_date').title).toBe(
+            'Следующий контакт без даты',
+        );
+    });
+
+    it('бейджи шага названы «следующим контактом» (01.12.2026), коды прежние', () => {
+        expect(callBadgeDef('step_missing')).toMatchObject({
+            title: 'Следующий контакт не назначен',
+            hint: 'Следующий контакт с клиентом в разговоре не назначен.',
+        });
+        expect(callBadgeDef('step_no_date')).toMatchObject({
+            title: 'Следующий контакт без даты',
+            hint: 'Следующий контакт назначен, но дата не названа.',
+        });
     });
 });
 

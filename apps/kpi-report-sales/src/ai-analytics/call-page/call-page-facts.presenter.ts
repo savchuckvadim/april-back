@@ -4,7 +4,11 @@
  * показа, цены и следующего шага ссылаются на свою подсветку в расшифровке,
  * если она есть. Чистые функции.
  */
-import type { CallPageTone } from './call-page.const';
+import {
+    CALL_PAGE_FACT_LABELS,
+    dealProgressScoreTitle,
+    type CallPageTone,
+} from './call-page.const';
 import type { CallPageFactHighlightIds } from './call-page-highlights.presenter';
 import {
     NO_POINT_ITEMS,
@@ -148,8 +152,11 @@ function dealProgressFact(view: CallPageAnalysisView): Fact {
     const tone: CallPageTone =
         progress.score >= 4 ? 'good' : progress.score <= 2 ? 'bad' : 'neutral';
     return fact(
-        'Продвижение сделки',
-        joined([`${progress.score} из 5`, moved, progress.why], '. '),
+        CALL_PAGE_FACT_LABELS.dealProgress,
+        joined(
+            [dealProgressScoreTitle(progress.score), moved, progress.why],
+            '. ',
+        ),
         tone,
     );
 }
@@ -238,18 +245,18 @@ export function buildCallPageFacts(
             ? null
             : fact('Вопросов менеджера', String(view.questionsCount)),
         checklistFact(
-            'Чек-лист ХВОСТ',
+            CALL_PAGE_FACT_LABELS.hvost,
             view.hvostDone,
             view.hvostAnalysis,
             items.hvost,
         ),
         checklistFact(
-            'Чек-лист 5К',
+            CALL_PAGE_FACT_LABELS.fiveK,
             view.fiveKDone,
             view.fiveKAnalysis,
             items.fiveK,
         ),
-        fact('Сверка с отчётом менеджера', view.reportComparison),
+        fact(CALL_PAGE_FACT_LABELS.reportComparison, view.reportComparison),
         fact('Речь менеджера', view.speechAnalysis),
     ];
     return facts.filter((item): item is CallPageFactDto => item !== null);

@@ -154,6 +154,14 @@ export const PORTAL_APP_SETTING_GROUPS = {
             'бейджи видны в списке «Разборы звонков».',
         links: [],
     },
+    kpi_call_view: {
+        title: 'KPI-отчёт: вид разбора звонка',
+        description:
+            'Как показывать разбор на странице звонка и в списке «Разборы ' +
+            'звонков»: раскладка, оценки, общий разбор по разделам, ' +
+            'чек-листы, кому отдавать рекомендации, число в сводке методики.',
+        links: [],
+    },
     ai_analytics_main: {
         title: 'AI-аналитика: включение и рассылки',
         description:
@@ -446,6 +454,7 @@ const GROUP_RULES: Record<EnumPortalAppCode, readonly GroupRule[]> = {
     [EnumPortalAppCode.kpiSales]: [
         { group: 'kpi_sales_visibility', prefixes: ['visibility_'] },
         { group: 'kpi_report_view', prefixes: ['report_view_'] },
+        { group: 'kpi_call_view', prefixes: ['call_view_'] },
         { group: 'ai_analytics_people', codes: AI_PEOPLE_CODES },
         { group: 'ai_analytics_model', codes: AI_MODEL_CODES },
         { group: 'ai_analytics_main', prefixes: ['ai_analytics_'] },

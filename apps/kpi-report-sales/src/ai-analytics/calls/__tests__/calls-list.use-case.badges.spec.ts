@@ -28,7 +28,11 @@ describe('CallsListUseCase: бейджи и пункты методики', () =
         ]);
         expect(
             result.facets.badges.find(facet => facet.id === 'step_missing'),
-        ).toMatchObject({ count: 2, main: true, title: 'Шаг не назначен' });
+        ).toMatchObject({
+            count: 2,
+            main: true,
+            title: 'Следующий контакт не назначен',
+        });
         expect(result.facets.points).toEqual([
             {
                 code: 'pres.a',
@@ -65,7 +69,8 @@ describe('CallsListUseCase: бейджи и пункты методики', () =
         const count = (id: string) =>
             result.facets.badges.find(facet => facet.id === id)?.count;
         expect(count('step_missing')).toBe(2);
-        // Выбранный «шаг не назначен» оставляет звонки 1 и 3; сигнал — только у 3.
+        // Выбранный «следующий контакт не назначен» оставляет звонки 1 и 3;
+        // сигнал — только у 3.
         expect(count('signal')).toBe(1);
         expect(count('needs_missing')).toBe(0);
     });
@@ -144,12 +149,20 @@ describe('CallsListUseCase: бейджи и пункты методики', () =
         const badgesOf = (id: string) =>
             result.items.find(item => item.transcriptionId === id)?.badges;
         expect(badgesOf('1')).toEqual([
-            { id: 'step_missing', title: 'Шаг не назначен', tone: 'bad' },
+            {
+                id: 'step_missing',
+                title: 'Следующий контакт не назначен',
+                tone: 'bad',
+            },
             { id: 'm:pres.a', title: 'Спирали презентации', tone: 'warn' },
         ]);
         // Звонок 3: две проблемы, пункт исполнен — пункта в строке нет.
         expect(badgesOf('3')).toEqual([
-            { id: 'step_missing', title: 'Шаг не назначен', tone: 'bad' },
+            {
+                id: 'step_missing',
+                title: 'Следующий контакт не назначен',
+                tone: 'bad',
+            },
             { id: 'signal', title: 'Сигнал руководителю', tone: 'bad' },
         ]);
         // Звонок 4: pres.b исполнен и не основной; pres.a не исполнен — в строке.
@@ -179,7 +192,11 @@ describe('CallsListUseCase: бейджи и пункты методики', () =
         expect(
             plain.items.find(item => item.transcriptionId === '1')?.badges,
         ).toEqual([
-            { id: 'step_missing', title: 'Шаг не назначен', tone: 'bad' },
+            {
+                id: 'step_missing',
+                title: 'Следующий контакт не назначен',
+                tone: 'bad',
+            },
         ]);
     });
 
@@ -193,13 +210,15 @@ describe('CallsListUseCase: бейджи и пункты методики', () =
     });
 
     it('основные бейджи — из настроек отчёта портала: они заменяют набор по умолчанию и в фасетах, и в строке', async () => {
-        const { useCase, portalView } = harness(undefined, () =>
-            Promise.resolve(new Set(['signal', 'm:pres.b'])),
-        );
+        const { useCase, portalView } = harness(undefined, {
+            badgesMain: ['signal', 'm:pres.b'],
+        });
 
         const result = await useCase.execute(dtoOf(), LEADER);
 
-        expect(portalView.badgesMain).toHaveBeenCalledWith(DOMAIN);
+        // Вид отчёта читается один раз: и бейджи, и вид разбора.
+        expect(portalView.read).toHaveBeenCalledTimes(1);
+        expect(portalView.read).toHaveBeenCalledWith(DOMAIN);
         const mainBadges = result.facets.badges
             .filter(facet => facet.main)
             .map(facet => facet.id);
@@ -216,10 +235,10 @@ describe('CallsListUseCase: бейджи и пункты методики', () =
         ).toEqual([]);
     });
 
-    it('настройки портала не прочитались — набор по умолчанию, список отвечает', async () => {
-        const { useCase } = harness(undefined, () =>
-            Promise.reject(new Error('настройки недоступны')),
-        );
+    it('настройки портала не прочитались — набор по умолчанию, список отвечает, но без оценок', async () => {
+        const { useCase } = harness(undefined, {
+            error: new Error('настройки недоступны'),
+        });
 
         const result = await useCase.execute(dtoOf(), LEADER);
 
@@ -230,5 +249,12 @@ describe('CallsListUseCase: бейджи и пункты методики', () =
         expect(
             result.facets.points.find(facet => facet.code === 'pres.a'),
         ).toMatchObject({ main: true });
+        // Вид разбора неизвестен — в безопасную сторону.
+        expect(result.view).toMatchObject({
+            hideScores: true,
+            recommendations: 'none',
+            recommendationsShown: false,
+        });
+        expect(result.items.every(item => item.aiScore === null)).toBe(true);
     });
 });

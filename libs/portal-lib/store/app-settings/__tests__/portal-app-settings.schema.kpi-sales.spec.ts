@@ -84,6 +84,33 @@ const CONTRACT: Record<
         type: 'string',
         default: '',
     },
+    // Вид разбора звонка: по умолчанию — прежний вид, всё видно.
+    callViewMode: { code: 'call_view_mode', type: 'string', default: 'full' },
+    callViewHideScores: {
+        code: 'call_view_hide_scores',
+        type: 'boolean',
+        default: false,
+    },
+    callViewHideBase: {
+        code: 'call_view_hide_base',
+        type: 'boolean',
+        default: false,
+    },
+    callViewHideChecklists: {
+        code: 'call_view_hide_checklists',
+        type: 'boolean',
+        default: false,
+    },
+    callViewRecommendations: {
+        code: 'call_view_recommendations',
+        type: 'string',
+        default: 'all',
+    },
+    callViewSummaryNumber: {
+        code: 'call_view_summary_number',
+        type: 'boolean',
+        default: true,
+    },
     aiAnalyticsEnabled: {
         code: 'ai_analytics_enabled',
         type: 'boolean',

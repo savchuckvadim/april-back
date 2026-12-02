@@ -12,6 +12,7 @@ import type { PortalViewSaveRequestDto } from './dto/portal-view-request.dto';
 import type { PortalViewResponseDto } from './dto/portal-view.dto';
 import { PORTAL_VIEW_MESSAGES } from './portal-view.const';
 import { PortalViewAuthorReader } from './portal-view.author.reader';
+import { callViewChanges } from './portal-view-call-view.util';
 import { PortalViewIndicatorsService } from './portal-view-indicators.service';
 import {
     isGiven,
@@ -46,6 +47,8 @@ import { PortalViewWriter } from './portal-view.writer';
  * сотрудника без прав на остальные вкладки не осталось бы ни одной.
  * Свои названия заменяют набор целиком: пустое значение убирает ключ,
  * ключ не из каталога показателей портала — 400; null — «не менять».
+ * Вид разбора звонка меняется по полям: только переданные (варианты и
+ * флаги проверяет DTO).
  */
 function toChanges(
     request: PortalViewSaveRequestDto,
@@ -72,6 +75,7 @@ function toChanges(
     if (labelsProblem) {
         throw new BadRequestException(PORTAL_VIEW_MESSAGES[labelsProblem]);
     }
+    const callView = callViewChanges(request.callView);
     return {
         ...(tabsHidden === undefined ? {} : { tabsHidden }),
         ...(request.chartsEnabled === undefined
@@ -80,6 +84,7 @@ function toChanges(
         ...(badgesMain === undefined ? {} : { badgesMain }),
         ...(labels === undefined ? {} : { labels }),
         ...planColumnsChanges(request),
+        ...(callView === undefined ? {} : { callView }),
     };
 }
 

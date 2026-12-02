@@ -63,7 +63,7 @@ export class CallsListItemBadgeDto {
     @ApiProperty({
         description: 'Подпись плашки для человека.',
         type: String,
-        example: 'Шаг не назначен',
+        example: 'Следующий контакт не назначен',
     })
     title: string;
 
@@ -87,14 +87,14 @@ export class CallsListBadgeFacetDto implements CallListBadgeFacet {
     @ApiProperty({
         description: 'Подпись плашки для человека.',
         type: String,
-        example: 'Шаг не назначен',
+        example: 'Следующий контакт не назначен',
     })
     title: string;
 
     @ApiProperty({
         description: 'Подсказка: одно предложение о том, что бейдж значит.',
         type: String,
-        example: 'Следующий шаг с клиентом в разговоре не назначен.',
+        example: 'Следующий контакт с клиентом в разговоре не назначен.',
     })
     hint: string;
 
