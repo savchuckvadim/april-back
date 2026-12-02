@@ -31,7 +31,9 @@ describe('isTemperatureRefusal', () => {
         expect(isTemperatureRefusal(refusal())).toBe(true);
         expect(
             isTemperatureRefusal(
-                new Error('LLM (env, gpt) x failed [400]: Temperature must be 1'),
+                new Error(
+                    'LLM (env, gpt) x failed [400]: Temperature must be 1',
+                ),
             ),
         ).toBe(true);
         expect(isTemperatureRefusal('HTTP 400: temperature')).toBe(true);
@@ -124,7 +126,10 @@ describe('LlmTemperatureSupport.send', () => {
         const otherProvider = echo();
         await expect(
             support.send(
-                { provider: 'openai-compatible', model: 'bitrix/bitrixgpt-5.5' },
+                {
+                    provider: 'openai-compatible',
+                    model: 'bitrix/bitrixgpt-5.5',
+                },
                 0.2,
                 otherProvider,
             ),

@@ -59,7 +59,9 @@ const makeAdapter = (endpoint: LlmEndpoint = ENDPOINT) =>
     new OpenAiCompatibleStructuredAdapter(
         new LlmGatewaySettingsService({ get: () => undefined } as never),
         { resolve: jest.fn().mockResolvedValue(endpoint) } as never,
-        { fetch: (url: string, init?: RequestInit) => fetch(url, init) } as never,
+        {
+            fetch: (url: string, init?: RequestInit) => fetch(url, init),
+        } as never,
     );
 
 /** Тела запросов строками — как они ушли по сети. */
@@ -145,7 +147,10 @@ describe('OpenAiCompatibleStructuredAdapter — температура', () => {
         expect(sentBodies(fetchMock)).toEqual([
             JSON.stringify({ ...LEGACY_BODY, temperature: 0.2 }),
         ]);
-        expect(response).toMatchObject({ temperature: 0.2, provider: 'openai-compatible' });
+        expect(response).toMatchObject({
+            temperature: 0.2,
+            provider: 'openai-compatible',
+        });
     });
 
     it('400 про temperature — повтор без неё, ответ без температуры; дальше endpoint её не получает', async () => {
@@ -186,14 +191,14 @@ describe('OpenAiCompatibleStructuredAdapter — температура', () => {
         const other = new OpenAiCompatibleStructuredAdapter(
             new LlmGatewaySettingsService({ get: () => undefined } as never),
             {
-                resolve: jest
-                    .fn()
-                    .mockResolvedValueOnce({
-                        ...ENDPOINT,
-                        baseUrl: 'https://other.example/v1',
-                    }),
+                resolve: jest.fn().mockResolvedValueOnce({
+                    ...ENDPOINT,
+                    baseUrl: 'https://other.example/v1',
+                }),
             } as never,
-            { fetch: (url: string, init?: RequestInit) => fetch(url, init) } as never,
+            {
+                fetch: (url: string, init?: RequestInit) => fetch(url, init),
+            } as never,
         );
         fetchMock.mockResolvedValueOnce(okResponse());
         await expect(

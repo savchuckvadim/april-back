@@ -1,8 +1,5 @@
 import { ConfigService } from '@nestjs/config';
-import {
-    finiteTemperature,
-    temperatureField,
-} from '../chat-temperature.util';
+import { finiteTemperature, temperatureField } from '../chat-temperature.util';
 import {
     VIBECODE_ANALYSIS_MODEL,
     VibeCodeClient,
@@ -37,7 +34,9 @@ function mockFetch(): jest.Mock {
         ok: true,
         status: 200,
         json: () =>
-            Promise.resolve({ choices: [{ message: { content: '{"score":7}' } }] }),
+            Promise.resolve({
+                choices: [{ message: { content: '{"score":7}' } }],
+            }),
         text: () => Promise.resolve(''),
     });
     globalThis.fetch = fetchMock as unknown as typeof fetch;
@@ -65,7 +64,14 @@ describe('chat-temperature.util', () => {
     it('конечное число — температура (ноль тоже), прочее — не задано', () => {
         expect(finiteTemperature(0)).toBe(0);
         expect(finiteTemperature(1.5)).toBe(1.5);
-        for (const value of [NaN, Infinity, -Infinity, '0.5', null, undefined]) {
+        for (const value of [
+            NaN,
+            Infinity,
+            -Infinity,
+            '0.5',
+            null,
+            undefined,
+        ]) {
             expect(finiteTemperature(value)).toBeUndefined();
         }
         expect(temperatureField(0)).toEqual({ temperature: 0 });

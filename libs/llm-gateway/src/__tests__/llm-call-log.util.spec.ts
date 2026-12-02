@@ -13,7 +13,10 @@ const REQUEST = {
     schemaName: 'call_focus_form',
 };
 
-type LoggedAnswer = Pick<StructuredLlmResponse, 'usage' | 'queueMs'>;
+type LoggedAnswer = Pick<
+    StructuredLlmResponse,
+    'usage' | 'queueMs' | 'temperature'
+>;
 
 const answer = (over: Partial<LoggedAnswer> = {}): LoggedAnswer => ({
     usage: { promptTokens: 5120, completionTokens: 860, totalTokens: 5980 },
@@ -56,6 +59,28 @@ describe('llm-call-log.util — строки журнала вызова мод�
             'ждал слота',
         );
         expect(successLine(answer(), 1_000)).not.toContain('ждал слота');
+    });
+
+    it('температура ушла с запросом — дописана в конец строки, ноль тоже', () => {
+        const base =
+            'LLM vibecode call_focus_form (test.bitrix24.ru): ответ за 41280 мс, ' +
+            'вход 19 знаков, токены промпта 5120, ответа 860';
+
+        expect(successLine(answer({ temperature: 0.2 }), 41_280)).toBe(
+            `${base}, температура 0.2`,
+        );
+        expect(successLine(answer({ temperature: 0 }), 41_280)).toBe(
+            `${base}, температура 0`,
+        );
+    });
+
+    it('температуры нет (не задана или не число) — строка прежняя, без слова «температура»', () => {
+        const base =
+            'LLM vibecode call_focus_form (test.bitrix24.ru): ответ за 41280 мс, ' +
+            'вход 19 знаков, токены промпта 5120, ответа 860';
+
+        expect(successLine(answer(), 41_280)).toBe(base);
+        expect(successLine(answer({ temperature: NaN }), 41_280)).toBe(base);
     });
 
     it('миллисекунды целые и не отрицательные: дробный замер, сдвиг часов', () => {

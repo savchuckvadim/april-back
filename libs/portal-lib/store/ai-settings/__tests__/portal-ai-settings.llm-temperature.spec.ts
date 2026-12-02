@@ -57,12 +57,11 @@ const writtenSettings = (
 /** Сервис с портальным репозиторием «портал 5 есть» и записью как есть. */
 function makeService() {
     const repository = {
-        upsert: jest.fn(
-            (_portalId: number, _domain: string, update: object) =>
-                Promise.resolve({
-                    ...EMPTY_PORTAL_AI_SETTINGS,
-                    ...update,
-                } as PortalAiSettingsRecord),
+        upsert: jest.fn((_portalId: number, _domain: string, update: object) =>
+            Promise.resolve({
+                ...EMPTY_PORTAL_AI_SETTINGS,
+                ...update,
+            } as PortalAiSettingsRecord),
         ),
     };
     const service = new PortalAiSettingsService(
