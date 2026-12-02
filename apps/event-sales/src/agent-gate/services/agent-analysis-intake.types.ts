@@ -42,6 +42,13 @@ export interface AgentAnalysisIntakeOptions {
      * (`createSmartEnabled = false`): запись ais есть, ссылки на карточку нет.
      */
     skipCard?: boolean;
+    /**
+     * Разбор прислан извне (ручка внешнего агента): метка правил разбора
+     * `versions.rules` принимается, только если состоит из известных правил,
+     * включённых у портала (AgentAnalysisRulesTagService). Конвейер ставит
+     * метку сам и флаг не передаёт.
+     */
+    verifyRulesTag?: boolean;
 }
 
 /** Итог записи смарт-элемента + контекст для таймлайнов. */

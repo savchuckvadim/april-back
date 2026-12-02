@@ -2,6 +2,7 @@ import {
     analysisRulesTagOf,
     hasAnalysisRule,
     isPortalAnalysisRuleCode,
+    parseAnalysisRulesTag,
     PORTAL_ANALYSIS_RULE_CODES,
     PORTAL_ANALYSIS_RULE_TAGS,
     PORTAL_ANALYSIS_RULE_TITLES,
@@ -61,6 +62,25 @@ describe('перечень правил разбора портала', () => {
         expect(hasAnalysisRule('', 'cold_demo')).toBe(false);
         expect(hasAnalysisRule(null, 'cold_demo')).toBe(false);
         expect(hasAnalysisRule(undefined, 'cold_demo')).toBe(false);
+    });
+
+    it('разбор метки: правила перечня по имени, остальное — в неузнанные', () => {
+        expect(parseAnalysisRulesTag('cold-demo@1')).toEqual({
+            codes: ['cold_demo'],
+            unknown: [],
+        });
+        expect(parseAnalysisRulesTag(' cold-demo@2 , cold-demo@1')).toEqual({
+            codes: ['cold_demo'],
+            unknown: [],
+        });
+        expect(
+            parseAnalysisRulesTag('pres-visual@1,cold-demo,x,cold-demo@1'),
+        ).toEqual({
+            codes: ['cold_demo'],
+            unknown: ['pres-visual@1', 'cold-demo', 'x'],
+        });
+        expect(parseAnalysisRulesTag(null)).toEqual({ codes: [], unknown: [] });
+        expect(parseAnalysisRulesTag('')).toEqual({ codes: [], unknown: [] });
     });
 
     it('одна ли метка: нет метки и пустая — одно и то же «без правил»', () => {

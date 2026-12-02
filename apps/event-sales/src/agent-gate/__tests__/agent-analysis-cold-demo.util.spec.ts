@@ -54,6 +54,7 @@ const dto = (patch: Partial<AgentCallAnalysisDto>): AgentCallAnalysisDto =>
     ({
         callType: 'cold',
         sections: SECTIONS,
+        needsFound: false,
         ...patch,
     }) as AgentCallAnalysisDto;
 
@@ -102,8 +103,16 @@ describe('applyColdDemoRule', () => {
                 NEEDS_OFF,
                 SECTIONS[2],
             ]);
+            // Признак потребностей — «не оценивалось», а не «нет».
+            expect(result.needsFound).toBeUndefined();
+            expect(JSON.parse(JSON.stringify(result))).not.toHaveProperty(
+                'needsFound',
+            );
             expect(logger.log).toHaveBeenCalledWith(
                 expect.stringContaining('раздел NEEDS (актуальность 60)'),
+            );
+            expect(logger.log).toHaveBeenCalledWith(
+                expect.stringContaining('(нет) → «не оценивалось»'),
             );
         },
     );
@@ -148,7 +157,7 @@ describe('applyColdDemoRule', () => {
         expect(logger.log).not.toHaveBeenCalled();
     });
 
-    it('тип вне перечня, метка без правила или разбор без разделов — тот же объект', () => {
+    it('тип вне перечня или метка без правила — тот же объект: признак и разделы как у модели', () => {
         const presentation = dto({ callType: 'presentation' });
         expect(
             applyColdDemoRule('t', presentation, 'cold-demo@1', logger),
@@ -157,11 +166,19 @@ describe('applyColdDemoRule', () => {
         expect(applyColdDemoRule('t', other, 'pres-visual@1', logger)).toBe(
             other,
         );
-        const empty = dto({ sections: undefined });
-        expect(applyColdDemoRule('t', empty, 'cold-demo@1', logger)).toBe(
-            empty,
-        );
         expect(logger.log).not.toHaveBeenCalled();
+    });
+
+    it('разбор без разделов: разделы не придумываются, признак потребностей — «не оценивалось»', () => {
+        const result = applyColdDemoRule(
+            't',
+            dto({ sections: undefined, needsFound: true }),
+            'cold-demo@1',
+            logger,
+        );
+
+        expect(result.sections).toBeUndefined();
+        expect(result.needsFound).toBeUndefined();
     });
 });
 
@@ -211,8 +228,10 @@ describe('applyAnalysisRules и приём разбора', () => {
         expect(ruled.sections?.find(item => item.section === 'NEEDS')).toEqual(
             NEEDS_OFF,
         );
+        expect(ruled.needsFound).toBeUndefined();
         expect(old.sections?.find(item => item.section === 'NEEDS')).toEqual(
             SECTIONS[1],
         );
+        expect(old.needsFound).toBe(false);
     });
 });

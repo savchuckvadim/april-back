@@ -10,19 +10,25 @@ import {
 } from '../dto/agent-analysis-request.dto';
 
 /**
- * Правило портала «холодный звонок — цель показ» (cold_demo, 02.12.2026)
- * после модели: на холодном звонке и звонке под презентацию до согласия
- * клиента посмотреть систему потребности не выявляются, поэтому раздел
- * «Выявление потребностей» — неактуальный этап: актуальность 0, без оценки,
- * текстов, советов и цитаты. Модель может не послушаться блока в задании —
- * код страхует итог.
+ * Правило портала «холодный звонок — цель показ» (cold_demo) после модели:
+ * на холодном звонке и звонке под презентацию потребности не оцениваются
+ * (решение владельца 03.12.2026, простая версия правила). Модель может не
+ * послушаться блока в задании — код страхует итог:
+ * - раздел «Выявление потребностей» — актуальность 0, без оценки, текстов,
+ *   советов и цитаты (нет раздела — добавляется неактуальным);
+ * - признак «потребности выявлены» (`needsFound`) убирается: «не
+ *   оценивалось», а не «нет». Отсутствие поля уже означает «неизвестно» у
+ *   всех читателей: поле карточки NEEDS_FOUND не пишется, факт страницы
+ *   звонка не показывается, доли отчёта собственнику и сигналы его не
+ *   считают.
  *
- * Действует, когда в метке правил разбора есть правило, а ОКОНЧАТЕЛЬНЫЙ тип
- * звонка — из перечня правила. Согласился ли клиент на показ, код не знает:
- * раздел неактуален у этих типов всегда (умолчание 02.12.2026). Дальше всё
- * подстраивается само: бейджи «Потребности не выявлены» и «Слабое выявление
- * потребностей» при актуальности 0 — «неизвестно», взвешенная оценка
- * карточки считается без раздела, страница звонка раздел не показывает.
+ * Применяется к разбору целиком или никак: блок правила был в задании
+ * (метка правил разбора несёт правило) И окончательный тип звонка — из
+ * перечня. Тип ушёл из перечня после синтеза или блока в задании не было —
+ * разбор как прислала модель (строку в журнал пишет конвейер, где тип
+ * уточняется). Дальше подстраивается само: бейджи «Потребности не выявлены»
+ * и «Слабое выявление потребностей» — «неизвестно», взвешенная оценка
+ * карточки без раздела, страница звонка раздел не показывает.
  */
 
 const UNREACHED: ReadonlySet<string> = new Set(
@@ -44,12 +50,14 @@ const unreachedOf = (
     section: CallReportSectionCode,
 ): AgentSectionAnalysisDto => ({ section, relevance: 0 });
 
+/** Признак потребностей ещё стоит («да» или «нет»), а не «не оценивалось». */
+const needsAssessed = (dto: AgentCallAnalysisDto): boolean =>
+    typeof dto.needsFound === 'boolean';
+
 /**
- * Страховка правила холодного звонка: разделы правила становятся
- * неактуальными; раздела нет в разборе с разделами — добавляется
- * неактуальным, чтобы бейджи и карточка читали «не применимо», а не «не
- * выявлено». Строка в журнал на каждый раздел. Правило не действует или
- * разделы уже такие — тот же объект.
+ * Страховка правила холодного звонка: разделы правила неактуальны, признак
+ * потребностей — «не оценивалось». Строка в журнал на каждое изменение.
+ * Правило не применяется или разбор уже такой — тот же объект.
  */
 export function applyColdDemoRule(
     where: string,
@@ -57,18 +65,20 @@ export function applyColdDemoRule(
     rulesTag: string,
     logger: Pick<Logger, 'log'>,
 ): AgentCallAnalysisDto {
-    if (!dto.sections || !isColdDemoRuleApplied(rulesTag, dto.callType)) {
-        return dto;
-    }
-    const present = new Set<string>(dto.sections.map(item => item.section));
-    const missing = CALL_REPORT_COLD_DEMO_UNREACHED_SECTIONS.filter(
-        code => !present.has(code),
-    );
-    const live = dto.sections.filter(
+    if (!isColdDemoRuleApplied(rulesTag, dto.callType)) return dto;
+    const sections = dto.sections;
+    const present = new Set<string>((sections ?? []).map(item => item.section));
+    const missing = sections
+        ? CALL_REPORT_COLD_DEMO_UNREACHED_SECTIONS.filter(
+              code => !present.has(code),
+          )
+        : [];
+    const live = (sections ?? []).filter(
         item => UNREACHED.has(item.section) && !isBare(item),
     );
-    if (live.length === 0 && missing.length === 0) return dto;
-    const note = `тип «${dto.callType}», до согласия на показ потребности не выявляются (${where})`;
+    const assessed = needsAssessed(dto);
+    if (live.length === 0 && missing.length === 0 && !assessed) return dto;
+    const note = `тип «${dto.callType}», потребности в таком звонке не оцениваются (${where})`;
     for (const item of live) {
         logger.log(
             `Холодный звонок (правило портала): раздел ${item.section} ` +
@@ -80,13 +90,26 @@ export function applyColdDemoRule(
             `Холодный звонок (правило портала): раздел ${code} добавлен неактуальным — ${note}`,
         );
     }
+    if (assessed) {
+        logger.log(
+            `Холодный звонок (правило портала): признак «потребности выявлены» ` +
+                `(${dto.needsFound ? 'да' : 'нет'}) → «не оценивалось» — ${note}`,
+        );
+    }
     return {
         ...dto,
-        sections: [
-            ...dto.sections.map(item =>
-                UNREACHED.has(item.section) ? unreachedOf(item.section) : item,
-            ),
-            ...missing.map(unreachedOf),
-        ],
+        ...(sections
+            ? {
+                  sections: [
+                      ...sections.map(item =>
+                          UNREACHED.has(item.section)
+                              ? unreachedOf(item.section)
+                              : item,
+                      ),
+                      ...missing.map(unreachedOf),
+                  ],
+              }
+            : {}),
+        needsFound: undefined,
     };
 }

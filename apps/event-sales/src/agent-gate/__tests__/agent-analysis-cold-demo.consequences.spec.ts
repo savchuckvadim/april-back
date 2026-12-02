@@ -1,13 +1,17 @@
 import { Logger } from '@nestjs/common';
 import { mapLiteAnalysis } from '@lib/call-lib/call-report-analytics/lib/analytics-lite.mapper';
 import { mapLiteStyle } from '@lib/call-lib/call-report-analytics/lib/analytics-lite-style.mapper';
-import { callBadgeState } from '@lib/sales-ai-analytics';
+import { buildCallReportSmartFields } from '@lib/call-lib/call-report/services/call-report-smart-fields.builder';
+import { callBadgeState, resolveLiteSignal } from '@lib/sales-ai-analytics';
 import type {
     AgentAnalysisVersionsDto,
     AgentCallAnalysisDto,
 } from '../dto/agent-analysis-request.dto';
 import { prepareAgentAnalysis } from '../services/agent-analysis-prepare.util';
-import { computeWeightedScore } from '../services/agent-analysis-smart-input.mapper';
+import {
+    buildAgentSmartItemInput,
+    computeWeightedScore,
+} from '../services/agent-analysis-smart-input.mapper';
 
 /**
  * Следствия правила холодного звонка (cold_demo, 02.12.2026) по карте
@@ -16,6 +20,10 @@ import { computeWeightedScore } from '../services/agent-analysis-smart-input.map
  * - бейджи «Потребности не выявлены» и «Слабое выявление потребностей» —
  *   «неизвестно» (раздел не применим), а не «да»;
  * - взвешенная оценка карточки считается без раздела;
+ * - признак «потребности выявлены» — «не оценивалось» (поля нет): поле
+ *   карточки NEEDS_FOUND не пишется, в стиле менеджера — null, сигнал
+ *   «презентация без потребностей» не срабатывает (доли отчёта
+ *   собственнику — owner-report.cold-demo.spec в sales-ai-analytics);
  * - страница звонка раздел не показывает (её спека — в kpi-report-sales,
  *   call-page-cold-demo.spec).
  * Тот же разбор без метки правил (старый или с портала без правила) — как
@@ -36,6 +44,9 @@ const analysis = (versions: AgentAnalysisVersionsDto): AgentCallAnalysisDto =>
         callType: 'cold',
         score: 6,
         needsFound: false,
+        // Показ на холодном бывает: сигнал «презентация без потребностей»
+        // не должен срабатывать по «не оценивалось».
+        presentationDone: true,
         sections: [
             { section: 'GREETING', relevance: 100, score: 8 },
             {
@@ -73,6 +84,31 @@ const liteRow = (dto: AgentCallAnalysisDto) => {
     return { ...mapLiteAnalysis(record), style: mapLiteStyle(record) };
 };
 
+/** Ключ поля карточки «Потребности выявлены» в подставной раскладке смарта. */
+const NEEDS_FOUND_FIELD = 'ufCrmNeedsFound';
+
+/** Поля карточки по разбору — та же раскладка, что у приёма. */
+const smartFieldsOf = (dto: AgentCallAnalysisDto): Record<string, unknown> =>
+    buildCallReportSmartFields(
+        buildAgentSmartItemInput({
+            row: { id: '42', activityId: '101', text: 'расшифровка' } as never,
+            rowLeadId: undefined,
+            family: {} as never,
+            dealContext: {},
+            callDirection: undefined,
+            gigachat: {},
+            agentName: 'call-report-analyzer',
+            dto,
+        }),
+        {
+            entityTypeId: 1056,
+            typeId: 128,
+            ufKeyByCode: { NEEDS_FOUND: NEEDS_FOUND_FIELD },
+            enumItems: {},
+        },
+        quiet(),
+    ) as Record<string, unknown>;
+
 describe('правило холодного звонка: следствия после приёма', () => {
     const ruled = accepted({ ...VERSIONS, rules: 'cold-demo@1' });
     const old = accepted(VERSIONS);
@@ -99,6 +135,25 @@ describe('правило холодного звонка: следствия п�
         // (8×100 + 7×80) / 180 × 10 = 75,6 → 76; с потребностями — 64.
         expect(computeWeightedScore(ruled)).toBe(76);
         expect(computeWeightedScore(old)).toBe(64);
+    });
+
+    it('признак потребностей: «не оценивалось» вместо «нет» — в записи, стиле и сигнале руководителю', () => {
+        expect(JSON.parse(JSON.stringify(ruled))).not.toHaveProperty(
+            'needsFound',
+        );
+        expect(liteRow(ruled).style.needsFound).toBeNull();
+        expect(liteRow(old).style.needsFound).toBe(false);
+        expect(resolveLiteSignal(liteRow(ruled))?.kind).not.toBe(
+            'presentation_no_needs',
+        );
+        expect(resolveLiteSignal(liteRow(old))?.kind).toBe(
+            'presentation_no_needs',
+        );
+    });
+
+    it('поле карточки NEEDS_FOUND: с правилом не пишется (не «Нет»), без правила — «Нет»', () => {
+        expect(smartFieldsOf(ruled)).not.toHaveProperty(NEEDS_FOUND_FIELD);
+        expect(smartFieldsOf(old)[NEEDS_FOUND_FIELD]).toBe(0);
     });
 
     it('метка правил остаётся в версиях записанного разбора', () => {

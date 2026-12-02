@@ -28,6 +28,7 @@ const makeRepair = (
     stored: StoredFocusPasses,
     analysisRules: string[] | undefined,
     attemptDto: Record<string, unknown>,
+    callType = 'cold',
 ) => {
     const record = {
         id: '500',
@@ -38,7 +39,7 @@ const makeRepair = (
         createdAt: new Date(NOW.getTime() - 60 * 60 * 1000),
         user_result: {
             incompleteParts: ['content'],
-            callType: 'cold',
+            callType,
             extra: { focusPasses: stored },
         },
     };
@@ -122,6 +123,19 @@ describe('догон неполного разбора и правила раз�
         await useCase.repairDomain(RULES_DOMAIN, NOW);
 
         expect(rerunInput()).not.toHaveProperty('stored');
+    });
+
+    it('презентация на портале с правилом: блока в её задании нет — проходы без метки берутся', async () => {
+        const { useCase, rerunInput } = makeRepair(
+            LEGACY,
+            ['cold_demo'],
+            COMPLETE,
+            'presentation',
+        );
+
+        await useCase.repairDomain(RULES_DOMAIN, NOW);
+
+        expect(rerunInput().stored).toEqual(LEGACY);
     });
 
     it('проходы с правилами, правила выключили — разбор целиком', async () => {

@@ -52,6 +52,7 @@ import {
     buildRegistryHash,
     CALL_REPORT_REGISTRY_BUILTIN,
 } from '../contracts/call-report-versions.const';
+import { analysisRulesTypeShiftNotes } from '../analysis-rules/analysis-rules.util';
 import { CLASSIFY_ESCALATION_CONFIDENCE } from '../services/call-classify-step.service';
 import { CallReportAlertService } from '../services/call-report-alert.service';
 import { CallComplianceReviewService } from '../services/call-compliance-review.service';
@@ -532,6 +533,19 @@ export class CallReportProcessor {
                 classifyConfidence,
                 transcriptionId,
             );
+            // Правило разбора портала — к разбору целиком или никак: тип
+            // уточнён синтезом мимо блока правила — не применяется, строка
+            // в журнал (страховка при приёме смотрит на ту же метку и тип).
+            for (const note of analysisRulesTypeShiftNotes({
+                rules: settings.analysisRules,
+                rulesTag: analysis.rulesTag,
+                taskCallType: callType,
+                finalCallType,
+            })) {
+                this.logger.log(
+                    `Правила разбора (transcription ${transcriptionId}): ${note}`,
+                );
+            }
             // Записи отчётности менеджера (ОП KPI / ОП История) — кодом по
             // CRM-ссылкам клиента и дате; раньше эти поля заполнял только
             // внешний агент и пустовали всегда.

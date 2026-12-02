@@ -27,8 +27,11 @@ import {
     rewriteCardOf,
 } from '../conversation/conversation-restore.util';
 import { CallAnalysisRepairStore } from '../services/call-analysis-repair.store';
-import { CallAnalysisRerunService } from '../services/call-analysis-rerun.service';
-import { analysisRulesTagFor } from '../analysis-rules/analysis-rules.util';
+import {
+    CallAnalysisRerunService,
+    callTypeOfAnalysis,
+} from '../services/call-analysis-rerun.service';
+import { analysisRulesTagForType } from '../analysis-rules/analysis-rules.util';
 import {
     parseStoredFocusPasses,
     withoutFocusPasses,
@@ -243,11 +246,15 @@ export class CallAnalysisRepairUseCase {
         const model = settings.deepAnalysisModel ?? null;
         try {
             const kept = parseStoredFocusPasses(record.user_result);
-            // Проходы, сохранённые с другим промптом или набором правил
-            // разбора портала, не смешиваются — разбор целиком.
+            // Проходы, сохранённые с другим промптом или другой меткой
+            // правил задания (тип задания — тот же, что у повторного
+            // прогона), не смешиваются — разбор целиком.
             const { stored, droppedByRules } = storedForRepair(
                 kept,
-                analysisRulesTagFor(settings.analysisRules),
+                analysisRulesTagForType(
+                    settings.analysisRules,
+                    callTypeOfAnalysis(record.user_result),
+                ),
             );
             const outcome = await this.rerunService.rerun({
                 transcriptionId,

@@ -1,14 +1,18 @@
 import { readCallPageAnalysis } from '../call-page-analysis.reader';
+import { buildCallPageFacts } from '../call-page-facts.presenter';
 import {
     buildCallPageSectionHighlights,
     presentCallPageSections,
 } from '../call-page-sections.presenter';
+import type { CallPageAnalysisView } from '../call-page.types';
 
 /**
- * Правило портала «холодный звонок — цель показ» (cold_demo, 02.12.2026):
- * приём разбора делает раздел «Выявление потребностей» неактуальным —
- * `{ section: 'NEEDS', relevance: 0 }`. Страница звонка такой раздел не
- * показывает и не подсвечивает: правок страницы правило не требует.
+ * Правило портала «холодный звонок — цель показ» (cold_demo): приём разбора
+ * делает раздел «Выявление потребностей» неактуальным —
+ * `{ section: 'NEEDS', relevance: 0 }` — и убирает признак `needsFound`
+ * («не оценивалось»). Страница звонка такой раздел не показывает и не
+ * подсвечивает, а факт «Потребности» не показывает вовсе (не «не
+ * выявлены»): правок страницы правило не требует.
  */
 
 const SEGMENTS = ['Здравствуйте, компания Гарант.'].map((text, index) => ({
@@ -19,27 +23,33 @@ const SEGMENTS = ['Здравствуйте, компания Гарант.'].ma
     text,
 }));
 
-const sectionsOf = (userResult: Record<string, unknown>) => {
+const viewOf = (userResult: Record<string, unknown>): CallPageAnalysisView => {
     const view = readCallPageAnalysis(userResult);
     if (view === null) throw new Error('разбор не прочитан');
-    return view.sections;
+    return view;
 };
+
+/** Разбор холодного звонка после правила: потребности не оценивались. */
+const RULED = {
+    callType: 'cold',
+    versions: { rules: 'cold-demo@1' },
+    sections: [
+        {
+            section: 'GREETING',
+            relevance: 100,
+            score: 8,
+            asWas: 'компания Гарант',
+        },
+        { section: 'NEEDS', relevance: 0 },
+    ],
+};
+
+const needsFactOf = (view: CallPageAnalysisView) =>
+    buildCallPageFacts(view).find(item => item.label === 'Потребности');
 
 describe('страница звонка: разбор с правилом холодного звонка', () => {
     it('неактуальный раздел потребностей не показывается и не подсвечивается', () => {
-        const sections = sectionsOf({
-            callType: 'cold',
-            versions: { rules: 'cold-demo@1' },
-            sections: [
-                {
-                    section: 'GREETING',
-                    relevance: 100,
-                    score: 8,
-                    asWas: 'компания Гарант',
-                },
-                { section: 'NEEDS', relevance: 0 },
-            ],
-        });
+        const { sections } = viewOf(RULED);
         const { sectionIds } = buildCallPageSectionHighlights(
             sections,
             SEGMENTS,
@@ -49,5 +59,13 @@ describe('страница звонка: разбор с правилом хол
         expect(sectionIds[1]).toBeNull();
         expect(shown).toHaveLength(1);
         expect(shown[0]?.score).toBe(8);
+    });
+
+    it('факт «Потребности»: не оценивались — факта нет (не «не выявлены»); без правила — «не выявлены»', () => {
+        expect(viewOf(RULED).needsFound).toBeNull();
+        expect(needsFactOf(viewOf(RULED))).toBeUndefined();
+
+        const old = needsFactOf(viewOf({ ...RULED, needsFound: false }));
+        expect(old).toMatchObject({ value: 'не выявлены', tone: 'bad' });
     });
 });

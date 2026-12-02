@@ -101,16 +101,25 @@ describe('правило холодного звонка: блок задани�
         expect(renderAnalysisRulesClassifyBlock(['cold_demo'])).toBe('');
     });
 
-    it('смысл блока: цель — согласие посмотреть систему, потребности неактуальны, вопросы нейтральны, диагностика — только совет', () => {
+    it('смысл блока (простая версия): цель — согласие посмотреть систему, потребности не оцениваются и не упоминаются как недостаток, правило важнее профиля типа', () => {
+        const text = CALL_COLD_DEMO_BLOCK.replace(/\s+/g, ' ');
         for (const phrase of [
             'согласие клиента посмотреть систему',
             'демонстрация или вход по доступу',
+            'ПОТРЕБНОСТИ В ЭТОМ ЗВОНКЕ НЕ ОЦЕНИВАЮТСЯ',
             'relevance 0',
-            'нейтральны',
-            'короткая первичная диагностика',
-            'только совет',
+            'не упоминай как недостаток',
+            'ни в рекомендациях сотруднику',
+            'важнее профиля типа звонка',
+            'нормы вопросов',
+            'общего правила о пропущенном этапе',
         ]) {
-            expect(CALL_COLD_DEMO_BLOCK.replace(/\s+/g, ' ')).toContain(phrase);
+            expect(text).toContain(phrase);
+        }
+        // Варианта «до согласия / после согласия» в простой версии нет:
+        // ни диагностики после согласия, ни «нейтральных» вопросов.
+        for (const phrase of ['диагностик', 'нейтральн', 'ПОСЛЕ СОГЛАСИЯ']) {
+            expect(text).not.toContain(phrase);
         }
     });
 });
@@ -122,7 +131,7 @@ describe('правило холодного звонка на путях пов�
     });
     afterEach(() => jest.restoreAllMocks());
 
-    it('холодный: блок в каждом задании прогона, метка и страховка уже в ответе фокус-разбора', async () => {
+    it('холодный: блок в каждом задании прогона и метка в ответе; страховки в фокус-разборе нет — она при приёме', async () => {
         const { outcome, calls } = await rerunOf('cold', {
             presentationStrictness: 'strict',
             analysisRules: ['cold_demo'],
@@ -132,10 +141,22 @@ describe('правило холодного звонка на путях пов�
         for (const call of calls)
             expect(call.system).toContain(CALL_COLD_DEMO_BLOCK);
         expect(outcome.dto.rulesTag).toBe(TAG);
-        expect(needsOf(outcome.dto.sections)).toEqual({
+        // Ответ фокус-разбора — как у модели: тип ещё может уточниться.
+        expect(needsOf(outcome.dto.sections)).toMatchObject({ relevance: 60 });
+        expect(outcome.dto.needsFound).toBe(false);
+        // Приём (переразбор, догон, предпросмотр) — на окончательном типе.
+        const accepted = prepareAgentAnalysis(
+            ROW.id,
+            'call-report-reanalyzer',
+            outcome.dto,
+            300,
+            quiet(),
+        );
+        expect(needsOf(accepted.sections)).toEqual({
             section: 'NEEDS',
             relevance: 0,
         });
+        expect(persisted(accepted)).not.toHaveProperty('needsFound');
     });
 
     it('запись переразбора и догона: приём сохраняет страховку, версии несут метку', async () => {
@@ -168,9 +189,10 @@ describe('правило холодного звонка на путях пов�
             section: 'NEEDS',
             relevance: 0,
         });
+        expect(persisted(saved)).not.toHaveProperty('needsFound');
     });
 
-    it('презентация на портале с правилом: блока нет, раздел потребностей как у модели, метка есть', async () => {
+    it('презентация на портале с правилом: ни блока, ни метки, раздел потребностей как у модели', async () => {
         const { outcome, calls } = await rerunOf('presentation', {
             presentationStrictness: 'strict',
             analysisRules: ['cold_demo'],
@@ -179,7 +201,7 @@ describe('правило холодного звонка на путях пов�
         for (const call of calls) {
             expect(call.system).not.toContain(CALL_COLD_DEMO_BLOCK);
         }
-        expect(outcome.dto.rulesTag).toBe(TAG);
+        expect(persisted(outcome.dto)).not.toHaveProperty('rulesTag');
         expect(needsOf(outcome.dto.sections)).toMatchObject({
             relevance: 60,
             score: 3,

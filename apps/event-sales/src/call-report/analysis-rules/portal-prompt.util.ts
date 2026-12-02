@@ -1,7 +1,10 @@
 import type { PortalAnalysisRuleCode } from '@lib/portal-lib/store/ai-settings/portal-analysis-rules.types';
 import { renderPresentationStrictnessBlock } from '../contracts/call-deep-analysis.contract';
 import type { EffectiveCallReportSettings } from '../services/call-report-settings.service';
-import { analysisRulesTagFor } from './analysis-rules.util';
+import {
+    analysisRulesTagForType,
+    renderAnalysisRulesBlock,
+} from './analysis-rules.util';
 
 /**
  * Поправки задания разбора из настроек портала — строгость презентации и
@@ -13,7 +16,16 @@ export interface PortalPromptSettings {
     strictnessBlock: string;
     /** Включённые правила разбора портала; пусто — правил нет. */
     rules: readonly PortalAnalysisRuleCode[];
-    /** Метка правил для версий и сохранённых проходов; правил нет — null. */
+}
+
+/** Правила портала в задании звонка одного типа. */
+export interface PortalRulesPrompt {
+    /** Блок правил для задания; правил для типа нет — пустая строка. */
+    block: string;
+    /**
+     * Метка правил, блок которых в задании был, — для версий разбора и
+     * сохранённых проходов; блока нет — null.
+     */
     rulesTag: string | null;
 }
 
@@ -21,7 +33,6 @@ export interface PortalPromptSettings {
 export const NO_PORTAL_PROMPT_SETTINGS: PortalPromptSettings = {
     strictnessBlock: '',
     rules: [],
-    rulesTag: null,
 };
 
 /** Поправки задания по эффективным настройкам портала. */
@@ -39,6 +50,16 @@ export function portalPromptSettingsOf(
             settings.presentationStrictness,
         ),
         rules,
-        rulesTag: analysisRulesTagFor(rules),
+    };
+}
+
+/** Блок и метка правил портала для задания звонка типа `callType`. */
+export function portalRulesPromptFor(
+    portal: Pick<PortalPromptSettings, 'rules'>,
+    callType: string | null,
+): PortalRulesPrompt {
+    return {
+        block: renderAnalysisRulesBlock(portal.rules, callType),
+        rulesTag: analysisRulesTagForType(portal.rules, callType),
     };
 }

@@ -168,7 +168,23 @@ describe('фокус-разбор: страховка от чужих прохо
         ]);
     });
 
-    it('сохранённые шли без правил, а портал с правилами — проходы заново', async () => {
+    it('портал с правилом, но задание презентации (блока нет) — проходы без метки берутся', async () => {
+        const { service, calls } = makeFocusService({
+            presentationStrictness: 'strict',
+            analysisRules: ['cold_demo'],
+        });
+
+        await service.run(RULES_DOMAIN, 'текст', 'presentation', undefined, {
+            stored: STORED,
+        });
+
+        expect(calls.map(call => call.schema).sort()).toEqual([
+            'call_focus_closing',
+            'call_focus_synthesis',
+        ]);
+    });
+
+    it('сохранённые шли без правил, а задание холодного — с блоком правила: проходы заново', async () => {
         const { service, calls } = makeFocusService({
             presentationStrictness: 'strict',
             analysisRules: ['cold_demo'],

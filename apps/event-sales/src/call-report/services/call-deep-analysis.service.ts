@@ -15,10 +15,10 @@ import {
     CALL_DEEP_ANALYSIS_SYSTEM_PROMPT,
     renderCallTypeProfile,
 } from '../contracts/call-deep-analysis.contract';
-import { renderAnalysisRulesBlock } from '../analysis-rules/analysis-rules.util';
 import {
     NO_PORTAL_PROMPT_SETTINGS,
     portalPromptSettingsOf,
+    portalRulesPromptFor,
     type PortalPromptSettings,
 } from '../analysis-rules/portal-prompt.util';
 import { LongCallInputService } from '../long-call/long-call-input.service';
@@ -138,10 +138,8 @@ export class CallDeepAnalysisService {
             const portal = await this.portalPromptOf(domain);
             // Блок правил разбора портала — только у типов, на которые
             // действует включённое правило; иначе задание прежнее.
-            const systemPrompt =
-                head +
-                portal.strictnessBlock +
-                renderAnalysisRulesBlock(portal.rules, callType);
+            const rules = portalRulesPromptFor(portal, callType);
+            const systemPrompt = head + portal.strictnessBlock + rules.block;
             const response = await this.llm.structuredCompletionWithUsage(
                 systemPrompt,
                 buildDeepAnalysisUserContent(
@@ -170,9 +168,9 @@ export class CallDeepAnalysisService {
                 // «Скрипт разговора» в него не идёт — процент соответствия
                 // скрипту приём обнулит (решение владельца 18.11.2026).
                 scriptIncluded: false,
-                // Метка правил разбора портала — в версии разбора; без
-                // правил поля нет.
-                ...(portal.rulesTag ? { rulesTag: portal.rulesTag } : {}),
+                // Метка правил, блок которых был в задании, — в версии
+                // разбора; блока не было — поля нет.
+                ...(rules.rulesTag ? { rulesTag: rules.rulesTag } : {}),
             });
             if (longInput) dto.extra = withLongCallMark(dto.extra, longInput);
             this.logger.log(

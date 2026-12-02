@@ -17,8 +17,8 @@ import {
 import type { VibecodeStructuredCompletionWithUsage } from '@lib/vibecode';
 import { StructuredLlmGateway, isRetryableLlmError } from '@lib/llm-gateway';
 import { AgentCallAnalysisDto } from '../../agent-gate/dto/agent-analysis-request.dto';
+import { isColdDemoInTask } from '@lib/portal-lib/pbx/pbx-aicall-smart';
 import { applyConnectionLostRules } from '../../agent-gate/services/agent-analysis-connection-lost.util';
-import { applyAnalysisRules } from '../../agent-gate/services/agent-analysis-rules.util';
 import { dedupeSectionsWithLog } from '../../agent-gate/services/agent-analysis-sections.util';
 import {
     DECISION_CALL_BLOCK,
@@ -27,10 +27,10 @@ import {
     renderCallTypeProfile,
     buildDeepAnalysisUserContent,
 } from '../contracts/call-deep-analysis.contract';
-import { renderAnalysisRulesBlock } from '../analysis-rules/analysis-rules.util';
 import {
     NO_PORTAL_PROMPT_SETTINGS,
     portalPromptSettingsOf,
+    portalRulesPromptFor,
     type PortalPromptSettings,
 } from '../analysis-rules/portal-prompt.util';
 import {
@@ -353,14 +353,14 @@ export class CallFocusAnalysisService {
     /**
      * Общие поправки разбора (этап звонка, требование закрытия хвоста/5К,
      * строгость презентации, правила разбора портала для этого типа) — идут
-     * в КАЖДЫЙ проход вместе с материалами. Вместе с текстом — поправки
-     * портала, из которых он собран: метка правил разбора ставится по ним.
+     * в КАЖДЫЙ проход вместе с материалами. Вместе с текстом — метка правил,
+     * блок которых в задании был (нет блока — null).
      */
     private async commonTailOf(
         domain: string,
         callType: string | null,
         quoteEvidence = QUOTE_EVIDENCE_ENABLED,
-    ): Promise<{ tail: string; portal: PortalPromptSettings }> {
+    ): Promise<{ tail: string; rulesTag: string | null }> {
         const head =
             this.buildStageBlock(callType) +
             (await this.buildAfterPresentationBlock(
@@ -369,12 +369,10 @@ export class CallFocusAnalysisService {
                 quoteEvidence,
             ));
         const portal = await this.portalPromptOf(domain);
+        const rules = portalRulesPromptFor(portal, callType);
         return {
-            tail:
-                head +
-                portal.strictnessBlock +
-                renderAnalysisRulesBlock(portal.rules, callType),
-            portal,
+            tail: head + portal.strictnessBlock + rules.block,
+            rulesTag: rules.rulesTag,
         };
     }
 
@@ -426,7 +424,7 @@ export class CallFocusAnalysisService {
             const quoteEvidence =
                 options?.quoteEvidence ?? QUOTE_EVIDENCE_ENABLED;
             const passes = buildFocusPasses({ quoteEvidence, callType });
-            const { tail: commonTail, portal } = await this.commonTailOf(
+            const { tail: commonTail, rulesTag } = await this.commonTailOf(
                 domain,
                 callType,
                 quoteEvidence,
@@ -453,7 +451,7 @@ export class CallFocusAnalysisService {
             const stored =
                 longInput ||
                 !options?.stored ||
-                !storedPassesMatchRules(options.stored, portal.rulesTag)
+                !storedPassesMatchRules(options.stored, rulesTag)
                     ? undefined
                     : options.stored;
             // Ответ прохода методики годится, пока у портала та же методика
@@ -611,7 +609,7 @@ export class CallFocusAnalysisService {
             if (quoteEvidence) dto.taskCallType = callType;
             // Задание шло с правилами разбора портала — их метка уходит в
             // версии разбора; без правил поля нет, разбор прежний.
-            if (portal.rulesTag) dto.rulesTag = portal.rulesTag;
+            if (rulesTag) dto.rulesTag = rulesTag;
             // Неполный разбор уносит ответы выживших проходов — догону
             // останется позвать только недостающее. Полный их не несёт; при
             // длинном пути не несёт и неполный (ответы по частям — не те).
@@ -624,7 +622,7 @@ export class CallFocusAnalysisService {
                         byKey,
                         methodologyPassToStore(methodologyResult, resolved),
                         promptVersionFor(quoteEvidence),
-                        portal.rulesTag,
+                        rulesTag,
                     ),
                 };
             }
@@ -640,17 +638,13 @@ export class CallFocusAnalysisService {
             // Обрыв связи — не вина менеджера (26.11.2026): закрытие и отказ,
             // до которых разговор не дошёл, становятся неактуальными ДО
             // ограничителей — иначе ограничитель успел бы срезать их оценку.
-            // Правила разбора портала — тоже до ограничителей, по метке
-            // правил этого разбора (без правил разбор не меняется).
+            // Страховка правил разбора портала здесь НЕ идёт: она одна, при
+            // приёме, на окончательном типе (синтез может его уточнить).
             Object.assign(
                 dto,
-                applyAnalysisRules(
+                applyConnectionLostRules(
                     `Фокус-разбор (${domain})`,
-                    applyConnectionLostRules(
-                        `Фокус-разбор (${domain})`,
-                        dto,
-                        this.logger,
-                    ),
+                    dto,
                     this.logger,
                 ),
             );
@@ -675,13 +669,15 @@ export class CallFocusAnalysisService {
             }
             // Ограничители ядра (все порталы) и методика портала: факты из
             // разбора, пункты модели и правил (спорные — «не знаем»),
-            // срез оценок до потолков.
+            // срез оценок до потолков. Блок правила холодного звонка был в
+            // задании — потребности не оценивались, ограничители по ним молчат.
             const applied = applyMethodologyToDto(
                 dto,
                 resolved,
                 methodologyResult,
                 materials.talkRatioMax,
                 verified.verification,
+                { needsNotAssessed: isColdDemoInTask(rulesTag) },
             );
             if (applied.capsTriggered > 0 || applied.methodology) {
                 const disputed = applied.methodology?.checkpointsDisputed;

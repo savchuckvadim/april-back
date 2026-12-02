@@ -2,12 +2,15 @@ import { Logger } from '@nestjs/common';
 import { LLM_MODELS } from '@lib/ai-rag';
 import {
     analysisRulesTagFor,
+    analysisRulesTagForType,
+    promptRulesFor,
     renderAnalysisRulesBlock,
     renderAnalysisRulesClassifyBlock,
 } from '../analysis-rules/analysis-rules.util';
 import {
     NO_PORTAL_PROMPT_SETTINGS,
     portalPromptSettingsOf,
+    portalRulesPromptFor,
 } from '../analysis-rules/portal-prompt.util';
 import { CallReportPipelineUseCase } from '../use-cases/call-report-pipeline.use-case';
 import {
@@ -82,21 +85,36 @@ describe('правила разбора: функции блоков и метк
         expect(analysisRulesTagFor(undefined)).toBeNull();
     });
 
+    it('метка задания — только правила, блок которых в задании этого типа был', () => {
+        expect(analysisRulesTagForType(['cold_demo'], 'cold')).toBe(
+            'cold-demo@7',
+        );
+        for (const callType of ['presentation', 'other', null]) {
+            expect(analysisRulesTagForType(['cold_demo'], callType)).toBeNull();
+        }
+        expect(analysisRulesTagForType([], 'cold')).toBeNull();
+        expect(promptRulesFor(['cold_demo'], 'cold')).toEqual(['cold_demo']);
+        expect(promptRulesFor(['cold_demo'], 'presentation')).toEqual([]);
+    });
+
     it('поправки задания из настроек: настройки старого вида (без поля) — правил нет', () => {
         expect(
             portalPromptSettingsOf({
                 presentationStrictness: 'strict',
             } as never),
         ).toEqual(NO_PORTAL_PROMPT_SETTINGS);
-        expect(
-            portalPromptSettingsOf({
-                presentationStrictness: 'strict',
-                analysisRules: ['cold_demo'],
-            }),
-        ).toEqual({
-            strictnessBlock: '',
-            rules: ['cold_demo'],
+        const portal = portalPromptSettingsOf({
+            presentationStrictness: 'strict',
+            analysisRules: ['cold_demo'],
+        });
+        expect(portal).toEqual({ strictnessBlock: '', rules: ['cold_demo'] });
+        expect(portalRulesPromptFor(portal, 'cold')).toEqual({
+            block: BLOCK,
             rulesTag: 'cold-demo@7',
+        });
+        expect(portalRulesPromptFor(portal, 'presentation')).toEqual({
+            block: '',
+            rulesTag: null,
         });
     });
 });
@@ -121,13 +139,13 @@ describe('правила разбора: проводка в задания мо
         expect(dto?.rulesTag).toBe('cold-demo@7');
     });
 
-    it('фокус-разбор презентации при включённом правиле: блока нет, метка правил есть', async () => {
+    it('фокус-разбор презентации при включённом правиле: ни блока, ни метки — блока в задании не было', async () => {
         const { service, calls } = makeFocusService(WITH_RULES);
 
         const dto = await service.run(RULES_DOMAIN, 'текст', 'presentation');
 
         for (const call of calls) expect(call.system).not.toContain(BLOCK);
-        expect(dto?.rulesTag).toBe('cold-demo@7');
+        expect(persisted(dto)).not.toHaveProperty('rulesTag');
     });
 
     it('без правил — ни блока, ни метки', async () => {

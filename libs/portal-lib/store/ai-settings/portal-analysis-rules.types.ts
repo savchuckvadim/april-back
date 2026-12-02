@@ -27,7 +27,7 @@ export const PORTAL_ANALYSIS_RULE_TITLES: Readonly<
     Record<PortalAnalysisRuleCode, string>
 > = {
     cold_demo:
-        'Холодный звонок: цель — согласие клиента посмотреть систему; до согласия потребности не выявляются',
+        'Холодный звонок: цель — согласие клиента посмотреть систему; потребности не оцениваются',
 };
 
 /**
@@ -100,6 +100,41 @@ export function analysisRulesTagOf(
                 `${PORTAL_ANALYSIS_RULE_TAGS[code]}${VERSION_SEPARATOR}${versionOf(code)}`,
         )
         .join(TAG_SEPARATOR);
+}
+
+/** Часть метки правил: имя правила и номер его версии. */
+const TAG_PART = /^([a-z][a-z-]*)@(\d+)$/;
+
+/** Разобранная метка правил: известные правила и части, которые не узнаны. */
+export interface ParsedAnalysisRulesTag {
+    codes: PortalAnalysisRuleCode[];
+    unknown: string[];
+}
+
+/**
+ * Разбор метки правил «имя@версия,…» (например, присланной внешним
+ * агентом): правила перечня по имени — в `codes` (порядок перечня, без
+ * повторов), всё остальное (чужое имя, нет версии, мусор) — в `unknown`.
+ */
+export function parseAnalysisRulesTag(
+    rulesTag: string | null | undefined,
+): ParsedAnalysisRulesTag {
+    const codes: PortalAnalysisRuleCode[] = [];
+    const unknown: string[] = [];
+    for (const part of (rulesTag ?? '').split(TAG_SEPARATOR)) {
+        const trimmed = part.trim();
+        if (trimmed === '') continue;
+        const name = TAG_PART.exec(trimmed)?.[1];
+        const code = PORTAL_ANALYSIS_RULE_CODES.find(
+            item => PORTAL_ANALYSIS_RULE_TAGS[item] === name,
+        );
+        if (code === undefined) unknown.push(trimmed);
+        else if (!codes.includes(code)) codes.push(code);
+    }
+    return {
+        codes: PORTAL_ANALYSIS_RULE_CODES.filter(code => codes.includes(code)),
+        unknown,
+    };
 }
 
 /**
