@@ -112,8 +112,11 @@ function checkpointOf(item: Json): CallPageCheckpointView | null {
         ...(item.kind === 'error' ? { kind: 'error' as const } : {}),
         // Не проверен из-за сбоя запроса группы (правка ревью 02.12.2026).
         ...(item.unchecked === true ? { unchecked: true as const } : {}),
-        // Спорный вердикт (проверка вердиктов методики).
+        // Спорный вердикт и правило, не оценённое из-за спорного пункта.
         ...readCheckpointDispute(item),
+        ...(item.dependsOnDisputed === true
+            ? { dependsOnDisputed: true as const }
+            : {}),
         ...(item.subject === 'client' ? { subject: 'client' as const } : {}),
     };
 }

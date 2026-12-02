@@ -149,4 +149,37 @@ describe('страница звонка: спорные пункты метод�
         expect(legacy.methodology?.checkpointsTotal).toBe(1);
         expect(legacy.methodology?.checkpointsDisputed).toBeUndefined();
     });
+
+    it('правило от спорного пункта — «Не оценено: зависит от спорного пункта», не «Не относится к звонку», в счёт не входит', () => {
+        const withRule = pageOf({
+            ...ANALYSIS,
+            methodology: {
+                ...ANALYSIS.methodology,
+                checkpointsDone: undefined,
+                checkpointsTotal: undefined,
+                checkpoints: [
+                    ...ANALYSIS.methodology.checkpoints,
+                    point('Бюджет обсуждён до цены', {
+                        status: 'not_applicable',
+                        dependsOnDisputed: true,
+                    }),
+                    point('Демо по записи', { status: 'not_applicable' }),
+                ],
+            },
+        });
+        const [rule, plain] = withRule.methodology?.checkpoints.slice(3) ?? [];
+        expect(rule).toMatchObject({
+            status: 'not_applicable',
+            statusTitle: 'Не оценено: зависит от спорного пункта',
+            tone: 'neutral',
+            dependsOnDisputed: true,
+        });
+        expect(plain.statusTitle).toBe('Не относится к звонку');
+        expect(plain).not.toHaveProperty('dependsOnDisputed');
+        // Запасной счёт: правило «не применимо» — ни в выполненных, ни в применимых.
+        expect(withRule.methodology).toMatchObject({
+            checkpointsDone: 1,
+            checkpointsTotal: 1,
+        });
+    });
 });

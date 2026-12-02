@@ -112,6 +112,23 @@ describe('buildAnalysisPreviewTexts: неполный разбор', () => {
         ]);
     });
 
+    it('правило от спорного пункта — «не оценено: зависит от спорного пункта», не «не применимо»', () => {
+        expect(
+            readAnalysisTexts({
+                methodology: {
+                    checkpoints: [
+                        {
+                            title: 'Бюджет до цены',
+                            status: 'not_applicable',
+                            dependsOnDisputed: true,
+                        },
+                        { title: 'Демо', status: 'not_applicable' },
+                    ],
+                },
+            }).methodology?.checkpoints.map(item => item.status),
+        ).toEqual(['не оценено: зависит от спорного пункта', 'не применимо']);
+    });
+
     it('действующего разбора нет — текстов «до» нет', () => {
         for (const before of [null, undefined, 'строка', 42, [], {}]) {
             const texts = buildAnalysisPreviewTexts(FULL_AFTER, before);

@@ -118,13 +118,13 @@ describe('mergeMethodologyGroupAnswers', () => {
         expect(merged.groupsUnchecked).toBeUndefined();
     });
 
-    it('запрос спиралей ответил spirals: null (показа не было) — пустой список, а не мусор; без поля — мусор', () => {
+    it('запрос спиралей ответил spirals: null — годный ответ и остаётся null, как в одном запросе; без поля — мусор', () => {
         const spirals = requests()[3];
 
         const empty = mergeMethodologyGroupAnswers(ORDER, [
             { request: spirals, result: { checkpoints: [], spirals: null } },
         ]);
-        expect(empty.spirals).toEqual([]);
+        expect(empty.spirals).toBeNull();
         expect(empty.groupsUnchecked).toBeUndefined();
         expect(
             isUsableGroupAnswer({
