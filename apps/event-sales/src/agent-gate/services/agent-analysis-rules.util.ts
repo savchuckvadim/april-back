@@ -1,5 +1,6 @@
 import { Logger } from '@nestjs/common';
 import { AgentCallAnalysisDto } from '../dto/agent-analysis-request.dto';
+import { applyColdDemoRule } from './agent-analysis-cold-demo.util';
 
 /**
  * Правила разбора портала после модели (02.12.2026) — страховка кодом к
@@ -25,8 +26,11 @@ export type AnalysisRuleGuard = (
     logger: Pick<Logger, 'log'>,
 ) => AgentCallAnalysisDto;
 
-/** Страховки правил разбора портала в порядке перечня. */
-const ANALYSIS_RULE_GUARDS: readonly AnalysisRuleGuard[] = [];
+/**
+ * Страховки правил разбора портала в порядке перечня: холодный звонок —
+ * раздел «Выявление потребностей» неактуален (agent-analysis-cold-demo).
+ */
+const ANALYSIS_RULE_GUARDS: readonly AnalysisRuleGuard[] = [applyColdDemoRule];
 
 /** Метка правил разбора портала, с которой сделан разбор; нет — null. */
 export function analysisRulesTagOfDto(

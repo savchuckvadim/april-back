@@ -1,6 +1,10 @@
 import { Logger } from '@nestjs/common';
+import { CALL_COLD_DEMO_BLOCK } from '../contracts/call-cold-demo.contract';
+import { promptFingerprint } from './analysis-rules.fixture';
 import {
+    COLD_DEMO_SCENARIOS,
     PROMPT_SCENARIO_NAMES,
+    scenarioCalls,
     scenarioFingerprint,
     type PromptScenarioName,
 } from './analysis-rules.prompt-scenarios';
@@ -15,6 +19,10 @@ import {
  * Отпечатки сняты с кода ДО правил разбора (863c8eba, 02.12.2026) теми же
  * сценариями (analysis-rules.prompt-scenarios). Правка, которая их меняет,
  * протекла в задание портала без правил — чинить код, а не отпечатки.
+ *
+ * С правилом холодного звонка (cold_demo) задание холодного и звонка под
+ * презентацию — то же задание плюс блок правила, и только он; задание
+ * остальных типов прежнее.
  */
 
 type Fingerprint = Record<string, string>;
@@ -136,13 +144,37 @@ describe('правила разбора портала: без правил за
         },
     );
 
-    it.each(PROMPT_SCENARIO_NAMES)(
-        '%s: правило включено, но в задание пока ничего не пишет — снимок до правил',
+    it.each(
+        PROMPT_SCENARIO_NAMES.filter(
+            name => !COLD_DEMO_SCENARIOS.includes(name),
+        ),
+    )(
+        '%s: правило холодного звонка включено, тип вне правила — снимок до правил',
         async name => {
             expect(
                 await scenarioFingerprint(name, {
                     analysisRules: ['cold_demo'],
                 }),
+            ).toEqual(BASE_PROMPT_FINGERPRINTS[name]);
+        },
+    );
+
+    it.each(COLD_DEMO_SCENARIOS)(
+        '%s: правило холодного звонка включено — блок ровно один раз в каждом задании, без блока — снимок до правил',
+        async name => {
+            const calls = await scenarioCalls(name, {
+                analysisRules: ['cold_demo'],
+            });
+            for (const call of calls) {
+                expect(call.system.split(CALL_COLD_DEMO_BLOCK)).toHaveLength(2);
+            }
+            expect(
+                promptFingerprint(
+                    calls.map(call => ({
+                        ...call,
+                        system: call.system.replace(CALL_COLD_DEMO_BLOCK, ''),
+                    })),
+                ),
             ).toEqual(BASE_PROMPT_FINGERPRINTS[name]);
         },
     );

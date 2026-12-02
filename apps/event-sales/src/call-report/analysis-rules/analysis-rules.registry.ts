@@ -1,5 +1,12 @@
-import type { CallReportCallTypeCode } from '@lib/portal-lib/pbx/pbx-aicall-smart';
+import {
+    CALL_REPORT_COLD_DEMO_CALL_TYPES,
+    type CallReportCallTypeCode,
+} from '@lib/portal-lib/pbx/pbx-aicall-smart';
 import type { PortalAnalysisRuleCode } from '@lib/portal-lib/store/ai-settings/portal-analysis-rules.types';
+import {
+    CALL_COLD_DEMO_BLOCK,
+    CALL_COLD_DEMO_RULE_VERSION,
+} from '../contracts/call-cold-demo.contract';
 
 /**
  * Что каждое правило разбора портала (перечень — portal-analysis-rules.types
@@ -35,7 +42,13 @@ export interface AnalysisRuleSpec {
 export const ANALYSIS_RULE_SPECS: Readonly<
     Record<PortalAnalysisRuleCode, AnalysisRuleSpec>
 > = {
-    // Холодный звонок — цель показ: блок задания и страховка — отдельным
-    // шагом; пока правило в задание ничего не пишет.
-    cold_demo: { version: 1, callTypes: [], block: '', classifyBlock: '' },
+    // Холодный звонок — цель показ: блок у холодного и звонка под
+    // презентацию; определение типа звонка правило не трогает (блока
+    // классификатора нет).
+    cold_demo: {
+        version: CALL_COLD_DEMO_RULE_VERSION,
+        callTypes: CALL_REPORT_COLD_DEMO_CALL_TYPES,
+        block: CALL_COLD_DEMO_BLOCK,
+        classifyBlock: '',
+    },
 };
