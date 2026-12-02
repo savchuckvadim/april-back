@@ -3,6 +3,7 @@ import {
     CONVERSATION_CANDIDATE_RADIUS_MS,
     CONVERSATION_CHECK_CACHE_TTL_SEC,
     CONVERSATION_CHECK_MAX_ATTEMPTS,
+    CONVERSATION_CHECK_VERSION,
     CONVERSATION_MIN_RECORDS,
 } from '../conversation-service.const';
 
@@ -19,6 +20,10 @@ describe('константы сервиса источника разбора', 
 
     it('кэш проверок живёт 30 суток', () => {
         expect(CONVERSATION_CHECK_CACHE_TTL_SEC).toBe(2_592_000);
+    });
+
+    it('версия задания проверки в ключе кэша — v2 (ответы на прежнее задание не читаются)', () => {
+        expect(CONVERSATION_CHECK_VERSION).toBe('v2');
     });
 
     it('разговор — не меньше двух записей', () => {

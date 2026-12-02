@@ -54,8 +54,8 @@ describe('ConversationSourceService.resolve — сбои модели', () => {
         expect(log.warn).toHaveBeenCalledWith(
             expect.stringContaining('запрос не удался (попытка 1)'),
         );
-        expect(log.warn).toHaveBeenCalledWith(
-            expect.stringContaining('проверка не удалась'),
+        expect(log.log).toHaveBeenCalledWith(
+            `Разговор из нескольких записей (${DOMAIN}), проверка записей 1 и 2: проверка не удалась (сбой модели) — записи считаются отдельными разговорами`,
         );
     });
 

@@ -46,11 +46,13 @@ export const CALL_CONTINUATION_SCHEMA = {
 
 /** Задание (system); вход (user) — buildCallContinuationUserContent. */
 export const CALL_CONTINUATION_PROMPT = `Ты проверяешь, являются ли две записи телефонных звонков одним разговором.
-Обе записи — звонки одного и того же менеджера по продажам по одной и той же
-сделке, вторая началась вскоре после конца первой. Часто это один разговор:
-связь оборвалась, и кто-то перезвонил. Но бывает и иначе: первый разговор
-закончился как положено, а второй — новый звонок по другому поводу, звонок
-другому человеку в той же компании или недозвон.
+Обе записи — звонки одного и того же менеджера по продажам, вторая началась
+вскоре после конца первой. В CRM записи могут быть привязаны к разным
+карточкам (сделка, контакт, компания) — решай только по тексту. Часто это
+один разговор: связь оборвалась или что-то не заработало, и кто-то
+перезвонил. Но бывает и иначе: первый разговор закончился как положено, а
+второй — новый звонок по другому поводу, звонок другому человеку или другому
+клиенту, или недозвон.
 
 Перед тобой конец первой записи и начало второй. Реши, продолжает ли вторая
 запись тот же разговор.
@@ -60,10 +62,18 @@ export const CALL_CONTINUATION_PROMPT = `Ты проверяешь, являют
 остановились», «продолжим»; во второй продолжают ту же тему без нового
 знакомства и без нового повода; тот же собеседник.
 
-Признаки отдельного разговора: в первой записи стороны попрощались и обо всём
-договорились; во второй менеджер заново представляется и называет новый повод;
-отвечает другой человек, и разговор начинается сначала; вторая запись —
-автоответчик, гудки или «перезвоните позже».
+Особый случай: первая запись кончилась договорённостью перезвонить через
+несколько минут из-за технической проблемы (не видно экрана, пропал звук,
+сорвалась демонстрация, не открывается доступ, плохая связь) — это
+продолжение, даже если стороны попрощались. Новое приветствие и повторное
+представление во второй записи при той же теме и том же собеседнике — тоже
+продолжение.
+
+Признаки отдельного разговора: первый разговор был завершён по существу —
+стороны обо всём договорились и попрощались без уговора сразу перезвонить;
+во второй записи другая тема или новый повод звонка; отвечает другой человек,
+и разговор начинается сначала; вторая запись — автоответчик, гудки или
+«перезвоните позже».
 
 Верни:
 - continuation — true, если вторая запись продолжает тот же разговор; иначе
@@ -117,6 +127,40 @@ export interface CallContinuationVerdict {
     reason: string;
 }
 
+/** Ответ модели как он есть — для журнала: что ответила, насколько уверена, почему. */
+export interface CallContinuationAnswer {
+    /** Что ответила модель (до правила уверенности). */
+    continuation: boolean;
+    /** Уверенность; не из списка или нет — null. */
+    confidence: CallContinuationConfidence | null;
+    /** Пояснение модели, обрезанное до CONVERSATION_REASON_MAX_CHARS. */
+    reason: string;
+}
+
+/**
+ * Ответ модели → ответ как он есть. Не объект или continuation не boolean —
+ * null (запрос не удался).
+ */
+export function readCallContinuationAnswer(
+    raw: unknown,
+): CallContinuationAnswer | null {
+    if (!isRecord(raw) || typeof raw.continuation !== 'boolean') return null;
+    const confidence = CALL_CONTINUATION_CONFIDENCES.find(
+        item => item === raw.confidence,
+    );
+
+    return {
+        continuation: raw.continuation,
+        confidence: confidence ?? null,
+        reason: clipText(raw.reason, CONVERSATION_REASON_MAX_CHARS),
+    };
+}
+
+/** Склеивать можно только при continuation true И confidence high. */
+export const isConfidentContinuation = (
+    answer: CallContinuationAnswer,
+): boolean => answer.continuation && answer.confidence === CONFIDENT;
+
 /**
  * Ответ модели → итог проверки. Не объект или continuation не boolean —
  * null (запрос не удался). Склеивать можно только при continuation true И
@@ -125,10 +169,12 @@ export interface CallContinuationVerdict {
 export function parseCallContinuationResponse(
     raw: unknown,
 ): CallContinuationVerdict | null {
-    if (!isRecord(raw) || typeof raw.continuation !== 'boolean') return null;
+    const answer = readCallContinuationAnswer(raw);
 
-    return {
-        continuation: raw.continuation && raw.confidence === CONFIDENT,
-        reason: clipText(raw.reason, CONVERSATION_REASON_MAX_CHARS),
-    };
+    return answer === null
+        ? null
+        : {
+              continuation: isConfidentContinuation(answer),
+              reason: answer.reason,
+          };
 }

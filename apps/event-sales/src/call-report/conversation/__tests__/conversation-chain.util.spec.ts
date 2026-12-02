@@ -1,5 +1,6 @@
 import {
     CONVERSATION_MAX_RECORDS,
+    CONVERSATION_OTHER_ENTITY_GAP_SEC,
     CONVERSATION_OVERLAP_TOLERANCE_SEC,
     CONVERSATION_WINDOW_SEC,
 } from '../conversation.const';
@@ -11,18 +12,28 @@ import {
 const T0 = new Date('2026-11-20T10:00:00.000Z');
 const at = (sec: number): Date => new Date(T0.getTime() + sec * 1000);
 
+/** Сущность CRM по умолчанию: все записи — по одной сделке. */
+const DEAL = 'deal:9001';
+
 /** Кандидат: начало — секунда от T0 (null — без даты), длительность по телефонии. */
 const cand = (
     transcriptionId: number,
     startSec: number | null,
     durationSec: number | null = 100,
+    entity = DEAL,
 ): ConversationCandidate => ({
     transcriptionId,
     startedAt: startSec === null ? null : at(startSec),
     durationSec,
+    entity,
 });
 
-const OPTIONS = { windowSec: CONVERSATION_WINDOW_SEC, maxRecords: 5 };
+/** Окна по умолчанию: одна сущность — 30 минут, разные — 10. */
+const OPTIONS = {
+    windowSec: CONVERSATION_WINDOW_SEC,
+    maxRecords: 5,
+    otherEntityWindowSec: CONVERSATION_OTHER_ENTITY_GAP_SEC,
+};
 const ids = (chain: readonly ConversationCandidate[]): number[] =>
     chain.map(item => item.transcriptionId);
 
@@ -112,16 +123,16 @@ describe('buildConversationChain: окно между записями', () => {
         expect(
             ids(
                 buildConversationChain(1, pair, {
+                    ...OPTIONS,
                     windowSec: 600,
-                    maxRecords: 5,
                 }),
             ),
         ).toEqual([1, 2]);
         expect(
             ids(
                 buildConversationChain(1, pair, {
+                    ...OPTIONS,
                     windowSec: 599,
-                    maxRecords: 5,
                 }),
             ),
         ).toEqual([1]);
@@ -180,6 +191,7 @@ describe('buildConversationChain: даты', () => {
             transcriptionId: 5,
             startedAt: new Date('нет'),
             durationSec: 10,
+            entity: DEAL,
         };
 
         expect(
@@ -225,7 +237,7 @@ describe('buildConversationChain: пределы и пустые случаи', 
         expect(
             ids(
                 buildConversationChain(2, chainOf(3), {
-                    windowSec: CONVERSATION_WINDOW_SEC,
+                    ...OPTIONS,
                     maxRecords: 2,
                 }),
             ),

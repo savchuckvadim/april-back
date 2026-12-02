@@ -16,12 +16,16 @@ import {
     type PendingCardNote,
 } from './conversation-early-card.util';
 import { earlyRecordsOf, mainRowOf } from './conversation-early.util';
+import { isOtherEntity, rowEntityOf } from './conversation-rows.util';
 import type { ConversationResolution } from './conversation-source.types';
 
-/** Ранняя запись и то, что для неё ещё не записано в таймлайн карточки. */
+/** Ранняя запись и что для неё сделать в Битриксе. */
 interface EarlyCard {
     row: TranscriptionPipelineView;
+    /** Что ещё не записано в таймлайн её карточки; нечего — null. */
     pending: PendingCardNote | null;
+    /** К какой карточке привязать её дело (карточка главной); не привязывать — null. */
+    bindTo: number | null;
 }
 
 /**
@@ -31,7 +35,11 @@ interface EarlyCard {
  *    прежнего разбора) — в её таймлайн одна запись «звонок — часть
  *    разговора» со ссылкой на разбор главной; поля карточки не меняются;
  *  - дело звонка ранней записи привязывается к карточке главной записи, чтобы
- *    в ней были все записи разговора.
+ *    в ней были все записи разговора. Только если обе записи привязаны к
+ *    одной сущности CRM: карточка главной принадлежит её сделке (контакту,
+ *    компании), и дело звонка другой сущности в ней не показываем — склейку
+ *    по ослабленному ключу подтверждает модель, и ошибочную привязку в
+ *    Битриксе потом не найти. Пропуск — строка в журнал.
  * Запись в таймлайн один раз: после неё в пометке ранней записи ставится
  * `cardNoted`. Сбой Битрикса не бросается наружу: разбор и пометки уже
  * записаны, ошибка уходит в журнал.
@@ -72,9 +80,10 @@ export class ConversationEarlyCardService {
         resolution: ConversationResolution,
         mainItemId: number | null,
     ): Promise<void> {
-        const domain = mainRowOf(resolution)?.domain;
+        const main = mainRowOf(resolution);
+        const domain = main?.domain;
         const early = earlyRecordsOf(resolution);
-        if (!domain || early.length === 0) return;
+        if (main === undefined || !domain || early.length === 0) return;
         const smartInfo = await this.smartResolver.resolve(domain);
         if (smartInfo === null) return;
         const stored = await this.ai.findByTranscriptionIds(
@@ -84,10 +93,13 @@ export class ConversationEarlyCardService {
             ({ row }): EarlyCard => ({
                 row,
                 pending: pendingCardNoteOf(this.recordsOf(stored, row)),
+                bindTo: this.bindTargetOf(row, main, mainItemId),
             }),
         );
-        // Делать нечего: карточки главной нет и в ранние карточки писать нечего.
-        if (mainItemId === null && cards.every(card => card.pending === null)) {
+        // Делать нечего: привязывать некуда и в ранние карточки писать нечего.
+        if (
+            cards.every(card => card.pending === null && card.bindTo === null)
+        ) {
             return;
         }
         const pageUrl = await this.callPageLinks
@@ -103,8 +115,27 @@ export class ConversationEarlyCardService {
                 resolution.rows.length,
                 pageUrl,
             );
-            await this.bindActivity(writer, smartInfo, card.row, mainItemId);
+            await this.bindActivity(writer, smartInfo, card.row, card.bindTo);
         }
+    }
+
+    /**
+     * Карточка, к которой привязать дело ранней записи: карточка главной, если
+     * она есть и обе записи привязаны к одной сущности CRM. Разные сущности —
+     * null и строка в журнал (см. описание класса).
+     */
+    private bindTargetOf(
+        row: TranscriptionPipelineView,
+        main: TranscriptionPipelineView,
+        mainItemId: number | null,
+    ): number | null {
+        if (mainItemId === null) return null;
+        if (!isOtherEntity(row, main)) return mainItemId;
+        this.logger.log(
+            `Запись ${row.id}: дело звонка не привязано к карточке #${mainItemId} главной записи ${main.id} — записи разговора привязаны к разным сущностям CRM (${rowEntityOf(row) ?? 'не задана'} и ${rowEntityOf(main) ?? 'не задана'})`,
+        );
+
+        return null;
     }
 
     /** Записи `ais` одной ранней записи. */
@@ -150,14 +181,14 @@ export class ConversationEarlyCardService {
         writer: AgentAnalysisTimelineWriter,
         smartInfo: CallReportSmartInfo,
         row: TranscriptionPipelineView,
-        mainItemId: number | null,
+        itemId: number | null,
     ): Promise<void> {
-        if (mainItemId === null) return;
+        if (itemId === null) return;
         try {
-            await writer.bindActivityToItem(smartInfo, row, mainItemId);
+            await writer.bindActivityToItem(smartInfo, row, itemId);
         } catch (error) {
             this.logger.warn(
-                `Запись ${row.id}: дело звонка не привязано к карточке #${mainItemId}: ${(error as Error).message}`,
+                `Запись ${row.id}: дело звонка не привязано к карточке #${itemId}: ${(error as Error).message}`,
             );
         }
     }

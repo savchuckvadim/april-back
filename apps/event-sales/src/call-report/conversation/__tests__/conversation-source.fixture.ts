@@ -2,6 +2,7 @@ import { Logger, NotFoundException } from '@nestjs/common';
 import {
     parseTranscriptionDurationSec,
     type TranscriptSegment,
+    type TranscriptionConversationQuery,
     type TranscriptionPipelineView,
 } from '@lib/call-lib';
 import { CALL_CONVERSATION_SETTING_KEYS } from '@lib/vendor-settings';
@@ -90,7 +91,11 @@ export interface FakeStoreOptions {
     unreadable?: readonly number[];
 }
 
-/** Подставное хранилище: выборка кандидатов повторяет условия настоящего запроса. */
+/**
+ * Подставное хранилище: выборка кандидатов повторяет условия настоящего
+ * запроса (домен, готовая расшифровка, менеджер, отрезок времени; сущность
+ * CRM не ограничивается — она есть в строке кандидата).
+ */
 export function fakeStore(
     rows: readonly TranscriptionPipelineView[],
     options: FakeStoreOptions = {},
@@ -104,24 +109,17 @@ export function fakeStore(
         return Promise.resolve(row);
     });
     const findConversationCandidates = jest.fn(
-        (
-            domain: string,
-            key: { userId: string; entityType: string; entityId: string },
-            from: Date,
-            to: Date,
-        ) =>
+        (domain: string, query: TranscriptionConversationQuery) =>
             Promise.resolve(
                 rows
                     .filter(
                         row =>
                             row.domain === domain &&
                             row.status === 'done' &&
-                            row.userId === key.userId &&
-                            row.entityType === key.entityType &&
-                            row.entityId === key.entityId &&
+                            row.userId === query.userId &&
                             row.callStartedAt !== null &&
-                            row.callStartedAt >= from &&
-                            row.callStartedAt <= to,
+                            row.callStartedAt >= query.from &&
+                            row.callStartedAt <= query.to,
                     )
                     .sort(
                         (left, right) =>
@@ -136,6 +134,8 @@ export function fakeStore(
                         durationSec: parseTranscriptionDurationSec(
                             row.durationSec,
                         ),
+                        entityType: row.entityType,
+                        entityId: row.entityId,
                     })),
             ),
     );

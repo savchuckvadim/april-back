@@ -10,13 +10,12 @@ import { PrismaService } from '@lib/core';
 import { Prisma, Transcription } from 'generated/prisma';
 import { TranscriptionBaseDto } from '../dto/transcription.store.dto';
 import {
-    TRANSCRIPTION_CONVERSATION_CANDIDATE_SELECT,
-    toConversationCandidate,
+    conversationCandidateFindArgs,
+    mergeConversationCandidates,
 } from '../lib/conversation-candidate.mapper';
-import {
-    TRANSCRIPTION_CONVERSATION_CANDIDATES_LIMIT,
-    type TranscriptionConversationCandidate,
-    type TranscriptionConversationKey,
+import type {
+    TranscriptionConversationCandidate,
+    TranscriptionConversationQuery,
 } from '../types/transcription-conversation.types';
 import {
     TranscriptionPipelineUpdateInput,
@@ -425,25 +424,15 @@ export class TranscriptionPrismaRepository implements TranscriptionRepository {
 
     async findConversationCandidates(
         domain: string,
-        key: TranscriptionConversationKey,
-        from: Date,
-        to: Date,
+        query: TranscriptionConversationQuery,
     ): Promise<TranscriptionConversationCandidate[]> {
-        const rows = await this.prisma.transcription.findMany({
-            where: {
-                domain,
-                status: 'done',
-                user_id: key.userId,
-                entity_type: key.entityType,
-                entity_id: key.entityId,
-                call_started_at: { gte: from, lte: to },
-            },
-            select: TRANSCRIPTION_CONVERSATION_CANDIDATE_SELECT,
-            orderBy: [{ call_started_at: 'asc' }, { id: 'asc' }],
-            take: TRANSCRIPTION_CONVERSATION_CANDIDATES_LIMIT,
-        });
+        const [before, after] = conversationCandidateFindArgs(domain, query);
+        const [earlier, later] = await Promise.all([
+            this.prisma.transcription.findMany(before),
+            this.prisma.transcription.findMany(after),
+        ]);
 
-        return rows.map(toConversationCandidate);
+        return mergeConversationCandidates(earlier, later);
     }
 
     /** Done-строки автоконвейера домена — общее условие выборок. */

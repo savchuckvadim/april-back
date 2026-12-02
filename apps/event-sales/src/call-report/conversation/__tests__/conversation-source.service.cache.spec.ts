@@ -102,10 +102,10 @@ describe('ConversationSourceService.resolve — кэш проверок', () => 
         await service.resolve(DOMAIN, 2);
 
         expect([...redis.store.keys()]).toEqual([
-            'event-sales:conversation-check:v1:1:2',
+            'event-sales:conversation-check:v2:1:2',
         ]);
         expect(redis.client.set).toHaveBeenCalledWith(
-            'event-sales:conversation-check:v1:1:2',
+            'event-sales:conversation-check:v2:1:2',
             expect.any(String),
             'EX',
             2_592_000,
@@ -179,10 +179,11 @@ describe('ConversationSourceService — состояния на звонок н�
     afterEach(() => jest.restoreAllMocks());
 
     it('два разговора разбираются одновременно, ответы и расход не смешиваются', async () => {
+        // Второй разговор — по другой сделке тем же днём, через пять часов.
         const rows = [
             ...chainRows(2),
-            makeRow(3, { entityId: '9002', callStartedAt: at(0) }),
-            makeRow(4, { entityId: '9002', callStartedAt: at(120) }),
+            makeRow(3, { entityId: '9002', callStartedAt: at(18_000) }),
+            makeRow(4, { entityId: '9002', callStartedAt: at(18_120) }),
         ];
         const { service, calls } = makeConversationService({
             rows,

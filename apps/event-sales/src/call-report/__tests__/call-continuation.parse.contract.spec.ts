@@ -1,5 +1,59 @@
 import { CONVERSATION_REASON_MAX_CHARS } from '../conversation/conversation.const';
-import { parseCallContinuationResponse } from '../contracts/call-continuation.contract';
+import {
+    isConfidentContinuation,
+    parseCallContinuationResponse,
+    readCallContinuationAnswer,
+} from '../contracts/call-continuation.contract';
+
+describe('readCallContinuationAnswer: ответ как он есть (для журнала)', () => {
+    it('ответ, уверенность и пояснение — без правила уверенности', () => {
+        expect(
+            readCallContinuationAnswer({
+                continuation: true,
+                confidence: 'low',
+                reason: '  судить не по чему ',
+            }),
+        ).toEqual({
+            continuation: true,
+            confidence: 'low',
+            reason: 'судить не по чему',
+        });
+    });
+
+    it('уверенность не из списка или её нет — null', () => {
+        for (const confidence of [undefined, null, 'HIGH', 'medium', 1]) {
+            expect(
+                readCallContinuationAnswer({ continuation: false, confidence })
+                    ?.confidence,
+            ).toBeNull();
+        }
+    });
+
+    it('не объект или continuation не boolean — null', () => {
+        for (const raw of [null, 'ответ', [], { continuation: 'true' }]) {
+            expect(readCallContinuationAnswer(raw)).toBeNull();
+        }
+    });
+
+    it('склеивать можно только при «да» с уверенностью high', () => {
+        const answer = (continuation: boolean, confidence: 'high' | 'low') => ({
+            continuation,
+            confidence,
+            reason: '',
+        });
+
+        expect(isConfidentContinuation(answer(true, 'high'))).toBe(true);
+        expect(isConfidentContinuation(answer(true, 'low'))).toBe(false);
+        expect(isConfidentContinuation(answer(false, 'high'))).toBe(false);
+        expect(
+            isConfidentContinuation({
+                continuation: true,
+                confidence: null,
+                reason: '',
+            }),
+        ).toBe(false);
+    });
+});
 
 describe('parseCallContinuationResponse', () => {
     it('continuation true и confidence high — склеивать можно', () => {

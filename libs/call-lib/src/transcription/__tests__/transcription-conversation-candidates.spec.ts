@@ -3,20 +3,24 @@ import { TranscriptionStoreService } from '../services/transcription.store.servi
 import { TRANSCRIPTION_CONVERSATION_CANDIDATES_LIMIT } from '../types/transcription-conversation.types';
 
 /**
- * Кандидаты в записи одного разговора (склейка записей): условия запроса к
- * таблице расшифровок, приведение полей и обёртка в хранилище. Подставной
- * Prisma-клиент: настоящей базы нет.
+ * Кандидаты в записи одного разговора (склейка записей): условия двух
+ * запросов к таблице расшифровок (до звонка-якоря и после него), приведение
+ * полей, порядок и обёртка в хранилище. Подставной Prisma-клиент: настоящей
+ * базы нет.
  */
 const DOMAIN = 'garant.bitrix24.ru';
-const KEY = { userId: '17', entityType: 'deal', entityId: '9001' };
 const FROM = new Date('2026-11-20T00:00:00Z');
+const AROUND = new Date('2026-11-20T10:00:00Z');
 const TO = new Date('2026-11-21T00:00:00Z');
+const QUERY = { userId: '17', around: AROUND, from: FROM, to: TO };
 
 interface CandidateRow {
     id: bigint;
     activity_id: string | null;
     call_started_at: Date | null;
     duration: string | null;
+    entity_type: string | null;
+    entity_id: string | null;
 }
 
 /** Поля строки, которые тест меняет. */
@@ -27,6 +31,8 @@ const row = (over: RowOverrides = {}): CandidateRow => ({
     activity_id: '5001',
     call_started_at: new Date('2026-11-20T10:00:00Z'),
     duration: '120',
+    entity_type: 'deal',
+    entity_id: '9001',
     ...over,
 });
 
@@ -38,73 +44,111 @@ interface FindManyArgs {
     take: number;
 }
 
-/** Prisma с одним findMany, который вернёт переданные строки. */
-function prismaWith(rows: CandidateRow[]) {
+/**
+ * Prisma с одним findMany: первый вызов (записи до якоря) вернёт `before`,
+ * второй (после якоря) — `after`.
+ */
+function prismaWith(before: CandidateRow[], after: CandidateRow[] = []) {
     const findMany = jest
         .fn<Promise<CandidateRow[]>, [FindManyArgs]>()
-        .mockResolvedValue(rows);
+        .mockResolvedValueOnce(before)
+        .mockResolvedValueOnce(after);
 
     return { prisma: { transcription: { findMany } }, findMany };
 }
 
+const repositoryOf = (prisma: unknown) =>
+    new TranscriptionPrismaRepository(prisma as never);
+
 describe('TranscriptionPrismaRepository.findConversationCandidates', () => {
-    it('условия: домен, готовая расшифровка, менеджер, сущность, отрезок времени звонка', async () => {
+    it('два запроса: до якоря (включая его время) и после — домен, готовая расшифровка, менеджер; сущность не ограничивается', async () => {
         const { prisma, findMany } = prismaWith([]);
-        const repository = new TranscriptionPrismaRepository(prisma as never);
 
-        await repository.findConversationCandidates(DOMAIN, KEY, FROM, TO);
+        await repositoryOf(prisma).findConversationCandidates(DOMAIN, QUERY);
 
-        expect(findMany).toHaveBeenCalledTimes(1);
+        expect(findMany).toHaveBeenCalledTimes(2);
         expect(findMany.mock.calls[0][0].where).toEqual({
             domain: DOMAIN,
             status: 'done',
             user_id: '17',
-            entity_type: 'deal',
-            entity_id: '9001',
-            call_started_at: { gte: FROM, lte: TO },
+            call_started_at: { gte: FROM, lte: AROUND },
+        });
+        expect(findMany.mock.calls[1][0].where).toEqual({
+            domain: DOMAIN,
+            status: 'done',
+            user_id: '17',
+            call_started_at: { gt: AROUND, lte: TO },
         });
     });
 
-    it('берёт только лёгкие колонки: без text и segments', async () => {
+    it('берёт только лёгкие колонки с сущностью CRM: без text и segments', async () => {
         const { prisma, findMany } = prismaWith([]);
 
-        await new TranscriptionPrismaRepository(
-            prisma as never,
-        ).findConversationCandidates(DOMAIN, KEY, FROM, TO);
+        await repositoryOf(prisma).findConversationCandidates(DOMAIN, QUERY);
 
-        const { select } = findMany.mock.calls[0][0];
-        expect(select).toEqual({
-            id: true,
-            activity_id: true,
-            call_started_at: true,
-            duration: true,
-        });
-        expect(select).not.toHaveProperty('text');
-        expect(select).not.toHaveProperty('segments');
+        for (const [args] of findMany.mock.calls) {
+            expect(args.select).toEqual({
+                id: true,
+                activity_id: true,
+                call_started_at: true,
+                duration: true,
+                entity_type: true,
+                entity_id: true,
+            });
+            expect(args.select).not.toHaveProperty('text');
+            expect(args.select).not.toHaveProperty('segments');
+        }
     });
 
-    it('порядок: по времени звонка, затем по номеру; предел строк — 50', async () => {
+    it('ближайшие к якорю: до него — от поздних к ранним, после — от ранних к поздним; предел 50 с каждой стороны', async () => {
         const { prisma, findMany } = prismaWith([]);
 
-        await new TranscriptionPrismaRepository(
-            prisma as never,
-        ).findConversationCandidates(DOMAIN, KEY, FROM, TO);
+        await repositoryOf(prisma).findConversationCandidates(DOMAIN, QUERY);
 
-        const query = findMany.mock.calls[0][0];
-        expect(query.orderBy).toEqual([
+        const [before, after] = findMany.mock.calls.map(([args]) => args);
+        expect(before.orderBy).toEqual([
+            { call_started_at: 'desc' },
+            { id: 'desc' },
+        ]);
+        expect(after.orderBy).toEqual([
             { call_started_at: 'asc' },
             { id: 'asc' },
         ]);
-        expect(query.take).toBe(50);
+        expect(before.take).toBe(50);
+        expect(after.take).toBe(50);
         expect(TRANSCRIPTION_CONVERSATION_CANDIDATES_LIMIT).toBe(50);
     });
 
-    it('приводит номер (BigInt) и длительность (строка секунд) к числам', async () => {
+    it('итог — по порядку звонков: ранние развёрнуты, за ними поздние', async () => {
+        const { prisma } = prismaWith(
+            [row({ id: BigInt(3) }), row({ id: BigInt(2) })],
+            [row({ id: BigInt(4) }), row({ id: BigInt(5) })],
+        );
+
+        const result = await repositoryOf(prisma).findConversationCandidates(
+            DOMAIN,
+            QUERY,
+        );
+
+        expect(result.map(item => item.id)).toEqual([2, 3, 4, 5]);
+    });
+
+    it('строки из базы не меняются (развёрнута копия)', async () => {
+        const before = [row({ id: BigInt(3) }), row({ id: BigInt(2) })];
+        const { prisma } = prismaWith(before);
+
+        await repositoryOf(prisma).findConversationCandidates(DOMAIN, QUERY);
+
+        expect(before.map(item => item.id)).toEqual([BigInt(3), BigInt(2)]);
+    });
+
+    it('приводит номер (BigInt) и длительность (строка секунд) к числам, сущность — как есть', async () => {
         const { prisma } = prismaWith([row()]);
 
-        const result = await new TranscriptionPrismaRepository(
-            prisma as never,
-        ).findConversationCandidates(DOMAIN, KEY, FROM, TO);
+        const result = await repositoryOf(prisma).findConversationCandidates(
+            DOMAIN,
+            QUERY,
+        );
 
         expect(result).toEqual([
             {
@@ -112,6 +156,8 @@ describe('TranscriptionPrismaRepository.findConversationCandidates', () => {
                 activityId: '5001',
                 callStartedAt: new Date('2026-11-20T10:00:00Z'),
                 durationSec: 120,
+                entityType: 'deal',
+                entityId: '9001',
             },
         ]);
         expect(typeof result[0].id).toBe('number');
@@ -119,16 +165,17 @@ describe('TranscriptionPrismaRepository.findConversationCandidates', () => {
 
     it('мусорная, пустая, нулевая и отрицательная длительность — null', async () => {
         const { prisma } = prismaWith([
-            row({ id: BigInt(1), duration: 'abc' }),
-            row({ id: BigInt(2), duration: null }),
-            row({ id: BigInt(3), duration: '-30' }),
-            row({ id: BigInt(4), duration: '0' }),
             row({ id: BigInt(5), duration: '' }),
+            row({ id: BigInt(4), duration: '0' }),
+            row({ id: BigInt(3), duration: '-30' }),
+            row({ id: BigInt(2), duration: null }),
+            row({ id: BigInt(1), duration: 'abc' }),
         ]);
 
-        const result = await new TranscriptionPrismaRepository(
-            prisma as never,
-        ).findConversationCandidates(DOMAIN, KEY, FROM, TO);
+        const result = await repositoryOf(prisma).findConversationCandidates(
+            DOMAIN,
+            QUERY,
+        );
 
         expect(result.map(item => item.id)).toEqual([1, 2, 3, 4, 5]);
         expect(result.map(item => item.durationSec)).toEqual([
@@ -140,40 +187,33 @@ describe('TranscriptionPrismaRepository.findConversationCandidates', () => {
         ]);
     });
 
-    it('номер активности и время звонка передаются как есть, в том числе пустые', async () => {
+    it('номер активности, время звонка и сущность передаются как есть, в том числе пустые', async () => {
         const { prisma } = prismaWith([
-            row({ activity_id: null, call_started_at: null }),
+            row({
+                activity_id: null,
+                call_started_at: null,
+                entity_type: null,
+                entity_id: null,
+            }),
         ]);
 
-        const result = await new TranscriptionPrismaRepository(
-            prisma as never,
-        ).findConversationCandidates(DOMAIN, KEY, FROM, TO);
+        const [result] = await repositoryOf(prisma).findConversationCandidates(
+            DOMAIN,
+            QUERY,
+        );
 
-        expect(result[0].activityId).toBeNull();
-        expect(result[0].callStartedAt).toBeNull();
-    });
-
-    it('порядок строк из базы сохраняется', async () => {
-        const { prisma } = prismaWith([
-            row({ id: BigInt(7) }),
-            row({ id: BigInt(3) }),
-        ]);
-
-        const result = await new TranscriptionPrismaRepository(
-            prisma as never,
-        ).findConversationCandidates(DOMAIN, KEY, FROM, TO);
-
-        expect(result.map(item => item.id)).toEqual([7, 3]);
+        expect(result.activityId).toBeNull();
+        expect(result.callStartedAt).toBeNull();
+        expect(result.entityType).toBeNull();
+        expect(result.entityId).toBeNull();
     });
 
     it('ошибка базы пробрасывается вызывающему', async () => {
         const findMany = jest.fn().mockRejectedValue(new Error('база упала'));
-        const repository = new TranscriptionPrismaRepository({
-            transcription: { findMany },
-        } as never);
+        const repository = repositoryOf({ transcription: { findMany } });
 
         await expect(
-            repository.findConversationCandidates(DOMAIN, KEY, FROM, TO),
+            repository.findConversationCandidates(DOMAIN, QUERY),
         ).rejects.toThrow('база упала');
     });
 });
@@ -186,6 +226,8 @@ describe('TranscriptionStoreService.findConversationCandidates', () => {
                 activityId: '5001',
                 callStartedAt: FROM,
                 durationSec: 60,
+                entityType: 'deal',
+                entityId: '9001',
             },
         ];
         const repository = {
@@ -194,13 +236,11 @@ describe('TranscriptionStoreService.findConversationCandidates', () => {
         const service = new TranscriptionStoreService(repository as never);
 
         await expect(
-            service.findConversationCandidates(DOMAIN, KEY, FROM, TO),
+            service.findConversationCandidates(DOMAIN, QUERY),
         ).resolves.toBe(candidates);
         expect(repository.findConversationCandidates).toHaveBeenCalledWith(
             DOMAIN,
-            KEY,
-            FROM,
-            TO,
+            QUERY,
         );
     });
 });

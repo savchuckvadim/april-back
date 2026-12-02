@@ -1,7 +1,7 @@
 import {
     conversationTimeMs,
     type TranscriptionConversationCandidate,
-    type TranscriptionConversationKey,
+    type TranscriptionConversationQuery,
     type TranscriptionPipelineView,
 } from '@lib/call-lib';
 import {
@@ -9,19 +9,30 @@ import {
     type ConversationCandidate,
     type ConversationChainOptions,
 } from './conversation-chain.util';
+import {
+    CONVERSATION_MAX_RECORDS,
+    CONVERSATION_OTHER_ENTITY_GAP_SEC,
+} from './conversation.const';
 import { CONVERSATION_CANDIDATE_RADIUS_MS } from './conversation-service.const';
 import { singleSourceOf } from './conversation-source.util';
 
 /**
  * Работа со строками расшифровок при сборке разговора: чем искать соседей
- * якоря, в каком отрезке времени и какие записи цепочки годятся для склейки.
- * Чистые функции: без DI, Bitrix и Prisma.
+ * якоря, в каком отрезке времени, с каким окном ставить их в цепочку и какие
+ * записи цепочки годятся для склейки. Чистые функции: без DI, Bitrix и Prisma.
  */
 
 /** Отрезок времени звонков, в котором ищем соседей якоря. */
 export interface ConversationSearchRange {
     from: Date;
     to: Date;
+}
+
+/** Якорь для поиска соседей: менеджер и сущность CRM, к которой привязан звонок. */
+export interface ConversationAnchorKey {
+    userId: string;
+    entityType: string;
+    entityId: string;
 }
 
 /** Запись годится для склейки: строка есть и в ней есть текст расшифровки. */
@@ -35,12 +46,43 @@ const isFilled = (value: string | null): value is string =>
     value !== null && value.trim() !== '';
 
 /**
- * Чем искать соседей: менеджер и сущность CRM строки. Не задано что-то одно —
- * null (без менеджера или сделки склеивать нельзя).
+ * Сущность CRM одной строкой («deal:9001»): так сравниваются записи цепочки.
+ * Не задан тип или номер — null.
+ */
+export function conversationEntityOf(
+    entityType: string | null,
+    entityId: string | null,
+): string | null {
+    return isFilled(entityType) && isFilled(entityId)
+        ? `${entityType}:${entityId}`
+        : null;
+}
+
+/** Сущность CRM строки расшифровки одной строкой; не задана — null. */
+export const rowEntityOf = (
+    row: Pick<TranscriptionPipelineView, 'entityType' | 'entityId'>,
+): string | null => conversationEntityOf(row.entityType, row.entityId);
+
+/**
+ * Записи привязаны к разным сущностям CRM (или у одной из них сущность не
+ * задана) — пара найдена по ослабленному ключу.
+ */
+export function isOtherEntity(
+    left: Pick<TranscriptionPipelineView, 'entityType' | 'entityId'>,
+    right: Pick<TranscriptionPipelineView, 'entityType' | 'entityId'>,
+): boolean {
+    const entity = rowEntityOf(left);
+
+    return entity === null || entity !== rowEntityOf(right);
+}
+
+/**
+ * Менеджер и сущность CRM якоря. Не задано что-то одно — null (без менеджера
+ * или сущности склеивать нельзя).
  */
 export function conversationKeyOf(
     row: TranscriptionPipelineView,
-): TranscriptionConversationKey | null {
+): ConversationAnchorKey | null {
     const { userId, entityType, entityId } = row;
     if (!isFilled(userId) || !isFilled(entityType) || !isFilled(entityId)) {
         return null;
@@ -62,6 +104,40 @@ export function searchRangeOf(
     return {
         from: new Date(startedMs - CONVERSATION_CANDIDATE_RADIUS_MS),
         to: new Date(startedMs + CONVERSATION_CANDIDATE_RADIUS_MS),
+    };
+}
+
+/**
+ * Запрос соседей якоря к хранилищу: записи того же менеджера (любой сущности
+ * CRM) рядом по времени. У якоря нет менеджера, сущности или времени — null.
+ */
+export function conversationQueryOf(
+    anchor: TranscriptionPipelineView,
+): TranscriptionConversationQuery | null {
+    const key = conversationKeyOf(anchor);
+    const range = searchRangeOf(anchor.callStartedAt);
+    if (key === null || range === null || anchor.callStartedAt === null) {
+        return null;
+    }
+
+    return { userId: key.userId, around: anchor.callStartedAt, ...range };
+}
+
+/**
+ * Параметры цепочки: окно одной сущности — из настройки, записей — не больше
+ * CONVERSATION_MAX_RECORDS, окно разных сущностей — не больше
+ * CONVERSATION_OTHER_ENTITY_GAP_SEC и не шире окна одной сущности.
+ */
+export function conversationChainOptionsOf(
+    windowSec: number,
+): ConversationChainOptions {
+    return {
+        windowSec,
+        maxRecords: CONVERSATION_MAX_RECORDS,
+        otherEntityWindowSec: Math.min(
+            windowSec,
+            CONVERSATION_OTHER_ENTITY_GAP_SEC,
+        ),
     };
 }
 
@@ -93,15 +169,29 @@ export function usableRowsAround(
     return { rows: usable, anchorIndex: anchorIndex - from };
 }
 
-/** Кандидаты из хранилища → кандидаты цепочки записей по времени. */
+/**
+ * Кандидаты из хранилища → кандидаты цепочки записей по времени. Записи без
+ * сущности CRM в цепочку не берутся: склеивать их не с чем сверять.
+ */
 export function toChainCandidates(
     candidates: readonly TranscriptionConversationCandidate[],
 ): ConversationCandidate[] {
-    return candidates.map(candidate => ({
-        transcriptionId: candidate.id,
-        startedAt: candidate.callStartedAt,
-        durationSec: candidate.durationSec,
-    }));
+    const chain: ConversationCandidate[] = [];
+    for (const candidate of candidates) {
+        const entity = conversationEntityOf(
+            candidate.entityType,
+            candidate.entityId,
+        );
+        if (entity === null) continue;
+        chain.push({
+            transcriptionId: candidate.id,
+            startedAt: candidate.callStartedAt,
+            durationSec: candidate.durationSec,
+            entity,
+        });
+    }
+
+    return chain;
 }
 
 /**

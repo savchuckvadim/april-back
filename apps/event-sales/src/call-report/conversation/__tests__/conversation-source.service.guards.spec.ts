@@ -113,11 +113,13 @@ describe('ConversationSourceService.resolve — когда склейки нет
         expect(calls).toHaveLength(0);
     });
 
-    it('соседи чужого менеджера, чужой сделки и другого портала не в счёт', async () => {
+    it('соседи чужого менеджера, другого портала, неготовые и чужой сделки дальше 10 минут не в счёт', async () => {
+        // Первая запись кончается на 60-й секунде; запись другой сделки —
+        // через 11 минут (в окне одной сущности, но не разных).
         const rows = [
             makeRow(1),
             makeRow(2, { userId: '18', callStartedAt: at(120) }),
-            makeRow(3, { entityId: '9002', callStartedAt: at(120) }),
+            makeRow(3, { entityId: '9002', callStartedAt: at(60 + 660) }),
             makeRow(4, { domain: 'other.bitrix24.ru', callStartedAt: at(120) }),
             makeRow(5, { status: 'error', callStartedAt: at(120) }),
         ];

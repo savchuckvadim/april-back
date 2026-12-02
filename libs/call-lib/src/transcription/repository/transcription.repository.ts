@@ -2,7 +2,7 @@ import { Prisma, Transcription } from 'generated/prisma';
 import { TranscriptionBaseDto } from '../dto/transcription.store.dto';
 import type {
     TranscriptionConversationCandidate,
-    TranscriptionConversationKey,
+    TranscriptionConversationQuery,
 } from '../types/transcription-conversation.types';
 import {
     TranscriptionPipelineUpdateInput,
@@ -201,15 +201,14 @@ export abstract class TranscriptionRepository {
 
     /**
      * Кандидаты в записи одного разговора (склейка записей): готовые (done)
-     * строки того же домена, менеджера и сущности CRM со временем звонка в
-     * отрезке [from, to]. Лёгкие строки без текста и сегментов, по времени
-     * звонка, затем по номеру; не больше
-     * TRANSCRIPTION_CONVERSATION_CANDIDATES_LIMIT.
+     * строки того же домена и менеджера (любой сущности CRM — она есть в
+     * строке) со временем звонка в отрезке [from, to]. Лёгкие строки без
+     * текста и сегментов, по времени звонка, затем по номеру; ближайшие к
+     * звонку-якорю, не больше TRANSCRIPTION_CONVERSATION_CANDIDATES_LIMIT с
+     * каждой стороны от него.
      */
     abstract findConversationCandidates(
         domain: string,
-        key: TranscriptionConversationKey,
-        from: Date,
-        to: Date,
+        query: TranscriptionConversationQuery,
     ): Promise<TranscriptionConversationCandidate[]>;
 }

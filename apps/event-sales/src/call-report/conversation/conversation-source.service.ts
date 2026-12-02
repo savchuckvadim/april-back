@@ -23,13 +23,12 @@ import { ConversationCheckCache } from './conversation-check.cache';
 import { ConversationCheckRun } from './conversation-check-run';
 import { resolveKnownConversation } from './conversation-known';
 import { ConversationRowReader } from './conversation-row-reader';
-import { CONVERSATION_MAX_RECORDS } from './conversation.const';
 import { formatConversationLog } from './conversation-log.util';
 import {
-    conversationKeyOf,
+    conversationChainOptionsOf,
+    conversationQueryOf,
     isUsableRow,
     overlongChainLength,
-    searchRangeOf,
     toChainCandidates,
     usableRowsAround,
     type UsableRowsAround,
@@ -57,8 +56,9 @@ import {
  * расшифровка». Если связь оборвалась и менеджер перезвонил, в базе две
  * записи одного разговора: разбирать их надо вместе.
  *
- * resolve — первичный разбор: ищет соседние записи того же менеджера по той
- * же сделке, цепочку по времени проверяет моделью и склеивает. resolveKnown —
+ * resolve — первичный разбор: ищет соседние записи того же менеджера (по той
+ * же сущности CRM или, при короткой паузе, по другой — менеджер перезвонил из
+ * другой карточки), цепочку по времени проверяет моделью и склеивает. resolveKnown —
  * то же по уже подтверждённому составу. restore — повторные разборы (догон,
  * переразбор, предпросмотр): состав разговора уже сохранён, модель не нужна.
  *
@@ -115,7 +115,7 @@ export class ConversationSourceService {
     /**
      * Первичный разбор: запись `transcriptionId` — одиночная (`null`) или
      * одна из записей разговора. `null` — склейка не применяется: режим
-     * выключен, у записи нет менеджера, сделки или времени, соседей нет или
+     * выключен, у записи нет менеджера, сущности CRM или времени, соседей нет или
      * модель не подтвердила продолжение, любой сбой (разбор пойдёт по одной
      * записи, как раньше).
      */
@@ -195,30 +195,24 @@ export class ConversationSourceService {
         );
     }
 
-    /** Якорь → соседи по времени → полные строки цепочки → проверка и склейка. */
+    /**
+     * Якорь → соседи по времени (тот же менеджер; та же сущность CRM по окну
+     * или другая при короткой паузе) → полные строки цепочки → проверка и
+     * склейка.
+     */
     private async assemble(
         domain: string,
         anchorId: number,
         settings: ConversationSettings,
     ): Promise<ConversationResolution | null> {
         const anchor = await this.routeReader.read(anchorId);
-        const key = anchor === null ? null : conversationKeyOf(anchor);
-        const range =
-            anchor === null ? null : searchRangeOf(anchor.callStartedAt);
-        if (anchor === null || key === null || range === null) return null;
+        const query = anchor === null ? null : conversationQueryOf(anchor);
+        if (anchor === null || query === null) return null;
 
         const candidates = toChainCandidates(
-            await this.transcriptions.findConversationCandidates(
-                domain,
-                key,
-                range.from,
-                range.to,
-            ),
+            await this.transcriptions.findConversationCandidates(domain, query),
         );
-        const options = {
-            windowSec: settings.windowSec,
-            maxRecords: CONVERSATION_MAX_RECORDS,
-        };
+        const options = conversationChainOptionsOf(settings.windowSec);
         const chain = buildConversationChain(anchorId, candidates, options);
         if (chain.length < CONVERSATION_MIN_RECORDS) {
             this.noteOverlongChain(domain, anchorId, candidates, options);

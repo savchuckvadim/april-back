@@ -11,10 +11,14 @@ import {
     CALL_CONTINUATION_SCHEMA,
     CALL_CONTINUATION_SCHEMA_NAME,
     buildCallContinuationUserContent,
-    parseCallContinuationResponse,
+    isConfidentContinuation,
+    readCallContinuationAnswer,
+    type CallContinuationAnswer,
 } from '../contracts/call-continuation.contract';
 import { isRecord } from '../long-call/long-call-parse.util';
 import type { ConversationCheckCache } from './conversation-check.cache';
+import { formatPairCheckLog } from './conversation-log.util';
+import { isOtherEntity, rowEntityOf } from './conversation-rows.util';
 import { CONVERSATION_CHECK_MAX_ATTEMPTS } from './conversation-service.const';
 import { pairGapSec, singleSourceOf } from './conversation-source.util';
 
@@ -26,9 +30,13 @@ import { pairGapSec, singleSourceOf } from './conversation-source.util';
  *
  * Правила запроса: кэш → до двух попыток. Повтор — на временную ошибку
  * поставщика и на ответ, который не разобрался. Не вышло — пара считается НЕ
- * продолжением (в кэш не кладётся), в журнал уходит предупреждение. Тревогу о
- * сбое модели отсюда не шлём: шлюзу всегда говорим её откладывать, а сам
+ * продолжением (в кэш не кладётся), о каждой попытке — предупреждение. Тревогу
+ * о сбое модели отсюда не шлём: шлюзу всегда говорим её откладывать, а сам
  * сбой для разбора не критичен — записи просто разберутся по одной.
+ *
+ * Пара, которая не склеилась (отказ, неуверенность, сбой), и пара записей
+ * разных сущностей CRM — строка журнала уровня log: ответ, уверенность и
+ * пояснение модели, без текста разговора.
  */
 
 /** Шлюз, как его видит проверка: запрос с расходом. */
@@ -37,8 +45,8 @@ export type ConversationGateway = Pick<
     'structuredCompletionWithUsage'
 >;
 
-/** Журнал: предупреждения о сбоях. */
-export type ConversationLogger = Pick<Logger, 'warn'>;
+/** Журнал: предупреждения о сбоях и строки по проверенным парам. */
+export type ConversationLogger = Pick<Logger, 'warn' | 'log'>;
 
 /** Подтверждённый отрезок цепочки: номера первой и последней записи (включительно). */
 export interface ConfirmedRange {
@@ -105,34 +113,72 @@ export class ConversationCheckRun {
         const previousId = Number(previous.id);
         const nextId = Number(next.id);
         const cached = await this.cache.get(previousId, nextId);
-        const cachedVerdict =
-            cached === undefined ? null : parseCallContinuationResponse(cached);
-        if (cachedVerdict !== null) {
+        const cachedAnswer =
+            cached === undefined ? null : readCallContinuationAnswer(cached);
+        if (cachedAnswer !== null) {
             this.hits += 1;
 
-            return cachedVerdict.continuation;
+            return this.settle(previous, next, cachedAnswer, true);
         }
         const user = buildCallContinuationUserContent({
             previousText: singleSourceOf(previous).transcript,
             nextText: singleSourceOf(next).transcript,
             gapSec: pairGapSec(previous, next),
         });
-        const answer = await this.ask(previousId, nextId, user);
-        if (answer === null) return false;
-        await this.cache.set(previousId, nextId, answer.raw);
+        const asked = await this.ask(previousId, nextId, user);
+        if (asked !== null) await this.cache.set(previousId, nextId, asked.raw);
 
-        return answer.continuation;
+        return this.settle(previous, next, asked?.answer ?? null, false);
+    }
+
+    /**
+     * Итог пары по ответу (null — проверка не удалась) и строка журнала: её
+     * пишем, когда пара не склеена (отказ, неуверенность, сбой) или записи
+     * привязаны к разным сущностям CRM — чтобы было видно, почему разговор
+     * не склеился и что склеилось по ослабленному ключу.
+     */
+    private settle(
+        previous: TranscriptionPipelineView,
+        next: TranscriptionPipelineView,
+        answer: CallContinuationAnswer | null,
+        cached: boolean,
+    ): boolean {
+        const glued = answer !== null && isConfidentContinuation(answer);
+        const otherEntity = isOtherEntity(previous, next)
+            ? {
+                  previous: rowEntityOf(previous) ?? 'не задана',
+                  next: rowEntityOf(next) ?? 'не задана',
+              }
+            : null;
+        if (!glued || otherEntity !== null) {
+            this.logger.log(
+                formatPairCheckLog({
+                    domain: this.domain,
+                    previousId: Number(previous.id),
+                    nextId: Number(next.id),
+                    answer,
+                    glued,
+                    cached,
+                    otherEntity,
+                }),
+            );
+        }
+
+        return glued;
     }
 
     /**
      * Ответ модели по паре: до двух попыток. Не вышло — null (пара не
-     * продолжение, предупреждение уже в журнале).
+     * продолжение, предупреждения о попытках уже в журнале).
      */
     private async ask(
         previousId: number,
         nextId: number,
         user: string,
-    ): Promise<{ continuation: boolean; raw: Record<string, unknown> } | null> {
+    ): Promise<{
+        answer: CallContinuationAnswer;
+        raw: Record<string, unknown>;
+    } | null> {
         const title = `записи ${previousId} и ${nextId}`;
         for (
             let attempt = 1;
@@ -152,17 +198,12 @@ export class ConversationCheckRun {
                 if (retry) continue;
                 break;
             }
-            const verdict = parseCallContinuationResponse(raw);
-            if (verdict !== null && isRecord(raw)) {
-                return { continuation: verdict.continuation, raw };
-            }
+            const answer = readCallContinuationAnswer(raw);
+            if (answer !== null && isRecord(raw)) return { answer, raw };
             this.logger.warn(
                 `Разговор из нескольких записей (${this.domain}), ${title}: ответ не разобрался (попытка ${attempt})`,
             );
         }
-        this.logger.warn(
-            `Разговор из нескольких записей (${this.domain}), ${title}: проверка не удалась — записи считаются отдельными разговорами`,
-        );
 
         return null;
     }
