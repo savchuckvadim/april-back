@@ -20,3 +20,4 @@ export * from './presentation-survey.values';
 export * from './presentation-survey.templates';
 export * from './presentation-survey.report';
 export * from './presentation-survey.summary';
+export * from './presentation-survey.stored';

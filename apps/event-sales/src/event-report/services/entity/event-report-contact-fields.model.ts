@@ -12,6 +12,10 @@ import {
 import { EventReportContext } from '../context/event-report.context';
 import { buildEventHistoryEntry } from '../history/event-history-comment.builder';
 import { EventReportContactMirrorModel } from './event-report-contact-mirror.model';
+import {
+    CONTACT_POST_FIELD,
+    contactPostFromSurvey,
+} from './event-report-contact-post';
 import { fitMultipleEntries, joinScalarHistory } from './history-text';
 
 /** Роль контакта в отчёте: с кем говорили и кому планируют следующий шаг. */
@@ -125,7 +129,7 @@ export class EventReportContactFieldsModel {
 
     /**
      * Презентация состоялась с ЭТИМ человеком: счётчик презентаций, сводки
-     * «Хвост»/«5К» и блоки анкеты из payload отчёта.
+     * «Хвост»/«5К», блоки анкеты из payload отчёта и пустая «Должность».
      */
     private applyPresentation(out: ContactFieldsMap): void {
         if (!this.ctx.isPresentationDone) return;
@@ -150,6 +154,11 @@ export class EventReportContactFieldsModel {
         for (const [code, value] of survey.fiveK)
             this.setText(out, code, value);
         for (const [code, value] of survey.talk) this.setText(out, code, value);
+
+        // «Должность собеседника» — и в стандартное поле контакта, если оно
+        // пустое (тем же update, что и остальные поля контакта).
+        const post = contactPostFromSurvey(this.contact, survey);
+        if (post) out[CONTACT_POST_FIELD] = toBatchSafeText(post);
     }
 
     /**

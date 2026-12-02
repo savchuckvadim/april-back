@@ -284,4 +284,25 @@ describe('константы смарта «Презентации»', () => {
         expect(byCode['PRES_5K_CLIENT'].type).toBe('string');
         expect(byCode['PRES_XVOST_DESIRE'].type).toBe('string');
     });
+
+    /*
+     * sort поля при установке считается от позиции в массиве: вставка в
+     * середину сдвинула бы порядок у всех полей, уже стоящих на порталах.
+     * Новые поля — только в конец, sort прежних 45 полей не меняется.
+     */
+    it('новые поля — в конце массива, sort прежних полей не сдвинут', () => {
+        const fields = buildPresentationInstallFields();
+        const orderOf = (code: string) =>
+            fields.find(field => field.code === code)?.order;
+
+        expect(fields.slice(-2).map(field => field.code)).toEqual([
+            'PRES_INTERLOCUTOR_POST',
+            'PRES_COMPANY_PLAN',
+        ]);
+        expect(orderOf('PRES_BASE_DEAL')).toBe(10);
+        expect(orderOf('PRES_DECISION_CALL_DATE')).toBe(400);
+        expect(orderOf('PRES_NEXT_CALL_DATE')).toBe(450);
+        expect(orderOf('PRES_INTERLOCUTOR_POST')).toBe(460);
+        expect(orderOf('PRES_COMPANY_PLAN')).toBe(470);
+    });
 });

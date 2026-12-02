@@ -44,11 +44,12 @@ export const PRESENTATION_SURVEY_XVOST_CODES = [
 ] as const;
 
 /**
- * Пункты «Отчёта о презентации» (02.12.2026), которых не было ни в
- * «Хвосте», ни в «5К»: должность собеседника и планы по компании.
- * Остальные шесть пунктов отчёта легли в прежние коды.
+ * ДВА пункта «Отчёта о презентации» (02.12.2026), получившие НОВЫЕ поля:
+ * должность собеседника и планы по компании. Остальные шесть пунктов
+ * легли в прежние коды. Все восемь по порядку —
+ * `PRESENTATION_REPORT_POINT_CODES` (`presentation-survey.report.ts`).
  */
-export const PRESENTATION_SURVEY_REPORT_CODES = [
+export const PRESENTATION_REPORT_NEW_FIELD_CODES = [
     PBX_SALES_EVENT_FIELD_CODES.op_pres_interlocutor_post,
     PBX_SALES_EVENT_FIELD_CODES.op_pres_company_plan,
 ] as const;
@@ -63,7 +64,7 @@ export const PRESENTATION_SURVEY_REPORT_CODES = [
  */
 export const PRESENTATION_SURVEY_TALK_CODES = [
     ...PRESENTATION_SURVEY_XVOST_CODES,
-    ...PRESENTATION_SURVEY_REPORT_CODES,
+    ...PRESENTATION_REPORT_NEW_FIELD_CODES,
 ] as const;
 
 /** Сводные поля анкеты — единственные, что пишутся ещё и в компанию. */
@@ -88,5 +89,5 @@ export const PRESENTATION_SURVEY_CODES = [
     PRESENTATION_SURVEY_SUMMARY_CODES.fiveKSummary,
     ...PRESENTATION_SURVEY_XVOST_CODES,
     ...PRESENTATION_SURVEY_FIVE_K_CODES,
-    ...PRESENTATION_SURVEY_REPORT_CODES,
+    ...PRESENTATION_REPORT_NEW_FIELD_CODES,
 ] as const;

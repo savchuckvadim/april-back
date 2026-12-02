@@ -86,6 +86,7 @@ const makeCtx = (
     survey: Record<string, unknown> | undefined,
     portal: unknown = makePortal(),
     description = 'Клиент думает',
+    rows: { lead?: object; company?: object } = {},
 ) =>
     new EventReportContext(
         {
@@ -97,8 +98,8 @@ const makeCtx = (
         {
             entityType: 'company',
             entityId: 7,
-            lead: { ID: '42' },
-            company: { ID: '7' },
+            lead: rows.lead ?? { ID: '42' },
+            company: rows.company ?? { ID: '7' },
             currentPresDeal: null,
         } as never,
         new Date('2026-12-02T09:00:00.000Z'),
@@ -262,5 +263,77 @@ describe('Старый фрейм и необязательный коммент
         expect(out[XVOST]).toBe(REPORT_SUMMARY);
         const [history] = out[HISTORY] as string[];
         expect(history).toMatch(/Презентация проведена$/);
+    });
+});
+
+/**
+ * Сводку, которую фрейм не прислал, поток собирает ПОВЕРХ сохранённого на
+ * карточках клиента: повторный отчёт с пропущенными пунктами не
+ * перезаписывает сводку на компании неполной.
+ */
+describe('Сводка потока объединяется с карточками клиента', () => {
+    it('пропущенные пункты берутся с лида; компания получает полную сводку', () => {
+        const lead = {
+            ID: '42',
+            [POST]: 'Главный бухгалтер',
+            [PLAN]: 'Отправить КП',
+        };
+        const out = fieldsOf(
+            makeCtx(
+                { talk: { op_xvost_desire: 'Не хочу' } },
+                makePortal(),
+                'Клиент думает',
+                { lead },
+            ),
+            EEventReportEntityType.COMPANY,
+        );
+
+        expect(out[XVOST]).toBe(
+            [
+                'ДОЛЖНОСТЬ СОБЕСЕДНИКА: Главный бухгалтер',
+                'ЖЕЛАНИЕ РАБОТАТЬ С ГАРАНТОМ: Не хочу',
+                'ПЛАНЫ ПО КОМПАНИИ: Отправить КП',
+            ].join('%0A'),
+        );
+    });
+
+    it('лида нет: один пункт не затирает сводку компании, а дописывается', () => {
+        const company = {
+            ID: '7',
+            [XVOST]:
+                'ДОЛЖНОСТЬ СОБЕСЕДНИКА: Директор\nО ЧЁМ ДОГОВОРИЛИСЬ: Созвон',
+        };
+        const ctx = new EventReportContext(
+            {
+                presentation: {
+                    isPresentationDone: true,
+                    // Пустая сводка от фрейма — «не прислано», не затирание.
+                    survey: {
+                        xvost: '',
+                        talk: { op_pres_company_plan: 'Отправить КП' },
+                    },
+                },
+                currentTask: { eventType: 'presentation', name: 'ООО Ромашка' },
+                report: { resultStatus: 'result', description: '' },
+            } as never,
+            makePortal() as never,
+            {
+                entityType: 'company',
+                entityId: 7,
+                lead: null,
+                company,
+                currentPresDeal: null,
+            } as never,
+            new Date('2026-12-02T09:00:00.000Z'),
+        );
+        const out = fieldsOf(ctx, EEventReportEntityType.COMPANY);
+
+        expect(out[XVOST]).toBe(
+            [
+                'ДОЛЖНОСТЬ СОБЕСЕДНИКА: Директор',
+                'О ЧЁМ ДОГОВОРИЛИСЬ: Созвон',
+                'ПЛАНЫ ПО КОМПАНИИ: Отправить КП',
+            ].join('%0A'),
+        );
     });
 });

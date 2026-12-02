@@ -1,4 +1,7 @@
-import { PBX_SALES_EVENT_FIELD_CODES } from '@lib/portal-lib/pbx';
+import {
+    PBX_SALES_EVENT_FIELD_CODES,
+    PbxSalesEventFieldCode,
+} from '@lib/portal-lib/pbx';
 import {
     SURVEY_TEMPLATES,
     SurveyTemplate,
@@ -94,8 +97,12 @@ export const PRESENTATION_REPORT_TEMPLATES: readonly SurveyTemplate[] = [
     },
 ];
 
-/** Коды восьми пунктов в порядке отчёта. */
-export const PRESENTATION_REPORT_CODES: readonly string[] =
+/**
+ * Коды ВСЕХ ВОСЬМИ пунктов отчёта в порядке показа (шесть прежних полей и
+ * два новых). Не путать с `PRESENTATION_REPORT_NEW_FIELD_CODES` — там
+ * только два пункта, получивших новые поля.
+ */
+export const PRESENTATION_REPORT_POINT_CODES: readonly PbxSalesEventFieldCode[] =
     PRESENTATION_REPORT_TEMPLATES.map(template => template.code);
 
 /**
@@ -114,22 +121,20 @@ export const surveyTemplatesByCode = (
         template => template.code === code,
     );
 
-/** Разделитель между префиксом и причиной: «—», «:», «-», «.». */
-const SEPARATOR = /^\s*[-–—:;,.]+\s*/u;
-
 /**
- * Начинается ли текст с префикса ЦЕЛЫМ словом и без учёта регистра:
- * «хочу» — да, «Хочу:» — да, «Хочушки» — нет.
+ * Определение выбора по коду. Неизвестный код — ошибка вызывающего, а не
+ * повод молча записать «Хочу»: подставленный выбор неотличим от ответа
+ * менеджера и исказил бы карточку.
  */
-const startsWithWord = (text: string, prefix: string): boolean => {
-    if (!text.toLowerCase().startsWith(prefix.toLowerCase())) return false;
-    const next = text.charAt(prefix.length);
-    return next === '' || !/[\p{L}\p{N}]/u.test(next);
+const desireChoiceByCode = (
+    code: PresentationDesireChoice,
+): DesireChoiceDef => {
+    const def = PRESENTATION_DESIRE_CHOICES.find(item => item.code === code);
+    if (!def) {
+        throw new RangeError(`Неизвестный выбор «Желания»: ${String(code)}`);
+    }
+    return def;
 };
-
-const desireChoiceByCode = (code: PresentationDesireChoice): DesireChoiceDef =>
-    PRESENTATION_DESIRE_CHOICES.find(def => def.code === code) ??
-    PRESENTATION_DESIRE_CHOICES[0];
 
 /**
  * Значение поля «Желание»: «Хочу — что понравилось: таблицы». Причину не
@@ -153,9 +158,12 @@ export interface PresentationDesireAnswer {
 /**
  * Обратный разбор поля «Желание» — для повторного открытия формы.
  *
- * `null` — в поле текст без префикса выбора (ответ прежнего состава или
- * свободный текст): переключатель тогда не выставляется, а текст остаётся
- * причиной как есть — решать за менеджера «хочет или нет» разбор не вправе.
+ * Узнаются ТОЛЬКО формы, которые даёт `buildDesireAnswer`: ровно «Хочу»,
+ * ровно «Не хочу» и «Хочу — что понравилось: …» / «Не хочу — чего не
+ * хватило: …». Всё остальное — `null`: «Хочу подумать» или ответ прежнего
+ * состава — это слова менеджера, а не выбор, и решать за него «хочет или
+ * нет» разбор не вправе (переключатель не выставляется, текст остаётся
+ * как есть).
  */
 export const parseDesireAnswer = (
     value: string | null | undefined,
@@ -163,14 +171,11 @@ export const parseDesireAnswer = (
     if (typeof value !== 'string') return null;
     const text = value.trim();
     for (const def of PRESENTATION_DESIRE_CHOICES) {
-        const head = [desireQuestion(def), def.label].find(prefix =>
-            startsWithWord(text, prefix),
-        );
-        if (head === undefined) continue;
-        return {
-            choice: def.code,
-            reason: text.slice(head.length).replace(SEPARATOR, '').trim(),
-        };
+        if (text === def.label) return { choice: def.code, reason: '' };
+        const head = `${desireQuestion(def)}:`;
+        if (text.startsWith(head)) {
+            return { choice: def.code, reason: text.slice(head.length).trim() };
+        }
     }
     return null;
 };

@@ -5,7 +5,7 @@ import {
     presentationSurveyAnswersByCode,
     PRESENTATION_SURVEY_CODES,
     PRESENTATION_SURVEY_FIVE_K_CODES,
-    PRESENTATION_SURVEY_REPORT_CODES,
+    PRESENTATION_REPORT_NEW_FIELD_CODES,
     PRESENTATION_SURVEY_SUMMARY_CODES,
     PRESENTATION_SURVEY_TALK_CODES,
     PRESENTATION_SURVEY_XVOST_CODES,
@@ -24,7 +24,7 @@ describe('Общий whitelist кодов анкеты', () => {
     it('состав: пять «5К», пять «Хвоста», два новых пункта отчёта, два сводных', () => {
         expect(PRESENTATION_SURVEY_FIVE_K_CODES).toHaveLength(5);
         expect(PRESENTATION_SURVEY_XVOST_CODES).toHaveLength(5);
-        expect([...PRESENTATION_SURVEY_REPORT_CODES]).toEqual([
+        expect([...PRESENTATION_REPORT_NEW_FIELD_CODES]).toEqual([
             'op_pres_interlocutor_post',
             'op_pres_company_plan',
         ]);
@@ -46,14 +46,14 @@ describe('Общий whitelist кодов анкеты', () => {
             PRESENTATION_SURVEY_SUMMARY_CODES.fiveKSummary,
             ...PRESENTATION_SURVEY_XVOST_CODES,
             ...PRESENTATION_SURVEY_FIVE_K_CODES,
-            ...PRESENTATION_SURVEY_REPORT_CODES,
+            ...PRESENTATION_REPORT_NEW_FIELD_CODES,
         ]);
     });
 
     it('блок провода `talk` — «Хвост» плюс новые пункты отчёта', () => {
         expect([...PRESENTATION_SURVEY_TALK_CODES]).toEqual([
             ...PRESENTATION_SURVEY_XVOST_CODES,
-            ...PRESENTATION_SURVEY_REPORT_CODES,
+            ...PRESENTATION_REPORT_NEW_FIELD_CODES,
         ]);
     });
 

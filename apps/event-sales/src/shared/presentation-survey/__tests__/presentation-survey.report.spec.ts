@@ -5,7 +5,9 @@ import {
     normalizePresentationSurvey,
     parseDesireAnswer,
     PRESENTATION_DESIRE_CHOICES,
-    PRESENTATION_REPORT_CODES,
+    PRESENTATION_REPORT_NEW_FIELD_CODES,
+    PRESENTATION_REPORT_POINT_CODES,
+    PresentationDesireChoice,
     PRESENTATION_REPORT_TEMPLATES,
     PRESENTATION_SURVEY_FIVE_K_CODES,
     PRESENTATION_SURVEY_TALK_CODES,
@@ -19,7 +21,7 @@ import {
  */
 describe('состав отчёта о презентации', () => {
     it('восемь пунктов в порядке клиента, коды — поля реестра', () => {
-        expect(PRESENTATION_REPORT_CODES).toEqual([
+        expect(PRESENTATION_REPORT_POINT_CODES).toEqual([
             'op_pres_interlocutor_post',
             'op_5k_competitor',
             'op_xvost_desire',
@@ -41,6 +43,14 @@ describe('состав отчёта о презентации', () => {
         ]);
     });
 
+    it('восемь пунктов отчёта включают оба пункта с новыми полями', () => {
+        expect(PRESENTATION_REPORT_POINT_CODES).toHaveLength(8);
+        expect(PRESENTATION_REPORT_NEW_FIELD_CODES).toHaveLength(2);
+        expect(PRESENTATION_REPORT_POINT_CODES).toEqual(
+            expect.arrayContaining([...PRESENTATION_REPORT_NEW_FIELD_CODES]),
+        );
+    });
+
     it('«С какой системой работает» — три подвопроса клиента', () => {
         expect(PRESENTATION_REPORT_TEMPLATES[1].questions).toEqual([
             'С какой системой работает сейчас',
@@ -57,16 +67,16 @@ describe('состав отчёта о презентации', () => {
     it('каждый пункт принимает ровно один блок провода', () => {
         const fiveK = new Set<string>(PRESENTATION_SURVEY_FIVE_K_CODES);
         const talk = new Set<string>(PRESENTATION_SURVEY_TALK_CODES);
-        for (const code of PRESENTATION_REPORT_CODES) {
+        for (const code of PRESENTATION_REPORT_POINT_CODES) {
             expect(Number(fiveK.has(code)) + Number(talk.has(code))).toBe(1);
         }
         expect(
-            PRESENTATION_REPORT_CODES.filter(code => fiveK.has(code)),
+            PRESENTATION_REPORT_POINT_CODES.filter(code => fiveK.has(code)),
         ).toEqual(['op_5k_competitor']);
     });
 
     it('коды уникальны, пустых заголовков и вопросов нет', () => {
-        expect(new Set(PRESENTATION_REPORT_CODES).size).toBe(8);
+        expect(new Set(PRESENTATION_REPORT_POINT_CODES).size).toBe(8);
         for (const item of PRESENTATION_REPORT_TEMPLATES) {
             expect(item.title.trim()).not.toBe('');
             expect(item.questions.length).toBeGreaterThan(0);
@@ -177,28 +187,53 @@ describe('пункт «Желание»: хочу / не хочу и причи�
         });
     });
 
-    it('выбор узнаётся без учёта регистра и с любым разделителем', () => {
-        expect(parseDesireAnswer('хочу: понравились формы')).toEqual({
-            choice: 'want',
-            reason: 'понравились формы',
-        });
-        expect(parseDesireAnswer('НЕ ХОЧУ - дорого')).toEqual({
-            choice: 'not_want',
-            reason: 'дорого',
-        });
+    it('многострочная причина и края пробелов разбираются целиком', () => {
+        expect(
+            parseDesireAnswer(
+                '  Не хочу — чего не хватило: дорого\nнет кадровика  ',
+            ),
+        ).toEqual({ choice: 'not_want', reason: 'дорого\nнет кадровика' });
     });
 
     /*
-     * Ответ прежнего состава («Первое впечатление о системе…») или
-     * свободный текст: решать за менеджера «хочет или нет» разбор не
-     * вправе — переключатель остаётся невыставленным.
+     * Узнаются ТОЛЬКО формы сборки. Ответ прежнего состава и свободный
+     * текст — это слова менеджера, а не выбор: «Хочу подумать» не значит
+     * «хочу работать с Гарантом», и решать за менеджера разбор не вправе —
+     * переключатель остаётся невыставленным, текст сохраняется как есть.
      */
     it.each([
+        ['свободный текст «Хочу подумать»', 'Хочу подумать'],
+        ['свободный текст «Не хочу сейчас»', 'Не хочу сейчас'],
+        ['другой регистр', 'хочу'],
+        ['свой разделитель', 'Хочу: понравились формы'],
+        ['вопрос без двоеточия', 'Хочу — что понравилось'],
         ['ответ прежнего состава', '1. Первое впечатление о системе\nхорошее'],
         ['слово-продолжение', 'Хочушки'],
         ['пусто', ''],
         ['не строка', null],
     ])('%s → без выбора', (_name, value) => {
         expect(parseDesireAnswer(value)).toBeNull();
+    });
+
+    it('неизвестный выбор — ошибка, а не молчаливое «Хочу»', () => {
+        expect(() =>
+            buildDesireAnswer('maybe' as PresentationDesireChoice, 'подумать'),
+        ).toThrow(RangeError);
+    });
+
+    /*
+     * Старая сборка фрейма пишет в «Желание» свободный текст. Он доезжает
+     * до карточки как есть: нормализация его не трогает, а разбор не
+     * выдумывает из него выбор.
+     */
+    it('«Хочу подумать» от старого фрейма проходит в поле без изменений', () => {
+        const values = normalizePresentationSurvey({
+            talk: { op_xvost_desire: 'Хочу подумать' },
+        });
+
+        expect(values.talk.get('op_xvost_desire')).toBe('Хочу подумать');
+        expect(
+            parseDesireAnswer(values.talk.get('op_xvost_desire')),
+        ).toBeNull();
     });
 });

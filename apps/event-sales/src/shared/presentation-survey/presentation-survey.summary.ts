@@ -1,5 +1,10 @@
 import { PRESENTATION_REPORT_TEMPLATES } from './presentation-survey.report';
 import {
+    joinSummaryBlocks,
+    mergeSummaryBlocks,
+    summaryBlocks,
+} from './presentation-survey.summary-blocks';
+import {
     FIVE_K_TEMPLATES,
     SurveyTemplate,
 } from './presentation-survey.templates';
@@ -15,21 +20,43 @@ import {
  * Сводки читает больше мест, чем детальные поля: компания (детальных на
  * ней нет вовсе), смарт ЗПР (только сводки), лента `pres_comments`
  * («Презентация состоялась — Хвост: …»), сверка аудита. Сегодняшний фрейм
- * собирает сводки сам и шлёт их в payload; отчёт из восьми пунктов этого
- * делать не обязан — и тогда читатели остались бы с пустым текстом или,
- * хуже, со сводкой ПРОШЛОЙ презентации.
+ * собирает сводки сам и шлёт их всегда, когда есть ответы.
  *
- * Правило — минимальное и консервативное:
- *  - присланная сводка побеждает всегда (старые сборки не замечают
- *    разницы — сводки они шлют всегда, когда есть ответы);
- *  - «Хвост» собирается, только если в блоке `talk` есть ответы, и
- *    содержит ВСЕ восемь пунктов отчёта по порядку (включая «С какой
- *    системой работает», который едет в `fiveK`);
- *  - «Пять К» собирается, только если есть ответы «5К»: блок «Конкурент»
- *    и прежние блоки, если их прислала старая сборка.
+ * Правило:
+ *  - присланная НЕПУСТАЯ сводка побеждает всегда. «Не прислано» — это
+ *    отсутствие ключа, `null`, пустая строка и одни пробелы: ни одно из
+ *    них ничего не затирает, а включает сборку по правилам ниже;
+ *  - «Хвост» собирается, только если в блоке `talk` есть ответы, из
+ *    восьми пунктов отчёта (включая «С какой системой работает» из
+ *    `fiveK`); «Пять К» — только если есть ответы «5К», из блоков «5К»;
+ *  - ответы отчёта ОБЪЕДИНЯЮТСЯ с уже сохранёнными на карточке: ответ
+ *    этого отчёта побеждает по своему коду, пропущенные пункты берутся из
+ *    сохранённых. Иначе повторный отчёт с пропуском необязательных
+ *    пунктов перезаписал бы сводку на лиде, сделках, компании, контакте,
+ *    заявке и в смартах неполной;
+ *  - сохранённых детальных ответов нет, а прежняя сводка есть — она не
+ *    заменяется более короткой: блок того же пункта заменяется на месте,
+ *    новые дописываются в конец.
  *
  * Формат — как у сводок фрейма: строка на блок, «ЗАГОЛОВОК: ответ».
  */
+
+/** Ответы и сводки, уже лежащие на карточках клиента. */
+export interface StoredPresentationSurvey {
+    /** Детальные ответы по коду поля реестра (непустые). */
+    readonly answers: ReadonlyMap<string, string>;
+    /** Прежняя сводка «Хвоста»; нет — `null`. */
+    readonly xvost: string | null;
+    /** Прежняя сводка «Пять К»; нет — `null`. */
+    readonly fiveKSummary: string | null;
+}
+
+/** Карточки пусты (или читать их нечем). */
+export const EMPTY_STORED_PRESENTATION_SURVEY: StoredPresentationSurvey = {
+    answers: new Map<string, string>(),
+    xvost: null,
+    fiveKSummary: null,
+};
 
 /** Сводка «Хвоста» — восемь пунктов отчёта; ответов нет — `null`. */
 export function buildPresentationReportSummary(
@@ -48,6 +75,10 @@ export function buildPresentationFiveKSummary(
 /**
  * Анкета с дособранными сводками — по правилу из шапки файла.
  *
+ * Сохранённое читается ЛЕНИВО (`loadStored`) и только когда сводку
+ * действительно собирать: старый фрейм присылает обе сводки, и для него
+ * карточки не читаются вовсе.
+ *
  * Применяется на пути ОТЧЁТА (`EventReportContext.presentationSurvey`), а
  * не в общей нормализации: легаси-ручка `/presentation-survey` обслуживает
  * старый React-фронт, восьми пунктов не знающий, и её поведение остаётся
@@ -55,20 +86,57 @@ export function buildPresentationFiveKSummary(
  */
 export function withPresentationSurveySummaries(
     values: PresentationSurveyValues,
+    loadStored: () => StoredPresentationSurvey = () =>
+        EMPTY_STORED_PRESENTATION_SURVEY,
 ): PresentationSurveyValues {
-    const answers = new Map<string, string>([...values.fiveK, ...values.talk]);
-    const xvost =
-        values.xvost ??
-        (values.talk.size ? buildPresentationReportSummary(answers) : null);
-    const fiveKSummary =
-        values.fiveKSummary ??
-        (values.fiveK.size
-            ? buildPresentationFiveKSummary(values.fiveK)
-            : null);
-    if (xvost === values.xvost && fiveKSummary === values.fiveKSummary) {
-        return values;
+    const needXvost = !values.xvost && values.talk.size > 0;
+    const needFiveK = !values.fiveKSummary && values.fiveK.size > 0;
+    if (!needXvost && !needFiveK) return values;
+
+    const stored = loadStored();
+    const payload = new Map<string, string>([...values.fiveK, ...values.talk]);
+    return {
+        ...values,
+        xvost: needXvost
+            ? composeSummary(
+                  PRESENTATION_REPORT_TEMPLATES,
+                  payload,
+                  stored.answers,
+                  stored.xvost,
+              )
+            : values.xvost,
+        fiveKSummary: needFiveK
+            ? composeSummary(
+                  FIVE_K_TEMPLATES,
+                  values.fiveK,
+                  stored.answers,
+                  stored.fiveKSummary,
+              )
+            : values.fiveKSummary,
+    };
+}
+
+/**
+ * Одна сводка: ответы отчёта поверх сохранённых ответов; если сохранённых
+ * по этим пунктам нет — поверх прежней сводки по блокам.
+ */
+function composeSummary(
+    templates: readonly SurveyTemplate[],
+    payload: ReadonlyMap<string, string>,
+    storedAnswers: ReadonlyMap<string, string>,
+    storedSummary: string | null,
+): string | null {
+    const hasStoredAnswers = templates.some(template =>
+        storedAnswers.has(template.code),
+    );
+    if (hasStoredAnswers || !storedSummary) {
+        const merged = new Map<string, string>(storedAnswers);
+        for (const [code, value] of payload) merged.set(code, value);
+        return buildBlocksSummary(templates, merged);
     }
-    return { ...values, xvost, fiveKSummary };
+    return cleanSurveyValue(
+        mergeSummaryBlocks(storedSummary, summaryBlocks(templates, payload)),
+    );
 }
 
 /**
@@ -80,10 +148,6 @@ function buildBlocksSummary(
     templates: readonly SurveyTemplate[],
     answers: ReadonlyMap<string, string>,
 ): string | null {
-    const lines: string[] = [];
-    for (const template of templates) {
-        const value = answers.get(template.code)?.trim();
-        if (value) lines.push(`${template.title}: ${value}`);
-    }
-    return lines.length ? cleanSurveyValue(lines.join('\n')) : null;
+    const blocks = summaryBlocks(templates, answers);
+    return blocks.length ? cleanSurveyValue(joinSummaryBlocks(blocks)) : null;
 }

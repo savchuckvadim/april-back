@@ -7,6 +7,7 @@ import { PBXDateTime } from '@lib/portal-lib/pbx-domain/date/pbx-datetime';
 import {
     normalizePresentationSurvey,
     PresentationSurveyValues,
+    readStoredPresentationSurvey,
     withPresentationSurveySummaries,
 } from '../../../shared/presentation-survey';
 import { EventSalesFlowDto } from '../../dto/event-sale-flow/event-sales-flow.dto';
@@ -618,12 +619,19 @@ export class EventReportContext {
      * после отчёта — писать было нечего».
      *
      * Сводки, которых фрейм не прислал, дособираются из ответов
-     * (`withPresentationSurveySummaries`): отчёт из восьми пунктов не обязан
-     * их собирать, а компания, ЗПР и лента презентаций читают только их.
+     * (`withPresentationSurveySummaries`) — поверх ответов и сводок, уже
+     * лежащих на карточках клиента (`readStoredPresentationSurvey`): отчёт
+     * с пропущенными пунктами не должен перезаписать сводку неполной.
      */
     get presentationSurvey(): PresentationSurveyValues {
         return (this.presentationSurveyVo ??= withPresentationSurveySummaries(
             normalizePresentationSurvey(this.dto.presentation?.survey),
+            () =>
+                readStoredPresentationSurvey(this.portal, {
+                    lead: this.lead,
+                    baseDeal: this.currentBaseDeal,
+                    company: this.company,
+                }),
         ));
     }
     private presentationSurveyVo?: PresentationSurveyValues;
