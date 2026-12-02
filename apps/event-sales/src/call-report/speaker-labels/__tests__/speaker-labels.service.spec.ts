@@ -57,12 +57,35 @@ const speakersOf = (row: { segments: { speaker: string }[] | null }) =>
 
 describe('SpeakerLabelsService.prepareRow', () => {
     let warn: jest.SpyInstance;
+    let log: jest.SpyInstance;
 
     beforeEach(() => {
-        jest.spyOn(Logger.prototype, 'log').mockImplementation();
+        log = jest.spyOn(Logger.prototype, 'log').mockImplementation();
         warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation();
     });
     afterEach(() => jest.restoreAllMocks());
+
+    it('журнал разметки: сколько фраз и сегментов осталось без подписи (R3d)', async () => {
+        const { service } = makeService(() => ({
+            labels: [
+                { i: 0, s: 'manager' },
+                { i: 1, s: 'unknown' },
+                { i: 2, s: 'client' },
+            ],
+        }));
+
+        await service.prepareRow(
+            rowWith(unlabelledSegments(3)),
+            DOMAIN,
+            'persist',
+        );
+
+        expect(log).toHaveBeenCalledWith(
+            expect.stringContaining(
+                'фраз 3 (без подписи 1), сегментов: менеджер 1, клиент 1, не определено 1 из 3, запросов 1',
+            ),
+        );
+    });
 
     describe('настройка выключена (S6): без подписей, даже если они сохранены', () => {
         it('сохранённые подписи снимаются для прогона; ни модели, ни записи', async () => {

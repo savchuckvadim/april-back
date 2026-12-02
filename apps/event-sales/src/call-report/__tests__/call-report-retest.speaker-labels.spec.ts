@@ -1,10 +1,24 @@
-import { withRetestSpeakerLabels } from '../use-cases/call-report-retest.util';
+import {
+    speakerLabelsDiffer,
+    withRetestSpeakerLabels,
+} from '../use-cases/call-report-retest.util';
 
 /**
  * Записи test-retest и подписи говорящих (S8): повторный прогон с подписями
  * несёт метку, и рядом лежат обе метки — разбор с подписями не сравнивается
  * молча с разбором без них.
  */
+describe('speakerLabelsDiffer (R6)', () => {
+    const labelled = { extra: { speakerLabels: true } };
+
+    it('один с подписями, другой без — несравнимы; оба одинаковые — сравнимы', () => {
+        expect(speakerLabelsDiffer({}, labelled)).toBe(true);
+        expect(speakerLabelsDiffer(labelled, {})).toBe(true);
+        expect(speakerLabelsDiffer(labelled, labelled)).toBe(false);
+        expect(speakerLabelsDiffer({}, {})).toBe(false);
+    });
+});
+
 describe('withRetestSpeakerLabels', () => {
     const payload = { summary: 'итог', extra: { longCall: { parts: 2 } } };
 

@@ -54,6 +54,7 @@ import {
     promptKeyOf,
     promptVersionOf,
     RETEST_SIGMA_SCALE,
+    speakerLabelsDiffer,
     toAgreementPair,
     withRetestSpeakerLabels,
 } from './call-report-retest.util';
@@ -83,6 +84,11 @@ export interface CallReportRetestResult {
     reused: number;
     /** Пар в отчёте. */
     pairs: number;
+    /**
+     * Пар, не вошедших в отчёт: разбор и повтор шли по разной расшифровке
+     * (один с подписями говорящих, другой без).
+     */
+    speakerLabelsMismatch: number;
     /** id записи отчёта; null — пар не набралось, отчёт не писался. */
     reportId: string | null;
     sigmaLlm: { value: number; source: string } | null;
@@ -138,6 +144,7 @@ export class CallReportRetestUseCase {
         const pairs: AgreementPair[] = [];
         let rerun = 0;
         let failed = 0;
+        let mismatched = 0;
         let timeBudgetHit = false;
         const progress = new RetestProgress(this.logger, data.domain);
         progress.start(
@@ -164,12 +171,18 @@ export class CallReportRetestUseCase {
                 }
                 rerun += 1;
             }
-            const pair = toAgreementPair(
-                transcriptionId,
-                original.user_result,
-                second,
-            );
-            if (pair !== null) pairs.push(pair);
+            // Один разбор с подписями говорящих, другой без — пара не
+            // сравнима: в согласие не идёт, считается отдельно.
+            if (speakerLabelsDiffer(original.user_result, second)) {
+                mismatched += 1;
+            } else {
+                const pair = toAgreementPair(
+                    transcriptionId,
+                    original.user_result,
+                    second,
+                );
+                if (pair !== null) pairs.push(pair);
+            }
             progress.tick({
                 sampled: sample.length,
                 pairs: pairs.length,
@@ -204,8 +217,10 @@ export class CallReportRetestUseCase {
             sampled: sample.length,
             rerun,
             failed,
-            reused: pairs.length - rerun,
+            // Пропущенная пара тоже взята из повтора или из прошлых запусков.
+            reused: pairs.length + mismatched - rerun,
             pairs: pairs.length,
+            speakerLabelsMismatch: mismatched,
             reportId,
             sigmaLlm:
                 report === null
@@ -229,7 +244,8 @@ export class CallReportRetestUseCase {
         });
         this.logger.log(
             `Test-retest ${data.domain} (${versions.prompt}): пар ${result.pairs}, ` +
-                `повторено ${rerun}, из прошлых ${result.reused}, отчёт ${reportId ?? '—'}`,
+                `повторено ${rerun}, из прошлых ${result.reused}, ` +
+                `несравнимых по подписям говорящих ${mismatched}, отчёт ${reportId ?? '—'}`,
         );
 
         return result;

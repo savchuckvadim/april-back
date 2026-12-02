@@ -92,9 +92,12 @@ export class SpeakerLabelsService implements SpeakerLabeller {
             return unchanged;
         }
         const labelled = applySpeakerLabels(segments, pass.labels);
+        // Сколько фраз и сегментов осталось без подписи — по журналу видно,
+        // как часто склейка и модель оставляют реплики неразмеченными.
+        const counts = `фраз ${pass.units} (без подписи ${pass.unknownUnits}), сегментов: ${describeCounts(labelled)}, запросов ${pass.requests}`;
         if (!hasSpeakerLabels(labelled)) {
             this.logger.log(
-                `${title}: модель не определила ни одной стороны — подписей нет`,
+                `${title}: модель не определила ни одной стороны — подписей нет; ${counts}`,
             );
             return unchanged;
         }
@@ -102,7 +105,7 @@ export class SpeakerLabelsService implements SpeakerLabeller {
             return unchanged;
         }
         this.logger.log(
-            `${title}${persist ? '' : ' (только на этот прогон)'}: ${describeCounts(labelled)}, запросов ${pass.requests}`,
+            `${title}${persist ? '' : ' (только на этот прогон)'}: ${counts}`,
         );
 
         return {

@@ -2,6 +2,7 @@ import type { TranscriptionPipelineView } from '@lib/call-lib';
 import { CallFactsCatchupService } from '../services/call-facts-catchup.service';
 import {
     callArg,
+    callArgsOf,
     labelledSegments,
     rowWith,
 } from '../speaker-labels/__tests__/speaker-labels.fixture';
@@ -25,7 +26,10 @@ const FACTS = {
 
 const STORED_ROW = rowWith(labelledSegments(2));
 
-function makeService(prepared: TranscriptionPipelineView) {
+function makeService(
+    prepared: TranscriptionPipelineView,
+    conversationSource?: { restore: jest.Mock },
+) {
     const llm = {
         structuredCompletionWithUsage: jest.fn().mockResolvedValue({
             result: FACTS,
@@ -48,7 +52,7 @@ function makeService(prepared: TranscriptionPipelineView) {
         } as never,
         { resolvePricing: jest.fn().mockResolvedValue(1) } as never,
         noLongCall() as never,
-        undefined,
+        conversationSource as never,
         speakerLabels as never,
     );
 
@@ -84,6 +88,57 @@ describe('CallFactsCatchupService: подписи говорящих', () => {
 
         expect(callArg(llm.structuredCompletionWithUsage, 1)).not.toMatch(
             /Менеджер|Клиент/,
+        );
+    });
+
+    it('разговор (R7): прочие записи готовятся тем же режимом stored через восстановление', async () => {
+        const conversationSource = {
+            restore: jest.fn().mockResolvedValue({
+                conversation: { records: [] },
+                transcript: 'СКЛЕЙКА РАЗГОВОРА',
+                segments: null,
+                durationSec: 120,
+            }),
+        };
+        const { service, speakerLabels, llm } = makeService(
+            STORED_ROW,
+            conversationSource,
+        );
+        const block = {
+            records: [1, 2].map((transcriptionId, index) => ({
+                order: index + 1,
+                transcriptionId,
+                activityId: `act-${transcriptionId}`,
+                offsetSec: 0,
+                durationSec: 60,
+                gapSec: index === 0 ? null : 60,
+            })),
+        };
+
+        await service.run({
+            transcriptionId: '42',
+            source: { conversation: block },
+            model: null,
+        });
+
+        const [, , options] = callArgsOf(conversationSource.restore) as [
+            unknown,
+            unknown,
+            {
+                prepareRow: (
+                    row: TranscriptionPipelineView,
+                ) => Promise<TranscriptionPipelineView>;
+            },
+        ];
+        const other = rowWith(labelledSegments(2), { id: '41' });
+        await expect(options.prepareRow(other)).resolves.toBe(STORED_ROW);
+        expect(speakerLabels.prepareRow).toHaveBeenLastCalledWith(
+            other,
+            other.domain,
+            'stored',
+        );
+        expect(callArg(llm.structuredCompletionWithUsage, 1)).toContain(
+            'СКЛЕЙКА РАЗГОВОРА',
         );
     });
 });

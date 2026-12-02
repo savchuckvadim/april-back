@@ -1,5 +1,5 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
-import { pickActiveAnalysis } from '@lib/call-lib';
+import { Injectable, NotFoundException, Optional } from '@nestjs/common';
+import { pickActiveAnalysis, withoutSpeakerLabels } from '@lib/call-lib';
 import { PbxAicallSmartService } from '@lib/portal-lib/pbx/pbx-aicall-smart';
 import { toCallEntityType } from '../domain/loaders/call-entity.loader';
 import { buildSmartItemLink } from '../domain/presenter/smart-link.util';
@@ -10,6 +10,7 @@ import {
 } from './call-page-call.resolver';
 import { CallPageConversationService } from './call-page-conversation.service';
 import { CallPageManagerNameService } from './call-page-manager-name.service';
+import { CallPageSpeakerLabelsService } from './call-page-speaker-labels.service';
 import { CALL_PAGE_MESSAGES } from './call-page.const';
 import { presentCallPage } from './call-page.presenter';
 import type { CallPageDto } from './dto/call-page.dto';
@@ -39,11 +40,20 @@ export class CallPageUseCase {
         private readonly managers: CallPageManagerNameService,
         private readonly aicallSmart: PbxAicallSmartService,
         private readonly conversations: CallPageConversationService,
+        @Optional()
+        private readonly speakerLabels?: CallPageSpeakerLabelsService,
     ) {}
 
     async load(token: string): Promise<CallPageDto> {
+        const opened = await this.calls.resolve(token);
+        // Подписи говорящих — только пока разметка включена на портале;
+        // иначе реплики без говорящего, как раньше.
+        const rowView = this.speakerLabels
+            ? await this.speakerLabels.viewOf(opened.domain)
+            : withoutSpeakerLabels;
         const { call, source } = await this.conversations.resolve(
-            await this.calls.resolve(token),
+            opened,
+            rowView,
         );
         const analysis = pickActiveAnalysis(call.records);
         const view = analysis

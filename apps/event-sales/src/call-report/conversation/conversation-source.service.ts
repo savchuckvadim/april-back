@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import {
     TranscriptionStoreService,
     stitchConversation,
+    withoutSpeakerLabels,
     type ConversationBlock,
     type TranscriptionPipelineView,
 } from '@lib/call-lib';
@@ -38,7 +39,7 @@ import {
     readConversationSettings,
     type ConversationSettings,
 } from './conversation-settings.util';
-import { withoutSpeakerLabels } from '../speaker-labels/speaker-labels-row.util';
+import { preparedRecordsOf } from '../speaker-labels/speaker-labels-conversation.util';
 import type {
     AnalysisSource,
     ConversationResolution,
@@ -165,7 +166,7 @@ export class ConversationSourceService {
     async restore(
         row: TranscriptionPipelineView,
         block: ConversationBlock | null,
-        options: ConversationRestoreOptions = {},
+        { prepareRow }: ConversationRestoreOptions = {},
     ): Promise<AnalysisSource> {
         if (block === null) return singleSourceOf(row);
         const ids = [...block.records]
@@ -187,12 +188,7 @@ export class ConversationSourceService {
 
             return singleSourceOf(row);
         }
-        const { prepareRow } = options;
-        const records = prepareRow
-            ? await Promise.all(
-                  usable.map(item => (item === row ? item : prepareRow(item))),
-              )
-            : usable;
+        const records = await preparedRecordsOf(usable, row, prepareRow);
 
         return conversationSourceOf(
             stitchConversation(records.map(recordSourceOf)),

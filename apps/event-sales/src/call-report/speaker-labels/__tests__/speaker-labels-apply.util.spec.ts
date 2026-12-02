@@ -5,6 +5,7 @@ import {
 } from '@lib/call-lib';
 import { applySpeakerLabels } from '../speaker-labels-apply.util';
 import {
+    consistentSpeakerLabels,
     preparedRowOf,
     withoutSpeakerLabels,
 } from '../speaker-labels-row.util';
@@ -112,6 +113,31 @@ describe('withoutSpeakerLabels', () => {
 
         expect(withoutSpeakerLabels(unlabelled)).toBe(unlabelled);
         expect(withoutSpeakerLabels(empty)).toBe(empty);
+    });
+});
+
+describe('consistentSpeakerLabels (R2)', () => {
+    const labelled = rowWith(labelledSegments(2), { id: '1' });
+    const plain = rowWith(unlabelledSegments(2), { id: '2' });
+    const empty = rowWith(null, { id: '3' });
+
+    it('подписи у всех записей с сегментами (запись без сегментов не в счёт) — как есть', () => {
+        const rows = [labelled, { ...labelled, id: '4' }, empty];
+
+        expect(consistentSpeakerLabels(rows)).toEqual(rows);
+    });
+
+    it('подписей нет ни у одной — те же записи', () => {
+        const result = consistentSpeakerLabels([plain, empty]);
+
+        expect(result[0]).toBe(plain);
+        expect(result[1]).toBe(empty);
+    });
+
+    it('хоть одна запись с сегментами без подписей — подписи сняты у всех', () => {
+        const result = consistentSpeakerLabels([labelled, plain]);
+
+        expect(result.every(row => !hasSpeakerLabels(row.segments))).toBe(true);
     });
 });
 

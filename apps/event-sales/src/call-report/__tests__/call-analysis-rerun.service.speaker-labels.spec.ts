@@ -3,6 +3,7 @@ import { completion } from '../conversation/__tests__/conversation-analysis.fixt
 import {
     CallAnalysisRerunService,
     rerunLabelsMode,
+    storedPassesLabelled,
 } from '../services/call-analysis-rerun.service';
 import {
     callArg,
@@ -201,5 +202,116 @@ describe('CallAnalysisRerunService: подписи говорящих', () => {
         expect(outcome?.row).toBe(STORED_ROW);
         expect(outcome).not.toHaveProperty('speakerLabels');
         expect(callArgsOf(conversationSource.restore)).toHaveLength(2);
+    });
+
+    describe('разговор (R7): метка итога — по склейке, которую видела модель', () => {
+        const restoredWith = (segments: typeof LABELLED_ROW.segments) => ({
+            conversation: { records: [] },
+            transcript: 'СКЛЕЙКА',
+            segments,
+            durationSec: 120,
+        });
+
+        it('склейка с подписями — speakerLabels true', async () => {
+            const { service, conversationSource } = makeService(labeller());
+            conversationSource.restore.mockResolvedValue(
+                restoredWith(labelledSegments(2)),
+            );
+
+            const outcome = await service.rerun({
+                transcriptionId: '42',
+                source: { conversation: CONVERSATION },
+                model: null,
+            });
+
+            expect(outcome?.conversation).not.toBeNull();
+            expect(outcome?.speakerLabels).toBe(true);
+        });
+
+        it('склейка без подписей (одна запись не разметилась) — false, хоть главная и размечена', async () => {
+            const { service, conversationSource } = makeService(labeller());
+            conversationSource.restore.mockResolvedValue(
+                restoredWith(unlabelledSegments(2)),
+            );
+
+            const outcome = await service.rerun({
+                transcriptionId: '42',
+                source: { conversation: CONVERSATION },
+                model: null,
+            });
+
+            expect(outcome?.row).toBe(LABELLED_ROW);
+            expect(outcome?.speakerLabels).toBe(false);
+        });
+    });
+});
+
+describe('сохранённые проходы догона и подписи (R5)', () => {
+    const PASSES = { promptVersion: 'v', passes: { form: {} } };
+
+    it('storedPassesLabelled: своя отметка проходов важнее метки записи', () => {
+        expect(
+            storedPassesLabelled({
+                source: { extra: { speakerLabels: true } },
+                stored: { ...PASSES, speakerLabels: false },
+            }),
+        ).toBe(false);
+        expect(
+            storedPassesLabelled({
+                source: {},
+                stored: { ...PASSES, speakerLabels: true },
+            }),
+        ).toBe(true);
+        expect(
+            storedPassesLabelled({
+                source: { extra: { speakerLabels: true } },
+                stored: PASSES,
+            }),
+        ).toBe(true);
+        expect(
+            rerunLabelsMode({
+                source: {},
+                stored: { ...PASSES, speakerLabels: true },
+            }),
+        ).toBe('stored');
+    });
+
+    it('проходы шли с подписями, а прогон их не видит (разметку выключили) — проходы не смешиваются, разбор целиком', async () => {
+        const speakerLabels = {
+            prepareRow: jest
+                .fn()
+                .mockResolvedValue({ row: STORED_ROW, completions: [] }),
+        };
+        const { service, focusAnalysis } = makeService(speakerLabels);
+
+        const outcome = await service.rerun({
+            transcriptionId: '42',
+            source: {},
+            model: null,
+            stored: { ...PASSES, speakerLabels: true },
+        });
+
+        expect(callArg(speakerLabels.prepareRow, 2)).toBe('stored');
+        expect(callArg(focusAnalysis.run, 4)).toBeUndefined();
+        expect(outcome?.speakerLabels).toBe(false);
+    });
+
+    it('вид проходов совпадает с прогоном — проходы берутся', async () => {
+        const speakerLabels = {
+            prepareRow: jest
+                .fn()
+                .mockResolvedValue({ row: LABELLED_ROW, completions: [] }),
+        };
+        const { service, focusAnalysis } = makeService(speakerLabels);
+        const stored = { ...PASSES, speakerLabels: true };
+
+        await service.rerun({
+            transcriptionId: '42',
+            source: {},
+            model: null,
+            stored,
+        });
+
+        expect(callArg(focusAnalysis.run, 4)).toEqual({ stored });
     });
 });

@@ -55,13 +55,26 @@ const unitOf = (
     text: segment.text.trim(),
 });
 
-/** Можно ли приклеить сегмент к фразе. */
+/**
+ * Можно ли приклеить сегмент к фразе. Сегмент, начавшийся раньше конца
+ * предыдущего (наложение речи — говорят двое сразу), начинает новую фразу.
+ *
+ * ОГРАНИЧЕНИЕ: у сегментов провайдеров нет канала (говорящего), поэтому две
+ * стороны, разделённые короткой паузой (меньше maxPauseSec) без точки в
+ * конце реплики, в пословной расшифровке склеиваются в одну фразу и
+ * получают одну подпись. Порог «пословности» (медиана ≤ 2 слов) отсекает
+ * фразовые расшифровки — у них склейки нет вовсе; сколько фраз и сегментов
+ * осталось без подписи, пишется в журнал разметки — по нему ограничение
+ * меряется на живых расшифровках до включения настройки.
+ */
 function canJoin(unit: SpeakerLabelUnit, segment: TranscriptSegment): boolean {
     const limits = SPEAKER_LABEL_UNIT_LIMITS;
+    const gap = segment.startSec - unit.endSec;
 
     return (
         !SENTENCE_END.test(unit.text) &&
-        segment.startSec - unit.endSec < limits.maxPauseSec &&
+        gap >= 0 &&
+        gap < limits.maxPauseSec &&
         wordCountOf(unit.text) + wordCountOf(segment.text) <= limits.maxWords &&
         Math.max(unit.endSec, segment.endSec) - unit.startSec <= limits.maxSec
     );

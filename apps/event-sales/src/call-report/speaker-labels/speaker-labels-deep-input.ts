@@ -1,6 +1,7 @@
 import type { Logger } from '@nestjs/common';
 import {
     renderTranscriptWithTimecodes,
+    withoutSpeakerLabels,
     type TranscriptionPipelineView,
     type TranscriptionStoreService,
 } from '@lib/call-lib';
@@ -16,7 +17,8 @@ import type { SpeakerLabeller } from './speaker-labels-row.util';
  * классификации и гейтов (нерелевантный, короче порога типа, глубокий разбор
  * выключен), до первого прохода разбора: разметка оплачивается только у
  * звонков, которые действительно разбираются. Подписи сохраняются в строку
- * (режим persist); настройка выключена — расшифровка без подписей.
+ * (режим persist); настройка выключена (значение процессор уже прочитал) —
+ * расшифровка без подписей, без лишних чтений настроек и строк.
  *
  * Разметка не подключена — всё как раньше: та же расшифровка, приём
  * перечитывает строку сам.
@@ -42,14 +44,23 @@ export interface DeepAnalysisInput {
 const transcriptOf = (row: TranscriptionPipelineView): string =>
     renderTranscriptWithTimecodes(row.segments ?? []) || (row.text ?? '');
 
+/** Звонок, по которому собирается вход разбора. */
+export interface DeepAnalysisCall {
+    row: TranscriptionPipelineView;
+    /** Разговор из нескольких записей (собран первичным разбором без подписей). */
+    conversation: ConversationResolution | null;
+    domain: string;
+    /** Настройка портала speakerLabelsEnabled — уже прочитанная процессором. */
+    speakerLabelsEnabled: boolean;
+}
+
 export async function deepAnalysisInputOf(
     labeller: SpeakerLabeller | undefined,
     store: Pick<TranscriptionStoreService, 'findPipelineById'>,
     logger: Pick<Logger, 'warn'>,
-    row: TranscriptionPipelineView,
-    conversation: ConversationResolution | null,
-    domain: string,
+    call: DeepAnalysisCall,
 ): Promise<DeepAnalysisInput> {
+    const { row, conversation, domain } = call;
     if (!labeller) {
         return {
             conversation,
@@ -58,6 +69,7 @@ export async function deepAnalysisInputOf(
             completions: [],
         };
     }
+    if (!call.speakerLabelsEnabled) return withoutLabelsInput(call);
     const prepare = (item: TranscriptionPipelineView) =>
         labeller.prepareRow(item, domain, 'persist');
     if (conversation) {
@@ -88,5 +100,34 @@ export async function deepAnalysisInputOf(
             durationSec: durationSecOf(row),
         },
         completions,
+    };
+}
+
+/**
+ * Разметка выключена — как до неё: без обращений к модели, к настройкам и к
+ * базе. Разговор первичный разбор уже собрал без подписей. У одиночной
+ * записи сохранённые подписи снимаются на месте; снимать нечего — приём
+ * читает строку сам, ровно как раньше (evidence null).
+ */
+function withoutLabelsInput(call: DeepAnalysisCall): DeepAnalysisInput {
+    const { row, conversation } = call;
+    if (conversation) {
+        return {
+            conversation,
+            transcript: conversation.source.transcript,
+            evidence: null,
+            completions: [],
+        };
+    }
+    const plain = withoutSpeakerLabels(row);
+
+    return {
+        conversation: null,
+        transcript: transcriptOf(plain),
+        evidence:
+            plain === row
+                ? null
+                : { segments: plain.segments, durationSec: durationSecOf(row) },
+        completions: [],
     };
 }

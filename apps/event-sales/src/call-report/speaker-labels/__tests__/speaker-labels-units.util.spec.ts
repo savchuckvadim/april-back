@@ -19,6 +19,78 @@ describe('speaker-labels-units.util', () => {
             expect(isWordLevelTranscript(unlabelledSegments(10))).toBe(false);
             expect(isWordLevelTranscript([])).toBe(false);
         });
+
+        it('порог тот же, что у страницы звонка: медиана 2 слова — пословная, 3 — уже нет (R3a)', () => {
+            const ofWords = (words: number): TranscriptSegment[] =>
+                Array.from({ length: 3 }, (_, index) => ({
+                    startSec: index,
+                    endSec: index + 0.5,
+                    speaker: 'unknown',
+                    text: Array.from({ length: words }, () => 'слово').join(
+                        ' ',
+                    ),
+                }));
+
+            expect(isWordLevelTranscript(ofWords(2))).toBe(true);
+            expect(isWordLevelTranscript(ofWords(3))).toBe(false);
+        });
+    });
+
+    describe('короткие реплики двух сторон (R3c)', () => {
+        /** Сегмент со временем и текстом, без точек — как у распознавания. */
+        const segment = (
+            startSec: number,
+            endSec: number,
+            text: string,
+        ): TranscriptSegment => ({
+            startSec,
+            endSec,
+            speaker: 'unknown',
+            text,
+        });
+
+        it('«как вас зовут» / «иван» / «очень приятно иван» с паузами меньше секунды — фраза на реплику', () => {
+            const units = groupSpeakerLabelUnits([
+                segment(0, 1.2, 'как вас зовут'),
+                segment(1.5, 1.9, 'иван'),
+                segment(2.3, 3.4, 'очень приятно иван'),
+            ]);
+
+            // Медиана — 3 слова: расшифровка не пословная, склейки нет.
+            expect(units.map(unit => unit.text)).toEqual([
+                'как вас зовут',
+                'иван',
+                'очень приятно иван',
+            ]);
+        });
+
+        it('ограничение: пословная расшифровка без канала склеивает реплики двух сторон через короткую паузу', () => {
+            const words = ['как', 'вас', 'зовут', 'иван'];
+            const units = groupSpeakerLabelUnits(
+                words.map((word, index) =>
+                    segment(index * 0.5, index * 0.5 + 0.25, word),
+                ),
+            );
+
+            // Вопрос менеджера и ответ клиента — одна фраза (одна подпись):
+            // у сегментов нет говорящего, пауза меньше 1,2 с, точки нет.
+            expect(units.map(unit => unit.text)).toEqual([
+                'как вас зовут иван',
+            ]);
+        });
+
+        it('наложение речи (сегмент начался до конца предыдущего) — новая фраза (R3b)', () => {
+            const units = groupSpeakerLabelUnits([
+                segment(0, 1, 'алло'),
+                segment(0.6, 1.2, 'да'),
+                segment(1.3, 1.6, 'слушаю'),
+            ]);
+
+            expect(units.map(unit => [unit.from, unit.to])).toEqual([
+                [0, 1],
+                [1, 3],
+            ]);
+        });
     });
 
     describe('groupSpeakerLabelUnits', () => {

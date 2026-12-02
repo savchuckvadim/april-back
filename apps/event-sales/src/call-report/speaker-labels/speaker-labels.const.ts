@@ -54,11 +54,12 @@ export const SPEAKER_LABEL_UNIT_MAX_CHARS = 1_500;
  * страницы звонка (kpi-report-sales, call-page-transcript-turns.util):
  * расшифровка пословная, если в середине выборки сегмент не длиннее
  * `wordLevelMedianMaxWords` слов; соседние сегменты склеиваются, пока пауза
- * короче `maxPauseSec`, во фразе не больше `maxWords` слов и `maxSec` секунд
- * и предыдущий сегмент не кончил предложение.
+ * не отрицательна (наложение речи — новая фраза) и короче `maxPauseSec`, во
+ * фразе не больше `maxWords` слов и `maxSec` секунд и предыдущий сегмент не
+ * кончил предложение.
  */
 export const SPEAKER_LABEL_UNIT_LIMITS = {
-    wordLevelMedianMaxWords: 3,
+    wordLevelMedianMaxWords: 2,
     maxPauseSec: 1.2,
     maxWords: 25,
     maxSec: 15,

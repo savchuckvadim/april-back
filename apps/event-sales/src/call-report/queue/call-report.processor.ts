@@ -442,9 +442,12 @@ export class CallReportProcessor {
                 this.speakerLabels,
                 this.transcriptionStore,
                 this.logger,
-                row,
-                conversation,
-                payload.domain,
+                {
+                    row,
+                    conversation,
+                    domain: payload.domain,
+                    speakerLabelsEnabled: settings.speakerLabelsEnabled,
+                },
             );
             const transcript = input.transcript;
             // Режим разбора: focus — четыре фокус-вызова + синтез (Фаза 2

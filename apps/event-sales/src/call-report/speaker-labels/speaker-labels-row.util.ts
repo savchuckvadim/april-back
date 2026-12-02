@@ -1,6 +1,6 @@
 import {
     hasSpeakerLabels,
-    type TranscriptSegment,
+    withoutSpeakerLabels,
     type TranscriptionPipelineView,
 } from '@lib/call-lib';
 import type { StructuredLlmResponse } from '@lib/llm-gateway';
@@ -39,29 +39,34 @@ export interface SpeakerLabeller {
     ): Promise<PreparedTranscriptRow>;
 }
 
-/** Сегменты без подписей говорящих (все unknown); подписей нет — тот же массив. */
-export function segmentsWithoutSpeakers(
-    segments: TranscriptSegment[],
-): TranscriptSegment[] {
-    return hasSpeakerLabels(segments)
-        ? segments.map(segment =>
-              segment.speaker === 'unknown'
-                  ? segment
-                  : { ...segment, speaker: 'unknown' },
-          )
-        : segments;
-}
-
 /**
  * Строка без подписей говорящих (для рендера модели). Подписей нет — та же
- * строка (тот же объект): с выключенной разметкой всё как раньше.
+ * строка (тот же объект): с выключенной разметкой всё как раньше. Общая
+ * функция call-lib — ей же пользуется страница звонка.
  */
-export function withoutSpeakerLabels(
-    row: TranscriptionPipelineView,
-): TranscriptionPipelineView {
-    if (!row.segments || !hasSpeakerLabels(row.segments)) return row;
+export { withoutSpeakerLabels };
 
-    return { ...row, segments: segmentsWithoutSpeakers(row.segments) };
+/** Есть ли сегменты у записи (запись без сегментов в проверке подписей не участвует). */
+const hasSegments = (row: TranscriptionPipelineView): boolean =>
+    (row.segments?.length ?? 0) > 0;
+
+/**
+ * Записи разговора с подписями «всё или ничего»: подписи остаются, только
+ * если они есть у КАЖДОЙ записи с сегментами (одна не разметилась —
+ * разговор без подписей у всех записей, иначе модель видела бы полразговора
+ * с подписями, а метка говорила бы «с подписями»). Подписей нет ни у одной
+ * — те же записи.
+ */
+export function consistentSpeakerLabels(
+    rows: readonly TranscriptionPipelineView[],
+): TranscriptionPipelineView[] {
+    const withSegments = rows.filter(hasSegments);
+    const labelled = withSegments.filter(row => hasSpeakerLabels(row.segments));
+    if (labelled.length === 0 || labelled.length === withSegments.length) {
+        return [...rows];
+    }
+
+    return rows.map(row => withoutSpeakerLabels(row));
 }
 
 /**

@@ -45,6 +45,10 @@ export type SpeakerLabelsPassResult =
           ok: true;
           /** Подпись на каждый сегмент по порядку. */
           labels: TranscriptSpeaker[];
+          /** Фраз всего (после склейки пословной расшифровки). */
+          units: number;
+          /** Фраз без подписи: unknown в ответе или не отданы модели (слишком длинные). */
+          unknownUnits: number;
           requests: number;
           completions: StructuredLlmResponse[];
       }
@@ -90,6 +94,10 @@ export async function runSpeakerLabelsPass(
             labels: unitLabelsToSegments(input.segments.length, units, unit =>
                 byUnit.get(unit),
             ),
+            units: units.length,
+            unknownUnits: units.filter(
+                unit => (byUnit.get(unit) ?? 'unknown') === 'unknown',
+            ).length,
             requests: run.requestsSent,
             completions: run.completions,
         };

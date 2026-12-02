@@ -1,8 +1,20 @@
 import { Logger } from '@nestjs/common';
-import type { TranscriptionPipelineView } from '@lib/call-lib';
-import { completion } from '../conversation/__tests__/conversation-analysis.fixture';
-import { CallReportProcessor } from '../queue/call-report.processor';
 import {
+    withoutSpeakerLabels,
+    type TranscriptionPipelineView,
+} from '@lib/call-lib';
+import {
+    completion,
+    conversationRows,
+    makeResolution,
+} from '../conversation/__tests__/conversation-analysis.fixture';
+import { fakeGateway } from '../conversation/__tests__/conversation-model.fixture';
+import type { ConversationResolution } from '../conversation/conversation-source.types';
+import { CallReportProcessor } from '../queue/call-report.processor';
+import { applySpeakerLabels } from '../speaker-labels/speaker-labels-apply.util';
+import { SpeakerLabelsService } from '../speaker-labels/speaker-labels.service';
+import {
+    alternatingLabels,
     callArg,
     callArgsOf,
     labelledSegments,
@@ -11,10 +23,11 @@ import {
 } from '../speaker-labels/__tests__/speaker-labels.fixture';
 
 /**
- * Разметка говорящих в автоконвейере (S4, S8, S9): только у звонков, которые
- * дошли до глубокого разбора (после классификации и гейтов), до первого
- * прохода разбора; приём получает ровно те сегменты, что видела модель; расход
- * разметки — в расход разбора.
+ * Разметка говорящих в автоконвейере (S4, S8, S9, R4, R7): только у звонков,
+ * которые дошли до глубокого разбора (после классификации и гейтов), до
+ * первого прохода разбора; приём получает ровно те сегменты, что видела
+ * модель; расход разметки — в расход разбора. Выключена — ни лишних чтений,
+ * ни других аргументов приёма, чем до разметки.
  */
 
 const PAYLOAD = {
@@ -40,10 +53,17 @@ const makeJob = (data: Record<string, unknown>) =>
         attemptsMade: 0,
     }) as never;
 
-function makeDeps(
-    analyzeResult: Record<string, unknown> = {},
-    deepAnalysisEnabled = true,
-) {
+interface DepsOptions {
+    analyzeResult?: Record<string, unknown>;
+    deepAnalysisEnabled?: boolean;
+    speakerLabelsEnabled?: boolean;
+    /** Разметка: двойник, настоящий сервис или не подключена. */
+    labeller?: 'mock' | 'real' | 'none';
+    rows?: readonly TranscriptionPipelineView[];
+}
+
+function makeDeps(options: DepsOptions = {}) {
+    const rows = options.rows ?? [ROW];
     const pipeline = {
         executeAnalyze: jest.fn().mockResolvedValue({
             transcriptionId: '42',
@@ -51,7 +71,7 @@ function makeDeps(
             resumeSaved: false,
             recomendationSaved: false,
             callType: 'cold',
-            ...analyzeResult,
+            ...options.analyzeResult,
         }),
     };
     const focusAnalysis = {
@@ -63,11 +83,49 @@ function makeDeps(
     const analysisIntake = {
         intake: jest.fn().mockResolvedValue({ aiId: '9', smartItemId: 777 }),
     };
-    const speakerLabels = {
-        prepareRow: jest.fn().mockResolvedValue({
-            row: LABELLED,
-            completions: [completion(40)],
+    const store = {
+        findPipelineById: jest.fn((id: string) =>
+            Promise.resolve(rows.find(row => row.id === id) ?? rows[0]),
+        ),
+        saveSegments: jest.fn().mockResolvedValue(true),
+    };
+    const settingsService = {
+        resolve: jest.fn().mockResolvedValue({
+            deepAnalysisEnabled: options.deepAnalysisEnabled ?? true,
+            deepAnalysisModel: null,
+            complianceReviewEnabled: false,
+            speakerLabelsEnabled: options.speakerLabelsEnabled ?? true,
+            ownOrgNames: [],
         }),
+    };
+    const model = fakeGateway(alternatingLabels);
+    const mock = {
+        prepareRow: jest.fn((row: TranscriptionPipelineView) =>
+            Promise.resolve({
+                row: {
+                    ...row,
+                    segments: applySpeakerLabels(row.segments ?? [], [
+                        'manager',
+                        'client',
+                    ]),
+                },
+                completions: [completion(40)],
+            }),
+        ),
+    };
+    const kind = options.labeller ?? 'mock';
+    const speakerLabels =
+        kind === 'mock'
+            ? mock
+            : kind === 'real'
+              ? new SpeakerLabelsService(
+                    settingsService as never,
+                    model.gateway as never,
+                    store as never,
+                )
+              : undefined;
+    const conversationAnalysis = {
+        writeMain: jest.fn().mockResolvedValue({ aiId: '9', smartItemId: 1 }),
     };
     const processor = new CallReportProcessor(
         pipeline as never,
@@ -85,14 +143,8 @@ function makeDeps(
         } as never,
         analysisIntake as never,
         { run: jest.fn() } as never,
-        { findPipelineById: jest.fn().mockResolvedValue(ROW) } as never,
-        {
-            resolve: jest.fn().mockResolvedValue({
-                deepAnalysisEnabled,
-                deepAnalysisModel: null,
-                complianceReviewEnabled: false,
-            }),
-        } as never,
+        store as never,
+        settingsService as never,
         {
             find: jest.fn().mockResolvedValue({ relatedReportIds: [] }),
         } as never,
@@ -105,7 +157,7 @@ function makeDeps(
         undefined,
         undefined,
         { markFailed: jest.fn() } as never,
-        undefined,
+        conversationAnalysis as never,
         speakerLabels as never,
     );
 
@@ -114,7 +166,11 @@ function makeDeps(
         pipeline,
         focusAnalysis,
         analysisIntake,
-        speakerLabels,
+        store,
+        settingsService,
+        model,
+        mock,
+        conversationAnalysis,
     };
 }
 
@@ -126,22 +182,17 @@ describe('CallReportProcessor: разметка говорящих у глубо
     afterEach(() => jest.restoreAllMocks());
 
     it('после гейтов и до первого прохода: модель видит подписи, приём — те же сегменты, расход разметки — в разборе', async () => {
-        const {
-            processor,
-            pipeline,
-            focusAnalysis,
-            analysisIntake,
-            speakerLabels,
-        } = makeDeps();
+        const { processor, pipeline, focusAnalysis, analysisIntake, mock } =
+            makeDeps();
 
         await processor.handleAnalyze(makeJob(PAYLOAD));
 
-        expect(speakerLabels.prepareRow).toHaveBeenCalledWith(
+        expect(mock.prepareRow).toHaveBeenCalledWith(
             ROW,
             PAYLOAD.domain,
             'persist',
         );
-        const labelledAt = speakerLabels.prepareRow.mock.invocationCallOrder[0];
+        const labelledAt = mock.prepareRow.mock.invocationCallOrder[0];
         expect(labelledAt).toBeGreaterThan(
             pipeline.executeAnalyze.mock.invocationCallOrder[0],
         );
@@ -170,19 +221,124 @@ describe('CallReportProcessor: разметка говорящих у глубо
             { conversationRecord: { mainTranscriptionId: '43' } },
         ],
     ])('%s — гейт остановил звонок, разметки нет', async (_title, result) => {
-        const { processor, speakerLabels, focusAnalysis } = makeDeps(result);
+        const { processor, mock, focusAnalysis } = makeDeps({
+            analyzeResult: result,
+        });
 
         await processor.handleAnalyze(makeJob(PAYLOAD));
 
-        expect(speakerLabels.prepareRow).not.toHaveBeenCalled();
+        expect(mock.prepareRow).not.toHaveBeenCalled();
         expect(focusAnalysis.runWithOutcome).not.toHaveBeenCalled();
     });
 
     it('глубокий разбор выключен на портале — разметки нет', async () => {
-        const { processor, speakerLabels } = makeDeps({}, false);
+        const { processor, mock } = makeDeps({ deepAnalysisEnabled: false });
 
         await processor.handleAnalyze(makeJob(PAYLOAD));
 
-        expect(speakerLabels.prepareRow).not.toHaveBeenCalled();
+        expect(mock.prepareRow).not.toHaveBeenCalled();
+    });
+
+    describe('настройка выключена, настоящий сервис (R4)', () => {
+        it('ни лишнего чтения настроек и строк, ни модели; приём — с теми же аргументами, что до разметки', async () => {
+            const before = makeDeps({
+                labeller: 'none',
+                speakerLabelsEnabled: false,
+            });
+            const after = makeDeps({
+                labeller: 'real',
+                speakerLabelsEnabled: false,
+            });
+
+            await before.processor.handleAnalyze(makeJob(PAYLOAD));
+            await after.processor.handleAnalyze(makeJob(PAYLOAD));
+
+            expect(after.settingsService.resolve).toHaveBeenCalledTimes(
+                before.settingsService.resolve.mock.calls.length,
+            );
+            expect(after.store.findPipelineById).toHaveBeenCalledTimes(
+                before.store.findPipelineById.mock.calls.length,
+            );
+            expect(after.model.calls).toHaveLength(0);
+            expect(after.store.saveSegments).not.toHaveBeenCalled();
+            expect(after.analysisIntake.intake.mock.calls).toEqual(
+                before.analysisIntake.intake.mock.calls,
+            );
+            expect(callArgsOf(after.analysisIntake.intake)).toHaveLength(3);
+            expect(after.focusAnalysis.runWithOutcome.mock.calls).toEqual(
+                before.focusAnalysis.runWithOutcome.mock.calls,
+            );
+        });
+
+        it('подписи сохранены — снимаются на месте: модель без подписей, приёму — эти же сегменты', async () => {
+            const { processor, focusAnalysis, analysisIntake, model } =
+                makeDeps({
+                    labeller: 'real',
+                    speakerLabelsEnabled: false,
+                    rows: [LABELLED],
+                });
+
+            await processor.handleAnalyze(makeJob(PAYLOAD));
+
+            expect(callArg(focusAnalysis.runWithOutcome, 1)).not.toMatch(
+                /Менеджер|Клиент/,
+            );
+            expect(callArg(analysisIntake.intake, 4)).toEqual({
+                segments: unlabelledSegments(2),
+                durationSec: 60,
+            });
+            expect(model.calls).toHaveLength(0);
+        });
+
+        it('разговор: записи не перечитываются, разговор — как собрал первичный разбор', async () => {
+            const rows = conversationRows(2).map(row =>
+                withoutSpeakerLabels(row),
+            );
+            const resolution = makeResolution(rows);
+            const { processor, store, conversationAnalysis } = makeDeps({
+                labeller: 'real',
+                speakerLabelsEnabled: false,
+                rows,
+                analyzeResult: {
+                    transcriptionId: '2',
+                    conversation: resolution,
+                },
+            });
+
+            await processor.handleAnalyze(
+                makeJob({ ...PAYLOAD, transcriptionId: '2' }),
+            );
+
+            // Только чтение строки самого процессора.
+            expect(store.findPipelineById).toHaveBeenCalledTimes(1);
+            expect(callArg(conversationAnalysis.writeMain, 3)).toBe(resolution);
+        });
+    });
+
+    it('разговор, настройка включена (R7): записать уходит размеченный разговор, а не собранный первичным разбором', async () => {
+        const rows = conversationRows(2).map(row => withoutSpeakerLabels(row));
+        const resolution = makeResolution(rows);
+        const { processor, focusAnalysis, conversationAnalysis } = makeDeps({
+            rows,
+            analyzeResult: { transcriptionId: '2', conversation: resolution },
+        });
+
+        await processor.handleAnalyze(
+            makeJob({ ...PAYLOAD, transcriptionId: '2' }),
+        );
+
+        const written = callArg(
+            conversationAnalysis.writeMain,
+            3,
+        ) as ConversationResolution;
+        expect(written).not.toBe(resolution);
+        expect(written.source.transcript).toContain(
+            'Менеджер: Запись №1 говорит.',
+        );
+        expect(callArg(focusAnalysis.runWithOutcome, 1)).toBe(
+            written.source.transcript,
+        );
+        // Расход разметки — вместе с проверками разговора.
+        expect(written.completions).toHaveLength(2);
     });
 });

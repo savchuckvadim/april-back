@@ -217,3 +217,20 @@ export function withRetestSpeakerLabels<
         retestSpeakerLabels: { original, rerun: rerunLabelled },
     };
 }
+
+/**
+ * Разбор и его повтор шли по разной расшифровке: один с подписями
+ * говорящих, другой без. Такая пара в согласие оценщика не идёт — расхождение
+ * было бы от входа, а не от модели. Метки — `extra.speakerLabels` обоих
+ * разборов (у повтора её ставит withRetestSpeakerLabels); у прошлых записей
+ * без меток пара сравнима, как раньше.
+ */
+export function speakerLabelsDiffer(
+    originalUserResult: unknown,
+    rerunUserResult: unknown,
+): boolean {
+    return (
+        readSpeakerLabelsMark(originalUserResult) !==
+        readSpeakerLabelsMark(rerunUserResult)
+    );
+}

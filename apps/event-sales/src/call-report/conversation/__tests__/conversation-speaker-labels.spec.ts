@@ -121,18 +121,21 @@ describe('подписи говорящих у записей разговора
     });
 
     describe('restore — повторные разборы', () => {
-        it('prepareRow — прочие записи готовятся до склейки, строка вызывающего — нет', async () => {
+        it('prepareRow — прочие записи готовятся до склейки, строка вызывающего (уже готовая) — нет', async () => {
             const rows = plainRows(2);
             const { service } = makeService(rows);
             const prepareRow = labelPrepare();
+            // Вызывающий готовит главную запись сам (как повторный разбор).
+            const main = await labelPrepare()(rows[1]);
 
-            const source = await service.restore(rows[1], blockOf(1, 2), {
+            const source = await service.restore(main, blockOf(1, 2), {
                 prepareRow,
             });
 
             expect(prepareRow.mock.calls.map(([row]) => row.id)).toEqual(['1']);
             expect(source.conversation).not.toBeNull();
             expect(source.transcript).toContain('Менеджер: Запись №1 говорит.');
+            expect(source.transcript).toContain('Менеджер: Запись №2 говорит.');
         });
 
         it('запись состава непригодна — разметка не зовётся, разбор по одной записи', async () => {
@@ -156,6 +159,30 @@ describe('подписи говорящих у записей разговора
             const source = await service.restore(rows[1], blockOf(1, 2));
 
             expect(hasSpeakerLabels(source.segments)).toBe(true);
+        });
+
+        it('одна запись не разметилась, главная размечена (R2) — склейка без подписей у всех записей', async () => {
+            const rows = plainRows(2);
+            const { service } = makeService(rows);
+            const main: TranscriptionPipelineView = {
+                ...rows[1],
+                segments: applySpeakerLabels(rows[1].segments ?? [], [
+                    'manager',
+                    'client',
+                ]),
+            };
+            const prepareRow = jest.fn((row: TranscriptionPipelineView) =>
+                Promise.resolve(row),
+            );
+
+            const source = await service.restore(main, blockOf(1, 2), {
+                prepareRow,
+            });
+
+            expect(prepareRow).toHaveBeenCalledTimes(1);
+            expect(source.conversation).not.toBeNull();
+            expect(hasSpeakerLabels(source.segments)).toBe(false);
+            expect(source.transcript).not.toMatch(/Менеджер|Клиент/);
         });
     });
 
