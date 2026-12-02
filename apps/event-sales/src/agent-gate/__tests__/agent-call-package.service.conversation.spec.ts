@@ -1,4 +1,5 @@
 import { AgentCallPackageService } from '../services/agent-call-package.service';
+import { AgentSpeakerLabelsService } from '../services/agent-speaker-labels.service';
 
 /**
  * Внешний агент и ранние записи разговора из нескольких записей: ранняя
@@ -69,6 +70,7 @@ const makeService = (rows: Record<string, unknown>[], records: unknown[]) => {
         aiService as never,
         bitrixContext as never,
         callTypeRegistry as never,
+        new AgentSpeakerLabelsService({ getByDomain: jest.fn() } as never),
     );
 };
 

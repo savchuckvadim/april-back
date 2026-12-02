@@ -34,6 +34,7 @@ import { addCompletionsUsage } from '../conversation/conversation-usage.util';
 import {
     preparedRowOf,
     type SpeakerLabelsMode,
+    type SpeakerLabelsSettings,
 } from '../speaker-labels/speaker-labels-row.util';
 import { SpeakerLabelsService } from '../speaker-labels/speaker-labels.service';
 import { CallContextBuilderService } from './call-context-builder.service';
@@ -66,9 +67,16 @@ export interface CallAnalysisRerunInput {
     /**
      * Подписи говорящих: persist (по умолчанию) — разметить и сохранить;
      * memory — разметить только на этот прогон (проверка разбора на звонке
-     * ничего не пишет). С сохранёнными проходами (`stored`) не размечается.
+     * ничего не пишет); stored / none — без модели и без записи в базу
+     * (test-retest повторяет режим исходного разбора). С сохранёнными
+     * проходами (`stored`) режим задают они.
      */
-    speakerLabels?: Extract<SpeakerLabelsMode, 'persist' | 'memory'>;
+    speakerLabels?: SpeakerLabelsMode;
+    /**
+     * Настройки портала, уже прочитанные вызывающим на свой прогон: разметка
+     * их не читает. Не заданы или разметка в них выключена — без подписей.
+     */
+    speakerLabelsSettings?: SpeakerLabelsSettings;
 }
 
 export interface CallAnalysisRerunOutcome {
@@ -87,6 +95,13 @@ export interface CallAnalysisRerunOutcome {
     conversation: RestoredConversation | null;
     /** У расшифровки, которую видела модель в этом прогоне, есть подписи говорящих. */
     speakerLabels?: boolean;
+    /**
+     * Сохранённые проходы не подошли по подписям (шли с подписями, а прогон
+     * без них, или наоборот) — разбор шёл целиком заново. Вызывающий
+     * заменяет сохранённые проходы итогом прогона независимо от их числа,
+     * иначе каждый догон снова отбрасывал бы те же проходы.
+     */
+    storedDropped?: boolean;
 }
 
 /**
@@ -158,6 +173,7 @@ export class CallAnalysisRerunService {
                 this.speakerLabels,
                 item,
                 mode,
+                input.speakerLabelsSettings,
             );
             labelling.push(...prepared.completions);
             return prepared.row;
@@ -235,6 +251,7 @@ export class CallAnalysisRerunService {
             ...(this.speakerLabels
                 ? { speakerLabels: hasSpeakerLabels(rendered) }
                 : {}),
+            ...(input.stored && !stored ? { storedDropped: true } : {}),
         };
     }
 

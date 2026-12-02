@@ -118,11 +118,7 @@ function makeDeps(options: DepsOptions = {}) {
         kind === 'mock'
             ? mock
             : kind === 'real'
-              ? new SpeakerLabelsService(
-                    settingsService as never,
-                    model.gateway as never,
-                    store as never,
-                )
+              ? new SpeakerLabelsService(model.gateway as never, store as never)
               : undefined;
     const conversationAnalysis = {
         writeMain: jest.fn().mockResolvedValue({ aiId: '9', smartItemId: 1 }),
@@ -191,6 +187,7 @@ describe('CallReportProcessor: разметка говорящих у глубо
             ROW,
             PAYLOAD.domain,
             'persist',
+            expect.objectContaining({ speakerLabelsEnabled: true }),
         );
         const labelledAt = mock.prepareRow.mock.invocationCallOrder[0];
         expect(labelledAt).toBeGreaterThan(
@@ -325,6 +322,19 @@ describe('CallReportProcessor: разметка говорящих у глубо
             expect(store.findPipelineById).toHaveBeenCalledTimes(1);
             expect(callArg(conversationAnalysis.writeMain, 3)).toBe(resolution);
         });
+    });
+
+    it('настройка включена, настоящий сервис (T1): разметка не читает настройки сама — их читает только процессор', async () => {
+        const before = makeDeps({ labeller: 'none' });
+        const after = makeDeps({ labeller: 'real' });
+
+        await before.processor.handleAnalyze(makeJob(PAYLOAD));
+        await after.processor.handleAnalyze(makeJob(PAYLOAD));
+
+        expect(after.model.calls).toHaveLength(1);
+        expect(after.settingsService.resolve).toHaveBeenCalledTimes(
+            before.settingsService.resolve.mock.calls.length,
+        );
     });
 
     it('разговор, настройка включена (R7): записать уходит размеченный разговор, а не собранный первичным разбором', async () => {

@@ -1,4 +1,9 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import {
+    Injectable,
+    Logger,
+    NotFoundException,
+    Optional,
+} from '@nestjs/common';
 import { PBXService } from '@lib/pbx/pbx.service';
 import {
     AiService,
@@ -35,6 +40,7 @@ import {
     analysisUsageColumns,
     AnalysisUsageColumns,
 } from './agent-analysis-usage.util';
+import { AgentSpeakerLabelsService } from './agent-speaker-labels.service';
 import { LlmPriceResolverService } from './llm-price-resolver.service';
 
 /**
@@ -66,6 +72,7 @@ export class AgentAnalysisIntakeService {
         private readonly dealVerify: CallReportDealVerifyService,
         private readonly llmPrice: LlmPriceResolverService,
         private readonly callPageLinks: CallPageLinkService,
+        @Optional() private readonly speakerLabels?: AgentSpeakerLabelsService,
     ) {}
 
     /**
@@ -100,14 +107,17 @@ export class AgentAnalysisIntakeService {
         }
 
         // Нормализация и таймкоды цитат (П6) в пределах записи — общий
-        // шаг с переразбором истории (agent-analysis-prepare.util).
+        // шаг с переразбором истории (agent-analysis-prepare.util). Без
+        // склейки — строка записи так, как её видел внешний агент в пакете
+        // (подписи говорящих — по настройке портала): по ней и метка разбора.
+        const seen = source ? null : await this.speakerLabels?.rowOf(row);
         dto = prepareAgentAnalysis(
             transcriptionId,
             agentName,
             dto,
             source ? source.durationSec : durationSecOf(row),
             this.logger,
-            source ? source.segments : row.segments,
+            source ? source.segments : (seen ?? row).segments,
         );
 
         // Идемпотентность: ретрай push-back (потерянный ответ, повтор скилла)

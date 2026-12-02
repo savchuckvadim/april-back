@@ -1,7 +1,17 @@
 import { Logger } from '@nestjs/common';
+import { fakeGateway } from '../conversation/__tests__/conversation-model.fixture';
+import { CallFactsCatchupService } from '../services/call-facts-catchup.service';
 import { CallReportFactsCatchupStatusService } from '../services/call-report-facts-catchup-status.service';
 import { CallReportReanalysisReportService } from '../services/call-report-reanalysis-report.service';
+import {
+    alternatingLabels,
+    callArg,
+    rowWith,
+    unlabelledSegments,
+} from '../speaker-labels/__tests__/speaker-labels.fixture';
+import { SpeakerLabelsService } from '../speaker-labels/speaker-labels.service';
 import { CallReportFactsCatchupUseCase } from '../use-cases/call-report-facts-catchup.use-case';
+import { noLongCall } from './call-long-input.fake';
 
 /**
  * Догон фактов, ход прогона на памяти вместо БД: dryRun считает и
@@ -64,6 +74,8 @@ function makeUseCase(
         records?: Record<string, unknown>[];
         recentAnalyses?: { tokens_count: number; price: number }[];
         facts?: 'ok' | 'null' | 'throw';
+        /** Свой сервис догона вместо подставного. */
+        factsService?: unknown;
     } = {},
 ) {
     const db: Record<string, unknown>[] = [...(options.records ?? [])];
@@ -122,6 +134,12 @@ function makeUseCase(
     const queueDispatcher = {
         dispatch: jest.fn().mockResolvedValue({ id: null }),
     };
+    const settingsService = {
+        resolve: jest.fn().mockResolvedValue({
+            deepAnalysisModel: null,
+            speakerLabelsEnabled: false,
+        }),
+    };
     const useCase = new CallReportFactsCatchupUseCase(
         aiService as never,
         {
@@ -129,16 +147,14 @@ function makeUseCase(
                 .fn()
                 .mockResolvedValue(options.rows ?? []),
         } as never,
-        facts as never,
+        (options.factsService ?? facts) as never,
         new CallReportFactsCatchupStatusService(aiService as never),
         new CallReportReanalysisReportService(aiService as never),
-        {
-            resolve: jest.fn().mockResolvedValue({ deepAnalysisModel: null }),
-        } as never,
+        settingsService as never,
         queueDispatcher as never,
     );
     const ofType = (type: string) => db.filter(record => record.type === type);
-    return { useCase, db, facts, queueDispatcher, ofType };
+    return { useCase, db, facts, queueDispatcher, ofType, settingsService };
 }
 
 describe('CallReportFactsCatchupUseCase', () => {
@@ -416,5 +432,74 @@ describe('CallReportFactsCatchupUseCase: лимит в звонках', () => {
         expect(
             ofType('call-report-facts-catchup-run')[0].user_result,
         ).toMatchObject({ maxCalls: 10, budgetHit: false, finished: true });
+    });
+});
+
+describe('CallReportFactsCatchupUseCase: разметка говорящих выключена (T1)', () => {
+    beforeEach(() => {
+        jest.spyOn(Logger.prototype, 'log').mockImplementation();
+        jest.spyOn(Logger.prototype, 'warn').mockImplementation();
+    });
+    afterEach(() => jest.restoreAllMocks());
+
+    /** Боевой прогон на настоящем сервисе догона — с разметкой или без неё. */
+    async function runWith(labelled: boolean) {
+        const store = {
+            findPipelineById: jest
+                .fn()
+                .mockResolvedValue(rowWith(unlabelledSegments(2))),
+            saveSegments: jest.fn(),
+        };
+        const llm = {
+            structuredCompletionWithUsage: jest.fn().mockResolvedValue({
+                result: FACTS,
+                usage: { promptTokens: 1, completionTokens: 1, totalTokens: 2 },
+                model: 'gpt-x',
+                provider: 'vibecode',
+            }),
+        };
+        const labelling = fakeGateway(alternatingLabels);
+        const factsService = new CallFactsCatchupService(
+            store as never,
+            llm as never,
+            {
+                build: jest.fn().mockResolvedValue({}),
+                renderForPrompt: jest.fn().mockReturnValue(''),
+            } as never,
+            { resolvePricing: jest.fn().mockResolvedValue(1) } as never,
+            noLongCall() as never,
+            undefined,
+            labelled
+                ? new SpeakerLabelsService(
+                      labelling.gateway as never,
+                      store as never,
+                  )
+                : undefined,
+        );
+        const env = makeUseCase({
+            rows: [liteRow('t-1')],
+            records: [oldRecord('1', 't-1', { weightedScore: 70 })],
+            factsService,
+        });
+        await env.useCase.execute(PERIOD, NOW);
+
+        return { ...env, store, llm, labelling };
+    }
+
+    it('с настоящей разметкой — столько же чтений настроек и строк, тот же вход модели, ни разметки, ни записи', async () => {
+        const before = await runWith(false);
+        const after = await runWith(true);
+
+        expect(after.settingsService.resolve).toHaveBeenCalledTimes(
+            before.settingsService.resolve.mock.calls.length,
+        );
+        expect(after.store.findPipelineById).toHaveBeenCalledTimes(
+            before.store.findPipelineById.mock.calls.length,
+        );
+        expect(callArg(after.llm.structuredCompletionWithUsage, 1)).toBe(
+            callArg(before.llm.structuredCompletionWithUsage, 1),
+        );
+        expect(after.labelling.calls).toHaveLength(0);
+        expect(after.store.saveSegments).not.toHaveBeenCalled();
     });
 });

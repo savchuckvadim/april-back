@@ -16,6 +16,7 @@ import {
     readSpeakerLabelsMark,
     SPEAKER_LABELS_MARK_KEY,
 } from '../../agent-gate/services/agent-analysis-speaker-mark.util';
+import type { SpeakerLabelsMode } from '../speaker-labels/speaker-labels-row.util';
 
 /** Код шкалы общего балла — по ней измеряется σ_llm (шкала 1–10). */
 export const RETEST_SIGMA_SCALE = 'score' as const;
@@ -181,6 +182,17 @@ export function toAgreementPair(
         ? null
         : { key, first: firstRun, second: secondRun };
 }
+
+/**
+ * Подписи говорящих повторного прогона — как у исходного разбора: шёл с
+ * подписями — сохранённые подписи (stored), без них — без подписей (none).
+ * Повтор проверяет устойчивость модели на том же входе: ни разметки
+ * моделью, ни записи подписей в базу.
+ */
+export const retestSpeakerLabelsMode = (
+    original: unknown,
+): Extract<SpeakerLabelsMode, 'stored' | 'none'> =>
+    readSpeakerLabelsMark(original) ? 'stored' : 'none';
 
 /** Подписи говорящих у исходного разбора и у повторного прогона. */
 export interface RetestSpeakerLabels {

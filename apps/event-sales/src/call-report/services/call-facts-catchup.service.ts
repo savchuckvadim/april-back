@@ -24,7 +24,10 @@ import {
     type FactsCatchupResult,
 } from '../contracts/call-report-facts-catchup.contract';
 import { LongCallInputService } from '../long-call/long-call-input.service';
-import { preparedRowOf } from '../speaker-labels/speaker-labels-row.util';
+import {
+    preparedRowOf,
+    type SpeakerLabelsSettings,
+} from '../speaker-labels/speaker-labels-row.util';
 import { SpeakerLabelsService } from '../speaker-labels/speaker-labels.service';
 import { callTypeOfAnalysis } from './call-analysis-rerun.service';
 import { sumCompletionUsage } from './call-analysis-usage.util';
@@ -37,6 +40,11 @@ export interface CallFactsCatchupInput {
     source: Record<string, unknown>;
     /** Модель портала (deepAnalysisModel); null — по умолчанию шлюза. */
     model: string | null;
+    /**
+     * Настройки портала, уже прочитанные вызывающим на свой прогон: разметка
+     * их не читает. Не заданы или разметка выключена — без подписей.
+     */
+    speakerLabelsSettings?: SpeakerLabelsSettings;
 }
 
 export interface CallFactsCatchupOutcome {
@@ -79,7 +87,14 @@ export class CallFactsCatchupService {
         // рублях и звонках модель на разметку не тратит), и только если
         // разметка включена на портале: выключена — без подписей.
         const prepare = async (item: TranscriptionPipelineView) =>
-            (await preparedRowOf(this.speakerLabels, item, 'stored')).row;
+            (
+                await preparedRowOf(
+                    this.speakerLabels,
+                    item,
+                    'stored',
+                    input.speakerLabelsSettings,
+                )
+            ).row;
         const row = await prepare(
             await this.transcriptionStore.findPipelineById(
                 input.transcriptionId,

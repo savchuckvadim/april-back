@@ -1,4 +1,6 @@
+import type { TranscriptSegment } from '@lib/call-lib';
 import { CallReportSmartWriterService } from '@lib/call-lib/call-report/services/call-report-smart-writer.service';
+import type { AgentCallAnalysisDto } from '../dto/agent-analysis-request.dto';
 import * as prepareModule from '../services/agent-analysis-prepare.util';
 import { AgentAnalysisSmartRewriteService } from '../services/agent-analysis-smart-rewrite.service';
 
@@ -13,11 +15,17 @@ const MockedWriter = CallReportSmartWriterService as jest.MockedClass<
 /**
  * Переписывание карточки при склейке записей: сегменты и длительность для
  * сверки цитат — источника (всего разговора), если он передан, иначе строки
- * записи, как раньше.
+ * записи, как раньше. Метка подписей говорящих не пересчитывается по
+ * перечитанным сегментам (T4a): она уже в разборе.
  */
 
-const ROW_SEGMENTS = [
-    { startSec: 0, endSec: 20, speaker: 'manager' as const, text: 'вторая' },
+const ROW_SEGMENTS: TranscriptSegment[] = [
+    { startSec: 0, endSec: 20, speaker: 'unknown', text: 'вторая' },
+];
+
+/** Те же реплики с подписями — сохранены в строку уже после разбора. */
+const LABELLED_SEGMENTS: TranscriptSegment[] = [
+    { startSec: 0, endSec: 20, speaker: 'manager', text: 'вторая' },
 ];
 
 const ROW = {
@@ -46,7 +54,7 @@ const RECORD = {
     },
 };
 
-const makeService = () => {
+const makeService = (row: typeof ROW = ROW) => {
     MockedWriter.mockImplementation(
         () =>
             ({
@@ -55,7 +63,7 @@ const makeService = () => {
             }) as never,
     );
     const service = new AgentAnalysisSmartRewriteService(
-        { findPipelineById: jest.fn().mockResolvedValue(ROW) } as never,
+        { findPipelineById: jest.fn().mockResolvedValue(row) } as never,
         {
             update: jest.fn().mockResolvedValue({ id: '18' }),
             findByTranscriptionIds: jest.fn().mockResolvedValue([]),
@@ -96,13 +104,13 @@ describe('AgentAnalysisSmartRewriteService.rewrite: источник склей�
                 {
                     startSec: 0,
                     endSec: 20,
-                    speaker: 'manager' as const,
+                    speaker: 'unknown' as const,
                     text: 'первая',
                 },
                 {
                     startSec: 60,
                     endSec: 80,
-                    speaker: 'manager' as const,
+                    speaker: 'unknown' as const,
                     text: 'вторая',
                 },
             ],
@@ -153,5 +161,48 @@ describe('AgentAnalysisSmartRewriteService.rewrite: источник склей�
             expect.anything(),
             null,
         );
+    });
+});
+
+describe('AgentAnalysisSmartRewriteService.rewrite: метка подписей говорящих (T4a)', () => {
+    afterEach(() => jest.restoreAllMocks());
+
+    /** Разбор, который собрала подготовка для карточки. */
+    const preparedOf = (prepare: jest.SpyInstance): AgentCallAnalysisDto =>
+        (prepare.mock.results[0] as { value: AgentCallAnalysisDto }).value;
+
+    it.each([
+        ['строка записи', undefined],
+        [
+            'разговор, восстановленный из базы',
+            { segments: LABELLED_SEGMENTS, durationSec: 60 },
+        ],
+    ])(
+        '%s с подписями, сохранёнными после разбора, — метки нет, сегменты без подписей',
+        async (_title, source) => {
+            const prepare = jest.spyOn(prepareModule, 'prepareAgentAnalysis');
+
+            await makeService({ ...ROW, segments: LABELLED_SEGMENTS }).rewrite(
+                RECORD,
+                source,
+            );
+
+            expect(prepare.mock.calls[0][5]).toEqual(ROW_SEGMENTS);
+            expect(preparedOf(prepare).extra?.speakerLabels).toBeUndefined();
+        },
+    );
+
+    it('разбор шёл с подписями — его метка остаётся', async () => {
+        const prepare = jest.spyOn(prepareModule, 'prepareAgentAnalysis');
+
+        await makeService().rewrite({
+            ...RECORD,
+            user_result: {
+                ...RECORD.user_result,
+                extra: { speakerLabels: true },
+            },
+        });
+
+        expect(preparedOf(prepare).extra?.speakerLabels).toBe(true);
     });
 });
