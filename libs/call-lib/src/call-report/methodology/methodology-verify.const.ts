@@ -16,7 +16,7 @@ export const CHECKPOINT_DISPUTE_REASON_TITLES: Readonly<
     Record<CheckpointDisputeReason, string>
 > = {
     quote_not_found: 'цитата не найдена в разговоре',
-    wrong_speaker: 'цитата — слова другой стороны',
+    wrong_speaker: 'в цитате слова другой стороны',
     quote_not_proving: 'цитата не доказывает пункт',
 };
 

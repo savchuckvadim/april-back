@@ -39,7 +39,7 @@ export const QUOTE_CHECK_PROMPT = `ТВОЯ ЗАДАЧА — ПРОВЕРИТЬ 
 - proves: false — нет, если:
   - цитата о другом, не о том, что утверждает пункт;
   - это слова другой стороны: нужны слова менеджера, а говорит клиент, или
-    наоборот;
+    наоборот (у пункта, где годятся слова любой стороны, это не причина);
   - это только вопрос, а пункт требует ответа или результата («выяснил»,
     «узнал», «договорился»);
   - чтобы засчитать пункт, приходится додумывать или опираться на реплики
@@ -54,7 +54,11 @@ export interface QuoteCheckItem {
     code: string;
     /** Что утверждает пункт: формулировка и подсказка. */
     claim: string;
-    subject: CheckpointSubject;
+    /**
+     * Чьи слова нужны; null — любой стороны: у пункта-факта (evidence:
+     * fact) цитата лишь по возможности и может быть словами другой стороны.
+     */
+    subject: CheckpointSubject | null;
     kind: CheckpointKind;
     quote: string;
     /** Реплика перед цитатой; null — цитата в начале разговора. */
@@ -76,6 +80,9 @@ const SUBJECT_TITLES: Readonly<Record<CheckpointSubject, string>> = {
     manager: 'менеджера',
     client: 'клиента',
 };
+
+/** Пункт-факт: цитата лишь подтверждает факт разговора. */
+const ANY_SUBJECT_TITLE = 'любой стороны (факт разговора)';
 
 const KIND_TITLES: Readonly<Record<CheckpointKind, string>> = {
     check: 'проверка — менеджер это сделал',
@@ -106,7 +113,10 @@ export function quoteCheckItemsOf(
     segments: readonly TranscriptSegment[],
 ): QuoteCheckItem[] {
     const configs = new Map(
-        methodology.checkpoints.map(checkpoint => [checkpoint.code, checkpoint]),
+        methodology.checkpoints.map(checkpoint => [
+            checkpoint.code,
+            checkpoint,
+        ]),
     );
     return located.flatMap((item): QuoteCheckItem[] => {
         const config = configs.get(item.code);
@@ -119,7 +129,10 @@ export function quoteCheckItemsOf(
                 claim: config.hint
                     ? `${config.title} (${config.hint})`
                     : config.title,
-                subject: checkpointSubjectOf(config),
+                subject:
+                    config.evidence === 'quote'
+                        ? checkpointSubjectOf(config)
+                        : null,
                 kind: checkpointKindOf(config),
                 quote: item.quote,
                 before: lineOf(segments[first - 1], 'before'),
@@ -135,7 +148,7 @@ function renderItem(item: QuoteCheckItem): string {
         `ПУНКТ ${item.code}`,
         `Утверждает: ${item.claim}`,
         `Вид: ${KIND_TITLES[item.kind]}`,
-        `Чьи слова нужны: ${SUBJECT_TITLES[item.subject]}`,
+        `Чьи слова нужны: ${item.subject === null ? ANY_SUBJECT_TITLE : SUBJECT_TITLES[item.subject]}`,
         `Реплика до: ${item.before ?? '—'}`,
         `Цитата: «${item.quote}»`,
         `Реплика после: ${item.after ?? '—'}`,
@@ -143,7 +156,9 @@ function renderItem(item: QuoteCheckItem): string {
 }
 
 /** Пользовательская часть запроса: пункты по порядку. */
-export function renderQuoteCheckItems(items: readonly QuoteCheckItem[]): string {
+export function renderQuoteCheckItems(
+    items: readonly QuoteCheckItem[],
+): string {
     return `ПУНКТЫ ДЛЯ ПРОВЕРКИ:\n\n${items.map(renderItem).join('\n\n')}`;
 }
 

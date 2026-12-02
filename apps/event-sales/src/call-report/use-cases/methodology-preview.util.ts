@@ -10,7 +10,25 @@ import {
 } from '@lib/call-lib/call-report/methodology';
 import type { AgentCallAnalysisDto } from '../../agent-gate/dto/agent-analysis-request.dto';
 import type { CallMethodologyPassOutcome } from '../services/call-focus-analysis.service';
+import { sumNullable } from '../services/call-analysis-usage.util';
 import { applyMethodologyToDto } from '../services/call-focus-methodology.util';
+import type { MethodologyVerifyOutcome } from '../services/call-focus-methodology-verify.util';
+
+/**
+ * Токены проверки: проход и запросы проверки цитат (по total_tokens, как у
+ * прохода); не сообщил никто — null.
+ */
+function previewTokens(
+    passTokens: number | null,
+    verified: MethodologyVerifyOutcome | undefined,
+): number | null {
+    return sumNullable([
+        passTokens,
+        ...(verified?.completions ?? []).map(
+            completion => completion.usage.totalTokens,
+        ),
+    ]);
+}
 
 /** Отказ проверки с понятной причиной — текст уходит в админку как есть. */
 export class MethodologyPreviewError extends Error {}
@@ -50,6 +68,8 @@ export function restoreUncappedScores(dto: AgentCallAnalysisDto): void {
  * @param segments реплики, по которым модели показывали расшифровку: по ним
  * время пунктов ставится по цитате (секундам модели не верим); null — без
  * времени
+ * @param verified проверка вердиктов черновика (verify): спорные пункты не
+ * выполнены, токены запросов проверки — в расход; нет — как раньше
  */
 export function buildMethodologyPreviewResult(
     analysis: AgentCallAnalysisDto,
@@ -57,6 +77,7 @@ export function buildMethodologyPreviewResult(
     resolved: ResolvedMethodology,
     outcome: CallMethodologyPassOutcome | null,
     segments: readonly TranscriptSegment[] | null,
+    verified?: MethodologyVerifyOutcome,
 ): MethodologyPreviewResult {
     const scoreBefore = analysis.score ?? null;
     if (outcome === null) {
@@ -79,6 +100,7 @@ export function buildMethodologyPreviewResult(
         resolved,
         outcome.result,
         outcome.talkRatioMax,
+        verified?.verification,
     );
     if (analysis.methodology) {
         analysis.methodology.checkpoints = placeCheckpointTimes(
@@ -94,6 +116,8 @@ export function buildMethodologyPreviewResult(
         scoreBefore,
         scoreAfter: analysis.score ?? null,
         model: outcome.model,
-        tokens: outcome.tokens,
+        tokens: verified
+            ? previewTokens(outcome.tokens, verified)
+            : outcome.tokens,
     };
 }

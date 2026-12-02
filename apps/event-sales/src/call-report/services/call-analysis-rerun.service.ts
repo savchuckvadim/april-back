@@ -129,12 +129,19 @@ export class CallAnalysisRerunService {
                 (row.text ?? ''));
         if (!transcript.trim()) return null;
         const domain = row.domain as string;
-        // Без модели портала и без сохранённых проходов опции не передаются.
+        // Реплики, из которых собран текст для модели, — по ним проверяются
+        // вердикты методики (verify); у разговора — склеенные.
+        const segments = conversation
+            ? conversation.source.segments
+            : row.segments;
+        const withSegments = (segments?.length ?? 0) > 0;
+        // Без модели портала, сохранённых проходов и реплик опции не передаются.
         const hasOptions =
             input.model !== null ||
             input.stored !== undefined ||
             input.quoteEvidence !== undefined ||
-            input.longParts === true;
+            input.longParts === true ||
+            withSegments;
         const dto = await this.focusAnalysis.run(
             domain,
             transcript,
@@ -150,6 +157,7 @@ export class CallAnalysisRerunService {
                       ...(input.longParts
                           ? { longParts: 'force' as const }
                           : {}),
+                      ...(withSegments ? { segments } : {}),
                   }
                 : undefined,
         );

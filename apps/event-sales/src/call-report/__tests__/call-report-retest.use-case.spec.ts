@@ -157,7 +157,18 @@ describe('CallReportRetestUseCase', () => {
             '[00:00] Алло',
             'presentation',
             'ПАСПОРТ',
-            { model: 'gpt-x' },
+            // Реплики записи — для проверки вердиктов методики (verify).
+            {
+                model: 'gpt-x',
+                segments: [
+                    {
+                        startSec: 0,
+                        endSec: 3,
+                        speaker: 'unknown',
+                        text: 'Алло',
+                    },
+                ],
+            },
         );
         // Два повтора + отчёт согласия; в Битрикс ничего не пишется.
         expect(created).toHaveLength(3);

@@ -553,6 +553,18 @@ export class CallFocusAnalysisService {
                 methodologyPass !== null,
                 methodologyResult,
             );
+            // Расход вызовов ЭТОГО запуска (фокусы, методика, синтез и
+            // подготовка длинного разговора): сохранённые проходы оплачены
+            // раньше и второй раз не идут.
+            const completions = [
+                ...responses,
+                synthesisResponse,
+                // Режим групп методики — каждый запрос отдельно.
+                ...methodologyCompletionsOf(methodologyResponse),
+                ...(longInput?.completions ?? []),
+            ].filter(
+                (response): response is FocusCompletion => response !== null,
+            );
             const merged = mergeFocusResults({
                 byKey,
                 synthesis,
@@ -563,21 +575,7 @@ export class CallFocusAnalysisService {
                 ),
                 callType: callType ?? FALLBACK_CALL_TYPE,
                 incompleteParts,
-                // Расход вызовов ЭТОГО запуска (фокусы, методика, синтез и
-                // подготовка длинного разговора): сохранённые проходы
-                // оплачены раньше и второй раз не идут.
-                usage: sumCompletionUsage(
-                    [
-                        ...responses,
-                        synthesisResponse,
-                        // Режим групп методики — каждый запрос отдельно.
-                        ...methodologyCompletionsOf(methodologyResponse),
-                        ...(longInput?.completions ?? []),
-                    ].filter(
-                        (response): response is FocusCompletion =>
-                            response !== null,
-                    ),
-                ),
+                usage: sumCompletionUsage(completions),
             });
             const dto = plainToInstance(AgentCallAnalysisDto, merged);
             // Был ли скрипт разговора в материалах — по сборке, не по
@@ -621,19 +619,42 @@ export class CallFocusAnalysisService {
                     this.logger,
                 ),
             );
+            // Проверка вердиктов методики (verify конфига) — по тем же
+            // репликам, что видела модель; без verify ничего не делает.
+            const verified = await this.verifyMethodology(
+                domain,
+                {
+                    dto,
+                    resolved,
+                    passResult: methodologyResult,
+                    talkRatioMax: materials.talkRatioMax,
+                    segments: options?.segments ?? null,
+                },
+                options?.model,
+            );
+            if (verified.completions.length > 0) {
+                dto.usage = sumCompletionUsage([
+                    ...completions,
+                    ...verified.completions,
+                ]);
+            }
             // Ограничители ядра (все порталы) и методика портала: факты из
-            // разбора, пункты модели и правил, срез оценок до потолков.
+            // разбора, пункты модели и правил (спорные — невыполненными),
+            // срез оценок до потолков.
             const applied = applyMethodologyToDto(
                 dto,
                 resolved,
                 methodologyResult,
                 materials.talkRatioMax,
+                verified.verification,
             );
             if (applied.capsTriggered > 0 || applied.methodology) {
+                const disputed = applied.methodology?.checkpointsDisputed;
                 this.logger.log(
                     `Фокус-разбор (${domain}): ограничителей сработало ${applied.capsTriggered} (срезано ${applied.capsApplied})` +
                         (applied.methodology
-                            ? `, методика ${applied.methodology.code}: пунктов ${applied.methodology.checkpointsDone}/${applied.methodology.checkpointsTotal}`
+                            ? `, методика ${applied.methodology.code}: пунктов ${applied.methodology.checkpointsDone}/${applied.methodology.checkpointsTotal}` +
+                              (disputed ? `, спорных ${disputed}` : '')
                             : ''),
                 );
             }

@@ -81,7 +81,8 @@ describe('CallAnalysisRerunService', () => {
             '[00:00] Алло',
             'cold',
             'ПАСПОРТ',
-            { model: 'gpt-x' },
+            // Реплики записи — для проверки вердиктов методики.
+            { model: 'gpt-x', segments: ROW.segments },
         );
         expect(outcome).toMatchObject({
             row: { id: 't-1' },
@@ -125,7 +126,7 @@ describe('CallAnalysisRerunService', () => {
             '[00:00] Алло',
             'presentation',
             'ПАСПОРТ',
-            { quoteEvidence: true },
+            { quoteEvidence: true, segments: ROW.segments },
         );
     });
 
@@ -144,11 +145,15 @@ describe('CallAnalysisRerunService', () => {
             '[00:00] Алло',
             'presentation',
             'ПАСПОРТ',
-            { quoteEvidence: true, longParts: 'force' },
+            {
+                quoteEvidence: true,
+                longParts: 'force',
+                segments: ROW.segments,
+            },
         );
     });
 
-    it('longParts один (без модели и цитат) тоже даёт опции; false — опций нет', async () => {
+    it('longParts один (без модели и цитат) тоже даёт опции; false — только реплики', async () => {
         const forced = makeService();
         await forced.service.rerun({
             transcriptionId: 't-1',
@@ -161,7 +166,7 @@ describe('CallAnalysisRerunService', () => {
             '[00:00] Алло',
             null,
             'ПАСПОРТ',
-            { longParts: 'force' },
+            { longParts: 'force', segments: ROW.segments },
         );
 
         const off = makeService();
@@ -176,7 +181,7 @@ describe('CallAnalysisRerunService', () => {
             '[00:00] Алло',
             null,
             'ПАСПОРТ',
-            undefined,
+            { segments: ROW.segments },
         );
     });
 

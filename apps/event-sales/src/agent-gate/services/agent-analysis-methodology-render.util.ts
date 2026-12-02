@@ -1,6 +1,7 @@
 import {
     CALL_REPORT_SECTIONS,
     CHECKPOINT_UNCHECKED_TITLE,
+    disputedTitleOf,
     methodologyDisplayTitle,
 } from '@lib/call-lib';
 import type { AgentCallAnalysisDto } from '../dto/agent-analysis-request.dto';
@@ -72,6 +73,11 @@ function checkpointLine(checkpoint: AgentCheckpointResultDto): string {
         checkpoint.kind === 'error' ? ERROR_STATUS_MARK : STATUS_MARK
     )[checkpoint.status];
     const optional = checkpoint.mandatory ? '' : ' (по желанию)';
+    // Спорный вердикт (проверка вердиктов методики) — не ✓ и не ✗, а
+    // «спорно» с причиной: ненадёжный вердикт фактом не подаётся.
+    if (checkpoint.disputed === true) {
+        return `${disputedTitleOf(checkpoint.disputeReasons)} — ${checkpoint.title}${optional}${quoteNote(checkpoint)}`;
+    }
     if (checkpoint.unchecked === true) {
         return `${mark} ${checkpoint.title}${optional} — ${CHECKPOINT_UNCHECKED_TITLE}`;
     }
@@ -101,7 +107,10 @@ export function renderMethodologyCheckpointsComment(
         outcome.errorsFound !== undefined && outcome.errorsChecked !== undefined
             ? `, ошибок допущено ${outcome.errorsFound} из ${outcome.errorsChecked}`
             : '';
-    const header = `📋 [b]${methodologyDisplayTitle(outcome)}: пунктов выполнено ${outcome.checkpointsDone} из ${outcome.checkpointsTotal}${errors}[/b]`;
+    const disputed = outcome.checkpointsDisputed
+        ? `, спорных ${outcome.checkpointsDisputed}`
+        : '';
+    const header = `📋 [b]${methodologyDisplayTitle(outcome)}: пунктов выполнено ${outcome.checkpointsDone} из ${outcome.checkpointsTotal}${errors}${disputed}[/b]`;
     const lines = outcome.checkpoints.map(checkpointLine);
     const spirals =
         outcome.spirals !== null && outcome.spiralsFull !== null

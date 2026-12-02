@@ -108,6 +108,9 @@ export const CALL_PAGE_CHECKPOINT_ERROR_STATUS_TITLES: Readonly<
 /** Пункт не проверен: запрос его группы к модели не удался. */
 export const CALL_PAGE_CHECKPOINT_UNCHECKED_TITLE = 'Не проверено из-за сбоя';
 
+/** Вердикт «выполнен» спорный (проверка вердиктов методики). */
+export const CALL_PAGE_CHECKPOINT_DISPUTED_TITLE = 'Спорно';
+
 /** Тексты ошибок для человека: без кодов и названий сервисов. */
 export const CALL_PAGE_MESSAGES = {
     invalidLink: 'Ссылка недействительна или отозвана',

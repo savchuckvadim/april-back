@@ -21,10 +21,12 @@ import {
  *   расшифровки есть реплики со временем, а цитата не нашлась (времени у
  *   пункта нет). Пункты-факты (evidence: fact) так не проверяются: цитата у
  *   них по возможности.
- * - wrong_speaker — цитата нашлась, у найденных реплик одна известная
- *   сторона, и это не та, чьи слова нужны пункту (`subject`, по умолчанию
- *   менеджер). Сторона неизвестна или цитата захватила реплики обеих
- *   сторон — вердикта нет.
+ * - wrong_speaker — пункт требует дословной цитаты (evidence: quote),
+ *   цитата нашлась, у найденных реплик одна известная сторона, и это не
+ *   та, чьи слова нужны пункту (`subject`, по умолчанию менеджер). Сторона
+ *   неизвестна (разметки говорящих нет) или цитата захватила реплики обеих
+ *   сторон — вердикта нет. У пунктов-фактов цитата по возможности и может
+ *   быть словами другой стороны — их так не проверяем (решение 02.12.2026).
  *
  * Пункты с найденной цитатой без спора уходят в проверку моделью
  * (`verify.quotes`). Чистые функции.
@@ -74,7 +76,10 @@ export function checkCheckpointQuotes(
 ): CheckpointCodeCheck {
     const replies = segments ?? [];
     const configs = new Map(
-        methodology.checkpoints.map(checkpoint => [checkpoint.code, checkpoint]),
+        methodology.checkpoints.map(checkpoint => [
+            checkpoint.code,
+            checkpoint,
+        ]),
     );
     let disputes: Record<string, CheckpointDisputeReason[]> = {};
     const located: LocatedCheckpointQuote[] = [];
@@ -92,7 +97,10 @@ export function checkCheckpointQuotes(
             }
             continue;
         }
-        const speaker = speakerOfPositions(replies, positions);
+        const speaker =
+            config.evidence === 'quote'
+                ? speakerOfPositions(replies, positions)
+                : null;
         if (speaker !== null && speaker !== checkpointSubjectOf(config)) {
             disputes = withDisputeReason(
                 disputes,

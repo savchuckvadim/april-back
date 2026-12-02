@@ -95,3 +95,26 @@ describe('каталог формы методики: вид пункта, сл�
         expect(catalog.groupsMax).toBe(12);
     });
 });
+
+describe('каталог формы методики: проверка вердиктов', () => {
+    it('поля verify и причины «спорно» — с подписями и пояснениями', () => {
+        const catalog = buildMethodologyCatalog();
+
+        expect(catalog.verifyOptions.map(item => item.code)).toEqual([
+            'verify',
+            'verify.quotes',
+        ]);
+        expect(catalog.disputeReasons.map(item => item.code)).toEqual([
+            'quote_not_found',
+            'wrong_speaker',
+            'quote_not_proving',
+        ]);
+        for (const item of [
+            ...catalog.verifyOptions,
+            ...catalog.disputeReasons,
+        ]) {
+            expect(item.title.length).toBeGreaterThan(0);
+            expect(item.hint?.length).toBeGreaterThan(0);
+        }
+    });
+});

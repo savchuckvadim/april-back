@@ -1,8 +1,11 @@
 import {
     CALL_REPORT_SECTIONS,
+    CHECKPOINT_DISPUTE_REASONS,
     CHECKPOINT_ERROR_STATUS_TITLES,
     CHECKPOINT_STATUS_TITLES,
     CHECKPOINT_UNCHECKED_TITLE as UNCHECKED_STATUS_TITLE,
+    disputedTitleOf,
+    type CheckpointDisputeReason,
 } from '@lib/call-lib';
 import type {
     AnalysisPreviewTextCheckpoint,
@@ -154,23 +157,44 @@ function nextStepTexts(
     });
 }
 
+/** Причины «спорно» пункта из разбора — только коды справочника. */
+const disputeReasonsOf = (value: unknown): CheckpointDisputeReason[] =>
+    Array.isArray(value)
+        ? value.filter(
+              (reason): reason is CheckpointDisputeReason =>
+                  typeof reason === 'string' &&
+                  (CHECKPOINT_DISPUTE_REASONS as readonly string[]).includes(
+                      reason,
+                  ),
+          )
+        : [];
+
+/** Статус пункта словами: не проверен, спорно, у ошибки — по смыслу ошибки. */
+function checkpointStatusText(
+    item: Record<string, unknown>,
+): string | undefined {
+    // Не проверенный из-за сбоя группы — так и подписан (02.12.2026).
+    if (item.unchecked === true) return UNCHECKED_STATUS_TITLE;
+    // Спорный вердикт — «спорно: причина» (проверка вердиктов методики).
+    if (item.disputed === true) {
+        return disputedTitleOf(disputeReasonsOf(item.disputeReasons));
+    }
+    // У пункта-ошибки «выполнен» — «ошибка допущена» (01.12.2026).
+    return mapTitleOf(
+        item.kind === 'error'
+            ? CHECKPOINT_ERROR_STATUS_TITLES
+            : CHECKPOINT_STATUS_TITLES,
+        item.status,
+    );
+}
+
 function checkpointTexts(value: unknown): AnalysisPreviewTextCheckpoint[] {
     if (!Array.isArray(value)) return [];
 
     return value.flatMap((item): AnalysisPreviewTextCheckpoint[] => {
         if (!isRecord(item)) return [];
         const title = textOf(item.title);
-        // У пункта-ошибки «выполнен» — «ошибка допущена» (01.12.2026); не
-        // проверенный из-за сбоя группы — так и подписан (02.12.2026).
-        const status =
-            item.unchecked === true
-                ? UNCHECKED_STATUS_TITLE
-                : mapTitleOf(
-                      item.kind === 'error'
-                          ? CHECKPOINT_ERROR_STATUS_TITLES
-                          : CHECKPOINT_STATUS_TITLES,
-                      item.status,
-                  );
+        const status = checkpointStatusText(item);
         if (title === undefined || status === undefined) return [];
 
         return [compact({ title, status, comment: textOf(item.quote) })];

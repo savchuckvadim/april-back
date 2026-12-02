@@ -12,6 +12,7 @@ import {
     ValidateNested,
 } from 'class-validator';
 import {
+    CHECKPOINT_DISPUTE_REASONS,
     CHECKPOINT_KINDS,
     CHECKPOINT_SOURCES,
     CHECKPOINT_STATUSES,
@@ -20,6 +21,7 @@ import {
     DEAL_PROGRESS_MIN,
     METHODOLOGY_CAP_TARGETS,
     type CapTriggered,
+    type CheckpointDisputeReason,
     type CheckpointKind,
     type CheckpointResult,
     type CheckpointSource,
@@ -274,6 +276,35 @@ export class AgentCheckpointResultDto implements CheckpointResult {
     @IsOptional()
     @IsIn([true])
     unchecked?: true;
+
+    @ApiPropertyOptional({
+        description:
+            'Вердикт «выполнен» спорный (проверка вердиктов методики, verify): ' +
+            'status хранится done, но пункт не считается выполненным — ни в ' +
+            'счётчиках, ни в условиях и ограничителях; показывается «спорно». ' +
+            'Нет — вердикт не оспорен.',
+        type: Boolean,
+        enum: [true],
+        example: true,
+    })
+    @IsOptional()
+    @IsIn([true])
+    disputed?: true;
+
+    @ApiPropertyOptional({
+        description:
+            'Почему спорно (есть только вместе с disputed): quote_not_found — ' +
+            'цитата не нашлась в расшифровке, wrong_speaker — слова другой ' +
+            'стороны, quote_not_proving — модель сочла, что цитата пункт не ' +
+            'доказывает.',
+        enum: CHECKPOINT_DISPUTE_REASONS,
+        isArray: true,
+        example: ['wrong_speaker'],
+    })
+    @IsOptional()
+    @IsArray()
+    @IsIn(CHECKPOINT_DISPUTE_REASONS, { each: true })
+    disputeReasons?: CheckpointDisputeReason[];
 }
 
 /** Сработавший ограничитель оценки. */
@@ -426,6 +457,30 @@ export class AgentMethodologyOutcomeDto implements MethodologyOutcome {
     @IsArray()
     @IsString({ each: true })
     groupsUnchecked?: string[];
+
+    @ApiPropertyOptional({
+        description:
+            'Сколько пунктов «спорно» (проверка вердиктов, любого вида); есть, ' +
+            'только когда такие пункты есть.',
+        example: 2,
+        type: Number,
+    })
+    @IsOptional()
+    @IsInt()
+    checkpointsDisputed?: number;
+
+    @ApiPropertyOptional({
+        description:
+            'Проверка цитат моделью (verify.quotes): коды пунктов, чей запрос ' +
+            'проверки не удался, — спорными они не помечены. Нет — проверка ' +
+            'прошла или не запрашивалась.',
+        example: ['pres.needs'],
+        type: [String],
+    })
+    @IsOptional()
+    @IsArray()
+    @IsString({ each: true })
+    quotesUnchecked?: string[];
 
     @ApiPropertyOptional({
         description: 'Витки спирали презентации; null — для типа не считались.',

@@ -1,8 +1,10 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
+    CHECKPOINT_DISPUTE_REASONS,
     CHECKPOINT_KINDS,
     CHECKPOINT_SUBJECTS,
     CHECKPOINT_TONES,
+    type CheckpointDisputeReason,
     type CheckpointKind,
     type CheckpointSubject,
     type CheckpointTone,
@@ -103,6 +105,37 @@ export class CallPageCheckpointDto {
         example: true,
     })
     unchecked?: true;
+
+    @ApiPropertyOptional({
+        description:
+            'Вердикт «выполнен» спорный (проверка вердиктов методики): ' +
+            'подпись статуса «Спорно», тон neutral, в выполненные пункт не ' +
+            'входит. Нет — вердикт не оспорен.',
+        type: Boolean,
+        enum: [true],
+        example: true,
+    })
+    disputed?: true;
+
+    @ApiPropertyOptional({
+        description:
+            'Коды причин «спорно» (есть вместе с disputed): quote_not_found — ' +
+            'цитата не нашлась в разговоре, wrong_speaker — слова другой ' +
+            'стороны, quote_not_proving — цитата не доказывает пункт.',
+        enum: CHECKPOINT_DISPUTE_REASONS,
+        isArray: true,
+        example: ['wrong_speaker'],
+    })
+    disputeReasons?: CheckpointDisputeReason[];
+
+    @ApiPropertyOptional({
+        description:
+            'Причины «спорно» словами для показа, в том же порядке (есть ' +
+            'вместе с disputed).',
+        type: [String],
+        example: ['В цитате слова другой стороны'],
+    })
+    disputeTitles?: string[];
 }
 
 export class CallPageMethodologyDto {
@@ -147,6 +180,15 @@ export class CallPageMethodologyDto {
         type: Number,
     })
     errorsChecked?: number;
+
+    @ApiPropertyOptional({
+        description:
+            'Сколько пунктов «спорно» — вердикт ненадёжен, в выполненные не ' +
+            'входит; есть, только когда такие пункты есть.',
+        example: 2,
+        type: Number,
+    })
+    checkpointsDisputed?: number;
 
     @ApiProperty({
         description:

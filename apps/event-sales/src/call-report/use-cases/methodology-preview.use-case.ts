@@ -135,13 +135,35 @@ export class MethodologyPreviewUseCase {
         const analysis = JSON.parse(
             JSON.stringify(active.user_result),
         ) as AgentCallAnalysisDto;
+        const segments = row.segments ?? null;
+        // Проверка вердиктов (verify черновика) — как у штатного разбора: по
+        // тем же репликам и с типом, с которым шёл проход. Черновик без
+        // verify — проверки нет, итог прежний.
+        const verified =
+            outcome === null || resolved.methodology.verify === undefined
+                ? undefined
+                : await this.focusAnalysis.verifyMethodology(
+                      data.domain,
+                      {
+                          dto: {
+                              ...analysis,
+                              callType: callType ?? analysis.callType,
+                          },
+                          resolved,
+                          passResult: outcome.result,
+                          talkRatioMax: outcome.talkRatioMax,
+                          segments,
+                      },
+                      settings.deepAnalysisModel ?? undefined,
+                  );
         // Время пунктов — по цитатам в тех же репликах, что видела модель.
         return buildMethodologyPreviewResult(
             analysis,
             callType,
             resolved,
             outcome,
-            row.segments ?? null,
+            segments,
+            verified,
         );
     }
 

@@ -15,7 +15,11 @@ import {
     upperFirst,
 } from '@lib/sales-ai-analytics';
 import { checkpointToneOf } from '@lib/call-lib/call-report/methodology/methodology-tone';
-import { CALL_PAGE_MOMENT_TITLES, type CallPageTone } from './call-page.const';
+import {
+    CALL_PAGE_CHECKPOINT_DISPUTED_TITLE,
+    CALL_PAGE_MOMENT_TITLES,
+    type CallPageTone,
+} from './call-page.const';
 import {
     CallPageHighlightCollector,
     type CallPageHighlightDraft,
@@ -174,12 +178,17 @@ export function buildCallPageHighlights(
                       kind: 'methodology',
                       label: shortTitle(checkpoint.title),
                       // Тот же тон, что у пункта в блоке методики: у
-                      // пункта-ошибки «выполнен» — ошибка была, плохо.
-                      tone:
-                          checkpoint.status === 'done'
-                              ? checkpointToneOf('done', checkpoint.kind)
-                              : checkpointToneOf('missed', checkpoint.kind),
-                      note: null,
+                      // пункта-ошибки «выполнен» — ошибка была, плохо;
+                      // спорный вердикт — нейтрально.
+                      tone: checkpointToneOf(
+                          checkpoint.status === 'done' ? 'done' : 'missed',
+                          checkpoint.kind,
+                          checkpoint.disputed === true,
+                      ),
+                      note:
+                          checkpoint.disputed === true
+                              ? CALL_PAGE_CHECKPOINT_DISPUTED_TITLE
+                              : null,
                       anchor: checkpoint,
                   }),
     );

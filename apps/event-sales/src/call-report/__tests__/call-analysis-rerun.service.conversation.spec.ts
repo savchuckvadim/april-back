@@ -99,12 +99,14 @@ describe('CallAnalysisRerunService: разбор по разговору', () =>
             model: 'gpt-x',
         });
 
+        // Реплики для проверки вердиктов методики — склеенные, всего
+        // разговора (те же, по которым собран текст для модели).
         expect(focusAnalysis.run).toHaveBeenCalledWith(
             'test.bitrix24.ru',
             restored.source.transcript,
             'cold',
             'ПАСПОРТ',
-            { model: 'gpt-x' },
+            { model: 'gpt-x', segments: restored.source.segments },
         );
     });
 

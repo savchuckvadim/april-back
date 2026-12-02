@@ -135,10 +135,13 @@ function methodologyOf(
     return {
         // Имя для людей (18.11.2026) — и у старых разборов: это показ, запись не меняется.
         title: methodologyDisplayTitle(methodology),
+        // Спорный «выполнен» выполненным не считается и в запасном счёте.
         checkpointsDone:
             methodology.checkpointsDone ??
-            applicable.filter(checkpoint => checkpoint.status === 'done')
-                .length,
+            applicable.filter(
+                checkpoint =>
+                    checkpoint.status === 'done' && !checkpoint.disputed,
+            ).length,
         checkpointsTotal: methodology.checkpointsTotal ?? applicable.length,
         ...(methodology.errorsFound !== null &&
         methodology.errorsChecked !== null
@@ -146,6 +149,9 @@ function methodologyOf(
                   errorsFound: methodology.errorsFound,
                   errorsChecked: methodology.errorsChecked,
               }
+            : {}),
+        ...(methodology.checkpointsDisputed !== null
+            ? { checkpointsDisputed: methodology.checkpointsDisputed }
             : {}),
         spiralsNote: spiralsNote(methodology),
         checkpoints,

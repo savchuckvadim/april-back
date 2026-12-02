@@ -87,6 +87,31 @@ describe('buildAnalysisPreviewTexts: неполный разбор', () => {
         ).toEqual({ checkpoints: [{ title: 'Пункт', status: 'выполнен' }] });
     });
 
+    it('спорный пункт — «спорно: причина», не «выполнен»; чужие причины отброшены', () => {
+        expect(
+            readAnalysisTexts({
+                methodology: {
+                    checkpoints: [
+                        {
+                            title: 'Выяснил бюджет',
+                            status: 'done',
+                            disputed: true,
+                            disputeReasons: [
+                                'quote_not_proving',
+                                'wrong_speaker',
+                                'чужая',
+                            ],
+                        },
+                        { title: 'Без причин', status: 'done', disputed: true },
+                    ],
+                },
+            }).methodology?.checkpoints.map(item => item.status),
+        ).toEqual([
+            'спорно: в цитате слова другой стороны; цитата не доказывает пункт',
+            'спорно',
+        ]);
+    });
+
     it('действующего разбора нет — текстов «до» нет', () => {
         for (const before of [null, undefined, 'строка', 42, [], {}]) {
             const texts = buildAnalysisPreviewTexts(FULL_AFTER, before);

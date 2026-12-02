@@ -58,7 +58,7 @@ export class CatalogDisputeReasonDto
 
     @ApiProperty({
         description: 'Причина словами, со строчной: «спорно: …».',
-        example: 'цитата — слова другой стороны',
+        example: 'в цитате слова другой стороны',
         type: String,
     })
     title: string;

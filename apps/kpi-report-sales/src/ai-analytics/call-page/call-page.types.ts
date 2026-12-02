@@ -5,6 +5,7 @@
  * а нагрузка — произвольный JSON, поля читаются терпимо к пропускам.
  */
 import type {
+    CheckpointDisputeReason,
     CheckpointKind,
     CheckpointSubject,
 } from '@lib/call-lib/call-report/methodology';
@@ -73,6 +74,10 @@ export interface CallPageCheckpointView {
     subject?: CheckpointSubject;
     /** Не проверен из-за сбоя запроса к модели; нет — проверен. */
     unchecked?: true;
+    /** Вердикт «выполнен» спорный (проверка вердиктов методики); нет — не оспорен. */
+    disputed?: true;
+    /** Почему спорно; есть только вместе с `disputed`. */
+    disputeReasons?: CheckpointDisputeReason[];
 }
 
 export interface CallPageMethodologyView {
@@ -85,6 +90,8 @@ export interface CallPageMethodologyView {
     /** Ошибок допущено / проверено; null — в разборе нет (нет пунктов-ошибок или старый разбор). */
     errorsFound: number | null;
     errorsChecked: number | null;
+    /** Пунктов «спорно»; null — в разборе нет (проверки не было или спорных нет). */
+    checkpointsDisputed: number | null;
     spiralsFull: number | null;
     spiralsMinFull: number | null;
 }

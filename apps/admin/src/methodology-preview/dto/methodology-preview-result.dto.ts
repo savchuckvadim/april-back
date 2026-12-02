@@ -1,11 +1,13 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
+    CHECKPOINT_DISPUTE_REASONS,
     CHECKPOINT_KINDS,
     CHECKPOINT_SOURCES,
     CHECKPOINT_STATUSES,
     CHECKPOINT_SUBJECTS,
     METHODOLOGY_CAP_TARGETS,
     type CapTriggered,
+    type CheckpointDisputeReason,
     type CheckpointKind,
     type CheckpointResult,
     type CheckpointSource,
@@ -106,6 +108,28 @@ export class PreviewCheckpointDto implements CheckpointResult {
         example: true,
     })
     unchecked?: true;
+
+    @ApiPropertyOptional({
+        description:
+            'Вердикт «выполнен» спорный (проверка вердиктов черновика, ' +
+            'verify): статус done, но пункт не считается выполненным и не ' +
+            'снимает ограничители. Нет — вердикт не оспорен.',
+        type: Boolean,
+        enum: [true],
+        example: true,
+    })
+    disputed?: true;
+
+    @ApiPropertyOptional({
+        description:
+            'Почему спорно: quote_not_found — цитата не нашлась в ' +
+            'расшифровке, wrong_speaker — слова другой стороны, ' +
+            'quote_not_proving — модель сочла, что цитата пункт не доказывает.',
+        enum: CHECKPOINT_DISPUTE_REASONS,
+        isArray: true,
+        example: ['quote_not_found'],
+    })
+    disputeReasons?: CheckpointDisputeReason[];
 }
 
 /** Виток спирали презентации. */
@@ -291,6 +315,24 @@ export class PreviewOutcomeDto implements MethodologyOutcome {
         type: [String],
     })
     groupsUnchecked?: string[];
+
+    @ApiPropertyOptional({
+        description:
+            'Сколько пунктов «спорно» (проверка вердиктов черновика); есть, ' +
+            'только когда такие пункты есть.',
+        example: 2,
+        type: Number,
+    })
+    checkpointsDisputed?: number;
+
+    @ApiPropertyOptional({
+        description:
+            'Проверка цитат моделью (verify.quotes): коды пунктов, чей запрос ' +
+            'проверки не удался, — спорными они не помечены.',
+        example: ['pres.needs'],
+        type: [String],
+    })
+    quotesUnchecked?: string[];
 
     @ApiProperty({
         description: 'Витки спирали; null — для этого типа не считаются.',
