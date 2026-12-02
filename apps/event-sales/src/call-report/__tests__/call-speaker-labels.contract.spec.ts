@@ -7,7 +7,6 @@ import {
     renderSpeakerLabelLine,
 } from '../contracts/call-speaker-labels.contract';
 import { SPEAKER_LABEL_LINE_MAX_CHARS } from '../speaker-labels/speaker-labels.const';
-import { unlabelledSegments } from '../speaker-labels/__tests__/speaker-labels.fixture';
 
 /**
  * Контракт задания «кто говорит»: строгая схема, вход по номерам строк и
@@ -57,26 +56,33 @@ describe('call-speaker-labels.contract', () => {
             expect(CALL_SPEAKER_LABELS_PROMPT).toContain(
                 'каждый номер из блока «РАЗМЕТЬ» — ровно один раз',
             );
+            expect(CALL_SPEAKER_LABELS_PROMPT).toContain(
+                'продолжай её последовательно: тот же человек — та же сторона',
+            );
         });
     });
 
     describe('вход модели', () => {
-        it('строка — «номер | [мм:сс] | текст», переводы строк схлопнуты', () => {
-            expect(
-                renderSpeakerLabelLine(7, {
-                    startSec: 65,
-                    endSec: 70,
-                    speaker: 'unknown',
-                    text: '  Добрый\nдень  ',
-                }),
-            ).toBe('7 | [01:05] | Добрый день');
+        const lines = (count: number) =>
+            Array.from({ length: count }, (_, index) => ({
+                startSec: index * 5,
+                text: `Фраза ${index}`,
+            }));
+
+        it('строка — «номер | [мм:сс] | текст», со стороной — «номер | [мм:сс] | сторона | текст»', () => {
+            const line = { startSec: 65, text: '  Добрый\nдень  ' };
+
+            expect(renderSpeakerLabelLine(7, line)).toBe(
+                '7 | [01:05] | Добрый день',
+            );
+            expect(renderSpeakerLabelLine(7, line, 'client')).toBe(
+                '7 | [01:05] | client | Добрый день',
+            );
         });
 
-        it('длинная реплика обрезается до предела с многоточием', () => {
+        it('длинная строка обрезается до предела с многоточием', () => {
             const line = renderSpeakerLabelLine(0, {
                 startSec: 0,
-                endSec: 1,
-                speaker: 'unknown',
                 text: 'а'.repeat(SPEAKER_LABEL_LINE_MAX_CHARS + 50),
             });
 
@@ -85,10 +91,11 @@ describe('call-speaker-labels.contract', () => {
             );
         });
 
-        it('окно с контекстом с обеих сторон и нашей компанией', () => {
+        it('контекст до — уже размечен, контекст после — без подписей, наша компания сверху', () => {
             const content = buildSpeakerLabelsUserContent({
-                segments: unlabelledSegments(6),
+                lines: lines(6),
                 window: { contextFrom: 1, from: 2, to: 4, contextTo: 5 },
+                assigned: ['manager', 'client'],
                 ownOrgNames: ['Альфа-центр', 'альфа-центр', 'Апрель'],
             });
 
@@ -96,31 +103,32 @@ describe('call-speaker-labels.contract', () => {
                 [
                     'Наша компания (компания менеджера): «Альфа-центр», «Апрель».',
                     '',
-                    'КОНТЕКСТ ДО (не размечай):',
-                    '1 | [00:05] | Реплика 1',
+                    'КОНТЕКСТ ДО (уже размечено):',
+                    '1 | [00:05] | client | Фраза 1',
                     '',
                     'РАЗМЕТЬ СТРОКИ 2–3:',
-                    '2 | [00:10] | Реплика 2',
-                    '3 | [00:15] | Реплика 3',
+                    '2 | [00:10] | Фраза 2',
+                    '3 | [00:15] | Фраза 3',
                     '',
                     'КОНТЕКСТ ПОСЛЕ (не размечай):',
-                    '4 | [00:20] | Реплика 4',
+                    '4 | [00:20] | Фраза 4',
                 ].join('\n'),
             );
         });
 
-        it('без контекста и без наших названий — только размечаемые строки', () => {
+        it('первое окно: без контекста до и без наших названий — только размечаемые строки', () => {
             const content = buildSpeakerLabelsUserContent({
-                segments: unlabelledSegments(2),
+                lines: lines(2),
                 window: { contextFrom: 0, from: 0, to: 2, contextTo: 2 },
+                assigned: [],
                 ownOrgNames: [],
             });
 
             expect(content).toBe(
                 [
                     'РАЗМЕТЬ СТРОКИ 0–1:',
-                    '0 | [00:00] | Реплика 0',
-                    '1 | [00:05] | Реплика 1',
+                    '0 | [00:00] | Фраза 0',
+                    '1 | [00:05] | Фраза 1',
                 ].join('\n'),
             );
         });

@@ -1,4 +1,3 @@
-import { renderTranscriptWithTimecodes } from '@lib/call-lib/transcription/types/transcript-segment.types';
 import { Process, Processor } from '@nestjs/bull';
 import { annotateCallContext, CallSource } from '@lib/core/call-context';
 import { callReportJobCallContext } from './call-report-job-context';
@@ -66,6 +65,10 @@ import { CallReportSettingsService } from '../services/call-report-settings.serv
 import { CallReportListLinkService } from '../services/call-report-list-link.service';
 import { ConversationAnalysisService } from '../conversation/conversation-analysis.service';
 import type { ConversationResolution } from '../conversation/conversation-source.types';
+import { addCompletionsUsage } from '../conversation/conversation-usage.util';
+import type { AnalysisEvidenceSource } from '../../agent-gate/services/agent-analysis-intake.types';
+import { deepAnalysisInputOf } from '../speaker-labels/speaker-labels-deep-input';
+import { SpeakerLabelsService } from '../speaker-labels/speaker-labels.service';
 import {
     CallReportAnalyzeStagePayload,
     CallReportJobPayload,
@@ -139,6 +142,7 @@ export class CallReportProcessor {
         @Optional() private readonly repairStore?: CallAnalysisRepairStore,
         @Optional()
         private readonly conversationAnalysis?: ConversationAnalysisService,
+        @Optional() private readonly speakerLabels?: SpeakerLabelsService,
     ) {}
 
     /**
@@ -432,10 +436,20 @@ export class CallReportProcessor {
             // Расшифровка с таймкодами (П6): модель ссылается на метки
             // [mm:ss] в startSec/endSec цитат; без сегментов — текст.
             // Главная запись разговора из нескольких записей — склеенная
-            // расшифровка всего разговора.
-            const transcript =
-                conversation?.source.transcript ??
-                (renderTranscriptWithTimecodes(row.segments ?? []) || row.text);
+            // расшифровка всего разговора. Подписи говорящих (настройка
+            // портала) ставятся здесь — после гейтов, до первого прохода.
+            const input = await deepAnalysisInputOf(
+                this.speakerLabels,
+                this.transcriptionStore,
+                this.logger,
+                {
+                    row,
+                    conversation,
+                    domain: payload.domain,
+                    speakerLabelsEnabled: settings.speakerLabelsEnabled,
+                },
+            );
+            const transcript = input.transcript;
             // Режим разбора: focus — четыре фокус-вызова + синтез (Фаза 2
             // плана v2, глубже и точнее); иначе — цельный разбор.
             const model = settings.deepAnalysisModel ?? undefined;
@@ -447,12 +461,12 @@ export class CallReportProcessor {
             // все поставщики), страховку не зовём: самый тяжёлый запрос
             // почти наверняка оборвётся так же и добавит сбой в
             // предохранитель — звонок сразу уходит в догон (11.11.2026).
-            // Реплики, из которых собран текст для модели, — по ним
-            // проверяются вердикты методики (verify); нет реплик — опции
-            // прежние.
-            const segments = conversation
-                ? conversation.source.segments
-                : row.segments;
+            // Реплики, из которых собран текст для модели (после разметки
+            // говорящих или снятия подписей), — по ним проверяются вердикты
+            // методики (verify); нет реплик — опции прежние.
+            const segments = input.conversation
+                ? input.conversation.source.segments
+                : (input.evidence?.segments ?? row.segments);
             const focus = await this.focusAnalysis.runWithOutcome(
                 payload.domain,
                 transcript,
@@ -494,6 +508,14 @@ export class CallReportProcessor {
             // заполнялась только внешним агентом и у внутреннего пути была
             // вечно пустой.
             analysis.agentVersion ??= 'internal-focus-v2';
+            // Расход разметки говорящих одиночной записи — в расход разбора
+            // (у разговора он идёт вместе с проверками «это продолжение?»).
+            if (input.completions.length > 0) {
+                analysis.usage = addCompletionsUsage(
+                    analysis.usage,
+                    input.completions,
+                );
+            }
             // Версии разбора (план AI-аналитики §5.4): ряд оценок сравним
             // только внутри одной версии промпта/рубрики/реестра/атрибуции/
             // классификатора — без них витрина не построит тренды.
@@ -521,18 +543,19 @@ export class CallReportProcessor {
             // Разговор из нескольких записей пишется у главной записи; правила
             // «без карточки» и «после повторного распознавания» — те же.
             const written =
-                conversation && this.conversationAnalysis
+                input.conversation && this.conversationAnalysis
                     ? await this.conversationAnalysis.writeMain(
                           transcriptionId,
                           CallReportProcessor.ANALYZER_NAME,
                           analysis,
-                          conversation,
+                          input.conversation,
                           ...this.conversationIntakeArgs(payload),
                       )
                     : await this.intakeAnalysis(
                           transcriptionId,
                           analysis,
                           payload,
+                          input.evidence,
                       );
             this.logger.log(
                 `Глубокий разбор записан: ais ${written.aiId}, ` +
@@ -562,22 +585,25 @@ export class CallReportProcessor {
      * Запись разбора. После повторного распознавания старый разбор замещён
      * (superseded): он не держит идемпотентность приёма, новый пишется рядом
      * (в карточку Битрикса — по тому же ключу дела). Звонок без сделки и лида
-     * и догон прошлого — только в базу, без карточки и таймлайна. Обычный
-     * путь — без дополнительных параметров приёма.
+     * и догон прошлого — только в базу, без карточки и таймлайна. `evidence`
+     * — сегменты, которые видела модель (разметка говорящих): по ним сверка
+     * цитат и метка разметки, строка не перечитывается. Обычный путь — без
+     * дополнительных параметров приёма.
      */
     private intakeAnalysis(
         transcriptionId: string,
         analysis: AgentCallAnalysisDto,
         payload: CallReportJobPayload,
+        evidence: AnalysisEvidenceSource | null,
     ) {
         const options = this.intakeOptionsOf(payload);
-        return Object.keys(options).length
+        return Object.keys(options).length || evidence
             ? this.analysisIntake.intake(
                   transcriptionId,
                   CallReportProcessor.ANALYZER_NAME,
                   analysis,
                   null,
-                  null,
+                  evidence,
                   options,
               )
             : this.analysisIntake.intake(

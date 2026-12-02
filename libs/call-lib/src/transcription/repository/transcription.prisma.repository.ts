@@ -189,14 +189,16 @@ export class TranscriptionPrismaRepository implements TranscriptionRepository {
         });
     }
 
-    async updateSegments(
+    async updateSegmentsIfUnchanged(
         id: string,
         segments: TranscriptSegment[],
-    ): Promise<void> {
-        await this.prisma.transcription.update({
-            where: { id: BigInt(id) },
+        readUpdatedAt: Date | null,
+    ): Promise<boolean> {
+        const { count } = await this.prisma.transcription.updateMany({
+            where: { id: BigInt(id), updated_at: readUpdatedAt },
             data: { segments: segments as unknown as Prisma.InputJsonValue },
         });
+        return count > 0;
     }
 
     async findBusyDedupKeys(

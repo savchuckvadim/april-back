@@ -1,5 +1,9 @@
 import { Logger } from '@nestjs/common';
-import type { ResolvedMethodology, TranscriptSegment } from '@lib/call-lib';
+import {
+    withoutSpeakerLabels,
+    type ResolvedMethodology,
+    type TranscriptSegment,
+} from '@lib/call-lib';
 import { QUOTE_CHECK_SCHEMA_NAME } from '../contracts/methodology-quote-check.contract';
 import { CallFocusAnalysisService } from '../services/call-focus-analysis.service';
 import { noLongCall } from './call-long-input.fake';
@@ -169,6 +173,39 @@ describe('CallFocusAnalysisService: проверка вердиктов мето
         // Четыре фокуса, синтез, проход методики и проверка цитат.
         expect(dto?.usage?.calls).toBe(7);
         expect(dto?.usage?.tokens).toBe(7 * 9400);
+    });
+
+    it('подписи говорящих сняты (или их нет) — «слова не той стороны» не ставится, пункт идёт в проверку моделью', async () => {
+        const { service, quoteCalls } = makeService(resolvedOf(VERIFY_CONFIG));
+        const stripped = withoutSpeakerLabels({
+            segments: [...VERIFY_SEGMENTS],
+        }).segments;
+
+        const dto = await run(service, stripped ?? []);
+
+        const byCode = new Map(
+            (dto?.methodology?.checkpoints ?? []).map(item => [
+                item.code,
+                item,
+            ]),
+        );
+        expect(byCode.get('pres.client_wants')).not.toHaveProperty(
+            'disputed',
+        );
+        // Цитата нашлась, вердикта о стороне нет — её проверяет модель.
+        const [, , , schema] = quoteCalls()[0] as unknown as [
+            string,
+            string,
+            string,
+            QuoteSchema,
+        ];
+        expect(
+            schema.properties.checkpoints.items.properties.code.enum,
+        ).toEqual(['pres.needs', 'pres.client_wants', 'pres.demo_swap']);
+        // «Цитата не найдена» от подписей не зависит.
+        expect(byCode.get('pres.step')?.disputeReasons).toEqual([
+            'quote_not_found',
+        ]);
     });
 
     it('запрос проверки цитат не удался — разбор собран, пункты моделью не помечены, коды — в quotesUnchecked', async () => {

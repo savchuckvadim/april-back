@@ -85,13 +85,17 @@ export abstract class TranscriptionRepository {
     ): Promise<Transcription>;
 
     /**
-     * Только сегменты строки (подписи говорящих после разметки): статус,
-     * текст и updated_at не трогаются — это не новый результат обработки.
+     * Только сегменты строки (подписи говорящих после разметки) и только если
+     * строка не менялась с момента чтения: updated_at в базе равен
+     * `readUpdatedAt`. Повторное распознавание двигает updated_at, а эта
+     * запись — нет (статус, текст и updated_at не трогаются). false — строку
+     * за это время переписали, сегменты не сохранены.
      */
-    abstract updateSegments(
+    abstract updateSegmentsIfUnchanged(
         id: string,
         segments: TranscriptSegment[],
-    ): Promise<void>;
+        readUpdatedAt: Date | null,
+    ): Promise<boolean>;
 
     /** Какие из dedup-ключей уже заняты (status в списке). */
     abstract findBusyDedupKeys(

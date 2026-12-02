@@ -3,6 +3,7 @@ import type { TranscriptSegment } from '@lib/call-lib';
 import { AgentCallAnalysisDto } from '../dto/agent-analysis-request.dto';
 import { prepareAgentAnalysis } from '../services/agent-analysis-prepare.util';
 import {
+    readSpeakerLabelsMark,
     SPEAKER_LABELS_MARK_KEY,
     withSpeakerLabelsMark,
 } from '../services/agent-analysis-speaker-mark.util';
@@ -59,6 +60,20 @@ describe('withSpeakerLabelsMark', () => {
     it('подписей нет или сегментов нет — тот же разбор, без метки', () => {
         expect(withSpeakerLabelsMark(REQUIRED, UNLABELLED)).toBe(REQUIRED);
         expect(withSpeakerLabelsMark(REQUIRED, null)).toBe(REQUIRED);
+    });
+});
+
+describe('readSpeakerLabelsMark', () => {
+    it('метка есть — true; нет, другая форма или не объект — false', () => {
+        expect(readSpeakerLabelsMark({ extra: { speakerLabels: true } })).toBe(
+            true,
+        );
+        expect(readSpeakerLabelsMark({ extra: { speakerLabels: 'да' } })).toBe(
+            false,
+        );
+        expect(readSpeakerLabelsMark({ extra: {} })).toBe(false);
+        expect(readSpeakerLabelsMark({})).toBe(false);
+        expect(readSpeakerLabelsMark(null)).toBe(false);
     });
 });
 

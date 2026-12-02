@@ -30,6 +30,12 @@ export interface StoredFocusPasses {
     passes: Partial<Record<CallFocusKey, FocusPassResult>>;
     /** Ответ прохода методики и метка методики (`код@версия`), которой он получен. */
     methodology?: { tag: string; result: FocusPassResult };
+    /**
+     * Ответы получены по расшифровке с подписями говорящих. Ставит догон,
+     * когда копит проходы неполного прогона; нет поля — проходы из того же
+     * прогона, что и сама запись (смотреть её метку `extra.speakerLabels`).
+     */
+    speakerLabels?: boolean;
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -80,6 +86,9 @@ export function parseStoredFocusPasses(
         promptVersion: raw.promptVersion,
         passes,
         ...(methodology ? { methodology } : {}),
+        ...(typeof raw.speakerLabels === 'boolean'
+            ? { speakerLabels: raw.speakerLabels }
+            : {}),
     };
 }
 

@@ -206,6 +206,7 @@ describe('AnalysisPreviewUseCase', () => {
             source: ACTIVE,
             model: 'bitrixgpt-5.5',
             quoteEvidence: true,
+            speakerLabels: 'memory',
         });
         expect(writes.map(item => item.status)).toEqual(['running', 'done']);
         expect(state.result?.promptVersion).toBe('focus-v3.6-2026-11-26');
@@ -223,6 +224,7 @@ describe('AnalysisPreviewUseCase', () => {
             source: ACTIVE,
             model: 'bitrixgpt-5.5',
             quoteEvidence: true,
+            speakerLabels: 'memory',
             longParts: true,
         });
     });

@@ -253,7 +253,12 @@ export class CallAnalysisRepairUseCase {
             });
             if (!outcome) return 'partial';
             if ((outcome.dto.incompleteParts ?? []).length > 0) {
-                await this.keepPasses(record, outcome.dto, kept);
+                await this.keepPasses(
+                    record,
+                    outcome.dto,
+                    kept,
+                    outcome.speakerLabels,
+                );
                 return 'partial';
             }
             // Разбор по разговору — длительность и сегменты всего разговора.
@@ -315,12 +320,15 @@ export class CallAnalysisRepairUseCase {
     /**
      * Попытка осталась неполной: если проходов собралось больше, чем уже
      * лежит в записи, они сохраняются в ней — следующей попытке останется
-     * меньше. Сбой записи догон не роняет.
+     * меньше. Вместе с ними — шёл ли прогон по расшифровке с подписями
+     * говорящих: следующий догон не смешает их с проходом другого вида.
+     * Сбой записи догон не роняет.
      */
     private async keepPasses(
         record: AiEntityDto,
         attempt: AgentCallAnalysisDto,
         kept: StoredFocusPasses | null,
+        speakerLabels: boolean | undefined,
     ): Promise<void> {
         const fresh = parseStoredFocusPasses(attempt);
         if (
@@ -329,9 +337,11 @@ export class CallAnalysisRepairUseCase {
         ) {
             return;
         }
+        const passes =
+            speakerLabels === undefined ? fresh : { ...fresh, speakerLabels };
         try {
             await this.aiService.update(record.id, {
-                user_result: withFocusPasses(record.user_result, fresh),
+                user_result: withFocusPasses(record.user_result, passes),
             });
         } catch (error) {
             this.logger.warn(

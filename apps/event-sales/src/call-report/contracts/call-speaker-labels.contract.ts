@@ -1,7 +1,6 @@
 import {
     formatTimecode,
     TRANSCRIPT_SPEAKERS,
-    type TranscriptSegment,
     type TranscriptSpeaker,
 } from '@lib/call-lib';
 import { isOneOf, isRecord } from '../long-call/long-call-parse.util';
@@ -13,8 +12,9 @@ import { normalizeOwnOrgNames } from './own-org-names.contract';
  * Контракт задания «кто говорит» (разметка говорящих перед разбором):
  * распознавание не подписывает реплики, и проходы разбора угадывали стороны
  * сами — вопрос менеджера уходил в «неотвеченный вопрос клиента» (прод
- * 01.12.2026). Модель получает реплики окна по номерам и возвращает по
- * подписи на каждый номер: manager, client или unknown.
+ * 01.12.2026). Модель получает фразы окна по номерам и возвращает по
+ * подписи на каждый номер: manager, client или unknown. Хвост предыдущего
+ * окна приходит уже с подписями — стороны держатся последовательно.
  *
  * Чистые константы и функции без DI.
  */
@@ -59,6 +59,9 @@ export const CALL_SPEAKER_LABELS_PROMPT = `Ты размечаешь расши�
 Строка входа: «номер | [мм:сс] | текст». Определяй сторону по смыслу реплики
 и по ходу разговора: вопрос — ответ, предложение — реакция на него. Если во
 входе названа наша компания, то тот, кто называет её своей, — менеджер.
+В блоке «КОНТЕКСТ ДО (уже размечено)» строки идут со стороной:
+«номер | [мм:сс] | сторона | текст» — это конец уже размеченной части
+разговора, продолжай её последовательно: тот же человек — та же сторона.
 
 Правила:
 - размечай только строки из блока «РАЗМЕТЬ»; строки контекста до и после —
@@ -68,11 +71,22 @@ export const CALL_SPEAKER_LABELS_PROMPT = `Ты размечаешь расши�
 - не выдумывай: сомневаешься — unknown;
 - текст строк не повторяй и не исправляй.`;
 
+/** Строка для модели: фраза расшифровки (время начала и текст). */
+export interface SpeakerLabelLine {
+    startSec: number;
+    text: string;
+}
+
 /** Что нужно для запроса по одному окну. */
 export interface SpeakerLabelsRequest {
-    /** Все сегменты расшифровки; номер строки — индекс сегмента. */
-    segments: readonly TranscriptSegment[];
+    /** Все строки для разметки; номер строки — её место в списке. */
+    lines: readonly SpeakerLabelLine[];
     window: SpeakerLabelWindow;
+    /**
+     * Подписи строк до окна, уже размеченных предыдущими окнами (по номеру
+     * строки): ими подписан контекст до окна.
+     */
+    assigned: readonly TranscriptSpeaker[];
     /** Названия наших организаций (настройка портала); пусто — строки нет. */
     ownOrgNames: readonly string[];
 }
@@ -86,36 +100,50 @@ function lineText(text: string): string {
         : flat;
 }
 
-/** Строка входа: `номер | [мм:сс] | текст`. */
+/** Строка входа: `номер | [мм:сс] | текст` или со стороной — `номер | [мм:сс] | сторона | текст`. */
 export function renderSpeakerLabelLine(
     index: number,
-    segment: TranscriptSegment,
+    line: SpeakerLabelLine,
+    speaker?: TranscriptSpeaker,
 ): string {
-    return `${index} | [${formatTimecode(segment.startSec)}] | ${lineText(segment.text)}`;
+    const parts = [
+        String(index),
+        `[${formatTimecode(line.startSec)}]`,
+        ...(speaker === undefined ? [] : [speaker]),
+        lineText(line.text),
+    ];
+
+    return parts.join(' | ');
 }
 
-/** Строки сегментов с номерами в отрезке [from, to). */
+/** Строки с номерами в отрезке [from, to); `speakers` — подписи по номеру. */
 function renderLines(
-    segments: readonly TranscriptSegment[],
+    lines: readonly SpeakerLabelLine[],
     from: number,
     to: number,
+    speakers?: readonly TranscriptSpeaker[],
 ): string {
-    return segments
+    return lines
         .slice(from, to)
-        .map((segment, offset) =>
-            renderSpeakerLabelLine(from + offset, segment),
+        .map((line, offset) =>
+            renderSpeakerLabelLine(
+                from + offset,
+                line,
+                speakers?.[from + offset] ?? (speakers ? 'unknown' : undefined),
+            ),
         )
         .join('\n');
 }
 
 /**
- * Вход модели (user): наша компания (если задана), контекст до окна,
- * размечаемые строки и контекст после. Пустые блоки не выводятся.
+ * Вход модели (user): наша компания (если задана), уже размеченный хвост
+ * предыдущего окна, размечаемые строки и контекст после (без подписей).
+ * Пустые блоки не выводятся.
  */
 export function buildSpeakerLabelsUserContent(
     input: SpeakerLabelsRequest,
 ): string {
-    const { segments, window } = input;
+    const { lines, window } = input;
     const names = normalizeOwnOrgNames(input.ownOrgNames);
     const blocks: string[] = [];
     if (names.length > 0) {
@@ -125,15 +153,15 @@ export function buildSpeakerLabelsUserContent(
     }
     if (window.contextFrom < window.from) {
         blocks.push(
-            `КОНТЕКСТ ДО (не размечай):\n${renderLines(segments, window.contextFrom, window.from)}`,
+            `КОНТЕКСТ ДО (уже размечено):\n${renderLines(lines, window.contextFrom, window.from, input.assigned)}`,
         );
     }
     blocks.push(
-        `РАЗМЕТЬ СТРОКИ ${window.from}–${window.to - 1}:\n${renderLines(segments, window.from, window.to)}`,
+        `РАЗМЕТЬ СТРОКИ ${window.from}–${window.to - 1}:\n${renderLines(lines, window.from, window.to)}`,
     );
     if (window.to < window.contextTo) {
         blocks.push(
-            `КОНТЕКСТ ПОСЛЕ (не размечай):\n${renderLines(segments, window.to, window.contextTo)}`,
+            `КОНТЕКСТ ПОСЛЕ (не размечай):\n${renderLines(lines, window.to, window.contextTo)}`,
         );
     }
 
@@ -144,7 +172,7 @@ export function buildSpeakerLabelsUserContent(
  * Ответ модели → подписи строк окна [from, to). Не объект или нет массива
  * `labels` — null (запрос не удался). Номер вне окна, не целый или
  * незнакомая подпись — запись пропускается; номер с двумя разными подписями
- * — unknown. Строки без подписи вызывающий считает unknown.
+ * — unknown. Хватает ли ответов, решает вызывающий (доля покрытия окна).
  */
 export function parseSpeakerLabelsResponse(
     raw: unknown,

@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import {
     TranscriptionStoreService,
     stitchConversation,
+    withoutSpeakerLabels,
     type ConversationBlock,
     type TranscriptionPipelineView,
 } from '@lib/call-lib';
@@ -38,7 +39,7 @@ import {
     readConversationSettings,
     type ConversationSettings,
 } from './conversation-settings.util';
-import { SpeakerLabelsService } from '../speaker-labels/speaker-labels.service';
+import { preparedRecordsOf } from '../speaker-labels/speaker-labels-conversation.util';
 import type {
     AnalysisSource,
     ConversationResolution,
@@ -74,8 +75,8 @@ export class ConversationSourceService {
     private readonly settings: VendorSettingsReader;
     private readonly cache: ConversationCheckCache;
     private readonly reader: ConversationRowReader;
-    /** Читатель с разметкой говорящих: записи размечаются до склейки. */
-    private readonly labelledReader: ConversationRowReader;
+    /** Первичный разбор: записи без подписей говорящих, как до разметки. */
+    private readonly routeReader: ConversationRowReader;
 
     constructor(
         private readonly transcriptions: TranscriptionStoreService,
@@ -85,13 +86,15 @@ export class ConversationSourceService {
         @Inject(VENDOR_SETTINGS_READER)
         settings?: VendorSettingsReader,
         @Optional() redis?: RedisService,
-        @Optional() speakerLabels?: SpeakerLabelsService,
     ) {
         this.settings =
             settings ?? envOnlyReader(key => configService.get<string>(key));
         this.cache = new ConversationCheckCache(redis);
         this.reader = new ConversationRowReader(transcriptions);
-        this.labelledReader = this.reader.withSpeakerLabels(speakerLabels);
+        this.routeReader = new ConversationRowReader(
+            transcriptions,
+            withoutSpeakerLabels,
+        );
     }
 
     /**
@@ -144,7 +147,7 @@ export class ConversationSourceService {
         recordIds: readonly number[],
     ): Promise<ConversationResolution | null> {
         return resolveKnownConversation(
-            this.labelledReader,
+            this.routeReader,
             this.logger,
             domain,
             recordIds,
@@ -157,12 +160,13 @@ export class ConversationSourceService {
      * читается: состав разговора уже зафиксирован. Запись блока не нашлась,
      * пуста или это не запись главной строки — предупреждение и одиночный
      * источник. Сбой хранилища пробрасывается: вызывающий решает, повторить
-     * ли задание. `labelSpeakers` — разметить говорящих у прочих записей.
+     * ли задание. `prepareRow` — подписи говорящих у прочих записей, уже
+     * проверенных на пригодность (строку `row` готовит сам вызывающий).
      */
     async restore(
         row: TranscriptionPipelineView,
         block: ConversationBlock | null,
-        options: ConversationRestoreOptions = {},
+        { prepareRow }: ConversationRestoreOptions = {},
     ): Promise<AnalysisSource> {
         if (block === null) return singleSourceOf(row);
         const ids = [...block.records]
@@ -175,10 +179,7 @@ export class ConversationSourceService {
 
             return singleSourceOf(row);
         }
-        const reader = options.labelSpeakers
-            ? this.labelledReader
-            : this.reader;
-        const rows = await reader.readMany(ids, row);
+        const rows = await this.reader.readMany(ids, row);
         const usable = rows.filter(isUsableRow);
         if (usable.length < rows.length) {
             this.logger.warn(
@@ -187,9 +188,10 @@ export class ConversationSourceService {
 
             return singleSourceOf(row);
         }
+        const records = await preparedRecordsOf(usable, row, prepareRow);
 
         return conversationSourceOf(
-            stitchConversation(usable.map(recordSourceOf)),
+            stitchConversation(records.map(recordSourceOf)),
         );
     }
 
@@ -199,7 +201,7 @@ export class ConversationSourceService {
         anchorId: number,
         settings: ConversationSettings,
     ): Promise<ConversationResolution | null> {
-        const anchor = await this.reader.read(anchorId);
+        const anchor = await this.routeReader.read(anchorId);
         const key = anchor === null ? null : conversationKeyOf(anchor);
         const range =
             anchor === null ? null : searchRangeOf(anchor.callStartedAt);
@@ -223,8 +225,7 @@ export class ConversationSourceService {
 
             return null;
         }
-        // Якорь конвейер разметил сам; соседние записи — до проверки и склейки.
-        const rows = await this.labelledReader.readMany(
+        const rows = await this.routeReader.readMany(
             chain.map(candidate => candidate.transcriptionId),
             anchor,
         );
