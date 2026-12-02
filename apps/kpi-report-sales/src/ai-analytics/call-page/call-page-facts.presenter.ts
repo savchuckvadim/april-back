@@ -4,6 +4,7 @@
  * показа, цены и следующего шага ссылаются на свою подсветку в расшифровке,
  * если она есть. Чистые функции.
  */
+import { needsMissingState, needsRelevanceOf } from '@lib/sales-ai-analytics';
 import {
     CALL_PAGE_FACT_LABELS,
     dealProgressScoreTitle,
@@ -68,21 +69,35 @@ const SENTIMENT_TONES: Readonly<Record<string, CallPageTone>> = {
     negative: 'bad',
 };
 
+/**
+ * Строка «Потребности». «Не выявлены» решает то же правило, что бейдж списка
+ * разобранных звонков (needsMissingState): при исходе «связь прервалась» или
+ * неактуальном разделе судить не по чему — «не оценивались», без красного.
+ */
 function needsFact(
     view: CallPageAnalysisView,
     highlightId: string | null,
     items: CallPageFactItemDto[],
 ): Fact {
     if (view.needsFound === null) return null;
-    return view.needsFound
-        ? fact(
-              'Потребности',
-              view.needs.join('; ') || 'выявлены',
-              'good',
-              highlightId,
-              items,
-          )
-        : fact('Потребности', 'не выявлены', 'bad', highlightId);
+    if (view.needsFound) {
+        return fact(
+            'Потребности',
+            view.needs.join('; ') || 'выявлены',
+            'good',
+            highlightId,
+            items,
+        );
+    }
+    const missing = needsMissingState({
+        needsFound: view.needsFound,
+        needsRelevance: needsRelevanceOf(view.sections),
+        outcome: view.outcome,
+    });
+
+    return missing === 'yes'
+        ? fact('Потребности', 'не выявлены', 'bad', highlightId)
+        : fact('Потребности', 'не оценивались', 'neutral', highlightId);
 }
 
 function priceTitle(price: CallPagePriceView): string {

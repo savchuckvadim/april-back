@@ -18,6 +18,7 @@ import {
     isConnectionLostOutcome,
     isConnectionLostReported,
 } from '@lib/portal-lib/pbx/pbx-aicall-smart/type/call-report-connection-lost.util';
+import { needsMissingState, needsRelevanceOf } from './call-badges.needs';
 import {
     CALL_BADGE_IDS,
     CALL_BADGE_OUTCOMES,
@@ -50,7 +51,6 @@ type BadgeRule = (row: CallBadgeRow) => CallBadgeState;
 
 /** Роль собеседника «ЛПР» — единственная, при которой бейдж «говорил не с ЛПР» не нужен. */
 const LPR_ROLE: CallReportInterlocutorCode = 'lpr';
-const NEEDS_SECTION: CallReportSectionCode = 'NEEDS';
 
 const yesNo = (condition: boolean): CallBadgeState =>
     condition ? 'yes' : 'no';
@@ -142,24 +142,22 @@ const issue: BadgeRule = row =>
           )
         : 'unknown';
 
-const needsMissing: BadgeRule = row => {
-    // Раздел «потребности» неприменим к типу звонка — судить о них не по чему.
-    const needs = sectionOf(row, NEEDS_SECTION);
-    if (needs && needs.relevance <= 0) return 'unknown';
-    return flagState(row.style?.needsFound, false);
-};
+/** «Потребности не выявлены» — общее правило со страницей звонка (call-badges.needs). */
+const needsMissing: BadgeRule = row =>
+    needsMissingState({
+        needsFound: row.style?.needsFound,
+        needsRelevance: needsRelevanceOf(row.sections),
+        outcome: row.report?.outcome,
+    });
 
 /**
- * Исход «связь прервалась»: разговор оборвался до результата, дошёл ли он до
- * потребностей — из разбора не видно, и винить менеджера не за что — бейджи
- * потребностей «неизвестно». Сбой «связь прервалась» в списке сбоев не в
- * счёт: в склеенном разговоре разделитель записей модель иногда помечает
- * сбоем, а разговор после него продолжился и оценивается целиком.
+ * «Слабо: потребности» при исходе «связь прервалась» — «неизвестно», как и
+ * «Потребности не выявлены» (см. isNeedsUnjudgeable в call-badges.needs).
  */
-const unlessConnectionLostOutcome =
-    (rule: BadgeRule): BadgeRule =>
-    row =>
-        isConnectionLostOutcome(row.report) ? 'unknown' : rule(row);
+const weakNeeds: BadgeRule = row =>
+    isConnectionLostOutcome(row.report)
+        ? 'unknown'
+        : weakRule('weak_needs')(row);
 
 /** Правила бейджей: тип Record не даёт добавить бейдж справочника без правила. */
 const BADGE_RULES: Record<CallBadgeId, BadgeRule> = {
@@ -181,9 +179,9 @@ const BADGE_RULES: Record<CallBadgeId, BadgeRule> = {
     not_lpr: notLpr,
     no_self_intro: row => flagState(row.report?.selfIntro?.introduced, false),
     issue,
-    needs_missing: unlessConnectionLostOutcome(needsMissing),
+    needs_missing: needsMissing,
     weak_greeting: weakRule('weak_greeting'),
-    weak_needs: unlessConnectionLostOutcome(weakRule('weak_needs')),
+    weak_needs: weakNeeds,
     weak_presentation: weakRule('weak_presentation'),
     weak_objections: weakRule('weak_objections'),
     weak_price: weakRule('weak_price'),
