@@ -2711,6 +2711,53 @@ export const PBX_SALES_EVENT_FIELDS = [
         isMultiple: false,
     },
     /*
+     * «Отчёт о презентации» из восьми пунктов (02.12.2026) — ДВА новых поля.
+     *
+     * Шесть пунктов из восьми легли в прежние поля под те же смыслы
+     * (`op_5k_competitor` и пять `op_xvost_*` выше), новых смыслов два:
+     * пункт 1 «Должность собеседника» и пункт 8 «Что планирую делать с
+     * компанией дальше». Состав и порядок пунктов —
+     * PRESENTATION_REPORT_TEMPLATES в shared/presentation-survey.
+     *
+     * Сущности — как у соседей `op_xvost_*`: лид и сделка, БЕЗ компании
+     * (ответ относится к конкретной презентации). Поля нет на портале —
+     * пункт молчит: запись пропускается с предупреждением, отчёт не падает.
+     */
+    {
+        name: 'ПРЕЗЕНТАЦИЯ ДОЛЖНОСТЬ СОБЕСЕДНИКА',
+        appType: 'pres',
+        type: 'string',
+        items: [],
+        code: 'op_pres_interlocutor_post',
+        lead: 'OP_PRES_INTERLOCUTOR_POST',
+        company: '',
+        deal: 'OP_PRES_INTERLOCUTOR_POST',
+        smart: '',
+        task: '',
+        app: 'calling',
+        order: 729,
+        is_rewrite: '',
+        isNeedUpdate: true,
+        isMultiple: false,
+    },
+    {
+        name: 'ПРЕЗЕНТАЦИЯ ПЛАНЫ ПО КОМПАНИИ',
+        appType: 'pres',
+        type: 'string',
+        items: [],
+        code: 'op_pres_company_plan',
+        lead: 'OP_PRES_COMPANY_PLAN',
+        company: '',
+        deal: 'OP_PRES_COMPANY_PLAN',
+        smart: '',
+        task: '',
+        app: 'calling',
+        order: 730,
+        is_rewrite: '',
+        isNeedUpdate: true,
+        isMultiple: false,
+    },
+    /*
      * === Аудит сделок (deal-audit) ===================================
      *
      * Поля ТОЛЬКО сделки и ТОЛЬКО на запись краном: это слепок того, что

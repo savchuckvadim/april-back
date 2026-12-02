@@ -24,7 +24,8 @@ const OPERATION_ID = 'e1c1a1f0-0000-4000-8000-000000000001';
 const makePortal = (over: { dealDetailed?: boolean } = {}) => ({
     getEntityFieldByCode: (entity: string, code: string) => {
         const detailed = code.startsWith('op_5k_');
-        const talk = code.startsWith('op_xvost_');
+        const talk =
+            code.startsWith('op_xvost_') || code.startsWith('op_pres_');
         const summary =
             code === 'op_presentation_xvost' || code === 'op_presentation_5k';
         if (
@@ -211,6 +212,67 @@ describe('PresentationSurveyEndpointService', () => {
                 UF_CRM_OP_XVOST_PRICE_REACTION: 'Дорого, но обсуждаемо',
             });
         }
+    });
+
+    /*
+     * Отчёт о презентации из восьми пунктов (02.12.2026): два новых кода
+     * едут в `talk` и проходят whitelist ручки так же, как «Хвост». Сводок
+     * ручка не собирает — её поведение для старого фронта прежнее.
+     */
+    it('новые пункты отчёта принимаются и пишутся в лид и сделку', async () => {
+        const { service, updates } = makeDeps({ dealDetailed: true });
+
+        const result = await service.submit(
+            dto({
+                values: {
+                    fiveK: { op_5k_competitor: 'Консультант, до марта' },
+                    talk: {
+                        op_pres_interlocutor_post: 'Главный бухгалтер',
+                        op_xvost_desire: 'Хочу — что понравилось: практика',
+                        op_pres_company_plan: 'Отправить КП',
+                    },
+                },
+            }),
+        );
+
+        expect(result.noop).toBe(false);
+        const lead = updates.find(u => u.entity === 'lead')!;
+        const deal = updates.find(u => u.entity === 'deal')!;
+        for (const fields of [lead.fields, deal.fields]) {
+            expect(fields).toEqual({
+                UF_CRM_OP_5K_COMPETITOR: 'Консультант, до марта',
+                UF_CRM_OP_XVOST_DESIRE: 'Хочу — что понравилось: практика',
+                UF_CRM_OP_PRES_INTERLOCUTOR_POST: 'Главный бухгалтер',
+                UF_CRM_OP_PRES_COMPANY_PLAN: 'Отправить КП',
+            });
+        }
+    });
+
+    it('нового поля нет на сущности — warning, остальные ответы пишутся', async () => {
+        // Детальные поля здесь заведены только на лиде, на сделке — нет.
+        const { service, updates } = makeDeps();
+
+        const result = await service.submit(
+            dto({
+                targets: { leadId: 42, dealIds: [1024] },
+                values: {
+                    xvost: 'Сводка',
+                    talk: { op_pres_company_plan: 'Отправить КП' },
+                },
+            }),
+        );
+
+        expect(updates.find(u => u.entity === 'lead')!.fields).toEqual({
+            UF_CRM_OP_PRES_COMPANY_PLAN: 'Отправить КП',
+            UF_CRM_OP_PRESENTATION_XVOST: 'Сводка',
+        });
+        expect(updates.find(u => u.entity === 'deal')!.fields).toEqual({
+            UF_CRM_OP_PRESENTATION_XVOST: 'Сводка',
+        });
+        expect(result.warnings).toContain(
+            'поле op_pres_company_plan не установлено на deal',
+        );
+        expect(result.updated).toEqual(['lead_42', 'deal_1024']);
     });
 
     it('только «Хвост» без «5К» и сводных — не no-op', async () => {

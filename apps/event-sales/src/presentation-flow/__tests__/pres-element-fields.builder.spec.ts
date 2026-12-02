@@ -66,6 +66,35 @@ describe('PresElementFieldsBuilder.applySurvey', () => {
         warn.mockRestore();
     });
 
+    /*
+     * Смарт, установленный до 02.12.2026, новых полей отчёта о презентации
+     * не знает, пока установку не повторят. Пункты молчат, элемент пишется.
+     */
+    it('новых полей отчёта на смарте нет — они молчат, остальное пишется', () => {
+        const warn = jest
+            .spyOn(Logger.prototype, 'warn')
+            .mockImplementation(() => undefined);
+        const fields: BxRow = {};
+
+        new PresElementFieldsBuilder(
+            makeRun({
+                PRES_XVOST: 'ДОЛЖНОСТЬ СОБЕСЕДНИКА: Главный бухгалтер',
+                PRES_INTERLOCUTOR_POST: 'Главный бухгалтер',
+                PRES_COMPANY_PLAN: 'Отправить КП',
+            }),
+        ).applySurvey(fields);
+
+        expect(fields).toEqual({
+            ufCrm8Xvost: 'ДОЛЖНОСТЬ СОБЕСЕДНИКА: Главный бухгалтер',
+        });
+        expect(warn).toHaveBeenCalledWith(
+            expect.stringContaining(
+                'PRES_INTERLOCUTOR_POST, PRES_COMPANY_PLAN',
+            ),
+        );
+        warn.mockRestore();
+    });
+
     it('снимка нет — ни поля, ни warning', () => {
         const warn = jest
             .spyOn(Logger.prototype, 'warn')

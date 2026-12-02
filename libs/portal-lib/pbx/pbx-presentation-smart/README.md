@@ -29,7 +29,7 @@
 | Название | «Презентации» |
 | `type` / `group` | `pres` / `sales` |
 | Воронка | одна, `pres_main`, 8 стадий |
-| Поля | все из `PRESENTATION_SMART_FIELDS` — сейчас 55 (`UF_CRM_{typeId}_PRES_*`) |
+| Поля | все из `PRESENTATION_SMART_FIELDS` — сейчас 47 (`UF_CRM_{typeId}_PRES_*`) |
 | Вкладки в карточках | сделка, компания, лид, контакт |
 
 **Почему `type: 'pres'`, а не `presentation`:** имя `presentation` уже занято
@@ -81,11 +81,18 @@ Excel-шаблоном смарта (`SmartNameEnum.PRESENTATION`,
   `PRES_REQUEST_COMMENT` (лента комментариев согласующих),
   `PRES_IS_NEED_EDU` / `PRES_NEED_EDU_DATE`, `PRES_IS_NEED_TECHNIC` /
   `PRES_NEED_TECHNIC_DATE` / `PRES_NEED_TECHNIC_COMMENT`;
-- **«5К»** — `PRES_5K_SUMMARY` + девять детальных (`PRES_5K_CLIENT_WHAT` …
-  `PRES_5K_CRITERI`);
-- **«Хвост»** — `PRES_XVOST`, `PRES_DECISION_CALL_DATE`,
-  `PRES_DECISION_AGREEMENT`, `PRES_MANAGER_APPROACH_DATE`, `PRES_IS_OFFER`,
-  `PRES_IS_COMPLECT`, `PRES_IS_PRICE`;
+- **«5К»** — `PRES_5K_SUMMARY` + пять блоков (`PRES_5K_CLIENT`,
+  `PRES_5K_COMPANY`, `PRES_5K_COLLEAGUES`, `PRES_5K_COMPETITOR`,
+  `PRES_5K_CRITERIA`);
+- **«Хвост»** — `PRES_XVOST` + пять блоков (`PRES_XVOST_DESIRE`,
+  `PRES_XVOST_OFFERED`, `PRES_XVOST_PRICE_REACTION`,
+  `PRES_XVOST_DECISION_PROCESS`, `PRES_XVOST_DECISION_WAY`),
+  `PRES_DECISION_CALL_DATE`;
+- **«Отчёт о презентации» из восьми пунктов (02.12.2026)** — шесть пунктов
+  ложатся в поля «Хвоста» и `PRES_5K_COMPETITOR`, два новых —
+  `PRES_INTERLOCUTOR_POST` (должность собеседника) и `PRES_COMPANY_PLAN`
+  (планы по компании). На уже установленном смарте их доливает повторная
+  установка; до неё ответы в элемент не пишутся (warning в логе);
 - **комментарии** — `PRES_PLAN_COMMENT`, `PRES_REPORT_COMMENT`,
   `PRES_COMMENTS` (накопительная лента, множественное);
 - **зеркала дат** — `PRES_LAST_CALL_DATE`, `PRES_NEXT_CALL_DATE`.
@@ -121,7 +128,7 @@ Excel-шаблоном смарта (`SmartNameEnum.PRESENTATION`,
 | | Сделка `sales_presentation` | Элемент смарта `pres_sales` |
 | --- | --- | --- |
 | Где видно | воронка сделок | вкладка в карточке сделки/компании/лида/контакта |
-| Анкета | сводные поля на сделке, детальные «5К» только на лиде | ВСЕ 16 ответов в элементе, снимок на каждую презентацию |
+| Анкета | сводные и детальные поля на лиде и сделке | ВСЕ 14 ответов анкеты и дата звонка по решению в элементе, снимок на каждую презентацию |
 | История комментариев | `pres_comments` на клиенте (общая лента) | `PRES_COMMENTS` внутри конкретной презентации |
 | Кто вёл | одно поле ответственного | «назначил» и «провёл» раздельно |
 | Переносы | видно только по стадии | счётчик `PRES_MOVE_COUNT` |

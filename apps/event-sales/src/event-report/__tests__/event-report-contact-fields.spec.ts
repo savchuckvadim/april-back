@@ -28,6 +28,11 @@ const CONTACT_FIELDS: Record<string, Field> = {
         items: [],
     },
     op_5k_client: { bitrixId: 'OP_5K_CLIENT', type: 'string', items: [] },
+    op_pres_interlocutor_post: {
+        bitrixId: 'OP_PRES_INTERLOCUTOR_POST',
+        type: 'string',
+        items: [],
+    },
     op_efield_fail_reason: {
         bitrixId: 'OP_EFIELD_FAIL_REASON',
         type: 'enumeration',
@@ -192,6 +197,34 @@ describe('EventReportContactFieldsModel', () => {
         expect(out.UF_CRM_OP_PRESENTATION_XVOST).toBe('Дожать через неделю');
         // Свободный текст — строгое экранирование batch-провода.
         expect(out.UF_CRM_OP_5K_CLIENT).toBe('Хочет замену %26 скидку 50%25');
+    });
+
+    /*
+     * Отчёт о презентации из восьми пунктов: новые пункты едут контакту
+     * тем же самогейтом — поле заведено на контакте, значит пишем; нет —
+     * молча пропускаем (здесь «Планы по компании» на контакте не заведены).
+     */
+    it('новые пункты отчёта: на контакте пишется только заведённое поле', () => {
+        const ctx = makeCtx({
+            currentTask: { eventType: 'presentation', name: 'ООО Ромашка' },
+            presentation: {
+                isPresentationDone: true,
+                survey: {
+                    talk: {
+                        op_pres_interlocutor_post: 'Главный бухгалтер',
+                        op_pres_company_plan: 'Отправить КП',
+                    },
+                },
+            },
+        });
+        const out = fieldsOf(ctx, REPORT_CONTACT, [EContactRole.REPORT]);
+
+        expect(out.UF_CRM_OP_PRES_INTERLOCUTOR_POST).toBe('Главный бухгалтер');
+        expect(out.UF_CRM_OP_PRES_COMPANY_PLAN).toBeUndefined();
+        // Сводки, которых фрейм не прислал, собраны из пунктов отчёта.
+        expect(out.UF_CRM_OP_PRESENTATION_XVOST).toBe(
+            'ДОЛЖНОСТЬ СОБЕСЕДНИКА: Главный бухгалтер%0AПЛАНЫ ПО КОМПАНИИ: Отправить КП',
+        );
     });
 
     it('отказ с участием этого человека: причина справочником и лента отказов', () => {

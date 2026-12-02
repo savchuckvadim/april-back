@@ -36,7 +36,8 @@ export class PresentationCountDto {
 }
 
 /**
- * Ответы анкеты «5К/Хвост» — ВМЕСТЕ С ОТЧЁТОМ.
+ * Ответы анкеты после презентации — «Отчёт о презентации» из восьми пунктов
+ * (с 02.12.2026) и прежний состав «5К/Хвост» — ВМЕСТЕ С ОТЧЁТОМ.
  *
  * Опросник после презентации — такой же ответ при отчёте, как и портальные
  * анкеты смартов (`questionnaireAnswers`), поэтому и едет он так же: в
@@ -56,10 +57,11 @@ export class PresentationCountDto {
 export class PresentationSurveyAnswersDto {
     @ApiPropertyOptional({
         description:
-            'Сводный «Хвост» — о чём договорились после презентации ' +
-            '(op_presentation_xvost). Длиннее 5000 символов — обрезается.',
+            'Сводный «Хвост» (op_presentation_xvost). Не прислан, а ответы ' +
+            'в `talk` есть — сервер собирает его сам из восьми пунктов ' +
+            'отчёта о презентации. Длиннее 10000 символов — обрезается.',
         type: String,
-        example: 'Дожать по хвосту через неделю',
+        example: 'О ЧЁМ ДОГОВОРИЛИСЬ: Созвониться в пятницу',
     })
     @IsOptional()
     @IsString()
@@ -67,10 +69,11 @@ export class PresentationSurveyAnswersDto {
 
     @ApiPropertyOptional({
         description:
-            'Сводка «Пять К» одним текстом (op_presentation_5k). ' +
-            'Длиннее 5000 символов — обрезается.',
+            'Сводка «Пять К» одним текстом (op_presentation_5k). Не ' +
+            'прислана, а ответы в `fiveK` есть — сервер собирает её сам. ' +
+            'Длиннее 10000 символов — обрезается.',
         type: String,
-        example: 'Клиент готов, решает директор, сравнивают с Консультантом',
+        example: 'КОНКУРЕНТ: Консультант, договор до марта',
     })
     @IsOptional()
     @IsString()
@@ -78,16 +81,15 @@ export class PresentationSurveyAnswersDto {
 
     @ApiPropertyOptional({
         description:
-            'Детальные ответы «5К»: ключ — код поля (op_5k_client_what, ' +
-            'op_5k_client_ready, op_5k_client_price, op_5k_company_who, ' +
-            'op_5k_company_how, op_5k_company_right, op_5k_command, ' +
-            'op_5k_concurent, op_5k_criteri), значение — ответ менеджера. ' +
-            'Ключи вне этого списка молча отбрасываются. Пишутся в лид и ' +
-            'сделки (контекстную/базовую и презентационные).',
+            'Ответы «5К»: ключ — код поля (op_5k_competitor — пункт отчёта ' +
+            '«С какой системой работает»; op_5k_client, op_5k_company, ' +
+            'op_5k_colleagues, op_5k_criteria — прежний состав, их шлют ' +
+            'старые сборки), значение — ответ менеджера. Ключи вне этого ' +
+            'списка молча отбрасываются. Пишутся в лид и сделки ' +
+            '(контекстную/базовую и презентационные).',
         type: Object,
         example: {
-            op_5k_client_what: 'Хочет замену Консультанта',
-            op_5k_criteri: 'Цена и скорость обновлений',
+            op_5k_competitor: 'Консультант, договор до марта, 12 000 в месяц',
         },
     })
     @IsOptional()
@@ -96,15 +98,18 @@ export class PresentationSurveyAnswersDto {
 
     @ApiPropertyOptional({
         description:
-            'Шесть вопросов «Разговора»: ключ — код поля ' +
-            '(op_talk_impression, op_talk_remembered, op_talk_desire, ' +
-            'op_talk_decision_process, op_talk_price_opinion, ' +
-            'op_talk_boss_readiness), значение — ответ менеджера. Тот же ' +
-            'whitelist и те же цели записи, что у «5К».',
+            'Пункты отчёта о презентации: ключ — код поля ' +
+            '(op_pres_interlocutor_post — должность собеседника; ' +
+            'op_xvost_desire, op_xvost_offered, op_xvost_price_reaction, ' +
+            'op_xvost_decision_process, op_xvost_decision_way — блоки ' +
+            '«Хвоста»; op_pres_company_plan — планы по компании), значение ' +
+            '— ответ менеджера. Тот же whitelist и те же цели записи, что у ' +
+            '«5К».',
         type: Object,
         example: {
-            op_talk_impression: 'Встретили хорошо, слушали внимательно',
-            op_talk_price_opinion: 'Дорого, но готовы обсуждать',
+            op_pres_interlocutor_post: 'Главный бухгалтер',
+            op_xvost_desire: 'Хочу — что понравилось: судебная практика',
+            op_pres_company_plan: 'Отправить КП, созвониться в пятницу',
         },
     })
     @IsOptional()

@@ -1,5 +1,9 @@
 import { buildZprSurveySnapshot } from '../lib/zpr-survey-snapshot';
 import { PortalModel } from '@lib/portal-lib/portal/services/portal.model';
+import {
+    normalizePresentationSurvey,
+    withPresentationSurveySummaries,
+} from '../../shared/presentation-survey';
 
 /**
  * Снимок клиента для элемента ЗПР: плановая дата покупки со СДЕЛКИ, фолбэк
@@ -139,6 +143,33 @@ describe('сводки анкеты в снимке ЗПР', () => {
         });
 
         expect(snapshot.ZPR_XVOST).toBe('ответ ЭТОГО отчёта');
+    });
+
+    /*
+     * Отчёт из восьми пунктов (02.12.2026): фрейм сводок может не прислать,
+     * а ЗПР читает только их. Поток собирает сводки из пунктов, и элемент
+     * ЗПР получает этот отчёт, а не прошлую сводку со сделки.
+     */
+    it('восемь пунктов без сводок — ЗПР получает собранные потоком сводки', () => {
+        const snapshot = buildZprSurveySnapshot({
+            portal: portal(),
+            baseDeal: {
+                UF_DEAL_XVOST: 'прошлый отчёт',
+                UF_DEAL_FIVE_K: 'прошлая пятёрка',
+            },
+            company: null,
+            survey: withPresentationSurveySummaries(
+                normalizePresentationSurvey({
+                    fiveK: { op_5k_competitor: 'Консультант' },
+                    talk: { op_pres_company_plan: 'Отправить КП' },
+                }),
+            ),
+        });
+
+        expect(snapshot.ZPR_XVOST).toBe(
+            'С КАКОЙ СИСТЕМОЙ РАБОТАЕТ: Консультант\nПЛАНЫ ПО КОМПАНИИ: Отправить КП',
+        );
+        expect(snapshot.ZPR_5K_SUMMARY).toBe('КОНКУРЕНТ: Консультант');
     });
 
     it('в payload сводки нет — работает прежний фолбэк по сущностям', () => {

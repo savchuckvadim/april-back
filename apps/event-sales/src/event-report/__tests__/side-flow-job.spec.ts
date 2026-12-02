@@ -328,6 +328,11 @@ describe('buildPresentationFlowJobs', () => {
         expect(jobs.map(job => job.kind)).toEqual(['report']);
         expect(jobs[0].survey).toEqual({
             PRES_XVOST: 'Дожать через неделю',
+            // Сводку «Пять К» фрейм не прислал — поток собирает её из
+            // ответов «5К» (02.12.2026), иначе элемент унёс бы пустую
+            // сводку при заполненных блоках. Присланная сводка «Хвоста»
+            // при этом остаётся как есть.
+            PRES_5K_SUMMARY: 'КЛИЕНТ: Хочет замену',
             PRES_5K_CLIENT: 'Хочет замену',
             PRES_XVOST_DESIRE: 'Слушали внимательно',
         });

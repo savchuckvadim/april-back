@@ -1,4 +1,7 @@
-import { PbxSalesEventFieldCode } from '@lib/portal-lib/pbx-domain/field/type/sales/event/pbx-sales-event-field.type';
+import {
+    PBX_SALES_EVENT_FIELD_CODES,
+    PbxSalesEventFieldCode,
+} from '@lib/portal-lib/pbx-domain/field/type/sales/event/pbx-sales-event-field.type';
 
 /**
  * Const-описание смарт-процесса «Презентации» (pres).
@@ -534,6 +537,16 @@ export const PRESENTATION_SMART_FIELDS = [
         type: 'date',
     },
 
+    // === «Отчёт о презентации» из восьми пунктов (02.12.2026) ===
+    // Шесть пунктов легли в поля «Хвоста» и «5К КОНКУРЕНТ» выше; здесь —
+    // два, у которых прежнего поля не было (пункты 1 и 8).
+    {
+        code: 'PRES_INTERLOCUTOR_POST',
+        name: 'Должность собеседника',
+        type: 'string',
+    },
+    { code: 'PRES_COMPANY_PLAN', name: 'Планы по компании', type: 'string' },
+
     // === История комментариев (план / отчёт / накопительная лента) ===
     {
         code: 'PRES_PLAN_COMMENT',
@@ -644,6 +657,15 @@ const SURVEY_ANSWER_MIRROR = [
         target: 'PRES_XVOST_DECISION_PROCESS',
     },
     { source: 'op_xvost_decision_way', target: 'PRES_XVOST_DECISION_WAY' },
+    // Новые пункты отчёта о презентации (02.12.2026).
+    {
+        source: PBX_SALES_EVENT_FIELD_CODES.op_pres_interlocutor_post,
+        target: 'PRES_INTERLOCUTOR_POST',
+    },
+    {
+        source: PBX_SALES_EVENT_FIELD_CODES.op_pres_company_plan,
+        target: 'PRES_COMPANY_PLAN',
+    },
 ] as const satisfies readonly Omit<PresentationSurveyMirrorEntry, 'from'>[];
 
 /** Дата звонка по решению — только сделка (на лиде её нет). */
@@ -661,11 +683,12 @@ const XVOST_DEAL_MIRROR = [
  * презентацию: следующая презентация перезатрёт значения на лиде и сделке,
  * а история по каждой останется в своём элементе.
  *
- * Состав: 17 ответов анкеты (2 сводных + 9 детальных «5К» + 6
- * «Разговора»), каждый парой «лид → сделка-фолбэк», + 6 полей «Хвоста»
- * (op_xvost_*, только со сделки) = 40 записей; длину и парность фиксирует
- * спека. Порядок записей на один target — порядок фолбэка: первое
- * непустое значение побеждает (см. buildPresentationSurveySnapshot).
+ * Состав: 14 ответов анкеты (2 сводных + 5 блоков «5К» + 5 блоков
+ * «Хвоста» + 2 новых пункта отчёта о презентации), каждый парой
+ * «лид → сделка-фолбэк», + дата звонка по решению (только со сделки) =
+ * 29 записей; длину и парность фиксирует спека. Порядок записей на один
+ * target — порядок фолбэка: первое непустое значение побеждает (см.
+ * buildPresentationSurveySnapshot).
  *
  * Карта нужна ОБОИМ путям, и состав её от прихода payload не меняется:
  * ответ из payload адресован кодом реестра (`source`), а элементу смарта

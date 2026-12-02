@@ -38,8 +38,8 @@ export class PresentationSurveyTargetsDto {
 
     @ApiPropertyOptional({
         description:
-            'Лид (заявка): девять детальных «5К», шесть «Разговора» ' +
-            'и сводные.',
+            'Лид (заявка): детальные ответы «5К», блоки «Хвоста», пункты ' +
+            'отчёта о презентации и сводные.',
         type: Number,
         example: 42,
         minimum: 1,
@@ -52,8 +52,8 @@ export class PresentationSurveyTargetsDto {
     @ApiPropertyOptional({
         description:
             'Сделки — тот же состав, что у лида: детальные «5К», ' +
-            '«Разговор» и сводные (решение 31.08; неустановленное на ' +
-            'сделке поле молча пропускается).',
+            '«Хвост», пункты отчёта и сводные (решение 31.08; ' +
+            'неустановленное на сделке поле молча пропускается).',
         type: [Number],
         example: [1024, 2048],
     })
@@ -69,7 +69,8 @@ export class PresentationSurveyValuesDto {
     @ApiPropertyOptional({
         description:
             'Сводный «Хвост» — что дожимать после презентации ' +
-            '(op_presentation_xvost). Длиннее 5000 символов — обрезается.',
+            '(op_presentation_xvost). Пишется только присланный: эта ручка ' +
+            'сводок не собирает. Длиннее 10000 символов — обрезается.',
         type: String,
         example: 'Дожать по хвосту через неделю',
     })
@@ -79,16 +80,15 @@ export class PresentationSurveyValuesDto {
 
     @ApiPropertyOptional({
         description:
-            'Детальные ответы «5К»: ключ — код поля (op_5k_client_what, ' +
-            'op_5k_client_ready, op_5k_client_price, op_5k_company_who, ' +
-            'op_5k_company_how, op_5k_company_right, op_5k_command, ' +
-            'op_5k_concurent, op_5k_criteri), значение — ответ менеджера. ' +
-            'Ключи вне этого списка молча отбрасываются (жёсткий ' +
-            'серверный whitelist). Пишутся в лид и сделки.',
+            'Детальные ответы «5К»: ключ — код поля (op_5k_client, ' +
+            'op_5k_company, op_5k_colleagues, op_5k_competitor, ' +
+            'op_5k_criteria), значение — ответ менеджера. Ключи вне этого ' +
+            'списка молча отбрасываются (жёсткий серверный whitelist). ' +
+            'Пишутся в лид и сделки.',
         type: Object,
         example: {
-            op_5k_client_what: 'Хочет замену Консультанта',
-            op_5k_criteri: 'Цена и скорость обновлений',
+            op_5k_client: 'Хочет замену Консультанта',
+            op_5k_criteria: 'Цена и скорость обновлений',
         },
     })
     @IsOptional()
@@ -97,17 +97,16 @@ export class PresentationSurveyValuesDto {
 
     @ApiPropertyOptional({
         description:
-            'Шесть вопросов «Разговора»: ключ — код поля ' +
-            '(op_talk_impression, op_talk_remembered, op_talk_desire, ' +
-            'op_talk_decision_process, op_talk_price_opinion, ' +
-            'op_talk_boss_readiness), значение — ответ менеджера. ' +
-            'Тот же жёсткий whitelist, что у «5К»; пишутся в лид и ' +
-            'сделки. Без этого блока ответы «Разговора» жили только ' +
-            'строкой в комментарии — и снимку смарта было нечего читать.',
+            'Блоки «Хвоста» и пункты отчёта о презентации: ключ — код поля ' +
+            '(op_xvost_desire, op_xvost_offered, op_xvost_price_reaction, ' +
+            'op_xvost_decision_process, op_xvost_decision_way, ' +
+            'op_pres_interlocutor_post, op_pres_company_plan), значение — ' +
+            'ответ менеджера. Тот же жёсткий whitelist, что у «5К»; ' +
+            'пишутся в лид и сделки.',
         type: Object,
         example: {
-            op_talk_impression: 'Встретили хорошо, слушали внимательно',
-            op_talk_price_opinion: 'Дорого, но готовы обсуждать',
+            op_xvost_desire: 'Встретили хорошо, слушали внимательно',
+            op_xvost_price_reaction: 'Дорого, но готовы обсуждать',
         },
     })
     @IsOptional()
@@ -117,7 +116,7 @@ export class PresentationSurveyValuesDto {
     @ApiPropertyOptional({
         description:
             'Сводка «Пять К» одним текстом (op_presentation_5k). ' +
-            'Длиннее 5000 символов — обрезается.',
+            'Длиннее 10000 символов — обрезается.',
         type: String,
         example: 'Клиент готов, решает директор, сравнивают с Консультантом',
     })
