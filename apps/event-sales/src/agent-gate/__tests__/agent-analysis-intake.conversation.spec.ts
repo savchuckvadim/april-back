@@ -6,6 +6,7 @@ import {
 } from '@lib/call-lib';
 import type { AgentCallAnalysisDto } from '../dto/agent-analysis-request.dto';
 import { AgentAnalysisIntakeService } from '../services/agent-analysis-intake.service';
+import { AgentSpeakerLabelsService } from '../services/agent-speaker-labels.service';
 
 /**
  * Приём разбора при склейке записей: цитаты сверяются по сегментам и
@@ -71,7 +72,10 @@ const DTO = (extra: Record<string, unknown> = {}): AgentCallAnalysisDto =>
         ...extra,
     }) as unknown as AgentCallAnalysisDto;
 
-const makeService = (records: unknown[] = []) => {
+const makeService = (
+    records: unknown[] = [],
+    speakerLabels?: AgentSpeakerLabelsService,
+) => {
     const aiService = {
         create: jest.fn().mockResolvedValue({ id: '18' }),
         update: jest.fn().mockResolvedValue({ id: '18' }),
@@ -87,6 +91,7 @@ const makeService = (records: unknown[] = []) => {
         {} as never,
         {} as never,
         { urlFor: jest.fn().mockResolvedValue(null) } as never,
+        speakerLabels,
     );
 
     return { service, aiService, smartResolver };
@@ -265,5 +270,59 @@ describe('AgentAnalysisIntakeService: склейка записей', () => {
         await service.intake('2', 'call-report-analyzer', DTO());
 
         expect(aiService.create).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('AgentAnalysisIntakeService: метка подписей говорящих без склейки (T4a)', () => {
+    beforeEach(() => {
+        jest.spyOn(Logger.prototype, 'log').mockImplementation();
+        jest.spyOn(Logger.prototype, 'warn').mockImplementation();
+    });
+    afterEach(() => jest.restoreAllMocks());
+
+    /** Приём с подписями говорящих по настройке портала (строка ROW размечена). */
+    const withSetting = (enabled: boolean) => {
+        const portalAiSettings = {
+            getByDomain: jest
+                .fn()
+                .mockResolvedValue({ speakerLabelsEnabled: enabled }),
+        };
+        const env = makeService(
+            [],
+            new AgentSpeakerLabelsService(portalAiSettings as never),
+        );
+
+        return { ...env, portalAiSettings };
+    };
+
+    const markOf = (aiService: { create: jest.Mock }): unknown =>
+        (savedResult(aiService).extra as Record<string, unknown> | undefined)
+            ?.speakerLabels;
+
+    it('разметка выключена — агент видел расшифровку без подписей, метки нет', async () => {
+        const { service, aiService } = withSetting(false);
+
+        await service.intake('2', 'external-agent', DTO());
+
+        expect(markOf(aiService)).toBeUndefined();
+    });
+
+    it('разметка включена — агент видел подписи, метка есть', async () => {
+        const { service, aiService } = withSetting(true);
+
+        await service.intake('2', 'external-agent', DTO());
+
+        expect(markOf(aiService)).toBe(true);
+    });
+
+    it('источник передан — настройки не читаются, метка по сегментам источника', async () => {
+        const { service, portalAiSettings } = withSetting(false);
+
+        await service.intake('2', 'call-report-analyzer', DTO(), null, {
+            segments: STITCHED.segments,
+            durationSec: STITCHED.durationSec,
+        });
+
+        expect(portalAiSettings.getByDomain).not.toHaveBeenCalled();
     });
 });

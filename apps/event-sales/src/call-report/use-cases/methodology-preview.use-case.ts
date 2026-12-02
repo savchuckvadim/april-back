@@ -116,17 +116,19 @@ export class MethodologyPreviewUseCase {
                 'Звонок ещё не разобран: проверка идёт поверх готового разбора. Выберите разобранный звонок.',
             );
         }
+        const settings = await this.settingsService.resolve(data.domain);
         // Подписи говорящих (настройка портала) — после проверок и только на
         // этот прогон: проверка ничего не пишет, сохранённые берутся как есть.
+        // Настройки — те же, что уже прочитаны для модели.
         const { row } = await preparedRowOf(
             this.speakerLabels,
             stored,
             'memory',
+            settings,
             data.domain,
         );
         const transcript = transcriptOf(row);
         const callType = callTypeOfAnalysis(active.user_result);
-        const settings = await this.settingsService.resolve(data.domain);
         const outcome = await this.focusAnalysis.runMethodologyPass(
             data.domain,
             transcript,

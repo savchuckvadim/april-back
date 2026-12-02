@@ -53,6 +53,7 @@ import { MethodologyRegistryService } from '@lib/call-lib/call-report/methodolog
 import { CallAnalysisRerunService } from '../services/call-analysis-rerun.service';
 import { CallReportReanalysisReportService } from '../services/call-report-reanalysis-report.service';
 import { CallReportSettingsService } from '../services/call-report-settings.service';
+import type { SpeakerLabelsSettings } from '../speaker-labels/speaker-labels-row.util';
 import {
     runReanalysisPool,
     type ReanalysisOneOutcome,
@@ -146,12 +147,7 @@ export class CallReportReanalyzeUseCase {
         const recordId = statusId;
         const pool = await runReanalysisPool(
             selection.candidates.slice(0, quota),
-            candidate =>
-                this.reanalyzeOne(
-                    candidate,
-                    versions,
-                    settings.deepAnalysisModel,
-                ),
+            candidate => this.reanalyzeOne(candidate, versions, settings),
             async (outcome, elapsedMs, state) => {
                 // Статус — после каждого звонка: панель показывает «N из M,
                 // осталось ≈ X минут», а перезапуск воркера ничего не теряет.
@@ -234,13 +230,16 @@ export class CallReportReanalyzeUseCase {
     private async reanalyzeOne(
         candidate: ReanalysisCandidate,
         versions: AnalysisVersions,
-        model: string | null,
+        settings: SpeakerLabelsSettings,
     ): Promise<ReanalysisOneOutcome> {
+        const model = settings.deepAnalysisModel;
         try {
             const outcome = await this.rerunService.rerun({
                 transcriptionId: candidate.transcriptionId,
                 source: candidate.old.user_result,
                 model,
+                // Настройки уже прочитаны на прогон.
+                speakerLabelsSettings: settings,
             });
             if (outcome === null) {
                 return { ok: false, error: 'модель не вернула разбор' };

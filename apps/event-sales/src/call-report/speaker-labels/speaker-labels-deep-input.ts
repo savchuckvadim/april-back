@@ -10,7 +10,10 @@ import type { AnalysisEvidenceSource } from '../../agent-gate/services/agent-ana
 import { durationSecOf } from '../../agent-gate/services/agent-analysis-prepare.util';
 import type { ConversationResolution } from '../conversation/conversation-source.types';
 import { preparedConversationOf } from './speaker-labels-conversation.util';
-import type { SpeakerLabeller } from './speaker-labels-row.util';
+import type {
+    SpeakerLabeller,
+    SpeakerLabelsSettings,
+} from './speaker-labels-row.util';
 
 /**
  * Вход глубокого разбора автоконвейера с подписями говорящих. Зовётся после
@@ -50,8 +53,8 @@ export interface DeepAnalysisCall {
     /** Разговор из нескольких записей (собран первичным разбором без подписей). */
     conversation: ConversationResolution | null;
     domain: string;
-    /** Настройка портала speakerLabelsEnabled — уже прочитанная процессором. */
-    speakerLabelsEnabled: boolean;
+    /** Настройки портала — уже прочитанные процессором (разметка их не читает). */
+    settings: SpeakerLabelsSettings;
 }
 
 export async function deepAnalysisInputOf(
@@ -69,9 +72,9 @@ export async function deepAnalysisInputOf(
             completions: [],
         };
     }
-    if (!call.speakerLabelsEnabled) return withoutLabelsInput(call);
+    if (!call.settings.speakerLabelsEnabled) return withoutLabelsInput(call);
     const prepare = (item: TranscriptionPipelineView) =>
-        labeller.prepareRow(item, domain, 'persist');
+        labeller.prepareRow(item, domain, 'persist', call.settings);
     if (conversation) {
         const prepared = await preparedConversationOf(
             conversation,

@@ -1,6 +1,10 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { PBXService } from '@lib/pbx/pbx.service';
-import { AiService, TranscriptionStoreService } from '@lib/call-lib';
+import {
+    AiService,
+    TranscriptionStoreService,
+    withoutSpeakerLabels,
+} from '@lib/call-lib';
 import { CallReportSmartResolverService } from '@lib/call-lib/call-report/services/call-report-smart-resolver.service';
 import { CallReportSmartWriterService } from '@lib/call-lib/call-report/services/call-report-smart-writer.service';
 import { CallReportDealFamilyService } from '@lib/call-lib/call-report/services/call-report-deal-family.service';
@@ -100,13 +104,17 @@ export class AgentAnalysisSmartRewriteService {
             stored.agentName ?? record.provider ?? DEFAULT_AGENT_NAME;
         // Та же подготовка, что у приёма: нормализация, схлопывание дублей
         // разделов, таймкоды цитат — старые записи получают свежие правила.
+        // Метка подписей говорящих не пересчитывается: она уже в разборе
+        // (что видела модель при разборе), а сегменты здесь перечитаны из
+        // базы — подписи, сохранённые позже, видела не эта модель.
+        const evidence = withoutSpeakerLabels(source ?? row);
         const dto = prepareAgentAnalysis(
             row.id,
             agentName,
             stored,
             source ? source.durationSec : durationSecOf(row),
             this.logger,
-            source ? source.segments : row.segments,
+            evidence.segments,
         );
         const { bitrix } = await this.pbxService.init(row.domain);
         const writer = new CallReportSmartWriterService(bitrix, smartInfo);

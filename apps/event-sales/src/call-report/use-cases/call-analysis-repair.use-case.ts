@@ -14,7 +14,6 @@ import {
 } from '@lib/llm-gateway';
 import { JobNames, QueueDispatcherService, QueueNames } from '@lib/queue';
 import { REANALYSIS_PROVIDER } from '@lib/sales-ai-analytics';
-import type { AgentCallAnalysisDto } from '../../agent-gate/dto/agent-analysis-request.dto';
 import { prepareAgentAnalysis } from '../../agent-gate/services/agent-analysis-prepare.util';
 import { AgentAnalysisSmartRewriteService } from '../../agent-gate/services/agent-analysis-smart-rewrite.service';
 import {
@@ -32,13 +31,16 @@ import { CallAnalysisRepairStore } from '../services/call-analysis-repair.store'
 import { CallAnalysisRerunService } from '../services/call-analysis-rerun.service';
 import {
     parseStoredFocusPasses,
-    storedFocusPassCount,
     usableStoredFocusPasses,
-    withFocusPasses,
     withoutFocusPasses,
     type StoredFocusPasses,
 } from '../services/call-focus-stored.util';
 import { CallReportSettingsService } from '../services/call-report-settings.service';
+import type { SpeakerLabelsSettings } from '../speaker-labels/speaker-labels-row.util';
+import {
+    keptPassesUpdate,
+    type RepairAttempt,
+} from './call-analysis-repair-passes.util';
 import {
     REPAIR_LOOKBACK_HOURS,
     REPAIR_MAX_ATTEMPTS,
@@ -143,7 +145,7 @@ export class CallAnalysisRepairUseCase {
             domain,
             now,
             REPAIR_QUOTA_PER_DOMAIN,
-            settings.deepAnalysisModel ?? null,
+            settings,
             result,
         );
         return result;
@@ -200,7 +202,7 @@ export class CallAnalysisRepairUseCase {
         domain: string,
         now: Date,
         quota: number,
-        model: string | null,
+        settings: SpeakerLabelsSettings,
         result: CallAnalysisRepairResult,
     ): Promise<void> {
         if (quota <= 0) return;
@@ -218,7 +220,7 @@ export class CallAnalysisRepairUseCase {
             if (attempt > REPAIR_MAX_ATTEMPTS) continue;
             await this.store.bumpAttempt(candidate.transcriptionId);
             used += 1;
-            const outcome = await this.repairOne(domain, candidate, model);
+            const outcome = await this.repairOne(domain, candidate, settings);
             if (outcome === 'repaired') result.repaired += 1;
             else if (attempt >= REPAIR_MAX_ATTEMPTS) result.gaveUp += 1;
             else result.stillPartial += 1;
@@ -234,9 +236,10 @@ export class CallAnalysisRepairUseCase {
     private async repairOne(
         domain: string,
         candidate: RepairCandidate<AiEntityDto>,
-        model: string | null,
+        settings: SpeakerLabelsSettings,
     ): Promise<'repaired' | 'partial'> {
         const { transcriptionId, record } = candidate;
+        const model = settings.deepAnalysisModel ?? null;
         try {
             const kept = parseStoredFocusPasses(record.user_result);
             const stored = usableStoredFocusPasses(
@@ -249,16 +252,13 @@ export class CallAnalysisRepairUseCase {
                 transcriptionId,
                 source: record.user_result,
                 model,
+                // Настройки уже прочитаны на проход по порталу.
+                speakerLabelsSettings: settings,
                 ...(stored ? { stored } : {}),
             });
             if (!outcome) return 'partial';
             if ((outcome.dto.incompleteParts ?? []).length > 0) {
-                await this.keepPasses(
-                    record,
-                    outcome.dto,
-                    kept,
-                    outcome.speakerLabels,
-                );
+                await this.keepPasses(record, outcome, kept);
                 return 'partial';
             }
             // Разбор по разговору — длительность и сегменты всего разговора.
@@ -318,31 +318,22 @@ export class CallAnalysisRepairUseCase {
     }
 
     /**
-     * Попытка осталась неполной: если проходов собралось больше, чем уже
-     * лежит в записи, они сохраняются в ней — следующей попытке останется
-     * меньше. Вместе с ними — шёл ли прогон по расшифровке с подписями
-     * говорящих: следующий догон не смешает их с проходом другого вида.
+     * Попытка осталась неполной: её проходы сохраняются в записи, если их
+     * больше, чем уже лежит, — следующей попытке останется меньше; сохранённые
+     * не подошли по подписям — заменяются в любом случае (keptPassesUpdate).
+     * Вместе с ними — шёл ли прогон по расшифровке с подписями говорящих:
+     * следующий догон не смешает их с проходом другого вида.
      * Сбой записи догон не роняет.
      */
     private async keepPasses(
         record: AiEntityDto,
-        attempt: AgentCallAnalysisDto,
+        attempt: RepairAttempt,
         kept: StoredFocusPasses | null,
-        speakerLabels: boolean | undefined,
     ): Promise<void> {
-        const fresh = parseStoredFocusPasses(attempt);
-        if (
-            !fresh ||
-            storedFocusPassCount(fresh) <= storedFocusPassCount(kept)
-        ) {
-            return;
-        }
-        const passes =
-            speakerLabels === undefined ? fresh : { ...fresh, speakerLabels };
+        const userResult = keptPassesUpdate(record.user_result, attempt, kept);
+        if (userResult === null) return;
         try {
-            await this.aiService.update(record.id, {
-                user_result: withFocusPasses(record.user_result, passes),
-            });
+            await this.aiService.update(record.id, { user_result: userResult });
         } catch (error) {
             this.logger.warn(
                 `Догон разбора: проходы записи ${record.id} не сохранены: ${(error as Error).message}`,

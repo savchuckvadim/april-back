@@ -47,6 +47,7 @@ import {
 } from '../contracts/call-report-versions.const';
 import { CallAnalysisRerunService } from '../services/call-analysis-rerun.service';
 import { CallReportSettingsService } from '../services/call-report-settings.service';
+import type { SpeakerLabelsSettings } from '../speaker-labels/speaker-labels-row.util';
 import { RetestProgress } from './call-report-retest.progress';
 import {
     latestPerTranscription,
@@ -54,6 +55,7 @@ import {
     promptKeyOf,
     promptVersionOf,
     RETEST_SIGMA_SCALE,
+    retestSpeakerLabelsMode,
     speakerLabelsDiffer,
     toAgreementPair,
     withRetestSpeakerLabels,
@@ -160,11 +162,7 @@ export class CallReportRetestUseCase {
                     timeBudgetHit = true;
                     break;
                 }
-                second = await this.rerun(
-                    original,
-                    versions,
-                    settings.deepAnalysisModel,
-                );
+                second = await this.rerun(original, versions, settings);
                 if (second === null) {
                     failed += 1;
                     continue;
@@ -302,14 +300,19 @@ export class CallReportRetestUseCase {
     private async rerun(
         original: RetestRecord,
         versions: AnalysisVersions,
-        model: string | null,
+        settings: SpeakerLabelsSettings,
     ): Promise<unknown> {
         const transcriptionId = original.transcription_id as string;
+        const model = settings.deepAnalysisModel;
         try {
             const outcome = await this.rerunService.rerun({
                 transcriptionId,
                 source: original.user_result,
                 model,
+                // Подписи — как у исходного разбора, без разметки и записи
+                // в базу; настройки уже прочитаны на прогон.
+                speakerLabels: retestSpeakerLabelsMode(original.user_result),
+                speakerLabelsSettings: settings,
             });
             if (outcome === null) return null;
             const { row, dto, usage } = outcome;

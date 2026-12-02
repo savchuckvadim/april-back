@@ -102,8 +102,9 @@ export class AnalysisPreviewUseCase {
             model: settings.deepAnalysisModel ?? null,
             quoteEvidence: true,
             // Проверка ничего не пишет: подписи говорящих — только на этот
-            // прогон (сохранённые берутся как есть).
+            // прогон (сохранённые берутся как есть); настройки уже прочитаны.
             speakerLabels: 'memory',
+            speakerLabelsSettings: settings,
             // «Разобрать по частям» из админки; без флага — решает настройка.
             ...(data.longParts ? { longParts: true } : {}),
         });

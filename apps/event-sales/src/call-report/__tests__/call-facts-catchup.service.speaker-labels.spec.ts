@@ -3,6 +3,7 @@ import { CallFactsCatchupService } from '../services/call-facts-catchup.service'
 import {
     callArg,
     callArgsOf,
+    LABELS_ON,
     labelledSegments,
     rowWith,
 } from '../speaker-labels/__tests__/speaker-labels.fixture';
@@ -63,12 +64,19 @@ describe('CallFactsCatchupService: подписи говорящих', () => {
     it('строка готовится в режиме stored — без вызова модели на разметку', async () => {
         const { service, speakerLabels, llm } = makeService(STORED_ROW);
 
-        await service.run({ transcriptionId: '42', source: {}, model: null });
+        await service.run({
+            transcriptionId: '42',
+            source: {},
+            model: null,
+            speakerLabelsSettings: LABELS_ON,
+        });
 
+        // Настройки — уже прочитанные вызывающим (T1).
         expect(speakerLabels.prepareRow).toHaveBeenCalledWith(
             STORED_ROW,
             STORED_ROW.domain,
             'stored',
+            LABELS_ON,
         );
         expect(callArg(llm.structuredCompletionWithUsage, 1)).toContain(
             'Менеджер: Фраза 0',
@@ -119,6 +127,7 @@ describe('CallFactsCatchupService: подписи говорящих', () => {
             transcriptionId: '42',
             source: { conversation: block },
             model: null,
+            speakerLabelsSettings: LABELS_ON,
         });
 
         const [, , options] = callArgsOf(conversationSource.restore) as [
@@ -136,6 +145,7 @@ describe('CallFactsCatchupService: подписи говорящих', () => {
             other,
             other.domain,
             'stored',
+            LABELS_ON,
         );
         expect(callArg(llm.structuredCompletionWithUsage, 1)).toContain(
             'СКЛЕЙКА РАЗГОВОРА',

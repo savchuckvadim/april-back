@@ -4,6 +4,7 @@ import {
     type TranscriptionPipelineView,
 } from '@lib/call-lib';
 import type { StructuredLlmResponse } from '@lib/llm-gateway';
+import type { EffectiveCallReportSettings } from '../services/call-report-settings.service';
 
 /**
  * Строка расшифровки для путей разбора: какие подписи говорящих видит модель
@@ -30,12 +31,26 @@ export interface PreparedTranscriptRow {
     completions: StructuredLlmResponse[];
 }
 
-/** Подготовка строки по режиму — как её видят пути разбора. */
+/**
+ * Настройки портала, нужные разметке. Читает их вызывающий — один раз на
+ * свой прогон (у него они уже есть): разметка сама настройки не читает, и
+ * с выключенной настройкой путь разбора не делает ни одного лишнего чтения.
+ */
+export type SpeakerLabelsSettings = Pick<
+    EffectiveCallReportSettings,
+    'speakerLabelsEnabled' | 'ownOrgNames' | 'deepAnalysisModel'
+>;
+
+/**
+ * Подготовка строки по режиму — как её видят пути разбора. Настроек нет или
+ * разметка в них выключена — строка без подписей (в любом режиме).
+ */
 export interface SpeakerLabeller {
     prepareRow(
         row: TranscriptionPipelineView,
         domain: string,
         mode: SpeakerLabelsMode,
+        settings?: SpeakerLabelsSettings,
     ): Promise<PreparedTranscriptRow>;
 }
 
@@ -72,15 +87,17 @@ export function consistentSpeakerLabels(
 /**
  * Строка по режиму для путей, где разметка может быть не подключена (тесты,
  * сборки без сервиса): разметки нет или у строки нет домена — строка как
- * есть, без ответов модели.
+ * есть, без ответов модели. `settings` — уже прочитанные вызывающим; нет —
+ * разметка выключена.
  */
 export function preparedRowOf(
     labeller: SpeakerLabeller | undefined,
     row: TranscriptionPipelineView,
     mode: SpeakerLabelsMode,
+    settings?: SpeakerLabelsSettings,
     domain: string | null = row.domain,
 ): Promise<PreparedTranscriptRow> {
     return labeller && domain
-        ? labeller.prepareRow(row, domain, mode)
+        ? labeller.prepareRow(row, domain, mode, settings)
         : Promise.resolve({ row, completions: [] });
 }

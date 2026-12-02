@@ -41,6 +41,7 @@ import { CallFactsCatchupService } from '../services/call-facts-catchup.service'
 import { CallReportFactsCatchupStatusService } from '../services/call-report-facts-catchup-status.service';
 import { CallReportReanalysisReportService } from '../services/call-report-reanalysis-report.service';
 import { CallReportSettingsService } from '../services/call-report-settings.service';
+import type { SpeakerLabelsSettings } from '../speaker-labels/speaker-labels-row.util';
 import {
     estimateFactsCatchupCost,
     initialFactsCatchupStatus,
@@ -158,12 +159,7 @@ export class CallReportFactsCatchupUseCase {
                 : Math.max(0, data.maxCalls - (status.done + status.failed));
         const pool = await runReanalysisPool(
             selection.candidates.slice(0, Math.min(quota, callsLeft)),
-            candidate =>
-                this.catchUpOne(
-                    data.domain,
-                    candidate,
-                    settings.deepAnalysisModel,
-                ),
+            candidate => this.catchUpOne(data.domain, candidate, settings),
             async (outcome, elapsedMs, state) => {
                 accountOutcome(status, outcome, elapsedMs, state);
                 status.updatedAt = new Date().toISOString();
@@ -256,7 +252,7 @@ export class CallReportFactsCatchupUseCase {
     private async catchUpOne(
         domain: string,
         candidate: FactsCatchupCandidate,
-        model: string | null,
+        settings: SpeakerLabelsSettings,
     ): Promise<ReanalysisOneOutcome> {
         try {
             const source = candidate.old.user_result;
@@ -266,7 +262,9 @@ export class CallReportFactsCatchupUseCase {
             const outcome = await this.facts.run({
                 transcriptionId: candidate.transcriptionId,
                 source,
-                model,
+                model: settings.deepAnalysisModel,
+                // Настройки уже прочитаны на прогон.
+                speakerLabelsSettings: settings,
             });
             if (outcome === null) {
                 return {

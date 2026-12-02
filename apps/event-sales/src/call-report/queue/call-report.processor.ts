@@ -446,7 +446,7 @@ export class CallReportProcessor {
                     row,
                     conversation,
                     domain: payload.domain,
-                    speakerLabelsEnabled: settings.speakerLabelsEnabled,
+                    settings,
                 },
             );
             const transcript = input.transcript;

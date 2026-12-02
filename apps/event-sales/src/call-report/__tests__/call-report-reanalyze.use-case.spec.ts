@@ -41,6 +41,8 @@ describe('CallReportReanalyzeUseCase: запись переразбора', () =
             transcriptionId: 't-1',
             source: containing({ weightedScore: 70 }),
             model: 'gpt-x',
+            // Настройки, уже прочитанные прогоном, — разметка их не читает.
+            speakerLabelsSettings: containing({ deepAnalysisModel: 'gpt-x' }),
         });
         const fresh = ofType('agent-analysis').filter(
             record =>

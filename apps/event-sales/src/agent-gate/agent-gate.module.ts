@@ -10,6 +10,7 @@ import {
 } from '@lib/call-lib';
 import { AiRagModule } from '@lib/ai-rag';
 import { PortalAppSettingsModule } from '@lib/portal-lib/store/app-settings';
+import { PortalStoreModule } from '@lib/portal-lib/store/portal-store.module';
 import { AgentKeyGuard } from './guards/agent-key.guard';
 import { AgentCallsController } from './controllers/agent-calls.controller';
 import { AgentKnowledgeController } from './controllers/agent-knowledge.controller';
@@ -17,6 +18,7 @@ import { AgentBitrixContextService } from './services/agent-bitrix-context.servi
 import { AgentCallPackageService } from './services/agent-call-package.service';
 import { AgentAnalysisIntakeService } from './services/agent-analysis-intake.service';
 import { AgentAnalysisSmartRewriteService } from './services/agent-analysis-smart-rewrite.service';
+import { AgentSpeakerLabelsService } from './services/agent-speaker-labels.service';
 import { LlmPriceResolverService } from './services/llm-price-resolver.service';
 
 /**
@@ -40,6 +42,9 @@ import { LlmPriceResolverService } from './services/llm-price-resolver.service';
         PortalAppSettingsModule,
         // Ссылка на страницу разбора звонка в ленте карточки и сделки
         CallPageLinkModule,
+        // Настройки AI портала: подписи говорящих в пакете агента и метка
+        // разбора — по настройке speakerLabelsEnabled (модуль без контроллеров)
+        PortalStoreModule,
     ],
     controllers: [AgentCallsController, AgentKnowledgeController],
     providers: [
@@ -47,6 +52,7 @@ import { LlmPriceResolverService } from './services/llm-price-resolver.service';
         AgentBitrixContextService,
         AgentCallPackageService,
         AgentAnalysisIntakeService,
+        AgentSpeakerLabelsService,
         // Дописывание полей существующих карточек из ais без модели (джоба
         // CALL_REPORT_SMART_BACKFILL в call-report, ночной крон)
         AgentAnalysisSmartRewriteService,
