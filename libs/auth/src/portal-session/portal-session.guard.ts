@@ -104,9 +104,10 @@ export class PortalSessionGuard implements CanActivate {
         const request = context
             .switchToHttp()
             .getRequest<PortalSessionRequest>();
-        const viewAsOpen =
-            this.metaOf(PORTAL_SESSION_VIEW_AS_KEY, context) !== false;
-        const rejection = await this.inspect(request, viewAsOpen);
+        const rejection = await this.inspect(
+            request,
+            this.viewAsOpenFor(context),
+        );
         if (!rejection) return true;
 
         if (mode === 'report') {
@@ -128,6 +129,17 @@ export class PortalSessionGuard implements CanActivate {
         return this.metaOf(PORTAL_SESSION_ENFORCE_KEY, context) === true
             ? 'enforce'
             : this.options.portalSession.guardMode;
+    }
+
+    /**
+     * «Смотреть как…» на ручке: без Reflector пометку `viewAs: false`
+     * прочитать нельзя — считаем закрытым (отказ в безопасную сторону).
+     */
+    private viewAsOpenFor(context: ExecutionContext): boolean {
+        return (
+            this.reflector !== undefined &&
+            this.metaOf(PORTAL_SESSION_VIEW_AS_KEY, context) !== false
+        );
     }
 
     /** Пометка ручки (метод главнее класса); без Reflector — нет пометок. */

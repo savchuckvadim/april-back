@@ -80,6 +80,8 @@ export interface GuardSetup {
     viewAs?: PortalSessionViewAsCheck;
     /** Ручка помечена `@PortalSessionProtected({ viewAs: false })`. */
     viewAsClosed?: boolean;
+    /** Guard без Reflector (в Nest так не бывает — проверка отказа). */
+    noReflector?: boolean;
 }
 
 export const makeGuard = (
@@ -91,12 +93,12 @@ export const makeGuard = (
         ...(setup.enforced ? { [PORTAL_SESSION_ENFORCE_KEY]: true } : {}),
         ...(setup.viewAsClosed ? { [PORTAL_SESSION_VIEW_AS_KEY]: false } : {}),
     };
-    const reflector =
-        setup.enforced || setup.viewAsClosed
-            ? ({
-                  getAllAndOverride: jest.fn((key: string) => meta[key]),
-              } as unknown as Reflector)
-            : undefined;
+    // Как Reflector Nest: пометки ручки по ключу, без пометки — undefined.
+    const reflector = setup.noReflector
+        ? undefined
+        : ({
+              getAllAndOverride: jest.fn((key: string) => meta[key]),
+          } as unknown as Reflector);
     const guard = new PortalSessionGuard(
         { verify } as unknown as AuthTokenService,
         buildOptions(mode),

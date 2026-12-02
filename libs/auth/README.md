@@ -187,6 +187,8 @@ pnpm jest libs/auth
   владелец ключа, в `request.portalSessionViewAs` — кто смотрит и за кого,
   в журнал — строка `суперпользователь … смотрит как …`. Иначе —
   `requester_mismatch` (kpi-report-sales даёт порт по `vendor_super_users`).
+  Пометку `viewAs: false` на классе нельзя переоткрыть на методе: на ручке
+  класса «Смотреть как…» закрыт всегда.
   Значения из тела в журнале очищаются (id — только цифры, без переводов строк).
 - Режим `PORTAL_SESSION_GUARD_MODE` (`AuthModuleOptions.portalSession.guardMode`):
   `off` — проверок нет; `report` (по умолчанию) — нарушения в лог, запрос

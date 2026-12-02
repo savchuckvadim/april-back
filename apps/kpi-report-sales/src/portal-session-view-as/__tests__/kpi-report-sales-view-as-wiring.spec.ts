@@ -122,9 +122,12 @@ const usesSessionGuard = (controller: Ctor): boolean =>
     guardedHandlersOf(controller).length > 0;
 
 /**
- * Пишущие ручки под guard'ом (БД, Битрикс, сообщения, сброс кэша) —
- * «Смотреть как…» на них закрыт. Новая пишущая ручка под guard'ом без
- * `viewAs: false` уронит спеку ниже.
+ * Все ручки под guard'ом сессии делятся на два полных списка ниже. Любая
+ * новая ручка под guard'ом (и снятие или установка `viewAs: false`)
+ * роняет спеку: разработчик явно относит её к закрытым или открытым.
+ *
+ * Закрытые — пишущие (БД, Битрикс, сообщения, сброс кэша), помечены
+ * `viewAs: false`: «Смотреть как…» на них не действует.
  */
 const VIEW_AS_CLOSED_HANDLERS = [
     'AiAnalyticsController.addFeedback',
@@ -135,6 +138,35 @@ const VIEW_AS_CLOSED_HANDLERS = [
     'AiAnalyticsRopMarkController.pick',
     'AiAnalyticsRopMarkController.save',
     'PortalViewController.saveView',
+];
+
+/**
+ * Открытые — только чтение (в том числе с forceRefresh и постановкой
+ * расчёта в очередь, который пишет лишь кэш): «Смотреть как…» разрешён.
+ */
+const VIEW_AS_OPEN_HANDLERS = [
+    'AiAnalyticsAboutController.getAbout',
+    'AiAnalyticsBriefController.getBrief',
+    'AiAnalyticsController.getAgenda',
+    'AiAnalyticsController.getPulse',
+    'AiAnalyticsController.getSettings',
+    'AiAnalyticsController.listFeedback',
+    'AiAnalyticsDossierController.getDossier',
+    'AiAnalyticsForecastController.getForecast',
+    'AiAnalyticsOverviewController.getAttention',
+    'AiAnalyticsOverviewController.getByType',
+    'AiAnalyticsOverviewController.getOverview',
+    'AiAnalyticsOwnerReportController.get',
+    'AiAnalyticsOwnerReportController.pdf',
+    'AiAnalyticsPlanController.getDailyPlan',
+    'AiAnalyticsPlanFactController.getPlanFact',
+    'AiAnalyticsRopMarkController.list',
+    'AiAnalyticsStyleController.getStyleProfile',
+    'CallPageLinksController.getLinks',
+    'CallsListController.getList',
+    'DealMovementVitrinaController.getDeals',
+    'DealMovementVitrinaController.getOverview',
+    'PortalViewController.getView',
 ];
 
 const providesViewAs = (provider: unknown): boolean =>
@@ -189,7 +221,7 @@ describe('kpi-report-sales: проводка порта «Смотреть ка�
         expect(guarded.length).toBeGreaterThanOrEqual(10);
     });
 
-    it('«Смотреть как…» закрыт ровно на пишущих ручках, читающие открыты', () => {
+    it('каждая ручка под guard сессии явно отнесена к закрытым или открытым', () => {
         const handlers = [
             ...new Map(
                 graph
@@ -204,16 +236,10 @@ describe('kpi-report-sales: проводка порта «Смотреть ка�
             .sort();
         const open = handlers
             .filter(handler => !handler.viewAsClosed)
-            .map(handler => handler.name);
+            .map(handler => handler.name)
+            .sort();
 
-        expect(closed).toEqual(VIEW_AS_CLOSED_HANDLERS);
-        expect(open).toEqual(
-            expect.arrayContaining([
-                'AiAnalyticsRopMarkController.list',
-                'AiAnalyticsOverviewController.getOverview',
-                'AiAnalyticsOwnerReportController.get',
-                'PortalViewController.getView',
-            ]),
-        );
+        expect(closed).toEqual([...VIEW_AS_CLOSED_HANDLERS].sort());
+        expect(open).toEqual([...VIEW_AS_OPEN_HANDLERS].sort());
     });
 });

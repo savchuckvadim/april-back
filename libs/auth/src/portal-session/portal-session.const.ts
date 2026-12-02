@@ -38,6 +38,9 @@ export const PORTAL_SESSION_VIEW_AS_WRITE_FORBIDDEN_MESSAGE =
 /** Строки журнала: requesterUserId из тела — только цифры, не длиннее. */
 export const PORTAL_SESSION_LOG_ID_MAX_LENGTH = 32;
 
+/** Строки журнала: домен из тела длиннее имени хоста (253) — некорректный. */
+export const PORTAL_SESSION_LOG_DOMAIN_MAX_LENGTH = 253;
+
 /** Строки журнала: вместо значения, которое нельзя писать как есть. */
 export const PORTAL_SESSION_LOG_INVALID_VALUE = 'некорректное значение';
 

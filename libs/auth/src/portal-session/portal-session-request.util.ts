@@ -1,6 +1,7 @@
 import { Request } from 'express';
 import {
     normalizePortalDomain,
+    PORTAL_SESSION_LOG_DOMAIN_MAX_LENGTH,
     PORTAL_SESSION_LOG_ID_MAX_LENGTH,
     PORTAL_SESSION_LOG_INVALID_VALUE,
 } from './portal-session.const';
@@ -62,8 +63,14 @@ export function logId(value: string): string {
     return isDigitsId(value) ? value : PORTAL_SESSION_LOG_INVALID_VALUE;
 }
 
-/** Домен из тела для журнала: только имя хоста. */
+/**
+ * Домен из тела для журнала: только имя хоста. Длиннее 253 знаков имени
+ * хоста не бывает — такое значение регуляркой не разбираем.
+ */
 export function logDomain(value: string): string {
+    if (value.length > PORTAL_SESSION_LOG_DOMAIN_MAX_LENGTH) {
+        return PORTAL_SESSION_LOG_INVALID_VALUE;
+    }
     return normalizePortalDomain(value) ?? PORTAL_SESSION_LOG_INVALID_VALUE;
 }
 

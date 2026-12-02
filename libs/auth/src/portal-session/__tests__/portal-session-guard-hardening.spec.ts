@@ -92,6 +92,39 @@ describe('PortalSessionGuard: ужесточение перед enforce', () => 
         });
     });
 
+    describe('guard без Reflector — пометку не прочитать, «Смотреть как…» закрыт', () => {
+        it('суперпользователь с чужим requesterUserId — 403, порт не спрашивается', async () => {
+            const viewAs = makeViewAs(true);
+            const { guard } = makeGuard('enforce', {
+                viewAs,
+                noReflector: true,
+            });
+            const { ctx, request } = makeContext({
+                authorization: 'Bearer t',
+                body: VIEW_AS_BODY,
+            });
+
+            await expect(guard.canActivate(ctx)).rejects.toThrow(
+                PORTAL_SESSION_VIEW_AS_WRITE_FORBIDDEN_MESSAGE,
+            );
+            expect(viewAs.canViewAs).not.toHaveBeenCalled();
+            expect(request.portalSessionViewAs).toBeUndefined();
+        });
+
+        it('от своего имени — проходит', async () => {
+            const { guard } = makeGuard('enforce', {
+                viewAs: makeViewAs(true),
+                noReflector: true,
+            });
+            const { ctx } = makeContext({
+                authorization: 'Bearer t',
+                body: OWN_BODY,
+            });
+
+            await expect(guard.canActivate(ctx)).resolves.toBe(true);
+        });
+    });
+
     describe('«Смотреть как…» только со строковым domain в теле', () => {
         it('тело без domain у суперпользователя — отказ, порт не спрашивается', async () => {
             const viewAs = makeViewAs(true);
@@ -256,6 +289,39 @@ describe('PortalSessionGuard: ужесточение перед enforce', () => 
                     `(некорректное значение ≠ ${DOMAIN})`,
             );
             expect(line).not.toMatch(/[\r\n]/);
+        });
+
+        /** Имя хоста из меток по 63 знака нужной общей длины. */
+        const hostOfLength = (length: number): string => {
+            const head = `${'a'.repeat(63)}.${'b'.repeat(63)}.${'c'.repeat(63)}.`;
+            return head + 'd'.repeat(length - head.length);
+        };
+
+        it.each([
+            ['253 знака — пишется как есть', 253, true],
+            [
+                '254 знака — «некорректное значение», хотя метки по форме верные',
+                254,
+                false,
+            ],
+            ['10 000 знаков — «некорректное значение»', 10_000, false],
+        ])('чужой домен: %s', async (_label, length, kept) => {
+            const domain =
+                length > 300 ? 'a'.repeat(length) : hostOfLength(length);
+            expect(domain).toHaveLength(length);
+            const { guard } = makeGuard('report');
+            const { ctx } = makeContext({
+                authorization: 'Bearer t',
+                body: { ...OWN_BODY, domain },
+            });
+
+            await guard.canActivate(ctx);
+            const [line] = warnings();
+            expect(line).toContain(
+                kept
+                    ? `(${domain} ≠ ${DOMAIN})`
+                    : `(некорректное значение ≠ ${DOMAIN})`,
+            );
         });
 
         it('ошибка порта с переводом строки — предупреждение одной строкой', async () => {
