@@ -136,6 +136,17 @@ export class CallPageCheckpointDto {
         example: ['В цитате слова другой стороны'],
     })
     disputeTitles?: string[];
+
+    @ApiPropertyOptional({
+        description:
+            'Пункт-правило не оценён: его условие — спорный пункт. Статус ' +
+            'not_applicable, подпись «Не оценено: зависит от спорного ' +
+            'пункта», в счёт не входит. Нет — оценён.',
+        type: Boolean,
+        enum: [true],
+        example: true,
+    })
+    dependsOnDisputed?: true;
 }
 
 export class CallPageMethodologyDto {

@@ -133,6 +133,10 @@ export const CALL_PAGE_CHECKPOINT_UNCHECKED_TITLE = 'Не проверено и�
 /** Вердикт «выполнен» спорный (проверка вердиктов методики). */
 export const CALL_PAGE_CHECKPOINT_DISPUTED_TITLE = 'Спорно';
 
+/** Правило не оценено: его условие — спорный пункт. */
+export const CALL_PAGE_CHECKPOINT_DISPUTED_DEPENDENCY_TITLE =
+    'Не оценено: зависит от спорного пункта';
+
 /** Тексты ошибок для человека: без кодов и названий сервисов. */
 export const CALL_PAGE_MESSAGES = {
     invalidLink: 'Ссылка недействительна или отозвана',

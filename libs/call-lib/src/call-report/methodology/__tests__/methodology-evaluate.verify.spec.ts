@@ -141,6 +141,8 @@ describe('методика: спорные пункты в итоге', () => {
         });
         expect(items.get('pres.needs_rule')?.status).toBe('not_applicable');
         expect(items.get('pres.needs_rule')).not.toHaveProperty('unchecked');
+        // Не «не относится», а «не оценено из-за спорного пункта» (W4).
+        expect(items.get('pres.needs_rule')?.dependsOnDisputed).toBe(true);
         // В счёте только budget: needs спорный, needs_rule «не применимо».
         expect(result.methodology).toMatchObject({
             checkpointsDone: 1,

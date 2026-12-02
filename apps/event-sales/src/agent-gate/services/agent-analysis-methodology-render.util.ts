@@ -1,5 +1,6 @@
 import {
     CALL_REPORT_SECTIONS,
+    CHECKPOINT_DISPUTED_DEPENDENCY_TITLE,
     CHECKPOINT_UNCHECKED_TITLE,
     disputedTitleOf,
     methodologyDisplayTitle,
@@ -80,6 +81,10 @@ function checkpointLine(checkpoint: AgentCheckpointResultDto): string {
     }
     if (checkpoint.unchecked === true) {
         return `${mark} ${checkpoint.title}${optional} — ${CHECKPOINT_UNCHECKED_TITLE}`;
+    }
+    // Правило от спорного пункта — не «не применимо», а «не оценено».
+    if (checkpoint.dependsOnDisputed === true) {
+        return `${mark} ${checkpoint.title}${optional} — ${CHECKPOINT_DISPUTED_DEPENDENCY_TITLE}`;
     }
     if (checkpoint.status === 'not_applicable') {
         return `${mark} ${checkpoint.title}${optional} — не применимо к этому разговору`;

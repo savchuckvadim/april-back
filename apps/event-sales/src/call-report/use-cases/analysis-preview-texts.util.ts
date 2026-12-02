@@ -1,6 +1,7 @@
 import {
     CALL_REPORT_SECTIONS,
     CHECKPOINT_DISPUTE_REASONS,
+    CHECKPOINT_DISPUTED_DEPENDENCY_TITLE as DISPUTED_DEPENDENCY_TITLE,
     CHECKPOINT_ERROR_STATUS_TITLES,
     CHECKPOINT_STATUS_TITLES,
     CHECKPOINT_UNCHECKED_TITLE as UNCHECKED_STATUS_TITLE,
@@ -169,7 +170,10 @@ const disputeReasonsOf = (value: unknown): CheckpointDisputeReason[] =>
           )
         : [];
 
-/** Статус пункта словами: не проверен, спорно, у ошибки — по смыслу ошибки. */
+/**
+ * Статус пункта словами: не проверен, спорно, не оценён из-за спорного
+ * пункта, у ошибки — по смыслу ошибки.
+ */
 function checkpointStatusText(
     item: Record<string, unknown>,
 ): string | undefined {
@@ -179,6 +183,8 @@ function checkpointStatusText(
     if (item.disputed === true) {
         return disputedTitleOf(disputeReasonsOf(item.disputeReasons));
     }
+    // Правило от спорного пункта — «не оценено», а не «не применимо».
+    if (item.dependsOnDisputed === true) return DISPUTED_DEPENDENCY_TITLE;
     // У пункта-ошибки «выполнен» — «ошибка допущена» (01.12.2026).
     return mapTitleOf(
         item.kind === 'error'

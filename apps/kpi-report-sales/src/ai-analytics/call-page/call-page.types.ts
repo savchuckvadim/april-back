@@ -78,6 +78,8 @@ export interface CallPageCheckpointView {
     disputed?: true;
     /** Почему спорно; есть только вместе с `disputed`. */
     disputeReasons?: CheckpointDisputeReason[];
+    /** Правило не оценено: его условие — спорный пункт; нет — оценено. */
+    dependsOnDisputed?: true;
 }
 
 export interface CallPageMethodologyView {

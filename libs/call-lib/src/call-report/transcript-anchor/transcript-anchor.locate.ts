@@ -93,6 +93,21 @@ function needlesOf(quote: string): string[] {
     return [...unique.values()];
 }
 
+/**
+ * Что ищет locateQuote, по порядку: цитата целиком, первый различимый
+ * фрагмент, его начала. Нужно проверке вердиктов методики — найти ВСЕ
+ * вхождения того, по чему нашлось место (locateQuote берёт самое раннее).
+ */
+export const quoteNeedlesOf = (quote: string): string[] => needlesOf(quote);
+
+/** Фрагменты цитаты между пропусками и тире диалога — словами; пустые отброшены. */
+export const quoteFragmentsOf = (quote: string): string[][] =>
+    partsOf(quote, FRAGMENT_BREAK);
+
+/** Различимый текст: не короче QUOTE_MIN_WORDS слов и QUOTE_MIN_CHARS знаков. */
+export const isDistinctQuoteWords = (words: readonly string[]): boolean =>
+    isDistinct(words);
+
 /** Найденные реплики → время; у первой реплики нет времени — null. */
 function locationOf(
     index: TranscriptAnchorIndex,

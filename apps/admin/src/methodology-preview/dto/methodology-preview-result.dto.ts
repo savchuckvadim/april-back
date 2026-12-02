@@ -131,6 +131,17 @@ export class PreviewCheckpointDto implements CheckpointResult {
         example: ['quote_not_found'],
     })
     disputeReasons?: CheckpointDisputeReason[];
+
+    @ApiPropertyOptional({
+        description:
+            'Пункт-правило не оценён: его условие — спорный пункт. Статус ' +
+            'not_applicable, в счёт не входит, но это не «не относится к ' +
+            'разговору». Нет — оценён.',
+        type: Boolean,
+        enum: [true],
+        example: true,
+    })
+    dependsOnDisputed?: true;
 }
 
 /** Виток спирали презентации. */

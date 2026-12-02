@@ -115,8 +115,10 @@ const isNullSpirals = (result: unknown): boolean =>
 
 /**
  * Ответ годится: объект и в нём есть пункты группы (или спирали у запроса
- * спиралей). У запроса спиралей `spirals: null` — пустой список, а не
- * мусор (правка ревью 02.12.2026): иначе разбор без показа вечно неполный.
+ * спиралей). У запроса спиралей `spirals: null` — годный ответ и остаётся
+ * null, ровно как в режиме одного запроса («спирали не считались»; правка
+ * ревью 02.12.2026): не мусор (иначе разбор вечно неполный) и не пустой
+ * список (иначе правила на спиралях судились бы иначе, чем в одном запросе).
  */
 function usableAnswer(
     answer: MethodologyGroupAnswer,
@@ -124,8 +126,9 @@ function usableAnswer(
     const parsed = parseMethodologyPass(answer.result, answer.request.codes);
     if (parsed === null) return null;
     if (answer.request.group === CHECKPOINT_GROUP_SPIRALS) {
-        if (parsed.spirals !== null) return parsed;
-        return isNullSpirals(answer.result) ? { ...parsed, spirals: [] } : null;
+        return parsed.spirals !== null || isNullSpirals(answer.result)
+            ? parsed
+            : null;
     }
     return parsed.checkpoints.length > 0 ? parsed : null;
 }

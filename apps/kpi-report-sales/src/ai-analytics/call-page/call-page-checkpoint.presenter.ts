@@ -10,6 +10,7 @@ import { CHECKPOINT_DISPUTE_REASON_TITLES } from '@lib/call-lib/call-report/meth
 import { checkpointToneOf } from '@lib/call-lib/call-report/methodology/methodology-tone';
 import { upperFirst } from '@lib/sales-ai-analytics';
 import {
+    CALL_PAGE_CHECKPOINT_DISPUTED_DEPENDENCY_TITLE,
     CALL_PAGE_CHECKPOINT_DISPUTED_TITLE,
     CALL_PAGE_CHECKPOINT_ERROR_STATUS_TITLES,
     CALL_PAGE_CHECKPOINT_STATUS_TITLES,
@@ -20,8 +21,8 @@ import type { CallPageCheckpointView } from './call-page.types';
 import type { CallPageCheckpointDto } from './dto/call-page-methodology.dto';
 
 /**
- * Подпись статуса: не проверен из-за сбоя, спорно, у ошибки — «ошибка
- * допущена / нет».
+ * Подпись статуса: не проверен из-за сбоя, спорно, правило от спорного
+ * пункта не оценено, у ошибки — «ошибка допущена / нет».
  */
 function statusTitleOf(
     checkpoint: CallPageCheckpointView,
@@ -32,6 +33,9 @@ function statusTitleOf(
     }
     if (checkpoint.disputed === true)
         return CALL_PAGE_CHECKPOINT_DISPUTED_TITLE;
+    if (checkpoint.dependsOnDisputed === true) {
+        return CALL_PAGE_CHECKPOINT_DISPUTED_DEPENDENCY_TITLE;
+    }
     return (
         checkpoint.kind === 'error'
             ? CALL_PAGE_CHECKPOINT_ERROR_STATUS_TITLES
@@ -79,5 +83,8 @@ export function presentCallPageCheckpoint(
         ...(checkpoint.subject ? { subject: checkpoint.subject } : {}),
         ...(checkpoint.unchecked ? { unchecked: checkpoint.unchecked } : {}),
         ...disputeFieldsOf(checkpoint),
+        ...(checkpoint.dependsOnDisputed
+            ? { dependsOnDisputed: checkpoint.dependsOnDisputed }
+            : {}),
     };
 }

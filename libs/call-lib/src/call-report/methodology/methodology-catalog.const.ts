@@ -131,6 +131,10 @@ export const CHECKPOINT_ERROR_STATUS_TITLES: Readonly<
 /** Подпись пункта, не проверенного из-за сбоя запроса его группы. */
 export const CHECKPOINT_UNCHECKED_TITLE = 'не проверено из-за сбоя';
 
+/** Подпись пункта-правила, не оценённого из-за спорного пункта в его условии. */
+export const CHECKPOINT_DISPUTED_DEPENDENCY_TITLE =
+    'не оценено: зависит от спорного пункта';
+
 /** Виды пункта — подписи и пояснения для формы. */
 export const CHECKPOINT_KIND_ENTRIES: Readonly<
     Record<CheckpointKind, Omit<CatalogEntry, 'code'>>

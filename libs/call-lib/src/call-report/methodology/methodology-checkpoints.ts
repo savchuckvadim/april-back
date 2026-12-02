@@ -141,15 +141,57 @@ function withDispute(
 }
 
 /**
- * Вердикт пункта неизвестен: спорный «выполнен» (проверка вердиктов) или
- * пункт не проверен из-за сбоя запроса группы. Такой пункт не штрафует и
- * не засчитывается (правка ревью 02.12.2026): условия на нём не
- * выполняются — ни checkpoint_done, ни checkpoint_missed, ограничители по
- * нему не срабатывают, а пункт-правило, зависящий от него, — «не применимо».
+ * Вердикт пункта неизвестен: спорный «выполнен» (проверка вердиктов),
+ * пункт не проверен из-за сбоя запроса группы или правило не оценено из-за
+ * спорного пункта. Такой пункт не штрафует и не засчитывается (правки
+ * ревью 02.12.2026): условия на нём не выполняются — ни checkpoint_done, ни
+ * checkpoint_missed, ограничители по нему не срабатывают, а пункт-правило,
+ * зависящий от него, — «не применимо» со своей пометкой.
  */
 export const isVerdictUnknown = (
-    result: Pick<CheckpointResult, 'disputed' | 'unchecked'>,
-): boolean => result.disputed === true || result.unchecked === true;
+    result: Pick<
+        CheckpointResult,
+        'disputed' | 'unchecked' | 'dependsOnDisputed'
+    >,
+): boolean =>
+    result.disputed === true ||
+    result.unchecked === true ||
+    result.dependsOnDisputed === true;
+
+/**
+ * Правило от пункта с неизвестным вердиктом: от непроверенного из-за сбоя
+ * — «не применимо» и «не проверено»; от спорного (или правила, не
+ * оценённого из-за спорного) — «не применимо» и «не оценено из-за спорного
+ * пункта». Сбой важнее спора. Иначе — как посчитало правило.
+ */
+function ruleUnderUnknown(
+    result: CheckpointResult,
+    rule: readonly MethodologyCondition[],
+    unchecked: ReadonlySet<string>,
+    disputed: ReadonlySet<string>,
+): CheckpointResult {
+    const dependsOn = (codes: ReadonlySet<string>): boolean =>
+        rule.some(
+            condition =>
+                condition.checkpoint !== undefined &&
+                codes.has(condition.checkpoint),
+        );
+    if (dependsOn(unchecked)) {
+        return {
+            ...result,
+            status: 'not_applicable',
+            unchecked: true,
+        };
+    }
+    if (dependsOn(disputed)) {
+        return {
+            ...result,
+            status: 'not_applicable',
+            dependsOnDisputed: true,
+        };
+    }
+    return result;
+}
 
 /**
  * Статусы пунктов для условий (правила и ограничители): пункты с
@@ -201,7 +243,8 @@ function fromRule(
  * кода (они могут ссылаться на статусы модельных пунктов). `disputes` —
  * спорные пункты проверки вердиктов. Правило, зависящее от пункта с
  * неизвестным вердиктом (спорный или не проверен), — «не применимо»; от
- * непроверенного из-за сбоя — ещё и «не проверено» само.
+ * непроверенного из-за сбоя — ещё и «не проверено» само, от спорного —
+ * «не оценено из-за спорного пункта» (dependsOnDisputed).
  */
 export function evaluateCheckpoints(
     methodology: Methodology,
@@ -219,30 +262,24 @@ export function evaluateCheckpoints(
             withDispute(fromModel(checkpoint, pass, connectionLost), disputes),
         );
     const statuses = conditionStatusesOf(results);
-    const unchecked = new Set(
-        results
-            .filter(result => result.unchecked === true)
-            .map(result => result.code),
-    );
+    const codesWhere = (flag: (result: CheckpointResult) => boolean) =>
+        new Set(results.filter(flag).map(result => result.code));
+    const unchecked = codesWhere(result => result.unchecked === true);
+    const disputed = codesWhere(result => result.disputed === true);
     for (const checkpoint of applicable) {
         if (checkpoint.rule === undefined) continue;
-        const evaluated = fromRule(checkpoint, checkpoint.rule, {
-            facts,
-            norms,
-            checkpoints: statuses,
-        });
-        const result = checkpoint.rule.some(
-            condition =>
-                condition.checkpoint !== undefined &&
-                unchecked.has(condition.checkpoint),
-        )
-            ? {
-                  ...evaluated,
-                  status: 'not_applicable' as const,
-                  unchecked: true as const,
-              }
-            : evaluated;
-        if (isVerdictUnknown(result)) unchecked.add(result.code);
+        const result = ruleUnderUnknown(
+            fromRule(checkpoint, checkpoint.rule, {
+                facts,
+                norms,
+                checkpoints: statuses,
+            }),
+            checkpoint.rule,
+            unchecked,
+            disputed,
+        );
+        if (result.unchecked === true) unchecked.add(result.code);
+        else if (result.dependsOnDisputed === true) disputed.add(result.code);
         else statuses[result.code] = result.status;
         results.push(result);
     }

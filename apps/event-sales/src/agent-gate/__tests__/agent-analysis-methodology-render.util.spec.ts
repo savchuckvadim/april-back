@@ -416,4 +416,33 @@ describe('agent-analysis-methodology-render.util: спорные пункты', 
         expect(comment).toContain('пунктов выполнено 1 из 3[/b]');
         expect(comment).not.toContain('спорн');
     });
+
+    it('правило от спорного пункта — «не оценено: зависит от спорного пункта», не «не применимо»', () => {
+        const comment = renderMethodologyCheckpointsComment(
+            outcome(
+                [
+                    point('budget', {
+                        disputed: true,
+                        disputeReasons: ['wrong_speaker'],
+                    }),
+                    point('budget_rule', {
+                        status: 'not_applicable',
+                        source: 'rule',
+                        quote: null,
+                        startSec: null,
+                        endSec: null,
+                        dependsOnDisputed: true,
+                    }),
+                ],
+                { checkpointsDisputed: 1 },
+            ),
+        );
+
+        expect(comment).toContain(
+            '– Пункт budget_rule — не оценено: зависит от спорного пункта',
+        );
+        expect(comment).not.toContain(
+            'Пункт budget_rule — не применимо к этому разговору',
+        );
+    });
 });

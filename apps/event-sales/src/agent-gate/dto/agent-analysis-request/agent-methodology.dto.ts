@@ -306,6 +306,20 @@ export class AgentCheckpointResultDto implements CheckpointResult {
     @IsArray()
     @IsIn(CHECKPOINT_DISPUTE_REASONS, { each: true })
     disputeReasons?: CheckpointDisputeReason[];
+
+    @ApiPropertyOptional({
+        description:
+            'Пункт-правило не оценён: его условие — спорный пункт. Статус ' +
+            'not_applicable, в счёт не входит, показывается «не оценено: ' +
+            'зависит от спорного пункта», а не «не относится к звонку». ' +
+            'Нет — оценён.',
+        type: Boolean,
+        enum: [true],
+        example: true,
+    })
+    @IsOptional()
+    @IsIn([true])
+    dependsOnDisputed?: true;
 }
 
 /** Сработавший ограничитель оценки. */
