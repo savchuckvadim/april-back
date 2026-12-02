@@ -24,3 +24,18 @@ export interface PortalSessionViewAsCheck {
      */
     canViewAs(domain: string, sessionUserId: string): Promise<boolean>;
 }
+
+/**
+ * Факт «Смотреть как…» на запросе (`PortalSessionRequest.portalSessionViewAs`):
+ * guard кладёт его, только когда пропустил чужой requesterUserId по ответу
+ * порта. По нему следующий код пишет настоящего автора действия, а не
+ * просматриваемого сотрудника.
+ */
+export interface PortalSessionViewAs {
+    /** Домен портала из ключа сессии (сверен с `domain` тела). */
+    domain: string;
+    /** Bitrix-id владельца ключа — кто на самом деле смотрит. */
+    actorUserId: string;
+    /** Bitrix-id из `requesterUserId` тела — за кого смотрят. */
+    viewedUserId: string;
+}

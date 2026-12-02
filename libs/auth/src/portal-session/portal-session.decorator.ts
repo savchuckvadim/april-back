@@ -1,6 +1,9 @@
 import { applyDecorators, SetMetadata, UseGuards } from '@nestjs/common';
 import { ApiForbiddenResponse, ApiUnauthorizedResponse } from '@nestjs/swagger';
-import { PORTAL_SESSION_ENFORCE_KEY } from './portal-session.const';
+import {
+    PORTAL_SESSION_ENFORCE_KEY,
+    PORTAL_SESSION_VIEW_AS_KEY,
+} from './portal-session.const';
 import { PortalSessionGuard } from './portal-session.guard';
 
 export const PORTAL_SESSION_UNAUTHORIZED_DESCRIPTION =
@@ -17,9 +20,20 @@ export const PORTAL_SESSION_FORBIDDEN_DESCRIPTION =
     'Токен другого портала или пользователя: domain или requesterUserId ' +
     'запроса не совпадают с сессией.';
 
+export const PORTAL_SESSION_VIEW_AS_FORBIDDEN_DESCRIPTION =
+    `${PORTAL_SESSION_FORBIDDEN_DESCRIPTION} Ручка пишет, поэтому в режиме ` +
+    '«Смотреть как…» закрыта: чужой requesterUserId отклоняется и у ' +
+    'суперпользователя вендора.';
+
 export interface PortalSessionProtectedOptions {
     /** Проверять всегда, даже в режиме off/report (ручки без права на дыру). */
     enforce?: boolean;
+    /**
+     * `false` — ручка пишет (БД, Битрикс, сообщения), «Смотреть как…» на ней
+     * закрыт: чужой requesterUserId отклоняется без вопроса к порту, с
+     * понятным текстом. По умолчанию открыт — для читающих ручек.
+     */
+    viewAs?: boolean;
 }
 
 /**
@@ -31,8 +45,12 @@ export function PortalSessionProtected(
     options: PortalSessionProtectedOptions = {},
 ): MethodDecorator & ClassDecorator {
     const enforce = options.enforce === true;
+    const viewAsClosed = options.viewAs === false;
     return applyDecorators(
         ...(enforce ? [SetMetadata(PORTAL_SESSION_ENFORCE_KEY, true)] : []),
+        ...(viewAsClosed
+            ? [SetMetadata(PORTAL_SESSION_VIEW_AS_KEY, false)]
+            : []),
         UseGuards(PortalSessionGuard),
         ApiUnauthorizedResponse({
             description: enforce
@@ -40,7 +58,9 @@ export function PortalSessionProtected(
                 : PORTAL_SESSION_UNAUTHORIZED_DESCRIPTION,
         }),
         ApiForbiddenResponse({
-            description: PORTAL_SESSION_FORBIDDEN_DESCRIPTION,
+            description: viewAsClosed
+                ? PORTAL_SESSION_VIEW_AS_FORBIDDEN_DESCRIPTION
+                : PORTAL_SESSION_FORBIDDEN_DESCRIPTION,
         }),
     );
 }

@@ -24,6 +24,23 @@ export const PORTAL_SESSION_GUARD_MODE_ENV = 'PORTAL_SESSION_GUARD_MODE';
 /** Метаданные ручки: проверять сессию всегда, независимо от режима. */
 export const PORTAL_SESSION_ENFORCE_KEY = 'portalSession:enforce';
 
+/**
+ * Метаданные ручки: `false` — «Смотреть как…» на ней закрыт (пишущие
+ * ручки), чужой requesterUserId отклоняется без вопроса к порту.
+ */
+export const PORTAL_SESSION_VIEW_AS_KEY = 'portalSession:viewAs';
+
+/** Отказ пишущей ручки на чужой requesterUserId — текст для пользователя. */
+export const PORTAL_SESSION_VIEW_AS_WRITE_FORBIDDEN_MESSAGE =
+    'В режиме «Смотреть как…» сохранять и отправлять нельзя — можно только ' +
+    'смотреть. Выйдите из режима, чтобы сделать это от своего имени.';
+
+/** Строки журнала: requesterUserId из тела — только цифры, не длиннее. */
+export const PORTAL_SESSION_LOG_ID_MAX_LENGTH = 32;
+
+/** Строки журнала: вместо значения, которое нельзя писать как есть. */
+export const PORTAL_SESSION_LOG_INVALID_VALUE = 'некорректное значение';
+
 /** Разбор значения переменной окружения; неизвестное → режим по умолчанию. */
 export function parsePortalSessionGuardMode(
     raw: string | undefined,

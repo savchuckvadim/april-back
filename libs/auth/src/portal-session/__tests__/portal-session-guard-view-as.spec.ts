@@ -8,6 +8,7 @@ import {
     DOMAIN,
     makeContext,
     makeGuard,
+    makeRawViewAs,
     makeViewAs,
     OWN_BODY,
     VIEW_AS_BODY,
@@ -45,6 +46,7 @@ describe('PortalSessionGuard: «Смотреть как…»', () => {
         await expect(guard.canActivate(ctx)).resolves.toBe(true);
         expect(viewAs.canViewAs).not.toHaveBeenCalled();
         expect(request.user?.bitrixUserId).toBe('447');
+        expect(request.portalSessionViewAs).toBeUndefined();
     });
 
     describe('порт подтвердил владельца ключа', () => {
@@ -65,6 +67,11 @@ describe('PortalSessionGuard: «Смотреть как…»', () => {
                 await expect(guard.canActivate(ctx)).resolves.toBe(true);
                 expect(viewAs.canViewAs).toHaveBeenCalledWith(DOMAIN, '447');
                 expect(request.user).toEqual(CLIENT);
+                expect(request.portalSessionViewAs).toEqual({
+                    domain: DOMAIN,
+                    actorUserId: '447',
+                    viewedUserId: '99',
+                });
                 expect(log).toHaveBeenCalledWith(
                     'portal-session: суперпользователь 447 смотрит как 99 — ' +
                         'POST /api/ai-analytics/settings/save',
@@ -148,16 +155,37 @@ describe('PortalSessionGuard: «Смотреть как…»', () => {
             );
         });
 
-        it('порт ответил не true (заглушка вернула undefined) — отказ', async () => {
-            const canViewAs = jest.fn(() => Promise.resolve(undefined));
-            const { guard } = makeGuard('enforce', {
-                viewAs: {
-                    canViewAs: canViewAs as unknown as (
-                        domain: string,
-                        sessionUserId: string,
-                    ) => Promise<boolean>,
-                },
+        it.each([
+            ['undefined', undefined],
+            ["строка 'true'", 'true'],
+            ['число 1', 1],
+            ['объект {}', {}],
+        ])(
+            'порт ответил не true (%s) — отказ, факта режима нет',
+            async (_label, answer) => {
+                const { port, canViewAs } = makeRawViewAs(() =>
+                    Promise.resolve(answer),
+                );
+                const { guard } = makeGuard('enforce', { viewAs: port });
+                const { ctx, request } = makeContext({
+                    authorization: 'Bearer t',
+                    body: VIEW_AS_BODY,
+                });
+
+                await expect(guard.canActivate(ctx)).rejects.toThrow(
+                    ForbiddenException,
+                );
+                expect(canViewAs).toHaveBeenCalledTimes(1);
+                expect(request.portalSessionViewAs).toBeUndefined();
+                expect(log).not.toHaveBeenCalled();
+            },
+        );
+
+        it('порт бросил синхронно — отказ и предупреждение', async () => {
+            const { port } = makeRawViewAs(() => {
+                throw new Error('sync boom');
             });
+            const { guard } = makeGuard('enforce', { viewAs: port });
             const { ctx } = makeContext({
                 authorization: 'Bearer t',
                 body: VIEW_AS_BODY,
@@ -165,6 +193,9 @@ describe('PortalSessionGuard: «Смотреть как…»', () => {
 
             await expect(guard.canActivate(ctx)).rejects.toThrow(
                 ForbiddenException,
+            );
+            expect(warn).toHaveBeenCalledWith(
+                expect.stringContaining('sync boom'),
             );
         });
     });

@@ -44,9 +44,11 @@ export {
     type PortalSessionRequest,
 } from './portal-session/portal-session.guard';
 // Необязательный порт «Смотреть как…»: приложение решает, кому можно
-// слать чужой requesterUserId (суперпользователь вендора).
+// слать чужой requesterUserId (суперпользователь вендора); факт режима
+// guard кладёт в request.portalSessionViewAs.
 export {
     PORTAL_SESSION_VIEW_AS_CHECK,
+    type PortalSessionViewAs,
     type PortalSessionViewAsCheck,
 } from './portal-session/portal-session-view-as.port';
 export {
@@ -55,6 +57,7 @@ export {
     PORTAL_SESSION_ENFORCED_UNAUTHORIZED_DESCRIPTION,
     PORTAL_SESSION_UNAUTHORIZED_DESCRIPTION,
     PORTAL_SESSION_FORBIDDEN_DESCRIPTION,
+    PORTAL_SESSION_VIEW_AS_FORBIDDEN_DESCRIPTION,
 } from './portal-session/portal-session.decorator';
 export { BitrixProfileClient } from './portal-session/bitrix-profile.client';
 export {
@@ -70,6 +73,8 @@ export {
     PORTAL_SESSION_SWAGGER_TAG,
     PORTAL_SESSION_REJECT_REASONS,
     PORTAL_SESSION_OPEN_FAILURES,
+    PORTAL_SESSION_VIEW_AS_KEY,
+    PORTAL_SESSION_VIEW_AS_WRITE_FORBIDDEN_MESSAGE,
     parsePortalSessionGuardMode,
     normalizePortalDomain,
     type PortalSessionGuardMode,

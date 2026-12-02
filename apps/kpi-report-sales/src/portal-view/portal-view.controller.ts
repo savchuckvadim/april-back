@@ -60,7 +60,7 @@ export class PortalViewController {
         return this.useCase.get(dto);
     }
 
-    @PortalSessionProtected()
+    @PortalSessionProtected({ viewAs: false })
     @Post(PORTAL_VIEW_ROUTES.save)
     @HttpCode(200)
     @ApiOperation({

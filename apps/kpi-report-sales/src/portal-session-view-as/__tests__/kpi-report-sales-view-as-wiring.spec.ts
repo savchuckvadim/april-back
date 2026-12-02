@@ -3,7 +3,11 @@ import {
     GLOBAL_MODULE_METADATA,
     GUARDS_METADATA,
 } from '@nestjs/common/constants';
-import { PORTAL_SESSION_VIEW_AS_CHECK, PortalSessionGuard } from '@lib/auth';
+import {
+    PORTAL_SESSION_VIEW_AS_CHECK,
+    PORTAL_SESSION_VIEW_AS_KEY,
+    PortalSessionGuard,
+} from '@lib/auth';
 import { KpiReportSalesModule } from '../../kpi-report-sales.module';
 import { PortalSessionViewAsModule } from '../portal-session-view-as.module';
 import { SuperUserViewAsCheck } from '../super-user-view-as.check';
@@ -82,19 +86,56 @@ function graphOf(root: Ctor): ModuleNode[] {
     return nodes;
 }
 
-/** Контроллер под PortalSessionGuard — на классе или на любом методе. */
-function usesSessionGuard(controller: Ctor): boolean {
-    const proto = controller.prototype as object;
-    const handlers = Object.getOwnPropertyNames(proto)
-        .map(
-            name =>
-                Object.getOwnPropertyDescriptor(proto, name)?.value as unknown,
-        )
-        .filter((value): value is object => typeof value === 'function');
-    return [controller, ...handlers].some(target =>
-        meta(GUARDS_METADATA, target).includes(PortalSessionGuard),
-    );
+interface GuardedHandler {
+    /** «Контроллер.метод». */
+    name: string;
+    /** «Смотреть как…» закрыт пометкой `viewAs: false`. */
+    viewAsClosed: boolean;
 }
+
+const hasSessionGuard = (target: object): boolean =>
+    meta(GUARDS_METADATA, target).includes(PortalSessionGuard);
+
+/** Ручки контроллера под PortalSessionGuard (на методе или на классе). */
+function guardedHandlersOf(controller: Ctor): GuardedHandler[] {
+    const proto = controller.prototype as object;
+    const onClass = hasSessionGuard(controller);
+    return Object.getOwnPropertyNames(proto)
+        .filter(name => name !== 'constructor')
+        .flatMap(name => {
+            const handler = Object.getOwnPropertyDescriptor(proto, name)
+                ?.value as unknown;
+            if (typeof handler !== 'function') return [];
+            if (!onClass && !hasSessionGuard(handler)) return [];
+            const closed = [handler, controller].some(
+                target =>
+                    Reflect.getMetadata(PORTAL_SESSION_VIEW_AS_KEY, target) ===
+                    false,
+            );
+            return [
+                { name: `${controller.name}.${name}`, viewAsClosed: closed },
+            ];
+        });
+}
+
+const usesSessionGuard = (controller: Ctor): boolean =>
+    guardedHandlersOf(controller).length > 0;
+
+/**
+ * Пишущие ручки под guard'ом (БД, Битрикс, сообщения, сброс кэша) —
+ * «Смотреть как…» на них закрыт. Новая пишущая ручка под guard'ом без
+ * `viewAs: false` уронит спеку ниже.
+ */
+const VIEW_AS_CLOSED_HANDLERS = [
+    'AiAnalyticsController.addFeedback',
+    'AiAnalyticsController.push',
+    'AiAnalyticsController.resetCache',
+    'AiAnalyticsOverviewController.saveSettings',
+    'AiAnalyticsOwnerReportController.send',
+    'AiAnalyticsRopMarkController.pick',
+    'AiAnalyticsRopMarkController.save',
+    'PortalViewController.saveView',
+];
 
 const providesViewAs = (provider: unknown): boolean =>
     isObject(provider) && provider.provide === PORTAL_SESSION_VIEW_AS_CHECK;
@@ -146,5 +187,33 @@ describe('kpi-report-sales: проводка порта «Смотреть ка�
             ]),
         );
         expect(guarded.length).toBeGreaterThanOrEqual(10);
+    });
+
+    it('«Смотреть как…» закрыт ровно на пишущих ручках, читающие открыты', () => {
+        const handlers = [
+            ...new Map(
+                graph
+                    .flatMap(node => node.controllers)
+                    .flatMap(guardedHandlersOf)
+                    .map(handler => [handler.name, handler] as const),
+            ).values(),
+        ];
+        const closed = handlers
+            .filter(handler => handler.viewAsClosed)
+            .map(handler => handler.name)
+            .sort();
+        const open = handlers
+            .filter(handler => !handler.viewAsClosed)
+            .map(handler => handler.name);
+
+        expect(closed).toEqual(VIEW_AS_CLOSED_HANDLERS);
+        expect(open).toEqual(
+            expect.arrayContaining([
+                'AiAnalyticsRopMarkController.list',
+                'AiAnalyticsOverviewController.getOverview',
+                'AiAnalyticsOwnerReportController.get',
+                'PortalViewController.getView',
+            ]),
+        );
     });
 });

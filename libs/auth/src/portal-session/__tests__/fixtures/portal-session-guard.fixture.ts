@@ -4,7 +4,11 @@ import { AuthModuleOptions } from '../../../config/auth.config';
 import { AuthTokenService } from '../../../services/auth-token.service';
 import { AuthJwtPayload } from '../../../types/auth-user.interface';
 import { Role } from '../../../types/role.enum';
-import { PortalSessionGuardMode } from '../../portal-session.const';
+import {
+    PORTAL_SESSION_ENFORCE_KEY,
+    PORTAL_SESSION_VIEW_AS_KEY,
+    PortalSessionGuardMode,
+} from '../../portal-session.const';
 import {
     PortalSessionGuard,
     PortalSessionRequest,
@@ -74,6 +78,8 @@ export interface GuardSetup {
     enforced?: boolean;
     /** Порт «Смотреть как…»; не задан — приложение порт не дало. */
     viewAs?: PortalSessionViewAsCheck;
+    /** Ручка помечена `@PortalSessionProtected({ viewAs: false })`. */
+    viewAsClosed?: boolean;
 }
 
 export const makeGuard = (
@@ -81,9 +87,16 @@ export const makeGuard = (
     setup: GuardSetup = {},
 ) => {
     const verify = jest.fn(setup.verify ?? (() => CLIENT));
-    const reflector = setup.enforced
-        ? ({ getAllAndOverride: jest.fn(() => true) } as unknown as Reflector)
-        : undefined;
+    const meta: Record<string, boolean> = {
+        ...(setup.enforced ? { [PORTAL_SESSION_ENFORCE_KEY]: true } : {}),
+        ...(setup.viewAsClosed ? { [PORTAL_SESSION_VIEW_AS_KEY]: false } : {}),
+    };
+    const reflector =
+        setup.enforced || setup.viewAsClosed
+            ? ({
+                  getAllAndOverride: jest.fn((key: string) => meta[key]),
+              } as unknown as Reflector)
+            : undefined;
     const guard = new PortalSessionGuard(
         { verify } as unknown as AuthTokenService,
         buildOptions(mode),
@@ -103,3 +116,20 @@ export const makeViewAs = (
             : Promise.resolve(answer),
     ),
 });
+
+/**
+ * Порт с произвольным поведением — то, что тип запрещает, а заглушка или
+ * чужая реализация может: truthy не-boolean, синхронный throw.
+ */
+export const makeRawViewAs = (
+    impl: () => unknown,
+): {
+    canViewAs: jest.Mock<unknown, [string, string]>;
+    port: PortalSessionViewAsCheck;
+} => {
+    const canViewAs = jest.fn<unknown, [string, string]>(impl);
+    return {
+        canViewAs,
+        port: { canViewAs } as unknown as PortalSessionViewAsCheck,
+    };
+};

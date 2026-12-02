@@ -1,23 +1,22 @@
 import 'reflect-metadata';
 import type { Server } from 'node:http';
-import { Logger, Module, type INestApplication } from '@nestjs/common';
+import { Logger, type INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
-import {
-    type AuthJwtPayload,
-    type AuthModuleOptions,
-    AuthTokenService,
-    Role,
-} from '@lib/auth';
-import { AUTH_OPTIONS } from '@lib/auth/config/auth.constants';
-import { BxDepartmentModule, BxSuperUserService } from '@lib/bx-department';
 import { AI_ABOUT_ROUTE } from '../../ai-analytics/about/ai-analytics-about.const';
 import { AiAnalyticsAboutModule } from '../../ai-analytics/about/ai-analytics-about.module';
 import { AiAnalyticsAboutUseCase } from '../../ai-analytics/about/ai-analytics-about.use-case';
 import { AI_ANALYTICS_ROUTE_PREFIX } from '../../ai-analytics/constants/ai-analytics.const';
-import { AiAnalyticsCoreModule } from '../../ai-analytics/core/ai-analytics-core.module';
-import { RequesterAccessService } from '../../ai-analytics/domain/access/requester-access.service';
 import { PortalSessionViewAsModule } from '../portal-session-view-as.module';
+import {
+    access,
+    DOMAIN,
+    LEADER_ID,
+    SUPER_USER_ID,
+    superUsers,
+    VIEWED_ID,
+    withViewAsStubs,
+} from './fixtures/view-as-app.fixture';
 
 /**
  * Собранный модуль: настоящий срез «Как считаем» (AiAnalyticsAboutModule —
@@ -30,83 +29,20 @@ import { PortalSessionViewAsModule } from '../portal-session-view-as.module';
  * ручки, проверка ключа и список суперпользователей (BxDepartmentModule).
  */
 
-const DOMAIN = 'april.bitrix24.ru';
-const SUPER_USER_ID = 1;
-const LEADER_ID = 99;
-const VIEWED_ID = '447';
-
-const sessionOf = (bitrixUserId: number): AuthJwtPayload => ({
-    sub: `portal:${DOMAIN}:${bitrixUserId}`,
-    login: `${bitrixUserId}@${DOMAIN}`,
-    role: Role.CLIENT,
-    domain: DOMAIN,
-    bitrixUserId: String(bitrixUserId),
-    isAdmin: false,
-});
-
-const SESSIONS: Record<string, AuthJwtPayload> = {
-    'super-user': sessionOf(SUPER_USER_ID),
-    leader: sessionOf(LEADER_ID),
-};
-
-const OPTIONS: AuthModuleOptions = {
-    enabled: true,
-    jwt: { secret: 's', expiresIn: '1h' },
-    superUser: { login: 'su', passwordHash: 'x' },
-    publicPaths: [],
-    portalSession: { guardMode: 'enforce' },
-};
-
-const superUsers = {
-    isSuperUser: jest.fn((domain: string, userId: number) =>
-        Promise.resolve(domain === DOMAIN && userId === SUPER_USER_ID),
-    ),
-};
-
-const access = {
-    resolveViewer: jest.fn(() => Promise.resolve({ role: 'cup' })),
-};
-
 const about = { execute: jest.fn(() => Promise.resolve({ status: 'ready' })) };
-
-/** Вместо BxDepartmentModule: только список суперпользователей. */
-@Module({
-    providers: [{ provide: BxSuperUserService, useValue: superUsers }],
-    exports: [BxSuperUserService],
-})
-class SuperUsersStubModule {}
-
-/** Вместо ядра витрины: только права (RequesterAccessService). */
-@Module({
-    providers: [{ provide: RequesterAccessService, useValue: access }],
-    exports: [RequesterAccessService],
-})
-class AiCoreStubModule {}
 
 describe('kpi-report-sales: guard сессии в собранном модуле видит порт «Смотреть как…»', () => {
     let app: INestApplication;
     let log: jest.SpyInstance;
 
     beforeAll(async () => {
-        const moduleRef = await Test.createTestingModule({
-            imports: [PortalSessionViewAsModule, AiAnalyticsAboutModule],
-        })
-            .overrideModule(BxDepartmentModule)
-            .useModule(SuperUsersStubModule)
-            .overrideModule(AiAnalyticsCoreModule)
-            .useModule(AiCoreStubModule)
+        const moduleRef = await withViewAsStubs(
+            Test.createTestingModule({
+                imports: [PortalSessionViewAsModule, AiAnalyticsAboutModule],
+            }),
+        )
             .overrideProvider(AiAnalyticsAboutUseCase)
             .useValue(about)
-            .overrideProvider(AuthTokenService)
-            .useValue({
-                verify: (token: string): AuthJwtPayload => {
-                    const session = SESSIONS[token];
-                    if (!session) throw new Error('invalid');
-                    return session;
-                },
-            })
-            .overrideProvider(AUTH_OPTIONS)
-            .useValue(OPTIONS)
             .compile();
         app = moduleRef.createNestApplication({ logger: false });
         await app.init();
