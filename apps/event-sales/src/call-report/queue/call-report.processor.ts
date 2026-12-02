@@ -48,6 +48,7 @@ import { AgentCallAnalysisDto } from '../../agent-gate/dto/agent-analysis-reques
 import {
     buildAnalysisVersions,
     methodologyTagOf,
+    rulesTagOf,
     buildRegistryHash,
     CALL_REPORT_REGISTRY_BUILTIN,
 } from '../contracts/call-report-versions.const';
@@ -518,10 +519,12 @@ export class CallReportProcessor {
             }
             // Версии разбора (план AI-аналитики §5.4): ряд оценок сравним
             // только внутри одной версии промпта/рубрики/реестра/атрибуции/
-            // классификатора — без них витрина не построит тренды.
+            // классификатора — без них витрина не построит тренды. Метки
+            // методики и правил разбора портала — из самого разбора.
             analysis.versions ??= buildAnalysisVersions(
                 await this.resolveRegistryHash(payload.domain),
                 methodologyTagOf(analysis),
+                rulesTagOf(analysis),
             );
             const finalCallType = this.refineCallType(
                 analysis,

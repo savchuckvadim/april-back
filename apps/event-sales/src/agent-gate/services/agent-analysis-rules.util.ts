@@ -1,0 +1,54 @@
+import { Logger } from '@nestjs/common';
+import { AgentCallAnalysisDto } from '../dto/agent-analysis-request.dto';
+
+/**
+ * Правила разбора портала после модели (02.12.2026) — страховка кодом к
+ * блокам правил в задании: модель может не послушаться, а итог разбора
+ * должен следовать правилу. Флаг правила читается из метки правил самого
+ * разбора (`versions.rules`; до сборки версий — служебная метка `rulesTag`
+ * фокус-разбора), а не из настроек портала: приём, переразбор и догон ведут
+ * себя одинаково, а старые разборы без метки не меняются.
+ *
+ * Вызывается там же, где правила обрыва связи: при приёме разбора
+ * (normalizeAgentAnalysis) и в фокус-разборе до ограничителей методики.
+ * Чистые идемпотентные функции: исходный dto не мутируется.
+ */
+
+/**
+ * Страховка одного правила: `rulesTag` — метка правил разбора; правила в
+ * ней нет — разбор возвращается как есть.
+ */
+export type AnalysisRuleGuard = (
+    where: string,
+    dto: AgentCallAnalysisDto,
+    rulesTag: string,
+    logger: Pick<Logger, 'log'>,
+) => AgentCallAnalysisDto;
+
+/** Страховки правил разбора портала в порядке перечня. */
+const ANALYSIS_RULE_GUARDS: readonly AnalysisRuleGuard[] = [];
+
+/** Метка правил разбора портала, с которой сделан разбор; нет — null. */
+export function analysisRulesTagOfDto(
+    dto: Pick<AgentCallAnalysisDto, 'versions' | 'rulesTag'>,
+): string | null {
+    return dto.versions?.rules || dto.rulesTag || null;
+}
+
+/**
+ * Все страховки правил разбора портала — в одном порядке для приёма и
+ * фокус-разбора. Разбор без метки правил (старый, портал без правил)
+ * возвращается тем же объектом. `where` — чей разбор, для журнала.
+ */
+export function applyAnalysisRules(
+    where: string,
+    dto: AgentCallAnalysisDto,
+    logger: Pick<Logger, 'log'>,
+): AgentCallAnalysisDto {
+    const rulesTag = analysisRulesTagOfDto(dto);
+    if (rulesTag === null) return dto;
+    return ANALYSIS_RULE_GUARDS.reduce(
+        (current, guard) => guard(where, current, rulesTag, logger),
+        dto,
+    );
+}

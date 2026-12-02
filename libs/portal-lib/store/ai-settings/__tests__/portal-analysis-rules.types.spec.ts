@@ -1,0 +1,74 @@
+import {
+    analysisRulesTagOf,
+    hasAnalysisRule,
+    isPortalAnalysisRuleCode,
+    PORTAL_ANALYSIS_RULE_CODES,
+    PORTAL_ANALYSIS_RULE_TAGS,
+    PORTAL_ANALYSIS_RULE_TITLES,
+    sameAnalysisRulesTag,
+    toAnalysisRules,
+} from '../portal-analysis-rules.types';
+
+/** Дата вида YYYY-MM-DD — её versionSeriesDate приняла бы за границу ряда. */
+const ISO_DATE = /\d{4}-\d{2}-\d{2}/;
+
+describe('перечень правил разбора портала', () => {
+    it('у каждого кода есть подпись и имя метки; имя — латиница и дефис, без даты', () => {
+        for (const code of PORTAL_ANALYSIS_RULE_CODES) {
+            expect(PORTAL_ANALYSIS_RULE_TITLES[code].trim()).not.toBe('');
+            expect(PORTAL_ANALYSIS_RULE_TAGS[code]).toMatch(/^[a-z][a-z-]*$/);
+            expect(PORTAL_ANALYSIS_RULE_TAGS[code]).not.toMatch(ISO_DATE);
+        }
+        expect(PORTAL_ANALYSIS_RULE_TAGS.cold_demo).toBe('cold-demo');
+    });
+
+    it('код правила: только из перечня', () => {
+        expect(isPortalAnalysisRuleCode('cold_demo')).toBe(true);
+        for (const value of ['cold-demo', 'COLD_DEMO', '', null, 1]) {
+            expect(isPortalAnalysisRuleCode(value)).toBe(false);
+        }
+    });
+
+    it('набор правил: известные коды без повторов в порядке перечня; пусто и не список — null', () => {
+        expect(toAnalysisRules(['x', 'cold_demo', 'cold_demo'])).toEqual([
+            'cold_demo',
+        ]);
+        for (const value of [[], ['x'], 'cold_demo', null, undefined, {}]) {
+            expect(toAnalysisRules(value)).toBeNull();
+        }
+    });
+
+    it('метка набора: «имя@версия» через запятую; правил нет — null, ключа в версиях нет', () => {
+        const versionOf = () => 3;
+        expect(analysisRulesTagOf(['cold_demo'], versionOf)).toBe(
+            'cold-demo@3',
+        );
+        expect(analysisRulesTagOf([], versionOf)).toBeNull();
+        expect(analysisRulesTagOf(null, versionOf)).toBeNull();
+        expect(analysisRulesTagOf(undefined, versionOf)).toBeNull();
+        // Повтор кода в наборе метку не удваивает.
+        expect(analysisRulesTagOf(['cold_demo', 'cold_demo'], versionOf)).toBe(
+            'cold-demo@3',
+        );
+    });
+
+    it('правило в метке разбора: по имени, версия не важна; нет метки — правил не было', () => {
+        expect(hasAnalysisRule('cold-demo@1', 'cold_demo')).toBe(true);
+        expect(hasAnalysisRule('pres-visual@1, cold-demo@2', 'cold_demo')).toBe(
+            true,
+        );
+        expect(hasAnalysisRule('cold-demo-x@1', 'cold_demo')).toBe(false);
+        expect(hasAnalysisRule('', 'cold_demo')).toBe(false);
+        expect(hasAnalysisRule(null, 'cold_demo')).toBe(false);
+        expect(hasAnalysisRule(undefined, 'cold_demo')).toBe(false);
+    });
+
+    it('одна ли метка: нет метки и пустая — одно и то же «без правил»', () => {
+        expect(sameAnalysisRulesTag(undefined, null)).toBe(true);
+        expect(sameAnalysisRulesTag('', null)).toBe(true);
+        expect(sameAnalysisRulesTag('cold-demo@1', 'cold-demo@1')).toBe(true);
+        expect(sameAnalysisRulesTag(undefined, 'cold-demo@1')).toBe(false);
+        expect(sameAnalysisRulesTag('cold-demo@1', null)).toBe(false);
+        expect(sameAnalysisRulesTag('cold-demo@1', 'cold-demo@2')).toBe(false);
+    });
+});

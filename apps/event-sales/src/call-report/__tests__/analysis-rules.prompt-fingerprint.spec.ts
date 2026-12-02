@@ -1,0 +1,149 @@
+import { Logger } from '@nestjs/common';
+import {
+    PROMPT_SCENARIO_NAMES,
+    scenarioFingerprint,
+    type PromptScenarioName,
+} from './analysis-rules.prompt-scenarios';
+
+/**
+ * ПОКА У ПОРТАЛА ПРАВИЛ РАЗБОРА НЕТ, ЗАДАНИЕ МОДЕЛИ ПОБАЙТНО ПРЕЖНЕЕ на всех
+ * путях: фокус-проходы, синтез, проход методики (в разборе и отдельно — при
+ * проверке черновика), цельный разбор; с методикой, со строгостью
+ * презентации и с обязательной отчётностью. Переразбор, догон и
+ * предпросмотр идут через тот же фокус-разбор.
+ *
+ * Отпечатки сняты с кода ДО правил разбора (863c8eba, 02.12.2026) теми же
+ * сценариями (analysis-rules.prompt-scenarios). Правка, которая их меняет,
+ * протекла в задание портала без правил — чинить код, а не отпечатки.
+ */
+
+type Fingerprint = Record<string, string>;
+
+const FOCUS_COLD: Fingerprint = {
+    call_focus_closing:
+        '4a585e940094a7285d3ffbc177f93f79f52496a96cdbba55f7521f3c40b9886a',
+    call_focus_content:
+        'a400aa3fcbe1cd78f30e9e8e35e60afeb99bfa5c2e69e4c6d8bd4bd8a7ca152b',
+    call_focus_form:
+        'c2a16da55b93f5e15c1a522ecdd901f1f6fa1c8b2908282299fd77a7712eecca',
+    call_focus_movement:
+        '8a4f9e53375ce56c94925e5ad237be4c053338556f58b0374297a25e13be1161',
+    call_focus_synthesis:
+        '6481fb8b846cd8069b80bd07f26e4570170dd4d91c11b40ab961e9163f81e380',
+};
+
+const FOCUS_CALL: Fingerprint = {
+    call_focus_closing:
+        '7355f1b0e4ce05d5a34733fe958dcd90b78c862e0c8337aeee2c24b034b4a193',
+    call_focus_content:
+        'b93e01d95cf86a19621623767ecd0e1443965a04147868b1ba7099e3393f77bd',
+    call_focus_form:
+        '092eaa3d3502137d58166112f0ce9d526457e231e900e9f5325358b9849a724a',
+    call_focus_movement:
+        'dc6672a895ffbb39f8d9ee97f5e5befbc36860b485e9431aa304d2fc5d08fd1c',
+    call_focus_synthesis:
+        '82ee616d43176562e9b45d7630e45bd0c33cfdeb85f5f41e184be83e22e5777f',
+};
+
+const METHODOLOGY_COLD =
+    'c735dd58dd264791fb9efd69e9fbf6a7068acc02ecc94f45a10af3f6961e2e70';
+
+/** Снимок заданий до правил разбора: сценарий → схема → sha256 задания. */
+const BASE_PROMPT_FINGERPRINTS: Readonly<
+    Record<PromptScenarioName, Fingerprint>
+> = {
+    'focus:cold': FOCUS_COLD,
+    'focus:call': FOCUS_CALL,
+    'focus:presentation': {
+        call_focus_closing:
+            '746e3c08caf4f3c79d8d5c57c878044561aebaa36aedb723f12cd5fd47024cfe',
+        call_focus_content:
+            '559a8eaf6c3179bc5dcaec699f95347c2e88a8d61c613f001267a3e73dd33101',
+        call_focus_form:
+            'bfb281330b770a0b4d590cebd552d9aa2b3b78b77f42f394a2a20b6da54eb598',
+        call_focus_movement:
+            'c4c8ed5de40e3cf4ea3b860fd3d8fc3410d24dbb6daf2cfc93783c8d88247695',
+        call_focus_synthesis:
+            'fe8ba6ebfa8350be30e1561d8249571335951aaf2b6cc8e7bba96baf909ec303',
+    },
+    'focus:cold+methodology': {
+        ...FOCUS_COLD,
+        call_focus_methodology: METHODOLOGY_COLD,
+    },
+    'focus:call+methodology': {
+        ...FOCUS_CALL,
+        call_focus_methodology:
+            '6afe0bdd98f50ea1ae2d3dfeecf16d797bd97bef44577bf213a508fd4711b455',
+    },
+    'focus:presentation+check': {
+        call_focus_closing:
+            'd4b0dc0f1d740df21e5f8c336e3a9f73a3b9be383a082ab85c1b76bd744f1c87',
+        call_focus_content:
+            'e284c74fc316e3d52aba979a43a5e13bd6e222e42388782505fd5620d4d0ee40',
+        call_focus_form:
+            'c83dd890b6fe84dfbbe6f3a07143ba71e3bd799a60bce7f3c4ce7b2f6e7ef3f9',
+        call_focus_movement:
+            'c28461552d3c07522dda084a44777545091b954bb023f4616ff048887b3781f8',
+        call_focus_synthesis:
+            '691299f219d0b3269e730e8ab2987f68d8cda6e26eacb9701aa9ccabe941fb0b',
+    },
+    'focus:cold+normal': {
+        call_focus_closing:
+            '3dc61691c6c2932b7fbdd9c9db52628902a51691c0dca9ee1d3c6b905f73859f',
+        call_focus_content:
+            'd22c5035481bf20f077d00fb34d8ddf9602a2918260d73c68bd47248621bc4b1',
+        call_focus_form:
+            '527d850af1c6a434c5f22b4e1e3f40553bda48aca7778fcf667653d81ce5ef48',
+        call_focus_movement:
+            '17fe325c0dd5aaf12cfd20b8d2bf70b6e4679dbc76de322e551dbca6afeee272',
+        call_focus_synthesis:
+            '77c59dac262db0b1e2751a61b11092493ab26902ba94916230d2b4553ff70da5',
+    },
+    'methodologyPass:cold': { call_focus_methodology: METHODOLOGY_COLD },
+    'deep:cold': {
+        call_deep_analysis:
+            '369d8b5f0db0e9cccd0a3f3e7dcd0e379b0e37e5aeef3ae6deb70a3eb7d32ce1',
+    },
+    'deep:call': {
+        call_deep_analysis:
+            '922989b25d2773668af31ecc39d5a37b3a781b15cff025b548f139c7397e5810',
+    },
+    'deep:presentation': {
+        call_deep_analysis:
+            'dc0c3c9a15115bb3649513694e558e1a1301bf366b915fb8808672844274f372',
+    },
+};
+
+describe('правила разбора портала: без правил задание побайтно прежнее', () => {
+    beforeEach(() => {
+        jest.spyOn(Logger.prototype, 'log').mockImplementation();
+        jest.spyOn(Logger.prototype, 'warn').mockImplementation();
+    });
+    afterEach(() => jest.restoreAllMocks());
+
+    it.each(PROMPT_SCENARIO_NAMES)(
+        '%s: настройки без поля, пустой набор и null — снимок до правил',
+        async name => {
+            for (const extra of [
+                {},
+                { analysisRules: [] },
+                { analysisRules: null },
+            ]) {
+                expect(await scenarioFingerprint(name, extra)).toEqual(
+                    BASE_PROMPT_FINGERPRINTS[name],
+                );
+            }
+        },
+    );
+
+    it.each(PROMPT_SCENARIO_NAMES)(
+        '%s: правило включено, но в задание пока ничего не пишет — снимок до правил',
+        async name => {
+            expect(
+                await scenarioFingerprint(name, {
+                    analysisRules: ['cold_demo'],
+                }),
+            ).toEqual(BASE_PROMPT_FINGERPRINTS[name]);
+        },
+    );
+});

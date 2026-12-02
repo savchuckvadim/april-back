@@ -65,4 +65,16 @@ export class AgentAnalysisVersionsDto {
     @IsOptional()
     @IsString()
     methodology?: string;
+
+    @ApiPropertyOptional({
+        description:
+            'Метка правил разбора портала «имя@версия» через запятую, если ' +
+            'разбор шёл с правилами портала (настройка analysisRules); нет — ' +
+            'разбор без правил. Даты не несёт и ряд оценок не рвёт.',
+        example: 'cold-demo@1',
+        type: String,
+    })
+    @IsOptional()
+    @IsString()
+    rules?: string;
 }

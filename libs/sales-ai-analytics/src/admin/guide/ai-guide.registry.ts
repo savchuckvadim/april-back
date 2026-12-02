@@ -163,6 +163,8 @@ export const AI_GUIDE_PORTAL_AI_SETTING_TITLES: Readonly<
     ownOrgNames: 'Свои названия организации на портале («это мы»)',
     speakerLabelsEnabled:
         'Разметка говорящих («Менеджер» / «Клиент») перед разбором: лишний вызов модели на звонок',
+    analysisRules:
+        'Правила разбора портала (например, cold_demo — холодный звонок: цель — показ системы); пусто — разбор прежний',
     llmProviderOrder:
         'Порядок провайдеров LLM для разборов портала (основной → запасные)',
     llmTemperature:

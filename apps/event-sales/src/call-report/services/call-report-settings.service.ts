@@ -5,6 +5,7 @@ import {
     PortalAiSettingsRecord,
     PresentationStrictnessLevel,
 } from '@lib/portal-lib/store/ai-settings/portal-ai-settings.types';
+import type { PortalAnalysisRuleCode } from '@lib/portal-lib/store/ai-settings/portal-analysis-rules.types';
 import {
     EnumPortalAppCode,
     PortalAppSettingsService,
@@ -68,6 +69,12 @@ const DEFAULTS = {
 const NO_OWN_ORG_NAMES: readonly string[] = [];
 
 /**
+ * Правил разбора по умолчанию НЕТ: задание модели и разбор прежние, ключа
+ * `rules` в версиях нет. Правило включает порталу владелец.
+ */
+const NO_ANALYSIS_RULES: readonly PortalAnalysisRuleCode[] = [];
+
+/**
  * Эффективные настройки конвейера для конкретного портала: ни одного null
  * в обязательных полях, всё готово к использованию.
  */
@@ -125,6 +132,11 @@ export interface EffectiveCallReportSettings {
     ownOrgNames: string[];
     /** Разметка говорящих («Менеджер» / «Клиент») перед разбором. */
     speakerLabelsEnabled: boolean;
+    /**
+     * Правила разбора портала в порядке перечня; пустой массив — правил нет,
+     * задание и разбор прежние.
+     */
+    analysisRules: PortalAnalysisRuleCode[];
     /** Откуда взялись значения — для диагностики в логах. */
     source: 'portal' | 'default';
 }
@@ -252,6 +264,7 @@ export class CallReportSettingsService {
             ownOrgNames: [...(portal?.ownOrgNames ?? NO_OWN_ORG_NAMES)],
             speakerLabelsEnabled:
                 portal?.speakerLabelsEnabled ?? DEFAULTS.speakerLabelsEnabled,
+            analysisRules: [...(portal?.analysisRules ?? NO_ANALYSIS_RULES)],
             source: portal ? 'portal' : 'default',
         };
     }

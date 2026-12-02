@@ -14,8 +14,13 @@ import {
     CALL_DEEP_ANALYSIS_SCHEMA,
     CALL_DEEP_ANALYSIS_SYSTEM_PROMPT,
     renderCallTypeProfile,
-    renderPresentationStrictnessBlock,
 } from '../contracts/call-deep-analysis.contract';
+import { renderAnalysisRulesBlock } from '../analysis-rules/analysis-rules.util';
+import {
+    NO_PORTAL_PROMPT_SETTINGS,
+    portalPromptSettingsOf,
+    type PortalPromptSettings,
+} from '../analysis-rules/portal-prompt.util';
 import { LongCallInputService } from '../long-call/long-call-input.service';
 import { withLongCallMark } from '../long-call/long-call-mark.util';
 import { sumCompletionUsage } from './call-analysis-usage.util';
@@ -60,15 +65,19 @@ export class CallDeepAnalysisService {
         private readonly longCall: LongCallInputService,
     ) {}
 
-    /** Поправка строгости презентации (настройка портала) — fail-open. */
-    private async buildStrictnessBlock(domain: string): Promise<string> {
+    /**
+     * Поправки задания из настроек портала (строгость презентации, правила
+     * разбора) — одним чтением; fail-open: не прочитались — без поправок.
+     */
+    private async portalPromptOf(
+        domain: string,
+    ): Promise<PortalPromptSettings> {
         try {
-            const settings = await this.reportSettings.resolve(domain);
-            return renderPresentationStrictnessBlock(
-                settings.presentationStrictness,
+            return portalPromptSettingsOf(
+                await this.reportSettings.resolve(domain),
             );
         } catch {
-            return '';
+            return NO_PORTAL_PROMPT_SETTINGS;
         }
     }
 
@@ -123,10 +132,16 @@ export class CallDeepAnalysisService {
             const longInput = await this.longCall.prepare(domain, transcript, {
                 model: options?.model,
             });
-            const systemPrompt =
+            const head =
                 (await this.buildSystemPrompt(domain, callType)) +
-                (await this.buildAfterPresentationBlock(domain, callType)) +
-                (await this.buildStrictnessBlock(domain));
+                (await this.buildAfterPresentationBlock(domain, callType));
+            const portal = await this.portalPromptOf(domain);
+            // Блок правил разбора портала — только у типов, на которые
+            // действует включённое правило; иначе задание прежнее.
+            const systemPrompt =
+                head +
+                portal.strictnessBlock +
+                renderAnalysisRulesBlock(portal.rules, callType);
             const response = await this.llm.structuredCompletionWithUsage(
                 systemPrompt,
                 buildDeepAnalysisUserContent(
@@ -155,6 +170,9 @@ export class CallDeepAnalysisService {
                 // «Скрипт разговора» в него не идёт — процент соответствия
                 // скрипту приём обнулит (решение владельца 18.11.2026).
                 scriptIncluded: false,
+                // Метка правил разбора портала — в версии разбора; без
+                // правил поля нет.
+                ...(portal.rulesTag ? { rulesTag: portal.rulesTag } : {}),
             });
             if (longInput) dto.extra = withLongCallMark(dto.extra, longInput);
             this.logger.log(

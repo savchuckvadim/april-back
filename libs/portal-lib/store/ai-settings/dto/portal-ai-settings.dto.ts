@@ -29,6 +29,10 @@ import {
     WEEKLY_REPORT_DELIVERY_MODES,
     WeeklyReportDeliveryMode,
 } from '../portal-ai-settings.types';
+import {
+    PORTAL_ANALYSIS_RULE_CODES,
+    type PortalAnalysisRuleCode,
+} from '../portal-analysis-rules.types';
 import { PortalTranscriptionRouteDto } from './portal-transcription-route.dto';
 
 /**
@@ -68,6 +72,7 @@ export class PortalAiSettingsResponseDto implements PortalAiSettingsRecord {
         this.complianceReviewEnabled = source.complianceReviewEnabled ?? null;
         this.ownOrgNames = source.ownOrgNames ?? null;
         this.speakerLabelsEnabled = source.speakerLabelsEnabled ?? null;
+        this.analysisRules = source.analysisRules ?? null;
         this.llmProviderOrder = source.llmProviderOrder ?? null;
         this.llmTemperature = source.llmTemperature ?? null;
         this.transcriptionMode = source.transcriptionMode ?? null;
@@ -409,6 +414,23 @@ export class PortalAiSettingsResponseDto implements PortalAiSettingsRecord {
         nullable: true,
     })
     speakerLabelsEnabled: boolean | null;
+
+    @ApiProperty({
+        description:
+            'Правила разбора портала — поправки задания модели и разбора ' +
+            'кодом поверх общей базовой оценки. cold_demo — холодный звонок ' +
+            '(и звонок, цель которого — показ): цель менеджера — согласие ' +
+            'клиента посмотреть систему и время показа; до согласия ' +
+            'потребности не выявляются, раздел «Выявление потребностей» у ' +
+            'таких звонков неактуален. Разбор с правилами несёт их метку в ' +
+            'версиях (versions.rules); старые разборы не меняются. null — ' +
+            'правил нет, разбор прежний.',
+        example: ['cold_demo'],
+        enum: PORTAL_ANALYSIS_RULE_CODES,
+        isArray: true,
+        nullable: true,
+    })
+    analysisRules: PortalAnalysisRuleCode[] | null;
 
     @ApiProperty({
         description:
@@ -900,6 +922,23 @@ export class UpdatePortalAiSettingsDto implements PortalAiSettingsUpdate {
     @IsOptional()
     @IsBoolean()
     speakerLabelsEnabled?: boolean | null;
+
+    @ApiPropertyOptional({
+        description:
+            'Правила разбора портала (коды перечня, например cold_demo — ' +
+            'холодный звонок: цель — согласие посмотреть систему, потребности ' +
+            'до согласия не выявляются). Действуют на новые разборы и ' +
+            'переразборы; старые разборы не меняются. Пустой список или ' +
+            'null — сбросить: правил нет, разбор прежний.',
+        example: ['cold_demo'],
+        enum: PORTAL_ANALYSIS_RULE_CODES,
+        isArray: true,
+        nullable: true,
+    })
+    @IsOptional()
+    @IsArray()
+    @IsIn(PORTAL_ANALYSIS_RULE_CODES as unknown as string[], { each: true })
+    analysisRules?: PortalAnalysisRuleCode[] | null;
 
     @ApiPropertyOptional({
         description:

@@ -11,6 +11,7 @@
  * Имена полей совпадают с полями Prisma-модели `PortalAiSettings`
  * (в БД — snake_case через @map).
  */
+import type { PortalAnalysisRuleCode } from './portal-analysis-rules.types';
 import type { PortalTranscriptionRoute } from './portal-transcription-route.types';
 
 /**
@@ -154,6 +155,14 @@ export interface PortalAiSettingsRecord {
      * на звонок).
      */
     speakerLabelsEnabled: boolean | null;
+    /**
+     * ПРАВИЛА РАЗБОРА портала (02.12.2026): коды из
+     * PORTAL_ANALYSIS_RULE_CODES — поправки задания модели и разбора кодом
+     * поверх базовой оценки (portal-analysis-rules.types). Разбор с правилами
+     * несёт их метку в `versions.rules`. NULL — правил нет: задание и разбор
+     * прежние.
+     */
+    analysisRules: PortalAnalysisRuleCode[] | null;
 
     // --- Провайдеры AI на портал (план устойчивости к провайдерам 29.10.2026) ---
 
@@ -326,6 +335,7 @@ export const EMPTY_PORTAL_AI_SETTINGS: PortalAiSettingsRecord = {
     complianceReviewEnabled: null,
     ownOrgNames: null,
     speakerLabelsEnabled: null,
+    analysisRules: null,
     llmProviderOrder: null,
     llmTemperature: null,
     transcriptionMode: null,

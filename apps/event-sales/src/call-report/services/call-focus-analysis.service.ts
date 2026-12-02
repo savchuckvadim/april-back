@@ -18,15 +18,21 @@ import type { VibecodeStructuredCompletionWithUsage } from '@lib/vibecode';
 import { StructuredLlmGateway, isRetryableLlmError } from '@lib/llm-gateway';
 import { AgentCallAnalysisDto } from '../../agent-gate/dto/agent-analysis-request.dto';
 import { applyConnectionLostRules } from '../../agent-gate/services/agent-analysis-connection-lost.util';
+import { applyAnalysisRules } from '../../agent-gate/services/agent-analysis-rules.util';
 import { dedupeSectionsWithLog } from '../../agent-gate/services/agent-analysis-sections.util';
 import {
     DECISION_CALL_BLOCK,
     EVENT_INVITE_CALL_BLOCK,
     REFINE_CALL_BLOCK,
     renderCallTypeProfile,
-    renderPresentationStrictnessBlock,
     buildDeepAnalysisUserContent,
 } from '../contracts/call-deep-analysis.contract';
+import { renderAnalysisRulesBlock } from '../analysis-rules/analysis-rules.util';
+import {
+    NO_PORTAL_PROMPT_SETTINGS,
+    portalPromptSettingsOf,
+    type PortalPromptSettings,
+} from '../analysis-rules/portal-prompt.util';
 import {
     QUOTE_EVIDENCE_ENABLED,
     afterPresentationBlockFor,
@@ -66,6 +72,7 @@ import {
 import {
     STORED_FOCUS_PASSES_KEY,
     buildStoredFocusPasses,
+    storedPassesMatchRules,
     type StoredFocusPasses,
 } from './call-focus-stored.util';
 import { CallReportSettingsService } from './call-report-settings.service';
@@ -226,15 +233,19 @@ export class CallFocusAnalysisService {
         return '';
     }
 
-    /** Поправка строгости презентации (настройка портала) — fail-open. */
-    private async buildStrictnessBlock(domain: string): Promise<string> {
+    /**
+     * Поправки задания из настроек портала — строгость презентации и правила
+     * разбора — одним чтением; fail-open: не прочитались — без поправок.
+     */
+    private async portalPromptOf(
+        domain: string,
+    ): Promise<PortalPromptSettings> {
         try {
-            const settings = await this.reportSettings.resolve(domain);
-            return renderPresentationStrictnessBlock(
-                settings.presentationStrictness,
+            return portalPromptSettingsOf(
+                await this.reportSettings.resolve(domain),
             );
         } catch {
-            return '';
+            return NO_PORTAL_PROMPT_SETTINGS;
         }
     }
 
@@ -305,7 +316,7 @@ export class CallFocusAnalysisService {
         const response = await this.callMethodology(
             pass,
             methodologyContextOf(materials) +
-                (await this.commonTailOf(domain, callType)),
+                (await this.commonTailOf(domain, callType)).tail,
             this.buildUserContent(text, callType, passportBlock),
             domain,
             // Повтора у разовой проверки нет — тревогу не откладываем.
@@ -341,22 +352,30 @@ export class CallFocusAnalysisService {
 
     /**
      * Общие поправки разбора (этап звонка, требование закрытия хвоста/5К,
-     * строгость презентации) — идут в КАЖДЫЙ проход вместе с материалами.
+     * строгость презентации, правила разбора портала для этого типа) — идут
+     * в КАЖДЫЙ проход вместе с материалами. Вместе с текстом — поправки
+     * портала, из которых он собран: метка правил разбора ставится по ним.
      */
     private async commonTailOf(
         domain: string,
         callType: string | null,
         quoteEvidence = QUOTE_EVIDENCE_ENABLED,
-    ): Promise<string> {
-        return (
+    ): Promise<{ tail: string; portal: PortalPromptSettings }> {
+        const head =
             this.buildStageBlock(callType) +
             (await this.buildAfterPresentationBlock(
                 domain,
                 callType,
                 quoteEvidence,
-            )) +
-            (await this.buildStrictnessBlock(domain))
-        );
+            ));
+        const portal = await this.portalPromptOf(domain);
+        return {
+            tail:
+                head +
+                portal.strictnessBlock +
+                renderAnalysisRulesBlock(portal.rules, callType),
+            portal,
+        };
     }
 
     /**
@@ -407,7 +426,7 @@ export class CallFocusAnalysisService {
             const quoteEvidence =
                 options?.quoteEvidence ?? QUOTE_EVIDENCE_ENABLED;
             const passes = buildFocusPasses({ quoteEvidence, callType });
-            const commonTail = await this.commonTailOf(
+            const { tail: commonTail, portal } = await this.commonTailOf(
                 domain,
                 callType,
                 quoteEvidence,
@@ -429,8 +448,14 @@ export class CallFocusAnalysisService {
             // Догон неполного разбора приносит сохранённые ответы проходов:
             // такие проходы заново не вызываются (call-focus-stored.util.ts).
             // При длинном пути проходы идут заново: ответы по полному тексту
-            // и по частям не смешиваем.
-            const stored = longInput ? undefined : options?.stored;
+            // и по частям не смешиваем; с другим набором правил разбора
+            // портала — тоже (вызывающий сверяет заранее, здесь — страховка).
+            const stored =
+                longInput ||
+                !options?.stored ||
+                !storedPassesMatchRules(options.stored, portal.rulesTag)
+                    ? undefined
+                    : options.stored;
             // Ответ прохода методики годится, пока у портала та же методика
             // той же версии и тех же пунктов, и только полный.
             const storedMethodology = methodologyPass
@@ -584,6 +609,9 @@ export class CallFocusAnalysisService {
             // Тип, по которому строилось задание с цитатами: «хвост» и 5К в
             // нём только у презентации (журнал приёма сверяет с итоговым).
             if (quoteEvidence) dto.taskCallType = callType;
+            // Задание шло с правилами разбора портала — их метка уходит в
+            // версии разбора; без правил поля нет, разбор прежний.
+            if (portal.rulesTag) dto.rulesTag = portal.rulesTag;
             // Неполный разбор уносит ответы выживших проходов — догону
             // останется позвать только недостающее. Полный их не несёт; при
             // длинном пути не несёт и неполный (ответы по частям — не те).
@@ -596,6 +624,7 @@ export class CallFocusAnalysisService {
                         byKey,
                         methodologyPassToStore(methodologyResult, resolved),
                         promptVersionFor(quoteEvidence),
+                        portal.rulesTag,
                     ),
                 };
             }
@@ -611,11 +640,17 @@ export class CallFocusAnalysisService {
             // Обрыв связи — не вина менеджера (26.11.2026): закрытие и отказ,
             // до которых разговор не дошёл, становятся неактуальными ДО
             // ограничителей — иначе ограничитель успел бы срезать их оценку.
+            // Правила разбора портала — тоже до ограничителей, по метке
+            // правил этого разбора (без правил разбор не меняется).
             Object.assign(
                 dto,
-                applyConnectionLostRules(
+                applyAnalysisRules(
                     `Фокус-разбор (${domain})`,
-                    dto,
+                    applyConnectionLostRules(
+                        `Фокус-разбор (${domain})`,
+                        dto,
+                        this.logger,
+                    ),
                     this.logger,
                 ),
             );

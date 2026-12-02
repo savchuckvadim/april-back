@@ -175,11 +175,14 @@ export function buildRegistryHash(codes: readonly string[]): string {
 
 /**
  * Версии текущего разбора; registryHash — от buildRegistryHash, methodology —
- * метка «код@версия» методики портала (нет — поле отсутствует).
+ * метка «код@версия» методики портала, rules — метка правил разбора портала
+ * «имя@версия,…» (02.12.2026; без даты — ряд не рвёт). Нет метки — поля нет
+ * вовсе: разбор без правил несёт прежний набор версий.
  */
 export function buildAnalysisVersions(
     registryHash: string,
     methodology?: string | null,
+    rules?: string | null,
 ): AnalysisVersions {
     return {
         prompt: CALL_REPORT_PROMPT_VERSION,
@@ -188,7 +191,19 @@ export function buildAnalysisVersions(
         attribution: CALL_REPORT_ATTRIBUTION_VERSION,
         classifier: CALL_REPORT_CLASSIFIER_VERSION,
         ...(methodology ? { methodology } : {}),
+        ...(rules ? { rules } : {}),
     };
+}
+
+/**
+ * Метка правил разбора для versions: её ставит фокус-разбор (или цельный)
+ * служебным полем `rulesTag`, когда задание шло с правилами портала;
+ * разбор без правил — null.
+ */
+export function rulesTagOf(analysis: {
+    rulesTag?: string | null;
+}): string | null {
+    return analysis.rulesTag || null;
 }
 
 /** Метка методики разбора для versions: «код@версия»; разбор без методики — null. */
