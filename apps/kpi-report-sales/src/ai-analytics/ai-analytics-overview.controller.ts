@@ -141,7 +141,7 @@ export class AiAnalyticsOverviewController {
         return this.byTypeUseCase.execute(dto, access);
     }
 
-    @PortalSessionProtected()
+    @PortalSessionProtected({ viewAs: false })
     @Post('settings/save')
     @HttpCode(200)
     @ApiOperation({

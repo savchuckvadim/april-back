@@ -178,7 +178,7 @@ export class AiAnalyticsController {
         };
     }
 
-    @PortalSessionProtected()
+    @PortalSessionProtected({ viewAs: false })
     @Post('feedback')
     @HttpCode(200)
     @ApiOperation({
@@ -239,7 +239,7 @@ export class AiAnalyticsController {
         };
     }
 
-    @PortalSessionProtected()
+    @PortalSessionProtected({ viewAs: false })
     @Post('cache/reset')
     @HttpCode(200)
     @ApiOperation({
@@ -265,7 +265,7 @@ export class AiAnalyticsController {
         return { deletedCount, pattern };
     }
 
-    @PortalSessionProtected()
+    @PortalSessionProtected({ viewAs: false })
     @Post('push')
     @HttpCode(200)
     @ApiOperation({

@@ -61,7 +61,9 @@ export class AiAnalyticsRopMarkController {
         private readonly ropMark: RopMarkUseCase,
     ) {}
 
-    @PortalSessionProtected()
+    // Подбор без сохранённого — запись «первый подбор недели»; фронт в
+    // «Смотреть как…» pick не шлёт (только list).
+    @PortalSessionProtected({ viewAs: false })
     @Post(AI_ROP_MARK_ROUTES.pick)
     @HttpCode(200)
     @ApiOperation({
@@ -138,7 +140,7 @@ export class AiAnalyticsRopMarkController {
         };
     }
 
-    @PortalSessionProtected()
+    @PortalSessionProtected({ viewAs: false })
     @Post(AI_ROP_MARK_ROUTES.save)
     @HttpCode(200)
     @ApiOperation({

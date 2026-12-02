@@ -17,20 +17,45 @@ import { AuthJwtPayload, AuthUser } from '../types/auth-user.interface';
 import { Role } from '../types/role.enum';
 import {
     PORTAL_SESSION_ENFORCE_KEY,
+    PORTAL_SESSION_VIEW_AS_KEY,
     PortalSessionGuardMode,
-    PortalSessionRejectReason,
 } from './portal-session.const';
+import {
+    domainMismatch,
+    NOT_STRING_DETAIL,
+    type PortalSessionRejection,
+    requesterMismatch,
+    viewAsWriteForbidden,
+} from './portal-session-rejection';
+import {
+    bodyField,
+    bodyOf,
+    errorText,
+    isDigitsId,
+    logDomain,
+    logId,
+    oneLine,
+    routeOf,
+} from './portal-session-request.util';
+import {
+    PORTAL_SESSION_VIEW_AS_CHECK,
+    type PortalSessionViewAs,
+    type PortalSessionViewAsCheck,
+} from './portal-session-view-as.port';
 
-/** Запрос с portal-context сессией: guard кладёт payload в `user`. */
+/**
+ * Запрос с portal-context сессией: guard кладёт payload ключа в `user`, а
+ * при пропуске «Смотреть как…» — ещё и факт режима (кто смотрит и за кого).
+ */
 export interface PortalSessionRequest extends Request {
     user?: AuthUser;
+    portalSessionViewAs?: PortalSessionViewAs;
 }
 
-interface PortalSessionRejection {
-    reason: PortalSessionRejectReason;
-    message: string;
-    detail?: string;
-}
+/** Итог проверки ключа, роли и домена — до сверки requesterUserId. */
+type SessionCheck =
+    | { ok: true; user: AuthJwtPayload; body: Record<string, unknown> }
+    | { ok: false; rejection: PortalSessionRejection };
 
 /**
  * Guard мутирующих ручек, принимающих `domain` и `requesterUserId` в теле:
@@ -38,6 +63,16 @@ interface PortalSessionRejection {
  * или сессией маркетплейса), а тело — совпадать с сессией: домен с
  * доменом токена, requesterUserId — с Bitrix-id токена. Так подменить
  * тело от имени руководителя нельзя (вопрос владельцу A3, вариант 1).
+ * Поле тела не строкой и не числом (объект, массив, boolean) — несовпадение.
+ *
+ * «Смотреть как…» — режим только для чтения. Чужой requesterUserId
+ * допустим, если: ручка не помечена `viewAs: false` (пишущие ручки), в
+ * теле есть строковый `domain` (сверен с ключом), requesterUserId — цифры,
+ * приложение дало порт {@link PORTAL_SESSION_VIEW_AS_CHECK} и порт ответил
+ * строго `true` про владельца ключа. Порт спрашивается после проверок
+ * ключа, роли и домена и только при несовпадении; иначе (и при ошибке
+ * порта) — отказ `requester_mismatch`. В `request.user` всегда владелец
+ * ключа, в `request.portalSessionViewAs` — факт режима.
  *
  * Режим — `AuthModuleOptions.portalSession.guardMode`
  * (`PORTAL_SESSION_GUARD_MODE`): off / report / enforce, см.
@@ -57,22 +92,28 @@ export class PortalSessionGuard implements CanActivate {
         private readonly tokens: AuthTokenService,
         @Inject(AUTH_OPTIONS) private readonly options: AuthModuleOptions,
         @Optional() private readonly reflector?: Reflector,
+        @Optional()
+        @Inject(PORTAL_SESSION_VIEW_AS_CHECK)
+        private readonly viewAs?: PortalSessionViewAsCheck,
     ) {}
 
-    canActivate(context: ExecutionContext): boolean {
+    async canActivate(context: ExecutionContext): Promise<boolean> {
         const mode = this.modeFor(context);
         if (mode === 'off') return true;
 
         const request = context
             .switchToHttp()
             .getRequest<PortalSessionRequest>();
-        const rejection = this.inspect(request);
+        const rejection = await this.inspect(
+            request,
+            this.viewAsOpenFor(context),
+        );
         if (!rejection) return true;
 
         if (mode === 'report') {
-            this.logger.warn(
+            this.warn(
                 `portal-session (report): ${rejection.reason} — ` +
-                    `${request.method} ${request.originalUrl ?? request.url}` +
+                    routeOf(request) +
                     (rejection.detail ? ` (${rejection.detail})` : ''),
             );
             return true;
@@ -85,88 +126,159 @@ export class PortalSessionGuard implements CanActivate {
 
     /** Режим проверки: пометка ручки «всегда проверять» главнее окружения. */
     private modeFor(context: ExecutionContext): PortalSessionGuardMode {
-        const enforced = this.reflector?.getAllAndOverride<boolean>(
-            PORTAL_SESSION_ENFORCE_KEY,
-            [context.getHandler(), context.getClass()],
-        );
-        return enforced === true
+        return this.metaOf(PORTAL_SESSION_ENFORCE_KEY, context) === true
             ? 'enforce'
             : this.options.portalSession.guardMode;
     }
 
+    /**
+     * «Смотреть как…» на ручке: без Reflector пометку `viewAs: false`
+     * прочитать нельзя — считаем закрытым (отказ в безопасную сторону).
+     */
+    private viewAsOpenFor(context: ExecutionContext): boolean {
+        return (
+            this.reflector !== undefined &&
+            this.metaOf(PORTAL_SESSION_VIEW_AS_KEY, context) !== false
+        );
+    }
+
+    /** Пометка ручки (метод главнее класса); без Reflector — нет пометок. */
+    private metaOf(
+        key: string,
+        context: ExecutionContext,
+    ): boolean | undefined {
+        return this.reflector?.getAllAndOverride<boolean | undefined>(key, [
+            context.getHandler(),
+            context.getClass(),
+        ]);
+    }
+
     /** null — запрос прошёл (user положен в request); иначе причина отказа. */
-    private inspect(
+    private async inspect(
         request: PortalSessionRequest,
-    ): PortalSessionRejection | null {
+        viewAsOpen: boolean,
+    ): Promise<PortalSessionRejection | null> {
+        const session = this.verifySession(request);
+        if (!session.ok) return session.rejection;
+        const { user, body } = session;
+
+        const requester = bodyField(body, 'requesterUserId');
+        if (requester.kind === 'invalid') {
+            return requesterMismatch(`requesterUserId ${NOT_STRING_DETAIL}`);
+        }
+        if (
+            requester.kind === 'text' &&
+            requester.value !== user.bitrixUserId
+        ) {
+            const detail = `${logId(requester.value)} ≠ ${user.bitrixUserId ?? 'в токене нет пользователя'}`;
+            if (!viewAsOpen) return viewAsWriteForbidden(detail);
+            const viewAs = await this.viewAsOf(
+                user,
+                requester.value,
+                body,
+                request,
+            );
+            if (!viewAs) return requesterMismatch(detail);
+            request.portalSessionViewAs = viewAs;
+        }
+        request.user = user;
+        return null;
+    }
+
+    /** Ключ, роль и домен тела — в прежнем порядке, без обращения к порту. */
+    private verifySession(request: PortalSessionRequest): SessionCheck {
+        const reject = (rejection: PortalSessionRejection): SessionCheck => ({
+            ok: false,
+            rejection,
+        });
         const [type, token] = request.headers.authorization?.split(' ') ?? [];
         if (type !== 'Bearer' || !token) {
-            return {
+            return reject({
                 reason: 'missing_token',
                 message:
                     'Нужен portal-context токен (Bearer) — получите его через POST auth/portal-session',
-            };
+            });
         }
         let user: AuthJwtPayload;
         try {
             user = this.tokens.verify(token);
         } catch {
-            return {
+            return reject({
                 reason: 'invalid_token',
                 message:
                     'Невалидный или просроченный portal-context токен — переоткройте приложение из Битрикс24',
-            };
+            });
         }
         if (user.role !== Role.CLIENT) {
-            return {
+            return reject({
                 reason: 'wrong_role',
                 message:
                     'Ручка доступна только portal-context сессии (role=CLIENT)',
-            };
+            });
         }
         const body = bodyOf(request);
-        const domain = stringField(body, 'domain');
+        const domain = bodyField(body, 'domain');
+        if (domain.kind === 'invalid') {
+            return reject(domainMismatch(`domain ${NOT_STRING_DETAIL}`));
+        }
         if (
-            domain !== null &&
+            domain.kind === 'text' &&
             (user.domain === undefined ||
-                domain.toLowerCase() !== user.domain.toLowerCase())
+                domain.value.toLowerCase() !== user.domain.toLowerCase())
         ) {
-            return {
-                reason: 'domain_mismatch',
-                message: 'Домен запроса не совпадает с доменом сессии',
-                detail: `${domain} ≠ ${user.domain ?? 'в токене нет домена'}`,
-            };
+            return reject(
+                domainMismatch(
+                    `${logDomain(domain.value)} ≠ ${user.domain ?? 'в токене нет домена'}`,
+                ),
+            );
         }
-        const requester = stringField(body, 'requesterUserId');
-        if (
-            requester !== null &&
-            (user.bitrixUserId === undefined || requester !== user.bitrixUserId)
-        ) {
-            return {
-                reason: 'requester_mismatch',
-                message:
-                    'requesterUserId запроса не совпадает с пользователем сессии',
-                detail: `${requester} ≠ ${user.bitrixUserId ?? 'в токене нет пользователя'}`,
-            };
-        }
-        request.user = user;
-        return null;
+        return { ok: true, user, body };
     }
-}
 
-function bodyOf(request: Request): Record<string, unknown> {
-    const body: unknown = request.body;
-    return body && typeof body === 'object'
-        ? (body as Record<string, unknown>)
-        : {};
-}
+    /**
+     * Факт «Смотреть как…», если его можно признать: строковый domain в
+     * теле (уже сверен с ключом), домен и пользователь в ключе,
+     * requesterUserId — цифры, порт ответил строго `true`. Иначе null;
+     * ошибка порта (и синхронная) — null с предупреждением в журнале.
+     */
+    private async viewAsOf(
+        user: AuthJwtPayload,
+        viewedUserId: string,
+        body: Record<string, unknown>,
+        request: PortalSessionRequest,
+    ): Promise<PortalSessionViewAs | null> {
+        const { domain, bitrixUserId: actorUserId } = user;
+        if (
+            !this.viewAs ||
+            domain === undefined ||
+            actorUserId === undefined ||
+            typeof body.domain !== 'string' ||
+            !isDigitsId(viewedUserId)
+        ) {
+            return null;
+        }
+        let answer: unknown;
+        try {
+            answer = await this.viewAs.canViewAs(domain, actorUserId);
+        } catch (error) {
+            this.warn(
+                `portal-session: проверка «Смотреть как…» не ответила, ` +
+                    `отказ — ${routeOf(request)} (${errorText(error)})`,
+            );
+            return null;
+        }
+        if (answer !== true) return null;
+        this.logger.log(
+            oneLine(
+                `portal-session: суперпользователь ${actorUserId} смотрит как ` +
+                    `${logId(viewedUserId)} — ${routeOf(request)}`,
+            ),
+        );
+        return { domain, actorUserId, viewedUserId };
+    }
 
-/** Строковое поле тела (число приводится к строке); null — поля нет. */
-function stringField(
-    body: Record<string, unknown>,
-    key: string,
-): string | null {
-    const value = body[key];
-    if (typeof value === 'string') return value;
-    if (typeof value === 'number') return String(value);
-    return null;
+    /** Предупреждение в журнал одной строкой. */
+    private warn(text: string): void {
+        this.logger.warn(oneLine(text));
+    }
 }

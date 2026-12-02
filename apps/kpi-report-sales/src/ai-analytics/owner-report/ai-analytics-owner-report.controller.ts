@@ -165,7 +165,7 @@ export class AiAnalyticsOwnerReportController {
         res.end(rendered.buffer);
     }
 
-    @PortalSessionProtected()
+    @PortalSessionProtected({ viewAs: false })
     @Post('owner-report/send')
     @HttpCode(200)
     @ApiOperation({

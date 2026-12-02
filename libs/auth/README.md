@@ -176,6 +176,20 @@ pnpm jest libs/auth
 - Guard требует `Authorization: Bearer <jwt>` роли CLIENT и сверяет
   `body.domain` с `domain` токена, `body.requesterUserId` — с `bitrixUserId`.
   Токен без claim-а домена к ручкам с доменом в теле не допускается.
+  Поле `domain`/`requesterUserId` не строкой и не числом (объект, массив,
+  boolean) — несовпадение; `null` — как отсутствие поля.
+- «Смотреть как…» — только чтение: чужой `requesterUserId` пропускается,
+  только если ручка не помечена `@PortalSessionProtected({ viewAs: false })`
+  (так помечаются пишущие ручки), в теле строковый `domain`, а приложение
+  дало необязательный порт `PORTAL_SESSION_VIEW_AS_CHECK`
+  (`PortalSessionViewAsCheck.canViewAs(domain, sessionUserId)`) и тот
+  ответил строго `true` про владельца ключа. В `request.user` остаётся
+  владелец ключа, в `request.portalSessionViewAs` — кто смотрит и за кого,
+  в журнал — строка `суперпользователь … смотрит как …`. Иначе —
+  `requester_mismatch` (kpi-report-sales даёт порт по `vendor_super_users`).
+  Пометку `viewAs: false` на классе нельзя переоткрыть на методе: на ручке
+  класса «Смотреть как…» закрыт всегда.
+  Значения из тела в журнале очищаются (id — только цифры, без переводов строк).
 - Режим `PORTAL_SESSION_GUARD_MODE` (`AuthModuleOptions.portalSession.guardMode`):
   `off` — проверок нет; `report` (по умолчанию) — нарушения в лог, запрос
   проходит (выкатка бэка раньше фронта); `enforce` — 401 / 403. Не зависит
