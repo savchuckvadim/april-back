@@ -1,4 +1,3 @@
-import { renderTranscriptWithTimecodes } from '@lib/call-lib/transcription/types/transcript-segment.types';
 import {
     ForbiddenException,
     Injectable,
@@ -24,6 +23,7 @@ import {
     AgentPendingCallDto,
 } from '../dto/agent-response.dto';
 import { AgentBitrixContextService } from './agent-bitrix-context.service';
+import { AgentSpeakerLabelsService } from './agent-speaker-labels.service';
 
 // Ре-экспорты для существующих импортов agent-gate: константы теперь в
 // @lib/call-lib (ai-record-types.const), типы контекста — в
@@ -46,6 +46,7 @@ export class AgentCallPackageService {
         private readonly aiService: AiService,
         private readonly bitrixContext: AgentBitrixContextService,
         private readonly callTypeRegistry: CallTypeRegistryService,
+        private readonly speakerLabels: AgentSpeakerLabelsService,
     ) {}
 
     /**
@@ -223,10 +224,9 @@ export class AgentCallPackageService {
                 hasAgentAnalysis,
                 callType ?? undefined,
             ),
-            // Внешнему агенту — расшифровка с таймкодами (П6), если есть.
-            transcript:
-                renderTranscriptWithTimecodes(row.segments ?? []) ||
-                (row.text ?? ''),
+            // Внешнему агенту — расшифровка с таймкодами (П6), если есть;
+            // подписи говорящих — только при включённой разметке на портале.
+            transcript: await this.speakerLabels.transcriptOf(row),
             aiResults: aiRecords.map(record => this.toAiResultDto(record)),
             classification: this.toClassification(classifyRecord),
             typeProfile: callType ? (typeProfiles[callType] ?? null) : null,

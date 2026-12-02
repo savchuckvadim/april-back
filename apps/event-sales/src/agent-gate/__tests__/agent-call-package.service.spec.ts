@@ -1,4 +1,5 @@
 import { AgentCallPackageService } from '../services/agent-call-package.service';
+import { AgentSpeakerLabelsService } from '../services/agent-speaker-labels.service';
 
 const row = (id: string): Record<string, unknown> => ({
     id,
@@ -22,6 +23,8 @@ const makeDeps = (options: {
     rows: ReturnType<typeof row>[];
     agentAnalyzedIds?: string[];
     classifyRecords?: Record<string, unknown>[];
+    /** Настройка портала speakerLabelsEnabled. */
+    speakerLabelsEnabled?: boolean;
 }) => {
     const store = {
         findDonePipeline: jest.fn().mockResolvedValue(options.rows),
@@ -89,13 +92,19 @@ const makeDeps = (options: {
         resolve: jest.fn().mockResolvedValue(registry),
         builtin: jest.fn().mockReturnValue(registry),
     };
+    const portalAiSettings = {
+        getByDomain: jest.fn().mockResolvedValue({
+            speakerLabelsEnabled: options.speakerLabelsEnabled ?? false,
+        }),
+    };
     const service = new AgentCallPackageService(
         store as never,
         aiService as never,
         bitrixContext as never,
         callTypeRegistry as never,
+        new AgentSpeakerLabelsService(portalAiSettings as never),
     );
-    return { service, store };
+    return { service, store, portalAiSettings };
 };
 
 describe('AgentCallPackageService', () => {
@@ -217,5 +226,59 @@ describe('AgentCallPackageService', () => {
             ['1', 'presentation'],
             ['2', null],
         ]);
+    });
+
+    describe('подписи говорящих в расшифровке пакета (T4b)', () => {
+        const labelledRow = () => ({
+            ...row('1'),
+            segments: [
+                {
+                    startSec: 0,
+                    endSec: 4,
+                    speaker: 'manager',
+                    text: 'Добрый день',
+                },
+                { startSec: 5, endSec: 9, speaker: 'client', text: 'Слушаю' },
+            ],
+        });
+
+        it('разметка на портале выключена — подписи снимаются, настройки читаются один раз', async () => {
+            const { service, portalAiSettings } = makeDeps({
+                rows: [labelledRow()],
+            });
+
+            const pkg = await service.getPackage('1');
+
+            expect(pkg.transcript).toBe(
+                ['[00:00] Добрый день', '[00:05] Слушаю'].join('\n'),
+            );
+            expect(portalAiSettings.getByDomain).toHaveBeenCalledTimes(1);
+        });
+
+        it('включена — агент видит подписи', async () => {
+            const { service } = makeDeps({
+                rows: [labelledRow()],
+                speakerLabelsEnabled: true,
+            });
+
+            const pkg = await service.getPackage('1');
+
+            expect(pkg.transcript).toBe(
+                [
+                    '[00:00] Менеджер: Добрый день',
+                    '[00:05] Клиент: Слушаю',
+                ].join('\n'),
+            );
+        });
+
+        it('подписей в строке нет — настройки не читаются', async () => {
+            const { service, portalAiSettings } = makeDeps({
+                rows: [row('1')],
+            });
+
+            await service.getPackage('1');
+
+            expect(portalAiSettings.getByDomain).not.toHaveBeenCalled();
+        });
     });
 });

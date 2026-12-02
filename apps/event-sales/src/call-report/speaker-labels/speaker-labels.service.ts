@@ -6,16 +6,13 @@ import {
     type TranscriptionPipelineView,
 } from '@lib/call-lib';
 import { StructuredLlmGateway } from '@lib/llm-gateway';
-import {
-    CallReportSettingsService,
-    type EffectiveCallReportSettings,
-} from '../services/call-report-settings.service';
 import { applySpeakerLabels } from './speaker-labels-apply.util';
 import {
     withoutSpeakerLabels,
     type PreparedTranscriptRow,
     type SpeakerLabeller,
     type SpeakerLabelsMode,
+    type SpeakerLabelsSettings,
 } from './speaker-labels-row.util';
 import { runSpeakerLabelsPass } from './speaker-labels.pass';
 
@@ -29,7 +26,9 @@ import { runSpeakerLabelsPass } from './speaker-labels.pass';
  * печатает «Менеджер:» / «Клиент:», промпты разбора не меняются.
  *
  * Настройка выключена — строка без подписей, даже если они сохранены раньше
- * (выключатель обратим, сохранённое не удаляется). Любой сбой — модель,
+ * (выключатель обратим, сохранённое не удаляется). Настройки сервис не
+ * читает: их передаёт вызывающий, уже прочитавший их на свой прогон, — с
+ * выключенной настройкой пути разбора не делают лишних чтений. Любой сбой — модель,
  * шлюз, неполный ответ, срок, запись в базу — уходит в журнал, строка
  * остаётся без новых подписей, разбор не падает.
  *
@@ -40,23 +39,24 @@ export class SpeakerLabelsService implements SpeakerLabeller {
     private readonly logger = new Logger(SpeakerLabelsService.name);
 
     constructor(
-        private readonly settingsService: CallReportSettingsService,
         private readonly llm: StructuredLlmGateway,
         private readonly transcriptionStore: TranscriptionStoreService,
     ) {}
 
+    /**
+     * `settings` — настройки портала, уже прочитанные вызывающим на свой
+     * прогон (сам сервис их не читает); нет или разметка выключена — строка
+     * без подписей.
+     */
     async prepareRow(
         row: TranscriptionPipelineView,
         domain: string,
         mode: SpeakerLabelsMode,
+        settings?: SpeakerLabelsSettings,
     ): Promise<PreparedTranscriptRow> {
-        const plain: PreparedTranscriptRow = {
-            row: withoutSpeakerLabels(row),
-            completions: [],
-        };
-        if (mode === 'none') return plain;
-        const settings = await this.settingsOf(domain);
-        if (!settings?.speakerLabelsEnabled) return plain;
+        if (mode === 'none' || !settings?.speakerLabelsEnabled) {
+            return { row: withoutSpeakerLabels(row), completions: [] };
+        }
         const segments = row.segments;
         if (
             mode === 'stored' ||
@@ -74,7 +74,7 @@ export class SpeakerLabelsService implements SpeakerLabeller {
         row: TranscriptionPipelineView,
         segments: TranscriptSegment[],
         domain: string,
-        settings: EffectiveCallReportSettings,
+        settings: SpeakerLabelsSettings,
         persist: boolean,
     ): Promise<PreparedTranscriptRow> {
         const title = `Разметка говорящих (${domain}, расшифровка ${row.id})`;
@@ -140,20 +140,6 @@ export class SpeakerLabelsService implements SpeakerLabeller {
                 `${title}: подписи не сохранены — ${(error as Error).message}`,
             );
             return false;
-        }
-    }
-
-    /** Настройки портала; не прочитались — null (разметка как выключенная). */
-    private async settingsOf(
-        domain: string,
-    ): Promise<EffectiveCallReportSettings | null> {
-        try {
-            return await this.settingsService.resolve(domain);
-        } catch (error) {
-            this.logger.warn(
-                `Разметка говорящих (${domain}): настройки не прочитаны — без подписей: ${(error as Error).message}`,
-            );
-            return null;
         }
     }
 }

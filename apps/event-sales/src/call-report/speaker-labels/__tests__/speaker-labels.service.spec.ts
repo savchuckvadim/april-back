@@ -4,6 +4,11 @@ import {
     permanentError,
     type ModelHandler,
 } from '../../conversation/__tests__/conversation-model.fixture';
+import type { TranscriptionPipelineView } from '@lib/call-lib';
+import type {
+    SpeakerLabelsMode,
+    SpeakerLabelsSettings,
+} from '../speaker-labels-row.util';
 import { SpeakerLabelsService } from '../speaker-labels.service';
 import {
     alternatingLabels,
@@ -17,7 +22,7 @@ import {
 
 /**
  * SpeakerLabelsService.prepareRow: какую строку видит модель в прогоне по
- * режиму и настройке портала, когда зовётся модель и когда подписи пишутся
+ * режиму и настройкам портала (их передаёт вызывающий), когда зовётся модель и когда подписи пишутся
  * в базу — и что любой сбой не роняет разбор.
  */
 
@@ -31,25 +36,30 @@ function makeService(
     handler: ModelHandler = alternatingLabels,
     settingsOptions: SettingsOptions = {},
 ) {
-    const settings = {
-        resolve: jest.fn().mockResolvedValue({
-            speakerLabelsEnabled: settingsOptions.enabled ?? true,
-            ownOrgNames: settingsOptions.ownOrgNames ?? [],
-            deepAnalysisModel:
-                settingsOptions.deepAnalysisModel === undefined
-                    ? 'bitrix/deep'
-                    : settingsOptions.deepAnalysisModel,
-        }),
+    const settings: SpeakerLabelsSettings = {
+        speakerLabelsEnabled: settingsOptions.enabled ?? true,
+        ownOrgNames: settingsOptions.ownOrgNames ?? [],
+        deepAnalysisModel:
+            settingsOptions.deepAnalysisModel === undefined
+                ? 'bitrix/deep'
+                : settingsOptions.deepAnalysisModel,
     };
     const model = fakeGateway(handler);
     const store = { saveSegments: jest.fn().mockResolvedValue(true) };
-    const service = new SpeakerLabelsService(
-        settings as never,
+    const real = new SpeakerLabelsService(
         model.gateway as never,
         store as never,
     );
+    // Как его зовут пути разбора: с настройками, уже прочитанными на прогон.
+    const service = {
+        prepareRow: (
+            row: TranscriptionPipelineView,
+            domain: string,
+            mode: SpeakerLabelsMode,
+        ) => real.prepareRow(row, domain, mode, settings),
+    };
 
-    return { service, settings, store, ...model };
+    return { service, real, store, ...model };
 }
 
 const speakersOf = (row: { segments: { speaker: string }[] | null }) =>
@@ -120,12 +130,11 @@ describe('SpeakerLabelsService.prepareRow', () => {
             expect(calls).toHaveLength(0);
         });
 
-        it('настройки не прочитались — как выключенная', async () => {
-            const { service, settings, calls } = makeService();
-            settings.resolve.mockRejectedValue(new Error('нет связи'));
+        it('настройки не переданы — как выключенная (сам сервис их не читает)', async () => {
+            const { real, calls } = makeService();
             const row = rowWith(labelledSegments(2));
 
-            const prepared = await service.prepareRow(row, DOMAIN, 'persist');
+            const prepared = await real.prepareRow(row, DOMAIN, 'persist');
 
             expect(speakersOf(prepared.row)).toEqual(['unknown', 'unknown']);
             expect(calls).toHaveLength(0);
@@ -133,14 +142,13 @@ describe('SpeakerLabelsService.prepareRow', () => {
     });
 
     describe('режимы без модели', () => {
-        it('none — без подписей при любой настройке, настройки даже не читаются', async () => {
-            const { service, settings, calls } = makeService();
+        it('none — без подписей и при включённой настройке', async () => {
+            const { service, calls } = makeService();
             const row = rowWith(labelledSegments(2));
 
             const prepared = await service.prepareRow(row, DOMAIN, 'none');
 
             expect(speakersOf(prepared.row)).toEqual(['unknown', 'unknown']);
-            expect(settings.resolve).not.toHaveBeenCalled();
             expect(calls).toHaveLength(0);
         });
 

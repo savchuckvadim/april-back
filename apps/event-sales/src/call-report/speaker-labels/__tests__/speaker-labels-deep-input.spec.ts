@@ -19,6 +19,8 @@ import {
 } from '../speaker-labels-deep-input';
 import {
     DOMAIN,
+    LABELS_OFF,
+    LABELS_ON,
     labelledSegments,
     rowWith,
     unlabelledSegments,
@@ -75,7 +77,7 @@ const call = (over: Partial<DeepAnalysisCall> = {}): DeepAnalysisCall => ({
     row: rowWith(unlabelledSegments(2)),
     conversation: null,
     domain: DOMAIN,
-    speakerLabelsEnabled: true,
+    settings: LABELS_ON,
     ...over,
 });
 
@@ -122,6 +124,7 @@ describe('deepAnalysisInputOf', () => {
             row,
             DOMAIN,
             'persist',
+            LABELS_ON,
         );
         expect(input.transcript).toContain('Менеджер: Фраза 0');
         expect(input.evidence).toEqual({
@@ -141,7 +144,7 @@ describe('deepAnalysisInputOf', () => {
                 labeller,
                 { findPipelineById: jest.fn() },
                 logger(),
-                call({ row, speakerLabelsEnabled: false }),
+                call({ row, settings: LABELS_OFF }),
             );
 
             expect(input).toEqual({
@@ -161,7 +164,7 @@ describe('deepAnalysisInputOf', () => {
                 labeller,
                 { findPipelineById: jest.fn() },
                 logger(),
-                call({ row, speakerLabelsEnabled: false }),
+                call({ row, settings: LABELS_OFF }),
             );
 
             expect(input.transcript).not.toMatch(/Менеджер|Клиент/);
@@ -183,7 +186,7 @@ describe('deepAnalysisInputOf', () => {
                 call({
                     row: rows[1],
                     conversation: resolution,
-                    speakerLabelsEnabled: false,
+                    settings: LABELS_OFF,
                 }),
             );
 

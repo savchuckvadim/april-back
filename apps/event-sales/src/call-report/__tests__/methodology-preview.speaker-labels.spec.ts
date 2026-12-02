@@ -66,6 +66,9 @@ function makeUseCase(
             talkRatioMax: 60,
         }),
     };
+    const settingsService = {
+        resolve: jest.fn().mockResolvedValue(SETTINGS),
+    };
     const useCase = new MethodologyPreviewUseCase(
         {
             write: jest.fn((state: MethodologyPreviewState) =>
@@ -81,12 +84,15 @@ function makeUseCase(
             build: jest.fn().mockResolvedValue({}),
             renderForPrompt: jest.fn().mockReturnValue(''),
         } as never,
-        { resolve: jest.fn().mockResolvedValue({}) } as never,
+        settingsService as never,
         speakerLabels as never,
     );
 
-    return { useCase, focusAnalysis };
+    return { useCase, focusAnalysis, settingsService };
 }
+
+/** Настройки портала: разметка включена (вызывающий читает их сам). */
+const SETTINGS = { speakerLabelsEnabled: true, deepAnalysisModel: null };
 
 const DATA = {
     previewId: '0b9f1c9e-6f0e-4a59-9f2b-0f7a8c1d2e3f',
@@ -109,14 +115,18 @@ describe('MethodologyPreviewUseCase: подписи говорящих', () => {
 
     it('после проверок — режим memory, проход методики видит подписи', async () => {
         const speakerLabels = labeller();
-        const { useCase, focusAnalysis } = makeUseCase(speakerLabels);
+        const { useCase, focusAnalysis, settingsService } =
+            makeUseCase(speakerLabels);
 
         await useCase.execute(DATA);
 
+        // Настройки читаются один раз — для модели и для разметки (T1).
+        expect(settingsService.resolve).toHaveBeenCalledTimes(1);
         expect(speakerLabels.prepareRow).toHaveBeenCalledWith(
             STORED_ROW,
             DOMAIN,
             'memory',
+            SETTINGS,
         );
         expect(callArg(focusAnalysis.runMethodologyPass, 1)).toBe(
             '[00:00] Менеджер: Фраза 0 без подписи говорящего\n[00:05] Клиент: Фраза 1 без подписи говорящего',

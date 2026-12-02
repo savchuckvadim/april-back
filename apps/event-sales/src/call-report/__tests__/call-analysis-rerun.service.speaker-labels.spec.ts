@@ -8,6 +8,7 @@ import {
 import {
     callArg,
     callArgsOf,
+    LABELS_ON,
     labelledSegments,
     rowWith,
     unlabelledSegments,
@@ -21,6 +22,9 @@ import {
  */
 
 const STORED_ROW = rowWith(unlabelledSegments(2));
+
+/** Сохранённые проходы неполного разбора — в том виде, как их пишет конвейер. */
+const PASSES = { promptVersion: 'v', passes: { form: {} } };
 
 const LABELLED_ROW: TranscriptionPipelineView = {
     ...STORED_ROW,
@@ -80,6 +84,13 @@ describe('rerunLabelsMode', () => {
         expect(rerunLabelsMode({ source: {}, speakerLabels: 'memory' })).toBe(
             'memory',
         );
+        // test-retest повторяет режим исходного разбора (T3).
+        expect(rerunLabelsMode({ source: {}, speakerLabels: 'none' })).toBe(
+            'none',
+        );
+        expect(rerunLabelsMode({ source: {}, speakerLabels: 'stored' })).toBe(
+            'stored',
+        );
     });
 
     it('сохранённые проходы по тексту без подписей — без подписей; с подписями — сохранённые', () => {
@@ -105,12 +116,15 @@ describe('CallAnalysisRerunService: подписи говорящих', () => {
             transcriptionId: '42',
             source: { callType: 'cold' },
             model: null,
+            speakerLabelsSettings: LABELS_ON,
         });
 
+        // Настройки — те, что прочитал вызывающий (T1): разметка их не читает.
         expect(speakerLabels.prepareRow).toHaveBeenCalledWith(
             STORED_ROW,
             STORED_ROW.domain,
             'persist',
+            LABELS_ON,
         );
         expect(callArg(focusAnalysis.run, 1)).toContain('Менеджер: Фраза 0');
         expect(outcome?.row).toBe(LABELLED_ROW);
@@ -133,24 +147,27 @@ describe('CallAnalysisRerunService: подписи говорящих', () => {
         expect(callArg(speakerLabels.prepareRow, 2)).toBe('memory');
     });
 
-    it('догон с сохранёнными проходами по тексту без подписей — режим none', async () => {
+    it('догон с сохранёнными проходами без отметки и без метки записи (прежние проходы) — режим none, проходы берутся (T6)', async () => {
         const speakerLabels = {
             prepareRow: jest.fn().mockResolvedValue({
                 row: STORED_ROW,
                 completions: [],
             }),
         };
-        const { service } = makeService(speakerLabels);
+        const { service, focusAnalysis } = makeService(speakerLabels);
 
         const outcome = await service.rerun({
             transcriptionId: '42',
             source: {},
             model: null,
-            stored: { form: {} } as never,
+            stored: PASSES,
+            speakerLabelsSettings: LABELS_ON,
         });
 
         expect(callArg(speakerLabels.prepareRow, 2)).toBe('none');
+        expect(callArg(focusAnalysis.run, 4)).toEqual({ stored: PASSES });
         expect(outcome?.speakerLabels).toBe(false);
+        expect(outcome).not.toHaveProperty('storedDropped');
         expect(outcome?.dto.usage).toBeUndefined();
     });
 
@@ -162,6 +179,7 @@ describe('CallAnalysisRerunService: подписи говорящих', () => {
             transcriptionId: '42',
             source: { conversation: CONVERSATION },
             model: null,
+            speakerLabelsSettings: LABELS_ON,
         });
 
         const [row, block, options] = callArgsOf(
@@ -184,6 +202,7 @@ describe('CallAnalysisRerunService: подписи говорящих', () => {
             STORED_ROW,
             STORED_ROW.domain,
             'persist',
+            LABELS_ON,
         );
     });
 
@@ -247,8 +266,6 @@ describe('CallAnalysisRerunService: подписи говорящих', () => {
 });
 
 describe('сохранённые проходы догона и подписи (R5)', () => {
-    const PASSES = { promptVersion: 'v', passes: { form: {} } };
-
     it('storedPassesLabelled: своя отметка проходов важнее метки записи', () => {
         expect(
             storedPassesLabelled({
@@ -294,6 +311,8 @@ describe('сохранённые проходы догона и подписи (
         expect(callArg(speakerLabels.prepareRow, 2)).toBe('stored');
         expect(callArg(focusAnalysis.run, 4)).toBeUndefined();
         expect(outcome?.speakerLabels).toBe(false);
+        // Вызывающий заменит ими сохранённые проходы независимо от числа (T5).
+        expect(outcome?.storedDropped).toBe(true);
     });
 
     it('вид проходов совпадает с прогоном — проходы берутся', async () => {
@@ -305,7 +324,7 @@ describe('сохранённые проходы догона и подписи (
         const { service, focusAnalysis } = makeService(speakerLabels);
         const stored = { ...PASSES, speakerLabels: true };
 
-        await service.rerun({
+        const outcome = await service.rerun({
             transcriptionId: '42',
             source: {},
             model: null,
@@ -313,5 +332,6 @@ describe('сохранённые проходы догона и подписи (
         });
 
         expect(callArg(focusAnalysis.run, 4)).toEqual({ stored });
+        expect(outcome).not.toHaveProperty('storedDropped');
     });
 });

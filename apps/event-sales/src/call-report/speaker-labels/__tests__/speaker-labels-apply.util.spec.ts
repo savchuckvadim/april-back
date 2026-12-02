@@ -11,6 +11,7 @@ import {
 } from '../speaker-labels-row.util';
 import {
     DOMAIN,
+    LABELS_ON,
     labelledSegments,
     rowWith,
     unlabelledSegments,
@@ -160,7 +161,7 @@ describe('preparedRowOf', () => {
         expect(labeller.prepareRow).not.toHaveBeenCalled();
     });
 
-    it('разметка есть — её ответ, по домену строки (или заданному) и режиму', async () => {
+    it('разметка есть — её ответ, по домену строки (или заданному), режиму и настройкам вызывающего', async () => {
         const row = rowWith(unlabelledSegments(2));
         const answer = { row: rowWith(labelledSegments(2)), completions: [] };
         const labeller = { prepareRow: jest.fn().mockResolvedValue(answer) };
@@ -168,19 +169,27 @@ describe('preparedRowOf', () => {
         await expect(preparedRowOf(labeller, row, 'memory')).resolves.toBe(
             answer,
         );
-        await preparedRowOf(labeller, row, 'stored', 'other.bitrix24.ru');
+        await preparedRowOf(
+            labeller,
+            row,
+            'stored',
+            LABELS_ON,
+            'other.bitrix24.ru',
+        );
 
         expect(labeller.prepareRow).toHaveBeenNthCalledWith(
             1,
             row,
             DOMAIN,
             'memory',
+            undefined,
         );
         expect(labeller.prepareRow).toHaveBeenNthCalledWith(
             2,
             row,
             'other.bitrix24.ru',
             'stored',
+            LABELS_ON,
         );
     });
 });

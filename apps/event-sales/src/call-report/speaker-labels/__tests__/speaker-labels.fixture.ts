@@ -7,6 +7,7 @@ import type {
     ModelCall,
     ModelHandler,
 } from '../../conversation/__tests__/conversation-model.fixture';
+import type { SpeakerLabelsSettings } from '../speaker-labels-row.util';
 
 /**
  * Сегменты, строки и ответы модели для тестов разметки говорящих: настоящих
@@ -17,6 +18,19 @@ export const DOMAIN = 'test.bitrix24.ru';
 
 /** Момент чтения строки (updated_at) — по нему сохранение проверяет, что строку не переписали. */
 export const READ_AT = new Date('2026-12-01T10:00:00.000Z');
+
+/** Настройки портала, уже прочитанные вызывающим: разметка включена. */
+export const LABELS_ON: SpeakerLabelsSettings = {
+    speakerLabelsEnabled: true,
+    ownOrgNames: [],
+    deepAnalysisModel: null,
+};
+
+/** Настройки портала, уже прочитанные вызывающим: разметка выключена. */
+export const LABELS_OFF: SpeakerLabelsSettings = {
+    ...LABELS_ON,
+    speakerLabelsEnabled: false,
+};
 
 /** Аргумент `arg` вызова `call` подставной функции. */
 export const callArg = (mock: jest.Mock, arg: number, call = 0): unknown =>
