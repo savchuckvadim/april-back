@@ -129,7 +129,7 @@ describe('страница звонка: спорные пункты метод�
         expect(highlightOf(1)).toMatchObject({ tone: 'neutral' });
     });
 
-    it('счётчик спорных — в блоке; у старой записи без счётчиков спорный не входит в выполненные', () => {
+    it('счётчик спорных — в блоке; у записи без счётчиков спорный — «не знаем»: ни в выполненных, ни в применимых', () => {
         expect(page.methodology).toMatchObject({
             checkpointsDone: 1,
             checkpointsTotal: 2,
@@ -144,8 +144,9 @@ describe('страница звонка: спорные пункты метод�
                 checkpointsDisputed: undefined,
             },
         });
+        // В запасном счёте только «Назвал цену» — спорная проверка не входит.
         expect(legacy.methodology?.checkpointsDone).toBe(1);
-        expect(legacy.methodology?.checkpointsTotal).toBe(2);
+        expect(legacy.methodology?.checkpointsTotal).toBe(1);
         expect(legacy.methodology?.checkpointsDisputed).toBeUndefined();
     });
 });

@@ -119,6 +119,32 @@ describe('страница звонка: пункты-ошибки и слова
         expect(toneOf(2)).toBe('good');
     });
 
+    it('ошибки не было, а цитата есть — подсветки нет: цитата рядом с названием ошибки читалась бы как сама ошибка', () => {
+        const withQuote = pageOf({
+            ...ANALYSIS,
+            methodology: {
+                ...ANALYSIS.methodology,
+                checkpoints: [
+                    point(
+                        'Подменил совместный просмотр демо-доступом',
+                        'missed',
+                        'пришлю демо-доступ',
+                        { kind: 'error' },
+                    ),
+                ],
+            },
+        });
+        const [only] = withQuote.methodology?.checkpoints ?? [];
+        expect(only).toMatchObject({
+            statusTitle: 'Ошибки нет',
+            tone: 'good',
+            highlightId: null,
+        });
+        expect(
+            withQuote.highlights.filter(item => item.kind === 'methodology'),
+        ).toEqual([]);
+    });
+
     it('тон пункта посчитан сервером с учётом вида: допущенная ошибка — bad, не было — good, выполненная проверка — good', () => {
         expect(page.methodology?.checkpoints.map(item => item.tone)).toEqual([
             'bad',

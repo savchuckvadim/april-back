@@ -170,9 +170,13 @@ export function buildCallPageHighlights(
         });
     }
 
+    // Без подсветки: «не относится к звонку» и ошибка, которой не было, —
+    // её цитата (что прозвучало вместо) рядом с названием ошибки читалась
+    // бы как сама ошибка; лента сделки такую цитату тоже не показывает.
     const checkpointIds = (view.methodology?.checkpoints ?? []).map(
         checkpoint =>
-            checkpoint.status === 'not_applicable'
+            checkpoint.status === 'not_applicable' ||
+            (checkpoint.kind === 'error' && checkpoint.status === 'missed')
                 ? null
                 : collector.add({
                       kind: 'methodology',

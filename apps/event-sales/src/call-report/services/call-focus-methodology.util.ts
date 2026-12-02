@@ -150,7 +150,7 @@ export interface MethodologyApplySummary {
 
 /**
  * Расчёт методики по dto без записи в него: пункты, ограничители, итог.
- * `verification` — итог проверки вердиктов (спорные пункты не выполнены);
+ * `verification` — итог проверки вердиктов (спорные пункты — «не знаем»);
  * нет — расчёт прежний.
  */
 export function evaluateMethodologyOfDto(

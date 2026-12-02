@@ -107,14 +107,25 @@ export interface MethodologyGroupAnswer {
     result: unknown;
 }
 
-/** Ответ годится: объект и в нём есть пункты группы (или спирали у запроса спиралей). */
+/** Ответ запроса спиралей: `spirals: null` — показа не было (схема его допускает). */
+const isNullSpirals = (result: unknown): boolean =>
+    typeof result === 'object' &&
+    result !== null &&
+    (result as { spirals?: unknown }).spirals === null;
+
+/**
+ * Ответ годится: объект и в нём есть пункты группы (или спирали у запроса
+ * спиралей). У запроса спиралей `spirals: null` — пустой список, а не
+ * мусор (правка ревью 02.12.2026): иначе разбор без показа вечно неполный.
+ */
 function usableAnswer(
     answer: MethodologyGroupAnswer,
 ): MethodologyPassRaw | null {
     const parsed = parseMethodologyPass(answer.result, answer.request.codes);
     if (parsed === null) return null;
     if (answer.request.group === CHECKPOINT_GROUP_SPIRALS) {
-        return parsed.spirals === null ? null : parsed;
+        if (parsed.spirals !== null) return parsed;
+        return isNullSpirals(answer.result) ? { ...parsed, spirals: [] } : null;
     }
     return parsed.checkpoints.length > 0 ? parsed : null;
 }

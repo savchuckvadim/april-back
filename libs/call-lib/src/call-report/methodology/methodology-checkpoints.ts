@@ -141,14 +141,29 @@ function withDispute(
 }
 
 /**
- * Статус пункта для условий (checkpoint_done / checkpoint_missed и
- * ограничители): спорный «выполнен» считается невыполненным — ненадёжный
- * вердикт не снимает ограничитель «пункт пропущен» и не включает
- * ограничитель «ошибка допущена».
+ * Вердикт пункта неизвестен: спорный «выполнен» (проверка вердиктов) или
+ * пункт не проверен из-за сбоя запроса группы. Такой пункт не штрафует и
+ * не засчитывается (правка ревью 02.12.2026): условия на нём не
+ * выполняются — ни checkpoint_done, ни checkpoint_missed, ограничители по
+ * нему не срабатывают, а пункт-правило, зависящий от него, — «не применимо».
  */
-export const conditionStatusOf = (
-    result: Pick<CheckpointResult, 'status' | 'disputed'>,
-): CheckpointStatus => (result.disputed === true ? 'missed' : result.status);
+export const isVerdictUnknown = (
+    result: Pick<CheckpointResult, 'disputed' | 'unchecked'>,
+): boolean => result.disputed === true || result.unchecked === true;
+
+/**
+ * Статусы пунктов для условий (правила и ограничители): пункты с
+ * неизвестным вердиктом в них не попадают — для условий их статуса нет.
+ */
+export function conditionStatusesOf(
+    results: readonly CheckpointResult[],
+): Record<string, CheckpointStatus> {
+    return Object.fromEntries(
+        results
+            .filter(result => !isVerdictUnknown(result))
+            .map(result => [result.code, result.status]),
+    );
+}
 
 function fromRule(
     checkpoint: MethodologyCheckpoint,
@@ -184,7 +199,9 @@ function fromRule(
 /**
  * Пункты методики для типа звонка: сначала ответы модели, затем правила
  * кода (они могут ссылаться на статусы модельных пунктов). `disputes` —
- * спорные пункты проверки вердиктов: правила видят их невыполненными.
+ * спорные пункты проверки вердиктов. Правило, зависящее от пункта с
+ * неизвестным вердиктом (спорный или не проверен), — «не применимо»; от
+ * непроверенного из-за сбоя — ещё и «не проверено» само.
  */
 export function evaluateCheckpoints(
     methodology: Methodology,
@@ -201,17 +218,26 @@ export function evaluateCheckpoints(
         .map(checkpoint =>
             withDispute(fromModel(checkpoint, pass, connectionLost), disputes),
         );
-    const statuses: Record<string, CheckpointStatus> = Object.fromEntries(
-        results.map(result => [result.code, conditionStatusOf(result)]),
+    const statuses = conditionStatusesOf(results);
+    const unchecked = new Set(
+        results.filter(result => result.unchecked === true).map(result => result.code),
     );
     for (const checkpoint of applicable) {
         if (checkpoint.rule === undefined) continue;
-        const result = fromRule(checkpoint, checkpoint.rule, {
+        const evaluated = fromRule(checkpoint, checkpoint.rule, {
             facts,
             norms,
             checkpoints: statuses,
         });
-        statuses[result.code] = result.status;
+        const result = checkpoint.rule.some(
+            condition =>
+                condition.checkpoint !== undefined &&
+                unchecked.has(condition.checkpoint),
+        )
+            ? { ...evaluated, status: 'not_applicable' as const, unchecked: true as const }
+            : evaluated;
+        if (isVerdictUnknown(result)) unchecked.add(result.code);
+        else statuses[result.code] = result.status;
         results.push(result);
     }
     return results;

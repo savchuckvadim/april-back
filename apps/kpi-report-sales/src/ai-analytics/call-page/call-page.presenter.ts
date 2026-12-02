@@ -126,22 +126,21 @@ function methodologyOf(
             ),
         );
     });
-    // Ошибки в долю выполнения не входят — и в запасном счёте старых записей.
+    // Ошибки в долю выполнения не входят — и в запасном счёте старых записей;
+    // спорный пункт — «не знаем»: ни в выполненные, ни в применимые.
     const applicable = checkpoints.filter(
         checkpoint =>
             checkpoint.status !== 'not_applicable' &&
-            checkpoint.kind !== 'error',
+            checkpoint.kind !== 'error' &&
+            !checkpoint.disputed,
     );
     return {
         // Имя для людей (18.11.2026) — и у старых разборов: это показ, запись не меняется.
         title: methodologyDisplayTitle(methodology),
-        // Спорный «выполнен» выполненным не считается и в запасном счёте.
         checkpointsDone:
             methodology.checkpointsDone ??
-            applicable.filter(
-                checkpoint =>
-                    checkpoint.status === 'done' && !checkpoint.disputed,
-            ).length,
+            applicable.filter(checkpoint => checkpoint.status === 'done')
+                .length,
         checkpointsTotal: methodology.checkpointsTotal ?? applicable.length,
         ...(methodology.errorsFound !== null &&
         methodology.errorsChecked !== null

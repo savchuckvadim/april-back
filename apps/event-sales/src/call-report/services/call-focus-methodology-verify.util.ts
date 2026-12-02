@@ -29,9 +29,11 @@ import { settleWaveCall } from './call-focus-retry.util';
  * расшифровки по пунктам с найденной цитатой: доказывает ли она пункт.
  *
  * Без `verify` ничего не делает: ни расчёта, ни запросов — разбор прежний.
- * Запрос проверки не удался — разбор не падает: предупреждение в журнал,
- * пункты запроса не помечаются, их коды — в `quotesUnchecked`. Чистая
- * оркестровка: модель зовёт переданная зависимость.
+ * Что проверить не удалось, спорным не помечается, а идёт в
+ * `quotesUnchecked`: короткая цитата без дословного вхождения, цитата без
+ * однозначного места (при проверке моделью), запрос проверки не удался
+ * (предупреждение в журнал, разбор не падает) или модель по пункту не
+ * ответила. Чистая оркестровка: модель зовёт переданная зависимость.
  */
 
 type Completion = VibecodeStructuredCompletionWithUsage;
@@ -66,7 +68,7 @@ export interface QuoteCheckDeps {
 interface QuoteCheckOutcome {
     /** Пункты, чью цитату модель сочла недоказывающей. */
     notProving: string[];
-    /** Пункты, чей запрос не удался. */
+    /** Пункты, чей запрос не удался или по которым модель не ответила. */
     unchecked: string[];
     completions: Completion[];
 }
@@ -101,11 +103,14 @@ async function runQuoteChecks(
             outcome.unchecked.push(...request.codes);
             continue;
         }
+        // Пункт, по которому модель не ответила, не спорный, но и не
+        // проверен — в quotesUnchecked (правка ревью 02.12.2026).
         const missing = request.codes.filter(code => !answers.has(code));
         if (missing.length > 0) {
             deps.warn(
-                `Проверка цитат методики: модель не ответила по пунктам ${missing.join(', ')} — они не спорные`,
+                `Проверка цитат методики: модель не ответила по пунктам ${missing.join(', ')} — они не спорные и не проверены`,
             );
+            outcome.unchecked.push(...missing);
         }
         for (const code of request.codes) {
             if (answers.get(code) === false) outcome.notProving.push(code);
@@ -113,6 +118,15 @@ async function runQuoteChecks(
     }
     return outcome;
 }
+
+/** Итог проверки: спорные и (если есть) непроверенные пункты. */
+const verificationOf = (
+    disputes: Record<string, CheckpointDisputeReason[]>,
+    unchecked: readonly string[],
+): MethodologyVerification => ({
+    disputes,
+    ...(unchecked.length > 0 ? { quotesUnchecked: [...unchecked] } : {}),
+});
 
 /** Спорные пункты разбора: проверки кодом и (verify.quotes) моделью. */
 export async function verifyMethodologyOfDto(
@@ -133,8 +147,18 @@ export async function verifyMethodologyOfDto(
         checkpoints,
         input.segments,
     );
-    if (methodology.verify.quotes !== true || code.located.length === 0) {
-        return { verification: { disputes: code.disputes }, completions: [] };
+    // Не проверено: короткая цитата без дословного вхождения; при проверке
+    // моделью — ещё цитаты без однозначного места (их не с чем показать).
+    const withQuotes = methodology.verify.quotes === true;
+    const codeUnchecked = [
+        ...code.unchecked,
+        ...(withQuotes ? code.unplaced : []),
+    ];
+    if (!withQuotes || code.located.length === 0) {
+        return {
+            verification: verificationOf(code.disputes, codeUnchecked),
+            completions: [],
+        };
     }
     const quotes = await runQuoteChecks(
         buildQuoteCheckRequests(
@@ -147,12 +171,10 @@ export async function verifyMethodologyOfDto(
         disputes = withDisputeReason(disputes, notProving, 'quote_not_proving');
     }
     return {
-        verification: {
-            disputes,
-            ...(quotes.unchecked.length > 0
-                ? { quotesUnchecked: quotes.unchecked }
-                : {}),
-        },
+        verification: verificationOf(disputes, [
+            ...codeUnchecked,
+            ...quotes.unchecked,
+        ]),
         completions: quotes.completions,
     };
 }

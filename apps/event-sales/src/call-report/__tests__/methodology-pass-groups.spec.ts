@@ -3,6 +3,7 @@ import type { VibecodeStructuredCompletionWithUsage } from '@lib/vibecode';
 import {
     buildMethodologyGroupRequests,
     hasUncheckedGroups,
+    isUsableGroupAnswer,
     mergeMethodologyGroupAnswers,
     type MethodologyPassRequest,
 } from '../contracts/methodology-pass-groups.contract';
@@ -115,6 +116,27 @@ describe('mergeMethodologyGroupAnswers', () => {
             'pres.needs',
         ]);
         expect(merged.groupsUnchecked).toBeUndefined();
+    });
+
+    it('запрос спиралей ответил spirals: null (показа не было) — пустой список, а не мусор; без поля — мусор', () => {
+        const spirals = requests()[3];
+
+        const empty = mergeMethodologyGroupAnswers(ORDER, [
+            { request: spirals, result: { checkpoints: [], spirals: null } },
+        ]);
+        expect(empty.spirals).toEqual([]);
+        expect(empty.groupsUnchecked).toBeUndefined();
+        expect(
+            isUsableGroupAnswer({
+                request: spirals,
+                result: { checkpoints: [], spirals: null },
+            }),
+        ).toBe(true);
+
+        const garbage = mergeMethodologyGroupAnswers(ORDER, [
+            { request: spirals, result: { checkpoints: [] } },
+        ]);
+        expect(garbage.groupsUnchecked).toEqual(['spirals']);
     });
 });
 

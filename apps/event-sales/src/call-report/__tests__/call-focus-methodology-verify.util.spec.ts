@@ -176,7 +176,7 @@ describe('verifyMethodologyOfDto', () => {
         expect(deps.call).not.toHaveBeenCalled();
     });
 
-    it('quotes: модель спрашивается только по найденным неспорным цитатам; «не доказывает» — спорно, пропавший пункт — нет', async () => {
+    it('quotes: модель спрашивается только по найденным неспорным цитатам; «не доказывает» — спорно, пропавший пункт — не спорный, но «не проверено»', async () => {
         const deps = makeDeps(() =>
             Promise.resolve({
                 checkpoints: [{ code: 'pres.tasks', proves: false }],
@@ -196,6 +196,8 @@ describe('verifyMethodologyOfDto', () => {
                 'pres.invented': ['quote_not_found'],
                 'pres.tasks': ['quote_not_proving'],
             },
+            // Модель по пункту не ответила — он в списке непроверенных.
+            quotesUnchecked: ['pres.step'],
         });
         expect(outcome.completions).toHaveLength(1);
         expect(deps.warn).toHaveBeenCalledWith(

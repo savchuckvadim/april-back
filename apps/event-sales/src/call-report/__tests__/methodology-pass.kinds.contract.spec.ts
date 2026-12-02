@@ -78,6 +78,17 @@ describe('methodology-pass.contract: вид пункта, слова клиен�
             'not_applicable — ситуация, где её можно допустить, не возникла',
         );
         expect(CLIENT_CHECKPOINTS_RULES).toContain('реплика КЛИЕНТА');
+        // Пояснение прямо заменяет «цитату менеджера» из блока статусов —
+        // задание не противоречит пометке пункта (правка ревью 02.12.2026).
+        expect(CLIENT_CHECKPOINTS_RULES).toContain(
+            '«обязательна цитата менеджера» из статусов заменяется',
+        );
+        const prompt = buildMethodologyPassPrompt(
+            groupedMethodology(),
+            'presentation',
+        );
+        expect(prompt).toContain('обязательна цитата менеджера');
+        expect(prompt).toContain(CLIENT_CHECKPOINTS_RULES);
         expect(CLIENT_CHECKPOINTS_RULES).toContain(
             'доказательством не считаются',
         );

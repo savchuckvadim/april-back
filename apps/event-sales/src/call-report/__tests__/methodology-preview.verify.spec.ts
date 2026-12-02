@@ -137,7 +137,7 @@ describe('проверка черновика методики: проверка
     });
     afterEach(() => jest.restoreAllMocks());
 
-    it('черновик с verify: спорные пункты по репликам звонка и проверке цитат, ограничитель не снят, токены с проверкой', async () => {
+    it('черновик с verify: спорные пункты по репликам звонка и проверке цитат — «не знаем», токены с проверкой', async () => {
         const { execute, quoteCalls } = makeUseCase(VERIFY_CONFIG);
 
         const state = await execute();
@@ -159,16 +159,18 @@ describe('проверка черновика методики: проверка
             ['pres.price', null, null],
             ['pres.demo_swap', null, 120],
         ]);
+        // Спорные не в счёте и не штрафуют: ограничитель по спорной
+        // потребности не срабатывает, оценка прежняя.
         expect(result?.methodology).toMatchObject({
             checkpointsDone: 1,
-            checkpointsTotal: 4,
+            checkpointsTotal: 1,
             checkpointsDisputed: 3,
         });
-        expect(result?.capsTriggered.map(cap => cap.code)).toContain(
+        expect(result?.capsTriggered.map(cap => cap.code)).not.toContain(
             'cap.no_needs',
         );
         expect(result?.scoreBefore).toBe(8);
-        expect(result?.scoreAfter).toBe(6);
+        expect(result?.scoreAfter).toBe(8);
     });
 
     it('тот же черновик без verify — проверки нет, итог и токены прежние', async () => {

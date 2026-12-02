@@ -109,8 +109,10 @@ const byCode = (result: ReturnType<typeof evaluate>) =>
     );
 
 /**
- * Спорный вердикт в итоге методики (02.12.2026): статус хранится сырым,
- * но пункт не выполнен — в счётчиках, условиях и ограничителях.
+ * Спорный вердикт в итоге методики (правка ревью 02.12.2026): статус
+ * хранится сырым, но пункт — «не знаем»: не засчитывается и не штрафует —
+ * ни в счётчиках выполнения, ни в условиях и ограничителях; одинаково у
+ * проверок и у ошибок.
  */
 describe('методика: спорные пункты в итоге', () => {
     it('без спорных — всё выполнено, ограничитель ошибки срабатывает, «пропущен» — нет', () => {
@@ -127,7 +129,7 @@ describe('методика: спорные пункты в итоге', () => {
         expect(result.score).toBe(4);
     });
 
-    it('спорная проверка: статус done хранится, в выполненные не входит, ограничитель «пропущен» не снят, правило от неё — не выполнено', () => {
+    it('спорная проверка: статус done хранится, в счёт не входит, ограничитель «пропущен» не срабатывает, правило от неё — «не применимо»', () => {
         const result = evaluate({
             verification: { disputes: { 'pres.needs': ['wrong_speaker'] } },
         });
@@ -137,23 +139,24 @@ describe('методика: спорные пункты в итоге', () => {
             disputed: true,
             disputeReasons: ['wrong_speaker'],
         });
-        expect(items.get('pres.needs_rule')?.status).toBe('missed');
-        // Проверки: needs (спорный), budget, needs_rule (пропущен) → 1 из 3.
+        expect(items.get('pres.needs_rule')?.status).toBe('not_applicable');
+        expect(items.get('pres.needs_rule')).not.toHaveProperty('unchecked');
+        // В счёте только budget: needs спорный, needs_rule «не применимо».
         expect(result.methodology).toMatchObject({
             checkpointsDone: 1,
-            checkpointsTotal: 3,
+            checkpointsTotal: 1,
             checkpointsDisputed: 1,
         });
-        expect(result.capsTriggered.map(cap => cap.code)).toContain(
+        expect(result.capsTriggered.map(cap => cap.code)).not.toContain(
             'cap.no_needs',
         );
         expect(
             result.sections.find(item => item.section === 'PRESENTATION')
                 ?.score,
-        ).toBe(5);
+        ).toBe(9);
     });
 
-    it('спорная ошибка: в «допущено» не входит, в «проверено» — да; ограничитель «ошибка допущена» не срабатывает', () => {
+    it('спорная ошибка: ни в «допущено», ни в «проверено»; ограничитель «ошибка допущена» не срабатывает', () => {
         const result = evaluate({
             verification: {
                 disputes: {
@@ -167,7 +170,7 @@ describe('методика: спорные пункты в итоге', () => {
         ]);
         expect(result.methodology).toMatchObject({
             errorsFound: 0,
-            errorsChecked: 1,
+            errorsChecked: 0,
             checkpointsDisputed: 1,
         });
         expect(result.capsTriggered.map(cap => cap.code)).not.toContain(
@@ -222,7 +225,7 @@ describe('методика: спорные пункты в итоге', () => {
         );
     });
 
-    it('счётчики по готовым итогам: спорный «выполнен» не выполнен; тон спорного — нейтральный', () => {
+    it('счётчики по готовым итогам: спорный — только в числе спорных; тон спорного — нейтральный', () => {
         const item = (
             code: string,
             over: Partial<CheckpointResult> = {},
@@ -248,10 +251,10 @@ describe('методика: спорные пункты в итоге', () => {
             ]),
         ).toEqual({
             checkpointsDone: 1,
-            checkpointsTotal: 2,
+            checkpointsTotal: 1,
             checkpointsDisputed: 2,
             errorsFound: 0,
-            errorsChecked: 1,
+            errorsChecked: 0,
         });
         expect(checkpointToneOf('done', 'check', true)).toBe('neutral');
         expect(checkpointToneOf('done', 'error', true)).toBe('neutral');

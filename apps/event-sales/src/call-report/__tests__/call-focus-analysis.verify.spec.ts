@@ -118,7 +118,7 @@ describe('CallFocusAnalysisService: проверка вердиктов мето
     });
     afterEach(() => jest.restoreAllMocks());
 
-    it('спорные пункты с причинами, счётчики без них, ограничитель «пропущен» не снят, проверка цитат — в расходе', async () => {
+    it('спорные пункты с причинами — «не знаем»: не в счёте и не штрафуют, проверка цитат — в расходе', async () => {
         const { service, quoteCalls } = makeService(resolvedOf(VERIFY_CONFIG));
 
         const dto = await run(service, VERIFY_SEGMENTS);
@@ -157,19 +157,21 @@ describe('CallFocusAnalysisService: проверка вердиктов мето
             ['pres.price', 'done', null],
             ['pres.demo_swap', 'done', null],
         ]);
+        // В счёте только price: три проверки спорные.
         expect(methodology).toMatchObject({
             checkpointsDone: 1,
-            checkpointsTotal: 4,
+            checkpointsTotal: 1,
             checkpointsDisputed: 3,
             errorsFound: 1,
             errorsChecked: 1,
         });
         expect(methodology?.quotesUnchecked).toBeUndefined();
-        // Спорная потребность не снимает ограничитель «потребность не выяснена».
-        expect(dto?.capsTriggered?.map(cap => cap.code)).toContain(
+        // Спорная потребность — «не знаем»: ограничитель «потребность не
+        // выяснена» по ней не срабатывает, оценка не срезана.
+        expect(dto?.capsTriggered?.map(cap => cap.code)).not.toContain(
             'cap.no_needs',
         );
-        expect(dto?.score).toBe(6);
+        expect(dto?.score).toBe(8);
         // Четыре фокуса, синтез, проход методики и проверка цитат.
         expect(dto?.usage?.calls).toBe(7);
         expect(dto?.usage?.tokens).toBe(7 * 9400);

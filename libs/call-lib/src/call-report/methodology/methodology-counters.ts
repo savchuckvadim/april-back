@@ -18,37 +18,42 @@ export type CheckpointCounters = Pick<
     | 'checkpointsDisputed'
 >;
 
-/** Выполнен и вердикт не оспорен: спорный «выполнен» выполненным не считается. */
-const isCountedDone = (result: CheckpointResult): boolean =>
-    result.status === 'done' && result.disputed !== true;
+/**
+ * Пункт входит в счёт: обязательный, применимый и с известным вердиктом.
+ * Спорный пункт — «не знаем» (правка ревью 02.12.2026): не засчитывается и
+ * не штрафует, одинаково у проверок и у ошибок.
+ */
+const isCounted = (result: CheckpointResult): boolean =>
+    result.mandatory &&
+    result.status !== 'not_applicable' &&
+    result.disputed !== true;
 
 /**
  * Счётчики пунктов: доля выполнения — только проверки (обязательные
  * применимые); ошибки — свои счётчики «допущено / проверено» по
  * обязательным, и только когда у типа звонка есть пункты-ошибки. Спорный
- * пункт остаётся в «применимо» и «проверено», но не в «выполнено» и не в
- * «допущено»; число спорных — только когда они есть.
+ * пункт ни в «выполнено / применимо», ни в «допущено / проверено» не
+ * входит — только в число спорных (оно есть, только когда спорные есть).
  */
 export function checkpointCounters(
     checkpoints: readonly CheckpointResult[],
 ): CheckpointCounters {
-    const applicable = checkpoints.filter(
-        result => result.mandatory && result.status !== 'not_applicable',
-    );
-    const checks = applicable.filter(result => result.kind !== 'error');
+    const counted = checkpoints.filter(isCounted);
+    const checks = counted.filter(result => result.kind !== 'error');
     const disputed = checkpoints.filter(
         result => result.disputed === true,
     ).length;
     const counters: CheckpointCounters = {
-        checkpointsDone: checks.filter(isCountedDone).length,
+        checkpointsDone: checks.filter(result => result.status === 'done')
+            .length,
         checkpointsTotal: checks.length,
         ...(disputed > 0 ? { checkpointsDisputed: disputed } : {}),
     };
     if (!checkpoints.some(result => result.kind === 'error')) return counters;
-    const errors = applicable.filter(result => result.kind === 'error');
+    const errors = counted.filter(result => result.kind === 'error');
     return {
         ...counters,
-        errorsFound: errors.filter(isCountedDone).length,
+        errorsFound: errors.filter(result => result.status === 'done').length,
         errorsChecked: errors.length,
     };
 }

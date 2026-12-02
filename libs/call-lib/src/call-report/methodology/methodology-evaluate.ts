@@ -1,7 +1,8 @@
 import {
     cleanText,
-    conditionStatusOf,
+    conditionStatusesOf,
     evaluateCheckpoints,
+    isVerdictUnknown,
 } from './methodology-checkpoints';
 import {
     checkpointCounters,
@@ -28,7 +29,6 @@ import type {
 } from './methodology-result.types';
 import {
     capsForType,
-    type CheckpointStatus,
     type Methodology,
     type MethodologyCap,
 } from './methodology.types';
@@ -38,8 +38,9 @@ import type { MethodologyVerification } from './methodology-verify.types';
 // methodology-counters; имена остались здесь.
 export {
     checkpointCounters,
-    conditionStatusOf,
+    conditionStatusesOf,
     evaluateCheckpoints,
+    isVerdictUnknown,
     type CheckpointCounters,
 };
 
@@ -204,10 +205,9 @@ export function evaluateMethodology(
                   input.norms,
                   input.verification?.disputes,
               );
-    // Спорный «выполнен» ограничители видят невыполненным.
-    const statuses: Record<string, CheckpointStatus> = Object.fromEntries(
-        checkpoints.map(result => [result.code, conditionStatusOf(result)]),
-    );
+    // Пункт с неизвестным вердиктом (спорный, не проверен) ограничители не
+    // видят: условие на нём не срабатывает.
+    const statuses = conditionStatusesOf(checkpoints);
     const context: MethodologyConditionContext = {
         facts,
         norms: input.norms,
