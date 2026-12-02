@@ -1,6 +1,14 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsIn, IsString, Matches, MaxLength } from 'class-validator';
-import { CHECKPOINT_CODE_PATTERN } from '@lib/call-lib/call-report/methodology/methodology.types';
+import {
+    CHECKPOINT_CODE_PATTERN,
+    CHECKPOINT_KINDS,
+    type CheckpointKind,
+} from '@lib/call-lib/call-report/methodology/methodology.types';
+import {
+    CHECKPOINT_TONES,
+    type CheckpointTone,
+} from '@lib/call-lib/call-report/methodology/methodology-tone';
 import {
     CALL_BADGE_FAMILIES,
     CALL_BADGE_IDS,
@@ -205,6 +213,35 @@ export class CallsListPointFacetDto implements CallListPointFacet {
         example: 5,
     })
     missed: number;
+
+    @ApiProperty({
+        description:
+            'Тон состояния «исполнен» для показа, посчитан сервером с учётом ' +
+            'вида пункта: у проверки — good, у пункта-ошибки — bad (ошибка ' +
+            'была). Красить по тону, а не по названию состояния.',
+        enum: CHECKPOINT_TONES,
+        example: 'good',
+    })
+    doneTone: CheckpointTone;
+
+    @ApiProperty({
+        description:
+            'Тон состояния «не исполнен»: у проверки — bad, у пункта-ошибки — ' +
+            'good (ошибки не было).',
+        enum: CHECKPOINT_TONES,
+        example: 'bad',
+    })
+    missedTone: CheckpointTone;
+
+    @ApiPropertyOptional({
+        description:
+            'Вид пункта; есть только у ошибки (error): пункт называет ошибку ' +
+            'менеджера, «исполнен» (done) — ошибка была, «не исполнен» ' +
+            '(missed) — ошибки не было. Нет — обычный пункт.',
+        enum: CHECKPOINT_KINDS,
+        example: 'error',
+    })
+    kind?: CheckpointKind;
 }
 
 /** Методика портала, по которой разбираются звонки. */

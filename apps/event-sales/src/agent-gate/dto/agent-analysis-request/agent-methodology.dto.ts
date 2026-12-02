@@ -12,15 +12,21 @@ import {
     ValidateNested,
 } from 'class-validator';
 import {
+    CHECKPOINT_DISPUTE_REASONS,
+    CHECKPOINT_KINDS,
     CHECKPOINT_SOURCES,
     CHECKPOINT_STATUSES,
+    CHECKPOINT_SUBJECTS,
     DEAL_PROGRESS_MAX,
     DEAL_PROGRESS_MIN,
     METHODOLOGY_CAP_TARGETS,
     type CapTriggered,
+    type CheckpointDisputeReason,
+    type CheckpointKind,
     type CheckpointResult,
     type CheckpointSource,
     type CheckpointStatus,
+    type CheckpointSubject,
     type DealProgressResult,
     type MethodologyCapTarget,
     type MethodologyOutcome,
@@ -232,6 +238,74 @@ export class AgentCheckpointResultDto implements CheckpointResult {
     @IsOptional()
     @IsInt()
     endSec: number | null;
+
+    @ApiPropertyOptional({
+        description:
+            'Вид пункта; есть только у ошибки (error): done — ошибка была ' +
+            '(цитата — где), missed — ошибки не было. Нет — проверка, ' +
+            'как у прежних разборов.',
+        enum: CHECKPOINT_KINDS,
+        example: 'error',
+    })
+    @IsOptional()
+    @IsString()
+    @IsIn(CHECKPOINT_KINDS)
+    kind?: CheckpointKind;
+
+    @ApiPropertyOptional({
+        description:
+            'Чьи слова в цитате; есть только у пункта о клиенте (client). ' +
+            'Нет — слова менеджера.',
+        enum: CHECKPOINT_SUBJECTS,
+        example: 'client',
+    })
+    @IsOptional()
+    @IsString()
+    @IsIn(CHECKPOINT_SUBJECTS)
+    subject?: CheckpointSubject;
+
+    @ApiPropertyOptional({
+        description:
+            'Пункт не проверен из-за сбоя: запрос его группы к модели не ' +
+            'удался (режим групп). Статус not_applicable, но показывается ' +
+            '«не проверено из-за сбоя». Нет — пункт проверен.',
+        type: Boolean,
+        enum: [true],
+        example: true,
+    })
+    @IsOptional()
+    @IsIn([true])
+    unchecked?: true;
+
+    @ApiPropertyOptional({
+        description:
+            'Вердикт «выполнен» спорный (проверка вердиктов методики, verify): ' +
+            'status хранится done, но пункт — «не знаем»: не засчитывается и ' +
+            'не штрафует (ни в выполненных, ни в применимых; условия и ' +
+            'ограничители на нём не срабатывают); показывается «спорно». ' +
+            'Нет — вердикт не оспорен.',
+        type: Boolean,
+        enum: [true],
+        example: true,
+    })
+    @IsOptional()
+    @IsIn([true])
+    disputed?: true;
+
+    @ApiPropertyOptional({
+        description:
+            'Почему спорно (есть только вместе с disputed): quote_not_found — ' +
+            'цитата не нашлась в расшифровке, wrong_speaker — слова другой ' +
+            'стороны, quote_not_proving — модель сочла, что цитата пункт не ' +
+            'доказывает.',
+        enum: CHECKPOINT_DISPUTE_REASONS,
+        isArray: true,
+        example: ['wrong_speaker'],
+    })
+    @IsOptional()
+    @IsArray()
+    @IsIn(CHECKPOINT_DISPUTE_REASONS, { each: true })
+    disputeReasons?: CheckpointDisputeReason[];
 }
 
 /** Сработавший ограничитель оценки. */
@@ -342,12 +416,73 @@ export class AgentMethodologyOutcomeDto implements MethodologyOutcome {
     checkpointsDone: number;
 
     @ApiProperty({
-        description: 'Обязательных пунктов применимо (без «неприменимо»).',
+        description:
+            'Обязательных пунктов применимо (без «неприменимо» и без пунктов-ошибок).',
         example: 11,
         type: Number,
     })
     @IsInt()
     checkpointsTotal: number;
+
+    @ApiPropertyOptional({
+        description:
+            'Обязательных пунктов-ошибок допущено (статус done); есть, только ' +
+            'когда у типа звонка есть пункты-ошибки.',
+        example: 1,
+        type: Number,
+    })
+    @IsOptional()
+    @IsInt()
+    errorsFound?: number;
+
+    @ApiPropertyOptional({
+        description:
+            'Обязательных пунктов-ошибок проверено (done или missed, без ' +
+            '«неприменимо»); есть вместе с errorsFound.',
+        example: 4,
+        type: Number,
+    })
+    @IsOptional()
+    @IsInt()
+    errorsChecked?: number;
+
+    @ApiPropertyOptional({
+        description:
+            'Режим групп методики: коды групп пунктов (и spirals), чей запрос ' +
+            'к модели не удался, — их пункты «не применимо». Нет — всё ' +
+            'проверено или проход одним запросом.',
+        example: ['pres.demo'],
+        type: [String],
+    })
+    @IsOptional()
+    @IsArray()
+    @IsString({ each: true })
+    groupsUnchecked?: string[];
+
+    @ApiPropertyOptional({
+        description:
+            'Сколько пунктов «спорно» (проверка вердиктов, любого вида); есть, ' +
+            'только когда такие пункты есть.',
+        example: 2,
+        type: Number,
+    })
+    @IsOptional()
+    @IsInt()
+    checkpointsDisputed?: number;
+
+    @ApiPropertyOptional({
+        description:
+            'Проверка вердиктов (verify): коды пунктов, чью цитату проверить ' +
+            'не удалось (короткая без дословного вхождения в расшифровку, ' +
+            'запрос проверки моделью не удался или модель по пункту не ' +
+            'ответила), — спорными они не помечены. Нет — всё проверено.',
+        example: ['pres.needs'],
+        type: [String],
+    })
+    @IsOptional()
+    @IsArray()
+    @IsString({ each: true })
+    quotesUnchecked?: string[];
 
     @ApiPropertyOptional({
         description: 'Витки спирали презентации; null — для типа не считались.',

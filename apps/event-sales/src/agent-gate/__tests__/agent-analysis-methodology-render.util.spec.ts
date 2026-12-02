@@ -229,3 +229,191 @@ describe('agent-analysis-methodology-render.util', () => {
         ).toContain('📋 [b]Методика Воронежа: пунктов выполнено 0 из 0[/b]');
     });
 });
+
+/**
+ * Пункты-ошибки в ленте (01.12.2026): «выполнен» у ошибки — ошибка была
+ * (✗ с цитатой), «пропущен» — ошибки не было (✓); в заголовке — счётчик
+ * ошибок, только когда он есть.
+ */
+describe('agent-analysis-methodology-render.util: пункты-ошибки', () => {
+    const point = (
+        code: string,
+        status: 'done' | 'missed' | 'not_applicable',
+        quote: string | null,
+    ) => ({
+        code,
+        title: `Пункт ${code}`,
+        status,
+        mandatory: true,
+        source: 'model' as const,
+        quote,
+        startSec: quote ? 61 : null,
+        endSec: quote ? 64 : null,
+        kind: 'error' as const,
+    });
+
+    it('ошибка была — ✗ с цитатой, не было — ✓ «ошибки нет», счётчик ошибок в заголовке', () => {
+        const comment = renderMethodologyCheckpointsComment(
+            dto({
+                methodology: {
+                    code: 'new-client',
+                    version: '1.0.0',
+                    title: 'Новый клиент',
+                    checkpointsDone: 0,
+                    checkpointsTotal: 0,
+                    errorsFound: 1,
+                    errorsChecked: 2,
+                    spirals: null,
+                    spiralsFull: null,
+                    spiralsMinFull: null,
+                    checkpoints: [
+                        point('demo', 'done', 'Пришлю демо-доступ'),
+                        point('price', 'missed', null),
+                        point('slang', 'done', null),
+                    ],
+                },
+            }),
+        );
+
+        expect(comment).toContain(
+            'пунктов выполнено 0 из 0, ошибок допущено 1 из 2[/b]',
+        );
+        expect(comment).toContain(
+            '✗ Пункт demo — ошибка допущена — «Пришлю демо-доступ» (01:01)',
+        );
+        expect(comment).toContain('✓ Пункт price — ошибки нет');
+        expect(comment).toContain('✗ Пункт slang — ошибка допущена');
+    });
+
+    it('ошибки не было, но цитата есть — всё равно «ошибки нет», без цитаты рядом с названием ошибки', () => {
+        const comment = renderMethodologyCheckpointsComment(
+            dto({
+                methodology: {
+                    code: 'new-client',
+                    version: '1.0.0',
+                    title: 'Новый клиент',
+                    checkpointsDone: 0,
+                    checkpointsTotal: 0,
+                    errorsFound: 0,
+                    errorsChecked: 1,
+                    spirals: null,
+                    spiralsFull: null,
+                    spiralsMinFull: null,
+                    checkpoints: [
+                        point('demo', 'missed', 'Давайте посмотрим вместе'),
+                    ],
+                },
+            }),
+        );
+
+        expect(comment).toContain('✓ Пункт demo — ошибки нет');
+        expect(comment).not.toContain('Давайте посмотрим вместе');
+    });
+
+    it('пункт непроверенной группы — «не проверено из-за сбоя», не «не применимо»', () => {
+        const comment = renderMethodologyCheckpointsComment(
+            dto({
+                methodology: {
+                    code: 'new-client',
+                    version: '1.0.0',
+                    title: 'Новый клиент',
+                    checkpointsDone: 0,
+                    checkpointsTotal: 0,
+                    groupsUnchecked: ['demo'],
+                    spirals: null,
+                    spiralsFull: null,
+                    spiralsMinFull: null,
+                    checkpoints: [
+                        {
+                            ...point('demo', 'not_applicable', null),
+                            unchecked: true as const,
+                        },
+                    ],
+                },
+            }),
+        );
+
+        expect(comment).toContain('– Пункт demo — не проверено из-за сбоя');
+        expect(comment).not.toContain('не применимо к этому разговору');
+    });
+});
+
+/**
+ * Спорные пункты в ленте (проверка вердиктов, 02.12.2026): вместо ✓/✗ —
+ * «спорно: причина», в заголовке — сколько спорных; без спорных всё прежнее.
+ */
+describe('agent-analysis-methodology-render.util: спорные пункты', () => {
+    const point = (
+        code: string,
+        over: Record<string, unknown> = {},
+    ): Record<string, unknown> => ({
+        code,
+        title: `Пункт ${code}`,
+        status: 'done',
+        mandatory: true,
+        source: 'model',
+        quote: `цитата ${code}`,
+        startSec: 61,
+        endSec: 64,
+        ...over,
+    });
+    const outcome = (
+        checkpoints: Record<string, unknown>[],
+        over: Record<string, unknown> = {},
+    ) =>
+        dto({
+            methodology: {
+                code: 'verify',
+                version: '1.0.0',
+                title: 'Проверка',
+                checkpointsDone: 1,
+                checkpointsTotal: 3,
+                spirals: null,
+                spiralsFull: null,
+                spiralsMinFull: null,
+                checkpoints,
+                ...over,
+            },
+        } as unknown as Partial<AgentCallAnalysisDto>);
+
+    it('спорный пункт — «спорно: причины» вместо ✓, с цитатой; ошибка тоже не «✗ допущена»; заголовок со счётчиком', () => {
+        const comment = renderMethodologyCheckpointsComment(
+            outcome(
+                [
+                    point('needs'),
+                    point('budget', {
+                        disputed: true,
+                        disputeReasons: ['wrong_speaker', 'quote_not_proving'],
+                    }),
+                    point('demo', {
+                        kind: 'error',
+                        disputed: true,
+                        disputeReasons: ['quote_not_found'],
+                    }),
+                ],
+                { checkpointsDisputed: 2, errorsFound: 0, errorsChecked: 1 },
+            ),
+        );
+
+        expect(comment).toContain(
+            'пунктов выполнено 1 из 3, ошибок допущено 0 из 1, спорных 2[/b]',
+        );
+        expect(comment).toContain('✓ Пункт needs — «цитата needs» (01:01)');
+        expect(comment).toContain(
+            'спорно: в цитате слова другой стороны; цитата не доказывает пункт — Пункт budget — «цитата budget» (01:01)',
+        );
+        expect(comment).toContain(
+            'спорно: цитата не найдена в разговоре — Пункт demo — «цитата demo» (01:01)',
+        );
+        expect(comment).not.toContain('✓ Пункт budget');
+        expect(comment).not.toContain('ошибка допущена');
+    });
+
+    it('без спорных — заголовок и строки прежние', () => {
+        const comment = renderMethodologyCheckpointsComment(
+            outcome([point('needs')]),
+        );
+        expect(comment).toContain('пунктов выполнено 1 из 3[/b]');
+        expect(comment).not.toContain('спорн');
+    });
+});

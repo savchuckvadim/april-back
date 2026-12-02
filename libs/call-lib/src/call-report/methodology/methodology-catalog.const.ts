@@ -12,16 +12,35 @@ import { POLYANSKY_METHODOLOGY } from './polyansky.methodology';
 import {
     ANCHOR_BANDS,
     CHECKPOINT_EVIDENCE_KINDS,
+    CHECKPOINT_KINDS,
     CHECKPOINT_STATUSES,
+    CHECKPOINT_SUBJECTS,
     METHODOLOGY_CAP_TARGETS,
     METHODOLOGY_CONDITION_OPS,
     METHODOLOGY_FACT_FIELDS,
+    METHODOLOGY_GROUPS_MAX,
+    METHODOLOGY_PASS_MODES,
+    type CheckpointKind,
+    type CheckpointStatus,
+    type CheckpointSubject,
     type MethodologyCap,
     type MethodologyCapTarget,
     type MethodologyCheckpoint,
     type MethodologyConditionOp,
     type MethodologyFactField,
+    type MethodologyPassMode,
 } from './methodology.types';
+import {
+    CHECKPOINT_DISPUTE_REASON_HINTS,
+    CHECKPOINT_DISPUTE_REASON_TITLES,
+    METHODOLOGY_VERIFY_OPTION_ENTRIES,
+    METHODOLOGY_VERIFY_OPTIONS,
+    type MethodologyVerifyOption,
+} from './methodology-verify.const';
+import {
+    CHECKPOINT_DISPUTE_REASONS,
+    type CheckpointDisputeReason,
+} from './methodology-verify.types';
 
 /**
  * Каталог для формы-брифа методики в админке: справочники с русскими
@@ -100,6 +119,60 @@ export const CHECKPOINT_STATUS_TITLES = {
     not_applicable: 'не применимо',
 } as const;
 
+/** Подписи статусов пункта-ошибки: done — ошибка была, missed — не было. */
+export const CHECKPOINT_ERROR_STATUS_TITLES: Readonly<
+    Record<CheckpointStatus, string>
+> = {
+    done: 'ошибка допущена',
+    missed: 'ошибки нет',
+    not_applicable: 'не применимо',
+};
+
+/** Подпись пункта, не проверенного из-за сбоя запроса его группы. */
+export const CHECKPOINT_UNCHECKED_TITLE = 'не проверено из-за сбоя';
+
+/** Виды пункта — подписи и пояснения для формы. */
+export const CHECKPOINT_KIND_ENTRIES: Readonly<
+    Record<CheckpointKind, Omit<CatalogEntry, 'code'>>
+> = {
+    check: {
+        title: 'Проверка: менеджер сделал',
+        hint: 'Выполнен — менеджер сделал то, что в пункте. Входит в долю выполнения.',
+    },
+    error: {
+        title: 'Ошибка: менеджер допустил',
+        hint: 'Формулируйте саму ошибку («Подменил показ демо-доступом»), не запрет. «Выполнен» — ошибка была (с цитатой), «пропущен» — не было. В долю выполнения не входит: свои счётчики ошибок.',
+    },
+};
+
+/** Чьи слова подтверждают пункт — подписи и пояснения. */
+export const CHECKPOINT_SUBJECT_ENTRIES: Readonly<
+    Record<CheckpointSubject, Omit<CatalogEntry, 'code'>>
+> = {
+    manager: {
+        title: 'Слова менеджера',
+        hint: 'Цитата — реплика менеджера (как раньше).',
+    },
+    client: {
+        title: 'Слова клиента',
+        hint: 'Пункт о том, что сказал клиент: цитата — реплика клиента, слова менеджера не считаются.',
+    },
+};
+
+/** Режимы прохода методики — подписи и пояснения. */
+export const METHODOLOGY_PASS_MODE_ENTRIES: Readonly<
+    Record<MethodologyPassMode, Omit<CatalogEntry, 'code'>>
+> = {
+    single: {
+        title: 'Одним запросом',
+        hint: 'Все пункты типа звонка — один запрос к модели (как раньше).',
+    },
+    groups: {
+        title: 'По группам пунктов',
+        hint: `Каждая группа пунктов — отдельный запрос с той же расшифровкой, спирали — своим запросом. Точнее на длинных списках (разумно 6–10 пунктов в группе), не больше ${METHODOLOGY_GROUPS_MAX} групп на тип звонка; дороже по токенам.`,
+    },
+};
+
 /** Пункт-кандидат каталога: пункт встроенной методики с пометкой «правило кода». */
 export interface CatalogCheckpoint extends MethodologyCheckpoint {
     /** Считается кодом по фактам, у модели не спрашивается. */
@@ -119,6 +192,18 @@ export interface MethodologyCatalog {
     factFields: CatalogEntry<MethodologyFactField>[];
     conditionOps: CatalogEntry<MethodologyConditionOp>[];
     evidenceKinds: CatalogEntry[];
+    /** Виды пункта: проверка или ошибка. */
+    checkpointKinds: CatalogEntry<CheckpointKind>[];
+    /** Чьи слова подтверждают пункт. */
+    checkpointSubjects: CatalogEntry<CheckpointSubject>[];
+    /** Режимы прохода методики. */
+    passModes: CatalogEntry<MethodologyPassMode>[];
+    /** Предел групп пунктов на тип звонка в режиме групп. */
+    groupsMax: number;
+    /** Поля проверки вердиктов (`verify`, `verify.quotes`). */
+    verifyOptions: CatalogEntry<MethodologyVerifyOption>[];
+    /** Причины «спорно» у пункта в разборе. */
+    disputeReasons: CatalogEntry<CheckpointDisputeReason>[];
     statuses: CatalogEntry[];
     capTargets: CatalogEntry<MethodologyCapTarget>[];
     anchorBands: string[];
@@ -156,6 +241,28 @@ export function buildMethodologyCatalog(): MethodologyCatalog {
         evidenceKinds: CHECKPOINT_EVIDENCE_KINDS.map(code => ({
             code,
             title: EVIDENCE_TITLES[code],
+        })),
+        checkpointKinds: CHECKPOINT_KINDS.map(code => ({
+            code,
+            ...CHECKPOINT_KIND_ENTRIES[code],
+        })),
+        checkpointSubjects: CHECKPOINT_SUBJECTS.map(code => ({
+            code,
+            ...CHECKPOINT_SUBJECT_ENTRIES[code],
+        })),
+        passModes: METHODOLOGY_PASS_MODES.map(code => ({
+            code,
+            ...METHODOLOGY_PASS_MODE_ENTRIES[code],
+        })),
+        groupsMax: METHODOLOGY_GROUPS_MAX,
+        verifyOptions: METHODOLOGY_VERIFY_OPTIONS.map(code => ({
+            code,
+            ...METHODOLOGY_VERIFY_OPTION_ENTRIES[code],
+        })),
+        disputeReasons: CHECKPOINT_DISPUTE_REASONS.map(code => ({
+            code,
+            title: CHECKPOINT_DISPUTE_REASON_TITLES[code],
+            hint: CHECKPOINT_DISPUTE_REASON_HINTS[code],
         })),
         statuses: CHECKPOINT_STATUSES.map(code => ({
             code,

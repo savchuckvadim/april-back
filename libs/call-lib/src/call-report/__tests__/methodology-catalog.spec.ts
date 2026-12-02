@@ -67,3 +67,54 @@ describe('каталог формы методики: материалы баз�
         }
     });
 });
+
+describe('каталог формы методики: вид пункта, слова клиента, режим прохода', () => {
+    it('справочники отдают все коды с подписями и пояснениями, предел групп — числом', () => {
+        const catalog = buildMethodologyCatalog();
+
+        expect(catalog.checkpointKinds.map(item => item.code)).toEqual([
+            'check',
+            'error',
+        ]);
+        expect(catalog.checkpointSubjects.map(item => item.code)).toEqual([
+            'manager',
+            'client',
+        ]);
+        expect(catalog.passModes.map(item => item.code)).toEqual([
+            'single',
+            'groups',
+        ]);
+        for (const item of [
+            ...catalog.checkpointKinds,
+            ...catalog.checkpointSubjects,
+            ...catalog.passModes,
+        ]) {
+            expect(item.title).not.toBe('');
+            expect(item.hint).toBeTruthy();
+        }
+        expect(catalog.groupsMax).toBe(12);
+    });
+});
+
+describe('каталог формы методики: проверка вердиктов', () => {
+    it('поля verify и причины «спорно» — с подписями и пояснениями', () => {
+        const catalog = buildMethodologyCatalog();
+
+        expect(catalog.verifyOptions.map(item => item.code)).toEqual([
+            'verify',
+            'verify.quotes',
+        ]);
+        expect(catalog.disputeReasons.map(item => item.code)).toEqual([
+            'quote_not_found',
+            'wrong_speaker',
+            'quote_not_proving',
+        ]);
+        for (const item of [
+            ...catalog.verifyOptions,
+            ...catalog.disputeReasons,
+        ]) {
+            expect(item.title.length).toBeGreaterThan(0);
+            expect(item.hint?.length).toBeGreaterThan(0);
+        }
+    });
+});

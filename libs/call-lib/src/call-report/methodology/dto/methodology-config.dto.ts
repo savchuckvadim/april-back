@@ -2,10 +2,21 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
     CHECKPOINT_BADGE_MAX_LENGTH,
     CHECKPOINT_EVIDENCE_KINDS,
+    CHECKPOINT_GROUP_DEFAULT,
+    CHECKPOINT_KIND_DEFAULT,
+    CHECKPOINT_KINDS,
+    CHECKPOINT_SUBJECT_DEFAULT,
+    CHECKPOINT_SUBJECTS,
     METHODOLOGY_CAP_TARGETS,
     METHODOLOGY_CONDITION_OPS,
     METHODOLOGY_FACT_FIELDS,
+    METHODOLOGY_GROUPS_MAX,
+    METHODOLOGY_PASS_MODE_DEFAULT,
+    METHODOLOGY_PASS_MODES,
     type CheckpointEvidenceKind,
+    type CheckpointKind,
+    type CheckpointSubject,
+    type MethodologyPassMode,
     type Methodology,
     type MethodologyAnchors,
     type MethodologyCap,
@@ -18,6 +29,7 @@ import {
     type MethodologyRelevance,
     type MethodologySpirals,
 } from '../methodology.types';
+import type { MethodologyVerify } from '../methodology-verify.types';
 
 /**
  * Swagger-описание конфига методики для генерируемого клиента админки:
@@ -145,6 +157,41 @@ export class MethodologyCheckpointDto implements MethodologyCheckpoint {
         type: [MethodologyConditionDto],
     })
     rule?: MethodologyConditionDto[];
+
+    @ApiPropertyOptional({
+        description:
+            'Вид пункта: check — проверка «менеджер сделал» (выполнен — сделал); ' +
+            'error — ошибка «менеджер допустил»: формулируется сама ошибка, ' +
+            'выполнен — ошибка была (с цитатой), пропущен — не было, не ' +
+            'применимо — ситуация не возникла. Ошибки не входят в долю ' +
+            'выполнения — у них свои счётчики. Не задан — check.',
+        enum: CHECKPOINT_KINDS,
+        default: CHECKPOINT_KIND_DEFAULT,
+        example: 'error',
+    })
+    kind?: CheckpointKind;
+
+    @ApiPropertyOptional({
+        description:
+            'Чьи слова подтверждают пункт: manager — цитата из реплик ' +
+            'менеджера; client — пункт о том, что сказал клиент, цитата — ' +
+            'реплика клиента, слова менеджера не считаются. Не задан — manager.',
+        enum: CHECKPOINT_SUBJECTS,
+        default: CHECKPOINT_SUBJECT_DEFAULT,
+        example: 'client',
+    })
+    subject?: CheckpointSubject;
+
+    @ApiPropertyOptional({
+        description:
+            'Группа пунктов для режима passMode = groups (код: латиница, ' +
+            'цифры, точка, подчёркивание, дефис; «spirals» занят): каждая ' +
+            'группа — отдельный запрос к модели. Не задана — группа ' +
+            `«${CHECKPOINT_GROUP_DEFAULT}». В режиме single не действует.`,
+        example: 'pres.demo',
+        type: String,
+    })
+    group?: string;
 }
 
 /** Ограничитель оценки. */
@@ -213,6 +260,22 @@ export class MethodologySpiralsDto implements MethodologySpirals {
         type: [String],
     })
     types: Methodology['types'];
+}
+
+/** Проверка вердиктов: «выполнен» без надёжного доказательства — «спорно». */
+export class MethodologyVerifyDto implements MethodologyVerify {
+    @ApiPropertyOptional({
+        description:
+            'Вдобавок к проверкам по расшифровке спрашивать модель, ' +
+            'доказывает ли цитата пункт сама по себе: один короткий запрос ' +
+            'на разбор без расшифровки (больше 25 пунктов — несколько). ' +
+            'Не доказывает — пункт «спорно» с причиной quote_not_proving. ' +
+            'Не задано или false — только проверки по расшифровке.',
+        type: Boolean,
+        example: true,
+        default: false,
+    })
+    quotes?: boolean;
 }
 
 /** Конфиг методики целиком. */
@@ -299,4 +362,36 @@ export class MethodologyConfigDto implements Methodology {
         },
     })
     knowledge?: Record<string, string>;
+
+    @ApiPropertyOptional({
+        description:
+            'Как спрашивать модель: single — все пункты типа звонка одним ' +
+            'запросом; groups — каждая группа пунктов (поле group) отдельным ' +
+            'запросом с той же расшифровкой, спирали — своим запросом; ' +
+            `не больше ${METHODOLOGY_GROUPS_MAX} групп на тип звонка. ` +
+            'Запрос группы не удался — её пункты «не применимо», код группы ' +
+            'в groupsUnchecked итога. Не задан — single.',
+        enum: METHODOLOGY_PASS_MODES,
+        default: METHODOLOGY_PASS_MODE_DEFAULT,
+        example: 'groups',
+    })
+    passMode?: MethodologyPassMode;
+
+    @ApiPropertyOptional({
+        description:
+            'Проверка вердиктов. Задан объект (хотя бы пустой) — пункт ' +
+            '«выполнен» по ответу модели становится «спорно», если его ' +
+            'дословная цитата не нашлась в расшифровке (quote_not_found) или ' +
+            'её сказала не та сторона (wrong_speaker); quotes: true — ещё и ' +
+            'проверка цитат моделью (quote_not_proving). Спорный пункт хранит ' +
+            'статус done, но это «не знаем»: он не засчитывается и не ' +
+            'штрафует — ни в выполненных, ни в применимых (только в числе ' +
+            'спорных), ограничители и правила на нём не срабатывают; так же ' +
+            'у пунктов-ошибок. Короткую или неразличимую цитату, которой нет ' +
+            'в расшифровке дословно, проверить нельзя — код пункта в ' +
+            'quotesUnchecked. Не задан — проверок нет, разбор прежний.',
+        type: MethodologyVerifyDto,
+        example: { quotes: true },
+    })
+    verify?: MethodologyVerifyDto;
 }

@@ -14,7 +14,12 @@ import {
     riskTitleOf,
     upperFirst,
 } from '@lib/sales-ai-analytics';
-import { CALL_PAGE_MOMENT_TITLES, type CallPageTone } from './call-page.const';
+import { checkpointToneOf } from '@lib/call-lib/call-report/methodology/methodology-tone';
+import {
+    CALL_PAGE_CHECKPOINT_DISPUTED_TITLE,
+    CALL_PAGE_MOMENT_TITLES,
+    type CallPageTone,
+} from './call-page.const';
 import {
     CallPageHighlightCollector,
     type CallPageHighlightDraft,
@@ -189,15 +194,29 @@ export function buildCallPageHighlights(
         });
     }
 
+    // Без подсветки: «не относится к звонку» и ошибка, которой не было, —
+    // её цитата (что прозвучало вместо) рядом с названием ошибки читалась
+    // бы как сама ошибка; лента сделки такую цитату тоже не показывает.
     const checkpointIds = (view.methodology?.checkpoints ?? []).map(
         checkpoint =>
-            checkpoint.status === 'not_applicable'
+            checkpoint.status === 'not_applicable' ||
+            (checkpoint.kind === 'error' && checkpoint.status === 'missed')
                 ? null
                 : collector.add({
                       kind: 'methodology',
                       label: shortTitle(checkpoint.title),
-                      tone: checkpoint.status === 'done' ? 'good' : 'bad',
-                      note: null,
+                      // Тот же тон, что у пункта в блоке методики: у
+                      // пункта-ошибки «выполнен» — ошибка была, плохо;
+                      // спорный вердикт — нейтрально.
+                      tone: checkpointToneOf(
+                          checkpoint.status === 'done' ? 'done' : 'missed',
+                          checkpoint.kind,
+                          checkpoint.disputed === true,
+                      ),
+                      note:
+                          checkpoint.disputed === true
+                              ? CALL_PAGE_CHECKPOINT_DISPUTED_TITLE
+                              : null,
                       anchor: checkpoint,
                   }),
     );

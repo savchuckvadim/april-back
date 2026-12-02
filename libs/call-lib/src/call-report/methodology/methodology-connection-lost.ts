@@ -1,6 +1,7 @@
 import { CALL_REPORT_CONNECTION_LOST_UNREACHED_SECTIONS } from '@lib/portal-lib/pbx/pbx-aicall-smart/type/call-report-connection-lost.util';
 import type { MethodologyFacts } from './methodology-condition';
 import type {
+    CheckpointKind,
     CheckpointStatus,
     MethodologyCap,
     MethodologyCheckpoint,
@@ -57,15 +58,19 @@ export const isCallEndCap = (cap: MethodologyCap): boolean =>
     UNREACHED_TARGETS.has(cap.target) || refersToCallEnd(cap.when);
 
 /**
- * Статус пункта при обрыве: «пропущен» у пункта о конце разговора — «не
- * применимо»; остальные статусы и пункты — как есть.
+ * Статус пункта при обрыве: винящий статус пункта о конце разговора — «не
+ * применимо»; остальные статусы и пункты — как есть. Винящий статус у
+ * проверки — «пропущен», у пункта-ошибки — «выполнен» (ошибка была; правка
+ * ревью 02.12.2026), его «пропущен» (ошибки не было) остаётся.
  */
 export function statusUnderConnectionLost(
     status: CheckpointStatus,
     endsCall: boolean,
     connectionLost: boolean,
+    kind: CheckpointKind = 'check',
 ): CheckpointStatus {
-    return connectionLost && endsCall && status === 'missed'
+    const blaming: CheckpointStatus = kind === 'error' ? 'done' : 'missed';
+    return connectionLost && endsCall && status === blaming
         ? 'not_applicable'
         : status;
 }

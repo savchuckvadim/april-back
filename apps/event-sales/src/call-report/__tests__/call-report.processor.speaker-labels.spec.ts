@@ -199,6 +199,12 @@ describe('CallReportProcessor: разметка говорящих у глубо
         expect(callArg(focusAnalysis.runWithOutcome, 1)).toContain(
             'Менеджер: Фраза 0',
         );
+        // Проверка вердиктов методики (wrong_speaker) — по тем же
+        // размеченным репликам, что видела модель.
+        expect(callArg(focusAnalysis.runWithOutcome, 4)).toEqual({
+            model: undefined,
+            segments: LABELLED.segments,
+        });
         const [, , analysis, allowed, evidence] = callArgsOf(
             analysisIntake.intake,
         ) as [unknown, unknown, { usage?: { tokens: number } }, null, unknown];
@@ -280,6 +286,12 @@ describe('CallReportProcessor: разметка говорящих у глубо
             expect(callArg(focusAnalysis.runWithOutcome, 1)).not.toMatch(
                 /Менеджер|Клиент/,
             );
+            // Проверке вердиктов — реплики со снятыми подписями: сторона
+            // неизвестна, «слова не той стороны» не ставится.
+            expect(callArg(focusAnalysis.runWithOutcome, 4)).toEqual({
+                model: undefined,
+                segments: unlabelledSegments(2),
+            });
             expect(callArg(analysisIntake.intake, 4)).toEqual({
                 segments: unlabelledSegments(2),
                 durationSec: 60,

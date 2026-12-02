@@ -10,7 +10,13 @@ import {
     asString,
     asStringArray,
 } from '@lib/call-lib/call-report-analytics/lib/json-value.util';
+import {
+    CHECKPOINT_DISPUTE_REASONS,
+    orderedDisputeReasons,
+    type CheckpointDisputeReason,
+} from '@lib/call-lib/call-report/methodology/methodology-verify.types';
 import type {
+    CallPageCheckpointView,
     CallPageChecklistPlaceView,
     CallPageNeedItemView,
 } from './call-page.types';
@@ -71,3 +77,27 @@ export const readChecklistPlaces = (
     value: unknown,
 ): CallPageChecklistPlaceView[] =>
     present(asRecordArray(value).map(checklistPlaceOf));
+
+/**
+ * Пометка «спорно» пункта методики (проверка вердиктов, 02.12.2026):
+ * `disputed: true` и причины из справочника по его порядку; нет пометки
+ * или она не `true` — пусто.
+ */
+export function readCheckpointDispute(
+    item: Json,
+): Pick<CallPageCheckpointView, 'disputed' | 'disputeReasons'> {
+    if (item.disputed !== true) return {};
+    const reasons = Array.isArray(item.disputeReasons)
+        ? item.disputeReasons.filter(
+              (reason): reason is CheckpointDisputeReason =>
+                  typeof reason === 'string' &&
+                  (CHECKPOINT_DISPUTE_REASONS as readonly string[]).includes(
+                      reason,
+                  ),
+          )
+        : [];
+    return {
+        disputed: true,
+        disputeReasons: orderedDisputeReasons(reasons),
+    };
+}

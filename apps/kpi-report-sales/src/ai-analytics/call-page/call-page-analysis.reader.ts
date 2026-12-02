@@ -21,6 +21,7 @@ import {
     readChecklistPlaces,
     readNeedItems,
     readText,
+    readCheckpointDispute,
     readTexts,
 } from './call-page-evidence.reader';
 import type {
@@ -107,6 +108,13 @@ function checkpointOf(item: Json): CallPageCheckpointView | null {
         quote: text(item.quote),
         startSec: seconds(item.startSec),
         endSec: seconds(item.endSec),
+        // Вид и чьи слова — только у пунктов с непривычным смыслом (01.12.2026).
+        ...(item.kind === 'error' ? { kind: 'error' as const } : {}),
+        // Не проверен из-за сбоя запроса группы (правка ревью 02.12.2026).
+        ...(item.unchecked === true ? { unchecked: true as const } : {}),
+        // Спорный вердикт (проверка вердиктов методики).
+        ...readCheckpointDispute(item),
+        ...(item.subject === 'client' ? { subject: 'client' as const } : {}),
     };
 }
 
@@ -122,6 +130,9 @@ function methodologyOf(value: unknown): CallPageMethodologyView | null {
             .filter((item): item is CallPageCheckpointView => item !== null),
         checkpointsDone: asNumber(record.checkpointsDone),
         checkpointsTotal: asNumber(record.checkpointsTotal),
+        errorsFound: asNumber(record.errorsFound),
+        errorsChecked: asNumber(record.errorsChecked),
+        checkpointsDisputed: asNumber(record.checkpointsDisputed),
         spiralsFull: asNumber(record.spiralsFull),
         spiralsMinFull: asNumber(record.spiralsMinFull),
     };

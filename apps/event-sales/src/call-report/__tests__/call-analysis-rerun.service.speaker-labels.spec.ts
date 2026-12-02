@@ -165,7 +165,11 @@ describe('CallAnalysisRerunService: подписи говорящих', () => {
         });
 
         expect(callArg(speakerLabels.prepareRow, 2)).toBe('none');
-        expect(callArg(focusAnalysis.run, 4)).toEqual({ stored: PASSES });
+        // Реплики, что видела модель, — и для проверки вердиктов методики.
+        expect(callArg(focusAnalysis.run, 4)).toEqual({
+            stored: PASSES,
+            segments: STORED_ROW.segments,
+        });
         expect(outcome?.speakerLabels).toBe(false);
         expect(outcome).not.toHaveProperty('storedDropped');
         expect(outcome?.dto.usage).toBeUndefined();
@@ -309,7 +313,10 @@ describe('сохранённые проходы догона и подписи (
         });
 
         expect(callArg(speakerLabels.prepareRow, 2)).toBe('stored');
-        expect(callArg(focusAnalysis.run, 4)).toBeUndefined();
+        // Проходы отброшены — в опциях только реплики для проверки вердиктов.
+        expect(callArg(focusAnalysis.run, 4)).toEqual({
+            segments: STORED_ROW.segments,
+        });
         expect(outcome?.speakerLabels).toBe(false);
         // Вызывающий заменит ими сохранённые проходы независимо от числа (T5).
         expect(outcome?.storedDropped).toBe(true);
@@ -331,7 +338,10 @@ describe('сохранённые проходы догона и подписи (
             stored,
         });
 
-        expect(callArg(focusAnalysis.run, 4)).toEqual({ stored });
+        expect(callArg(focusAnalysis.run, 4)).toEqual({
+            stored,
+            segments: LABELLED_ROW.segments,
+        });
         expect(outcome).not.toHaveProperty('storedDropped');
     });
 });

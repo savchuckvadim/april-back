@@ -297,6 +297,35 @@ describe('applyCallViewToPage: чек-листы и число методики'
         expect(result.score).toEqual(page.score);
     });
 
+    it('без числа в сводке методики — счётчиков ошибок и «спорных» тоже нет', () => {
+        const base = fullPage();
+        if (base.methodology === null) throw new Error('нужна методика');
+        const page = {
+            ...base,
+            methodology: {
+                ...base.methodology,
+                errorsFound: 1,
+                errorsChecked: 4,
+                checkpointsDisputed: 2,
+            },
+        };
+        const hidden = applyView(page, callViewOf({ summaryNumber: false }));
+
+        expect(hidden.methodology).not.toHaveProperty('errorsFound');
+        expect(hidden.methodology).not.toHaveProperty('errorsChecked');
+        expect(hidden.methodology).not.toHaveProperty('checkpointsDisputed');
+        expect(JSON.stringify(hidden.methodology)).not.toMatch(
+            /errorsFound|errorsChecked|checkpointsDisputed/,
+        );
+
+        const shown = applyView(page, callViewOf({ summaryNumber: true }));
+        expect(shown.methodology).toMatchObject({
+            errorsFound: 1,
+            errorsChecked: 4,
+            checkpointsDisputed: 2,
+        });
+    });
+
     it('без методики число скрывать негде — methodology остаётся null', () => {
         const page = { ...fullPage(), methodology: null };
         const result = applyView(page, callViewOf({ summaryNumber: false }));

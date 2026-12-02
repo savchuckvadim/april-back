@@ -1,4 +1,9 @@
-import { CALL_REPORT_SECTIONS, methodologyDisplayTitle } from '@lib/call-lib';
+import {
+    CALL_REPORT_SECTIONS,
+    CHECKPOINT_UNCHECKED_TITLE,
+    disputedTitleOf,
+    methodologyDisplayTitle,
+} from '@lib/call-lib';
 import type { AgentCallAnalysisDto } from '../dto/agent-analysis-request.dto';
 import type {
     AgentCapTriggeredDto,
@@ -31,22 +36,61 @@ const mmss = (seconds: number): string => {
     return `${String(minutes).padStart(2, '0')}:${String(rest).padStart(2, '0')}`;
 };
 
+/**
+ * Пункт-ошибка (01.12.2026): «выполнен» — ошибка была (✗ с цитатой),
+ * «пропущен» — ошибки не было (✓).
+ */
+const ERROR_STATUS_MARK: Readonly<
+    Record<AgentCheckpointResultDto['status'], string>
+> = {
+    done: '✗',
+    missed: '✓',
+    not_applicable: '–',
+};
+
+/** Цитата с временем: « — «…» (мм:сс)»; цитаты нет — пусто. */
+function quoteNote(checkpoint: AgentCheckpointResultDto): string {
+    if (!checkpoint.quote) return '';
+    const time =
+        checkpoint.startSec !== null ? ` (${mmss(checkpoint.startSec)})` : '';
+    return ` — «${checkpoint.quote}»${time}`;
+}
+
+/**
+ * Пункт-ошибка: пояснение есть всегда (правка ревью 02.12.2026), чтобы
+ * строка не читалась как подтверждение ошибки. «Была» — с цитатой, где
+ * прозвучала; «не было» — без цитаты: цитата пропуска — что прозвучало
+ * вместо, рядом с названием ошибки она читалась бы как сама ошибка.
+ */
+function errorNote(checkpoint: AgentCheckpointResultDto): string {
+    return checkpoint.status === 'done'
+        ? ` — ошибка допущена${quoteNote(checkpoint)}`
+        : ' — ошибки нет';
+}
+
 function checkpointLine(checkpoint: AgentCheckpointResultDto): string {
-    const mark = STATUS_MARK[checkpoint.status];
+    const mark = (
+        checkpoint.kind === 'error' ? ERROR_STATUS_MARK : STATUS_MARK
+    )[checkpoint.status];
     const optional = checkpoint.mandatory ? '' : ' (по желанию)';
+    // Спорный вердикт (проверка вердиктов методики) — не ✓ и не ✗, а
+    // «спорно» с причиной: ненадёжный вердикт фактом не подаётся.
+    if (checkpoint.disputed === true) {
+        return `${disputedTitleOf(checkpoint.disputeReasons)} — ${checkpoint.title}${optional}${quoteNote(checkpoint)}`;
+    }
+    if (checkpoint.unchecked === true) {
+        return `${mark} ${checkpoint.title}${optional} — ${CHECKPOINT_UNCHECKED_TITLE}`;
+    }
     if (checkpoint.status === 'not_applicable') {
         return `${mark} ${checkpoint.title}${optional} — не применимо к этому разговору`;
     }
-    const quote = checkpoint.quote
-        ? ` — «${checkpoint.quote}»${
-              checkpoint.startSec !== null
-                  ? ` (${mmss(checkpoint.startSec)})`
-                  : ''
-          }`
-        : checkpoint.status === 'missed'
-          ? ' — пропущено'
-          : '';
-    return `${mark} ${checkpoint.title}${optional}${quote}`;
+    if (checkpoint.kind === 'error') {
+        return `${mark} ${checkpoint.title}${optional}${errorNote(checkpoint)}`;
+    }
+    const note =
+        quoteNote(checkpoint) ||
+        (checkpoint.status === 'missed' ? ' — пропущено' : '');
+    return `${mark} ${checkpoint.title}${optional}${note}`;
 }
 
 /**
@@ -59,7 +103,14 @@ export function renderMethodologyCheckpointsComment(
 ): string | null {
     const outcome = dto.methodology;
     if (!outcome || outcome.checkpoints.length === 0) return null;
-    const header = `📋 [b]${methodologyDisplayTitle(outcome)}: пунктов выполнено ${outcome.checkpointsDone} из ${outcome.checkpointsTotal}[/b]`;
+    const errors =
+        outcome.errorsFound !== undefined && outcome.errorsChecked !== undefined
+            ? `, ошибок допущено ${outcome.errorsFound} из ${outcome.errorsChecked}`
+            : '';
+    const disputed = outcome.checkpointsDisputed
+        ? `, спорных ${outcome.checkpointsDisputed}`
+        : '';
+    const header = `📋 [b]${methodologyDisplayTitle(outcome)}: пунктов выполнено ${outcome.checkpointsDone} из ${outcome.checkpointsTotal}${errors}${disputed}[/b]`;
     const lines = outcome.checkpoints.map(checkpointLine);
     const spirals =
         outcome.spirals !== null && outcome.spiralsFull !== null

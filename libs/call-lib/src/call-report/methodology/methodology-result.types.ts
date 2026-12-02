@@ -1,11 +1,17 @@
 import type { CallReportSectionCode } from '@lib/portal-lib/pbx/pbx-aicall-smart';
 import type {
+    CheckpointKind,
     CheckpointStatus,
+    CheckpointSubject,
     Methodology,
     MethodologyCap,
     MethodologyCapTarget,
 } from './methodology.types';
 import type { MethodologyNorms } from './methodology-condition';
+import type {
+    CheckpointDisputeReason,
+    MethodologyVerification,
+} from './methodology-verify.types';
 
 /**
  * Результаты методики в разборе звонка и срез разбора, по которому они
@@ -28,6 +34,28 @@ export interface CheckpointResult {
     quote: string | null;
     startSec: number | null;
     endSec: number | null;
+    /**
+     * Вид пункта; есть только у ошибки (`error`: done — ошибка была,
+     * missed — не было). Нет — проверка, как у прежних разборов.
+     */
+    kind?: CheckpointKind;
+    /** Чьи слова в цитате; есть только у пункта о клиенте (`client`). */
+    subject?: CheckpointSubject;
+    /**
+     * Пункт не проверен из-за сбоя: запрос его группы к модели не удался
+     * (режим групп). Статус — not_applicable, но показывается «не
+     * проверено из-за сбоя», а не «не относится к звонку». Нет — проверен.
+     */
+    unchecked?: true;
+    /**
+     * Вердикт «выполнен» ненадёжен (проверка `verify` методики): статус
+     * хранится сырым (done), но пункт — «не знаем»: не засчитывается и не
+     * штрафует (ни в выполненных, ни в применимых; условия и ограничители
+     * на нём не срабатывают). Нет — вердикт не оспорен.
+     */
+    disputed?: true;
+    /** Почему спорно; есть только вместе с `disputed`. */
+    disputeReasons?: CheckpointDisputeReason[];
 }
 
 /** Виток спирали презентации: потребность → свойство → связка → выгода → вопрос. */
@@ -71,9 +99,35 @@ export interface MethodologyOutcome {
     version: string;
     title: string;
     checkpoints: CheckpointResult[];
-    /** Обязательные выполненные / обязательные применимые. */
+    /** Обязательные выполненные / обязательные применимые (без пунктов-ошибок). */
     checkpointsDone: number;
     checkpointsTotal: number;
+    /**
+     * Обязательных ошибок допущено (статус done); есть, только когда у
+     * типа звонка есть пункты-ошибки.
+     */
+    errorsFound?: number;
+    /** Обязательных ошибок проверено (done или missed, без «неприменимо»). */
+    errorsChecked?: number;
+    /**
+     * Режим групп: коды групп пунктов (и `spirals`), чей запрос к модели не
+     * удался, — их пункты «не применимо»; нет — всё проверено или режим
+     * одного запроса.
+     */
+    groupsUnchecked?: string[];
+    /**
+     * Сколько пунктов «спорно» (любого вида, обязательных и нет); есть,
+     * только когда такие пункты есть.
+     */
+    checkpointsDisputed?: number;
+    /**
+     * Проверка вердиктов (`verify`): коды пунктов, чью цитату проверить не
+     * удалось, — спорными они не помечены: короткая или неразличимая
+     * цитата без дословного вхождения в расшифровку, запрос проверки
+     * моделью не удался или модель по пункту не ответила. Нет — всё
+     * проверено или проверки не было.
+     */
+    quotesUnchecked?: string[];
     /** null — спирали для этого типа не считались. */
     spirals: SpiralResult[] | null;
     spiralsFull: number | null;
@@ -140,6 +194,11 @@ export interface MethodologyPassRaw {
     }[];
     /** null — спирали не запрашивались. */
     spirals: SpiralResult[] | null;
+    /**
+     * Режим групп: группы, чей запрос не удался (их пунктов в ответе нет);
+     * нет — всё проверено или режим одного запроса.
+     */
+    groupsUnchecked?: string[];
 }
 
 export interface MethodologyEvaluationInput {
@@ -149,6 +208,11 @@ export interface MethodologyEvaluationInput {
     pass: MethodologyPassRaw | null;
     coreCaps: readonly MethodologyCap[];
     norms: MethodologyNorms;
+    /**
+     * Итог проверки вердиктов (`verify` методики): спорные пункты не
+     * считаются выполненными. Нет — проверки не было, расчёт прежний.
+     */
+    verification?: MethodologyVerification;
 }
 
 export interface MethodologyEvaluation {

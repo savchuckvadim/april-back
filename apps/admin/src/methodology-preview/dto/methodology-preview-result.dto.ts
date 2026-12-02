@@ -1,12 +1,18 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
+    CHECKPOINT_DISPUTE_REASONS,
+    CHECKPOINT_KINDS,
     CHECKPOINT_SOURCES,
     CHECKPOINT_STATUSES,
+    CHECKPOINT_SUBJECTS,
     METHODOLOGY_CAP_TARGETS,
     type CapTriggered,
+    type CheckpointDisputeReason,
+    type CheckpointKind,
     type CheckpointResult,
     type CheckpointSource,
     type CheckpointStatus,
+    type CheckpointSubject,
     type MethodologyCapTarget,
     type MethodologyOutcome,
     type MethodologyPreviewResult,
@@ -74,6 +80,57 @@ export class PreviewCheckpointDto implements CheckpointResult {
         nullable: true,
     })
     endSec: number | null;
+
+    @ApiPropertyOptional({
+        description:
+            'Вид пункта; есть только у ошибки (error): «выполнен» — ошибка ' +
+            'была (цитата — где), «пропущен» — ошибки не было. Нет — проверка.',
+        enum: CHECKPOINT_KINDS,
+        example: 'error',
+    })
+    kind?: CheckpointKind;
+
+    @ApiPropertyOptional({
+        description:
+            'Чьи слова в цитате; есть только у пункта о клиенте (client). Нет — слова менеджера.',
+        enum: CHECKPOINT_SUBJECTS,
+        example: 'client',
+    })
+    subject?: CheckpointSubject;
+
+    @ApiPropertyOptional({
+        description:
+            'Пункт не проверен из-за сбоя: запрос его группы к модели не ' +
+            'удался и после повтора. Статус not_applicable, но это не «не ' +
+            'относится к разговору». Нет — проверен.',
+        type: Boolean,
+        enum: [true],
+        example: true,
+    })
+    unchecked?: true;
+
+    @ApiPropertyOptional({
+        description:
+            'Вердикт «выполнен» спорный (проверка вердиктов черновика, ' +
+            'verify): статус done, но пункт — «не знаем»: не засчитывается и ' +
+            'не штрафует — ни в выполненных, ни в применимых, ограничители ' +
+            'по нему не срабатывают. Нет — вердикт не оспорен.',
+        type: Boolean,
+        enum: [true],
+        example: true,
+    })
+    disputed?: true;
+
+    @ApiPropertyOptional({
+        description:
+            'Почему спорно: quote_not_found — цитата не нашлась в ' +
+            'расшифровке, wrong_speaker — слова другой стороны, ' +
+            'quote_not_proving — модель сочла, что цитата пункт не доказывает.',
+        enum: CHECKPOINT_DISPUTE_REASONS,
+        isArray: true,
+        example: ['quote_not_found'],
+    })
+    disputeReasons?: CheckpointDisputeReason[];
 }
 
 /** Виток спирали презентации. */
@@ -227,11 +284,58 @@ export class PreviewOutcomeDto implements MethodologyOutcome {
     checkpointsDone: number;
 
     @ApiProperty({
-        description: 'Сколько обязательных пунктов применимо к разговору.',
+        description:
+            'Сколько обязательных пунктов применимо к разговору (без пунктов-ошибок).',
         example: 6,
         type: Number,
     })
     checkpointsTotal: number;
+
+    @ApiPropertyOptional({
+        description:
+            'Сколько обязательных пунктов-ошибок допущено; есть, только когда ' +
+            'у типа звонка есть пункты-ошибки.',
+        example: 1,
+        type: Number,
+    })
+    errorsFound?: number;
+
+    @ApiPropertyOptional({
+        description:
+            'Сколько обязательных пунктов-ошибок проверено (без «неприменимо»).',
+        example: 4,
+        type: Number,
+    })
+    errorsChecked?: number;
+
+    @ApiPropertyOptional({
+        description:
+            'Режим групп: коды групп пунктов (и spirals), чей запрос к модели ' +
+            'не удался, — их пункты «не применимо». Нет — всё проверено.',
+        example: ['pres.demo'],
+        type: [String],
+    })
+    groupsUnchecked?: string[];
+
+    @ApiPropertyOptional({
+        description:
+            'Сколько пунктов «спорно» (проверка вердиктов черновика); есть, ' +
+            'только когда такие пункты есть.',
+        example: 2,
+        type: Number,
+    })
+    checkpointsDisputed?: number;
+
+    @ApiPropertyOptional({
+        description:
+            'Проверка вердиктов (verify): коды пунктов, чью цитату проверить ' +
+            'не удалось (короткая без дословного вхождения в расшифровку, ' +
+            'запрос проверки моделью не удался или модель по пункту не ' +
+            'ответила), — спорными они не помечены.',
+        example: ['pres.needs'],
+        type: [String],
+    })
+    quotesUnchecked?: string[];
 
     @ApiProperty({
         description: 'Витки спирали; null — для этого типа не считаются.',

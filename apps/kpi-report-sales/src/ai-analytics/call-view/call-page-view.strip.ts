@@ -175,20 +175,34 @@ const withoutChecklists: PageStep = page => ({
     ),
 });
 
-/** Сводка методики без чисел (и сигнал без счёта витков): статусы пунктов остаются. */
+/**
+ * Сводка методики без чисел (и сигнал без счёта витков): статусы пунктов
+ * остаются. Счётчики ошибок и «спорных» — тоже числа сводки: без них.
+ */
 const withoutSummaryNumbers: PageStep = page => ({
     ...page,
     methodology:
         page.methodology === null
             ? null
             : {
-                  ...page.methodology,
+                  ...withoutMethodologyCounters(page.methodology),
                   checkpointsDone: null,
                   checkpointsTotal: null,
                   spiralsNote: null,
               },
     highlights: withoutSignalNotes(page.highlights),
 });
+
+/** Сводка методики без необязательных счётчиков (ошибки, «спорные»). */
+function withoutMethodologyCounters(
+    methodology: NonNullable<CallPageDto['methodology']>,
+): NonNullable<CallPageDto['methodology']> {
+    const rest = { ...methodology };
+    delete rest.errorsFound;
+    delete rest.errorsChecked;
+    delete rest.checkpointsDisputed;
+    return rest;
+}
 
 function pageSteps(view: CallView, source: CallPageViewSource): PageStep[] {
     const steps: (PageStep | null)[] = [

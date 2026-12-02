@@ -173,8 +173,9 @@ describe('buildMethodologyPass — подпись и задание модели
     it('встроенная: подпись «методика Полянского», в промпте прежнее «ПРОВЕРКА ПО МЕТОДИКЕ «Полянский»»', () => {
         const pass = buildMethodologyPass(RESOLVED, 'presentation');
         expect(pass?.label).toBe('методика Полянского');
-        expect(pass?.prompt).toContain('ПРОВЕРКА ПО МЕТОДИКЕ «Полянский»');
-        expect(pass?.prompt).not.toContain('Методика Полянского');
+        const prompt = pass?.mode === 'single' ? pass.prompt : '';
+        expect(prompt).toContain('ПРОВЕРКА ПО МЕТОДИКЕ «Полянский»');
+        expect(prompt).not.toContain('Методика Полянского');
     });
 
     it('своя методика портала — подпись с названием в кавычках', () => {
@@ -190,6 +191,8 @@ describe('buildMethodologyPass — подпись и задание модели
             'presentation',
         );
         expect(pass?.label).toBe('методика «Воронеж»');
-        expect(pass?.prompt).toContain('ПРОВЕРКА ПО МЕТОДИКЕ «Воронеж»');
+        expect(pass?.mode === 'single' ? pass.prompt : '').toContain(
+            'ПРОВЕРКА ПО МЕТОДИКЕ «Воронеж»',
+        );
     });
 });

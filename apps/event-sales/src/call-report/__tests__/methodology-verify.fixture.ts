@@ -1,0 +1,148 @@
+import type { TranscriptSegment } from '@lib/call-lib';
+import {
+    parseMethodology,
+    type ResolvedMethodology,
+} from '@lib/call-lib/call-report/methodology';
+
+/**
+ * Черновик методики с проверкой вердиктов (02.12.2026) — как его шлёт
+ * админка: сырой JSON, один запрос прохода, verify с проверкой цитат
+ * моделью. Ответ прохода: needs — цитата менеджера (модель скажет «не
+ * доказывает»), client_wants — слова менеджера у пункта о клиенте, step —
+ * выдуманная цитата, price — факт без цитаты, demo_swap — ошибка с цитатой.
+ */
+export const VERIFY_CONFIG = {
+    code: 'verify-client',
+    title: 'Проверка вердиктов',
+    version: '1.0.0',
+    types: ['presentation'],
+    checkpoints: [
+        {
+            code: 'pres.needs',
+            title: 'Выяснил потребность клиента',
+            types: ['presentation'],
+            evidence: 'quote',
+            mandatory: true,
+        },
+        {
+            code: 'pres.client_wants',
+            title: 'Клиент сказал, что хочет работать с системой',
+            types: ['presentation'],
+            evidence: 'quote',
+            mandatory: true,
+            subject: 'client',
+        },
+        {
+            code: 'pres.step',
+            title: 'Назначил следующий шаг',
+            types: ['presentation'],
+            evidence: 'quote',
+            mandatory: true,
+        },
+        {
+            code: 'pres.price',
+            title: 'Назвал цену после показа',
+            types: ['presentation'],
+            evidence: 'fact',
+            mandatory: true,
+        },
+        {
+            code: 'pres.demo_swap',
+            title: 'Подменил совместный просмотр демо-доступом',
+            types: ['presentation'],
+            evidence: 'quote',
+            mandatory: true,
+            kind: 'error',
+        },
+    ],
+    caps: [
+        {
+            code: 'cap.no_needs',
+            title: 'потребность не выяснена',
+            when: [{ op: 'checkpoint_missed', checkpoint: 'pres.needs' }],
+            target: 'total',
+            max: 6,
+        },
+    ],
+    verify: { quotes: true },
+};
+
+/** Тот же конфиг без проверки вердиктов. */
+export const PLAIN_CONFIG = Object.fromEntries(
+    Object.entries(VERIFY_CONFIG).filter(([key]) => key !== 'verify'),
+);
+
+export function resolvedOf(config: unknown): ResolvedMethodology {
+    const parsed = parseMethodology(config);
+    if (!parsed.ok) throw new Error(parsed.errors.join('; '));
+    return {
+        methodology: parsed.value,
+        scope: 'portal',
+        source: 'table',
+        versionTag: `${parsed.value.code}@${parsed.value.version}`,
+    };
+}
+
+/** Реплики звонка с подписями говорящих. */
+export const VERIFY_SEGMENTS: TranscriptSegment[] = [
+    {
+        startSec: 60,
+        endSec: 64,
+        speaker: 'manager',
+        text: 'Итак, вам важны практика и формы документов.',
+    },
+    {
+        startSec: 65,
+        endSec: 69,
+        speaker: 'client',
+        text: 'Да, практика нам нужна каждый день.',
+    },
+    {
+        startSec: 120,
+        endSec: 126,
+        speaker: 'manager',
+        text: 'Я вам просто пришлю демо-доступ, посмотрите сами.',
+    },
+    {
+        startSec: 127,
+        endSec: 129,
+        speaker: 'client',
+        text: 'Хорошо, посмотрим.',
+    },
+];
+
+const item = (code: string, status: string, quote: string | null) => ({
+    code,
+    status,
+    quote,
+    startSec: null,
+    endSec: null,
+});
+
+/** Ответ прохода методики. */
+export const VERIFY_PASS_ANSWER = {
+    checkpoints: [
+        item(
+            'pres.needs',
+            'done',
+            'Итак, вам важны практика и формы документов',
+        ),
+        item('pres.client_wants', 'done', 'Итак, вам важны практика'),
+        item('pres.step', 'done', 'Встретимся в четверг в одиннадцать утра'),
+        item('pres.price', 'done', null),
+        item(
+            'pres.demo_swap',
+            'done',
+            'Я вам просто пришлю демо-доступ, посмотрите сами',
+        ),
+    ],
+    spirals: null,
+};
+
+/** Ответ проверки цитат: потребность цитатой не доказана, ошибка — доказана. */
+export const VERIFY_QUOTES_ANSWER = {
+    checkpoints: [
+        { code: 'pres.needs', proves: false },
+        { code: 'pres.demo_swap', proves: true },
+    ],
+};

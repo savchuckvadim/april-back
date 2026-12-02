@@ -24,7 +24,7 @@ export function completionTokensOf(
 }
 
 /** Сумма ненулевых слагаемых; все null — null. */
-function sumNullable(values: readonly (number | null)[]): number | null {
+export function sumNullable(values: readonly (number | null)[]): number | null {
     const known = values.filter((value): value is number => value !== null);
     return known.length
         ? known.reduce((total, value) => total + value, 0)

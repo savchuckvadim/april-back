@@ -461,12 +461,21 @@ export class CallReportProcessor {
             // все поставщики), страховку не зовём: самый тяжёлый запрос
             // почти наверняка оборвётся так же и добавит сбой в
             // предохранитель — звонок сразу уходит в догон (11.11.2026).
+            // Реплики, из которых собран текст для модели (после разметки
+            // говорящих или снятия подписей), — по ним проверяются вердикты
+            // методики (verify); нет реплик — опции прежние.
+            const segments = input.conversation
+                ? input.conversation.source.segments
+                : (input.evidence?.segments ?? row.segments);
             const focus = await this.focusAnalysis.runWithOutcome(
                 payload.domain,
                 transcript,
                 callType,
                 passportBlock,
-                { model },
+                {
+                    model,
+                    ...(segments && segments.length > 0 ? { segments } : {}),
+                },
             );
             const analysis =
                 focus.analysis ??

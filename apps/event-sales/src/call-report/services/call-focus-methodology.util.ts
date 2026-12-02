@@ -2,9 +2,12 @@ import {
     CORE_CAPS,
     evaluateMethodology,
     methodologyDisplayTitle,
+    methodologyPassModeOf,
     type Methodology,
     type MethodologyAnalysisView,
+    type MethodologyEvaluation,
     type MethodologyOutcome,
+    type MethodologyVerification,
     type ResolvedMethodology,
 } from '@lib/call-lib/call-report/methodology';
 import { isConnectionLostReported } from '@lib/portal-lib/pbx/pbx-aicall-smart/type/call-report-connection-lost.util';
@@ -15,6 +18,10 @@ import {
     modelCheckpointsFor,
     parseMethodologyPass,
 } from '../contracts/methodology-pass.contract';
+import {
+    buildMethodologyGroupRequests,
+    type MethodologyPassRequest,
+} from '../contracts/methodology-pass-groups.contract';
 
 /**
  * Шаг «методика» фокус-разбора (этап 1 плана методики Полянского), вынесен
@@ -23,13 +30,33 @@ import {
  * собранному разбору. Чистые функции над dto.
  */
 
-/** Проход «методика» в терминах фокус-проходов сервиса. */
-export interface MethodologyPassSpec {
+/** Проход «методика» одним запросом (режим single, как было). */
+export interface MethodologySinglePassSpec {
     key: 'methodology';
     label: string;
+    mode: 'single';
     prompt: string;
     schema: Record<string, unknown>;
 }
+
+/**
+ * Проход «методика» в режиме групп: запрос на каждую группу пунктов и
+ * запрос спиралей; ответы склеиваются в один ответ прохода
+ * (call-focus-methodology-groups.util).
+ */
+export interface MethodologyGroupsPassSpec {
+    key: 'methodology';
+    label: string;
+    mode: 'groups';
+    requests: MethodologyPassRequest[];
+    /** Коды модельных пунктов типа в порядке конфига — порядок склейки. */
+    order: string[];
+}
+
+/** Проход «методика» в терминах фокус-проходов сервиса. */
+export type MethodologyPassSpec =
+    | MethodologySinglePassSpec
+    | MethodologyGroupsPassSpec;
 
 /**
  * Подпись прохода в журнале — со строчной, как у остальных проходов:
@@ -40,18 +67,37 @@ function passLabelOf(methodology: Methodology): string {
     return `${name.charAt(0).toLowerCase()}${name.slice(1)}`;
 }
 
-/** Проход по пунктам типа звонка; методики нет или спрашивать нечего — null. */
+/**
+ * Проход по пунктам типа звонка; методики нет или спрашивать нечего — null.
+ * Режим прохода — из конфига методики (passMode, по умолчанию single).
+ */
 export function buildMethodologyPass(
     resolved: ResolvedMethodology | null,
     callType: string | null,
 ): MethodologyPassSpec | null {
     if (resolved === null) return null;
-    const schema = buildMethodologyPassSchema(resolved.methodology, callType);
+    const { methodology } = resolved;
+    const label = passLabelOf(methodology);
+    if (methodologyPassModeOf(methodology) === 'groups') {
+        const requests = buildMethodologyGroupRequests(methodology, callType);
+        if (requests.length === 0) return null;
+        return {
+            key: 'methodology',
+            label,
+            mode: 'groups',
+            requests,
+            order: modelCheckpointsFor(methodology, callType).map(
+                checkpoint => checkpoint.code,
+            ),
+        };
+    }
+    const schema = buildMethodologyPassSchema(methodology, callType);
     if (schema === null) return null;
     return {
         key: 'methodology',
-        label: passLabelOf(resolved.methodology),
-        prompt: buildMethodologyPassPrompt(resolved.methodology, callType),
+        label,
+        mode: 'single',
+        prompt: buildMethodologyPassPrompt(methodology, callType),
         schema,
     };
 }
@@ -103,17 +149,17 @@ export interface MethodologyApplySummary {
 }
 
 /**
- * Ограничители ядра (всегда) и методика портала поверх собранного dto:
- * оценки разделов и итог срезаются до потолков, список сработавших
- * ограничителей и итог методики пишутся в dto. Исходные (несрезанные)
- * оценки остаются в `capsTriggered[].before`.
+ * Расчёт методики по dto без записи в него: пункты, ограничители, итог.
+ * `verification` — итог проверки вердиктов (спорные пункты — «не знаем»);
+ * нет — расчёт прежний.
  */
-export function applyMethodologyToDto(
+export function evaluateMethodologyOfDto(
     dto: AgentCallAnalysisDto,
     resolved: ResolvedMethodology | null,
     passResult: unknown,
     talkRatioMax: number | null,
-): MethodologyApplySummary {
+    verification?: MethodologyVerification,
+): MethodologyEvaluation {
     const methodology = resolved?.methodology ?? null;
     const pass =
         methodology === null
@@ -124,13 +170,37 @@ export function applyMethodologyToDto(
                       checkpoint => checkpoint.code,
                   ),
               );
-    const evaluation = evaluateMethodology({
+    return evaluateMethodology({
         view: toMethodologyView(dto),
         methodology,
         pass,
         coreCaps: CORE_CAPS,
         norms: { talkRatioPct: talkRatioMax },
+        ...(verification ? { verification } : {}),
     });
+}
+
+/**
+ * Ограничители ядра (всегда) и методика портала поверх собранного dto:
+ * оценки разделов и итог срезаются до потолков, список сработавших
+ * ограничителей и итог методики пишутся в dto. Исходные (несрезанные)
+ * оценки остаются в `capsTriggered[].before`. `verification` — итог
+ * проверки вердиктов (verify методики).
+ */
+export function applyMethodologyToDto(
+    dto: AgentCallAnalysisDto,
+    resolved: ResolvedMethodology | null,
+    passResult: unknown,
+    talkRatioMax: number | null,
+    verification?: MethodologyVerification,
+): MethodologyApplySummary {
+    const evaluation = evaluateMethodologyOfDto(
+        dto,
+        resolved,
+        passResult,
+        talkRatioMax,
+        verification,
+    );
     for (const section of dto.sections ?? []) {
         const capped = evaluation.sections.find(
             item => item.section === section.section,

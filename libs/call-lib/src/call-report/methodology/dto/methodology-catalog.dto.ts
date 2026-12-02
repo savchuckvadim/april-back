@@ -5,12 +5,24 @@ import type {
     CatalogKnowledgeKind,
     MethodologyCatalog,
 } from '../methodology-catalog.const';
-import type { MethodologyCapTarget } from '../methodology.types';
+import {
+    CHECKPOINT_KINDS,
+    CHECKPOINT_SUBJECTS,
+    METHODOLOGY_PASS_MODES,
+    type CheckpointKind,
+    type CheckpointSubject,
+    type MethodologyCapTarget,
+    type MethodologyPassMode,
+} from '../methodology.types';
 import {
     MethodologyCapDto,
     MethodologyCheckpointDto,
     MethodologyConditionDto,
 } from './methodology-config.dto';
+import {
+    CatalogDisputeReasonDto,
+    CatalogVerifyOptionDto,
+} from './methodology-verify-catalog.dto';
 
 /** Запись справочника каталога: код и русская подпись. */
 export class CatalogEntryDto implements CatalogEntry {
@@ -26,6 +38,84 @@ export class CatalogEntryDto implements CatalogEntry {
 
     @ApiPropertyOptional({
         description: 'Пояснение для подсказки.',
+        type: String,
+    })
+    hint?: string;
+}
+
+/** Вид пункта для формы: код из CHECKPOINT_KINDS и подпись. */
+export class CatalogCheckpointKindDto implements CatalogEntry<CheckpointKind> {
+    @ApiProperty({
+        description:
+            'Код вида пункта: check — проверка «менеджер сделал», error — ошибка «менеджер допустил».',
+        enum: CHECKPOINT_KINDS,
+        example: 'error',
+    })
+    code: CheckpointKind;
+
+    @ApiProperty({
+        description: 'Подпись для формы.',
+        example: 'Ошибка: менеджер допустил',
+        type: String,
+    })
+    title: string;
+
+    @ApiPropertyOptional({
+        description: 'Пояснение: как формулировать пункт и как он считается.',
+        example:
+            'Формулируйте саму ошибку, не запрет. «Выполнен» — ошибка была.',
+        type: String,
+    })
+    hint?: string;
+}
+
+/** Чьи слова подтверждают пункт — для формы. */
+export class CatalogCheckpointSubjectDto
+    implements CatalogEntry<CheckpointSubject>
+{
+    @ApiProperty({
+        description:
+            'Код: manager — цитата из реплик менеджера, client — из реплик клиента.',
+        enum: CHECKPOINT_SUBJECTS,
+        example: 'client',
+    })
+    code: CheckpointSubject;
+
+    @ApiProperty({
+        description: 'Подпись для формы.',
+        example: 'Слова клиента',
+        type: String,
+    })
+    title: string;
+
+    @ApiPropertyOptional({
+        description: 'Пояснение для подсказки.',
+        example: 'Цитата — реплика клиента, слова менеджера не считаются.',
+        type: String,
+    })
+    hint?: string;
+}
+
+/** Режим прохода методики — для формы. */
+export class CatalogPassModeDto implements CatalogEntry<MethodologyPassMode> {
+    @ApiProperty({
+        description:
+            'Код режима: single — все пункты одним запросом, groups — запрос на каждую группу пунктов.',
+        enum: METHODOLOGY_PASS_MODES,
+        example: 'groups',
+    })
+    code: MethodologyPassMode;
+
+    @ApiProperty({
+        description: 'Подпись для формы.',
+        example: 'По группам пунктов',
+        type: String,
+    })
+    title: string;
+
+    @ApiPropertyOptional({
+        description: 'Пояснение: точность, расход токенов, пределы.',
+        example: 'Каждая группа пунктов — отдельный запрос.',
         type: String,
     })
     hint?: string;
@@ -106,6 +196,50 @@ export class MethodologyCatalogDto implements MethodologyCatalog {
         type: [CatalogEntryDto],
     })
     evidenceKinds: CatalogEntryDto[];
+
+    @ApiProperty({
+        description:
+            'Виды пункта: проверка (входит в долю выполнения) или ошибка (свои счётчики «допущено / проверено»).',
+        type: [CatalogCheckpointKindDto],
+    })
+    checkpointKinds: CatalogCheckpointKindDto[];
+
+    @ApiProperty({
+        description:
+            'Чьи слова подтверждают пункт: менеджера (по умолчанию) или клиента.',
+        type: [CatalogCheckpointSubjectDto],
+    })
+    checkpointSubjects: CatalogCheckpointSubjectDto[];
+
+    @ApiProperty({
+        description:
+            'Режимы прохода методики: одним запросом (по умолчанию) или по группам пунктов.',
+        type: [CatalogPassModeDto],
+    })
+    passModes: CatalogPassModeDto[];
+
+    @ApiProperty({
+        description:
+            'Предел групп пунктов на тип звонка в режиме групп (запросов к модели на звонок, без запроса спиралей).',
+        example: 12,
+        type: Number,
+    })
+    groupsMax: number;
+
+    @ApiProperty({
+        description:
+            'Поля проверки вердиктов (verify): проверки по расшифровке и ' +
+            'проверка цитат моделью — подписи и пояснения галочек.',
+        type: [CatalogVerifyOptionDto],
+    })
+    verifyOptions: CatalogVerifyOptionDto[];
+
+    @ApiProperty({
+        description:
+            'Причины «спорно» у пункта в разборе: подписи и пояснения.',
+        type: [CatalogDisputeReasonDto],
+    })
+    disputeReasons: CatalogDisputeReasonDto[];
 
     @ApiProperty({
         description: 'Статусы пункта в разборе.',

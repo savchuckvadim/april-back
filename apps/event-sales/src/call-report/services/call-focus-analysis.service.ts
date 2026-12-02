@@ -8,6 +8,7 @@ import {
     focusBudgetLines,
     isPresentationContour,
     methodologyBudgetLines,
+    type TranscriptSegment,
 } from '@lib/call-lib';
 import {
     EnumPortalAppCode,
@@ -60,6 +61,7 @@ import {
     type WaveAttempt,
     type WaveCall,
     type WaveResult,
+    type WaveSettleDeps,
 } from './call-focus-retry.util';
 import {
     STORED_FOCUS_PASSES_KEY,
@@ -87,6 +89,21 @@ import {
     buildMethodologyPass,
     type MethodologyPassSpec,
 } from './call-focus-methodology.util';
+import {
+    methodologyCompletionsOf,
+    runMethodologyGroups,
+    settleGroupFailures,
+} from './call-focus-methodology-groups.util';
+import {
+    methodologyPassToStore,
+    reusableMethodologyPass,
+} from './call-focus-methodology-stored.util';
+import {
+    quoteCheckDepsOf,
+    verifyMethodologyOfDto,
+    type MethodologyVerifyInput,
+    type MethodologyVerifyOutcome,
+} from './call-focus-methodology-verify.util';
 import { longTokens, longUserContent } from '../long-call/long-call-focus.util';
 import { LongCallInputService } from '../long-call/long-call-input.service';
 import { withLongCallMark } from '../long-call/long-call-mark.util';
@@ -118,6 +135,13 @@ export interface CallFocusRunOptions {
     quoteEvidence?: boolean;
     /** Резать длинный разговор по частям, даже если режим выключен. */
     longParts?: 'force';
+    /**
+     * Реплики, из которых собран текст расшифровки для модели (у разговора
+     * из нескольких записей — склеенные): по ним проверяются вердикты
+     * методики (`verify`). Не заданы — проверки кодом без реплик (цитаты
+     * искать негде, спорных по ним нет).
+     */
+    segments?: readonly TranscriptSegment[] | null;
 }
 
 /** Ответ одного вызова модели с расходом токенов. */
@@ -278,7 +302,7 @@ export class CallFocusAnalysisService {
             knowledge: resolved.methodology.knowledge,
             relevance: methodologyRelevanceFor(resolved, callType),
         });
-        const response = await this.callFocus(
+        const response = await this.callMethodology(
             pass,
             methodologyContextOf(materials) +
                 (await this.commonTailOf(domain, callType)),
@@ -294,6 +318,25 @@ export class CallFocusAnalysisService {
             tokens: longTokens(response.usage?.totalTokens ?? null, long),
             talkRatioMax: materials.talkRatioMax,
         };
+    }
+
+    /**
+     * Проверка вердиктов методики (`verify` конфига) по тем же репликам, что
+     * видела модель: код по расшифровке и (verify.quotes) короткий запрос к
+     * модели тем же шлюзом, доменом и моделью, что у прохода. Методика без
+     * verify — ничего не делает. Сбой запроса не бросает.
+     */
+    verifyMethodology(
+        domain: string,
+        input: MethodologyVerifyInput,
+        model?: string,
+    ): Promise<MethodologyVerifyOutcome> {
+        return verifyMethodologyOfDto(
+            input,
+            quoteCheckDepsOf(this.llm, domain, model, message =>
+                this.logger.warn(message),
+            ),
+        );
     }
 
     /**
@@ -389,14 +432,10 @@ export class CallFocusAnalysisService {
             // и по частям не смешиваем.
             const stored = longInput ? undefined : options?.stored;
             // Ответ прохода методики годится, пока у портала та же методика
-            // той же версии.
-            const keptMethodology = stored?.methodology;
-            const storedMethodology =
-                methodologyPass &&
-                keptMethodology &&
-                keptMethodology.tag === resolved?.versionTag
-                    ? keptMethodology.result
-                    : null;
+            // той же версии и тех же пунктов, и только полный.
+            const storedMethodology = methodologyPass
+                ? reusableMethodologyPass(stored?.methodology, resolved)
+                : null;
             const livePasses = passes.filter(pass => !stored?.passes[pass.key]);
             // Проходы идут одновременно; сорвался ровно один и по временной
             // причине — он повторяется (call-focus-retry.util.ts).
@@ -418,7 +457,7 @@ export class CallFocusAnalysisService {
                           {
                               key: methodologyPass.key,
                               run: (attempt: WaveAttempt) =>
-                                  this.callFocus(
+                                  this.callMethodology(
                                       methodologyPass,
                                       methodologyContextOf(materials) +
                                           commonTail,
@@ -514,6 +553,18 @@ export class CallFocusAnalysisService {
                 methodologyPass !== null,
                 methodologyResult,
             );
+            // Расход вызовов ЭТОГО запуска (фокусы, методика, синтез и
+            // подготовка длинного разговора): сохранённые проходы оплачены
+            // раньше и второй раз не идут.
+            const completions = [
+                ...responses,
+                synthesisResponse,
+                // Режим групп методики — каждый запрос отдельно.
+                ...methodologyCompletionsOf(methodologyResponse),
+                ...(longInput?.completions ?? []),
+            ].filter(
+                (response): response is FocusCompletion => response !== null,
+            );
             const merged = mergeFocusResults({
                 byKey,
                 synthesis,
@@ -524,20 +575,7 @@ export class CallFocusAnalysisService {
                 ),
                 callType: callType ?? FALLBACK_CALL_TYPE,
                 incompleteParts,
-                // Расход вызовов ЭТОГО запуска (фокусы, методика, синтез и
-                // подготовка длинного разговора): сохранённые проходы
-                // оплачены раньше и второй раз не идут.
-                usage: sumCompletionUsage(
-                    [
-                        ...responses,
-                        synthesisResponse,
-                        methodologyResponse,
-                        ...(longInput?.completions ?? []),
-                    ].filter(
-                        (response): response is FocusCompletion =>
-                            response !== null,
-                    ),
-                ),
+                usage: sumCompletionUsage(completions),
             });
             const dto = plainToInstance(AgentCallAnalysisDto, merged);
             // Был ли скрипт разговора в материалах — по сборке, не по
@@ -552,14 +590,11 @@ export class CallFocusAnalysisService {
             if (incompleteParts.length > 0 && !longInput) {
                 dto.extra = {
                     ...(dto.extra ?? {}),
+                    // Неполный ответ методики (непроверенные группы) не
+                    // хранится: догон переспросит проход.
                     [STORED_FOCUS_PASSES_KEY]: buildStoredFocusPasses(
                         byKey,
-                        methodologyResult && resolved
-                            ? {
-                                  tag: resolved.versionTag,
-                                  result: methodologyResult,
-                              }
-                            : null,
+                        methodologyPassToStore(methodologyResult, resolved),
                         promptVersionFor(quoteEvidence),
                     ),
                 };
@@ -584,19 +619,42 @@ export class CallFocusAnalysisService {
                     this.logger,
                 ),
             );
+            // Проверка вердиктов методики (verify конфига) — по тем же
+            // репликам, что видела модель; без verify ничего не делает.
+            const verified = await this.verifyMethodology(
+                domain,
+                {
+                    dto,
+                    resolved,
+                    passResult: methodologyResult,
+                    talkRatioMax: materials.talkRatioMax,
+                    segments: options?.segments ?? null,
+                },
+                options?.model,
+            );
+            if (verified.completions.length > 0) {
+                dto.usage = sumCompletionUsage([
+                    ...completions,
+                    ...verified.completions,
+                ]);
+            }
             // Ограничители ядра (все порталы) и методика портала: факты из
-            // разбора, пункты модели и правил, срез оценок до потолков.
+            // разбора, пункты модели и правил (спорные — «не знаем»),
+            // срез оценок до потолков.
             const applied = applyMethodologyToDto(
                 dto,
                 resolved,
                 methodologyResult,
                 materials.talkRatioMax,
+                verified.verification,
             );
             if (applied.capsTriggered > 0 || applied.methodology) {
+                const disputed = applied.methodology?.checkpointsDisputed;
                 this.logger.log(
                     `Фокус-разбор (${domain}): ограничителей сработало ${applied.capsTriggered} (срезано ${applied.capsApplied})` +
                         (applied.methodology
-                            ? `, методика ${applied.methodology.code}: пунктов ${applied.methodology.checkpointsDone}/${applied.methodology.checkpointsTotal}`
+                            ? `, методика ${applied.methodology.code}: пунктов ${applied.methodology.checkpointsDone}/${applied.methodology.checkpointsTotal}` +
+                              (disputed ? `, спорных ${disputed}` : '')
                             : ''),
                 );
             }
@@ -725,6 +783,64 @@ export class CallFocusAnalysisService {
         );
     }
 
+    /**
+     * Проход методики: один запрос или (passMode groups) запрос на каждую
+     * группу пунктов и спирали — не больше трёх одновременно, ответы
+     * склеены в один (call-focus-methodology-groups.util). Сорвавшаяся
+     * группа повторяется один раз; не удался и повтор — в журнал и не
+     * больше одной тревоги на проход, проход идёт дальше без неё (разбор
+     * неполный — focusIncompleteParts).
+     */
+    private callMethodology(
+        pass: MethodologyPassSpec,
+        sharedContext: string,
+        userContent: string,
+        domain: string,
+        attempt: WaveAttempt,
+        model?: string,
+    ): Promise<FocusCompletion> {
+        if (pass.mode === 'single') {
+            return this.callFocus(
+                pass,
+                sharedContext,
+                userContent,
+                domain,
+                attempt,
+                model,
+            );
+        }
+        return runMethodologyGroups(pass, {
+            // Тревога у запросов групп всегда отложена (попытка 1): на
+            // проход — не больше одной (settleGroupFailures).
+            call: request =>
+                this.callFocus(
+                    {
+                        key: pass.key,
+                        prompt: request.prompt,
+                        schema: request.schema,
+                    },
+                    sharedContext,
+                    userContent,
+                    domain,
+                    1,
+                    model,
+                ),
+            settleFailures: (failures, passFailed) =>
+                settleGroupFailures(
+                    failures,
+                    passFailed,
+                    {
+                        label: pass.label,
+                        schemaName: focusSchemaName(pass.key),
+                        domain,
+                        attempt,
+                    },
+                    this.settleDeps(),
+                ),
+            warn: message => this.logger.warn(`${message} (${domain})`),
+        });
+    }
+
     /** Синтез итоговых полей по выжимкам фокусов (ответ + usage); ошибку бросает. */
     private callSynthesis(
         byKey: Readonly<FocusResultsByKey>,
@@ -765,13 +881,18 @@ export class CallFocusAnalysisService {
                 schemaName: focusSchemaName(pass.key),
                 domain,
             },
-            {
-                warn: message => this.logger.warn(message),
-                reportExhausted: (error, request) =>
-                    this.llm.reportExhausted(error, request),
-            },
+            this.settleDeps(),
             failures,
         );
+    }
+
+    /** Журнал и отложенная тревога сорвавшегося вызова. */
+    private settleDeps(): WaveSettleDeps {
+        return {
+            warn: message => this.logger.warn(message),
+            reportExhausted: (error, request) =>
+                this.llm.reportExhausted(error, request),
+        };
     }
 
     /**

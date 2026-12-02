@@ -42,6 +42,10 @@ describe('CallsListUseCase: бейджи и пункты методики', () =
                 main: true,
                 done: 1,
                 missed: 2,
+                // Тон состояний считает сервер (02.12.2026): у проверки
+                // «исполнен» — хорошо, «не исполнен» — плохо.
+                doneTone: 'good',
+                missedTone: 'bad',
             },
             expect.objectContaining({
                 code: 'pres.b',

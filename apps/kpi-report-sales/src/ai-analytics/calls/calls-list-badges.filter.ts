@@ -12,6 +12,8 @@
  *   относится к разговору или неизвестен выборке — звонок не подходит.
  */
 import { matchesGroups, type ConditionGroup } from '@lib/shared/lib/list-query';
+import type { CheckpointKind } from '@lib/call-lib/call-report/methodology/methodology.types';
+import { checkpointToneOf } from '@lib/call-lib/call-report/methodology/methodology-tone';
 import {
     CALL_BADGE_FAMILIES,
     CALL_BADGES,
@@ -51,22 +53,49 @@ const hasBadge =
     (row: CallListRow): boolean =>
         row.badges.includes(id);
 
-/** Условие по пункту: статус звонка ровно такой, как выбран; код неизвестен выборке — никто не подходит. */
+/**
+ * Справочник пунктов для фильтра: позиции в записи строки и (если есть
+ * описания) вид пункта в текущей методике.
+ */
+type PointLookup = Pick<CallListBadgeContext, 'pointIndex'> &
+    Partial<Pick<CallListBadgeContext, 'pointDefs'>>;
+
+/** Код пункта → вид в текущей методике (есть только у ошибок). */
+const pointKindsOf = (
+    defs: readonly CallListPointDef[] | undefined,
+): ReadonlyMap<string, CheckpointKind> =>
+    new Map(
+        (defs ?? []).flatMap((def): [string, CheckpointKind][] =>
+            def.kind ? [[def.code, def.kind]] : [],
+        ),
+    );
+
+/**
+ * Условие по пункту: статус звонка ровно такой, как выбран; код неизвестен
+ * выборке или вид пункта в разборе не тот, что в методике, — никто не
+ * подходит.
+ */
 const pointTest =
-    (filter: CallListPointFilter, pointIndex: ReadonlyMap<string, number>) =>
+    (
+        filter: CallListPointFilter,
+        pointIndex: ReadonlyMap<string, number>,
+        kinds: ReadonlyMap<string, CheckpointKind>,
+    ) =>
     (row: CallListRow): boolean => {
         const index = pointIndex.get(filter.code);
         return (
             index !== undefined &&
-            pointStatusAt(row.points, index) === filter.state
+            pointStatusAt(row.points, index, kinds.get(filter.code)) ===
+                filter.state
         );
     };
 
 /** Группы условий: бейджи без семейства — «и», каждое семейство — «или», пункты — «и». */
 function conditionGroups(
     selection: CallListBadgeSelection,
-    pointIndex: ReadonlyMap<string, number>,
+    lookup: PointLookup,
 ): ConditionGroup<CallListRow>[] {
+    const kinds = pointKindsOf(lookup.pointDefs);
     const withFamily = (family: string | null): CallBadgeId[] =>
         selection.badges.filter(id => callBadgeDef(id).family === family);
     return [
@@ -80,7 +109,7 @@ function conditionGroups(
         {
             mode: 'all',
             tests: selection.points.map(filter =>
-                pointTest(filter, pointIndex),
+                pointTest(filter, lookup.pointIndex, kinds),
             ),
         },
     ];
@@ -90,9 +119,9 @@ function conditionGroups(
 export function filterByBadges(
     rows: readonly CallListRow[],
     selection: CallListBadgeSelection,
-    context: Pick<CallListBadgeContext, 'pointIndex'>,
+    context: PointLookup,
 ): CallListRow[] {
-    const groups = conditionGroups(selection, context.pointIndex);
+    const groups = conditionGroups(selection, context);
     return rows.filter(row => matchesGroups(row, groups));
 }
 
@@ -167,7 +196,7 @@ function countBadges(
 export function badgeFacets(
     base: readonly CallListRow[],
     selection: CallListBadgeSelection,
-    context: Pick<CallListBadgeContext, 'pointIndex'>,
+    context: PointLookup,
     mainOverride: CallListMainOverride,
 ): CallListBadgeFacet[] {
     const allIds = CALL_BADGES.map(def => def.id);
@@ -234,7 +263,8 @@ export function pointFacets(
         let missed = 0;
         if (index !== undefined) {
             for (const row of rows) {
-                const status = pointStatusAt(row.points, index);
+                // Вид пункта в разборе не тот, что в методике, — не считаем.
+                const status = pointStatusAt(row.points, index, def.kind);
                 if (status === 'done') done += 1;
                 else if (status === 'missed') missed += 1;
             }
@@ -247,6 +277,10 @@ export function pointFacets(
             main: isMainPoint(def, mainOverride),
             done,
             missed,
+            // Тон состояний посчитан сервером: у ошибки «исполнен» — плохо.
+            doneTone: checkpointToneOf('done', def.kind),
+            missedTone: checkpointToneOf('missed', def.kind),
+            ...(def.kind ? { kind: def.kind } : {}),
         };
     });
 }

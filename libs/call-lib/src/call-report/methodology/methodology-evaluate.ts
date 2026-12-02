@@ -1,4 +1,13 @@
-import { cleanText, evaluateCheckpoints } from './methodology-checkpoints';
+import {
+    cleanText,
+    conditionStatusesOf,
+    evaluateCheckpoints,
+    isVerdictUnknown,
+} from './methodology-checkpoints';
+import {
+    checkpointCounters,
+    type CheckpointCounters,
+} from './methodology-counters';
 import {
     evaluateAll,
     type MethodologyConditionContext,
@@ -20,13 +29,20 @@ import type {
 } from './methodology-result.types';
 import {
     capsForType,
-    type CheckpointStatus,
     type Methodology,
     type MethodologyCap,
 } from './methodology.types';
+import type { MethodologyVerification } from './methodology-verify.types';
 
-// Пункты методики считает methodology-checkpoints; имя осталось здесь.
-export { evaluateCheckpoints };
+// Пункты методики считает methodology-checkpoints, счётчики —
+// methodology-counters; имена остались здесь.
+export {
+    checkpointCounters,
+    conditionStatusesOf,
+    evaluateCheckpoints,
+    isVerdictUnknown,
+    type CheckpointCounters,
+};
 
 /**
  * Вычисление методики по разбору КОДОМ: факты из разбора, пункты с
@@ -187,10 +203,11 @@ export function evaluateMethodology(
                   input.pass,
                   facts,
                   input.norms,
+                  input.verification?.disputes,
               );
-    const statuses: Record<string, CheckpointStatus> = Object.fromEntries(
-        checkpoints.map(result => [result.code, result.status]),
-    );
+    // Пункт с неизвестным вердиктом (спорный, не проверен) ограничители не
+    // видят: условие на нём не срабатывает.
+    const statuses = conditionStatusesOf(checkpoints);
     const context: MethodologyConditionContext = {
         facts,
         norms: input.norms,
@@ -208,26 +225,51 @@ export function evaluateMethodology(
         methodology:
             methodology === null
                 ? null
-                : outcomeOf(methodology, checkpoints, spirals),
+                : outcomeOf(
+                      methodology,
+                      checkpoints,
+                      spirals,
+                      input.pass?.groupsUnchecked,
+                      input.verification,
+                  ),
     };
 }
+
+/** Непустой список кодов — копией; пусто или нет — поля нет. */
+const listField = <K extends 'groupsUnchecked' | 'quotesUnchecked'>(
+    key: K,
+    codes: readonly string[] | undefined,
+): Partial<Record<K, string[]>> =>
+    codes !== undefined && codes.length > 0
+        ? ({ [key]: [...codes] } as Partial<Record<K, string[]>>)
+        : {};
 
 function outcomeOf(
     methodology: Methodology,
     checkpoints: CheckpointResult[],
     spirals: SpiralResult[] | null,
+    groupsUnchecked: readonly string[] | undefined,
+    verification: MethodologyVerification | undefined,
 ): MethodologyOutcome {
-    const mandatory = checkpoints.filter(
-        result => result.mandatory && result.status !== 'not_applicable',
-    );
+    const counters = checkpointCounters(checkpoints);
     return {
         code: methodology.code,
         version: methodology.version,
         title: methodology.title,
         checkpoints,
-        checkpointsDone: mandatory.filter(result => result.status === 'done')
-            .length,
-        checkpointsTotal: mandatory.length,
+        checkpointsDone: counters.checkpointsDone,
+        checkpointsTotal: counters.checkpointsTotal,
+        ...(counters.errorsFound !== undefined
+            ? {
+                  errorsFound: counters.errorsFound,
+                  errorsChecked: counters.errorsChecked,
+              }
+            : {}),
+        ...(counters.checkpointsDisputed !== undefined
+            ? { checkpointsDisputed: counters.checkpointsDisputed }
+            : {}),
+        ...listField('groupsUnchecked', groupsUnchecked),
+        ...listField('quotesUnchecked', verification?.quotesUnchecked),
         spirals,
         spiralsFull:
             spirals === null

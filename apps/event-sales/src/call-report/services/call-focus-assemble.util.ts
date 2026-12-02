@@ -4,6 +4,7 @@ import {
     FOCUS_SECTION_CODES,
     type CallFocusKey,
 } from '../contracts/call-focus-analysis.contract';
+import { hasUncheckedGroups } from '../contracts/methodology-pass-groups.contract';
 import type { FocusPassResult } from './call-focus-stored.util';
 
 /**
@@ -29,8 +30,9 @@ export function emptyFocusResults(): FocusResultsByKey {
 
 /**
  * Чего не хватает в разборе: сорвавшиеся проходы, синтез и проход методики
- * (если у портала методика есть, а ответа прохода нет). По этому списку
- * догон находит неполный разбор.
+ * (если у портала методика есть, а ответа прохода нет или в нём есть
+ * непроверенные группы — режим групп). По этому списку догон находит
+ * неполный разбор.
  */
 export function focusIncompleteParts(
     byKey: Readonly<FocusResultsByKey>,
@@ -41,7 +43,8 @@ export function focusIncompleteParts(
     return [
         ...FOCUS_KEYS.filter(key => !byKey[key]),
         ...(synthesis ? [] : (['synthesis'] as const)),
-        ...(methodologyExpected && !methodology
+        ...(methodologyExpected &&
+        (!methodology || hasUncheckedGroups(methodology))
             ? (['methodology'] as const)
             : []),
     ];
