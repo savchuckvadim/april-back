@@ -191,9 +191,7 @@ describe('CallFocusAnalysisService: проверка вердиктов мето
                 item,
             ]),
         );
-        expect(byCode.get('pres.client_wants')).not.toHaveProperty(
-            'disputed',
-        );
+        expect(byCode.get('pres.client_wants')).not.toHaveProperty('disputed');
         // Цитата нашлась, вердикта о стороне нет — её проверяет модель.
         const [, , , schema] = quoteCalls()[0] as unknown as [
             string,

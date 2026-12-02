@@ -220,7 +220,9 @@ export function evaluateCheckpoints(
         );
     const statuses = conditionStatusesOf(results);
     const unchecked = new Set(
-        results.filter(result => result.unchecked === true).map(result => result.code),
+        results
+            .filter(result => result.unchecked === true)
+            .map(result => result.code),
     );
     for (const checkpoint of applicable) {
         if (checkpoint.rule === undefined) continue;
@@ -234,7 +236,11 @@ export function evaluateCheckpoints(
                 condition.checkpoint !== undefined &&
                 unchecked.has(condition.checkpoint),
         )
-            ? { ...evaluated, status: 'not_applicable' as const, unchecked: true as const }
+            ? {
+                  ...evaluated,
+                  status: 'not_applicable' as const,
+                  unchecked: true as const,
+              }
             : evaluated;
         if (isVerdictUnknown(result)) unchecked.add(result.code);
         else statuses[result.code] = result.status;

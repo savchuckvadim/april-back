@@ -72,7 +72,8 @@ export interface CheckpointCodeCheck {
 }
 
 /** Таймкод «[мм:сс]» и подпись говорящего — пометки расшифровки, не слова цитаты. */
-const COPIED_MARKS = /\[\d{1,3}:\d{2}(?::\d{2})?\]|(?:^|\s)(?:менеджер|клиент)\s*:/giu;
+const COPIED_MARKS =
+    /\[\d{1,3}:\d{2}(?::\d{2})?\]|(?:^|\s)(?:менеджер|клиент)\s*:/giu;
 
 /** Цитата без пометок расшифровки, которые модель скопировала. */
 export function quoteWithoutMarks(quote: string): string {
@@ -96,7 +97,8 @@ export function exactQuoteStarts(
 
 /** Цитата различима: не короче QUOTE_MIN_WORDS слов и QUOTE_MIN_CHARS знаков. */
 const isDistinct = (words: readonly string[]): boolean =>
-    words.length >= QUOTE_MIN_WORDS && words.join(' ').length >= QUOTE_MIN_CHARS;
+    words.length >= QUOTE_MIN_WORDS &&
+    words.join(' ').length >= QUOTE_MIN_CHARS;
 
 /**
  * Чьи найденные реплики: одна известная сторона; есть неизвестная или
@@ -176,7 +178,10 @@ export function checkCheckpointQuotes(
     const index = evidenceIndexOf(replies);
     if (index === null) return check;
     const configs = new Map<string, MethodologyCheckpoint>(
-        methodology.checkpoints.map(checkpoint => [checkpoint.code, checkpoint]),
+        methodology.checkpoints.map(checkpoint => [
+            checkpoint.code,
+            checkpoint,
+        ]),
     );
     for (const result of results.filter(isCheckable)) {
         const config = configs.get(result.code);

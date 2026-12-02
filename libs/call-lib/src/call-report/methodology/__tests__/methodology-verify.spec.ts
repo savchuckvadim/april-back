@@ -259,8 +259,7 @@ describe('checkCheckpointQuotes: короткие цитаты и пометки
 
     it('цитата из четырёх слов находится; короткая в нескольких местах — без вердикта и без места', () => {
         expect(
-            check.located.find(item => item.code === 'q.four_words')
-                ?.positions,
+            check.located.find(item => item.code === 'q.four_words')?.positions,
         ).toEqual([2]);
         expect(check.disputes).not.toHaveProperty('q.twice');
         expect(check.unplaced).toEqual(['q.twice']);
@@ -271,7 +270,9 @@ describe('checkCheckpointQuotes: короткие цитаты и пометки
 
     it('снятие пометок и дословный поиск', () => {
         expect(
-            quoteWithoutMarks('[01:23] Менеджер: Добрый день. [01:25] Клиент: да'),
+            quoteWithoutMarks(
+                '[01:23] Менеджер: Добрый день. [01:25] Клиент: да',
+            ),
         ).toBe('Добрый день. да');
         expect(quoteWithoutMarks('Менеджер сказал: «да»')).toBe(
             'Менеджер сказал: «да»',
