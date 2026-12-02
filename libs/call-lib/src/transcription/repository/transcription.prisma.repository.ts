@@ -22,6 +22,7 @@ import {
     TranscriptionPipelineUpdateInput,
     TranscriptionPipelineUpsertInput,
 } from '../types/transcription-pipeline.types';
+import type { TranscriptSegment } from '../types/transcript-segment.types';
 
 @Injectable()
 export class TranscriptionPrismaRepository implements TranscriptionRepository {
@@ -186,6 +187,18 @@ export class TranscriptionPrismaRepository implements TranscriptionRepository {
             where: { id: BigInt(id) },
             data,
         });
+    }
+
+    async updateSegmentsIfUnchanged(
+        id: string,
+        segments: TranscriptSegment[],
+        readUpdatedAt: Date | null,
+    ): Promise<boolean> {
+        const { count } = await this.prisma.transcription.updateMany({
+            where: { id: BigInt(id), updated_at: readUpdatedAt },
+            data: { segments: segments as unknown as Prisma.InputJsonValue },
+        });
+        return count > 0;
     }
 
     async findBusyDedupKeys(

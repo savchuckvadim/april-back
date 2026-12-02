@@ -41,6 +41,7 @@ import { CallReportSettingsService } from '../services/call-report-settings.serv
 import { ConversationAnalysisService } from '../conversation/conversation-analysis.service';
 import { conversationRecordResult } from '../conversation/conversation-result.util';
 import type { ConversationResolution } from '../conversation/conversation-source.types';
+import { withoutSpeakerLabels } from '../speaker-labels/speaker-labels-row.util';
 import { aiEntityOf, entityColumnsOf, hasCardOf } from './call-entity.util';
 import { supersedeAnalysisRecords } from './call-retranscribe-supersede.util';
 
@@ -369,8 +370,13 @@ export class CallReportPipelineUseCase {
         this.logger.log(
             `Стадия ANALYZE: ${payload.domain}, activity ${payload.activityId} (строка ${payload.transcriptionId})`,
         );
-        const row = await this.transcriptionStore.findPipelineById(
-            payload.transcriptionId,
+        // Стадия идёт без подписей говорящих, даже если они сохранены:
+        // классификация, гейты и контур резюме видят то же, что и до
+        // разметки. Разметка — у глубокого разбора, после гейтов.
+        const row = withoutSpeakerLabels(
+            await this.transcriptionStore.findPipelineById(
+                payload.transcriptionId,
+            ),
         );
         const text = row.text ?? '';
         if (!text) {

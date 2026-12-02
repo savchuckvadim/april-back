@@ -3,6 +3,7 @@ import {
     type ConversationBlock,
     type ConversationRecordPlacement,
 } from '@lib/call-lib';
+import { withoutSpeakerLabels } from '../../speaker-labels/speaker-labels-row.util';
 import { recordSourceOf, singleSourceOf } from '../conversation-source.util';
 import {
     DOMAIN,
@@ -181,9 +182,12 @@ describe('ConversationSourceService.restore', () => {
         expect(main).toBeDefined();
         expect(records).toBeDefined();
 
+        // Первичный разбор склеивает записи без подписей говорящих —
+        // восстановление в том же виде даёт тот же источник.
         const restored = await service.restore(
             main as NonNullable<typeof main>,
             { records: records as ConversationRecordPlacement[] },
+            { prepareRow: row => Promise.resolve(withoutSpeakerLabels(row)) },
         );
 
         expect(restored).toEqual(found?.source);

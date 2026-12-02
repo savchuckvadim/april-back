@@ -61,15 +61,31 @@ export class CallPageConversationService {
         return (await this.route(call)).call;
     }
 
-    /** Что показывать по ссылке: одна запись или склеенный разговор. */
-    async resolve(opened: CallPageCall): Promise<CallPageShown> {
+    /**
+     * Что показывать по ссылке: одна запись или склеенный разговор. `view` —
+     * как страница видит строки записей (без подписей говорящих, когда
+     * разметка на портале выключена); по умолчанию — как в базе.
+     */
+    async resolve(
+        opened: CallPageCall,
+        view: (
+            row: TranscriptionPipelineView,
+        ) => TranscriptionPipelineView = row => row,
+    ): Promise<CallPageShown> {
         const { call, openedRecord } = await this.route(opened);
         const block = this.blockOf(call);
-        if (block === null) return { call, source: plainCallSource(call.row) };
+        if (block === null) {
+            return { call, source: plainCallSource(view(call.row)) };
+        }
         const rows = await this.loadRows(call, block);
-        if (rows === null) return { call, source: plainCallSource(call.row) };
+        if (rows === null) {
+            return { call, source: plainCallSource(view(call.row)) };
+        }
 
-        return { call, source: conversationCallSource(rows, openedRecord) };
+        return {
+            call,
+            source: conversationCallSource(rows.map(view), openedRecord),
+        };
     }
 
     /**

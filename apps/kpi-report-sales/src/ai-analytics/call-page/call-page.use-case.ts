@@ -1,5 +1,5 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
-import { pickActiveAnalysis } from '@lib/call-lib';
+import { Injectable, NotFoundException, Optional } from '@nestjs/common';
+import { pickActiveAnalysis, withoutSpeakerLabels } from '@lib/call-lib';
 import { PbxAicallSmartService } from '@lib/portal-lib/pbx/pbx-aicall-smart';
 import type { CallViewSettings } from '@lib/portal-lib/store/app-settings';
 import { PortalViewReader } from '../../portal-view/portal-view.reader';
@@ -15,6 +15,7 @@ import {
 import { CallPageConversationService } from './call-page-conversation.service';
 import { isSectionScoreSignal } from './call-page-highlights.presenter';
 import { CallPageManagerNameService } from './call-page-manager-name.service';
+import { CallPageSpeakerLabelsService } from './call-page-speaker-labels.service';
 import { CallPageViewerResolver } from './call-page-viewer.resolver';
 import { CALL_PAGE_MESSAGES } from './call-page.const';
 import { presentCallPage } from './call-page.presenter';
@@ -53,6 +54,8 @@ export class CallPageUseCase {
         private readonly conversations: CallPageConversationService,
         private readonly portalView: PortalViewReader,
         private readonly viewer: CallPageViewerResolver,
+        @Optional()
+        private readonly speakerLabels?: CallPageSpeakerLabelsService,
     ) {}
 
     /**
@@ -61,8 +64,15 @@ export class CallPageUseCase {
      * открыли по личной ссылке из отчёта
      */
     async load(token: string, leadToken?: string): Promise<CallPageDto> {
+        const opened = await this.calls.resolve(token);
+        // Подписи говорящих — только пока разметка включена на портале;
+        // иначе реплики без говорящего, как раньше.
+        const rowView = this.speakerLabels
+            ? await this.speakerLabels.viewOf(opened.domain)
+            : withoutSpeakerLabels;
         const { call, source } = await this.conversations.resolve(
-            await this.calls.resolve(token),
+            opened,
+            rowView,
         );
         const analysis = pickActiveAnalysis(call.records);
         const view = analysis

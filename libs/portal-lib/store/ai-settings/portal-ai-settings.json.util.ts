@@ -53,6 +53,7 @@ export function parseAiSettingsJson(value: Prisma.JsonValue | undefined): {
     weeklyReportDelivery?: WeeklyReportDeliveryMode;
     complianceReviewEnabled?: boolean;
     ownOrgNames?: string[];
+    speakerLabelsEnabled?: boolean;
     llmProviderOrder?: AiLlmProviderCode[];
     transcriptionMode?: AiTranscriptionMode;
     whisperBaseUrl?: string;
@@ -91,6 +92,10 @@ export function parseAiSettingsJson(value: Prisma.JsonValue | undefined): {
         // и другое, как у получателей отчёта).
         ownOrgNames:
             toOrgNames(raw.ownOrgNames as Prisma.JsonValue) ?? undefined,
+        speakerLabelsEnabled:
+            typeof raw.speakerLabelsEnabled === 'boolean'
+                ? raw.speakerLabelsEnabled
+                : undefined,
         llmProviderOrder:
             toProviderOrder(raw.llmProviderOrder as Prisma.JsonValue) ??
             undefined,

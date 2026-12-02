@@ -66,6 +66,7 @@ export class PortalAiSettingsResponseDto implements PortalAiSettingsRecord {
         this.weeklyReportDelivery = source.weeklyReportDelivery ?? null;
         this.complianceReviewEnabled = source.complianceReviewEnabled ?? null;
         this.ownOrgNames = source.ownOrgNames ?? null;
+        this.speakerLabelsEnabled = source.speakerLabelsEnabled ?? null;
         this.llmProviderOrder = source.llmProviderOrder ?? null;
         this.transcriptionMode = source.transcriptionMode ?? null;
         this.whisperBaseUrl = source.whisperBaseUrl ?? null;
@@ -390,6 +391,22 @@ export class PortalAiSettingsResponseDto implements PortalAiSettingsRecord {
         nullable: true,
     })
     ownOrgNames: string[] | null;
+
+    @ApiProperty({
+        description:
+            'Разметка говорящих перед глубоким разбором: модель подписывает ' +
+            'реплики расшифровки «Менеджер» и «Клиент», и все проходы ' +
+            'разбора видят, кто что сказал. Распознавание подписей не даёт. ' +
+            'Дополнительные вызовы модели — один на каждые 150 реплик ' +
+            '(обычно один на звонок), не больше 8 на расшифровку; размечаются ' +
+            'только звонки, дошедшие до глубокого разбора, подписи ' +
+            'сохраняются в расшифровке один раз. Выключить — разбор снова ' +
+            'идёт без подписей, сохранённые не удаляются. null — выключена.',
+        example: true,
+        type: Boolean,
+        nullable: true,
+    })
+    speakerLabelsEnabled: boolean | null;
 
     @ApiProperty({
         description:
@@ -851,6 +868,19 @@ export class UpdatePortalAiSettingsDto implements PortalAiSettingsUpdate {
     @IsArray()
     @IsString({ each: true })
     ownOrgNames?: string[] | null;
+
+    @ApiPropertyOptional({
+        description:
+            'Разметка говорящих перед разбором (реплики подписываются ' +
+            '«Менеджер» и «Клиент» коротким вызовом модели). null — сбросить: ' +
+            'разметка выключена.',
+        example: true,
+        type: Boolean,
+        nullable: true,
+    })
+    @IsOptional()
+    @IsBoolean()
+    speakerLabelsEnabled?: boolean | null;
 
     @ApiPropertyOptional({
         description:

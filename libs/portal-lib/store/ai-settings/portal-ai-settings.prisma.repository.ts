@@ -156,6 +156,7 @@ export class PortalAiSettingsPrismaRepository
             update.weeklyReportDelivery !== undefined ||
             update.complianceReviewEnabled !== undefined ||
             update.ownOrgNames !== undefined ||
+            update.speakerLabelsEnabled !== undefined ||
             update.llmProviderOrder !== undefined ||
             update.transcriptionMode !== undefined ||
             update.whisperBaseUrl !== undefined ||
@@ -213,6 +214,10 @@ export class PortalAiSettingsPrismaRepository
                 json.ownOrgNames =
                     toOrgNames(update.ownOrgNames as Prisma.JsonValue) ??
                     undefined;
+            }
+            if (update.speakerLabelsEnabled !== undefined) {
+                json.speakerLabelsEnabled =
+                    update.speakerLabelsEnabled ?? undefined;
             }
             if (update.llmProviderOrder !== undefined) {
                 // Пустой список — «сбросить на общий порядок», как у названий.
@@ -330,6 +335,8 @@ export class PortalAiSettingsPrismaRepository
                 parseAiSettingsJson(row.settings).complianceReviewEnabled ??
                 null,
             ownOrgNames: parseAiSettingsJson(row.settings).ownOrgNames ?? null,
+            speakerLabelsEnabled:
+                parseAiSettingsJson(row.settings).speakerLabelsEnabled ?? null,
             llmProviderOrder:
                 parseAiSettingsJson(row.settings).llmProviderOrder ?? null,
             transcriptionMode:

@@ -14,6 +14,7 @@ import { CallPageLinksController } from './call-page-links.controller';
 import { CallPageLinksUseCase } from './call-page-links.use-case';
 import { PbxAicallSmartModule } from '@lib/portal-lib/pbx/pbx-aicall-smart';
 import { CallPageViewerResolver } from './call-page-viewer.resolver';
+import { PortalStoreModule } from '@lib/portal-lib/store/portal-store.module';
 import { CallPageAudioService } from './call-page-audio.service';
 import { CallPageCallResolver } from './call-page-call.resolver';
 import { CallPageConversationService } from './call-page-conversation.service';
@@ -21,6 +22,7 @@ import { CallPageLeadAccess } from './call-page-lead.access';
 import { CallPageLeadController } from './call-page-lead.controller';
 import { CallPageLeadUseCase } from './call-page-lead.use-case';
 import { CallPageManagerNameService } from './call-page-manager-name.service';
+import { CallPageSpeakerLabelsService } from './call-page-speaker-labels.service';
 import { CallPageController } from './call-page.controller';
 import { CallPageUseCase } from './call-page.use-case';
 import { CallReviewRateLimiter } from './call-review-rate-limit';
@@ -58,6 +60,9 @@ import { CallReviewRateLimiter } from './call-review-rate-limit';
         AiModule,
         RedisModule,
         PortalViewReaderModule,
+        // Настройка AI портала «разметка говорящих»: подписи «Менеджер» /
+        // «Клиент» на странице — только пока она включена
+        PortalStoreModule,
     ],
     controllers: [
         CallPageController,
@@ -68,6 +73,7 @@ import { CallReviewRateLimiter } from './call-review-rate-limit';
         CallPageCallResolver,
         CallPageConversationService,
         CallPageManagerNameService,
+        CallPageSpeakerLabelsService,
         CallPageAudioService,
         CallPageUseCase,
         CallPageLinksUseCase,

@@ -8,6 +8,7 @@ import {
     TranscriptionPipelineUpdateInput,
     TranscriptionPipelineUpsertInput,
 } from '../types/transcription-pipeline.types';
+import type { TranscriptSegment } from '../types/transcript-segment.types';
 
 /**
  * Колонки лёгкой выборки done-строк (без text и прочих LongText) — для
@@ -82,6 +83,19 @@ export abstract class TranscriptionRepository {
         id: string,
         input: TranscriptionPipelineUpdateInput,
     ): Promise<Transcription>;
+
+    /**
+     * Только сегменты строки (подписи говорящих после разметки) и только если
+     * строка не менялась с момента чтения: updated_at в базе равен
+     * `readUpdatedAt`. Повторное распознавание двигает updated_at, а эта
+     * запись — нет (статус, текст и updated_at не трогаются). false — строку
+     * за это время переписали, сегменты не сохранены.
+     */
+    abstract updateSegmentsIfUnchanged(
+        id: string,
+        segments: TranscriptSegment[],
+        readUpdatedAt: Date | null,
+    ): Promise<boolean>;
 
     /** Какие из dedup-ключей уже заняты (status в списке). */
     abstract findBusyDedupKeys(

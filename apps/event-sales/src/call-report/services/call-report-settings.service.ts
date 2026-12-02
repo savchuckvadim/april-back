@@ -54,6 +54,11 @@ const DEFAULTS = {
      * бессмысленна без загруженных материалов — включается сознательно.
      */
     complianceReviewEnabled: false,
+    /**
+     * Разметка говорящих перед разбором: лишний вызов модели на звонок —
+     * включается на портале сознательно; выключена — всё как раньше.
+     */
+    speakerLabelsEnabled: false,
 } as const;
 
 /**
@@ -118,6 +123,8 @@ export interface EffectiveCallReportSettings {
      * задана, промпты остаются прежними.
      */
     ownOrgNames: string[];
+    /** Разметка говорящих («Менеджер» / «Клиент») перед разбором. */
+    speakerLabelsEnabled: boolean;
     /** Откуда взялись значения — для диагностики в логах. */
     source: 'portal' | 'default';
 }
@@ -243,6 +250,8 @@ export class CallReportSettingsService {
                 portal?.complianceReviewEnabled ??
                 DEFAULTS.complianceReviewEnabled,
             ownOrgNames: [...(portal?.ownOrgNames ?? NO_OWN_ORG_NAMES)],
+            speakerLabelsEnabled:
+                portal?.speakerLabelsEnabled ?? DEFAULTS.speakerLabelsEnabled,
             source: portal ? 'portal' : 'default',
         };
     }

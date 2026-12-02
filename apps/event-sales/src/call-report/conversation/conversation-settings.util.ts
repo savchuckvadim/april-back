@@ -1,17 +1,21 @@
 import { CONVERSATION_SEC_PER_MINUTE } from '@lib/call-lib';
+import type { Logger } from '@nestjs/common';
 import {
     CALL_CONVERSATION_MODES,
     CALL_CONVERSATION_MODE_DEFAULT,
+    CALL_CONVERSATION_SETTING_KEYS,
     LLM_INTEGER_SETTING_RULES,
     integerSettingValue,
     type CallConversationMode,
+    type VendorSettingsReader,
 } from '@lib/vendor-settings';
 import { isOneOf } from '../long-call/long-call-parse.util';
 
 /**
  * Две настройки склейки записей из «Настроек приложения» (группа «шлюз
- * модели»): режим и окно между записями. Здесь — чистый разбор прочитанных
- * значений; чтение из админки и env — в ConversationSourceService.
+ * модели»): режим и окно между записями. Здесь — разбор прочитанных
+ * значений и чтение одним обращением; читатель (админка и env) даёт
+ * ConversationSourceService.
  */
 
 const WINDOW_RULE = LLM_INTEGER_SETTING_RULES.CALL_CONVERSATION_WINDOW_MIN;
@@ -51,4 +55,22 @@ export function conversationSettingsOf(
         windowMin,
         windowSec: windowMin * CONVERSATION_SEC_PER_MINUTE,
     };
+}
+
+/** Настройки склейки одним обращением; сбой чтения — значения по умолчанию. */
+export async function readConversationSettings(
+    reader: Pick<VendorSettingsReader, 'getMany'>,
+    logger: Pick<Logger, 'warn'>,
+): Promise<ConversationSettings> {
+    try {
+        return conversationSettingsOf(
+            await reader.getMany(CALL_CONVERSATION_SETTING_KEYS),
+        );
+    } catch (error) {
+        logger.warn(
+            `Настройки склейки записей не прочитаны (${(error as Error).message}) — действуют значения по умолчанию`,
+        );
+
+        return conversationSettingsOf({});
+    }
 }

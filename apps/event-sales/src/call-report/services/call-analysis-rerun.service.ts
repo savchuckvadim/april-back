@@ -12,11 +12,14 @@
  */
 import { Injectable, Optional } from '@nestjs/common';
 import {
+    hasSpeakerLabels,
     renderTranscriptWithTimecodes,
     TranscriptionStoreService,
     type TranscriptionPipelineView,
 } from '@lib/call-lib';
+import type { StructuredLlmResponse } from '@lib/llm-gateway';
 import type { AgentCallAnalysisDto } from '../../agent-gate/dto/agent-analysis-request.dto';
+import { readSpeakerLabelsMark } from '../../agent-gate/services/agent-analysis-speaker-mark.util';
 import {
     analysisUsageColumns,
     type AnalysisUsageColumns,
@@ -27,6 +30,12 @@ import {
     type RestoredConversation,
 } from '../conversation/conversation-restore.util';
 import { ConversationSourceService } from '../conversation/conversation-source.service';
+import { addCompletionsUsage } from '../conversation/conversation-usage.util';
+import {
+    preparedRowOf,
+    type SpeakerLabelsMode,
+} from '../speaker-labels/speaker-labels-row.util';
+import { SpeakerLabelsService } from '../speaker-labels/speaker-labels.service';
 import { CallContextBuilderService } from './call-context-builder.service';
 import { passportWithoutConversationRecords } from './call-context-history-conversation.util';
 import { CallFocusAnalysisService } from './call-focus-analysis.service';
@@ -54,6 +63,12 @@ export interface CallAnalysisRerunInput {
      * у них решает настройка.
      */
     longParts?: boolean;
+    /**
+     * Подписи говорящих: persist (по умолчанию) — разметить и сохранить;
+     * memory — разметить только на этот прогон (проверка разбора на звонке
+     * ничего не пишет). С сохранёнными проходами (`stored`) не размечается.
+     */
+    speakerLabels?: Extract<SpeakerLabelsMode, 'persist' | 'memory'>;
 }
 
 export interface CallAnalysisRerunOutcome {
@@ -70,6 +85,34 @@ export interface CallAnalysisRerunOutcome {
      * Одиночная запись — null, всё как раньше.
      */
     conversation: RestoredConversation | null;
+    /** У расшифровки, которую видела модель в этом прогоне, есть подписи говорящих. */
+    speakerLabels?: boolean;
+}
+
+/**
+ * Шли ли сохранённые проходы по расшифровке с подписями: их собственная
+ * отметка (догон копит проходы неполного прогона вместе с ней), а без неё —
+ * метка записи-источника (проходы из того же прогона, что и запись).
+ */
+export function storedPassesLabelled(
+    input: Pick<CallAnalysisRerunInput, 'stored' | 'source'>,
+): boolean {
+    return input.stored?.speakerLabels ?? readSpeakerLabelsMark(input.source);
+}
+
+/**
+ * Подписи говорящих для повторного прогона. Догон с сохранёнными проходами
+ * модель заново не размечает: подписи — только если сами проходы шли с
+ * подписями (сохранённые как есть), иначе без подписей. Без сохранённых
+ * проходов — режим вызывающего.
+ */
+export function rerunLabelsMode(
+    input: Pick<CallAnalysisRerunInput, 'stored' | 'source' | 'speakerLabels'>,
+): SpeakerLabelsMode {
+    if (input.stored) {
+        return storedPassesLabelled(input) ? 'stored' : 'none';
+    }
+    return input.speakerLabels ?? 'persist';
 }
 
 /**
@@ -94,6 +137,7 @@ export class CallAnalysisRerunService {
         private readonly llmPrice: LlmPriceResolverService,
         @Optional()
         private readonly conversationSource?: ConversationSourceService,
+        @Optional() private readonly speakerLabels?: SpeakerLabelsService,
     ) {}
 
     /**
@@ -104,8 +148,24 @@ export class CallAnalysisRerunService {
     async rerun(
         input: CallAnalysisRerunInput,
     ): Promise<CallAnalysisRerunOutcome | null> {
-        const row = await this.transcriptionStore.findPipelineById(
-            input.transcriptionId,
+        // Подписи говорящих по режиму и настройке портала: звонок, разобранный
+        // до включения разметки, размечается при первом повторном разборе;
+        // у разговора — каждая его запись. Ответы разметки — в расход.
+        const mode = rerunLabelsMode(input);
+        const labelling: StructuredLlmResponse[] = [];
+        const prepare = async (item: TranscriptionPipelineView) => {
+            const prepared = await preparedRowOf(
+                this.speakerLabels,
+                item,
+                mode,
+            );
+            labelling.push(...prepared.completions);
+            return prepared.row;
+        };
+        const row = await prepare(
+            await this.transcriptionStore.findPipelineById(
+                input.transcriptionId,
+            ),
         );
         // Разбор по разговору из нескольких записей: текст — склейка по
         // сохранённому составу (без модели), иначе — одна запись, как раньше.
@@ -113,6 +173,7 @@ export class CallAnalysisRerunService {
             this.conversationSource,
             row,
             input.source,
+            this.speakerLabels ? { prepareRow: prepare } : undefined,
         );
         const transcript =
             conversation?.source.transcript ??
@@ -120,13 +181,17 @@ export class CallAnalysisRerunService {
                 (row.text ?? ''));
         if (!transcript.trim()) return null;
         const domain = row.domain as string;
+        const rendered = conversation
+            ? conversation.source.segments
+            : row.segments;
+        const stored = this.usableStored(input, hasSpeakerLabels(rendered));
         // Без модели портала и без сохранённых проходов опции не передаются.
         const hasOptions =
             input.model !== null ||
-            input.stored !== undefined ||
+            stored !== undefined ||
             input.quoteEvidence !== undefined ||
             input.longParts === true;
-        const dto = await this.focusAnalysis.run(
+        const raw = await this.focusAnalysis.run(
             domain,
             transcript,
             callTypeOfAnalysis(input.source),
@@ -134,7 +199,7 @@ export class CallAnalysisRerunService {
             hasOptions
                 ? {
                       ...(input.model === null ? {} : { model: input.model }),
-                      ...(input.stored ? { stored: input.stored } : {}),
+                      ...(stored ? { stored } : {}),
                       ...(input.quoteEvidence === undefined
                           ? {}
                           : { quoteEvidence: input.quoteEvidence }),
@@ -144,7 +209,11 @@ export class CallAnalysisRerunService {
                   }
                 : undefined,
         );
-        if (dto === null) return null;
+        if (raw === null) return null;
+        const dto =
+            labelling.length > 0
+                ? { ...raw, usage: addCompletionsUsage(raw.usage, labelling) }
+                : raw;
         const usage = dto.usage
             ? analysisUsageColumns(
                   dto.usage,
@@ -152,7 +221,33 @@ export class CallAnalysisRerunService {
               )
             : {};
 
-        return { row, dto, usage, conversation };
+        return {
+            row,
+            dto,
+            usage,
+            conversation,
+            ...(this.speakerLabels
+                ? { speakerLabels: hasSpeakerLabels(rendered) }
+                : {}),
+        };
+    }
+
+    /**
+     * Сохранённые проходы, которые можно взять в этот прогон: шли по
+     * расшифровке с подписями ровно тогда, когда и этот прогон видит подписи.
+     * Не совпало (например, разметку выключили после неполного разбора с
+     * подписями) — проходы не смешиваются, разбор делается целиком заново.
+     * Разметка не подключена — как раньше.
+     */
+    private usableStored(
+        input: CallAnalysisRerunInput,
+        renderedLabelled: boolean,
+    ): CallAnalysisRerunInput['stored'] {
+        if (!input.stored || !this.speakerLabels) return input.stored;
+
+        return storedPassesLabelled(input) === renderedLabelled
+            ? input.stored
+            : undefined;
     }
 
     /**

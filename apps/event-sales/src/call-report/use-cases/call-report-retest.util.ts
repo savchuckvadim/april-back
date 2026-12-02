@@ -12,6 +12,10 @@
  */
 import { createHash } from 'crypto';
 import type { AgreementPair, AgreementRun } from '@lib/sales-ai-analytics';
+import {
+    readSpeakerLabelsMark,
+    SPEAKER_LABELS_MARK_KEY,
+} from '../../agent-gate/services/agent-analysis-speaker-mark.util';
 
 /** Код шкалы общего балла — по ней измеряется σ_llm (шкала 1–10). */
 export const RETEST_SIGMA_SCALE = 'score' as const;
@@ -176,4 +180,57 @@ export function toAgreementPair(
     return firstRun === null || secondRun === null
         ? null
         : { key, first: firstRun, second: secondRun };
+}
+
+/** Подписи говорящих у исходного разбора и у повторного прогона. */
+export interface RetestSpeakerLabels {
+    original: boolean;
+    rerun: boolean;
+}
+
+/**
+ * Нагрузка записи повторного прогона с метками разметки говорящих: прогон с
+ * подписями получает метку `extra.speakerLabels`, а рядом — обе метки
+ * (`retestSpeakerLabels`), чтобы разбор с подписями не сравнивался молча с
+ * разбором без них. Подписей нет ни там, ни там — нагрузка как есть.
+ */
+export function withRetestSpeakerLabels<
+    T extends { extra?: Record<string, unknown> },
+>(
+    payload: T,
+    originalUserResult: unknown,
+    rerunLabelled: boolean,
+): T & { retestSpeakerLabels?: RetestSpeakerLabels } {
+    const original = readSpeakerLabelsMark(originalUserResult);
+    if (!original && !rerunLabelled) return payload;
+
+    return {
+        ...payload,
+        ...(rerunLabelled
+            ? {
+                  extra: {
+                      ...(payload.extra ?? {}),
+                      [SPEAKER_LABELS_MARK_KEY]: true,
+                  },
+              }
+            : {}),
+        retestSpeakerLabels: { original, rerun: rerunLabelled },
+    };
+}
+
+/**
+ * Разбор и его повтор шли по разной расшифровке: один с подписями
+ * говорящих, другой без. Такая пара в согласие оценщика не идёт — расхождение
+ * было бы от входа, а не от модели. Метки — `extra.speakerLabels` обоих
+ * разборов (у повтора её ставит withRetestSpeakerLabels); у прошлых записей
+ * без меток пара сравнима, как раньше.
+ */
+export function speakerLabelsDiffer(
+    originalUserResult: unknown,
+    rerunUserResult: unknown,
+): boolean {
+    return (
+        readSpeakerLabelsMark(originalUserResult) !==
+        readSpeakerLabelsMark(rerunUserResult)
+    );
 }

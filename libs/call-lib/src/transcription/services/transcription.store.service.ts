@@ -1,4 +1,7 @@
-import { parseTranscriptSegments } from '../types/transcript-segment.types';
+import {
+    parseTranscriptSegments,
+    type TranscriptSegment,
+} from '../types/transcript-segment.types';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { Transcription } from 'generated/prisma';
 import type {
@@ -125,6 +128,23 @@ export class TranscriptionStoreService {
             input,
         );
         return this.toPipelineView(row);
+    }
+
+    /**
+     * Сегменты строки с подписями говорящих, если строка не менялась с
+     * чтения (`readUpdatedAt` — updated_at прочитанной строки); прочие
+     * колонки не меняются. false — строку переписали, ничего не сохранено.
+     */
+    saveSegments(
+        id: string,
+        segments: TranscriptSegment[],
+        readUpdatedAt: Date | null,
+    ): Promise<boolean> {
+        return this.transcriptionRepository.updateSegmentsIfUnchanged(
+            id,
+            segments,
+            readUpdatedAt,
+        );
     }
 
     /**

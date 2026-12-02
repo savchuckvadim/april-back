@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import {
     AiService,
     TranscriptionStoreService,
@@ -21,10 +21,16 @@ import { callTypeOfAnalysis } from '../services/call-analysis-rerun.service';
 import { CallContextBuilderService } from '../services/call-context-builder.service';
 import { CallFocusAnalysisService } from '../services/call-focus-analysis.service';
 import { CallReportSettingsService } from '../services/call-report-settings.service';
+import { preparedRowOf } from '../speaker-labels/speaker-labels-row.util';
+import { SpeakerLabelsService } from '../speaker-labels/speaker-labels.service';
 import {
     MethodologyPreviewError,
     buildMethodologyPreviewResult,
 } from './methodology-preview.util';
+
+/** Расшифровка для модели: с метками времени, без сегментов — текст. */
+const transcriptOf = (row: TranscriptionPipelineView): string =>
+    renderTranscriptWithTimecodes(row.segments ?? []) || (row.text ?? '');
 
 /**
  * Проверка черновика методики на одном готовом звонке (этап 6.6): один
@@ -47,6 +53,7 @@ export class MethodologyPreviewUseCase {
         private readonly focusAnalysis: CallFocusAnalysisService,
         private readonly contextBuilder: CallContextBuilderService,
         private readonly settingsService: CallReportSettingsService,
+        @Optional() private readonly speakerLabels?: SpeakerLabelsService,
     ) {}
 
     async execute(
@@ -95,23 +102,29 @@ export class MethodologyPreviewUseCase {
             versionTag: methodologyVersionTag(parsed.value),
         };
 
-        const row = await this.rowOf(data);
-        const transcript =
-            renderTranscriptWithTimecodes(row.segments ?? []) ||
-            (row.text ?? '');
-        if (!transcript.trim()) {
+        const stored = await this.rowOf(data);
+        if (!transcriptOf(stored).trim()) {
             throw new MethodologyPreviewError(
                 'У этого звонка нет расшифровки — проверять не на чем.',
             );
         }
         const active = pickActiveAnalysis(
-            await this.aiService.findByTranscriptionIds([row.id]),
+            await this.aiService.findByTranscriptionIds([stored.id]),
         );
         if (!active?.user_result) {
             throw new MethodologyPreviewError(
                 'Звонок ещё не разобран: проверка идёт поверх готового разбора. Выберите разобранный звонок.',
             );
         }
+        // Подписи говорящих (настройка портала) — после проверок и только на
+        // этот прогон: проверка ничего не пишет, сохранённые берутся как есть.
+        const { row } = await preparedRowOf(
+            this.speakerLabels,
+            stored,
+            'memory',
+            data.domain,
+        );
+        const transcript = transcriptOf(row);
         const callType = callTypeOfAnalysis(active.user_result);
         const settings = await this.settingsService.resolve(data.domain);
         const outcome = await this.focusAnalysis.runMethodologyPass(

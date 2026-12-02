@@ -145,6 +145,15 @@ export interface PortalAiSettingsRecord {
      * ни строчки, портал без настройки ничего не теряет.
      */
     ownOrgNames: string[] | null;
+    /**
+     * РАЗМЕТКА ГОВОРЯЩИХ перед разбором: короткий вызов модели подписывает
+     * реплики расшифровки «Менеджер» / «Клиент», и все проходы разбора видят,
+     * кто что сказал. Распознавание подписей не даёт — без разметки модель
+     * угадывает сама и путает стороны (прод 01.12.2026: вопрос менеджера ушёл
+     * в «неотвеченный вопрос клиента»). NULL — выключена (лишний вызов модели
+     * на звонок).
+     */
+    speakerLabelsEnabled: boolean | null;
 
     // --- Провайдеры AI на портал (план устойчивости к провайдерам 29.10.2026) ---
 
@@ -294,6 +303,7 @@ export const EMPTY_PORTAL_AI_SETTINGS: PortalAiSettingsRecord = {
     weeklyReportDelivery: null,
     complianceReviewEnabled: null,
     ownOrgNames: null,
+    speakerLabelsEnabled: null,
     llmProviderOrder: null,
     transcriptionMode: null,
     whisperBaseUrl: null,

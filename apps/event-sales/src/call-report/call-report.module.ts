@@ -44,6 +44,7 @@ import { ConversationSourceService } from './conversation/conversation-source.se
 import { ConversationAnalysisService } from './conversation/conversation-analysis.service';
 import { ConversationEarlyCardService } from './conversation/conversation-early-card.service';
 import { ConversationRecordSourceService } from './conversation/conversation-record-source.service';
+import { SpeakerLabelsService } from './speaker-labels/speaker-labels.service';
 import { MethodologyModule } from '@lib/call-lib/call-report/methodology';
 import { CallReportSettingsService } from './services/call-report-settings.service';
 import { CallRevisionService } from './services/call-revision.service';
@@ -168,6 +169,9 @@ import { PresentationAuditScheduler } from './cron/presentation-audit.scheduler'
         ConversationEarlyCardService,
         // Разговор по записи разбора: дописывание карточек без модели
         ConversationRecordSourceService,
+        // Разметка говорящих («Менеджер» / «Клиент») перед разбором —
+        // настройка портала speakerLabelsEnabled, по умолчанию выключена
+        SpeakerLabelsService,
         CallReportSettingsService,
         CallRevisionService,
         // Проверка по документам компании (Фаза 3 rag-driven-analysis-plan)

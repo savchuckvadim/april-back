@@ -9,6 +9,7 @@ import {
 } from './agent-analysis-normalize.util';
 import { clampRiskEvidenceTimecodes } from './agent-analysis-risk.util';
 import { dedupeSectionsWithLog } from './agent-analysis-sections.util';
+import { withSpeakerLabelsMark } from './agent-analysis-speaker-mark.util';
 
 /**
  * Подготовка разбора к записи в ais — общий шаг штатного приёма
@@ -19,9 +20,9 @@ import { dedupeSectionsWithLog } from './agent-analysis-sections.util';
  * пределах длительности записи — возражения и доказательства риск-флагов;
  * места разбора в разговоре (задание с цитатами focus-v3.4) — по репликам
  * расшифровки (segments; нет — только «внутри записи»); время пунктов
- * методики — только по их цитатам в тех же репликах. Один порядок шагов
- * для всех путей, иначе переразбор дал бы записи другой формы. Чистая
- * функция.
+ * методики — только по их цитатам в тех же репликах; у реплик есть подписи
+ * говорящих — метка `extra.speakerLabels`. Один порядок шагов для всех
+ * путей, иначе переразбор дал бы записи другой формы. Чистая функция.
  */
 export function prepareAgentAnalysis(
     transcriptionId: string,
@@ -70,7 +71,11 @@ export function prepareAgentAnalysis(
         logger,
     );
     // Время пунктов методики — только по цитате: секундам модели не верим.
-    return placeMethodologyTimes(transcriptionId, verified, segments, logger);
+    // Метка разметки говорящих — по тем же репликам, что видела модель.
+    return withSpeakerLabelsMark(
+        placeMethodologyTimes(transcriptionId, verified, segments, logger),
+        segments,
+    );
 }
 
 /** Длительность записи в секундах из строки транскрипции; нет — null. */

@@ -37,3 +37,16 @@ export interface ConversationResolution {
     /** Ответы модели с расходом (ответы из кэша сюда не входят). */
     completions: StructuredLlmResponse[];
 }
+
+/** Параметры восстановления разговора по сохранённому составу. */
+export interface ConversationRestoreOptions {
+    /**
+     * Подписи говорящих у прочих записей разговора — после проверки их
+     * пригодности, перед склейкой (по режиму и настройке портала). Задают
+     * только пути, которые по источнику заново разбирают звонок; дописывание
+     * карточек без модели — нет (записи как в базе).
+     */
+    prepareRow?: (
+        row: TranscriptionPipelineView,
+    ) => Promise<TranscriptionPipelineView>;
+}

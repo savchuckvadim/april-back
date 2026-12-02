@@ -71,6 +71,38 @@ export function formatTimecode(sec: number): string {
     return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
 }
 
+/**
+ * Есть ли в сегментах подписи говорящих: хотя бы у одного сегмента manager
+ * или client. Провайдеры распознавания подписей не дают (все unknown), их
+ * проставляет разметка говорящих в event-sales.
+ */
+export function hasSpeakerLabels(
+    segments: readonly TranscriptSegment[] | null | undefined,
+): boolean {
+    return (segments ?? []).some(segment => segment.speaker !== 'unknown');
+}
+
+/**
+ * Строка (или запись) без подписей говорящих: у всех сегментов unknown.
+ * Подписей нет — тот же объект. Нужна там, где разметка выключена на
+ * портале, а подписи остались сохранены: показ и разбор идут так, будто их
+ * нет (сохранённые не удаляются).
+ */
+export function withoutSpeakerLabels<
+    T extends { segments: TranscriptSegment[] | null },
+>(row: T): T {
+    if (!row.segments || !hasSpeakerLabels(row.segments)) return row;
+
+    return {
+        ...row,
+        segments: row.segments.map(segment =>
+            segment.speaker === 'unknown'
+                ? segment
+                : { ...segment, speaker: 'unknown' as const },
+        ),
+    };
+}
+
 /** Подпись говорящего в расшифровке для модели (у unknown подписи нет). */
 export const TRANSCRIPT_SPEAKER_LABELS: Record<TranscriptSpeaker, string> = {
     manager: 'Менеджер',
