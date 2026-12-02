@@ -109,22 +109,36 @@ export function formatShadowCheckLog(
     );
 }
 
-/** Расход проверок у записи, где склейки не вышло. */
+/**
+ * Чей расход в строке: `miss` — проверки, после которых склейки нет;
+ * `shadow` — теневые проверки (в расход разбора не входят никогда).
+ */
+export const CONVERSATION_SPEND_KINDS = ['miss', 'shadow'] as const;
+export type ConversationSpendKind = (typeof CONVERSATION_SPEND_KINDS)[number];
+
+/** Расход проверок, который не попадает в разбор. */
 export interface ConversationSpendFacts {
     domain: string;
     transcriptionId: number;
+    kind: ConversationSpendKind;
     requests: number;
     cacheHits: number;
     /** Токенов в ответах модели; поставщик не сообщил — не в счёт. */
     tokens: number;
 }
 
-/** Строка журнала: склейки нет, а проверки были — сколько их и во что обошлись. */
+/** Что за проверки в строке расхода. */
+const SPEND_TITLES: Readonly<Record<ConversationSpendKind, string>> = {
+    miss: 'склейки нет',
+    shadow: 'теневые проверки, в расход разбора не входят',
+};
+
+/** Строка журнала: расход проверок вне разбора — сколько их и во что обошлись. */
 export function formatConversationSpendLog(
     facts: ConversationSpendFacts,
 ): string {
     return (
-        `${PREFIX} (${facts.domain}), запись ${facts.transcriptionId}: склейки нет; ` +
+        `${PREFIX} (${facts.domain}), запись ${facts.transcriptionId}: ${SPEND_TITLES[facts.kind]}; ` +
         `проверок у модели ${facts.requests}, из кэша ${facts.cacheHits}, токенов ${facts.tokens}`
     );
 }

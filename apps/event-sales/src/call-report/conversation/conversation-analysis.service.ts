@@ -104,7 +104,7 @@ export class ConversationAnalysisService {
             if (resolution === null) return SINGLE_ROUTE;
             if (
                 await isClaimedElsewhere(
-                    this.marker,
+                    this.ai,
                     this.logger,
                     payload.domain,
                     resolution,

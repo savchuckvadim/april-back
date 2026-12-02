@@ -4,7 +4,11 @@
  * показа, цены и следующего шага ссылаются на свою подсветку в расшифровке,
  * если она есть. Чистые функции.
  */
-import { needsMissingState, needsRelevanceOf } from '@lib/sales-ai-analytics';
+import {
+    needsRelevanceOf,
+    needsUnjudgeableReason,
+    type NeedsUnjudgeableReason,
+} from '@lib/sales-ai-analytics';
 import {
     CALL_PAGE_FACT_LABELS,
     dealProgressScoreTitle,
@@ -69,10 +73,19 @@ const SENTIMENT_TONES: Readonly<Record<string, CallPageTone>> = {
     negative: 'bad',
 };
 
+/** Почему о потребностях судить не по чему — словами страницы. */
+const NEEDS_UNJUDGEABLE_TITLES: Readonly<
+    Record<NeedsUnjudgeableReason, string>
+> = {
+    section_irrelevant: 'не оценивались',
+    connection_lost: 'нельзя судить: связь прервалась',
+};
+
 /**
  * Строка «Потребности». «Не выявлены» решает то же правило, что бейдж списка
- * разобранных звонков (needsMissingState): при исходе «связь прервалась» или
- * неактуальном разделе судить не по чему — «не оценивались», без красного.
+ * разобранных звонков (needsUnjudgeableReason): раздел неактуален — «не
+ * оценивались»; исход «связь прервалась» — «нельзя судить: связь прервалась»
+ * (раздел ниже при этом может быть с оценкой). В обоих случаях без красного.
  */
 function needsFact(
     view: CallPageAnalysisView,
@@ -89,15 +102,19 @@ function needsFact(
             items,
         );
     }
-    const missing = needsMissingState({
-        needsFound: view.needsFound,
+    const reason = needsUnjudgeableReason({
         needsRelevance: needsRelevanceOf(view.sections),
         outcome: view.outcome,
     });
 
-    return missing === 'yes'
+    return reason === null
         ? fact('Потребности', 'не выявлены', 'bad', highlightId)
-        : fact('Потребности', 'не оценивались', 'neutral', highlightId);
+        : fact(
+              'Потребности',
+              NEEDS_UNJUDGEABLE_TITLES[reason],
+              'neutral',
+              highlightId,
+          );
 }
 
 function priceTitle(price: CallPagePriceView): string {

@@ -18,13 +18,6 @@ export interface EarlyRecord {
     order: number;
 }
 
-/** Запись — уже ранняя запись другого действующего разговора. */
-export interface ForeignMark {
-    transcriptionId: string;
-    /** Главная запись того разговора. */
-    mainTranscriptionId: number;
-}
-
 /** Записи `ais` одной расшифровки. */
 const ownRecords = (
     stored: readonly AiEntityDto[],
@@ -33,17 +26,6 @@ const ownRecords = (
     stored.filter(
         record => String(record.transcription_id) === transcriptionId,
     );
-
-/** Главная запись по действующей пометке ранней записи; пометки нет — null. */
-function activeMainOf(own: readonly AiEntityDto[]): number | null {
-    const marker = pickActiveAnalysis(own, CONVERSATION_RECORD_TYPE);
-    if (marker === null) return null;
-
-    return (
-        readConversationRecordResult(marker.user_result)?.mainTranscriptionId ??
-        null
-    );
-}
 
 /**
  * Пометка ранних записей разговора из нескольких записей: запись `ais` типа
@@ -102,34 +84,6 @@ export class ConversationRecordMarker {
         );
 
         return true;
-    }
-
-    /**
-     * Записи `rows`, которые уже ранние записи действующего разговора с
-     * главной НЕ из `conversationIds` (то есть не рост этого же разговора, а
-     * другой разговор). Такие записи молча не перепомечаются: вызывающий
-     * разбирает запись отдельно.
-     */
-    async foreignMarksOf(
-        rows: readonly TranscriptionPipelineView[],
-        conversationIds: readonly number[],
-    ): Promise<ForeignMark[]> {
-        if (rows.length === 0) return [];
-        const stored = await this.ai.findByTranscriptionIds(
-            rows.map(row => row.id),
-        );
-        const foreign: ForeignMark[] = [];
-        for (const row of rows) {
-            const main = activeMainOf(ownRecords(stored, row.id));
-            if (main !== null && !conversationIds.includes(main)) {
-                foreign.push({
-                    transcriptionId: row.id,
-                    mainTranscriptionId: main,
-                });
-            }
-        }
-
-        return foreign;
     }
 
     /**

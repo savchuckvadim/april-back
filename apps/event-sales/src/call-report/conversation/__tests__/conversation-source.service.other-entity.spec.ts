@@ -93,15 +93,24 @@ describe('перезвон из другой карточки: режим on', (
         ).toBe(true);
     });
 
-    it('записи одной карточки — строки о карточках во входе нет', async () => {
-        const { service, calls } = makeConversationService({
-            rows: [makeRow(1), makeRow(2, { callStartedAt: afterMinutes(2) })],
-            settings: otherEntityMode('on'),
-        });
+    it('записи одной карточки — во входе сказано, что карточка одна и та же (и в режиме off)', async () => {
+        for (const settings of [otherEntityMode('on'), MODE_ON]) {
+            const { service, calls } = makeConversationService({
+                rows: [
+                    makeRow(1),
+                    makeRow(2, { callStartedAt: afterMinutes(2) }),
+                ],
+                settings,
+            });
 
-        await service.resolve(DOMAIN, 2);
+            await service.resolve(DOMAIN, 2);
 
-        expect(calls[0].user.startsWith('КОНЕЦ ПЕРВОЙ ЗАПИСИ:')).toBe(true);
+            expect(
+                calls[0].user.startsWith(
+                    'ЗАПИСИ ПРИВЯЗАНЫ К ОДНОЙ И ТОЙ ЖЕ КАРТОЧКЕ CRM: сделка.\n\nКОНЕЦ ПЕРВОЙ ЗАПИСИ:',
+                ),
+            ).toBe(true);
+        }
     });
 
     it('через 11 минут — не кандидат: к модели не обращаемся', async () => {
@@ -242,6 +251,14 @@ describe('перезвон из другой карточки: режим shadow
         expect(ids(found?.rows)).toEqual(['1', '2']);
         // Пара своей карточки и теневая пара с контактом.
         expect(calls).toHaveLength(2);
+        // В расход разбора — только пара своей карточки; тень — строкой журнала.
+        expect(found?.completions).toHaveLength(1);
+        expect(conversationLines(log)).toContain(
+            `Разговор из нескольких записей (${DOMAIN}), запись 2: теневые проверки, в расход разбора не входят; проверок у модели 1, из кэша 0, токенов 120`,
+        );
+        expect(conversationLines(log)).toContain(
+            `Разговор из нескольких записей (${DOMAIN}): записи 1, 2; паузы 120 с; проверок у модели 1, из кэша 0`,
+        );
     });
 });
 

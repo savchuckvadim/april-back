@@ -3,6 +3,7 @@ import {
     isNeedsUnjudgeable,
     needsMissingState,
     needsRelevanceOf,
+    needsUnjudgeableReason,
 } from '../call-badges.needs';
 
 /**
@@ -55,6 +56,30 @@ describe('isNeedsUnjudgeable и needsRelevanceOf', () => {
         expect(
             isNeedsUnjudgeable({ needsRelevance: 50, outcome: 'refused' }),
         ).toBe(false);
+    });
+
+    it('причина: раздел неактуален главнее обрыва связи; обрыв при актуальном разделе — connection_lost', () => {
+        expect(
+            needsUnjudgeableReason({
+                needsRelevance: 0,
+                outcome: 'connection_lost',
+            }),
+        ).toBe('section_irrelevant');
+        expect(
+            needsUnjudgeableReason({
+                needsRelevance: 80,
+                outcome: 'connection_lost',
+            }),
+        ).toBe('connection_lost');
+        expect(
+            needsUnjudgeableReason({
+                needsRelevance: null,
+                outcome: 'connection_lost',
+            }),
+        ).toBe('connection_lost');
+        expect(
+            needsUnjudgeableReason({ needsRelevance: 80, outcome: 'refused' }),
+        ).toBeNull();
     });
 
     it('актуальность раздела «Потребности» из разделов разбора', () => {

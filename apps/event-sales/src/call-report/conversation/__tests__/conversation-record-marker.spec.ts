@@ -207,27 +207,6 @@ describe('ConversationRecordMarker.mark', () => {
     });
 });
 
-describe('ConversationRecordMarker.foreignMarksOf', () => {
-    it('ранняя запись другого действующего разговора — найдена; рост своего разговора — нет', async () => {
-        const { instance } = makeMarker([
-            marker('1', '20', 7),
-            marker('2', '21', 2 + 1),
-            marker('3', '22', 9, 'superseded'),
-        ]);
-
-        await expect(instance.foreignMarksOf(rows, [1, 2, 3])).resolves.toEqual(
-            [{ transcriptionId: '1', mainTranscriptionId: 7 }],
-        );
-    });
-
-    it('записей нет — к хранилищу не обращается', async () => {
-        const { instance, ai } = makeMarker();
-
-        await expect(instance.foreignMarksOf([], [1])).resolves.toEqual([]);
-        expect(ai.findByTranscriptionIds).not.toHaveBeenCalled();
-    });
-});
-
 describe('ConversationRecordMarker.markOf', () => {
     it('действующая читаемая пометка — главная запись и номер', async () => {
         const { instance } = makeMarker([marker('1', '20', 2)]);

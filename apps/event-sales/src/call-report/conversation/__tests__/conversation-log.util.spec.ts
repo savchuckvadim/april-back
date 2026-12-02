@@ -141,6 +141,7 @@ describe('formatConversationSpendLog', () => {
             formatConversationSpendLog({
                 domain: 'garant.bitrix24.ru',
                 transcriptionId: 5387,
+                kind: 'miss',
                 requests: 2,
                 cacheHits: 1,
                 tokens: 840,
@@ -148,6 +149,22 @@ describe('formatConversationSpendLog', () => {
         ).toBe(
             'Разговор из нескольких записей (garant.bitrix24.ru), запись 5387: склейки нет; ' +
                 'проверок у модели 2, из кэша 1, токенов 840',
+        );
+    });
+
+    it('теневые проверки — своей строкой: в расход разбора не входят', () => {
+        expect(
+            formatConversationSpendLog({
+                domain: 'garant.bitrix24.ru',
+                transcriptionId: 5387,
+                kind: 'shadow',
+                requests: 1,
+                cacheHits: 0,
+                tokens: 120,
+            }),
+        ).toBe(
+            'Разговор из нескольких записей (garant.bitrix24.ru), запись 5387: теневые проверки, в расход разбора не входят; ' +
+                'проверок у модели 1, из кэша 0, токенов 120',
         );
     });
 });

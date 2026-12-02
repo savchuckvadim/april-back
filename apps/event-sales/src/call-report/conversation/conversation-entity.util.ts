@@ -87,19 +87,28 @@ export function pairEntitiesOf(
 }
 
 /**
- * Подписи карточек пары для модели, если карточки разные; одна карточка —
- * null. Название берётся из `names` по номеру записи, если оно есть.
+ * Подписи карточек пары для модели: одна и та же карточка или две разные.
+ * Название берётся из `names` по номеру записи, если оно есть.
  */
 export function pairCardsOf(
     previous: EntityFields & Pick<TranscriptionPipelineView, 'id'>,
     next: EntityFields & Pick<TranscriptionPipelineView, 'id'>,
     names: ReadonlyMap<number, string>,
-): CallContinuationCards | null {
-    if (!isOtherEntity(previous, next)) return null;
+): CallContinuationCards {
     const title = (row: typeof previous): string =>
         entityTitleOf(row.entityType, names.get(Number(row.id)) ?? null);
 
-    return { previous: title(previous), next: title(next) };
+    return isOtherEntity(previous, next)
+        ? { kind: 'different', previous: title(previous), next: title(next) }
+        : {
+              kind: 'same',
+              card: entityTitleOf(
+                  next.entityType,
+                  names.get(Number(next.id)) ??
+                      names.get(Number(previous.id)) ??
+                      null,
+              ),
+          };
 }
 
 /** Названия сущностей CRM кандидатов по номеру записи — только заданные. */

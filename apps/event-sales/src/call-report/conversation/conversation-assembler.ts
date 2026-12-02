@@ -18,6 +18,7 @@ import { entityNamesOf } from './conversation-entity.util';
 import {
     formatConversationLog,
     formatConversationSpendLog,
+    type ConversationSpendKind,
 } from './conversation-log.util';
 import type { ConversationRowReader } from './conversation-row-reader';
 import {
@@ -86,16 +87,21 @@ export class ConversationAssembler {
             conversationChainOptionsOf(settings),
         );
         this.noteOverlong(domain, anchorId, chain.overlongLength);
-        const run = new ConversationCheckRun(
-            this.gateway,
-            this.cache,
-            this.logger,
-            domain,
-            entityNamesOf(stored),
-        );
+        const newRun = (): ConversationCheckRun =>
+            new ConversationCheckRun(
+                this.gateway,
+                this.cache,
+                this.logger,
+                domain,
+                entityNamesOf(stored),
+            );
         if (settings.otherEntityMode === 'shadow') {
-            await this.shadow(run, chain, anchor);
+            // Своя проверка: расход тени — только в журнал, не в разбор.
+            const shadowRun = newRun();
+            await this.shadow(shadowRun, chain, anchor);
+            this.noteSpend(domain, anchorId, shadowRun, 'shadow');
         }
+        const run = newRun();
         const applied =
             settings.otherEntityMode === 'on'
                 ? chain.records
@@ -104,7 +110,7 @@ export class ConversationAssembler {
             applied.length < CONVERSATION_MIN_RECORDS
                 ? null
                 : await this.confirmAndStitch(domain, anchor, applied, run);
-        if (resolution === null) this.noteSpend(domain, anchorId, run);
+        if (resolution === null) this.noteSpend(domain, anchorId, run, 'miss');
 
         return resolution;
     }
@@ -184,17 +190,23 @@ export class ConversationAssembler {
         }
     }
 
-    /** Склейки нет, а проверки были — сколько их и сколько токенов. */
+    /**
+     * Расход проверок, который не попадёт в разбор, — строкой в журнал:
+     * `miss` — склейки нет, `shadow` — теневые проверки. Проверок не было —
+     * строки нет.
+     */
     private noteSpend(
         domain: string,
         anchorId: number,
         run: ConversationCheckRun,
+        kind: ConversationSpendKind,
     ): void {
         if (run.requestsSent + run.cacheHits === 0) return;
         this.logger.log(
             formatConversationSpendLog({
                 domain,
                 transcriptionId: anchorId,
+                kind,
                 requests: run.requestsSent,
                 cacheHits: run.cacheHits,
                 tokens: run.tokensSpent,

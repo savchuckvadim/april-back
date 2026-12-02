@@ -32,19 +32,39 @@ export function needsRelevanceOf(
 }
 
 /**
- * Судить о потребностях не по чему: раздел неактуален для этого звонка или
- * исход — «связь прервалась» (разговор оборвался до результата, дошёл ли он
- * до потребностей — не видно). Сбой «связь прервалась» в списке сбоев не в
- * счёт: в склеенном разговоре модель иногда помечает им разделитель записей.
+ * Почему о потребностях судить не по чему: раздел неактуален для этого
+ * звонка (`section_irrelevant`) или исход — «связь прервалась»
+ * (`connection_lost`: разговор оборвался до результата, дошёл ли он до
+ * потребностей — не видно).
  */
-export function isNeedsUnjudgeable(
+export const NEEDS_UNJUDGEABLE_REASONS = [
+    'section_irrelevant',
+    'connection_lost',
+] as const;
+export type NeedsUnjudgeableReason = (typeof NEEDS_UNJUDGEABLE_REASONS)[number];
+
+/**
+ * Почему судить о потребностях не по чему; можно судить — null. Раздел
+ * неактуален — это главнее обрыва связи. Сбой «связь прервалась» в списке
+ * сбоев не в счёт: в склеенном разговоре модель иногда помечает им
+ * разделитель записей.
+ */
+export function needsUnjudgeableReason(
     source: Pick<NeedsMissingSource, 'needsRelevance' | 'outcome'>,
-): boolean {
-    return (
-        isConnectionLostOutcome({ outcome: source.outcome ?? null }) ||
-        (source.needsRelevance !== null && source.needsRelevance <= 0)
-    );
+): NeedsUnjudgeableReason | null {
+    if (source.needsRelevance !== null && source.needsRelevance <= 0) {
+        return 'section_irrelevant';
+    }
+
+    return isConnectionLostOutcome({ outcome: source.outcome ?? null })
+        ? 'connection_lost'
+        : null;
 }
+
+/** Судить о потребностях не по чему (needsUnjudgeableReason не null). */
+export const isNeedsUnjudgeable = (
+    source: Pick<NeedsMissingSource, 'needsRelevance' | 'outcome'>,
+): boolean => needsUnjudgeableReason(source) !== null;
 
 /**
  * «Потребности не выявлены»: «да» — модель сказала «не выявлены», и судить

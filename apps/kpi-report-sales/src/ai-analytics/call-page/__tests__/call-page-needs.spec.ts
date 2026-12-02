@@ -73,13 +73,37 @@ const needsSection = (relevance: number) => ({
 });
 
 describe('страница звонка: строка «Потребности» по общему правилу со списком', () => {
-    it('исход «связь прервалась» — «не оценивались», без красного; бейджа в списке тоже нет', () => {
+    it('исход «связь прервалась», раздел актуален — «нельзя судить: связь прервалась», без красного; бейджа в списке тоже нет', () => {
+        expect(
+            needsFactOf({
+                needsFound: false,
+                outcome: 'connection_lost',
+                sections: [needsSection(80)],
+            }),
+        ).toMatchObject({
+            value: 'нельзя судить: связь прервалась',
+            tone: 'neutral',
+        });
         expect(
             needsFactOf({ needsFound: false, outcome: 'connection_lost' }),
+        ).toMatchObject({ value: 'нельзя судить: связь прервалась' });
+        expect(
+            badgeOf({
+                needsFound: false,
+                outcome: 'connection_lost',
+                needsRelevance: 80,
+            }),
+        ).toBe('unknown');
+    });
+
+    it('исход «связь прервалась» и раздел неактуален — «не оценивались»', () => {
+        expect(
+            needsFactOf({
+                needsFound: false,
+                outcome: 'connection_lost',
+                sections: [needsSection(0)],
+            }),
         ).toMatchObject({ value: 'не оценивались', tone: 'neutral' });
-        expect(badgeOf({ needsFound: false, outcome: 'connection_lost' })).toBe(
-            'unknown',
-        );
     });
 
     it('раздел потребностей неактуален — «не оценивались»; бейдж — «неизвестно»', () => {
