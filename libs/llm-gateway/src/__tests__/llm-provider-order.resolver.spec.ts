@@ -169,12 +169,17 @@ describe('LlmProviderOrderResolver — температура портала', (
         expect(await failing.resolver.temperatureFor(DOMAIN)).toBeNull();
     });
 
-    it('пустой домен — портала нет, настройки не читаются', async () => {
+    it('пустой домен или домен не пришёл (undefined/null в обход типов) — портала нет, настройки не читаются', async () => {
         const { resolver, portalAiSettings } = resolverOver({
             llmTemperature: 0.3,
         });
 
         expect(await resolver.temperatureFor('  ')).toBeNull();
+        for (const missing of [undefined, null]) {
+            await expect(
+                resolver.temperatureFor(missing as unknown as string),
+            ).resolves.toBeNull();
+        }
         expect(portalAiSettings.getByDomain).not.toHaveBeenCalled();
     });
 

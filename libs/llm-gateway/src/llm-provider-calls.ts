@@ -13,6 +13,7 @@ import {
     isTransientLlmError,
     llmErrorStatus,
 } from './llm-error.util';
+import { temperatureAttemptOf } from './llm-temperature-support';
 import {
     LlmProviderPausedError,
     type LlmProviderFailure,
@@ -206,6 +207,8 @@ export class LlmProviderCalls {
             }
             const queueMs =
                 timing.sentAt === null ? 0 : timing.sentAt - startedAt;
+            // Ушёл ли сорвавшийся запрос с температурой (пометка адаптера).
+            const temperature = temperatureAttemptOf(error);
             if (llmErrorStatus(error) === HTTP_TOO_LARGE) {
                 this.noteTooLarge(adapter.code, request, trail);
                 this.logger.log(
@@ -216,6 +219,7 @@ export class LlmProviderCalls {
                         failedAt - startedAt,
                         queueMs,
                         null,
+                        temperature,
                     ),
                 );
                 return null;
@@ -243,6 +247,7 @@ export class LlmProviderCalls {
                     text,
                     failedAt - startedAt,
                     queueMs,
+                    temperature,
                 ),
                 llmCallMeta(
                     request,
@@ -250,6 +255,7 @@ export class LlmProviderCalls {
                     failedAt - startedAt,
                     queueMs,
                     null,
+                    temperature,
                 ),
             );
             return null;

@@ -1,6 +1,7 @@
 import {
     isTemperatureRefusal,
     LlmTemperatureSupport,
+    temperatureAttemptOf,
     type LlmTemperatureTarget,
 } from '../llm-temperature-support';
 
@@ -27,7 +28,7 @@ const echo = () =>
     );
 
 describe('isTemperatureRefusal', () => {
-    it('400 и слово temperature в тексте — отказ параметра', () => {
+    it('400 или 422 и слово temperature в любом регистре — отказ параметра', () => {
         expect(isTemperatureRefusal(refusal())).toBe(true);
         expect(
             isTemperatureRefusal(
@@ -36,10 +37,15 @@ describe('isTemperatureRefusal', () => {
                 ),
             ),
         ).toBe(true);
+        expect(
+            isTemperatureRefusal(
+                new Error('Vibecode x failed [422]: bad TEMPERATURE value'),
+            ),
+        ).toBe(true);
         expect(isTemperatureRefusal('HTTP 400: temperature')).toBe(true);
     });
 
-    it('другой 400, другой код с temperature и не-ошибка — не отказ параметра', () => {
+    it('400/422 не про temperature, 5xx и таймаут с temperature, не-ошибка — не отказ параметра', () => {
         expect(
             isTemperatureRefusal(
                 new Error('Vibecode x failed [400]: invalid json_schema'),
@@ -47,12 +53,22 @@ describe('isTemperatureRefusal', () => {
         ).toBe(false);
         expect(
             isTemperatureRefusal(
-                new Error('Vibecode x failed [422]: bad temperature'),
+                new Error('Vibecode x failed [422]: field required'),
             ),
         ).toBe(false);
         expect(
             isTemperatureRefusal(
                 new Error('Vibecode x failed [500]: temperature sensor'),
+            ),
+        ).toBe(false);
+        expect(
+            isTemperatureRefusal(
+                new Error('Vibecode x failed [503]: temperature overloaded'),
+            ),
+        ).toBe(false);
+        expect(
+            isTemperatureRefusal(
+                new Error('Vibecode temperature_check timeout after 180000 ms'),
             ),
         ).toBe(false);
         expect(isTemperatureRefusal(undefined)).toBe(false);
@@ -83,7 +99,7 @@ describe('LlmTemperatureSupport.send', () => {
         expect(send).toHaveBeenCalledTimes(1);
     });
 
-    it('400 про temperature — один повтор без неё, одно предупреждение, поставщик с моделью запомнен', async () => {
+    it('400 про temperature — один повтор без неё, одно предупреждение; удался — значение запомнено', async () => {
         const { support, logger } = makeSupport();
         const send = echo();
         send.mockRejectedValueOnce(refusal());
@@ -95,10 +111,10 @@ describe('LlmTemperatureSupport.send', () => {
         expect(logger.warn).toHaveBeenCalledTimes(1);
         expect(logger.warn).toHaveBeenCalledWith(
             expect.stringContaining(
-                'LLM vibecode (bitrix/bitrixgpt-5.5) не принимает temperature=0.2',
+                'LLM vibecode (bitrix/bitrixgpt-5.5) отказал temperature=0.2',
             ),
         );
-        expect(support.accepts(VIBECODE)).toBe(false);
+        expect(support.accepts(VIBECODE, 0.2)).toBe(false);
 
         // Дальше — сразу без температуры: один вызов, без отказа и предупреждения.
         const next = echo();
@@ -109,7 +125,39 @@ describe('LlmTemperatureSupport.send', () => {
         expect(logger.warn).toHaveBeenCalledTimes(1);
     });
 
-    it('память — по поставщику и модели: другая модель и другой поставщик температуру получают', async () => {
+    it('422 про temperature — тот же откат', async () => {
+        const { support } = makeSupport();
+        const send = echo();
+        send.mockRejectedValueOnce(
+            new Error(
+                'LLM (env, qwen) x failed [422]: temperature: extra field',
+            ),
+        );
+
+        await expect(support.send(VIBECODE, 0.2, send)).resolves.toEqual({
+            value: { sentWith: undefined },
+        });
+        expect(send.mock.calls).toEqual([[0.2], [undefined]]);
+        expect(support.accepts(VIBECODE, 0.2)).toBe(false);
+    });
+
+    it('отказ на одно значение не мешает другому: после отказа на 0 значение 0.2 уходит', async () => {
+        const { support } = makeSupport();
+        const refused = echo();
+        refused.mockRejectedValueOnce(refusal());
+        await support.send(VIBECODE, 0, refused);
+        expect(support.accepts(VIBECODE, 0)).toBe(false);
+        expect(support.accepts(VIBECODE, 0.2)).toBe(true);
+
+        const other = echo();
+        await expect(support.send(VIBECODE, 0.2, other)).resolves.toEqual({
+            value: { sentWith: 0.2 },
+            temperature: 0.2,
+        });
+        expect(other.mock.calls).toEqual([[0.2]]);
+    });
+
+    it('память — по поставщику и модели: другая модель и другой поставщик то же значение получают', async () => {
         const { support } = makeSupport();
         const refused = echo();
         refused.mockRejectedValueOnce(refusal());
@@ -136,7 +184,7 @@ describe('LlmTemperatureSupport.send', () => {
         ).resolves.toMatchObject({ temperature: 0.2 });
     });
 
-    it('другой 400 — ошибка наружу как есть, без повтора и без памяти', async () => {
+    it('другой 400 — ошибка наружу как есть, без повтора и без памяти; помечена температурой', async () => {
         const { support, logger } = makeSupport();
         const send = echo();
         const schemaError = new Error(
@@ -149,11 +197,15 @@ describe('LlmTemperatureSupport.send', () => {
         );
         expect(send).toHaveBeenCalledTimes(1);
         expect(logger.warn).not.toHaveBeenCalled();
-        expect(support.accepts(VIBECODE)).toBe(true);
+        expect(support.accepts(VIBECODE, 0.2)).toBe(true);
+        expect(temperatureAttemptOf(schemaError)).toEqual({
+            temperature: 0.2,
+            refused: false,
+        });
     });
 
-    it('повтор без температуры тоже сорвался — наружу его ошибка, отказ параметра запомнен', async () => {
-        const { support } = makeSupport();
+    it('повтор без температуры тоже сорвался — наружу его ошибка, отказ НЕ запомнен, ошибка помечена', async () => {
+        const { support, logger } = makeSupport();
         const timeout = new Error('Vibecode x timeout after 180000 ms');
         const send = jest
             .fn<Promise<unknown>, [number | undefined]>()
@@ -161,7 +213,47 @@ describe('LlmTemperatureSupport.send', () => {
             .mockRejectedValueOnce(timeout);
 
         await expect(support.send(VIBECODE, 0.2, send)).rejects.toBe(timeout);
-        expect(send).toHaveBeenCalledTimes(2);
-        expect(support.accepts(VIBECODE)).toBe(false);
+        expect(send.mock.calls).toEqual([[0.2], [undefined]]);
+        expect(support.accepts(VIBECODE, 0.2)).toBe(true);
+        expect(temperatureAttemptOf(timeout)).toEqual({
+            temperature: 0.2,
+            refused: true,
+        });
+        expect(logger.warn).toHaveBeenCalledTimes(1);
+        expect(logger.warn).toHaveBeenCalledWith(
+            expect.stringContaining('отказ не запомнен'),
+        );
+    });
+
+    it('повтор сорвался — следующий вызов снова шлёт температуру', async () => {
+        const { support } = makeSupport();
+        const failing = jest
+            .fn<Promise<unknown>, [number | undefined]>()
+            .mockRejectedValueOnce(refusal())
+            .mockRejectedValueOnce(new Error('Vibecode x failed [503]: busy'));
+        await expect(support.send(VIBECODE, 0.2, failing)).rejects.toThrow(
+            '[503]',
+        );
+
+        const next = echo();
+        await expect(support.send(VIBECODE, 0.2, next)).resolves.toEqual({
+            value: { sentWith: 0.2 },
+            temperature: 0.2,
+        });
+        expect(next.mock.calls).toEqual([[0.2]]);
+    });
+
+    it('без температуры и при удаче ошибки не помечаются', async () => {
+        const { support } = makeSupport();
+        const plainError = new Error('Vibecode x failed [500]: boom');
+        const send = jest
+            .fn<Promise<unknown>, [number | undefined]>()
+            .mockRejectedValueOnce(plainError);
+
+        await expect(support.send(VIBECODE, undefined, send)).rejects.toBe(
+            plainError,
+        );
+        expect(temperatureAttemptOf(plainError)).toBeNull();
+        expect(temperatureAttemptOf('строка')).toBeNull();
     });
 });

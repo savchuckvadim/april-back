@@ -116,6 +116,63 @@ describe('llm-call-log.util — строки журнала вызова мод�
                 'через 180012 мс (ждал слота 30000 мс): Vibecode call_focus_form timeout after 180000 ms',
         );
     });
+
+    it('сбой запроса с температурой — она перед текстом ошибки; повтор после отказа — с пометкой', () => {
+        const head =
+            'Провайдер LLM vibecode не ответил на call_focus_form (test.bitrix24.ru) ' +
+            'через 180012 мс (ждал слота 30000 мс)';
+        const error = 'Vibecode call_focus_form failed [503]: busy';
+
+        expect(
+            describeLlmCallFailure(
+                REQUEST,
+                'vibecode',
+                error,
+                210_012,
+                30_000,
+                {
+                    temperature: 0.2,
+                    refused: false,
+                },
+            ),
+        ).toBe(`${head}, температура 0.2: ${error}`);
+        expect(
+            describeLlmCallFailure(
+                REQUEST,
+                'vibecode',
+                error,
+                210_012,
+                30_000,
+                {
+                    temperature: 0,
+                    refused: true,
+                },
+            ),
+        ).toBe(
+            `${head}, температура 0 отвергнута, сорвался повтор без неё: ${error}`,
+        );
+    });
+
+    it('сбой без температуры (не передана или null) — строка побайтно прежняя', () => {
+        const legacy =
+            'Провайдер LLM vibecode не ответил на call_focus_form (test.bitrix24.ru) ' +
+            'через 180012 мс: Vibecode call_focus_form timeout after 180000 ms';
+        const text = 'Vibecode call_focus_form timeout after 180000 ms';
+
+        expect(describeLlmCallFailure(REQUEST, 'vibecode', text, 180_012)).toBe(
+            legacy,
+        );
+        expect(
+            describeLlmCallFailure(
+                REQUEST,
+                'vibecode',
+                text,
+                180_012,
+                undefined,
+                null,
+            ),
+        ).toBe(legacy);
+    });
 });
 
 /** 16.11.2026: замер уходит в meta журнала — считать проходы запросом. */
@@ -164,5 +221,43 @@ describe('llm-call-log.util — замер вызова в meta журнала',
             completionTokens: null,
             model: null,
         });
+    });
+
+    it('температуры не было — полей температуры в замере нет (замер прежний)', () => {
+        const usage = { promptTokens: 1, completionTokens: 1, totalTokens: 2 };
+        const success = llmCallMeta(REQUEST, 'vibecode', 10, 0, {
+            usage,
+            model: 'm',
+        }).llm;
+        const failure = llmCallMeta(REQUEST, 'vibecode', 10, 0, null, null).llm;
+
+        for (const meta of [success, failure]) {
+            expect('temperature' in meta).toBe(false);
+            expect('temperatureRefused' in meta).toBe(false);
+        }
+    });
+
+    it('температура ушла — в замере: удача из ответа, сбой из пометки ошибки', () => {
+        const usage = { promptTokens: 1, completionTokens: 1, totalTokens: 2 };
+
+        expect(
+            llmCallMeta(REQUEST, 'vibecode', 10, 0, {
+                usage,
+                model: 'm',
+                temperature: 0,
+            }).llm,
+        ).toMatchObject({ ok: true, temperature: 0 });
+        const failed = llmCallMeta(REQUEST, 'vibecode', 10, 0, null, {
+            temperature: 0.2,
+            refused: false,
+        }).llm;
+        expect(failed).toMatchObject({ ok: false, temperature: 0.2 });
+        expect('temperatureRefused' in failed).toBe(false);
+        expect(
+            llmCallMeta(REQUEST, 'vibecode', 10, 0, null, {
+                temperature: 0.2,
+                refused: true,
+            }).llm,
+        ).toMatchObject({ temperature: 0.2, temperatureRefused: true });
     });
 });

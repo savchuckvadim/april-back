@@ -260,3 +260,143 @@ describe('StructuredLlmGateway — отказ поставщика принят�
         expect(line).not.toContain('температура');
     });
 });
+
+/** Шлюз только с VibeCode на настоящем адаптере; клиент задаёт тест. */
+const vibecodeOnlyGateway = (
+    portalTemperature: number | null,
+    client: { structuredCompletionWithUsage: jest.Mock },
+) => {
+    const breaker = fakeBreaker();
+    const gateway = new StructuredLlmGateway(
+        fakeResolver(portalTemperature) as never,
+        breaker as never,
+        new VibecodeStructuredAdapter(
+            client as never,
+            { resolve: jest.fn().mockResolvedValue('vibe-key') } as never,
+            new LlmGatewaySettingsService({ get: () => undefined } as never),
+        ),
+        recordingAdapter('openai-compatible') as never,
+        recordingAdapter('ai-rag') as never,
+    );
+    return { gateway, breaker };
+};
+
+/** Строка сбоя вызова и её замер из предупреждений шлюза. */
+const failureLog = (
+    warn: jest.SpyInstance,
+): { line: string; meta: Record<string, unknown> } => {
+    const call = (warn.mock.calls as [string, { llm?: object }?][]).find(
+        ([line]) => line.startsWith('Провайдер LLM vibecode не ответил'),
+    );
+    if (!call) throw new Error('строки сбоя нет');
+    return {
+        line: call[0],
+        meta: (call[1]?.llm ?? {}) as Record<string, unknown>,
+    };
+};
+
+describe('StructuredLlmGateway — температура в журнале сбоя', () => {
+    let warn: jest.SpyInstance;
+    const busy = () => new Error('Vibecode call_focus_form failed [503]: busy');
+    /** Без тревоги «ПОПЫТКИ ИСЧЕРПАНЫ»: проверяется только строка сбоя. */
+    const request = { ...REQUEST, deferExhaustedAlert: true };
+
+    beforeEach(() => {
+        // Часы стоят: «через 0 мс», без «ждал слота» — строку можно сверить целиком.
+        jest.spyOn(Date, 'now').mockReturnValue(1_700_000_000_000);
+        jest.spyOn(Logger.prototype, 'error').mockImplementation(
+            () => undefined,
+        );
+        jest.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
+        warn = jest
+            .spyOn(Logger.prototype, 'warn')
+            .mockImplementation(() => undefined);
+    });
+    afterEach(() => jest.restoreAllMocks());
+
+    it('запрос с температурой сорвался (503) — строка и замер её показывают, сбой обычный', async () => {
+        const client = {
+            structuredCompletionWithUsage: jest.fn().mockRejectedValue(busy()),
+        };
+        const { gateway, breaker } = vibecodeOnlyGateway(0.2, client);
+
+        await expect(gateway.complete(request)).rejects.toThrow(
+            'LLM недоступна',
+        );
+
+        const { line, meta } = failureLog(warn);
+        expect(line).toContain(', температура 0.2: ');
+        expect(meta).toMatchObject({ ok: false, temperature: 0.2 });
+        expect('temperatureRefused' in meta).toBe(false);
+        expect(client.structuredCompletionWithUsage).toHaveBeenCalledTimes(1);
+        expect(breaker.recordFailure).toHaveBeenCalledTimes(1);
+    });
+
+    it('отказ, и повтор без неё сорвался — строка с пометкой «отвергнута», отказ не запомнен', async () => {
+        const client = {
+            structuredCompletionWithUsage: jest
+                .fn()
+                .mockRejectedValueOnce(
+                    new Error(
+                        'Vibecode call_focus_form failed [400]: Unsupported parameter: temperature',
+                    ),
+                )
+                .mockRejectedValueOnce(busy())
+                .mockResolvedValue({
+                    result: { ok: true },
+                    usage: {
+                        promptTokens: 1,
+                        completionTokens: 1,
+                        totalTokens: 2,
+                    },
+                    model: 'bitrix/bitrixgpt-5.5',
+                }),
+        };
+        const { gateway } = vibecodeOnlyGateway(0.2, client);
+
+        await expect(gateway.complete(request)).rejects.toThrow(
+            'LLM недоступна',
+        );
+
+        const { line, meta } = failureLog(warn);
+        expect(line).toContain(
+            ', температура 0.2 отвергнута, сорвался повтор без неё: ',
+        );
+        expect(meta).toMatchObject({
+            temperature: 0.2,
+            temperatureRefused: true,
+        });
+
+        // Не запомнено: следующий вызов снова шлёт температуру.
+        await expect(gateway.complete(request)).resolves.toMatchObject({
+            temperature: 0.2,
+        });
+        const options = client.structuredCompletionWithUsage.mock.calls.map(
+            (call: unknown[]) => call[5],
+        );
+        expect(options).toEqual([
+            { temperature: 0.2 },
+            undefined,
+            { temperature: 0.2 },
+        ]);
+    });
+
+    it('без температуры — строка сбоя побайтно прежняя, полей температуры в замере нет', async () => {
+        const client = {
+            structuredCompletionWithUsage: jest.fn().mockRejectedValue(busy()),
+        };
+        const { gateway } = vibecodeOnlyGateway(null, client);
+
+        await expect(gateway.complete(request)).rejects.toThrow(
+            'LLM недоступна',
+        );
+
+        const { line, meta } = failureLog(warn);
+        expect(line).toBe(
+            'Провайдер LLM vibecode не ответил на call_focus_form (test.bitrix24.ru) ' +
+                'через 0 мс: HTTP 503: Vibecode call_focus_form failed [503]: busy',
+        );
+        expect('temperature' in meta).toBe(false);
+        expect('temperatureRefused' in meta).toBe(false);
+    });
+});
