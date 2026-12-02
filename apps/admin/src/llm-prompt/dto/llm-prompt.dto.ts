@@ -100,18 +100,19 @@ export class LlmPromptRunDto {
             'шлюза разборов (auto, vibecode, openai-compatible), модели ' +
             'контура резюме поле игнорируют. Важнее настройки портала. ' +
             'Поставщик отказал параметру — запрос повторяется без него, ' +
-            'ответ это покажет полем temperatureSent. Пусто — температура ' +
-            'портала, если задана, иначе без неё.',
+            'ответ это покажет полем temperatureSent. Пусто или null — ' +
+            'температура портала, если задана, иначе без неё.',
         type: Number,
         example: 0,
         minimum: AI_LLM_TEMPERATURE_RANGE.min,
         maximum: AI_LLM_TEMPERATURE_RANGE.max,
+        nullable: true,
     })
     @IsOptional()
     @IsNumber({ allowNaN: false, allowInfinity: false })
     @Min(AI_LLM_TEMPERATURE_RANGE.min)
     @Max(AI_LLM_TEMPERATURE_RANGE.max)
-    temperature?: number;
+    temperature?: number | null;
 }
 
 /** Расход токенов одного вызова. */

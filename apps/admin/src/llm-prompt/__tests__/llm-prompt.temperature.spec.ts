@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import { DECORATORS } from '@nestjs/swagger/dist/constants';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { LlmPromptController } from '../controllers/llm-prompt.controller';
@@ -51,11 +52,26 @@ const makeService = (answeredTemperature?: number) => {
 };
 
 describe('LlmPromptRunDto: температура', () => {
-    it('без температуры, 0, 0.7 и 2 — запрос годен', async () => {
+    it('без температуры, null, 0, 0.7 и 2 — запрос годен', async () => {
         expect(await errorFieldsOf(BASE)).toEqual([]);
-        for (const temperature of [0, 0.7, 2]) {
+        for (const temperature of [null, 0, 0.7, 2]) {
             expect(await errorFieldsOf({ ...BASE, temperature })).toEqual([]);
         }
+    });
+
+    it('Swagger: поле необязательное и nullable, границы 0–2', () => {
+        const property = Reflect.getMetadata(
+            DECORATORS.API_MODEL_PROPERTIES,
+            LlmPromptRunDto.prototype,
+            'temperature',
+        ) as Record<string, unknown>;
+
+        expect(property).toMatchObject({
+            required: false,
+            nullable: true,
+            minimum: 0,
+            maximum: 2,
+        });
     });
 
     it('вне 0–2, строка, NaN и бесконечность — отказ по полю temperature', async () => {
@@ -68,7 +84,7 @@ describe('LlmPromptRunDto: температура', () => {
 });
 
 describe('LlmPromptController: температура доходит до сервиса', () => {
-    it('задана — числом, не задана — null', async () => {
+    it('задана — числом, не задана или null — null', async () => {
         const service = {
             run: jest.fn().mockResolvedValue({ text: 'ответ' }),
         };
@@ -79,10 +95,15 @@ describe('LlmPromptController: температура доходит до сер
             undefined,
         );
         await controller.run(plainToInstance(LlmPromptRunDto, BASE), undefined);
+        await controller.run(
+            plainToInstance(LlmPromptRunDto, { ...BASE, temperature: null }),
+            undefined,
+        );
 
         const sent = service.run.mock.calls as [LlmPromptInput][];
         expect(sent[0][0].temperature).toBe(0);
         expect(sent[1][0].temperature).toBeNull();
+        expect(sent[2][0].temperature).toBeNull();
     });
 });
 

@@ -184,8 +184,8 @@ export class OpenAiCompatibleStructuredAdapter implements StructuredLlmAdapter {
                 model: `${endpoint.model} @ ${endpoint.baseUrl}`,
             },
             request.temperature,
-            temperature =>
-                this.post(
+            async temperature => {
+                const data = await this.post(
                     endpoint,
                     JSON.stringify(
                         buildChatCompletionBody(
@@ -196,18 +196,26 @@ export class OpenAiCompatibleStructuredAdapter implements StructuredLlmAdapter {
                     ),
                     timeoutMs,
                     where,
-                ),
-        );
-        const data = sent.value;
-        const content = data.choices?.[0]?.message?.content;
-        if (!content) throw new Error(`${where}: пустой ответ модели`);
-        this.logger.log(
-            `${where}: ответ получен (${content.length} знаков, режим ${jsonMode})`,
+                );
+                // Разбор — внутри отправки: пустой или битый ответ на запрос
+                // с температурой помечается ею для журнала сбоя.
+                const content = data.choices?.[0]?.message?.content;
+                if (!content) throw new Error(`${where}: пустой ответ модели`);
+                this.logger.log(
+                    `${where}: ответ получен (${content.length} знаков, режим ${jsonMode})`,
+                );
+                return {
+                    result: parseJsonContent(content),
+                    usage: usageOf(data.usage),
+                    model:
+                        typeof data.model === 'string'
+                            ? data.model
+                            : endpoint.model,
+                };
+            },
         );
         return {
-            result: parseJsonContent(content),
-            usage: usageOf(data.usage),
-            model: typeof data.model === 'string' ? data.model : endpoint.model,
+            ...sent.value,
             provider: this.code,
             ...(sent.temperature === undefined
                 ? {}

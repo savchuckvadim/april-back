@@ -68,8 +68,9 @@ export interface StructuredLlmRequest extends StructuredLlmOptions {
      * неё разошлись в 20 % вердиктов). Не задана — шлюз берёт настройку
      * портала `llmTemperature`; нет и её — параметр не шлётся, тело запроса
      * прежнее. Не конечное число адаптеры не шлют. Поставщик, отказавший
-     * параметру (400 со словом temperature), до перезапуска получает
-     * запросы без него — см. LlmTemperatureSupport.
+     * значению (400/422 со словом temperature) и ответивший на повтор без
+     * него, до перезапуска получает запросы без этого значения — см.
+     * LlmTemperatureSupport.
      */
     temperature?: number;
 }

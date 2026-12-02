@@ -58,12 +58,13 @@ export class LlmProviderOrderResolver {
     }
 
     /**
-     * Температура модели портала; null — не задана. Домен пустой — портала
-     * нет, настройки не читаются. Домен-заглушка админки (строки настроек
-     * у него нет) получает null из того же чтения.
+     * Температура модели портала; null — не задана. Домен пустой (или не
+     * пришёл вовсе — вызывающий в обход типов) — портала нет, настройки не
+     * читаются. Домен-заглушка админки (строки настроек у него нет)
+     * получает null из того же чтения.
      */
     async temperatureFor(domain: string): Promise<number | null> {
-        if (!domain.trim()) return null;
+        if (!domain?.trim()) return null;
         return (await this.settingsFor(domain)).temperature;
     }
 

@@ -1,4 +1,5 @@
 import { finiteTemperature } from '@lib/vibecode/chat-temperature.util';
+import type { LlmTemperatureAttempt } from './llm-temperature-support';
 import type {
     LlmProviderCode,
     StructuredLlmRequest,
@@ -66,6 +67,8 @@ export function describeLlmCallSuccess(
  * поставщик молчал после отправки запроса. `elapsedMs` — замер шлюза от
  * начала вызова; ожидание слота до отправки (`queueMs`) из него вычитается
  * и печатается отдельно, иначе «через» врёт про скорость поставщика.
+ * Запрос ушёл с температурой — она перед текстом ошибки (сбой из-за
+ * параметра отличается от обычного); без неё строка прежняя.
  */
 export function describeLlmCallFailure(
     request: Pick<StructuredLlmRequest, 'schemaName' | 'domain'>,
@@ -73,13 +76,25 @@ export function describeLlmCallFailure(
     errorText: string,
     elapsedMs: number,
     queueMs?: number,
+    temperature?: LlmTemperatureAttempt | null,
 ): string {
     const queue = wholeMs(queueMs);
     const waited = queue > 0 ? ` (ждал слота ${queue} мс)` : '';
     return (
         `Провайдер LLM ${provider} не ответил на ${request.schemaName} ` +
-        `(${request.domain}) через ${wholeMs(elapsedMs - queue)} мс${waited}: ${errorText}`
+        `(${request.domain}) через ${wholeMs(elapsedMs - queue)} мс${waited}` +
+        `${failedTemperatureNote(temperature)}: ${errorText}`
     );
+}
+
+/** Температура сорвавшегося вызова для строки сбоя; не уходила — пусто. */
+function failedTemperatureNote(
+    attempt: LlmTemperatureAttempt | null | undefined,
+): string {
+    if (!attempt) return '';
+    return attempt.refused
+        ? `, температура ${attempt.temperature} отвергнута, сорвался повтор без неё`
+        : `, температура ${attempt.temperature}`;
 }
 
 /**
@@ -106,14 +121,26 @@ export interface LlmCallMeta {
     completionTokens: number | null;
     /** Фактическая модель; сбой или провайдер не сообщил — null. */
     model: string | null;
+    /**
+     * Температура, с которой ушёл запрос (удача — ответивший, сбой —
+     * сорвавшийся). Нет поля — температура не уходила, замер прежний.
+     */
+    temperature?: number;
+    /** Поставщик отказал температуре, и сорвался уже повтор без неё. */
+    temperatureRefused?: true;
 }
 
 /** Что из ответа нужно замеру; сбой — ответа нет. */
-type MeasuredAnswer = Pick<StructuredLlmResponse, 'usage' | 'model'>;
+type MeasuredAnswer = Pick<
+    StructuredLlmResponse,
+    'usage' | 'model' | 'temperature'
+>;
 
 /**
  * Поля `meta` для строки журнала вызова. `elapsedMs` — замер шлюза от начала
  * вызова, `queueMs` — ожидание слота внутри него (как в строках выше).
+ * Температура — из ответа (удача) или `failedTemperature` (сбой); не
+ * уходила — полей температуры нет.
  */
 export function llmCallMeta(
     request: LoggedLlmRequest,
@@ -121,6 +148,7 @@ export function llmCallMeta(
     elapsedMs: number,
     queueMs: number | undefined,
     answer: MeasuredAnswer | null,
+    failedTemperature?: LlmTemperatureAttempt | null,
 ): { llm: LlmCallMeta } {
     const queue = wholeMs(queueMs);
     return {
@@ -136,8 +164,22 @@ export function llmCallMeta(
             promptTokens: answer?.usage.promptTokens ?? null,
             completionTokens: answer?.usage.completionTokens ?? null,
             model: answer?.model ?? null,
+            ...temperatureMeta(answer, failedTemperature),
         },
     };
+}
+
+/** Поля температуры замера: только когда она уходила. */
+function temperatureMeta(
+    answer: MeasuredAnswer | null,
+    failed: LlmTemperatureAttempt | null | undefined,
+): Pick<LlmCallMeta, 'temperature' | 'temperatureRefused'> {
+    const answered = finiteTemperature(answer?.temperature);
+    if (answered !== undefined) return { temperature: answered };
+    if (!failed) return {};
+    return failed.refused
+        ? { temperature: failed.temperature, temperatureRefused: true }
+        : { temperature: failed.temperature };
 }
 
 /** Размер входа запроса, знаков: системный промпт + контент (как в журнале). */
