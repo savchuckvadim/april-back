@@ -14,7 +14,10 @@ import type {
     CallReportInterlocutorCode,
     CallReportSectionCode,
 } from '@lib/portal-lib/pbx/pbx-aicall-smart';
-import { isConnectionLostReported } from '@lib/portal-lib/pbx/pbx-aicall-smart/type/call-report-connection-lost.util';
+import {
+    isConnectionLostOutcome,
+    isConnectionLostReported,
+} from '@lib/portal-lib/pbx/pbx-aicall-smart/type/call-report-connection-lost.util';
 import {
     CALL_BADGE_IDS,
     CALL_BADGE_OUTCOMES,
@@ -146,6 +149,18 @@ const needsMissing: BadgeRule = row => {
     return flagState(row.style?.needsFound, false);
 };
 
+/**
+ * Исход «связь прервалась»: разговор оборвался до результата, дошёл ли он до
+ * потребностей — из разбора не видно, и винить менеджера не за что — бейджи
+ * потребностей «неизвестно». Сбой «связь прервалась» в списке сбоев не в
+ * счёт: в склеенном разговоре разделитель записей модель иногда помечает
+ * сбоем, а разговор после него продолжился и оценивается целиком.
+ */
+const unlessConnectionLostOutcome =
+    (rule: BadgeRule): BadgeRule =>
+    row =>
+        isConnectionLostOutcome(row.report) ? 'unknown' : rule(row);
+
 /** Правила бейджей: тип Record не даёт добавить бейдж справочника без правила. */
 const BADGE_RULES: Record<CallBadgeId, BadgeRule> = {
     step_missing: stepMissing,
@@ -166,9 +181,9 @@ const BADGE_RULES: Record<CallBadgeId, BadgeRule> = {
     not_lpr: notLpr,
     no_self_intro: row => flagState(row.report?.selfIntro?.introduced, false),
     issue,
-    needs_missing: needsMissing,
+    needs_missing: unlessConnectionLostOutcome(needsMissing),
     weak_greeting: weakRule('weak_greeting'),
-    weak_needs: weakRule('weak_needs'),
+    weak_needs: unlessConnectionLostOutcome(weakRule('weak_needs')),
     weak_presentation: weakRule('weak_presentation'),
     weak_objections: weakRule('weak_objections'),
     weak_price: weakRule('weak_price'),
