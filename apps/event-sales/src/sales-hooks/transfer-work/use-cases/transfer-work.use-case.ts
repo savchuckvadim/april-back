@@ -28,9 +28,6 @@ import { closedSatelliteLabel } from '../lib/closed-satellite-label';
 
 type BxRow = Record<string, unknown>;
 
-/** Префикс задач при передаче (идемпотентный). */
-const CALL_TASK_PREFIX = 'Звонок';
-
 /**
  * Сколько контактов клиента переназначать: команды идут в группу передачи
  * вместе со сделками и задачами, а группа обязана уместиться в один batch.
@@ -41,7 +38,7 @@ const MAX_CONTACTS_REASSIGN = 10;
 const CONTACTS_GROUP_SIZE = 50;
 
 /** Заголовок задачи, которую ставим новому ответственному при передаче. */
-const TRANSFER_TASK_TITLE = `${CALL_TASK_PREFIX} по переданной работе`;
+const TRANSFER_TASK_TITLE = 'Звонок по переданной работе';
 
 /**
  * ЗАДАЧА «ЗВОНОК ПО ПЕРЕДАННОЙ РАБОТЕ» ОТКЛЮЧЕНА.
@@ -70,8 +67,9 @@ const SATELLITE_CATEGORIES = new Set<PbxDealCategoryCodeEnum>([
  * Правила (решения ТЗ): sales_base — передаём (стадию не трогаем, опция
  * moveMainDealToCold); презентации/ХО — ЗАКРЫВАЕМ в fail-стадию своей
  * категории; tmc/service — только смена ответственного; чужие воронки не
- * трогаем; KPI/списки не трогаем; задачи получают префикс «Звонок»,
- * GROUP_ID группы ОП и нового ответственного; дедлайны как есть.
+ * трогаем; KPI/списки не трогаем; задачи получают GROUP_ID группы ОП и
+ * нового ответственного, название не меняется (в нём тип события — см.
+ * цикл задач); дедлайны как есть.
  * Повторяемость бесконечная: каждый шаг — установка в целевое значение.
  * Graceful: нерезолвящаяся fail-стадия → warning, сделка не закрывается.
  */
@@ -318,12 +316,16 @@ export class TransferWorkUseCase
                 );
                 continue;
             }
-            const title = this.textOf(row.title ?? row.TITLE);
             const bindings = this.refListOf(row.ufCrmTask ?? row.UF_CRM_TASK);
+            /*
+             * Название задачи НЕ меняем: по нему «Звонки» определяют тип
+             * события. Префикс «Звонок» нужен был на время переезда, а потом
+             * превращал «⚡ Презентация» в звонок — отчёт по ней уходил
+             * звонком, запланированная презентация висела
+             * (garantservisvoronezh, 27587 и 27003, 03.12.2026). Задача без
+             * типа в названии и так считается обычным звонком.
+             */
             const payload: BxRow = {
-                TITLE: title.startsWith(CALL_TASK_PREFIX)
-                    ? title
-                    : `${CALL_TASK_PREFIX} ${title}`.trim(),
                 RESPONSIBLE_ID: item.newResponsibleId,
                 UF_CRM_TASK: mergeTaskCrmBindings(
                     bindings,
