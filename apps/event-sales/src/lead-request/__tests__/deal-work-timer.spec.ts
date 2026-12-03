@@ -50,6 +50,9 @@ const namesStub = (names: Record<number, string> = {}) => ({
     resolve: jest.fn().mockResolvedValue(names),
 });
 
+/** Смарт «Презентации» не установлен — передача презентаций не участвует. */
+const NO_PRES_SMART = { resolveInfo: () => Promise.resolve(null) };
+
 const TRANSFER_ITEM = {
     action: 'give' as const,
     dealIds: [1024],
@@ -115,10 +118,10 @@ describe('Таймер подтверждения на СДЕЛКЕ', () => {
             [HISTORY]: ['01.08.2026 10:00 — старая запись'],
         });
 
-        await new TransferWorkUseCase(namesStub() as never).execute(
-            ctx as never,
-            [TRANSFER_ITEM],
-        );
+        await new TransferWorkUseCase(
+            namesStub() as never,
+            NO_PRES_SMART as never,
+        ).execute(ctx as never, [TRANSFER_ITEM]);
 
         const fields = calls[0].args[1] as Record<string, unknown>;
         expect(fields.ASSIGNED_BY_ID).toBe('8');
@@ -146,9 +149,10 @@ describe('Таймер подтверждения на СДЕЛКЕ', () => {
         });
         const names = namesStub({ 5: 'Вадим Савчук', 8: 'Иван Петров' });
 
-        await new TransferWorkUseCase(names as never).execute(ctx as never, [
-            TRANSFER_ITEM,
-        ]);
+        await new TransferWorkUseCase(
+            names as never,
+            NO_PRES_SMART as never,
+        ).execute(ctx as never, [TRANSFER_ITEM]);
 
         expect(names.resolve).toHaveBeenCalledTimes(1);
         expect(names.resolve).toHaveBeenCalledWith(

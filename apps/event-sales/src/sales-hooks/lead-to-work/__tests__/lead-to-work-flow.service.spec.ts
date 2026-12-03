@@ -1024,7 +1024,7 @@ describe('LeadToWorkFlowService', () => {
         expect(fields.UF_CRM_DEAL_FROM_LEAD_ID).toBe('L_42');
     });
 
-    it('задачи move: идемпотентный префикс «Звонок», GROUP_ID, union UF_CRM_TASK', () => {
+    it('задачи move: название не меняется (тип события), GROUP_ID, union UF_CRM_TASK', () => {
         const { bitrix, calls } = makeBitrix();
         const service = new LeadToWorkFlowService(
             bitrix as never,
@@ -1040,7 +1040,11 @@ describe('LeadToWorkFlowService', () => {
                         title: 'Звонок клиенту',
                         ufCrmTask: ['L_42'],
                     } as never,
-                    { id: 901, title: 'Презентация', ufCrmTask: [] } as never,
+                    {
+                        id: 901,
+                        title: '⚡ Презентация  Демо',
+                        ufCrmTask: [],
+                    } as never,
                 ],
             }),
             basePlan(),
@@ -1050,9 +1054,11 @@ describe('LeadToWorkFlowService', () => {
         const updates = calls.filter(c => c.method === 'task.update');
         const first = updates[0]?.args[1] as Record<string, unknown>;
         const second = updates[1]?.args[1] as Record<string, unknown>;
-        // Уже с префиксом — не дублируется.
-        expect(first.TITLE).toBe('Звонок клиенту');
-        expect(second.TITLE).toBe('Звонок Презентация');
+        // Название в нём тип события — не шлём вовсе: презентация остаётся
+        // презентацией (03.12.2026).
+        expect(first).not.toHaveProperty('TITLE');
+        expect(second).not.toHaveProperty('TITLE');
+        expect(second.RESPONSIBLE_ID).toBe(5);
         expect(first.GROUP_ID).toBe(77);
         expect(first.UF_CRM_TASK).toEqual(
             expect.arrayContaining(['L_42', expect.stringContaining('D_')]),

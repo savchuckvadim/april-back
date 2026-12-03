@@ -15,6 +15,14 @@ export interface TransferWorkHarnessOptions {
     portal?: typeof portal;
     /** Открытые задачи основной сделки 1024. */
     tasks?: Row[];
+    /** Открытые сделки компании 7 (скоуп по компании). */
+    companyDeals?: Row[];
+    /** Ответ crm.deal.list по ссылке на основную (сделки презентаций). */
+    linkedPresDeals?: Row[] | Error;
+    /** Смарт «Презентации» портала; нет — смарт не установлен. */
+    presInfo?: unknown;
+    /** Открытые элементы смарта (ответ listAll по стадиям). */
+    presElements?: Row[];
 }
 
 /**
@@ -31,6 +39,16 @@ export function makeCtx(
     const dealUpdates: { id: number; fields: Row }[] = [];
     const companyUpdates: { id: number; fields: Row }[] = [];
     const taskUpdates: { id: number; fields: Row }[] = [];
+    const itemUpdates: { id: number; entityTypeId: string; fields: Row }[] = [];
+    const linked = options.linkedPresDeals;
+    const dealAll = jest.fn(() =>
+        linked instanceof Error
+            ? Promise.reject(linked)
+            : Promise.resolve(linked ?? []),
+    );
+    const itemListAll = jest.fn(() =>
+        Promise.resolve(options.presElements ?? []),
+    );
     const buffer = {
         queue: (enqueue: () => void) => enqueue(),
         endGroup: jest.fn().mockResolvedValue(undefined),
@@ -71,7 +89,20 @@ export function makeCtx(
                 },
                 add: jest.fn(),
             },
+            item: {
+                update: (
+                    _cmd: string,
+                    id: number,
+                    entityTypeId: string,
+                    fields: Row,
+                ) => {
+                    events.push('item.update');
+                    itemUpdates.push({ id, entityTypeId, fields });
+                },
+            },
         },
+        deal: { all: dealAll },
+        item: { listAll: itemListAll },
         api: {
             callBatchWithConcurrency: jest.fn(() => {
                 events.push('read');
@@ -85,6 +116,7 @@ export function makeCtx(
                                 CLOSED: 'N',
                             },
                             scope_tasks_D_1024: { tasks: options.tasks ?? [] },
+                            scope_company_deals: options.companyDeals ?? [],
                             crm_rel_ct_deal_1024: contacts,
                             crm_rel_ct_company_7: [{ CONTACT_ID: '302' }],
                         },
@@ -112,7 +144,17 @@ export function makeCtx(
         dealUpdates,
         companyUpdates,
         taskUpdates,
-        useCase: new TransferWorkUseCase(userNames as never),
+        itemUpdates,
+        dealAll,
+        itemListAll,
+        useCase: new TransferWorkUseCase(
+            userNames as never,
+            {
+                resolveInfo: jest.fn(() =>
+                    Promise.resolve(options.presInfo ?? null),
+                ),
+            } as never,
+        ),
     };
 }
 

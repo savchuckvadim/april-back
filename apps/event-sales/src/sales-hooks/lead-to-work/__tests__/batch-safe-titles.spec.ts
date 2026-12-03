@@ -112,7 +112,7 @@ describe('lead → работа: заголовки уходят batch-safe', ()
         expectBatchSafe(task?.fields.TITLE);
     });
 
-    it('TITLE переносимой задачи экранирован вместе с префиксом', () => {
+    it('переносимой задаче название не шлём — экранировать нечего', () => {
         const { commands, bitrix, portal, buffer } = makeDeps();
         const service = new TaskFlowService(bitrix as never, portal as never);
 
@@ -136,7 +136,6 @@ describe('lead → работа: заголовки уходят batch-safe', ()
 
         const task = commands.find(c => c.cmd.startsWith('lw_task_move_'));
         expect(task).toBeDefined();
-        expectBatchSafe(task?.fields.TITLE);
-        expect(String(task?.fields.TITLE)).toContain('Звонок');
+        expect(task?.fields).not.toHaveProperty('TITLE');
     });
 });
