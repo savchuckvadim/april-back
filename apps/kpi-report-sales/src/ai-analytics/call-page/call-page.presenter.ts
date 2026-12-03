@@ -18,6 +18,7 @@ import {
     withHighlightPlaces,
 } from './call-page-conversation-transcript.util';
 import { buildCallPageFacts } from './call-page-facts.presenter';
+import { presentCallPageLayout } from './call-page-goal.presenter';
 import { buildCallPageHighlights } from './call-page-highlights.presenter';
 import { buildCallPagePointHighlights } from './call-page-points.presenter';
 import {
@@ -114,17 +115,22 @@ function methodologyOf(
 ): CallPageMethodologyDto | null {
     if (methodology === null) return null;
     const checkpoints: CallPageCheckpointDto[] = [];
+    // Строки по коду — блоку цели: критерий и причина ссылаются на ту же
+    // подсветку, что строка пункта в списке.
+    const rows = new Map<string, CallPageCheckpointDto>();
     methodology.checkpoints.forEach((checkpoint, position) => {
         if (!isCheckpointStatus(checkpoint.status)) return;
         // Подпись и тон — по виду пункта (у ошибки «выполнен» — «ошибка
         // допущена», плохо), не проверенный из-за сбоя — отдельной подписью.
-        checkpoints.push(
-            presentCallPageCheckpoint(
-                checkpoint,
-                checkpoint.status,
-                highlightIds[position] ?? null,
-            ),
+        const row = presentCallPageCheckpoint(
+            checkpoint,
+            checkpoint.status,
+            highlightIds[position] ?? null,
         );
+        checkpoints.push(row);
+        if (checkpoint.code !== null && !rows.has(checkpoint.code)) {
+            rows.set(checkpoint.code, row);
+        }
     });
     // Ошибки в долю выполнения не входят — и в запасном счёте старых записей;
     // спорный пункт — «не знаем»: ни в выполненные, ни в применимые.
@@ -154,6 +160,8 @@ function methodologyOf(
             : {}),
         spiralsNote: spiralsNote(methodology),
         checkpoints,
+        // Раскладка «от цели»: группы и блок цели — только когда они есть.
+        ...presentCallPageLayout(methodology, checkpoints, rows),
     };
 }
 

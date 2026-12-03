@@ -177,7 +177,8 @@ const withoutChecklists: PageStep = page => ({
 
 /**
  * Сводка методики без чисел (и сигнал без счёта витков): статусы пунктов
- * остаются. Счётчики ошибок и «спорных» — тоже числа сводки: без них.
+ * остаются. Счётчики ошибок и «спорных» — тоже числа сводки: без них; у
+ * уровней цели — без «выполнено N из M», итог уровня остаётся.
  */
 const withoutSummaryNumbers: PageStep = page => ({
     ...page,
@@ -193,7 +194,10 @@ const withoutSummaryNumbers: PageStep = page => ({
     highlights: withoutSignalNotes(page.highlights),
 });
 
-/** Сводка методики без необязательных счётчиков (ошибки, «спорные»). */
+/**
+ * Сводка методики без необязательных счётчиков (ошибки, «спорные») и без
+ * числа выполненных критериев у уровней цели.
+ */
 function withoutMethodologyCounters(
     methodology: NonNullable<CallPageDto['methodology']>,
 ): NonNullable<CallPageDto['methodology']> {
@@ -201,6 +205,16 @@ function withoutMethodologyCounters(
     delete rest.errorsFound;
     delete rest.errorsChecked;
     delete rest.checkpointsDisputed;
+    if (rest.goal !== undefined) {
+        rest.goal = {
+            ...rest.goal,
+            levels: rest.goal.levels.map(level => ({
+                ...level,
+                met: null,
+                total: null,
+            })),
+        };
+    }
     return rest;
 }
 

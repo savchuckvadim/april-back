@@ -8,6 +8,7 @@ import type {
     MethodologyCapTarget,
 } from './methodology.types';
 import type { MethodologyNorms } from './methodology-condition';
+import type { MethodologyGoalOutcome } from './methodology-goal.types';
 import type {
     CheckpointDisputeReason,
     MethodologyVerification,
@@ -63,6 +64,13 @@ export interface CheckpointResult {
      * не «не относится к звонку». Нет — оценён.
      */
     dependsOnDisputed?: true;
+    /**
+     * Код группы пункта; есть только у пункта с `group` в конфиге и только
+     * у методики с раскладкой (methodologyHasLayout).
+     */
+    group?: string;
+    /** Бейдж пункта из конфига; есть на тех же условиях, что `group`. */
+    badge?: string;
 }
 
 /** Виток спирали презентации: потребность → свойство → связка → выгода → вопрос. */
@@ -140,6 +148,10 @@ export interface MethodologyOutcome {
     spiralsFull: number | null;
     /** Минимум полных витков по методике для этого типа; null — спирали не считались. */
     spiralsMinFull: number | null;
+    /** Названия групп, чьи пункты вошли в итог; нет названий — поля нет. */
+    groupTitles?: Record<string, string>;
+    /** Блок цели; есть, только когда у типа звонка заведена цель. */
+    goal?: MethodologyGoalOutcome;
 }
 
 export interface MethodologySectionView {

@@ -86,5 +86,7 @@ export function presentCallPageCheckpoint(
         ...(checkpoint.dependsOnDisputed
             ? { dependsOnDisputed: checkpoint.dependsOnDisputed }
             : {}),
+        ...(checkpoint.group ? { group: checkpoint.group } : {}),
+        ...(checkpoint.badge ? { badge: checkpoint.badge } : {}),
     };
 }

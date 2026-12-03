@@ -30,6 +30,10 @@ import {
     type MethodologySpirals,
 } from '../methodology.types';
 import type { MethodologyVerify } from '../methodology-verify.types';
+import {
+    MethodologyCheckpointFailDto,
+    MethodologyGoalFieldsDto,
+} from './methodology-goal-config.dto';
 
 /**
  * Swagger-описание конфига методики для генерируемого клиента админки:
@@ -74,8 +78,11 @@ export class MethodologyConditionDto implements MethodologyCondition {
     checkpoint?: string;
 }
 
-/** Чек-пункт методики. */
-export class MethodologyCheckpointDto implements MethodologyCheckpoint {
+/** Чек-пункт методики; `fail` — methodology-goal-config.dto. */
+export class MethodologyCheckpointDto
+    extends MethodologyCheckpointFailDto
+    implements MethodologyCheckpoint
+{
     @ApiProperty({
         description: 'Код пункта: латиница, точка, подчёркивание, дефис.',
         example: 'pres.needs_confirmed',
@@ -278,8 +285,11 @@ export class MethodologyVerifyDto implements MethodologyVerify {
     quotes?: boolean;
 }
 
-/** Конфиг методики целиком. */
-export class MethodologyConfigDto implements Methodology {
+/** Конфиг методики целиком; groupTitles и goals — methodology-goal-config.dto. */
+export class MethodologyConfigDto
+    extends MethodologyGoalFieldsDto
+    implements Methodology
+{
     @ApiProperty({
         description: 'Код методики: латиница, цифры, дефис, 2–64 знака.',
         example: 'garant-own',

@@ -5,6 +5,10 @@ import {
 } from '@lib/portal-lib/pbx/pbx-aicall-smart';
 import { AI_METHODOLOGY_CODE_PATTERN } from '@lib/portal-lib/store/ai-settings/portal-ai-settings.types';
 import type { MethodologyVerify } from './methodology-verify.types';
+import type {
+    MethodologyCheckpointFailField,
+    MethodologyGoalFields,
+} from './methodology-goal.types';
 
 /**
  * Методика продаж как КОНФИГ (решения владельца 27.10 и 01.11.2026): набор
@@ -162,7 +166,8 @@ export interface MethodologyCondition {
 /** Предел длины названия бейджа-фильтра пункта, в знаках. */
 export const CHECKPOINT_BADGE_MAX_LENGTH = 28;
 
-export interface MethodologyCheckpoint {
+/** Пункт методики; `fail` — methodology-goal.types. */
+export interface MethodologyCheckpoint extends MethodologyCheckpointFailField {
     code: string;
     /** Формулировка, которую менеджер увидит в разборе дословно. */
     title: string;
@@ -254,7 +259,8 @@ export interface MethodologySpirals {
 /** Слой справочника базы знаний: общий документ или документы методики. */
 export const KNOWLEDGE_LAYER_SHARED = 'shared' as const;
 
-export interface Methodology {
+/** Конфиг методики; названия групп и цели — methodology-goal.types. */
+export interface Methodology extends MethodologyGoalFields {
     code: string;
     title: string;
     version: string;

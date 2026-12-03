@@ -20,6 +20,8 @@ import {
     DEAL_PROGRESS_MAX,
     DEAL_PROGRESS_MIN,
     METHODOLOGY_CAP_TARGETS,
+    MethodologyCheckpointLayoutDto,
+    MethodologyOutcomeLayoutDto,
     type CapTriggered,
     type CheckpointDisputeReason,
     type CheckpointKind,
@@ -163,8 +165,11 @@ export class AgentSpiralDto implements SpiralResult {
     full: boolean;
 }
 
-/** Итог пункта методики. */
-export class AgentCheckpointResultDto implements CheckpointResult {
+/** Итог пункта методики; группа и бейдж — MethodologyCheckpointLayoutDto. */
+export class AgentCheckpointResultDto
+    extends MethodologyCheckpointLayoutDto
+    implements CheckpointResult
+{
     @ApiProperty({
         description: 'Код пункта методики.',
         example: 'pres.needs_confirmed',
@@ -386,8 +391,11 @@ export class AgentCapTriggeredDto implements CapTriggered {
     applied: boolean;
 }
 
-/** Итог методики в разборе. */
-export class AgentMethodologyOutcomeDto implements MethodologyOutcome {
+/** Итог методики в разборе; названия групп и цель — MethodologyOutcomeLayoutDto. */
+export class AgentMethodologyOutcomeDto
+    extends MethodologyOutcomeLayoutDto
+    implements MethodologyOutcome
+{
     @ApiProperty({
         description: 'Код методики портала.',
         example: 'polyansky',

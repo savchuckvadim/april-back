@@ -6,6 +6,8 @@ import {
     CHECKPOINT_STATUSES,
     CHECKPOINT_SUBJECTS,
     METHODOLOGY_CAP_TARGETS,
+    MethodologyCheckpointLayoutDto,
+    MethodologyOutcomeLayoutDto,
     type CapTriggered,
     type CheckpointDisputeReason,
     type CheckpointKind,
@@ -19,8 +21,11 @@ import {
     type SpiralResult,
 } from '@lib/call-lib/call-report/methodology';
 
-/** Пункт методики в проверке: статус и цитата из разговора. */
-export class PreviewCheckpointDto implements CheckpointResult {
+/** Пункт методики в проверке: статус и цитата из разговора; группа и бейдж — из базы. */
+export class PreviewCheckpointDto
+    extends MethodologyCheckpointLayoutDto
+    implements CheckpointResult
+{
     @ApiProperty({
         description: 'Код пункта в конфиге методики.',
         example: 'cold.utp_unique',
@@ -258,8 +263,11 @@ export class PreviewCapDto implements CapTriggered {
     applied: boolean;
 }
 
-/** Пункты и спирали по черновику методики. */
-export class PreviewOutcomeDto implements MethodologyOutcome {
+/** Пункты и спирали по черновику методики; названия групп и цель — из базы. */
+export class PreviewOutcomeDto
+    extends MethodologyOutcomeLayoutDto
+    implements MethodologyOutcome
+{
     @ApiProperty({
         description: 'Код методики.',
         example: 'polyansky',
