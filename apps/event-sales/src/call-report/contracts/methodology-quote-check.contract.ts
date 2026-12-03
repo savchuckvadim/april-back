@@ -17,6 +17,12 @@ import {
  * чьи слова нужны, сама цитата и реплики до и после неё; вопрос один —
  * доказывает ли цитата пункт сама по себе. Больше QUOTE_CHECK_BATCH_MAX
  * пунктов — несколько запросов. Чистые функции: вызывает модель сервис.
+ *
+ * Пункт в задании и в ответе — ключ p1, p2, … по порядку пунктов запроса;
+ * код пункта модели не показывается, ключ → код держит запрос (порядок
+ * codes). Ответ — объект с обязательным булевым полем на каждый пункт
+ * (03.12.2026): прежний список записей модель чаще всего возвращала пустым
+ * — схеме он соответствовал, и проверки по факту не было.
  */
 
 export const QUOTE_CHECK_SCHEMA_NAME = 'call_focus_methodology_quotes';
@@ -46,8 +52,9 @@ export const QUOTE_CHECK_PROMPT = `ТВОЯ ЗАДАЧА — ПРОВЕРИТЬ 
     рядом, а не на саму цитату.
 Сомневаешься — false.
 
-Ответ — по одной записи на каждый пункт из списка: code — код пункта,
-proves — true или false.`;
+Ответ — объект: ключ — пункт из списка (p1, p2, … как в строке «ПУНКТ»),
+значение — proves этого пункта, true или false. Ответить нужно по каждому
+пункту списка: пропуск пункта или пустой ответ — ошибка.`;
 
 /** Пункт в запросе проверки. */
 export interface QuoteCheckItem {
@@ -69,7 +76,9 @@ export interface QuoteCheckItem {
 
 /** Один запрос проверки. */
 export interface QuoteCheckRequest {
-    /** Коды пунктов запроса по порядку. */
+    /** Пункты запроса по порядку — из них собирается повтор по пропущенным. */
+    items: QuoteCheckItem[];
+    /** Коды пунктов по порядку: ключ p1 — codes[0], p2 — codes[1], … */
     codes: string[];
     prompt: string;
     userContent: string;
@@ -142,10 +151,17 @@ export function quoteCheckItemsOf(
     });
 }
 
-/** Пункт в задании модели. */
-function renderItem(item: QuoteCheckItem): string {
+/** Ключ пункта в задании и в ответе: p1 — первый пункт запроса. */
+export const quoteCheckKeyOf = (index: number): string => `p${index + 1}`;
+
+/** Ключи пунктов запроса по порядку: p1 … pN. */
+const keysOf = (count: number): string[] =>
+    Array.from({ length: count }, (_, index) => quoteCheckKeyOf(index));
+
+/** Пункт в задании модели — под своим ключом, без кода. */
+function renderItem(item: QuoteCheckItem, key: string): string {
     return [
-        `ПУНКТ ${item.code}`,
+        `ПУНКТ ${key}`,
         `Утверждает: ${item.claim}`,
         `Вид: ${KIND_TITLES[item.kind]}`,
         `Чьи слова нужны: ${item.subject === null ? ANY_SUBJECT_TITLE : SUBJECT_TITLES[item.subject]}`,
@@ -155,35 +171,43 @@ function renderItem(item: QuoteCheckItem): string {
     ].join('\n');
 }
 
-/** Пользовательская часть запроса: пункты по порядку. */
+/** Пользовательская часть запроса: пункты по порядку под ключами p1, p2, … */
 export function renderQuoteCheckItems(
     items: readonly QuoteCheckItem[],
 ): string {
-    return `ПУНКТЫ ДЛЯ ПРОВЕРКИ:\n\n${items.map(renderItem).join('\n\n')}`;
+    const blocks = items.map((item, index) =>
+        renderItem(item, quoteCheckKeyOf(index)),
+    );
+    return `ПУНКТЫ ДЛЯ ПРОВЕРКИ:\n\n${blocks.join('\n\n')}`;
 }
 
-/** Схема ответа: запись на пункт — код из списка и доказывает ли цитата. */
-export function buildQuoteCheckSchema(
-    codes: readonly string[],
-): Record<string, unknown> {
+/**
+ * Схема ответа: обязательное булево поле на каждый пункт запроса (p1 … pN)
+ * — доказывает ли цитата; других полей нет. Пустой ответ ей не соответствует.
+ */
+export function buildQuoteCheckSchema(count: number): Record<string, unknown> {
+    const keys = keysOf(count);
+    const properties: Record<string, { type: 'boolean' }> = Object.fromEntries(
+        keys.map(key => [key, { type: 'boolean' }] as const),
+    );
     return {
         type: 'object',
-        properties: {
-            checkpoints: {
-                type: 'array',
-                items: {
-                    type: 'object',
-                    properties: {
-                        code: { type: 'string', enum: [...codes] },
-                        proves: { type: 'boolean' },
-                    },
-                    required: ['code', 'proves'],
-                    additionalProperties: false,
-                },
-            },
-        },
-        required: ['checkpoints'],
+        properties,
+        required: keys,
         additionalProperties: false,
+    };
+}
+
+/** Один запрос по пунктам (не больше QUOTE_CHECK_BATCH_MAX): ключи с p1. */
+export function buildQuoteCheckRequest(
+    items: readonly QuoteCheckItem[],
+): QuoteCheckRequest {
+    return {
+        items: [...items],
+        codes: items.map(item => item.code),
+        prompt: QUOTE_CHECK_PROMPT,
+        userContent: renderQuoteCheckItems(items),
+        schema: buildQuoteCheckSchema(items.length),
     };
 }
 
@@ -193,38 +217,44 @@ export function buildQuoteCheckRequests(
 ): QuoteCheckRequest[] {
     const requests: QuoteCheckRequest[] = [];
     for (let from = 0; from < items.length; from += QUOTE_CHECK_BATCH_MAX) {
-        const batch = items.slice(from, from + QUOTE_CHECK_BATCH_MAX);
-        const codes = batch.map(item => item.code);
-        requests.push({
-            codes,
-            prompt: QUOTE_CHECK_PROMPT,
-            userContent: renderQuoteCheckItems(batch),
-            schema: buildQuoteCheckSchema(codes),
-        });
+        requests.push(
+            buildQuoteCheckRequest(
+                items.slice(from, from + QUOTE_CHECK_BATCH_MAX),
+            ),
+        );
     }
     return requests;
+}
+
+/**
+ * Повтор по пунктам запроса, на которые ответа ещё нет: свой запрос, ключи
+ * снова с p1. Ответ есть по всем — null.
+ */
+export function quoteCheckRetryOf(
+    request: QuoteCheckRequest,
+    answers: ReadonlyMap<string, boolean>,
+): QuoteCheckRequest | null {
+    const missing = request.items.filter(item => !answers.has(item.code));
+    return missing.length > 0 ? buildQuoteCheckRequest(missing) : null;
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
     value !== null && typeof value === 'object' && !Array.isArray(value);
 
 /**
- * Ответ модели → код пункта → доказывает ли цитата. Чужие коды и записи
- * без булева proves отбрасываются, повтор кода — первое вхождение; пункта
- * нет в ответе — его нет и в итоге (не спорный). Ответ не объект или без
- * списка — null: запрос не удался.
+ * Ответ модели → код пункта → доказывает ли цитата: ключ p1 — codes[0] и
+ * т. д. Ключа нет или значение не булево — пункта нет в итоге (без ответа,
+ * не спорный); чужие ключи не читаются. Ответ не объект — null: не разобран.
  */
 export function parseQuoteCheck(
     result: unknown,
     codes: readonly string[],
 ): Map<string, boolean> | null {
-    if (!isRecord(result) || !Array.isArray(result.checkpoints)) return null;
+    if (!isRecord(result)) return null;
     const answers = new Map<string, boolean>();
-    for (const item of result.checkpoints) {
-        if (!isRecord(item) || typeof item.proves !== 'boolean') continue;
-        const code = typeof item.code === 'string' ? item.code : '';
-        if (!codes.includes(code) || answers.has(code)) continue;
-        answers.set(code, item.proves);
-    }
+    codes.forEach((code, index) => {
+        const proves = result[quoteCheckKeyOf(index)];
+        if (typeof proves === 'boolean') answers.set(code, proves);
+    });
     return answers;
 }
