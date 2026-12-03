@@ -139,10 +139,28 @@ export const VERIFY_PASS_ANSWER = {
     spirals: null,
 };
 
-/** Ответ проверки цитат: потребность цитатой не доказана, ошибка — доказана. */
-export const VERIFY_QUOTES_ANSWER = {
-    checkpoints: [
-        { code: 'pres.needs', proves: false },
-        { code: 'pres.demo_swap', proves: true },
-    ],
-};
+/**
+ * Вердикты проверки цитат по утверждению пункта: потребность цитатой не
+ * доказана, ошибка — доказана. Пункта нет — модель по нему не отвечает.
+ */
+const VERIFY_QUOTE_VERDICTS = new Map<string, boolean>([
+    ['Выяснил потребность клиента', false],
+    ['Подменил совместный просмотр демо-доступом', true],
+]);
+
+/**
+ * Подставная модель проверки цитат: как настоящая, видит только задание —
+ * ключи пунктов и их утверждения (кодов нет) — и отвечает по ключам.
+ */
+export function answerVerifyQuotes(
+    userContent: string,
+): Record<string, boolean> {
+    const answer: Record<string, boolean> = {};
+    for (const [, key, claim] of userContent.matchAll(
+        /^ПУНКТ (p\d+)\nУтверждает: (.+)$/gm,
+    )) {
+        const proves = VERIFY_QUOTE_VERDICTS.get(claim);
+        if (proves !== undefined) answer[key] = proves;
+    }
+    return answer;
+}

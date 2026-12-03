@@ -8,8 +8,8 @@ import {
     PLAIN_CONFIG,
     VERIFY_CONFIG,
     VERIFY_PASS_ANSWER,
-    VERIFY_QUOTES_ANSWER,
     VERIFY_SEGMENTS,
+    answerVerifyQuotes,
 } from './methodology-verify.fixture';
 
 const DOMAIN = 'new.bitrix24.ru';
@@ -35,13 +35,13 @@ function makeUseCase(config: unknown) {
         structuredCompletionWithUsage: jest.fn(
             (
                 _system: string,
-                _user: string,
+                user: string,
                 schemaName: string,
             ): Promise<unknown> =>
                 Promise.resolve(
                     schemaName === QUOTE_CHECK_SCHEMA_NAME
                         ? {
-                              result: VERIFY_QUOTES_ANSWER,
+                              result: answerVerifyQuotes(user),
                               usage: QUOTES_USAGE,
                               model: 'bitrix/bitrixgpt-5.5',
                           }

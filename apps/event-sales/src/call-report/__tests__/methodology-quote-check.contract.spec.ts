@@ -1,14 +1,12 @@
 import type { MethodologyCheckpoint, TranscriptSegment } from '@lib/call-lib';
 import {
-    QUOTE_CHECK_BATCH_MAX,
     QUOTE_CHECK_CONTEXT_MAX_CHARS,
     QUOTE_CHECK_PROMPT,
     buildQuoteCheckRequests,
-    parseQuoteCheck,
     quoteCheckItemsOf,
     renderQuoteCheckItems,
-    type QuoteCheckItem,
 } from '../contracts/methodology-quote-check.contract';
+import { quoteCheckItem as item } from './methodology-quote-check.fixture';
 
 const SEGMENTS: TranscriptSegment[] = [
     {
@@ -63,16 +61,6 @@ const METHODOLOGY = {
         }),
     ],
 };
-
-const item = (code: string): QuoteCheckItem => ({
-    code,
-    claim: `Пункт ${code}`,
-    subject: 'manager',
-    kind: 'check',
-    quote: `цитата ${code}`,
-    before: null,
-    after: null,
-});
 
 /**
  * Проверка цитат моделью (verify.quotes, 02.12.2026): короткий запрос без
@@ -171,89 +159,68 @@ describe('methodology-quote-check.contract', () => {
         expect(only.after?.endsWith('…')).toBe(true);
     });
 
-    it('задание: строгий промпт без расшифровки, пункты блоками, схема — коды запроса', () => {
+    it('задание: строгий промпт без расшифровки, пункты блоками под ключами p1, p2 без кодов, схема — обязательное булево поле на пункт', () => {
         const [request] = buildQuoteCheckRequests([
             {
                 ...item('pres.budget'),
+                claim: 'Выяснил бюджет',
                 before: 'Менеджер: Какой бюджет?',
                 after: null,
+                quote: 'сто тысяч',
             },
-            { ...item('pres.price'), subject: null, kind: 'error' },
+            {
+                ...item('pres.price'),
+                claim: 'Обсудили цену',
+                subject: null,
+                kind: 'error',
+                quote: 'дорого',
+            },
         ]);
 
         expect(request.prompt).toBe(QUOTE_CHECK_PROMPT);
         expect(QUOTE_CHECK_PROMPT).toContain('Сомневаешься — false.');
         expect(QUOTE_CHECK_PROMPT).toContain('это только вопрос');
+        expect(QUOTE_CHECK_PROMPT).toContain(
+            '(p1, p2, … как в строке «ПУНКТ»)',
+        );
+        expect(QUOTE_CHECK_PROMPT).toContain(
+            'пропуск пункта или пустой ответ — ошибка',
+        );
+        expect(QUOTE_CHECK_PROMPT).not.toContain('code — код пункта');
         expect(request.userContent).toBe(
             [
                 'ПУНКТЫ ДЛЯ ПРОВЕРКИ:',
                 '',
-                'ПУНКТ pres.budget',
-                'Утверждает: Пункт pres.budget',
+                'ПУНКТ p1',
+                'Утверждает: Выяснил бюджет',
                 'Вид: проверка — менеджер это сделал',
                 'Чьи слова нужны: менеджера',
                 'Реплика до: Менеджер: Какой бюджет?',
-                'Цитата: «цитата pres.budget»',
+                'Цитата: «сто тысяч»',
                 'Реплика после: —',
                 '',
-                'ПУНКТ pres.price',
-                'Утверждает: Пункт pres.price',
+                'ПУНКТ p2',
+                'Утверждает: Обсудили цену',
                 'Вид: ошибка менеджера — ошибка была',
                 'Чьи слова нужны: любой стороны (факт разговора)',
                 'Реплика до: —',
-                'Цитата: «цитата pres.price»',
+                'Цитата: «дорого»',
                 'Реплика после: —',
             ].join('\n'),
         );
+        // Код пункта модели не показывается — ключ → код держит запрос.
+        expect(request.userContent).not.toContain('pres.');
         expect(request.codes).toEqual(['pres.budget', 'pres.price']);
-        expect(request.schema).toMatchObject({
+        expect(request.items.map(entry => entry.code)).toEqual(request.codes);
+        expect(request.schema).toEqual({
+            type: 'object',
             properties: {
-                checkpoints: {
-                    items: {
-                        properties: {
-                            code: { enum: ['pres.budget', 'pres.price'] },
-                            proves: { type: 'boolean' },
-                        },
-                    },
-                },
+                p1: { type: 'boolean' },
+                p2: { type: 'boolean' },
             },
+            required: ['p1', 'p2'],
+            additionalProperties: false,
         });
         expect(renderQuoteCheckItems([])).toBe('ПУНКТЫ ДЛЯ ПРОВЕРКИ:\n\n');
-    });
-
-    it(`больше ${QUOTE_CHECK_BATCH_MAX} пунктов — несколько запросов по порядку`, () => {
-        const items = Array.from(
-            { length: 2 * QUOTE_CHECK_BATCH_MAX + 1 },
-            (_, index) => item(`p${index}`),
-        );
-        const requests = buildQuoteCheckRequests(items);
-        expect(requests.map(request => request.codes.length)).toEqual([
-            QUOTE_CHECK_BATCH_MAX,
-            QUOTE_CHECK_BATCH_MAX,
-            1,
-        ]);
-        expect(requests.flatMap(request => request.codes)).toEqual(
-            items.map(entry => entry.code),
-        );
-        expect(buildQuoteCheckRequests([])).toEqual([]);
-    });
-
-    it('ответ: свои коды с булевым proves, повтор — первый, пропавший пункт — нет в ответе; не объект — null', () => {
-        const answers = parseQuoteCheck(
-            {
-                checkpoints: [
-                    { code: 'a', proves: false },
-                    { code: 'a', proves: true },
-                    { code: 'b', proves: 'нет' },
-                    { code: 'чужой', proves: false },
-                    'мусор',
-                ],
-            },
-            ['a', 'b', 'c'],
-        );
-        expect(answers && [...answers]).toEqual([['a', false]]);
-        expect(parseQuoteCheck(null, ['a'])).toBeNull();
-        expect(parseQuoteCheck({ checkpoints: 'нет' }, ['a'])).toBeNull();
-        expect(parseQuoteCheck({ checkpoints: [] }, ['a'])).toEqual(new Map());
     });
 });

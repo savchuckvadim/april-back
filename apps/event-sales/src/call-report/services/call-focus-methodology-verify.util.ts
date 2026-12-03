@@ -15,6 +15,7 @@ import {
     buildQuoteCheckRequests,
     parseQuoteCheck,
     quoteCheckItemsOf,
+    quoteCheckRetryOf,
     type QuoteCheckRequest,
 } from '../contracts/methodology-quote-check.contract';
 import { METHODOLOGY_GROUP_PARALLEL } from './call-focus-methodology-groups.util';
@@ -33,7 +34,8 @@ import { settleWaveCall } from './call-focus-retry.util';
  * `quotesUnchecked`: короткая цитата без дословного вхождения, цитата без
  * однозначного места (при проверке моделью), запрос проверки не удался
  * (предупреждение в журнал, разбор не падает) или модель по пункту не
- * ответила. Чистая оркестровка: модель зовёт переданная зависимость.
+ * ответила и после повтора. Чистая оркестровка: модель зовёт переданная
+ * зависимость.
  */
 
 type Completion = VibecodeStructuredCompletionWithUsage;
@@ -73,50 +75,77 @@ interface QuoteCheckOutcome {
     completions: Completion[];
 }
 
+/** Запросов на один набор пунктов: первый и один повтор по пропущенным. */
+const QUOTE_CHECK_ATTEMPTS = 2;
+
+/** Вызов модели на один запрос — в общих слотах проверки. */
+type QuoteCheckCall = (request: QuoteCheckRequest) => Promise<Completion>;
+
+/**
+ * Один набор пунктов: запрос и, если остались пункты без ответа (или ответ
+ * не разобран), один повтор только по ним — модель чаще всего отвечала
+ * пустым списком (03.12.2026). Сбой самого запроса — журнал и тревога
+ * (settleFailure), без повтора. Что осталось без ответа, не спорное, но и
+ * не проверено — в quotesUnchecked (правка ревью 02.12.2026).
+ */
+async function checkQuoteBatch(
+    request: QuoteCheckRequest,
+    call: QuoteCheckCall,
+    deps: QuoteCheckDeps,
+): Promise<QuoteCheckOutcome> {
+    const answers = new Map<string, boolean>();
+    const completions: Completion[] = [];
+    let pending: QuoteCheckRequest | null = request;
+    let attempts = 0;
+    let failed = false;
+    let unparsed = false;
+    while (pending !== null && attempts < QUOTE_CHECK_ATTEMPTS) {
+        attempts += 1;
+        let completion: Completion;
+        try {
+            completion = await call(pending);
+        } catch (error: unknown) {
+            await deps.settleFailure(pending, error);
+            failed = true;
+            break;
+        }
+        completions.push(completion);
+        const parsed = parseQuoteCheck(completion.result, pending.codes);
+        unparsed = parsed === null;
+        for (const [code, proves] of parsed ?? []) answers.set(code, proves);
+        pending = quoteCheckRetryOf(request, answers);
+    }
+    const unchecked = request.codes.filter(code => !answers.has(code));
+    // Сбой запроса уже в журнале — второго предупреждения не нужно.
+    if (unchecked.length > 0 && !failed) {
+        deps.warn(
+            `Проверка цитат методики: модель не ответила по ${unchecked.length} из ${request.codes.length} пунктов и после повтора` +
+                (unparsed ? ' (ответ модели не разобран)' : '') +
+                ` — пункты ${unchecked.join(', ')} не спорные и не проверены`,
+        );
+    }
+    return {
+        notProving: request.codes.filter(code => answers.get(code) === false),
+        unchecked,
+        completions,
+    };
+}
+
 /** Запросы проверки цитат: не больше METHODOLOGY_GROUP_PARALLEL одновременно. */
 async function runQuoteChecks(
     requests: readonly QuoteCheckRequest[],
     deps: QuoteCheckDeps,
 ): Promise<QuoteCheckOutcome> {
     const slots = new Semaphore(METHODOLOGY_GROUP_PARALLEL);
-    const settled = await Promise.allSettled(
-        requests.map(request => slots.run(() => deps.call(request))),
+    const call: QuoteCheckCall = request => slots.run(() => deps.call(request));
+    const batches = await Promise.all(
+        requests.map(request => checkQuoteBatch(request, call, deps)),
     );
-    const outcome: QuoteCheckOutcome = {
-        notProving: [],
-        unchecked: [],
-        completions: [],
+    return {
+        notProving: batches.flatMap(batch => batch.notProving),
+        unchecked: batches.flatMap(batch => batch.unchecked),
+        completions: batches.flatMap(batch => batch.completions),
     };
-    for (const [index, result] of settled.entries()) {
-        const request = requests[index];
-        if (result.status === 'rejected') {
-            await deps.settleFailure(request, result.reason as unknown);
-            outcome.unchecked.push(...request.codes);
-            continue;
-        }
-        outcome.completions.push(result.value);
-        const answers = parseQuoteCheck(result.value.result, request.codes);
-        if (answers === null) {
-            deps.warn(
-                `Проверка цитат методики: ответ модели не разобран — пункты ${request.codes.join(', ')} не проверены`,
-            );
-            outcome.unchecked.push(...request.codes);
-            continue;
-        }
-        // Пункт, по которому модель не ответила, не спорный, но и не
-        // проверен — в quotesUnchecked (правка ревью 02.12.2026).
-        const missing = request.codes.filter(code => !answers.has(code));
-        if (missing.length > 0) {
-            deps.warn(
-                `Проверка цитат методики: модель не ответила по пунктам ${missing.join(', ')} — они не спорные и не проверены`,
-            );
-            outcome.unchecked.push(...missing);
-        }
-        for (const code of request.codes) {
-            if (answers.get(code) === false) outcome.notProving.push(code);
-        }
-    }
-    return outcome;
 }
 
 /** Итог проверки: спорные и (если есть) непроверенные пункты. */
@@ -182,7 +211,8 @@ export async function verifyMethodologyOfDto(
 /**
  * Зависимости проверки цитат у сервиса разбора: тот же шлюз, домен и
  * модель, что у прохода методики; тревога «не ответил никто» отложена и
- * уходит при сбое (повтора у проверки нет) — одна на запрос.
+ * уходит при сбое (повтора при сбое у проверки нет; повтор по пропущенным
+ * пунктам — отдельный запрос со своей тревогой) — одна на запрос.
  */
 export function quoteCheckDepsOf(
     llm: Pick<

@@ -11,28 +11,24 @@ import {
     PLAIN_CONFIG,
     VERIFY_CONFIG,
     VERIFY_PASS_ANSWER,
-    VERIFY_QUOTES_ANSWER,
     VERIFY_SEGMENTS,
+    answerVerifyQuotes,
     resolvedOf,
 } from './methodology-verify.fixture';
 
 const DOMAIN = 'new.bitrix24.ru';
 const USAGE = { promptTokens: 9000, completionTokens: 400, totalTokens: 9400 };
 
-/** Схема запроса проверки цитат в объёме проверки кодов. */
-type QuoteSchema = {
-    properties: {
-        checkpoints: { items: { properties: { code: { enum: string[] } } } };
-    };
-};
+/** Схема запроса проверки цитат в объёме проверки ключей. */
+type QuoteSchema = { required: string[] };
 
 function makeService(
     resolved: ResolvedMethodology,
-    quotes: () => Promise<unknown> = () =>
-        Promise.resolve(VERIFY_QUOTES_ANSWER),
+    quotes: (user: string) => Promise<unknown> = user =>
+        Promise.resolve(answerVerifyQuotes(user)),
 ) {
-    const answerOf = (schemaName: string): Promise<unknown> => {
-        if (schemaName === QUOTE_CHECK_SCHEMA_NAME) return quotes();
+    const answerOf = (schemaName: string, user: string): Promise<unknown> => {
+        if (schemaName === QUOTE_CHECK_SCHEMA_NAME) return quotes(user);
         if (schemaName === 'call_focus_methodology') {
             return Promise.resolve(VERIFY_PASS_ANSWER);
         }
@@ -46,10 +42,10 @@ function makeService(
         structuredCompletionWithUsage: jest.fn(
             async (
                 _system: string,
-                _user: string,
+                user: string,
                 schemaName: string,
             ): Promise<unknown> => ({
-                result: await answerOf(schemaName),
+                result: await answerOf(schemaName, user),
                 usage: USAGE,
                 model: 'bitrix/bitrixgpt-5.5',
                 provider: 'vibecode',
@@ -123,7 +119,8 @@ describe('CallFocusAnalysisService: проверка вердиктов мето
 
         const dto = await run(service, VERIFY_SEGMENTS);
 
-        // Модель спрошена один раз — по двум найденным неспорным цитатам.
+        // Модель спрошена один раз — по двум найденным неспорным цитатам,
+        // ответила по обоим: повтора нет.
         expect(quoteCalls()).toHaveLength(1);
         const [, user, , schema, domain, options] =
             quoteCalls()[0] as unknown as [
@@ -134,9 +131,13 @@ describe('CallFocusAnalysisService: проверка вердиктов мето
                 string,
                 { model?: string; deferExhaustedAlert?: boolean },
             ];
-        expect(
-            schema.properties.checkpoints.items.properties.code.enum,
-        ).toEqual(['pres.needs', 'pres.demo_swap']);
+        expect(schema.required).toEqual(['p1', 'p2']);
+        expect(user).toContain(
+            'ПУНКТ p1\nУтверждает: Выяснил потребность клиента\n',
+        );
+        expect(user).toContain(
+            'ПУНКТ p2\nУтверждает: Подменил совместный просмотр демо-доступом\n',
+        );
         expect(user).toContain(
             'Реплика после: Клиент: Да, практика нам нужна каждый день.',
         );
@@ -191,17 +192,36 @@ describe('CallFocusAnalysisService: проверка вердиктов мето
                 item,
             ]),
         );
-        expect(byCode.get('pres.client_wants')).not.toHaveProperty('disputed');
         // Цитата нашлась, вердикта о стороне нет — её проверяет модель.
-        const [, , , schema] = quoteCalls()[0] as unknown as [
+        const [, user, , schema] = quoteCalls()[0] as unknown as [
             string,
             string,
             string,
             QuoteSchema,
         ];
-        expect(
-            schema.properties.checkpoints.items.properties.code.enum,
-        ).toEqual(['pres.needs', 'pres.client_wants', 'pres.demo_swap']);
+        expect(schema.required).toEqual(['p1', 'p2', 'p3']);
+        expect(user).toContain(
+            'ПУНКТ p2\nУтверждает: Клиент сказал, что хочет работать с системой\n',
+        );
+        // Модель по нему не ответила и после повтора (повтор — только по
+        // нему, под p1): не спорный, но «не проверено».
+        expect(quoteCalls()).toHaveLength(2);
+        const [, retryUser, , retrySchema] = quoteCalls()[1] as unknown as [
+            string,
+            string,
+            string,
+            QuoteSchema,
+        ];
+        expect(retrySchema.required).toEqual(['p1']);
+        expect(retryUser).toContain(
+            'ПУНКТ p1\nУтверждает: Клиент сказал, что хочет работать с системой\n',
+        );
+        expect(byCode.get('pres.client_wants')).not.toHaveProperty('disputed');
+        expect(dto?.methodology?.quotesUnchecked).toEqual([
+            'pres.client_wants',
+        ]);
+        // Расход повтора — в расходе разбора.
+        expect(dto?.usage?.calls).toBe(8);
         // «Цитата не найдена» от подписей не зависит.
         expect(byCode.get('pres.step')?.disputeReasons).toEqual([
             'quote_not_found',
@@ -216,6 +236,7 @@ describe('CallFocusAnalysisService: проверка вердиктов мето
 
         const dto = await run(service, VERIFY_SEGMENTS);
 
+        // Сбой самого запроса не повторяется.
         expect(quoteCalls()).toHaveLength(1);
         expect(dto).not.toBeNull();
         expect(dto?.methodology?.quotesUnchecked).toEqual([
