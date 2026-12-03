@@ -44,6 +44,13 @@ export const COLD_DEMO_SCENARIOS: readonly PromptScenarioName[] = [
     'deep:call',
 ];
 
+/** Звонки с чек-листами «Хвост» и 5К — тип правила обрыва связи. */
+export const CHECKLIST_SCENARIOS: readonly PromptScenarioName[] = [
+    'focus:presentation',
+    'focus:presentation+check',
+    'deep:presentation',
+];
+
 /** Обращения к модели в сценарии `name` при настройках портала `extra`. */
 export async function scenarioCalls(
     name: PromptScenarioName,

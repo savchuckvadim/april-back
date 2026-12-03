@@ -82,7 +82,10 @@ const errorFieldsOf = async (payload: Record<string, unknown>) =>
 
 describe('настройка AI портала analysisRules (правила разбора)', () => {
     it('по умолчанию не задана: в пустом наборе и в ответе API — null', () => {
-        expect(PORTAL_ANALYSIS_RULE_CODES).toEqual(['cold_demo']);
+        expect(PORTAL_ANALYSIS_RULE_CODES).toEqual([
+            'cold_demo',
+            'connection_lost',
+        ]);
         expect(EMPTY_PORTAL_AI_SETTINGS.analysisRules).toBeNull();
         expect(new PortalAiSettingsResponseDto(null).analysisRules).toBeNull();
         expect(

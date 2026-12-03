@@ -42,6 +42,12 @@ jest.mock('../analysis-rules/analysis-rules.registry', () => ({
             block: '\n\nПРАВИЛО-ЗАГЛУШКА ДЛЯ ХОЛОДНОГО',
             classifyBlock: '\n\nКЛАССИФИКАТОР-ЗАГЛУШКА',
         },
+        connection_lost: {
+            version: 1,
+            callTypes: [],
+            block: '',
+            classifyBlock: '',
+        },
     },
 }));
 

@@ -1,14 +1,13 @@
 import { Logger } from '@nestjs/common';
 import type { AgentCallAnalysisDto } from '../../agent-gate/dto/agent-analysis-request.dto';
-import { prepareAgentAnalysis } from '../../agent-gate/services/agent-analysis-prepare.util';
 import { analysisRulesTypeShiftNotes } from '../analysis-rules/analysis-rules.util';
 import { CALL_COLD_DEMO_BLOCK } from '../contracts/call-cold-demo.contract';
-import { CallReportProcessor } from '../queue/call-report.processor';
 import {
     makeFocusService,
     persisted,
     RULES_DOMAIN,
 } from './analysis-rules.fixture';
+import { runRulesStage } from './analysis-rules.stage.fixture';
 
 /**
  * Правило холодного звонка применяется к разбору ЦЕЛИКОМ или никак
@@ -26,20 +25,6 @@ import {
 const TAG = 'cold-demo@1';
 const RULES = { analysisRules: ['cold_demo'] };
 
-const makeJob = () =>
-    ({
-        id: 'job-1',
-        data: {
-            domain: RULES_DOMAIN,
-            activityId: 101,
-            dealId: 555,
-            durationSec: 700,
-            transcriptionId: '42',
-        },
-        opts: { attempts: 2 },
-        attemptsMade: 0,
-    }) as never;
-
 /** Ответ фокус-разбора: модель оценила потребности и отметила «не выявлены». */
 const focusAnswer = (patch: Record<string, unknown>) => ({
     score: 6,
@@ -51,99 +36,10 @@ const focusAnswer = (patch: Record<string, unknown>) => ({
     ...patch,
 });
 
-/**
- * Стадия ANALYZE: классификатор отдал `classified` (тип и уверенность),
- * фокус-разбор — `analysis`; intake подставной — разбор, который он
- * получил, дальше проходит через приём (prepareAgentAnalysis) в тесте.
- */
-function runStage(
+const runStage = (
     classified: { callType: string | null; classifyConfidence?: number },
     analysis: Record<string, unknown>,
-) {
-    const analysisIntake = {
-        intake: jest.fn().mockResolvedValue({ aiId: '9', smartItemId: 777 }),
-    };
-    const processor = new CallReportProcessor(
-        {
-            executeAnalyze: jest.fn().mockResolvedValue({
-                transcriptionId: '42',
-                provider: 'yandex',
-                resumeSaved: true,
-                recomendationSaved: true,
-                ...classified,
-            }),
-        } as never,
-        { dispatch: jest.fn() } as never,
-        { createBaseItem: jest.fn() } as never,
-        { run: jest.fn().mockResolvedValue(null) } as never,
-        {
-            runWithOutcome: jest
-                .fn()
-                .mockResolvedValue({ analysis, providerFailure: false }),
-        } as never,
-        {
-            build: jest.fn().mockResolvedValue({
-                certainty: 'rich',
-                history: [],
-                identity: [],
-            }),
-            renderForPrompt: jest.fn().mockReturnValue(''),
-        } as never,
-        analysisIntake as never,
-        { run: jest.fn() } as never,
-        {
-            findPipelineById: jest
-                .fn()
-                .mockResolvedValue({ id: '42', text: 'алло, здравствуйте' }),
-        } as never,
-        {
-            resolve: jest.fn().mockResolvedValue({
-                deepAnalysisEnabled: true,
-                deepAnalysisModel: null,
-                complianceReviewEnabled: false,
-                ...RULES,
-            }),
-        } as never,
-        {
-            find: jest.fn().mockResolvedValue({ relatedReportIds: [] }),
-        } as never,
-        {
-            resolve: jest.fn().mockResolvedValue({
-                codes: ['cold'],
-                types: {},
-                source: 'builtin',
-            }),
-        } as never,
-        {
-            notifyIfNeeded: jest.fn().mockResolvedValue({
-                status: 'skipped',
-                kind: null,
-                delivered: [],
-            }),
-        } as never,
-    );
-    return {
-        handle: () => processor.handleAnalyze(makeJob()),
-        /** Разбор после приёма — как он ложится в ais. */
-        accepted: (): AgentCallAnalysisDto =>
-            prepareAgentAnalysis(
-                '42',
-                'call-report-analyzer',
-                (
-                    analysisIntake.intake.mock.calls[0] as unknown[]
-                )[2] as AgentCallAnalysisDto,
-                700,
-                quiet(),
-            ),
-    };
-}
-
-const quiet = (): Logger => {
-    const logger = new Logger('test');
-    jest.spyOn(logger, 'log').mockImplementation();
-    jest.spyOn(logger, 'warn').mockImplementation();
-    return logger;
-};
+) => runRulesStage(classified, analysis, RULES.analysisRules);
 
 const needsOf = (dto: AgentCallAnalysisDto) =>
     dto.sections?.find(item => item.section === 'NEEDS');

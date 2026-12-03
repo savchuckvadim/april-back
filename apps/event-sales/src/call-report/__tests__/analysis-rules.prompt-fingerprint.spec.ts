@@ -1,7 +1,9 @@
 import { Logger } from '@nestjs/common';
+import { CALL_CHECKLIST_LOST_BLOCK } from '../contracts/call-checklist-connection-lost.contract';
 import { CALL_COLD_DEMO_BLOCK } from '../contracts/call-cold-demo.contract';
 import { promptFingerprint } from './analysis-rules.fixture';
 import {
+    CHECKLIST_SCENARIOS,
     COLD_DEMO_SCENARIOS,
     PROMPT_SCENARIO_NAMES,
     scenarioCalls,
@@ -21,8 +23,9 @@ import {
  * протекла в задание портала без правил — чинить код, а не отпечатки.
  *
  * С правилом холодного звонка (cold_demo) задание холодного и звонка под
- * презентацию — то же задание плюс блок правила, и только он; задание
- * остальных типов прежнее.
+ * презентацию — то же задание плюс блок правила, и только он; с правилом
+ * обрыва связи (connection_lost) — то же у звонков с чек-листами; с обоими
+ * — каждый тип получает только свой блок; задание остальных типов прежнее.
  */
 
 type Fingerprint = Record<string, string>;
@@ -144,35 +147,59 @@ describe('правила разбора портала: без правил за
         },
     );
 
+    /** Блок, который правила `rules` дописывают к заданию сценария; нет — null. */
+    const blockOf = (
+        name: PromptScenarioName,
+        rules: readonly string[],
+    ): string | null => {
+        if (rules.includes('cold_demo') && COLD_DEMO_SCENARIOS.includes(name)) {
+            return CALL_COLD_DEMO_BLOCK;
+        }
+        if (
+            rules.includes('connection_lost') &&
+            CHECKLIST_SCENARIOS.includes(name)
+        ) {
+            return CALL_CHECKLIST_LOST_BLOCK;
+        }
+        return null;
+    };
+
+    const RULE_SETS: readonly (readonly string[])[] = [
+        ['cold_demo'],
+        ['connection_lost'],
+        ['cold_demo', 'connection_lost'],
+    ];
+
     it.each(
-        PROMPT_SCENARIO_NAMES.filter(
-            name => !COLD_DEMO_SCENARIOS.includes(name),
+        RULE_SETS.flatMap(rules =>
+            PROMPT_SCENARIO_NAMES.map(name => [rules.join('+'), name] as const),
         ),
     )(
-        '%s: правило холодного звонка включено, тип вне правила — снимок до правил',
-        async name => {
-            expect(
-                await scenarioFingerprint(name, {
-                    analysisRules: ['cold_demo'],
-                }),
-            ).toEqual(BASE_PROMPT_FINGERPRINTS[name]);
-        },
-    );
-
-    it.each(COLD_DEMO_SCENARIOS)(
-        '%s: правило холодного звонка включено — блок ровно один раз в каждом задании, без блока — снимок до правил',
-        async name => {
-            const calls = await scenarioCalls(name, {
-                analysisRules: ['cold_demo'],
-            });
+        'правила %s, %s: у типов правила — прежнее задание плюс ровно один блок, у остальных — снимок до правил',
+        async (rulesKey, name) => {
+            const rules = rulesKey.split('+');
+            const calls = await scenarioCalls(name, { analysisRules: rules });
+            const block = blockOf(name, rules);
+            if (block !== null) {
+                for (const call of calls) {
+                    expect(call.system.split(block)).toHaveLength(2);
+                }
+            }
+            // Блоки двух правил в одном задании не встречаются.
             for (const call of calls) {
-                expect(call.system.split(CALL_COLD_DEMO_BLOCK)).toHaveLength(2);
+                expect(
+                    call.system.includes(CALL_COLD_DEMO_BLOCK) &&
+                        call.system.includes(CALL_CHECKLIST_LOST_BLOCK),
+                ).toBe(false);
             }
             expect(
                 promptFingerprint(
                     calls.map(call => ({
                         ...call,
-                        system: call.system.replace(CALL_COLD_DEMO_BLOCK, ''),
+                        system:
+                            block === null
+                                ? call.system
+                                : call.system.replace(block, ''),
                     })),
                 ),
             ).toEqual(BASE_PROMPT_FINGERPRINTS[name]);

@@ -13,13 +13,17 @@
  */
 
 /** Коды правил разбора в порядке перечня — в этом порядке они идут в метку версий. */
-export const PORTAL_ANALYSIS_RULE_CODES = ['cold_demo'] as const;
+export const PORTAL_ANALYSIS_RULE_CODES = [
+    'cold_demo',
+    'connection_lost',
+] as const;
 export type PortalAnalysisRuleCode =
     (typeof PORTAL_ANALYSIS_RULE_CODES)[number];
 
 /** Коды правил по имени — для кода, который проверяет конкретное правило. */
 export const PORTAL_ANALYSIS_RULE = {
     coldDemo: 'cold_demo',
+    connectionLost: 'connection_lost',
 } as const satisfies Readonly<Record<string, PortalAnalysisRuleCode>>;
 
 /** Подписи правил для админки и путеводителя. */
@@ -28,6 +32,8 @@ export const PORTAL_ANALYSIS_RULE_TITLES: Readonly<
 > = {
     cold_demo:
         'Холодный звонок: цель — согласие клиента посмотреть систему; потребности не оцениваются',
+    connection_lost:
+        'Обрыв связи: пункты «Хвоста» и 5К, до которых разговор не дошёл, не считаются невыполненными',
 };
 
 /**
@@ -39,6 +45,7 @@ export const PORTAL_ANALYSIS_RULE_TAGS: Readonly<
     Record<PortalAnalysisRuleCode, string>
 > = {
     cold_demo: 'cold-demo',
+    connection_lost: 'connection-lost',
 };
 
 /** Разделитель правил в метке версий и имени с версией внутри правила. */

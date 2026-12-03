@@ -1,5 +1,6 @@
 import { Logger } from '@nestjs/common';
 import { AgentCallAnalysisDto } from '../dto/agent-analysis-request.dto';
+import { applyChecklistLostRule } from './agent-analysis-checklist-lost.util';
 import { applyColdDemoRule } from './agent-analysis-cold-demo.util';
 
 /**
@@ -28,9 +29,14 @@ export type AnalysisRuleGuard = (
 
 /**
  * Страховки правил разбора портала в порядке перечня: холодный звонок —
- * раздел «Выявление потребностей» неактуален (agent-analysis-cold-demo).
+ * раздел «Выявление потребностей» неактуален (agent-analysis-cold-demo);
+ * чек-листы при обрыве связи — недошедшие пункты «не оценивались»
+ * (agent-analysis-checklist-lost).
  */
-const ANALYSIS_RULE_GUARDS: readonly AnalysisRuleGuard[] = [applyColdDemoRule];
+const ANALYSIS_RULE_GUARDS: readonly AnalysisRuleGuard[] = [
+    applyColdDemoRule,
+    applyChecklistLostRule,
+];
 
 /** Метка правил разбора портала, с которой сделан разбор; нет — null. */
 export function analysisRulesTagOfDto(

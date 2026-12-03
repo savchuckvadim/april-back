@@ -1,3 +1,4 @@
+import { CALL_REPORT_CHECKLIST_LOST_CALL_TYPES } from '@lib/call-lib';
 import {
     CALL_REPORT_COLD_DEMO_CALL_TYPES,
     type CallReportCallTypeCode,
@@ -7,6 +8,10 @@ import {
     CALL_COLD_DEMO_BLOCK,
     CALL_COLD_DEMO_RULE_VERSION,
 } from '../contracts/call-cold-demo.contract';
+import {
+    CALL_CHECKLIST_LOST_BLOCK,
+    CALL_CHECKLIST_LOST_RULE_VERSION,
+} from '../contracts/call-checklist-connection-lost.contract';
 
 /**
  * Что каждое правило разбора портала (перечень — portal-analysis-rules.types
@@ -49,6 +54,15 @@ export const ANALYSIS_RULE_SPECS: Readonly<
         version: CALL_COLD_DEMO_RULE_VERSION,
         callTypes: CALL_REPORT_COLD_DEMO_CALL_TYPES,
         block: CALL_COLD_DEMO_BLOCK,
+        classifyBlock: '',
+    },
+    // Чек-листы при обрыве связи: блок у звонков с чек-листами «Хвост» и
+    // 5К (их типы с правилом холодного звонка не пересекаются — блоки в
+    // одном задании не встречаются); классификатора правило не трогает.
+    connection_lost: {
+        version: CALL_CHECKLIST_LOST_RULE_VERSION,
+        callTypes: CALL_REPORT_CHECKLIST_LOST_CALL_TYPES,
+        block: CALL_CHECKLIST_LOST_BLOCK,
         classifyBlock: '',
     },
 };
