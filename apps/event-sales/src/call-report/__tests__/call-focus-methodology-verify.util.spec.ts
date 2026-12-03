@@ -153,6 +153,7 @@ describe('quoteCheckDepsOf', () => {
         const request: QuoteCheckRequest = {
             items: [],
             codes: ['a'],
+            retry: false,
             prompt: 'ПРОМПТ',
             userContent: 'ПУНКТЫ',
             schema: { type: 'object' },
@@ -176,10 +177,39 @@ describe('quoteCheckDepsOf', () => {
         );
         expect(llm.reportExhausted).toHaveBeenCalledTimes(1);
         expect(warn).toHaveBeenCalledWith(
-            expect.stringContaining('Запрос проверки цитат методики'),
+            'Запрос проверки цитат методики (пунктов 1, спорными не помечены) не выполнен (gsr.bitrix24.ru): никто не ответил',
         );
 
         deps.warn('сообщение');
         expect(warn).toHaveBeenLastCalledWith('сообщение (gsr.bitrix24.ru)');
+    });
+
+    it('сбой повторного запроса подписан как повторный', async () => {
+        const warn = jest.fn();
+        const deps = quoteCheckDepsOf(
+            {
+                structuredCompletionWithUsage: jest.fn(),
+                reportExhausted: jest.fn().mockResolvedValue(undefined),
+            } as never,
+            'gsr.bitrix24.ru',
+            undefined,
+            warn,
+        );
+
+        await deps.settleFailure(
+            {
+                items: [],
+                codes: ['a', 'b'],
+                retry: true,
+                prompt: 'ПРОМПТ',
+                userContent: 'ПУНКТЫ',
+                schema: { type: 'object' },
+            },
+            new Error('таймаут'),
+        );
+
+        expect(warn).toHaveBeenCalledWith(
+            'Повторный запрос проверки цитат методики (пунктов 2, спорными не помечены) не выполнен (gsr.bitrix24.ru): таймаут',
+        );
     });
 });

@@ -82,11 +82,32 @@ const QUOTE_CHECK_ATTEMPTS = 2;
 type QuoteCheckCall = (request: QuoteCheckRequest) => Promise<Completion>;
 
 /**
+ * Предупреждение о пунктах без ответа: сколько из скольких, был ли ответ
+ * разобран и чем кончился повтор (не ответила и там или сам не удался).
+ */
+function unansweredWarning(
+    unchecked: readonly string[],
+    total: number,
+    unparsed: boolean,
+    retryFailed: boolean,
+): string {
+    const unparsedNote = unparsed ? ' (ответ модели не разобран)' : '';
+    const retryNote = retryFailed
+        ? `${unparsedNote}, повторный запрос не удался`
+        : ` и после повтора${unparsedNote}`;
+    return (
+        `Проверка цитат методики: модель не ответила по ${unchecked.length} из ${total} пунктов${retryNote}` +
+        ` — пункты ${unchecked.join(', ')} не спорные и не проверены`
+    );
+}
+
+/**
  * Один набор пунктов: запрос и, если остались пункты без ответа (или ответ
  * не разобран), один повтор только по ним — модель чаще всего отвечала
- * пустым списком (03.12.2026). Сбой самого запроса — журнал и тревога
- * (settleFailure), без повтора. Что осталось без ответа, не спорное, но и
- * не проверено — в quotesUnchecked (правка ревью 02.12.2026).
+ * пустым списком (03.12.2026). Сбой запроса — журнал и тревога
+ * (settleFailure), без повтора; тревога одна на набор: первый запрос не
+ * удался — повтора нет. Что осталось без ответа, не спорное, но и не
+ * проверено — в quotesUnchecked (правка ревью 02.12.2026).
  */
 async function checkQuoteBatch(
     request: QuoteCheckRequest,
@@ -116,12 +137,17 @@ async function checkQuoteBatch(
         pending = quoteCheckRetryOf(request, answers);
     }
     const unchecked = request.codes.filter(code => !answers.has(code));
-    // Сбой запроса уже в журнале — второго предупреждения не нужно.
-    if (unchecked.length > 0 && !failed) {
+    // Не удался первый запрос — ответа не было, сбой уже в журнале. Не
+    // удался повтор — первый ответ был пустым, частичным или не разобран:
+    // это предупреждение не теряется.
+    if (unchecked.length > 0 && completions.length > 0) {
         deps.warn(
-            `Проверка цитат методики: модель не ответила по ${unchecked.length} из ${request.codes.length} пунктов и после повтора` +
-                (unparsed ? ' (ответ модели не разобран)' : '') +
-                ` — пункты ${unchecked.join(', ')} не спорные и не проверены`,
+            unansweredWarning(
+                unchecked,
+                request.codes.length,
+                unparsed,
+                failed,
+            ),
         );
     }
     return {
@@ -211,8 +237,9 @@ export async function verifyMethodologyOfDto(
 /**
  * Зависимости проверки цитат у сервиса разбора: тот же шлюз, домен и
  * модель, что у прохода методики; тревога «не ответил никто» отложена и
- * уходит при сбое (повтора при сбое у проверки нет; повтор по пропущенным
- * пунктам — отдельный запрос со своей тревогой) — одна на запрос.
+ * уходит при сбое (повтора при сбое у проверки нет) — одна на запрос, а
+ * значит и на набор пунктов: повтор по пропущенным идёт, только если
+ * первый запрос удался. Сбой повтора подписан как повторный запрос.
  */
 export function quoteCheckDepsOf(
     llm: Pick<
@@ -237,7 +264,7 @@ export function quoteCheckDepsOf(
             await settleWaveCall(
                 { ok: false, error, attempts: 1 },
                 {
-                    title: `Запрос проверки цитат методики (пунктов ${request.codes.length}, спорными не помечены)`,
+                    title: `${request.retry ? 'Повторный запрос' : 'Запрос'} проверки цитат методики (пунктов ${request.codes.length}, спорными не помечены)`,
                     schemaName: QUOTE_CHECK_SCHEMA_NAME,
                     domain,
                 },

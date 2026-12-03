@@ -1,6 +1,7 @@
 import {
     QUOTE_CHECK_BATCH_MAX,
     QUOTE_CHECK_PROMPT,
+    QUOTE_CHECK_RETRY_NOTE,
     buildQuoteCheckRequest,
     buildQuoteCheckRequests,
     buildQuoteCheckSchema,
@@ -86,6 +87,8 @@ describe('methodology-quote-check.contract: форма ответа', () => {
         expect(retry?.userContent).toContain('ПУНКТ p2\nУтверждает: Пункт c\n');
         expect(retry?.userContent).not.toContain('Пункт b');
         expect(retry?.prompt).toBe(QUOTE_CHECK_PROMPT);
+        expect(request.retry).toBe(false);
+        expect(retry?.retry).toBe(true);
         expect(
             quoteCheckRetryOf(
                 request,
@@ -96,6 +99,26 @@ describe('methodology-quote-check.contract: форма ответа', () => {
                 ]),
             ),
         ).toBeNull();
+    });
+
+    it('повтор по всем пунктам (пустой ответ) — не копия первого запроса: задание начинается с пометки повтора', () => {
+        const request = buildQuoteCheckRequest([item('a'), item('b')]);
+
+        const retry = quoteCheckRetryOf(request, new Map());
+
+        expect(retry?.codes).toEqual(request.codes);
+        expect(retry?.schema).toEqual(request.schema);
+        expect(request.userContent.startsWith(QUOTE_CHECK_RETRY_NOTE)).toBe(
+            false,
+        );
+        expect(retry?.userContent).toBe(
+            `${QUOTE_CHECK_RETRY_NOTE}\n\n${request.userContent}`,
+        );
+        expect(retry?.userContent).not.toBe(request.userContent);
+        // Пометка без кодов пунктов и с требованием ответа по каждому ключу.
+        expect(QUOTE_CHECK_RETRY_NOTE).toMatch(/^ПОВТОРНЫЙ ЗАПРОС: /);
+        expect(QUOTE_CHECK_RETRY_NOTE).toContain('по каждому ключу');
+        expect(QUOTE_CHECK_RETRY_NOTE).not.toMatch(/\bp\d|[a-z]+\.[a-z]+/);
     });
 
     it('ответ: ключ → код по порядку; ключа нет или не булево — пункта нет; лишние ключи не читаются; не объект — null', () => {
