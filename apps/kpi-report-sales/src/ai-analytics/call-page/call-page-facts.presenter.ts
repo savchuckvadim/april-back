@@ -10,6 +10,8 @@ import {
     type CallPageTone,
 } from './call-page.const';
 import {
+    callPageChecklistBlock,
+    callPageChecklistHead,
     checklistFactLines,
     type CallPageChecklistKind,
 } from './call-page-checklist-lines.presenter';
@@ -170,31 +172,28 @@ function dealProgressFact(view: CallPageAnalysisView): Fact {
  * с новой строки после итога, одна строка — через точку. Своей кнопки у
  * строки нет: места в разговоре — у пунктов (items, focus-v3.4). Те же
  * строки с окраской по пунктам — в lines; value и tone — как раньше, для
- * показа блока одним цветом.
+ * показа блока одним цветом. Итога нет, а текст разбора есть (обрыв связи) —
+ * строка «не оценён» нейтральной окраской; нет ни итога, ни текста — строки
+ * нет.
  */
 function checklistFact(
     kind: CallPageChecklistKind,
-    done: boolean | null,
-    analysis: string | null,
+    view: CallPageAnalysisView,
     items: CallPageFactItemDto[],
 ): Fact {
-    if (done === null) return null;
-    const head = done ? 'выполнен' : 'не выполнен';
-    const tone: CallPageTone = done ? 'good' : 'bad';
-    const glue = analysis?.includes('\n') ? '.\n' : '. ';
+    const block = callPageChecklistBlock(kind, view);
+    if (block.done === null && block.analysis === null) return null;
+    const head = callPageChecklistHead(block.done);
+    const glue = block.analysis?.includes('\n') ? '.\n' : '. ';
     const row = fact(
         CALL_PAGE_FACT_LABELS[kind],
-        joined([head, analysis], glue),
-        tone,
+        joined([head.label, block.analysis], glue),
+        head.tone,
         null,
         items,
     );
-    return (
-        row && {
-            ...row,
-            lines: checklistFactLines(kind, `${head}.`, tone, analysis),
-        }
-    );
+    const top = { text: `${head.label}.`, tone: head.tone };
+    return row && { ...row, lines: checklistFactLines(kind, top, block) };
 }
 
 export function buildCallPageFacts(
@@ -258,8 +257,8 @@ export function buildCallPageFacts(
         view.questionsCount === null
             ? null
             : fact('Вопросов менеджера', String(view.questionsCount)),
-        checklistFact('hvost', view.hvostDone, view.hvostAnalysis, items.hvost),
-        checklistFact('fiveK', view.fiveKDone, view.fiveKAnalysis, items.fiveK),
+        checklistFact('hvost', view, items.hvost),
+        checklistFact('fiveK', view, items.fiveK),
         fact(CALL_PAGE_FACT_LABELS.reportComparison, view.reportComparison),
         fact('Речь менеджера', view.speechAnalysis),
     ];

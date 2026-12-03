@@ -82,6 +82,16 @@ export const CALL_PAGE_FACT_LABELS = {
     reportComparison: 'Сверка с отчётом менеджера',
 } as const;
 
+/**
+ * Итог чек-листа словами — начало значения строки «Чек-лист …»: выполнен,
+ * не выполнен; не оценён — итога нет (обрыв связи), а текст разбора есть.
+ */
+export const CALL_PAGE_CHECKLIST_HEADS = {
+    done: 'выполнен',
+    missed: 'не выполнен',
+    unrated: 'не оценён',
+} as const;
+
 /** Пометка о неполном разборе, когда оценки или разделы скрыты видом разбора. */
 export const CALL_PAGE_INCOMPLETE_NOTE_NEUTRAL = 'Разбор ещё дополняется.';
 
