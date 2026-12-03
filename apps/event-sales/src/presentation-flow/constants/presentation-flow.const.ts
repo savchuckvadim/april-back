@@ -1,3 +1,5 @@
+import type { PresentationFlowJobKind } from '../dto/presentation-flow-job.dto';
+
 /**
  * WS-события сайд-очереди презентаций.
  *
@@ -10,13 +12,16 @@ export const PRESENTATION_FLOW_WS_EVENTS = {
     DONE: 'presentation-flow:done',
 } as const;
 
+/** Сколько записей держит накопительная лента комментариев элемента. */
+export const PRES_COMMENTS_LIMIT = 50;
+
 /**
  * Что сделал джоб:
  *  - `created` — создан элемент под план;
  *  - `closed` — открытый элемент закрыт исходом (проведена/не состоялась/отказ);
  *  - `moved` — открытый элемент уехал в «Перенос» и остался живым;
  *  - `spontaneous` — плана не было, факт зафиксирован сразу закрытым;
- *  - `skipped` — смарт не установлен (self-gate).
+ *  - `skipped` — смарт не установлен (self-gate) либо закрывать нечего.
  */
 export const PRESENTATION_FLOW_ACTIONS = [
     'created',
@@ -41,5 +46,5 @@ export interface PresentationFlowResult {
 export interface PresentationFlowDonePayload extends PresentationFlowResult {
     domain: string;
     operationId?: string;
-    kind: 'plan' | 'report' | 'request';
+    kind: PresentationFlowJobKind;
 }

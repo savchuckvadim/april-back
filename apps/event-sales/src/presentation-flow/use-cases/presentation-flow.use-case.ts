@@ -17,6 +17,7 @@ import {
     PresentationFlowRun,
 } from '../types/presentation-flow-run.type';
 import { PresElementWriterService } from '../services/pres-element-writer.service';
+import { ClientPresentationsCloser } from '../services/client-presentations.closer';
 
 dayjs.extend(utc);
 dayjs.extend(timezone);
@@ -33,7 +34,8 @@ const CRM_DATETIME_FORMAT = 'DD.MM.YYYY HH:mm:ss';
  *     (презентация продолжает жить сделкой воронки «ОП Презентации»);
  *  2. подготовка прогона: bitrix/portal по домену, дотяжка базовой сделки,
  *     живые поля элемента (только когда есть ответы анкеты);
- *  3. роутинг plan/report — вся запись в PresElementWriterService;
+ *  3. роутинг plan/report/request — запись в PresElementWriterService,
+ *     close (отказ по клиенту) — в ClientPresentationsCloser;
  *  4. привязка элемента к задаче (UF_CRM_TASK) по результату.
  *
  * Что умеет элемент, чего не умеет сделка: своя история комментариев,
@@ -95,11 +97,12 @@ export class PresentationFlowUseCase {
         // Джоб выполняется после батча, сделка уже существует — находим её
         // по компании и работаем как с обычной.
         // Заявка ТМЦ основной сделки не имеет по определению: её заведёт
-        // менеджер ОП после утверждения — искать нечего.
+        // менеджер ОП после утверждения — искать нечего. Закрытию нужна
+        // ИМЕННО отказная основная: дотяжка нашла бы ОТКРЫТУЮ — чужую.
         const resolved: PresentationFlowJobData = {
             ...job,
             baseDealId:
-                job.kind === 'request'
+                job.kind === 'request' || job.kind === 'close'
                     ? job.baseDealId
                     : (job.baseDealId ??
                       (await this.baseDealResolver.resolve(bitrix, portal, {
@@ -134,7 +137,9 @@ export class PresentationFlowUseCase {
                 ? await writer.createPlanned(run)
                 : resolved.kind === 'request'
                   ? await writer.createRequested(run)
-                  : await writer.closeReported(run);
+                  : resolved.kind === 'close'
+                    ? await new ClientPresentationsCloser().close(run)
+                    : await writer.closeReported(run);
 
         /*
          * Элемент ↔ задача (зеркало zpr-flow): задача получает привязку
@@ -166,8 +171,14 @@ export class PresentationFlowUseCase {
 
         // Заявка ТМЦ привязывается к задаче ТМЦ-менеджера, созданной тем же
         // отчётом (`planTaskId`), — ровно как план к своей новой задаче.
+        // Закрытие ни к какой задаче элементы не привязывает: задачи у отказа
+        // либо нет (кнопка «Отказ» в шапке), либо она не про эти презентации.
         const linkedTaskId =
-            resolved.kind === 'report' ? resolved.taskId : resolved.planTaskId;
+            resolved.kind === 'close'
+                ? null
+                : resolved.kind === 'report'
+                  ? resolved.taskId
+                  : resolved.planTaskId;
         if (linkedTaskId && result.elementId) {
             await this.taskBinder.bind(
                 bitrix,

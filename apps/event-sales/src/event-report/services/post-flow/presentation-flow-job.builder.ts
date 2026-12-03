@@ -48,10 +48,21 @@ export function buildPresentationFlowJobs(
      */
     if (ctx.isNoCall) return [];
 
+    /*
+     * Презентацию ОТМЕНИЛИ: по задаче-презентации отчитались результатом, но
+     * сняли отметку «Презентация проведена», и фронт прислал отчёт звонком.
+     * Сделка презентации уходит в «Не состоялась» (SalesPresentationDealService,
+     * ветка отмены) — элемент смарта обязан уйти туда же, а не висеть в
+     * «Запланирована» (garantservisvoronezh, сделка 129003, 02.12.2026).
+     */
+    const isCanceled = ctx.isPresentationCanceled && !ctx.isPresentationDone;
+
     // Отчёт «по презентации»: либо презентацию провели (в т.ч. спонтанно),
-    // либо отчитались по презентационной задаче (перенос/срыв/отказ).
+    // либо отчитались по презентационной задаче (перенос/срыв/отказ/отмена).
     const isPresentationReport =
-        ctx.isPresentationDone || ctx.reportEventType === 'presentation';
+        ctx.isPresentationDone ||
+        ctx.reportEventType === 'presentation' ||
+        isCanceled;
     const kinds: SideFlowJobKind[] = [];
     if (isPresentationReport) kinds.push('report');
     /*
@@ -86,7 +97,9 @@ export function buildPresentationFlowJobs(
      */
     const outcome = ctx.isUnplannedPresentation
         ? PRESENTATION_OUTCOME.done
-        : derivePresentationOutcome(ctx);
+        : isCanceled
+          ? PRESENTATION_OUTCOME.noresult
+          : derivePresentationOutcome(ctx);
     const answers = buildSmartAnswers(questionnaire, PRESENTATION_SMART_KIND);
     warnOrphanAnswers(
         'presentation-flow',
@@ -94,7 +107,15 @@ export function buildPresentationFlowJobs(
         answers,
         coveredAnswerPurposes(kinds, isPresentationMoveOutcome(outcome)),
     );
-    if (!kinds.length) return [];
+    /*
+     * Отказ по клиенту закрывает ВСЕ его ещё открытые презентации — и
+     * отказ кнопкой «Отказ» в шапке (отчёт без задачи), и отказ по задаче-
+     * звонку: иначе презентации висели «Запланирована»/«Перенос» у клиента,
+     * с которым работа закончена (garantservisvoronezh, 99805 и 126337,
+     * 02.12.2026).
+     */
+    const closesClient = ctx.isFail;
+    if (!kinds.length && !closesClient) return [];
 
     /*
      * Снимок анкеты. Приоритетный источник — ОТВЕТЫ ИЗ PAYLOAD этого
@@ -112,13 +133,14 @@ export function buildPresentationFlowJobs(
     });
     const base = buildSideFlowJobBase(input, answers);
 
-    return kinds.map(
+    const jobs: PresentationFlowJobData[] = kinds.map(
         kind =>
             ({
                 ...base,
                 kind,
                 outcome,
                 isSpontaneous: ctx.isUnplannedPresentation,
+                isCanceled: kind === 'report' && isCanceled,
                 /*
                  * ТМЦ-сделка: из привязок задачи (`currentTmcDeal`), иначе —
                  * найденная по обратной ссылке `UF_CRM_TO_PRESENTATION_SALES`
@@ -153,4 +175,26 @@ export function buildPresentationFlowJobs(
                     : undefined,
             }) satisfies PresentationFlowJobData,
     );
+
+    /*
+     * Закрытие — ПОСЛЕДНИМ джобом очереди: report-джоб этого же отчёта к его
+     * началу уже закрыл свой элемент своим исходом (отказ, не состоялась),
+     * а close видит только то, что осталось открытым. Без основной сделки
+     * закрывать нечего: презентации клиента привязаны к ней.
+     */
+    if (closesClient && base.baseDealId) {
+        jobs.push({
+            ...base,
+            // Ответы анкеты принадлежат отчёту и плану, не закрытию.
+            answers: undefined,
+            kind: 'close',
+            outcome: PRESENTATION_OUTCOME.noresult,
+            isSpontaneous: false,
+            tmcDealId: null,
+            planResponsibleId: ctx.planCreatedById || ctx.planResponsibleId,
+            failReasonCode: ctx.failReasonCode,
+            survey,
+        } satisfies PresentationFlowJobData);
+    }
+    return jobs;
 }

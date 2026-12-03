@@ -9,8 +9,11 @@ export interface SideFlowRunRef {
     flow: SideFlowName;
     /** operationId основного отчёта; пусто — гейт выключен. */
     operationId?: string;
-    /** План, отчёт либо заявка ТМЦ на презентацию (`request`). */
-    kind: 'plan' | 'report' | 'request';
+    /**
+     * План, отчёт, заявка ТМЦ на презентацию (`request`) либо закрытие
+     * открытых презентаций клиента при отказе (`close`).
+     */
+    kind: 'plan' | 'report' | 'request' | 'close';
 }
 
 /**
