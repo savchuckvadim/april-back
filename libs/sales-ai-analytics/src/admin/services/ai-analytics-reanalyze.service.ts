@@ -22,6 +22,7 @@ import {
     type ReanalysisJobData,
     type ReanalysisRunStatus,
 } from '../../contracts/reanalysis.types';
+import { isReanalysisListRun } from '../../contracts/reanalysis-list.types';
 import { AI_ANALYTICS_SNAPSHOT_STATUS } from '../../contracts/snapshot-kinds.const';
 import { parseSnapshotUserResult } from '../../contracts/snapshot.parse';
 import {
@@ -227,8 +228,9 @@ export class AiAnalyticsReanalyzeService {
 
     /**
      * Последний прогон переразбора домена по любому периоду (панель
-     * запуска в админке): запись с самым свежим updatedAt; замещённые и
-     * записи чужой формы пропускаются. null — прогонов не было.
+     * запуска в админке): запись с самым свежим updatedAt; замещённые,
+     * записи чужой формы и прогоны по списку (это не переразбор истории)
+     * пропускаются. null — прогонов не было.
      */
     async latest(domain: string): Promise<ReanalysisRunStatus | null> {
         const records = await this.store.readRaw(domain, [
@@ -241,6 +243,7 @@ export class AiAnalyticsReanalyzeService {
             }
             const value = record.userResult;
             if (!isReanalysisRunStatusLike(value)) continue;
+            if (isReanalysisListRun(value)) continue;
             if (latest === null || value.updatedAt > latest.updatedAt) {
                 latest = value;
             }

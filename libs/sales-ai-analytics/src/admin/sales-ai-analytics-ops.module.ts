@@ -35,6 +35,7 @@ import { AiAnalyticsPhase4StatusService } from './services/ai-analytics-phase4-s
 import { AiAnalyticsForecastBreakdownService } from './services/ai-analytics-forecast-breakdown.service';
 import { AiAnalyticsPipelineAdminService } from './services/ai-analytics-pipeline-admin.service';
 import { AiAnalyticsReanalyzeService } from './services/ai-analytics-reanalyze.service';
+import { AiAnalyticsReanalyzeListService } from './services/ai-analytics-reanalyze-list.service';
 import { AiAnalyticsFactsCatchupService } from './services/ai-analytics-facts-catchup.service';
 import { AiAnalyticsRetentionService } from './services/ai-analytics-retention.service';
 import { AiAnalyticsSmartBackfillService } from './services/ai-analytics-smart-backfill.service';
@@ -65,6 +66,8 @@ import { AiOwnerReportExportService } from './services/ai-owner-report-export.se
         AiAnalyticsForecastBreakdownService,
         // Переразбор истории (этап 1B): джоба CALL_REPORT_REANALYZE + статус
         AiAnalyticsReanalyzeService,
+        // …и по списку транскрипций: та же джоба + статус по ключу списка
+        AiAnalyticsReanalyzeListService,
         AiAnalyticsFactsCatchupService,
         // Дописывание полей карточек из ais без модели: джоба
         // CALL_REPORT_SMART_BACKFILL + статус и число ожидающих
@@ -91,6 +94,7 @@ import { AiOwnerReportExportService } from './services/ai-owner-report-export.se
         AiAnalyticsPhase4StatusService,
         AiAnalyticsForecastBreakdownService,
         AiAnalyticsReanalyzeService,
+        AiAnalyticsReanalyzeListService,
         AiAnalyticsFactsCatchupService,
         AiAnalyticsSmartBackfillService,
         AiAnalyticsDealMovementService,

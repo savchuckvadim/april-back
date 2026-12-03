@@ -1,3 +1,4 @@
+import { NotFoundException } from '@nestjs/common';
 import { CallReportReanalysisReportService } from '../services/call-report-reanalysis-report.service';
 import { CallReportReanalyzeUseCase } from '../use-cases/call-report-reanalyze.use-case';
 
@@ -89,6 +90,11 @@ export interface FixtureOptions {
     methodology?: unknown;
     /** deferred — ответ модели держится до `release()` (проверка одновременности). */
     rerun?: 'ok' | 'null' | 'throw' | 'deferred';
+    /**
+     * Строки по номеру для отбора по списку (поверх готовой строки домена);
+     * номера нет — findPipelineById бросает NotFoundException.
+     */
+    byId?: Record<string, Partial<ReturnType<typeof pipelineRow>>>;
 }
 
 interface KeyFilter {
@@ -140,6 +146,14 @@ export function makeUseCase(options: FixtureOptions = {}) {
     };
     const transcriptionStore = {
         findDoneInPeriodLite: jest.fn().mockResolvedValue(options.rows ?? []),
+        findPipelineById: jest.fn().mockImplementation((id: string) => {
+            const over = options.byId?.[id];
+            return over === undefined
+                ? Promise.reject(
+                      new NotFoundException('Transcription not found'),
+                  )
+                : Promise.resolve({ ...pipelineRow(id), ...over });
+        }),
     };
     const okOutcome = (transcriptionId: string) => ({
         row: pipelineRow(transcriptionId),
@@ -215,6 +229,7 @@ export function makeUseCase(options: FixtureOptions = {}) {
         db,
         ofType,
         aiService,
+        transcriptionStore,
         rerunService,
         rerunCall,
         queueDispatcher,
