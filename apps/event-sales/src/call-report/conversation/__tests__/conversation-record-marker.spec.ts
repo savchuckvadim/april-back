@@ -50,7 +50,7 @@ describe('ConversationRecordMarker.mark', () => {
             ai,
         } = makeMarker([analysis('1', '10')]);
 
-        await instance.mark([{ row: rows[0], order: 1 }], 2);
+        await instance.mark([{ row: rows[0], order: 1 }], 2, [1, 2]);
 
         const created = stored.filter(
             row => row.type === 'conversation-record',
@@ -72,10 +72,10 @@ describe('ConversationRecordMarker.mark', () => {
             ai,
         } = makeMarker([analysis('1', '10')]);
 
-        await instance.mark([{ row: rows[0], order: 1 }], 2);
+        await instance.mark([{ row: rows[0], order: 1 }], 2, [1, 2]);
         ai.create.mockClear();
         ai.update.mockClear();
-        await instance.mark([{ row: rows[0], order: 1 }], 2);
+        await instance.mark([{ row: rows[0], order: 1 }], 2, [1, 2]);
 
         expect(ai.create).not.toHaveBeenCalled();
         expect(ai.update).not.toHaveBeenCalled();
@@ -90,7 +90,7 @@ describe('ConversationRecordMarker.mark', () => {
             analysis('1', '10'),
         ]);
 
-        await instance.mark([{ row: rows[0], order: 1 }], 2);
+        await instance.mark([{ row: rows[0], order: 1 }], 2, [1, 2]);
 
         expect(ai.create).not.toHaveBeenCalled();
         expect(ai.update).toHaveBeenCalledWith('10', { status: 'superseded' });
@@ -99,7 +99,7 @@ describe('ConversationRecordMarker.mark', () => {
     it('разговор вырос, главная сменилась: прежняя пометка superseded, создаётся новая', async () => {
         const { instance, rows: stored } = makeMarker([marker('1', '20', 2)]);
 
-        await instance.mark([{ row: rows[0], order: 1 }], 3);
+        await instance.mark([{ row: rows[0], order: 1 }], 3, [1, 2, 3]);
 
         expect(stored.find(row => row.id === '20')?.status).toBe('superseded');
         const fresh = stored.filter(
@@ -119,7 +119,7 @@ describe('ConversationRecordMarker.mark', () => {
         };
         const { instance, rows: stored } = makeMarker([previousMain]);
 
-        await instance.mark([{ row: rows[1], order: 2 }], 3);
+        await instance.mark([{ row: rows[1], order: 2 }], 3, [1, 2, 3]);
 
         expect(stored.find(row => row.id === '30')?.status).toBe('superseded');
         expect(
@@ -138,7 +138,7 @@ describe('ConversationRecordMarker.mark', () => {
             },
         ]);
 
-        await instance.mark([{ row: rows[0], order: 1 }], 2);
+        await instance.mark([{ row: rows[0], order: 1 }], 2, [1, 2]);
 
         expect(ai.update).not.toHaveBeenCalled();
         expect(ai.create).toHaveBeenCalledTimes(1);
@@ -153,6 +153,7 @@ describe('ConversationRecordMarker.mark', () => {
                 { row: rows[1], order: 2 },
             ],
             3,
+            [1, 2, 3],
         );
 
         expect(ai.findByTranscriptionIds).toHaveBeenCalledTimes(1);
@@ -172,6 +173,7 @@ describe('ConversationRecordMarker.mark', () => {
                     { row: rows[1], order: 2 },
                 ],
                 3,
+                [1, 2, 3],
             ),
         ).rejects.toThrow('база недоступна');
 
@@ -183,9 +185,25 @@ describe('ConversationRecordMarker.mark', () => {
     it('пустой список — ни одного обращения к хранилищу', async () => {
         const { instance, ai } = makeMarker();
 
-        await instance.mark([], 3);
+        await instance.mark([], 3, [1, 2, 3]);
 
         expect(ai.findByTranscriptionIds).not.toHaveBeenCalled();
+    });
+
+    it('запись уже ранняя в другом разговоре (главная не из состава) — не перепомечается, разбор не снимается, предупреждение', async () => {
+        const { warn } = spyOnAnalysisLog();
+        const { instance, ai } = makeMarker([
+            marker('1', '20', 7),
+            analysis('1', '10'),
+        ]);
+
+        await instance.mark([{ row: rows[0], order: 1 }], 3, [1, 3]);
+
+        expect(ai.create).not.toHaveBeenCalled();
+        expect(ai.update).not.toHaveBeenCalled();
+        expect(warn).toHaveBeenCalledWith(
+            'Запись 1 не перепомечена: она уже ранняя запись разговора с главной записью 7, а не 3',
+        );
     });
 });
 

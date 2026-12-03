@@ -101,7 +101,7 @@ describe('ConversationAnalysisService.route', () => {
             expect(queueName).toBe('call-report');
             expect(jobName).toBe('call-report-analyze');
             expect(jobId).toBe(
-                `call-report:${DOMAIN}:analyze:conversation-3-3`,
+                `call-report:${DOMAIN}:analyze:conversation-3-1_2_3`,
             );
             expect(data).toMatchObject({
                 domain: DOMAIN,

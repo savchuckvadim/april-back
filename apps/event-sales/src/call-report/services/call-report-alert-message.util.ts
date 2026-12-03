@@ -89,6 +89,7 @@ export function toSignalView(
         presentationDone: analysis.presentationDone ?? null,
         needsFound: analysis.needsFound ?? null,
         spiralsFull: analysis.methodology?.spiralsFull ?? null,
+        outcome: analysis.outcome ?? null,
         ...(isConnectionLostReported(analysis) ? { connectionLost: true } : {}),
     };
 }

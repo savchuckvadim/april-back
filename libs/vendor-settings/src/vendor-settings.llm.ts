@@ -1,62 +1,36 @@
 import { CLOUDRU_DEFAULT_MODEL } from '@lib/ai-presets';
-import type { VendorSettingDefinition } from './vendor-settings.registry';
 import {
-    type IntegerSettingRule,
-    integerInRange,
-    oneOf,
-    validateUrl,
-} from './vendor-settings.validators';
+    CALL_CONVERSATION_SETTING_KEYS,
+    CALL_CONVERSATION_SETTINGS,
+} from './vendor-settings.llm-conversation';
+import {
+    LLM_SETTING_LIVE_HINT as LIVE,
+    integerSetting,
+} from './vendor-settings.llm-rules';
+import type { VendorSettingDefinition } from './vendor-settings.registry';
+import { oneOf, validateUrl } from './vendor-settings.validators';
 
 /**
  * Настройки шлюза модели разборов звонков в админке (11.11.2026, решение
  * владельца — «не в env, а в админке»):
  * - группа «llm-gateway» — сколько ждать ответ VibeCode, сколько запросов
- *   разом, предохранитель поставщиков, разбор длинных разговоров по частям;
+ *   разом, предохранитель поставщиков, разбор длинных разговоров по частям,
+ *   склейка записей в один разговор (vendor-settings.llm-conversation.ts);
  * - в группу «ai-keys», к ключам Groq и Cloud.ru, — свой запасной поставщик
  *   (любой OpenAI-совместимый).
  *
  * Читают их @lib/llm-gateway (LlmGatewaySettingsService) и @lib/vibecode
  * (таймаут разбора) через общий читатель: значение из админки действует в
  * течение минуты без перезапуска, env с тем же именем — запасной путь.
+ * Диапазоны целочисленных настроек — vendor-settings.llm-rules.ts; оба
+ * файла отдаются наружу отсюда, импорты по проекту прежние.
  */
 
-/** Целочисленные настройки шлюза: диапазон для админки и значение по умолчанию. */
-export const LLM_INTEGER_SETTING_RULES = {
-    // Выше 300 000 бесполезно: fetch Node (undici) сам рвёт ожидание
-    // заголовков ответа на пяти минутах.
-    VIBECODE_ANALYSIS_TIMEOUT_MS: {
-        min: 30_000,
-        max: 300_000,
-        defaultValue: 180_000,
-    },
-    // Ожидание очереди входит в срок задачи разбора (45 минут), а один
-    // разбор — это 3–4 прохода и итог: описание предупреждает, что меньше
-    // 3–4 ставить не стоит.
-    LLM_VIBECODE_KEY_CONCURRENCY: { min: 1, max: 50, defaultValue: 6 },
-    LLM_VIBECODE_CONCURRENCY: { min: 1, max: 200, defaultValue: 12 },
-    LLM_CIRCUIT_FAILURES: { min: 1, max: 100, defaultValue: 5 },
-    LLM_CIRCUIT_WINDOW_SEC: { min: 30, max: 86_400, defaultValue: 600 },
-    LLM_CIRCUIT_COOLDOWN_SEC: { min: 30, max: 86_400, defaultValue: 300 },
-    LLM_FALLBACK_TIMEOUT_MS: {
-        min: 10_000,
-        max: 300_000,
-        defaultValue: 180_000,
-    },
-    // Длинный разговор по частям: порог — знаков расшифровки (получасовой
-    // разговор — около 25 тысяч), часть — знаков в одном запросе конспекта.
-    // Константы приложения event-sales (LONG_CALL_THRESHOLD_CHARS,
-    // LONG_CALL_PART_CHARS) берут умолчание отсюда — одно место правды.
-    CALL_LONG_THRESHOLD_CHARS: {
-        min: 10_000,
-        max: 200_000,
-        defaultValue: 25_000,
-    },
-    CALL_LONG_PART_CHARS: { min: 3_000, max: 20_000, defaultValue: 9_000 },
-    // Несколько записей — один разговор: окно между записями, минут. Окно
-    // приложения event-sales (CONVERSATION_WINDOW_MIN) берёт умолчание отсюда.
-    CALL_CONVERSATION_WINDOW_MIN: { min: 5, max: 180, defaultValue: 30 },
-} as const satisfies Record<string, IntegerSettingRule>;
-export type LlmIntegerSettingKey = keyof typeof LLM_INTEGER_SETTING_RULES;
+export {
+    LLM_INTEGER_SETTING_RULES,
+    type LlmIntegerSettingKey,
+} from './vendor-settings.llm-rules';
+export * from './vendor-settings.llm-conversation';
 
 /**
  * Как просить JSON у запасного поставщика: `json_schema` — строгая схема в
@@ -84,21 +58,6 @@ export const CALL_LONG_SETTING_KEYS = [
     'CALL_LONG_PART_CHARS',
 ] as const;
 
-/**
- * Несколько записей одного звонка — один разговор: выключатель. `off` —
- * каждая запись разбирается отдельно, как раньше; `on` — записи, между
- * которыми оборвалась связь, склеиваются, разбор стоит у последней записи.
- */
-export const CALL_CONVERSATION_MODES = ['off', 'on'] as const;
-export type CallConversationMode = (typeof CALL_CONVERSATION_MODES)[number];
-export const CALL_CONVERSATION_MODE_DEFAULT: CallConversationMode = 'off';
-
-/** Настройки склейки записей в один разговор — их читает сервис event-sales. */
-export const CALL_CONVERSATION_SETTING_KEYS = [
-    'CALL_CONVERSATION_MODE',
-    'CALL_CONVERSATION_WINDOW_MIN',
-] as const;
-
 /** Группа «Разборы звонков: очередь к модели, ожидание и предохранитель». */
 export const LLM_GATEWAY_SETTING_KEYS = [
     'VIBECODE_ANALYSIS_TIMEOUT_MS',
@@ -120,29 +79,9 @@ export const LLM_FALLBACK_SETTING_KEYS = [
     'LLM_FALLBACK_TIMEOUT_MS',
 ] as const;
 
-const LIVE = 'Действует в течение минуты, перезапуск не нужен.';
-
 /** Кто считается запасным поставщиком — одна фраза для нескольких описаний. */
 const ANY_FALLBACK =
     'Действует для любого запасного поставщика: по кредам LLM портала, своего, Cloud.ru и Groq.';
-
-/** Описание целочисленной настройки: проверка, пример и умолчание — из правила. */
-function integerSetting(
-    key: LlmIntegerSettingKey,
-    group: VendorSettingDefinition['group'],
-    texts: Pick<VendorSettingDefinition, 'label' | 'description' | 'howTo'>,
-): VendorSettingDefinition {
-    const rule = LLM_INTEGER_SETTING_RULES[key];
-    return {
-        key,
-        group,
-        ...texts,
-        secret: false,
-        example: String(rule.defaultValue),
-        defaultValue: String(rule.defaultValue),
-        validate: integerInRange(rule),
-    };
-}
 
 export const LLM_GATEWAY_SETTINGS: readonly VendorSettingDefinition[] = [
     integerSetting('VIBECODE_ANALYSIS_TIMEOUT_MS', 'llm-gateway', {
@@ -205,24 +144,7 @@ export const LLM_GATEWAY_SETTINGS: readonly VendorSettingDefinition[] = [
             'Сколько знаков в одной части. Меньше — больше запросов к модели, но каждый короче. Соседние части перекрываются примерно на десятую долю размера, чтобы не потерять фразу на стыке. По умолчанию 9 000.',
         howTo: `Держите размер части заметно меньше порога длинного разговора: иначе разговор у порога не разрежется на части. ${LIVE}`,
     }),
-    {
-        key: 'CALL_CONVERSATION_MODE',
-        group: 'llm-gateway',
-        label: 'Несколько записей — один разговор',
-        description:
-            'Если связь оборвалась и разговор продолжился следующей записью, записи разбираются как один разговор. Разбор стоит у последней записи, остальные показываются как её части. Выключено — каждая запись разбирается отдельно, как раньше. По умолчанию выключено.',
-        howTo: `Впишите on, чтобы включить, или off, чтобы выключить. Сначала проверьте на нескольких звонках с оборвавшейся связью, что записи склеились верно. ${LIVE}`,
-        secret: false,
-        example: CALL_CONVERSATION_MODE_DEFAULT,
-        defaultValue: CALL_CONVERSATION_MODE_DEFAULT,
-        validate: oneOf(CALL_CONVERSATION_MODES),
-    },
-    integerSetting('CALL_CONVERSATION_WINDOW_MIN', 'llm-gateway', {
-        label: 'Несколько записей: сколько минут между записями считать одним разговором',
-        description:
-            'Следующая запись того же менеджера по той же сделке считается продолжением, если началась не позже этого числа минут после конца предыдущей и модель подтвердила по тексту, что это тот же разговор. Работает, когда включена склейка записей. По умолчанию 30.',
-        howTo: `Меньше — склеивается меньше записей и проверок у модели меньше. Больше — находится и долгий перезвон, но проверяется больше записей, которые одним разговором не были. ${LIVE}`,
-    }),
+    ...CALL_CONVERSATION_SETTINGS,
 ];
 
 export const LLM_FALLBACK_SETTINGS: readonly VendorSettingDefinition[] = [

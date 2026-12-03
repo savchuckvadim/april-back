@@ -6,7 +6,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { Transcription } from 'generated/prisma';
 import type {
     TranscriptionConversationCandidate,
-    TranscriptionConversationKey,
+    TranscriptionConversationQuery,
 } from '../types/transcription-conversation.types';
 import {
     TranscriptionPipelineLiteRow,
@@ -289,20 +289,16 @@ export class TranscriptionStoreService {
 
     /**
      * Кандидаты в записи одного разговора (склейка записей): готовые строки
-     * того же менеджера по той же сущности CRM со временем звонка в отрезке
-     * [from, to] — без текста, по порядку звонков.
+     * того же менеджера (одной сущности CRM или любой) в отрезке времени
+     * вокруг звонка-якоря — без текста, по порядку звонков.
      */
     async findConversationCandidates(
         domain: string,
-        key: TranscriptionConversationKey,
-        from: Date,
-        to: Date,
+        query: TranscriptionConversationQuery,
     ): Promise<TranscriptionConversationCandidate[]> {
         return this.transcriptionRepository.findConversationCandidates(
             domain,
-            key,
-            from,
-            to,
+            query,
         );
     }
 

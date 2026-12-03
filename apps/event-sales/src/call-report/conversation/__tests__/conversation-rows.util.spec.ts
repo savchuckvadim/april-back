@@ -1,8 +1,11 @@
-import { CONVERSATION_MAX_RECORDS } from '../conversation.const';
 import {
+    planConversationChain,
+    type ConversationCandidate,
+} from '../conversation-chain.util';
+import {
+    conversationChainOptionsOf,
     conversationKeyOf,
     isUsableRow,
-    overlongChainLength,
     searchRangeOf,
     toChainCandidates,
     usableRowsAround,
@@ -123,8 +126,16 @@ describe('usableRowsAround', () => {
     });
 });
 
-describe('toChainCandidates и overlongChainLength', () => {
-    const options = { windowSec: 1800, maxRecords: CONVERSATION_MAX_RECORDS };
+describe('toChainCandidates и предел цепочки', () => {
+    const options = conversationChainOptionsOf(
+        { windowSec: 1800, otherEntityWindowSec: 600 },
+        'entity',
+    );
+    const overlongLength = (
+        anchorId: number,
+        candidates: readonly ConversationCandidate[],
+    ): number | null =>
+        planConversationChain(anchorId, candidates, options).overlongLength;
     const stored = (count: number) =>
         toChainCandidates(
             chainRows(count).map(row => ({
@@ -132,10 +143,13 @@ describe('toChainCandidates и overlongChainLength', () => {
                 activityId: row.activityId,
                 callStartedAt: row.callStartedAt,
                 durationSec: 60,
+                entityType: row.entityType,
+                entityId: row.entityId,
+                entityName: null,
             })),
         );
 
-    it('кандидаты хранилища → кандидаты цепочки', () => {
+    it('кандидаты хранилища → кандидаты цепочки с сущностью CRM одной строкой', () => {
         expect(
             toChainCandidates([
                 {
@@ -143,28 +157,62 @@ describe('toChainCandidates и overlongChainLength', () => {
                     activityId: 'a',
                     callStartedAt: at(5),
                     durationSec: 9,
+                    entityType: 'deal',
+                    entityId: '9001',
+                    entityName: null,
                 },
                 {
                     id: 5,
                     activityId: null,
                     callStartedAt: null,
                     durationSec: null,
+                    entityType: 'contact',
+                    entityId: '55',
+                    entityName: 'Иванов',
                 },
             ]),
         ).toEqual([
-            { transcriptionId: 4, startedAt: at(5), durationSec: 9 },
-            { transcriptionId: 5, startedAt: null, durationSec: null },
+            {
+                transcriptionId: 4,
+                startedAt: at(5),
+                durationSec: 9,
+                entity: 'deal:9001',
+            },
+            {
+                transcriptionId: 5,
+                startedAt: null,
+                durationSec: null,
+                entity: 'contact:55',
+            },
         ]);
     });
 
+    it('кандидат без сущности CRM в цепочку не берётся', () => {
+        const base = {
+            activityId: null,
+            callStartedAt: at(5),
+            durationSec: 9,
+            entityName: null,
+        };
+
+        expect(
+            toChainCandidates([
+                { ...base, id: 1, entityType: null, entityId: '9001' },
+                { ...base, id: 2, entityType: 'deal', entityId: null },
+                { ...base, id: 3, entityType: 'deal', entityId: ' ' },
+                { ...base, id: 4, entityType: 'deal', entityId: '9001' },
+            ]).map(candidate => candidate.transcriptionId),
+        ).toEqual([4]);
+    });
+
     it('записей подряд больше предела — сколько их, если не ограничивать', () => {
-        expect(overlongChainLength(1, stored(6), options)).toBe(6);
-        expect(overlongChainLength(3, stored(8), options)).toBe(8);
+        expect(overlongLength(1, stored(6))).toBe(6);
+        expect(overlongLength(3, stored(8))).toBe(8);
     });
 
     it('не больше предела или якоря нет — null', () => {
-        expect(overlongChainLength(1, stored(5), options)).toBeNull();
-        expect(overlongChainLength(1, stored(2), options)).toBeNull();
-        expect(overlongChainLength(99, stored(6), options)).toBeNull();
+        expect(overlongLength(1, stored(5))).toBeNull();
+        expect(overlongLength(1, stored(2))).toBeNull();
+        expect(overlongLength(99, stored(6))).toBeNull();
     });
 });

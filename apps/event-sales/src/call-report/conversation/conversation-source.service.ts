@@ -14,27 +14,11 @@ import {
     envOnlyReader,
     type VendorSettingsReader,
 } from '@lib/vendor-settings';
-import {
-    buildConversationChain,
-    type ConversationCandidate,
-    type ConversationChainOptions,
-} from './conversation-chain.util';
+import { ConversationAssembler } from './conversation-assembler';
 import { ConversationCheckCache } from './conversation-check.cache';
-import { ConversationCheckRun } from './conversation-check-run';
 import { resolveKnownConversation } from './conversation-known';
 import { ConversationRowReader } from './conversation-row-reader';
-import { CONVERSATION_MAX_RECORDS } from './conversation.const';
-import { formatConversationLog } from './conversation-log.util';
-import {
-    conversationKeyOf,
-    isUsableRow,
-    overlongChainLength,
-    searchRangeOf,
-    toChainCandidates,
-    usableRowsAround,
-    type UsableRowsAround,
-} from './conversation-rows.util';
-import { CONVERSATION_MIN_RECORDS } from './conversation-service.const';
+import { isUsableRow } from './conversation-rows.util';
 import {
     readConversationSettings,
     type ConversationSettings,
@@ -57,10 +41,12 @@ import {
  * расшифровка». Если связь оборвалась и менеджер перезвонил, в базе две
  * записи одного разговора: разбирать их надо вместе.
  *
- * resolve — первичный разбор: ищет соседние записи того же менеджера по той
- * же сделке, цепочку по времени проверяет моделью и склеивает. resolveKnown —
- * то же по уже подтверждённому составу. restore — повторные разборы (догон,
- * переразбор, предпросмотр): состав разговора уже сохранён, модель не нужна.
+ * resolve — первичный разбор: соседние записи того же менеджера по той же
+ * сущности CRM (и, если перезвон из другой карточки включён, других
+ * сущностей при короткой паузе) проверяются моделью и склеиваются —
+ * ConversationAssembler. resolveKnown — то же по уже подтверждённому составу.
+ * restore — повторные разборы (догон, переразбор, предпросмотр): состав
+ * разговора уже сохранён, модель не нужна.
  *
  * Состояния на звонок здесь нет: всё, что копится за разговор (ответы,
  * счётчики), живёт в ConversationCheckRun, который создаётся на каждый вызов
@@ -73,14 +59,14 @@ import {
 export class ConversationSourceService {
     private readonly logger = new Logger(ConversationSourceService.name);
     private readonly settings: VendorSettingsReader;
-    private readonly cache: ConversationCheckCache;
     private readonly reader: ConversationRowReader;
     /** Первичный разбор: записи без подписей говорящих, как до разметки. */
     private readonly routeReader: ConversationRowReader;
+    private readonly assembler: ConversationAssembler;
 
     constructor(
-        private readonly transcriptions: TranscriptionStoreService,
-        private readonly llm: StructuredLlmGateway,
+        transcriptions: TranscriptionStoreService,
+        llm: StructuredLlmGateway,
         configService: ConfigService,
         @Optional()
         @Inject(VENDOR_SETTINGS_READER)
@@ -89,12 +75,18 @@ export class ConversationSourceService {
     ) {
         this.settings =
             settings ?? envOnlyReader(key => configService.get<string>(key));
-        this.cache = new ConversationCheckCache(redis);
         this.reader = new ConversationRowReader(transcriptions);
         this.routeReader = new ConversationRowReader(
             transcriptions,
             withoutSpeakerLabels,
         );
+        this.assembler = new ConversationAssembler({
+            transcriptions,
+            reader: this.routeReader,
+            gateway: llm,
+            cache: new ConversationCheckCache(redis),
+            logger: this.logger,
+        });
     }
 
     /**
@@ -115,9 +107,9 @@ export class ConversationSourceService {
     /**
      * Первичный разбор: запись `transcriptionId` — одиночная (`null`) или
      * одна из записей разговора. `null` — склейка не применяется: режим
-     * выключен, у записи нет менеджера, сделки или времени, соседей нет или
-     * модель не подтвердила продолжение, любой сбой (разбор пойдёт по одной
-     * записи, как раньше).
+     * выключен, у записи нет менеджера, сущности CRM или времени, соседей нет
+     * или модель не подтвердила продолжение, любой сбой (разбор пойдёт по
+     * одной записи, как раньше).
      */
     async resolve(
         domain: string,
@@ -127,7 +119,11 @@ export class ConversationSourceService {
             const settings = await this.readSettings();
             if (settings.mode === 'off') return null;
 
-            return await this.assemble(domain, transcriptionId, settings);
+            return await this.assembler.assemble(
+                domain,
+                transcriptionId,
+                settings,
+            );
         } catch (error) {
             this.logger.warn(
                 `Разговор из нескольких записей (${domain}), запись ${transcriptionId}: сборка не удалась, разбор пойдёт по одной записи: ${(error as Error).message}`,
@@ -135,6 +131,14 @@ export class ConversationSourceService {
 
             return null;
         }
+    }
+
+    /**
+     * Теневые проверки (режим `shadow`), запущенные до вызова, завершились.
+     * resolve их не ждёт; ждать нужно только тестам.
+     */
+    shadowsSettled(): Promise<void> {
+        return this.assembler.shadowsSettled();
     }
 
     /**
@@ -192,108 +196,6 @@ export class ConversationSourceService {
 
         return conversationSourceOf(
             stitchConversation(records.map(recordSourceOf)),
-        );
-    }
-
-    /** Якорь → соседи по времени → полные строки цепочки → проверка и склейка. */
-    private async assemble(
-        domain: string,
-        anchorId: number,
-        settings: ConversationSettings,
-    ): Promise<ConversationResolution | null> {
-        const anchor = await this.routeReader.read(anchorId);
-        const key = anchor === null ? null : conversationKeyOf(anchor);
-        const range =
-            anchor === null ? null : searchRangeOf(anchor.callStartedAt);
-        if (anchor === null || key === null || range === null) return null;
-
-        const candidates = toChainCandidates(
-            await this.transcriptions.findConversationCandidates(
-                domain,
-                key,
-                range.from,
-                range.to,
-            ),
-        );
-        const options = {
-            windowSec: settings.windowSec,
-            maxRecords: CONVERSATION_MAX_RECORDS,
-        };
-        const chain = buildConversationChain(anchorId, candidates, options);
-        if (chain.length < CONVERSATION_MIN_RECORDS) {
-            this.noteOverlongChain(domain, anchorId, candidates, options);
-
-            return null;
-        }
-        const rows = await this.routeReader.readMany(
-            chain.map(candidate => candidate.transcriptionId),
-            anchor,
-        );
-        const anchorIndex = chain.findIndex(
-            candidate => candidate.transcriptionId === anchorId,
-        );
-        const around = usableRowsAround(rows, anchorIndex);
-
-        return around === null
-            ? null
-            : this.confirmAndStitch(domain, anchorId, around);
-    }
-
-    /**
-     * Соседние записи проверяются моделью, подтверждённые склеиваются. Меньше
-     * двух подтверждённых записей — `null`.
-     */
-    private async confirmAndStitch(
-        domain: string,
-        anchorId: number,
-        around: UsableRowsAround,
-    ): Promise<ConversationResolution | null> {
-        const run = new ConversationCheckRun(
-            this.llm,
-            this.cache,
-            this.logger,
-            domain,
-        );
-        const { from, to } = await run.confirmAround(
-            around.rows,
-            around.anchorIndex,
-        );
-        const rows = around.rows.slice(from, to + 1);
-        if (rows.length < CONVERSATION_MIN_RECORDS) return null;
-
-        const stitched = stitchConversation(rows.map(recordSourceOf));
-        const { records } = stitched;
-        this.logger.log(
-            formatConversationLog({
-                domain,
-                transcriptionIds: records.map(record => record.transcriptionId),
-                gapsSec: records.slice(1).map(record => record.gapSec),
-                requests: run.requestsSent,
-                cacheHits: run.cacheHits,
-            }),
-        );
-        const mainId = records[records.length - 1].transcriptionId;
-
-        return {
-            rows,
-            mainId,
-            anchorIsMain: mainId === anchorId,
-            source: conversationSourceOf(stitched),
-            completions: run.completions,
-        };
-    }
-
-    /** Рядом с якорем больше записей, чем бывает в разговоре, — строка в журнал. */
-    private noteOverlongChain(
-        domain: string,
-        anchorId: number,
-        candidates: readonly ConversationCandidate[],
-        options: ConversationChainOptions,
-    ): void {
-        const length = overlongChainLength(anchorId, candidates, options);
-        if (length === null) return;
-        this.logger.log(
-            `Разговор из нескольких записей (${domain}): рядом с записью ${anchorId} ${length} записей подряд, больше ${options.maxRecords} — это не разговор, запись разбирается отдельно`,
         );
     }
 }

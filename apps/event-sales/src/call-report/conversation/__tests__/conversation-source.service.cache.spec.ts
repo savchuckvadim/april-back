@@ -91,7 +91,7 @@ describe('ConversationSourceService.resolve — кэш проверок', () => 
         expect(calls).toHaveLength(1);
     });
 
-    it('ключ — номера двух записей и версия задания, срок — 30 суток', async () => {
+    it('ключ — версия задания, вид пары (одна карточка) и номера двух записей, срок — 30 суток', async () => {
         const redis = fakeRedis();
         const { service } = makeConversationService({
             rows: chainRows(2),
@@ -102,10 +102,10 @@ describe('ConversationSourceService.resolve — кэш проверок', () => 
         await service.resolve(DOMAIN, 2);
 
         expect([...redis.store.keys()]).toEqual([
-            'event-sales:conversation-check:v1:1:2',
+            'event-sales:conversation-check:v2:same:1:2',
         ]);
         expect(redis.client.set).toHaveBeenCalledWith(
-            'event-sales:conversation-check:v1:1:2',
+            'event-sales:conversation-check:v2:same:1:2',
             expect.any(String),
             'EX',
             2_592_000,
@@ -130,7 +130,7 @@ describe('ConversationSourceService.resolve — кэш проверок', () => 
 
     it('в кэше мусор — идём к модели', async () => {
         const redis = fakeRedis();
-        redis.store.set(conversationCheckCacheKey(1, 2), {
+        redis.store.set(conversationCheckCacheKey('same', 1, 2), {
             value: JSON.stringify({ continuation: 'может быть' }),
             ttlSec: 100,
         });

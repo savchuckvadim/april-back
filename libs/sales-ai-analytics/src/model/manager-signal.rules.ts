@@ -10,7 +10,10 @@
  *     (CRM — конфликт и нарушение регламента, витрина — ещё «дверь закрыта»);
  *  2. возражение, которое менеджер не отработал: не ответил по существу
  *     или клиент после его ответа ушёл из разговора;
- *  3. показ без выявленных потребностей;
+ *  3. показ без выявленных потребностей — по общему правилу
+ *     needsMissingState (то же, что бейдж списка и строка «Потребности» на
+ *     странице звонка): раздел «Потребности» неактуален или исход —
+ *     «связь прервалась» — судить не по чему, этого сигнала нет;
  *  4. показ без «свойство → связка → выгода»: по методике — ни одного
  *     полного витка спирали; без методики — раздел «Презентация под
  *     потребности» на PRESENTATION_NO_SSV_MAX_SCORE из 10 и ниже.
@@ -27,6 +30,10 @@ import {
     type CallReportObjectionReaction,
     type CallReportSectionCode,
 } from '@lib/portal-lib/pbx/pbx-aicall-smart/type/pbx-aicall-smart.type';
+import {
+    needsMissingState,
+    needsRelevanceOf,
+} from './call-badges/call-badges.needs';
 import type { ObjectionOutcome } from './objections';
 import { provenRiskFlags, type RiskEvidenceLike } from './risk-flags.util';
 import { nonEmptyText } from './sections.util';
@@ -96,6 +103,12 @@ export interface ManagerSignalCallView {
     spiralsFull: number | null;
     /** В разборе отмечен обрыв связи (исход или сбой); нет поля — не отмечен. */
     connectionLost?: boolean;
+    /**
+     * Исход разговора (код справочника); null или нет поля — неизвестен. По
+     * нему и актуальности раздела «Потребности» решается, можно ли судить о
+     * потребностях (needsMissingState).
+     */
+    outcome?: string | null;
 }
 
 /** Чья цитата: доказательство флага, слова клиента или «как было» менеджера. */
@@ -184,9 +197,20 @@ function objectionSignal(
     return null;
 }
 
+/**
+ * «Потребности не выявлены» по общему правилу: модель сказала «не выявлены»
+ * и судить есть по чему. Судить не по чему — как будто признака нет.
+ */
+const isNeedsMissing = (view: ManagerSignalCallView): boolean =>
+    needsMissingState({
+        needsFound: view.needsFound,
+        needsRelevance: needsRelevanceOf(view.sections),
+        outcome: view.outcome,
+    }) === 'yes';
+
 function presentationSignal(view: ManagerSignalCallView): ManagerSignal | null {
     if (view.presentationDone !== true) return null;
-    if (view.needsFound === false) {
+    if (isNeedsMissing(view)) {
         return {
             kind: 'presentation_no_needs',
             quote:

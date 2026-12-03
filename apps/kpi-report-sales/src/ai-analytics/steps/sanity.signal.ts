@@ -103,6 +103,7 @@ export function signalViewOf(
         presentationDone: boolOrNull(style?.presentationDone),
         needsFound: boolOrNull(style?.needsFound),
         spiralsFull: numOrNull(methodology?.spiralsFull),
+        outcome: textOrNull(asRecord(row.report)?.outcome),
         ...(connectionLostOf(row.report) ? { connectionLost: true } : {}),
     };
 }

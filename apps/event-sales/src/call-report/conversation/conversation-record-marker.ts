@@ -18,6 +18,15 @@ export interface EarlyRecord {
     order: number;
 }
 
+/** Записи `ais` одной расшифровки. */
+const ownRecords = (
+    stored: readonly AiEntityDto[],
+    transcriptionId: string,
+): AiEntityDto[] =>
+    stored.filter(
+        record => String(record.transcription_id) === transcriptionId,
+    );
+
 /**
  * Пометка ранних записей разговора из нескольких записей: запись `ais` типа
  * CONVERSATION_RECORD_TYPE («разбор этой записи — у главной») и снятие
@@ -78,12 +87,16 @@ export class ConversationRecordMarker {
     }
 
     /**
-     * Пометить ранние записи: разбор у `mainTranscriptionId`. Сбой на одной
-     * записи не мешает остальным; после всех первая ошибка пробрасывается.
+     * Пометить ранние записи: разбор у `mainTranscriptionId`, в разговоре
+     * записи `conversationIds`. Запись, которая уже ранняя запись другого
+     * действующего разговора (её главная не из этого состава), не
+     * перепомечается — предупреждение в журнал. Сбой на одной записи не мешает
+     * остальным; после всех первая ошибка пробрасывается.
      */
     async mark(
         early: readonly EarlyRecord[],
         mainTranscriptionId: number,
+        conversationIds: readonly number[],
     ): Promise<void> {
         if (early.length === 0) return;
         const stored = await this.ai.findByTranscriptionIds(
@@ -94,11 +107,8 @@ export class ConversationRecordMarker {
             try {
                 await this.markOne(
                     item,
-                    mainTranscriptionId,
-                    stored.filter(
-                        record =>
-                            String(record.transcription_id) === item.row.id,
-                    ),
+                    { mainTranscriptionId, conversationIds },
+                    ownRecords(stored, item.row.id),
                 );
             } catch (error) {
                 this.logger.warn(
@@ -113,14 +123,29 @@ export class ConversationRecordMarker {
     /** Одна запись: пометка (если нужна) и снятие её одиночного разбора. */
     private async markOne(
         item: EarlyRecord,
-        mainTranscriptionId: number,
+        target: {
+            mainTranscriptionId: number;
+            conversationIds: readonly number[];
+        },
         own: readonly AiEntityDto[],
     ): Promise<void> {
+        const { mainTranscriptionId } = target;
         const marker = pickActiveAnalysis(own, CONVERSATION_RECORD_TYPE);
         const current =
             marker === null
                 ? null
                 : readConversationRecordResult(marker.user_result);
+        if (
+            current !== null &&
+            current.mainTranscriptionId !== mainTranscriptionId &&
+            !target.conversationIds.includes(current.mainTranscriptionId)
+        ) {
+            this.logger.warn(
+                `Запись ${item.row.id} не перепомечена: она уже ранняя запись разговора с главной записью ${current.mainTranscriptionId}, а не ${mainTranscriptionId}`,
+            );
+
+            return;
+        }
         if (current?.mainTranscriptionId !== mainTranscriptionId) {
             if (marker !== null) {
                 await this.ai.update(marker.id, {

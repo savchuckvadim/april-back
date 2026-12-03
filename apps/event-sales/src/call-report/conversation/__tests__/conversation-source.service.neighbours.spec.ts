@@ -4,6 +4,7 @@ import {
     T0,
     chainRows,
     makeConversationService,
+    otherEntityMode,
     spyOnServiceLog,
 } from './conversation-source.fixture';
 
@@ -31,12 +32,59 @@ describe('ConversationSourceService.resolve — запрос соседних з
         await service.resolve(DOMAIN, 1);
 
         expect(findConversationCandidates).toHaveBeenCalledTimes(1);
-        expect(findConversationCandidates).toHaveBeenCalledWith(
-            DOMAIN,
-            { userId: '17', entityType: 'deal', entityId: '9001' },
-            new Date(T0.getTime() - 12 * 3_600_000),
-            new Date(T0.getTime() + 12 * 3_600_000),
+        expect(findConversationCandidates).toHaveBeenCalledWith(DOMAIN, {
+            userId: '17',
+            entity: { type: 'deal', id: '9001' },
+            from: new Date(T0.getTime() - 12 * 3_600_000),
+            to: new Date(T0.getTime() + 12 * 3_600_000),
+        });
+    });
+
+    it('перезвон из другой карточки «on» — тот же один запрос, но по менеджеру без сущности', async () => {
+        const { service, findConversationCandidates } = makeConversationService(
+            {
+                rows: chainRows(2),
+                settings: otherEntityMode('on'),
+            },
         );
+
+        await service.resolve(DOMAIN, 1);
+
+        expect(findConversationCandidates).toHaveBeenCalledTimes(1);
+        expect(findConversationCandidates).toHaveBeenCalledWith(DOMAIN, {
+            userId: '17',
+            entity: null,
+            from: new Date(T0.getTime() - 12 * 3_600_000),
+            to: new Date(T0.getTime() + 12 * 3_600_000),
+        });
+    });
+
+    it('теневой режим — запрос по сделке, как при off, и после него отдельный теневой по менеджеру', async () => {
+        const { service, findConversationCandidates } = makeConversationService(
+            {
+                rows: chainRows(2),
+                settings: otherEntityMode('shadow'),
+            },
+        );
+
+        await service.resolve(DOMAIN, 1);
+        await service.shadowsSettled();
+
+        const range = {
+            from: new Date(T0.getTime() - 12 * 3_600_000),
+            to: new Date(T0.getTime() + 12 * 3_600_000),
+        };
+        expect(findConversationCandidates.mock.calls).toEqual([
+            [
+                DOMAIN,
+                {
+                    userId: '17',
+                    entity: { type: 'deal', id: '9001' },
+                    ...range,
+                },
+            ],
+            [DOMAIN, { userId: '17', entity: null, ...range }],
+        ]);
     });
 
     it('якорь читается один раз; записи цепочки — по разу каждая', async () => {

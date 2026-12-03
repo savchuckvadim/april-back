@@ -5,6 +5,11 @@
  * если она есть. Чистые функции.
  */
 import {
+    needsRelevanceOf,
+    needsUnjudgeableReason,
+    type NeedsUnjudgeableReason,
+} from '@lib/sales-ai-analytics';
+import {
     CALL_PAGE_FACT_LABELS,
     dealProgressScoreTitle,
     type CallPageTone,
@@ -68,21 +73,48 @@ const SENTIMENT_TONES: Readonly<Record<string, CallPageTone>> = {
     negative: 'bad',
 };
 
+/** Почему о потребностях судить не по чему — словами страницы. */
+const NEEDS_UNJUDGEABLE_TITLES: Readonly<
+    Record<NeedsUnjudgeableReason, string>
+> = {
+    section_irrelevant: 'не оценивались',
+    connection_lost: 'нельзя судить: связь прервалась',
+};
+
+/**
+ * Строка «Потребности». «Не выявлены» решает то же правило, что бейдж списка
+ * разобранных звонков (needsUnjudgeableReason): раздел неактуален — «не
+ * оценивались»; исход «связь прервалась» — «нельзя судить: связь прервалась»
+ * (раздел ниже при этом может быть с оценкой). В обоих случаях без красного.
+ */
 function needsFact(
     view: CallPageAnalysisView,
     highlightId: string | null,
     items: CallPageFactItemDto[],
 ): Fact {
     if (view.needsFound === null) return null;
-    return view.needsFound
-        ? fact(
+    if (view.needsFound) {
+        return fact(
+            'Потребности',
+            view.needs.join('; ') || 'выявлены',
+            'good',
+            highlightId,
+            items,
+        );
+    }
+    const reason = needsUnjudgeableReason({
+        needsRelevance: needsRelevanceOf(view.sections),
+        outcome: view.outcome,
+    });
+
+    return reason === null
+        ? fact('Потребности', 'не выявлены', 'bad', highlightId)
+        : fact(
               'Потребности',
-              view.needs.join('; ') || 'выявлены',
-              'good',
+              NEEDS_UNJUDGEABLE_TITLES[reason],
+              'neutral',
               highlightId,
-              items,
-          )
-        : fact('Потребности', 'не выявлены', 'bad', highlightId);
+          );
 }
 
 function priceTitle(price: CallPagePriceView): string {
