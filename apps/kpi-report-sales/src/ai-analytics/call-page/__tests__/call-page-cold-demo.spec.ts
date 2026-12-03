@@ -44,6 +44,24 @@ const RULED = {
     ],
 };
 
+/**
+ * Тот же звонок без правила: раздел потребностей актуален, модель сказала
+ * «не выявлены».
+ */
+const UNRULED = {
+    callType: 'cold',
+    needsFound: false,
+    sections: [
+        RULED.sections[0],
+        {
+            section: 'NEEDS',
+            relevance: 100,
+            score: 3,
+            asWas: 'расскажу о системе',
+        },
+    ],
+};
+
 const needsFactOf = (view: CallPageAnalysisView) =>
     buildCallPageFacts(view).find(item => item.label === 'Потребности');
 
@@ -65,7 +83,16 @@ describe('страница звонка: разбор с правилом хол
         expect(viewOf(RULED).needsFound).toBeNull();
         expect(needsFactOf(viewOf(RULED))).toBeUndefined();
 
-        const old = needsFactOf(viewOf({ ...RULED, needsFound: false }));
+        const old = needsFactOf(viewOf(UNRULED));
         expect(old).toMatchObject({ value: 'не выявлены', tone: 'bad' });
+    });
+
+    it('признак «не выявлены» остался при неактуальном разделе — «не оценивались», без красного (общее правило списка и страницы)', () => {
+        const kept = needsFactOf(viewOf({ ...RULED, needsFound: false }));
+
+        expect(kept).toMatchObject({
+            value: 'не оценивались',
+            tone: 'neutral',
+        });
     });
 });
