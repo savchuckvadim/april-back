@@ -84,10 +84,7 @@ describe('evaluateMethodologyGoal: уровни и достигнутая цел
 
     it('критерий «не применимо» (обрыв связи, неизвестные факты) — уровень не определить, прокола нет', () => {
         const goal = goalOf(results({ 'pres.demo_agreed': 'not_applicable' }));
-        expect(goal?.levels.map(level => level.achieved)).toEqual([
-            null,
-            null,
-        ]);
+        expect(goal?.levels.map(level => level.achieved)).toEqual([null, null]);
         expect(goal?.achieved).toBeNull();
         expect(goal?.mainFailure).toBeNull();
     });

@@ -13,7 +13,10 @@ import {
     type MethodologyGoalFields,
     type MethodologyGoalLevel,
 } from '../methodology-goal.types';
-import { CHECKPOINT_CODE_PATTERN, type Methodology } from '../methodology.types';
+import {
+    CHECKPOINT_CODE_PATTERN,
+    type Methodology,
+} from '../methodology.types';
 
 /**
  * Swagger-описание полей конфига для блока цели (03.12.2026): `fail` пункта,

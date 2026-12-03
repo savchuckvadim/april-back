@@ -117,10 +117,10 @@ const preview = (methodology: Methodology, outcome = PASS_OUTCOME) =>
 
 /** Итог методики через глобальный ValidationPipe приёма разбора. */
 async function accepted(body: Record<string, unknown>): Promise<unknown> {
-    const result: unknown = await createGlobalValidationPipe().transform(
-        body,
-        { type: 'body', metatype: AgentMethodologyOutcomeDto },
-    );
+    const result: unknown = await createGlobalValidationPipe().transform(body, {
+        type: 'body',
+        metatype: AgentMethodologyOutcomeDto,
+    });
     return JSON.parse(JSON.stringify(result));
 }
 

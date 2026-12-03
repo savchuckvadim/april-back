@@ -28,9 +28,9 @@ describe('итог методики без раскладки «от цели»:
         };
         expect(methodologyHasLayout(groupsOnly)).toBe(false);
         const outcome = outcomeOf(groupsOnly);
-        expect(
-            withMethodologyLayout(groupsOnly, 'presentation', outcome),
-        ).toBe(outcome);
+        expect(withMethodologyLayout(groupsOnly, 'presentation', outcome)).toBe(
+            outcome,
+        );
         expect(Object.keys(outcome)).toEqual(
             expect.not.arrayContaining(LAYOUT_KEYS),
         );

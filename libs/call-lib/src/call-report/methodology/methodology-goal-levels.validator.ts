@@ -47,7 +47,9 @@ function levelPointOf(
 ): MethodologyCheckpoint | undefined {
     const checkpoint = configs.get(code);
     if (checkpoint === undefined) {
-        errors.push(`${path}: пункт «${code}» не найден среди пунктов методики`);
+        errors.push(
+            `${path}: пункт «${code}» не найден среди пунктов методики`,
+        );
         return undefined;
     }
     if (checkpointKindOf(checkpoint) === 'error') {

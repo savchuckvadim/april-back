@@ -33,11 +33,13 @@ describe('страница звонка: группы и бейджи пункт
     });
 
     it('ни у одной группы пунктов звонка нет названия — поля groups нет, группа и бейдж у пунктов остаются', () => {
-        const untitled = methodologyOf(goalAnalysis({ groupTitles: undefined }));
+        const untitled = methodologyOf(
+            goalAnalysis({ groupTitles: undefined }),
+        );
         expect('groups' in untitled).toBe(false);
-        expect(
-            rowOf(untitled, 'Выяснил рабочие задачи клиента'),
-        ).toMatchObject({ group: 'needs', badge: 'Задачи клиента' });
+        expect(rowOf(untitled, 'Выяснил рабочие задачи клиента')).toMatchObject(
+            { group: 'needs', badge: 'Задачи клиента' },
+        );
         // Название есть только у группы, которой среди пунктов звонка нет.
         const foreign = methodologyOf(
             goalAnalysis({ groupTitles: { other: 'Другая группа' } }),
