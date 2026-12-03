@@ -164,6 +164,12 @@ export interface CallMethodologyPassOutcome {
     tokens: number | null;
     /** Верхняя норма доли речи менеджера для типа; null — не нормируется. */
     talkRatioMax: number | null;
+    /**
+     * Блок правила холодного звонка был в задании прохода — потребности не
+     * оценивались, расчёт методики идёт с той же поправкой, что у штатного
+     * разбора. Нет поля — без поправки.
+     */
+    needsNotAssessed?: boolean;
 }
 
 /**
@@ -313,10 +319,10 @@ export class CallFocusAnalysisService {
             knowledge: resolved.methodology.knowledge,
             relevance: methodologyRelevanceFor(resolved, callType),
         });
+        const common = await this.commonTailOf(domain, callType);
         const response = await this.callMethodology(
             pass,
-            methodologyContextOf(materials) +
-                (await this.commonTailOf(domain, callType)).tail,
+            methodologyContextOf(materials) + common.tail,
             this.buildUserContent(text, callType, passportBlock),
             domain,
             // Повтора у разовой проверки нет — тревогу не откладываем.
@@ -328,6 +334,10 @@ export class CallFocusAnalysisService {
             model: response.model,
             tokens: longTokens(response.usage?.totalTokens ?? null, long),
             talkRatioMax: materials.talkRatioMax,
+            // Как у штатного разбора: блок правила был в задании прохода.
+            ...(isColdDemoInTask(common.rulesTag)
+                ? { needsNotAssessed: true }
+                : {}),
         };
     }
 

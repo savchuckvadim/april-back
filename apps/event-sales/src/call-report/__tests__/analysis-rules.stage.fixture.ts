@@ -45,6 +45,13 @@ export function runRulesStage(
     const analysisIntake = {
         intake: jest.fn().mockResolvedValue({ aiId: '9', smartItemId: 777 }),
     };
+    const alerts = {
+        notifyIfNeeded: jest.fn().mockResolvedValue({
+            status: 'skipped',
+            kind: null,
+            delivered: [],
+        }),
+    };
     const processor = new CallReportProcessor(
         {
             executeAnalyze: jest.fn().mockResolvedValue({
@@ -96,24 +103,27 @@ export function runRulesStage(
                 source: 'builtin',
             }),
         } as never,
-        {
-            notifyIfNeeded: jest.fn().mockResolvedValue({
-                status: 'skipped',
-                kind: null,
-                delivered: [],
-            }),
-        } as never,
+        alerts as never,
     );
+    /** Что ушло в приём: разбор, как его отдал конвейер. */
+    const intakeArg = (): AgentCallAnalysisDto =>
+        (
+            analysisIntake.intake.mock.calls[0] as unknown[]
+        )[2] as AgentCallAnalysisDto;
     return {
         handle: () => processor.handleAnalyze(makeJob()),
+        intakeArg,
+        /** Что ушло в алерт руководителю в день звонка. */
+        alerted: (): AgentCallAnalysisDto =>
+            (
+                alerts.notifyIfNeeded.mock.calls[0] as unknown[]
+            )[1] as AgentCallAnalysisDto,
         /** Разбор после приёма — как он ложится в ais. */
         accepted: (): AgentCallAnalysisDto =>
             prepareAgentAnalysis(
                 '42',
                 'call-report-analyzer',
-                (
-                    analysisIntake.intake.mock.calls[0] as unknown[]
-                )[2] as AgentCallAnalysisDto,
+                intakeArg(),
                 700,
                 quietLogger(),
             ),

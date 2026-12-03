@@ -108,6 +108,8 @@ describe('applyColdDemoRule', () => {
             expect(JSON.parse(JSON.stringify(result))).not.toHaveProperty(
                 'needsFound',
             );
+            // Явный признак «не оценивалось» — для читателей «нет поля = нет».
+            expect(result.needsNotAssessed).toBe(true);
             expect(logger.log).toHaveBeenCalledWith(
                 expect.stringContaining('раздел NEEDS (актуальность 60)'),
             );
@@ -229,9 +231,14 @@ describe('applyAnalysisRules и приём разбора', () => {
             NEEDS_OFF,
         );
         expect(ruled.needsFound).toBeUndefined();
+        expect(ruled.needsNotAssessed).toBe(true);
         expect(old.sections?.find(item => item.section === 'NEEDS')).toEqual(
             SECTIONS[1],
         );
         expect(old.needsFound).toBe(false);
+        // Без правила форма записи прежняя: признака в разборе нет.
+        expect(JSON.parse(JSON.stringify(old))).not.toHaveProperty(
+            'needsNotAssessed',
+        );
     });
 });

@@ -142,7 +142,9 @@ describe('правило холодного звонка: следствия п�
             'needsFound',
         );
         expect(liteRow(ruled).style.needsFound).toBeNull();
+        expect(liteRow(ruled).style.needsNotAssessed).toBe(true);
         expect(liteRow(old).style.needsFound).toBe(false);
+        expect(liteRow(old).style).not.toHaveProperty('needsNotAssessed');
         expect(resolveLiteSignal(liteRow(ruled))?.kind).not.toBe(
             'presentation_no_needs',
         );

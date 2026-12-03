@@ -120,6 +120,25 @@ describe('versions.rules — метка правил разбора портал
         });
     });
 
+    it('без правил — версии слово в слово как на проде (литерал снят с 863c8eba)', () => {
+        const PROD = {
+            prompt: 'focus-v3.5-2026-11-26',
+            rubric: 'sections-7-v2',
+            registry: 'abc',
+            attribution: '2026-08-24',
+            classifier: '2026-10-21',
+        };
+        // JSON — сравнение и состава, и порядка ключей записи.
+        expect(JSON.stringify(buildAnalysisVersions('abc'))).toBe(
+            JSON.stringify(PROD),
+        );
+        expect(
+            JSON.stringify(
+                buildAnalysisVersions('abc', 'polyansky@1.0.0', null),
+            ),
+        ).toBe(JSON.stringify({ ...PROD, methodology: 'polyansky@1.0.0' }));
+    });
+
     it('rulesTagOf: метка из служебного поля разбора; нет или пусто — null', () => {
         expect(rulesTagOf({ rulesTag: 'cold-demo@1' })).toBe('cold-demo@1');
         expect(rulesTagOf({})).toBeNull();

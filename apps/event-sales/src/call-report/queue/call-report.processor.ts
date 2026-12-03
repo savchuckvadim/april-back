@@ -53,6 +53,7 @@ import {
     CALL_REPORT_REGISTRY_BUILTIN,
 } from '../contracts/call-report-versions.const';
 import { analysisRulesTypeShiftNotes } from '../analysis-rules/analysis-rules.util';
+import { analysisWithRules } from '../../agent-gate/services/agent-analysis-rules.util';
 import { CLASSIFY_ESCALATION_CONFIDENCE } from '../services/call-classify-step.service';
 import { CallReportAlertService } from '../services/call-report-alert.service';
 import { CallComplianceReviewService } from '../services/call-compliance-review.service';
@@ -579,11 +580,13 @@ export class CallReportProcessor {
                     `смарт-элемент ${written.smartItemId ?? '—'}`,
             );
             // Алерт РОПу в день звонка (риск-флаг / срочный коучинг) —
-            // после успешной записи разбора; fail-open внутри сервиса.
+            // после успешной записи разбора; fail-open внутри сервиса. Разбор
+            // — после страховок правил портала, как его записал приём (тип
+            // уже окончательный); портал без правил — тот же объект.
             if (!payload.skipAlerts) {
                 await this.alerts.notifyIfNeeded(
                     payload.domain,
-                    analysis,
+                    analysisWithRules(analysis),
                     row,
                     written.smartItemId ?? null,
                 );

@@ -20,7 +20,11 @@ import {
  *   оценивалось», а не «нет». Отсутствие поля уже означает «неизвестно» у
  *   всех читателей: поле карточки NEEDS_FOUND не пишется, факт страницы
  *   звонка не показывается, доли отчёта собственнику и сигналы его не
- *   считают.
+ *   считают;
+ * - ставится явный признак `needsNotAssessed: true` — там, где читатель
+ *   считает «нет поля» как «нет» (доля «показ под потребности» отчёта
+ *   собственнику, как на проде), «не оценивалось» отличается только по нему.
+ *   У разбора без правила признака нет — форма записи прежняя.
  *
  * Применяется к разбору целиком или никак: блок правила был в задании
  * (метка правил разбора несёт правило) И окончательный тип звонка — из
@@ -77,7 +81,14 @@ export function applyColdDemoRule(
         item => UNREACHED.has(item.section) && !isBare(item),
     );
     const assessed = needsAssessed(dto);
-    if (live.length === 0 && missing.length === 0 && !assessed) return dto;
+    if (
+        live.length === 0 &&
+        missing.length === 0 &&
+        !assessed &&
+        dto.needsNotAssessed === true
+    ) {
+        return dto;
+    }
     const note = `тип «${dto.callType}», потребности в таком звонке не оцениваются (${where})`;
     for (const item of live) {
         logger.log(
@@ -111,5 +122,6 @@ export function applyColdDemoRule(
               }
             : {}),
         needsFound: undefined,
+        needsNotAssessed: true,
     };
 }

@@ -220,8 +220,10 @@ function contactOf(
 /**
  * Презентация под потребности: полные спирали методики не ниже минимума;
  * без методики — показ состоялся после выявленных потребностей. Нет
- * показа — null (признак не применим); потребности не оценивались (правило
- * портала «холодный звонок») — тоже null, а не «показ без потребностей».
+ * показа — null (признак не применим). Потребности не оценивались по
+ * правилу портала (явный признак `needsNotAssessed` — сработала страховка
+ * «холодного звонка») — тоже null, а не «показ без потребностей»; у
+ * остальных разборов — как раньше: «да» только при needsFound = true.
  */
 function presentationByNeedsOf(row: OwnerReportCallInput): boolean | null {
     const spirals = row.methodology?.spiralsFull ?? null;
@@ -229,7 +231,8 @@ function presentationByNeedsOf(row: OwnerReportCallInput): boolean | null {
     if (spirals !== null && minFull !== null) return spirals >= minFull;
     const style = row.style;
     if (!style || style.presentationDone !== true) return null;
-    return style.needsFound === null ? null : style.needsFound;
+    if (style.needsNotAssessed === true) return null;
+    return style.needsFound === true;
 }
 
 function priceOf(price: {

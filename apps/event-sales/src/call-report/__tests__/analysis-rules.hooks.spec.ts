@@ -1,5 +1,4 @@
 import { Logger } from '@nestjs/common';
-import { LLM_MODELS } from '@lib/ai-rag';
 import {
     analysisRulesTagFor,
     analysisRulesTagForType,
@@ -12,7 +11,6 @@ import {
     portalPromptSettingsOf,
     portalRulesPromptFor,
 } from '../analysis-rules/portal-prompt.util';
-import { CallReportPipelineUseCase } from '../use-cases/call-report-pipeline.use-case';
 import {
     makeDeepService,
     makeFocusService,
@@ -21,34 +19,24 @@ import {
     RULES_DOMAIN,
     systemOf,
 } from './analysis-rules.fixture';
+import {
+    STUB_BLOCK as BLOCK,
+    STUB_CLASSIFY_BLOCK as CLASSIFY_BLOCK,
+    type AnalysisRulesRegistryStub,
+} from './analysis-rules.registry.stub';
 
 /**
  * Точки подключения правил разбора портала (02.12.2026) — проводка без
  * содержания правила: перечень подменён правилом-заглушкой с блоками-
  * метками. Блок разбора доходит до каждого прохода, синтеза, прохода
- * методики и цельного разбора — только у типов правила; блок классификатора
- * — до инструкции классификатора; метка правил — до разбора и сохранённых
- * проходов.
+ * методики и цельного разбора — только у типов правила; метка правил — до
+ * разбора и сохранённых проходов. Классификатор — analysis-rules.classify.
  */
 
-const BLOCK = '\n\nПРАВИЛО-ЗАГЛУШКА ДЛЯ ХОЛОДНОГО';
-const CLASSIFY_BLOCK = '\n\nКЛАССИФИКАТОР-ЗАГЛУШКА';
-
 jest.mock('../analysis-rules/analysis-rules.registry', () => ({
-    ANALYSIS_RULE_SPECS: {
-        cold_demo: {
-            version: 7,
-            callTypes: ['cold'],
-            block: '\n\nПРАВИЛО-ЗАГЛУШКА ДЛЯ ХОЛОДНОГО',
-            classifyBlock: '\n\nКЛАССИФИКАТОР-ЗАГЛУШКА',
-        },
-        connection_lost: {
-            version: 1,
-            callTypes: [],
-            block: '',
-            classifyBlock: '',
-        },
-    },
+    ANALYSIS_RULE_SPECS: jest.requireActual<AnalysisRulesRegistryStub>(
+        './analysis-rules.registry.stub',
+    ).STUB_RULE_SPECS,
 }));
 
 const WITH_RULES = {
@@ -195,10 +183,10 @@ describe('правила разбора: проводка в задания мо
         expect(dto?.extra?.focusPasses).toMatchObject({ rules: 'cold-demo@7' });
     });
 
-    it('проверка черновика методики: блок у прохода методики холодного', async () => {
+    it('проверка черновика методики: блок у прохода методики холодного; поправка «потребности не оценивались» — как у штатного разбора', async () => {
         const { service, calls } = makeFocusService(WITH_RULES);
 
-        await service.runMethodologyPass(
+        const cold = await service.runMethodologyPass(
             RULES_DOMAIN,
             'текст',
             'cold',
@@ -206,6 +194,17 @@ describe('правила разбора: проводка в задания мо
         );
 
         expect(systemOf(calls, 'call_focus_methodology')).toContain(BLOCK);
+        expect(cold?.needsNotAssessed).toBe(true);
+
+        const none = await makeFocusService(
+            NO_RULES,
+        ).service.runMethodologyPass(
+            RULES_DOMAIN,
+            'текст',
+            'cold',
+            POLYANSKY_RESOLVED,
+        );
+        expect(none).not.toHaveProperty('needsNotAssessed');
     });
 
     it('цельный разбор: блок у холодного, нет у презентации; метка — в разборе', async () => {
@@ -225,87 +224,4 @@ describe('правила разбора: проводка в задания мо
         expect(systemOf(none.calls, 'call_deep_analysis')).not.toContain(BLOCK);
         expect(persisted(noneDto)).not.toHaveProperty('rulesTag');
     });
-});
-
-/** Стадия ANALYZE: что получает классификатор дописками к инструкции. */
-function classifyExtraOf(settings: Record<string, unknown>) {
-    const classifyStep = {
-        run: jest.fn().mockResolvedValue({
-            callType: 'cold',
-            interlocutorRole: 'client',
-            confidence: 0.9,
-            reason: 'клиент',
-        }),
-    };
-    const useCase = new CallReportPipelineUseCase(
-        {} as never,
-        {} as never,
-        {
-            findPipelineById: jest.fn().mockResolvedValue({
-                id: '42',
-                domain: RULES_DOMAIN,
-                text: 'текст',
-                provider: 'yandex',
-                segments: null,
-            }),
-        } as never,
-        { create: jest.fn() } as never,
-        {
-            analyzeCall: jest
-                .fn()
-                .mockResolvedValue({ resume: null, recomendation: null }),
-        } as never,
-        classifyStep as never,
-        {
-            build: jest.fn().mockResolvedValue(null),
-            renderForPrompt: jest.fn(),
-            renderClassifyHint: jest.fn(),
-        } as never,
-        {
-            resolve: jest.fn().mockResolvedValue({
-                classifyEnabled: true,
-                llmModel: LLM_MODELS[0],
-                irrelevantConfidence: 0.7,
-                ...settings,
-            }),
-        } as never,
-        { get: jest.fn() } as never,
-        { route: jest.fn().mockResolvedValue({ kind: 'single' }) } as never,
-    );
-    return {
-        run: () =>
-            useCase.executeAnalyze({
-                domain: RULES_DOMAIN,
-                activityId: 700,
-                dealId: 9001,
-                durationSec: 600,
-                transcriptionId: '42',
-            }),
-        extra: () => (classifyStep.run.mock.calls[0] as unknown[])[4],
-    };
-}
-
-describe('правила разбора: классификатор', () => {
-    beforeEach(() => {
-        jest.spyOn(Logger.prototype, 'log').mockImplementation();
-        jest.spyOn(Logger.prototype, 'warn').mockImplementation();
-    });
-    afterEach(() => jest.restoreAllMocks());
-
-    it('правило с блоком классификатора — блок в дописке к инструкции', async () => {
-        const stage = classifyExtraOf(WITH_RULES);
-        await stage.run();
-
-        expect(stage.extra()).toBe(CLASSIFY_BLOCK);
-    });
-
-    it.each([NO_RULES, { presentationStrictness: 'strict' }])(
-        'без правил (%j) — дописки нет, как раньше',
-        async settings => {
-            const stage = classifyExtraOf(settings);
-            await stage.run();
-
-            expect(stage.extra()).toBeNull();
-        },
-    );
 });

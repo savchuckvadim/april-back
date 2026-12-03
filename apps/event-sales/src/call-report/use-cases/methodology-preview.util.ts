@@ -95,12 +95,15 @@ export function buildMethodologyPreviewResult(
     restoreUncappedScores(analysis);
     // Пункты считаются по типу, с которым шёл проход (приор классификатора).
     if (callType !== null) analysis.callType = callType;
+    // Потребности не оценивались (блок правила холодного звонка был в
+    // задании прохода) — та же поправка фактов, что у штатного разбора.
     applyMethodologyToDto(
         analysis,
         resolved,
         outcome.result,
         outcome.talkRatioMax,
         verified?.verification,
+        { needsNotAssessed: outcome.needsNotAssessed === true },
     );
     if (analysis.methodology) {
         analysis.methodology.checkpoints = placeCheckpointTimes(

@@ -19,6 +19,7 @@ import {
     toUserIds,
 } from './portal-ai-settings.json.util';
 import { toAnalysisRules } from './portal-analysis-rules.types';
+import { warnAnalysisRulesJunk } from './portal-analysis-rules.junk.util';
 import { normalizeTranscriptionRoute } from './portal-transcription-route.types';
 
 /** Поля, которые редактируются снаружи (lastScanAt пишет только планировщик). */
@@ -305,6 +306,7 @@ export class PortalAiSettingsPrismaRepository
 
     /** Строка Prisma → доменный тип; Json-колонка приводится к number[]. */
     private toRecord(row: PortalAiSettings): PortalAiSettingsRecord {
+        warnAnalysisRulesJunk(row.domain, row.settings, this.logger);
         return {
             enabled: row.enabled,
             deepAnalysisEnabled: row.deepAnalysisEnabled,

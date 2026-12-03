@@ -45,6 +45,20 @@ describe('mapLiteStyle', () => {
         ).toBeNull();
     });
 
+    it('признак «потребности не оценивались» — только когда страховка правила его поставила', () => {
+        expect(mapLiteStyle({ needsNotAssessed: true }).needsNotAssessed).toBe(
+            true,
+        );
+        for (const value of [false, 'true', null, undefined]) {
+            expect(
+                mapLiteStyle({ needsFound: false, needsNotAssessed: value }),
+            ).not.toHaveProperty('needsNotAssessed');
+        }
+        expect(mapLiteStyle({ needsFound: true })).not.toHaveProperty(
+            'needsNotAssessed',
+        );
+    });
+
     it('разбора нет — все маркеры null', () => {
         expect(mapLiteStyle(null)).toEqual(emptyStyle());
     });

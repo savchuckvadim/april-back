@@ -5,6 +5,7 @@ import {
     methodologyPassModeOf,
     type Methodology,
     type MethodologyAnalysisView,
+    type MethodologyCap,
     type MethodologyEvaluation,
     type MethodologyOutcome,
     type MethodologyVerification,
@@ -106,11 +107,29 @@ export function buildMethodologyPass(
  * Поправки фактов методики: `needsNotAssessed` — потребности в звонке не
  * оценивались (блок правила холодного звонка был в задании), факты
  * «выявлены ли» и «сколько» неизвестны — ограничители и пункты по ним не
- * срабатывают.
+ * срабатывают; молчат и ограничители ядра о связи показа с потребностями
+ * (NEEDS_LINK_CORE_CAPS).
  */
 export interface MethodologyFactsOptions {
     needsNotAssessed?: boolean;
 }
+
+/**
+ * Ограничители ядра, которые судят показ по связи с потребностями клиента:
+ * при «потребности не оценивались» им не на что опереться — снимаются.
+ * Пункты методики и сигналы по спиралям не трогаются.
+ */
+export const NEEDS_LINK_CORE_CAPS: readonly string[] = [
+    'core.presentation_without_need_link',
+];
+
+/** Ограничители ядра с поправкой на «потребности не оценивались». */
+export const coreCapsFor = (
+    facts: MethodologyFactsOptions,
+): readonly MethodologyCap[] =>
+    facts.needsNotAssessed
+        ? CORE_CAPS.filter(cap => !NEEDS_LINK_CORE_CAPS.includes(cap.code))
+        : CORE_CAPS;
 
 /** Срез разбора для фактов методики — только нужные поля. */
 export function toMethodologyView(
@@ -186,7 +205,7 @@ export function evaluateMethodologyOfDto(
         view: toMethodologyView(dto, facts),
         methodology,
         pass,
-        coreCaps: CORE_CAPS,
+        coreCaps: coreCapsFor(facts),
         norms: { talkRatioPct: talkRatioMax },
         ...(verification ? { verification } : {}),
     });

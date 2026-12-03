@@ -1,4 +1,10 @@
 import { Logger } from '@nestjs/common';
+import type { AgentCallAnalysisDto } from '../../agent-gate/dto/agent-analysis-request.dto';
+import {
+    evaluateMethodologyOfDto,
+    NEEDS_LINK_CORE_CAPS,
+} from '../services/call-focus-methodology.util';
+import { buildMethodologyPreviewResult } from '../use-cases/methodology-preview.util';
 import {
     makeFocusService,
     POLYANSKY_RESOLVED,
@@ -12,7 +18,9 @@ import {
  * потребности не оценивались, факты «выявлены ли» и «сколько» для
  * ограничителей неизвестны. Методика Полянского `cold.no_diagnostics`
  * (итог холодного не выше 7) и ядро `core.presentation_without_needs`
- * (презентация не выше 6) без правила срезают, с правилом — молчат.
+ * (презентация не выше 6) без правила срезают, с правилом — молчат. Ядро
+ * `core.presentation_without_need_link` (показ без связи с потребностями)
+ * при «потребности не оценивались» тоже молчит (ревью W5г).
  */
 
 /**
@@ -64,6 +72,81 @@ async function run(analysisRules: string[]) {
         )?.score,
     };
 }
+
+describe('правило холодного звонка и ограничитель ядра «показ не связан с задачами»', () => {
+    /** Звонок под показ: виток показа без связи с потребностью клиента. */
+    const dto = {
+        callType: 'call',
+        score: 8,
+        presentationDone: true,
+        sections: [{ section: 'PRESENTATION', relevance: 80, score: 8 }],
+    } as AgentCallAnalysisDto;
+    const pass = {
+        checkpoints: [],
+        spirals: [
+            {
+                need: null,
+                feature: 'поиск',
+                link: null,
+                benefit: 'час вместо дня',
+                question: null,
+                clientAnswer: null,
+            },
+        ],
+    };
+    const capsOf = (needsNotAssessed: boolean): string[] =>
+        evaluateMethodologyOfDto(
+            dto,
+            POLYANSKY_RESOLVED,
+            pass,
+            null,
+            undefined,
+            {
+                needsNotAssessed,
+            },
+        ).capsTriggered.map(cap => cap.code);
+
+    it('без правила — срабатывает; потребности не оценивались — молчит', () => {
+        expect(NEEDS_LINK_CORE_CAPS).toEqual([
+            'core.presentation_without_need_link',
+        ]);
+        expect(capsOf(false)).toContain('core.presentation_without_need_link');
+        expect(capsOf(true)).not.toContain(
+            'core.presentation_without_need_link',
+        );
+    });
+});
+
+describe('проверка черновика методики — та же поправка, что у штатного разбора', () => {
+    /** Готовый разбор холодного: показ был, «потребности не выявлены». */
+    const analysis = (): AgentCallAnalysisDto =>
+        ({
+            callType: 'cold',
+            score: 9,
+            needsFound: false,
+            presentationDone: true,
+            sections: [{ section: 'PRESENTATION', relevance: 20, score: 8 }],
+        }) as AgentCallAnalysisDto;
+    const capsOf = (needsNotAssessed?: true): string[] =>
+        buildMethodologyPreviewResult(
+            analysis(),
+            'cold',
+            POLYANSKY_RESOLVED,
+            {
+                result: { checkpoints: [], spirals: null },
+                model: null,
+                tokens: null,
+                talkRatioMax: null,
+                ...(needsNotAssessed ? { needsNotAssessed } : {}),
+            },
+            null,
+        ).capsTriggered.map(cap => cap.code);
+
+    it('блок правила был в задании прохода — ограничители по потребностям молчат, как в бою', () => {
+        expect(capsOf()).toContain('core.presentation_without_needs');
+        expect(capsOf(true)).not.toContain('core.presentation_without_needs');
+    });
+});
 
 describe('правило холодного звонка и ограничители по потребностям', () => {
     beforeEach(() => {

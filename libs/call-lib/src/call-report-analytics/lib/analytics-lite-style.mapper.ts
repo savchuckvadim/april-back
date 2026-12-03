@@ -20,6 +20,10 @@ export function mapLiteStyle(
         talkRatioPct: asNumber(analysis.talkRatioPct),
         questionsCount: asNumber(analysis.questionsCount),
         needsFound: asBoolean(analysis.needsFound),
+        // Только у разбора, где сработала страховка правила портала.
+        ...(analysis.needsNotAssessed === true
+            ? { needsNotAssessed: true as const }
+            : {}),
         needsCount: countOf(analysis.needs),
         presentationDone: asBoolean(analysis.presentationDone),
         productsOfferedCount: countOf(analysis.productsOffered),

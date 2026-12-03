@@ -30,7 +30,8 @@ export type AnalysisRuleGuard = (
 /**
  * Страховки правил разбора портала в порядке перечня: холодный звонок —
  * раздел «Выявление потребностей» неактуален (agent-analysis-cold-demo);
- * чек-листы при обрыве связи — недошедшие пункты «не оценивались»
+ * чек-листы при обрыве связи — пункты, не выполненные к моменту обрыва,
+ * «не оценивались»
  * (agent-analysis-checklist-lost).
  */
 const ANALYSIS_RULE_GUARDS: readonly AnalysisRuleGuard[] = [
@@ -61,4 +62,19 @@ export function applyAnalysisRules(
         (current, guard) => guard(where, current, rulesTag, logger),
         dto,
     );
+}
+
+/** Без журнала: строки страховок пишет приём того же разбора. */
+const SILENT_LOG: Pick<Logger, 'log'> = { log: () => undefined };
+
+/**
+ * Разбор для читателей вне приёма (алерт руководителю в день звонка): те же
+ * страховки правил портала, что при приёме, на окончательном типе, — без
+ * повторных строк в журнал. Разбор без метки правил (портал без правил) —
+ * тот же объект.
+ */
+export function analysisWithRules(
+    dto: AgentCallAnalysisDto,
+): AgentCallAnalysisDto {
+    return applyAnalysisRules('', dto, SILENT_LOG);
 }
