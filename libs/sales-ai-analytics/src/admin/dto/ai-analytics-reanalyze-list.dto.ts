@@ -24,16 +24,17 @@ import { IsBooleanFlag } from '@lib/core/decorators/dto/boolean-flag.decorator';
 import { CALL_TRANSCRIPTION_ID_PATTERN } from '@lib/call-lib/call-report/call-catch-up/call-retranscribe.types';
 import {
     REANALYSIS_LIST_LIMITS,
-    REANALYSIS_LIST_RUN_KEY_PATTERN,
+    REANALYSIS_LIST_STATUS_KEY_PATTERN,
 } from '../../contracts/reanalysis-list.types';
 import type {
     ReanalyzeListRunResult,
     ReanalyzeListStatusResult,
 } from '../services/ai-analytics-reanalyze-list.service';
+import {
+    normalizeTranscriptionIds,
+    trimLower,
+} from './ai-analytics-dto.transforms';
 import { AiAnalyticsReanalysisRunStatusDto } from './ai-analytics-reanalyze-status.dto';
-
-const trimLower = ({ value }: { value: unknown }): unknown =>
-    typeof value === 'string' ? value.trim().toLowerCase() : value;
 
 const DOMAIN_EXAMPLE = 'garantservisvoronezh.bitrix24.ru';
 const RUN_KEY_EXAMPLE = 'list:3f9a1c0b7d2e';
@@ -45,9 +46,9 @@ class AiAnalyticsReanalyzeListDomainDto {
         example: DOMAIN_EXAMPLE,
         type: String,
     })
+    @Transform(trimLower)
     @IsString()
     @IsNotEmpty({ message: 'domain обязателен' })
-    @Transform(trimLower)
     domain: string;
 }
 
@@ -56,7 +57,8 @@ export class AiAnalyticsReanalyzeListRunDto extends AiAnalyticsReanalyzeListDoma
     @ApiProperty({
         description:
             `Номера транскрипций портала, от ${REANALYSIS_LIST_LIMITS.min} до ` +
-            `${REANALYSIS_LIST_LIMITS.max}, без повторов. Переразбираются все, ` +
+            `${REANALYSIS_LIST_LIMITS.max}, без повторов (ведущие нули ` +
+            'отбрасываются: 071869 и 71869 — повтор). Переразбираются все, ' +
             'у кого есть готовая расшифровка и активный разбор, — даже если ' +
             'разбор уже текущей версии промпта; остальные пропускаются с ' +
             'причиной в статусе.',
@@ -65,6 +67,8 @@ export class AiAnalyticsReanalyzeListRunDto extends AiAnalyticsReanalyzeListDoma
         minItems: REANALYSIS_LIST_LIMITS.min,
         maxItems: REANALYSIS_LIST_LIMITS.max,
     })
+    @Type(() => String)
+    @Transform(normalizeTranscriptionIds)
     @IsArray()
     @ArrayMinSize(REANALYSIS_LIST_LIMITS.min, {
         message: 'transcriptionIds: нужен хотя бы один номер',
@@ -73,7 +77,6 @@ export class AiAnalyticsReanalyzeListRunDto extends AiAnalyticsReanalyzeListDoma
         message: `transcriptionIds: не больше ${REANALYSIS_LIST_LIMITS.max} номеров`,
     })
     @ArrayUnique({ message: 'transcriptionIds: номера не должны повторяться' })
-    @Type(() => String)
     @IsString({ each: true })
     @Matches(CALL_TRANSCRIPTION_ID_PATTERN, {
         each: true,
@@ -122,15 +125,18 @@ export class AiAnalyticsReanalyzeListRunResultDto
 
     @ApiProperty({
         description:
-            'Ключ прогона по списку — по нему читается статус (reanalyze-calls-status). ' +
-            'Тот же список в другом порядке даёт тот же ключ.',
+            'Ключ статуса прогона по списку — по нему читается статус ' +
+            '(reanalyze-calls-status). Тот же список в другом порядке даёт ' +
+            'тот же ключ; у dryRun ключ с окончанием :dry — его статус ' +
+            'отдельный и боевой не затирает.',
         example: RUN_KEY_EXAMPLE,
         type: String,
     })
     runKey: string;
 
     @ApiProperty({
-        description: 'Номера транскрипций прогона в порядке запроса.',
+        description:
+            'Номера транскрипций прогона без ведущих нулей, в порядке запроса.',
         example: ['71869', '71902'],
         type: [String],
     })
@@ -182,13 +188,15 @@ export class AiAnalyticsReanalyzeListRunResultDto
 /** Запрос статуса прогона по списку. */
 export class AiAnalyticsReanalyzeListStatusQueryDto extends AiAnalyticsReanalyzeListDomainDto {
     @ApiProperty({
-        description: 'Ключ прогона из ответа запуска (runKey).',
+        description:
+            'Ключ статуса из ответа запуска (runKey): list: и 12 знаков hex, ' +
+            'у dryRun — с окончанием :dry.',
         example: RUN_KEY_EXAMPLE,
         type: String,
     })
     @IsString()
-    @Matches(REANALYSIS_LIST_RUN_KEY_PATTERN, {
-        message: 'runKey: ожидается list: и 12 знаков hex',
+    @Matches(REANALYSIS_LIST_STATUS_KEY_PATTERN, {
+        message: 'runKey: ожидается list: и 12 знаков hex (у dryRun — с :dry)',
     })
     runKey: string;
 }
@@ -196,7 +204,7 @@ export class AiAnalyticsReanalyzeListStatusQueryDto extends AiAnalyticsReanalyze
 /** Статус прогона по списку: статус прогона плюс ключ и номера списка. */
 export class AiAnalyticsReanalysisListRunStatusDto extends AiAnalyticsReanalysisRunStatusDto {
     @ApiProperty({
-        description: 'Ключ прогона по списку.',
+        description: 'Ключ статуса прогона по списку (у dryRun — с :dry).',
         example: RUN_KEY_EXAMPLE,
         type: String,
         required: false,

@@ -7,6 +7,7 @@
  * Без DI, Bitrix и `new Date()`.
  */
 import { pickActiveAnalysis } from '@lib/call-lib';
+import { sameAnalysisRulesTag } from '@lib/portal-lib/store/ai-settings/portal-analysis-rules.types';
 import {
     REANALYSIS_LIST_RUN_FIELD,
     REANALYSIS_LIST_SKIP_REASONS,
@@ -16,6 +17,13 @@ import {
     type ReanalysisListSkipReason,
     type ReanalysisRunStatus,
 } from '@lib/sales-ai-analytics';
+import { callTypeOfAnalysis } from '../services/call-analysis-rerun.service';
+import {
+    recordMethodologyTag,
+    type ReanalysisMethodology,
+} from './call-report-reanalyze.methodology';
+import { recordRulesTagOf } from './call-report-retest-rules.util';
+import { promptVersionOf } from './call-report-retest.util';
 import { initialRunStatus } from './call-report-reanalyze.status';
 import {
     analysisByTranscription,
@@ -74,12 +82,46 @@ export function isOwnDomain(
     return (row.domain ?? '').toLowerCase() === domain.toLowerCase();
 }
 
+/** Версии, с которыми звонок разобрался бы сейчас. */
+export interface ReanalysisListCurrentVersions {
+    prompt: string;
+    /** Метка правил разбора портала для типа задания; правил нет — null. */
+    rulesTagFor: (callType: string | null) => string | null;
+    /** Методика портала; null — не выбрана. */
+    methodology: ReanalysisMethodology | null;
+}
+
+/**
+ * Запись сделана с теми же версиями, что дал бы переразбор сейчас: промпт,
+ * правила разбора портала и методика — для типа задания звонка (приор
+ * классификатора, как у повторного прогона).
+ */
+export function hasCurrentVersions(
+    userResult: unknown,
+    current: ReanalysisListCurrentVersions,
+): boolean {
+    const taskType = callTypeOfAnalysis(userResult);
+    const methodologyTag = current.methodology?.appliesTo(taskType)
+        ? current.methodology.tag
+        : null;
+    return (
+        promptVersionOf(userResult) === current.prompt &&
+        sameAnalysisRulesTag(
+            recordRulesTagOf(userResult),
+            current.rulesTagFor(taskType),
+        ) &&
+        recordMethodologyTag(userResult) === methodologyTag
+    );
+}
+
 /**
  * Кандидаты по списку: каждая транскрипция списка (повторы — один раз)
  * своего портала с готовой расшифровкой и активным разбором. Серия
  * промпта и методика не проверяются — переразбираются все. Пропуски:
  * чужой портал, нет транскрипции или расшифровки, нет разбора, нет
- * активной записи, активная запись уже сделана этим прогоном (`runKey`).
+ * активной записи, активная запись уже сделана этим прогоном (`runKey`) с
+ * теми же версиями, что сейчас (сменились промпт, правила или методика —
+ * звонок переразбирается снова).
  */
 export function selectListCandidates(input: {
     domain: string;
@@ -87,6 +129,7 @@ export function selectListCandidates(input: {
     rows: ReadonlyMap<string, ReanalysisListRow>;
     records: readonly ReanalysisRecordView[];
     runKey: string;
+    current: ReanalysisListCurrentVersions;
 }): ReanalysisSelection {
     const grouped = analysisByTranscription(input.records);
     const skippedBy = emptyListSkipCounts();
@@ -108,7 +151,10 @@ export function selectListCandidates(input: {
             skippedBy.noActive += 1;
             continue;
         }
-        if (listRunMarkOf(old.user_result) === input.runKey) {
+        if (
+            listRunMarkOf(old.user_result) === input.runKey &&
+            hasCurrentVersions(old.user_result, input.current)
+        ) {
             skippedBy.doneInRun += 1;
             continue;
         }
@@ -120,9 +166,11 @@ export function selectListCandidates(input: {
 /**
  * Статус части прогона по списку. Прогон один на список: повтор запуска
  * продолжает прежние счётчики и после окончания прогона и при смене версии
- * промпта — сделанное не теряется, а уже переразобранные звонки отбор
- * пропускает (doneInRun). dryRun, как и у периода, считает с нуля и сам
- * ничего не продолжает. Период дат у списка пустой, сотрудники — все.
+ * промпта — сделанное не теряется, а уже переразобранные с теми же
+ * версиями звонки отбор пропускает (doneInRun). dryRun, как и у периода,
+ * считает с нуля и сам ничего не продолжает; его статус — под своим ключом
+ * (`runKey` — ключ записи статуса). Период дат у списка пустой, сотрудники
+ * — все.
  */
 export function initialListRunStatus(input: {
     data: ReanalysisListJobData;

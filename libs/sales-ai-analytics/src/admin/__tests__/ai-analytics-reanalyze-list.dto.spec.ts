@@ -64,6 +64,14 @@ describe('AiAnalyticsReanalyzeListRunDto', () => {
         }
     });
 
+    it('ведущие нули отбрасываются; тот же номер с нулями и без — повтор, 400', async () => {
+        const dto = await run({ transcriptionIds: ['0071869', '71902'] });
+        expect(dto.transcriptionIds).toEqual(['71869', '71902']);
+        await expect(
+            run({ transcriptionIds: ['071869', '71869'] }),
+        ).rejects.toBeInstanceOf(BadRequestException);
+    });
+
     it('dryRun: строка «false» — false, «true» — true; квота вне 1..50 — 400', async () => {
         const off = await run({ transcriptionIds: ids(2), dryRun: 'false' });
         expect(off.dryRun).toBe(false);
@@ -79,15 +87,22 @@ describe('AiAnalyticsReanalyzeListRunDto', () => {
 });
 
 describe('AiAnalyticsReanalyzeListStatusQueryDto', () => {
-    it('ключ из ответа запуска — проходит; чужой формат — 400', async () => {
+    it('ключ из ответа запуска (и dryRun с :dry) — проходит; чужой формат — 400', async () => {
         const runKey = reanalysisListRunKey(ids(15));
-        const dto = await transform(
-            AiAnalyticsReanalyzeListStatusQueryDto,
-            'query',
-            { domain: DOMAIN, runKey },
-        );
-        expect(dto.runKey).toBe(runKey);
-        for (const bad of ['2026-09-01..2026-09-30', 'list:XYZ', '']) {
+        for (const key of [runKey, `${runKey}:dry`]) {
+            const dto = await transform(
+                AiAnalyticsReanalyzeListStatusQueryDto,
+                'query',
+                { domain: DOMAIN, runKey: key },
+            );
+            expect(dto.runKey).toBe(key);
+        }
+        for (const bad of [
+            '2026-09-01..2026-09-30',
+            'list:XYZ',
+            `${runKey}:run`,
+            '',
+        ]) {
             await expect(
                 transform(AiAnalyticsReanalyzeListStatusQueryDto, 'query', {
                     domain: DOMAIN,

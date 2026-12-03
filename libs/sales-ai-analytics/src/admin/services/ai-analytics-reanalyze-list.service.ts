@@ -23,6 +23,7 @@ import {
 import {
     REANALYSIS_LIST_LIMITS,
     reanalysisListRunKey,
+    reanalysisListStatusKey,
     uniqueTranscriptionIds,
     type ReanalysisListJobData,
 } from '../../contracts/reanalysis-list.types';
@@ -42,9 +43,9 @@ export interface ReanalyzeListRunInput {
 /** Ответ ручки `POST admin/ai-analytics/reanalyze-calls`. */
 export interface ReanalyzeListRunResult {
     domain: string;
-    /** Ключ прогона — по нему читается статус. */
+    /** Ключ статуса прогона (у dryRun — с `:dry`): по нему читается статус. */
     runKey: string;
-    /** Номера списка без повторов, в порядке запроса. */
+    /** Номера списка без ведущих нулей и повторов, в порядке запроса. */
     transcriptionIds: string[];
     dryRun: boolean;
     dispatched: boolean;
@@ -69,9 +70,11 @@ export const REANALYZE_LIST_MESSAGES = {
         `Список транскрипций пуст или длиннее ${REANALYSIS_LIST_LIMITS.max} ` +
         'номеров: переразбор не поставлен.',
     hint:
-        'Порядок: dryRun → запуск → ждать finished: true. Страница звонка ' +
-        'показывает новый разбор сразу; пропуски — в skippedBy. Повтор ' +
-        'запуска с тем же списком уже переразобранные звонки пропускает. ' +
+        'Порядок: dryRun (свой статус с ключом …:dry) → запуск → ждать ' +
+        'finished: true. Страница звонка показывает новый разбор сразу; ' +
+        'пропуски и неполные разборы — в skippedBy и lastError. Повтор ' +
+        'запуска с тем же списком пропускает звонки, уже переразобранные с ' +
+        'теми же версиями промпта, правил и методики; неполные переразберёт. ' +
         'Недели и месяцы витрины пересобираются backfill с forceRefresh за ' +
         'месяцы этих звонков и cache/reset. Карточки в Битриксе не меняются.',
 } as const;
@@ -90,7 +93,11 @@ export class AiAnalyticsReanalyzeListService {
         const dryRun = input.dryRun === true;
         const base = {
             domain: input.domain,
-            runKey: reanalysisListRunKey(transcriptionIds),
+            // У dryRun свой ключ статуса — боевой статус он не затирает.
+            runKey: reanalysisListStatusKey(
+                reanalysisListRunKey(transcriptionIds),
+                dryRun,
+            ),
             transcriptionIds,
             dryRun,
             quota,

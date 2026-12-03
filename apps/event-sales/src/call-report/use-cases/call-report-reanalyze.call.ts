@@ -31,7 +31,11 @@ export class ReanalysisCallWriter {
 
     /**
      * Новая запись + superseded старой; сбой — итог с текстом ошибки (пул
-     * считает его). `runKey` — ключ прогона по списку для метки записи.
+     * считает его). `runKey` — ключ прогона по списку для метки записи; у
+     * списка неполный итог (часть проходов не собралась) — сбой: новая
+     * запись без меток догона ушла бы ночному догону, а он переписывает
+     * карточку в Битриксе. Старая запись остаётся активной, повтор того же
+     * списка переразберёт звонок. У периода — как раньше.
      */
     async reanalyze(
         candidate: ReanalysisCandidate,
@@ -50,6 +54,18 @@ export class ReanalysisCallWriter {
             });
             if (outcome === null) {
                 return { ok: false, error: 'модель не вернула разбор' };
+            }
+            const incomplete = outcome.dto.incompleteParts ?? [];
+            if (runKey !== null && incomplete.length > 0) {
+                this.logger.warn(
+                    `Переразбор ${candidate.transcriptionId} (${runKey}) неполный: ${incomplete.join(', ')} — запись не создана`,
+                );
+                return {
+                    ok: false,
+                    error:
+                        `разбор неполный (не собрались: ${incomplete.join(', ')}) — ` +
+                        'прежний разбор оставлен, повтор списка переразберёт звонок',
+                };
             }
             // Разбор по разговору — длительность и сегменты всего разговора.
             const evidence = evidenceOf(outcome.row, outcome.conversation);

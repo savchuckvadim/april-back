@@ -162,18 +162,18 @@ export function estimateReanalysisCost(
  * серии старого промпта (null — версий не было): активная запись с
  * `reanalysisOf` + запись с этим id. Прошлые части и запуски входят — отчёт
  * покрывает всё окно. Переразбор по списку (метка
- * `REANALYSIS_LIST_RUN_FIELD`) в пары не идёт: там переразбирают и разборы
- * текущей версии — это не сравнение версий.
+ * `REANALYSIS_LIST_RUN_FIELD`) сам в пары не идёт — там переразбирают и
+ * разборы текущей версии, это не сравнение версий; вместо него берётся его
+ * предшественник (`pairHeadOf`).
  */
 export function pairsBySeries(
     records: readonly ReanalysisRecordView[],
 ): Map<string | null, VersionAgreementPair[]> {
     const result = new Map<string | null, VersionAgreementPair[]>();
     for (const [transcriptionId, own] of analysisByTranscription(records)) {
-        const fresh = pickActiveAnalysis(own);
+        const fresh = pairHeadOf(pickActiveAnalysis(own), own);
         const oldId =
-            fresh === null ||
-            stringField(fresh.user_result, REANALYSIS_LIST_RUN_FIELD) !== null
+            fresh === null
                 ? null
                 : stringField(fresh.user_result, 'reanalysisOf');
         const old = oldId === null ? undefined : own.find(r => r.id === oldId);
@@ -194,4 +194,28 @@ export function pairsBySeries(
         result.set(series, list);
     }
     return result;
+}
+
+/**
+ * «Новая» сторона пары: активная запись, а у переразбора по списку — первый
+ * предшественник по цепочке `reanalysisOf` без метки списка (например,
+ * переразбор периода, поверх которого прошёл список). Предшественника нет
+ * или цепочка замкнулась — null.
+ */
+function pairHeadOf<T extends ReanalysisRecordView>(
+    active: T | null,
+    own: readonly T[],
+): T | null {
+    const seen = new Set<string>();
+    let head = active;
+    while (
+        head !== null &&
+        stringField(head.user_result, REANALYSIS_LIST_RUN_FIELD) !== null
+    ) {
+        if (seen.has(head.id)) return null;
+        seen.add(head.id);
+        const previousId = stringField(head.user_result, 'reanalysisOf');
+        head = own.find(record => record.id === previousId) ?? null;
+    }
+    return head;
 }

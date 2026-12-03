@@ -1,8 +1,11 @@
 import {
     isReanalysisListJob,
     isReanalysisListRun,
+    normalizeTranscriptionId,
     REANALYSIS_LIST_RUN_KEY_PATTERN,
+    REANALYSIS_LIST_STATUS_KEY_PATTERN,
     reanalysisListRunKey,
+    reanalysisListStatusKey,
     uniqueTranscriptionIds,
 } from '../reanalysis-list.types';
 import {
@@ -32,12 +35,30 @@ describe('reanalysisListRunKey', () => {
         expect(reanalysisListRunKey(['71869', '71902'])).not.toBe(key);
     });
 
-    it('номера без повторов — в порядке первого появления', () => {
+    it('номера без повторов — в порядке первого появления; ведущие нули отбрасываются', () => {
         expect(uniqueTranscriptionIds(['3', '1', '3', '2', '1'])).toEqual([
             '3',
             '1',
             '2',
         ]);
+        expect(
+            uniqueTranscriptionIds(['0071869', '71869', '0', 'abc']),
+        ).toEqual(['71869', '0', 'abc']);
+        expect(normalizeTranscriptionId('000')).toBe('0');
+        expect(reanalysisListRunKey(['071869'])).toBe(
+            reanalysisListRunKey(['71869']),
+        );
+    });
+
+    it('ключ статуса: у боевого — ключ прогона, у dryRun — с :dry; оба проходят формат статуса', () => {
+        const key = reanalysisListRunKey(['71869']);
+        expect(reanalysisListStatusKey(key, false)).toBe(key);
+        expect(reanalysisListStatusKey(key, undefined)).toBe(key);
+        expect(reanalysisListStatusKey(key, true)).toBe(`${key}:dry`);
+        expect(key).toMatch(REANALYSIS_LIST_STATUS_KEY_PATTERN);
+        expect(`${key}:dry`).toMatch(REANALYSIS_LIST_STATUS_KEY_PATTERN);
+        expect(`${key}:wet`).not.toMatch(REANALYSIS_LIST_STATUS_KEY_PATTERN);
+        expect(isReanalysisListRun({ runKey: `${key}:dry` })).toBe(true);
     });
 });
 

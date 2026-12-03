@@ -5,9 +5,11 @@
  * без проверки серии промпта и свежести методики.
  *
  * Прогон по списку опознаётся ключом `list:<хэш>` по множеству номеров
- * (порядок и повторы не важны): им ключуется запись статуса, им же
+ * (порядок, повторы и ведущие нули не важны): им ключуется запись статуса
+ * (у dryRun — свой ключ `…:dry`, боевой статус он не затирает), им же
  * помечается каждая новая запись разбора — повтор запуска с тем же списком
- * такие звонки пропускает. Чистые типы и функции без DI.
+ * пропускает такие звонки, пока у них те же версии промпта, правил разбора
+ * и методики. Чистые типы и функции без DI.
  */
 import { createHash } from 'node:crypto';
 import type {
@@ -24,16 +26,24 @@ export const REANALYSIS_LIST_RUN_PREFIX = 'list:';
 /** Длина хэша в ключе прогона, знаков hex. */
 const RUN_KEY_HASH_LENGTH = 12;
 
+/** Окончание ключа записи статуса у dryRun по списку. */
+export const REANALYSIS_LIST_DRY_SUFFIX = ':dry';
+
 /** Формат ключа прогона по списку: `list:` и 12 знаков hex. */
 export const REANALYSIS_LIST_RUN_KEY_PATTERN = new RegExp(
     `^${REANALYSIS_LIST_RUN_PREFIX}[0-9a-f]{${RUN_KEY_HASH_LENGTH}}$`,
 );
 
+/** Формат ключа статуса по списку: ключ прогона, у dryRun — с `:dry`. */
+export const REANALYSIS_LIST_STATUS_KEY_PATTERN = new RegExp(
+    `^${REANALYSIS_LIST_RUN_PREFIX}[0-9a-f]{${RUN_KEY_HASH_LENGTH}}(${REANALYSIS_LIST_DRY_SUFFIX})?$`,
+);
+
 /**
  * Поле `user_result` новой записи `agent-analysis`, сделанной прогоном по
  * списку: ключ прогона. По нему повтор запуска пропускает уже
- * переразобранные звонки, а отчёт согласия версий периода не берёт такие
- * пары.
+ * переразобранные звонки (пока версии те же), а отчёт согласия версий
+ * периода берёт для пары предшественника такой записи.
  */
 export const REANALYSIS_LIST_RUN_FIELD = 'reanalysisRun';
 
@@ -64,9 +74,25 @@ export function isReanalysisListJob(
     return 'transcriptionIds' in data;
 }
 
-/** Номера без повторов, в порядке первого появления. */
+/**
+ * Номер транскрипции без ведущих нулей: `0071869` и `71869` — одна строка
+ * (в базе номер — целое). Не цифры — как есть (их отсекает проверка формата).
+ */
+export function normalizeTranscriptionId(id: string): string {
+    return /^\d+$/.test(id) ? id.replace(/^0+(?=\d)/, '') : id;
+}
+
+/** Номера без ведущих нулей и без повторов, в порядке первого появления. */
 export function uniqueTranscriptionIds(ids: readonly string[]): string[] {
-    return [...new Set(ids)];
+    return [...new Set(ids.map(normalizeTranscriptionId))];
+}
+
+/** Ключ записи статуса прогона по списку: у dryRun — свой, с `:dry`. */
+export function reanalysisListStatusKey(
+    runKey: string,
+    dryRun: boolean | undefined,
+): string {
+    return dryRun === true ? `${runKey}${REANALYSIS_LIST_DRY_SUFFIX}` : runKey;
 }
 
 /**

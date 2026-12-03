@@ -67,7 +67,7 @@ const raw = (over: Record<string, unknown>) => ({
 });
 
 describe('AiAnalyticsReanalyzeListService.run', () => {
-    it('с очередью — джоба CALL_REPORT_REANALYZE части 1 со списком без повторов; ключ прогона в ответе', async () => {
+    it('с очередью — джоба CALL_REPORT_REANALYZE части 1 со списком без повторов и ведущих нулей; у dryRun ключ статуса с :dry', async () => {
         const dispatch = jest.fn().mockResolvedValue({ id: undefined });
         const service = new AiAnalyticsReanalyzeListService(
             {} as never,
@@ -75,7 +75,7 @@ describe('AiAnalyticsReanalyzeListService.run', () => {
         );
         const result = await service.run({
             domain: DOMAIN,
-            transcriptionIds: [...IDS, '71869'],
+            transcriptionIds: [...IDS, '071869'],
             dryRun: true,
             requestedBy: 'admin',
         });
@@ -97,13 +97,21 @@ describe('AiAnalyticsReanalyzeListService.run', () => {
         );
         expect(result).toEqual({
             domain: DOMAIN,
-            runKey: RUN_KEY,
+            runKey: `${RUN_KEY}:dry`,
             transcriptionIds: IDS,
             dryRun: true,
             dispatched: true,
             jobId,
             reason: null,
             quota: 300,
+        });
+
+        // Боевой запуск — ключ статуса без окончания, jobId — run.
+        await expect(
+            service.run({ domain: DOMAIN, transcriptionIds: IDS }),
+        ).resolves.toMatchObject({
+            runKey: RUN_KEY,
+            jobId: `call-report-reanalyze:${DOMAIN}:${RUN_KEY}:run:part-1`,
         });
     });
 

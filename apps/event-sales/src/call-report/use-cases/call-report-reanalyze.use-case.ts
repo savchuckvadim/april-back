@@ -10,7 +10,8 @@
  * Режим «по списку» (03.12.2026, ручка reanalyze-calls): та же джоба, тот
  * же пул и та же запись результата, но кандидаты — ровно заданные
  * транскрипции домена с активным разбором, без проверки серии и методики;
- * статус — по ключу списка, отчёт согласия версий не строится. Отбор
+ * статус — по ключу списка (у dryRun — свой), отчёт согласия версий не
+ * строится, неполный итог — сбой без новой записи. Отбор
  * каждого режима — свой план (`call-report-reanalyze.plan.ts`,
  * `call-report-reanalyze-list.plan.ts`), исполнение общее.
  *
@@ -121,7 +122,13 @@ export class CallReportReanalyzeUseCase {
         const settings = await this.settingsService.resolve(data.domain);
         const methodology = await this.methodologyOf(data.domain);
         const plan: ReanalysisRunPlan = isReanalysisListJob(data)
-            ? await this.listPlanner.plan({ data, versions, now })
+            ? await this.listPlanner.plan({
+                  data,
+                  versions,
+                  analysisRules: settings.analysisRules,
+                  methodology,
+                  now,
+              })
             : await this.periodPlanner.plan({
                   data,
                   versions,

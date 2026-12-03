@@ -189,13 +189,13 @@ describe('CallReportReanalyzeUseCase: прогон по списку', () => {
         });
         await useCase.execute({ ...LIST, dryRun: true }, NOW);
         expect(rerunService.rerun).not.toHaveBeenCalled();
-        expect(
-            ofType('call-report-reanalysis-run')[0].user_result,
-        ).toMatchObject({
+        const [status] = ofType('call-report-reanalysis-run');
+        expect(status.activity_id).toBe(`${RUN_KEY}:dry`);
+        expect(status.user_result).toMatchObject({
             dryRun: true,
             finished: true,
             candidates: 3,
-            runKey: RUN_KEY,
+            runKey: `${RUN_KEY}:dry`,
             estimate: { estimatedTokens: 6000, estimatedPrice: 9 },
         });
     });

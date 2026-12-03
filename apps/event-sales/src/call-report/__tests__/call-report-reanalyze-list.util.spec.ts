@@ -1,36 +1,25 @@
+import { reanalysisListRunKey } from '@lib/sales-ai-analytics';
 import {
-    REANALYSIS_LIST_SKIP_REASONS,
-    reanalysisListRunKey,
-    type ReanalysisRunStatus,
-} from '@lib/sales-ai-analytics';
-import {
-    initialListRunStatus,
+    hasCurrentVersions,
     listRunMarkOf,
     selectListCandidates,
+    type ReanalysisListCurrentVersions,
     type ReanalysisListRow,
 } from '../use-cases/call-report-reanalyze-list.util';
-import type {
-    ReanalysisRecordView,
-    ReanalysisSelection,
-} from '../use-cases/call-report-reanalyze.util';
-import {
-    buildAnalysisVersions,
-    CALL_REPORT_PROMPT_VERSION,
-    CALL_REPORT_REGISTRY_BUILTIN,
-} from '../contracts/call-report-versions.const';
+import type { ReanalysisRecordView } from '../use-cases/call-report-reanalyze.util';
+import { CALL_REPORT_PROMPT_VERSION } from '../contracts/call-report-versions.const';
 
 /**
  * Отбор по списку транскрипций: все транскрипции списка своего портала с
  * готовой расшифровкой и активным разбором — независимо от серии промпта;
  * пропуски по причинам списка; повторы номеров — один раз; уже
- * переразобранные этим прогоном — doneInRun. Статус прогона по списку:
- * ключ, номера, пустой период и счётчики повтора запуска.
+ * переразобранные этим прогоном с теми же версиями — doneInRun, сменились
+ * промпт, правила или методика — снова кандидат. Статус прогона —
+ * call-report-reanalyze-list.status.spec.ts.
  */
 const DOMAIN = 'garantservisvoronezh.bitrix24.ru';
-const NOW = new Date('2026-12-03T18:00:00Z');
 const IDS = ['101', '102', '103'];
 const RUN_KEY = reanalysisListRunKey(IDS);
-const VERSIONS = buildAnalysisVersions(CALL_REPORT_REGISTRY_BUILTIN);
 
 const row = (
     id: string,
@@ -59,10 +48,18 @@ const record = (
     ...over,
 });
 
+/** Сейчас: текущий промпт, правил и методики нет. */
+const NOW_VERSIONS: ReanalysisListCurrentVersions = {
+    prompt: CALL_REPORT_PROMPT_VERSION,
+    rulesTagFor: () => null,
+    methodology: null,
+};
+
 const select = (
     rows: (readonly [string, ReanalysisListRow])[],
     records: ReanalysisRecordView[],
     transcriptionIds: string[] = IDS,
+    current: ReanalysisListCurrentVersions = NOW_VERSIONS,
 ) =>
     selectListCandidates({
         domain: DOMAIN,
@@ -70,6 +67,21 @@ const select = (
         rows: new Map(rows),
         records,
         runKey: RUN_KEY,
+        current,
+    });
+
+/** Запись, сделанная этим прогоном по списку, с версиями `versions`. */
+const marked = (
+    id: string,
+    transcriptionId: string,
+    versions: Record<string, string> = { prompt: CALL_REPORT_PROMPT_VERSION },
+) =>
+    record(id, transcriptionId, {
+        user_result: {
+            classifierCallType: 'presentation',
+            reanalysisRun: RUN_KEY,
+            versions,
+        },
     });
 
 describe('selectListCandidates', () => {
@@ -149,16 +161,17 @@ describe('selectListCandidates', () => {
         );
     });
 
-    it('активная запись сделана этим прогоном — doneInRun; меткой другого прогона — снова кандидат', () => {
+    it('активная запись сделана этим прогоном с теми же версиями — doneInRun; меткой другого прогона — снова кандидат', () => {
         const selection = select(
             [row('101'), row('102')],
             [
                 record('1', '101', { status: 'superseded' }),
-                record('11', '101', {
-                    user_result: { reanalysisRun: RUN_KEY },
-                }),
+                marked('11', '101'),
                 record('12', '102', {
-                    user_result: { reanalysisRun: 'list:000000000000' },
+                    user_result: {
+                        reanalysisRun: 'list:000000000000',
+                        versions: { prompt: CALL_REPORT_PROMPT_VERSION },
+                    },
                 }),
             ],
             ['101', '102'],
@@ -169,128 +182,56 @@ describe('selectListCandidates', () => {
         expect(listRunMarkOf({})).toBeNull();
         expect(listRunMarkOf(null)).toBeNull();
     });
-});
 
-const listSelection = (
-    candidates: number,
-    doneInRun = 0,
-): ReanalysisSelection => ({
-    candidates: Array.from({ length: candidates }, (_, index) => ({
-        transcriptionId: String(index),
-        userId: null,
-        old: { id: String(index), user_result: {} },
-        oldPromptVersion: null,
-        oldSeries: null,
-    })),
-    skippedBy: {
-        foreignDomain: 0,
-        noTranscription: 0,
-        noAnalysis: 0,
-        noActive: 0,
-        doneInRun,
-    },
-    methodologyOnly: 0,
-});
-
-const previous = (over: Partial<ReanalysisRunStatus>): ReanalysisRunStatus => ({
-    ...initialListRunStatus({
-        data: { domain: DOMAIN, transcriptionIds: IDS },
-        runKey: RUN_KEY,
-        versions: VERSIONS,
-        selection: listSelection(3),
-        previous: null,
-        now: NOW,
-    }),
-    ...over,
-});
-
-describe('initialListRunStatus', () => {
-    it('новый прогон: ключ и номера списка, пустой период, все сотрудники, причины списка', () => {
-        const status = initialListRunStatus({
-            data: { domain: DOMAIN, transcriptionIds: [...IDS, '101'] },
-            runKey: RUN_KEY,
-            versions: VERSIONS,
-            selection: listSelection(3),
-            previous: null,
-            now: NOW,
-        });
-        expect(status).toMatchObject({
-            domain: DOMAIN,
-            from: '',
-            to: '',
-            userIds: null,
-            runKey: RUN_KEY,
-            transcriptionIds: IDS,
-            part: 1,
-            candidates: 3,
-            done: 0,
-            total: 3,
-            dryRun: false,
-            finished: false,
-            startedAt: NOW.toISOString(),
-        });
-        expect(Object.keys(status.skippedBy).sort()).toEqual(
-            [...REANALYSIS_LIST_SKIP_REASONS].sort(),
-        );
-    });
-
-    it('повтор запуска после окончания продолжает счётчики прогона: сделанное не теряется', () => {
-        const done = previous({
-            finished: true,
-            done: 3,
-            tokens: 3600,
-            price: 5.4,
-            part: 1,
-            promptVersion: 'focus-v3.3-2026-11-01',
-            startedAt: '2026-12-03T17:00:00.000Z',
-        });
-        const status = initialListRunStatus({
-            data: { domain: DOMAIN, transcriptionIds: IDS },
-            runKey: RUN_KEY,
-            versions: VERSIONS,
-            selection: listSelection(0, 3),
-            previous: done,
-            now: NOW,
-        });
-        expect(status).toMatchObject({
-            part: 2,
-            candidates: 0,
-            done: 3,
-            total: 3,
-            tokens: 3600,
-            price: 5.4,
-            skipped: 3,
-            startedAt: '2026-12-03T17:00:00.000Z',
-            promptVersion: CALL_REPORT_PROMPT_VERSION,
-            finished: false,
-        });
-    });
-
-    it('dryRun считает с нуля и не продолжает; поверх dryRun боевой прогон тоже с нуля', () => {
-        const done = previous({ finished: true, done: 3, tokens: 3600 });
-        const dry = initialListRunStatus({
-            data: { domain: DOMAIN, transcriptionIds: IDS, dryRun: true },
-            runKey: RUN_KEY,
-            versions: VERSIONS,
-            selection: listSelection(3),
-            previous: done,
-            now: NOW,
-        });
-        expect(dry).toMatchObject({
-            dryRun: true,
-            done: 0,
-            tokens: 0,
-            part: 1,
-        });
-
-        const afterDry = initialListRunStatus({
-            data: { domain: DOMAIN, transcriptionIds: IDS },
-            runKey: RUN_KEY,
-            versions: VERSIONS,
-            selection: listSelection(3),
-            previous: { ...dry, finished: true },
-            now: NOW,
-        });
-        expect(afterDry).toMatchObject({ dryRun: false, done: 0, part: 1 });
+    it('сменились правила разбора портала, промпт или методика — звонок этого прогона переразбирается снова', () => {
+        const rules = 'connection_lost@1';
+        const withRules: ReanalysisListCurrentVersions = {
+            ...NOW_VERSIONS,
+            rulesTagFor: callType =>
+                callType === 'presentation' ? rules : null,
+        };
+        const methodology = {
+            tag: 'goal@2',
+            appliesTo: (callType: string | null) => callType === 'presentation',
+        };
+        const records = [marked('11', '101')];
+        // Те же версии — пропуск; правило включили — снова кандидат.
+        expect(select([row('101')], records, ['101']).candidates).toEqual([]);
+        expect(
+            select([row('101')], records, ['101'], withRules).candidates,
+        ).toHaveLength(1);
+        // Запись уже с этим правилом — пропуск.
+        const ruled = [
+            marked('11', '101', {
+                prompt: CALL_REPORT_PROMPT_VERSION,
+                rules,
+            }),
+        ];
+        expect(
+            select([row('101')], ruled, ['101'], withRules).skippedBy.doneInRun,
+        ).toBe(1);
+        // Промпт сменился — кандидат.
+        expect(
+            select([row('101')], records, ['101'], {
+                ...NOW_VERSIONS,
+                prompt: 'focus-v9.9-2027-01-01',
+            }).candidates,
+        ).toHaveLength(1);
+        // Методику выбрали — кандидат; запись с её меткой — пропуск.
+        expect(
+            hasCurrentVersions(records[0].user_result, {
+                ...NOW_VERSIONS,
+                methodology,
+            }),
+        ).toBe(false);
+        expect(
+            hasCurrentVersions(
+                marked('11', '101', {
+                    prompt: CALL_REPORT_PROMPT_VERSION,
+                    methodology: 'goal@2',
+                }).user_result,
+                { ...NOW_VERSIONS, methodology },
+            ),
+        ).toBe(true);
     });
 });

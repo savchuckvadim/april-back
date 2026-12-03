@@ -88,8 +88,11 @@ export interface FixtureOptions {
     recent?: { tokens_count: number; price: number; user_result?: unknown }[];
     /** Методика портала из реестра; нет — методика не выбрана. */
     methodology?: unknown;
-    /** deferred — ответ модели держится до `release()` (проверка одновременности). */
-    rerun?: 'ok' | 'null' | 'throw' | 'deferred';
+    /**
+     * deferred — ответ модели держится до `release()` (проверка
+     * одновременности); incomplete — разбор без синтеза (incompleteParts).
+     */
+    rerun?: 'ok' | 'null' | 'throw' | 'deferred' | 'incomplete';
     /**
      * Строки по номеру для отбора по списку (поверх готовой строки домена);
      * номера нет — findPipelineById бросает NotFoundException.
@@ -170,6 +173,13 @@ export function makeUseCase(options: FixtureOptions = {}) {
                     if (options.rerun === 'throw')
                         return Promise.reject(new Error('модель упала'));
                     if (options.rerun === 'null') return Promise.resolve(null);
+                    if (options.rerun === 'incomplete') {
+                        const ok = okOutcome(transcriptionId);
+                        return Promise.resolve({
+                            ...ok,
+                            dto: { ...ok.dto, incompleteParts: ['synthesis'] },
+                        });
+                    }
                     if (options.rerun === 'deferred') {
                         return new Promise(resolve => {
                             pending.push(() =>
@@ -230,6 +240,7 @@ export function makeUseCase(options: FixtureOptions = {}) {
         ofType,
         aiService,
         transcriptionStore,
+        settingsService,
         rerunService,
         rerunCall,
         queueDispatcher,

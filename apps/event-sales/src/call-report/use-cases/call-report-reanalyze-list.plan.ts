@@ -15,11 +15,17 @@ import {
 import { CALL_TRANSCRIPTION_ID_PATTERN } from '@lib/call-lib/call-report/call-catch-up/call-retranscribe.types';
 import {
     reanalysisListRunKey,
+    reanalysisListStatusKey,
     uniqueTranscriptionIds,
     type AnalysisVersions,
     type ReanalysisListJobData,
 } from '@lib/sales-ai-analytics';
+import {
+    analysisRulesTagForType,
+    type AnalysisRulesInput,
+} from '../analysis-rules/analysis-rules.util';
 import type { CallReportReanalysisReportService } from '../services/call-report-reanalysis-report.service';
+import type { ReanalysisMethodology } from './call-report-reanalyze.methodology';
 import type { ReanalysisRunPlan } from './call-report-reanalyze.plan';
 import {
     initialListRunStatus,
@@ -31,6 +37,10 @@ import {
 export interface ReanalysisListPlanInput {
     data: ReanalysisListJobData;
     versions: AnalysisVersions;
+    /** Правила разбора портала из настроек прогона. */
+    analysisRules: AnalysisRulesInput;
+    /** Методика портала; null — не выбрана. */
+    methodology: ReanalysisMethodology | null;
     now: Date;
 }
 
@@ -49,6 +59,8 @@ export class ReanalysisListPlanner {
     async plan(input: ReanalysisListPlanInput): Promise<ReanalysisRunPlan> {
         const { data, versions, now } = input;
         const runKey = reanalysisListRunKey(data.transcriptionIds);
+        // У dryRun свой ключ записи статуса: боевой статус он не затирает.
+        const statusKey = reanalysisListStatusKey(runKey, data.dryRun);
         const ids = uniqueTranscriptionIds(data.transcriptionIds);
         const rows = await this.rowsOf(ids);
         // Записи разбора читаются только у строк своего портала.
@@ -62,16 +74,22 @@ export class ReanalysisListPlanner {
             rows,
             records: await this.reports.loadAnalyses(data.domain, ownIds),
             runKey,
+            current: {
+                prompt: versions.prompt,
+                rulesTagFor: callType =>
+                    analysisRulesTagForType(input.analysisRules, callType),
+                methodology: input.methodology,
+            },
         });
         const previous = await this.reports.loadStatusByKey(
             data.domain,
-            runKey,
+            statusKey,
         );
         return {
             selection,
             status: initialListRunStatus({
                 data,
-                runKey,
+                runKey: statusKey,
                 versions,
                 selection,
                 previous: previous?.status ?? null,
