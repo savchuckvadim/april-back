@@ -65,6 +65,17 @@ export interface CallContext {
     domain?: string;
     entity?: CallEntity;
     actor?: CallActor;
+    /**
+     * Свой таймаут одного обращения к внешнему API, мс, — когда работе нужно
+     * больше, чем даёт её класс. Нет — берётся таймаут класса.
+     */
+    requestTimeoutMs?: number;
+}
+
+/** Настройки интерактивной работы. */
+export interface InteractiveWorkOptions {
+    /** См. CallContext.requestTimeoutMs. */
+    requestTimeoutMs?: number;
 }
 
 /** Описание работы, которое дописывают по ходу (см. annotateCallContext). */
@@ -92,8 +103,17 @@ export const runWithCallContext = <T>(context: CallContext, work: () => T): T =>
     storage.run(context, work);
 
 /** Работа для человека у экрана (в т.ч. очередь, исполняющая его отчёт). */
-export const runAsInteractive = <T>(source: string, work: () => T): T =>
-    runWithCallContext({ callClass: CALL_CLASS.interactive, source }, work);
+export const runAsInteractive = <T>(
+    source: string,
+    work: () => T,
+    options: InteractiveWorkOptions = {},
+): T => {
+    const context: CallContext = { callClass: CALL_CLASS.interactive, source };
+    if (options.requestTimeoutMs) {
+        context.requestTimeoutMs = options.requestTimeoutMs;
+    }
+    return runWithCallContext(context, work);
+};
 
 /**
  * Фоновая работа, запущенная внутри HTTP-запроса: вебхук робота, ручной

@@ -129,7 +129,9 @@ export class BitrixCore {
      *
      * Сроки и число повторов зависят от класса вызова (менеджер или фон —
      * см. bitrix-call-context и bitrix-request-profile); `retries` задаёт
-     * число повторов явно, если вызывающему нужно своё.
+     * число повторов явно, если вызывающему нужно своё. Таймаут попытки
+     * работа может задать сама (`requestTimeoutMs` контекста) — так очередь
+     * отчёта «Звонков» ждёт пачку записи дольше, чем открытие карточки.
      *
      * Каждая попытка заново проходит ограничитель и семафор. Слот семафора
      * освобождается ДО паузы перед повтором: раньше повтор вызывался
@@ -144,6 +146,7 @@ export class BitrixCore {
         const url = this.getUrl(method);
         const context = getBitrixCallContext();
         const profile = BITRIX_REQUEST_PROFILES[context.callClass];
+        const timeoutMs = context.requestTimeoutMs ?? profile.timeoutMs;
         let retriesLeft = retries ?? profile.retries;
         const totalAttempts = retriesLeft + 1;
         let attempt = 0;
@@ -162,7 +165,7 @@ export class BitrixCore {
             let response: AxiosResponse<T> | null = null;
             try {
                 response = await this.axiosInstance.post<T>(url, data, {
-                    timeout: profile.timeoutMs,
+                    timeout: timeoutMs,
                 });
                 this.observe(
                     method,

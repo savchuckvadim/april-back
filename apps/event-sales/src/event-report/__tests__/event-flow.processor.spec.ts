@@ -1,5 +1,11 @@
 import { Job } from 'bull';
+import {
+    CALL_CLASS,
+    CallContext,
+    getCallContext,
+} from '@lib/core/call-context';
 import { WsService } from '@/core/ws';
+import { EVENT_FLOW_BITRIX_TIMEOUT_MS } from '../constants/event-flow.const';
 import { QueueConcurrencyService } from '@/modules/queue/concurrency/queue-concurrency.service';
 import { JobNames } from '@/modules/queue/constants/job-names.enum';
 import { QueueNames } from '@/modules/queue/constants/queue-names.enum';
@@ -100,6 +106,28 @@ describe('EventFlowProcessor — слот очереди', () => {
             maxPerDomain: 2,
             ownerId: OPERATION_ID,
         });
+    });
+
+    it('отчёт идёт интерактивом со своим длинным таймаутом обращения к Битриксу', async () => {
+        const harness = makeHarness({
+            status: EnumEventFlowStatus.QUEUED,
+            acquired: true,
+        });
+        let seen: CallContext | null = null;
+        harness.execute.mockImplementation(() => {
+            seen = { ...getCallContext() };
+            return Promise.resolve({ ok: true });
+        });
+
+        await harness.processor.handle(makeJob().job);
+
+        expect(seen).toEqual(
+            expect.objectContaining({
+                callClass: CALL_CLASS.interactive,
+                requestTimeoutMs: EVENT_FLOW_BITRIX_TIMEOUT_MS,
+            }),
+        );
+        expect(EVENT_FLOW_BITRIX_TIMEOUT_MS).toBe(90_000);
     });
 
     it('оборванный выкладкой отчёт (статус «выполняется») выполняется заново и отдаёт слот', async () => {

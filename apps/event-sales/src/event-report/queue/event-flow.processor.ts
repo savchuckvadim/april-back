@@ -10,7 +10,10 @@ import {
     CallSource,
     runAsInteractive,
 } from '@lib/core/call-context';
-import { EVENT_FLOW_WS_EVENTS } from '../constants/event-flow.const';
+import {
+    EVENT_FLOW_BITRIX_TIMEOUT_MS,
+    EVENT_FLOW_WS_EVENTS,
+} from '../constants/event-flow.const';
 import { eventReportCallContext } from '../lib/event-report-call-context';
 import { EnumEventFlowStatus } from '../dto/response/event-flow-operation.dto';
 import { EventFlowJobData } from '../dto/event-flow-job.dto';
@@ -166,13 +169,15 @@ export class EventFlowProcessor {
             // Битрикса за кронами (см. @lib/core/call-context).
             const useCase = isTmcReport(dto) ? this.tmcUseCase : this.useCase;
             // Подпись тревог и журнала сбоев Битрикса: отчёт, карточка,
-            // сотрудник — внутри интерактивного контекста отчёта.
+            // сотрудник — внутри интерактивного контекста отчёта. Таймаут
+            // обращения — свой, длиннее интерактивного (см. константу).
             const result = await runAsInteractive(
                 `queue:${QueueNames.EVENT_SALES_FLOW}`,
                 () => {
                     annotateCallContext(() => eventReportCallContext(dto));
                     return useCase.execute(dto, socketId);
                 },
+                { requestTimeoutMs: EVENT_FLOW_BITRIX_TIMEOUT_MS },
             );
             const done = await this.status.setDone(
                 domain,
