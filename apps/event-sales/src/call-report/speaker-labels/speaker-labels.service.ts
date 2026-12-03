@@ -9,7 +9,7 @@ import { StructuredLlmGateway } from '@lib/llm-gateway';
 import type { SpeakerLabelsHint } from '../contracts/call-speaker-labels-hint.contract';
 import { CALL_SPEAKER_LABELS_PROMPT_VERSION } from '../contracts/call-speaker-labels.contract';
 import { applySpeakerLabels } from './speaker-labels-apply.util';
-import { SpeakerManagerNameService } from './speaker-labels-manager-name.service';
+import { SpeakerLabelsManagerNameService } from './speaker-labels-manager-name.service';
 import {
     withoutSpeakerLabels,
     type PreparedTranscriptRow,
@@ -35,9 +35,10 @@ import { runSpeakerLabelsPass } from './speaker-labels.pass';
  * шлюз, неполный ответ, срок, запись в базу — уходит в журнал, строка
  * остаётся без новых подписей, разбор не падает.
  *
- * Подсказка «кто в разговоре» — имя менеджера строки (SpeakerManagerNameService);
- * проход спрашивает его, только когда идёт к модели. Имя уходит лишь во
- * вход модели: в журнал и в сохранённые подписи не попадает.
+ * Подсказка «кто в разговоре» — имя менеджера строки
+ * (SpeakerLabelsManagerNameService); проход спрашивает его, только когда
+ * идёт к модели, и ждёт не дольше SPEAKER_LABELS_HINT_DEADLINE_MS. Имя
+ * уходит лишь во вход модели: в журнал и в сохранённые подписи не попадает.
  *
  * `@Injectable` без bitrix-состояния: всё, что нужно звонку, — аргументы.
  */
@@ -48,7 +49,8 @@ export class SpeakerLabelsService implements SpeakerLabeller {
     constructor(
         private readonly llm: StructuredLlmGateway,
         private readonly transcriptionStore: TranscriptionStoreService,
-        @Optional() private readonly managerNames?: SpeakerManagerNameService,
+        @Optional()
+        private readonly managerNames?: SpeakerLabelsManagerNameService,
     ) {}
 
     /**

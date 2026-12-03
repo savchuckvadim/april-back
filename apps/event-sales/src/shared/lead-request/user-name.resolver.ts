@@ -37,9 +37,7 @@ export class UserNameResolver {
         const unique = [...new Set(userIds.filter(id => id > 0))];
         if (!unique.length) return {};
 
-        const cached = await this.appCache
-            .get<UserNameMap>({ app: CACHE_APP, domain, key: CACHE_KEY })
-            .catch(() => null);
+        const cached = await this.readCache(domain);
         const known = cached ?? {};
         const missing = unique.filter(id => !known[id]);
         if (!missing.length) return known;
@@ -61,6 +59,23 @@ export class UserNameResolver {
             this.logger.debug(`имена сотрудников недоступны (${message})`);
             return known;
         }
+    }
+
+    /**
+     * Имя сотрудника только из кэша — без инстанса и без запроса к порталу.
+     * Нет в кэше или кэш недоступен — null; кэш не меняется.
+     */
+    async peekCached(domain: string, userId: number): Promise<string | null> {
+        const cached = await this.readCache(domain);
+
+        return cached?.[userId] || null;
+    }
+
+    /** Карта имён домена из кэша; нет или кэш недоступен — null. */
+    private readCache(domain: string): Promise<UserNameMap | null> {
+        return this.appCache
+            .get<UserNameMap>({ app: CACHE_APP, domain, key: CACHE_KEY })
+            .catch(() => null);
     }
 
     /** Одним batch'ем: user.get по каждому id (пачка — 1 HTTP). */

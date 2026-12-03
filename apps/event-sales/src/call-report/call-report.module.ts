@@ -45,7 +45,7 @@ import { ConversationAnalysisService } from './conversation/conversation-analysi
 import { ConversationEarlyCardService } from './conversation/conversation-early-card.service';
 import { ConversationRecordSourceService } from './conversation/conversation-record-source.service';
 import { SpeakerLabelsService } from './speaker-labels/speaker-labels.service';
-import { SpeakerManagerNameService } from './speaker-labels/speaker-labels-manager-name.service';
+import { SpeakerLabelsManagerNameService } from './speaker-labels/speaker-labels-manager-name.service';
 import { UserNameResolver } from '../shared/lead-request/user-name.resolver';
 import { MethodologyModule } from '@lib/call-lib/call-report/methodology';
 import { CallReportSettingsService } from './services/call-report-settings.service';
@@ -177,7 +177,7 @@ import { PresentationAuditScheduler } from './cron/presentation-audit.scheduler'
         // Подсказка разметке — имя менеджера звонка из общего кэша имён
         // сотрудников (UserNameResolver на AppCache; AppCacheServiceModule —
         // @Global в корне event-sales)
-        SpeakerManagerNameService,
+        SpeakerLabelsManagerNameService,
         UserNameResolver,
         CallReportSettingsService,
         CallRevisionService,

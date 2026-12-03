@@ -5,6 +5,7 @@ import {
     SPEAKER_LABELS_CONTEXT_LINES,
     SPEAKER_LABELS_WINDOW_LINES,
 } from './speaker-labels.const';
+import { speakerLabelsHintWithin } from './speaker-labels-hint-deadline';
 import {
     DEFAULT_SPEAKER_LABELS_LIMITS,
     SpeakerLabelsPassError,
@@ -29,8 +30,9 @@ import { buildSpeakerLabelWindows } from './speaker-labels-window.util';
  * проход: следующие не запрашиваются, итог — неудача, сохранять нечего.
  *
  * Подсказка «кто в разговоре» запрашивается у `hintOf` один раз и только
- * когда проход действительно идёт к модели (есть окна и запас запросов);
- * её нет или поставщик упал — задание без подсказки.
+ * когда проход действительно идёт к модели (есть окна и запас запросов), и
+ * ждётся не дольше SPEAKER_LABELS_HINT_DEADLINE_MS; её нет, поставщик упал
+ * или не успел — задание без подсказки.
  *
  * Не бросает: итог — подписи сегментов либо причина неудачи; в обоих
  * случаях — полученные ответы модели с расходом.
@@ -88,7 +90,7 @@ export async function runSpeakerLabelsPass(
     }
     const hint =
         windows.length > 0 && input.hintOf
-            ? await input.hintOf().catch(() => null)
+            ? await speakerLabelsHintWithin(input.hintOf, input.domain)
             : null;
     const run = new SpeakerLabelsRun(
         gateway,

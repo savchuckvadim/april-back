@@ -32,7 +32,7 @@ import {
 const NAME = 'Яна Петрова';
 const HINTED_PROMPT = `${CALL_SPEAKER_LABELS_PROMPT}\n\n${CALL_SPEAKER_LABELS_HINT_RULES}`;
 const HINT_BLOCK =
-    'КТО В РАЗГОВОРЕ (по данным CRM, подсказка):\n- менеджер: Яна Петрова';
+    'КТО В РАЗГОВОРЕ (по данным CRM, подсказка):\n- менеджер: «Яна Петрова»';
 
 describe('runSpeakerLabelsPass: подсказка', () => {
     const passInput = (
