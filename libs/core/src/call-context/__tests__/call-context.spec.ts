@@ -34,6 +34,22 @@ describe('класс работы в асинхронном контексте',
         });
     });
 
+    it('свой таймаут обращения виден внутри работы; без него ключа нет', () => {
+        const withTimeout = runAsInteractive(
+            'queue:event-sales-flow',
+            () => getCallContext(),
+            { requestTimeoutMs: 90_000 },
+        );
+        const plain = runAsInteractive('route', () => getCallContext());
+
+        expect(withTimeout).toEqual({
+            callClass: CALL_CLASS.interactive,
+            source: 'queue:event-sales-flow',
+            requestTimeoutMs: 90_000,
+        });
+        expect('requestTimeoutMs' in plain).toBe(false);
+    });
+
     it('параллельные работы не видят класс друг друга', async () => {
         const [manager, cron] = await Promise.all([
             runAsInteractive('route', async () => {

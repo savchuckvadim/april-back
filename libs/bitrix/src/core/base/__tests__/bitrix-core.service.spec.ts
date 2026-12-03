@@ -134,6 +134,25 @@ describe('BitrixCore.request', () => {
         );
     });
 
+    // garantservisvoronezh 03.12.2026: пачка записи отчёта не уложилась в
+    // 30 с интерактива — очереди отчёта нужен свой, длиннее.
+    it('работа со своим таймаутом — он и уходит в запрос, класс прежний', async () => {
+        const { core, acquire, calls } = makeCore([{}]);
+
+        await runAsInteractive(
+            'queue:event-sales-flow',
+            () => core.request('batch', {}),
+            { requestTimeoutMs: 90_000 },
+        );
+
+        expect(calls[0].timeout).toBe(90_000);
+        expect(acquire).toHaveBeenCalledWith(
+            DOMAIN,
+            expect.objectContaining({ callClass: 'interactive' }),
+            undefined,
+        );
+    });
+
     it('таймаут у менеджера: один быстрый повтор, а не полминуты паузы', async () => {
         const { core, calls } = makeCore([timeoutError(), { result: 'ok' }]);
 
