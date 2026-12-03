@@ -44,8 +44,9 @@ export class MethodologyGoalCriterionOutcomeDto
     @ApiProperty({
         description:
             'Выполнен ли критерий: true — «выполнен» при известном вердикте; ' +
-            'null — вердикт неизвестен (спорно, не проверен, зависит от ' +
-            'спорного); false — пропущен, не относится или пункта нет у типа звонка.',
+            'false — «пропущен» при известном вердикте; null — не определить: ' +
+            'вердикт неизвестен (спорно, не проверен, зависит от спорного), ' +
+            '«не применимо» или итога пункта нет.',
         example: false,
         type: Boolean,
         nullable: true,
@@ -246,7 +247,7 @@ export class MethodologyCheckpointLayoutDto
     @ApiPropertyOptional({
         description:
             'Код группы пункта; есть только у пункта с группой и только у ' +
-            'методики с целями или группами.',
+            'методики с заведёнными целями или названиями групп.',
         example: 'needs',
         type: String,
     })

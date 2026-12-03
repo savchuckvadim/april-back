@@ -54,7 +54,10 @@ export function parseCheckpointFail(
     );
 }
 
-/** Названия групп: ключ — код группы, которая есть хотя бы у одного пункта. */
+/**
+ * Названия групп: ключ — код группы, которая есть хотя бы у одного пункта.
+ * Пустое или пробельное название — «не задано»: ключ отбрасывается.
+ */
 function parseGroupTitles(
     input: unknown,
     checkpoints: readonly MethodologyCheckpoint[],
@@ -69,6 +72,7 @@ function parseGroupTitles(
     const titles: Record<string, string> = {};
     for (const [code, value] of Object.entries(input)) {
         const path = `groupTitles.${code}`;
+        if (isUnsetText(value)) continue;
         if (!groups.has(code)) {
             errors.push(`${path}: группы «${code}» нет ни у одного пункта`);
             continue;

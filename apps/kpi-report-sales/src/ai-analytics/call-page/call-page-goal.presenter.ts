@@ -12,6 +12,7 @@ import type {
     MethodologyGoalOutcome,
 } from '@lib/call-lib/call-report/methodology';
 import {
+    CALL_PAGE_GOAL_CRITERION_FALLBACK_TITLE,
     CALL_PAGE_GOAL_LEVEL_STATUS_TITLES,
     CALL_PAGE_GOAL_STATUS_TITLES,
     callPageGoalAchievedTitle,
@@ -48,7 +49,8 @@ function levelStatusTitle(achieved: boolean | null): string {
 
 /**
  * Тон и итог цели: достигнут старший уровень — good, младший — warn; все
- * уровни не достигнуты — bad; иначе (есть спорные пункты) — neutral.
+ * уровни не достигнуты — bad; иначе (не все критерии удалось оценить) —
+ * neutral.
  */
 function goalStatusOf(
     goal: MethodologyGoalOutcome,
@@ -86,8 +88,8 @@ function levelOf(
         (criterion): CallPageGoalCriterionDto => {
             const row = rows.get(criterion.checkpoint);
             return {
-                // Пункта нет в списке (не относится к типу звонка) — код.
-                title: row?.title ?? criterion.checkpoint,
+                // Пункта нет среди строк — общая подпись, код людям не показываем.
+                title: row?.title ?? CALL_PAGE_GOAL_CRITERION_FALLBACK_TITLE,
                 met: criterion.met,
                 tone: toneOf(criterion.met),
                 quote: row?.quote ?? null,
@@ -150,7 +152,10 @@ export function presentCallPageGoal(
     };
 }
 
-/** Группы в порядке первого появления пунктов; ни одной — null. */
+/**
+ * Группы в порядке первого появления пунктов; null — групп нет или ни у
+ * одной группы пунктов звонка нет названия (список пунктов остаётся плоским).
+ */
 export function presentCallPageGroups(
     checkpoints: readonly CallPageCheckpointDto[],
     titles: Readonly<Record<string, string>>,
@@ -162,10 +167,10 @@ export function presentCallPageGroups(
                 .filter((group): group is string => group !== undefined),
         ),
     ];
-    if (codes.length === 0) return null;
     // Только свои ключи: код группы «constructor» не должен найти метод.
     const own = new Map(Object.entries(titles));
-    return codes.map(code => ({ code, title: own.get(code) ?? null }));
+    const groups = codes.map(code => ({ code, title: own.get(code) ?? null }));
+    return groups.some(group => group.title !== null) ? groups : null;
 }
 
 /** Группы и цель методики — только те, что есть. */

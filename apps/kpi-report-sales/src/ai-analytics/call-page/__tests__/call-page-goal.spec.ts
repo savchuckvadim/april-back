@@ -1,23 +1,9 @@
-import type { CallPageMethodologyDto } from '../dto/call-page-methodology.dto';
 import {
-    GOAL_CHECKPOINTS,
     GOAL_OUTCOME,
     goalAnalysis,
-    goalPageOf,
+    methodologyOf,
+    rowOf,
 } from './call-page-goal.fixture';
-
-const methodologyOf = (analysis: unknown): CallPageMethodologyDto => {
-    const methodology = goalPageOf(analysis).methodology;
-    if (methodology === null) throw new Error('методики нет');
-    return methodology;
-};
-
-/** Строка пункта в списке по формулировке. */
-const rowOf = (methodology: CallPageMethodologyDto, title: string) => {
-    const row = methodology.checkpoints.find(item => item.title === title);
-    if (row === undefined) throw new Error(`нет пункта «${title}»`);
-    return row;
-};
 
 /** Разбор с подменой уровней цели (achieved) и итога. */
 const withLevels = (
@@ -166,7 +152,36 @@ describe('страница звонка: блок цели', () => {
         expect(legacy.goal?.mainFailure?.circumstances).toBe(true);
     });
 
-    it('тон и итог: старший уровень — good, младший — warn, спорные — neutral', () => {
+    it('критерий, которого нет среди строк пунктов, подписан «Пункт методики», а не кодом', () => {
+        const goal = methodologyOf(
+            goalAnalysis({
+                goal: {
+                    ...GOAL_OUTCOME,
+                    levels: [
+                        {
+                            ...GOAL_OUTCOME.levels[1],
+                            criteria: [
+                                { checkpoint: 'pres.unknown', met: null },
+                            ],
+                        },
+                    ],
+                    mainFailure: null,
+                },
+            }),
+        ).goal;
+        expect(goal?.levels[0].criteria).toEqual([
+            {
+                title: 'Пункт методики',
+                met: null,
+                tone: 'neutral',
+                quote: null,
+                highlightId: null,
+                mainFailure: false,
+            },
+        ]);
+    });
+
+    it('тон и итог: старший уровень — good, младший — warn, не все оценены — neutral', () => {
         expect(
             methodologyOf(withLevels('max', [true, true])).goal,
         ).toMatchObject({
@@ -188,78 +203,12 @@ describe('страница звонка: блок цели', () => {
         const unknown = methodologyOf(withLevels(null, [false, null])).goal;
         expect(unknown).toMatchObject({
             tone: 'neutral',
-            statusTitle: 'Цель не определена: есть спорные пункты',
+            statusTitle: 'Цель не определена: не все критерии удалось оценить',
         });
         expect(unknown?.levels[1]).toMatchObject({
             tone: 'neutral',
             statusTitle: 'не определить',
             achieved: null,
         });
-    });
-});
-
-describe('страница звонка: группы и бейджи пунктов', () => {
-    it('группы — в порядке первого появления пунктов; без названия — null', () => {
-        const methodology = methodologyOf(goalAnalysis());
-        expect(methodology.groups).toEqual([
-            { code: 'needs', title: 'Потребности' },
-            { code: 'demo', title: 'Демонстрация' },
-            { code: 'closing', title: null },
-        ]);
-        expect(
-            rowOf(methodology, 'Выяснил рабочие задачи клиента'),
-        ).toMatchObject({
-            group: 'needs',
-            badge: 'Задачи клиента',
-        });
-        expect('group' in rowOf(methodology, 'Клиент согласился на счёт')).toBe(
-            false,
-        );
-        expect('badge' in rowOf(methodology, 'Назвал цену до показа')).toBe(
-            false,
-        );
-    });
-
-    it('групп нет — поля groups нет; цель есть и без групп', () => {
-        const methodology = methodologyOf(
-            goalAnalysis({
-                checkpoints: GOAL_CHECKPOINTS.map(item => ({
-                    ...item,
-                    group: undefined,
-                })),
-            }),
-        );
-        expect('groups' in methodology).toBe(false);
-        expect(methodology.goal).toBeDefined();
-    });
-
-    it('старый разбор без цели и групп — полей goal и groups нет, пункты без группы и бейджа', () => {
-        const methodology = methodologyOf(
-            goalAnalysis({
-                groupTitles: undefined,
-                goal: undefined,
-                checkpoints: GOAL_CHECKPOINTS.map(item => ({
-                    ...item,
-                    code: undefined,
-                    group: undefined,
-                    badge: undefined,
-                })),
-            }),
-        );
-        expect(Object.keys(methodology)).toEqual(
-            expect.not.arrayContaining(['goal', 'groups']),
-        );
-        for (const row of methodology.checkpoints) {
-            expect(Object.keys(row)).toEqual(
-                expect.not.arrayContaining(['group', 'badge']),
-            );
-        }
-    });
-
-    it('битая цель (нет уровней) — блока цели нет', () => {
-        const methodology = methodologyOf(
-            goalAnalysis({ goal: { ...GOAL_OUTCOME, levels: [] } }),
-        );
-        expect('goal' in methodology).toBe(false);
     });
 });

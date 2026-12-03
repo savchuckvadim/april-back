@@ -2,6 +2,10 @@ import type { TranscriptSegment } from '@lib/call-lib';
 import { readCallPageAnalysis } from '../call-page-analysis.reader';
 import { presentCallPage } from '../call-page.presenter';
 import type { CallPageContent } from '../dto/call-page.dto';
+import type {
+    CallPageCheckpointDto,
+    CallPageMethodologyDto,
+} from '../dto/call-page-methodology.dto';
 
 /**
  * Разбор презентации с раскладкой «от цели» (03.12.2026) — как его пишет
@@ -135,6 +139,23 @@ export const goalAnalysis = (methodology: Record<string, unknown> = {}) => ({
         ...methodology,
     },
 });
+
+/** Блок методики карточки по разбору; методики нет — ошибка теста. */
+export function methodologyOf(analysis: unknown): CallPageMethodologyDto {
+    const methodology = goalPageOf(analysis).methodology;
+    if (methodology === null) throw new Error('методики нет');
+    return methodology;
+}
+
+/** Строка пункта в списке по формулировке. */
+export function rowOf(
+    methodology: CallPageMethodologyDto,
+    title: string,
+): CallPageCheckpointDto {
+    const row = methodology.checkpoints.find(item => item.title === title);
+    if (row === undefined) throw new Error(`нет пункта «${title}»`);
+    return row;
+}
 
 /** Карточка звонка по разбору. */
 export function goalPageOf(analysis: unknown): CallPageContent {

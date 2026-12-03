@@ -62,13 +62,16 @@ interface GoalContext {
 }
 
 /**
- * Критерий выполнен: «выполнен» при известном вердикте; вердикт неизвестен
- * — null; иначе (пропущен, не применимо, пункта нет у типа) — нет.
+ * Критерий: «выполнен» при известном вердикте — да; «пропущен» при
+ * известном вердикте — нет; всё остальное — не определить (null): вердикт
+ * неизвестен, «не применимо» (обрыв связи, неизвестные факты правила),
+ * итога пункта нет. За то, что оценить не удалось, менеджера не винят:
+ * такой критерий главным проколом не бывает.
  */
 function criterionMet(result: CheckpointResult | undefined): boolean | null {
-    if (result === undefined) return false;
-    if (isVerdictUnknown(result)) return null;
-    return result.status === 'done';
+    if (result === undefined || isVerdictUnknown(result)) return null;
+    if (result.status === 'done') return true;
+    return result.status === 'missed' ? false : null;
 }
 
 /** Уровень: есть невыполненный — нет; иначе есть неизвестный — null; иначе да. */

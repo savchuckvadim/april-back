@@ -33,24 +33,21 @@ const appliesTo = (checkpoint: MethodologyCheckpoint, type: string): boolean =>
     (checkpoint.types as readonly string[]).includes(type);
 
 /**
- * Пункт уровня: существует, не ошибка, применим ко всем типам цели; у
- * правила все условия — checkpoint_done. Возвращает пункт или undefined.
+ * Пункт, по которому судится уровень (сам пункт уровня или критерий его
+ * правила): существует, не ошибка, применим ко всем типам цели. Ошибка —
+ * «ошибки не было» читалась бы как невыполненный критерий; пункт не того
+ * типа делает уровень недостижимым. Возвращает пункт или undefined.
  */
-function levelCheckpointOf(
-    input: unknown,
+function levelPointOf(
+    code: string,
     path: string,
     types: readonly string[],
     configs: GoalCheckpointConfigs,
     errors: string[],
 ): MethodologyCheckpoint | undefined {
-    const code = text(input);
-    const checkpoint = code === null ? undefined : configs.get(code);
-    if (code === null || checkpoint === undefined) {
-        errors.push(
-            code === null
-                ? `${path}: нужен код пункта уровня`
-                : `${path}: пункт «${code}» не найден среди пунктов методики`,
-        );
+    const checkpoint = configs.get(code);
+    if (checkpoint === undefined) {
+        errors.push(`${path}: пункт «${code}» не найден среди пунктов методики`);
         return undefined;
     }
     if (checkpointKindOf(checkpoint) === 'error') {
@@ -63,13 +60,41 @@ function levelCheckpointOf(
             `${path}: пункт «${code}» не относится к типу «${type}» — пункт уровня должен относиться ко всем типам цели`,
         );
     }
-    (checkpoint.rule ?? []).forEach((condition, index) => {
+    return checkpoint;
+}
+
+/**
+ * Пункт уровня: проверки levelPointOf; у правила все условия —
+ * checkpoint_done, и каждый их пункт-критерий проверяется так же, как сам
+ * пункт уровня. Возвращает пункт или undefined.
+ */
+function levelCheckpointOf(
+    input: unknown,
+    path: string,
+    types: readonly string[],
+    configs: GoalCheckpointConfigs,
+    errors: string[],
+): MethodologyCheckpoint | undefined {
+    const code = text(input);
+    if (code === null) {
+        errors.push(`${path}: нужен код пункта уровня`);
+        return undefined;
+    }
+    const checkpoint = levelPointOf(code, path, types, configs, errors);
+    const rule = checkpoint?.rule;
+    if (checkpoint === undefined || rule === undefined) return checkpoint;
+    rule.forEach((condition, index) => {
         if (condition.op === 'checkpoint_done') return;
         errors.push(
             `${path}: у правила пункта «${code}» условие [${index}] — ${condition.op}; ` +
                 'критерии уровня — только условия checkpoint_done',
         );
     });
+    for (const criterion of goalLevelCriteria(checkpoint)) {
+        if (criterion !== code) {
+            levelPointOf(criterion, path, types, configs, errors);
+        }
+    }
     return checkpoint;
 }
 
@@ -89,7 +114,7 @@ function parseLevel(
     const code = text(item.code);
     if (code === null || !CHECKPOINT_CODE_PATTERN.test(code)) {
         errors.push(
-            `${at}.code: код уровня — латиница, цифры, точка, подчёркивание, дефис`,
+            `${at}.code: код уровня — строчные латинские буквы, цифры, точка, подчёркивание, дефис; первым символом буква`,
         );
     }
     const title = limitedText(

@@ -13,7 +13,7 @@ import {
     type MethodologyGoalFields,
     type MethodologyGoalLevel,
 } from '../methodology-goal.types';
-import type { Methodology } from '../methodology.types';
+import { CHECKPOINT_CODE_PATTERN, type Methodology } from '../methodology.types';
 
 /**
  * Swagger-описание полей конфига для блока цели (03.12.2026): `fail` пункта,
@@ -44,10 +44,12 @@ export class MethodologyCheckpointFailDto
 export class MethodologyGoalLevelDto implements MethodologyGoalLevel {
     @ApiProperty({
         description:
-            'Код уровня, уникальный внутри цели: латиница, цифры, точка, ' +
-            'подчёркивание, дефис — как у кода группы.',
+            'Код уровня, уникальный внутри цели, — по шаблону кода группы: ' +
+            'строчные латинские буквы, цифры, точка, подчёркивание, дефис, ' +
+            'первым символом буква.',
         example: 'min',
         type: String,
+        pattern: CHECKPOINT_CODE_PATTERN.source,
     })
     code: string;
 
@@ -99,6 +101,8 @@ export class MethodologyGoalCausesDto implements MethodologyGoalCauses {
             'каждый относится хотя бы к одному типу цели, не сам критерий.',
         example: ['pres.needs', 'pres.price_early'],
         type: [String],
+        minItems: 1,
+        maxItems: GOAL_CAUSES_MAX,
     })
     checkpoints: string[];
 }
@@ -126,6 +130,8 @@ export class MethodologyGoalDto implements MethodologyGoal {
     @ApiProperty({
         description: `Уровни от старшего к младшему, от 1 до ${GOAL_LEVELS_MAX}.`,
         type: [MethodologyGoalLevelDto],
+        minItems: 1,
+        maxItems: GOAL_LEVELS_MAX,
     })
     levels: MethodologyGoalLevelDto[];
 

@@ -29,7 +29,9 @@ export class CallPageGroupDto {
 /** Критерий уровня цели. */
 export class CallPageGoalCriterionDto {
     @ApiProperty({
-        description: 'Формулировка пункта-критерия.',
+        description:
+            'Формулировка пункта-критерия; пункта нет среди строк пунктов — ' +
+            '«Пункт методики».',
         example: 'Назначил демонстрацию',
         type: String,
     })
@@ -38,7 +40,8 @@ export class CallPageGoalCriterionDto {
     @ApiProperty({
         description:
             'Выполнен ли критерий: true — да, false — нет, null — не ' +
-            'определить (спорный или непроверенный пункт).',
+            'определить (спорно, не проверено, не относится к звонку или ' +
+            'нет итога пункта).',
         example: false,
         type: Boolean,
         nullable: true,
@@ -241,7 +244,7 @@ export class CallPageGoalDto {
     @ApiProperty({
         description:
             'Итог словами: «<уровень>: достигнута», «Цель не достигнута» или ' +
-            '«Цель не определена: есть спорные пункты».',
+            '«Цель не определена: не все критерии удалось оценить».',
         example: 'Цель-минимум: достигнута',
         type: String,
     })

@@ -93,14 +93,39 @@ const analysis = (): AgentCallAnalysisDto =>
         sections: [{ section: 'PRESENTATION', relevance: 100, score: 7 }],
     }) as unknown as AgentCallAnalysisDto;
 
-const preview = (methodology: Methodology) =>
+/** Ответ прохода, где шаг назначен: цель достигнута, прокола нет. */
+const STEP_DONE_OUTCOME = {
+    ...PASS_OUTCOME,
+    result: {
+        ...PASS_OUTCOME.result,
+        checkpoints: PASS_OUTCOME.result.checkpoints.map(item =>
+            item.code === 'pres.step'
+                ? { ...item, status: 'done', quote: 'Встретимся в четверг.' }
+                : item,
+        ),
+    },
+};
+
+const preview = (methodology: Methodology, outcome = PASS_OUTCOME) =>
     buildMethodologyPreviewResult(
         analysis(),
         'presentation',
         resolvedOf(methodology),
-        PASS_OUTCOME,
+        outcome,
         GROUP_SEGMENTS,
     );
+
+/** Итог методики через глобальный ValidationPipe приёма разбора. */
+async function accepted(body: Record<string, unknown>): Promise<unknown> {
+    const result: unknown = await createGlobalValidationPipe().transform(
+        body,
+        { type: 'body', metatype: AgentMethodologyOutcomeDto },
+    );
+    return JSON.parse(JSON.stringify(result));
+}
+
+const bodyOf = (methodology: unknown): Record<string, unknown> =>
+    JSON.parse(JSON.stringify(methodology)) as Record<string, unknown>;
 
 describe('поля блока цели: проход модели не меняется', () => {
     it('метка сохранённого ответа прохода та же — переразбора нет', () => {
@@ -163,17 +188,30 @@ describe('поля блока цели: предпросмотр и приём �
     });
 
     it('приём разбора (whitelist глобального ValidationPipe) не срезает новые поля', async () => {
-        const outcome = preview(WITH_GOAL).methodology;
-        const body = JSON.parse(JSON.stringify(outcome)) as Record<
-            string,
-            unknown
-        >;
-        const accepted: unknown = await createGlobalValidationPipe().transform(
-            body,
-            { type: 'body', metatype: AgentMethodologyOutcomeDto },
-        );
-        expect(JSON.parse(JSON.stringify(accepted))).toEqual(body);
+        const body = bodyOf(preview(WITH_GOAL).methodology);
+        expect(await accepted(body)).toEqual(body);
         expect(body.goal).toBeDefined();
         expect(body.groupTitles).toBeDefined();
+    });
+
+    it('приём разбора с достигнутой целью: mainFailure null проходит как есть', async () => {
+        const body = bodyOf(preview(WITH_GOAL, STEP_DONE_OUTCOME).methodology);
+        expect(body.goal).toMatchObject({
+            achieved: 'min',
+            mainFailure: null,
+        });
+        expect(await accepted(body)).toEqual(body);
+    });
+
+    it('методика без goals и groupTitles (группы для раздельных запросов) — в итоге нет новых ключей', () => {
+        const methodology = preview(PLAIN).methodology;
+        expect(Object.keys(methodology ?? {})).toEqual(
+            expect.not.arrayContaining(['goal', 'groupTitles']),
+        );
+        for (const item of methodology?.checkpoints ?? []) {
+            expect(Object.keys(item)).toEqual(
+                expect.not.arrayContaining(['group', 'badge']),
+            );
+        }
     });
 });

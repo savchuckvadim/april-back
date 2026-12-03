@@ -7,19 +7,18 @@ import type { Methodology, MethodologyCheckpoint } from './methodology.types';
 
 /**
  * Раскладка «от цели» в итоге методики (03.12.2026): группа и бейдж пунктов,
- * названия групп и блок цели. Пишется, только когда раскладке есть на что
- * опереться — у методики есть цели, названия групп или группы пунктов. У
- * методики без этого (встроенный «Полянский») итог прежний до ключа:
- * раскладка «от цели» у неё всё равно не включается. Чистые функции.
+ * названия групп и блок цели. Пишется, только когда у методики заведены
+ * цели или названия групп. Методика без них — встроенный «Полянский»,
+ * методики с `group` для раздельных запросов и с `badge` для фильтров —
+ * получает итог прежним до ключа. Чистые функции.
  */
 
-/** У методики есть раскладка: цели, названия групп или группы пунктов. */
+/** У методики есть раскладка: заведены цели или названия групп. */
 export const methodologyHasLayout = (
-    methodology: Pick<Methodology, 'goals' | 'groupTitles' | 'checkpoints'>,
+    methodology: Pick<Methodology, 'goals' | 'groupTitles'>,
 ): boolean =>
     (methodology.goals?.length ?? 0) > 0 ||
-    Object.keys(methodology.groupTitles ?? {}).length > 0 ||
-    methodology.checkpoints.some(checkpoint => checkpoint.group !== undefined);
+    Object.keys(methodology.groupTitles ?? {}).length > 0;
 
 /** Группа и бейдж пункта из конфига — только заданные. */
 function withLayoutFields(
