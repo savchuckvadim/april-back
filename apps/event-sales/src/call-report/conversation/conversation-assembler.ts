@@ -19,6 +19,7 @@ import {
 import { CONVERSATION_MIN_RECORDS } from './conversation-service.const';
 import type { ConversationSettings } from './conversation-settings.util';
 import { runShadowCheck } from './conversation-shadow-check';
+import { ConversationShadowTasks } from './conversation-shadow-tasks';
 import type { ConversationResolution } from './conversation-source.types';
 import {
     conversationSourceOf,
@@ -33,16 +34,21 @@ import {
  * Режим перезвона из другой карточки:
  * - `off` — кандидаты только своей сущности, как до него;
  * - `shadow` — склеивается ровно то же, что при `off` (тот же запрос, та же
- *   цепочка); после этого — теневая проверка (runShadowCheck), которая
- *   пишет только в журнал и на результат не влияет;
+ *   цепочка); после этого запускается теневая проверка (runShadowCheck) —
+ *   без ожидания: результат возвращается сразу, тень пишет только в журнал;
  * - `on` — кандидаты по всем сущностям менеджера, склеивается цепочка со
  *   сцепленными записями других карточек.
  *
  * Не `@Injectable`: создаётся сервисом, состояния на звонок нет (ответы и
- * счётчики — в ConversationCheckRun, свой на каждый вызов). Bitrix не нужен.
+ * счётчики — в ConversationCheckRun, свой на каждый вызов; теневые проверки
+ * в полёте — в ConversationShadowTasks). Bitrix не нужен.
  */
 export class ConversationAssembler {
-    constructor(private readonly deps: ConversationAssemblyDeps) {}
+    private readonly shadows: ConversationShadowTasks;
+
+    constructor(private readonly deps: ConversationAssemblyDeps) {
+        this.shadows = new ConversationShadowTasks(deps.logger);
+    }
 
     /** Разговор с записью `anchorId`; склейки нет — null. */
     async assemble(
@@ -54,10 +60,17 @@ export class ConversationAssembler {
         if (anchor === null) return null;
         const resolution = await this.applied(domain, anchor, settings);
         if (settings.otherEntityMode === 'shadow') {
-            await runShadowCheck(this.deps, domain, anchor, settings);
+            this.shadows.start(() =>
+                runShadowCheck(this.deps, domain, anchor, settings),
+            );
         }
 
         return resolution;
+    }
+
+    /** Теневые проверки, запущенные до вызова, завершились (для тестов). */
+    shadowsSettled(): Promise<void> {
+        return this.shadows.settled();
     }
 
     /**

@@ -134,6 +134,14 @@ export class ConversationSourceService {
     }
 
     /**
+     * Теневые проверки (режим `shadow`), запущенные до вызова, завершились.
+     * resolve их не ждёт; ждать нужно только тестам.
+     */
+    shadowsSettled(): Promise<void> {
+        return this.assembler.shadowsSettled();
+    }
+
+    /**
      * Главная запись по подтверждённому составу (его положила в задание
      * ранняя запись): записи `recordIds` читаются и склеиваются, модель не
      * зовётся. Что-то не так — `null`: вызывающий идёт обычным `resolve`.

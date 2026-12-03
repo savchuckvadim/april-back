@@ -4,6 +4,8 @@ import {
     CALL_CONVERSATION_OTHER_ENTITY_MODE_DEFAULT,
     CALL_CONVERSATION_OTHER_ENTITY_MODES,
     CALL_CONVERSATION_SETTING_KEYS,
+    CALL_CONVERSATION_SETTINGS,
+    LLM_GATEWAY_SETTINGS,
     LLM_GATEWAY_SETTING_KEYS,
     LLM_INTEGER_SETTING_RULES,
 } from '../vendor-settings.llm';
@@ -124,6 +126,30 @@ describe('реестр: несколько записей — один разг�
         );
         expect(mode.description).toContain('каждая пара один раз');
         expect(mode.description).toContain('по умолчанию выключено');
+    });
+
+    it('подсказка режима: ответы тени пригодятся после включения; выключать — при пустой очереди разборов', () => {
+        const mode = vendorSettingOf('CALL_CONVERSATION_OTHER_ENTITY_MODE');
+
+        expect(mode.description).toContain(
+            'Ответы теневой проверки сохраняются на 30 дней: после переключения на «включено» по этим парам модель заново не спрашивается.',
+        );
+        expect(mode.howTo).toContain(
+            'Выключать после «включено» лучше, когда очередь разборов пуста: уже поставленный разбор склеит записи по прежнему решению, а если рядом есть запись в той же карточке, ранняя запись может остаться без разбора.',
+        );
+    });
+
+    it('настройки склейки — в группе шлюза модели, по порядку, в конце её списка', () => {
+        expect(
+            LLM_GATEWAY_SETTINGS.slice(
+                -CALL_CONVERSATION_SETTING_KEYS.length,
+            ).map(setting => setting.key),
+        ).toEqual([...CALL_CONVERSATION_SETTING_KEYS]);
+        expect(
+            CALL_CONVERSATION_SETTINGS.every(
+                setting => setting.group === 'llm-gateway',
+            ),
+        ).toBe(true);
     });
 
     it('пауза для другой карточки: 1…180 минут, по умолчанию 10', () => {

@@ -68,6 +68,7 @@ describe('ConversationSourceService.resolve — запрос соседних з
         );
 
         await service.resolve(DOMAIN, 1);
+        await service.shadowsSettled();
 
         const range = {
             from: new Date(T0.getTime() - 12 * 3_600_000),
