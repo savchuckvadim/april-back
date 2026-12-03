@@ -1,6 +1,7 @@
 import type { TranscriptSegment } from '@lib/call-lib';
 import {
     QUOTE_CHECK_BATCH_MAX,
+    QUOTE_CHECK_RETRY_NOTE,
     quoteCheckKeyOf,
     type QuoteCheckRequest,
 } from '../contracts/methodology-quote-check.contract';
@@ -28,15 +29,26 @@ const QUOTES = methodologyOf({ quotes: true });
  * — не спорное, но «не проверено».
  */
 describe('verifyMethodologyOfDto: повтор по пропущенным пунктам', () => {
-    it('пустой объект в ответе — повтор по всем пунктам, ответ получен: «не доказывает» — спорно', async () => {
+    it('пустой объект в ответе — повтор по всем пунктам, но не копия первого запроса; ответ получен: «не доказывает» — спорно', async () => {
         const deps = makeDeps(inTurn({}, { p1: false, p2: true }));
 
         const outcome = await verify(QUOTES, deps);
 
         expect(deps.call).toHaveBeenCalledTimes(2);
-        const retry = deps.call.mock.calls[1][0];
+        const [[first], [retry]] = deps.call.mock.calls;
         expect(retry.codes).toEqual(['pres.tasks', 'pres.step']);
         expect(keysOf(retry)).toEqual(['p1', 'p2']);
+        // Задание повтора начинается с пометки — при температуре 0 копия
+        // первого запроса вернула бы тот же пустой ответ.
+        expect(first.retry).toBe(false);
+        expect(first.userContent.startsWith(QUOTE_CHECK_RETRY_NOTE)).toBe(
+            false,
+        );
+        expect(retry.retry).toBe(true);
+        expect(retry.userContent).toBe(
+            `${QUOTE_CHECK_RETRY_NOTE}\n\n${first.userContent}`,
+        );
+        expect(retry.userContent).not.toBe(first.userContent);
         expect(outcome.verification).toEqual({
             disputes: { ...CODE_DISPUTES, 'pres.tasks': ['quote_not_proving'] },
         });
@@ -106,19 +118,19 @@ describe('verifyMethodologyOfDto: повтор по пропущенным пу�
         expect(outcome.verification).toEqual({ disputes: CODE_DISPUTES });
     });
 
-    it('сбой повторного запроса — тревога по нему, пропущенные пункты «не проверены», расход первого учтён', async () => {
+    it('сбой повторного запроса — одна тревога, по повтору; пропущенные «не проверены», предупреждение о частичном ответе не теряется', async () => {
         const failure = new Error('таймаут');
         const deps = makeDeps(request =>
-            request.codes.length === 2
-                ? Promise.resolve({ p2: false })
-                : Promise.reject(failure),
+            request.retry
+                ? Promise.reject(failure)
+                : Promise.resolve({ p2: false }),
         );
 
         const outcome = await verify(QUOTES, deps);
 
         expect(deps.settleFailure).toHaveBeenCalledTimes(1);
         expect(deps.settleFailure).toHaveBeenCalledWith(
-            expect.objectContaining({ codes: ['pres.tasks'] }),
+            expect.objectContaining({ codes: ['pres.tasks'], retry: true }),
             failure,
         );
         expect(outcome).toEqual({
@@ -131,7 +143,30 @@ describe('verifyMethodologyOfDto: повтор по пропущенным пу�
             },
             completions: [expect.objectContaining({ result: { p2: false } })],
         });
-        expect(deps.warn).not.toHaveBeenCalled();
+        expect(deps.warn).toHaveBeenCalledTimes(1);
+        expect(deps.warn).toHaveBeenCalledWith(
+            'Проверка цитат методики: модель не ответила по 1 из 2 пунктов, повторный запрос не удался — пункты pres.tasks не спорные и не проверены',
+        );
+    });
+
+    it('ответ не разобран, повтор не удался — в предупреждении и то и другое, тревога одна', async () => {
+        const failure = new Error('таймаут');
+        const deps = makeDeps(request =>
+            request.retry ? Promise.reject(failure) : Promise.resolve('нет'),
+        );
+
+        const outcome = await verify(QUOTES, deps);
+
+        expect(deps.settleFailure).toHaveBeenCalledTimes(1);
+        expect(outcome.verification?.quotesUnchecked).toEqual([
+            'pres.tasks',
+            'pres.step',
+        ]);
+        expect(deps.warn).toHaveBeenCalledWith(
+            expect.stringContaining(
+                'не ответила по 2 из 2 пунктов (ответ модели не разобран), повторный запрос не удался — пункты pres.tasks, pres.step',
+            ),
+        );
     });
 });
 
@@ -180,24 +215,25 @@ describe(`verifyMethodologyOfDto: больше ${QUOTE_CHECK_BATCH_MAX} найд
             if (request.codes.length === QUOTE_CHECK_BATCH_MAX) {
                 return allButC3(request);
             }
-            // Второй запрос: ответ только по последнему (p2); повтор — по
-            // предпоследнему, снова под p1.
+            // Второй запрос: ответ только по первому (p1); пропущен
+            // последний — в исходном запросе p2, в повторе он p1. Разбор
+            // повтора по ключам исходного запроса отдал бы ответ первому.
             return Promise.resolve(
-                request.codes.length === 2 ? { p2: true } : { p1: false },
+                request.retry ? { p1: false } : { p1: true },
             );
         });
 
         expect(outcome.verification).toEqual({
             disputes: {
                 c3: ['quote_not_proving'],
-                [last[0]]: ['quote_not_proving'],
+                [last[1]]: ['quote_not_proving'],
             },
         });
         const requests = deps.call.mock.calls.map(([request]) => request);
         expect(requests.map(request => request.codes)).toEqual([
             checkpoints.slice(0, QUOTE_CHECK_BATCH_MAX).map(item => item.code),
             last,
-            [last[0]],
+            [last[1]],
         ]);
         expect(requests.map(keysOf)).toEqual([
             quoteCheckKeys(QUOTE_CHECK_BATCH_MAX),
@@ -205,10 +241,10 @@ describe(`verifyMethodologyOfDto: больше ${QUOTE_CHECK_BATCH_MAX} найд
             ['p1'],
         ]);
         expect(requests[1].userContent).toContain(
-            `ПУНКТ p1\nУтверждает: Пункт ${last[0]}\n`,
+            `ПУНКТ p2\nУтверждает: Пункт ${last[1]}\n`,
         );
         expect(requests[2].userContent).toContain(
-            `ПУНКТ p1\nУтверждает: Пункт ${last[0]}\n`,
+            `ПУНКТ p1\nУтверждает: Пункт ${last[1]}\n`,
         );
     });
 

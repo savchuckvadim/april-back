@@ -74,12 +74,21 @@ export interface QuoteCheckItem {
     after: string | null;
 }
 
+/**
+ * Первая строка задания повторного запроса: без неё повтор был бы копией
+ * первого запроса, и при температуре 0 модель вернула бы то же самое.
+ */
+export const QUOTE_CHECK_RETRY_NOTE =
+    'ПОВТОРНЫЙ ЗАПРОС: в прошлом ответе не было значений по пунктам ниже. Ответь по каждому ключу из списка — true или false, пустой ответ не годится.';
+
 /** Один запрос проверки. */
 export interface QuoteCheckRequest {
     /** Пункты запроса по порядку — из них собирается повтор по пропущенным. */
     items: QuoteCheckItem[];
     /** Коды пунктов по порядку: ключ p1 — codes[0], p2 — codes[1], … */
     codes: string[];
+    /** Повтор по пропущенным пунктам: своё задание и своя подпись сбоя. */
+    retry: boolean;
     prompt: string;
     userContent: string;
     schema: Record<string, unknown>;
@@ -205,6 +214,7 @@ export function buildQuoteCheckRequest(
     return {
         items: [...items],
         codes: items.map(item => item.code),
+        retry: false,
         prompt: QUOTE_CHECK_PROMPT,
         userContent: renderQuoteCheckItems(items),
         schema: buildQuoteCheckSchema(items.length),
@@ -228,14 +238,21 @@ export function buildQuoteCheckRequests(
 
 /**
  * Повтор по пунктам запроса, на которые ответа ещё нет: свой запрос, ключи
- * снова с p1. Ответ есть по всем — null.
+ * снова с p1, задание начинается с QUOTE_CHECK_RETRY_NOTE — даже по всем
+ * пунктам повтор не копия первого запроса. Ответ есть по всем — null.
  */
 export function quoteCheckRetryOf(
     request: QuoteCheckRequest,
     answers: ReadonlyMap<string, boolean>,
 ): QuoteCheckRequest | null {
     const missing = request.items.filter(item => !answers.has(item.code));
-    return missing.length > 0 ? buildQuoteCheckRequest(missing) : null;
+    if (missing.length === 0) return null;
+    const retry = buildQuoteCheckRequest(missing);
+    return {
+        ...retry,
+        retry: true,
+        userContent: `${QUOTE_CHECK_RETRY_NOTE}\n\n${retry.userContent}`,
+    };
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
