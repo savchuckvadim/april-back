@@ -9,16 +9,9 @@ import {
     asRecord,
     asRecordArray,
 } from '@lib/call-lib/call-report-analytics/lib/json-value.util';
+import { trustedScriptCompliance } from '@lib/call-lib/call-report/analysis-display';
+import { readCallPageChecklists } from './call-page-checklists.reader';
 import {
-    callTypeHasChecklists,
-    trustedScriptCompliance,
-} from '@lib/call-lib/call-report/analysis-display';
-import {
-    normalizeFiveKAnalysisText,
-    normalizeHvostAnalysisText,
-} from '@lib/call-lib/call-report/checklist-text';
-import {
-    readChecklistPlaces,
     readNeedItems,
     readText,
     readCheckpointDispute,
@@ -211,44 +204,6 @@ function dialogTurnOf(item: Json): CallPageDialogTurnView | null {
 const present = <T>(items: (T | null)[]): T[] =>
     items.filter((item): item is T => item !== null);
 
-type CallPageChecklists = Pick<
-    CallPageAnalysisView,
-    | 'hvostDone'
-    | 'hvostAnalysis'
-    | 'fiveKDone'
-    | 'fiveKAnalysis'
-    | 'hvostEvidence'
-    | 'fiveKEvidence'
->;
-
-/**
- * Чек-листы «Хвост» и 5К — только у презентации (решение владельца
- * 18.11.2026); у других типов, в том числе в старых разборах, строк нет.
- */
-function checklistsOf(source: Json): CallPageChecklists {
-    if (!callTypeHasChecklists(source.callType)) {
-        return {
-            hvostDone: null,
-            hvostAnalysis: null,
-            fiveKDone: null,
-            fiveKAnalysis: null,
-            hvostEvidence: [],
-            fiveKEvidence: [],
-        };
-    }
-    return {
-        hvostDone: asBoolean(source.hvostDone),
-        // Старые разборы бывают с записью словаря вместо строк — читаемыми
-        // строками по блокам анкеты (17.11.2026).
-        hvostAnalysis: text(normalizeHvostAnalysisText(source.hvostAnalysis)),
-        fiveKDone: asBoolean(source.fiveKDone),
-        fiveKAnalysis: text(normalizeFiveKAnalysisText(source.fiveKAnalysis)),
-        // Места пунктов в разговоре (focus-v3.4); прежний разбор — пусто.
-        hvostEvidence: readChecklistPlaces(source.hvostEvidence),
-        fiveKEvidence: readChecklistPlaces(source.fiveKEvidence),
-    };
-}
-
 /** Разбор для страницы; нагрузка не объект — null (разбора нет). */
 export function readCallPageAnalysis(
     userResult: unknown,
@@ -287,7 +242,7 @@ export function readCallPageAnalysis(
         refusalReason: text(source.refusalReason),
         talkRatioPct: asNumber(source.talkRatioPct),
         questionsCount: asNumber(source.questionsCount),
-        ...checklistsOf(source),
+        ...readCallPageChecklists(source),
         reportComparison: text(source.reportComparison),
         speechAnalysis: text(source.speechAnalysis),
         nextStep: nextStepOf(source.nextStep),

@@ -41,6 +41,16 @@ export interface CallPageChecklistPlaceView {
     startSec: number | null;
 }
 
+/**
+ * Ответы чек-листа по пунктам (hvostSteps / fiveKItems, обязательны с
+ * 01.09.2026): ключ пункта → true — выполнен, false — нет, null — не
+ * оценивался. Только известные ключи и только true / false / null; иное
+ * значение — ответа нет.
+ */
+export type CallPageChecklistMarksView = Readonly<
+    Record<string, boolean | null>
+>;
+
 export interface CallPageObjectionView {
     objection: string;
     handling: string | null;
@@ -182,8 +192,12 @@ export interface CallPageAnalysisView {
     questionsCount: number | null;
     hvostDone: boolean | null;
     hvostAnalysis: string | null;
+    /** Ответы «Хвоста» по пунктам; ни одного true / false (прежний разбор) — null. */
+    hvostSteps: CallPageChecklistMarksView | null;
     fiveKDone: boolean | null;
     fiveKAnalysis: string | null;
+    /** Ответы 5К по блокам; ни одного true / false (прежний разбор) — null. */
+    fiveKItems: CallPageChecklistMarksView | null;
     /** Места пунктов «хвоста» и 5К; прежний разбор — пусто. */
     hvostEvidence: CallPageChecklistPlaceView[];
     fiveKEvidence: CallPageChecklistPlaceView[];

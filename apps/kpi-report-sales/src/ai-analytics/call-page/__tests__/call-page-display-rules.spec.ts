@@ -35,8 +35,10 @@ describe('страница звонка: соответствие скрипту
 const CHECKLISTS = {
     hvostDone: true,
     hvostAnalysis: '1. ЖЕЛАНИЕ РАБОТАТЬ — ✓ понравилось',
+    hvostSteps: { desire: true, offer: false, offered: 'да' },
     fiveKDone: false,
     fiveKAnalysis: 'КОЛЛЕГИ — не выяснено',
+    fiveKItems: { colleagues: false, criteria: null },
 };
 
 const checklistLabels = (payload: Record<string, unknown>): string[] =>
@@ -49,6 +51,9 @@ describe('страница звонка: чек-листы «Хвост» и 5К
         const view = viewOf({ callType: 'presentation', ...CHECKLISTS });
         expect(view.hvostDone).toBe(true);
         expect(view.fiveKAnalysis).toBe('КОЛЛЕГИ — не выяснено');
+        // Ответы по пунктам — только известные ключи и true / false / null.
+        expect(view.hvostSteps).toEqual({ desire: true });
+        expect(view.fiveKItems).toEqual({ colleagues: false, criteria: null });
         expect(
             checklistLabels({ callType: 'presentation', ...CHECKLISTS }),
         ).toEqual(['Чек-лист ХВОСТ', 'Чек-лист 5К']);
@@ -60,6 +65,8 @@ describe('страница звонка: чек-листы «Хвост» и 5К
         expect(view.hvostAnalysis).toBeNull();
         expect(view.fiveKDone).toBeNull();
         expect(view.fiveKAnalysis).toBeNull();
+        expect(view.hvostSteps).toBeNull();
+        expect(view.fiveKItems).toBeNull();
         expect(
             checklistLabels({ callType: 'decision', ...CHECKLISTS }),
         ).toEqual([]);

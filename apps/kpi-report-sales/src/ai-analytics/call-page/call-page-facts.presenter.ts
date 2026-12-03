@@ -14,6 +14,12 @@ import {
     dealProgressScoreTitle,
     type CallPageTone,
 } from './call-page.const';
+import {
+    callPageChecklistBlock,
+    callPageChecklistHead,
+    checklistFactLines,
+    type CallPageChecklistKind,
+} from './call-page-checklist-lines.presenter';
 import type { CallPageFactHighlightIds } from './call-page-highlights.presenter';
 import {
     NO_POINT_ITEMS,
@@ -52,7 +58,7 @@ const fact = (
 ): Fact =>
     value === null || value === ''
         ? null
-        : { label, value, tone, highlightId, items };
+        : { label, value, tone, highlightId, items, lines: [] };
 
 const joined = (parts: readonly (string | null)[], glue: string): string =>
     parts.filter((part): part is string => Boolean(part)).join(glue);
@@ -196,23 +202,30 @@ function dealProgressFact(view: CallPageAnalysisView): Fact {
 /**
  * Итог чек-листа и разбор: разбор в несколько строк (по блоку на строку) —
  * с новой строки после итога, одна строка — через точку. Своей кнопки у
- * строки нет: места в разговоре — у пунктов (items, focus-v3.4).
+ * строки нет: места в разговоре — у пунктов (items, focus-v3.4). Те же
+ * строки с окраской по пунктам — в lines; value и tone — как раньше, для
+ * показа блока одним цветом. Итога нет, а текст разбора есть (обрыв связи) —
+ * строка «не оценён» нейтральной окраской; нет ни итога, ни текста — строки
+ * нет.
  */
 function checklistFact(
-    label: string,
-    done: boolean | null,
-    analysis: string | null,
+    kind: CallPageChecklistKind,
+    view: CallPageAnalysisView,
     items: CallPageFactItemDto[],
 ): Fact {
-    if (done === null) return null;
-    const glue = analysis?.includes('\n') ? '.\n' : '. ';
-    return fact(
-        label,
-        joined([done ? 'выполнен' : 'не выполнен', analysis], glue),
-        done ? 'good' : 'bad',
+    const block = callPageChecklistBlock(kind, view);
+    if (block.done === null && block.analysis === null) return null;
+    const head = callPageChecklistHead(block.done);
+    const glue = block.analysis?.includes('\n') ? '.\n' : '. ';
+    const row = fact(
+        CALL_PAGE_FACT_LABELS[kind],
+        joined([head.label, block.analysis], glue),
+        head.tone,
         null,
         items,
     );
+    const top = { text: `${head.label}.`, tone: head.tone };
+    return row && { ...row, lines: checklistFactLines(kind, top, block) };
 }
 
 export function buildCallPageFacts(
@@ -276,18 +289,8 @@ export function buildCallPageFacts(
         view.questionsCount === null
             ? null
             : fact('Вопросов менеджера', String(view.questionsCount)),
-        checklistFact(
-            CALL_PAGE_FACT_LABELS.hvost,
-            view.hvostDone,
-            view.hvostAnalysis,
-            items.hvost,
-        ),
-        checklistFact(
-            CALL_PAGE_FACT_LABELS.fiveK,
-            view.fiveKDone,
-            view.fiveKAnalysis,
-            items.fiveK,
-        ),
+        checklistFact('hvost', view, items.hvost),
+        checklistFact('fiveK', view, items.fiveK),
         fact(CALL_PAGE_FACT_LABELS.reportComparison, view.reportComparison),
         fact('Речь менеджера', view.speechAnalysis),
     ];
