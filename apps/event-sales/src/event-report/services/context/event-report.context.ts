@@ -7,6 +7,8 @@ import { PBXDateTime } from '@lib/portal-lib/pbx-domain/date/pbx-datetime';
 import {
     normalizePresentationSurvey,
     PresentationSurveyValues,
+    readStoredPresentationSurvey,
+    withPresentationSurveySummaries,
 } from '../../../shared/presentation-survey';
 import { EventSalesFlowDto } from '../../dto/event-sale-flow/event-sales-flow.dto';
 import { EnumEventItemResultType } from '../../types/report-types';
@@ -615,10 +617,21 @@ export class EventReportContext {
      * ответ при отчёте, как и портальные анкеты смартов, и приезжает вместе
      * с ним. Именно поэтому у нового пути нет ловушки «анкету отправили
      * после отчёта — писать было нечего».
+     *
+     * Сводки, которых фрейм не прислал, дособираются из ответов
+     * (`withPresentationSurveySummaries`) — поверх ответов и сводок, уже
+     * лежащих на карточках клиента (`readStoredPresentationSurvey`): отчёт
+     * с пропущенными пунктами не должен перезаписать сводку неполной.
      */
     get presentationSurvey(): PresentationSurveyValues {
-        return (this.presentationSurveyVo ??= normalizePresentationSurvey(
-            this.dto.presentation?.survey,
+        return (this.presentationSurveyVo ??= withPresentationSurveySummaries(
+            normalizePresentationSurvey(this.dto.presentation?.survey),
+            () =>
+                readStoredPresentationSurvey(this.portal, {
+                    lead: this.lead,
+                    baseDeal: this.currentBaseDeal,
+                    company: this.company,
+                }),
         ));
     }
     private presentationSurveyVo?: PresentationSurveyValues;

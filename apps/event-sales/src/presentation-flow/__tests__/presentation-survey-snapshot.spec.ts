@@ -2,6 +2,7 @@ import { PortalModel } from '@lib/portal-lib/portal/services/portal.model';
 import {
     normalizePresentationSurvey,
     RawPresentationSurveyValues,
+    withPresentationSurveySummaries,
 } from '../../shared/presentation-survey';
 import { buildPresentationSurveySnapshot } from '../lib/presentation-survey-snapshot';
 import {
@@ -139,6 +140,53 @@ describe('buildPresentationSurveySnapshot', () => {
         expect(snapshot.PRES_5K_SUMMARY).toBe('Решает директор');
         expect(snapshot.PRES_5K_CLIENT).toBe('Хочет замену');
         expect(snapshot.PRES_XVOST_DESIRE).toBe('Слушали внимательно');
+    });
+
+    /*
+     * «Отчёт о презентации» из восьми пунктов (02.12.2026): два новых
+     * пункта ложатся в свои поля элемента, «С какой системой работает» — в
+     * прежний «5К КОНКУРЕНТ», сводки — собранные потоком из пунктов.
+     */
+    it('восемь пунктов из PAYLOAD: новые поля элемента и сводки', () => {
+        const snapshot = buildPresentationSurveySnapshot({
+            portal: portal(),
+            survey: withPresentationSurveySummaries(
+                payload({
+                    fiveK: { op_5k_competitor: 'Консультант, до марта' },
+                    talk: {
+                        op_pres_interlocutor_post: 'Главный бухгалтер',
+                        op_pres_company_plan: 'Отправить КП',
+                    },
+                }),
+            ),
+            lead: null,
+            baseDeal: null,
+        });
+
+        expect(snapshot.PRES_INTERLOCUTOR_POST).toBe('Главный бухгалтер');
+        expect(snapshot.PRES_COMPANY_PLAN).toBe('Отправить КП');
+        expect(snapshot.PRES_5K_COMPETITOR).toBe('Консультант, до марта');
+        expect(snapshot.PRES_XVOST).toBe(
+            [
+                'ДОЛЖНОСТЬ СОБЕСЕДНИКА: Главный бухгалтер',
+                'С КАКОЙ СИСТЕМОЙ РАБОТАЕТ: Консультант, до марта',
+                'ПЛАНЫ ПО КОМПАНИИ: Отправить КП',
+            ].join('\n'),
+        );
+        expect(snapshot.PRES_5K_SUMMARY).toBe(
+            'КОНКУРЕНТ: Консультант, до марта',
+        );
+    });
+
+    it('новые пункты читаются и легаси-путём: с лида, затем со сделки', () => {
+        const snapshot = buildPresentationSurveySnapshot({
+            portal: portal(),
+            lead: { UF_CRM_OP_PRES_INTERLOCUTOR_POST: 'Директор' },
+            baseDeal: { UF_CRM_OP_PRES_COMPANY_PLAN: 'Перезвонить в январе' },
+        });
+
+        expect(snapshot.PRES_INTERLOCUTOR_POST).toBe('Директор');
+        expect(snapshot.PRES_COMPANY_PLAN).toBe('Перезвонить в январе');
     });
 
     it('PAYLOAD перекрывает значения лида и сделки', () => {

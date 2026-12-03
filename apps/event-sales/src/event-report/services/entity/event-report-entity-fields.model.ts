@@ -125,7 +125,9 @@ const FAIL_COMMENTS_LIMIT = 18;
  *    lead + deal;
  *  - пять `op_xvost_*` (desire/offered/price_reaction/decision_process/
  *    decision_way) — lead + deal. Компании у них нет намеренно: у прежних
- *    `op_talk_*` она была, но не писал в неё никто.
+ *    `op_talk_*` она была, но не писал в неё никто;
+ *  - два пункта отчёта о презентации из восьми (02.12.2026):
+ *    `op_pres_interlocutor_post`, `op_pres_company_plan` — lead + deal.
  * Неустановленное на конкретном портале поле разрезолвится в пустоту и
  * молча пропустится — реестр расширять безопасно, код правки не требует.
  */

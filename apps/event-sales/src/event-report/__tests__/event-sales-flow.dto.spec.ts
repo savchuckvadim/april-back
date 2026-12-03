@@ -198,6 +198,22 @@ describe('ReportDto', () => {
         expect(errors).toHaveLength(0);
     });
 
+    /*
+     * Комментарий отчёта необязателен, когда заполнен отчёт о презентации
+     * (решение владельца 01.12): обязательность проверяет фрейм, сервер
+     * пустой комментарий принимает — и обязан принимать дальше.
+     */
+    it('валиден с пустым комментарием (description: "")', async () => {
+        const dto = plainToInstance(ReportDto, {
+            ...noCallReport,
+            resultStatus: EnumEventItemResultType.RESULT,
+            isNoCall: false,
+            description: '',
+        });
+        const errors = await validate(dto);
+        expect(errors).toHaveLength(0);
+    });
+
     it('невалиден, если resultStatus не из перечисления', async () => {
         const dto = plainToInstance(ReportDto, {
             ...noCallReport,
@@ -320,6 +336,26 @@ describe('PresentationDto.survey', () => {
 
         expect(errors).toHaveLength(0);
         expect(dto.survey).toBeInstanceOf(PresentationSurveyAnswersDto);
+    });
+
+    it('валиден отчёт из восьми пунктов: «Конкурент» в fiveK, остальное в talk, без сводок', async () => {
+        const dto = plainToInstance(
+            PresentationDto,
+            presentation({
+                survey: {
+                    fiveK: { op_5k_competitor: 'Консультант, до марта' },
+                    talk: {
+                        op_pres_interlocutor_post: 'Главный бухгалтер',
+                        op_xvost_desire: 'Хочу — что понравилось: практика',
+                        op_pres_company_plan: 'Отправить КП',
+                    },
+                },
+            }),
+        );
+        const errors = await validate(dto);
+
+        expect(errors).toHaveLength(0);
+        expect(dto.survey?.talk?.op_pres_company_plan).toBe('Отправить КП');
     });
 
     it('невалиден нестроковый сводный ответ', async () => {

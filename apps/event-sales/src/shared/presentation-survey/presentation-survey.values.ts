@@ -1,13 +1,11 @@
 import {
     PRESENTATION_SURVEY_FIVE_K_CODES,
     PRESENTATION_SURVEY_SUMMARY_CODES,
-    PRESENTATION_SURVEY_XVOST_CODES,
+    PRESENTATION_SURVEY_TALK_CODES,
     PRESENTATION_SURVEY_VALUE_MAX_LENGTH,
 } from './presentation-survey.codes';
-import {
-    isSurveyTemplateOnly,
-    surveyTemplateByCode,
-} from './presentation-survey.templates';
+import { surveyTemplatesByCode } from './presentation-survey.report';
+import { isSurveyTemplateOnly } from './presentation-survey.templates';
 
 /**
  * Ответы анкеты 5К/Хвост, КАК ИХ ПРИСЫЛАЕТ КЛИЕНТ.
@@ -18,10 +16,16 @@ import {
  * трактовке одних и тех же ответов.
  */
 export interface RawPresentationSurveyValues {
-    /** Детальные «5К»: код поля (`op_5k_*`) → ответ менеджера. */
+    /**
+     * Детальные «5К»: код поля (`op_5k_*`) → ответ менеджера. В отчёте из
+     * восьми пунктов отсюда едет пункт «С какой системой работает»
+     * (`op_5k_competitor`); остальные четыре блока шлют старые сборки.
+     */
     fiveK?: Record<string, string>;
     /**
-     * Блоки «Хвоста»: код поля (`op_xvost_*`) → ответ менеджера.
+     * Блоки «Хвоста» (`op_xvost_*`) и новые пункты отчёта о презентации
+     * (`op_pres_interlocutor_post`, `op_pres_company_plan`): код поля →
+     * ответ менеджера.
      *
      * Ключ провода остался `talk` намеренно, хотя коды внутри сменились:
      * переименование ключа сломало бы конверт для легаси-фронта, который
@@ -42,7 +46,10 @@ export interface RawPresentationSurveyValues {
 export interface PresentationSurveyValues {
     /** Только whitelisted `op_5k_*`, только непустые. */
     readonly fiveK: ReadonlyMap<string, string>;
-    /** Только whitelisted `op_xvost_*`, только непустые. */
+    /**
+     * Только whitelisted `op_xvost_*` и новые пункты отчёта
+     * (`PRESENTATION_SURVEY_TALK_CODES`), только непустые.
+     */
     readonly talk: ReadonlyMap<string, string>;
     readonly xvost: string | null;
     readonly fiveKSummary: string | null;
@@ -71,7 +78,7 @@ export function normalizePresentationSurvey(
     raw?: RawPresentationSurveyValues | null,
 ): PresentationSurveyValues {
     const fiveK = pickAnswers(raw?.fiveK, PRESENTATION_SURVEY_FIVE_K_CODES);
-    const talk = pickAnswers(raw?.talk, PRESENTATION_SURVEY_XVOST_CODES);
+    const talk = pickAnswers(raw?.talk, PRESENTATION_SURVEY_TALK_CODES);
     return {
         fiveK,
         talk,
@@ -79,7 +86,7 @@ export function normalizePresentationSurvey(
         fiveKSummary: cleanSurveyValue(raw?.fiveKSummary),
         droppedCodes: [
             ...droppedCodes(raw?.fiveK, PRESENTATION_SURVEY_FIVE_K_CODES),
-            ...droppedCodes(raw?.talk, PRESENTATION_SURVEY_XVOST_CODES),
+            ...droppedCodes(raw?.talk, PRESENTATION_SURVEY_TALK_CODES),
         ],
     };
 }
@@ -173,9 +180,14 @@ function pickAnswers(
  * проверки нетронутое поле считалось бы заполненным и шаблон затирал бы
  * чужой настоящий ответ.
  *
+ * Шаблонов у поля бывает два — отчёта из восьми пунктов и прежнего
+ * состава: старые сборки фрейма и незавершённые отчёты присылают поле с
+ * прежним шаблоном, и нетронутым обязано считаться любое из них.
+ *
  * Код не из состава анкеты шаблона не имеет — для него правило прежнее.
  */
 function isUntouchedTemplate(code: string, value: string): boolean {
-    const template = surveyTemplateByCode(code);
-    return template !== null && isSurveyTemplateOnly(value, template);
+    return surveyTemplatesByCode(code).some(template =>
+        isSurveyTemplateOnly(value, template),
+    );
 }

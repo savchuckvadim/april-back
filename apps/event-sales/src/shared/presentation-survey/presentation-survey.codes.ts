@@ -43,6 +43,30 @@ export const PRESENTATION_SURVEY_XVOST_CODES = [
     PBX_SALES_EVENT_FIELD_CODES.op_xvost_decision_way,
 ] as const;
 
+/**
+ * ДВА пункта «Отчёта о презентации» (02.12.2026), получившие НОВЫЕ поля:
+ * должность собеседника и планы по компании. Остальные шесть пунктов
+ * легли в прежние коды. Все восемь по порядку —
+ * `PRESENTATION_REPORT_POINT_CODES` (`presentation-survey.report.ts`).
+ */
+export const PRESENTATION_REPORT_NEW_FIELD_CODES = [
+    PBX_SALES_EVENT_FIELD_CODES.op_pres_interlocutor_post,
+    PBX_SALES_EVENT_FIELD_CODES.op_pres_company_plan,
+] as const;
+
+/**
+ * Whitelist блока провода `talk`: пять блоков «Хвоста» плюс новые пункты
+ * отчёта. Новые коды едут в `talk`, а не в своём ключе: новый ключ провода
+ * пришлось бы учить обоим входам и обоим DTO, а смысл у блока тот же —
+ * «что было на презентации», детальные ответы по коду поля. Пункт
+ * «С какой системой работает» — это прежний `op_5k_competitor`, он
+ * по-прежнему едет в `fiveK`.
+ */
+export const PRESENTATION_SURVEY_TALK_CODES = [
+    ...PRESENTATION_SURVEY_XVOST_CODES,
+    ...PRESENTATION_REPORT_NEW_FIELD_CODES,
+] as const;
+
 /** Сводные поля анкеты — единственные, что пишутся ещё и в компанию. */
 export const PRESENTATION_SURVEY_SUMMARY_CODES = {
     xvost: PBX_SALES_EVENT_FIELD_CODES.op_presentation_xvost,
@@ -50,11 +74,12 @@ export const PRESENTATION_SURVEY_SUMMARY_CODES = {
 } as const;
 
 /**
- * ВЕСЬ состав анкеты одним списком: сводные, «Хвост», «5К».
+ * ВЕСЬ состав анкеты одним списком: сводные, «Хвост», «5К» и новые пункты
+ * отчёта о презентации (в конце — прежний порядок не сдвигается).
  *
  * Единственный источник истины по кодам анкеты для ВСЕХ писателей —
  * легаси-ручки `/event-sales/presentation-survey` и основного потока
- * event-report (payload отчёта, перенос «лид → сделки»). Разъехавшиеся
+ * event-report (payload отчёта, перенос «лид → сделки», заявка). Разъехавшиеся
  * копии этого списка и были тем классом ошибок, ради которого анкету
  * увели в payload отчёта: поле, забытое в одном из списков, молча
  * переставало доезжать до карточки.
@@ -64,4 +89,5 @@ export const PRESENTATION_SURVEY_CODES = [
     PRESENTATION_SURVEY_SUMMARY_CODES.fiveKSummary,
     ...PRESENTATION_SURVEY_XVOST_CODES,
     ...PRESENTATION_SURVEY_FIVE_K_CODES,
+    ...PRESENTATION_REPORT_NEW_FIELD_CODES,
 ] as const;

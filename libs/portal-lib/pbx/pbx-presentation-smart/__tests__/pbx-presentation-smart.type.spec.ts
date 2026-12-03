@@ -230,10 +230,10 @@ describe('константы смарта «Презентации»', () => {
         const smartCodes = new Set(
             PRESENTATION_SMART_FIELDS.map(field => field.code),
         );
-        // 25 записей: 12 ответов анкеты (2 сводных + 5 блоков «5К» +
-        // 5 блоков «Хвоста») парами «лид → сделка-фолбэк» + дата звонка по
-        // решению (deal-only).
-        expect(PRESENTATION_SMART_SURVEY_MIRROR).toHaveLength(25);
+        // 29 записей: 14 ответов анкеты (2 сводных + 5 блоков «5К» +
+        // 5 блоков «Хвоста» + 2 новых пункта отчёта о презентации) парами
+        // «лид → сделка-фолбэк» + дата звонка по решению (deal-only).
+        expect(PRESENTATION_SMART_SURVEY_MIRROR).toHaveLength(29);
         for (const entry of PRESENTATION_SMART_SURVEY_MIRROR) {
             expect(registryCodes.has(entry.source)).toBe(true);
             expect(smartCodes.has(entry.target)).toBe(true);
@@ -245,7 +245,7 @@ describe('константы смарта «Презентации»', () => {
         const leadSources = PRESENTATION_SMART_SURVEY_MIRROR.filter(
             entry => entry.from === 'lead',
         );
-        expect(leadSources).toHaveLength(12);
+        expect(leadSources).toHaveLength(14);
         for (const lead of leadSources) {
             const index = PRESENTATION_SMART_SURVEY_MIRROR.indexOf(lead);
             expect(PRESENTATION_SMART_SURVEY_MIRROR[index + 1]).toEqual({
@@ -254,5 +254,55 @@ describe('константы смарта «Презентации»', () => {
                 from: 'deal',
             });
         }
+    });
+
+    /*
+     * «Отчёт о презентации» из восьми пунктов (02.12.2026): два пункта, у
+     * которых прежнего поля не было, получают свои строковые поля элемента
+     * и читаются из анкеты тем же путём, что «Хвост» (лид → сделка).
+     */
+    it('два новых пункта отчёта: свои поля элемента и пары в карте анкеты', () => {
+        const byCode = Object.fromEntries(
+            PRESENTATION_SMART_FIELDS.map(field => [field.code, field]),
+        );
+        expect(byCode['PRES_INTERLOCUTOR_POST'].type).toBe('string');
+        expect(byCode['PRES_COMPANY_PLAN'].type).toBe('string');
+
+        const pairs = PRESENTATION_SMART_SURVEY_MIRROR.map(
+            entry => `${entry.from}:${entry.source}→${entry.target}`,
+        );
+        expect(pairs).toEqual(
+            expect.arrayContaining([
+                'lead:op_pres_interlocutor_post→PRES_INTERLOCUTOR_POST',
+                'deal:op_pres_interlocutor_post→PRES_INTERLOCUTOR_POST',
+                'lead:op_pres_company_plan→PRES_COMPANY_PLAN',
+                'deal:op_pres_company_plan→PRES_COMPANY_PLAN',
+            ]),
+        );
+        // Прежние поля не тронуты: старые элементы и старые сборки фрейма
+        // продолжают писать туда же.
+        expect(byCode['PRES_5K_CLIENT'].type).toBe('string');
+        expect(byCode['PRES_XVOST_DESIRE'].type).toBe('string');
+    });
+
+    /*
+     * sort поля при установке считается от позиции в массиве: вставка в
+     * середину сдвинула бы порядок у всех полей, уже стоящих на порталах.
+     * Новые поля — только в конец, sort прежних 45 полей не меняется.
+     */
+    it('новые поля — в конце массива, sort прежних полей не сдвинут', () => {
+        const fields = buildPresentationInstallFields();
+        const orderOf = (code: string) =>
+            fields.find(field => field.code === code)?.order;
+
+        expect(fields.slice(-2).map(field => field.code)).toEqual([
+            'PRES_INTERLOCUTOR_POST',
+            'PRES_COMPANY_PLAN',
+        ]);
+        expect(orderOf('PRES_BASE_DEAL')).toBe(10);
+        expect(orderOf('PRES_DECISION_CALL_DATE')).toBe(400);
+        expect(orderOf('PRES_NEXT_CALL_DATE')).toBe(450);
+        expect(orderOf('PRES_INTERLOCUTOR_POST')).toBe(460);
+        expect(orderOf('PRES_COMPANY_PLAN')).toBe(470);
     });
 });

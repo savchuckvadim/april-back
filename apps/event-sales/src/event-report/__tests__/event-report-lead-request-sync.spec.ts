@@ -79,9 +79,9 @@ const FIELD_DEFS: Record<
     op_5k_client: { bitrixId: 'OP_5K_CLIENT' },
 };
 
-const makePortal = () => ({
+const makePortal = (extra: typeof FIELD_DEFS = {}) => ({
     getEntityFieldByCode: (_entity: string, code: string) => {
-        const def = FIELD_DEFS[code];
+        const def = extra[code] ?? FIELD_DEFS[code];
         return def
             ? { bitrixId: def.bitrixId, items: def.items ?? [] }
             : undefined;
@@ -482,6 +482,42 @@ describe('EventReportLeadRequestSyncService', () => {
         expect(fields.UF_CRM_OP_5K_CLIENT).toBe('Хочет замену Консультанта');
         // Пустой ответ не затирает то, что уже стоит на заявке.
         expect(fields.UF_CRM_OP_PRESENTATION_5K).toBeUndefined();
+    });
+
+    /*
+     * «Отчёт о презентации» из восьми пунктов (02.12.2026): два новых поля
+     * едут на заявку тем же списком кодов, что и весь состав анкеты.
+     */
+    it('новые пункты отчёта о презентации доезжают на связанный лид', async () => {
+        const { bitrix, updates } = makeBitrix({ 77: { ID: '77' } });
+        const service = new EventReportLeadRequestSyncService(
+            bitrix as never,
+            makePortal({
+                op_pres_interlocutor_post: {
+                    bitrixId: 'OP_PRES_INTERLOCUTOR_POST',
+                },
+                op_pres_company_plan: { bitrixId: 'OP_PRES_COMPANY_PLAN' },
+            }) as never,
+        );
+        await service.run(
+            surveyCtx({
+                presentationSurvey: surveyOf({
+                    talk: {
+                        op_pres_interlocutor_post: 'Главный бухгалтер',
+                        op_pres_company_plan: 'Отправить КП & созвон',
+                    },
+                }),
+            }),
+        );
+
+        const fields = updates[0].fields;
+        expect(fields.UF_CRM_OP_PRES_INTERLOCUTOR_POST).toBe(
+            'Главный бухгалтер',
+        );
+        // Тот же строгий вид экранирования, что у всего состава.
+        expect(fields.UF_CRM_OP_PRES_COMPANY_PLAN).toBe(
+            'Отправить КП %26 созвон',
+        );
     });
 
     /*
