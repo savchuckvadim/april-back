@@ -35,8 +35,15 @@ export interface PresentationDealFlowResult {
  *     корневой sales_base (`to_base_sales`) + опц. UF_CRM_TO_BASE_TMC;
  *  3. isUnplannedPresentation → add ещё одной pres-сделки сразу в done +
  *     entity fields + `to_base_sales`;
- *  4. isPresentationCanceled → update текущей pres-сделки в fail (только
- *     STAGE_ID — legacy ведёт себя так же).
+ *  4. isPresentationCanceled → update текущей pres-сделки в «Презентация не
+ *     состоялась» (только STAGE_ID). Легаси уводил в «Отказ после
+ *     презентации» — и стадия врала, что презентация была (решение
+ *     владельца 03.12.2026: сняли отметку «проведена» — значит, не
+ *     состоялась). Элемент смарта закрывается тем же исходом
+ *     (presentation-flow-job.builder).
+ *
+ * Остальные открытые презентации клиента при отказе закрывает сайд-джоб
+ * `close` (ClientPresentationsCloser) — он идёт после этого batch.
  *
  * `baseDealId` приходит от {@link SalesBaseDealService} — это реальный ID или
  * `$result[set_base_deal]` ссылка из того же batch. В обоих случаях запись в
@@ -196,12 +203,14 @@ export class SalesPresentationDealService {
             }
         }
 
-        // 4) Отмена текущей презентации — только STAGE_ID (legacy так же)
+        // 4) Отмена текущей презентации — только STAGE_ID
         if (ctx.isPresentationCanceled && ctx.currentPresDeal) {
+            // Презентации не было — «не состоялась», независимо от того,
+            // состоялся ли сам разговор.
             const stage = getPresentationTargetStageCode({
                 category,
-                eventAction: EVENT_REPORT_ACTION.fail,
-                isResult: ctx.isResult,
+                eventAction: EVENT_REPORT_ACTION.noresult,
+                isResult: false,
             });
             if (stage) {
                 const cmd = `cancel_pres_deal_${ctx.currentPresDeal.ID}`;

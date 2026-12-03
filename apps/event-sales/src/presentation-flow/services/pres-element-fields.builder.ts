@@ -90,6 +90,14 @@ export class PresElementFieldsBuilder {
         this.setUf(fields, code, item.id);
     }
 
+    /** Накопительная лента комментариев уже существующего элемента. */
+    previousComments(row: BxRow): string[] {
+        const key = this.ufKey('PRES_COMMENTS');
+        return key && Array.isArray(row[key])
+            ? (row[key] as unknown[]).map(String)
+            : [];
+    }
+
     /**
      * Анкета «5К»/«Хвост» — снимок на момент отчёта (см. джоб).
      *

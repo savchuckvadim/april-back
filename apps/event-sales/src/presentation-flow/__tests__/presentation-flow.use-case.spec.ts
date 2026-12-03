@@ -599,6 +599,100 @@ describe('PresentationFlowUseCase', () => {
         expect(withoutResult.updatedItems[0].fields.ufCrm8Result).toBe(302);
     });
 
+    describe('отменённая презентация (сняли отметку «проведена»)', () => {
+        const canceled = () =>
+            job({
+                kind: 'report',
+                outcome: PRESENTATION_OUTCOME.noresult,
+                isResult: true,
+                isCanceled: true,
+            });
+
+        it('открытый элемент уходит в «Не состоялась»', async () => {
+            const { service, updatedItems, added } = makeHarness({
+                openItems: [
+                    {
+                        id: 610,
+                        stageId: 'DT1040_11:PLAN',
+                        ufCrm8BaseDeal: ['D_100'],
+                    },
+                ],
+            });
+
+            await service.handle(canceled());
+
+            expect(added).toHaveLength(0);
+            expect(updatedItems[0].fields.stageId).toBe('DT1040_11:NORESULT');
+            expect(updatedItems[0].fields.ufCrm8Result).toBe(302);
+        });
+
+        it('открытого нет — спонтанный НЕ заводится: презентации не было', async () => {
+            const { service, added, updatedItems } = makeHarness();
+
+            const result = await service.handle(canceled());
+
+            expect(result.action).toBe('skipped');
+            expect(added).toHaveLength(0);
+            expect(updatedItems).toHaveLength(0);
+        });
+    });
+
+    describe('close: отказ по клиенту', () => {
+        it('закрывает открытые элементы ЭТОЙ основной и не привязывает их к задаче', async () => {
+            const { service, updatedItems, bindCalls } = makeHarness({
+                openItems: [
+                    {
+                        id: 620,
+                        stageId: 'DT1040_11:PLAN',
+                        ufCrm8BaseDeal: ['D_100'],
+                    },
+                    {
+                        id: 621,
+                        stageId: 'DT1040_11:PENDING',
+                        ufCrm8BaseDeal: ['D_100'],
+                    },
+                    {
+                        id: 622,
+                        stageId: 'DT1040_11:PLAN',
+                        ufCrm8BaseDeal: ['D_999'],
+                    },
+                ],
+            });
+
+            const result = await service.handle(
+                job({
+                    kind: 'close',
+                    outcome: PRESENTATION_OUTCOME.noresult,
+                    taskId: 555,
+                    planTaskId: 556,
+                }),
+            );
+
+            expect(result).toEqual({ action: 'closed', elementId: 620 });
+            expect(updatedItems.map(update => update.id)).toEqual([620, 621]);
+            expect(updatedItems[0].fields.stageId).toBe('DT1040_11:NORESULT');
+            expect(bindCalls).toHaveLength(0);
+        });
+
+        it('без основной сделки — тишина, дотяжка ЧУЖОЙ открытой не делается', async () => {
+            const { service, listAllCalls, updatedItems } = makeHarness({
+                companyDeals: [{ ID: '777', ASSIGNED_BY_ID: '8' }],
+            });
+
+            const result = await service.handle(
+                job({
+                    kind: 'close',
+                    outcome: PRESENTATION_OUTCOME.noresult,
+                    baseDealId: null,
+                }),
+            );
+
+            expect(result.action).toBe('skipped');
+            expect(listAllCalls).toHaveLength(0);
+            expect(updatedItems).toHaveLength(0);
+        });
+    });
+
     it('спонтанная: запланированный элемент не трогается, заводится новый закрытый', async () => {
         const { service, added, updatedItems } = makeHarness({
             openItems: [

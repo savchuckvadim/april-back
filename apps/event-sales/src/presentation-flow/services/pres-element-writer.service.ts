@@ -3,7 +3,10 @@ import { PortalModel } from '@lib/portal-lib/portal/services/portal.model';
 import { FlowBitrix } from '../../shared/side-flow';
 import { toMultiFieldEntryText } from '@lib/bitrix/consts/batch.consts';
 import { QuestionnaireAnswerPurpose } from '../../shared/questionnaire-answers';
-import { PresentationFlowResult } from '../constants/presentation-flow.const';
+import {
+    PRES_COMMENTS_LIMIT as COMMENTS_LIMIT,
+    PresentationFlowResult,
+} from '../constants/presentation-flow.const';
 import {
     isPresentationMoveOutcome,
     PRESENTATION_OUTCOME,
@@ -19,9 +22,6 @@ import { PresElementLinksBuilder } from './pres-element-links.builder';
 import { presStageForOutcome, presStageId } from './pres-stage.resolver';
 import { PresElementLookupService } from './pres-element-lookup.service';
 import { PresBacklinkService } from './pres-backlink.service';
-
-/** Лента комментариев элемента не растёт бесконечно. */
-const COMMENTS_LIMIT = 50;
 
 /** id созданного элемента из ответа `crm.item.add`; иначе null. */
 function itemIdOf(response: unknown): number | null {
@@ -181,7 +181,7 @@ export class PresElementWriterService {
                     `${now} Заявка утверждена: презентация запланирована`,
                 ),
                 ...planEntries,
-                ...this.previousComments(fields_, request),
+                ...fields_.previousComments(request),
             ].slice(0, COMMENTS_LIMIT);
         }
 
@@ -246,7 +246,7 @@ export class PresElementWriterService {
             : await this.lookup.findOpenElement(info, job);
 
         if (open) {
-            const previous = this.previousComments(fields_, open);
+            const previous = fields_.previousComments(open);
             const fields: BxRow = targetStage ? { stageId: targetStage } : {};
             fields_.setUf(fields, 'PRES_REPORT_COMMENT', job.reportComment);
             fields_.setUf(
@@ -305,6 +305,16 @@ export class PresElementWriterService {
             };
         }
 
+        // Отменённую презентацию фиксировать нечем: спонтанный элемент
+        // означал бы проведённую презентацию, а её не было.
+        if (job.isCanceled) {
+            this.logger.log(
+                `[presentation-flow] ${job.domain}: отменённая презентация — ` +
+                    'открытого элемента нет, новый не создаём',
+            );
+            return { action: 'skipped', elementId: null };
+        }
+
         // Спонтанная (или потерявшая план) презентация: фиксируем факт сразу
         // в исходной стадии — как unplanned pres-сделка основного flow.
         const fields: BxRow = {
@@ -358,17 +368,6 @@ export class PresElementWriterService {
         }
         if (outcome === PRESENTATION_OUTCOME.noresult) return 'не состоялась';
         return 'проведена';
-    }
-
-    /** Накопительная лента комментариев уже существующего элемента. */
-    private previousComments(
-        fields_: PresElementFieldsBuilder,
-        open: BxRow,
-    ): string[] {
-        const commentsKey = fields_.ufKey('PRES_COMMENTS');
-        return commentsKey && Array.isArray(open[commentsKey])
-            ? (open[commentsKey] as unknown[]).map(String)
-            : [];
     }
 
     /** Текущее число переносов элемента (пусто/мусор → 0). */

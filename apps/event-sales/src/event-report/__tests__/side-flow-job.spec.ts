@@ -301,6 +301,82 @@ describe('buildPresentationFlowJobs', () => {
     });
 
     /*
+     * Отметку «Презентация проведена» сняли: фронт шлёт отчёт звонком с
+     * isPresentationCanceled. Элемент закрывается «не состоялась» — тем же
+     * исходом, что и сделка презентации (garantservisvoronezh, 129003).
+     */
+    it('отменённая презентация закрывает элемент исходом «не состоялась»', () => {
+        const ctx = makeCtx({
+            currentTask: { eventType: 'warm', isPresentationCanceled: true },
+            report: {
+                resultStatus: 'result',
+                workStatus: { current: { code: 'inJob' } },
+            },
+        });
+
+        const jobs = buildPresentationFlowJobs(makeInput(ctx));
+
+        expect(jobs.map(job => job.kind)).toEqual(['report']);
+        expect(jobs[0].outcome).toBe('noresult');
+        expect(jobs[0].isCanceled).toBe(true);
+    });
+
+    describe('отказ по клиенту закрывает его открытые презентации', () => {
+        const failReport = {
+            resultStatus: 'result',
+            workStatus: { current: { code: 'fail' } },
+        };
+
+        it('кнопка «Отказ» в шапке (отчёт без задачи) — один close-джоб', () => {
+            const ctx = makeCtx(
+                { currentTask: null, report: failReport },
+                { currentTask: null },
+            );
+
+            const jobs = buildPresentationFlowJobs(makeInput(ctx));
+
+            expect(jobs.map(job => job.kind)).toEqual(['close']);
+            expect(jobs[0].baseDealId).toBe(101);
+            expect(jobs[0].outcome).toBe('noresult');
+            // Ответы анкеты — отчёту и плану, закрытию их писать некуда.
+            expect(jobs[0].answers).toBeUndefined();
+        });
+
+        it('отказ по задаче-презентации — сначала report, затем close', () => {
+            const ctx = makeCtx({
+                currentTask: { eventType: 'presentation' },
+                report: failReport,
+            });
+
+            const jobs = buildPresentationFlowJobs(makeInput(ctx));
+
+            expect(jobs.map(job => job.kind)).toEqual(['report', 'close']);
+            expect(jobs[0].outcome).toBe('fail');
+        });
+
+        it('без основной сделки закрывать нечего — джоба нет', () => {
+            const ctx = makeCtx(
+                { currentTask: null, report: failReport },
+                { currentTask: null, currentBaseDeal: null },
+            );
+
+            expect(buildPresentationFlowJobs(makeInput(ctx))).toEqual([]);
+        });
+
+        it('работа продолжается — закрытия нет', () => {
+            const ctx = makeCtx({
+                currentTask: { eventType: 'warm' },
+                report: {
+                    resultStatus: 'result',
+                    workStatus: { current: { code: 'inJob' } },
+                },
+            });
+
+            expect(buildPresentationFlowJobs(makeInput(ctx))).toEqual([]);
+        });
+    });
+
+    /*
      * Снимок анкеты для элемента смарта: ответы приезжают В PAYLOAD отчёта
      * и попадают в джоб даже тогда, когда сущностей читать нечего (лида в
      * этом контексте нет вовсе, а поля портала фейк не отдаёт). Ровно этим
