@@ -32,8 +32,9 @@ export const SIGNAL_NOTE = '«Презентация под потребност
  * Карточка звонка со всем, что умеет скрывать вид разбора: оценки,
  * рекомендации, пометка о неполном разборе, три раздела (полный; только
  * оценка, совет и фразы; только оценка), «Продвижение сделки», оба
- * чек-листа с местами и сверка по ним, потребность с местом, методика со
- * счётчиками, сигнал «Ошибки менеджера» с оценкой в пояснении.
+ * чек-листа с местами и строками по пунктам, сверка по ним, потребность с
+ * местом, методика со счётчиками, сигнал «Ошибки менеджера» с оценкой в
+ * пояснении.
  */
 export function fullPage(): CallPageContent {
     return {
@@ -65,6 +66,7 @@ export function fullPage(): CallPageContent {
                 tone: 'good',
                 highlightId: null,
                 items: [],
+                lines: [],
             },
             {
                 label: 'Потребности',
@@ -78,6 +80,7 @@ export function fullPage(): CallPageContent {
                         highlightId: 'need-1',
                     },
                 ],
+                lines: [],
             },
             {
                 label: CALL_PAGE_FACT_LABELS.dealProgress,
@@ -85,10 +88,11 @@ export function fullPage(): CallPageContent {
                 tone: 'good',
                 highlightId: null,
                 items: [],
+                lines: [],
             },
             {
                 label: CALL_PAGE_FACT_LABELS.hvost,
-                value: 'выполнен. желание есть',
+                value: 'выполнен.\n1. ЖЕЛАНИЕ РАБОТАТЬ С ГАРАНТОМ — ✓ желание есть',
                 tone: 'good',
                 highlightId: null,
                 items: [
@@ -98,14 +102,26 @@ export function fullPage(): CallPageContent {
                         highlightId: 'hvost-1',
                     },
                 ],
+                lines: [
+                    { text: 'выполнен.', tone: 'good' },
+                    {
+                        text: '1. ЖЕЛАНИЕ РАБОТАТЬ С ГАРАНТОМ — ✓ желание есть',
+                        tone: 'good',
+                    },
+                ],
             },
             {
                 label: CALL_PAGE_FACT_LABELS.fiveK,
-                value: 'не выполнен. коллеги не выяснены',
+                value: 'не выполнен.\nКЛИЕНТ — юрист\nКОЛЛЕГИ — не выяснено',
                 tone: 'bad',
                 highlightId: null,
                 items: [
                     { label: 'Клиент', tone: 'good', highlightId: 'five_k-1' },
+                ],
+                lines: [
+                    { text: 'не выполнен.', tone: 'bad' },
+                    { text: 'КЛИЕНТ — юрист', tone: 'good' },
+                    { text: 'КОЛЛЕГИ — не выяснено', tone: 'bad' },
                 ],
             },
             {
@@ -114,6 +130,7 @@ export function fullPage(): CallPageContent {
                 tone: 'neutral',
                 highlightId: null,
                 items: [],
+                lines: [],
             },
         ],
         sections: [

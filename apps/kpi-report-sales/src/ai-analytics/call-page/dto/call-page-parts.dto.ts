@@ -10,7 +10,11 @@ import {
 import { CallPageRecordPlaceDto } from './call-page-conversation.dto';
 
 // Строка «Итогов» и её пункты — в call-page-fact.dto.ts (лимит файла).
-export { CallPageFactDto, CallPageFactItemDto } from './call-page-fact.dto';
+export {
+    CallPageFactDto,
+    CallPageFactItemDto,
+    CallPageFactLineDto,
+} from './call-page-fact.dto';
 // Блок методики — в call-page-methodology.dto.ts (лимит файла).
 export {
     CallPageCheckpointDto,

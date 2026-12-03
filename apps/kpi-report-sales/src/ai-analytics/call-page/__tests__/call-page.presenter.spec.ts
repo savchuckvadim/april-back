@@ -231,6 +231,7 @@ describe('страница разбора звонка: сборка карто�
             tone: 'bad',
             highlightId: null,
             items: [],
+            lines: [],
         });
         expect(facts.get('Собеседник')?.value).toBe('ЛПР, Бухгалтер');
         expect(facts.get('Потребности')).toMatchObject({
