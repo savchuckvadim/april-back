@@ -7,11 +7,12 @@ import {
 
 /**
  * Пункты чек-листов при ответах по пунктам (hvostSteps / fiveKItems,
- * обязательны с 01.09.2026): окраска пункта — только по ответу на его блок,
- * отметки и слова текста не учитываются; строка вывода — окраской блока.
+ * обязательны с 01.09.2026): окраска пункта — по ответу на его блок; явный
+ * вердикт текста (отметка, «да» / «нет», «не выяснено») прямо против ответа
+ * — нейтрально; строка вывода — окраской блока.
  */
 describe('страница звонка: пункты чек-листов по ответам на пункты', () => {
-    it('ответ главнее текста: ✓ при false — красное, «не выяснено» при true — зелёное, нет ответа — нейтрально', () => {
+    it('текст без вердикта — по ответу, вердикт против ответа — нейтрально, нет ответа — нейтрально', () => {
         const fact = fiveKFact({
             fiveKAnalysis: FIVE_K_PROD,
             fiveKItems: {
@@ -21,11 +22,12 @@ describe('страница звонка: пункты чек-листов по �
                 competitor: null,
             },
         });
+        // КОЛЛЕГИ — «не выяснено» при true; КРИТЕРИИ — ответа нет.
         expect(tonesOf(fact)).toEqual([
             'bad',
             'good',
             'bad',
-            'good',
+            'neutral',
             'neutral',
             'neutral',
         ]);
@@ -37,7 +39,36 @@ describe('страница звонка: пункты чек-листов по �
             ].join('\n'),
             hvostSteps: { offered: false, priceReaction: true },
         });
-        expect(tonesOf(hvost)).toEqual(['bad', 'bad', 'good', 'bad']);
+        expect(tonesOf(hvost)).toEqual(['bad', 'neutral', 'good', 'bad']);
+    });
+
+    it('явный вердикт текста против ответа — нейтрально, вердикт с ответом согласен — по ответу', () => {
+        const hvost = hvostFact({
+            hvostAnalysis: [
+                '1. ЖЕЛАНИЕ РАБОТАТЬ С ГАРАНТОМ — ✗ не задан вопрос о впечатлениях',
+                '4. Процесс решения — ✓',
+                '2. ЧТО ПРЕДЛОЖИЛИ — ✓ комплект «Юрист»',
+                '3. РЕАКЦИЯ НА ЦЕНУ — не выяснена',
+            ].join('\n'),
+            hvostSteps: {
+                desire: true,
+                decisionProcess: false,
+                offered: true,
+                priceReaction: false,
+            },
+        });
+        expect(tonesOf(hvost)).toEqual([
+            'bad',
+            'neutral',
+            'neutral',
+            'good',
+            'bad',
+        ]);
+        const fiveK = fiveKFact({
+            fiveKAnalysis: 'КОЛЛЕГИ — не выяснено\nКЛИЕНТ: да\nКОМПАНИЯ: нет',
+            fiveKItems: { colleagues: true, client: false, company: false },
+        });
+        expect(tonesOf(fiveK)).toEqual(['bad', 'neutral', 'neutral', 'bad']);
     });
 
     it('отказы 5К вне словаря: без ответов — нейтрально, при fiveKItems=false — красное', () => {
@@ -87,7 +118,7 @@ describe('страница звонка: пункты чек-листов по �
     it('пункт без блока анкеты и прочий текст при ответах — нейтрально', () => {
         const fact = hvostFact({
             hvostAnalysis: [
-                '1. ЖЕЛАНИЕ РАБОТАТЬ С ГАРАНТОМ — ✓ понравилось',
+                '1. ЖЕЛАНИЕ РАБОТАТЬ С ГАРАНТОМ — понравился поиск',
                 '2. Кто будет работать — ✓ главбух',
                 'подробности ниже',
             ].join('\n'),
@@ -99,9 +130,9 @@ describe('страница звонка: пункты чек-листов по �
     it('объект в fiveKAnalysis и ответы — окраска по ответам', () => {
         const fact = fiveKFact({
             fiveKAnalysis: { client: true, company: false, colleagues: null },
-            fiveKItems: { client: false, company: true },
+            fiveKItems: { client: true, company: false },
         });
-        expect(tonesOf(fact)).toEqual(['bad', 'bad', 'good', 'neutral']);
+        expect(tonesOf(fact)).toEqual(['bad', 'good', 'bad', 'neutral']);
     });
 
     it.each([

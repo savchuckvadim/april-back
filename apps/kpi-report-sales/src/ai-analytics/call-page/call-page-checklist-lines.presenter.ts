@@ -10,6 +10,7 @@ import {
     parseHvostAnalysisLines,
     type ChecklistLine,
     type ChecklistLineResult,
+    type ChecklistMarkResult,
 } from '@lib/call-lib/call-report/checklist-text';
 import {
     CALL_PAGE_CHECKLIST_HEADS,
@@ -89,14 +90,26 @@ const RESULT_TONES: Readonly<Record<ChecklistLineResult, CallPageTone>> = {
     unknown: 'neutral',
 };
 
-/** Окраска пункта по ответу: true — хорошо, false — плохо, нет — нейтрально. */
-const markTone = (mark: boolean | null | undefined): CallPageTone =>
-    mark === true ? 'good' : mark === false ? 'bad' : 'neutral';
+/**
+ * Окраска пункта по ответу на его блок: true — хорошо, false — плохо, ответа
+ * нет — нейтрально. Явный вердикт текста (отметка, «да» / «нет», «не
+ * выяснено») прямо против ответа — нейтрально: зелёная строка с крестом
+ * читается как ошибка страницы. Вердикта в тексте нет — по ответу.
+ */
+function answerTone(
+    answer: boolean | null | undefined,
+    verdict: ChecklistMarkResult | null,
+): CallPageTone {
+    if (answer !== true && answer !== false) return 'neutral';
+    const expected: ChecklistMarkResult = answer ? 'done' : 'missed';
+    if (verdict !== null && verdict !== expected) return 'neutral';
+    return answer ? 'good' : 'bad';
+}
 
 /**
  * Окраска строки: строка вывода — окраской блока; пункт — по ответу на его
- * блок, когда ответы по пунктам есть (отметки и слова текста тогда не
- * учитываются), иначе по тексту; прочий текст — нейтрально.
+ * блок, когда ответы по пунктам есть (answerTone), иначе по тексту; прочий
+ * текст — нейтрально.
  */
 function lineTone(
     line: ChecklistLine,
@@ -106,7 +119,8 @@ function lineTone(
     if (line.kind === 'summary') return blockTone;
     if (line.kind === 'other') return 'neutral';
     if (marks === null) return RESULT_TONES[line.result];
-    return markTone(line.key === null ? null : marks[line.key]);
+    const answer = line.key === null ? null : marks[line.key];
+    return answerTone(answer, line.verdict);
 }
 
 /**

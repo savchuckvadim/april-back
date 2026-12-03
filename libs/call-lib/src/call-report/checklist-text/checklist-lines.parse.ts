@@ -43,11 +43,13 @@ import {
  *
  * Результат пункта по тексту, по порядку: «не дошли», «неприменимо», «не
  * оценивалось» в начале значения без отметки или с обрывом связи — не
- * оценивался; отметка ✓ / ✗ в начале значения или в конце строки; одно
- * слово «да» / «нет»; пустое значение после названия — не выполнен («—
- * КОЛЛЕГИ» текста кода — не оценивался); «не выяснено» и близкие — не
- * выполнен; «частично» — частично; иначе — по тексту не понять (unknown).
- * Одно название блока без отметки и слов — ещё не «выполнен».
+ * оценивался; отметка ✓ / ✗ в начале значения (отметка в конце строки — если
+ * значение не начинается с «не выяснено», «не дошли» и близких); одно
+ * слово «да» / «нет»; пустое значение после разделителя — не выполнен («—
+ * КОЛЛЕГИ» текста кода — не оценивался, одно название без разделителя — по
+ * тексту не понять); «не выяснено» и близкие — не выполнен; «частично» —
+ * частично; иначе — по тексту не понять (unknown). Одно название блока без
+ * отметки и слов — ещё не «выполнен».
  *
  * Ни одного пункта — пустой список: страница рисует блок по-старому.
  * Исключений не бросает.
@@ -59,6 +61,7 @@ export {
     CHECKLIST_LINE_RESULTS,
     type ChecklistLineKind,
     type ChecklistLineResult,
+    type ChecklistMarkResult,
 } from './checklist-lines.const';
 
 /** Строка разбора чек-листа. */
@@ -70,7 +73,26 @@ export interface ChecklistLine {
     readonly key: string | null;
     /** Результат пункта по тексту; у строки вывода и прочих — unknown. */
     readonly result: ChecklistLineResult;
+    /**
+     * Явный вердикт текста: отметка ✓ / ✗, одно «да» / «нет», «не выяснено»
+     * и близкие. Нет (пустое значение, «не дошли», «частично», прочий
+     * текст) — null.
+     */
+    readonly verdict: ChecklistMarkResult | null;
 }
+
+/** Результат пункта по тексту и явный ли он. */
+type ItemResult = Pick<ChecklistLine, 'result' | 'verdict'>;
+
+const explicit = (verdict: ChecklistMarkResult): ItemResult => ({
+    result: verdict,
+    verdict,
+});
+
+const implicit = (result: ChecklistLineResult): ItemResult => ({
+    result,
+    verdict: null,
+});
 
 /** Начало строки: без номера, маркера списка и отметки перед названием. */
 interface LineStart {
@@ -133,25 +155,54 @@ function resultOf(
     value: string,
     mark: ChecklistMarkResult | null,
     empty: ChecklistLineResult,
-): ChecklistLineResult {
+): ItemResult {
     const unrated = CHECKLIST_UNRATED_START.test(value);
     if (unrated && (mark === null || CHECKLIST_CONNECTION_LOST.test(value))) {
-        return 'unrated';
+        return implicit('unrated');
     }
-    if (mark !== null) return mark;
+    if (mark !== null) return explicit(mark);
     const answer = CHECKLIST_LONE_ANSWER.exec(value);
-    if (answer !== null) return answer[1] === 'да' ? 'done' : 'missed';
-    if (value === '') return empty;
-    if (CHECKLIST_MISSED_START.test(value)) return 'missed';
-    if (CHECKLIST_PARTIAL_START.test(value)) return 'partial';
-    return 'unknown';
+    if (answer !== null)
+        return explicit(answer[1] === 'да' ? 'done' : 'missed');
+    if (value === '') return implicit(empty);
+    if (CHECKLIST_MISSED_START.test(value)) return explicit('missed');
+    if (CHECKLIST_PARTIAL_START.test(value)) return implicit('partial');
+    return implicit('unknown');
+}
+
+/**
+ * Отметка в конце строки — только если значение не начинается с «не
+ * выяснено», «не дошли» и близких: «не выяснено, кто работает; бухгалтер ✓»
+ * — не выполнен.
+ */
+function trailMarkOf(value: string): ChecklistMarkResult | null {
+    const negated =
+        CHECKLIST_MISSED_START.test(value) ||
+        CHECKLIST_UNRATED_START.test(value);
+    return negated ? null : checklistTrailMark(value);
+}
+
+/**
+ * Результат пустого значения: пункт без названия — не понять; «— КОЛЛЕГИ»
+ * текста кода — не оценивался; одно название без разделителя («**КЛИЕНТ**»,
+ * значение строкой ниже) — не понять; после разделителя («КОЛЛЕГИ —») — не
+ * выполнен.
+ */
+function emptyResultOf(
+    labeled: boolean,
+    start: LineStart,
+    tail: string,
+): ChecklistLineResult {
+    if (!labeled) return 'unknown';
+    if (start.nullMark) return 'unrated';
+    return tail.trim() === '' ? 'unknown' : 'missed';
 }
 
 const lineWithout = (text: string, kind: ChecklistLineKind): ChecklistLine => ({
     text,
     kind,
     key: null,
-    result: 'unknown',
+    ...implicit('unknown'),
 });
 
 function lineOf(text: string, patterns: ChecklistLinePatterns): ChecklistLine {
@@ -161,23 +212,21 @@ function lineOf(text: string, patterns: ChecklistLinePatterns): ChecklistLine {
         const summary = CHECKLIST_SUMMARY_START.test(start.rest);
         return lineWithout(text, summary ? 'summary' : 'other');
     }
-    const { value, mark } = valueOf(
+    const tail =
         label === null
             ? afterSeparator(start.rest)
-            : start.rest.slice(label.length),
-    );
+            : start.rest.slice(label.length);
+    const { value, mark } = valueOf(tail);
     // Несколько пунктов в одной строке — по одному пункту не окрасить.
     if (patterns.innerLabel?.test(value)) return lineWithout(text, 'other');
-    const empty: ChecklistLineResult =
-        label === null ? 'unknown' : start.nullMark ? 'unrated' : 'missed';
     return {
         text,
         kind: 'item',
         key: label?.key ?? null,
-        result: resultOf(
+        ...resultOf(
             value,
-            start.mark ?? mark ?? checklistTrailMark(value),
-            empty,
+            start.mark ?? mark ?? trailMarkOf(value),
+            emptyResultOf(label !== null, start, tail),
         ),
     };
 }

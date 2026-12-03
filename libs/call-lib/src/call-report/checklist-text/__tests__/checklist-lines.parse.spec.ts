@@ -1,4 +1,8 @@
-import { normalizeFiveKAnalysisText, parseHvostAnalysisLines } from '../index';
+import {
+    normalizeFiveKAnalysisText,
+    parseFiveKAnalysisLines,
+    parseHvostAnalysisLines,
+} from '../index';
 import { fiveKShape, hvostShape, shapeOf } from './checklist-lines.fixture';
 
 /** Разбор «Хвоста» с прода (03.12.2026): всё было красным. */
@@ -196,6 +200,54 @@ describe('parseChecklistLines: результат пункта по тексту
             'item/colleagues/unrated',
             'item/competitor/done',
             'item/criteria/unrated',
+        ]);
+    });
+
+    it('отметка в конце строки не перекрывает «не выяснено» и «не дошли» в начале; отметка в начале значения главнее', () => {
+        expect(
+            hvostShape(
+                '4. ПРОЦЕСС ПРИНЯТИЯ РЕШЕНИЯ — не выяснено, кто решает; бюджет ✓',
+                // Отрицание не в начале значения — отметка в конце решает.
+                '4. ПРОЦЕСС ПРИНЯТИЯ РЕШЕНИЯ — кто решает не выяснен, бюджет ✓',
+                '3. РЕАКЦИЯ НА ЦЕНУ — не дошли до цены ✓',
+                '3. РЕАКЦИЯ НА ЦЕНУ — ✓ спокойно, спросил про рассрочку ✗',
+            ),
+        ).toEqual([
+            'item/decisionProcess/missed',
+            'item/decisionProcess/done',
+            'item/priceReaction/unrated',
+            'item/priceReaction/done',
+        ]);
+        expect(
+            fiveKShape('КОЛЛЕГИ — не выяснено, кто ещё работает; бухгалтер ✓'),
+        ).toEqual(['item/colleagues/missed']);
+    });
+
+    it('явный вердикт текста: отметка, «да» / «нет», «не выяснено»; пусто, «не дошли», «частично» и прочее — без вердикта', () => {
+        const verdicts = parseFiveKAnalysisLines(
+            [
+                'КЛИЕНТ — ✓ юрист',
+                'КОМПАНИЯ — ООО «Ромашка» ✗',
+                'КОЛЛЕГИ: да',
+                'КОНКУРЕНТ: нет',
+                'КРИТЕРИИ ВЫБОРА — не выяснено',
+                'КЛИЕНТ — ✗ не дошли до ЛПР',
+                'КЛИЕНТ —',
+                '**КЛИЕНТ**',
+                'КОМПАНИЯ — не дошли: связь прервалась.',
+                'КОЛЛЕГИ — частично',
+                'КОНКУРЕНТ — Консультант',
+                'ИТОГ: не закрыто',
+            ].join('\n'),
+        ).map(line => line.verdict);
+        expect(verdicts).toEqual([
+            'done',
+            'missed',
+            'done',
+            'missed',
+            'missed',
+            'missed',
+            ...Array<null>(6).fill(null),
         ]);
     });
 });

@@ -19,18 +19,21 @@ describe('parseChecklistLines: вид строки и блок анкеты', ()
                 kind: 'item',
                 key: 'desire',
                 result: 'done',
+                verdict: 'done',
             },
             {
                 text: '«удобно искать практику»',
                 kind: 'other',
                 key: null,
                 result: 'unknown',
+                verdict: null,
             },
             {
                 text: '12.11.2026 обещал перезвонить',
                 kind: 'other',
                 key: null,
                 result: 'unknown',
+                verdict: null,
             },
         ]);
         expect(
@@ -43,6 +46,26 @@ describe('parseChecklistLines: вид строки и блок анкеты', ()
             'item/client/unknown',
             'other/-/unknown',
             'item/colleagues/missed',
+        ]);
+    });
+
+    it('одно название без разделителя — по тексту не понять, пусто после разделителя — не выполнен', () => {
+        expect(
+            fiveKShape(
+                '**КЛИЕНТ**',
+                'юрист, ищет практику',
+                'КОМПАНИЯ (сфера)',
+                'КОЛЛЕГИ —',
+                'КОНКУРЕНТ:',
+                '— КРИТЕРИИ ВЫБОРА',
+            ),
+        ).toEqual([
+            'item/client/unknown',
+            'other/-/unknown',
+            'item/company/unknown',
+            'item/colleagues/missed',
+            'item/competitor/missed',
+            'item/criteria/unrated',
         ]);
     });
 

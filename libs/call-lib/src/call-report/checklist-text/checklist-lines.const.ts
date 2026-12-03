@@ -39,7 +39,7 @@ export const CHECKLIST_LINE_RESULTS = [
 ] as const;
 export type ChecklistLineResult = (typeof CHECKLIST_LINE_RESULTS)[number];
 
-/** Результат явной отметки пункта. */
+/** Явный вердикт пункта (отметка, «да» / «нет», «не выяснено»). */
 export type ChecklistMarkResult = Extract<
     ChecklistLineResult,
     'done' | 'missed'
