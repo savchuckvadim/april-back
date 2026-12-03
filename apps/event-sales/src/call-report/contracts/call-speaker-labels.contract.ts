@@ -6,6 +6,12 @@ import {
 import { isOneOf, isRecord } from '../long-call/long-call-parse.util';
 import { SPEAKER_LABEL_LINE_MAX_CHARS } from '../speaker-labels/speaker-labels.const';
 import type { SpeakerLabelWindow } from '../speaker-labels/speaker-labels-window.util';
+import {
+    CALL_SPEAKER_LABELS_CONVERSATION_RULES,
+    CALL_SPEAKER_LABELS_HINT_RULES,
+    renderSpeakerLabelsHintBlock,
+    type SpeakerLabelsHint,
+} from './call-speaker-labels-hint.contract';
 import { normalizeOwnOrgNames } from './own-org-names.contract';
 
 /**
@@ -18,6 +24,14 @@ import { normalizeOwnOrgNames } from './own-org-names.contract';
  *
  * Чистые константы и функции без DI.
  */
+
+/**
+ * Версия задания разметки — в журнале разметки (сохранённые подписи и
+ * метка разбора её не несут). v1 — задание до 03.12.2026; v2 — правила по
+ * именам и обращениям и подсказка «кто в разговоре». Меняется текст
+ * задания или правил — поднять версию (отпечатки — в спеке контракта).
+ */
+export const CALL_SPEAKER_LABELS_PROMPT_VERSION = 'speaker-labels-v2';
 
 /** Имя роли (схемы) вызова — оно же в журнале шлюза. */
 export const CALL_SPEAKER_LABELS_SCHEMA_NAME = 'call_speaker_labels';
@@ -43,8 +57,8 @@ export const CALL_SPEAKER_LABELS_SCHEMA = {
     additionalProperties: false,
 } as const;
 
-/** Задание (system); вход (user) — buildSpeakerLabelsUserContent. */
-export const CALL_SPEAKER_LABELS_PROMPT = `Ты размечаешь расшифровку телефонного звонка отдела продаж: для каждой строки
+/** Задание v1 (до правил по именам) — первая часть задания, без изменений. */
+const CALL_SPEAKER_LABELS_TASK = `Ты размечаешь расшифровку телефонного звонка отдела продаж: для каждой строки
 определи, кто её говорит.
 
 Стороны разговора:
@@ -71,6 +85,25 @@ export const CALL_SPEAKER_LABELS_PROMPT = `Ты размечаешь расши�
 - не выдумывай: сомневаешься — unknown;
 - текст строк не повторяй и не исправляй.`;
 
+/**
+ * Задание (system) без подсказки: задание v1 и правила по самому разговору
+ * (представление, обращение по имени, род, связные реплики). Вход (user) —
+ * buildSpeakerLabelsUserContent.
+ */
+export const CALL_SPEAKER_LABELS_PROMPT = `${CALL_SPEAKER_LABELS_TASK}\n\n${CALL_SPEAKER_LABELS_CONVERSATION_RULES}`;
+
+/**
+ * Задание по подсказке: правила пользования ею дописываются, только если
+ * блок подсказки во входе есть; нет — CALL_SPEAKER_LABELS_PROMPT.
+ */
+export function speakerLabelsPromptOf(
+    hint: SpeakerLabelsHint | null | undefined,
+): string {
+    return renderSpeakerLabelsHintBlock(hint) === null
+        ? CALL_SPEAKER_LABELS_PROMPT
+        : `${CALL_SPEAKER_LABELS_PROMPT}\n\n${CALL_SPEAKER_LABELS_HINT_RULES}`;
+}
+
 /** Строка для модели: фраза расшифровки (время начала и текст). */
 export interface SpeakerLabelLine {
     startSec: number;
@@ -89,6 +122,8 @@ export interface SpeakerLabelsRequest {
     assigned: readonly TranscriptSpeaker[];
     /** Названия наших организаций (настройка портала); пусто — строки нет. */
     ownOrgNames: readonly string[];
+    /** Кто в разговоре по данным CRM (подсказка); нет — блока нет. */
+    hint?: SpeakerLabelsHint | null;
 }
 
 /** Текст строки для модели: одной строкой, не длиннее предела. */
@@ -136,9 +171,10 @@ function renderLines(
 }
 
 /**
- * Вход модели (user): наша компания (если задана), уже размеченный хвост
- * предыдущего окна, размечаемые строки и контекст после (без подписей).
- * Пустые блоки не выводятся.
+ * Вход модели (user): наша компания (если задана), подсказка «кто в
+ * разговоре» (если есть), уже размеченный хвост предыдущего окна,
+ * размечаемые строки и контекст после (без подписей). Пустые блоки не
+ * выводятся.
  */
 export function buildSpeakerLabelsUserContent(
     input: SpeakerLabelsRequest,
@@ -151,6 +187,8 @@ export function buildSpeakerLabelsUserContent(
             `Наша компания (компания менеджера): ${names.map(name => `«${name}»`).join(', ')}.`,
         );
     }
+    const hint = renderSpeakerLabelsHintBlock(input.hint);
+    if (hint) blocks.push(hint);
     if (window.contextFrom < window.from) {
         blocks.push(
             `КОНТЕКСТ ДО (уже размечено):\n${renderLines(lines, window.contextFrom, window.from, input.assigned)}`,

@@ -5,12 +5,13 @@ import {
     type StructuredLlmGateway,
     type StructuredLlmResponse,
 } from '@lib/llm-gateway';
+import type { SpeakerLabelsHint } from '../contracts/call-speaker-labels-hint.contract';
 import {
     buildSpeakerLabelsUserContent,
-    CALL_SPEAKER_LABELS_PROMPT,
     CALL_SPEAKER_LABELS_SCHEMA,
     CALL_SPEAKER_LABELS_SCHEMA_NAME,
     parseSpeakerLabelsResponse,
+    speakerLabelsPromptOf,
     type SpeakerLabelLine,
 } from '../contracts/call-speaker-labels.contract';
 import {
@@ -66,6 +67,8 @@ export interface SpeakerLabelsRunContext {
     model: string | undefined;
     ownOrgNames: readonly string[];
     lines: readonly SpeakerLabelLine[];
+    /** Подсказка «кто в разговоре» — в каждый запрос; нет — задание без неё. */
+    hint?: SpeakerLabelsHint | null;
 }
 
 export class SpeakerLabelsRun {
@@ -73,6 +76,8 @@ export class SpeakerLabelsRun {
     readonly completions: StructuredLlmResponse[] = [];
     private sent = 0;
     private readonly deadlineAt: number;
+    /** Задание (system) — одно на все окна прохода. */
+    private readonly system: string;
 
     constructor(
         private readonly gateway: SpeakerLabelsGateway,
@@ -80,6 +85,7 @@ export class SpeakerLabelsRun {
         private readonly limits: SpeakerLabelsLimits = DEFAULT_SPEAKER_LABELS_LIMITS,
     ) {
         this.deadlineAt = Date.now() + limits.deadlineMs;
+        this.system = speakerLabelsPromptOf(context.hint);
     }
 
     /** Сколько запросов ушло к модели, включая повторы. */
@@ -100,6 +106,7 @@ export class SpeakerLabelsRun {
             window,
             assigned,
             ownOrgNames: this.context.ownOrgNames,
+            hint: this.context.hint,
         });
         const required = requiredAnswers(window, SPEAKER_LABELS_MIN_COVERAGE);
         let reason = 'запрос не отправлен';
@@ -147,7 +154,7 @@ export class SpeakerLabelsRun {
         this.sent += 1;
         const response = await withDeadline(
             this.gateway.structuredCompletionWithUsage(
-                CALL_SPEAKER_LABELS_PROMPT,
+                this.system,
                 user,
                 CALL_SPEAKER_LABELS_SCHEMA_NAME,
                 CALL_SPEAKER_LABELS_SCHEMA,
