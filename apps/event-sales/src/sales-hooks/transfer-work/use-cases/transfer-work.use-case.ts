@@ -25,11 +25,10 @@ import { setManagerOp } from '../../../shared/lead-request/manager-op.util';
 import { dealLeadIds } from '../../../cold-hook-v2/lib/deal-link-fields';
 import { dealFailStageId } from '../../../shared/deal-stage';
 import { closedSatelliteLabel } from '../lib/closed-satellite-label';
+import { PbxPresentationSmartService } from '@lib/portal-lib/pbx/pbx-presentation-smart';
+import { TransferPresentationsService } from '../services/transfer-presentations.service';
 
 type BxRow = Record<string, unknown>;
-
-/** Префикс задач при передаче (идемпотентный). */
-const CALL_TASK_PREFIX = 'Звонок';
 
 /**
  * Сколько контактов клиента переназначать: команды идут в группу передачи
@@ -41,7 +40,7 @@ const MAX_CONTACTS_REASSIGN = 10;
 const CONTACTS_GROUP_SIZE = 50;
 
 /** Заголовок задачи, которую ставим новому ответственному при передаче. */
-const TRANSFER_TASK_TITLE = `${CALL_TASK_PREFIX} по переданной работе`;
+const TRANSFER_TASK_TITLE = 'Звонок по переданной работе';
 
 /**
  * ЗАДАЧА «ЗВОНОК ПО ПЕРЕДАННОЙ РАБОТЕ» ОТКЛЮЧЕНА.
@@ -57,9 +56,12 @@ const TRANSFER_TASK_TITLE = `${CALL_TASK_PREFIX} по переданной ра�
  */
 const TRANSFER_CALL_TASK_ENABLED = false;
 
-/** Категории-«аналитические спутники»: при передаче закрываются в fail. */
+/**
+ * Категории-«аналитические спутники»: при передаче закрываются в fail.
+ * Презентации среди них больше нет: запланированная презентация переходит
+ * новому ответственному (TransferPresentationsService, 03.12.2026).
+ */
 const SATELLITE_CATEGORIES = new Set<PbxDealCategoryCodeEnum>([
-    PbxDealCategoryCodeEnum.sales_presentation,
     PbxDealCategoryCodeEnum.sales_xo,
 ]);
 
@@ -68,10 +70,12 @@ const SATELLITE_CATEGORIES = new Set<PbxDealCategoryCodeEnum>([
  * новому ответственному.
  *
  * Правила (решения ТЗ): sales_base — передаём (стадию не трогаем, опция
- * moveMainDealToCold); презентации/ХО — ЗАКРЫВАЕМ в fail-стадию своей
+ * moveMainDealToCold); открытые презентации (сделки и элементы смарта) —
+ * передаём; ХО — ЗАКРЫВАЕМ в fail-стадию своей
  * категории; tmc/service — только смена ответственного; чужие воронки не
- * трогаем; KPI/списки не трогаем; задачи получают префикс «Звонок»,
- * GROUP_ID группы ОП и нового ответственного; дедлайны как есть.
+ * трогаем; KPI/списки не трогаем; задачи получают GROUP_ID группы ОП и
+ * нового ответственного, название не меняется (в нём тип события — см.
+ * цикл задач); дедлайны как есть.
  * Повторяемость бесконечная: каждый шаг — установка в целевое значение.
  * Graceful: нерезолвящаяся fail-стадия → warning, сделка не закрывается.
  */
@@ -82,8 +86,12 @@ export class TransferWorkUseCase
     readonly hook = EnumSalesHookCode.TRANSFER_WORK;
     private readonly logger = new Logger(TransferWorkUseCase.name);
 
-    /** Имена в истории сделки: «ХО передан: Вадим Савчук → Иван Петров». */
-    constructor(private readonly userNames: UserNameResolver) {}
+    constructor(
+        /** Имена в истории сделки: «ХО передан: Вадим Савчук → Иван Петров». */
+        private readonly userNames: UserNameResolver,
+        /** Смарт «Презентации» портала — его элементы переходят с работой. */
+        private readonly presSmart: PbxPresentationSmartService,
+    ) {}
 
     async execute(
         ctx: SalesHookExecutionContext,
@@ -167,6 +175,23 @@ export class TransferWorkUseCase
                 [{ leadIds: openLeadIds, dealIds: baseDealIds }],
                 'batch',
             );
+        // Запланированные презентации — тоже читаем ДО первой записи.
+        const presentations = new TransferPresentationsService(
+            ctx.bitrix,
+            ctx.portal,
+            await this.presSmart.resolveInfo(ctx.domain),
+        );
+        const presPlan = await presentations.collect({
+            baseDealIds,
+            companyId: item.companyId ?? null,
+            scopeDealIds: scope.deals
+                .filter(
+                    scoped =>
+                        scoped.categoryCode ===
+                        PbxDealCategoryCodeEnum.sales_presentation,
+                )
+                .map(scoped => Number(scoped.deal.ID)),
+        });
         /*
          * Имена для истории сделок — после чтений и ДО первой записи:
          * resolve шлёт свой batch, а карта команд сейчас пуста (буфер сброшен
@@ -190,6 +215,7 @@ export class TransferWorkUseCase
             ...scope.warnings,
             ...scope.foreign,
             ...takeoverPlan.warnings,
+            ...presPlan.warnings,
         ];
         const newResponsible = String(item.newResponsibleId);
         const groupId = ctx.portal.getSalesTaskGroupId();
@@ -220,6 +246,14 @@ export class TransferWorkUseCase
                         fields as never,
                     ),
                 );
+                continue;
+            }
+
+            // Презентации передаются своей группой ниже (presPlan).
+            if (
+                scoped.categoryCode ===
+                PbxDealCategoryCodeEnum.sales_presentation
+            ) {
                 continue;
             }
 
@@ -318,12 +352,16 @@ export class TransferWorkUseCase
                 );
                 continue;
             }
-            const title = this.textOf(row.title ?? row.TITLE);
             const bindings = this.refListOf(row.ufCrmTask ?? row.UF_CRM_TASK);
+            /*
+             * Название задачи НЕ меняем: по нему «Звонки» определяют тип
+             * события. Префикс «Звонок» нужен был на время переезда, а потом
+             * превращал «⚡ Презентация» в звонок — отчёт по ней уходил
+             * звонком, запланированная презентация висела
+             * (garantservisvoronezh, 27587 и 27003, 03.12.2026). Задача без
+             * типа в названии и так считается обычным звонком.
+             */
             const payload: BxRow = {
-                TITLE: title.startsWith(CALL_TASK_PREFIX)
-                    ? title
-                    : `${CALL_TASK_PREFIX} ${title}`.trim(),
                 RESPONSIBLE_ID: item.newResponsibleId,
                 UF_CRM_TASK: mergeTaskCrmBindings(
                     bindings,
@@ -394,6 +432,13 @@ export class TransferWorkUseCase
 
         await ctx.buffer.endGroup();
 
+        // Запланированные презентации (сделки и элементы смарта) — своей
+        // группой: основная и так подходит к лимиту 50.
+        if (presPlan.dealIds.length || presPlan.elementIds.length) {
+            presentations.queue(ctx.buffer, presPlan, item.newResponsibleId);
+            await ctx.buffer.endGroup();
+        }
+
         /*
          * Лиды и дела — своей группой: команды независимы, а основная группа
          * (сделки, компания, контакты, задачи) и так подходит к лимиту 50.
@@ -434,6 +479,8 @@ export class TransferWorkUseCase
             `transfer-work: сделок ${scope.deals.length}, задач ${movedTasks}, ` +
                 `лидов ${openLeadIds.length}, дел ${taken.activitiesMoved}, ` +
                 `контактов ${contactIds.length}, ` +
+                `презентаций передано ${presPlan.dealIds.length} ` +
+                `(элементов смарта ${presPlan.elementIds.length}), ` +
                 `сателлитов закрыто ${closedSatellites.length}`,
         );
         return warnings;

@@ -1,107 +1,4 @@
-import { TransferWorkUseCase } from '../use-cases/transfer-work.use-case';
-
-type Row = Record<string, unknown>;
-
-const portal = {
-    getEntityFieldByCode: () => undefined,
-    getFieldBitrixId: (field: { bitrixId: string }) => field.bitrixId,
-    getSalesTaskGroupId: () => null,
-    getTimezone: () => 'Europe/Moscow',
-    getDealCategoryByCode: (code: string) =>
-        code === 'sales_base' ? { bitrixId: '3', stages: [] } : undefined,
-};
-
-/**
- * Битрикс-заглушка: чтение (scope и контакты) отвечает одним batch-ответом,
- * запись копится в журнал. Порядок событий — чтобы проверить, что чтение
- * контактов идёт до первой записи.
- */
-function makeCtx(contacts: Row[], ctxPortal: typeof portal = portal) {
-    const events: string[] = [];
-    const contactUpdates: { id: number; fields: Row }[] = [];
-    const dealUpdates: { id: number; fields: Row }[] = [];
-    const companyUpdates: { id: number; fields: Row }[] = [];
-    const buffer = {
-        queue: (enqueue: () => void) => enqueue(),
-        endGroup: jest.fn().mockResolvedValue(undefined),
-        flush: jest.fn(() => {
-            events.push('flush');
-            return Promise.resolve();
-        }),
-    };
-    const bitrix = {
-        batch: {
-            deal: {
-                get: jest.fn(),
-                getList: jest.fn(),
-                contactItemsGet: jest.fn(),
-                update: (_cmd: string, id: number, fields: Row) => {
-                    events.push('deal.update');
-                    dealUpdates.push({ id, fields });
-                },
-            },
-            company: {
-                contactItemsGet: jest.fn(),
-                update: (_cmd: string, id: number, fields: Row) => {
-                    events.push('company.update');
-                    companyUpdates.push({ id, fields });
-                },
-            },
-            contact: {
-                update: (_cmd: string, id: number, fields: Row) => {
-                    events.push('contact.update');
-                    contactUpdates.push({ id, fields });
-                },
-            },
-            task: { getList: jest.fn(), update: jest.fn(), add: jest.fn() },
-        },
-        api: {
-            callBatchWithConcurrency: jest.fn(() => {
-                events.push('read');
-                return Promise.resolve([
-                    {
-                        result: {
-                            scope_deal_1024: {
-                                ID: '1024',
-                                CATEGORY_ID: '3',
-                                ASSIGNED_BY_ID: '5',
-                                CLOSED: 'N',
-                            },
-                            crm_rel_ct_deal_1024: contacts,
-                            crm_rel_ct_company_7: [{ CONTACT_ID: '302' }],
-                        },
-                    },
-                ]);
-            }),
-        },
-    };
-    /** Резолвер имён: отмечаем момент вызова в общем журнале. */
-    const userNames = {
-        resolve: jest.fn(() => {
-            events.push('names');
-            return Promise.resolve({});
-        }),
-    };
-    return {
-        ctx: { bitrix, portal: ctxPortal, buffer, domain: 'd.b24.ru' },
-        events,
-        contactUpdates,
-        dealUpdates,
-        companyUpdates,
-        useCase: new TransferWorkUseCase(userNames as never),
-    };
-}
-
-const ITEM = {
-    action: 'give' as const,
-    companyId: 7,
-    dealIds: [1024],
-    newResponsibleId: 8,
-    includeOverdue: true,
-    rescheduleOverdue: false,
-    moveMainDealToCold: false,
-    createCallTask: false,
-};
+import { ITEM, makeCtx, portal } from './transfer-work.harness';
 
 describe('TransferWorkUseCase — контакты клиента', () => {
     /*
@@ -179,7 +76,7 @@ describe('TransferWorkUseCase — контакты клиента', () => {
         } as unknown as typeof portal;
         const { ctx, dealUpdates, companyUpdates, useCase } = makeCtx(
             [{ CONTACT_ID: '301' }],
-            withManagerOp,
+            { portal: withManagerOp },
         );
 
         await useCase.execute(ctx as never, [ITEM]);

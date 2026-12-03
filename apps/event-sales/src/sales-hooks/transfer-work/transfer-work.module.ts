@@ -4,13 +4,14 @@ import { SalesHookRegistryService } from '../core/services/sales-hook-registry.s
 import { TransferWorkController } from './controllers/transfer-work.controller';
 import { TransferWorkUseCase } from './use-cases/transfer-work.use-case';
 import { UserNameResolver } from '../../shared/lead-request/user-name.resolver';
+import { PbxPresentationSmartModule } from '@lib/portal-lib/pbx/pbx-presentation-smart';
 
 /**
- * Хук 2.2 «передать работу». Пока каркас: маршруты /give и /take готовы,
- * use-case — заглушка, доменная логика — этап 8 плана.
+ * Хук 2.2 «передать работу»: маршруты /give и /take, логика — в use-case.
+ * Смарт «Презентации» — для передачи запланированных презентаций.
  */
 @Module({
-    imports: [SalesHookCoreModule],
+    imports: [SalesHookCoreModule, PbxPresentationSmartModule],
     controllers: [TransferWorkController],
     providers: [
         TransferWorkUseCase,

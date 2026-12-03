@@ -43,9 +43,9 @@ export interface TaskFlowInput {
  *  - `none` — задачи не трогаются вообще (и новая НЕ создаётся: конвертации
  *    автозадача не нужна);
  *  - `move` — открытые задачи переезжают на нового ответственного с
- *    идемпотентным префиксом «Звонок» (повторный хук не даёт «Звонок
- *    Звонок…») и union CRM-привязок; открытых задач не было вовсе — ставится
- *    новая, иначе клиент остался бы без следующего шага;
+ *    прежним названием (в нём тип события) и union CRM-привязок; открытых
+ *    задач не было вовсе — ставится новая, иначе клиент остался бы без
+ *    следующего шага;
  *  - `move_keep` — то же, но БЕЗ новой задачи: массовый перенос исторической
  *    базы (15.09.2026) переносит состояние, а не назначает работу;
  *  - `close` (а также любая ХО-ветка) — открытые задачи закрываются и
@@ -105,18 +105,20 @@ export class TaskFlowService extends LeadToWorkFlowBase {
                 continue;
             }
 
-            const rawTitle = this.text(row.title) ?? this.text(row.TITLE) ?? '';
             const currentBindings = this.refList(
                 row.ufCrmTask ?? row.UF_CRM_TASK,
             );
+            /*
+             * Название НЕ меняем: в нём тип события, по которому «Звонки»
+             * решают, как отчитываться. Префикс «Звонок» нужен был на время
+             * переезда и превращал «⚡ Презентация» в звонок (03.12.2026,
+             * то же решение, что у передачи работы).
+             */
             buffer.queue(() =>
                 this.bitrix.batch.task.update(
                     `lw_task_move_${taskId}`,
                     taskId,
                     {
-                        TITLE: toBatchSafeText(
-                            this.withPrefix(rawTitle, CALL_TASK_PREFIX),
-                        ),
                         RESPONSIBLE_ID: item.responsible,
                         ...(groupId ? { GROUP_ID: groupId } : {}),
                         UF_CRM_TASK: mergeTaskCrmBindings(
@@ -270,10 +272,5 @@ export class TaskFlowService extends LeadToWorkFlowBase {
             bindings.push(taskCrmBinding('COMPANY', input.companyRef));
         }
         return bindings;
-    }
-
-    /** Префикс один раз: повторный хук не даёт «Звонок Звонок …». */
-    private withPrefix(title: string, prefix: string): string {
-        return title.startsWith(prefix) ? title : `${prefix} ${title}`.trim();
     }
 }

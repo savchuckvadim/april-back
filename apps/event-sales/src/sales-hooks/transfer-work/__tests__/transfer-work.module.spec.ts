@@ -1,3 +1,4 @@
+import { PbxPresentationSmartModule } from '@lib/portal-lib/pbx/pbx-presentation-smart';
 import { TransferWorkHookModule } from '../transfer-work.module';
 import { TransferWorkUseCase } from '../use-cases/transfer-work.use-case';
 import { UserNameResolver } from '../../../shared/lead-request/user-name.resolver';
@@ -16,5 +17,14 @@ describe('TransferWorkHookModule — проводка', () => {
 
         expect(providers).toContain(TransferWorkUseCase);
         expect(providers).toContain(UserNameResolver);
+    });
+
+    it('смарт «Презентации» подключён — use-case передаёт его элементы', () => {
+        const imports =
+            (Reflect.getMetadata('imports', TransferWorkHookModule) as
+                | unknown[]
+                | undefined) ?? [];
+
+        expect(imports).toContain(PbxPresentationSmartModule);
     });
 });
