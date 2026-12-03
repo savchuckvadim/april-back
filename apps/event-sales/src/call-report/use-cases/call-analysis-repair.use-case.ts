@@ -19,7 +19,6 @@ import { AgentAnalysisSmartRewriteService } from '../../agent-gate/services/agen
 import {
     buildAnalysisVersions,
     buildRegistryHash,
-    CALL_REPORT_PROMPT_VERSION,
     CALL_REPORT_REGISTRY_BUILTIN,
     methodologyTagOf,
 } from '../contracts/call-report-versions.const';
@@ -28,18 +27,22 @@ import {
     rewriteCardOf,
 } from '../conversation/conversation-restore.util';
 import { CallAnalysisRepairStore } from '../services/call-analysis-repair.store';
-import { CallAnalysisRerunService } from '../services/call-analysis-rerun.service';
+import {
+    CallAnalysisRerunService,
+    callTypeOfAnalysis,
+} from '../services/call-analysis-rerun.service';
+import { analysisRulesTagForType } from '../analysis-rules/analysis-rules.util';
 import {
     parseStoredFocusPasses,
-    usableStoredFocusPasses,
     withoutFocusPasses,
     type StoredFocusPasses,
 } from '../services/call-focus-stored.util';
 import { CallReportSettingsService } from '../services/call-report-settings.service';
-import type { SpeakerLabelsSettings } from '../speaker-labels/speaker-labels-row.util';
 import {
     keptPassesUpdate,
+    storedForRepair,
     type RepairAttempt,
+    type RepairSettings,
 } from './call-analysis-repair-passes.util';
 import {
     REPAIR_LOOKBACK_HOURS,
@@ -202,7 +205,7 @@ export class CallAnalysisRepairUseCase {
         domain: string,
         now: Date,
         quota: number,
-        settings: SpeakerLabelsSettings,
+        settings: RepairSettings,
         result: CallAnalysisRepairResult,
     ): Promise<void> {
         if (quota <= 0) return;
@@ -229,25 +232,30 @@ export class CallAnalysisRepairUseCase {
 
     /**
      * Один неполный разбор. Если запись несёт сохранённые ответы проходов
-     * текущего промпта, зовутся только недостающий проход и синтез; иначе
-     * разбор переделывается целиком. Замена — только если новый полный;
-     * попытка осталась неполной — её удачные проходы копятся в записи.
+     * текущего промпта и текущего набора правил разбора портала, зовутся
+     * только недостающий проход и синтез; иначе разбор переделывается
+     * целиком. Замена — только если новый полный; попытка осталась неполной —
+     * её удачные проходы копятся в записи.
      */
     private async repairOne(
         domain: string,
         candidate: RepairCandidate<AiEntityDto>,
-        settings: SpeakerLabelsSettings,
+        settings: RepairSettings,
     ): Promise<'repaired' | 'partial'> {
         const { transcriptionId, record } = candidate;
         const model = settings.deepAnalysisModel ?? null;
         try {
             const kept = parseStoredFocusPasses(record.user_result);
-            const stored = usableStoredFocusPasses(
+            // Проходы, сохранённые с другим промптом или другой меткой
+            // правил задания (тип задания — тот же, что у повторного
+            // прогона), не смешиваются — разбор целиком.
+            const { stored, droppedByRules } = storedForRepair(
                 kept,
-                CALL_REPORT_PROMPT_VERSION,
-            )
-                ? kept
-                : undefined;
+                analysisRulesTagForType(
+                    settings.analysisRules,
+                    callTypeOfAnalysis(record.user_result),
+                ),
+            );
             const outcome = await this.rerunService.rerun({
                 transcriptionId,
                 source: record.user_result,
@@ -258,7 +266,13 @@ export class CallAnalysisRepairUseCase {
             });
             if (!outcome) return 'partial';
             if ((outcome.dto.incompleteParts ?? []).length > 0) {
-                await this.keepPasses(record, outcome, kept);
+                await this.keepPasses(
+                    record,
+                    droppedByRules
+                        ? { ...outcome, storedDropped: true }
+                        : outcome,
+                    kept,
+                );
                 return 'partial';
             }
             // Разбор по разговору — длительность и сегменты всего разговора.

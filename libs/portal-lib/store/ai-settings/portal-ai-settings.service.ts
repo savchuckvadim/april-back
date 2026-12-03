@@ -16,6 +16,10 @@ import {
     PortalAiSettingsWithDomain,
     SECRET_MASK,
 } from './portal-ai-settings.types';
+import {
+    isPortalAnalysisRuleCode,
+    PORTAL_ANALYSIS_RULE_CODES,
+} from './portal-analysis-rules.types';
 
 /** Границы часа суток для ночного окна. */
 const MIN_HOUR = 0;
@@ -97,6 +101,7 @@ export class PortalAiSettingsService {
      */
     private assertValid(update: PortalAiSettingsUpdate): void {
         this.assertProvidersValid(update);
+        this.assertAnalysisRulesValid(update);
         const positives: (keyof PortalAiSettingsUpdate)[] = [
             'minDurationSec',
             'windowHours',
@@ -136,6 +141,22 @@ export class PortalAiSettingsService {
         if (startSet !== endSet) {
             throw new BadRequestException(
                 'Ночное окно задаётся обеими границами: укажите и начало, и конец, либо очистите обе',
+            );
+        }
+    }
+
+    /**
+     * Правила разбора — только коды перечня PORTAL_ANALYSIS_RULE_CODES:
+     * незнакомый код молча выпал бы при записи, и портал думал бы, что
+     * правило включено.
+     */
+    private assertAnalysisRulesValid(update: PortalAiSettingsUpdate): void {
+        const rules: readonly unknown[] = update.analysisRules ?? [];
+        const unknown = rules.filter(code => !isPortalAnalysisRuleCode(code));
+        if (unknown.length) {
+            throw new BadRequestException(
+                `Неизвестное правило разбора: ${unknown.map(String).join(', ')} ` +
+                    `(допустимы ${PORTAL_ANALYSIS_RULE_CODES.join(', ')})`,
             );
         }
     }

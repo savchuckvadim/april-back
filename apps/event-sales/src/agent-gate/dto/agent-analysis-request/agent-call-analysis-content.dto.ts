@@ -46,13 +46,18 @@ export class AgentCallAnalysisContentDto extends AgentCallAnalysisClassification
     @IsNotEmpty()
     summary: string;
 
+    /**
+     * Внешний агент присылает поле всегда (валидация без @IsOptional). Нет
+     * поля в записанном разборе — «не оценивалось»: его убирает правило
+     * портала «холодный звонок» (agent-analysis-cold-demo.util).
+     */
     @ApiProperty({
         description: 'Выявлены ли потребности клиента в разговоре.',
         example: true,
         type: Boolean,
     })
     @IsBoolean()
-    needsFound: boolean;
+    needsFound?: boolean;
 
     @ApiPropertyOptional({
         description: 'Список выявленных потребностей клиента.',

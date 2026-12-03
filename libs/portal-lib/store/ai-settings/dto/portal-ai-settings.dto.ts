@@ -29,6 +29,10 @@ import {
     WEEKLY_REPORT_DELIVERY_MODES,
     WeeklyReportDeliveryMode,
 } from '../portal-ai-settings.types';
+import {
+    PORTAL_ANALYSIS_RULE_CODES,
+    type PortalAnalysisRuleCode,
+} from '../portal-analysis-rules.types';
 import { PortalTranscriptionRouteDto } from './portal-transcription-route.dto';
 
 /**
@@ -68,6 +72,7 @@ export class PortalAiSettingsResponseDto implements PortalAiSettingsRecord {
         this.complianceReviewEnabled = source.complianceReviewEnabled ?? null;
         this.ownOrgNames = source.ownOrgNames ?? null;
         this.speakerLabelsEnabled = source.speakerLabelsEnabled ?? null;
+        this.analysisRules = source.analysisRules ?? null;
         this.llmProviderOrder = source.llmProviderOrder ?? null;
         this.llmTemperature = source.llmTemperature ?? null;
         this.transcriptionMode = source.transcriptionMode ?? null;
@@ -409,6 +414,28 @@ export class PortalAiSettingsResponseDto implements PortalAiSettingsRecord {
         nullable: true,
     })
     speakerLabelsEnabled: boolean | null;
+
+    @ApiProperty({
+        description:
+            'Правила разбора портала — поправки задания модели и разбора ' +
+            'кодом поверх общей базовой оценки. cold_demo — холодный звонок ' +
+            'и звонок под презентацию: цель — назначить показ (согласие ' +
+            'клиента посмотреть систему и время показа), потребности не ' +
+            'оцениваются — раздел «Выявление потребностей» неактуален, ' +
+            'признак «потребности выявлены» — «не оценивалось». ' +
+            'connection_lost — обрыв связи: пункты «Хвоста» и 5К, не ' +
+            'выполненные к моменту обрыва, и итог чек-листа не оцениваются ' +
+            '(«не оценивалось», а не «не выполнено»); прощание, «перезвоните ' +
+            'позже», «я подумаю», отказ — не обрыв. Метку правил в версиях ' +
+            '(versions.rules) несёт разбор, в задании которого был блок ' +
+            'правила; старые разборы не меняются. null — правил нет, разбор ' +
+            'прежний.',
+        example: ['cold_demo'],
+        enum: PORTAL_ANALYSIS_RULE_CODES,
+        isArray: true,
+        nullable: true,
+    })
+    analysisRules: PortalAnalysisRuleCode[] | null;
 
     @ApiProperty({
         description:
@@ -900,6 +927,25 @@ export class UpdatePortalAiSettingsDto implements PortalAiSettingsUpdate {
     @IsOptional()
     @IsBoolean()
     speakerLabelsEnabled?: boolean | null;
+
+    @ApiPropertyOptional({
+        description:
+            'Правила разбора портала (коды перечня: cold_demo — холодный ' +
+            'звонок и звонок под презентацию: цель — назначить показ, ' +
+            'потребности не оцениваются; connection_lost — обрыв связи: ' +
+            'пункты «Хвоста» и 5К, не выполненные к моменту обрыва, не ' +
+            'оцениваются). Действуют на новые разборы; уже разобранные ' +
+            'звонки сами не переразбираются. Пустой список или null — ' +
+            'сбросить: правил нет, разбор прежний.',
+        example: ['cold_demo'],
+        enum: PORTAL_ANALYSIS_RULE_CODES,
+        isArray: true,
+        nullable: true,
+    })
+    @IsOptional()
+    @IsArray()
+    @IsIn([...PORTAL_ANALYSIS_RULE_CODES], { each: true })
+    analysisRules?: PortalAnalysisRuleCode[] | null;
 
     @ApiPropertyOptional({
         description:

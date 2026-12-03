@@ -48,9 +48,12 @@ import { AgentCallAnalysisDto } from '../../agent-gate/dto/agent-analysis-reques
 import {
     buildAnalysisVersions,
     methodologyTagOf,
+    rulesTagOf,
     buildRegistryHash,
     CALL_REPORT_REGISTRY_BUILTIN,
 } from '../contracts/call-report-versions.const';
+import { analysisRulesTypeShiftNotes } from '../analysis-rules/analysis-rules.util';
+import { analysisWithRules } from '../../agent-gate/services/agent-analysis-rules.util';
 import { CLASSIFY_ESCALATION_CONFIDENCE } from '../services/call-classify-step.service';
 import { CallReportAlertService } from '../services/call-report-alert.service';
 import { CallComplianceReviewService } from '../services/call-compliance-review.service';
@@ -518,10 +521,12 @@ export class CallReportProcessor {
             }
             // Версии разбора (план AI-аналитики §5.4): ряд оценок сравним
             // только внутри одной версии промпта/рубрики/реестра/атрибуции/
-            // классификатора — без них витрина не построит тренды.
+            // классификатора — без них витрина не построит тренды. Метки
+            // методики и правил разбора портала — из самого разбора.
             analysis.versions ??= buildAnalysisVersions(
                 await this.resolveRegistryHash(payload.domain),
                 methodologyTagOf(analysis),
+                rulesTagOf(analysis),
             );
             const finalCallType = this.refineCallType(
                 analysis,
@@ -529,6 +534,19 @@ export class CallReportProcessor {
                 classifyConfidence,
                 transcriptionId,
             );
+            // Правило разбора портала — к разбору целиком или никак: тип
+            // уточнён синтезом мимо блока правила — не применяется, строка
+            // в журнал (страховка при приёме смотрит на ту же метку и тип).
+            for (const note of analysisRulesTypeShiftNotes({
+                rules: settings.analysisRules,
+                rulesTag: analysis.rulesTag,
+                taskCallType: callType,
+                finalCallType,
+            })) {
+                this.logger.log(
+                    `Правила разбора (transcription ${transcriptionId}): ${note}`,
+                );
+            }
             // Записи отчётности менеджера (ОП KPI / ОП История) — кодом по
             // CRM-ссылкам клиента и дате; раньше эти поля заполнял только
             // внешний агент и пустовали всегда.
@@ -562,11 +580,13 @@ export class CallReportProcessor {
                     `смарт-элемент ${written.smartItemId ?? '—'}`,
             );
             // Алерт РОПу в день звонка (риск-флаг / срочный коучинг) —
-            // после успешной записи разбора; fail-open внутри сервиса.
+            // после успешной записи разбора; fail-open внутри сервиса. Разбор
+            // — после страховок правил портала, как его записал приём (тип
+            // уже окончательный); портал без правил — тот же объект.
             if (!payload.skipAlerts) {
                 await this.alerts.notifyIfNeeded(
                     payload.domain,
-                    analysis,
+                    analysisWithRules(analysis),
                     row,
                     written.smartItemId ?? null,
                 );

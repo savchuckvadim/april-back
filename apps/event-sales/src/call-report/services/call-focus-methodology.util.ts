@@ -5,6 +5,7 @@ import {
     methodologyPassModeOf,
     type Methodology,
     type MethodologyAnalysisView,
+    type MethodologyCap,
     type MethodologyEvaluation,
     type MethodologyOutcome,
     type MethodologyVerification,
@@ -102,9 +103,38 @@ export function buildMethodologyPass(
     };
 }
 
+/**
+ * Поправки фактов методики: `needsNotAssessed` — потребности в звонке не
+ * оценивались (блок правила холодного звонка был в задании), факты
+ * «выявлены ли» и «сколько» неизвестны — ограничители и пункты по ним не
+ * срабатывают; молчат и ограничители ядра о связи показа с потребностями
+ * (NEEDS_LINK_CORE_CAPS).
+ */
+export interface MethodologyFactsOptions {
+    needsNotAssessed?: boolean;
+}
+
+/**
+ * Ограничители ядра, которые судят показ по связи с потребностями клиента:
+ * при «потребности не оценивались» им не на что опереться — снимаются.
+ * Пункты методики и сигналы по спиралям не трогаются.
+ */
+export const NEEDS_LINK_CORE_CAPS: readonly string[] = [
+    'core.presentation_without_need_link',
+];
+
+/** Ограничители ядра с поправкой на «потребности не оценивались». */
+export const coreCapsFor = (
+    facts: MethodologyFactsOptions,
+): readonly MethodologyCap[] =>
+    facts.needsNotAssessed
+        ? CORE_CAPS.filter(cap => !NEEDS_LINK_CORE_CAPS.includes(cap.code))
+        : CORE_CAPS;
+
 /** Срез разбора для фактов методики — только нужные поля. */
 export function toMethodologyView(
     dto: AgentCallAnalysisDto,
+    options: MethodologyFactsOptions = {},
 ): MethodologyAnalysisView {
     const step = dto.nextStep;
     return {
@@ -115,8 +145,8 @@ export function toMethodologyView(
             score: section.score,
         })),
         score: dto.score,
-        needsFound: dto.needsFound,
-        needs: dto.needs,
+        needsFound: options.needsNotAssessed ? undefined : dto.needsFound,
+        needs: options.needsNotAssessed ? undefined : dto.needs,
         presentationDone: dto.presentationDone,
         priceDiscussed: dto.priceDiscussed,
         productive: dto.productive,
@@ -151,7 +181,7 @@ export interface MethodologyApplySummary {
 /**
  * Расчёт методики по dto без записи в него: пункты, ограничители, итог.
  * `verification` — итог проверки вердиктов (спорные пункты — «не знаем»);
- * нет — расчёт прежний.
+ * нет — расчёт прежний. `facts` — поправки фактов (MethodologyFactsOptions).
  */
 export function evaluateMethodologyOfDto(
     dto: AgentCallAnalysisDto,
@@ -159,6 +189,7 @@ export function evaluateMethodologyOfDto(
     passResult: unknown,
     talkRatioMax: number | null,
     verification?: MethodologyVerification,
+    facts: MethodologyFactsOptions = {},
 ): MethodologyEvaluation {
     const methodology = resolved?.methodology ?? null;
     const pass =
@@ -171,10 +202,10 @@ export function evaluateMethodologyOfDto(
                   ),
               );
     return evaluateMethodology({
-        view: toMethodologyView(dto),
+        view: toMethodologyView(dto, facts),
         methodology,
         pass,
-        coreCaps: CORE_CAPS,
+        coreCaps: coreCapsFor(facts),
         norms: { talkRatioPct: talkRatioMax },
         ...(verification ? { verification } : {}),
     });
@@ -185,7 +216,8 @@ export function evaluateMethodologyOfDto(
  * оценки разделов и итог срезаются до потолков, список сработавших
  * ограничителей и итог методики пишутся в dto. Исходные (несрезанные)
  * оценки остаются в `capsTriggered[].before`. `verification` — итог
- * проверки вердиктов (verify методики).
+ * проверки вердиктов (verify методики); `facts` — поправки фактов
+ * (потребности не оценивались — ограничители по ним молчат).
  */
 export function applyMethodologyToDto(
     dto: AgentCallAnalysisDto,
@@ -193,6 +225,7 @@ export function applyMethodologyToDto(
     passResult: unknown,
     talkRatioMax: number | null,
     verification?: MethodologyVerification,
+    facts: MethodologyFactsOptions = {},
 ): MethodologyApplySummary {
     const evaluation = evaluateMethodologyOfDto(
         dto,
@@ -200,6 +233,7 @@ export function applyMethodologyToDto(
         passResult,
         talkRatioMax,
         verification,
+        facts,
     );
     for (const section of dto.sections ?? []) {
         const capped = evaluation.sections.find(

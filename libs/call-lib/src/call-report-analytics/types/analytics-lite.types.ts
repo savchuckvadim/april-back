@@ -253,6 +253,12 @@ export interface AnalyticsLiteStyle {
     questionsCount: number | null;
     /** Выявлены ли потребности (0/1-маркер оси «вопросы против презентации»). */
     needsFound: boolean | null;
+    /**
+     * Потребности по правилу портала не оценивались (страховка «холодного
+     * звонка» сработала) — только true. Нет поля — обычный разбор: читатели
+     * понимают `needsFound` как раньше.
+     */
+    needsNotAssessed?: true;
     /** Сколько потребностей названо в разборе. */
     needsCount: number | null;
     /** Была ли презентация (зависит от presentationStrictness портала). */

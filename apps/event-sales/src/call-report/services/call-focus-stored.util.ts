@@ -1,3 +1,4 @@
+import { sameAnalysisRulesTag } from '@lib/portal-lib/store/ai-settings/portal-analysis-rules.types';
 import {
     FOCUS_KEYS,
     type CallFocusKey,
@@ -12,9 +13,10 @@ import {
  * уносит с собой сырые ответы выживших проходов (`extra.focusPasses`), и
  * догон зовёт только недостающий проход и синтез — два вызова вместо всех.
  *
- * Ответы годятся, только пока не сменился промпт разбора; ответ прохода
- * методики — пока у портала та же методика той же версии. Полный разбор
- * сохранённых проходов не несёт. Чистые функции без DI.
+ * Ответы годятся, только пока не сменился промпт разбора и набор правил
+ * разбора портала (02.12.2026); ответ прохода методики — пока у портала та
+ * же методика той же версии. Полный разбор сохранённых проходов не несёт.
+ * Чистые функции без DI.
  */
 
 /** Ключ внутри `extra` записи разбора. */
@@ -36,16 +38,27 @@ export interface StoredFocusPasses {
      * прогона, что и сама запись (смотреть её метку `extra.speakerLabels`).
      */
     speakerLabels?: boolean;
+    /**
+     * Метка правил разбора портала («cold-demo@1»), с которыми получены
+     * ответы. Нет поля — без правил: так лежат все проходы, сохранённые до
+     * правил, и проходы портала без правил.
+     */
+    rules?: string;
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
     typeof value === 'object' && value !== null && !Array.isArray(value);
 
-/** Что сохранить у неполного разбора: только то, что реально есть. */
+/**
+ * Что сохранить у неполного разбора: только то, что реально есть. Метка
+ * правил — только когда задание шло с правилами портала (без правил поля
+ * нет, запись прежняя).
+ */
 export function buildStoredFocusPasses(
     byKey: Readonly<Record<CallFocusKey, FocusPassResult | null>>,
     methodology: { tag: string; result: FocusPassResult } | null,
     promptVersion: string,
+    rulesTag: string | null = null,
 ): StoredFocusPasses {
     const passes: Partial<Record<CallFocusKey, FocusPassResult>> = {};
     for (const key of FOCUS_KEYS) {
@@ -56,6 +69,7 @@ export function buildStoredFocusPasses(
         promptVersion,
         passes,
         ...(methodology ? { methodology } : {}),
+        ...(rulesTag ? { rules: rulesTag } : {}),
     };
 }
 
@@ -89,18 +103,40 @@ export function parseStoredFocusPasses(
         ...(typeof raw.speakerLabels === 'boolean'
             ? { speakerLabels: raw.speakerLabels }
             : {}),
+        ...(typeof raw.rules === 'string' && raw.rules !== ''
+            ? { rules: raw.rules }
+            : {}),
     };
 }
 
 /**
- * Годятся ли сохранённые проходы для догона: получены текущим промптом.
- * Сменился промпт — разбор переделывается целиком.
+ * Сохранённые проходы шли с тем же набором правил разбора портала, что и
+ * текущий прогон (`rulesTag`; null — правил нет). Проходы без метки — «без
+ * правил»: на портале без правил они годятся, как раньше.
+ */
+export function storedPassesMatchRules(
+    stored: Pick<StoredFocusPasses, 'rules'>,
+    rulesTag: string | null,
+): boolean {
+    return sameAnalysisRulesTag(stored.rules, rulesTag);
+}
+
+/**
+ * Годятся ли сохранённые проходы для догона: получены текущим промптом и
+ * тем же набором правил разбора портала (`rulesTag`, по умолчанию — правил
+ * нет). Сменился промпт или набор правил (в том числе «без правил» против
+ * «с правилами») — разбор переделывается целиком: проходы не смешиваются.
  */
 export function usableStoredFocusPasses(
     stored: StoredFocusPasses | null,
     promptVersion: string,
+    rulesTag: string | null = null,
 ): stored is StoredFocusPasses {
-    return stored !== null && stored.promptVersion === promptVersion;
+    return (
+        stored !== null &&
+        stored.promptVersion === promptVersion &&
+        storedPassesMatchRules(stored, rulesTag)
+    );
 }
 
 /** Сколько проходов сохранено — понять, прибавилось ли после попытки. */

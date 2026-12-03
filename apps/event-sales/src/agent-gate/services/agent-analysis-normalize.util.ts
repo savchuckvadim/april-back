@@ -8,6 +8,7 @@ import {
 } from './agent-analysis-checklist.util';
 import { applyConnectionLostRules } from './agent-analysis-connection-lost.util';
 import { applyAnalysisDisplayRules } from './agent-analysis-display-rules.util';
+import { applyAnalysisRules } from './agent-analysis-rules.util';
 import {
     isTimecodeRangeValid,
     reconcileRiskFlags,
@@ -47,7 +48,14 @@ export function normalizeAgentAnalysis(
         consistent,
         logger,
     );
-    return fillMethodologyAnalysis(reached, logger);
+    // Правила разбора портала (02.12.2026) — по метке правил самого
+    // разбора; разбор без метки не меняется.
+    const ruled = applyAnalysisRules(
+        `transcription ${transcriptionId}`,
+        reached,
+        logger,
+    );
+    return fillMethodologyAnalysis(ruled, logger);
 }
 
 /**

@@ -130,11 +130,15 @@ export class AgentCallsController {
         @Body() dto: AgentCallAnalysisDto,
         @Req() request: AgentRequest,
     ): Promise<AgentAnalysisResponseDto> {
+        // Разбор извне: метку правил разбора приём проверяет по настройкам
+        // портала (неизвестные и невключённые правила отбрасываются).
         return this.intakeService.intake(
             transcriptionId,
             request.agentName,
             dto,
             request.agentDomains,
+            null,
+            { verifyRulesTag: true },
         );
     }
 }

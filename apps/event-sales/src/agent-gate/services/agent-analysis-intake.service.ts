@@ -40,6 +40,8 @@ import {
     analysisUsageColumns,
     AnalysisUsageColumns,
 } from './agent-analysis-usage.util';
+import { AgentAnalysisRulesTagService } from './agent-analysis-rules-tag.service';
+import { versionsWithoutRules } from './agent-analysis-rules-tag.util';
 import { AgentSpeakerLabelsService } from './agent-speaker-labels.service';
 import { LlmPriceResolverService } from './llm-price-resolver.service';
 
@@ -73,6 +75,7 @@ export class AgentAnalysisIntakeService {
         private readonly llmPrice: LlmPriceResolverService,
         private readonly callPageLinks: CallPageLinkService,
         @Optional() private readonly speakerLabels?: AgentSpeakerLabelsService,
+        @Optional() private readonly rulesTags?: AgentAnalysisRulesTagService,
     ) {}
 
     /**
@@ -104,6 +107,17 @@ export class AgentAnalysisIntakeService {
             throw new NotFoundException(
                 `Транскрипция ${transcriptionId} не найдена`,
             );
+        }
+        // Разбор извне: метка правил — только из известных правил,
+        // включённых у портала (иначе страховка правил сработала бы зря).
+        if (options.verifyRulesTag && dto.versions?.rules) {
+            dto = this.rulesTags
+                ? await this.rulesTags.verified(
+                      row.domain,
+                      transcriptionId,
+                      dto,
+                  )
+                : { ...dto, versions: versionsWithoutRules(dto.versions) };
         }
 
         // Нормализация и таймкоды цитат (П6) в пределах записи — общий

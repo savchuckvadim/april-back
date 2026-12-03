@@ -28,6 +28,7 @@ import {
 import { LlmOrchestratorService, LlmModel, LLM_MODELS } from '@lib/ai-rag';
 import { AI_FIRST_PASS_DISABLED } from '@lib/portal-lib/store/ai-settings/portal-ai-settings.types';
 import { renderPresentationStrictnessBlock } from '../contracts/call-deep-analysis.contract';
+import { renderAnalysisRulesClassifyBlock } from '../analysis-rules/analysis-rules.util';
 import { CallClassifyStepService } from '../services/call-classify-step.service';
 import {
     CallContextBuilderService,
@@ -413,7 +414,8 @@ export class CallReportPipelineUseCase {
 
         // Дописки к инструкции классификатора: CRM-подсказка паспорта +
         // строгость определения презентации (настройка портала — тип
-        // звонка и разбор следуют одной планке).
+        // звонка и разбор следуют одной планке) + блоки классификатора
+        // правил разбора портала (нет правил или блока — ничего).
         const classifyExtra =
             [
                 passport
@@ -422,6 +424,8 @@ export class CallReportPipelineUseCase {
                 renderPresentationStrictnessBlock(
                     settings.presentationStrictness,
                 ) || null,
+                renderAnalysisRulesClassifyBlock(settings.analysisRules) ||
+                    null,
             ]
                 .filter(Boolean)
                 .join('') || null;

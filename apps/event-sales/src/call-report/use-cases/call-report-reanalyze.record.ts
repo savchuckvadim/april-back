@@ -5,7 +5,10 @@
  *
  * Без DI, Bitrix и `new Date()`.
  */
-import { methodologyTagOf } from '../contracts/call-report-versions.const';
+import {
+    methodologyTagOf,
+    rulesTagOf,
+} from '../contracts/call-report-versions.const';
 import {
     AiService,
     pickActiveAnalysis,
@@ -58,11 +61,17 @@ export function buildReanalysisRecord(input: {
     conversation?: ConversationBlock | null;
 }): Parameters<AiService['create']>[0] {
     const { row, old, versions, usage } = input;
-    // Метка методики — из нового разбора: переразбор мог пойти уже с методикой.
+    // Метки методики и правил разбора портала — из нового разбора:
+    // переразбор мог пойти уже с методикой или с правилами.
     const methodology = methodologyTagOf(input.dto);
+    const rules = rulesTagOf(input.dto);
     const dto: AgentCallAnalysisDto = {
         ...input.dto,
-        versions: methodology ? { ...versions, methodology } : versions,
+        versions: {
+            ...versions,
+            ...(methodology ? { methodology } : {}),
+            ...(rules ? { rules } : {}),
+        },
         ...(input.conversation ? { conversation: input.conversation } : {}),
     };
     const classifierCallType = stringField(

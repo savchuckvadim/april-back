@@ -11,6 +11,10 @@ import {
     WeeklyReportDeliveryMode,
 } from './portal-ai-settings.types';
 import {
+    toAnalysisRules,
+    type PortalAnalysisRuleCode,
+} from './portal-analysis-rules.types';
+import {
     normalizeTranscriptionRoute,
     type PortalTranscriptionRoute,
 } from './portal-transcription-route.types';
@@ -55,6 +59,7 @@ export function parseAiSettingsJson(value: Prisma.JsonValue | undefined): {
     complianceReviewEnabled?: boolean;
     ownOrgNames?: string[];
     speakerLabelsEnabled?: boolean;
+    analysisRules?: PortalAnalysisRuleCode[];
     llmProviderOrder?: AiLlmProviderCode[];
     llmTemperature?: number;
     transcriptionMode?: AiTranscriptionMode;
@@ -98,6 +103,8 @@ export function parseAiSettingsJson(value: Prisma.JsonValue | undefined): {
             typeof raw.speakerLabelsEnabled === 'boolean'
                 ? raw.speakerLabelsEnabled
                 : undefined,
+        // Правила разбора: незнакомые коды отбрасываются, пусто — не задано.
+        analysisRules: toAnalysisRules(raw.analysisRules) ?? undefined,
         llmProviderOrder:
             toProviderOrder(raw.llmProviderOrder as Prisma.JsonValue) ??
             undefined,

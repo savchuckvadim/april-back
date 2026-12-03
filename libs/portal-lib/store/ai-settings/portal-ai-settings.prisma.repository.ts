@@ -18,6 +18,8 @@ import {
     toProviderOrder,
     toUserIds,
 } from './portal-ai-settings.json.util';
+import { toAnalysisRules } from './portal-analysis-rules.types';
+import { warnAnalysisRulesJunk } from './portal-analysis-rules.junk.util';
 import { normalizeTranscriptionRoute } from './portal-transcription-route.types';
 
 /** Поля, которые редактируются снаружи (lastScanAt пишет только планировщик). */
@@ -158,6 +160,7 @@ export class PortalAiSettingsPrismaRepository
             update.complianceReviewEnabled !== undefined ||
             update.ownOrgNames !== undefined ||
             update.speakerLabelsEnabled !== undefined ||
+            update.analysisRules !== undefined ||
             update.llmProviderOrder !== undefined ||
             update.llmTemperature !== undefined ||
             update.transcriptionMode !== undefined ||
@@ -220,6 +223,11 @@ export class PortalAiSettingsPrismaRepository
             if (update.speakerLabelsEnabled !== undefined) {
                 json.speakerLabelsEnabled =
                     update.speakerLabelsEnabled ?? undefined;
+            }
+            if (update.analysisRules !== undefined) {
+                // Пустой список — «правил нет», как null: ключ убираем.
+                json.analysisRules =
+                    toAnalysisRules(update.analysisRules) ?? undefined;
             }
             if (update.llmProviderOrder !== undefined) {
                 // Пустой список — «сбросить на общий порядок», как у названий.
@@ -298,6 +306,7 @@ export class PortalAiSettingsPrismaRepository
 
     /** Строка Prisma → доменный тип; Json-колонка приводится к number[]. */
     private toRecord(row: PortalAiSettings): PortalAiSettingsRecord {
+        warnAnalysisRulesJunk(row.domain, row.settings, this.logger);
         return {
             enabled: row.enabled,
             deepAnalysisEnabled: row.deepAnalysisEnabled,
@@ -343,6 +352,8 @@ export class PortalAiSettingsPrismaRepository
             ownOrgNames: parseAiSettingsJson(row.settings).ownOrgNames ?? null,
             speakerLabelsEnabled:
                 parseAiSettingsJson(row.settings).speakerLabelsEnabled ?? null,
+            analysisRules:
+                parseAiSettingsJson(row.settings).analysisRules ?? null,
             llmProviderOrder:
                 parseAiSettingsJson(row.settings).llmProviderOrder ?? null,
             llmTemperature:
