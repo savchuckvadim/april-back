@@ -1,5 +1,6 @@
 import type { TranscriptSegment, TranscriptSpeaker } from '@lib/call-lib';
 import type { StructuredLlmResponse } from '@lib/llm-gateway';
+import type { SpeakerLabelsHint } from '../contracts/call-speaker-labels-hint.contract';
 import {
     SPEAKER_LABELS_CONTEXT_LINES,
     SPEAKER_LABELS_WINDOW_LINES,
@@ -27,6 +28,10 @@ import { buildSpeakerLabelWindows } from './speaker-labels-window.util';
  * запросов, — проход не начинается. Первое неразмеченное окно останавливает
  * проход: следующие не запрашиваются, итог — неудача, сохранять нечего.
  *
+ * Подсказка «кто в разговоре» запрашивается у `hintOf` один раз и только
+ * когда проход действительно идёт к модели (есть окна и запас запросов);
+ * её нет или поставщик упал — задание без подсказки.
+ *
  * Не бросает: итог — подписи сегментов либо причина неудачи; в обоих
  * случаях — полученные ответы модели с расходом.
  */
@@ -38,6 +43,8 @@ export interface SpeakerLabelsPassInput {
     ownOrgNames: readonly string[];
     /** Модель глубокого разбора портала; не задана — модель шлюза по умолчанию. */
     model: string | undefined;
+    /** Поставщик подсказки «кто в разговоре»; нет — задание без подсказки. */
+    hintOf?: () => Promise<SpeakerLabelsHint | null>;
 }
 
 export type SpeakerLabelsPassResult =
@@ -79,7 +86,21 @@ export async function runSpeakerLabelsPass(
             completions: [],
         };
     }
-    const run = new SpeakerLabelsRun(gateway, { ...input, lines }, limits);
+    const hint =
+        windows.length > 0 && input.hintOf
+            ? await input.hintOf().catch(() => null)
+            : null;
+    const run = new SpeakerLabelsRun(
+        gateway,
+        {
+            domain: input.domain,
+            model: input.model,
+            ownOrgNames: input.ownOrgNames,
+            lines,
+            hint,
+        },
+        limits,
+    );
     try {
         const lineLabels: TranscriptSpeaker[] = [];
         for (const window of windows) {

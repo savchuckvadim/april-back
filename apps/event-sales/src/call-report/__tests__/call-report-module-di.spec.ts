@@ -1,5 +1,9 @@
 import 'reflect-metadata';
+import { AppCacheService } from '@lib/app-cache';
 import { CallReportModule } from '../call-report.module';
+
+/** AppCacheServiceModule — @Global и импортирован корнем event-sales. */
+const GLOBALS = [AppCacheService];
 
 /**
  * Статическая проверка DI-графа модуля конвейера: каждая зависимость
@@ -76,6 +80,7 @@ function dependenciesOf(provider: Ctor): Ctor[] {
 describe('DI-граф CallReportModule (event-sales)', () => {
     it('все зависимости провайдеров конвейера доступны в модуле', () => {
         const available = availableIn(CallReportModule);
+        for (const provided of GLOBALS) available.add(provided);
         const missing: string[] = [];
         for (const provider of providersOf(CallReportModule)) {
             for (const dependency of dependenciesOf(provider)) {

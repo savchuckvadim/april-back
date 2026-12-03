@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import {
     hasSpeakerLabels,
     TranscriptionStoreService,
@@ -6,7 +6,10 @@ import {
     type TranscriptionPipelineView,
 } from '@lib/call-lib';
 import { StructuredLlmGateway } from '@lib/llm-gateway';
+import type { SpeakerLabelsHint } from '../contracts/call-speaker-labels-hint.contract';
+import { CALL_SPEAKER_LABELS_PROMPT_VERSION } from '../contracts/call-speaker-labels.contract';
 import { applySpeakerLabels } from './speaker-labels-apply.util';
+import { SpeakerManagerNameService } from './speaker-labels-manager-name.service';
 import {
     withoutSpeakerLabels,
     type PreparedTranscriptRow,
@@ -32,6 +35,10 @@ import { runSpeakerLabelsPass } from './speaker-labels.pass';
  * шлюз, неполный ответ, срок, запись в базу — уходит в журнал, строка
  * остаётся без новых подписей, разбор не падает.
  *
+ * Подсказка «кто в разговоре» — имя менеджера строки (SpeakerManagerNameService);
+ * проход спрашивает его, только когда идёт к модели. Имя уходит лишь во
+ * вход модели: в журнал и в сохранённые подписи не попадает.
+ *
  * `@Injectable` без bitrix-состояния: всё, что нужно звонку, — аргументы.
  */
 @Injectable()
@@ -41,6 +48,7 @@ export class SpeakerLabelsService implements SpeakerLabeller {
     constructor(
         private readonly llm: StructuredLlmGateway,
         private readonly transcriptionStore: TranscriptionStoreService,
+        @Optional() private readonly managerNames?: SpeakerManagerNameService,
     ) {}
 
     /**
@@ -77,12 +85,13 @@ export class SpeakerLabelsService implements SpeakerLabeller {
         settings: SpeakerLabelsSettings,
         persist: boolean,
     ): Promise<PreparedTranscriptRow> {
-        const title = `Разметка говорящих (${domain}, расшифровка ${row.id})`;
+        const title = `Разметка говорящих (${domain}, расшифровка ${row.id}, задание ${CALL_SPEAKER_LABELS_PROMPT_VERSION})`;
         const pass = await runSpeakerLabelsPass(this.llm, {
             domain,
             segments,
             ownOrgNames: settings.ownOrgNames,
             model: settings.deepAnalysisModel ?? undefined,
+            hintOf: () => this.hintOf(row, domain),
         });
         const unchanged = { row, completions: pass.completions };
         if (!pass.ok) {
@@ -112,6 +121,19 @@ export class SpeakerLabelsService implements SpeakerLabeller {
             row: { ...row, segments: labelled },
             completions: pass.completions,
         };
+    }
+
+    /** Подсказка — имя менеджера строки; источника нет или имени нет — без подсказки. */
+    private async hintOf(
+        row: TranscriptionPipelineView,
+        domain: string,
+    ): Promise<SpeakerLabelsHint | null> {
+        const managerName = await this.managerNames?.managerNameOf(
+            domain,
+            row.userId,
+        );
+
+        return managerName ? { managerName } : null;
     }
 
     /**
