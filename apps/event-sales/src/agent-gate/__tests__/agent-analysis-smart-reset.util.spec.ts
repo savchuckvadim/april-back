@@ -93,6 +93,21 @@ describe('smartSectionsOf: разделы для карточки', () => {
         expect(smartSectionsOf(undefined)).toBeUndefined();
     });
 
+    it('актуальность null из сохранённой записи — раздел не трогается', () => {
+        const stored = JSON.parse(
+            '[{"section":"NEEDS","relevance":null}]',
+        ) as AgentSectionAnalysisDto[];
+        expect(smartSectionsOf(stored)).toEqual([
+            {
+                section: 'NEEDS',
+                relevance: null,
+                score: undefined,
+                analysis: undefined,
+                advice: undefined,
+            },
+        ]);
+    });
+
     it('обрыв связи: недошедшие закрытие и отказ снимаются в карточке', () => {
         const dto = applyConnectionLostRules(
             't',
@@ -125,7 +140,7 @@ describe('smartSectionsOf: разделы для карточки', () => {
 });
 
 describe('buildAgentSmartItemInput: «не оценено» и «нет поля»', () => {
-    it('null чек-листов и процента скрипта уходит писателю как null', () => {
+    it('null чек-листов уходит писателю как null; процент скрипта null — не передаётся (решение 18.11)', () => {
         const input = inputOf({
             callType: 'cold',
             summary: 'x',
@@ -145,9 +160,9 @@ describe('buildAgentSmartItemInput: «не оценено» и «нет поля
             fiveKDone: null,
             fiveKAnalysis: null,
             fiveKItems: null,
-            scriptCompliance: null,
             needsFound: null,
         });
+        expect(input.scriptCompliance).toBeUndefined();
     });
 
     it('полей нет в разборе — во входе писателя их тоже нет (undefined)', () => {

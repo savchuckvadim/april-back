@@ -141,10 +141,10 @@ export function buildAgentSmartItemInput(
         talkRatioPct: dto.talkRatioPct,
         questionsCount: dto.questionsCount,
         weightedScore: dto.weightedScore ?? computeWeightedScore(dto),
-        // null (скрипта в разборе не было, процент снят правилом показа) —
-        // «снять»: при обновлении карточки поле пустеет (не 0), иначе
-        // оставался процент прошлого разбора; новая карточка — без поля.
-        scriptCompliance: dto.scriptCompliance,
+        // null (скрипта в разборе не было) — поле карточки не трогается:
+        // ни 0, ни затирания значения старой карточки (решение владельца
+        // 18.11.2026; снимать его, как чек-листы, — только после его «да»).
+        scriptCompliance: dto.scriptCompliance ?? undefined,
         coachingPriority: dto.coachingPriority,
         // Методика и ограничители (01.11.2026): сводные поля карточки.
         // Имя — для людей: «Методика Полянского 1.0.0» (18.11.2026).

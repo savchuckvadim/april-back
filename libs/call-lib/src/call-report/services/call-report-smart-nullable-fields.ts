@@ -1,5 +1,9 @@
 import { CallReportSmartFieldSet } from './call-report-smart-field-set';
-import { CallReportSectionInput } from './call-report-smart-writer.types';
+import { CALL_REPORT_SMART_CHECKLIST_NOT_ASSESSED_TEXT } from './call-report-smart-writer.const';
+import {
+    CallReportSectionInput,
+    CallReportSmartWriteMode,
+} from './call-report-smart-writer.types';
 
 /**
  * Запись полей разбора с тремя состояниями значения (смысл описан у
@@ -7,15 +11,19 @@ import { CallReportSectionInput } from './call-report-smart-writer.types';
  * трогается; null — при обновлении существующей карточки поле снимается
  * (clear* накопителя полей), при создании новой не пишется.
  *
- * Решение «снимать или нет» принимается здесь одним флагом, форматы
+ * Решение «снимать или нет» принимается здесь по режиму записи, форматы
  * сброса — в накопителе полей. Вынесено из сборки полей по лимиту файла.
  */
 export class CallReportSmartNullableFields {
+    /** Обновление существующей карточки: null снимает поле. */
+    private readonly resetNulls: boolean;
+
     constructor(
         private readonly set: CallReportSmartFieldSet,
-        /** Обновление существующей карточки: null снимает поле. */
-        private readonly resetNulls: boolean,
-    ) {}
+        mode: CallReportSmartWriteMode,
+    ) {
+        this.resetNulls = mode === 'update';
+    }
 
     bool(code: string, value: boolean | null | undefined): void {
         if (value !== null) {
@@ -73,4 +81,27 @@ export class CallReportSmartNullableFields {
         this.text(`${code}_ANALYSIS`, section.analysis);
         this.text(`${code}_ADVICE`, section.advice);
     }
+}
+
+/**
+ * Текст поля разбора чек-листа (решение владельца 03.12.2026): текст
+ * модели пишется как есть; чек-лист не оценивался (итог null и ни одного
+ * ответа по пунктам) и текста нет — «Не оценивался», одинаково для новой и
+ * переразобранной карточки; иначе — как во входе (null снять, undefined не
+ * трогать). Итог undefined (поля во входе нет) текст не подставляет.
+ */
+export function checklistAnalysisText(
+    done: boolean | null | undefined,
+    items: object | null | undefined,
+    analysis: string | null | undefined,
+): string | null | undefined {
+    if (typeof analysis === 'string' && analysis.trim() !== '') return analysis;
+    const answered =
+        items !== null &&
+        items !== undefined &&
+        Object.values(items).some(value => typeof value === 'boolean');
+    if (done === null && !answered) {
+        return CALL_REPORT_SMART_CHECKLIST_NOT_ASSESSED_TEXT;
+    }
+    return analysis;
 }

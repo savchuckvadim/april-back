@@ -2,6 +2,7 @@ import { Logger } from '@nestjs/common';
 import { mapLiteAnalysis } from '@lib/call-lib/call-report-analytics/lib/analytics-lite.mapper';
 import { mapLiteStyle } from '@lib/call-lib/call-report-analytics/lib/analytics-lite-style.mapper';
 import { buildCallReportSmartFields } from '@lib/call-lib/call-report/services/call-report-smart-fields.builder';
+import type { CallReportSmartWriteMode } from '@lib/call-lib/call-report/services/call-report-smart-writer.types';
 import { callBadgeState, resolveLiteSignal } from '@lib/sales-ai-analytics';
 import type {
     AgentAnalysisVersionsDto,
@@ -89,12 +90,12 @@ const liteRow = (dto: AgentCallAnalysisDto) => {
 const NEEDS_FOUND_FIELD = 'ufCrmNeedsFound';
 
 /**
- * Поля карточки по разбору — та же раскладка, что у приёма; `isCreate` —
- * новая карточка, иначе обновление существующей (переразбор, перезапись).
+ * Поля карточки по разбору — та же раскладка, что у приёма; режим — новая
+ * карточка или обновление существующей (переразбор, перезапись).
  */
 const smartFieldsOf = (
     dto: AgentCallAnalysisDto,
-    isCreate = false,
+    mode: CallReportSmartWriteMode,
 ): Record<string, unknown> =>
     buildCallReportSmartFields(
         buildAgentSmartItemInput({
@@ -114,7 +115,7 @@ const smartFieldsOf = (
             enumItems: {},
         },
         quiet(),
-        { isCreate },
+        mode,
     ) as Record<string, unknown>;
 
 describe('правило холодного звонка: следствия после приёма', () => {
@@ -162,10 +163,10 @@ describe('правило холодного звонка: следствия п�
     });
 
     it('поле карточки NEEDS_FOUND: с правилом в новую карточку не пишется, без правила — «Нет»', () => {
-        expect(smartFieldsOf(ruled, true)).not.toHaveProperty(
+        expect(smartFieldsOf(ruled, 'create')).not.toHaveProperty(
             NEEDS_FOUND_FIELD,
         );
-        expect(smartFieldsOf(old, true)[NEEDS_FOUND_FIELD]).toBe(0);
+        expect(smartFieldsOf(old, 'create')[NEEDS_FOUND_FIELD]).toBe(0);
     });
 
     /**
@@ -175,7 +176,7 @@ describe('правило холодного звонка: следствия п�
      * неактуального раздела — оценка, разбор и советы.
      */
     it('существующая карточка: признак и раздел потребностей прошлого разбора снимаются', () => {
-        const fields = smartFieldsOf(ruled);
+        const fields = smartFieldsOf(ruled, 'update');
         expect(fields[NEEDS_FOUND_FIELD]).toBe(0);
         expect(fields).toMatchObject({
             ufCrm128NeedsRelevance: 0,
@@ -183,12 +184,12 @@ describe('правило холодного звонка: следствия п�
             ufCrm128NeedsAnalysis: '',
             ufCrm128NeedsAdvice: '',
         });
-        const created = smartFieldsOf(ruled, true);
+        const created = smartFieldsOf(ruled, 'create');
         expect(created.ufCrm128NeedsRelevance).toBe(0);
         expect(created).not.toHaveProperty('ufCrm128NeedsScore');
         expect(created).not.toHaveProperty('ufCrm128NeedsAnalysis');
         // Без правила раздел актуален — значения модели как раньше.
-        expect(smartFieldsOf(old)).toMatchObject({
+        expect(smartFieldsOf(old, 'update')).toMatchObject({
             ufCrm128NeedsRelevance: 60,
             ufCrm128NeedsScore: 3,
             ufCrm128NeedsAnalysis: 'Потребности не выявлены',

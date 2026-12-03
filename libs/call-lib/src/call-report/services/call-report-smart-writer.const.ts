@@ -26,6 +26,14 @@ export const CALL_REPORT_SMART_FIVE_K_ITEM_CODES = {
     criteria: 'FIVE_K_CRITERIA',
 } as const satisfies Record<keyof CallReportSmartFiveKItems, string>;
 
+/**
+ * Текст поля разбора чек-листа («Хвост», 5К), когда чек-лист не
+ * оценивался: не презентация, обрыв связи, модель не оценила (решение
+ * владельца 03.12.2026). Галочки пунктов у такого чек-листа — «Нет»:
+ * состояния «не задано» у boolean-поля нет.
+ */
+export const CALL_REPORT_SMART_CHECKLIST_NOT_ASSESSED_TEXT = 'Не оценивался';
+
 /** Байтовый порог «длинного» поля: длиннее — платит 768-байт префикс. */
 export const CALL_REPORT_SMART_LONG_FIELD_BYTES = 700;
 

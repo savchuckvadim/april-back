@@ -19,6 +19,7 @@ import { CALL_REPORT_SMART_LONG_FIELD_BYTES } from './call-report-smart-writer.c
  */
 export class CallReportSmartFieldSet {
     private readonly fields: Record<string, unknown> = {};
+    private readonly resetKeys = new Set<string>();
 
     constructor(
         private readonly smartInfo: CallReportSmartInfo,
@@ -107,20 +108,34 @@ export class CallReportSmartFieldSet {
      * выглядит так же, как у карточки, созданной этим разбором.
      */
     clearBool(code: string): void {
-        this.fields[this.ufName(code)] = 0;
+        this.reset(code, 0);
     }
 
     /** Снять текстовое поле: пустая строка очищает значение карточки. */
     clearText(code: string): void {
-        this.fields[this.ufName(code)] = '';
+        this.reset(code, '');
     }
 
     /**
      * Снять числовое поле: пустая строка — значение «не задано», а не 0
-     * (0 у процента и оценки — настоящее значение).
+     * (0 у оценки — настоящее значение).
      */
     clearNumber(code: string): void {
-        this.fields[this.ufName(code)] = '';
+        this.reset(code, '');
+    }
+
+    /**
+     * UF-ключи полей, снятых методами clear*: по ним писатель повторяет
+     * запрос без сбросов, если портал его отверг.
+     */
+    resetFieldKeys(): readonly string[] {
+        return [...this.resetKeys];
+    }
+
+    private reset(code: string, value: 0 | ''): void {
+        const key = this.ufName(code);
+        this.fields[key] = value;
+        this.resetKeys.add(key);
     }
 
     /**

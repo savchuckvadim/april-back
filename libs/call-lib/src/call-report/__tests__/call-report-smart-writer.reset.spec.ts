@@ -1,6 +1,12 @@
-import { CallReportSmartWriterService } from '../services/call-report-smart-writer.service';
-import { CallReportSmartInfo } from '../services/call-report-smart-resolver.service';
-import { CallReportSmartItemInput } from '../services/call-report-smart-writer.types';
+import {
+    COLD_REANALYSIS,
+    makeBitrix,
+    NOT_ASSESSED_TEXTS,
+    RESETS,
+    rowSizeError,
+    sentOf,
+    writerOf,
+} from './fixtures/smart-writer.fixture';
 
 /**
  * Запись в существующую карточку снимает показатели, которые новый разбор
@@ -8,90 +14,11 @@ import { CallReportSmartItemInput } from '../services/call-report-smart-writer.t
  * дописывающие проходы с неполным входом пишут то же, что раньше; сбросы
  * переживают деградацию под лимит строки и не трогают связи и ленту.
  */
-const SMART_INFO: CallReportSmartInfo = {
-    entityTypeId: 1056,
-    typeId: 128,
-    ufKeyByCode: {},
-    enumItems: {
-        CALL_TYPE: { presentation: 51, cold: 50 },
-        KPI_ITEM_STATUS: { confirmed: 60 },
-    },
-};
-
-const makeBitrix = (existingId: number | null) => ({
-    item: {
-        add: jest.fn().mockResolvedValue({ result: { item: { id: 7 } } }),
-        list: jest.fn().mockResolvedValue({
-            result: { items: existingId ? [{ id: existingId }] : [] },
-        }),
-        update: jest.fn().mockResolvedValue({ result: {} }),
-    },
-    timeline: { addTimelineComment: jest.fn().mockResolvedValue({}) },
-});
-
-type Bitrix = ReturnType<typeof makeBitrix>;
-
-/** Писатель с заглушённым журналом; error — шпион тревог. */
-const writerOf = (bitrix: Bitrix) => {
-    const writer = new CallReportSmartWriterService(
-        bitrix as never,
-        SMART_INFO,
-    );
-    const logger = (
-        writer as unknown as {
-            logger: { log: () => void; warn: () => void; error: () => void };
-        }
-    ).logger;
-    jest.spyOn(logger, 'log').mockImplementation(() => undefined);
-    jest.spyOn(logger, 'warn').mockImplementation(() => undefined);
-    const error = jest
-        .spyOn(logger, 'error')
-        .mockImplementation(() => undefined);
-    return { writer, error };
-};
-
-const sentOf = (mock: jest.Mock, call = 0, arg = 2): Record<string, unknown> =>
-    (mock.mock.calls[call] as unknown[])[arg] as Record<string, unknown>;
-
-/** Переразбор холодного звонка: чек-листы и процент сняты правилами. */
-const COLD_REANALYSIS: CallReportSmartItemInput = {
-    activityId: '101',
-    callType: 'cold',
-    summary: 'Холодный звонок, договорились о показе',
-    hvostDone: null,
-    hvostAnalysis: null,
-    hvostSteps: null,
-    fiveKDone: null,
-    fiveKAnalysis: null,
-    fiveKItems: null,
-    scriptCompliance: null,
-};
-
-const RESETS = {
-    ufCrm128HvostDone: 0,
-    ufCrm128HvostAnalysis: '',
-    ufCrm128HvostDesire: 0,
-    ufCrm128HvostOffered: 0,
-    ufCrm128HvostPriceReaction: 0,
-    ufCrm128HvostDecisionProcess: 0,
-    ufCrm128HvostDecisionWay: 0,
-    ufCrm128FiveKDone: 0,
-    ufCrm128FiveKAnalysis: '',
-    ufCrm128FiveKClient: 0,
-    ufCrm128FiveKCompany: 0,
-    ufCrm128FiveKColleagues: 0,
-    ufCrm128FiveKCompetitor: 0,
-    ufCrm128FiveKCriteria: 0,
-    ufCrm128ScriptCompliance: '',
-} as const;
 
 const RESET_KEYS = Object.keys(RESETS);
 
-const rowSizeError = (): Error =>
-    new Error('Mysql query error: (1118) Row size too large (> 8126)');
-
 describe('CallReportSmartWriterService: снятие показателей при переразборе', () => {
-    it('создание новой карточки: null не уходит, запрос как без этих полей', async () => {
+    it('создание новой карточки: null не уходит, запрос как без этих полей плюс «Не оценивался»', async () => {
         const withNulls = makeBitrix(null);
         await writerOf(withNulls).writer.addItem(COLD_REANALYSIS);
         const plain = makeBitrix(null);
@@ -103,7 +30,10 @@ describe('CallReportSmartWriterService: снятие показателей пр
 
         const sent = sentOf(withNulls.item.add, 0, 1);
         RESET_KEYS.forEach(key => expect(sent).not.toHaveProperty(key));
-        expect(sent).toEqual(sentOf(plain.item.add, 0, 1));
+        expect(sent).toEqual({
+            ...sentOf(plain.item.add, 0, 1),
+            ...NOT_ASSESSED_TEXTS,
+        });
         expect(withNulls.item.update).not.toHaveBeenCalled();
     });
 
@@ -112,7 +42,10 @@ describe('CallReportSmartWriterService: снятие показателей пр
         await writerOf(bitrix).writer.addItem(COLD_REANALYSIS);
 
         expect(bitrix.item.add).not.toHaveBeenCalled();
-        expect(sentOf(bitrix.item.update)).toMatchObject(RESETS);
+        expect(sentOf(bitrix.item.update)).toMatchObject({
+            ...RESETS,
+            ...NOT_ASSESSED_TEXTS,
+        });
     });
 
     it('updateExisting (перезапись карточки): null снимает поля', async () => {
@@ -121,6 +54,7 @@ describe('CallReportSmartWriterService: снятие показателей пр
 
         expect(sentOf(bitrix.item.update)).toMatchObject({
             ...RESETS,
+            ...NOT_ASSESSED_TEXTS,
             ufCrm128CallType: 50,
         });
     });
@@ -162,7 +96,10 @@ describe('CallReportSmartWriterService: снятие показателей пр
         // Все пять вариантов: от «все поля» до «минимум».
         expect(bitrix.item.update).toHaveBeenCalledTimes(5);
         for (let call = 0; call < 5; call++) {
-            expect(sentOf(bitrix.item.update, call)).toMatchObject(RESETS);
+            expect(sentOf(bitrix.item.update, call)).toMatchObject({
+                ...RESETS,
+                ...NOT_ASSESSED_TEXTS,
+            });
         }
         const minimal = sentOf(bitrix.item.update, 4);
         // Длинные тексты в минимуме выброшены, сбросы — нет.

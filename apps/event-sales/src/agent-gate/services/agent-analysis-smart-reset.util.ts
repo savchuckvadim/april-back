@@ -23,17 +23,20 @@ export function smartNeedsFoundOf(
 }
 
 /**
- * Разделы для карточки. У неактуального раздела (актуальность 0: правила
- * портала «холодный звонок» и «обрыв связи» или сама модель — разговор до
- * этапа не дошёл) оценки, разбора и советов нет: чего нет — null, при
- * обновлении карточки поле снимается. У актуального раздела пропуск
- * по-прежнему «не трогать».
+ * Разделы для карточки. У неактуального раздела (актуальность — число не
+ * больше 0: правила портала «холодный звонок» и «обрыв связи» или сама
+ * модель — разговор до этапа не дошёл) оценки, разбора и советов нет: чего
+ * нет — null, при обновлении карточки поле снимается. У актуального
+ * раздела и раздела без числовой актуальности (null из сохранённой записи)
+ * пропуск по-прежнему «не трогать».
  */
 export function smartSectionsOf(
     sections: readonly AgentSectionAnalysisDto[] | undefined,
 ): CallReportSectionInput[] | undefined {
     return sections?.map(item => {
-        const absent = item.relevance <= 0 ? null : undefined;
+        const unreached =
+            typeof item.relevance === 'number' && item.relevance <= 0;
+        const absent = unreached ? null : undefined;
         return {
             section: item.section,
             relevance: item.relevance,

@@ -6,13 +6,19 @@ import {
     splitTranscriptForSmart,
 } from '../config/call-report-smart.config';
 import { CallReportSmartFieldSet } from './call-report-smart-field-set';
-import { CallReportSmartNullableFields } from './call-report-smart-nullable-fields';
+import {
+    CallReportSmartNullableFields,
+    checklistAnalysisText,
+} from './call-report-smart-nullable-fields';
 import { CallReportSmartInfo } from './call-report-smart-resolver.service';
 import {
     CALL_REPORT_SMART_FIVE_K_ITEM_CODES,
     CALL_REPORT_SMART_HVOST_STEP_CODES,
 } from './call-report-smart-writer.const';
-import { CallReportSmartItemInput } from './call-report-smart-writer.types';
+import {
+    CallReportSmartItemInput,
+    CallReportSmartWriteMode,
+} from './call-report-smart-writer.types';
 
 /**
  * Раскладка входа разбора по полям элемента смарта (какое поле каким
@@ -62,30 +68,56 @@ export function buildCallReportSmartTitle(
         .join(' ');
 }
 
+/** Запрос записи: поля и UF-ключи снятых полей (для повтора без сбросов). */
+export interface CallReportSmartFieldsRequest {
+    fields: Record<string, unknown>;
+    resetKeys: readonly string[];
+}
+
 /**
- * Поля элемента по входу разбора. isCreate — создание новой карточки:
- * ставить fallback-название, null-поля разбора не писать. Без isCreate —
- * обновление существующей карточки: null-поля разбора снимаются (смысл
- * null — у CallReportSmartItemInput), undefined поле не трогает.
+ * Поля элемента по входу разбора; режим записи — явно. Создание: ставится
+ * fallback-название, null-поля разбора не пишутся. Обновление: null-поля
+ * разбора снимаются (смысл null — у CallReportSmartItemInput), undefined
+ * поле не трогает.
  */
 export function buildCallReportSmartFields(
     input: CallReportSmartItemInput,
     smartInfo: CallReportSmartInfo,
     logger: Logger,
-    options?: { isCreate?: boolean },
+    mode: CallReportSmartWriteMode,
 ): Partial<IBXItem> {
+    return collectFields(input, smartInfo, logger, mode).toItemFields();
+}
+
+/** Те же поля и ключи снятых полей — для записи со страховкой сбросов. */
+export function buildCallReportSmartRequest(
+    input: CallReportSmartItemInput,
+    smartInfo: CallReportSmartInfo,
+    logger: Logger,
+    mode: CallReportSmartWriteMode,
+): CallReportSmartFieldsRequest {
+    const set = collectFields(input, smartInfo, logger, mode);
+    return {
+        fields: set.toItemFields() as Record<string, unknown>,
+        resetKeys: set.resetFieldKeys(),
+    };
+}
+
+function collectFields(
+    input: CallReportSmartItemInput,
+    smartInfo: CallReportSmartInfo,
+    logger: Logger,
+    mode: CallReportSmartWriteMode,
+): CallReportSmartFieldSet {
     const set = new CallReportSmartFieldSet(smartInfo, logger);
-    const nullable = new CallReportSmartNullableFields(
-        set,
-        options?.isCreate !== true,
-    );
+    const nullable = new CallReportSmartNullableFields(set, mode);
     // Название строится из паспорта звонка (дата/длительность), который
     // есть только у каркаса. Дописывающие проходы (ревизор, сверка
     // презентаций) паспорт не передают — им название трогать НЕЛЬЗЯ,
     // иначе карточка обезличивается («AI-анализ звонков: звонок #101»).
     const title = buildCallReportSmartTitle(input);
     if (title) set.setRaw('title', title);
-    else if (options?.isCreate) {
+    else if (mode === 'create') {
         set.setRaw(
             'title',
             `${CALL_REPORT_SMART_TITLE}: звонок #${input.activityId}`,
@@ -169,9 +201,24 @@ export function buildCallReportSmartFields(
     nullable.checklist(CALL_REPORT_SMART_HVOST_STEP_CODES, input.hvostSteps);
     nullable.checklist(CALL_REPORT_SMART_FIVE_K_ITEM_CODES, input.fiveKItems);
     // Краткие версии в полях (ужаты до <700 байт — row size), полные
-    // тексты AI-разбора живут в таймлайне элемента.
-    nullable.shortText('HVOST_ANALYSIS', input.hvostAnalysis);
-    nullable.shortText('FIVE_K_ANALYSIS', input.fiveKAnalysis);
+    // тексты AI-разбора живут в таймлайне элемента. Не оценивался —
+    // «Не оценивался» (решение владельца 03.12.2026).
+    nullable.shortText(
+        'HVOST_ANALYSIS',
+        checklistAnalysisText(
+            input.hvostDone,
+            input.hvostSteps,
+            input.hvostAnalysis,
+        ),
+    );
+    nullable.shortText(
+        'FIVE_K_ANALYSIS',
+        checklistAnalysisText(
+            input.fiveKDone,
+            input.fiveKItems,
+            input.fiveKAnalysis,
+        ),
+    );
     set.setShortText('HVOST_MANAGER', input.hvostManager);
     set.setShortText('FIVE_K_MANAGER', input.fiveKManager);
     set.setBool('AUDIT_MISMATCH', input.auditMismatch);
@@ -192,7 +239,7 @@ export function buildCallReportSmartFields(
     // — Итоговая оценка —
     set.set('SCORE', input.score);
     set.set('WEIGHTED_SCORE', input.weightedScore);
-    nullable.number('SCRIPT_COMPLIANCE', input.scriptCompliance);
+    set.set('SCRIPT_COMPLIANCE', input.scriptCompliance);
     // Методика и ограничители (01.11.2026): сводка в полях, пункты — в таймлайне.
     set.set('METHODOLOGY', input.methodology);
     set.set('CHECKPOINTS_DONE', input.checkpointsDone);
@@ -242,5 +289,5 @@ export function buildCallReportSmartFields(
     set.set('AGENT_NAME', input.agentName);
     set.set('AGENT_VERSION', input.agentVersion);
 
-    return set.toItemFields();
+    return set;
 }
