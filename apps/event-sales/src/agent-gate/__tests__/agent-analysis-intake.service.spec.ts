@@ -467,9 +467,11 @@ describe('AgentAnalysisIntakeService', () => {
         } as never);
 
         const written = (
-            addItem.mock.calls[0] as [{ fiveKAnalysis?: string }]
+            addItem.mock.calls[0] as [{ fiveKAnalysis?: string | null }]
         )[0];
-        expect(written.fiveKAnalysis).toBeUndefined();
+        // «Разбора нет» уходит писателю как null: новая карточка поле не
+        // получает, в существующей оно снимается (не остаётся прошлый текст).
+        expect(written.fiveKAnalysis).toBeNull();
     });
 
     it('звонок из сделки-презентации: «основная» — корневая из CRM, а не владелец звонка', async () => {

@@ -116,8 +116,14 @@ const CHECKLIST_NULLS = {
     fiveKItems: null,
 };
 
-/** Поля карточки по разбору — та же раскладка, что у приёма. */
-const smartFieldsOf = (dto: AgentCallAnalysisDto): Record<string, unknown> =>
+/**
+ * Поля карточки по разбору — та же раскладка, что у приёма; `isCreate` —
+ * новая карточка, иначе обновление существующей (переразбор, перезапись).
+ */
+const smartFieldsOf = (
+    dto: AgentCallAnalysisDto,
+    isCreate = false,
+): Record<string, unknown> =>
     buildCallReportSmartFields(
         buildAgentSmartItemInput({
             row: { id: '42', activityId: '101', text: 'расшифровка' } as never,
@@ -136,6 +142,7 @@ const smartFieldsOf = (dto: AgentCallAnalysisDto): Record<string, unknown> =>
             enumItems: { CALL_TYPE: { presentation: 51, decision: 52 } },
         },
         logger,
+        { isCreate },
     ) as Record<string, unknown>;
 
 const checklistKeysOf = (fields: Record<string, unknown>): string[] =>
@@ -189,7 +196,7 @@ describe('правила показа при записи разбора: чек
         expect(logged).not.toContain('собран кодом из чеклиста');
     });
 
-    it('не презентация — поля HVOST_* и FIVE_K_* в карточку не пишутся, в ленте блоков нет', () => {
+    it('не презентация — в новую карточку HVOST_* и FIVE_K_* не пишутся, в ленте блоков нет', () => {
         const prepared = prepareAgentAnalysis(
             '1',
             'call-report-analyzer',
@@ -197,8 +204,43 @@ describe('правила показа при записи разбора: чек
             null,
             logger,
         );
-        expect(checklistKeysOf(smartFieldsOf(prepared))).toEqual([]);
+        expect(checklistKeysOf(smartFieldsOf(prepared, true))).toEqual([]);
         expect(renderMethodologyComments(prepared)).toEqual([]);
+    });
+
+    /**
+     * Переразбор 03.12.2026: звонок был разобран как презентация («Да» в
+     * пунктах «Хвоста»), новый разбор — не презентация. Значения прошлого
+     * разбора в карточке снимаются: пункты → 0, тексты → пусто.
+     */
+    it('не презентация — в существующей карточке все 14 полей чек-листов снимаются', () => {
+        const prepared = prepareAgentAnalysis(
+            '1',
+            'call-report-analyzer',
+            withChecklists('decision'),
+            null,
+            logger,
+        );
+        const fields = smartFieldsOf(prepared);
+        const checklist = Object.fromEntries(
+            checklistKeysOf(fields).map(key => [key, fields[key]]),
+        );
+        expect(checklist).toEqual({
+            ufCrm128HvostDone: 0,
+            ufCrm128HvostAnalysis: '',
+            ufCrm128HvostDesire: 0,
+            ufCrm128HvostOffered: 0,
+            ufCrm128HvostPriceReaction: 0,
+            ufCrm128HvostDecisionProcess: 0,
+            ufCrm128HvostDecisionWay: 0,
+            ufCrm128FiveKDone: 0,
+            ufCrm128FiveKAnalysis: '',
+            ufCrm128FiveKClient: 0,
+            ufCrm128FiveKCompany: 0,
+            ufCrm128FiveKColleagues: 0,
+            ufCrm128FiveKCompetitor: 0,
+            ufCrm128FiveKCriteria: 0,
+        });
     });
 
     it('презентация — поля карточки и блоки ленты как раньше', () => {
@@ -210,6 +252,10 @@ describe('правила показа при записи разбора: чек
             logger,
         );
         const fields = smartFieldsOf(prepared);
+        // Обновление и создание пишут чек-листы одинаково.
+        expect(checklistKeysOf(fields)).toEqual(
+            checklistKeysOf(smartFieldsOf(prepared, true)),
+        );
         expect(fields.ufCrm128HvostDone).toBe(1);
         expect(fields.ufCrm128FiveKDone).toBe(0);
         expect(fields.ufCrm128HvostDesire).toBe(1);
@@ -221,7 +267,7 @@ describe('правила показа при записи разбора: чек
         expect(comments[1]).toContain('5К');
     });
 
-    it('процент скрипта при null в карточку не пишется', () => {
+    it('процент скрипта снят правилом: новая карточка — без поля, существующая — пусто', () => {
         const prepared = prepareAgentAnalysis(
             '1',
             'call-report-analyzer',
@@ -229,9 +275,10 @@ describe('правила показа при записи разбора: чек
             null,
             logger,
         );
-        expect(smartFieldsOf(prepared)).not.toHaveProperty(
+        expect(smartFieldsOf(prepared, true)).not.toHaveProperty(
             'ufCrm128ScriptCompliance',
         );
+        expect(smartFieldsOf(prepared).ufCrm128ScriptCompliance).toBe('');
         const withScript = prepareAgentAnalysis(
             '1',
             'call-report-analyzer',

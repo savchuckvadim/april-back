@@ -151,14 +151,20 @@ export class CallReportSmartWriterService {
         return existingId;
     }
 
-    /** Частичный update существующего элемента (общий путь upsert-веток). */
+    /**
+     * Частичный update существующего элемента (общий путь upsert-веток):
+     * поля, которых во входе нет, не трогаются; null-поля разбора
+     * снимаются (смысл null — у CallReportSmartItemInput).
+     */
     private async updateItem(
         existingId: number,
         xmlId: string,
         input: CallReportSmartItemInput,
     ): Promise<void> {
         try {
-            const sent = this.buildFields(input) as Record<string, unknown>;
+            const sent = this.buildFields(input, {
+                isCreate: false,
+            }) as Record<string, unknown>;
             const { response, dropped } = await this.degradation.write(
                 sent,
                 fields =>

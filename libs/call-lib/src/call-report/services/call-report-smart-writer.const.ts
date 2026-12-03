@@ -1,7 +1,30 @@
+import type {
+    CallReportSmartFiveKItems,
+    CallReportSmartHvostSteps,
+} from './call-report-smart-writer.types';
+
 /**
  * Общие пороги и наборы кодов записи смарта «AI-анализ звонков» — вынесены
  * из writer'а: их делят сборка полей, деградация и таймлайн выброшенного.
  */
+
+/** Пункты «Хвоста» во входе писателя → коды boolean-полей карточки. */
+export const CALL_REPORT_SMART_HVOST_STEP_CODES = {
+    desire: 'HVOST_DESIRE',
+    offered: 'HVOST_OFFERED',
+    priceReaction: 'HVOST_PRICE_REACTION',
+    decisionProcess: 'HVOST_DECISION_PROCESS',
+    decisionWay: 'HVOST_DECISION_WAY',
+} as const satisfies Record<keyof CallReportSmartHvostSteps, string>;
+
+/** Пункты «5К» во входе писателя → коды boolean-полей карточки. */
+export const CALL_REPORT_SMART_FIVE_K_ITEM_CODES = {
+    client: 'FIVE_K_CLIENT',
+    company: 'FIVE_K_COMPANY',
+    colleagues: 'FIVE_K_COLLEAGUES',
+    competitor: 'FIVE_K_COMPETITOR',
+    criteria: 'FIVE_K_CRITERIA',
+} as const satisfies Record<keyof CallReportSmartFiveKItems, string>;
 
 /** Байтовый порог «длинного» поля: длиннее — платит 768-байт префикс. */
 export const CALL_REPORT_SMART_LONG_FIELD_BYTES = 700;

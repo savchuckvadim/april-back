@@ -20,6 +20,10 @@ import {
     agentVersionTitle,
     objectionHandlingText,
 } from './agent-analysis-smart-labels.util';
+import {
+    smartNeedsFoundOf,
+    smartSectionsOf,
+} from './agent-analysis-smart-reset.util';
 import { AnalysisUsageColumns } from './agent-analysis-usage.util';
 
 /**
@@ -137,9 +141,10 @@ export function buildAgentSmartItemInput(
         talkRatioPct: dto.talkRatioPct,
         questionsCount: dto.questionsCount,
         weightedScore: dto.weightedScore ?? computeWeightedScore(dto),
-        // null (скрипта в разборе не было) — поле карточки не трогается:
-        // ни 0, ни затирания значения старой карточки.
-        scriptCompliance: dto.scriptCompliance ?? undefined,
+        // null (скрипта в разборе не было, процент снят правилом показа) —
+        // «снять»: при обновлении карточки поле пустеет (не 0), иначе
+        // оставался процент прошлого разбора; новая карточка — без поля.
+        scriptCompliance: dto.scriptCompliance,
         coachingPriority: dto.coachingPriority,
         // Методика и ограничители (01.11.2026): сводные поля карточки.
         // Имя — для людей: «Методика Полянского 1.0.0» (18.11.2026).
@@ -161,15 +166,17 @@ export function buildAgentSmartItemInput(
         summary: dto.summary,
         resumeGigachat: gigachat.resume,
         recomendationGigachat: gigachat.recomendation,
-        needsFound: dto.needsFound,
+        needsFound: smartNeedsFoundOf(dto),
         needs: dto.needs?.join('\n'),
         presentationDone: dto.presentationDone,
-        hvostDone: dto.hvostDone ?? undefined,
-        hvostAnalysis: dto.hvostAnalysis ?? undefined,
-        hvostSteps: dto.hvostSteps ?? undefined,
-        fiveKAnalysis: dto.fiveKAnalysis ?? undefined,
-        fiveKDone: dto.fiveKDone ?? undefined,
-        fiveKItems: dto.fiveKItems ?? undefined,
+        // Чек-листы: null («снят правилом показа / не оценён») идёт как
+        // есть — «снять» поле карточки при обновлении.
+        hvostDone: dto.hvostDone,
+        hvostAnalysis: dto.hvostAnalysis,
+        hvostSteps: dto.hvostSteps,
+        fiveKAnalysis: dto.fiveKAnalysis,
+        fiveKDone: dto.fiveKDone,
+        fiveKItems: dto.fiveKItems,
         productsOffered: dto.productsOffered?.join('\n'),
         objections: dto.objections
             ?.map(objection => objection.objection)
@@ -186,7 +193,7 @@ export function buildAgentSmartItemInput(
         scoreExplanation: dto.scoreExplanation,
         speechAnalysis: dto.speechAnalysis,
         employeeRecommendations: dto.employeeRecommendations,
-        sections: dto.sections,
+        sections: smartSectionsOf(dto.sections),
         // Связи уже сведены оркестратором: раскладка по CRM, а где она
         // молчит — ПРОВЕРЕННАЯ по воронке догадка агента. Сделка-владелец
         // в «основную» не подставляется никогда.

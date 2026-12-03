@@ -44,7 +44,8 @@ export class CallReportSmartFieldSet {
     /**
      * Скалярное поле. undefined, null и пустая строка поле не трогают:
      * в запрос оно не попадает, значение карточки остаётся прежним (null —
-     * «показателя нет», а не 0).
+     * «показателя нет», а не 0). Снять значение — только явно, методами
+     * clear* (решает сборка полей: CallReportSmartNullableFields).
      */
     set(code: string, value: string | number | null | undefined): void {
         if (value === undefined || value === null || value === '') return;
@@ -97,6 +98,29 @@ export class CallReportSmartFieldSet {
     setBool(code: string, value: boolean | undefined): void {
         if (value === undefined) return;
         this.fields[this.ufName(code)] = value ? 1 : 0;
+    }
+
+    /**
+     * Снять boolean-поле: записать 0. Состояния «не задано» у такого поля
+     * нет — поле, в которое не писали, читается как N, и '' или null в поле
+     * со значением Y дают N (проверено на портале 03.12.2026). Снятое поле
+     * выглядит так же, как у карточки, созданной этим разбором.
+     */
+    clearBool(code: string): void {
+        this.fields[this.ufName(code)] = 0;
+    }
+
+    /** Снять текстовое поле: пустая строка очищает значение карточки. */
+    clearText(code: string): void {
+        this.fields[this.ufName(code)] = '';
+    }
+
+    /**
+     * Снять числовое поле: пустая строка — значение «не задано», а не 0
+     * (0 у процента и оценки — настоящее значение).
+     */
+    clearNumber(code: string): void {
+        this.fields[this.ufName(code)] = '';
     }
 
     /**

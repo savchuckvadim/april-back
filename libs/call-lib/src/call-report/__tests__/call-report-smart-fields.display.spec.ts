@@ -5,8 +5,8 @@ import { CallReportSmartItemInput } from '../services/call-report-smart-writer.t
 
 /**
  * Поля карточки по правилам показа разбора (решения владельца 18.11.2026):
- * показателя нет — поле в запрос не попадает (ни 0, ни затирания значения
- * старой карточки при дописывании).
+ * показателя нет (null) — в новую карточку поле не пишется, в существующей
+ * снимается (пусто, не 0); поля нет во входе — не трогается.
  */
 const SMART_INFO: CallReportSmartInfo = {
     entityTypeId: 1056,
@@ -19,23 +19,30 @@ const logger = { log: jest.fn(), warn: jest.fn() } as unknown as Logger;
 
 const fieldsOf = (
     input: Partial<CallReportSmartItemInput>,
+    isCreate = false,
 ): Record<string, unknown> =>
     buildCallReportSmartFields(
         { activityId: '101', transcriptionId: '42', ...input },
         SMART_INFO,
         logger,
+        { isCreate },
     ) as Record<string, unknown>;
 
 describe('поля карточки разбора: соответствие скрипту', () => {
-    it('процента нет — поле SCRIPT_COMPLIANCE не пишется', () => {
+    it('процента нет во входе — поле SCRIPT_COMPLIANCE не пишется', () => {
         expect(fieldsOf({})).not.toHaveProperty('ufCrm128ScriptCompliance');
+        expect(fieldsOf({}, true)).not.toHaveProperty(
+            'ufCrm128ScriptCompliance',
+        );
     });
 
-    it('null из сохранённого разбора не превращается в 0 и в запрос не идёт', () => {
-        const fields = fieldsOf({
-            scriptCompliance: null as unknown as number,
-        });
-        expect(fields).not.toHaveProperty('ufCrm128ScriptCompliance');
+    it('null из сохранённого разбора: новая карточка — без поля, существующая — пусто, не 0', () => {
+        expect(fieldsOf({ scriptCompliance: null }, true)).not.toHaveProperty(
+            'ufCrm128ScriptCompliance',
+        );
+        expect(
+            fieldsOf({ scriptCompliance: null }).ufCrm128ScriptCompliance,
+        ).toBe('');
     });
 
     it('процент есть — пишется как есть, включая 0', () => {

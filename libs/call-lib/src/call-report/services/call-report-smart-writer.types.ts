@@ -8,13 +8,45 @@ import {
  * по лимиту файла; имена прежние, реэкспорт из writer'а и барели call-lib.
  */
 
-/** Разбор одного раздела разговора для записи в смарт. */
+/**
+ * Разбор одного раздела разговора для записи в смарт. Оценка и тексты —
+ * поля с тремя состояниями (см. CallReportSmartItemInput): null — у
+ * раздела их нет (неактуальный раздел: правило разбора портала или модель
+ * сочли, что разговор до него не дошёл), при обновлении карточки снимаются.
+ */
 export interface CallReportSectionInput {
     section: CallReportSectionCode;
     relevance: number;
-    score?: number;
-    analysis?: string;
-    advice?: string;
+    score?: number | null;
+    analysis?: string | null;
+    advice?: string | null;
+}
+
+/**
+ * Гранулярный «Хвост» — зеркало анкеты менеджера (op_xvost_*): пять
+ * блоков по теме. Состав переписан 01.09.2026: было три галочки и две
+ * даты, стало пять смысловых блоков, и пункты обязаны совпадать с
+ * анкетой — иначе сверка «менеджер против AI» идёт по разным шкалам.
+ * Пункт null — «не оценивался», при обновлении карточки поле снимается.
+ */
+export interface CallReportSmartHvostSteps {
+    desire?: boolean | null;
+    offered?: boolean | null;
+    priceReaction?: boolean | null;
+    decisionProcess?: boolean | null;
+    decisionWay?: boolean | null;
+}
+
+/**
+ * Гранулярные «5К» — зеркало анкеты менеджера (op_5k_*): пять блоков по
+ * теме вместо прежних девяти вопросов. Пункт null — как у «Хвоста».
+ */
+export interface CallReportSmartFiveKItems {
+    client?: boolean | null;
+    company?: boolean | null;
+    colleagues?: boolean | null;
+    competitor?: boolean | null;
+    criteria?: boolean | null;
 }
 
 /** Привязка к элементу списка отчётности. */
@@ -31,7 +63,24 @@ export interface CallReportSmartDroppedField {
     value: string;
 }
 
-/** Данные для записи элемента смарта «AI-анализ звонков». */
+/**
+ * Данные для записи элемента смарта «AI-анализ звонков».
+ *
+ * ПУСТЫЕ ЗНАЧЕНИЯ. У большинства полей «нет значения» — undefined: поле в
+ * запрос не попадает, карточка его не меняет. У полей разбора, которые
+ * правила делают «не оценено» (пометка «null — снять» у поля), три
+ * состояния:
+ * - undefined — поля во входе нет: карточка не меняется. Так пишут все
+ *   дописывающие проходы с неполным входом (ночной ревизор, сверки,
+ *   базовый элемент) — им чужие поля трогать нельзя;
+ * - null — разбор был, показателя нет (снят правилом показа или правилом
+ *   разбора портала, модель ответила «не оценён»): при ОБНОВЛЕНИИ
+ *   существующей карточки поле снимается — boolean → 0 (состояния «не
+ *   задано» у такого поля нет: поле, в которое не писали, читается как N),
+ *   текст и число → пустая строка; при СОЗДАНИИ новой карточки не пишется —
+ *   снимать нечего. Иначе в карточке оставалось значение прошлого разбора;
+ * - значение — пишется как есть.
+ */
 export interface CallReportSmartItemInput {
     activityId: string;
     /** Звонок по лиду (entityType='lead'): нативная связь parentId1. */
@@ -64,10 +113,10 @@ export interface CallReportSmartItemInput {
     questionsCount?: number;
     weightedScore?: number;
     /**
-     * Соответствие скрипту, %; нет (скрипта в разборе не было) — поле
-     * карточки не пишется.
+     * Соответствие скрипту, %. null — снять: скрипта в разборе не было,
+     * процент модели снят правилом показа.
      */
-    scriptCompliance?: number;
+    scriptCompliance?: number | null;
     coachingPriority?: string;
     /** Методика разбора: «Название версия»; без методики — не пишется. */
     methodology?: string;
@@ -92,17 +141,24 @@ export interface CallReportSmartItemInput {
     summary?: string;
     resumeGigachat?: string;
     recomendationGigachat?: string;
-    needsFound?: boolean;
+    /**
+     * Потребности выявлены. null — снять: «не оценивалось» (правило
+     * холодного звонка cold_demo).
+     */
+    needsFound?: boolean | null;
     needs?: string;
     presentationDone?: boolean;
-    /** «Хвост» пройден после демонстрации (только презентация/решение). */
-    hvostDone?: boolean;
-    /** 5К закрыто: клиент/компания/коллеги/конкурент/критерии. */
-    fiveKDone?: boolean;
-    /** Разбор хвоста от AI — в поле пишется ужатым (<700 байт). */
-    hvostAnalysis?: string;
-    /** Разбор 5К от AI — в поле пишется ужатым. */
-    fiveKAnalysis?: string;
+    /**
+     * «Хвост» пройден после демонстрации (только презентация). null —
+     * снять: чек-лист снят правилом показа или «не оценён» (обрыв связи).
+     */
+    hvostDone?: boolean | null;
+    /** 5К закрыто: клиент/компания/коллеги/конкурент/критерии; null — снять. */
+    fiveKDone?: boolean | null;
+    /** Разбор хвоста от AI — в поле пишется ужатым (<700 байт); null — снять. */
+    hvostAnalysis?: string | null;
+    /** Разбор 5К от AI — в поле пишется ужатым; null — снять. */
+    fiveKAnalysis?: string | null;
     /** Отчёт менеджера по хвосту из сделки-презентации (пишет сверка). */
     hvostManager?: string;
     /** Отчёт менеджера по 5К из сделки-презентации (пишет сверка). */
@@ -123,29 +179,12 @@ export interface CallReportSmartItemInput {
     refusalMismatch?: boolean;
     refusalReasonNote?: string;
     /**
-     * Гранулярный «Хвост» — зеркало анкеты менеджера (op_xvost_*): пять
-     * блоков по теме. Состав переписан 01.09.2026: было три галочки и две
-     * даты, стало пять смысловых блоков, и пункты обязаны совпадать с
-     * анкетой — иначе сверка «менеджер против AI» идёт по разным шкалам.
+     * Пункты «Хвоста». null — снять все пять (чек-лист снят правилом
+     * показа); пункт null — снять этот пункт; пункта нет — не трогать.
      */
-    hvostSteps?: {
-        desire?: boolean | null;
-        offered?: boolean | null;
-        priceReaction?: boolean | null;
-        decisionProcess?: boolean | null;
-        decisionWay?: boolean | null;
-    };
-    /**
-     * Гранулярные «5К» — зеркало анкеты менеджера (op_5k_*): пять блоков по
-     * теме вместо прежних девяти вопросов.
-     */
-    fiveKItems?: {
-        client?: boolean | null;
-        company?: boolean | null;
-        colleagues?: boolean | null;
-        competitor?: boolean | null;
-        criteria?: boolean | null;
-    };
+    hvostSteps?: CallReportSmartHvostSteps | null;
+    /** Пункты «5К» — как у «Хвоста»: null — снять все, пункт null — пункт. */
+    fiveKItems?: CallReportSmartFiveKItems | null;
     /**
      * Проверка по регламенту (Фаза 3 rag-driven-analysis-plan.md):
      * считает штуки, а не «в целом хорошо» — сколько нарушений, сколько

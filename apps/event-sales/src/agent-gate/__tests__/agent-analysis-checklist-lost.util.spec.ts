@@ -195,8 +195,14 @@ describe('читатели полей чек-листов при обрыве с
         quiet(),
     );
 
-    /** Поля карточки по разбору; ключи нужных полей — свои имена. */
-    const fieldsOf = (dto: AgentCallAnalysisDto): Record<string, unknown> =>
+    /**
+     * Поля карточки по разбору; ключи нужных полей — свои имена. `isCreate`
+     * — новая карточка, иначе обновление существующей.
+     */
+    const fieldsOf = (
+        dto: AgentCallAnalysisDto,
+        isCreate = false,
+    ): Record<string, unknown> =>
         buildCallReportSmartFields(
             buildAgentSmartItemInput({
                 row: { id: '42', activityId: '101', text: 'текст' } as never,
@@ -221,19 +227,29 @@ describe('читатели полей чек-листов при обрыве с
                 enumItems: {},
             },
             quiet(),
+            { isCreate },
         ) as Record<string, unknown>;
 
-    it('карточка: итоги и недошедшие пункты не пишутся (не «Нет»), выполненные — «Да»', () => {
-        const ruledFields = fieldsOf(ruled);
+    it('новая карточка: итоги и недошедшие пункты не пишутся (не «Нет»), выполненные — «Да»', () => {
+        const ruledFields = fieldsOf(ruled, true);
         expect(ruledFields).not.toHaveProperty('hvostDone');
         expect(ruledFields).not.toHaveProperty('hvostDesire');
         expect(ruledFields).not.toHaveProperty('fiveKDone');
         expect(ruledFields).not.toHaveProperty('fiveKColleagues');
         expect(ruledFields.hvostOffered).toBe(1);
 
-        const oldFields = fieldsOf(old);
+        const oldFields = fieldsOf(old, true);
         expect(oldFields.hvostDone).toBe(0);
         expect(oldFields.hvostDesire).toBe(0);
+    });
+
+    it('существующая карточка: «не оценено» снимает значения прошлого разбора, «Да» остаётся', () => {
+        const ruledFields = fieldsOf(ruled);
+        expect(ruledFields.hvostDone).toBe(0);
+        expect(ruledFields.hvostDesire).toBe(0);
+        expect(ruledFields.fiveKDone).toBe(0);
+        expect(ruledFields.fiveKColleagues).toBe(0);
+        expect(ruledFields.hvostOffered).toBe(1);
     });
 
     it('лента сделки: записи «Хвост НЕ ПРОЙДЕН» и «5К НЕ ЗАКРЫТО» нет', () => {

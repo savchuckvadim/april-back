@@ -6,7 +6,12 @@ import {
     splitTranscriptForSmart,
 } from '../config/call-report-smart.config';
 import { CallReportSmartFieldSet } from './call-report-smart-field-set';
+import { CallReportSmartNullableFields } from './call-report-smart-nullable-fields';
 import { CallReportSmartInfo } from './call-report-smart-resolver.service';
+import {
+    CALL_REPORT_SMART_FIVE_K_ITEM_CODES,
+    CALL_REPORT_SMART_HVOST_STEP_CODES,
+} from './call-report-smart-writer.const';
 import { CallReportSmartItemInput } from './call-report-smart-writer.types';
 
 /**
@@ -57,7 +62,12 @@ export function buildCallReportSmartTitle(
         .join(' ');
 }
 
-/** Поля элемента по входу разбора; isCreate — ставить fallback-название. */
+/**
+ * Поля элемента по входу разбора. isCreate — создание новой карточки:
+ * ставить fallback-название, null-поля разбора не писать. Без isCreate —
+ * обновление существующей карточки: null-поля разбора снимаются (смысл
+ * null — у CallReportSmartItemInput), undefined поле не трогает.
+ */
 export function buildCallReportSmartFields(
     input: CallReportSmartItemInput,
     smartInfo: CallReportSmartInfo,
@@ -65,6 +75,10 @@ export function buildCallReportSmartFields(
     options?: { isCreate?: boolean },
 ): Partial<IBXItem> {
     const set = new CallReportSmartFieldSet(smartInfo, logger);
+    const nullable = new CallReportSmartNullableFields(
+        set,
+        options?.isCreate !== true,
+    );
     // Название строится из паспорта звонка (дата/длительность), который
     // есть только у каркаса. Дописывающие проходы (ревизор, сверка
     // презентаций) паспорт не передают — им название трогать НЕЛЬЗЯ,
@@ -144,28 +158,20 @@ export function buildCallReportSmartFields(
 
     // — Содержание —
     set.set('SUMMARY', input.summary);
-    set.setBool('NEEDS_FOUND', input.needsFound);
+    // «Не оценивалось» (правило холодного звонка) — null: снять.
+    nullable.bool('NEEDS_FOUND', input.needsFound);
     set.set('NEEDS', input.needs);
     set.setBool('PRESENTATION_DONE', input.presentationDone);
-    set.setBool('HVOST_DONE', input.hvostDone);
-    set.setBool('FIVE_K_DONE', input.fiveKDone);
-    // Гранулярные пункты хвоста/5К (null «не применимо» поле не трогает).
-    const steps = input.hvostSteps;
-    set.setBool('HVOST_DESIRE', steps?.desire ?? undefined);
-    set.setBool('HVOST_OFFERED', steps?.offered ?? undefined);
-    set.setBool('HVOST_PRICE_REACTION', steps?.priceReaction ?? undefined);
-    set.setBool('HVOST_DECISION_PROCESS', steps?.decisionProcess ?? undefined);
-    set.setBool('HVOST_DECISION_WAY', steps?.decisionWay ?? undefined);
-    const fiveK = input.fiveKItems;
-    set.setBool('FIVE_K_CLIENT', fiveK?.client ?? undefined);
-    set.setBool('FIVE_K_COMPANY', fiveK?.company ?? undefined);
-    set.setBool('FIVE_K_COLLEAGUES', fiveK?.colleagues ?? undefined);
-    set.setBool('FIVE_K_COMPETITOR', fiveK?.competitor ?? undefined);
-    set.setBool('FIVE_K_CRITERIA', fiveK?.criteria ?? undefined);
+    // Чек-листы «Хвост» и 5К: null («снят правилом / не оценён») при
+    // обновлении снимает поле, иначе в карточке оставался прошлый разбор.
+    nullable.bool('HVOST_DONE', input.hvostDone);
+    nullable.bool('FIVE_K_DONE', input.fiveKDone);
+    nullable.checklist(CALL_REPORT_SMART_HVOST_STEP_CODES, input.hvostSteps);
+    nullable.checklist(CALL_REPORT_SMART_FIVE_K_ITEM_CODES, input.fiveKItems);
     // Краткие версии в полях (ужаты до <700 байт — row size), полные
     // тексты AI-разбора живут в таймлайне элемента.
-    set.setShortText('HVOST_ANALYSIS', input.hvostAnalysis);
-    set.setShortText('FIVE_K_ANALYSIS', input.fiveKAnalysis);
+    nullable.shortText('HVOST_ANALYSIS', input.hvostAnalysis);
+    nullable.shortText('FIVE_K_ANALYSIS', input.fiveKAnalysis);
     set.setShortText('HVOST_MANAGER', input.hvostManager);
     set.setShortText('FIVE_K_MANAGER', input.fiveKManager);
     set.setBool('AUDIT_MISMATCH', input.auditMismatch);
@@ -186,7 +192,7 @@ export function buildCallReportSmartFields(
     // — Итоговая оценка —
     set.set('SCORE', input.score);
     set.set('WEIGHTED_SCORE', input.weightedScore);
-    set.set('SCRIPT_COMPLIANCE', input.scriptCompliance);
+    nullable.number('SCRIPT_COMPLIANCE', input.scriptCompliance);
     // Методика и ограничители (01.11.2026): сводка в полях, пункты — в таймлайне.
     set.set('METHODOLOGY', input.methodology);
     set.set('CHECKPOINTS_DONE', input.checkpointsDone);
@@ -208,12 +214,9 @@ export function buildCallReportSmartFields(
     set.set('PRODUCT_FACT_ERRORS', input.productFactErrors);
     set.setShortText('COMPLIANCE_SUMMARY', input.complianceSummary);
 
-    // — Разделы анализа —
+    // — Разделы анализа (у неактуального раздела оценка и тексты null) —
     for (const section of input.sections ?? []) {
-        set.set(`${section.section}_RELEVANCE`, section.relevance);
-        set.set(`${section.section}_SCORE`, section.score);
-        set.set(`${section.section}_ANALYSIS`, section.analysis);
-        set.set(`${section.section}_ADVICE`, section.advice);
+        nullable.section(section);
     }
 
     // — Транскрипт кусками —

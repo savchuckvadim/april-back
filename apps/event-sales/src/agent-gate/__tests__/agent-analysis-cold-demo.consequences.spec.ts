@@ -21,7 +21,8 @@ import {
  *   «неизвестно» (раздел не применим), а не «да»;
  * - взвешенная оценка карточки считается без раздела;
  * - признак «потребности выявлены» — «не оценивалось» (поля нет): поле
- *   карточки NEEDS_FOUND не пишется, в стиле менеджера — null, сигнал
+ *   карточки NEEDS_FOUND в новую карточку не пишется, в существующей
+ *   снимается вместе с оценкой раздела, в стиле менеджера — null, сигнал
  *   «презентация без потребностей» не срабатывает (доли отчёта
  *   собственнику — owner-report.cold-demo.spec в sales-ai-analytics);
  * - страница звонка раздел не показывает (её спека — в kpi-report-sales,
@@ -87,8 +88,14 @@ const liteRow = (dto: AgentCallAnalysisDto) => {
 /** Ключ поля карточки «Потребности выявлены» в подставной раскладке смарта. */
 const NEEDS_FOUND_FIELD = 'ufCrmNeedsFound';
 
-/** Поля карточки по разбору — та же раскладка, что у приёма. */
-const smartFieldsOf = (dto: AgentCallAnalysisDto): Record<string, unknown> =>
+/**
+ * Поля карточки по разбору — та же раскладка, что у приёма; `isCreate` —
+ * новая карточка, иначе обновление существующей (переразбор, перезапись).
+ */
+const smartFieldsOf = (
+    dto: AgentCallAnalysisDto,
+    isCreate = false,
+): Record<string, unknown> =>
     buildCallReportSmartFields(
         buildAgentSmartItemInput({
             row: { id: '42', activityId: '101', text: 'расшифровка' } as never,
@@ -107,6 +114,7 @@ const smartFieldsOf = (dto: AgentCallAnalysisDto): Record<string, unknown> =>
             enumItems: {},
         },
         quiet(),
+        { isCreate },
     ) as Record<string, unknown>;
 
 describe('правило холодного звонка: следствия после приёма', () => {
@@ -153,9 +161,38 @@ describe('правило холодного звонка: следствия п�
         );
     });
 
-    it('поле карточки NEEDS_FOUND: с правилом не пишется (не «Нет»), без правила — «Нет»', () => {
-        expect(smartFieldsOf(ruled)).not.toHaveProperty(NEEDS_FOUND_FIELD);
-        expect(smartFieldsOf(old)[NEEDS_FOUND_FIELD]).toBe(0);
+    it('поле карточки NEEDS_FOUND: с правилом в новую карточку не пишется, без правила — «Нет»', () => {
+        expect(smartFieldsOf(ruled, true)).not.toHaveProperty(
+            NEEDS_FOUND_FIELD,
+        );
+        expect(smartFieldsOf(old, true)[NEEDS_FOUND_FIELD]).toBe(0);
+    });
+
+    /**
+     * Переразбор в существующую карточку (03.12.2026): прошлый разбор мог
+     * оставить «Да» и оценку раздела. С правилом поле снимается (у
+     * boolean-поля это 0 — как у новой карточки, в которую не писали), а у
+     * неактуального раздела — оценка, разбор и советы.
+     */
+    it('существующая карточка: признак и раздел потребностей прошлого разбора снимаются', () => {
+        const fields = smartFieldsOf(ruled);
+        expect(fields[NEEDS_FOUND_FIELD]).toBe(0);
+        expect(fields).toMatchObject({
+            ufCrm128NeedsRelevance: 0,
+            ufCrm128NeedsScore: '',
+            ufCrm128NeedsAnalysis: '',
+            ufCrm128NeedsAdvice: '',
+        });
+        const created = smartFieldsOf(ruled, true);
+        expect(created.ufCrm128NeedsRelevance).toBe(0);
+        expect(created).not.toHaveProperty('ufCrm128NeedsScore');
+        expect(created).not.toHaveProperty('ufCrm128NeedsAnalysis');
+        // Без правила раздел актуален — значения модели как раньше.
+        expect(smartFieldsOf(old)).toMatchObject({
+            ufCrm128NeedsRelevance: 60,
+            ufCrm128NeedsScore: 3,
+            ufCrm128NeedsAnalysis: 'Потребности не выявлены',
+        });
     });
 
     it('метка правил остаётся в версиях записанного разбора', () => {
