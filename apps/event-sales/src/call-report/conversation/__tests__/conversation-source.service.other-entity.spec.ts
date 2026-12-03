@@ -12,9 +12,10 @@ import {
 /**
  * ConversationSourceService.resolve — перезвон из другой карточки CRM
  * (контакт вместо сделки) по режиму CALL_CONVERSATION_OTHER_ENTITY_MODE:
- * `off` (по умолчанию) — такие записи не ищутся; `shadow` — проверяются для
- * журнала, не склеиваются; `on` — склеиваются при уверенном «да» модели.
- * Хранилище, шлюз и Redis подставные.
+ * `off` (по умолчанию) — такие записи не ищутся; `on` — склеиваются при
+ * уверенном «да» модели. Режим `shadow` — в
+ * conversation-source.service.shadow.spec.ts. Хранилище, шлюз и Redis
+ * подставные.
  */
 
 const ids = (rows: { id: string }[] | undefined) => rows?.map(row => row.id);
@@ -196,72 +197,6 @@ describe('перезвон из другой карточки: режим on', (
     });
 });
 
-describe('перезвон из другой карточки: режим shadow', () => {
-    let log: ReturnType<typeof spyOnServiceLog>;
-    beforeEach(() => {
-        log = spyOnServiceLog();
-    });
-    afterEach(() => jest.restoreAllMocks());
-
-    it('пара проверена моделью, в журнал — «была бы склейка: да», но записи не склеены', async () => {
-        const { service, calls } = makeConversationService({
-            rows: contactCallback(3),
-            settings: otherEntityMode('shadow'),
-        });
-
-        await expect(service.resolve(DOMAIN, 2)).resolves.toBeNull();
-
-        expect(calls).toHaveLength(1);
-        expect(conversationLines(log)).toContain(
-            `Разговор из нескольких записей (${DOMAIN}), теневая проверка записей 1 и 2; разные карточки CRM (deal:9001 и contact:55): ответ «да», уверенность high — была бы склейка: да; записи не склеиваются`,
-        );
-    });
-
-    it('«нет» — «была бы склейка: нет»', async () => {
-        const { service } = makeConversationService({
-            rows: contactCallback(3),
-            settings: otherEntityMode('shadow'),
-            handler: () => verdict(false),
-        });
-
-        await service.resolve(DOMAIN, 1);
-
-        expect(conversationLines(log).join('\n')).toContain(
-            'ответ «нет», уверенность high — была бы склейка: нет',
-        );
-    });
-
-    it('своя карточка склеивается как обычно; запись другой карточки в разговор не входит', async () => {
-        const rows = [
-            makeRow(1),
-            makeRow(2, { callStartedAt: afterMinutes(2) }),
-            makeRow(3, {
-                entityType: 'contact',
-                entityId: '55',
-                callStartedAt: at(180 + 60 + 120),
-            }),
-        ];
-        const { service, calls } = makeConversationService({
-            rows,
-            settings: otherEntityMode('shadow'),
-        });
-
-        const found = await service.resolve(DOMAIN, 2);
-
-        expect(ids(found?.rows)).toEqual(['1', '2']);
-        // Пара своей карточки и теневая пара с контактом.
-        expect(calls).toHaveLength(2);
-        // В расход разбора — только пара своей карточки; тень — строкой журнала.
-        expect(found?.completions).toHaveLength(1);
-        expect(conversationLines(log)).toContain(
-            `Разговор из нескольких записей (${DOMAIN}), запись 2: теневые проверки, в расход разбора не входят; проверок у модели 1, из кэша 0, токенов 120`,
-        );
-        expect(conversationLines(log)).toContain(
-            `Разговор из нескольких записей (${DOMAIN}): записи 1, 2; паузы 120 с; проверок у модели 1, из кэша 0`,
-        );
-    });
-});
-
 describe('журнал проверки пары', () => {
     let log: ReturnType<typeof spyOnServiceLog>;
     beforeEach(() => {
@@ -316,7 +251,7 @@ describe('журнал проверки пары', () => {
         ]);
     });
 
-    it('сцепка с другой карточкой длиннее пяти — запасная цепочка своей сделки, строки «не разговор» нет', async () => {
+    it('сцепка с другой карточкой длиннее пяти — запасная цепочка своей сделки, строка о сцепке, строки «не разговор» нет', async () => {
         const rows = [
             ...[0, 300, 600, 900].map((sec, index) =>
                 makeRow(index + 1, { callStartedAt: at(sec) }),
@@ -342,6 +277,9 @@ describe('журнал проверки пары', () => {
         expect(ids(found?.rows)).toEqual(['1', '2', '3', '4']);
         expect(conversationLines(log).join('\n')).not.toContain(
             'записей подряд',
+        );
+        expect(conversationLines(log)).toContain(
+            `Разговор из нескольких записей (${DOMAIN}), запись 1: сцепка с записями других карточек — 6 записей, больше 5 — берётся только цепочка своей карточки`,
         );
     });
 

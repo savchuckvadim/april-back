@@ -76,6 +76,7 @@ function presentationSignalOf(
             presentationDone: view.presentationDone,
             needsFound: view.needsFound,
             spiralsFull: view.methodology?.spiralsFull ?? null,
+            outcome: view.outcome,
         },
         [],
     );

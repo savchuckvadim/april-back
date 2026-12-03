@@ -42,7 +42,7 @@ import {
  * записи одного разговора: разбирать их надо вместе.
  *
  * resolve — первичный разбор: соседние записи того же менеджера по той же
- * сущности CRM (и, если перезвон из другой карточки не выключен, других
+ * сущности CRM (и, если перезвон из другой карточки включён, других
  * сущностей при короткой паузе) проверяются моделью и склеиваются —
  * ConversationAssembler. resolveKnown — то же по уже подтверждённому составу.
  * restore — повторные разборы (догон, переразбор, предпросмотр): состав
@@ -80,13 +80,13 @@ export class ConversationSourceService {
             transcriptions,
             withoutSpeakerLabels,
         );
-        this.assembler = new ConversationAssembler(
+        this.assembler = new ConversationAssembler({
             transcriptions,
-            this.routeReader,
-            llm,
-            new ConversationCheckCache(redis),
-            this.logger,
-        );
+            reader: this.routeReader,
+            gateway: llm,
+            cache: new ConversationCheckCache(redis),
+            logger: this.logger,
+        });
     }
 
     /**

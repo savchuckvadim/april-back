@@ -49,14 +49,24 @@ export interface ConversationChainOptions {
 export interface ConversationChain {
     /** Записи цепочки по времени (с записями других сущностей, если окно задано). */
     records: ConversationCandidate[];
-    /** Только цепочка своей сущности якоря. */
-    ownRecords: ConversationCandidate[];
     /**
      * Цепочка своей сущности длиннее предела — сколько в ней записей (это не
      * разговор, якорь разбирается один); иначе null.
      */
     overlongLength: number | null;
+    /**
+     * Сцепка с записями других сущностей длиннее предела — сколько в ней
+     * записей (взята только цепочка своей сущности); иначе null.
+     */
+    overlongJoinedLength: number | null;
 }
+
+/** Цепочка без отметок о пределе. */
+const plainChain = (records: ConversationCandidate[]): ConversationChain => ({
+    records,
+    overlongLength: null,
+    overlongJoinedLength: null,
+});
 
 type Segment = ConversationCandidate[];
 
@@ -173,25 +183,13 @@ export function planConversationChain(
     options: ConversationChainOptions,
 ): ConversationChain {
     const anchor = candidates.find(item => item.transcriptionId === anchorId);
-    if (anchor === undefined) {
-        return { records: [], ownRecords: [], overlongLength: null };
-    }
+    if (anchor === undefined) return plainChain([]);
     const segments = ownSegments(orderedTimed(candidates), options.windowSec);
     const own = segments.find(segment => segment.includes(anchor));
     // У якоря нет даты — в цепочки он не попал.
-    if (own === undefined) {
-        return {
-            records: [anchor],
-            ownRecords: [anchor],
-            overlongLength: null,
-        };
-    }
+    if (own === undefined) return plainChain([anchor]);
     if (own.length > options.maxRecords) {
-        return {
-            records: [anchor],
-            ownRecords: [anchor],
-            overlongLength: own.length,
-        };
+        return { ...plainChain([anchor]), overlongLength: own.length };
     }
     const run =
         options.otherEntityWindowSec === null
@@ -201,18 +199,7 @@ export function planConversationChain(
               ) ?? [own]);
     const joined = run.flat();
 
-    return {
-        records: joined.length > options.maxRecords ? own : joined,
-        ownRecords: own,
-        overlongLength: null,
-    };
-}
-
-/** Записи цепочки якоря по времени (см. planConversationChain). */
-export function buildConversationChain(
-    anchorId: number,
-    candidates: readonly ConversationCandidate[],
-    options: ConversationChainOptions,
-): ConversationCandidate[] {
-    return planConversationChain(anchorId, candidates, options).records;
+    return joined.length > options.maxRecords
+        ? { ...plainChain(own), overlongJoinedLength: joined.length }
+        : plainChain(joined);
 }

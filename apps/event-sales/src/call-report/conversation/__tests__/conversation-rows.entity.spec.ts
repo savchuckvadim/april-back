@@ -7,6 +7,7 @@ import {
     rowEntityOf,
 } from '../conversation-entity.util';
 import {
+    appliedSearchScopeOf,
     conversationChainOptionsOf,
     conversationQueryOf,
 } from '../conversation-rows.util';
@@ -89,30 +90,40 @@ describe('entityTitleOf и entityNamesOf', () => {
     });
 });
 
+describe('appliedSearchScopeOf', () => {
+    it('по всем сущностям менеджера — только при включённом перезвоне из другой карточки', () => {
+        expect(appliedSearchScopeOf('on')).toBe('manager');
+    });
+
+    it.each(['off', 'shadow'] as const)(
+        'режим %s — по сущности якоря (теневой режим склеивает как выключенный)',
+        mode => {
+            expect(appliedSearchScopeOf(mode)).toBe('entity');
+        },
+    );
+});
+
 describe('conversationQueryOf', () => {
     const range = {
         from: new Date(T0.getTime() - 12 * 3_600_000),
         to: new Date(T0.getTime() + 12 * 3_600_000),
     };
 
-    it('перезвон из другой карточки выключен — запрос по сущности якоря, как раньше', () => {
-        expect(conversationQueryOf(makeRow(1), 'off')).toEqual({
+    it('по сущности якоря — запрос как раньше', () => {
+        expect(conversationQueryOf(makeRow(1), 'entity')).toEqual({
             userId: '17',
             entity: { type: 'deal', id: '9001' },
             ...range,
         });
     });
 
-    it.each(['shadow', 'on'] as const)(
-        'режим %s — запрос по менеджеру без сущности',
-        mode => {
-            expect(conversationQueryOf(makeRow(1), mode)).toEqual({
-                userId: '17',
-                entity: null,
-                ...range,
-            });
-        },
-    );
+    it('по всем сущностям менеджера — запрос без сущности', () => {
+        expect(conversationQueryOf(makeRow(1), 'manager')).toEqual({
+            userId: '17',
+            entity: null,
+            ...range,
+        });
+    });
 
     it.each([
         ['менеджера', { userId: null }],
@@ -120,43 +131,35 @@ describe('conversationQueryOf', () => {
         ['времени звонка', { callStartedAt: null }],
         ['времени звонка (битое)', { callStartedAt: new Date('нет') }],
     ])('у якоря нет %s — null', (_title, over) => {
-        expect(conversationQueryOf(makeRow(1, over), 'on')).toBeNull();
+        expect(conversationQueryOf(makeRow(1, over), 'manager')).toBeNull();
+        expect(conversationQueryOf(makeRow(1, over), 'entity')).toBeNull();
     });
 });
 
 describe('conversationChainOptionsOf', () => {
-    const settings = {
-        windowSec: 1800,
-        otherEntityMode: 'on' as const,
-        otherEntityWindowSec: 600,
-    };
+    const settings = { windowSec: 1800, otherEntityWindowSec: 600 };
 
-    it('перезвон из другой карточки выключен — окна разных сущностей нет', () => {
-        expect(
-            conversationChainOptionsOf({ ...settings, otherEntityMode: 'off' }),
-        ).toEqual({
+    it('по сущности якоря — окна разных сущностей нет', () => {
+        expect(conversationChainOptionsOf(settings, 'entity')).toEqual({
             windowSec: 1800,
             maxRecords: CONVERSATION_MAX_RECORDS,
             otherEntityWindowSec: null,
         });
     });
 
-    it('теневой режим и включено — окно разных сущностей из настройки', () => {
-        expect(conversationChainOptionsOf(settings).otherEntityWindowSec).toBe(
-            600,
-        );
+    it('по всем сущностям менеджера — окно разных сущностей из настройки', () => {
         expect(
-            conversationChainOptionsOf({
-                ...settings,
-                otherEntityMode: 'shadow',
-            }).otherEntityWindowSec,
+            conversationChainOptionsOf(settings, 'manager')
+                .otherEntityWindowSec,
         ).toBe(600);
     });
 
     it('окно разных сущностей не шире окна склейки', () => {
         expect(
-            conversationChainOptionsOf({ ...settings, windowSec: 300 })
-                .otherEntityWindowSec,
+            conversationChainOptionsOf(
+                { ...settings, windowSec: 300 },
+                'manager',
+            ).otherEntityWindowSec,
         ).toBe(300);
     });
 });

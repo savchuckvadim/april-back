@@ -48,7 +48,14 @@ describe('toSignalView — проекция разбора для правила
             presentationDone: true,
             needsFound: true,
             spiralsFull: 0,
+            outcome: null,
         });
+    });
+
+    it('исход разговора — в проекцию (по нему решается, можно ли судить о потребностях)', () => {
+        expect(
+            toSignalView(analysis({ outcome: 'connection_lost' })).outcome,
+        ).toBe('connection_lost');
     });
 
     it('без методики витки — null', () => {

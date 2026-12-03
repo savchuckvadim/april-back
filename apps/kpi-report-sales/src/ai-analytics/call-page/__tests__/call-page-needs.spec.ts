@@ -1,6 +1,7 @@
 import { callBadgeState, type CallBadgeState } from '@lib/sales-ai-analytics';
 import { readCallPageAnalysis } from '../call-page-analysis.reader';
 import { buildCallPageFacts } from '../call-page-facts.presenter';
+import { buildCallPageHighlights } from '../call-page-highlights.presenter';
 
 /**
  * Строка «Потребности» на странице звонка и бейдж «Потребности не выявлены»
@@ -162,5 +163,49 @@ describe('страница звонка: строка «Потребности»
 
     it('признака нет — строки нет', () => {
         expect(needsFactOf({ outcome: 'connection_lost' })).toBeUndefined();
+    });
+});
+
+describe('страница звонка: подсветка сигнала «Презентация без выявленных потребностей» — то же правило', () => {
+    const SEGMENTS = [
+        'Добрый день, это Ирина, компания Гарант.',
+        'Давайте я сразу покажу систему.',
+    ].map((text, index) => ({
+        index,
+        startSec: index * 10,
+        endSec: index * 10 + 9,
+        speaker: null,
+        text,
+    }));
+
+    /** Подписи подсветок-сигналов страницы по фактам разбора. */
+    function signalLabelsOf(outcome: string): string[] {
+        const view = readCallPageAnalysis({
+            callType: 'presentation',
+            presentationDone: true,
+            needsFound: false,
+            outcome,
+            sections: [
+                {
+                    ...needsSection(100),
+                    asWas: 'Давайте я сразу покажу систему.',
+                },
+            ],
+        });
+        if (view === null) throw new Error('разбор не прочитан');
+
+        return buildCallPageHighlights(view, SEGMENTS, 20)
+            .highlights.filter(item => item.kind === 'signal')
+            .map(item => item.label);
+    }
+
+    it('обычный звонок без потребностей — подсветка сигнала есть (строка «не выявлены» красная)', () => {
+        expect(signalLabelsOf('postponed')).toEqual([
+            'Презентация без выявленных потребностей',
+        ]);
+    });
+
+    it('исход «связь прервалась» — подсветки сигнала нет (строка «нельзя судить», нейтральная)', () => {
+        expect(signalLabelsOf('connection_lost')).toEqual([]);
     });
 });

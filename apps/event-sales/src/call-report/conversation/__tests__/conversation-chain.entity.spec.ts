@@ -1,9 +1,5 @@
+import { CONVERSATION_WINDOW_SEC } from '../conversation.const';
 import {
-    CONVERSATION_OTHER_ENTITY_GAP_SEC,
-    CONVERSATION_WINDOW_SEC,
-} from '../conversation.const';
-import {
-    buildConversationChain,
     planConversationChain,
     type ConversationCandidate,
     type ConversationChainOptions,
@@ -23,6 +19,9 @@ const DEAL = 'deal:9001';
 const CONTACT = 'contact:55';
 const MINUTE = 60;
 
+/** Окно разных сущностей по умолчанию — 10 минут. */
+const OTHER_ENTITY_WINDOW_SEC = 10 * MINUTE;
+
 /** Кандидат: сущность, начало — секунда от T0, длительность 100 секунд. */
 const cand = (
     transcriptionId: number,
@@ -39,7 +38,7 @@ const cand = (
 const OPTIONS: ConversationChainOptions = {
     windowSec: CONVERSATION_WINDOW_SEC,
     maxRecords: 5,
-    otherEntityWindowSec: CONVERSATION_OTHER_ENTITY_GAP_SEC,
+    otherEntityWindowSec: OTHER_ENTITY_WINDOW_SEC,
 };
 
 /** Окна разных сущностей нет — перезвон из другой карточки выключен. */
@@ -51,6 +50,14 @@ const OFF: ConversationChainOptions = {
 const ids = (chain: readonly ConversationCandidate[]): number[] =>
     chain.map(item => item.transcriptionId);
 
+/** Записи цепочки якоря. */
+const chainRecords = (
+    anchorId: number,
+    candidates: readonly ConversationCandidate[],
+    options: ConversationChainOptions,
+): ConversationCandidate[] =>
+    planConversationChain(anchorId, candidates, options).records;
+
 /** Цепочка от каждой записи: номер якоря → номера цепочки. */
 const chainsFrom = (
     candidates: readonly ConversationCandidate[],
@@ -59,13 +66,7 @@ const chainsFrom = (
     Object.fromEntries(
         candidates.map(item => [
             item.transcriptionId,
-            ids(
-                buildConversationChain(
-                    item.transcriptionId,
-                    candidates,
-                    options,
-                ),
-            ),
+            ids(chainRecords(item.transcriptionId, candidates, options)),
         ]),
     );
 
@@ -75,7 +76,7 @@ const pairWithGap = (gapSec: number) => [
     cand(2, CONTACT, 100 + gapSec),
 ];
 
-describe('buildConversationChain: записи разных сущностей CRM', () => {
+describe('planConversationChain: записи разных сущностей CRM', () => {
     it('пауза 9 минут — сцеплены, с обеих сторон одна цепочка', () => {
         expect(chainsFrom(pairWithGap(9 * MINUTE))).toEqual({
             1: [1, 2],
@@ -84,9 +85,9 @@ describe('buildConversationChain: записи разных сущностей C
     });
 
     it('пауза ровно 10 минут — сцеплены; 11 минут — нет', () => {
-        expect(
-            ids(buildConversationChain(2, pairWithGap(10 * MINUTE), OPTIONS)),
-        ).toEqual([1, 2]);
+        expect(ids(chainRecords(2, pairWithGap(10 * MINUTE), OPTIONS))).toEqual(
+            [1, 2],
+        );
         expect(chainsFrom(pairWithGap(11 * MINUTE))).toEqual({
             1: [1],
             2: [2],
@@ -104,8 +105,8 @@ describe('buildConversationChain: записи разных сущностей C
         const same = [cand(1, DEAL, 0), cand(2, DEAL, 100 + 25 * MINUTE)];
         const other = [cand(1, DEAL, 0), cand(2, CONTACT, 100 + 25 * MINUTE)];
 
-        expect(ids(buildConversationChain(2, same, OPTIONS))).toEqual([1, 2]);
-        expect(ids(buildConversationChain(2, other, OPTIONS))).toEqual([2]);
+        expect(ids(chainRecords(2, same, OPTIONS))).toEqual([1, 2]);
+        expect(ids(chainRecords(2, other, OPTIONS))).toEqual([2]);
     });
 
     it('наложение больше допуска не сцепляет и разные сущности', () => {
@@ -132,11 +133,11 @@ describe('buildConversationChain: записи разных сущностей C
     it('другая сделка того же менеджера — тоже другая сущность', () => {
         const pair = [cand(1, DEAL, 0), cand(2, 'deal:9002', 100 + MINUTE)];
 
-        expect(ids(buildConversationChain(2, pair, OPTIONS))).toEqual([1, 2]);
+        expect(ids(chainRecords(2, pair, OPTIONS))).toEqual([1, 2]);
     });
 });
 
-describe('buildConversationChain: состав не зависит от якоря', () => {
+describe('planConversationChain: состав не зависит от якоря', () => {
     it('сделка D1 (0–5 мин), контакт C (7–12), сделка D2 с 24-й: от D1 и D2 — [D1, D2], от C — только C', () => {
         const candidates = [
             cand(1, DEAL, 0, 5 * MINUTE),
@@ -193,13 +194,7 @@ describe('buildConversationChain: состав не зависит от якор
 
         for (const item of candidates) {
             expect(
-                ids(
-                    buildConversationChain(
-                        item.transcriptionId,
-                        candidates,
-                        OPTIONS,
-                    ),
-                ),
+                ids(chainRecords(item.transcriptionId, candidates, OPTIONS)),
             ).toEqual([1, 2, 3, 4, 5]);
         }
     });
@@ -230,6 +225,25 @@ describe('planConversationChain: запасная цепочка и предел
         ).toBeNull();
     });
 
+    it('сцепка длиннее предела — сколько в ней записей (для строки журнала), от любой записи', () => {
+        for (const anchorId of [1, 4, 5, 6]) {
+            expect(
+                planConversationChain(anchorId, candidates, OPTIONS)
+                    .overlongJoinedLength,
+            ).toBe(6);
+        }
+    });
+
+    it('сцепка в пределе или окна разных сущностей нет — отметки о сцепке нет', () => {
+        expect(
+            planConversationChain(1, pairWithGap(2 * MINUTE), OPTIONS)
+                .overlongJoinedLength,
+        ).toBeNull();
+        expect(
+            planConversationChain(1, candidates, OFF).overlongJoinedLength,
+        ).toBeNull();
+    });
+
     it('и своя цепочка длиннее предела — якорь один; длина — своей сущности, без записей контакта', () => {
         const plan = planConversationChain(1, candidates, {
             ...OPTIONS,
@@ -237,23 +251,15 @@ describe('planConversationChain: запасная цепочка и предел
         });
 
         expect(ids(plan.records)).toEqual([1]);
-        expect(ids(plan.ownRecords)).toEqual([1]);
         expect(plan.overlongLength).toBe(4);
-    });
-
-    it('своя цепочка отдельно от сцепки: для теневого режима', () => {
-        const pair = pairWithGap(2 * MINUTE);
-        const plan = planConversationChain(1, pair, OPTIONS);
-
-        expect(ids(plan.records)).toEqual([1, 2]);
-        expect(ids(plan.ownRecords)).toEqual([1]);
+        expect(plan.overlongJoinedLength).toBeNull();
     });
 
     it('якоря нет — пусто', () => {
         expect(planConversationChain(99, candidates, OPTIONS)).toEqual({
             records: [],
-            ownRecords: [],
             overlongLength: null,
+            overlongJoinedLength: null,
         });
     });
 });

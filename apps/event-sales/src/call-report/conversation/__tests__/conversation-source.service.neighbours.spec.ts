@@ -40,26 +40,51 @@ describe('ConversationSourceService.resolve — запрос соседних з
         });
     });
 
-    it.each(['shadow', 'on'] as const)(
-        'перезвон из другой карточки «%s» — тот же один запрос, но по менеджеру без сущности',
-        async mode => {
-            const { service, findConversationCandidates } =
-                makeConversationService({
-                    rows: chainRows(2),
-                    settings: otherEntityMode(mode),
-                });
+    it('перезвон из другой карточки «on» — тот же один запрос, но по менеджеру без сущности', async () => {
+        const { service, findConversationCandidates } = makeConversationService(
+            {
+                rows: chainRows(2),
+                settings: otherEntityMode('on'),
+            },
+        );
 
-            await service.resolve(DOMAIN, 1);
+        await service.resolve(DOMAIN, 1);
 
-            expect(findConversationCandidates).toHaveBeenCalledTimes(1);
-            expect(findConversationCandidates).toHaveBeenCalledWith(DOMAIN, {
-                userId: '17',
-                entity: null,
-                from: new Date(T0.getTime() - 12 * 3_600_000),
-                to: new Date(T0.getTime() + 12 * 3_600_000),
-            });
-        },
-    );
+        expect(findConversationCandidates).toHaveBeenCalledTimes(1);
+        expect(findConversationCandidates).toHaveBeenCalledWith(DOMAIN, {
+            userId: '17',
+            entity: null,
+            from: new Date(T0.getTime() - 12 * 3_600_000),
+            to: new Date(T0.getTime() + 12 * 3_600_000),
+        });
+    });
+
+    it('теневой режим — запрос по сделке, как при off, и после него отдельный теневой по менеджеру', async () => {
+        const { service, findConversationCandidates } = makeConversationService(
+            {
+                rows: chainRows(2),
+                settings: otherEntityMode('shadow'),
+            },
+        );
+
+        await service.resolve(DOMAIN, 1);
+
+        const range = {
+            from: new Date(T0.getTime() - 12 * 3_600_000),
+            to: new Date(T0.getTime() + 12 * 3_600_000),
+        };
+        expect(findConversationCandidates.mock.calls).toEqual([
+            [
+                DOMAIN,
+                {
+                    userId: '17',
+                    entity: { type: 'deal', id: '9001' },
+                    ...range,
+                },
+            ],
+            [DOMAIN, { userId: '17', entity: null, ...range }],
+        ]);
+    });
 
     it('якорь читается один раз; записи цепочки — по разу каждая', async () => {
         const { service, findPipelineById } = makeConversationService({

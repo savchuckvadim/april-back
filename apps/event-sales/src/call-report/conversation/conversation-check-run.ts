@@ -39,8 +39,8 @@ import { pairGapSec, singleSourceOf } from './conversation-source.util';
  *
  * Записи разных карточек CRM: модели говорится, что карточки разные, и
  * называются обе. Журнал (уровень log): пара, которая не склеилась (отказ,
- * неуверенность, сбой), пара разных карточек и каждая теневая проверка —
- * ответ и уверенность модели, без её пояснения.
+ * неуверенность, сбой), пара разных карточек и теневая проверка, ответ на
+ * которую пришёл от модели, — ответ и уверенность модели, без её пояснения.
  */
 
 /** Шлюз, как его видит проверка: запрос с расходом. */
@@ -126,9 +126,11 @@ export class ConversationCheckRun {
     }
 
     /**
-     * Теневая проверка пары записей разных карточек: модель спрашивается (или
-     * ответ берётся из кэша), в журнал — была бы склейка; записи не
-     * склеиваются. Пара одной карточки — ничего не делается.
+     * Теневая проверка пары записей разных карточек: модель спрашивается, в
+     * журнал — была бы склейка; записи не склеиваются. Ответ из кэша в журнал
+     * не пишется: пару уже записали, когда её проверяли от другой записи
+     * (иначе одна пара попадала бы в журнал дважды). Пара одной карточки —
+     * ничего не делается.
      */
     async shadowCheck(
         previous: TranscriptionPipelineView,
@@ -137,6 +139,7 @@ export class ConversationCheckRun {
         const otherEntity = pairEntitiesOf(previous, next);
         if (otherEntity === null) return;
         const { answer, cached } = await this.answerFor(previous, next);
+        if (cached) return;
         this.logger.log(
             formatShadowCheckLog({
                 domain: this.domain,
@@ -144,7 +147,6 @@ export class ConversationCheckRun {
                 nextId: Number(next.id),
                 answer,
                 glued: answer !== null && isConfidentContinuation(answer),
-                cached,
                 otherEntity,
             }),
         );
@@ -178,14 +180,18 @@ export class ConversationCheckRun {
         return glued;
     }
 
-    /** Ответ по паре: из кэша или от модели (удавшийся кладётся в кэш). */
+    /**
+     * Ответ по паре: из кэша или от модели (удавшийся кладётся в кэш). Ключ
+     * кэша — с видом пары (одна карточка или разные): он сказан модели.
+     */
     private async answerFor(
         previous: TranscriptionPipelineView,
         next: TranscriptionPipelineView,
     ): Promise<PairAnswer> {
         const previousId = Number(previous.id);
         const nextId = Number(next.id);
-        const stored = await this.cache.get(previousId, nextId);
+        const cards = pairCardsOf(previous, next, this.entityNames);
+        const stored = await this.cache.get(cards.kind, previousId, nextId);
         const cachedAnswer =
             stored === undefined ? null : readCallContinuationAnswer(stored);
         if (cachedAnswer !== null) {
@@ -197,10 +203,12 @@ export class ConversationCheckRun {
             previousText: singleSourceOf(previous).transcript,
             nextText: singleSourceOf(next).transcript,
             gapSec: pairGapSec(previous, next),
-            cards: pairCardsOf(previous, next, this.entityNames),
+            cards,
         });
         const asked = await this.ask(previousId, nextId, user);
-        if (asked !== null) await this.cache.set(previousId, nextId, asked.raw);
+        if (asked !== null) {
+            await this.cache.set(cards.kind, previousId, nextId, asked.raw);
+        }
 
         return { answer: asked?.answer ?? null, cached: false };
     }

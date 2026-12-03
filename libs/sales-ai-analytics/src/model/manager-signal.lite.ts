@@ -22,7 +22,8 @@ export type SignalSourceRow = Pick<
 
 /**
  * Проекция lite-строки для правила сигнала; старые строки без
- * style/methodology — null, без report — обрыв связи не отмечен.
+ * style/methodology — null, без report — исход неизвестен, обрыв связи не
+ * отмечен.
  */
 export function toSignalView(row: SignalSourceRow): ManagerSignalCallView {
     return {
@@ -33,6 +34,7 @@ export function toSignalView(row: SignalSourceRow): ManagerSignalCallView {
         presentationDone: row.style?.presentationDone ?? null,
         needsFound: row.style?.needsFound ?? null,
         spiralsFull: row.methodology?.spiralsFull ?? null,
+        outcome: row.report?.outcome ?? null,
         ...(isConnectionLostReported(row.report)
             ? { connectionLost: true }
             : {}),

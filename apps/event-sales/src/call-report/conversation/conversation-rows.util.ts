@@ -4,10 +4,9 @@ import {
     type TranscriptionConversationQuery,
     type TranscriptionPipelineView,
 } from '@lib/call-lib';
-import {
-    planConversationChain,
-    type ConversationCandidate,
-    type ConversationChainOptions,
+import type {
+    ConversationCandidate,
+    ConversationChainOptions,
 } from './conversation-chain.util';
 import { conversationEntityOf } from './conversation-entity.util';
 import { CONVERSATION_MAX_RECORDS } from './conversation.const';
@@ -76,14 +75,31 @@ export function searchRangeOf(
 }
 
 /**
- * Запрос соседей якоря к хранилищу: перезвон из другой карточки выключен —
- * записи менеджера по сущности якоря (запрос как до него); теневой режим или
- * включено — записи менеджера любой сущности. У якоря нет менеджера,
- * сущности или времени — null.
+ * Где искать соседей якоря: `entity` — только записи его сущности CRM (как до
+ * перезвона из другой карточки), `manager` — записи менеджера любой сущности.
+ */
+export const CONVERSATION_SEARCH_SCOPES = ['entity', 'manager'] as const;
+export type ConversationSearchScope =
+    (typeof CONVERSATION_SEARCH_SCOPES)[number];
+
+/**
+ * Поиск, по которому строится применяемый (склеиваемый) результат: по всем
+ * сущностям менеджера — только когда перезвон из другой карточки включён;
+ * в теневом режиме и выключенном — по сущности якоря, одинаково.
+ */
+export const appliedSearchScopeOf = (
+    otherEntityMode: ConversationSettings['otherEntityMode'],
+): ConversationSearchScope => (otherEntityMode === 'on' ? 'manager' : 'entity');
+
+/**
+ * Запрос соседей якоря к хранилищу: `entity` — записи менеджера по сущности
+ * якоря (запрос как до перезвона из другой карточки); `manager` — записи
+ * менеджера любой сущности. У якоря нет менеджера, сущности или времени —
+ * null.
  */
 export function conversationQueryOf(
     anchor: TranscriptionPipelineView,
-    otherEntityMode: ConversationSettings['otherEntityMode'],
+    scope: ConversationSearchScope,
 ): TranscriptionConversationQuery | null {
     const key = conversationKeyOf(anchor);
     const range = searchRangeOf(anchor.callStartedAt);
@@ -92,7 +108,7 @@ export function conversationQueryOf(
     return {
         userId: key.userId,
         entity:
-            otherEntityMode === 'off'
+            scope === 'entity'
                 ? { type: key.entityType, id: key.entityId }
                 : null,
         ...range,
@@ -101,20 +117,18 @@ export function conversationQueryOf(
 
 /**
  * Параметры цепочки: окно одной сущности — из настройки, записей — не больше
- * CONVERSATION_MAX_RECORDS; окно разных сущностей — только когда перезвон из
- * другой карточки не выключен (настройки уже не дают ему быть шире окна).
+ * CONVERSATION_MAX_RECORDS; окно разных сущностей — только при поиске по всем
+ * сущностям менеджера (не шире окна склейки).
  */
 export function conversationChainOptionsOf(
-    settings: Pick<
-        ConversationSettings,
-        'windowSec' | 'otherEntityMode' | 'otherEntityWindowSec'
-    >,
+    settings: Pick<ConversationSettings, 'windowSec' | 'otherEntityWindowSec'>,
+    scope: ConversationSearchScope,
 ): ConversationChainOptions {
     return {
         windowSec: settings.windowSec,
         maxRecords: CONVERSATION_MAX_RECORDS,
         otherEntityWindowSec:
-            settings.otherEntityMode === 'off'
+            scope === 'entity'
                 ? null
                 : Math.min(settings.windowSec, settings.otherEntityWindowSec),
     };
@@ -171,18 +185,4 @@ export function toChainCandidates(
     }
 
     return chain;
-}
-
-/**
- * Сколько записей в цепочке своей сущности якоря, когда это больше предела
- * (не разговор, якорь разбирается один). Не больше предела или якоря нет —
- * null. Записи других сущностей не в счёт: сцепка длиннее предела — это
- * запасная цепочка своей сущности, а не отказ.
- */
-export function overlongChainLength(
-    anchorId: number,
-    candidates: readonly ConversationCandidate[],
-    options: ConversationChainOptions,
-): number | null {
-    return planConversationChain(anchorId, candidates, options).overlongLength;
 }

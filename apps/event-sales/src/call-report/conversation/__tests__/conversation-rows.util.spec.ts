@@ -1,8 +1,11 @@
 import {
+    planConversationChain,
+    type ConversationCandidate,
+} from '../conversation-chain.util';
+import {
     conversationChainOptionsOf,
     conversationKeyOf,
     isUsableRow,
-    overlongChainLength,
     searchRangeOf,
     toChainCandidates,
     usableRowsAround,
@@ -123,12 +126,16 @@ describe('usableRowsAround', () => {
     });
 });
 
-describe('toChainCandidates и overlongChainLength', () => {
-    const options = conversationChainOptionsOf({
-        windowSec: 1800,
-        otherEntityMode: 'off',
-        otherEntityWindowSec: 600,
-    });
+describe('toChainCandidates и предел цепочки', () => {
+    const options = conversationChainOptionsOf(
+        { windowSec: 1800, otherEntityWindowSec: 600 },
+        'entity',
+    );
+    const overlongLength = (
+        anchorId: number,
+        candidates: readonly ConversationCandidate[],
+    ): number | null =>
+        planConversationChain(anchorId, candidates, options).overlongLength;
     const stored = (count: number) =>
         toChainCandidates(
             chainRows(count).map(row => ({
@@ -199,13 +206,13 @@ describe('toChainCandidates и overlongChainLength', () => {
     });
 
     it('записей подряд больше предела — сколько их, если не ограничивать', () => {
-        expect(overlongChainLength(1, stored(6), options)).toBe(6);
-        expect(overlongChainLength(3, stored(8), options)).toBe(8);
+        expect(overlongLength(1, stored(6))).toBe(6);
+        expect(overlongLength(3, stored(8))).toBe(8);
     });
 
     it('не больше предела или якоря нет — null', () => {
-        expect(overlongChainLength(1, stored(5), options)).toBeNull();
-        expect(overlongChainLength(1, stored(2), options)).toBeNull();
-        expect(overlongChainLength(99, stored(6), options)).toBeNull();
+        expect(overlongLength(1, stored(5))).toBeNull();
+        expect(overlongLength(1, stored(2))).toBeNull();
+        expect(overlongLength(99, stored(6))).toBeNull();
     });
 });

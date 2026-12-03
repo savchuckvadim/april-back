@@ -1,6 +1,8 @@
 import {
     formatConversationLog,
     formatConversationSpendLog,
+    formatOverlongJoinedLog,
+    formatOverlongLog,
     formatPairCheckLog,
     formatShadowCheckLog,
     type ConversationPairCheckFacts,
@@ -120,18 +122,49 @@ describe('formatPairCheckLog и formatShadowCheckLog', () => {
         );
     });
 
-    it('теневая проверка: была бы склейка, записи не склеиваются; без пояснения', () => {
+    it('теневая проверка: была бы склейка, записи не склеиваются; без пояснения и без пометки кэша', () => {
+        const { domain, previousId, nextId, answer } = facts();
         const line = formatShadowCheckLog({
-            ...facts({ glued: true, cached: true }),
+            domain,
+            previousId,
+            nextId,
+            answer,
+            glued: true,
             otherEntity: { previous: 'deal:9001', next: 'contact:55' },
         });
 
         expect(line).toBe(
-            'Разговор из нескольких записей (garant.bitrix24.ru), теневая проверка записей 5386 и 5387 (из кэша); ' +
+            'Разговор из нескольких записей (garant.bitrix24.ru), теневая проверка записей 5386 и 5387; ' +
                 'разные карточки CRM (deal:9001 и contact:55): ответ «нет», уверенность high — ' +
                 'была бы склейка: да; записи не склеиваются',
         );
         expect(line).not.toContain('Мария');
+    });
+});
+
+describe('formatOverlongLog и formatOverlongJoinedLog', () => {
+    const facts = {
+        domain: 'garant.bitrix24.ru',
+        transcriptionId: 5387,
+        length: 6,
+    };
+
+    it('своя цепочка длиннее предела — не разговор', () => {
+        expect(formatOverlongLog(facts)).toBe(
+            'Разговор из нескольких записей (garant.bitrix24.ru): рядом с записью 5387 6 записей подряд, больше 5 — это не разговор, запись разбирается отдельно',
+        );
+    });
+
+    it('сцепка с другими карточками длиннее предела — берётся только своя цепочка', () => {
+        expect(formatOverlongJoinedLog({ ...facts, shadow: false })).toBe(
+            'Разговор из нескольких записей (garant.bitrix24.ru), запись 5387: сцепка с записями других карточек — 6 записей, больше 5 — берётся только цепочка своей карточки',
+        );
+    });
+
+    it('то же в теневой проверке — «так было бы», пары других карточек не проверяются', () => {
+        expect(formatOverlongJoinedLog({ ...facts, shadow: true })).toBe(
+            'Разговор из нескольких записей (garant.bitrix24.ru), теневая проверка, запись 5387: сцепка с записями других карточек — 6 записей, больше 5 — была бы взята только цепочка своей карточки, пары других карточек не проверяются',
+        );
     });
 });
 

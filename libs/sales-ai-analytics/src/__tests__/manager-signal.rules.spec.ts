@@ -210,13 +210,13 @@ describe('resolveManagerSignal — показ', () => {
                     presentationDone: true,
                     needsFound: false,
                     sections: [
-                        section('NEEDS', 1, 'неприменимо', 0),
+                        section('NEEDS', 1, null),
                         section('PRESENTATION', 2, 'Вот поиск'),
                     ],
                 }),
                 ALL_FLAGS,
-            )?.quote,
-        ).toBe('Вот поиск');
+            ),
+        ).toMatchObject({ kind: 'presentation_no_needs', quote: 'Вот поиск' });
     });
 
     it('потребности неизвестны (null) — не «без потребностей»', () => {

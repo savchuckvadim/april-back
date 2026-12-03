@@ -142,7 +142,7 @@ describe('ConversationSourceService.resolve — сбои модели', () => {
 
         expect(ids(found?.rows)).toEqual(['2', '3']);
         expect([...redis.store.keys()]).toEqual([
-            conversationCheckCacheKey(2, 3),
+            conversationCheckCacheKey('same', 2, 3),
         ]);
     });
 

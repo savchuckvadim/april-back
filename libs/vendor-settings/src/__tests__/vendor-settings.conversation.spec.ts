@@ -119,7 +119,10 @@ describe('реестр: несколько записей — один разг�
         expect(mode.validate!('shadow')).toBeNull();
         expect(mode.validate!('on')).toBeNull();
         expect(mode.validate!('тень')).toBe('Допустимо: off или shadow или on');
-        expect(mode.description).toContain('Теневой режим');
+        expect(mode.description).toContain(
+            'Теневой режим — разбор идёт ровно как при выключенном',
+        );
+        expect(mode.description).toContain('каждая пара один раз');
         expect(mode.description).toContain('по умолчанию выключено');
     });
 

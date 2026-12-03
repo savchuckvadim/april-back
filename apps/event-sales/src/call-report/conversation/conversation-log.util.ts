@@ -1,12 +1,14 @@
 import type { CallContinuationAnswer } from '../contracts/call-continuation.contract';
+import { CONVERSATION_MAX_RECORDS } from './conversation.const';
 
 /**
  * Строки журнала склейки записей: одна на найденный разговор (какие записи
  * склеены и сколько это стоило), одна на проверку пары, которая записи не
- * склеила или нашла их в разных карточках CRM, одна на теневую проверку и
- * одна на расход проверок, которые склейкой не кончились. Пояснение модели в
- * журнал не пишется: в нём бывают имена, компании и реплики. Чистые функции —
- * формат проверяется тестом.
+ * склеила или нашла их в разных карточках CRM, одна на теневую проверку,
+ * одна на расход проверок, которые склейкой не кончились, и по строке, когда
+ * цепочка или сцепка длиннее предела. Пояснение модели в журнал не пишется:
+ * в нём бывают имена, компании и реплики. Чистые функции — формат
+ * проверяется тестом.
  */
 
 /** Начало каждой строки журнала склейки. */
@@ -95,18 +97,48 @@ export function formatPairCheckLog(facts: ConversationPairCheckFacts): string {
 
 /**
  * Строка журнала по теневой проверке пары записей разных карточек: что
- * ответила модель и была бы склейка; записи при этом не склеиваются.
+ * ответила модель и была бы склейка; записи при этом не склеиваются. Ответ
+ * из кэша сюда не попадает (пара уже в журнале).
  */
 export function formatShadowCheckLog(
-    facts: Omit<ConversationPairCheckFacts, 'otherEntity'> & {
+    facts: Omit<ConversationPairCheckFacts, 'otherEntity' | 'cached'> & {
         otherEntity: ConversationPairEntities;
     },
 ): string {
     return (
-        `${PREFIX} (${facts.domain}), теневая проверка ${pairText(facts)}` +
+        `${PREFIX} (${facts.domain}), теневая проверка ${pairText({ ...facts, cached: false })}` +
         `${entitiesText(facts.otherEntity)}: ${answerText(facts.answer)} — ` +
         `была бы склейка: ${facts.glued ? 'да' : 'нет'}; записи не склеиваются`
     );
+}
+
+/** Цепочка рядом с записью длиннее предела. */
+export interface ConversationOverlongFacts {
+    domain: string;
+    transcriptionId: number;
+    /** Сколько записей в цепочке (больше предела). */
+    length: number;
+}
+
+/** Строка журнала: цепочка своей карточки длиннее предела — запись разбирается одна. */
+export function formatOverlongLog(facts: ConversationOverlongFacts): string {
+    return `${PREFIX} (${facts.domain}): рядом с записью ${facts.transcriptionId} ${facts.length} записей подряд, больше ${CONVERSATION_MAX_RECORDS} — это не разговор, запись разбирается отдельно`;
+}
+
+/**
+ * Строка журнала: сцепка с записями других карточек длиннее предела — берётся
+ * только цепочка своей карточки (`shadow` — так было бы; в теневой проверке
+ * пар других карточек тогда нет).
+ */
+export function formatOverlongJoinedLog(
+    facts: ConversationOverlongFacts & { shadow: boolean },
+): string {
+    const where = facts.shadow ? `, теневая проверка` : '';
+    const outcome = facts.shadow
+        ? 'была бы взята только цепочка своей карточки, пары других карточек не проверяются'
+        : 'берётся только цепочка своей карточки';
+
+    return `${PREFIX} (${facts.domain})${where}, запись ${facts.transcriptionId}: сцепка с записями других карточек — ${facts.length} записей, больше ${CONVERSATION_MAX_RECORDS} — ${outcome}`;
 }
 
 /**
