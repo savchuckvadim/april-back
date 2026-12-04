@@ -11,6 +11,8 @@ import {
     CALL_REPORT_NEXT_STEP_KIND_ITEMS,
     CALL_REPORT_OBJECTION_REACTION_TITLES,
     CALL_REPORT_OBJECTION_REACTIONS,
+    CALL_REPORT_OBJECTION_TOPIC_ITEMS,
+    CALL_REPORT_OBJECTION_TOPIC_OTHER,
     CALL_REPORT_OUTCOME_ITEMS,
     CALL_REPORT_REFUSAL_ITEMS,
     CALL_REPORT_SENTIMENT_ITEMS,
@@ -18,7 +20,8 @@ import {
     CALL_REPORT_UPSELL_ITEMS,
     type CallReportObjectionReaction,
 } from '@lib/portal-lib/pbx/pbx-aicall-smart';
-import { callTypeTitleOf } from '@lib/sales-ai-analytics';
+import { callTypeTitleOf, objectionTitleOf } from '@lib/sales-ai-analytics';
+import type { CallPageObjectionView } from './call-page.types';
 
 /**
  * Подпись типа звонка; кода нет в справочнике — null (код не показываем).
@@ -49,6 +52,7 @@ const DICTIONARIES = {
     sentiment: titles(CALL_REPORT_SENTIMENT_ITEMS),
     coaching: titles(CALL_REPORT_COACHING_ITEMS),
     refusal: titles(CALL_REPORT_REFUSAL_ITEMS),
+    objectionTopic: titles(CALL_REPORT_OBJECTION_TOPIC_ITEMS),
 } as const;
 
 export type CallPageDictionary = keyof typeof DICTIONARIES;
@@ -69,6 +73,24 @@ export function callPageTitlesOf(
     return codes
         .map(code => callPageTitleOf(dictionary, code))
         .filter((title): title is string => title !== null);
+}
+
+/**
+ * Подпись возражения на странице звонка — по теме, а не по грубой
+ * категории (решение владельца 04.12.2026): «у нас уже Консультант»
+ * категорией бывает «Цена» или «Нет потребности», а темой — «Уже есть
+ * другая система». Темы нет (старый разбор), тема «другое» или чужой код —
+ * подпись категории, как раньше. Отчёты и карточка в Битриксе по-прежнему
+ * показывают категорию.
+ */
+export function objectionPageTitleOf(
+    objection: Pick<CallPageObjectionView, 'category' | 'topic'>,
+): string {
+    const topic =
+        objection.topic === CALL_REPORT_OBJECTION_TOPIC_OTHER
+            ? null
+            : callPageTitleOf('objectionTopic', objection.topic);
+    return topic ?? objectionTitleOf(objection.category);
 }
 
 /** Чем закончилось возражение. */

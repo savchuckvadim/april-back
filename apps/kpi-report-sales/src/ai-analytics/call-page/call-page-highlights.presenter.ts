@@ -9,7 +9,6 @@ import {
     CALL_MISTAKE_SIGNAL_TITLES,
     isActiveRiskFlag,
     isCallMistakeSignalKind,
-    objectionTitleOf,
     resolveManagerSignal,
     riskTitleOf,
     upperFirst,
@@ -27,6 +26,7 @@ import {
 import {
     callPageTitleOf,
     objectionHandlingOf,
+    objectionPageTitleOf,
     riskSpeakerTitleOf,
     rubTitle,
     shortTitle,
@@ -172,7 +172,7 @@ export function buildCallPageHighlights(
     const objectionIds = view.objections.map(objection =>
         collector.add({
             kind: 'objection',
-            label: `${objectionTitleOf(objection.category)}: ${shortTitle(objection.objection)}`,
+            label: `${objectionPageTitleOf(objection)}: ${shortTitle(objection.objection)}`,
             tone: objectionTone(objection.handled),
             note: objectionHandlingOf(objection.handling, objection.reaction),
             anchor: objection,

@@ -5,7 +5,6 @@
  * ссылки), приходит готовым.
  */
 import { methodologyDisplayTitle } from '@lib/call-lib';
-import { objectionTitleOf } from '@lib/sales-ai-analytics';
 import {
     CALL_PAGE_CHECKPOINT_STATUSES,
     type CallPageCheckpointStatus,
@@ -30,6 +29,7 @@ import {
     callTypeTitle,
     objectionHandlingOf,
     objectionOutcomeTitleOf,
+    objectionPageTitleOf,
 } from './call-page-titles.util';
 import { buildCallPageTranscript } from './call-page-transcript.util';
 import type {
@@ -88,7 +88,7 @@ function objectionsOf(
 ): CallPageObjectionDto[] {
     return view.objections.map((objection, position) => ({
         text: objection.objection,
-        categoryTitle: objectionTitleOf(objection.category),
+        categoryTitle: objectionPageTitleOf(objection),
         handled: objection.handled,
         handling: objectionHandlingOf(objection.handling, objection.reaction),
         quote: objection.quote,

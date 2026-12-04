@@ -8,6 +8,7 @@ import {
 } from './agent-analysis-checklist.util';
 import { applyConnectionLostRules } from './agent-analysis-connection-lost.util';
 import { applyAnalysisDisplayRules } from './agent-analysis-display-rules.util';
+import { correctPriceRefusal } from './agent-analysis-refusal.util';
 import { applyAnalysisRules } from './agent-analysis-rules.util';
 import {
     isTimecodeRangeValid,
@@ -40,7 +41,12 @@ export function normalizeAgentAnalysis(
     // Флаг без доказательства-цитаты снимается (решение владельца 19.10.2026).
     const proven = reconcileRiskFlags(transcriptionId, shown, logger);
     const withMetrics = applySpeechMetrics(transcriptionId, proven, logger);
-    const consistent = enforceConsistency(transcriptionId, withMetrics, logger);
+    // Отказ «цена» без разговора о цене, конкурент назван — «конкурент».
+    const consistent = correctPriceRefusal(
+        `transcription ${transcriptionId}`,
+        enforceConsistency(transcriptionId, withMetrics, logger),
+        logger,
+    );
     // Обрыв связи — не вина менеджера (26.11.2026): недостижимые разделы и
     // флаг «дверь» страхуются кодом, если модель не послушалась задания.
     const reached = applyConnectionLostRules(
