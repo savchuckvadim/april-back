@@ -1,8 +1,12 @@
+import { validateCheckpointStability } from './methodology-stability-refs.validator';
 import {
     CHECKPOINT_APPLICABILITY_MAX,
     CHECKPOINT_EXCLUDED_BY_MAX,
     METHODOLOGY_APPLICABILITY_LISTS,
+    METHODOLOGY_PASS_VOTES,
     type MethodologyApplicability,
+    type MethodologyPassVotes,
+    type MethodologyStabilityFields,
 } from './methodology-stability.types';
 import {
     CHECKPOINT_CODE_PATTERN,
@@ -12,11 +16,11 @@ import { isRecord, text } from './methodology-validator.util';
 
 /**
  * Проверка полей устойчивости в конфиге методики (04.12.2026):
- * `excludedBy` и `applicable` пункта. Форма полей — при разборе пункта
- * (parseCheckpointStability), ссылки на другие пункты — когда разобраны все
- * (methodology-stability-refs.validator). Ошибки копятся все сразу,
- * по-русски, с путём до поля; лишние поля отбрасываются. Нет поля или null
- * — не задано.
+ * `excludedBy` и `applicable` пункта, `passVotes` верхнего уровня. Форма
+ * полей пункта — при разборе пункта (parseCheckpointStability), ссылки на
+ * другие пункты — когда разобраны все (methodology-stability-refs.validator,
+ * через parseStabilityFields). Ошибки копятся все сразу, по-русски, с путём
+ * до поля; лишние поля отбрасываются. Нет поля или null — не задано.
  */
 
 type StabilityFields = Pick<MethodologyCheckpoint, 'excludedBy' | 'applicable'>;
@@ -121,4 +125,34 @@ export function parseCheckpointStability(
         if (applicable !== undefined) fields.applicable = applicable;
     }
     return fields;
+}
+
+/** Голосование прохода: нет или null — не задано; допустимы только 1 и 3. */
+function parsePassVotes(
+    input: unknown,
+    errors: string[],
+): MethodologyPassVotes | undefined {
+    if (input === undefined || input === null) return undefined;
+    const votes = METHODOLOGY_PASS_VOTES.find(value => value === input);
+    if (votes === undefined) {
+        errors.push(
+            'passVotes: 1 (каждый запрос прохода один раз) или 3 (каждый запрос трижды, вывод по пункту — большинством)',
+        );
+    }
+    return votes;
+}
+
+/**
+ * Поля устойчивости, которые смотрят на весь конфиг: ссылки `excludedBy` и
+ * `applicable` пунктов на другие пункты и голосование прохода. В итог —
+ * только заданные: у конфига без них ключей нет.
+ */
+export function parseStabilityFields(
+    input: Record<string, unknown>,
+    checkpoints: readonly MethodologyCheckpoint[],
+    errors: string[],
+): MethodologyStabilityFields {
+    validateCheckpointStability(checkpoints, input.checkpoints, errors);
+    const passVotes = parsePassVotes(input.passVotes, errors);
+    return passVotes !== undefined ? { passVotes } : {};
 }

@@ -79,6 +79,26 @@ function sumUsage(parts: readonly Completion[]): Completion['usage'] {
     };
 }
 
+/**
+ * Ответ прохода из нескольких вызовов: склеенный (или сведённый
+ * голосованием) ответ, расход — сумма по вызовам, модель — первая
+ * названная, вызовы — для учёта расхода по поставщикам.
+ */
+export function groupsCompletionOf(
+    result: unknown,
+    parts: Completion[],
+): MethodologyGroupsCompletion {
+    return {
+        result,
+        usage: sumUsage(parts),
+        model:
+            parts
+                .map(part => part.model)
+                .find((model): model is string => model !== null) ?? null,
+        parts,
+    };
+}
+
 /** Ответ запроса годится в склейку. */
 const isUsable = (
     request: MethodologyPassRequest,
@@ -145,15 +165,7 @@ export async function runMethodologyGroups(
                 `из ${pass.requests.length} — их пункты «не проверено», разбор неполный`,
         );
     }
-    return {
-        result,
-        usage: sumUsage(parts),
-        model:
-            parts
-                .map(part => part.model)
-                .find((model): model is string => model !== null) ?? null,
-        parts,
-    };
+    return groupsCompletionOf(result, parts);
 }
 
 /** О каком проходе речь — для журнала и тревоги сбоев групп. */

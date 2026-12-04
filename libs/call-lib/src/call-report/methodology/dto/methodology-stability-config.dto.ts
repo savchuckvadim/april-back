@@ -2,17 +2,24 @@ import { ApiPropertyOptional } from '@nestjs/swagger';
 import {
     CHECKPOINT_APPLICABILITY_MAX,
     CHECKPOINT_EXCLUDED_BY_MAX,
+    METHODOLOGY_PASS_VOTES,
+    METHODOLOGY_PASS_VOTES_DEFAULT,
     type MethodologyApplicability,
     type MethodologyCheckpointStabilityFields,
+    type MethodologyPassVotes,
+    type MethodologyStabilityFields,
 } from '../methodology-stability.types';
-import { MethodologyCheckpointFailDto } from './methodology-goal-config.dto';
+import {
+    MethodologyCheckpointFailDto,
+    MethodologyGoalFieldsDto,
+} from './methodology-goal-config.dto';
 
 /**
- * Swagger-описание полей устойчивости пункта в конфиге методики
- * (04.12.2026): взаимоисключение и применимость. Как и весь конфиг,
- * проверяется валидатором call-lib (parseMethodology) — class-validator
- * здесь не нужен. Класс пункта (methodology-config.dto) наследует поля
- * отсюда.
+ * Swagger-описание полей устойчивости в конфиге методики (04.12.2026):
+ * взаимоисключение и применимость пункта, голосование прохода. Как и весь
+ * конфиг, проверяется валидатором call-lib (parseMethodology) —
+ * class-validator здесь не нужен. Классы пункта и конфига
+ * (methodology-config.dto) наследуют поля отсюда.
  */
 
 /** Условия применимости пункта по статусам других пунктов. */
@@ -91,4 +98,25 @@ export class MethodologyCheckpointStabilityDto
         },
     })
     applicable?: MethodologyApplicabilityDto;
+}
+
+/** Названия групп, цели и голосование прохода — поля верхнего уровня конфига. */
+export class MethodologyStabilityFieldsDto
+    extends MethodologyGoalFieldsDto
+    implements MethodologyStabilityFields
+{
+    @ApiPropertyOptional({
+        description:
+            'Голосование прохода методики: 3 — каждый запрос прохода (весь ' +
+            'проход в режиме single, запрос каждой группы пунктов в режиме ' +
+            'groups) задаётся трижды, вывод по пункту — большинством; ответы ' +
+            'разошлись без большинства — пункт «неустойчив» (не засчитывается ' +
+            'и не штрафует). Запросов к модели втрое больше при том же числе ' +
+            'одновременных. Нет поля или 1 — каждый запрос один раз, как раньше.',
+        enum: METHODOLOGY_PASS_VOTES,
+        default: METHODOLOGY_PASS_VOTES_DEFAULT,
+        example: 3,
+        type: Number,
+    })
+    passVotes?: MethodologyPassVotes;
 }

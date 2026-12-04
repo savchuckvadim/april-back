@@ -5,12 +5,33 @@ import type { CheckpointStatus } from './methodology.types';
  * звонках: при повторном разборе того же разговора менялось 12–15 %
  * выводов по пунктам, модель ставила «сделано» двум взаимоисключающим
  * пунктам и устойчиво путала «не сделано» с «неприменимо». Отсюда:
- * взаимоисключение (`excludedBy`) и применимость, которую решает код
- * (`applicable`). Всё включается только полями конфига: методика без них
- * считается как раньше. Только типы и константы — расчёт в
- * methodology-exclusion и methodology-applicability, проверка конфига в
- * methodology-stability.validator.
+ * взаимоисключение (`excludedBy`), применимость, которую решает код
+ * (`applicable`), и голосование трёх попыток прохода (`passVotes`). Всё
+ * включается только полями конфига: методика без них считается как
+ * раньше. Только типы и константы — расчёт в methodology-exclusion и
+ * methodology-applicability, проверка конфига в
+ * methodology-stability.validator, голосование — в проходе event-sales.
  */
+
+/**
+ * Сколько раз задаётся каждый запрос прохода методики: 1 — один раз, как
+ * раньше; 3 — трижды, вывод по пункту — большинством.
+ */
+export const METHODOLOGY_PASS_VOTES = [1, 3] as const;
+export type MethodologyPassVotes = (typeof METHODOLOGY_PASS_VOTES)[number];
+export const METHODOLOGY_PASS_VOTES_DEFAULT: MethodologyPassVotes = 1;
+
+/** Новое поле верхнего уровня конфига: голосование прохода. */
+export interface MethodologyStabilityFields {
+    /** Попыток на каждый запрос прохода; нет — один (METHODOLOGY_PASS_VOTES). */
+    passVotes?: MethodologyPassVotes;
+}
+
+/** Попыток на каждый запрос прохода с учётом умолчания. */
+export const methodologyPassVotesOf = (
+    methodology: MethodologyStabilityFields,
+): MethodologyPassVotes =>
+    methodology.passVotes ?? METHODOLOGY_PASS_VOTES_DEFAULT;
 
 /** Кодов ошибок в `excludedBy` пункта — от 1 до 5. */
 export const CHECKPOINT_EXCLUDED_BY_MAX = 5;

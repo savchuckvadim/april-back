@@ -21,6 +21,7 @@ const CONFIG = {
     title: 'Устойчивые выводы',
     version: '1.0.0',
     types: ['presentation'],
+    passVotes: 3,
     checkpoints: [
         point('deal.decision', { excludedBy: ['deal.err.feedback'] }),
         point('deal.err.feedback', { kind: 'error' }),
@@ -62,11 +63,11 @@ const makeService = () => {
 
 /**
  * Редактор методик (validate, PUT item, detail) и поля устойчивости:
- * сохранение не теряет `excludedBy` и `applicable`, карточка отдаёт их
- * форме обратно.
+ * сохранение не теряет `excludedBy`, `applicable` и `passVotes`, карточка
+ * отдаёт их форме обратно.
  */
 describe('MethodologyAdminService: поля устойчивости выводов', () => {
-    it('сохранение пишет excludedBy и applicable; карточка отдаёт их же', async () => {
+    it('сохранение пишет excludedBy, applicable и passVotes; карточка отдаёт их же', async () => {
         const { service } = makeService();
         const detail = await service.save({
             id: null,
@@ -81,6 +82,7 @@ describe('MethodologyAdminService: поля устойчивости вывод�
             'deal.err.feedback',
         ]);
         expect(detail.config.checkpoints[3].applicable).toEqual(APPLICABLE);
+        expect(detail.config.passVotes).toBe(3);
         expect((await service.detail(detail.id, null)).config).toEqual(
             detail.config,
         );

@@ -30,8 +30,10 @@ import {
     type MethodologySpirals,
 } from '../methodology.types';
 import type { MethodologyVerify } from '../methodology-verify.types';
-import { MethodologyGoalFieldsDto } from './methodology-goal-config.dto';
-import { MethodologyCheckpointStabilityDto } from './methodology-stability-config.dto';
+import {
+    MethodologyCheckpointStabilityDto,
+    MethodologyStabilityFieldsDto,
+} from './methodology-stability-config.dto';
 
 /**
  * Swagger-описание конфига методики для генерируемого клиента админки:
@@ -283,9 +285,9 @@ export class MethodologyVerifyDto implements MethodologyVerify {
     quotes?: boolean;
 }
 
-/** Конфиг методики целиком; groupTitles и goals — methodology-goal-config.dto. */
+/** Конфиг методики целиком; groupTitles и goals — methodology-goal-config.dto, passVotes — methodology-stability-config.dto. */
 export class MethodologyConfigDto
-    extends MethodologyGoalFieldsDto
+    extends MethodologyStabilityFieldsDto
     implements Methodology
 {
     @ApiProperty({

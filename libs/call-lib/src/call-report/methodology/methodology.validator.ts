@@ -8,7 +8,7 @@ import {
     validateGroupLimit,
 } from './methodology-checkpoint.validator';
 import { parseGoalFields } from './methodology-goal.validator';
-import { validateCheckpointStability } from './methodology-stability-refs.validator';
+import { parseStabilityFields } from './methodology-stability.validator';
 import {
     isCallType,
     isRecord,
@@ -291,7 +291,7 @@ export function parseMethodology(input: unknown): MethodologyParseResult {
     );
     const caps = parseCaps(input.caps, allowedTypes, checkpointCodes, errors);
     validateErrorConditions(checkpoints, caps, errors);
-    validateCheckpointStability(checkpoints, input.checkpoints, errors);
+    const stabilityFields = parseStabilityFields(input, checkpoints, errors);
     const spirals = parseSpirals(input.spirals, allowedTypes, errors);
     const sectionAnchors = parseAnchors(input.sectionAnchors, errors);
     const relevance = parseRelevance(input.relevance, allowedTypes, errors);
@@ -333,5 +333,5 @@ export function parseMethodology(input: unknown): MethodologyParseResult {
     if (knowledge !== undefined) value.knowledge = knowledge;
     if (passMode !== undefined) value.passMode = passMode;
     if (verify !== undefined) value.verify = verify;
-    return { ok: true, value: { ...value, ...goalFields } };
+    return { ok: true, value: { ...value, ...goalFields, ...stabilityFields } };
 }

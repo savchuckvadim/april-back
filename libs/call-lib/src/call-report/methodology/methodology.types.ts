@@ -9,7 +9,10 @@ import type {
     MethodologyCheckpointFailField,
     MethodologyGoalFields,
 } from './methodology-goal.types';
-import type { MethodologyCheckpointStabilityFields } from './methodology-stability.types';
+import type {
+    MethodologyCheckpointStabilityFields,
+    MethodologyStabilityFields,
+} from './methodology-stability.types';
 
 /**
  * Методика продаж как КОНФИГ (решения владельца 27.10 и 01.11.2026): набор
@@ -262,8 +265,10 @@ export interface MethodologySpirals {
 /** Слой справочника базы знаний: общий документ или документы методики. */
 export const KNOWLEDGE_LAYER_SHARED = 'shared' as const;
 
-/** Конфиг методики; названия групп и цели — methodology-goal.types. */
-export interface Methodology extends MethodologyGoalFields {
+/** Конфиг методики; названия групп и цели — methodology-goal.types, голосование — methodology-stability.types. */
+export interface Methodology
+    extends MethodologyGoalFields,
+        MethodologyStabilityFields {
     code: string;
     title: string;
     version: string;

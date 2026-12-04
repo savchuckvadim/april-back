@@ -15,6 +15,7 @@ import {
     checkpointMarkers,
     checkpointRulesNotes,
 } from './methodology-pass-markers.contract';
+import { voteFieldsOfRaw } from './methodology-pass-votes.contract';
 
 /**
  * Контракт прохода «МЕТОДИКА» (этап 1 плана методики Полянского): отдельный
@@ -224,7 +225,8 @@ const secOrNull = (value: unknown): number | null =>
  * Ответ модели → сырой результат прохода: чужие коды и неизвестные статусы
  * отбрасываются, дубли кода — первый, полнота витка считается кодом.
  * Ответа нет или он не объект — null. Склеенный ответ режима групп несёт
- * `groupsUnchecked` — коды групп, чей запрос не удался.
+ * `groupsUnchecked` — коды групп, чей запрос не удался; сведённый ответ
+ * голосования — `unstable` и `votes` у пунктов.
  */
 export function parseMethodologyPass(
     result: unknown,
@@ -249,6 +251,7 @@ export function parseMethodologyPass(
             quote: textOrNull(item.quote),
             startSec: secOrNull(item.startSec),
             endSec: secOrNull(item.endSec),
+            ...voteFieldsOfRaw(item),
         });
     }
     const spirals = Array.isArray(result.spirals)
