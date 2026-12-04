@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { Job } from 'bull';
 import {
     CALL_CLASS,
@@ -188,6 +189,10 @@ describe('EventFlowProcessor — слот очереди', () => {
         expect(add).not.toHaveBeenCalled();
         expect(harness.status.setFailed).toHaveBeenCalledTimes(1);
         expect(harness.settle).toHaveBeenCalledTimes(1);
+        // Замок — до статуса, как и в провале самого отчёта.
+        expect(harness.settle.mock.invocationCallOrder[0]).toBeLessThan(
+            harness.status.setFailed.mock.invocationCallOrder[0],
+        );
     });
 
     it('уже выполненная операция повторно не выполняется и слот не берёт', async () => {
@@ -264,5 +269,53 @@ describe('EventFlowProcessor — отчёт упал', () => {
             'нет сущности',
             expect.any(String),
         );
+    });
+
+    /*
+     * О провале фронт узнаёт из статуса. Сними воркер замок ПОСЛЕ `failed`,
+     * «Повторить» в этом окне занял бы замок, который воркер следом удалит.
+     */
+    it('замок дела снимается раньше, чем операция помечается failed и уходит событие', async () => {
+        const harness = makeHarness({
+            status: EnumEventFlowStatus.QUEUED,
+            acquired: true,
+        });
+        harness.execute.mockRejectedValue(new Error('сбой'));
+        const { job } = makeJob();
+        job.data.socketId = 'sock-1';
+
+        await expect(harness.processor.handle(job)).rejects.toThrow('сбой');
+
+        const settledAt = harness.settle.mock.invocationCallOrder[0];
+        expect(settledAt).toBeLessThan(
+            harness.status.setFailed.mock.invocationCallOrder[0],
+        );
+        expect(settledAt).toBeLessThan(
+            harness.ws.sendToClient.mock.invocationCallOrder[0],
+        );
+    });
+
+    it('замок не снялся (Redis) — операция всё равно failed, сбой в журнале', async () => {
+        const harness = makeHarness({
+            status: EnumEventFlowStatus.QUEUED,
+            acquired: true,
+        });
+        const error = new Error('сбой');
+        harness.execute.mockRejectedValue(error);
+        harness.settle.mockRejectedValue(new Error('redis down'));
+        const warn = jest
+            .spyOn(Logger.prototype, 'warn')
+            .mockImplementation(() => undefined);
+
+        await expect(harness.processor.handle(makeJob().job)).rejects.toBe(
+            error,
+        );
+
+        expect(harness.status.setFailed).toHaveBeenCalledTimes(1);
+        expect(warn).toHaveBeenCalledWith(
+            expect.stringContaining('замок дела не снят'),
+        );
+        expect(harness.release).toHaveBeenCalledTimes(1);
+        warn.mockRestore();
     });
 });

@@ -8,6 +8,7 @@ import { QueueDispatcherService } from '@/modules/queue/dispatch/queue-dispatche
 import { EventSalesFlowDto } from '../dto/event-sale-flow/event-sales-flow.dto';
 import { EventFlowJobData } from '../dto/event-flow-job.dto';
 import { EnumEventFlowStatus } from '../dto/response/event-flow-operation.dto';
+import { EVENT_FLOW_SUBJECT_CLAIM_TTL_SECONDS } from '../constants/event-flow.const';
 import {
     EnumEventItemResultType,
     EnumWorkStatusCode,
@@ -222,5 +223,34 @@ describe('«Повторить» — тот же operationId', () => {
             EnumEventFlowStatus.FAILED,
         );
         expect(dispatch).toHaveBeenCalledTimes(2);
+    });
+
+    /*
+     * Окно гонки: фронт увидел `failed`, а воркер первого прогона ещё не
+     * закончил свой `catch`. Снимай он замок после статуса — удалил бы
+     * свежий замок повтора (у них один operationId), и повтор шёл бы без
+     * защиты дела.
+     */
+    it('«Повторить» сразу после failed занимает дело, и воркер первого прогона замок не снимает', async () => {
+        const execute = jest.fn().mockRejectedValue(bitrixFailure());
+        const { client, statuses, post, runLastJob } = setup(execute);
+        await post('op-1');
+        let retried: Awaited<ReturnType<typeof post>> | null = null;
+        jest.spyOn(statuses, 'setFailed').mockImplementationOnce(
+            async (...args) => {
+                // Вложенный вызов шпиона уже без подмены — настоящая запись.
+                const failed = await statuses.setFailed(...args);
+                retried = await post('op-1');
+                return failed;
+            },
+        );
+
+        await expect(runLastJob()).rejects.toBeInstanceOf(
+            EventReportBitrixError,
+        );
+
+        expect(retried).toMatchObject({ status: EnumEventFlowStatus.QUEUED });
+        expect(client.values.get(KEY)).toBe('op-1');
+        expect(client.ttl.get(KEY)).toBe(EVENT_FLOW_SUBJECT_CLAIM_TTL_SECONDS);
     });
 });
