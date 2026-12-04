@@ -5,9 +5,11 @@
  * оценка и отчёт — `ai-analytics-reanalyze-report.dto.ts`.
  */
 import { ApiProperty } from '@nestjs/swagger';
-import type {
-    ReanalysisRunStatus,
-    ReanalysisSkipReason,
+import {
+    REANALYSIS_SKIP_REASON_LABELS,
+    REANALYSIS_SKIP_REASONS,
+    type ReanalysisRunStatus,
+    type ReanalysisSkipCounts,
 } from '../../contracts/reanalysis.types';
 import type { ReanalyzeStatusResult } from '../services/ai-analytics-reanalyze.service';
 import { AiAnalyticsReanalyzePeriodDto } from './ai-analytics-reanalyze.dto';
@@ -15,6 +17,15 @@ import {
     AiAnalyticsReanalysisEstimateDto,
     AiAnalyticsVersionAgreementDto,
 } from './ai-analytics-reanalyze-report.dto';
+
+/** Подписи всех причин пропуска — из реестра, без ручного дубля. */
+const SKIPPED_BY_DESCRIPTION =
+    'Пропуски по причинам (ключи — только причин своего режима, период или ' +
+    'список): ' +
+    REANALYSIS_SKIP_REASONS.map(
+        reason => `${reason} — ${REANALYSIS_SKIP_REASON_LABELS[reason]}`,
+    ).join(', ') +
+    '.';
 
 /** Запрос статуса — домен и период (те же поля, что у запуска). */
 export class AiAnalyticsReanalyzeStatusQueryDto extends AiAnalyticsReanalyzePeriodDto {}
@@ -111,10 +122,7 @@ export class AiAnalyticsReanalysisRunStatusDto implements ReanalysisRunStatus {
     skipped: number;
 
     @ApiProperty({
-        description:
-            'Пропуски по причинам: upToDate — уже текущая серия, noAnalysis — ' +
-            'разбора не было, notInRoster — сотрудник не в списке, noActive — ' +
-            'все записи замещены.',
+        description: SKIPPED_BY_DESCRIPTION,
         example: {
             upToDate: 500,
             noAnalysis: 30,
@@ -123,7 +131,7 @@ export class AiAnalyticsReanalysisRunStatusDto implements ReanalysisRunStatus {
         },
         type: Object,
     })
-    skippedBy: Record<ReanalysisSkipReason, number>;
+    skippedBy: ReanalysisSkipCounts;
 
     @ApiProperty({
         description: 'Токенов потрачено с начала прогона.',

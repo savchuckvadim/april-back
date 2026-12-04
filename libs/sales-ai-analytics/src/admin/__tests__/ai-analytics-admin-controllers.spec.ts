@@ -209,6 +209,7 @@ describe('роуты переразбора истории (этап 1B): reanal
         };
         const controller = new AiAnalyticsReanalyzeAdminController(
             service as never,
+            {} as never,
         );
         await controller.run({
             domain: 'gsr.bitrix24.ru',

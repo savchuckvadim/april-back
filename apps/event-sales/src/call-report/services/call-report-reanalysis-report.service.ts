@@ -1,7 +1,8 @@
 /**
  * Записи ais переразбора истории (этап 1B): запись-статус прогона
- * (`call-report-reanalysis-run`, ключ `${from}..${to}`, обновляется в
- * месте) и отчёт согласия старой и новой версии промпта
+ * (`call-report-reanalysis-run`, ключ `${from}..${to}`, у прогона по
+ * списку — `list:<хэш>`, обновляется в месте) и отчёт согласия старой и
+ * новой версии промпта
  * (`ai-analytics-version-agreement`, ключ `${старая серия}->${версия}`,
  * конверт снапшота, прежняя запись ключа — superseded).
  *
@@ -26,6 +27,7 @@ import {
     REANALYSIS_DEFAULTS,
     REANALYSIS_PROVIDER,
     reanalysisRunKey,
+    reanalysisStatusKey,
     type AnalysisVersions,
     type ReanalysisRunStatus,
     type VersionAgreementPair,
@@ -60,10 +62,21 @@ export class CallReportReanalysisReportService {
         from: string,
         to: string,
     ): Promise<ReanalysisStatusRecord | null> {
+        return this.loadStatusByKey(domain, reanalysisRunKey(from, to));
+    }
+
+    /**
+     * Активная запись статуса по ключу прогона (период `from..to` или
+     * список `list:<хэш>`); нет или чужая форма — null.
+     */
+    async loadStatusByKey(
+        domain: string,
+        key: string,
+    ): Promise<ReanalysisStatusRecord | null> {
         const records = await this.aiService.findByDomainTypeKeys(
             domain,
             CALL_REPORT_REANALYSIS_RUN_TYPE,
-            { activityIds: [reanalysisRunKey(from, to)] },
+            { activityIds: [key] },
         );
         const record = pickActiveRecord(records);
         if (record === null || !isReanalysisRunStatusLike(record.user_result)) {
@@ -88,7 +101,7 @@ export class CallReportReanalysisReportService {
             model: REANALYSIS_DEFAULTS.calcVersion,
             type: CALL_REPORT_REANALYSIS_RUN_TYPE,
             status: 'done',
-            activity_id: reanalysisRunKey(status.from, status.to),
+            activity_id: reanalysisStatusKey(status),
             domain: status.domain,
             user_result: payload,
         });

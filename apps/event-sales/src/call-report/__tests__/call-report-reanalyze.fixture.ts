@@ -1,3 +1,4 @@
+import { NotFoundException } from '@nestjs/common';
 import { CallReportReanalysisReportService } from '../services/call-report-reanalysis-report.service';
 import { CallReportReanalyzeUseCase } from '../use-cases/call-report-reanalyze.use-case';
 
@@ -87,8 +88,16 @@ export interface FixtureOptions {
     recent?: { tokens_count: number; price: number; user_result?: unknown }[];
     /** Методика портала из реестра; нет — методика не выбрана. */
     methodology?: unknown;
-    /** deferred — ответ модели держится до `release()` (проверка одновременности). */
-    rerun?: 'ok' | 'null' | 'throw' | 'deferred';
+    /**
+     * deferred — ответ модели держится до `release()` (проверка
+     * одновременности); incomplete — разбор без синтеза (incompleteParts).
+     */
+    rerun?: 'ok' | 'null' | 'throw' | 'deferred' | 'incomplete';
+    /**
+     * Строки по номеру для отбора по списку (поверх готовой строки домена);
+     * номера нет — findPipelineById бросает NotFoundException.
+     */
+    byId?: Record<string, Partial<ReturnType<typeof pipelineRow>>>;
 }
 
 interface KeyFilter {
@@ -140,6 +149,14 @@ export function makeUseCase(options: FixtureOptions = {}) {
     };
     const transcriptionStore = {
         findDoneInPeriodLite: jest.fn().mockResolvedValue(options.rows ?? []),
+        findPipelineById: jest.fn().mockImplementation((id: string) => {
+            const over = options.byId?.[id];
+            return over === undefined
+                ? Promise.reject(
+                      new NotFoundException('Transcription not found'),
+                  )
+                : Promise.resolve({ ...pipelineRow(id), ...over });
+        }),
     };
     const okOutcome = (transcriptionId: string) => ({
         row: pipelineRow(transcriptionId),
@@ -156,6 +173,13 @@ export function makeUseCase(options: FixtureOptions = {}) {
                     if (options.rerun === 'throw')
                         return Promise.reject(new Error('модель упала'));
                     if (options.rerun === 'null') return Promise.resolve(null);
+                    if (options.rerun === 'incomplete') {
+                        const ok = okOutcome(transcriptionId);
+                        return Promise.resolve({
+                            ...ok,
+                            dto: { ...ok.dto, incompleteParts: ['synthesis'] },
+                        });
+                    }
                     if (options.rerun === 'deferred') {
                         return new Promise(resolve => {
                             pending.push(() =>
@@ -215,6 +239,8 @@ export function makeUseCase(options: FixtureOptions = {}) {
         db,
         ofType,
         aiService,
+        transcriptionStore,
+        settingsService,
         rerunService,
         rerunCall,
         queueDispatcher,

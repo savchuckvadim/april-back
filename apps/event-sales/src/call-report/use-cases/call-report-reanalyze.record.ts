@@ -17,6 +17,7 @@ import {
 } from '@lib/call-lib';
 import {
     REANALYSIS_DEFAULTS,
+    REANALYSIS_LIST_RUN_FIELD,
     REANALYSIS_PROVIDER,
     versionSeriesDate,
     type AnalysisVersions,
@@ -49,7 +50,8 @@ function stringField(source: unknown, field: string): string | null {
  * должны продолжать работать. Разбор по разговору из нескольких записей
  * (`conversation`) сохраняет состав разговора прежней записи в
  * `user_result.conversation` — при замене он не теряется; у одиночной
- * записи поля нет.
+ * записи поля нет. Прогон по списку (`runKey`) помечает запись своим
+ * ключом (`REANALYSIS_LIST_RUN_FIELD`); у прогона по периоду метки нет.
  */
 export function buildReanalysisRecord(input: {
     row: TranscriptionPipelineView;
@@ -59,6 +61,8 @@ export function buildReanalysisRecord(input: {
     usage: AnalysisUsageColumns;
     model: string | null;
     conversation?: ConversationBlock | null;
+    /** Ключ прогона по списку; нет — прогон по периоду. */
+    runKey?: string | null;
 }): Parameters<AiService['create']>[0] {
     const { row, old, versions, usage } = input;
     // Метки методики и правил разбора портала — из нового разбора:
@@ -94,6 +98,9 @@ export function buildReanalysisRecord(input: {
         user_result: {
             ...(base.user_result as Record<string, unknown>),
             reanalysisOf: old.id,
+            ...(input.runKey
+                ? { [REANALYSIS_LIST_RUN_FIELD]: input.runKey }
+                : {}),
         },
         report_item_id: old.report_item_id || undefined,
         in_report: Boolean(old.report_item_id),
@@ -154,14 +161,17 @@ export function estimateReanalysisCost(
  * Пары «старый разбор — переразбор» по записям окна, сгруппированные по
  * серии старого промпта (null — версий не было): активная запись с
  * `reanalysisOf` + запись с этим id. Прошлые части и запуски входят — отчёт
- * покрывает всё окно.
+ * покрывает всё окно. Переразбор по списку (метка
+ * `REANALYSIS_LIST_RUN_FIELD`) сам в пары не идёт — там переразбирают и
+ * разборы текущей версии, это не сравнение версий; вместо него берётся его
+ * предшественник (`pairHeadOf`).
  */
 export function pairsBySeries(
     records: readonly ReanalysisRecordView[],
 ): Map<string | null, VersionAgreementPair[]> {
     const result = new Map<string | null, VersionAgreementPair[]>();
     for (const [transcriptionId, own] of analysisByTranscription(records)) {
-        const fresh = pickActiveAnalysis(own);
+        const fresh = pairHeadOf(pickActiveAnalysis(own), own);
         const oldId =
             fresh === null
                 ? null
@@ -184,4 +194,28 @@ export function pairsBySeries(
         result.set(series, list);
     }
     return result;
+}
+
+/**
+ * «Новая» сторона пары: активная запись, а у переразбора по списку — первый
+ * предшественник по цепочке `reanalysisOf` без метки списка (например,
+ * переразбор периода, поверх которого прошёл список). Предшественника нет
+ * или цепочка замкнулась — null.
+ */
+function pairHeadOf<T extends ReanalysisRecordView>(
+    active: T | null,
+    own: readonly T[],
+): T | null {
+    const seen = new Set<string>();
+    let head = active;
+    while (
+        head !== null &&
+        stringField(head.user_result, REANALYSIS_LIST_RUN_FIELD) !== null
+    ) {
+        if (seen.has(head.id)) return null;
+        seen.add(head.id);
+        const previousId = stringField(head.user_result, 'reanalysisOf');
+        head = own.find(record => record.id === previousId) ?? null;
+    }
+    return head;
 }

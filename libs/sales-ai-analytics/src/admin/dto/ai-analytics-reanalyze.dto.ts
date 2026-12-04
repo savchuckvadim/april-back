@@ -19,9 +19,7 @@ import {
     Min,
 } from 'class-validator';
 import type { ReanalyzeRunResult } from '../services/ai-analytics-reanalyze.service';
-
-const trimLower = ({ value }: { value: unknown }): unknown =>
-    typeof value === 'string' ? value.trim().toLowerCase() : value;
+import { trimLower } from './ai-analytics-dto.transforms';
 
 /** Дата портала YYYY-MM-DD. */
 export const AI_ANALYTICS_REANALYZE_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;

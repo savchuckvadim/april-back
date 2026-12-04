@@ -22,10 +22,11 @@ import { CALL_ANALYSIS_FOCUS_PARTS } from '../../agent-gate/dto/agent-analysis-r
 import { CallAnalysisRepairStore } from '../services/call-analysis-repair.store';
 import type { AgentAnalysisIntakeOptions } from '../../agent-gate/services/agent-analysis-intake.types';
 import { hasCardOf } from '../use-cases/call-entity.util';
-import type {
-    FactsCatchupJobData,
-    ReanalysisJobData,
-    SmartBackfillJobData,
+import {
+    reanalysisScopeLabel,
+    type FactsCatchupJobData,
+    type ReanalysisQueueJobData,
+    type SmartBackfillJobData,
 } from '@lib/sales-ai-analytics';
 import {
     CallReportFactsCatchupUseCase,
@@ -211,7 +212,8 @@ export class CallReportProcessor {
      * 2026-10-19-ai-focus-plan): кандидаты по сериям версий, новая запись
      * agent-analysis + superseded старой, Битрикс не трогается; при
      * остатке кандидатов use-case сам ставит продолжение. Ставит админ-ручка
-     * admin/ai-analytics/reanalyze (и dryRun — тоже через джобу).
+     * admin/ai-analytics/reanalyze (и dryRun — тоже через джобу), режим по
+     * списку транскрипций — admin/ai-analytics/reanalyze-calls.
      */
     @Process(JobNames.CALL_REPORT_REANALYZE)
     @CallSource(
@@ -219,7 +221,7 @@ export class CallReportProcessor {
         'Очередь: переразбор звонков',
     )
     async handleReanalyze(
-        job: Job<ReanalysisJobData>,
+        job: Job<ReanalysisQueueJobData>,
     ): Promise<CallReportReanalyzeResult> {
         annotateCallContext(() => callReportJobCallContext(job.data));
         if (!this.reanalyze) {
@@ -227,9 +229,9 @@ export class CallReportProcessor {
                 'Переразбор истории не подключён: нет провайдера CallReportReanalyzeUseCase',
             );
         }
-        const { domain, from, to, part, dryRun } = job.data;
+        const { domain, part, dryRun } = job.data;
         this.logger.log(
-            `CALL_REPORT_REANALYZE: ${domain} ${from}..${to} часть ${part ?? 1}` +
+            `CALL_REPORT_REANALYZE: ${domain} ${reanalysisScopeLabel(job.data)} часть ${part ?? 1}` +
                 (dryRun ? ' (dry-run)' : ''),
         );
 
