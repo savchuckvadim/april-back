@@ -222,6 +222,7 @@
       "^@lib/rop-reports(|/.*)$": "<rootDir>/libs/rop-reports/src/$1",
       "^@lib/pbx-user-fields(|/.*)$": "<rootDir>/libs/pbx-user-fields/src/$1",
       "^@lib/sales-ai-analytics(|/.*)$": "<rootDir>/libs/sales-ai-analytics/src/$1",
+      "^@lib/event-report-flow(|/.*)$": "<rootDir>/libs/event-report-flow/src/$1",
       "^@lib/pbx(|/.*)$": "<rootDir>/libs/pbx/src/$1",
       "^@lib/ai-rag(|/.*)$": "<rootDir>/libs/ai-rag/src/$1",
       "^@lib/portal-lib/portal(|/.*)$": "<rootDir>/libs/portal-lib/portal/src/$1",

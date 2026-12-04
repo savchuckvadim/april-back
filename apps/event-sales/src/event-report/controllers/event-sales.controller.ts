@@ -20,29 +20,25 @@ import {
 } from '@nestjs/swagger';
 import { randomUUID } from 'crypto';
 import { annotateCallContext } from '@lib/core/call-context';
-import { QueueDispatcherService } from '@/modules/queue/dispatch/queue-dispatcher.service';
-import { QueueNames } from '@/modules/queue/constants/queue-names.enum';
-import { JobNames } from '@/modules/queue/constants/job-names.enum';
-import { EventSalesFlowDto } from '../dto/event-sale-flow/event-sales-flow.dto';
 import {
+    EVENT_REPORT_RETRY_SOURCE,
     EnumEventFlowStatus,
+    EventFlowEnqueueService,
     EventFlowOperationDto,
-} from '../dto/response/event-flow-operation.dto';
+    EventFlowStatusService,
+} from '@lib/event-report-flow';
+import { EventSalesFlowDto } from '../dto/event-sale-flow/event-sales-flow.dto';
 import { TakeoverPreviewDto } from '../dto/response/takeover-preview.dto';
 import { EventReportTakeoverPreviewService } from '../services/takeover/takeover-preview.service';
-import { EventFlowJobData } from '../dto/event-flow-job.dto';
-import { EventFlowStatusService } from '../services/status/event-flow-status.service';
 import { StagePredictService } from '../services/stage-predict/stage-predict.service';
 import {
     StagePredictRequestDto,
     StagePredictResponseDto,
 } from '../dto/stage-predict/stage-predict.dto';
 import { EventFlowGuardService } from '../services/flow-guard/event-flow-guard.service';
-import {
-    EVENT_FLOW_SETTLE,
-    EventFlowDuplicateGuardService,
-} from '../services/flow-guard/event-flow-duplicate-guard.service';
+import { eventFlowSubjectOf } from '../services/flow-guard/event-flow-subject';
 import { eventReportCallContext } from '../lib/event-report-call-context';
+import { eventReportJournalDraft } from '../lib/event-report-journal-draft';
 
 @ApiTags('Event Sales')
 @Controller('event-sales')
@@ -50,11 +46,12 @@ export class EventSalesController {
     private readonly logger = new Logger(EventSalesController.name);
 
     constructor(
-        private readonly queue: QueueDispatcherService,
         private readonly status: EventFlowStatusService,
+        // Постановка отчёта: замок дела, статус, журнал, джоб — та же, что
+        // у «Повторить» в админке (@lib/event-report-flow).
+        private readonly enqueue: EventFlowEnqueueService,
         private readonly stagePredict: StagePredictService,
         private readonly flowGuard: EventFlowGuardService,
-        private readonly duplicates: EventFlowDuplicateGuardService,
         // Перехват клиента: предпросмотр для вопроса «Забрать себе?».
         private readonly takeoverPreview: EventReportTakeoverPreviewService,
     ) {}
@@ -150,63 +147,28 @@ export class EventSalesController {
             );
         }
 
-        // Второй отчёт по тому же делу, пока первый в очереди или только
-        // что выполнен, — новая операция, и проверка выше его не ловит:
-        // отвечаем 409 с понятным текстом вместо дублей в KPI и истории.
-        await this.duplicates.claim(dto, operationId);
-
         this.logger.log(
             `event-sales/flow: domain=${dto.domain}, operationId=${operationId}, ` +
                 `plan=${dto.plan?.type?.current?.code}, report=${dto.report?.resultStatus}`,
         );
 
-        try {
-            const operation = await this.status.setQueued(
-                dto.domain,
-                operationId,
-                new Date().toISOString(),
-            );
-
-            const jobData: EventFlowJobData = {
-                operationId,
-                domain: dto.domain,
-                socketId: dto.socketId,
-                dto,
-            };
-            // jobId от операции: два одинаковых запроса не породят два прогона.
-            await this.queue.dispatch(
-                QueueNames.EVENT_SALES_FLOW,
-                JobNames.EVENT_SALES_FLOW,
-                jobData,
-                this.flowJobId(operationId, existing),
-                { removeOnComplete: true, removeOnFail: true },
-            );
-
-            return operation;
-        } catch (error) {
-            // Отчёт не встал в очередь — дело свободно для повторной отправки.
-            await this.duplicates.settle(
-                dto,
-                operationId,
-                EVENT_FLOW_SETTLE.failed,
-            );
-            throw error;
-        }
-    }
-
-    /**
-     * Id джоба. Повтор упавшей операции — свой id: прежний джоб Bull
-     * удаляет не мгновенно, и `add` с тем же id молча не добавил бы ничего
-     * (операция зависла бы в `queued`). Id выводится из времени падения,
-     * поэтому два одновременных «Повторить» по одному провалу — один прогон.
-     */
-    private flowJobId(
-        operationId: string,
-        failed: EventFlowOperationDto | null,
-    ): string {
-        if (!failed) return operationId;
-        const failedAt = Date.parse(failed.finishedAt ?? '');
-        return `${operationId}:retry:${Number.isFinite(failedAt) ? failedAt : Date.now()}`;
+        // Второй отчёт по тому же делу, пока первый в очереди или только
+        // что выполнен, — новая операция, и проверка выше его не ловит:
+        // постановка отвечает 409 с понятным текстом вместо дублей в KPI.
+        // Отчёт ложится в журнал на 3 дня — для «Отчётов с ошибкой».
+        const now = new Date().toISOString();
+        return this.enqueue.enqueue({
+            domain: dto.domain,
+            operationId,
+            dto,
+            socketId: dto.socketId,
+            subject: eventFlowSubjectOf(dto),
+            previousFailure: existing,
+            journal: eventReportJournalDraft(dto, operationId, now),
+            retry: existing
+                ? { at: now, source: EVENT_REPORT_RETRY_SOURCE.front, by: null }
+                : null,
+        });
     }
 
     /**

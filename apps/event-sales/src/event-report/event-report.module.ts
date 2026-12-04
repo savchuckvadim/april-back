@@ -7,7 +7,7 @@ import { PBXModule } from '@/modules/pbx/pbx.module';
 import { QueueModule } from '@/modules/queue/queue.module';
 import { WsModule } from '@/core/ws/ws.module';
 import { EventReportInitService } from './services/init/event-report-init.service';
-import { EventFlowStatusService } from './services/status/event-flow-status.service';
+import { EventReportFlowModule } from '@lib/event-report-flow';
 import { StagePredictService } from './services/stage-predict/stage-predict.service';
 import { StagePredictDealsCache } from './services/stage-predict/stage-predict-deals.cache';
 import { RedisModule } from '@/core/redis/redis.module';
@@ -26,13 +26,17 @@ import { EventReportActingManagerService } from './services/acting-manager/event
 import { EventReportImpersonationService } from './services/impersonation/event-report-impersonation.service';
 import { EventReportSettingsResolver } from './services/settings/event-report-settings.resolver';
 import { EventReportTmcModule } from '../event-report-tmc/event-report-tmc.module';
+import { EventReportKpiResendProcessor } from './kpi-resend/kpi-resend.processor';
+import { EventReportKpiResendUseCase } from './kpi-resend/kpi-resend.use-case';
+import { KpiResendContextLoader } from './kpi-resend/kpi-resend.context-loader';
 
 /**
  * Модуль event-report flow. Подключается родительским `EventSalesModule`.
  *
  * Контроллер только принимает отчёт и ставит его в очередь — весь batch
- * Битрикса выполняет `EventFlowProcessor`. Статус операции живёт в AppCache
- * (`AppCacheServiceModule` глобальный, отдельного импорта не требует).
+ * Битрикса выполняет `EventFlowProcessor`. Статус операции, замок дела,
+ * постановка и журнал отчёта на 3 дня — `EventReportFlowModule`
+ * (@lib/event-report-flow): их же берёт админка («Отчёты с ошибкой»).
  *
  * @Injectable-сервисы — только те, у кого нет bitrix-состояния. Остальные
  * flow-сервисы создаются через `new` внутри use-case рядом с конкретным
@@ -63,6 +67,8 @@ import { EventReportTmcModule } from '../event-report-tmc/event-report-tmc.modul
         // Перехват клиента: смарты «Презентации»/«ЗПР» закрываются, как у ХО «с очищением».
         PbxPresentationSmartModule,
         PbxZprSmartModule,
+        // Статус операции, замок дела, постановка, журнал отчёта, «Дослать KPI».
+        EventReportFlowModule,
     ],
     controllers: [EventSalesController],
     providers: [
@@ -76,7 +82,6 @@ import { EventReportTmcModule } from '../event-report-tmc/event-report-tmc.modul
         // Контекст портальных анкет для сайд-очередей: читает каталог и
         // настройки портала — отдельная от раскладки джобов ответственность.
         QuestionnaireSmartContextLoader,
-        EventFlowStatusService,
         EventFlowProcessor,
         // Предикт стадии: PBXService.init(domain) внутри метода —
         // bitrix-состояние per-request, инжектить его сюда безопасно.
@@ -92,6 +97,11 @@ import { EventReportTmcModule } from '../event-report-tmc/event-report-tmc.modul
         // Перехват клиента: резолв смартов только когда перехват есть.
         TakeoverSmartsResolver,
         EventReportTakeoverPreviewService,
+        // «Дослать KPI» из админки: воркер своей очереди, строки KPI по
+        // журналу отчёта (bitrix-инстанс — внутри вызова, не в полях).
+        EventReportKpiResendProcessor,
+        EventReportKpiResendUseCase,
+        KpiResendContextLoader,
     ],
 })
 export class EventReportModule {}

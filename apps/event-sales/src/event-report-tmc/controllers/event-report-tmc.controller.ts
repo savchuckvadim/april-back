@@ -14,7 +14,7 @@ import {
     callActor,
     callEntity,
 } from '@lib/core/call-context';
-import { EventFlowOperationDto } from '../../event-report/dto/response/event-flow-operation.dto';
+import { EventFlowOperationDto } from '@lib/event-report-flow';
 import { EVENT_REPORT_OPERATION } from '../../event-report/lib/event-report-call-context';
 import { TmcPresentationApprovedDto } from '../dto/tmc-presentation-approved.dto';
 import { TmcPresentationApprovalService } from '../services/tmc-presentation-approval.service';

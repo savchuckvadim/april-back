@@ -11,47 +11,31 @@ import {
     runAsInteractive,
 } from '@lib/core/call-context';
 import {
+    EVENT_FLOW_SETTLE,
+    EnumEventFlowStatus,
+    EventFlowOperationDto,
+    EventFlowStatusService,
+    EventReportJournalStore,
+} from '@lib/event-report-flow';
+import {
     EVENT_FLOW_BITRIX_TIMEOUT_MS,
     EVENT_FLOW_WS_EVENTS,
+    FLOW_CONCURRENCY,
+    MAX_PER_DOMAIN,
+    MAX_SLOT_RETRIES,
+    SLOT_RETRY_DELAY_MS,
 } from '../constants/event-flow.const';
 import { eventReportCallContext } from '../lib/event-report-call-context';
-import { describeEventFlowFailure } from '../lib/event-report-bitrix.error';
-import { eventFlowEntityKey } from '../lib/event-flow-entity-key';
-import { EnumEventFlowStatus } from '../dto/response/event-flow-operation.dto';
-import { EventFlowJobData } from '../dto/event-flow-job.dto';
-import { EventFlowStatusService } from '../services/status/event-flow-status.service';
 import {
-    EVENT_FLOW_SETTLE,
-    EventFlowDuplicateGuardService,
-} from '../services/flow-guard/event-flow-duplicate-guard.service';
+    EventFlowFailureText,
+    describeEventFlowFailure,
+} from '../lib/event-report-bitrix.error';
+import { eventFlowEntityKey } from '../lib/event-flow-entity-key';
+import { EventFlowJobData } from '../dto/event-flow-job.dto';
+import { EventFlowDuplicateGuardService } from '../services/flow-guard/event-flow-duplicate-guard.service';
 import { EventReportUseCase } from '../use-cases/event-report.use-case';
 import { EventReportTmcUseCase } from '../../event-report-tmc/use-cases/event-report-tmc.use-case';
 import { isTmcReport } from '../../event-report-tmc/lib/is-tmc-report';
-
-/**
- * Сколько отчётов выполняется одновременно. Разные клиенты и разные порталы
- * идут параллельно — за это отвечает лок по клиенту ниже.
- */
-const FLOW_CONCURRENCY = 4;
-
-/**
- * Одновременных отчётов НА ПОРТАЛ. Меньше общего concurrency намеренно:
- * иначе один портал с очередью отчётов выест всех воркеров, и остальные
- * порталы будут ждать его. Заодно бережёт rate-limit Битрикса.
- */
-const MAX_PER_DOMAIN = 2;
-
-/** Пауза перед повторной попыткой занять слот. */
-const SLOT_RETRY_DELAY_MS = 3000;
-
-/**
- * Потолок перекладываний (~7,5 мин при 3 с). Клиентский лок живёт 600 с —
- * дольше потолка, поэтому лок оборванной доставки повторная забирает по id
- * операции (ownerId ниже), а не пережидает. Упереться в потолок можно только
- * при аномалии — тогда отчёт честно падает с внятной ошибкой, а не висит в
- * очереди вечно.
- */
-const MAX_SLOT_RETRIES = 150;
 
 /**
  * Воркер отправки отчёта менеджера.
@@ -79,6 +63,8 @@ export class EventFlowProcessor {
         private readonly tmcUseCase: EventReportTmcUseCase,
         private readonly concurrency: QueueConcurrencyService,
         private readonly duplicates: EventFlowDuplicateGuardService,
+        // Журнал отчёта на 3 дня: итог попытки, этап сбоя («Отчёты с ошибкой»).
+        private readonly journal: EventReportJournalStore,
     ) {
         // Как у ColdHooksProcessor: без этой строки в логе нельзя отличить
         // «воркер не поднялся» от «джобов не было» — а разница критичная,
@@ -160,11 +146,13 @@ export class EventFlowProcessor {
          */
         let running = operation;
         try {
+            const startedAt = new Date().toISOString();
             running = await this.status.setRunning(
                 domain,
                 operation,
-                new Date().toISOString(),
+                startedAt,
             );
+            await this.journal.markRunning(domain, operationId, startedAt);
             // Отчёт менеджера — интерактив: человек смотрит на экран финиша
             // и ждёт исход. Очередь работает вне HTTP-запроса и по умолчанию
             // считалась бы фоном — тогда отчёты стояли бы в ограничителе
@@ -181,11 +169,13 @@ export class EventFlowProcessor {
                 },
                 { requestTimeoutMs: EVENT_FLOW_BITRIX_TIMEOUT_MS },
             );
+            const finishedAt = new Date().toISOString();
+            await this.journal.markDone(domain, operationId, finishedAt);
             const done = await this.status.setDone(
                 domain,
                 running,
                 result,
-                new Date().toISOString(),
+                finishedAt,
             );
             this.notify(socketId, EVENT_FLOW_WS_EVENTS.DONE, done);
             await this.duplicates.settle(
@@ -200,14 +190,7 @@ export class EventFlowProcessor {
             this.logger.error(
                 `operation ${operationId} (${domain}) не выполнена: ${failure.journal}`,
             );
-            await this.releaseSubject(dto, operationId);
-            const failed = await this.status.setFailed(
-                domain,
-                running,
-                failure.screen,
-                new Date().toISOString(),
-            );
-            this.notify(socketId, EVENT_FLOW_WS_EVENTS.ERROR, failed);
+            await this.markFailed(job.data, running, failure);
             throw error;
         } finally {
             await slot.release();
@@ -215,18 +198,31 @@ export class EventFlowProcessor {
     }
 
     /**
-     * Упавший отчёт можно отправить заново — замок дела снимается ДО
-     * `setFailed`: о провале фронт узнаёт из статуса, и «Повторить» обязан
-     * занять свежий замок, а не тот, что воркер снимет следом. Сбой Redis не
-     * мешает пометить операцию: вечный `running` хуже несвоевременного замка.
+     * Провал попытки: журнал → замок дела → статус → событие фронту.
+     *
+     * Журнал ДО статуса: «Повторить» возможен только после `failed`, и его
+     * «в очереди» не затрётся нашим «упал» (сбой Redis журнала отчёт не
+     * роняет). Замок тоже ДО `setFailed`: о провале фронт узнаёт из статуса,
+     * и «Повторить» обязан занять свежий замок, а не тот, что воркер снимет
+     * следом. Сбой Redis не мешает пометить операцию: вечный `running` хуже
+     * несвоевременного замка.
      */
-    private async releaseSubject(
-        dto: EventFlowJobData['dto'],
-        operationId: string,
+    private async markFailed(
+        data: EventFlowJobData,
+        operation: EventFlowOperationDto | null,
+        failure: EventFlowFailureText,
     ): Promise<void> {
+        const { domain, operationId } = data;
+        const at = new Date().toISOString();
+        await this.journal.markFailed(domain, operationId, {
+            at,
+            stage: failure.stage,
+            screen: failure.screen,
+            journal: failure.journal,
+        });
         try {
             await this.duplicates.settle(
-                dto,
+                data.dto,
                 operationId,
                 EVENT_FLOW_SETTLE.failed,
             );
@@ -235,6 +231,14 @@ export class EventFlowProcessor {
                 `operation ${operationId}: замок дела не снят — ${String(error)}`,
             );
         }
+        if (!operation) return;
+        const failed = await this.status.setFailed(
+            domain,
+            operation,
+            failure.screen,
+            at,
+        );
+        this.notify(data.socketId, EVENT_FLOW_WS_EVENTS.ERROR, failed);
     }
 
     /**
@@ -253,20 +257,16 @@ export class EventFlowProcessor {
             this.logger.error(
                 `operation ${job.data.operationId} (${job.data.domain}): слот не освободился за ${MAX_SLOT_RETRIES} попыток (${reason}) — отчёт помечен ошибкой`,
             );
-            // Замок — до статуса, как в провале отчёта (releaseSubject).
-            await this.releaseSubject(job.data.dto, job.data.operationId);
             const operation = await this.status.get(
                 job.data.domain,
                 job.data.operationId,
             );
-            if (operation) {
-                await this.status.setFailed(
-                    job.data.domain,
-                    operation,
-                    'Очередь портала перегружена: отчёт не удалось выполнить, повторите отправку',
-                    new Date().toISOString(),
-                );
-            }
+            // Журнал и замок — до статуса, как в провале отчёта.
+            await this.markFailed(job.data, operation, {
+                screen: 'Очередь портала перегружена: отчёт не удалось выполнить, повторите отправку',
+                journal: `слот не освободился: ${reason ?? '—'}`,
+                stage: null,
+            });
             return;
         }
 

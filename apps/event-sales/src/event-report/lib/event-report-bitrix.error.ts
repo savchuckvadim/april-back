@@ -1,15 +1,16 @@
-/**
- * Шаг ядра отчёта, на котором Битрикс не выполнил пачку.
- */
-export const EVENT_REPORT_BITRIX_STAGE = {
-    /** Чтение карточек перед записью: в Битрикс ещё ничего не ушло. */
-    read: 'read',
-    /** Основная пачка записи: часть команд Битрикс мог успеть выполнить. */
-    write: 'write',
-} as const;
+import {
+    EVENT_REPORT_FAILURE_STAGE,
+    EventReportFailureStage,
+} from '@lib/event-report-flow';
 
-export type EventReportBitrixStage =
-    (typeof EVENT_REPORT_BITRIX_STAGE)[keyof typeof EVENT_REPORT_BITRIX_STAGE];
+/**
+ * Шаг ядра отчёта, на котором Битрикс не выполнил пачку: чтение карточек
+ * (ничего не записано) или основная пачка записи (часть могла сохраниться).
+ * Тот же набор пишет журнал отчёта — им различает сбои админка.
+ */
+export const EVENT_REPORT_BITRIX_STAGE = EVENT_REPORT_FAILURE_STAGE;
+
+export type EventReportBitrixStage = EventReportFailureStage;
 
 /**
  * Тексты менеджеру — без кодов и технических подробностей, с действием.
@@ -60,6 +61,8 @@ export interface EventFlowFailureText {
     readonly screen: string;
     /** Журнал: технический текст как есть. */
     readonly journal: string;
+    /** Шаг ядра, где Битрикс не выполнил пачку; null — сбой не Битрикса на ядре. */
+    readonly stage: EventReportBitrixStage | null;
 }
 
 /**
@@ -70,11 +73,10 @@ export const describeEventFlowFailure = (
     error: unknown,
 ): EventFlowFailureText => {
     const journal = error instanceof Error ? error.message : String(error);
+    const bitrix = error instanceof EventReportBitrixError ? error : null;
     return {
-        screen:
-            error instanceof EventReportBitrixError
-                ? error.userMessage
-                : journal,
+        screen: bitrix ? bitrix.userMessage : journal,
         journal,
+        stage: bitrix ? bitrix.stage : null,
     };
 };

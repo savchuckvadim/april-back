@@ -194,16 +194,20 @@ describe('describeEventFlowFailure — что видит менеджер', () =
         expect(failure.screen).toBe(EVENT_REPORT_BITRIX_MESSAGE.write);
         expect(failure.screen).not.toMatch(/\d{3}|batch|Батч/i);
         expect(failure.journal).toContain('status code 500');
+        // Этап — для журнала отчёта: «часть могла сохраниться».
+        expect(failure.stage).toBe(EVENT_REPORT_BITRIX_STAGE.write);
     });
 
-    it('прочие ошибки потока — текст как раньше', () => {
+    it('прочие ошибки потока — текст как раньше, этапа ядра нет', () => {
         expect(describeEventFlowFailure(new Error('нет сущности'))).toEqual({
             screen: 'нет сущности',
             journal: 'нет сущности',
+            stage: null,
         });
         expect(describeEventFlowFailure('строка')).toEqual({
             screen: 'строка',
             journal: 'строка',
+            stage: null,
         });
     });
 });

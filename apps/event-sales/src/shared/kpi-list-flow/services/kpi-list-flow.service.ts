@@ -1,12 +1,18 @@
 import { BitrixService } from '@/modules/bitrix';
-import { IBXListItem } from '@/modules/bitrix/domain/list-item/interface/bx-list-item.interface';
 import { IPBXList } from '@lib/portal-lib/portal/interfaces/portal.interface';
 import { PortalModel } from '@lib/portal-lib/portal/services/portal.model';
-import { SALES_LIST_CODES } from '@lib/portal-lib/pbx/pbx-sales-list-reader/type/sales-list-record.type';
 import { Logger } from '@nestjs/common';
 import { IBatchGroupBuffer } from '../../batch/batch-group-buffer.interface';
 import { KpiEventItemModel } from '../models/kpi-event-item.model';
 import { KpiEventPayload } from '../type/kpi-event-payload.type';
+import {
+    collectSalesKpiLists,
+    eventTypeItemInstalled,
+    eventTypeItemMissingText,
+    kpiListCrmFieldId,
+    payloadForList,
+} from '../lib/kpi-sales-lists';
+import { KpiListElementLookup } from './kpi-list-element.lookup';
 
 /**
  * Ссылка на batch-команду, создавшую строку KPI/History-списка.
@@ -69,11 +75,14 @@ export interface KpiListFlowOptions {
  */
 export class KpiListFlowService {
     private readonly logger = new Logger(KpiListFlowService.name);
+    private readonly lookup: KpiListElementLookup;
 
     constructor(
         private readonly bitrix: BitrixService,
         private readonly portal: PortalModel,
-    ) {}
+    ) {
+        this.lookup = new KpiListElementLookup(bitrix);
+    }
 
     /**
      * Ставит в очередь `buffer` команды добавления элемента в KPI и
@@ -111,14 +120,14 @@ export class KpiListFlowService {
         lists.forEach(list => {
             if (
                 options.requireEventTypeItem &&
-                !this.eventTypeItemInstalled(list, payload)
+                !eventTypeItemInstalled(list, payload)
             ) {
-                this.warnEventTypeItemMissing(list, payload);
+                this.logger.warn(eventTypeItemMissingText(list, payload));
                 return;
             }
             const model = new KpiEventItemModel(
                 list,
-                this.payloadForList(payload, list),
+                payloadForList(payload, list),
             );
             const fields = model.toFields();
             const cmdCode = `add_list_item_${list.type}_${entityId}_${uniqueSuffix}`;
@@ -134,41 +143,11 @@ export class KpiListFlowService {
             refs.push({
                 listType: String(list.type),
                 iblockId: Number(list.bitrixId),
-                crmFieldId: this.crmFieldId(list),
+                crmFieldId: kpiListCrmFieldId(list),
                 cmd: cmdCode,
             });
         });
         return refs;
-    }
-
-    /**
-     * Писабельный ключ crm-поля строки; нет на списке — null.
-     * Резолв зеркалит KpiEventItemModel.findListField: полный код поля —
-     * `{group}_{type}_crm` (sales_kpi_crm / sales_history_crm), ключ
-     * записи — `bitrixCamelId`.
-     */
-    private crmFieldId(list: IPBXList): string | null {
-        const fullCode = `${list.group}_${list.type}_crm`;
-        const field = list.bitrixfields?.find(
-            candidate => candidate.code === fullCode,
-        );
-        return field?.bitrixCamelId ? String(field.bitrixCamelId) : null;
-    }
-
-    /**
-     * Payload для КОНКРЕТНОГО списка: history получает поверх `items` мерж
-     * `historyItems` (типы, которые в сводке KPI считаются общим кодом, а в
-     * ленте истории видны своим — refine). KPI-список берёт payload как есть.
-     */
-    private payloadForList(
-        payload: KpiEventPayload,
-        list: IPBXList,
-    ): KpiEventPayload {
-        if (list.type !== 'history' || !payload.historyItems) return payload;
-        return {
-            ...payload,
-            items: { ...payload.items, ...payload.historyItems },
-        };
     }
 
     /**
@@ -226,16 +205,20 @@ export class KpiListFlowService {
              */
             if (
                 dedup.requireEventTypeItem &&
-                !this.eventTypeItemInstalled(list, payload)
+                !eventTypeItemInstalled(list, payload)
             ) {
-                this.warnEventTypeItemMissing(list, payload);
+                this.logger.warn(eventTypeItemMissingText(list, payload));
                 continue;
             }
 
             // Легаси-формат: код БЕЗ префикса типа списка — совместимость с
-            // элементами, уже созданными PHP-хуком на порталах.
+            // элементами, уже созданными PHP-хуком на порталах. Наличие —
+            // прямым чтением по ELEMENT_CODE (см. KpiListElementLookup).
             const elementCode = dedup.key;
-            const existingId = await this.findExistingId(list, elementCode);
+            const existingId = await this.lookup.findIdByCode(
+                list,
+                elementCode,
+            );
 
             if (existingId && dedup.mode === 'insert-once') {
                 this.logger.log(
@@ -246,7 +229,7 @@ export class KpiListFlowService {
 
             const fields = new KpiEventItemModel(
                 list,
-                this.payloadForList(payload, list),
+                payloadForList(payload, list),
             ).toFields();
             // list.type в КОМАНДЕ (не в коде): команды батча должны быть
             // уникальны, а код элемента в kpi и history одинаков.
@@ -272,82 +255,8 @@ export class KpiListFlowService {
         }
     }
 
-    /**
-     * ID существующего элемента с этим кодом; null — не найден/ошибка.
-     *
-     * Адресация — ТОЛЬКО через штатный параметр `ELEMENT_CODE`
-     * (первоклассный параметр lists.element.get), а не через
-     * `filter { '=CODE': … }`: фильтр по CODE у списков ненадёжен — REST
-     * молча выбрасывает неподдержанный ключ и отдаёт ПЕРВУЮ СТРАНИЦУ всех
-     * элементов. На боевом портале (тысячи записей KPI) существующий финал в
-     * страницу не попадал → false negative → `lists.element.add` с занятым
-     * кодом падал в result_error, и повторный финал (отказ/продажа) МОЛЧА
-     * терялся — владелец видел только отчётную запись (todo2508-02 №8).
-     * `ELEMENT_CODE` возвращает ровно этот элемент независимо от размера
-     * списка; отсутствие элемента приходит пустым результатом либо ошибкой —
-     * оба случая корректно дают null (ветка add).
-     */
-    private async findExistingId(
-        list: IPBXList,
-        elementCode: string,
-    ): Promise<number | null> {
-        try {
-            const response = (await this.bitrix.listItem.get({
-                IBLOCK_ID: String(list.bitrixId),
-                ELEMENT_CODE: elementCode,
-                select: ['ID', 'CODE'],
-            })) as { result?: IBXListItem[] };
-            const found = (response?.result ?? []).find(
-                item => String(item.CODE) === elementCode,
-            );
-            const id = Number(found?.ID);
-            return Number.isFinite(id) && id > 0 ? id : null;
-        } catch (error) {
-            /*
-             * «Элемента нет» у Битрикса — тоже ошибка чтения, поэтому любой
-             * сбой (не найден/сеть/права) ведёт в add: Битрикс сам отклонит
-             * дубликат кода, а потерять продажу из-за сбоя проверки нельзя.
-             * Лог — debug, не warn: штатный первый финал проходит эту ветку.
-             */
-            this.logger.debug(
-                `элемент ${elementCode} не прочитан (считаем отсутствующим): ${String(error)}`,
-            );
-            return null;
-        }
-    }
-
-    private warnEventTypeItemMissing(
-        list: IPBXList,
-        payload: KpiEventPayload,
-    ): void {
-        this.logger.warn(
-            `item event_type="${payload.items.event_type ?? '—'}" не установлен ` +
-                `в списке ${list.type} — запись «${payload.name}» пропущена ` +
-                `(нужен install items KPI-списка)`,
-        );
-    }
-
-    /** Установлен ли на портале item event_type, который несёт payload. */
-    private eventTypeItemInstalled(
-        list: IPBXList,
-        payload: KpiEventPayload,
-    ): boolean {
-        const itemCode = payload.items.event_type;
-        if (!itemCode) return false;
-        const field = list.bitrixfields?.find(
-            f => f.code === `${list.group}_${list.type}_event_type`,
-        );
-        return !!field?.items?.some(item => item.code === itemCode);
-    }
-
     private collectLists(): IPBXList[] {
-        const lists: IPBXList[] = [];
-        const kpi = this.portal.getListByCode(SALES_LIST_CODES.kpi);
-        const history = this.portal.getListByCode(SALES_LIST_CODES.history);
-
-        if (kpi) lists.push(kpi);
-        if (history) lists.push(history);
-        return lists;
+        return collectSalesKpiLists(this.portal);
     }
 
     private generateUniqueSuffix(): string {

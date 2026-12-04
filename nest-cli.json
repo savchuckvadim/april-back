@@ -403,6 +403,15 @@
         "tsConfigPath": "libs/rop-reports/tsconfig.lib.json"
       }
     },
+    "event-report-flow": {
+      "type": "library",
+      "root": "libs/event-report-flow",
+      "entryFile": "index",
+      "sourceRoot": "libs/event-report-flow/src",
+      "compilerOptions": {
+        "tsConfigPath": "libs/event-report-flow/tsconfig.lib.json"
+      }
+    },
     "renewal-offer": {
       "type": "library",
       "root": "libs/renewal-offer",

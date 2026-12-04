@@ -3,12 +3,12 @@ import { AppCacheService } from '@lib/app-cache';
 import {
     EVENT_FLOW_CACHE_APP,
     EVENT_FLOW_STATUS_TTL_SECONDS,
-} from '../../constants/event-flow.const';
+} from './event-flow-status.const';
 import {
     EnumEventFlowStatus,
     EventFlowOperationDto,
-} from '../../dto/response/event-flow-operation.dto';
-import { EventSalesFlowResponseDto } from '../../dto/response/event-sales-flow-response.dto';
+} from './event-flow-operation.dto';
+import { EventSalesFlowResponseDto } from './event-sales-flow-response.dto';
 
 /**
  * Статус операции отправки отчёта.
