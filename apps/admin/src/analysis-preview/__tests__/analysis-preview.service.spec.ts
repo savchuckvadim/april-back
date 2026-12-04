@@ -53,7 +53,12 @@ describe('AnalysisPreviewService', () => {
                 requestedBy: 'admin',
             },
             state.previewId,
-            expect.objectContaining({ attempts: 1, removeOnComplete: true }),
+            expect.objectContaining({
+                attempts: 1,
+                removeOnComplete: true,
+                // Голосование прохода методики (04.12.2026) — 25 минут.
+                timeout: 25 * 60 * 1000,
+            }),
         );
     });
 

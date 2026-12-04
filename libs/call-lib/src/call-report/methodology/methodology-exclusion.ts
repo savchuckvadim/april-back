@@ -1,3 +1,4 @@
+import { statusUnderConnectionLost } from './methodology-connection-lost';
 import type { CheckpointResult } from './methodology-result.types';
 import type { MethodologyCheckpoint } from './methodology.types';
 import { isKnownDone } from './methodology-verdict';
@@ -13,19 +14,28 @@ import { isKnownDone } from './methodology-verdict';
 
 /**
  * Исключённый пункт: «не сделано» без цитаты и времени; признаки спора и
- * неустойчивости снимаются — вердикт известен. Голоса остаются.
+ * неустойчивости снимаются — вердикт известен. Голоса остаются. Страховка
+ * обрыва связи сильнее: пункт о конце разговора при обрыве «не сделано» не
+ * получает — он «не применимо», без пометки взаимоисключения.
  */
 function excludedResultOf(
     result: CheckpointResult,
+    config: MethodologyCheckpoint,
     error: string,
+    connectionLost: boolean,
 ): CheckpointResult {
+    const status = statusUnderConnectionLost(
+        'missed',
+        config.ending === true,
+        connectionLost,
+    );
     const excluded: CheckpointResult = {
         ...result,
-        status: 'missed',
+        status,
         quote: null,
         startSec: null,
         endSec: null,
-        excludedBy: error,
+        ...(status === 'missed' ? { excludedBy: error } : {}),
     };
     delete excluded.disputed;
     delete excluded.disputeReasons;
@@ -37,45 +47,49 @@ function excludedResultOf(
  * Пункты после взаимоисключения: «сделан» (в том числе спорный или
  * неустойчивый с этим статусом) при найденной ошибке из `excludedBy` —
  * статус done при известном вердикте — становится «не сделано» с кодом
- * первой по порядку конфига сработавшей ошибки. Пункт «не сделано» и
- * «неприменимо» не меняется; ошибка с неизвестным вердиктом не исключает.
+ * первой по порядку конфига сработавшей ошибки (при обрыве связи пункт о
+ * конце разговора — «не применимо»). Пункт «не сделано» и «неприменимо» не
+ * меняется; ошибка с неизвестным вердиктом не исключает.
  */
 export function applyCheckpointExclusions(
     configs: readonly MethodologyCheckpoint[],
     results: readonly CheckpointResult[],
+    connectionLost: boolean,
 ): CheckpointResult[] {
-    const lists = new Map(
+    const excluding = new Map(
         configs.flatMap(checkpoint =>
             checkpoint.excludedBy === undefined
                 ? []
-                : [[checkpoint.code, checkpoint.excludedBy] as const],
+                : [[checkpoint.code, checkpoint] as const],
         ),
     );
-    if (lists.size === 0) return [...results];
+    if (excluding.size === 0) return [...results];
     const byCode = new Map(results.map(result => [result.code, result]));
     return results.map(result => {
-        const errors = lists.get(result.code);
-        if (errors === undefined || result.status !== 'done') return result;
-        const error = errors.find(code => isKnownDone(byCode.get(code)));
-        return error === undefined ? result : excludedResultOf(result, error);
+        const config = excluding.get(result.code);
+        if (config === undefined || result.status !== 'done') return result;
+        const error = config.excludedBy?.find(code =>
+            isKnownDone(byCode.get(code)),
+        );
+        return error === undefined
+            ? result
+            : excludedResultOf(result, config, error, connectionLost);
     });
 }
 
 /**
- * Пункты, чью цитату проверить не удалось, — без исключённых: их статус
- * теперь «не сделано», и цитата больше ничего не решает.
+ * Пункты, чью цитату проверить не удалось, — только те, что остались
+ * «выполнен»: у исключённого пункта (теперь «не сделано» или «не
+ * применимо») цитата больше ничего не решает. У методики без
+ * взаимоисключения в списке и так только «выполнен» — список прежний.
  */
-export function withoutExcludedCodes(
+export function stillUncheckedQuotes(
     codes: readonly string[] | undefined,
     results: readonly CheckpointResult[],
 ): readonly string[] | undefined {
     if (codes === undefined) return undefined;
-    const excluded = new Set(
-        results
-            .filter(result => result.excludedBy !== undefined)
-            .map(result => result.code),
+    const statuses = new Map(
+        results.map(result => [result.code, result.status]),
     );
-    return excluded.size === 0
-        ? codes
-        : codes.filter(code => !excluded.has(code));
+    return codes.filter(code => (statuses.get(code) ?? 'done') === 'done');
 }

@@ -24,3 +24,13 @@ export function checkpointToneOf(
     if (status === 'not_applicable' || disputed === true) return 'neutral';
     return (status === 'done') !== (kind === 'error') ? 'good' : 'bad';
 }
+
+/**
+ * Цитата пункта для показа (04.12.2026): у неустойчивого пункта (ответы
+ * попыток голосования разошлись) её нет — она из одной попытки и вердикта
+ * не подтверждает. Одно правило для страницы звонка и ленты сделки.
+ */
+export const shownCheckpointQuote = (checkpoint: {
+    quote: string | null;
+    unstable?: boolean;
+}): string | null => (checkpoint.unstable === true ? null : checkpoint.quote);

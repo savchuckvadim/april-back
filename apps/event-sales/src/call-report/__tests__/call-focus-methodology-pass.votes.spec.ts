@@ -105,12 +105,17 @@ const voted = (): ResolvedMethodology => {
  * запрос группы — три попытки той же роли (call_focus_methodology), без
  * passVotes запросы прежние.
  */
+/** Журнал сервиса: строки log — для строки итога разбора. */
+let logSpy: jest.SpyInstance;
+
 describe('CallFocusAnalysisService: проход методики с голосованием', () => {
     beforeEach(() => {
         jest.spyOn(Logger.prototype, 'warn').mockImplementation(
             () => undefined,
         );
-        jest.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
+        logSpy = jest
+            .spyOn(Logger.prototype, 'log')
+            .mockImplementation(() => undefined);
     });
     afterEach(() => jest.restoreAllMocks());
 
@@ -214,5 +219,25 @@ describe('CallFocusAnalysisService: проход методики с голос�
         expect(needs).not.toHaveProperty('unstable');
         // Четыре фокуса, синтез и десять запросов методики.
         expect(dto?.usage?.calls).toBe(15);
+        // Журнал итога: рядом со «спорных» — «неустойчивых N» (и при нуле).
+        expect(
+            summaryLines().some(line => line.includes(', неустойчивых 0')),
+        ).toBe(true);
+    });
+
+    it('штатный разбор без голосования — строка итога без «неустойчивых»', async () => {
+        const { service } = makeService(groupedResolved());
+
+        await service.run(DOMAIN, 'текст', 'presentation');
+
+        const lines = summaryLines();
+        expect(lines.length).toBeGreaterThan(0);
+        expect(lines.some(line => line.includes('неустойчивых'))).toBe(false);
     });
 });
+
+/** Строки журнала итога разбора (ограничители и методика). */
+const summaryLines = (): string[] =>
+    (logSpy.mock.calls as unknown[][])
+        .map(call => String(call[0]))
+        .filter(line => line.includes('ограничителей сработало'));

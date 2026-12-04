@@ -15,11 +15,11 @@ import {
     upperFirst,
 } from '@lib/sales-ai-analytics';
 import { checkpointToneOf } from '@lib/call-lib/call-report/methodology/methodology-tone';
-import { CALL_PAGE_MOMENT_TITLES, type CallPageTone } from './call-page.const';
 import {
-    doubtNoteOf,
-    isCheckpointVerdictDoubtful,
-} from './call-page-checkpoint.presenter';
+    CALL_PAGE_CHECKPOINT_DISPUTED_TITLE,
+    CALL_PAGE_MOMENT_TITLES,
+    type CallPageTone,
+} from './call-page.const';
 import {
     CallPageHighlightCollector,
     type CallPageHighlightDraft,
@@ -198,9 +198,12 @@ export function buildCallPageHighlights(
     // Без подсветки: «не относится к звонку» и ошибка, которой не было, —
     // её цитата (что прозвучало вместо) рядом с названием ошибки читалась
     // бы как сама ошибка; лента сделки такую цитату тоже не показывает.
+    // Неустойчивый пункт — тоже: его цитата не показывается (одна попытка
+    // из разошедшихся), значит, и места в разговоре у него нет.
     const checkpointIds = (view.methodology?.checkpoints ?? []).map(
         checkpoint =>
             checkpoint.status === 'not_applicable' ||
+            checkpoint.unstable === true ||
             (checkpoint.kind === 'error' && checkpoint.status === 'missed')
                 ? null
                 : collector.add({
@@ -208,13 +211,16 @@ export function buildCallPageHighlights(
                       label: shortTitle(checkpoint.title),
                       // Тот же тон, что у пункта в блоке методики: у
                       // пункта-ошибки «выполнен» — ошибка была, плохо;
-                      // спорный или неустойчивый вердикт — нейтрально.
+                      // спорный вердикт — нейтрально.
                       tone: checkpointToneOf(
                           checkpoint.status === 'done' ? 'done' : 'missed',
                           checkpoint.kind,
-                          isCheckpointVerdictDoubtful(checkpoint),
+                          checkpoint.disputed === true,
                       ),
-                      note: doubtNoteOf(checkpoint),
+                      note:
+                          checkpoint.disputed === true
+                              ? CALL_PAGE_CHECKPOINT_DISPUTED_TITLE
+                              : null,
                       anchor: checkpoint,
                   }),
     );

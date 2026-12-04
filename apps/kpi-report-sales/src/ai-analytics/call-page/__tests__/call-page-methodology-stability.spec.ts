@@ -106,14 +106,15 @@ describe('страница звонка: неустойчивые и исклю�
         expect(rowOf(0)).not.toHaveProperty('disputed');
     });
 
-    it('подсветка неустойчивого пункта — нейтральная, с той же пометкой', () => {
-        const highlight = page.highlights.find(
-            item => item.id === rowOf(0)?.highlightId,
-        );
-        expect(highlight).toMatchObject({
-            tone: 'neutral',
-            note: 'Не определить: ответы разошлись',
-        });
+    it('у неустойчивого пункта нет цитаты и места в разговоре — как в ленте сделки', () => {
+        expect(rowOf(0)).toMatchObject({ quote: null, highlightId: null });
+        expect(
+            page.highlights.some(
+                item => item.label === 'Спросил, с какой системой работает',
+            ),
+        ).toBe(false);
+        // Цитата устойчивого пункта — как раньше.
+        expect(rowOf(2)?.quote).toBe('Звоню узнать, как вам наша рассылка');
     });
 
     it('исключённый пункт: «Пропущен» и название ошибки; gated и голоса не отдаются', () => {

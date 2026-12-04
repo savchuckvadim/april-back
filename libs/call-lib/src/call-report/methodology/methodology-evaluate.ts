@@ -17,7 +17,7 @@ import {
     isCallEndCap,
     isConnectionLostFacts,
 } from './methodology-connection-lost';
-import { withoutExcludedCodes } from './methodology-exclusion';
+import { stillUncheckedQuotes } from './methodology-exclusion';
 import type {
     CapTriggered,
     CheckpointResult,
@@ -282,7 +282,7 @@ function outcomeOf(
         ...listField('groupsUnchecked', groupsUnchecked),
         ...listField(
             'quotesUnchecked',
-            withoutExcludedCodes(verification?.quotesUnchecked, checkpoints),
+            stillUncheckedQuotes(verification?.quotesUnchecked, checkpoints),
         ),
         spirals,
         spiralsFull:

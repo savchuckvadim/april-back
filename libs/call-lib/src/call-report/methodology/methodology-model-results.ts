@@ -147,3 +147,13 @@ export function modelCheckpointResults(
             withDispute(fromModel(checkpoint, pass, connectionLost), disputes),
         );
 }
+
+/**
+ * Пункты, которые модель вернула в ответе прохода (при голосовании — хотя
+ * бы одна попытка). Остальные «не применимо» из-за сбоя модели — их не
+ * штрафует и условие применимости «обязателен».
+ */
+export const answeredCodesOf = (
+    pass: MethodologyPassRaw | null,
+): ReadonlySet<string> =>
+    new Set((pass?.checkpoints ?? []).map(item => item.code));

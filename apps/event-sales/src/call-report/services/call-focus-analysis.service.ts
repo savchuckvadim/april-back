@@ -102,7 +102,10 @@ import {
     settleGroupFailures,
     type MethodologyGroupsDeps,
 } from './call-focus-methodology-groups.util';
-import { runMethodologyVotes } from './call-focus-methodology-votes.util';
+import {
+    runMethodologyVotes,
+    unstableLogNote,
+} from './call-focus-methodology-votes.util';
 import {
     methodologyPassToStore,
     reusableMethodologyPass,
@@ -696,7 +699,11 @@ export class CallFocusAnalysisService {
                     `Фокус-разбор (${domain}): ограничителей сработало ${applied.capsTriggered} (срезано ${applied.capsApplied})` +
                         (applied.methodology
                             ? `, методика ${applied.methodology.code}: пунктов ${applied.methodology.checkpointsDone}/${applied.methodology.checkpointsTotal}` +
-                              (disputed ? `, спорных ${disputed}` : '')
+                              (disputed ? `, спорных ${disputed}` : '') +
+                              unstableLogNote(
+                                  resolved?.methodology ?? null,
+                                  applied.methodology,
+                              )
                             : ''),
                 );
             }

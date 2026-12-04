@@ -4,6 +4,7 @@ import {
     METHODOLOGY_PASS_VOTES_DEFAULT,
     methodologyPassVotesOf,
     type Methodology,
+    type MethodologyOutcome,
     type MethodologyPassRaw,
     type MethodologyPassVotes,
 } from '@lib/call-lib';
@@ -15,7 +16,10 @@ import {
     type MethodologyGroupAnswer,
     type MethodologyPassRequest,
 } from '../contracts/methodology-pass-groups.contract';
-import { parseMethodologyPass } from '../contracts/methodology-pass.contract';
+import {
+    modelCheckpointsFor,
+    parseMethodologyPass,
+} from '../contracts/methodology-pass.contract';
 import { voteMethodologyAnswers } from '../contracts/methodology-pass-votes.contract';
 import {
     METHODOLOGY_GROUP_PARALLEL,
@@ -68,6 +72,42 @@ export function withPassVotes<T extends MethodologyPassSpec>(
     return pass.mode === 'single'
         ? { ...pass, votes, order: [...order] }
         : { ...pass, votes };
+}
+
+/**
+ * Ответ прохода для расчёта методики: признаки голосования (`unstable`,
+ * `votes`) — только у методики с голосованием (сведённый ответ или его
+ * сохранённый проход, тег которого учитывает голосование); у прохода без
+ * голосования они из ответа модели не принимаются.
+ */
+export function methodologyPassOf(
+    methodology: Methodology,
+    callType: string | null,
+    passResult: unknown,
+): MethodologyPassRaw | null {
+    return parseMethodologyPass(
+        passResult,
+        modelCheckpointsFor(methodology, callType).map(
+            checkpoint => checkpoint.code,
+        ),
+        methodologyPassVotesOf(methodology) !== METHODOLOGY_PASS_VOTES_DEFAULT,
+    );
+}
+
+/**
+ * Пометка журнала итога разбора «, неустойчивых N» — рядом со «спорных N»:
+ * когда у методики включено голосование (и при нуле) или неустойчивые
+ * пункты есть; иначе пусто — строка журнала прежняя.
+ */
+export function unstableLogNote(
+    methodology: Pick<Methodology, 'passVotes'> | null,
+    outcome: Pick<MethodologyOutcome, 'checkpointsUnstable'> | null,
+): string {
+    const unstable = outcome?.checkpointsUnstable ?? 0;
+    const voting =
+        methodology !== null &&
+        methodologyPassVotesOf(methodology) !== METHODOLOGY_PASS_VOTES_DEFAULT;
+    return voting || unstable > 0 ? `, неустойчивых ${unstable}` : '';
 }
 
 /** Итог одной попытки: годный разобранный ответ или ошибка последнего вызова. */
@@ -214,7 +254,7 @@ async function settleVotes(
             parts,
         );
     }
-    const result = mergeMethodologyGroupAnswers(pass.order, answers);
+    const result = mergeMethodologyGroupAnswers(pass.order, answers, true);
     if (result.groupsUnchecked !== undefined) {
         deps.warn(
             `Проход «${pass.label}»: не проверены группы ${result.groupsUnchecked.join(', ')} ` +

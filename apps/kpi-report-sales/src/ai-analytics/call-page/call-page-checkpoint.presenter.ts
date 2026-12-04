@@ -5,10 +5,14 @@
  * бы зелёной. Спорный вердикт (проверка вердиктов методики) — «Спорно» с
  * причинами и нейтральным тоном: ненадёжный вердикт не подаётся фактом.
  * Неустойчивый (ответы модели разошлись, 04.12.2026) — так же нейтрально,
- * своей подписью. Чистые функции.
+ * своей подписью и без цитаты (то же правило, что в ленте сделки). Чистые
+ * функции.
  */
 import { CHECKPOINT_DISPUTE_REASON_TITLES } from '@lib/call-lib/call-report/methodology/methodology-verify.const';
-import { checkpointToneOf } from '@lib/call-lib/call-report/methodology/methodology-tone';
+import {
+    checkpointToneOf,
+    shownCheckpointQuote,
+} from '@lib/call-lib/call-report/methodology/methodology-tone';
 import { upperFirst } from '@lib/sales-ai-analytics';
 import {
     CALL_PAGE_CHECKPOINT_DISPUTED_DEPENDENCY_TITLE,
@@ -29,18 +33,6 @@ import type { CallPageCheckpointDto } from './dto/call-page-methodology.dto';
 export const isCheckpointVerdictDoubtful = (
     checkpoint: Pick<CallPageCheckpointView, 'disputed' | 'unstable'>,
 ): boolean => checkpoint.disputed === true || checkpoint.unstable === true;
-
-/** Пометка подсветки пункта без вердикта: неустойчив или спорно; иначе — нет. */
-export function doubtNoteOf(
-    checkpoint: Pick<CallPageCheckpointView, 'disputed' | 'unstable'>,
-): string | null {
-    if (checkpoint.unstable === true) {
-        return CALL_PAGE_CHECKPOINT_UNSTABLE_TITLE;
-    }
-    return checkpoint.disputed === true
-        ? CALL_PAGE_CHECKPOINT_DISPUTED_TITLE
-        : null;
-}
 
 /**
  * Подпись статуса: не проверен из-за сбоя, неустойчив, спорно, правило от
@@ -106,7 +98,7 @@ export function presentCallPageCheckpoint(
             isCheckpointVerdictDoubtful(checkpoint),
         ),
         mandatory: checkpoint.mandatory,
-        quote: checkpoint.quote,
+        quote: shownCheckpointQuote(checkpoint),
         highlightId,
         ...(checkpoint.kind ? { kind: checkpoint.kind } : {}),
         ...(checkpoint.subject ? { subject: checkpoint.subject } : {}),

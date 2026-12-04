@@ -20,13 +20,13 @@ import {
     buildMethodologyPassPrompt,
     buildMethodologyPassSchema,
     modelCheckpointsFor,
-    parseMethodologyPass,
 } from '../contracts/methodology-pass.contract';
 import {
     buildMethodologyGroupRequests,
     type MethodologyPassRequest,
 } from '../contracts/methodology-pass-groups.contract';
 import {
+    methodologyPassOf,
     withPassVotes,
     type MethodologyPassVoting,
 } from './call-focus-methodology-votes.util';
@@ -206,12 +206,7 @@ export function evaluateMethodologyOfDto(
     const pass =
         methodology === null
             ? null
-            : parseMethodologyPass(
-                  passResult,
-                  modelCheckpointsFor(methodology, dto.callType ?? null).map(
-                      checkpoint => checkpoint.code,
-                  ),
-              );
+            : methodologyPassOf(methodology, dto.callType ?? null, passResult);
     return evaluateMethodology({
         view: toMethodologyView(dto, facts),
         methodology,
@@ -243,12 +238,7 @@ export function modelCheckpointsOfDto(
     return modelCheckpointResults(
         methodology,
         callType,
-        parseMethodologyPass(
-            passResult,
-            modelCheckpointsFor(methodology, callType).map(
-                checkpoint => checkpoint.code,
-            ),
-        ),
+        methodologyPassOf(methodology, callType, passResult),
         isConnectionLostReported(dto),
     );
 }

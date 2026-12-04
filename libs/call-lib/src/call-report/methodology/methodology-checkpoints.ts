@@ -12,6 +12,7 @@ import {
 } from './methodology-connection-lost';
 import { applyCheckpointExclusions } from './methodology-exclusion';
 import {
+    answeredCodesOf,
     cleanText,
     kindFieldsOf,
     modelCheckpointResults,
@@ -167,8 +168,9 @@ export function evaluateCheckpoints(
                 connectionLost,
                 disputes,
             ),
+            connectionLost,
         ),
-        connectionLost,
+        { connectionLost, answered: answeredCodesOf(pass) },
     );
     const statuses = conditionStatusesOf(results);
     const codesWhere = (flag: (result: CheckpointResult) => boolean) =>

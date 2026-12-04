@@ -5,6 +5,7 @@ import {
     CHECKPOINT_UNSTABLE_TITLE,
     disputedTitleOf,
     methodologyDisplayTitle,
+    shownCheckpointQuote,
 } from '@lib/call-lib';
 import type { AgentCallAnalysisDto } from '../dto/agent-analysis-request.dto';
 import type {
@@ -50,12 +51,17 @@ const ERROR_STATUS_MARK: Readonly<
     not_applicable: '–',
 };
 
-/** Цитата с временем: « — «…» (мм:сс)»; цитаты нет — пусто. */
+/**
+ * Цитата с временем: « — «…» (мм:сс)»; цитаты нет — пусто. У неустойчивого
+ * пункта цитата не показывается (shownCheckpointQuote — то же правило, что
+ * на странице звонка).
+ */
 function quoteNote(checkpoint: AgentCheckpointResultDto): string {
-    if (!checkpoint.quote) return '';
+    const quote = shownCheckpointQuote(checkpoint);
+    if (!quote) return '';
     const time =
         checkpoint.startSec !== null ? ` (${mmss(checkpoint.startSec)})` : '';
-    return ` — «${checkpoint.quote}»${time}`;
+    return ` — «${quote}»${time}`;
 }
 
 /**
@@ -80,10 +86,10 @@ function checkpointLine(checkpoint: AgentCheckpointResultDto): string {
     if (checkpoint.disputed === true) {
         return `${disputedTitleOf(checkpoint.disputeReasons)} — ${checkpoint.title}${optional}${quoteNote(checkpoint)}`;
     }
-    // Ответы модели разошлись (голосование) — вердикта нет: без ✓ и ✗ и без
-    // цитаты одной из попыток.
+    // Ответы модели разошлись (голосование) — вердикта нет: без ✓ и ✗;
+    // цитаты одной из попыток quoteNote не даёт.
     if (checkpoint.unstable === true) {
-        return `${CHECKPOINT_UNSTABLE_TITLE} — ${checkpoint.title}${optional}`;
+        return `${CHECKPOINT_UNSTABLE_TITLE} — ${checkpoint.title}${optional}${quoteNote(checkpoint)}`;
     }
     if (checkpoint.unchecked === true) {
         return `${mark} ${checkpoint.title}${optional} — ${CHECKPOINT_UNCHECKED_TITLE}`;

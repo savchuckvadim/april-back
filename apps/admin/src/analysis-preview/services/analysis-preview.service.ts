@@ -8,12 +8,21 @@ import {
     type AnalysisPreviewState,
 } from '@lib/call-lib/call-report/analysis-preview';
 
+/**
+ * Срок задания проверки разбора, мс. В разбор входит проход методики, а с
+ * голосованием (passVotes: 3) он втрое длиннее по числу запросов при том
+ * же пределе одновременных: 3,5–7 минут вместо 1,5–3 и синтез после него,
+ * плюс повторы и таймауты зависших запросов. Прежних 15 минут на это не
+ * хватало с запасом (04.12.2026).
+ */
+export const ANALYSIS_PREVIEW_JOB_TIMEOUT_MS = 25 * 60 * 1000;
+
 /** Проверка разовая: без повторов, следов в очереди не оставляет. */
 const PREVIEW_JOB_OPTIONS = {
     attempts: 1,
     removeOnComplete: true,
     removeOnFail: true,
-    timeout: 15 * 60 * 1000,
+    timeout: ANALYSIS_PREVIEW_JOB_TIMEOUT_MS,
 } as const;
 
 export interface AnalysisPreviewStartInput {

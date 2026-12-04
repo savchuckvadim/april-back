@@ -165,31 +165,33 @@ describe('признаки сведённого ответа при разбор
         expect(voteFieldsOfRaw({ unstable: 'да', votes: 'много' })).toEqual({});
     });
 
-    it('parseMethodologyPass переносит признаки; у ответа модели без них пункт прежний', () => {
-        const parsed = parseMethodologyPass(
-            {
-                checkpoints: [
-                    {
-                        code: 'a',
-                        status: 'done',
-                        quote: 'цитата',
-                        startSec: null,
-                        endSec: null,
-                        unstable: true,
-                        votes: { done: 1, missed: 1 },
-                    },
-                    {
-                        code: 'b',
-                        status: 'missed',
-                        quote: null,
-                        startSec: null,
-                        endSec: null,
-                    },
-                ],
-                spirals: null,
-            },
-            ['a', 'b'],
-        );
+    it('parseMethodologyPass: признаки — только с withVotes (сведённый ответ); у ответа модели отбрасываются', () => {
+        const raw = {
+            checkpoints: [
+                {
+                    code: 'a',
+                    status: 'done',
+                    quote: 'цитата',
+                    startSec: null,
+                    endSec: null,
+                    unstable: true,
+                    votes: { done: 1, missed: 1 },
+                },
+                {
+                    code: 'b',
+                    status: 'missed',
+                    quote: null,
+                    startSec: null,
+                    endSec: null,
+                },
+            ],
+            spirals: null,
+        };
+        expect(parseMethodologyPass(raw, ['a', 'b'])?.checkpoints).toEqual([
+            at('a', 'done', 'цитата'),
+            at('b', 'missed'),
+        ]);
+        const parsed = parseMethodologyPass(raw, ['a', 'b'], true);
         expect(parsed?.checkpoints).toEqual([
             {
                 ...at('a', 'done', 'цитата'),

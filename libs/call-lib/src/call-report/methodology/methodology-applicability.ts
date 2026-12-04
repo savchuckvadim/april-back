@@ -46,19 +46,30 @@ function verdictOf(
     return doubt ? null : 'missed';
 }
 
+/** Что шагу известно сверх статусов пунктов. */
+export interface ApplicabilityContext {
+    /** В разборе отмечен обрыв связи. */
+    connectionLost: boolean;
+    /** Коды пунктов, которые модель вернула в ответе прохода. */
+    answered: ReadonlySet<string>;
+}
+
 /**
- * Страховка обрыва связи сильнее условий: пункт о конце разговора при
- * обрыве («ending») условие обратно в «не сделано» не превращает — вывод
- * «обязателен» для него не действует; «неприменим» совпадает со страховкой.
+ * Вывод «обязателен» не винит за то, в чём менеджер не виноват: пункт о
+ * конце разговора при обрыве связи («ending») — страховка обрыва сильнее
+ * условий; пункт, которого модель не вернула (в ответе группы нет, при
+ * голосовании — ни в одной попытке), — «не применимо» из-за сбоя модели.
+ * Такие пункты условие в «не сделано» не превращает. «Неприменим» с ними
+ * совпадает.
  */
-function verdictUnderConnectionLost(
+function verdictFor(
     verdict: GateVerdict,
     config: MethodologyCheckpoint,
-    connectionLost: boolean,
+    context: ApplicabilityContext,
 ): GateVerdict {
-    return verdict === 'missed' && connectionLost && config.ending === true
-        ? null
-        : verdict;
+    if (verdict !== 'missed') return verdict;
+    const endsUnderLoss = context.connectionLost && config.ending === true;
+    return endsUnderLoss || !context.answered.has(config.code) ? null : verdict;
 }
 
 /**
@@ -111,7 +122,7 @@ function gatedResultOf(
 export function applyCheckpointApplicability(
     configs: readonly MethodologyCheckpoint[],
     results: readonly CheckpointResult[],
-    connectionLost: boolean,
+    context: ApplicabilityContext,
 ): CheckpointResult[] {
     const gated = configs.filter(
         checkpoint => checkpoint.applicable !== undefined,
@@ -123,10 +134,10 @@ export function applyCheckpointApplicability(
     const verdicts = new Map(
         gated.map(config => [
             config.code,
-            verdictUnderConnectionLost(
+            verdictFor(
                 verdictOf(config.applicable ?? {}, byCode),
                 config,
-                connectionLost,
+                context,
             ),
         ]),
     );
