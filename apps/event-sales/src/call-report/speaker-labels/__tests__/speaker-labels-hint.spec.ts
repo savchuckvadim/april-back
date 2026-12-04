@@ -6,6 +6,7 @@ import {
     type ModelHandler,
 } from '../../conversation/__tests__/conversation-model.fixture';
 import { SPEAKER_LABEL_UNIT_MAX_CHARS } from '../speaker-labels.const';
+import { DEFAULT_SPEAKER_LABELS_BUDGET } from '../speaker-labels-limits.util';
 import {
     preparedRowOf,
     type SpeakerLabelsMode,
@@ -96,7 +97,7 @@ describe('runSpeakerLabelsPass: подсказка', () => {
         await runSpeakerLabelsPass(
             fakeGateway(alternatingLabels).gateway as never,
             passInput(unlabelledSegments(301), hintOf),
-            { maxRequests: 2, deadlineMs: 60_000 },
+            { ...DEFAULT_SPEAKER_LABELS_BUDGET, maxWindows: 2 },
         );
         await runSpeakerLabelsPass(
             fakeGateway(alternatingLabels).gateway as never,

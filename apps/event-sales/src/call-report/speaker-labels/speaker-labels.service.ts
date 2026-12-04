@@ -17,7 +17,10 @@ import {
     type SpeakerLabelsMode,
     type SpeakerLabelsSettings,
 } from './speaker-labels-row.util';
-import { runSpeakerLabelsPass } from './speaker-labels.pass';
+import {
+    runSpeakerLabelsPass,
+    type SpeakerLabelsPassSpend,
+} from './speaker-labels.pass';
 
 /**
  * Разметка говорящих перед разбором (настройка портала
@@ -96,16 +99,18 @@ export class SpeakerLabelsService implements SpeakerLabeller {
             hintOf: () => this.hintOf(row, domain),
         });
         const unchanged = { row, completions: pass.completions };
+        // Окна и данный срок — по журналу видно, почему проход не уложился.
+        const spend = describeSpend(pass);
         if (!pass.ok) {
             this.logger.warn(
-                `${title} не выполнена — разбор идёт без подписей: ${pass.reason}`,
+                `${title} не выполнена — разбор идёт без подписей: ${pass.reason}; ${spend}`,
             );
             return unchanged;
         }
         const labelled = applySpeakerLabels(segments, pass.labels);
         // Сколько фраз и сегментов осталось без подписи — по журналу видно,
         // как часто склейка и модель оставляют реплики неразмеченными.
-        const counts = `фраз ${pass.units} (без подписи ${pass.unknownUnits}), сегментов: ${describeCounts(labelled)}, запросов ${pass.requests}`;
+        const counts = `фраз ${pass.units} (без подписи ${pass.unknownUnits}), сегментов: ${describeCounts(labelled)}, ${spend}`;
         if (!hasSpeakerLabels(labelled)) {
             this.logger.log(
                 `${title}: модель не определила ни одной стороны — подписей нет; ${counts}`,
@@ -174,4 +179,13 @@ function describeCounts(segments: readonly TranscriptSegment[]): string {
         segments.filter(segment => segment.speaker === speaker).length;
 
     return `менеджер ${count('manager')}, клиент ${count('client')}, не определено ${count('unknown')} из ${segments.length}`;
+}
+
+/** Для журнала: запросы из запаса, окна и срок, данный проходу. */
+function describeSpend({
+    requests,
+    windows,
+    limits,
+}: SpeakerLabelsPassSpend): string {
+    return `запросов ${requests} из ${limits.maxRequests}, окон ${windows}, срок ${Math.round(limits.deadlineMs / 1000)} с`;
 }
