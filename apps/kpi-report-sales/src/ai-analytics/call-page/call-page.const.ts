@@ -147,6 +147,29 @@ export const CALL_PAGE_CHECKPOINT_DISPUTED_TITLE = 'Спорно';
 export const CALL_PAGE_CHECKPOINT_DISPUTED_DEPENDENCY_TITLE =
     'Не оценено: зависит от спорного пункта';
 
+/** Подпись уровня цели по его итогу: достигнут, нет, не определить. */
+export const CALL_PAGE_GOAL_LEVEL_STATUS_TITLES = {
+    achieved: 'достигнута',
+    missed: 'не достигнута',
+    unknown: 'не определить',
+} as const;
+
+/**
+ * Подписи цели целиком: все уровни не достигнуты или не все критерии
+ * удалось оценить (спорно, не проверено, не применимо, нет итога).
+ */
+export const CALL_PAGE_GOAL_STATUS_TITLES = {
+    missed: 'Цель не достигнута',
+    unknown: 'Цель не определена: не все критерии удалось оценить',
+} as const;
+
+/** Подпись критерия, которого нет среди строк пунктов: код людям не показываем. */
+export const CALL_PAGE_GOAL_CRITERION_FALLBACK_TITLE = 'Пункт методики';
+
+/** Подпись достигнутого уровня цели: «Цель-минимум: достигнута». */
+export const callPageGoalAchievedTitle = (levelTitle: string): string =>
+    `${levelTitle}: ${CALL_PAGE_GOAL_LEVEL_STATUS_TITLES.achieved}`;
+
 /** Тексты ошибок для человека: без кодов и названий сервисов. */
 export const CALL_PAGE_MESSAGES = {
     invalidLink: 'Ссылка недействительна или отозвана',

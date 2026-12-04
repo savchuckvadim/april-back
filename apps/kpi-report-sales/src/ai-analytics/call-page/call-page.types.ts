@@ -8,6 +8,7 @@ import type {
     CheckpointDisputeReason,
     CheckpointKind,
     CheckpointSubject,
+    MethodologyGoalOutcome,
 } from '@lib/call-lib/call-report/methodology';
 import type { TranscriptAnchor } from '@lib/call-lib/call-report/transcript-anchor';
 
@@ -72,6 +73,8 @@ export interface CallPageRiskEvidenceView {
 }
 
 export interface CallPageCheckpointView {
+    /** Код пункта — для блока цели (критерии и причины по коду); null — нет в записи. */
+    code: string | null;
     title: string;
     status: string;
     mandatory: boolean;
@@ -90,6 +93,9 @@ export interface CallPageCheckpointView {
     disputeReasons?: CheckpointDisputeReason[];
     /** Правило не оценено: его условие — спорный пункт; нет — оценено. */
     dependsOnDisputed?: true;
+    /** Код группы и бейдж пункта (раскладка «от цели»); нет — не заданы. */
+    group?: string;
+    badge?: string;
 }
 
 export interface CallPageMethodologyView {
@@ -106,6 +112,10 @@ export interface CallPageMethodologyView {
     checkpointsDisputed: number | null;
     spiralsFull: number | null;
     spiralsMinFull: number | null;
+    /** Названия групп «код → название»; старый разбор — пусто. */
+    groupTitles: Readonly<Record<string, string>>;
+    /** Блок цели; null — у типа звонка цели нет или разбор старый. */
+    goal: MethodologyGoalOutcome | null;
 }
 
 export interface CallPageIssueView {

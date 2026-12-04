@@ -7,6 +7,7 @@ import {
     validateErrorConditions,
     validateGroupLimit,
 } from './methodology-checkpoint.validator';
+import { parseGoalFields } from './methodology-goal.validator';
 import {
     isCallType,
     isRecord,
@@ -302,6 +303,12 @@ export function parseMethodology(input: unknown): MethodologyParseResult {
     );
     if (passMode === 'groups') validateGroupLimit(types, checkpoints, errors);
     const verify = parseVerify(input.verify, errors);
+    const goalFields = parseGoalFields(
+        input,
+        allowedTypes,
+        checkpoints,
+        errors,
+    );
     if (checkpoints.length === 0 && caps.length === 0 && !spirals.enabled) {
         errors.push(
             'методика пуста: нужен хотя бы один пункт, ограничитель или спирали',
@@ -324,5 +331,5 @@ export function parseMethodology(input: unknown): MethodologyParseResult {
     if (knowledge !== undefined) value.knowledge = knowledge;
     if (passMode !== undefined) value.passMode = passMode;
     if (verify !== undefined) value.verify = verify;
-    return { ok: true, value };
+    return { ok: true, value: { ...value, ...goalFields } };
 }

@@ -13,6 +13,7 @@ import {
     CALL_PAGE_CHECKPOINT_STATUSES,
     type CallPageCheckpointStatus,
 } from '../call-page.const';
+import { CallPageGoalDto, CallPageGroupDto } from './call-page-goal.dto';
 
 /** Блок методики страницы звонка — вынесен из call-page-parts.dto.ts по лимиту файла. */
 
@@ -147,6 +148,25 @@ export class CallPageCheckpointDto {
         example: true,
     })
     dependsOnDisputed?: true;
+
+    @ApiPropertyOptional({
+        description:
+            'Код группы пункта (раскладка «от цели»); название — в groups ' +
+            'методики. Нет — пункт без группы или у методики не заведены ' +
+            'цели и названия групп.',
+        example: 'needs',
+        type: String,
+    })
+    group?: string;
+
+    @ApiPropertyOptional({
+        description:
+            'Короткое название пункта (бейдж) для раскладки «от цели»; нет — ' +
+            'не задано или у методики не заведены цели и названия групп.',
+        example: 'Потребности подтверждены',
+        type: String,
+    })
+    badge?: string;
 }
 
 export class CallPageMethodologyDto {
@@ -225,4 +245,21 @@ export class CallPageMethodologyDto {
         type: [CallPageCheckpointDto],
     })
     checkpoints: CallPageCheckpointDto[];
+
+    @ApiPropertyOptional({
+        description:
+            'Группы пунктов в порядке первого появления в списке пунктов; ' +
+            'поле есть, только когда хотя бы у одной группы пунктов звонка ' +
+            'есть название, иначе поля нет и список пунктов плоский.',
+        type: [CallPageGroupDto],
+    })
+    groups?: CallPageGroupDto[];
+
+    @ApiPropertyOptional({
+        description:
+            'Блок цели звонка; есть, только когда в разборе посчитана цель ' +
+            '(у типа звонка в методике заведена цель).',
+        type: CallPageGoalDto,
+    })
+    goal?: CallPageGoalDto;
 }

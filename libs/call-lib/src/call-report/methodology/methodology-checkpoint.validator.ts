@@ -21,6 +21,7 @@ import {
     parseTypes,
     text,
 } from './methodology-validator.util';
+import { parseCheckpointFail } from './methodology-goal.validator';
 
 /**
  * Разбор и проверка чек-пунктов конфига методики: вынесено из
@@ -94,14 +95,21 @@ function parseGroup(
     return group;
 }
 
-/** Вид пункта, чьи слова и группа — новые необязательные поля (01.12.2026). */
+type CheckpointOptions = Pick<
+    MethodologyCheckpoint,
+    'kind' | 'subject' | 'group' | 'fail'
+>;
+
+/**
+ * Вид пункта, чьи слова и группа (01.12.2026), формулировка «не сделано»
+ * для блока цели (03.12.2026) — необязательные поля.
+ */
 function parseCheckpointOptions(
     item: Record<string, unknown>,
     path: string,
     errors: string[],
-): Pick<MethodologyCheckpoint, 'kind' | 'subject' | 'group'> {
-    const options: Pick<MethodologyCheckpoint, 'kind' | 'subject' | 'group'> =
-        {};
+): CheckpointOptions {
+    const options: CheckpointOptions = {};
     const kind = parseOption<CheckpointKind>(
         item.kind,
         CHECKPOINT_KINDS,
@@ -120,6 +128,8 @@ function parseCheckpointOptions(
     if (subject !== undefined) options.subject = subject;
     const group = parseGroup(item.group, path, errors);
     if (group !== undefined) options.group = group;
+    const fail = parseCheckpointFail(item.fail, path, kind, errors);
+    if (fail !== undefined) options.fail = fail;
     return options;
 }
 

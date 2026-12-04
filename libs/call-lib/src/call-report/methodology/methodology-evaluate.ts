@@ -33,6 +33,7 @@ import {
     type MethodologyCap,
 } from './methodology.types';
 import type { MethodologyVerification } from './methodology-verify.types';
+import { withMethodologyLayout } from './methodology-layout';
 
 // Пункты методики считает methodology-checkpoints, счётчики —
 // methodology-counters; имена остались здесь.
@@ -222,15 +223,21 @@ export function evaluateMethodology(
         sections: capped.sections,
         score: capped.score,
         capsTriggered: capped.triggered,
+        // Раскладка «от цели» (группы, бейджи, блок цели) — поверх итога,
+        // по уже посчитанным пунктам; у методики без неё итог прежний.
         methodology:
             methodology === null
                 ? null
-                : outcomeOf(
+                : withMethodologyLayout(
                       methodology,
-                      checkpoints,
-                      spirals,
-                      input.pass?.groupsUnchecked,
-                      input.verification,
+                      input.view.callType,
+                      outcomeOf(
+                          methodology,
+                          checkpoints,
+                          spirals,
+                          input.pass?.groupsUnchecked,
+                          input.verification,
+                      ),
                   ),
     };
 }

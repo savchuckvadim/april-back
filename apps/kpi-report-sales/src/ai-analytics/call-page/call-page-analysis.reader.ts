@@ -11,6 +11,7 @@ import {
 } from '@lib/call-lib/call-report-analytics/lib/json-value.util';
 import { trustedScriptCompliance } from '@lib/call-lib/call-report/analysis-display';
 import { readCallPageChecklists } from './call-page-checklists.reader';
+import { readGoal, readGroupTitles } from './call-page-goal.reader';
 import {
     readNeedItems,
     readText,
@@ -94,7 +95,10 @@ function checkpointOf(item: Json): CallPageCheckpointView | null {
     const title = text(item.title);
     const status = text(item.status);
     if (title === null || status === null) return null;
+    const group = text(item.group);
+    const badge = text(item.badge);
     return {
+        code: text(item.code),
         title,
         status,
         mandatory: asBoolean(item.mandatory) ?? false,
@@ -111,6 +115,9 @@ function checkpointOf(item: Json): CallPageCheckpointView | null {
             ? { dependsOnDisputed: true as const }
             : {}),
         ...(item.subject === 'client' ? { subject: 'client' as const } : {}),
+        // Раскладка «от цели» (03.12.2026): группа и бейдж пункта.
+        ...(group !== null ? { group } : {}),
+        ...(badge !== null ? { badge } : {}),
     };
 }
 
@@ -131,6 +138,8 @@ function methodologyOf(value: unknown): CallPageMethodologyView | null {
         checkpointsDisputed: asNumber(record.checkpointsDisputed),
         spiralsFull: asNumber(record.spiralsFull),
         spiralsMinFull: asNumber(record.spiralsMinFull),
+        groupTitles: readGroupTitles(record.groupTitles),
+        goal: readGoal(record.goal),
     };
 }
 

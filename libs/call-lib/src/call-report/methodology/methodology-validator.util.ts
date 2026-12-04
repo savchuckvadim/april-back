@@ -20,6 +20,31 @@ export const isRecord = (value: unknown): value is Record<string, unknown> =>
 export const text = (value: unknown): string | null =>
     typeof value === 'string' && value.trim() !== '' ? value.trim() : null;
 
+/** Необязательная строка не задана: нет, null или пусто. */
+export const isUnsetText = (value: unknown): boolean =>
+    value === undefined ||
+    value === null ||
+    (typeof value === 'string' && value.trim() === '');
+
+/**
+ * Строка от 1 до `max` знаков после обрезки пробелов; иначе ошибка
+ * «путь: что — от 1 до max знаков» и undefined.
+ */
+export function limitedText(
+    input: unknown,
+    max: number,
+    path: string,
+    label: string,
+    errors: string[],
+): string | undefined {
+    const value = text(input);
+    if (value === null || value.length > max) {
+        errors.push(`${path}: ${label} — от 1 до ${max} знаков`);
+        return undefined;
+    }
+    return value;
+}
+
 export const isCallType = (value: unknown): value is CallReportCallTypeCode =>
     typeof value === 'string' &&
     (CALL_REPORT_CALL_TYPE_CODES as readonly string[]).includes(value);
