@@ -113,8 +113,10 @@ export class CallPageObjectionDto {
     text: string;
 
     @ApiProperty({
-        description: 'Категория возражения из справочника.',
-        example: 'Цена',
+        description:
+            'Подпись возражения: тема из справочника тем («Уже есть другая ' +
+            'система»); темы нет или тема «Другое» — категория возражения.',
+        example: 'Уже есть другая система',
         type: String,
     })
     categoryTitle: string;

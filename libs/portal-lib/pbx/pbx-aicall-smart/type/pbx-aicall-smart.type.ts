@@ -647,6 +647,11 @@ export const CALL_REPORT_REFUSAL_CODES = [
     'execution_issue',
 ] as const;
 export type CallReportRefusalCode = (typeof CALL_REPORT_REFUSAL_CODES)[number];
+/** Отказ «цена» и «конкурент» — единственное место, где записаны коды. */
+export const CALL_REPORT_REFUSAL_PRICE =
+    'price' satisfies CallReportRefusalCode;
+export const CALL_REPORT_REFUSAL_COMPETITOR =
+    'competitor' satisfies CallReportRefusalCode;
 export const CALL_REPORT_REFUSAL_ITEMS = [
     { CODE: 'price', VALUE: 'Цена (рыночная)', SORT: 100 },
     { CODE: 'competitor', VALUE: 'Конкурент (рыночная)', SORT: 200 },

@@ -69,6 +69,7 @@ function objectionOf(item: Json): CallPageObjectionView | null {
         handling: text(item.handling),
         handled: asBoolean(item.handled),
         category: text(item.category),
+        topic: text(item.topic),
         quote: text(item.quote),
         outcome: text(item.outcome),
         reaction: text(item.reaction),

@@ -56,6 +56,8 @@ export interface CallPageObjectionView {
     handling: string | null;
     handled: boolean | null;
     category: string | null;
+    /** Тема возражения (focus-v3.1) — подробнее категории; старый разбор — null. */
+    topic: string | null;
     quote: string | null;
     outcome: string | null;
     reaction: string | null;

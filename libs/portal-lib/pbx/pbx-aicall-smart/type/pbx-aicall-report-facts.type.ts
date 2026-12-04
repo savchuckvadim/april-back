@@ -84,6 +84,11 @@ export const CALL_REPORT_OBJECTION_TOPICS = [
 ] as const;
 export type CallReportObjectionTopic =
     (typeof CALL_REPORT_OBJECTION_TOPICS)[number];
+/** Темы «уже есть другая система» и «другое» — единственное место кодов. */
+export const CALL_REPORT_OBJECTION_TOPIC_HAS_COMPETITOR =
+    'has_competitor' satisfies CallReportObjectionTopic;
+export const CALL_REPORT_OBJECTION_TOPIC_OTHER =
+    'other' satisfies CallReportObjectionTopic;
 export const CALL_REPORT_OBJECTION_TOPIC_ITEMS = [
     { CODE: 'no_time', VALUE: 'Нет времени, отчётный период', SORT: 100 },
     {
