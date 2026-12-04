@@ -68,6 +68,9 @@ export class QueueDispatcherService {
         @InjectQueue(QueueNames.EVENT_SALES_PERIOD_DIGEST_RUN)
         private readonly eventSalesPeriodDigestRunQueue: Queue,
 
+        @InjectQueue(QueueNames.EVENT_SALES_REPORT_KPI_RESEND)
+        private readonly eventSalesReportKpiResendQueue: Queue,
+
         //очепедь для ожидания данных в тишине
         @InjectQueue(QueueNames.EVENT_SILENT)
         private readonly eventSilentQueue: Queue,
@@ -178,6 +181,9 @@ export class QueueDispatcherService {
 
             case QueueNames.EVENT_SALES_PERIOD_DIGEST_RUN:
                 return this.eventSalesPeriodDigestRunQueue;
+
+            case QueueNames.EVENT_SALES_REPORT_KPI_RESEND:
+                return this.eventSalesReportKpiResendQueue;
 
             case QueueNames.EVENT_SILENT:
                 return this.eventSilentQueue;

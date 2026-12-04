@@ -5,10 +5,16 @@ import { RedisService } from '@lib/core/redis/redis.service';
 import { WsService } from '@/core/ws';
 import { QueueConcurrencyService } from '@/modules/queue/concurrency/queue-concurrency.service';
 import { QueueDispatcherService } from '@/modules/queue/dispatch/queue-dispatcher.service';
+import {
+    EVENT_FLOW_SUBJECT_CLAIM_TTL_SECONDS,
+    EnumEventFlowStatus,
+    EventFlowEnqueueService,
+    EventFlowStatusService,
+    EventFlowSubjectLockService,
+    EventReportJournalStore,
+} from '@lib/event-report-flow';
 import { EventSalesFlowDto } from '../dto/event-sale-flow/event-sales-flow.dto';
 import { EventFlowJobData } from '../dto/event-flow-job.dto';
-import { EnumEventFlowStatus } from '../dto/response/event-flow-operation.dto';
-import { EVENT_FLOW_SUBJECT_CLAIM_TTL_SECONDS } from '../constants/event-flow.const';
 import {
     EnumEventItemResultType,
     EnumWorkStatusCode,
@@ -21,7 +27,6 @@ import {
 import { EventSalesController } from '../controllers/event-sales.controller';
 import { EventFlowProcessor } from '../queue/event-flow.processor';
 import { EventFlowDuplicateGuardService } from '../services/flow-guard/event-flow-duplicate-guard.service';
-import { EventFlowStatusService } from '../services/status/event-flow-status.service';
 import { EventReportUseCase } from '../use-cases/event-report.use-case';
 import { EventReportTmcUseCase } from '../../event-report-tmc/use-cases/event-report-tmc.use-case';
 import { FakeRedisClient } from './fake-redis.fixture';
@@ -73,25 +78,41 @@ const makeStatuses = () => {
 
 type DispatchArgs = [string, string, EventFlowJobData, string, object];
 
+/** Журнал отчёта — заглушка: его хранилище проверяется в библиотеке. */
+const makeJournal = () => ({
+    recordQueued: jest.fn().mockResolvedValue(undefined),
+    markRunning: jest.fn().mockResolvedValue(undefined),
+    markDone: jest.fn().mockResolvedValue(undefined),
+    markFailed: jest.fn().mockResolvedValue(undefined),
+});
+
 const setup = (execute: jest.Mock) => {
     const client = new FakeRedisClient();
     const statuses = makeStatuses();
-    const guard = new EventFlowDuplicateGuardService(
+    const journal = makeJournal();
+    const lock = new EventFlowSubjectLockService(
         { getClient: () => client } as unknown as RedisService,
         statuses,
     );
+    const guard = new EventFlowDuplicateGuardService(lock);
     const dispatch = jest.fn<Promise<object>, DispatchArgs>(() =>
         Promise.resolve({}),
     );
-    const controller = new EventSalesController(
+    // Постановка — настоящая, та же, что у «Повторить» в админке.
+    const enqueue = new EventFlowEnqueueService(
         { dispatch } as unknown as QueueDispatcherService,
         statuses,
+        lock,
+        journal as unknown as EventReportJournalStore,
+    );
+    const controller = new EventSalesController(
+        statuses,
+        enqueue,
         {} as unknown as ConstructorParameters<typeof EventSalesController>[2],
         {
             assertValid: () => Promise.resolve(),
         } as unknown as ConstructorParameters<typeof EventSalesController>[3],
-        guard,
-        {} as unknown as ConstructorParameters<typeof EventSalesController>[5],
+        {} as unknown as ConstructorParameters<typeof EventSalesController>[4],
     );
     const processor = new EventFlowProcessor(
         { sendToClient: jest.fn() } as unknown as WsService,
@@ -106,6 +127,7 @@ const setup = (execute: jest.Mock) => {
                 }),
         } as unknown as QueueConcurrencyService,
         guard,
+        journal as unknown as EventReportJournalStore,
     );
     /** Отправка отчёта менеджером — как её принимает ручка. */
     const post = (operationId: string) =>
@@ -121,7 +143,7 @@ const setup = (execute: jest.Mock) => {
             queue: { add: jest.fn() },
         } as unknown as Job<EventFlowJobData>);
     };
-    return { client, statuses, dispatch, post, runLastJob };
+    return { client, statuses, dispatch, journal, post, runLastJob };
 };
 
 describe('Отчёт упал на записи — новый отчёт по тому же делу проходит', () => {
@@ -189,6 +211,34 @@ describe('«Повторить» — тот же operationId', () => {
         expect(execute).toHaveBeenCalledTimes(2);
         expect((await statuses.get(DOMAIN, 'op-1'))?.status).toBe(
             EnumEventFlowStatus.DONE,
+        );
+    });
+
+    it('журнал: приём — без строки повтора, «Повторить» — строка повтора из фрейма', async () => {
+        const execute = jest.fn().mockRejectedValueOnce(bitrixFailure());
+        const { journal, post, runLastJob } = setup(execute);
+        await post('op-1');
+        await runLastJob().catch(() => undefined);
+
+        await post('op-1');
+
+        expect(journal.recordQueued).toHaveBeenCalledTimes(2);
+        const [first, second] = journal.recordQueued.mock.calls as [
+            unknown[],
+            unknown[],
+        ];
+        expect(first[0]).toMatchObject({
+            domain: DOMAIN,
+            operationId: 'op-1',
+            client: { companyId: 77771, taskId: 828507 },
+            lockSubject: { key: 'task:828507' },
+        });
+        expect(first[2]).toBeNull();
+        expect(second[2]).toMatchObject({ source: 'front', by: null });
+        expect(journal.markFailed).toHaveBeenCalledWith(
+            DOMAIN,
+            'op-1',
+            expect.objectContaining({ stage: EVENT_REPORT_BITRIX_STAGE.write }),
         );
     });
 

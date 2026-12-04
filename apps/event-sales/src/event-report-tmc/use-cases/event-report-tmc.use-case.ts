@@ -4,7 +4,7 @@ import { IBitrixBatchResponseResult } from '@/modules/bitrix/core/interface/bitr
 import { QueueDispatcherService } from '@/modules/queue/dispatch/queue-dispatcher.service';
 import { findBatchResult } from '../../shared/bitrix/prepare-batch-results.util';
 import { EventSalesFlowDto } from '../../event-report/dto/event-sale-flow/event-sales-flow.dto';
-import { EventSalesFlowResponseDto } from '../../event-report/dto/response/event-sales-flow-response.dto';
+import { EventSalesFlowResponseDto } from '@lib/event-report-flow';
 import { EventReportInitService } from '../../event-report/services/init/event-report-init.service';
 import { EventReportContext } from '../../event-report/services/context/event-report.context';
 import { EventReportEntityFlowService } from '../../event-report/services/entity/event-report-entity-flow.service';

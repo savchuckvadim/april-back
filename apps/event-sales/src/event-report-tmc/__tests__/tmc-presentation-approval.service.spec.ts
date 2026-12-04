@@ -2,7 +2,10 @@ import { QueueDispatcherService } from '@/modules/queue/dispatch/queue-dispatche
 import { QueueNames } from '@/modules/queue/constants/queue-names.enum';
 import { JobNames } from '@/modules/queue/constants/job-names.enum';
 import { AppCacheService } from '@lib/app-cache';
-import { EventFlowStatusService } from '../../event-report/services/status/event-flow-status.service';
+import {
+    EventFlowStatusService,
+    EventReportJournalStore,
+} from '@lib/event-report-flow';
 import { EventFlowJobData } from '../../event-report/dto/event-flow-job.dto';
 import { TmcPresentationApprovalService } from '../services/tmc-presentation-approval.service';
 import {
@@ -34,12 +37,22 @@ const makeService = ({
             ? Promise.reject(new Error('redis down'))
             : Promise.resolve({}),
     );
+    const recordQueued = jest.fn(() => Promise.resolve());
     const service = new TmcPresentationApprovalService(
         { dispatch } as unknown as QueueDispatcherService,
         { get, setQueued } as unknown as EventFlowStatusService,
         { get: cacheGet, set: cacheSet } as unknown as AppCacheService,
+        { recordQueued } as unknown as EventReportJournalStore,
     );
-    return { service, dispatch, setQueued, get, cacheGet, cacheSet };
+    return {
+        service,
+        dispatch,
+        setQueued,
+        get,
+        cacheGet,
+        cacheSet,
+        recordQueued,
+    };
 };
 
 const payload = {
@@ -96,6 +109,24 @@ describe('TmcPresentationApprovalService', () => {
                 data: expect.objectContaining({ source: 'робот' }) as unknown,
             }),
         );
+    });
+
+    it('согласование ложится в журнал отчётов на 3 дня — как отчёт из фрейма', async () => {
+        const { service, recordQueued } = makeService();
+
+        await service.accept(payload);
+
+        expect(recordQueued).toHaveBeenCalledTimes(1);
+        const [draft, queuedAt, retry] = recordQueued.mock
+            .calls[0] as unknown as [Record<string, unknown>, string, null];
+        expect(draft).toMatchObject({
+            domain: 'gsr.bitrix24.ru',
+            operationId: OPERATION_ID,
+            receivedAt: queuedAt,
+            client: { companyId: 48210 },
+            sender: { employeeId: 187 },
+        });
+        expect(retry).toBeNull();
     });
 
     it('живой статус (не «упала») — возвращает его, в очередь не ставит', async () => {

@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { AppCacheService } from '@lib/app-cache';
-import { EVENT_FLOW_CACHE_APP } from '../../event-report/constants/event-flow.const';
+import { EVENT_FLOW_CACHE_APP } from '@lib/event-report-flow';
 import { SideFlowName } from './side-flow.types';
 
 /** Адрес одного прогона сайд-джоба. */

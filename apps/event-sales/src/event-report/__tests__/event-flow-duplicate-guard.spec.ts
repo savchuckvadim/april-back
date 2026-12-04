@@ -1,23 +1,20 @@
 import { ConflictException } from '@nestjs/common';
 import { RedisService } from '@lib/core/redis/redis.service';
-import { EventSalesFlowDto } from '../dto/event-sale-flow/event-sales-flow.dto';
 import {
+    EVENT_FLOW_SETTLE,
+    EVENT_FLOW_SUBJECT_CLAIM_TTL_SECONDS,
+    EVENT_FLOW_SUBJECT_DONE_TTL_SECONDS,
     EnumEventFlowStatus,
     EventFlowOperationDto,
-} from '../dto/response/event-flow-operation.dto';
+    EventFlowStatusService,
+    EventFlowSubjectLockService,
+} from '@lib/event-report-flow';
+import { EventSalesFlowDto } from '../dto/event-sale-flow/event-sales-flow.dto';
 import {
     EnumEventItemResultType,
     EnumWorkStatusCode,
 } from '../types/report-types';
-import {
-    EVENT_FLOW_SUBJECT_CLAIM_TTL_SECONDS,
-    EVENT_FLOW_SUBJECT_DONE_TTL_SECONDS,
-} from '../constants/event-flow.const';
-import { EventFlowStatusService } from '../services/status/event-flow-status.service';
-import {
-    EVENT_FLOW_SETTLE,
-    EventFlowDuplicateGuardService,
-} from '../services/flow-guard/event-flow-duplicate-guard.service';
+import { EventFlowDuplicateGuardService } from '../services/flow-guard/event-flow-duplicate-guard.service';
 import { FakeRedisClient } from './fake-redis.fixture';
 
 const KEY = 'event-sales-flow:subject:garant.bitrix24.ru:task:769671';
@@ -54,7 +51,9 @@ const setup = (statuses: Record<string, EventFlowOperationDto> = {}) => {
         get: (_domain: string, operationId: string) =>
             Promise.resolve(statuses[operationId] ?? null),
     } as unknown as EventFlowStatusService;
-    return { client, guard: new EventFlowDuplicateGuardService(redis, status) };
+    // Замок — настоящий из библиотеки: гард только выводит предмет из отчёта.
+    const lock = new EventFlowSubjectLockService(redis, status);
+    return { client, guard: new EventFlowDuplicateGuardService(lock) };
 };
 
 describe('EventFlowDuplicateGuardService: второй отчёт по тому же делу', () => {

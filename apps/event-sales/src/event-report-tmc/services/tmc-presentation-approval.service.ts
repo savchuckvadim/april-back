@@ -3,12 +3,14 @@ import { QueueDispatcherService } from '@/modules/queue/dispatch/queue-dispatche
 import { QueueNames } from '@/modules/queue/constants/queue-names.enum';
 import { JobNames } from '@/modules/queue/constants/job-names.enum';
 import { AppCacheService } from '@lib/app-cache';
-import { EventFlowJobData } from '../../event-report/dto/event-flow-job.dto';
 import {
     EnumEventFlowStatus,
     EventFlowOperationDto,
-} from '../../event-report/dto/response/event-flow-operation.dto';
-import { EventFlowStatusService } from '../../event-report/services/status/event-flow-status.service';
+    EventFlowStatusService,
+    EventReportJournalStore,
+} from '@lib/event-report-flow';
+import { EventFlowJobData } from '../../event-report/dto/event-flow-job.dto';
+import { eventReportJournalDraft } from '../../event-report/lib/event-report-journal-draft';
 import { TmcPresentationApprovedDto } from '../dto/tmc-presentation-approved.dto';
 import {
     approvedPresentationOperationId,
@@ -67,6 +69,8 @@ export class TmcPresentationApprovalService {
         private readonly queue: QueueDispatcherService,
         private readonly status: EventFlowStatusService,
         private readonly appCache: AppCacheService,
+        // Журнал отчётов на 3 дня — как у отчёта из фрейма.
+        private readonly journal: EventReportJournalStore,
     ) {}
 
     /** Вызов робота бизнес-процесса: статус операции (принятой сейчас или раньше). */
@@ -147,6 +151,11 @@ export class TmcPresentationApprovalService {
             input.domain,
             operationId,
             queuedAt,
+        );
+        await this.journal.recordQueued(
+            eventReportJournalDraft(dto, operationId, queuedAt),
+            queuedAt,
+            null,
         );
         const jobData: EventFlowJobData = {
             operationId,

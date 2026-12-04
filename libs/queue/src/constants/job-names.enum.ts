@@ -129,6 +129,9 @@ export enum JobNames {
     /** Аудит сделок: прогон портала «как у крона» по кнопке админки */
     EVENT_SALES_DEAL_AUDIT_RUN_NOW = 'event-sales-deal-audit-run-now',
 
+    /** «Дослать KPI» по журналу отчёта из админки: предпросмотр или запись строк KPI */
+    EVENT_SALES_REPORT_KPI_RESEND = 'event-sales-report-kpi-resend',
+
     /** Поток документов: событие «документ сформирован» из конструктора */
     EVENT_SALES_DOCUMENT_FLOW = 'event-sales-document-flow',
 

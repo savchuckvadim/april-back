@@ -50,6 +50,7 @@ import { MethodologyAssistAdminModule } from './methodology-assist/methodology-a
 import { MethodologyPreviewAdminModule } from './methodology-preview/methodology-preview-admin.module';
 import { AnalysisPreviewAdminModule } from './analysis-preview/analysis-preview-admin.module';
 import { CallCatchUpAdminModule } from './call-catch-up/call-catch-up-admin.module';
+import { EventReportJournalAdminModule } from './event-report-journal/event-report-journal-admin.module';
 import { AiRagAdminModule } from '@lib/ai-rag';
 import { SalesAiAnalyticsAdminModule } from '@lib/sales-ai-analytics';
 import { AdminGarantPackageModule } from '@lib/garant/package';
@@ -149,6 +150,9 @@ import {
         // Догон звонков портала за период (подсчёт и запуск) и повторное
         // распознавание: задание воркеру event-sales, итог из Redis.
         CallCatchUpAdminModule,
+        // Отчёты «Звонков» с ошибкой за 3 дня (04.12.2026): журнал, «Повторить»
+        // и «Дослать KPI»; воркеры — в event-sales, общее — @lib/event-report-flow.
+        EventReportJournalAdminModule,
         // База знаний RAG: документы общие и по порталам (скрипты типов
         // звонков) — управление из админки, чтение агентами через event-sales.
         AiRagAdminModule,

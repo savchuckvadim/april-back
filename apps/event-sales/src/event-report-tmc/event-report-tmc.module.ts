@@ -7,7 +7,7 @@ import { EventReportInitService } from '../event-report/services/init/event-repo
 import { EventReportSettingsResolver } from '../event-report/services/settings/event-report-settings.resolver';
 import { EventReportActingManagerService } from '../event-report/services/acting-manager/event-report-acting-manager.service';
 import { EventReportImpersonationService } from '../event-report/services/impersonation/event-report-impersonation.service';
-import { EventFlowStatusService } from '../event-report/services/status/event-flow-status.service';
+import { EventReportFlowModule } from '@lib/event-report-flow';
 import { EventReportTmcUseCase } from './use-cases/event-report-tmc.use-case';
 import { TmcPresentationApprovalService } from './services/tmc-presentation-approval.service';
 import { TmcApprovalRescueService } from './services/tmc-approval-rescue.service';
@@ -24,8 +24,9 @@ import { RedisModule } from '@/core/redis/redis.module';
  * импортируется EventReportModule, а не наоборот (без цикла).
  *
  * Свои провайдеры stateless-сервисов отчёта (init, настройки, режим
- * руководителя, статусы) — отдельные инстансы: состояния у них нет, а
- * тянуть сюда EventReportModule нельзя.
+ * руководителя) — отдельные инстансы: состояния у них нет, а тянуть сюда
+ * EventReportModule нельзя. Статус операции и журнал отчётов — общие
+ * (EventReportFlowModule, @lib/event-report-flow).
  *
  * Контроллер — ручка согласования заявки для робота РПА (замена легаси
  * `/initpres/success`); живёт в приложении event-sales, в Swagger других
@@ -44,6 +45,8 @@ import { RedisModule } from '@/core/redis/redis.module';
         PortalAppSettingsModule,
         BxDepartmentModule,
         RedisModule,
+        // Статус операции отчёта — общий с админкой (@lib/event-report-flow).
+        EventReportFlowModule,
     ],
     controllers: [EventReportTmcController],
     providers: [
@@ -52,7 +55,6 @@ import { RedisModule } from '@/core/redis/redis.module';
         EventReportSettingsResolver,
         EventReportActingManagerService,
         EventReportImpersonationService,
-        EventFlowStatusService,
         TmcPresentationApprovalService,
         TmcApprovalRescueService,
         TmcApprovalRescueScheduler,

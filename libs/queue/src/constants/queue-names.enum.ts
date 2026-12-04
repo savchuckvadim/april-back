@@ -72,6 +72,13 @@ export enum QueueNames {
      * портала и Telegram); своя очередь по той же причине, что у аудита.
      */
     EVENT_SALES_PERIOD_DIGEST_RUN = 'event-sales-period-digest-run',
+    /**
+     * «Дослать KPI» по журналу отчёта «Звонков» из админки: строки «ОП KPI»
+     * и «ОП История» по сохранённому отчёту. Админка ставит джоб, воркер —
+     * ТОЛЬКО в event-sales (там сборщик строк отчёта); своя очередь по той
+     * же причине, что у аудита.
+     */
+    EVENT_SALES_REPORT_KPI_RESEND = 'event-sales-report-kpi-resend',
     //event service
     SERVICE_DEALS_SCHEDULE = 'service-deals-schedule',
     SERVICE_DEALS = 'service-deals',

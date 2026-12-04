@@ -1,14 +1,14 @@
+import {
+    EVENT_FLOW_SUBJECT_KIND,
+    EnumEventFlowStatus,
+    duplicateReportMessage,
+} from '@lib/event-report-flow';
 import { EventSalesFlowDto } from '../dto/event-sale-flow/event-sales-flow.dto';
-import { EnumEventFlowStatus } from '../dto/response/event-flow-operation.dto';
 import {
     EnumEventItemResultType,
     EnumWorkStatusCode,
 } from '../types/report-types';
-import {
-    EVENT_FLOW_SUBJECT_KIND,
-    duplicateReportMessage,
-    eventFlowSubjectOf,
-} from '../services/flow-guard/event-flow-subject';
+import { eventFlowSubjectOf } from '../services/flow-guard/event-flow-subject';
 
 const dto = (over: {
     taskId?: number;
@@ -77,7 +77,7 @@ describe('eventFlowSubjectOf: по чему второй отчёт — дубл
         ).toEqual({
             kind: EVENT_FLOW_SUBJECT_KIND.outcome,
             key: 'outcome:deal:27537:fail',
-            outcome: EnumWorkStatusCode.fail,
+            outcomeName: 'Отказ',
         });
     });
 
@@ -158,7 +158,7 @@ describe('duplicateReportMessage: что увидит менеджер', () => {
                 {
                     kind: EVENT_FLOW_SUBJECT_KIND.outcome,
                     key: 'outcome:deal:1:fail',
-                    outcome: EnumWorkStatusCode.fail,
+                    outcomeName: 'Отказ',
                 },
                 {
                     status: EnumEventFlowStatus.DONE,
