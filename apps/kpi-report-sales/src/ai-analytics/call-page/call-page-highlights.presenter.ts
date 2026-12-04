@@ -198,9 +198,12 @@ export function buildCallPageHighlights(
     // Без подсветки: «не относится к звонку» и ошибка, которой не было, —
     // её цитата (что прозвучало вместо) рядом с названием ошибки читалась
     // бы как сама ошибка; лента сделки такую цитату тоже не показывает.
+    // Неустойчивый пункт — тоже: его цитата не показывается (одна попытка
+    // из разошедшихся), значит, и места в разговоре у него нет.
     const checkpointIds = (view.methodology?.checkpoints ?? []).map(
         checkpoint =>
             checkpoint.status === 'not_applicable' ||
+            checkpoint.unstable === true ||
             (checkpoint.kind === 'error' && checkpoint.status === 'missed')
                 ? null
                 : collector.add({

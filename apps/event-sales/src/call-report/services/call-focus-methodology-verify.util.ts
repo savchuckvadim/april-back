@@ -19,7 +19,7 @@ import {
     type QuoteCheckRequest,
 } from '../contracts/methodology-quote-check.contract';
 import { METHODOLOGY_GROUP_PARALLEL } from './call-focus-methodology-groups.util';
-import { evaluateMethodologyOfDto } from './call-focus-methodology.util';
+import { modelCheckpointsOfDto } from './call-focus-methodology.util';
 import { settleWaveCall } from './call-focus-retry.util';
 
 /**
@@ -46,7 +46,6 @@ export interface MethodologyVerifyInput {
     resolved: ResolvedMethodology | null;
     /** Сырой ответ прохода методики (как его разбирает parseMethodologyPass). */
     passResult: unknown;
-    talkRatioMax: number | null;
     /** Реплики расшифровки, по которым собран текст для модели; нет — null. */
     segments: readonly TranscriptSegment[] | null;
 }
@@ -190,13 +189,13 @@ export async function verifyMethodologyOfDto(
 ): Promise<MethodologyVerifyOutcome> {
     const methodology = input.resolved?.methodology;
     if (methodology?.verify === undefined) return { completions: [] };
-    const checkpoints =
-        evaluateMethodologyOfDto(
-            input.dto,
-            input.resolved,
-            input.passResult,
-            input.talkRatioMax,
-        ).methodology?.checkpoints ?? [];
+    // Пункты по ответу модели до взаимоисключения и применимости: проверка
+    // цитат идёт раньше них (methodology-model-results).
+    const checkpoints = modelCheckpointsOfDto(
+        input.dto,
+        input.resolved,
+        input.passResult,
+    );
     const code = checkCheckpointQuotes(
         methodology,
         checkpoints,

@@ -20,8 +20,8 @@ import {
     DEAL_PROGRESS_MAX,
     DEAL_PROGRESS_MIN,
     METHODOLOGY_CAP_TARGETS,
-    MethodologyCheckpointLayoutDto,
-    MethodologyOutcomeLayoutDto,
+    MethodologyCheckpointStabilityResultDto,
+    MethodologyOutcomeStabilityDto,
     type CapTriggered,
     type CheckpointDisputeReason,
     type CheckpointKind,
@@ -165,9 +165,9 @@ export class AgentSpiralDto implements SpiralResult {
     full: boolean;
 }
 
-/** Итог пункта методики; группа и бейдж — MethodologyCheckpointLayoutDto. */
+/** Итог пункта методики; группа, бейдж и поля устойчивости — MethodologyCheckpointStabilityResultDto. */
 export class AgentCheckpointResultDto
-    extends MethodologyCheckpointLayoutDto
+    extends MethodologyCheckpointStabilityResultDto
     implements CheckpointResult
 {
     @ApiProperty({
@@ -391,9 +391,9 @@ export class AgentCapTriggeredDto implements CapTriggered {
     applied: boolean;
 }
 
-/** Итог методики в разборе; названия групп и цель — MethodologyOutcomeLayoutDto. */
+/** Итог методики в разборе; названия групп, цель и число неустойчивых — MethodologyOutcomeStabilityDto. */
 export class AgentMethodologyOutcomeDto
-    extends MethodologyOutcomeLayoutDto
+    extends MethodologyOutcomeStabilityDto
     implements MethodologyOutcome
 {
     @ApiProperty({

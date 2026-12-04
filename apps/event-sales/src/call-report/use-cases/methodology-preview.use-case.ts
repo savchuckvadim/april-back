@@ -159,7 +159,6 @@ export class MethodologyPreviewUseCase {
                           },
                           resolved,
                           passResult: outcome.result,
-                          talkRatioMax: outcome.talkRatioMax,
                           segments,
                       },
                       settings.deepAnalysisModel ?? undefined,

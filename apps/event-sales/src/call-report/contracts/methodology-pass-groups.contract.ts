@@ -122,8 +122,13 @@ const isNullSpirals = (result: unknown): boolean =>
  */
 function usableAnswer(
     answer: MethodologyGroupAnswer,
+    withVotes = false,
 ): MethodologyPassRaw | null {
-    const parsed = parseMethodologyPass(answer.result, answer.request.codes);
+    const parsed = parseMethodologyPass(
+        answer.result,
+        answer.request.codes,
+        withVotes,
+    );
     if (parsed === null) return null;
     if (answer.request.group === CHECKPOINT_GROUP_SPIRALS) {
         return parsed.spirals !== null || isNullSpirals(answer.result)
@@ -157,17 +162,19 @@ export const hasUncheckedGroups = (result: unknown): boolean =>
  * спирали из запроса спиралей. Группа, чей запрос не удался или вернул
  * мусор (не объект, ни одного своего пункта, у спиралей — не список), —
  * в `groupsUnchecked`: её пунктов в ответе нет, итог поставит им «не
- * применимо».
+ * применимо». `withVotes` — ответы групп сведены голосованием: признаки
+ * `unstable` и `votes` пунктов сохраняются; у ответов модели — нет.
  */
 export function mergeMethodologyGroupAnswers(
     order: readonly string[],
     answers: readonly MethodologyGroupAnswer[],
+    withVotes = false,
 ): MethodologyPassRaw {
     const byCode = new Map<string, MethodologyPassRaw['checkpoints'][number]>();
     const groupsUnchecked: string[] = [];
     let spirals: MethodologyPassRaw['spirals'] = null;
     for (const answer of answers) {
-        const parsed = usableAnswer(answer);
+        const parsed = usableAnswer(answer, withVotes);
         if (parsed === null) {
             groupsUnchecked.push(answer.request.group);
             continue;

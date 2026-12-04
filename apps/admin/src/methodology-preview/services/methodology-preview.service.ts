@@ -13,12 +13,21 @@ import {
     type MethodologyPreviewState,
 } from '@lib/call-lib/call-report/methodology';
 
+/**
+ * Срок задания проверки черновика, мс. С голосованием (passVotes: 3) проход
+ * методики — втрое больше запросов при том же пределе трёх одновременных:
+ * 6 групп × 3 и спирали — 7 волн по 30–60 с, то есть 3,5–7 минут, плюс
+ * повторы, таймаут зависшего запроса (до 180 с) и проверка цитат. Прежних
+ * 10 минут на это не хватало впритык (04.12.2026).
+ */
+export const METHODOLOGY_PREVIEW_JOB_TIMEOUT_MS = 25 * 60 * 1000;
+
 /** Проверка разовая: без повторов, следов в очереди не оставляет. */
 const PREVIEW_JOB_OPTIONS = {
     attempts: 1,
     removeOnComplete: true,
     removeOnFail: true,
-    timeout: 10 * 60 * 1000,
+    timeout: METHODOLOGY_PREVIEW_JOB_TIMEOUT_MS,
 } as const;
 
 export interface MethodologyPreviewStartInput {

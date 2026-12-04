@@ -147,6 +147,10 @@ export const CALL_PAGE_CHECKPOINT_DISPUTED_TITLE = 'Спорно';
 export const CALL_PAGE_CHECKPOINT_DISPUTED_DEPENDENCY_TITLE =
     'Не оценено: зависит от спорного пункта';
 
+/** Ответы модели по пункту разошлись (голосование) — вердикта нет. */
+export const CALL_PAGE_CHECKPOINT_UNSTABLE_TITLE =
+    'Не определить: ответы разошлись';
+
 /** Подпись уровня цели по его итогу: достигнут, нет, не определить. */
 export const CALL_PAGE_GOAL_LEVEL_STATUS_TITLES = {
     achieved: 'достигнута',

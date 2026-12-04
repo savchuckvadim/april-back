@@ -166,7 +166,6 @@ export const verify = (
             dto: DTO,
             resolved,
             passResult: pass,
-            talkRatioMax: null,
             segments,
         },
         deps,

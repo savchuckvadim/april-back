@@ -1,8 +1,11 @@
 import {
     CORE_CAPS,
     evaluateMethodology,
+    methodologyAppliesTo,
     methodologyDisplayTitle,
     methodologyPassModeOf,
+    modelCheckpointResults,
+    type CheckpointResult,
     type Methodology,
     type MethodologyAnalysisView,
     type MethodologyCap,
@@ -17,12 +20,16 @@ import {
     buildMethodologyPassPrompt,
     buildMethodologyPassSchema,
     modelCheckpointsFor,
-    parseMethodologyPass,
 } from '../contracts/methodology-pass.contract';
 import {
     buildMethodologyGroupRequests,
     type MethodologyPassRequest,
 } from '../contracts/methodology-pass-groups.contract';
+import {
+    methodologyPassOf,
+    withPassVotes,
+    type MethodologyPassVoting,
+} from './call-focus-methodology-votes.util';
 
 /**
  * Шаг «методика» фокус-разбора (этап 1 плана методики Полянского), вынесен
@@ -32,12 +39,14 @@ import {
  */
 
 /** Проход «методика» одним запросом (режим single, как было). */
-export interface MethodologySinglePassSpec {
+export interface MethodologySinglePassSpec extends MethodologyPassVoting {
     key: 'methodology';
     label: string;
     mode: 'single';
     prompt: string;
     schema: Record<string, unknown>;
+    /** Коды модельных пунктов запроса — только при голосовании. */
+    order?: string[];
 }
 
 /**
@@ -45,7 +54,7 @@ export interface MethodologySinglePassSpec {
  * запрос спиралей; ответы склеиваются в один ответ прохода
  * (call-focus-methodology-groups.util).
  */
-export interface MethodologyGroupsPassSpec {
+export interface MethodologyGroupsPassSpec extends MethodologyPassVoting {
     key: 'methodology';
     label: string;
     mode: 'groups';
@@ -70,7 +79,8 @@ function passLabelOf(methodology: Methodology): string {
 
 /**
  * Проход по пунктам типа звонка; методики нет или спрашивать нечего — null.
- * Режим прохода — из конфига методики (passMode, по умолчанию single).
+ * Режим прохода — из конфига методики (passMode, по умолчанию single),
+ * голосование — passVotes (call-focus-methodology-votes.util).
  */
 export function buildMethodologyPass(
     resolved: ResolvedMethodology | null,
@@ -79,28 +89,29 @@ export function buildMethodologyPass(
     if (resolved === null) return null;
     const { methodology } = resolved;
     const label = passLabelOf(methodology);
+    const order = modelCheckpointsFor(methodology, callType).map(
+        checkpoint => checkpoint.code,
+    );
     if (methodologyPassModeOf(methodology) === 'groups') {
         const requests = buildMethodologyGroupRequests(methodology, callType);
         if (requests.length === 0) return null;
-        return {
+        return withPassVotes(methodology, order, {
             key: 'methodology',
             label,
             mode: 'groups',
             requests,
-            order: modelCheckpointsFor(methodology, callType).map(
-                checkpoint => checkpoint.code,
-            ),
-        };
+            order,
+        });
     }
     const schema = buildMethodologyPassSchema(methodology, callType);
     if (schema === null) return null;
-    return {
+    return withPassVotes(methodology, order, {
         key: 'methodology',
         label,
         mode: 'single',
         prompt: buildMethodologyPassPrompt(methodology, callType),
         schema,
-    };
+    });
 }
 
 /**
@@ -195,12 +206,7 @@ export function evaluateMethodologyOfDto(
     const pass =
         methodology === null
             ? null
-            : parseMethodologyPass(
-                  passResult,
-                  modelCheckpointsFor(methodology, dto.callType ?? null).map(
-                      checkpoint => checkpoint.code,
-                  ),
-              );
+            : methodologyPassOf(methodology, dto.callType ?? null, passResult);
     return evaluateMethodology({
         view: toMethodologyView(dto, facts),
         methodology,
@@ -209,6 +215,32 @@ export function evaluateMethodologyOfDto(
         norms: { talkRatioPct: talkRatioMax },
         ...(verification ? { verification } : {}),
     });
+}
+
+/**
+ * Пункты по ответу модели — до взаимоисключения, применимости и правил
+ * кода: их проверяет проверка вердиктов (порядок расчёта: ответы модели →
+ * проверка цитат → взаимоисключение → применимость). Иначе пункт, который
+ * исключила ещё не оспоренная ошибка, ушёл бы из проверки, а после спора
+ * ошибки остался бы «выполнен» непроверенным. Методика не для этого типа
+ * звонка — пусто.
+ */
+export function modelCheckpointsOfDto(
+    dto: AgentCallAnalysisDto,
+    resolved: ResolvedMethodology | null,
+    passResult: unknown,
+): CheckpointResult[] {
+    const methodology = resolved?.methodology ?? null;
+    const callType = dto.callType ?? null;
+    if (methodology === null || !methodologyAppliesTo(methodology, callType)) {
+        return [];
+    }
+    return modelCheckpointResults(
+        methodology,
+        callType,
+        methodologyPassOf(methodology, callType, passResult),
+        isConnectionLostReported(dto),
+    );
 }
 
 /**

@@ -116,9 +116,15 @@ function contextPlaceOf(
     );
 }
 
-/** Спорить можно только с «выполнен» по ответу модели. */
+/**
+ * Спорить можно только с «выполнен» по ответу модели. Неустойчивый пункт
+ * (ответы попыток голосования разошлись) не проверяется: вердикта у него
+ * всё равно нет.
+ */
 const isCheckable = (result: CheckpointResult): boolean =>
-    result.status === 'done' && result.source === 'model';
+    result.status === 'done' &&
+    result.source === 'model' &&
+    result.unstable !== true;
 
 /** Проверки кодом: цитата есть и сказана той стороной, чьи слова нужны. */
 export function checkCheckpointQuotes(

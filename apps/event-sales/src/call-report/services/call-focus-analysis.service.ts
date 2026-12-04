@@ -100,7 +100,12 @@ import {
     methodologyCompletionsOf,
     runMethodologyGroups,
     settleGroupFailures,
+    type MethodologyGroupsDeps,
 } from './call-focus-methodology-groups.util';
+import {
+    runMethodologyVotes,
+    unstableLogNote,
+} from './call-focus-methodology-votes.util';
 import {
     methodologyPassToStore,
     reusableMethodologyPass,
@@ -666,7 +671,6 @@ export class CallFocusAnalysisService {
                     dto,
                     resolved,
                     passResult: methodologyResult,
-                    talkRatioMax: materials.talkRatioMax,
                     segments: options?.segments ?? null,
                 },
                 options?.model,
@@ -695,7 +699,11 @@ export class CallFocusAnalysisService {
                     `Фокус-разбор (${domain}): ограничителей сработало ${applied.capsTriggered} (срезано ${applied.capsApplied})` +
                         (applied.methodology
                             ? `, методика ${applied.methodology.code}: пунктов ${applied.methodology.checkpointsDone}/${applied.methodology.checkpointsTotal}` +
-                              (disputed ? `, спорных ${disputed}` : '')
+                              (disputed ? `, спорных ${disputed}` : '') +
+                              unstableLogNote(
+                                  resolved?.methodology ?? null,
+                                  applied.methodology,
+                              )
                             : ''),
                 );
             }
@@ -830,7 +838,9 @@ export class CallFocusAnalysisService {
      * склеены в один (call-focus-methodology-groups.util). Сорвавшаяся
      * группа повторяется один раз; не удался и повтор — в журнал и не
      * больше одной тревоги на проход, проход идёт дальше без неё (разбор
-     * неполный — focusIncompleteParts).
+     * неполный — focusIncompleteParts). Голосование (passVotes: 3) — три
+     * попытки на каждый запрос пунктов через тот же предел
+     * (call-focus-methodology-votes.util).
      */
     private callMethodology(
         pass: MethodologyPassSpec,
@@ -840,7 +850,7 @@ export class CallFocusAnalysisService {
         attempt: WaveAttempt,
         model?: string,
     ): Promise<FocusCompletion> {
-        if (pass.mode === 'single') {
+        if (pass.mode === 'single' && pass.votes === undefined) {
             return this.callFocus(
                 pass,
                 sharedContext,
@@ -850,9 +860,10 @@ export class CallFocusAnalysisService {
                 model,
             );
         }
-        return runMethodologyGroups(pass, {
-            // Тревога у запросов групп всегда отложена (попытка 1): на
-            // проход — не больше одной (settleGroupFailures).
+        const deps: MethodologyGroupsDeps = {
+            // Тревога у запросов групп и попыток голосования всегда
+            // отложена (попытка 1): на проход — не больше одной
+            // (settleGroupFailures).
             call: request =>
                 this.callFocus(
                     {
@@ -879,7 +890,10 @@ export class CallFocusAnalysisService {
                     this.settleDeps(),
                 ),
             warn: message => this.logger.warn(`${message} (${domain})`),
-        });
+        };
+        return pass.mode === 'groups' && pass.votes === undefined
+            ? runMethodologyGroups(pass, deps)
+            : runMethodologyVotes(pass, deps);
     }
 
     /** Синтез итоговых полей по выжимкам фокусов (ответ + usage); ошибку бросает. */

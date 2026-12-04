@@ -5,6 +5,7 @@ import {
     CHECKPOINT_ERROR_STATUS_TITLES,
     CHECKPOINT_STATUS_TITLES,
     CHECKPOINT_UNCHECKED_TITLE as UNCHECKED_STATUS_TITLE,
+    CHECKPOINT_UNSTABLE_TITLE as UNSTABLE_STATUS_TITLE,
     disputedTitleOf,
     type CheckpointDisputeReason,
 } from '@lib/call-lib';
@@ -179,6 +180,8 @@ function checkpointStatusText(
 ): string | undefined {
     // Не проверенный из-за сбоя группы — так и подписан (02.12.2026).
     if (item.unchecked === true) return UNCHECKED_STATUS_TITLE;
+    // Ответы модели разошлись (голосование) — вердикта нет (04.12.2026).
+    if (item.unstable === true) return UNSTABLE_STATUS_TITLE;
     // Спорный вердикт — «спорно: причина» (проверка вердиктов методики).
     if (item.disputed === true) {
         return disputedTitleOf(disputeReasonsOf(item.disputeReasons));

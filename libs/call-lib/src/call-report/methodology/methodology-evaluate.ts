@@ -17,6 +17,7 @@ import {
     isCallEndCap,
     isConnectionLostFacts,
 } from './methodology-connection-lost';
+import { stillUncheckedQuotes } from './methodology-exclusion';
 import type {
     CapTriggered,
     CheckpointResult,
@@ -206,8 +207,8 @@ export function evaluateMethodology(
                   input.norms,
                   input.verification?.disputes,
               );
-    // Пункт с неизвестным вердиктом (спорный, не проверен) ограничители не
-    // видят: условие на нём не срабатывает.
+    // Пункт с неизвестным вердиктом (спорный, неустойчивый, не проверен)
+    // ограничители не видят: условие на нём не срабатывает.
     const statuses = conditionStatusesOf(checkpoints);
     const context: MethodologyConditionContext = {
         facts,
@@ -275,8 +276,14 @@ function outcomeOf(
         ...(counters.checkpointsDisputed !== undefined
             ? { checkpointsDisputed: counters.checkpointsDisputed }
             : {}),
+        ...(counters.checkpointsUnstable !== undefined
+            ? { checkpointsUnstable: counters.checkpointsUnstable }
+            : {}),
         ...listField('groupsUnchecked', groupsUnchecked),
-        ...listField('quotesUnchecked', verification?.quotesUnchecked),
+        ...listField(
+            'quotesUnchecked',
+            stillUncheckedQuotes(verification?.quotesUnchecked, checkpoints),
+        ),
         spirals,
         spiralsFull:
             spirals === null

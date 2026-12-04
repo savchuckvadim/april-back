@@ -37,7 +37,6 @@ describe('verifyMethodologyOfDto', () => {
                     dto: DTO,
                     resolved: null,
                     passResult: PASS,
-                    talkRatioMax: null,
                     segments: SEGMENTS,
                 },
                 deps,

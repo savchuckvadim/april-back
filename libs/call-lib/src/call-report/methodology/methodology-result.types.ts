@@ -10,6 +10,10 @@ import type {
 import type { MethodologyNorms } from './methodology-condition';
 import type { MethodologyGoalOutcome } from './methodology-goal.types';
 import type {
+    CheckpointStabilityResultFields,
+    CheckpointVoteFields,
+} from './methodology-stability.types';
+import type {
     CheckpointDisputeReason,
     MethodologyVerification,
 } from './methodology-verify.types';
@@ -24,8 +28,11 @@ import type {
 export const CHECKPOINT_SOURCES = ['model', 'rule'] as const;
 export type CheckpointSource = (typeof CHECKPOINT_SOURCES)[number];
 
-/** Итог пункта методики в разборе. */
-export interface CheckpointResult {
+/**
+ * Итог пункта методики в разборе; взаимоисключение, применимость и
+ * голосование — methodology-stability.types.
+ */
+export interface CheckpointResult extends CheckpointStabilityResultFields {
     code: string;
     /** Формулировка пункта — менеджер видит её дословно. */
     title: string;
@@ -136,6 +143,11 @@ export interface MethodologyOutcome {
      */
     checkpointsDisputed?: number;
     /**
+     * Сколько пунктов неустойчивы — ответы модели разошлись (любого вида,
+     * обязательных и нет); есть, только когда такие пункты есть.
+     */
+    checkpointsUnstable?: number;
+    /**
      * Проверка вердиктов (`verify`): коды пунктов, чью цитату проверить не
      * удалось, — спорными они не помечены: короткая или неразличимая
      * цитата без дословного вхождения в расшифровку, запрос проверки
@@ -198,9 +210,12 @@ export interface MethodologyAnalysisView {
     connectionLost?: boolean;
 }
 
-/** Сырой ответ прохода «методика» после разбора JSON модели. */
+/**
+ * Сырой ответ прохода «методика» после разбора JSON модели. Сведённый
+ * ответ трёх попыток (голосование) несёт у пункта `unstable` и `votes`.
+ */
 export interface MethodologyPassRaw {
-    checkpoints: {
+    checkpoints: ({
         code: string;
         status: CheckpointStatus;
         quote: string | null;
@@ -210,7 +225,7 @@ export interface MethodologyPassRaw {
          */
         startSec: number | null;
         endSec: number | null;
-    }[];
+    } & CheckpointVoteFields)[];
     /** null — спирали не запрашивались. */
     spirals: SpiralResult[] | null;
     /**
