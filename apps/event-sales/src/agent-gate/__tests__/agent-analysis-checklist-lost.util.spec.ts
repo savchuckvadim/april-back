@@ -1,5 +1,6 @@
 import { Logger } from '@nestjs/common';
 import { buildCallReportSmartFields } from '@lib/call-lib/call-report/services/call-report-smart-fields.builder';
+import type { CallReportSmartWriteMode } from '@lib/call-lib/call-report/services/call-report-smart-writer.types';
 import {
     CALL_REPORT_ISSUE_CONNECTION_LOST,
     CALL_REPORT_OUTCOME_CONNECTION_LOST,
@@ -195,8 +196,14 @@ describe('читатели полей чек-листов при обрыве с
         quiet(),
     );
 
-    /** Поля карточки по разбору; ключи нужных полей — свои имена. */
-    const fieldsOf = (dto: AgentCallAnalysisDto): Record<string, unknown> =>
+    /**
+     * Поля карточки по разбору; ключи нужных полей — свои имена. Режим —
+     * новая карточка или обновление существующей.
+     */
+    const fieldsOf = (
+        dto: AgentCallAnalysisDto,
+        mode: CallReportSmartWriteMode,
+    ): Record<string, unknown> =>
         buildCallReportSmartFields(
             buildAgentSmartItemInput({
                 row: { id: '42', activityId: '101', text: 'текст' } as never,
@@ -221,19 +228,29 @@ describe('читатели полей чек-листов при обрыве с
                 enumItems: {},
             },
             quiet(),
+            mode,
         ) as Record<string, unknown>;
 
-    it('карточка: итоги и недошедшие пункты не пишутся (не «Нет»), выполненные — «Да»', () => {
-        const ruledFields = fieldsOf(ruled);
+    it('новая карточка: итоги и недошедшие пункты не пишутся (не «Нет»), выполненные — «Да»', () => {
+        const ruledFields = fieldsOf(ruled, 'create');
         expect(ruledFields).not.toHaveProperty('hvostDone');
         expect(ruledFields).not.toHaveProperty('hvostDesire');
         expect(ruledFields).not.toHaveProperty('fiveKDone');
         expect(ruledFields).not.toHaveProperty('fiveKColleagues');
         expect(ruledFields.hvostOffered).toBe(1);
 
-        const oldFields = fieldsOf(old);
+        const oldFields = fieldsOf(old, 'create');
         expect(oldFields.hvostDone).toBe(0);
         expect(oldFields.hvostDesire).toBe(0);
+    });
+
+    it('существующая карточка: «не оценено» снимает значения прошлого разбора, «Да» остаётся', () => {
+        const ruledFields = fieldsOf(ruled, 'update');
+        expect(ruledFields.hvostDone).toBe(0);
+        expect(ruledFields.hvostDesire).toBe(0);
+        expect(ruledFields.fiveKDone).toBe(0);
+        expect(ruledFields.fiveKColleagues).toBe(0);
+        expect(ruledFields.hvostOffered).toBe(1);
     });
 
     it('лента сделки: записи «Хвост НЕ ПРОЙДЕН» и «5К НЕ ЗАКРЫТО» нет', () => {

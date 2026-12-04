@@ -8,6 +8,7 @@ import {
     withBitrixResponse,
 } from './call-report-smart-failure';
 import { buildCallReportSmartFields } from './call-report-smart-fields.builder';
+import { CallReportSmartResetFallback } from './call-report-smart-reset-fallback';
 import { CallReportSmartInfo } from './call-report-smart-resolver.service';
 import { CallReportSmartTimelineWriter } from './call-report-smart-timeline.writer';
 import { CallReportSmartItemInput } from './call-report-smart-writer.types';
@@ -28,13 +29,15 @@ export * from './call-report-smart-writer.types';
  *
  * Разложено по ответственностям (лимит файла): раскладка входа по полям —
  * call-report-smart-fields.builder, форматы значений — field-set,
- * деградация под row size — call-report-smart-degradation, полные тексты
- * выброшенных полей — call-report-smart-timeline.writer. Здесь — upsert по
- * xmlId и контроль факта сохранения связей.
+ * деградация под row size — call-report-smart-degradation, повтор без
+ * сбросов — call-report-smart-reset-fallback, полные тексты выброшенных
+ * полей — call-report-smart-timeline.writer. Здесь — upsert по xmlId и
+ * контроль факта сохранения связей.
  */
 export class CallReportSmartWriterService {
     private readonly logger = new Logger(CallReportSmartWriterService.name);
     private readonly degradation: CallReportSmartDegradation;
+    private readonly resetFallback: CallReportSmartResetFallback;
     private readonly timeline: CallReportSmartTimelineWriter;
     /**
      * Текст ошибки последнего частичного update (поля разбора не записались,
@@ -53,6 +56,12 @@ export class CallReportSmartWriterService {
         // (и подменяются в тестах) через writer.logger.
         this.degradation = new CallReportSmartDegradation(
             smartInfo,
+            this.logger,
+        );
+        this.resetFallback = new CallReportSmartResetFallback(
+            bitrix,
+            smartInfo,
+            this.degradation,
             this.logger,
         );
         this.timeline = new CallReportSmartTimelineWriter(
@@ -99,7 +108,12 @@ export class CallReportSmartWriterService {
             }
         }
 
-        const fields = this.buildFields(input, { isCreate: true });
+        const fields = buildCallReportSmartFields(
+            input,
+            this.smartInfo,
+            this.logger,
+            'create',
+        );
         if (xmlId) fields.xmlId = xmlId;
         // Отказ Битрикса — с описанием из тела ответа: у axios в message
         // только «status code 400», причина лежит в response.data.
@@ -151,22 +165,21 @@ export class CallReportSmartWriterService {
         return existingId;
     }
 
-    /** Частичный update существующего элемента (общий путь upsert-веток). */
+    /**
+     * Частичный update существующего элемента (общий путь upsert-веток):
+     * поля без значения не трогаются, null-поля разбора снимаются; отказ
+     * портала на сбросы — повтор без них (CallReportSmartResetFallback).
+     */
     private async updateItem(
         existingId: number,
         xmlId: string,
         input: CallReportSmartItemInput,
     ): Promise<void> {
         try {
-            const sent = this.buildFields(input) as Record<string, unknown>;
-            const { response, dropped } = await this.degradation.write(
-                sent,
-                fields =>
-                    this.bitrix.item.update(
-                        existingId,
-                        this.smartInfo.entityTypeId as never,
-                        fields as Partial<IBXItem>,
-                    ),
+            const { response, dropped, sent } = await this.resetFallback.update(
+                existingId,
+                input,
+                this.portalDomain,
             );
             this.verifyLinks(sent, response, input, existingId);
             await this.timeline.postDropped(existingId, dropped, input, {
@@ -278,17 +291,5 @@ export class CallReportSmartWriterService {
             );
             return null;
         }
-    }
-
-    private buildFields(
-        input: CallReportSmartItemInput,
-        options?: { isCreate?: boolean },
-    ): Partial<IBXItem> {
-        return buildCallReportSmartFields(
-            input,
-            this.smartInfo,
-            this.logger,
-            options,
-        );
     }
 }
