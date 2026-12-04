@@ -93,6 +93,10 @@ export interface CallPageCheckpointView {
     disputeReasons?: CheckpointDisputeReason[];
     /** Правило не оценено: его условие — спорный пункт; нет — оценено. */
     dependsOnDisputed?: true;
+    /** Ответы модели по пункту разошлись — вердикта нет; нет — вердикт есть. */
+    unstable?: true;
+    /** Код ошибки, из-за которой пункт не засчитан (взаимоисключение); нет — не исключён. */
+    excludedBy?: string;
     /** Код группы и бейдж пункта (раскладка «от цели»); нет — не заданы. */
     group?: string;
     badge?: string;

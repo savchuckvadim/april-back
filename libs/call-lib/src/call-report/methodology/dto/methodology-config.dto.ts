@@ -30,10 +30,8 @@ import {
     type MethodologySpirals,
 } from '../methodology.types';
 import type { MethodologyVerify } from '../methodology-verify.types';
-import {
-    MethodologyCheckpointFailDto,
-    MethodologyGoalFieldsDto,
-} from './methodology-goal-config.dto';
+import { MethodologyGoalFieldsDto } from './methodology-goal-config.dto';
+import { MethodologyCheckpointStabilityDto } from './methodology-stability-config.dto';
 
 /**
  * Swagger-описание конфига методики для генерируемого клиента админки:
@@ -78,9 +76,9 @@ export class MethodologyConditionDto implements MethodologyCondition {
     checkpoint?: string;
 }
 
-/** Чек-пункт методики; `fail` — methodology-goal-config.dto. */
+/** Чек-пункт методики; `fail`, `excludedBy` и `applicable` — methodology-stability-config.dto. */
 export class MethodologyCheckpointDto
-    extends MethodologyCheckpointFailDto
+    extends MethodologyCheckpointStabilityDto
     implements MethodologyCheckpoint
 {
     @ApiProperty({

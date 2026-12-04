@@ -8,6 +8,7 @@ import {
     validateGroupLimit,
 } from './methodology-checkpoint.validator';
 import { parseGoalFields } from './methodology-goal.validator';
+import { validateCheckpointStability } from './methodology-stability-refs.validator';
 import {
     isCallType,
     isRecord,
@@ -290,6 +291,7 @@ export function parseMethodology(input: unknown): MethodologyParseResult {
     );
     const caps = parseCaps(input.caps, allowedTypes, checkpointCodes, errors);
     validateErrorConditions(checkpoints, caps, errors);
+    validateCheckpointStability(checkpoints, input.checkpoints, errors);
     const spirals = parseSpirals(input.spirals, allowedTypes, errors);
     const sectionAnchors = parseAnchors(input.sectionAnchors, errors);
     const relevance = parseRelevance(input.relevance, allowedTypes, errors);

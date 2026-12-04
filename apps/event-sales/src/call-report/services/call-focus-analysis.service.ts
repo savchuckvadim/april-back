@@ -666,7 +666,6 @@ export class CallFocusAnalysisService {
                     dto,
                     resolved,
                     passResult: methodologyResult,
-                    talkRatioMax: materials.talkRatioMax,
                     segments: options?.segments ?? null,
                 },
                 options?.model,

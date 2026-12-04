@@ -47,8 +47,9 @@ export class CallPageCheckpointDto {
         description:
             'Тон пункта для показа, посчитан сервером с учётом вида пункта: ' +
             'good — проверка выполнена или ошибки нет, bad — проверка ' +
-            'пропущена или ошибка допущена, neutral — не относится к звонку ' +
-            'или не проверен. Красить пункт по тону, а не по status.',
+            'пропущена или ошибка допущена, neutral — не относится к звонку, ' +
+            'не проверен, спорно или ответы модели разошлись. Красить пункт ' +
+            'по тону, а не по status.',
         enum: CHECKPOINT_TONES,
         example: 'bad',
     })
@@ -148,6 +149,27 @@ export class CallPageCheckpointDto {
         example: true,
     })
     dependsOnDisputed?: true;
+
+    @ApiPropertyOptional({
+        description:
+            'Ответы модели по пункту разошлись (голосование трёх попыток) — ' +
+            'вердикта нет: подпись статуса «Не определить: ответы разошлись», ' +
+            'тон neutral, как у спорного; пункт не засчитывается и не ' +
+            'штрафует. Нет — вердикт есть.',
+        type: Boolean,
+        example: true,
+    })
+    unstable?: boolean;
+
+    @ApiPropertyOptional({
+        description:
+            'Пункт не засчитан из-за найденной ошибки (взаимоисключение): ' +
+            'формулировка этой ошибки; статус missed, цитаты нет. Нет — ' +
+            'пункт не исключён.',
+        example: 'Позвонил по обратной связи вместо решения',
+        type: String,
+    })
+    excludedByTitle?: string;
 
     @ApiPropertyOptional({
         description:

@@ -2,6 +2,7 @@ import {
     CALL_REPORT_SECTIONS,
     CHECKPOINT_DISPUTED_DEPENDENCY_TITLE,
     CHECKPOINT_UNCHECKED_TITLE,
+    CHECKPOINT_UNSTABLE_TITLE,
     disputedTitleOf,
     methodologyDisplayTitle,
 } from '@lib/call-lib';
@@ -78,6 +79,11 @@ function checkpointLine(checkpoint: AgentCheckpointResultDto): string {
     // «спорно» с причиной: ненадёжный вердикт фактом не подаётся.
     if (checkpoint.disputed === true) {
         return `${disputedTitleOf(checkpoint.disputeReasons)} — ${checkpoint.title}${optional}${quoteNote(checkpoint)}`;
+    }
+    // Ответы модели разошлись (голосование) — вердикта нет: без ✓ и ✗ и без
+    // цитаты одной из попыток.
+    if (checkpoint.unstable === true) {
+        return `${CHECKPOINT_UNSTABLE_TITLE} — ${checkpoint.title}${optional}`;
     }
     if (checkpoint.unchecked === true) {
         return `${mark} ${checkpoint.title}${optional} — ${CHECKPOINT_UNCHECKED_TITLE}`;

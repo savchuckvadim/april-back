@@ -9,6 +9,7 @@ import type {
     MethodologyCheckpointFailField,
     MethodologyGoalFields,
 } from './methodology-goal.types';
+import type { MethodologyCheckpointStabilityFields } from './methodology-stability.types';
 
 /**
  * Методика продаж как КОНФИГ (решения владельца 27.10 и 01.11.2026): набор
@@ -166,8 +167,10 @@ export interface MethodologyCondition {
 /** Предел длины названия бейджа-фильтра пункта, в знаках. */
 export const CHECKPOINT_BADGE_MAX_LENGTH = 28;
 
-/** Пункт методики; `fail` — methodology-goal.types. */
-export interface MethodologyCheckpoint extends MethodologyCheckpointFailField {
+/** Пункт методики; `fail` — methodology-goal.types, `excludedBy` и `applicable` — methodology-stability.types. */
+export interface MethodologyCheckpoint
+    extends MethodologyCheckpointFailField,
+        MethodologyCheckpointStabilityFields {
     code: string;
     /** Формулировка, которую менеджер увидит в разборе дословно. */
     title: string;

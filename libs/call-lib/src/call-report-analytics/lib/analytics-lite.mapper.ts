@@ -108,8 +108,9 @@ export function mapMethodology(
  * Пункты методики со статусами (checkpoints разбора): только объекты с
  * непустым кодом и статусом из справочника; повтор кода — первое вхождение.
  * Пункт-ошибка несёт свой вид (список сверяет его с текущей методикой),
- * спорный пункт (проверка вердиктов) — пометку `disputed`. Нет методики
- * или массива → [].
+ * спорный пункт (проверка вердиктов) и неустойчивый (ответы модели
+ * разошлись, 04.12.2026) — пометку `disputed`: вердикта нет, в фильтрах
+ * пункт — «не проверялся». Нет методики или массива → [].
  */
 function mapPoints(
     methodology: Record<string, unknown> | null,
@@ -127,7 +128,9 @@ function mapPoints(
             code,
             status,
             ...(item.kind === 'error' ? { kind: 'error' as const } : {}),
-            ...(item.disputed === true ? { disputed: true as const } : {}),
+            ...(item.disputed === true || item.unstable === true
+                ? { disputed: true as const }
+                : {}),
         });
     }
     return points;

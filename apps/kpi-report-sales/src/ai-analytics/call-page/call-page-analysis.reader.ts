@@ -97,6 +97,7 @@ function checkpointOf(item: Json): CallPageCheckpointView | null {
     if (title === null || status === null) return null;
     const group = text(item.group);
     const badge = text(item.badge);
+    const excludedBy = text(item.excludedBy);
     return {
         code: text(item.code),
         title,
@@ -115,6 +116,10 @@ function checkpointOf(item: Json): CallPageCheckpointView | null {
             ? { dependsOnDisputed: true as const }
             : {}),
         ...(item.subject === 'client' ? { subject: 'client' as const } : {}),
+        // Устойчивость выводов (04.12.2026): ответы модели разошлись; пункт
+        // не засчитан из-за найденной ошибки.
+        ...(item.unstable === true ? { unstable: true as const } : {}),
+        ...(excludedBy !== null ? { excludedBy } : {}),
         // Раскладка «от цели» (03.12.2026): группа и бейдж пункта.
         ...(group !== null ? { group } : {}),
         ...(badge !== null ? { badge } : {}),

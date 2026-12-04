@@ -1,8 +1,11 @@
 import {
     CORE_CAPS,
     evaluateMethodology,
+    methodologyAppliesTo,
     methodologyDisplayTitle,
     methodologyPassModeOf,
+    modelCheckpointResults,
+    type CheckpointResult,
     type Methodology,
     type MethodologyAnalysisView,
     type MethodologyCap,
@@ -209,6 +212,37 @@ export function evaluateMethodologyOfDto(
         norms: { talkRatioPct: talkRatioMax },
         ...(verification ? { verification } : {}),
     });
+}
+
+/**
+ * Пункты по ответу модели — до взаимоисключения, применимости и правил
+ * кода: их проверяет проверка вердиктов (порядок расчёта: ответы модели →
+ * проверка цитат → взаимоисключение → применимость). Иначе пункт, который
+ * исключила ещё не оспоренная ошибка, ушёл бы из проверки, а после спора
+ * ошибки остался бы «выполнен» непроверенным. Методика не для этого типа
+ * звонка — пусто.
+ */
+export function modelCheckpointsOfDto(
+    dto: AgentCallAnalysisDto,
+    resolved: ResolvedMethodology | null,
+    passResult: unknown,
+): CheckpointResult[] {
+    const methodology = resolved?.methodology ?? null;
+    const callType = dto.callType ?? null;
+    if (methodology === null || !methodologyAppliesTo(methodology, callType)) {
+        return [];
+    }
+    return modelCheckpointResults(
+        methodology,
+        callType,
+        parseMethodologyPass(
+            passResult,
+            modelCheckpointsFor(methodology, callType).map(
+                checkpoint => checkpoint.code,
+            ),
+        ),
+        isConnectionLostReported(dto),
+    );
 }
 
 /**

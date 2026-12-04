@@ -6,8 +6,8 @@ import {
     CHECKPOINT_STATUSES,
     CHECKPOINT_SUBJECTS,
     METHODOLOGY_CAP_TARGETS,
-    MethodologyCheckpointLayoutDto,
-    MethodologyOutcomeLayoutDto,
+    MethodologyCheckpointStabilityResultDto,
+    MethodologyOutcomeStabilityDto,
     type CapTriggered,
     type CheckpointDisputeReason,
     type CheckpointKind,
@@ -21,9 +21,9 @@ import {
     type SpiralResult,
 } from '@lib/call-lib/call-report/methodology';
 
-/** Пункт методики в проверке: статус и цитата из разговора; группа и бейдж — из базы. */
+/** Пункт методики в проверке: статус и цитата из разговора; группа, бейдж и поля устойчивости — из базы. */
 export class PreviewCheckpointDto
-    extends MethodologyCheckpointLayoutDto
+    extends MethodologyCheckpointStabilityResultDto
     implements CheckpointResult
 {
     @ApiProperty({
@@ -263,9 +263,9 @@ export class PreviewCapDto implements CapTriggered {
     applied: boolean;
 }
 
-/** Пункты и спирали по черновику методики; названия групп и цель — из базы. */
+/** Пункты и спирали по черновику методики; названия групп, цель и число неустойчивых — из базы. */
 export class PreviewOutcomeDto
-    extends MethodologyOutcomeLayoutDto
+    extends MethodologyOutcomeStabilityDto
     implements MethodologyOutcome
 {
     @ApiProperty({

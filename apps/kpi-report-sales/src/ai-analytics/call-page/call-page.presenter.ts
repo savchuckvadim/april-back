@@ -118,6 +118,13 @@ function methodologyOf(
     // Строки по коду — блоку цели: критерий и причина ссылаются на ту же
     // подсветку, что строка пункта в списке.
     const rows = new Map<string, CallPageCheckpointDto>();
+    // Названия пунктов по коду — исключённому пункту: какая ошибка его сняла.
+    const titles = new Map(
+        methodology.checkpoints.map(checkpoint => [
+            checkpoint.code,
+            checkpoint.title,
+        ]),
+    );
     methodology.checkpoints.forEach((checkpoint, position) => {
         if (!isCheckpointStatus(checkpoint.status)) return;
         // Подпись и тон — по виду пункта (у ошибки «выполнен» — «ошибка
@@ -126,6 +133,9 @@ function methodologyOf(
             checkpoint,
             checkpoint.status,
             highlightIds[position] ?? null,
+            checkpoint.excludedBy === undefined
+                ? undefined
+                : titles.get(checkpoint.excludedBy),
         );
         checkpoints.push(row);
         if (checkpoint.code !== null && !rows.has(checkpoint.code)) {
@@ -133,12 +143,14 @@ function methodologyOf(
         }
     });
     // Ошибки в долю выполнения не входят — и в запасном счёте старых записей;
-    // спорный пункт — «не знаем»: ни в выполненные, ни в применимые.
+    // спорный и неустойчивый пункт — «не знаем»: ни в выполненные, ни в
+    // применимые.
     const applicable = checkpoints.filter(
         checkpoint =>
             checkpoint.status !== 'not_applicable' &&
             checkpoint.kind !== 'error' &&
-            !checkpoint.disputed,
+            !checkpoint.disputed &&
+            !checkpoint.unstable,
     );
     return {
         // Имя для людей (18.11.2026) — и у старых разборов: это показ, запись не меняется.
