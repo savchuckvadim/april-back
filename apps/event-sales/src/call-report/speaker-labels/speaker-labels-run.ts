@@ -15,11 +15,10 @@ import {
     type SpeakerLabelLine,
 } from '../contracts/call-speaker-labels.contract';
 import {
-    SPEAKER_LABELS_DEADLINE_MS,
     SPEAKER_LABELS_MAX_ATTEMPTS,
-    SPEAKER_LABELS_MAX_REQUESTS,
     SPEAKER_LABELS_MIN_COVERAGE,
 } from './speaker-labels.const';
+import type { SpeakerLabelsLimits } from './speaker-labels-limits.util';
 import {
     requiredAnswers,
     windowLabels,
@@ -32,8 +31,9 @@ import {
  * SPEAKER_LABELS_MAX_ATTEMPTS попыток на окно. Повтор — на временный сбой
  * поставщика, на ответ не той формы и на ответ, покрывший меньше
  * SPEAKER_LABELS_MIN_COVERAGE строк окна. Запросов всего не больше
- * `maxRequests`, весь проход — не дольше `deadlineMs`: вышел запас или срок
- * — SpeakerLabelsPassError. Один экземпляр — на один проход: счётчик и
+ * `maxRequests`, весь проход — не дольше `deadlineMs` (оба — по числу окон,
+ * speakerLabelsLimitsFor; срок общий на все окна): вышел запас или срок —
+ * SpeakerLabelsPassError. Один экземпляр — на один проход: счётчик, срок и
  * ответы с расходом принадлежат конкретной расшифровке.
  *
  * Тревогу «не ответил никто» шлюзу велим отложить: разметка не обязательна,
@@ -45,17 +45,6 @@ export type SpeakerLabelsGateway = Pick<
     StructuredLlmGateway,
     'structuredCompletionWithUsage'
 >;
-
-/** Пределы прохода; по умолчанию — константы, в тестах — свои. */
-export interface SpeakerLabelsLimits {
-    maxRequests: number;
-    deadlineMs: number;
-}
-
-export const DEFAULT_SPEAKER_LABELS_LIMITS: SpeakerLabelsLimits = {
-    maxRequests: SPEAKER_LABELS_MAX_REQUESTS,
-    deadlineMs: SPEAKER_LABELS_DEADLINE_MS,
-};
 
 /** Проход не удался: окно не разметилось, кончился запас запросов или срок. */
 export class SpeakerLabelsPassError extends Error {}
@@ -82,7 +71,8 @@ export class SpeakerLabelsRun {
     constructor(
         private readonly gateway: SpeakerLabelsGateway,
         private readonly context: SpeakerLabelsRunContext,
-        private readonly limits: SpeakerLabelsLimits = DEFAULT_SPEAKER_LABELS_LIMITS,
+        /** Пределы этого прохода — по числу его окон. */
+        private readonly limits: SpeakerLabelsLimits,
     ) {
         this.deadlineAt = Date.now() + limits.deadlineMs;
         this.system = speakerLabelsPromptOf(context.hint);

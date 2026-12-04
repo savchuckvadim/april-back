@@ -6,6 +6,10 @@ import {
     type ModelHandler,
 } from '../../conversation/__tests__/conversation-model.fixture';
 import { SPEAKER_LABEL_UNIT_MAX_CHARS } from '../speaker-labels.const';
+import {
+    DEFAULT_SPEAKER_LABELS_BUDGET,
+    type SpeakerLabelsBudget,
+} from '../speaker-labels-limits.util';
 import { runSpeakerLabelsPass } from '../speaker-labels.pass';
 import {
     alternatingLabels,
@@ -34,13 +38,13 @@ const input = (segments: TranscriptSegment[]) => ({
 const run = (
     handler: ModelHandler,
     segments: TranscriptSegment[],
-    limits?: { maxRequests: number; deadlineMs: number },
+    budget?: Partial<SpeakerLabelsBudget>,
 ) => {
     const model = fakeGateway(handler);
     const result = runSpeakerLabelsPass(
         model.gateway as never,
         input(segments),
-        limits,
+        { ...DEFAULT_SPEAKER_LABELS_BUDGET, ...budget },
     );
 
     return { model, result };
@@ -56,6 +60,9 @@ describe('runSpeakerLabelsPass', () => {
             ok: true,
             labels: ['manager', 'client', 'manager', 'client'],
             requests: 1,
+            // Одно окно — прежние пределы: 120 с и повтор.
+            windows: 1,
+            limits: { maxRequests: 2, deadlineMs: 120_000 },
         });
         expect(pass.completions).toHaveLength(1);
         expect(model.calls[0].options).toEqual({
@@ -235,30 +242,34 @@ describe('runSpeakerLabelsPass', () => {
             ).toBe(false);
         });
 
-        it('окон больше запаса запросов — проход не начинается', async () => {
+        it('окон больше предела — проход не начинается, срока и запаса нет', async () => {
             const { model, result } = run(
                 alternatingLabels,
                 unlabelledSegments(301),
-                { maxRequests: 2, deadlineMs: 60_000 },
+                { maxWindows: 2 },
             );
 
             const pass = await result;
 
-            expect(pass).toMatchObject({ ok: false, requests: 0 });
-            expect(pass.ok ? '' : pass.reason).toContain(
-                'нужно 3 запросов, предел 2',
-            );
+            expect(pass).toMatchObject({
+                ok: false,
+                requests: 0,
+                windows: 3,
+                limits: { maxRequests: 0, deadlineMs: 0 },
+            });
+            expect(pass.ok ? '' : pass.reason).toContain('окон 3, предел 2');
             expect(model.calls).toHaveLength(0);
         });
 
         it('запас запросов кончился на повторах — проход не удался', async () => {
+            // Два окна без запаса повторов: предел — 2 запроса.
             const { model, result } = run(
                 (call, index) =>
-                    index === 1
+                    index === 2
                         ? partialLabels(0.1)(call, index)
                         : alternatingLabels(call, index),
                 unlabelledSegments(151),
-                { maxRequests: 2, deadlineMs: 60_000 },
+                { retryReserve: 0 },
             );
 
             const pass = await result;
@@ -278,7 +289,7 @@ describe('runSpeakerLabelsPass', () => {
             const pass = await runSpeakerLabelsPass(
                 gateway as never,
                 input(unlabelledSegments(3)),
-                { maxRequests: 8, deadlineMs: 30 },
+                { ...DEFAULT_SPEAKER_LABELS_BUDGET, windowDeadlineMs: 30 },
             );
 
             expect(pass.ok).toBe(false);

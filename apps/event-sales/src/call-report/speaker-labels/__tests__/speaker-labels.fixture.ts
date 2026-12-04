@@ -3,9 +3,10 @@ import type {
     TranscriptSpeaker,
     TranscriptionPipelineView,
 } from '@lib/call-lib';
-import type {
-    ModelCall,
-    ModelHandler,
+import {
+    fakeGateway,
+    type ModelCall,
+    type ModelHandler,
 } from '../../conversation/__tests__/conversation-model.fixture';
 import type { SpeakerLabelsSettings } from '../speaker-labels-row.util';
 
@@ -140,6 +141,29 @@ export const alternatingLabels: ModelHandler = call => {
 
     return { labels };
 };
+
+/**
+ * Подставной шлюз, который отвечает через `delayMs` — для подменённых часов
+ * (jest.useFakeTimers); ответ — как у fakeGateway с тем же `handler`.
+ */
+export function delayedGateway(
+    delayMs: number,
+    handler: ModelHandler = alternatingLabels,
+) {
+    const model = fakeGateway(handler);
+    const answer = model.gateway.structuredCompletionWithUsage;
+    const structuredCompletionWithUsage = (
+        ...args: Parameters<typeof answer>
+    ): Promise<unknown> =>
+        answer(...args).then(
+            response =>
+                new Promise(resolve =>
+                    setTimeout(() => resolve(response), delayMs),
+                ),
+        );
+
+    return { ...model, gateway: { structuredCompletionWithUsage } };
+}
 
 /** Ответ модели только на первые `share` строк окна (доля 0..1). */
 export const partialLabels =
