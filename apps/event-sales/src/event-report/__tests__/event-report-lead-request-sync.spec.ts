@@ -817,3 +817,44 @@ describe('Анкета: два писателя одного ответа схо
         }
     });
 });
+
+/*
+ * Синк — хвост отчёта: он идёт ПОСЛЕ основной пачки, и отчёт без него
+ * верен. Строгим его не делали (04.12.2026): упади синк исключением, отчёт
+ * получил бы `failed`, менеджер отправил бы его снова — и задвоил основную
+ * запись.
+ */
+describe('EventReportLeadRequestSyncService — хвост отчёта', () => {
+    it('Битрикс не принял пачку записи — синк не бросает, его волны нестрогие', async () => {
+        const options: unknown[] = [];
+        const bitrix = {
+            batch: { lead: { get: () => undefined, update: () => undefined } },
+            api: {
+                callBatchWithConcurrency: (_limit: number, opts?: unknown) => {
+                    options.push(opts);
+                    // Чтение прошло, запись — «Skipping failed batch».
+                    return Promise.resolve(
+                        options.length === 1
+                            ? [{ result: { lr_sync_get_42: { ID: '42' } } }]
+                            : [],
+                    );
+                },
+            },
+        };
+        const service = new EventReportLeadRequestSyncService(
+            bitrix as never,
+            makePortal() as never,
+        );
+
+        await expect(
+            service.run(
+                makeCtx({
+                    isSuccessSale: true,
+                    isFail: false,
+                    ownerDeal: { ID: '500', UF_CRM_DEAL_FROM_LEAD_ID: 'L_42' },
+                }),
+            ),
+        ).resolves.toMatchObject({ synced: 1 });
+        expect(options).toEqual([undefined, undefined]);
+    });
+});

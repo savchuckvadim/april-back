@@ -15,6 +15,7 @@ import {
     resolveBatchRefs,
 } from '../../../shared/bitrix/resolve-batch-refs.util';
 import { IBitrixBatchResponseResult } from '@/modules/bitrix/core/interface/bitrix-api-http.intterface';
+import { REPORT_BATCH_STRICT } from '../../lib/event-report-batch';
 
 /**
  * Создаёт KPI/History элементы для всех применимых сценариев event-report.
@@ -99,7 +100,11 @@ export class EventReportKpiFlowService {
      * основной пачки. Зовётся ПОСЛЕ неё; отложенных нет — ни одного запроса.
      *
      * Отчёт к этому моменту уже состоялся, поэтому сбой здесь не бросается:
-     * запись не удалась — предупреждение в лог, и только.
+     * запись не удалась — предупреждение в лог, и только. Повторная отправка
+     * отчёта ради этих строк задвоила бы всю основную запись.
+     *
+     * Пачка при этом строгая: без strict упавший чанк пропускался молча, и
+     * `catch` ниже не видел потерю — теперь она в журнале с числом строк.
      */
     async flushDeferredUnique(
         batchResults: IBitrixBatchResponseResult[],
@@ -107,7 +112,10 @@ export class EventReportKpiFlowService {
         const pending = this.deferredUnique.splice(0);
         if (!pending.length) return;
         try {
-            const buffer = new ColdHookBatchGroupBuffer(this.bitrix);
+            const buffer = new ColdHookBatchGroupBuffer(
+                this.bitrix,
+                REPORT_BATCH_STRICT,
+            );
             for (const payload of pending) {
                 const resolved = resolveBatchRefs(payload, batchResults);
                 if (!resolved?.dedup) {
@@ -121,10 +129,14 @@ export class EventReportKpiFlowService {
             }
             await buffer.endGroup();
             await buffer.flush();
-            await this.bitrix.api.callBatchWithConcurrency(1);
+            await this.bitrix.api.callBatchWithConcurrency(
+                1,
+                REPORT_BATCH_STRICT,
+            );
         } catch (error) {
             this.logger.warn(
-                `уникальные записи KPI второй волной не записаны: ${(error as Error).message}`,
+                `уникальные записи KPI второй волной не записаны ` +
+                    `(${pending.length}): ${(error as Error).message}`,
             );
         }
     }

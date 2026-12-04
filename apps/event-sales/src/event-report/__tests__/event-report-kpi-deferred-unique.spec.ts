@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { IBitrixBatchResponseResult } from '@/modules/bitrix/core/interface/bitrix-api-http.intterface';
 import { KpiEventPayload } from '../../shared/kpi-list-flow/type/kpi-event-payload.type';
 import { EventReportKpiFlowService } from '../services/kpi-list/event-report-kpi-flow.service';
@@ -43,7 +44,10 @@ const unique = (key: string): KpiEventPayload => ({
 });
 
 const makeService = () => {
-    const callBatchWithConcurrency = jest.fn(() => Promise.resolve([]));
+    const callBatchWithConcurrency = jest.fn<
+        Promise<IBitrixBatchResponseResult[]>,
+        [number, { strict?: boolean }?]
+    >(() => Promise.resolve([]));
     const bitrix = { api: { callBatchWithConcurrency }, batch: {} };
     const service = new EventReportKpiFlowService(bitrix as never, {} as never);
     return { service, callBatchWithConcurrency };
@@ -114,6 +118,38 @@ describe('EventReportKpiFlowService — уникальные от сделки �
             service.flushDeferredUnique(answer({})),
         ).resolves.toBeUndefined();
         expect(mockFlowDedup).not.toHaveBeenCalled();
+    });
+
+    /*
+     * Основная запись к этому моменту состоялась: ронять отчёт ради второй
+     * волны нельзя (повтор задвоил бы всё), но и молча терять — тоже.
+     */
+    it('Битрикс не принял вторую волну — отчёт не падает, пачка строгая, потеря в журнале', async () => {
+        mockPayloads = [unique('410377_$result[set_base_deal]_done')];
+        const { service, callBatchWithConcurrency } = makeService();
+        callBatchWithConcurrency.mockImplementation(() =>
+            Promise.reject(new Error('Request failed with status code 500')),
+        );
+        const warn = jest
+            .spyOn(Logger.prototype, 'warn')
+            .mockImplementation(() => undefined);
+        await service.queue(
+            { entityId: 410377 } as never,
+            {} as never,
+            {} as never,
+        );
+
+        await expect(
+            service.flushDeferredUnique(answer({ set_base_deal: 278763 })),
+        ).resolves.toBeUndefined();
+
+        expect(callBatchWithConcurrency).toHaveBeenCalledWith(1, {
+            strict: true,
+        });
+        expect(warn).toHaveBeenCalledWith(
+            expect.stringContaining('второй волной не записаны (1)'),
+        );
+        warn.mockRestore();
     });
 
     it('код от известной сделки — как раньше, в основной пачке', async () => {

@@ -15,6 +15,8 @@ import {
     EVENT_FLOW_WS_EVENTS,
 } from '../constants/event-flow.const';
 import { eventReportCallContext } from '../lib/event-report-call-context';
+import { describeEventFlowFailure } from '../lib/event-report-bitrix.error';
+import { eventFlowEntityKey } from '../lib/event-flow-entity-key';
 import { EnumEventFlowStatus } from '../dto/response/event-flow-operation.dto';
 import { EventFlowJobData } from '../dto/event-flow-job.dto';
 import { EventFlowStatusService } from '../services/status/event-flow-status.service';
@@ -140,7 +142,7 @@ export class EventFlowProcessor {
         const slot = await this.concurrency.acquire({
             queue: QueueNames.EVENT_SALES_FLOW,
             domain,
-            entityKey: this.entityKey(dto),
+            entityKey: eventFlowEntityKey(dto),
             maxPerDomain: MAX_PER_DOMAIN,
             // Выкладка оборвала отчёт — его лок клиента остался в Redis.
             // По id операции повторная доставка забирает свой лок сразу.
@@ -192,21 +194,20 @@ export class EventFlowProcessor {
                 EVENT_FLOW_SETTLE.done,
             );
         } catch (error) {
-            const message =
-                error instanceof Error ? error.message : String(error);
+            // Экран менеджера — без технических подробностей (сбой Битрикса
+            // на ядре отчёта), причина как есть — в журнал.
+            const failure = describeEventFlowFailure(error);
+            this.logger.error(
+                `operation ${operationId} (${domain}) не выполнена: ${failure.journal}`,
+            );
+            await this.releaseSubject(dto, operationId);
             const failed = await this.status.setFailed(
                 domain,
                 running,
-                message,
+                failure.screen,
                 new Date().toISOString(),
             );
             this.notify(socketId, EVENT_FLOW_WS_EVENTS.ERROR, failed);
-            // Упавший отчёт можно отправить заново — замок по делу снимаем.
-            await this.duplicates.settle(
-                dto,
-                operationId,
-                EVENT_FLOW_SETTLE.failed,
-            );
             throw error;
         } finally {
             await slot.release();
@@ -214,20 +215,26 @@ export class EventFlowProcessor {
     }
 
     /**
-     * Ключ сериализации — КЛИЕНТ, а не сущность плейсмента: отчёт из задачи и
-     * отчёт из карточки компании трогают одни и те же сделки, и лок обязан
-     * поймать оба. Приоритет тот же, что у резолва владельца в init:
-     * компания → сделка → лид. Контекста нет (старый клиент) — ключа нет:
-     * лучше без сериализации, чем с ложной (два разных клиента под одним
-     * ключом ждали бы друг друга).
+     * Упавший отчёт можно отправить заново — замок дела снимается ДО
+     * `setFailed`: о провале фронт узнаёт из статуса, и «Повторить» обязан
+     * занять свежий замок, а не тот, что воркер снимет следом. Сбой Redis не
+     * мешает пометить операцию: вечный `running` хуже несвоевременного замка.
      */
-    private entityKey(dto: EventFlowJobData['dto']): string | null {
-        const context = dto?.context;
-        if (!context) return null;
-        if (context.companyId) return `company:${context.companyId}`;
-        if (context.dealId) return `deal:${context.dealId}`;
-        if (context.leadId) return `lead:${context.leadId}`;
-        return null;
+    private async releaseSubject(
+        dto: EventFlowJobData['dto'],
+        operationId: string,
+    ): Promise<void> {
+        try {
+            await this.duplicates.settle(
+                dto,
+                operationId,
+                EVENT_FLOW_SETTLE.failed,
+            );
+        } catch (error) {
+            this.logger.warn(
+                `operation ${operationId}: замок дела не снят — ${String(error)}`,
+            );
+        }
     }
 
     /**
@@ -246,6 +253,8 @@ export class EventFlowProcessor {
             this.logger.error(
                 `operation ${job.data.operationId} (${job.data.domain}): слот не освободился за ${MAX_SLOT_RETRIES} попыток (${reason}) — отчёт помечен ошибкой`,
             );
+            // Замок — до статуса, как в провале отчёта (releaseSubject).
+            await this.releaseSubject(job.data.dto, job.data.operationId);
             const operation = await this.status.get(
                 job.data.domain,
                 job.data.operationId,
@@ -258,11 +267,6 @@ export class EventFlowProcessor {
                     new Date().toISOString(),
                 );
             }
-            await this.duplicates.settle(
-                job.data.dto,
-                job.data.operationId,
-                EVENT_FLOW_SETTLE.failed,
-            );
             return;
         }
 
