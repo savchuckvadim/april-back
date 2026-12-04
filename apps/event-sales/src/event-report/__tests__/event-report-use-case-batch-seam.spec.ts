@@ -1,14 +1,14 @@
-import { NO_REPORT_TAKEOVER } from '../services/takeover/takeover.settings';
-import { EventReportUseCase } from '../use-cases/event-report.use-case';
-import { EventReportPostFlowService } from '../services/post-flow/event-report-post-flow.service';
 import {
     ADD_TASK_CMD,
     parseAddedTaskId,
 } from '../services/task/event-report-task-flow.service';
 import { findBatchResult } from '../../shared/bitrix/prepare-batch-results.util';
 import { ColdHookBatchGroupBuffer } from '../../cold-hook/services/batch/cold-hook-batch-group-buffer';
-import { EEventReportEntityType } from '../services/init/event-report-init.types';
 import { IBitrixBatchResponseResult } from '@/modules/bitrix/core/interface/bitrix-api-http.intterface';
+import {
+    buildEventReportUseCase,
+    useCaseDto,
+} from './event-report-use-case.fixture';
 
 /**
  * СТЫК «use-case → координатор сайд-flow»: откуда координатор берёт ответ
@@ -68,9 +68,9 @@ import { IBitrixBatchResponseResult } from '@/modules/bitrix/core/interface/bitr
  * комментария «хвостовой вызов почти всегда возвращает []») прошло бы зелёным
  * и молча убило бы фичу на порталах без KPI-списка.
  *
- * Верни в use-case'е `batchResults: results` — падает первый кейс; оставь
- * `batchResults: buffer.getResults()` — падает кейс с пустым буфером. Это и
- * есть их единственная задача.
+ * Верни в склейке (теперь `EventReportBatch.send`) один хвостовой ответ —
+ * падает первый кейс; оставь один `buffer.getResults()` — падает кейс с
+ * пустым буфером. Это и есть их единственная задача.
  *
  * Flow-сервисы замоканы: здесь проверяется НЕ бизнес-логика отчёта (её
  * покрывают соседние спеки), а маршрут ответа батча. Из task-flow сохранены
@@ -237,80 +237,17 @@ describe('EventReportUseCase — ответ основного батча дое
         };
     };
 
-    const makePortal = () => ({
-        getPortal: () => ({ domain: 'portal.bitrix24.ru' }),
-        getEntityFieldByCode: () => undefined,
-        getFieldBitrixId: () => null,
-    });
-
-    const makeInit = () => ({
-        entityId: 42,
-        entityType: EEventReportEntityType.COMPANY,
-    });
-
     /** Собирает use-case на моках; возвращает его и шпиона за координатором. */
     const makeUseCase = () => {
         const { bitrix, batchCalls } = makeBitrix();
-        const portal = makePortal();
         const dispatch = jest.fn<Promise<void>, [Record<string, unknown>]>(() =>
             Promise.resolve(),
         );
-
-        const useCase = new EventReportUseCase(
-            {
-                init: () => Promise.resolve({ bitrix, PortalModel: portal }),
-            } as unknown as ConstructorParameters<typeof EventReportUseCase>[0],
-            {
-                loadContext: () => Promise.resolve(makeInit()),
-            } as unknown as ConstructorParameters<typeof EventReportUseCase>[1],
-            {
-                resolve: () => Promise.resolve({}),
-            } as unknown as ConstructorParameters<typeof EventReportUseCase>[2],
-            // Настройки портала: дефолты схемы, чек-листы выключены.
-            {
-                fieldPolicy: () =>
-                    Promise.resolve({
-                        calculatedNextEvent: false,
-                        resetOnFinal: false,
-                    }),
-                stageRule: () => Promise.resolve({ refineStageOnPlan: false }),
-                postFail: () =>
-                    Promise.resolve({
-                        enabled: false,
-                        assignUserId: 0,
-                        companyDateTextField: '',
-                    }),
-                taskChecklistEnabled: () => Promise.resolve(false),
-                // Перехват клиента выключен: ботов нет, force выключен.
-                takeoverSettings: () => Promise.resolve(NO_REPORT_TAKEOVER),
-                // Закрытие лидов по итогу работы выключено.
-                leadClosingEnabled: () => Promise.resolve(false),
-                // Название новой основной — по клиенту (дефолт схемы).
-                baseDealTitleAssign: () => Promise.resolve(true),
-            } as unknown as ConstructorParameters<typeof EventReportUseCase>[3],
-            { dispatch } as unknown as EventReportPostFlowService,
-            // Режим руководителя в этих сценариях выключен: обычный отчёт.
-            {
-                resolve: () => Promise.resolve(null),
-                notify: () => Promise.resolve(),
-            } as unknown as ConstructorParameters<typeof EventReportUseCase>[5],
-            // Кэш предикта стадии: отчёту нужен только сброс после батча.
-            {
-                invalidate: () => Promise.resolve(),
-            } as unknown as ConstructorParameters<typeof EventReportUseCase>[6],
-            // Смарты перехвата: без перехвата не читаются.
-            {
-                resolve: () => Promise.resolve({ pres: null, zpr: null }),
-            } as unknown as ConstructorParameters<typeof EventReportUseCase>[7],
-        );
-
+        const useCase = buildEventReportUseCase({ bitrix, dispatch });
         return { useCase, dispatch, batchCalls };
     };
 
-    const dto = {
-        domain: 'portal.bitrix24.ru',
-        operationId: 'op-1',
-    } as unknown as Parameters<EventReportUseCase['execute']>[0];
+    const dto = useCaseDto;
 
     /*
      * garant 06.11 и 09.11.2026: сделка, ушедшая в финал, закрывала задачу

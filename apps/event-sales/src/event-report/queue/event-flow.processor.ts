@@ -15,6 +15,7 @@ import {
     EVENT_FLOW_WS_EVENTS,
 } from '../constants/event-flow.const';
 import { eventReportCallContext } from '../lib/event-report-call-context';
+import { describeEventFlowFailure } from '../lib/event-report-bitrix.error';
 import { EnumEventFlowStatus } from '../dto/response/event-flow-operation.dto';
 import { EventFlowJobData } from '../dto/event-flow-job.dto';
 import { EventFlowStatusService } from '../services/status/event-flow-status.service';
@@ -192,12 +193,16 @@ export class EventFlowProcessor {
                 EVENT_FLOW_SETTLE.done,
             );
         } catch (error) {
-            const message =
-                error instanceof Error ? error.message : String(error);
+            // Экран менеджера — без технических подробностей (сбой Битрикса
+            // на ядре отчёта), причина как есть — в журнал.
+            const failure = describeEventFlowFailure(error);
+            this.logger.error(
+                `operation ${operationId} (${domain}) не выполнена: ${failure.journal}`,
+            );
             const failed = await this.status.setFailed(
                 domain,
                 running,
-                message,
+                failure.screen,
                 new Date().toISOString(),
             );
             this.notify(socketId, EVENT_FLOW_WS_EVENTS.ERROR, failed);

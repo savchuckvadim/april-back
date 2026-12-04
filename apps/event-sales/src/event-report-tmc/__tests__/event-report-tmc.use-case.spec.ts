@@ -3,6 +3,11 @@ import { JobNames } from '@/modules/queue/constants/job-names.enum';
 import { IBitrixBatchResponseResult } from '@/modules/bitrix/core/interface/bitrix-api-http.intterface';
 import { EventReportTmcUseCase } from '../use-cases/event-report-tmc.use-case';
 import { PresentationFlowJobData } from '../../presentation-flow/dto/presentation-flow-job.dto';
+import {
+    EVENT_REPORT_BITRIX_MESSAGE,
+    EVENT_REPORT_BITRIX_STAGE,
+    EventReportBitrixError,
+} from '../../event-report/lib/event-report-bitrix.error';
 
 /**
  * Поток ТМЦ целиком на моках Битрикса: лишние сделки закрываются ДО батча,
@@ -34,7 +39,14 @@ const TMC_CATEGORY = {
 
 type Calls = Record<string, unknown[][]>;
 
-const makeBitrix = (batchResults: IBitrixBatchResponseResult[]) => {
+/**
+ * `batchFails` — Битрикс не выполняет чанки, по семантике библиотеки:
+ * strict бросает, без strict — «Skipping failed batch» и пустой ответ.
+ */
+const makeBitrix = (
+    batchResults: IBitrixBatchResponseResult[],
+    batchFails = false,
+) => {
     const calls: Calls = {};
     const rec = (name: string) =>
         jest.fn((...args: unknown[]) => {
@@ -42,8 +54,18 @@ const makeBitrix = (batchResults: IBitrixBatchResponseResult[]) => {
         });
     const bitrix = {
         api: {
-            callBatchWithConcurrency: jest.fn(() =>
-                Promise.resolve(batchResults),
+            callBatchWithConcurrency: jest.fn(
+                (
+                    _limit: number,
+                    options?: { strict?: boolean },
+                ): Promise<IBitrixBatchResponseResult[]> => {
+                    if (!batchFails) return Promise.resolve(batchResults);
+                    return options?.strict
+                        ? Promise.reject(
+                              new Error('Request failed with status code 500'),
+                          )
+                        : Promise.resolve([]);
+                },
             ),
         },
         batch: {
@@ -151,6 +173,7 @@ const makeUseCase = (
         init?: Record<string, unknown>;
         batchResults?: IBitrixBatchResponseResult[];
         dispatchError?: Error;
+        batchFails?: boolean;
     } = {},
 ) => {
     const batchResults = options.batchResults ?? [
@@ -161,7 +184,7 @@ const makeUseCase = (
             result_error: [],
         } as unknown as IBitrixBatchResponseResult,
     ];
-    const { bitrix, calls } = makeBitrix(batchResults);
+    const { bitrix, calls } = makeBitrix(batchResults, options.batchFails);
     const portal = makePortal();
     const dispatch = jest.fn(() =>
         options.dispatchError
@@ -268,8 +291,12 @@ describe('EventReportTmcUseCase', () => {
             ),
         ).toEqual([431, '$result[set_tmc_deal]']);
 
-        // 6. Один HTTP-батч, затем заявка в очередь смарта с id из ответа батча.
+        // 6. Один строгий HTTP-батч, затем заявка в очередь смарта с id из
+        //    ответа батча.
         expect(bitrix.api.callBatchWithConcurrency).toHaveBeenCalledTimes(1);
+        expect(bitrix.api.callBatchWithConcurrency).toHaveBeenCalledWith(1, {
+            strict: true,
+        });
         expect(dispatch).toHaveBeenCalledTimes(1);
         const [queue, jobName, job, jobId, opts] = dispatch.mock
             .calls[0] as unknown as [
@@ -343,6 +370,29 @@ describe('EventReportTmcUseCase', () => {
         ).toEqual(['D_500', 'CO_431']);
         expect(calls['rpaItem.add']).toBeUndefined();
         expect(dispatch).not.toHaveBeenCalled();
+    });
+
+    /*
+     * Как у отчёта отдела продаж (garant 04.12.2026): без strict упавшая
+     * пачка пропускалась, и отчёт ТМЦ считался выполненным.
+     */
+    it('Битрикс не принял основную пачку — отчёт падает, заявки и уведомлений нет', async () => {
+        const { useCase, dispatch, notify } = makeUseCase({
+            batchFails: true,
+        });
+
+        const error = await useCase.execute(dto() as never).then(
+            () => null,
+            (reason: unknown) => reason,
+        );
+
+        expect(error).toBeInstanceOf(EventReportBitrixError);
+        expect(error).toMatchObject({
+            stage: EVENT_REPORT_BITRIX_STAGE.write,
+            userMessage: EVENT_REPORT_BITRIX_MESSAGE.write,
+        });
+        expect(dispatch).not.toHaveBeenCalled();
+        expect(notify).not.toHaveBeenCalled();
     });
 
     it('очередь смарта недоступна — отчёт всё равно успешен', async () => {

@@ -23,7 +23,7 @@ import {
     parseCreatedDealId,
     sideJobId,
 } from '../../event-report/services/post-flow/side-flow-job.base';
-import { ColdHookBatchGroupBuffer } from '../../cold-hook/services/batch/cold-hook-batch-group-buffer';
+import { EventReportBatch } from '../../event-report/lib/event-report-batch';
 import { resolveTmcDeal, toTmcInitContext } from '../lib/tmc-init-context';
 import {
     SET_TMC_DEAL_CMD,
@@ -53,7 +53,8 @@ import { buildTmcPresentationRequestJob } from '../services/tmc-presentation-req
  *     легаси-ТМЦ этого не делало.
  *
  * Шаги те же: init-батч → контекст → flow-сервисы кладут команды →
- * один `callBatchWithConcurrency(1)` → хвост (уведомления, сайд-очередь).
+ * одна строгая отправка ({@link EventReportBatch}) → хвост (уведомления,
+ * сайд-очередь). Битрикс не принял пачку — исключение, хвоста нет.
  */
 @Injectable()
 export class EventReportTmcUseCase {
@@ -96,7 +97,7 @@ export class EventReportTmcUseCase {
         const kpiFlow = new EventReportKpiFlowService(bitrix, portal);
         const request = new TmcPresentationRequestService(bitrix, portal);
         const timeline = new EventReportTimelineService(bitrix);
-        const buffer = new ColdHookBatchGroupBuffer(bitrix);
+        const batch = new EventReportBatch(bitrix);
 
         // Чек-лист закрываемой задачи — до flow-сервисов: его итог уходит
         // в историю карточки, которую собирает entity-flow.
@@ -113,17 +114,14 @@ export class EventReportTmcUseCase {
         entityFlow.queue(ctx);
         const deals = tmcDealFlow.queue(ctx);
         taskFlow.queue(ctx, deals);
-        await kpiFlow.queue(ctx, deals, buffer);
+        await kpiFlow.queue(ctx, deals, batch.buffer);
         const rpaCmd = request.queue(ctx, deals.baseDealId);
         // Таймлайн — после сделки: её id при создании приезжает подстановкой.
         timeline.queue(ctx, deals);
 
-        // Один HTTP-батч: буфер KPI шлёт весь накопленный cmdBatch, хвостовой
-        // вызов добирает остаток (см. комментарий в EventReportUseCase).
-        await buffer.endGroup();
-        await buffer.flush();
-        const results = await bitrix.api.callBatchWithConcurrency(1);
-        const batchResults = [...buffer.getResults(), ...results];
+        // Один HTTP-батч, строго: буфер KPI шлёт весь накопленный cmdBatch,
+        // хвостовой вызов добирает остаток (см. EventReportBatch.send).
+        const batchResults = await batch.send();
         // Уникальные KPI с кодом от сделки этой пачки — второй волной.
         await kpiFlow.flushDeferredUnique(batchResults);
 

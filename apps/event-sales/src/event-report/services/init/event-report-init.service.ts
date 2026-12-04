@@ -12,6 +12,7 @@ import { PortalModel } from '@lib/portal-lib/portal/services/portal.model';
 import { IBitrixBatchResponseResult } from '@/modules/bitrix/core/interface/bitrix-api-http.intterface';
 import { PbxDealCategoryCodeEnum } from '@lib/portal-lib/portal/services/types/deals/portal.deal.type';
 import { EventSalesFlowDto } from '../../dto/event-sale-flow/event-sales-flow.dto';
+import { readReportContextBatch } from '../../lib/event-report-batch';
 import {
     DEAL_REFINE_FIELD_CODES,
     XVOST_DEAL_FIELD_CODES,
@@ -288,7 +289,8 @@ export class EventReportInitService {
             bitrix.batch.contact.get('get_plan_contact', planContactId);
         }
 
-        const batchResults = await bitrix.api.callBatchWithConcurrency(1);
+        // Строго: по молча пропущенному чтению запись пошла бы вслепую.
+        const batchResults = await readReportContextBatch(bitrix);
         const flat = this.flattenResults(batchResults);
 
         const company =

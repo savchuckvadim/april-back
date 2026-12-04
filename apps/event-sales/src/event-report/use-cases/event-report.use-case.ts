@@ -34,7 +34,7 @@ import { BaseDealTakeoverNotice } from '../services/deal/base-deal-takeover.noti
 import { ClientTakeoverFlowService } from '../services/takeover/client-takeover.flow';
 import { TakeoverSmartsResolver } from '../services/takeover/takeover-smarts.resolver';
 import { takeoverOptionsFor } from '../services/takeover/takeover.settings';
-import { ColdHookBatchGroupBuffer } from '../../cold-hook/services/batch/cold-hook-batch-group-buffer';
+import { EventReportBatch } from '../lib/event-report-batch';
 import { EventReportPostFlowService } from '../services/post-flow/event-report-post-flow.service';
 import { EventReportActingManagerService } from '../services/acting-manager/event-report-acting-manager.service';
 import { StagePredictDealsCache } from '../services/stage-predict/stage-predict-deals.cache';
@@ -50,8 +50,9 @@ import { StagePredictDealsCache } from '../services/stage-predict/stage-predict-
  *  4. Прогнать flow-сервисы (entity → deal → task → kpi → presentation list →
  *     post-fail → lead → return-to-tmc → timeline) — каждый просто queue'ит
  *     команды в `bitrix.batch.*`.
- *  5. Один финальный `bitrix.api.callBatchWithConcurrency(1)` отправит всё
- *     одним HTTP-вызовом (рассчитываем на ≤50 команд).
+ *  5. Одна строгая отправка ({@link EventReportBatch}) — одним HTTP-вызовом
+ *     (рассчитываем на ≤50 команд). Битрикс её не принял — исключение:
+ *     хвост не выполняется, операция падает, отчёт можно отправить заново.
  */
 @Injectable()
 export class EventReportUseCase {
@@ -147,9 +148,9 @@ export class EventReportUseCase {
             takeoverSettings.notifyPrevious,
         );
 
-        // KPI использует тот же ColdHookBatchGroupBuffer (контракт KpiListFlowService).
+        // KPI кладёт команды в буфер основной пачки (контракт KpiListFlowService).
         // По факту мы тут одна группа = весь endpoint; вся работа упадёт в один HTTP.
-        const buffer = new ColdHookBatchGroupBuffer(bitrix);
+        const batch = new EventReportBatch(bitrix);
 
         // Чек-лист ЗАКРЫВАЕМОЙ задачи читается ДО всех flow-сервисов:
         // его итог уезжает в историю карточки, а её собирает entity-flow —
@@ -172,7 +173,7 @@ export class EventReportUseCase {
         taskFlow.queue(ctx, deals);
         // await: дедуп финалов/уникальных читает существующие элементы
         // прямыми вызовами (batch-аккумулятор не трогается — см. flowDedup).
-        const kpiRows = await kpiFlow.queue(ctx, deals, buffer);
+        const kpiRows = await kpiFlow.queue(ctx, deals, batch.buffer);
         /*
          * Список «ОП Презентации» НЕ пишем: его ведёт легаси-хук
          * (Laravel), и там он работает — решение владельца 27.08.
@@ -193,24 +194,11 @@ export class EventReportUseCase {
         timeline.queue(ctx, deals);
         await continuity.queueReopenNote(ctx);
 
-        // Коммитим KPI группу + flush'им буфер.
-        //
-        // ВАЖНО про источники ответа: cmdBatch ОДИН на инстанс Битрикса, и
-        // `buffer.flush()` шлёт его целиком — вместе с командами, которые
-        // flow-сервисы положили напрямую в `bitrix.batch.*` (в том числе
-        // `add_task`). Поэтому хвостовой `callBatchWithConcurrency` почти
-        // всегда работает на УЖЕ пустой очереди и возвращает []: ответы лежат
-        // в `buffer.getResults()`. Он остаётся нужен для случая, когда буфер
-        // пуст (flush — no-op) и всё уезжает только этим вызовом: KPI-команд
-        // может не быть вовсе, и тогда весь cmdBatch уходит именно тут.
-        // ОБА пути рабочие, и оба покрыты event-report-use-case-batch-seam.spec.
-        await buffer.endGroup();
-        await buffer.flush();
-        const results = await bitrix.api.callBatchWithConcurrency(1);
-        // Полный ответ батча = флаши буфера + хвостовой вызов. Координатор
-        // сайд-очередей читает отсюда id созданной план-задачи, и взять
-        // только `results` значило бы не найти её никогда.
-        const batchResults = [...buffer.getResults(), ...results];
+        // Основная пачка — строго: Битрикс её не принял → исключение,
+        // процессор ставит `failed` и снимает замок дубля. Хвост ниже без
+        // ядра не выполняется. Полный ответ (флаши буфера + хвостовой вызов)
+        // читает координатор сайд-очередей — id созданной план-задачи.
+        const batchResults = await batch.send();
         // Уникальные KPI с кодом от сделки, созданной этой пачкой, — второй
         // волной, с её реальным номером (см. flushDeferredUnique).
         await kpiFlow.flushDeferredUnique(batchResults);
