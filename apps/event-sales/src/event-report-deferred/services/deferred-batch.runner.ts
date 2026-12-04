@@ -3,6 +3,7 @@ import { BitrixService } from '@/modules/bitrix';
 import { PortalModel } from '@lib/portal-lib/portal/services/portal.model';
 import { IBitrixBatchResponseResult } from '@/modules/bitrix/core/interface/bitrix-api-http.intterface';
 import { ColdHookBatchGroupBuffer } from '../../cold-hook/services/batch/cold-hook-batch-group-buffer';
+import { REPORT_BATCH_STRICT } from '../../event-report/lib/event-report-batch';
 import { EventReportContext } from '../../event-report/services/context/event-report.context';
 import {
     DealFlowResult,
@@ -91,7 +92,12 @@ export class DeferredBatchRunner {
         }
 
         const deals = this.queueDeals(ctx, wantsPres, wantsXo, failures);
-        const buffer = new ColdHookBatchGroupBuffer(this.bitrix);
+        // Строго: без strict упавший чанк пропускался молча, `catch` ниже
+        // не срабатывал, и шаги досылки считались исполненными.
+        const buffer = new ColdHookBatchGroupBuffer(
+            this.bitrix,
+            REPORT_BATCH_STRICT,
+        );
         const kpiFlow = wantsKpi
             ? new EventReportKpiFlowService(this.bitrix, this.portal)
             : null;
@@ -103,7 +109,10 @@ export class DeferredBatchRunner {
         try {
             await buffer.endGroup();
             await buffer.flush();
-            const tail = await this.bitrix.api.callBatchWithConcurrency(1);
+            const tail = await this.bitrix.api.callBatchWithConcurrency(
+                1,
+                REPORT_BATCH_STRICT,
+            );
             // Ответ = флаши буфера + хвостовой вызов: KPI-команд может не
             // быть вовсе, и тогда весь cmdBatch уходит именно хвостом.
             batchResults = [...buffer.getResults(), ...tail];

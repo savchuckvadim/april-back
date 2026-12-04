@@ -319,4 +319,80 @@ describe('DeferredBatchRunner — раскрой батчевых шагов п�
         ]);
         expect(outcome.commandsCount).toBe(0);
     });
+
+    /*
+     * Библиотека бросает на упавшем чанке только в строгом режиме; без него
+     * — «Skipping failed batch» и пустой ответ. Досылка звала нестрого, и
+     * `catch` выше не срабатывал никогда: шаги уходили «исполненными».
+     */
+    it('чанк не выполнен — пачка строгая, батчевые шаги честно падают', async () => {
+        const { bitrix } = makeBitrix(okChunk());
+        const strict: boolean[] = [];
+        (
+            bitrix as unknown as {
+                api: {
+                    callBatchWithConcurrency: (
+                        limit: number,
+                        options?: { strict?: boolean },
+                    ) => Promise<IBitrixBatchResponseResult[]>;
+                };
+            }
+        ).api.callBatchWithConcurrency = (_limit, options) => {
+            strict.push(options?.strict === true);
+            return options?.strict
+                ? Promise.reject(
+                      new Error('Request failed with status code 500'),
+                  )
+                : Promise.resolve([]);
+        };
+
+        const outcome = await new DeferredBatchRunner(bitrix, portal).run(
+            makeCtx(),
+            new Set([
+                EnumDeferredFlowStepKind.presDeals,
+                EnumDeferredFlowStepKind.xoDeals,
+                EnumDeferredFlowStepKind.kpi,
+            ]),
+        );
+
+        // Упал flush буфера KPI — хвостовой вызов уже не делался.
+        expect(strict).toEqual([true]);
+        expect([...outcome.failures.keys()].sort()).toEqual(
+            [
+                EnumDeferredFlowStepKind.kpi,
+                EnumDeferredFlowStepKind.presDeals,
+                EnumDeferredFlowStepKind.xoDeals,
+            ].sort(),
+        );
+        expect(outcome.failures.get(EnumDeferredFlowStepKind.kpi)).toContain(
+            'status code 500',
+        );
+        expect(outcome.commandsCount).toBe(0);
+    });
+
+    it('без KPI пачку уносит хвостовой вызов — и он тоже строгий', async () => {
+        const { bitrix } = makeBitrix(okChunk());
+        const options: unknown[] = [];
+        (
+            bitrix as unknown as {
+                api: {
+                    callBatchWithConcurrency: (
+                        limit: number,
+                        opts?: unknown,
+                    ) => Promise<IBitrixBatchResponseResult[]>;
+                };
+            }
+        ).api.callBatchWithConcurrency = (_limit, opts) => {
+            options.push(opts);
+            return Promise.resolve([okChunk()]);
+        };
+
+        const outcome = await new DeferredBatchRunner(bitrix, portal).run(
+            makeCtx(),
+            new Set([EnumDeferredFlowStepKind.xoDeals]),
+        );
+
+        expect(options).toEqual([{ strict: true }]);
+        expect(outcome.failures.size).toBe(0);
+    });
 });

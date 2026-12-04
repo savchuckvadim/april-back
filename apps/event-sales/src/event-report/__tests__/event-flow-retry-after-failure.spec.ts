@@ -4,6 +4,7 @@ import { AppCacheService } from '@lib/app-cache';
 import { RedisService } from '@lib/core/redis/redis.service';
 import { WsService } from '@/core/ws';
 import { QueueConcurrencyService } from '@/modules/queue/concurrency/queue-concurrency.service';
+import { QueueDispatcherService } from '@/modules/queue/dispatch/queue-dispatcher.service';
 import { EventSalesFlowDto } from '../dto/event-sale-flow/event-sales-flow.dto';
 import { EventFlowJobData } from '../dto/event-flow-job.dto';
 import { EnumEventFlowStatus } from '../dto/response/event-flow-operation.dto';
@@ -16,6 +17,7 @@ import {
     EVENT_REPORT_BITRIX_STAGE,
     EventReportBitrixError,
 } from '../lib/event-report-bitrix.error';
+import { EventSalesController } from '../controllers/event-sales.controller';
 import { EventFlowProcessor } from '../queue/event-flow.processor';
 import { EventFlowDuplicateGuardService } from '../services/flow-guard/event-flow-duplicate-guard.service';
 import { EventFlowStatusService } from '../services/status/event-flow-status.service';
@@ -24,12 +26,14 @@ import { EventReportTmcUseCase } from '../../event-report-tmc/use-cases/event-re
 import { FakeRedisClient } from './fake-redis.fixture';
 
 /**
- * Повторная отправка после сбоя Битрикса — сквозь воркер, настоящие статус
- * операции и замок «по этому делу отчёт уже принят» (Redis и кэш — в памяти).
+ * Повторная отправка после сбоя Битрикса — сквозь приём отчёта
+ * (контроллер), воркер, настоящие статус операции и замок «по этому делу
+ * отчёт уже принят» (Redis и кэш — в памяти).
  *
  * garantservisvoronezh 04.12.2026: отчёт по задаче 828507 не записался, но
  * получил `done`, и через пять минут повтор отклонили «уже есть операция …
- * (done)». Упавший отчёт обязан освобождать дело сразу.
+ * (done)». Упавший отчёт обязан освобождать дело сразу — и для нового
+ * отчёта, и для кнопки «Повторить», которая шлёт ТОТ ЖЕ operationId.
  */
 const DOMAIN = 'garantservisvoronezh.bitrix24.ru';
 const KEY = `event-sales-flow:subject:${DOMAIN}:task:828507`;
@@ -46,6 +50,12 @@ const dto = {
     context: { companyId: 77771 },
 } as unknown as EventSalesFlowDto;
 
+const bitrixFailure = () =>
+    new EventReportBitrixError(
+        EVENT_REPORT_BITRIX_STAGE.write,
+        new Error('Request failed with status code 500'),
+    );
+
 /** AppCache в памяти: статус операции живёт по ключу. */
 const makeStatuses = () => {
     const store = new Map<string, unknown>();
@@ -60,13 +70,7 @@ const makeStatuses = () => {
     return new EventFlowStatusService(appCache as unknown as AppCacheService);
 };
 
-const makeJob = (operationId: string) =>
-    ({
-        id: operationId,
-        timestamp: Date.now(),
-        data: { operationId, domain: DOMAIN, dto } as EventFlowJobData,
-        queue: { add: jest.fn() },
-    }) as unknown as Job<EventFlowJobData>;
+type DispatchArgs = [string, string, EventFlowJobData, string, object];
 
 const setup = (execute: jest.Mock) => {
     const client = new FakeRedisClient();
@@ -74,6 +78,19 @@ const setup = (execute: jest.Mock) => {
     const guard = new EventFlowDuplicateGuardService(
         { getClient: () => client } as unknown as RedisService,
         statuses,
+    );
+    const dispatch = jest.fn<Promise<object>, DispatchArgs>(() =>
+        Promise.resolve({}),
+    );
+    const controller = new EventSalesController(
+        { dispatch } as unknown as QueueDispatcherService,
+        statuses,
+        {} as unknown as ConstructorParameters<typeof EventSalesController>[2],
+        {
+            assertValid: () => Promise.resolve(),
+        } as unknown as ConstructorParameters<typeof EventSalesController>[3],
+        guard,
+        {} as unknown as ConstructorParameters<typeof EventSalesController>[5],
     );
     const processor = new EventFlowProcessor(
         { sendToClient: jest.fn() } as unknown as WsService,
@@ -89,28 +106,30 @@ const setup = (execute: jest.Mock) => {
         } as unknown as QueueConcurrencyService,
         guard,
     );
-    /** Как контроллер: занять дело, поставить операцию в очередь. */
-    const accept = async (operationId: string): Promise<void> => {
-        await guard.claim(dto, operationId);
-        await statuses.setQueued(DOMAIN, operationId, new Date().toISOString());
+    /** Отправка отчёта менеджером — как её принимает ручка. */
+    const post = (operationId: string) =>
+        controller.getFlow({ ...dto, operationId } as EventSalesFlowDto);
+    /** Воркер выполняет последний поставленный джоб. */
+    const runLastJob = () => {
+        const [, , data, jobId] =
+            dispatch.mock.calls[dispatch.mock.calls.length - 1];
+        return processor.handle({
+            id: jobId,
+            timestamp: Date.now(),
+            data,
+            queue: { add: jest.fn() },
+        } as unknown as Job<EventFlowJobData>);
     };
-    return { client, statuses, processor, accept };
+    return { client, statuses, dispatch, post, runLastJob };
 };
 
-describe('Отчёт упал на записи — повторная отправка проходит', () => {
-    it('Битрикс не принял пачку: failed с текстом для менеджера, дело свободно, повтор принят', async () => {
-        const execute = jest
-            .fn()
-            .mockRejectedValue(
-                new EventReportBitrixError(
-                    EVENT_REPORT_BITRIX_STAGE.write,
-                    new Error('Request failed with status code 500'),
-                ),
-            );
-        const { client, statuses, processor, accept } = setup(execute);
-        await accept('op-1');
+describe('Отчёт упал на записи — новый отчёт по тому же делу проходит', () => {
+    it('Битрикс не принял пачку: failed с текстом для менеджера, дело свободно, новый отчёт принят', async () => {
+        const execute = jest.fn().mockRejectedValue(bitrixFailure());
+        const { client, statuses, post, runLastJob } = setup(execute);
+        await post('op-1');
 
-        await expect(processor.handle(makeJob('op-1'))).rejects.toBeInstanceOf(
+        await expect(runLastJob()).rejects.toBeInstanceOf(
             EventReportBitrixError,
         );
 
@@ -119,17 +138,89 @@ describe('Отчёт упал на записи — повторная отпр�
         expect(operation?.error).toBe(EVENT_REPORT_BITRIX_MESSAGE.write);
         expect(client.values.has(KEY)).toBe(false);
 
-        await expect(accept('op-2')).resolves.toBeUndefined();
+        await expect(post('op-2')).resolves.toMatchObject({
+            status: EnumEventFlowStatus.QUEUED,
+        });
         expect(client.values.get(KEY)).toBe('op-2');
     });
 
-    it('для сравнения: отчёт выполнен — повтор в те же минуты отклоняется', async () => {
+    it('для сравнения: отчёт выполнен — новый в те же минуты отклоняется', async () => {
         const execute = jest.fn().mockResolvedValue({ success: true });
-        const { processor, accept } = setup(execute);
-        await accept('op-1');
+        const { post, runLastJob } = setup(execute);
+        await post('op-1');
 
-        await processor.handle(makeJob('op-1'));
+        await runLastJob();
 
-        await expect(accept('op-2')).rejects.toBeInstanceOf(ConflictException);
+        await expect(post('op-2')).rejects.toBeInstanceOf(ConflictException);
+    });
+});
+
+describe('«Повторить» — тот же operationId', () => {
+    it('упавшая операция ставится заново: queued без старой ошибки, своё дело, воркер её выполняет', async () => {
+        const execute = jest
+            .fn()
+            .mockRejectedValueOnce(bitrixFailure())
+            .mockResolvedValueOnce({ success: true });
+        const { client, statuses, dispatch, post, runLastJob } = setup(execute);
+        await post('op-1');
+        await runLastJob().catch(() => undefined);
+        const failed = await statuses.get(DOMAIN, 'op-1');
+
+        const retried = await post('op-1');
+
+        expect(retried).toMatchObject({
+            operationId: 'op-1',
+            status: EnumEventFlowStatus.QUEUED,
+            error: null,
+        });
+        expect(client.values.get(KEY)).toBe('op-1');
+        expect(dispatch).toHaveBeenCalledTimes(2);
+        // Свой id джоба: прежний Bull мог ещё не убрать — `add` с тем же
+        // id молча не добавил бы ничего.
+        const [, , data, jobId] = dispatch.mock.calls[1];
+        expect(jobId).toBe(
+            `op-1:retry:${Date.parse(failed?.finishedAt ?? '')}`,
+        );
+        expect(data.operationId).toBe('op-1');
+
+        await runLastJob();
+
+        expect(execute).toHaveBeenCalledTimes(2);
+        expect((await statuses.get(DOMAIN, 'op-1'))?.status).toBe(
+            EnumEventFlowStatus.DONE,
+        );
+    });
+
+    it('выполненная операция возвращается как была — повторно не ставится', async () => {
+        const execute = jest.fn().mockResolvedValue({ success: true });
+        const { dispatch, post, runLastJob } = setup(execute);
+        await post('op-1');
+        await runLastJob();
+
+        await expect(post('op-1')).resolves.toMatchObject({
+            operationId: 'op-1',
+            status: EnumEventFlowStatus.DONE,
+        });
+        expect(dispatch).toHaveBeenCalledTimes(1);
+    });
+
+    it('дело уже занял другой отчёт — 409 тем же текстом, что у защиты от дублей', async () => {
+        const execute = jest.fn().mockRejectedValue(bitrixFailure());
+        const { statuses, dispatch, post, runLastJob } = setup(execute);
+        await post('op-1');
+        await runLastJob().catch(() => undefined);
+        // Пока менеджер думал, по делу ушёл другой отчёт.
+        await post('op-2');
+
+        await expect(post('op-1')).rejects.toThrow(
+            new ConflictException(
+                'Отчёт по этому делу уже отправляется — дождитесь, список ' +
+                    'обновится сам. Второй не записан',
+            ),
+        );
+        expect((await statuses.get(DOMAIN, 'op-1'))?.status).toBe(
+            EnumEventFlowStatus.FAILED,
+        );
+        expect(dispatch).toHaveBeenCalledTimes(2);
     });
 });

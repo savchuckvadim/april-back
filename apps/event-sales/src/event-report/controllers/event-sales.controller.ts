@@ -24,7 +24,10 @@ import { QueueDispatcherService } from '@/modules/queue/dispatch/queue-dispatche
 import { QueueNames } from '@/modules/queue/constants/queue-names.enum';
 import { JobNames } from '@/modules/queue/constants/job-names.enum';
 import { EventSalesFlowDto } from '../dto/event-sale-flow/event-sales-flow.dto';
-import { EventFlowOperationDto } from '../dto/response/event-flow-operation.dto';
+import {
+    EnumEventFlowStatus,
+    EventFlowOperationDto,
+} from '../dto/response/event-flow-operation.dto';
 import { TakeoverPreviewDto } from '../dto/response/takeover-preview.dto';
 import { EventReportTakeoverPreviewService } from '../services/takeover/takeover-preview.service';
 import { EventFlowJobData } from '../dto/event-flow-job.dto';
@@ -88,7 +91,8 @@ export class EventSalesController {
      * Отчёт — команда, а не запрос, поэтому у операции есть id: повторный POST
      * с тем же `operationId` не выполнит её второй раз, а вернёт текущий статус.
      * Это же спасает при обрыве связи — клиент повторяет запрос, а не рискует
-     * записать отчёт дважды.
+     * записать отчёт дважды. Исключение — упавшая операция: её повтор (кнопка
+     * «Повторить») ставит отчёт заново тем же id, заново занимая дело.
      */
     @ApiOperation({
         summary: 'Event sales flow: принять отчёт в обработку',
@@ -98,11 +102,14 @@ export class EventSalesController {
             'переданный `socketId`, а также доступен поллингом ' +
             '`GET /event-sales/flow/status/{operationId}`. Повторный вызов с тем ' +
             'же `operationId` возвращает статус уже принятой операции и НЕ ' +
-            'выполняет flow второй раз.',
+            'выполняет flow второй раз — кроме упавшей (`failed`): её отчёт ' +
+            'ставится в очередь заново под тем же `operationId`.',
     })
     @ApiBody({ type: EventSalesFlowDto })
     @ApiOkResponse({
-        description: 'Операция принята (или уже была принята ранее).',
+        description:
+            'Операция принята (или уже была принята ранее; упавшая — ' +
+            'поставлена в очередь заново, статус снова `queued`).',
         type: EventFlowOperationDto,
     })
     @ApiConflictResponse({
@@ -126,12 +133,21 @@ export class EventSalesController {
         const operationId = dto.operationId || randomUUID();
 
         const existing = await this.status.get(dto.domain, operationId);
-        if (existing) {
+        if (existing && existing.status !== EnumEventFlowStatus.FAILED) {
             this.logger.log(
                 `event-sales/flow: operation ${operationId} уже принята ` +
                     `(${existing.status}) — повторно не выполняем`,
             );
             return existing;
+        }
+        // Упавшая операция: «Повторить» во фронте шлёт тот же operationId, и
+        // без новой постановки менеджер снова получал бы старую ошибку.
+        if (existing) {
+            this.logger.warn(
+                `event-sales/flow: operation ${operationId} упала ` +
+                    `${existing.finishedAt ?? '—'} (${existing.error ?? 'без текста'}) ` +
+                    '— повторная постановка тем же id',
+            );
         }
 
         // Второй отчёт по тому же делу, пока первый в очереди или только
@@ -157,12 +173,12 @@ export class EventSalesController {
                 socketId: dto.socketId,
                 dto,
             };
-            // jobId = operationId: два одинаковых запроса не породят два прогона.
+            // jobId от операции: два одинаковых запроса не породят два прогона.
             await this.queue.dispatch(
                 QueueNames.EVENT_SALES_FLOW,
                 JobNames.EVENT_SALES_FLOW,
                 jobData,
-                operationId,
+                this.flowJobId(operationId, existing),
                 { removeOnComplete: true, removeOnFail: true },
             );
 
@@ -176,6 +192,21 @@ export class EventSalesController {
             );
             throw error;
         }
+    }
+
+    /**
+     * Id джоба. Повтор упавшей операции — свой id: прежний джоб Bull
+     * удаляет не мгновенно, и `add` с тем же id молча не добавил бы ничего
+     * (операция зависла бы в `queued`). Id выводится из времени падения,
+     * поэтому два одновременных «Повторить» по одному провалу — один прогон.
+     */
+    private flowJobId(
+        operationId: string,
+        failed: EventFlowOperationDto | null,
+    ): string {
+        if (!failed) return operationId;
+        const failedAt = Date.parse(failed.finishedAt ?? '');
+        return `${operationId}:retry:${Number.isFinite(failedAt) ? failedAt : Date.now()}`;
     }
 
     /**
