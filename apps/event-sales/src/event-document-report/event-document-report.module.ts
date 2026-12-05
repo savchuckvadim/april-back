@@ -3,6 +3,8 @@ import { PBXModule } from '@/modules/pbx/pbx.module';
 import { RedisModule } from '@lib/core/redis/redis.module';
 import { QueueModule } from '@lib/queue';
 import { EventDocumentFlowProcessor } from './queue/event-document-flow.processor';
+import { InvoicePaymentProcessor } from './invoice-payment/queue/invoice-payment.processor';
+import { InvoicePaymentUseCase } from './invoice-payment/use-cases/invoice-payment.use-case';
 import { EventDocumentInitService } from './services/init/event-document-init.service';
 import { EventDocumentFlowStatusService } from './services/status/event-document-flow-status.service';
 import { EventDocumentReportUseCase } from './use-cases/event-document-report.use-case';
@@ -10,7 +12,7 @@ import { EventDocumentReportUseCase } from './use-cases/event-document-report.us
 /**
  * Поток документов конструктора: КП, счёт, договор и отчёт о поставке
  * двигают «ОП Основная», обновляют поля карточек и пишутся в «ОП KPI» и
- * «ОП История».
+ * «ОП История». Там же оплата счёта из 1С (`invoice-payment`).
  *
  * Вход один — очередь `EVENT_SALES_DOCUMENT_FLOW`: событие ставит бэк
  * конструктора после генерации документа. HTTP-ручек у модуля нет, поэтому
@@ -27,6 +29,9 @@ import { EventDocumentReportUseCase } from './use-cases/event-document-report.us
         EventDocumentInitService,
         EventDocumentFlowStatusService,
         EventDocumentFlowProcessor,
+        // оплата счёта из 1С: та же очередь, свой вид задания
+        InvoicePaymentUseCase,
+        InvoicePaymentProcessor,
     ],
 })
 export class EventDocumentReportModule {}

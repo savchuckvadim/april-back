@@ -1,4 +1,9 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
+import {
+    buildInvoicesIssuedEvent,
+    KONSTRUCTOR_INVOICES_ISSUED,
+} from '@app/konstructor/modules/konstructor-invoice';
 import { ConfigService } from '@nestjs/config';
 import { randomUUID } from 'crypto';
 import dayjs from 'dayjs';
@@ -178,7 +183,45 @@ export class OfferPdfGenerateService {
         private readonly variantStage: ComplectVariantOfferStageService,
         private readonly invoicePdf: InvoicePdfBuildService,
         private readonly salesDocumentFlow: SalesDocumentFlowService,
+        // нет в админке (она берёт модули КП ради ручек): там журнал не пишется
+        @Optional() private readonly events?: EventEmitter2,
     ) {}
+
+    /**
+     * Событие «счета выданы» для журнала выданных счетов: счёт с меткой и
+     * его ссылка в сделке (`invoiceBitrixLinks` идут в том же порядке, что
+     * счета). Сбой сборки события генерацию не трогает.
+     */
+    private emitInvoicesIssued(
+        prepared: OfferPdfGenerateDto,
+        invoices: IPreparedDocument[],
+        invoiceBitrixLinks: Array<string | null>,
+    ): void {
+        if (!this.events || !invoices.length) return;
+        try {
+            const event = buildInvoicesIssuedEvent(
+                prepared,
+                invoices.flatMap((invoice, index) =>
+                    invoice.invoice
+                        ? [
+                              {
+                                  meta: invoice.invoice,
+                                  fileUrl:
+                                      invoiceBitrixLinks[index] ?? invoice.link,
+                              },
+                          ]
+                        : [],
+                ),
+            );
+            if (event) {
+                this.events.emit(KONSTRUCTOR_INVOICES_ISSUED, event);
+            }
+        } catch (error) {
+            this.logger.warn(
+                `${prepared.domain}: событие «счета выданы» не собрано, журнал счетов пропущен: ${error instanceof Error ? error.message : String(error)}`,
+            );
+        }
+    }
 
     /**
      * Один PDF со всем, что будет напечатано: у independent это склейка
@@ -221,6 +264,8 @@ export class OfferPdfGenerateService {
         // без записи в сделку, например при saveToDeal: false, ничего не уходит)
         if (attached) {
             await this.publishSalesFlow(dto, plan, invoices.length > 0);
+            // счета в сделке: строки журнала выданных счетов
+            this.emitInvoicesIssued(prepared, invoices, invoiceBitrixLinks);
         }
 
         // файлы готовы: варианты КП получают стадию «КП» (предпросмотр её не ставит)

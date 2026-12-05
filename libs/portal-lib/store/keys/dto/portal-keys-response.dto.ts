@@ -19,6 +19,7 @@ export class PortalKeysResponseDto implements PortalKeysRecord {
         this.llmKey = keys.llmKey;
         this.llmBaseUrl = keys.llmBaseUrl;
         this.llmModelName = keys.llmModelName;
+        this.onecKey = keys.onecKey;
     }
 
     @ApiProperty({
@@ -114,4 +115,13 @@ export class PortalKeysResponseDto implements PortalKeysRecord {
         nullable: true,
     })
     llmModelName: string | null;
+
+    @ApiProperty({
+        description:
+            'Ключ обмена 1С: им 1С бухгалтера ходит в ручки onec/* конструктора (Authorization: Bearer). У каждого портала свой.',
+        example: 'sk_live_...redacted',
+        type: String,
+        nullable: true,
+    })
+    onecKey: string | null;
 }

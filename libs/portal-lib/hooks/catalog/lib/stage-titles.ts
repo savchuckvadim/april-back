@@ -16,6 +16,7 @@ export const DEAL_SALES_BASE_STAGE_TITLES: Readonly<Record<string, string>> = {
     sales_document_send: 'Отправлены',
     sales_in_progress: 'В решении',
     sales_money_await: 'В оплате',
+    sales_paid: 'Оплачен',
     sales_supply: 'Поставка',
     sales_success: 'Успех',
     sales_fail: 'Отказ',

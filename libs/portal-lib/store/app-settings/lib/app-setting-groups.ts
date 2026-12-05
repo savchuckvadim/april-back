@@ -356,6 +356,13 @@ export const PORTAL_APP_SETTING_GROUPS = {
             '«3 КП для торгов».',
         links: [],
     },
+    onec_invoices: {
+        title: 'Счета и оплаты из 1С',
+        description:
+            'Журнал выданных счетов конструктора и приём оплат из 1С ' +
+            'бухгалтера: оплата находит сделку и комплект по номеру счёта.',
+        links: [],
+    },
     init_deal_rescue: {
         title: 'Поставка: подстраховка сервисной сделки',
         description:
@@ -528,6 +535,7 @@ const GROUP_RULES: Record<EnumPortalAppCode, readonly GroupRule[]> = {
     [EnumPortalAppCode.konstructor]: [
         { group: 'konstructor_features', codes: ['zakupki_enabled'] },
         { group: 'init_deal_rescue', prefixes: ['init_deal_rescue_'] },
+        { group: 'onec_invoices', prefixes: ['onec_invoices_'] },
     ],
     [EnumPortalAppCode.skap]: [{ group: 'skap_import', prefixes: [''] }],
 };

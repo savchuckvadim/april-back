@@ -17,8 +17,22 @@ export interface IResultDocumentLink<
     diskName?: string;
 }
 
+/**
+ * Метка собранного счёта: номер и набор, из которого он собран. По ней
+ * журнал выданных счетов знает, что именно напечатано в документе.
+ */
+export interface PreparedInvoiceMeta {
+    number: string;
+    /** 'general' — общий набор, 'alternative' — набор для сравнения. */
+    setKind: 'general' | 'alternative';
+    /** Индекс в `sets.general` или `sets.alternative` — по `setKind`. */
+    setIndex: number;
+}
+
 export interface IPreparedDocument<
     T extends DocumentLinkType = OfferDocumentType,
 > extends IResultDocumentLink<T> {
     absolutePath: string;
+    /** Есть только у счетов: номер и набор (журнал выданных счетов). */
+    invoice?: PreparedInvoiceMeta;
 }

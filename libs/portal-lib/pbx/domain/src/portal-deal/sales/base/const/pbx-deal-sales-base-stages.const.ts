@@ -25,11 +25,16 @@ export const PBX_DEAL_SALES_BASE_STAGES = [
     { code: 'sales_document_send', order: 7 },
     { code: 'sales_in_progress', order: 8 },
     { code: 'sales_money_await', order: 9 },
-    { code: 'sales_supply', order: 10 },
-    { code: 'sales_success', order: 11 },
-    { code: 'sales_fail', order: 12 },
-    { code: 'sales_double', order: 13 },
-    { code: 'sales_not_ca', order: 14 },
+    /*
+     * «Оплачен» (PAID, 05.12.2026): счёт оплачен по данным 1С бухгалтера.
+     * Стоит между «В оплате» и «Поставка» — дальше сделку ведёт поставка.
+     */
+    { code: 'sales_paid', order: 10 },
+    { code: 'sales_supply', order: 11 },
+    { code: 'sales_success', order: 12 },
+    { code: 'sales_fail', order: 13 },
+    { code: 'sales_double', order: 14 },
+    { code: 'sales_not_ca', order: 15 },
     /*
      * «Не Беспокоить» (NOT_CALL) — добавлена на портале 15.09.2026.
      * Семантика Битрикса — отрицательная (F), но это НЕ отказ по сделке:
@@ -39,7 +44,7 @@ export const PBX_DEAL_SALES_BASE_STAGES = [
      * (episode.types) — «не беспокоить» не поднимают и не считают
      * потерянной сделкой. Понадобится обратное — правится там явно.
      */
-    { code: 'sales_not_call', order: 15 },
+    { code: 'sales_not_call', order: 16 },
     /*
      * «Дубль» (DUPLICATE) — добавлена 12.11.2026. Финал для ЛИШНЕЙ сделки
      * клиента: работа идёт в другой сделке (перехват у ботов обзвона
@@ -48,7 +53,7 @@ export const PBX_DEAL_SALES_BASE_STAGES = [
      * старт её в работу не возвращает. Стадии нет на портале — перехват
      * закрывает в «Не состоялась» (`sales_double`).
      */
-    { code: 'sales_duplicate', order: 16 },
+    { code: 'sales_duplicate', order: 17 },
 ] as const satisfies readonly { code: string; order: number }[];
 
 export type PbxDealSalesBaseStageCode =
@@ -82,6 +87,8 @@ export const PBX_DEAL_SALES_BASE_STAGE_CODE = {
     documentSend: 'sales_document_send',
     inProgress: 'sales_in_progress',
     moneyAwait: 'sales_money_await',
+    /** «Оплачен» (PAID) — по оплате из 1С. */
+    paid: 'sales_paid',
     supply: 'sales_supply',
     success: 'sales_success',
     fail: 'sales_fail',
@@ -100,7 +107,7 @@ export const PBX_DEAL_SALES_BASE_STAGE_CODE = {
  * ⚠ Обязан совпадать с order sales_success выше: kpi-report-sales по нему
  * отсекает «горячие» стадии, и рассинхрон выкинул бы supply из горячих.
  */
-export const PBX_DEAL_SALES_BASE_WON_ORDER = 11;
+export const PBX_DEAL_SALES_BASE_WON_ORDER = 12;
 
 /** Порядок стадии по её коду; undefined для неизвестного кода. */
 export function getSalesBaseStageOrder(

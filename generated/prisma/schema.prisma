@@ -652,6 +652,8 @@ model Portal {
   nestWebhooksKey                String?                          @db.Text
   nestScheduleKey                String?                          @db.Text
   vibeKey                        String?                          @db.Text
+  /// Ключ обмена 1С этого портала (шифрует Nest): у каждого портала своя 1С
+  onecKey                        String?                          @db.Text
   // Собственные креды LLM клиента: llmKey шифруется на стороне Nest,
   // baseUrl и имя модели — открытые значения рядом с ключом
   llmKey                         String?                          @db.Text
@@ -707,9 +709,121 @@ model Portal {
   vendorSuperUsers               VendorSuperUser[]
   portalUsers                    PortalUser[]
   telegramBindings               TelegramBinding[]
+  konstructorInvoices            KonstructorInvoice[]
+  onecPayments                   OnecPayment[]
 
   @@index([client_id], map: "portals_client_id_foreign")
   @@map("portals")
+}
+
+/// Журнал выданных счетов конструктора (миграция 2026_12_05_120000).
+///
+/// Строка пишется в момент сборки счёта, когда известны и номер из счётчика,
+/// и состав. Хранится только то, что напечатано в самом счёте: слепок сборки
+/// (`bx_document_deals`) сюда не копируется — он перезаписывается при каждом
+/// сохранении, и по нему уже нельзя понять, что было в оплаченном счёте.
+///
+/// По этой строке оплата из 1С находит сделку и понимает, какой комплект
+/// оплачен: общий набор или набор для сравнения, вариант.
+///
+/// `id` — ключ идемпотентности: он же уходит в ленту сделки и в слепок
+/// варианта. Номер уникален в пределах реквизитов поставщика (так считает
+/// счётчик), поэтому повторная сборка того же номера обновляет строку.
+model KonstructorInvoice {
+  id        String    @id @db.Char(36)
+  createdAt DateTime? @map("created_at") @db.Timestamp(0)
+  updatedAt DateTime? @map("updated_at") @db.Timestamp(0)
+
+  portalId BigInt @map("portal_id") @db.UnsignedBigInt
+  domain   String @db.VarChar(255)
+
+  dealId         Int  @map("deal_id") @db.UnsignedInt
+  /// Элемент смарта «Варианты комплекта», по которому выставлен счёт
+  variantSmartId Int? @map("variant_smart_id") @db.UnsignedInt
+  userId         Int? @map("user_id") @db.UnsignedInt
+
+  /// Реквизиты поставщика (`rqs.id`): счётчик номеров считает по ним
+  providerRqId BigInt  @map("provider_rq_id") @db.UnsignedBigInt
+  providerName String? @map("provider_name") @db.VarChar(255)
+  providerInn  String? @map("provider_inn") @db.VarChar(12)
+
+  number   String   @db.VarChar(64)
+  issuedAt DateTime @map("issued_at") @db.Date
+
+  /// ИНН клиента бывает пустым: счёт разрешили без ИНН
+  clientInn  String? @map("client_inn") @db.VarChar(12)
+  clientName String? @map("client_name") @db.VarChar(255)
+
+  sum Decimal @db.Decimal(15, 2)
+
+  /// 'general' — общий набор, 'alternative' — набор для сравнения
+  setKind       String  @default("general") @map("set_kind") @db.VarChar(16)
+  setIndex      Int?    @map("set_index") @db.UnsignedInt
+  complectCode  String? @map("complect_code") @db.VarChar(64)
+  complectTitle String? @map("complect_title") @db.VarChar(255)
+  contractType  String? @map("contract_type") @db.VarChar(64)
+  supplyTitle   String? @map("supply_title") @db.VarChar(255)
+  /// Строки счёта: [{ name, quantity, sum }]
+  rows          Json?
+  fileUrl       String? @map("file_url") @db.VarChar(1000)
+
+  /// 'issued' | 'paid' | 'cancelled'
+  status  String    @default("issued") @db.VarChar(16)
+  paidAt  DateTime? @map("paid_at") @db.DateTime(0)
+  paidSum Decimal?  @map("paid_sum") @db.Decimal(15, 2)
+
+  portal   Portal        @relation(fields: [portalId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "konstructor_invoices_portal_id_foreign")
+  payments OnecPayment[]
+
+  @@unique([providerRqId, number], map: "konstructor_invoices_provider_rq_id_number_unique")
+  @@index([portalId, clientInn], map: "konstructor_invoices_portal_id_client_inn_index")
+  @@index([portalId, dealId], map: "konstructor_invoices_portal_id_deal_id_index")
+  @@map("konstructor_invoices")
+}
+
+/// Оплата или отмена оплаты, пришедшая из 1С (миграция 2026_12_05_120000).
+///
+/// Пишется всегда, даже когда счёт найти не удалось: так оплата не теряется,
+/// и её разбирают руками в админке. Пара «портал + платёж + статус» уникальна,
+/// поэтому повторный запрос 1С ничего не отметит второй раз.
+model OnecPayment {
+  id        String    @id @db.Char(36)
+  createdAt DateTime? @map("created_at") @db.Timestamp(0)
+  updatedAt DateTime? @map("updated_at") @db.Timestamp(0)
+
+  portalId BigInt @map("portal_id") @db.UnsignedBigInt
+
+  /// GUID документа поступления в 1С
+  paymentId   String    @map("payment_id") @db.VarChar(64)
+  /// 'paid' | 'cancelled' — что прислала 1С
+  status      String    @db.VarChar(16)
+  number      String?   @db.VarChar(64)
+  paymentDate DateTime? @map("payment_date") @db.Date
+  inn         String?   @db.VarChar(12)
+  /// ИНН нашей организации-получателя: по нему выбирается поставщик
+  orgInn      String?   @map("org_inn") @db.VarChar(12)
+  sum         Decimal   @db.Decimal(15, 2)
+  purpose     String?   @db.Text
+
+  invoiceId String? @map("invoice_id") @db.Char(36)
+  /// 'matched' | 'unmatched' | 'resolved' (привязали руками в админке)
+  state     String  @db.VarChar(16)
+  /// 'number' | 'inn_sum' | 'manual'
+  matchType String? @map("match_type") @db.VarChar(16)
+
+  /// Тело запроса 1С как есть
+  raw         Json?
+  /// Почему обработка упала (state = 'failed'); 1С видит его при опросе
+  error       String?   @db.Text
+  processedAt DateTime? @map("processed_at") @db.DateTime(0)
+
+  portal  Portal              @relation(fields: [portalId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "onec_payments_portal_id_foreign")
+  invoice KonstructorInvoice? @relation(fields: [invoiceId], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "onec_payments_invoice_id_foreign")
+
+  @@unique([portalId, paymentId, status], map: "onec_payments_portal_id_payment_id_status_unique")
+  @@index([portalId, state], map: "onec_payments_portal_id_state_index")
+  @@index([invoiceId], map: "onec_payments_invoice_id_foreign")
+  @@map("onec_payments")
 }
 
 /// Членство учётной записи кабинета клиента (`users`) в портале (libs/cabinet):

@@ -1,0 +1,21 @@
+/** Тип события и действие строки «ОП KPI» / «ОП История» об оплате счёта. */
+export const INVOICE_PAYMENT_KPI_TITLE = 'Счет оплачен';
+
+/** «ОП Текущий статус» карточки после оплаты и после её отмены. */
+export const INVOICE_PAYMENT_STATUS_TEXT = {
+    paid: 'Счет оплачен',
+    cancelled: 'Оплата счета отменена',
+} as const;
+
+/** Ключи команд пишущей пачки. */
+export const INVOICE_PAYMENT_CMD = {
+    company: 'pay_company',
+    deal: 'pay_deal',
+    timeline: 'pay_timeline',
+} as const;
+
+/** Пауза перед повторной попыткой занять слот сделки. */
+export const INVOICE_PAYMENT_SLOT_RETRY_DELAY_MS = 3000;
+
+/** Потолок перекладываний (~7,5 минуты): дальше — ошибка. */
+export const INVOICE_PAYMENT_MAX_SLOT_RETRIES = 150;

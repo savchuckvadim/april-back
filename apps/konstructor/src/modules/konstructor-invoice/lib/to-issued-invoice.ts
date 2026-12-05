@@ -1,0 +1,87 @@
+import { KonstructorInvoice } from 'generated/prisma';
+import { bigintConvertToNumber } from '@lib/shared';
+import {
+    INVOICE_SET_KIND,
+    INVOICE_STATUS,
+    InvoiceRow,
+    InvoiceSetKind,
+    InvoiceStatus,
+    IssuedInvoice,
+} from '../type/konstructor-invoice.type';
+
+/**
+ * Число из json строки счёта. Пишем его сами числом, но json читается как
+ * `unknown`: строку разбираем, остальное (объект, null, мусор) даёт 0.
+ */
+const jsonNumber = (value: unknown): number => {
+    if (typeof value === 'number') {
+        return Number.isFinite(value) ? value : 0;
+    }
+    if (typeof value === 'string') {
+        const parsed = Number(value);
+        return Number.isFinite(parsed) ? parsed : 0;
+    }
+    return 0;
+};
+
+/** Строка счёта из json: читаем то, что сами записали, мусор отбрасываем. */
+const toRow = (value: unknown): InvoiceRow | null => {
+    if (typeof value !== 'object' || value === null) {
+        return null;
+    }
+    const raw = value as Record<string, unknown>;
+    const name = typeof raw.name === 'string' ? raw.name.trim() : '';
+    if (!name) {
+        return null;
+    }
+    return {
+        name,
+        quantity: jsonNumber(raw.quantity),
+        sum: jsonNumber(raw.sum),
+    };
+};
+
+const toRows = (value: unknown): InvoiceRow[] =>
+    Array.isArray(value)
+        ? value.map(toRow).filter((row): row is InvoiceRow => row !== null)
+        : [];
+
+const toStatus = (value: string): InvoiceStatus =>
+    value === INVOICE_STATUS.paid || value === INVOICE_STATUS.cancelled
+        ? value
+        : INVOICE_STATUS.issued;
+
+const toSetKind = (value: string): InvoiceSetKind =>
+    value === INVOICE_SET_KIND.alternative
+        ? INVOICE_SET_KIND.alternative
+        : INVOICE_SET_KIND.general;
+
+/**
+ * Строка Prisma в доменный вид: `bigint` — через `bigintConvertToNumber`
+ * (`@lib/shared`), `Decimal` — его собственным `toNumber()`, строковые
+ * перечисления проверяются. Наружу модуля Prisma-типы не уходят.
+ */
+export const toIssuedInvoice = (row: KonstructorInvoice): IssuedInvoice => ({
+    id: row.id,
+    portalId: bigintConvertToNumber(row.portalId),
+    domain: row.domain,
+    dealId: row.dealId,
+    variantSmartId: row.variantSmartId,
+    providerRqId: bigintConvertToNumber(row.providerRqId),
+    providerInn: row.providerInn,
+    number: row.number,
+    issuedAt: row.issuedAt,
+    clientInn: row.clientInn,
+    clientName: row.clientName,
+    sum: row.sum.toNumber(),
+    setKind: toSetKind(row.setKind),
+    setIndex: row.setIndex,
+    complectCode: row.complectCode,
+    complectTitle: row.complectTitle,
+    contractType: row.contractType,
+    supplyTitle: row.supplyTitle,
+    rows: toRows(row.rows),
+    status: toStatus(row.status),
+    paidAt: row.paidAt,
+    paidSum: row.paidSum ? row.paidSum.toNumber() : null,
+});

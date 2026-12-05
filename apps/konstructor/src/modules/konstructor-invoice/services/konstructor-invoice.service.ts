@@ -1,0 +1,192 @@
+import { Injectable, Logger } from '@nestjs/common';
+import {
+    EnumPortalAppCode,
+    PortalAppSettingsService,
+} from '@lib/portal-lib/store/app-settings';
+import { KonstructorInvoiceRepository } from '../repositories/konstructor-invoice.repository';
+import {
+    InvoiceProviderRefs,
+    InvoiceStatus,
+    IssuedInvoice,
+    IssuedInvoiceInput,
+} from '../type/konstructor-invoice.type';
+import { describeIssuedInvoice } from '../lib/describe-issued-invoice';
+import { InvoicesIssuedEvent } from '../events/invoice-issued.event';
+
+/**
+ * Журнал выданных счетов: запись при сборке счёта и поиск при оплате.
+ * Пишется только на порталах, где в админке включены «Счета и оплаты из 1С».
+ *
+ * Запись журнала не должна ронять формирование документа: счёт клиенту важнее
+ * строки в журнале. Поэтому сбой записи превращается в предупреждение в лог и
+ * `null` в ответе (так же ведёт себя `SalesDocumentFlowService.publish`).
+ * Оплата такого счёта попадёт в «нераспознанные», и её разберут в админке.
+ */
+@Injectable()
+export class KonstructorInvoiceService {
+    private readonly logger = new Logger(KonstructorInvoiceService.name);
+
+    constructor(
+        private readonly repository: KonstructorInvoiceRepository,
+        private readonly appSettings: PortalAppSettingsService,
+    ) {}
+
+    /**
+     * Включены ли на портале счета и оплаты из 1С (настройка конструктора
+     * `onec_invoices_enabled` в админке). Настройка не прочиталась — считаем
+     * выключенным: журнал не пишется, генерация идёт как обычно.
+     */
+    async isEnabled(domain: string): Promise<boolean> {
+        try {
+            const settings = await this.appSettings.resolve(
+                domain,
+                EnumPortalAppCode.konstructor,
+            );
+            return Boolean(settings.onecInvoicesEnabled);
+        } catch (error) {
+            this.logger.warn(
+                `${domain}: настройка «Счета и оплаты из 1С» не прочитана, журнал счетов пропущен: ${error instanceof Error ? error.message : String(error)}`,
+            );
+            return false;
+        }
+    }
+
+    /**
+     * Записать выданный счёт. Вызывается из сборки документа, когда известны
+     * и номер из счётчика, и состав. Пересборка того же номера обновляет
+     * строку. `null` — записать не удалось, документ это не отменяет.
+     */
+    async registerIssued(
+        input: IssuedInvoiceInput,
+    ): Promise<IssuedInvoice | null> {
+        if (!input.number.trim()) {
+            // без номера счёт в журнале не найти: оплата опознаёт счёт по номеру
+            this.logger.warn(
+                `${input.domain}: счёт сделки ${input.dealId} не записан в журнал, номер пуст`,
+            );
+            return null;
+        }
+
+        try {
+            const invoice = await this.repository.upsertIssued(input);
+            this.logger.log(
+                `${input.domain}: счёт ${describeIssuedInvoice(invoice)} записан в журнал (${invoice.id})`,
+            );
+            return invoice;
+        } catch (error) {
+            this.logger.warn(
+                `${input.domain}: счёт № ${input.number} сделки ${input.dealId} не записан в журнал, документ сформирован: ${error instanceof Error ? error.message : String(error)}`,
+            );
+            return null;
+        }
+    }
+
+    /**
+     * Все счета одной генерации (событие «счета выданы»). Портал и реквизиты
+     * поставщика находятся по агенту. Метод не бросает исключений: журнал не
+     * должен ронять генерацию. Возвращает записанные строки.
+     */
+    async registerIssuedEvent(
+        event: InvoicesIssuedEvent,
+    ): Promise<IssuedInvoice[]> {
+        // функционал включается по порталу в админке
+        if (!(await this.isEnabled(event.domain))) {
+            return [];
+        }
+        let refs: InvoiceProviderRefs | null;
+        try {
+            refs = await this.repository.findProviderRefs(event.providerId);
+        } catch (error) {
+            this.logger.warn(
+                `${event.domain}: счета сделки ${event.dealId} не записаны в журнал, поставщик ${event.providerId} не прочитан: ${error instanceof Error ? error.message : String(error)}`,
+            );
+            return [];
+        }
+        if (!refs) {
+            this.logger.warn(
+                `${event.domain}: счета сделки ${event.dealId} не записаны в журнал, у поставщика ${event.providerId} нет реквизитов`,
+            );
+            return [];
+        }
+
+        const written: IssuedInvoice[] = [];
+        for (const draft of event.invoices) {
+            const invoice = await this.registerIssued({
+                ...draft,
+                ...refs,
+                domain: event.domain,
+                dealId: event.dealId,
+                variantSmartId: event.variantSmartId,
+                userId: event.userId,
+                issuedAt: event.issuedAt,
+            });
+            if (invoice) {
+                written.push(invoice);
+            }
+        }
+        return written;
+    }
+
+    async findById(id: string): Promise<IssuedInvoice | null> {
+        return this.repository.findById(id);
+    }
+
+    /**
+     * Счета с таким номером. `providerInn` — ИНН нашей организации из оплаты:
+     * у разных поставщиков номера считаются отдельно и могут совпасть.
+     */
+    async findByNumber(
+        portalId: number,
+        number: string,
+        providerInn?: string | null,
+    ): Promise<IssuedInvoice[]> {
+        return this.repository.findByNumber(portalId, number, providerInn);
+    }
+
+    /** Неоплаченные счета клиента на эту сумму: когда в оплате нет номера. */
+    async findCandidatesByInnAndSum(
+        portalId: number,
+        clientInn: string,
+        sum: number,
+    ): Promise<IssuedInvoice[]> {
+        return this.repository.findCandidatesByInnAndSum(
+            portalId,
+            clientInn,
+            sum,
+        );
+    }
+
+    /** Оплаченные счета сделки, свежие первыми. */
+    async findPaidByDeal(
+        portalId: number,
+        dealId: number,
+    ): Promise<IssuedInvoice[]> {
+        return this.repository.findPaidByDeal(portalId, dealId);
+    }
+
+    async markPaid(
+        id: string,
+        paidAt: Date,
+        paidSum: number,
+    ): Promise<IssuedInvoice | null> {
+        return this.repository.markPaid(id, paidAt, paidSum);
+    }
+
+    async markCancelled(id: string): Promise<IssuedInvoice | null> {
+        return this.repository.markCancelled(id);
+    }
+
+    /** Оплату отменили в 1С: счёт снова «выдан», повторная оплата его найдёт. */
+    async markUnpaid(id: string): Promise<IssuedInvoice | null> {
+        return this.repository.markUnpaid(id);
+    }
+
+    /** Чистка журнала по сроку хранения: сколько строк удалено. */
+    async deleteStale(
+        portalId: number,
+        status: InvoiceStatus,
+        olderThan: Date,
+    ): Promise<number> {
+        return this.repository.deleteStale(portalId, status, olderThan);
+    }
+}

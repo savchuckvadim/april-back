@@ -171,6 +171,7 @@ export const AI_ANALYTICS_EVENT_KINDS = {
         stagePriorCodes: [
             PBX_DEAL_SALES_BASE_STAGE_CODE.inProgress,
             PBX_DEAL_SALES_BASE_STAGE_CODE.moneyAwait,
+            PBX_DEAL_SALES_BASE_STAGE_CODE.paid,
             PBX_DEAL_SALES_BASE_STAGE_CODE.supply,
         ],
         tone: 'event-money',

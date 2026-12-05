@@ -7,6 +7,8 @@ import { EventDocumentFlowProcessor } from '../queue/event-document-flow.process
 import { EventDocumentInitService } from '../services/init/event-document-init.service';
 import { EventDocumentFlowStatusService } from '../services/status/event-document-flow-status.service';
 import { EventDocumentReportUseCase } from '../use-cases/event-document-report.use-case';
+import { InvoicePaymentProcessor } from '../invoice-payment/queue/invoice-payment.processor';
+import { InvoicePaymentUseCase } from '../invoice-payment/use-cases/invoice-payment.use-case';
 
 /**
  * Проводка модуля, а не логика.
@@ -28,6 +30,8 @@ describe('EventDocumentReportModule — проводка', () => {
                 EventDocumentReportUseCase,
                 EventDocumentInitService,
                 EventDocumentFlowStatusService,
+                InvoicePaymentProcessor,
+                InvoicePaymentUseCase,
             ]),
         );
     });

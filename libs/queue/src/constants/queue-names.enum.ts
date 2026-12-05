@@ -92,6 +92,12 @@ export enum QueueNames {
      * бы между двумя воркерами.
      */
     SERVICE_ORK_TASKS = 'service-ork-tasks',
+    /**
+     * Оплаты из 1С бухгалтера: ручка `POST onec/payments` конструктора
+     * принимает платёж и сразу отвечает номером операции, а поиск счёта и
+     * отметку оплаты делает воркер конструктора.
+     */
+    ONEC_PAYMENTS = 'onec-payments',
 
     /** Offer Word: PDF в Redis, файлы на диске не храним */
     OFFER_WORD_EPHEMERAL_PDF = 'offer-word-ephemeral-pdf',

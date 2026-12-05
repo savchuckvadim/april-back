@@ -93,6 +93,11 @@ const BASE_STAGE_PRIORS: Record<PbxDealSalesBaseStageCode, StagePrior> = {
         callType: 'payment',
         strength: 'strong',
     },
+    // счёт оплачен (оплата из 1С): разговор о том же этапе, что и ожидание оплаты
+    [PBX_DEAL_SALES_BASE_STAGE_CODE.paid]: {
+        callType: 'payment',
+        strength: 'strong',
+    },
     [PBX_DEAL_SALES_BASE_STAGE_CODE.supply]: {
         callType: 'payment',
         strength: 'weak',

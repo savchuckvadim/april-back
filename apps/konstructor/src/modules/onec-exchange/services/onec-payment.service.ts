@@ -1,0 +1,140 @@
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { QueueDispatcherService } from '@lib/queue/dispatch/queue-dispatcher.service';
+import { QueueNames } from '@lib/queue/constants/queue-names.enum';
+import { JobNames } from '@lib/queue/constants/job-names.enum';
+import { KonstructorInvoiceService } from '@app/konstructor/modules/konstructor-invoice';
+import { OnecPaymentRepository } from '../repositories/onec-payment.repository';
+import {
+    ONEC_PAYMENT_STATE,
+    OnecPaymentInput,
+    OnecPaymentListQuery,
+    OnecPaymentRecord,
+    OnecPortal,
+} from '../type/onec-payment.type';
+import {
+    OnecMatchedInvoiceDto,
+    OnecPaymentOperationDto,
+} from '../dto/onec-payment-response.dto';
+
+/** Повторы задания: Битрикс или база могли моргнуть. */
+export const ONEC_PAYMENT_JOB_OPTIONS = {
+    attempts: 3,
+    backoff: { type: 'exponential', delay: 5_000 },
+} as const;
+
+/** Задание очереди: строка операции, которую обработать. */
+export interface OnecPaymentJob {
+    readonly operationId: string;
+}
+
+/** Сколько операций список отдаёт по умолчанию. */
+export const ONEC_PAYMENT_LIST_DEFAULT_LIMIT = 100;
+
+const toIso = (value: Date | null): string | null =>
+    value ? value.toISOString() : null;
+
+/**
+ * Приём оплат из 1С. Запрос 1С не ждёт обработки: платёж записывается
+ * строкой операции, задание уходит в очередь `onec-payments`, 1С сразу
+ * получает номер операции и опрашивает его.
+ *
+ * Повтор того же платежа (тот же GUID и статус) новую операцию не создаёт:
+ * возвращается прежняя. Прежняя упала — задание ставится заново.
+ */
+@Injectable()
+export class OnecPaymentService {
+    private readonly logger = new Logger(OnecPaymentService.name);
+
+    constructor(
+        private readonly payments: OnecPaymentRepository,
+        private readonly invoices: KonstructorInvoiceService,
+        private readonly dispatcher: QueueDispatcherService,
+    ) {}
+
+    async accept(
+        portal: OnecPortal,
+        input: OnecPaymentInput,
+    ): Promise<OnecPaymentOperationDto> {
+        const { record, created } = await this.payments.accept(
+            portal.portalId,
+            input,
+        );
+        if (created || record.state === ONEC_PAYMENT_STATE.failed) {
+            await this.enqueue(record.id);
+            this.logger.log(
+                `${portal.domain}: оплата 1С ${record.paymentId} (${record.status}) принята, операция ${record.id}`,
+            );
+        }
+        return this.toOperation(record);
+    }
+
+    async get(
+        portal: OnecPortal,
+        operationId: string,
+    ): Promise<OnecPaymentOperationDto> {
+        const record = await this.payments.findForPortal(
+            portal.portalId,
+            operationId,
+        );
+        if (!record) {
+            throw new NotFoundException(`Операция ${operationId} не найдена`);
+        }
+        return this.toOperation(record);
+    }
+
+    async list(
+        portal: OnecPortal,
+        query: OnecPaymentListQuery,
+    ): Promise<OnecPaymentOperationDto[]> {
+        const records = await this.payments.list(portal.portalId, query);
+        return Promise.all(records.map(record => this.toOperation(record)));
+    }
+
+    private async enqueue(operationId: string): Promise<void> {
+        const job: OnecPaymentJob = { operationId };
+        await this.dispatcher.dispatch(
+            QueueNames.ONEC_PAYMENTS,
+            JobNames.ONEC_PAYMENT_PROCESS,
+            job,
+            // свой id на каждый запуск: упавшее задание Bull хранит, и тот же id
+            // при перезапуске после ошибки не поставился бы. Дублей нет: задание
+            // ставится только для новой операции или упавшей.
+            `onec-payment:${operationId}:${Date.now()}`,
+            ONEC_PAYMENT_JOB_OPTIONS,
+        );
+    }
+
+    private async toOperation(
+        record: OnecPaymentRecord,
+    ): Promise<OnecPaymentOperationDto> {
+        return {
+            operationId: record.id,
+            paymentId: record.paymentId,
+            status: record.status,
+            state: record.state,
+            matchType: record.matchType,
+            invoice: await this.invoiceOf(record.invoiceId),
+            error: record.error,
+            receivedAt: toIso(record.receivedAt),
+            processedAt: toIso(record.processedAt),
+        };
+    }
+
+    /** Счёт операции; строку журнала могли удалить по сроку хранения. */
+    private async invoiceOf(
+        invoiceId: string | null,
+    ): Promise<OnecMatchedInvoiceDto | null> {
+        if (!invoiceId) {
+            return null;
+        }
+        const invoice = await this.invoices.findById(invoiceId);
+        return invoice
+            ? {
+                  id: invoice.id,
+                  number: invoice.number,
+                  dealId: invoice.dealId,
+                  sum: invoice.sum,
+              }
+            : null;
+    }
+}

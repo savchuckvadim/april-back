@@ -1,4 +1,5 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { PBXService } from '@lib/pbx';
 import { COMPLECT_VARIANT_STAGE } from '@lib/portal-lib/pbx/pbx-complect-variant-smart';
 import { ComplectVariantLifecycleService } from '@app/konstructor/modules/complect-variant-lifecycle';
@@ -8,6 +9,14 @@ import { SALES_DOCUMENT_KIND } from '@lib/queue/constants/sales-document-event-j
 import type { SalesDocumentKind } from '@lib/queue/constants/sales-document-event-job';
 import { SalesDocumentFlowService } from '@app/konstructor/modules/sales-document-flow/services/sales-document-flow.service';
 import type { SalesDocumentSource } from '@app/konstructor/modules/sales-document-flow/lib/sales-document-source';
+import {
+    buildInvoicesIssuedEvent,
+    KONSTRUCTOR_INVOICES_ISSUED,
+} from '@app/konstructor/modules/konstructor-invoice';
+import type {
+    IPreparedDocument,
+    IResultDocumentLink,
+} from '../../interface/document.interface';
 import { planOfferRenders } from '../lib/variants/plan-offer-renders';
 import { resolveDocumentVariants } from '../lib/variants/resolve-document-variants';
 import { OfferBxTimelineService } from '../../services/bitrix/offer-bx-timeline.service';
@@ -51,7 +60,46 @@ export class OfferWordMultiGenerateUseCase {
         private readonly offerWordCoreGenerate: OfferWordCoreGenerateService,
         private readonly offerTemplateService: OfferTemplateService,
         private readonly salesDocumentFlow: SalesDocumentFlowService,
+        // нет в админке (она берёт OfferWordModule ради ручек): там журнал не пишется
+        @Optional() private readonly events?: EventEmitter2,
     ) {}
+
+    /**
+     * Событие «счета выданы» для журнала выданных счетов. Сохранение в
+     * Битрикс сохраняет порядок документов: счета идут после КП, ссылка
+     * счёта — на его файл в сделке. Сбой сборки события генерацию не трогает.
+     */
+    private emitInvoicesIssued(
+        prepared: OfferWordMultiGenerateDto,
+        invoices: IPreparedDocument[],
+        savedInvoices: IResultDocumentLink[],
+    ): void {
+        if (!this.events || !invoices.length) return;
+        try {
+            const event = buildInvoicesIssuedEvent(
+                prepared,
+                invoices.flatMap((invoice, index) =>
+                    invoice.invoice
+                        ? [
+                              {
+                                  meta: invoice.invoice,
+                                  fileUrl:
+                                      savedInvoices[index]?.link ??
+                                      invoice.link,
+                              },
+                          ]
+                        : [],
+                ),
+            );
+            if (event) {
+                this.events.emit(KONSTRUCTOR_INVOICES_ISSUED, event);
+            }
+        } catch (error) {
+            this.logger.warn(
+                `${prepared.domain}: событие «счета выданы» не собрано, журнал счетов пропущен: ${error instanceof Error ? error.message : String(error)}`,
+            );
+        }
+    }
 
     /**
      * Печатаемые документы запроса для потока продаж: те же запросы на рендер,
@@ -205,6 +253,12 @@ export class OfferWordMultiGenerateUseCase {
                     prepared,
                     options,
                     finalInvoices.length > 0,
+                );
+                // счета в сделке: строки журнала выданных счетов
+                this.emitInvoicesIssued(
+                    prepared,
+                    buildResult.invoices,
+                    finalInvoices,
                 );
 
                 if (onlyBitrixSave) {

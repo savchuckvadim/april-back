@@ -101,6 +101,12 @@ export class InvoiceDocumentsBuildService {
                     results.length,
                 ),
                 absolutePath,
+                // номер и набор — для журнала выданных счетов
+                invoice: {
+                    number: saved.renderData?.InvoiceNumber ?? '',
+                    setKind: saved.setKind,
+                    setIndex: saved.setIndex,
+                },
             });
         }
 

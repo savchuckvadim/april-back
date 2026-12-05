@@ -177,6 +177,24 @@ export type PbxDealSalesBaseCategoryType = {
             isDefault: 'N';
         },
         {
+            id: 35;
+            categoryId: 0;
+            entityType: 'deal';
+            parentType: 'sales';
+            type: 'deal';
+            group: 'sales';
+            name: 'Оплачен';
+            title: 'Оплачен';
+            bitrixId: 'PAID';
+            isActive: true;
+            smartBitrixId: 'DEAL_STAGE';
+            color: '#a0005c';
+            code: 'sales_paid';
+            isNeedUpdate: true;
+            order: 10;
+            isDefault: 'N';
+        },
+        {
             id: 9;
             categoryId: 0;
             entityType: 'deal';
@@ -191,7 +209,7 @@ export type PbxDealSalesBaseCategoryType = {
             color: '#0070bf';
             code: 'sales_supply';
             isNeedUpdate: true;
-            order: 10;
+            order: 11;
             isDefault: 'N';
         },
         {
@@ -209,7 +227,7 @@ export type PbxDealSalesBaseCategoryType = {
             color: '#00ff00';
             code: 'sales_success';
             isNeedUpdate: true;
-            order: 11;
+            order: 12;
             isDefault: 'N';
         },
         {
@@ -227,7 +245,7 @@ export type PbxDealSalesBaseCategoryType = {
             color: '#e7354a';
             code: 'sales_fail';
             isNeedUpdate: true;
-            order: 12;
+            order: 13;
             isDefault: 'N';
         },
         {
@@ -245,7 +263,7 @@ export type PbxDealSalesBaseCategoryType = {
             color: '#2d0b0d';
             code: 'sales_double';
             isNeedUpdate: true;
-            order: 13;
+            order: 14;
             isDefault: 'N';
         },
         {
@@ -263,7 +281,7 @@ export type PbxDealSalesBaseCategoryType = {
             color: '#2d0b0d';
             code: 'sales_not_ca';
             isNeedUpdate: true;
-            order: 14;
+            order: 15;
             isDefault: 'N';
         },
         {
@@ -281,7 +299,7 @@ export type PbxDealSalesBaseCategoryType = {
             color: '#2d0b0d';
             code: 'sales_not_call';
             isNeedUpdate: true;
-            order: 15;
+            order: 16;
             isDefault: 'N';
         },
         {
@@ -299,7 +317,7 @@ export type PbxDealSalesBaseCategoryType = {
             color: '#2d0b0d';
             code: 'sales_duplicate';
             isNeedUpdate: true;
-            order: 16;
+            order: 17;
             isDefault: 'N';
         },
     ];

@@ -170,6 +170,7 @@ export class PortalPrismaRepository implements PortalRepository {
                 llmKey: true,
                 llmBaseUrl: true,
                 llmModelName: true,
+                onecKey: true,
             },
         });
         return result;

@@ -184,6 +184,32 @@ export type portal_measure = $Result.DefaultSelection<Prisma.$portal_measurePayl
  */
 export type Portal = $Result.DefaultSelection<Prisma.$PortalPayload>
 /**
+ * Model KonstructorInvoice
+ * Журнал выданных счетов конструктора (миграция 2026_12_05_120000).
+ * 
+ * Строка пишется в момент сборки счёта, когда известны и номер из счётчика,
+ * и состав. Хранится только то, что напечатано в самом счёте: слепок сборки
+ * (`bx_document_deals`) сюда не копируется — он перезаписывается при каждом
+ * сохранении, и по нему уже нельзя понять, что было в оплаченном счёте.
+ * 
+ * По этой строке оплата из 1С находит сделку и понимает, какой комплект
+ * оплачен: общий набор или набор для сравнения, вариант.
+ * 
+ * `id` — ключ идемпотентности: он же уходит в ленту сделки и в слепок
+ * варианта. Номер уникален в пределах реквизитов поставщика (так считает
+ * счётчик), поэтому повторная сборка того же номера обновляет строку.
+ */
+export type KonstructorInvoice = $Result.DefaultSelection<Prisma.$KonstructorInvoicePayload>
+/**
+ * Model OnecPayment
+ * Оплата или отмена оплаты, пришедшая из 1С (миграция 2026_12_05_120000).
+ * 
+ * Пишется всегда, даже когда счёт найти не удалось: так оплата не теряется,
+ * и её разбирают руками в админке. Пара «портал + платёж + статус» уникальна,
+ * поэтому повторный запрос 1С ничего не отметит второй раз.
+ */
+export type OnecPayment = $Result.DefaultSelection<Prisma.$OnecPaymentPayload>
+/**
  * Model PortalUser
  * Членство учётной записи кабинета клиента (`users`) в портале (libs/cabinet):
  * `role` owner — корневой пользователь организации (доступы, передача прав),
@@ -1297,6 +1323,26 @@ export class PrismaClient<
     * ```
     */
   get portal(): Prisma.PortalDelegate<ExtArgs, ClientOptions>;
+
+  /**
+   * `prisma.konstructorInvoice`: Exposes CRUD operations for the **KonstructorInvoice** model.
+    * Example usage:
+    * ```ts
+    * // Fetch zero or more KonstructorInvoices
+    * const konstructorInvoices = await prisma.konstructorInvoice.findMany()
+    * ```
+    */
+  get konstructorInvoice(): Prisma.KonstructorInvoiceDelegate<ExtArgs, ClientOptions>;
+
+  /**
+   * `prisma.onecPayment`: Exposes CRUD operations for the **OnecPayment** model.
+    * Example usage:
+    * ```ts
+    * // Fetch zero or more OnecPayments
+    * const onecPayments = await prisma.onecPayment.findMany()
+    * ```
+    */
+  get onecPayment(): Prisma.OnecPaymentDelegate<ExtArgs, ClientOptions>;
 
   /**
    * `prisma.portalUser`: Exposes CRUD operations for the **PortalUser** model.
@@ -2571,6 +2617,8 @@ export namespace Prisma {
     portal_contracts: 'portal_contracts',
     portal_measure: 'portal_measure',
     Portal: 'Portal',
+    KonstructorInvoice: 'KonstructorInvoice',
+    OnecPayment: 'OnecPayment',
     PortalUser: 'PortalUser',
     TelegramBinding: 'TelegramBinding',
     SupportDialog: 'SupportDialog',
@@ -2669,7 +2717,7 @@ export namespace Prisma {
       omit: GlobalOmitOptions
     }
     meta: {
-      modelProps: "agents" | "bitrixfield_items" | "bitrixfields" | "bitrixlists" | "btx_categories" | "btx_companies" | "btx_deals" | "btx_leads" | "btx_rpas" | "btx_stages" | "callings" | "client" | "contracts" | "counters" | "deal_document_favorites" | "deal_document_options" | "deals" | "departaments" | "documents" | "f_items" | "failed_jobs" | "field" | "files" | "infoblock" | "info_groups" | "jobs" | "links" | "measures" | "migrations" | "offers" | "personal_access_tokens" | "portal_contracts" | "portal_measure" | "portal" | "portalUser" | "telegramBinding" | "supportDialog" | "portalAiSettings" | "portalAppSettings" | "vendorSuperUser" | "vendorSetting" | "aiMethodology" | "portalQuestionnaire" | "portalQuestionnaireItem" | "portalQuestionnaireItemOption" | "skapImportFile" | "skapImportItem" | "skapSession" | "skapSubscription" | "skapImportRun" | "price_row_cells" | "rq_counter" | "rqs" | "smarts" | "t_fields" | "telescope_entries" | "telescope_entries_tags" | "telescope_monitoring" | "template_counter" | "templateField" | "template" | "timezones" | "user" | "ai" | "bitrix_app_placements" | "bitrix_app_secrets" | "bitrix_apps" | "bitrix_settings" | "bitrix_tokens" | "btx_contacts" | "bxDocumentDeal" | "bx_rqs" | "complect_infoblock" | "complects" | "garant_packages" | "garant_prof_prices" | "google_tokens" | "infoblock_info_group" | "infoblock_package" | "offerTemplatePortal" | "offerTemplate" | "offer_zakupki_settings" | "provider_currents" | "report_settings" | "supplies" | "transcription" | "userSelectedTemplate" | "portal_region" | "regions" | "offerTemplateFont" | "offerTemplateImage" | "offerTemplatePageBlock" | "offerTemplatePageSticker" | "offerTemplatePage" | "roles" | "btxUser" | "invoiceTemplate" | "marketplace_installs" | "portal_products" | "marketplace_install_components" | "bitrix_app_events" | "portal_invites" | "appCache" | "shareLink" | "konstructorPublicLink" | "offerLetter" | "providerImage" | "contractTemplate" | "supplyReportTemplate" | "renewalOfferLink" | "siteMedia" | "siteArticle" | "siteArticleRevision" | "siteArticleMedia"
+      modelProps: "agents" | "bitrixfield_items" | "bitrixfields" | "bitrixlists" | "btx_categories" | "btx_companies" | "btx_deals" | "btx_leads" | "btx_rpas" | "btx_stages" | "callings" | "client" | "contracts" | "counters" | "deal_document_favorites" | "deal_document_options" | "deals" | "departaments" | "documents" | "f_items" | "failed_jobs" | "field" | "files" | "infoblock" | "info_groups" | "jobs" | "links" | "measures" | "migrations" | "offers" | "personal_access_tokens" | "portal_contracts" | "portal_measure" | "portal" | "konstructorInvoice" | "onecPayment" | "portalUser" | "telegramBinding" | "supportDialog" | "portalAiSettings" | "portalAppSettings" | "vendorSuperUser" | "vendorSetting" | "aiMethodology" | "portalQuestionnaire" | "portalQuestionnaireItem" | "portalQuestionnaireItemOption" | "skapImportFile" | "skapImportItem" | "skapSession" | "skapSubscription" | "skapImportRun" | "price_row_cells" | "rq_counter" | "rqs" | "smarts" | "t_fields" | "telescope_entries" | "telescope_entries_tags" | "telescope_monitoring" | "template_counter" | "templateField" | "template" | "timezones" | "user" | "ai" | "bitrix_app_placements" | "bitrix_app_secrets" | "bitrix_apps" | "bitrix_settings" | "bitrix_tokens" | "btx_contacts" | "bxDocumentDeal" | "bx_rqs" | "complect_infoblock" | "complects" | "garant_packages" | "garant_prof_prices" | "google_tokens" | "infoblock_info_group" | "infoblock_package" | "offerTemplatePortal" | "offerTemplate" | "offer_zakupki_settings" | "provider_currents" | "report_settings" | "supplies" | "transcription" | "userSelectedTemplate" | "portal_region" | "regions" | "offerTemplateFont" | "offerTemplateImage" | "offerTemplatePageBlock" | "offerTemplatePageSticker" | "offerTemplatePage" | "roles" | "btxUser" | "invoiceTemplate" | "marketplace_installs" | "portal_products" | "marketplace_install_components" | "bitrix_app_events" | "portal_invites" | "appCache" | "shareLink" | "konstructorPublicLink" | "offerLetter" | "providerImage" | "contractTemplate" | "supplyReportTemplate" | "renewalOfferLink" | "siteMedia" | "siteArticle" | "siteArticleRevision" | "siteArticleMedia"
       txIsolationLevel: Prisma.TransactionIsolationLevel
     }
     model: {
@@ -4914,6 +4962,138 @@ export namespace Prisma {
           count: {
             args: Prisma.PortalCountArgs<ExtArgs>
             result: $Utils.Optional<PortalCountAggregateOutputType> | number
+          }
+        }
+      }
+      KonstructorInvoice: {
+        payload: Prisma.$KonstructorInvoicePayload<ExtArgs>
+        fields: Prisma.KonstructorInvoiceFieldRefs
+        operations: {
+          findUnique: {
+            args: Prisma.KonstructorInvoiceFindUniqueArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$KonstructorInvoicePayload> | null
+          }
+          findUniqueOrThrow: {
+            args: Prisma.KonstructorInvoiceFindUniqueOrThrowArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$KonstructorInvoicePayload>
+          }
+          findFirst: {
+            args: Prisma.KonstructorInvoiceFindFirstArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$KonstructorInvoicePayload> | null
+          }
+          findFirstOrThrow: {
+            args: Prisma.KonstructorInvoiceFindFirstOrThrowArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$KonstructorInvoicePayload>
+          }
+          findMany: {
+            args: Prisma.KonstructorInvoiceFindManyArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$KonstructorInvoicePayload>[]
+          }
+          create: {
+            args: Prisma.KonstructorInvoiceCreateArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$KonstructorInvoicePayload>
+          }
+          createMany: {
+            args: Prisma.KonstructorInvoiceCreateManyArgs<ExtArgs>
+            result: BatchPayload
+          }
+          delete: {
+            args: Prisma.KonstructorInvoiceDeleteArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$KonstructorInvoicePayload>
+          }
+          update: {
+            args: Prisma.KonstructorInvoiceUpdateArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$KonstructorInvoicePayload>
+          }
+          deleteMany: {
+            args: Prisma.KonstructorInvoiceDeleteManyArgs<ExtArgs>
+            result: BatchPayload
+          }
+          updateMany: {
+            args: Prisma.KonstructorInvoiceUpdateManyArgs<ExtArgs>
+            result: BatchPayload
+          }
+          upsert: {
+            args: Prisma.KonstructorInvoiceUpsertArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$KonstructorInvoicePayload>
+          }
+          aggregate: {
+            args: Prisma.KonstructorInvoiceAggregateArgs<ExtArgs>
+            result: $Utils.Optional<AggregateKonstructorInvoice>
+          }
+          groupBy: {
+            args: Prisma.KonstructorInvoiceGroupByArgs<ExtArgs>
+            result: $Utils.Optional<KonstructorInvoiceGroupByOutputType>[]
+          }
+          count: {
+            args: Prisma.KonstructorInvoiceCountArgs<ExtArgs>
+            result: $Utils.Optional<KonstructorInvoiceCountAggregateOutputType> | number
+          }
+        }
+      }
+      OnecPayment: {
+        payload: Prisma.$OnecPaymentPayload<ExtArgs>
+        fields: Prisma.OnecPaymentFieldRefs
+        operations: {
+          findUnique: {
+            args: Prisma.OnecPaymentFindUniqueArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$OnecPaymentPayload> | null
+          }
+          findUniqueOrThrow: {
+            args: Prisma.OnecPaymentFindUniqueOrThrowArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$OnecPaymentPayload>
+          }
+          findFirst: {
+            args: Prisma.OnecPaymentFindFirstArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$OnecPaymentPayload> | null
+          }
+          findFirstOrThrow: {
+            args: Prisma.OnecPaymentFindFirstOrThrowArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$OnecPaymentPayload>
+          }
+          findMany: {
+            args: Prisma.OnecPaymentFindManyArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$OnecPaymentPayload>[]
+          }
+          create: {
+            args: Prisma.OnecPaymentCreateArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$OnecPaymentPayload>
+          }
+          createMany: {
+            args: Prisma.OnecPaymentCreateManyArgs<ExtArgs>
+            result: BatchPayload
+          }
+          delete: {
+            args: Prisma.OnecPaymentDeleteArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$OnecPaymentPayload>
+          }
+          update: {
+            args: Prisma.OnecPaymentUpdateArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$OnecPaymentPayload>
+          }
+          deleteMany: {
+            args: Prisma.OnecPaymentDeleteManyArgs<ExtArgs>
+            result: BatchPayload
+          }
+          updateMany: {
+            args: Prisma.OnecPaymentUpdateManyArgs<ExtArgs>
+            result: BatchPayload
+          }
+          upsert: {
+            args: Prisma.OnecPaymentUpsertArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$OnecPaymentPayload>
+          }
+          aggregate: {
+            args: Prisma.OnecPaymentAggregateArgs<ExtArgs>
+            result: $Utils.Optional<AggregateOnecPayment>
+          }
+          groupBy: {
+            args: Prisma.OnecPaymentGroupByArgs<ExtArgs>
+            result: $Utils.Optional<OnecPaymentGroupByOutputType>[]
+          }
+          count: {
+            args: Prisma.OnecPaymentCountArgs<ExtArgs>
+            result: $Utils.Optional<OnecPaymentCountAggregateOutputType> | number
           }
         }
       }
@@ -10327,6 +10507,8 @@ export namespace Prisma {
     portal_contracts?: portal_contractsOmit
     portal_measure?: portal_measureOmit
     portal?: PortalOmit
+    konstructorInvoice?: KonstructorInvoiceOmit
+    onecPayment?: OnecPaymentOmit
     portalUser?: PortalUserOmit
     telegramBinding?: TelegramBindingOmit
     supportDialog?: SupportDialogOmit
@@ -11036,6 +11218,8 @@ export namespace Prisma {
     vendorSuperUsers: number
     portalUsers: number
     telegramBindings: number
+    konstructorInvoices: number
+    onecPayments: number
   }
 
   export type PortalCountOutputTypeSelect<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
@@ -11081,6 +11265,8 @@ export namespace Prisma {
     vendorSuperUsers?: boolean | PortalCountOutputTypeCountVendorSuperUsersArgs
     portalUsers?: boolean | PortalCountOutputTypeCountPortalUsersArgs
     telegramBindings?: boolean | PortalCountOutputTypeCountTelegramBindingsArgs
+    konstructorInvoices?: boolean | PortalCountOutputTypeCountKonstructorInvoicesArgs
+    onecPayments?: boolean | PortalCountOutputTypeCountOnecPaymentsArgs
   }
 
   // Custom InputTypes
@@ -11386,6 +11572,51 @@ export namespace Prisma {
    */
   export type PortalCountOutputTypeCountTelegramBindingsArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
     where?: TelegramBindingWhereInput
+  }
+
+  /**
+   * PortalCountOutputType without action
+   */
+  export type PortalCountOutputTypeCountKonstructorInvoicesArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    where?: KonstructorInvoiceWhereInput
+  }
+
+  /**
+   * PortalCountOutputType without action
+   */
+  export type PortalCountOutputTypeCountOnecPaymentsArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    where?: OnecPaymentWhereInput
+  }
+
+
+  /**
+   * Count Type KonstructorInvoiceCountOutputType
+   */
+
+  export type KonstructorInvoiceCountOutputType = {
+    payments: number
+  }
+
+  export type KonstructorInvoiceCountOutputTypeSelect<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    payments?: boolean | KonstructorInvoiceCountOutputTypeCountPaymentsArgs
+  }
+
+  // Custom InputTypes
+  /**
+   * KonstructorInvoiceCountOutputType without action
+   */
+  export type KonstructorInvoiceCountOutputTypeDefaultArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the KonstructorInvoiceCountOutputType
+     */
+    select?: KonstructorInvoiceCountOutputTypeSelect<ExtArgs> | null
+  }
+
+  /**
+   * KonstructorInvoiceCountOutputType without action
+   */
+  export type KonstructorInvoiceCountOutputTypeCountPaymentsArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    where?: OnecPaymentWhereInput
   }
 
 
@@ -46800,6 +47031,7 @@ export namespace Prisma {
     nestWebhooksKey: string | null
     nestScheduleKey: string | null
     vibeKey: string | null
+    onecKey: string | null
     llmKey: string | null
     llmBaseUrl: string | null
     llmModelName: string | null
@@ -46829,6 +47061,7 @@ export namespace Prisma {
     nestWebhooksKey: string | null
     nestScheduleKey: string | null
     vibeKey: string | null
+    onecKey: string | null
     llmKey: string | null
     llmBaseUrl: string | null
     llmModelName: string | null
@@ -46858,6 +47091,7 @@ export namespace Prisma {
     nestWebhooksKey: number
     nestScheduleKey: number
     vibeKey: number
+    onecKey: number
     llmKey: number
     llmBaseUrl: number
     llmModelName: number
@@ -46901,6 +47135,7 @@ export namespace Prisma {
     nestWebhooksKey?: true
     nestScheduleKey?: true
     vibeKey?: true
+    onecKey?: true
     llmKey?: true
     llmBaseUrl?: true
     llmModelName?: true
@@ -46930,6 +47165,7 @@ export namespace Prisma {
     nestWebhooksKey?: true
     nestScheduleKey?: true
     vibeKey?: true
+    onecKey?: true
     llmKey?: true
     llmBaseUrl?: true
     llmModelName?: true
@@ -46959,6 +47195,7 @@ export namespace Prisma {
     nestWebhooksKey?: true
     nestScheduleKey?: true
     vibeKey?: true
+    onecKey?: true
     llmKey?: true
     llmBaseUrl?: true
     llmModelName?: true
@@ -47075,6 +47312,7 @@ export namespace Prisma {
     nestWebhooksKey: string | null
     nestScheduleKey: string | null
     vibeKey: string | null
+    onecKey: string | null
     llmKey: string | null
     llmBaseUrl: string | null
     llmModelName: string | null
@@ -47123,6 +47361,7 @@ export namespace Prisma {
     nestWebhooksKey?: boolean
     nestScheduleKey?: boolean
     vibeKey?: boolean
+    onecKey?: boolean
     llmKey?: boolean
     llmBaseUrl?: boolean
     llmModelName?: boolean
@@ -47175,6 +47414,8 @@ export namespace Prisma {
     vendorSuperUsers?: boolean | Portal$vendorSuperUsersArgs<ExtArgs>
     portalUsers?: boolean | Portal$portalUsersArgs<ExtArgs>
     telegramBindings?: boolean | Portal$telegramBindingsArgs<ExtArgs>
+    konstructorInvoices?: boolean | Portal$konstructorInvoicesArgs<ExtArgs>
+    onecPayments?: boolean | Portal$onecPaymentsArgs<ExtArgs>
     _count?: boolean | PortalCountOutputTypeDefaultArgs<ExtArgs>
   }, ExtArgs["result"]["portal"]>
 
@@ -47199,6 +47440,7 @@ export namespace Prisma {
     nestWebhooksKey?: boolean
     nestScheduleKey?: boolean
     vibeKey?: boolean
+    onecKey?: boolean
     llmKey?: boolean
     llmBaseUrl?: boolean
     llmModelName?: boolean
@@ -47209,7 +47451,7 @@ export namespace Prisma {
     approved_by?: boolean
   }
 
-  export type PortalOmit<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetOmit<"id" | "created_at" | "updated_at" | "domain" | "key" | "C_REST_CLIENT_ID" | "C_REST_CLIENT_SECRET" | "C_REST_WEB_HOOK_URL" | "number" | "client_id" | "nestKey" | "nestKonstructorKey" | "nestReportKey" | "nestEventsKey" | "nestServiceKey" | "nestWebhooksKey" | "nestScheduleKey" | "vibeKey" | "llmKey" | "llmBaseUrl" | "llmModelName" | "member_id" | "source" | "approval_status" | "approved_at" | "approved_by", ExtArgs["result"]["portal"]>
+  export type PortalOmit<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetOmit<"id" | "created_at" | "updated_at" | "domain" | "key" | "C_REST_CLIENT_ID" | "C_REST_CLIENT_SECRET" | "C_REST_WEB_HOOK_URL" | "number" | "client_id" | "nestKey" | "nestKonstructorKey" | "nestReportKey" | "nestEventsKey" | "nestServiceKey" | "nestWebhooksKey" | "nestScheduleKey" | "vibeKey" | "onecKey" | "llmKey" | "llmBaseUrl" | "llmModelName" | "member_id" | "source" | "approval_status" | "approved_at" | "approved_by", ExtArgs["result"]["portal"]>
   export type PortalInclude<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
     bitrix_apps?: boolean | Portal$bitrix_appsArgs<ExtArgs>
     bitrixlists?: boolean | Portal$bitrixlistsArgs<ExtArgs>
@@ -47255,6 +47497,8 @@ export namespace Prisma {
     vendorSuperUsers?: boolean | Portal$vendorSuperUsersArgs<ExtArgs>
     portalUsers?: boolean | Portal$portalUsersArgs<ExtArgs>
     telegramBindings?: boolean | Portal$telegramBindingsArgs<ExtArgs>
+    konstructorInvoices?: boolean | Portal$konstructorInvoicesArgs<ExtArgs>
+    onecPayments?: boolean | Portal$onecPaymentsArgs<ExtArgs>
     _count?: boolean | PortalCountOutputTypeDefaultArgs<ExtArgs>
   }
 
@@ -47305,6 +47549,8 @@ export namespace Prisma {
       vendorSuperUsers: Prisma.$VendorSuperUserPayload<ExtArgs>[]
       portalUsers: Prisma.$PortalUserPayload<ExtArgs>[]
       telegramBindings: Prisma.$TelegramBindingPayload<ExtArgs>[]
+      konstructorInvoices: Prisma.$KonstructorInvoicePayload<ExtArgs>[]
+      onecPayments: Prisma.$OnecPaymentPayload<ExtArgs>[]
     }
     scalars: $Extensions.GetPayloadResult<{
       id: bigint
@@ -47325,6 +47571,10 @@ export namespace Prisma {
       nestWebhooksKey: string | null
       nestScheduleKey: string | null
       vibeKey: string | null
+      /**
+       * Ключ обмена 1С этого портала (шифрует Nest): у каждого портала своя 1С
+       */
+      onecKey: string | null
       llmKey: string | null
       llmBaseUrl: string | null
       llmModelName: string | null
@@ -47717,6 +47967,8 @@ export namespace Prisma {
     vendorSuperUsers<T extends Portal$vendorSuperUsersArgs<ExtArgs> = {}>(args?: Subset<T, Portal$vendorSuperUsersArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$VendorSuperUserPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
     portalUsers<T extends Portal$portalUsersArgs<ExtArgs> = {}>(args?: Subset<T, Portal$portalUsersArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$PortalUserPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
     telegramBindings<T extends Portal$telegramBindingsArgs<ExtArgs> = {}>(args?: Subset<T, Portal$telegramBindingsArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$TelegramBindingPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
+    konstructorInvoices<T extends Portal$konstructorInvoicesArgs<ExtArgs> = {}>(args?: Subset<T, Portal$konstructorInvoicesArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$KonstructorInvoicePayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
+    onecPayments<T extends Portal$onecPaymentsArgs<ExtArgs> = {}>(args?: Subset<T, Portal$onecPaymentsArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$OnecPaymentPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
     /**
      * Attaches callbacks for the resolution and/or rejection of the Promise.
      * @param onfulfilled The callback to execute when the Promise is resolved.
@@ -47764,6 +48016,7 @@ export namespace Prisma {
     readonly nestWebhooksKey: FieldRef<"Portal", 'String'>
     readonly nestScheduleKey: FieldRef<"Portal", 'String'>
     readonly vibeKey: FieldRef<"Portal", 'String'>
+    readonly onecKey: FieldRef<"Portal", 'String'>
     readonly llmKey: FieldRef<"Portal", 'String'>
     readonly llmBaseUrl: FieldRef<"Portal", 'String'>
     readonly llmModelName: FieldRef<"Portal", 'String'>
@@ -49161,6 +49414,54 @@ export namespace Prisma {
   }
 
   /**
+   * Portal.konstructorInvoices
+   */
+  export type Portal$konstructorInvoicesArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the KonstructorInvoice
+     */
+    select?: KonstructorInvoiceSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the KonstructorInvoice
+     */
+    omit?: KonstructorInvoiceOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: KonstructorInvoiceInclude<ExtArgs> | null
+    where?: KonstructorInvoiceWhereInput
+    orderBy?: KonstructorInvoiceOrderByWithRelationInput | KonstructorInvoiceOrderByWithRelationInput[]
+    cursor?: KonstructorInvoiceWhereUniqueInput
+    take?: number
+    skip?: number
+    distinct?: KonstructorInvoiceScalarFieldEnum | KonstructorInvoiceScalarFieldEnum[]
+  }
+
+  /**
+   * Portal.onecPayments
+   */
+  export type Portal$onecPaymentsArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the OnecPayment
+     */
+    select?: OnecPaymentSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the OnecPayment
+     */
+    omit?: OnecPaymentOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: OnecPaymentInclude<ExtArgs> | null
+    where?: OnecPaymentWhereInput
+    orderBy?: OnecPaymentOrderByWithRelationInput | OnecPaymentOrderByWithRelationInput[]
+    cursor?: OnecPaymentWhereUniqueInput
+    take?: number
+    skip?: number
+    distinct?: OnecPaymentScalarFieldEnum | OnecPaymentScalarFieldEnum[]
+  }
+
+  /**
    * Portal without action
    */
   export type PortalDefaultArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
@@ -49176,6 +49477,2433 @@ export namespace Prisma {
      * Choose, which related nodes to fetch as well
      */
     include?: PortalInclude<ExtArgs> | null
+  }
+
+
+  /**
+   * Model KonstructorInvoice
+   */
+
+  export type AggregateKonstructorInvoice = {
+    _count: KonstructorInvoiceCountAggregateOutputType | null
+    _avg: KonstructorInvoiceAvgAggregateOutputType | null
+    _sum: KonstructorInvoiceSumAggregateOutputType | null
+    _min: KonstructorInvoiceMinAggregateOutputType | null
+    _max: KonstructorInvoiceMaxAggregateOutputType | null
+  }
+
+  export type KonstructorInvoiceAvgAggregateOutputType = {
+    portalId: number | null
+    dealId: number | null
+    variantSmartId: number | null
+    userId: number | null
+    providerRqId: number | null
+    sum: Decimal | null
+    setIndex: number | null
+    paidSum: Decimal | null
+  }
+
+  export type KonstructorInvoiceSumAggregateOutputType = {
+    portalId: bigint | null
+    dealId: number | null
+    variantSmartId: number | null
+    userId: number | null
+    providerRqId: bigint | null
+    sum: Decimal | null
+    setIndex: number | null
+    paidSum: Decimal | null
+  }
+
+  export type KonstructorInvoiceMinAggregateOutputType = {
+    id: string | null
+    createdAt: Date | null
+    updatedAt: Date | null
+    portalId: bigint | null
+    domain: string | null
+    dealId: number | null
+    variantSmartId: number | null
+    userId: number | null
+    providerRqId: bigint | null
+    providerName: string | null
+    providerInn: string | null
+    number: string | null
+    issuedAt: Date | null
+    clientInn: string | null
+    clientName: string | null
+    sum: Decimal | null
+    setKind: string | null
+    setIndex: number | null
+    complectCode: string | null
+    complectTitle: string | null
+    contractType: string | null
+    supplyTitle: string | null
+    fileUrl: string | null
+    status: string | null
+    paidAt: Date | null
+    paidSum: Decimal | null
+  }
+
+  export type KonstructorInvoiceMaxAggregateOutputType = {
+    id: string | null
+    createdAt: Date | null
+    updatedAt: Date | null
+    portalId: bigint | null
+    domain: string | null
+    dealId: number | null
+    variantSmartId: number | null
+    userId: number | null
+    providerRqId: bigint | null
+    providerName: string | null
+    providerInn: string | null
+    number: string | null
+    issuedAt: Date | null
+    clientInn: string | null
+    clientName: string | null
+    sum: Decimal | null
+    setKind: string | null
+    setIndex: number | null
+    complectCode: string | null
+    complectTitle: string | null
+    contractType: string | null
+    supplyTitle: string | null
+    fileUrl: string | null
+    status: string | null
+    paidAt: Date | null
+    paidSum: Decimal | null
+  }
+
+  export type KonstructorInvoiceCountAggregateOutputType = {
+    id: number
+    createdAt: number
+    updatedAt: number
+    portalId: number
+    domain: number
+    dealId: number
+    variantSmartId: number
+    userId: number
+    providerRqId: number
+    providerName: number
+    providerInn: number
+    number: number
+    issuedAt: number
+    clientInn: number
+    clientName: number
+    sum: number
+    setKind: number
+    setIndex: number
+    complectCode: number
+    complectTitle: number
+    contractType: number
+    supplyTitle: number
+    rows: number
+    fileUrl: number
+    status: number
+    paidAt: number
+    paidSum: number
+    _all: number
+  }
+
+
+  export type KonstructorInvoiceAvgAggregateInputType = {
+    portalId?: true
+    dealId?: true
+    variantSmartId?: true
+    userId?: true
+    providerRqId?: true
+    sum?: true
+    setIndex?: true
+    paidSum?: true
+  }
+
+  export type KonstructorInvoiceSumAggregateInputType = {
+    portalId?: true
+    dealId?: true
+    variantSmartId?: true
+    userId?: true
+    providerRqId?: true
+    sum?: true
+    setIndex?: true
+    paidSum?: true
+  }
+
+  export type KonstructorInvoiceMinAggregateInputType = {
+    id?: true
+    createdAt?: true
+    updatedAt?: true
+    portalId?: true
+    domain?: true
+    dealId?: true
+    variantSmartId?: true
+    userId?: true
+    providerRqId?: true
+    providerName?: true
+    providerInn?: true
+    number?: true
+    issuedAt?: true
+    clientInn?: true
+    clientName?: true
+    sum?: true
+    setKind?: true
+    setIndex?: true
+    complectCode?: true
+    complectTitle?: true
+    contractType?: true
+    supplyTitle?: true
+    fileUrl?: true
+    status?: true
+    paidAt?: true
+    paidSum?: true
+  }
+
+  export type KonstructorInvoiceMaxAggregateInputType = {
+    id?: true
+    createdAt?: true
+    updatedAt?: true
+    portalId?: true
+    domain?: true
+    dealId?: true
+    variantSmartId?: true
+    userId?: true
+    providerRqId?: true
+    providerName?: true
+    providerInn?: true
+    number?: true
+    issuedAt?: true
+    clientInn?: true
+    clientName?: true
+    sum?: true
+    setKind?: true
+    setIndex?: true
+    complectCode?: true
+    complectTitle?: true
+    contractType?: true
+    supplyTitle?: true
+    fileUrl?: true
+    status?: true
+    paidAt?: true
+    paidSum?: true
+  }
+
+  export type KonstructorInvoiceCountAggregateInputType = {
+    id?: true
+    createdAt?: true
+    updatedAt?: true
+    portalId?: true
+    domain?: true
+    dealId?: true
+    variantSmartId?: true
+    userId?: true
+    providerRqId?: true
+    providerName?: true
+    providerInn?: true
+    number?: true
+    issuedAt?: true
+    clientInn?: true
+    clientName?: true
+    sum?: true
+    setKind?: true
+    setIndex?: true
+    complectCode?: true
+    complectTitle?: true
+    contractType?: true
+    supplyTitle?: true
+    rows?: true
+    fileUrl?: true
+    status?: true
+    paidAt?: true
+    paidSum?: true
+    _all?: true
+  }
+
+  export type KonstructorInvoiceAggregateArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Filter which KonstructorInvoice to aggregate.
+     */
+    where?: KonstructorInvoiceWhereInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/sorting Sorting Docs}
+     * 
+     * Determine the order of KonstructorInvoices to fetch.
+     */
+    orderBy?: KonstructorInvoiceOrderByWithRelationInput | KonstructorInvoiceOrderByWithRelationInput[]
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination#cursor-based-pagination Cursor Docs}
+     * 
+     * Sets the start position
+     */
+    cursor?: KonstructorInvoiceWhereUniqueInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Take `±n` KonstructorInvoices from the position of the cursor.
+     */
+    take?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Skip the first `n` KonstructorInvoices.
+     */
+    skip?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+     * 
+     * Count returned KonstructorInvoices
+    **/
+    _count?: true | KonstructorInvoiceCountAggregateInputType
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+     * 
+     * Select which fields to average
+    **/
+    _avg?: KonstructorInvoiceAvgAggregateInputType
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+     * 
+     * Select which fields to sum
+    **/
+    _sum?: KonstructorInvoiceSumAggregateInputType
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+     * 
+     * Select which fields to find the minimum value
+    **/
+    _min?: KonstructorInvoiceMinAggregateInputType
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+     * 
+     * Select which fields to find the maximum value
+    **/
+    _max?: KonstructorInvoiceMaxAggregateInputType
+  }
+
+  export type GetKonstructorInvoiceAggregateType<T extends KonstructorInvoiceAggregateArgs> = {
+        [P in keyof T & keyof AggregateKonstructorInvoice]: P extends '_count' | 'count'
+      ? T[P] extends true
+        ? number
+        : GetScalarType<T[P], AggregateKonstructorInvoice[P]>
+      : GetScalarType<T[P], AggregateKonstructorInvoice[P]>
+  }
+
+
+
+
+  export type KonstructorInvoiceGroupByArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    where?: KonstructorInvoiceWhereInput
+    orderBy?: KonstructorInvoiceOrderByWithAggregationInput | KonstructorInvoiceOrderByWithAggregationInput[]
+    by: KonstructorInvoiceScalarFieldEnum[] | KonstructorInvoiceScalarFieldEnum
+    having?: KonstructorInvoiceScalarWhereWithAggregatesInput
+    take?: number
+    skip?: number
+    _count?: KonstructorInvoiceCountAggregateInputType | true
+    _avg?: KonstructorInvoiceAvgAggregateInputType
+    _sum?: KonstructorInvoiceSumAggregateInputType
+    _min?: KonstructorInvoiceMinAggregateInputType
+    _max?: KonstructorInvoiceMaxAggregateInputType
+  }
+
+  export type KonstructorInvoiceGroupByOutputType = {
+    id: string
+    createdAt: Date | null
+    updatedAt: Date | null
+    portalId: bigint
+    domain: string
+    dealId: number
+    variantSmartId: number | null
+    userId: number | null
+    providerRqId: bigint
+    providerName: string | null
+    providerInn: string | null
+    number: string
+    issuedAt: Date
+    clientInn: string | null
+    clientName: string | null
+    sum: Decimal
+    setKind: string
+    setIndex: number | null
+    complectCode: string | null
+    complectTitle: string | null
+    contractType: string | null
+    supplyTitle: string | null
+    rows: JsonValue | null
+    fileUrl: string | null
+    status: string
+    paidAt: Date | null
+    paidSum: Decimal | null
+    _count: KonstructorInvoiceCountAggregateOutputType | null
+    _avg: KonstructorInvoiceAvgAggregateOutputType | null
+    _sum: KonstructorInvoiceSumAggregateOutputType | null
+    _min: KonstructorInvoiceMinAggregateOutputType | null
+    _max: KonstructorInvoiceMaxAggregateOutputType | null
+  }
+
+  type GetKonstructorInvoiceGroupByPayload<T extends KonstructorInvoiceGroupByArgs> = Prisma.PrismaPromise<
+    Array<
+      PickEnumerable<KonstructorInvoiceGroupByOutputType, T['by']> &
+        {
+          [P in ((keyof T) & (keyof KonstructorInvoiceGroupByOutputType))]: P extends '_count'
+            ? T[P] extends boolean
+              ? number
+              : GetScalarType<T[P], KonstructorInvoiceGroupByOutputType[P]>
+            : GetScalarType<T[P], KonstructorInvoiceGroupByOutputType[P]>
+        }
+      >
+    >
+
+
+  export type KonstructorInvoiceSelect<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetSelect<{
+    id?: boolean
+    createdAt?: boolean
+    updatedAt?: boolean
+    portalId?: boolean
+    domain?: boolean
+    dealId?: boolean
+    variantSmartId?: boolean
+    userId?: boolean
+    providerRqId?: boolean
+    providerName?: boolean
+    providerInn?: boolean
+    number?: boolean
+    issuedAt?: boolean
+    clientInn?: boolean
+    clientName?: boolean
+    sum?: boolean
+    setKind?: boolean
+    setIndex?: boolean
+    complectCode?: boolean
+    complectTitle?: boolean
+    contractType?: boolean
+    supplyTitle?: boolean
+    rows?: boolean
+    fileUrl?: boolean
+    status?: boolean
+    paidAt?: boolean
+    paidSum?: boolean
+    portal?: boolean | PortalDefaultArgs<ExtArgs>
+    payments?: boolean | KonstructorInvoice$paymentsArgs<ExtArgs>
+    _count?: boolean | KonstructorInvoiceCountOutputTypeDefaultArgs<ExtArgs>
+  }, ExtArgs["result"]["konstructorInvoice"]>
+
+
+
+  export type KonstructorInvoiceSelectScalar = {
+    id?: boolean
+    createdAt?: boolean
+    updatedAt?: boolean
+    portalId?: boolean
+    domain?: boolean
+    dealId?: boolean
+    variantSmartId?: boolean
+    userId?: boolean
+    providerRqId?: boolean
+    providerName?: boolean
+    providerInn?: boolean
+    number?: boolean
+    issuedAt?: boolean
+    clientInn?: boolean
+    clientName?: boolean
+    sum?: boolean
+    setKind?: boolean
+    setIndex?: boolean
+    complectCode?: boolean
+    complectTitle?: boolean
+    contractType?: boolean
+    supplyTitle?: boolean
+    rows?: boolean
+    fileUrl?: boolean
+    status?: boolean
+    paidAt?: boolean
+    paidSum?: boolean
+  }
+
+  export type KonstructorInvoiceOmit<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetOmit<"id" | "createdAt" | "updatedAt" | "portalId" | "domain" | "dealId" | "variantSmartId" | "userId" | "providerRqId" | "providerName" | "providerInn" | "number" | "issuedAt" | "clientInn" | "clientName" | "sum" | "setKind" | "setIndex" | "complectCode" | "complectTitle" | "contractType" | "supplyTitle" | "rows" | "fileUrl" | "status" | "paidAt" | "paidSum", ExtArgs["result"]["konstructorInvoice"]>
+  export type KonstructorInvoiceInclude<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    portal?: boolean | PortalDefaultArgs<ExtArgs>
+    payments?: boolean | KonstructorInvoice$paymentsArgs<ExtArgs>
+    _count?: boolean | KonstructorInvoiceCountOutputTypeDefaultArgs<ExtArgs>
+  }
+
+  export type $KonstructorInvoicePayload<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    name: "KonstructorInvoice"
+    objects: {
+      portal: Prisma.$PortalPayload<ExtArgs>
+      payments: Prisma.$OnecPaymentPayload<ExtArgs>[]
+    }
+    scalars: $Extensions.GetPayloadResult<{
+      id: string
+      createdAt: Date | null
+      updatedAt: Date | null
+      portalId: bigint
+      domain: string
+      dealId: number
+      /**
+       * Элемент смарта «Варианты комплекта», по которому выставлен счёт
+       */
+      variantSmartId: number | null
+      userId: number | null
+      /**
+       * Реквизиты поставщика (`rqs.id`): счётчик номеров считает по ним
+       */
+      providerRqId: bigint
+      providerName: string | null
+      providerInn: string | null
+      number: string
+      issuedAt: Date
+      /**
+       * ИНН клиента бывает пустым: счёт разрешили без ИНН
+       */
+      clientInn: string | null
+      clientName: string | null
+      sum: Prisma.Decimal
+      /**
+       * 'general' — общий набор, 'alternative' — набор для сравнения
+       */
+      setKind: string
+      setIndex: number | null
+      complectCode: string | null
+      complectTitle: string | null
+      contractType: string | null
+      supplyTitle: string | null
+      /**
+       * Строки счёта: [{ name, quantity, sum }]
+       */
+      rows: Prisma.JsonValue | null
+      fileUrl: string | null
+      /**
+       * 'issued' | 'paid' | 'cancelled'
+       */
+      status: string
+      paidAt: Date | null
+      paidSum: Prisma.Decimal | null
+    }, ExtArgs["result"]["konstructorInvoice"]>
+    composites: {}
+  }
+
+  type KonstructorInvoiceGetPayload<S extends boolean | null | undefined | KonstructorInvoiceDefaultArgs> = $Result.GetResult<Prisma.$KonstructorInvoicePayload, S>
+
+  type KonstructorInvoiceCountArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> =
+    Omit<KonstructorInvoiceFindManyArgs, 'select' | 'include' | 'distinct' | 'omit'> & {
+      select?: KonstructorInvoiceCountAggregateInputType | true
+    }
+
+  export interface KonstructorInvoiceDelegate<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs, GlobalOmitOptions = {}> {
+    [K: symbol]: { types: Prisma.TypeMap<ExtArgs>['model']['KonstructorInvoice'], meta: { name: 'KonstructorInvoice' } }
+    /**
+     * Find zero or one KonstructorInvoice that matches the filter.
+     * @param {KonstructorInvoiceFindUniqueArgs} args - Arguments to find a KonstructorInvoice
+     * @example
+     * // Get one KonstructorInvoice
+     * const konstructorInvoice = await prisma.konstructorInvoice.findUnique({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     */
+    findUnique<T extends KonstructorInvoiceFindUniqueArgs>(args: SelectSubset<T, KonstructorInvoiceFindUniqueArgs<ExtArgs>>): Prisma__KonstructorInvoiceClient<$Result.GetResult<Prisma.$KonstructorInvoicePayload<ExtArgs>, T, "findUnique", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Find one KonstructorInvoice that matches the filter or throw an error with `error.code='P2025'`
+     * if no matches were found.
+     * @param {KonstructorInvoiceFindUniqueOrThrowArgs} args - Arguments to find a KonstructorInvoice
+     * @example
+     * // Get one KonstructorInvoice
+     * const konstructorInvoice = await prisma.konstructorInvoice.findUniqueOrThrow({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     */
+    findUniqueOrThrow<T extends KonstructorInvoiceFindUniqueOrThrowArgs>(args: SelectSubset<T, KonstructorInvoiceFindUniqueOrThrowArgs<ExtArgs>>): Prisma__KonstructorInvoiceClient<$Result.GetResult<Prisma.$KonstructorInvoicePayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Find the first KonstructorInvoice that matches the filter.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {KonstructorInvoiceFindFirstArgs} args - Arguments to find a KonstructorInvoice
+     * @example
+     * // Get one KonstructorInvoice
+     * const konstructorInvoice = await prisma.konstructorInvoice.findFirst({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     */
+    findFirst<T extends KonstructorInvoiceFindFirstArgs>(args?: SelectSubset<T, KonstructorInvoiceFindFirstArgs<ExtArgs>>): Prisma__KonstructorInvoiceClient<$Result.GetResult<Prisma.$KonstructorInvoicePayload<ExtArgs>, T, "findFirst", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Find the first KonstructorInvoice that matches the filter or
+     * throw `PrismaKnownClientError` with `P2025` code if no matches were found.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {KonstructorInvoiceFindFirstOrThrowArgs} args - Arguments to find a KonstructorInvoice
+     * @example
+     * // Get one KonstructorInvoice
+     * const konstructorInvoice = await prisma.konstructorInvoice.findFirstOrThrow({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     */
+    findFirstOrThrow<T extends KonstructorInvoiceFindFirstOrThrowArgs>(args?: SelectSubset<T, KonstructorInvoiceFindFirstOrThrowArgs<ExtArgs>>): Prisma__KonstructorInvoiceClient<$Result.GetResult<Prisma.$KonstructorInvoicePayload<ExtArgs>, T, "findFirstOrThrow", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Find zero or more KonstructorInvoices that matches the filter.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {KonstructorInvoiceFindManyArgs} args - Arguments to filter and select certain fields only.
+     * @example
+     * // Get all KonstructorInvoices
+     * const konstructorInvoices = await prisma.konstructorInvoice.findMany()
+     * 
+     * // Get first 10 KonstructorInvoices
+     * const konstructorInvoices = await prisma.konstructorInvoice.findMany({ take: 10 })
+     * 
+     * // Only select the `id`
+     * const konstructorInvoiceWithIdOnly = await prisma.konstructorInvoice.findMany({ select: { id: true } })
+     * 
+     */
+    findMany<T extends KonstructorInvoiceFindManyArgs>(args?: SelectSubset<T, KonstructorInvoiceFindManyArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$KonstructorInvoicePayload<ExtArgs>, T, "findMany", GlobalOmitOptions>>
+
+    /**
+     * Create a KonstructorInvoice.
+     * @param {KonstructorInvoiceCreateArgs} args - Arguments to create a KonstructorInvoice.
+     * @example
+     * // Create one KonstructorInvoice
+     * const KonstructorInvoice = await prisma.konstructorInvoice.create({
+     *   data: {
+     *     // ... data to create a KonstructorInvoice
+     *   }
+     * })
+     * 
+     */
+    create<T extends KonstructorInvoiceCreateArgs>(args: SelectSubset<T, KonstructorInvoiceCreateArgs<ExtArgs>>): Prisma__KonstructorInvoiceClient<$Result.GetResult<Prisma.$KonstructorInvoicePayload<ExtArgs>, T, "create", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Create many KonstructorInvoices.
+     * @param {KonstructorInvoiceCreateManyArgs} args - Arguments to create many KonstructorInvoices.
+     * @example
+     * // Create many KonstructorInvoices
+     * const konstructorInvoice = await prisma.konstructorInvoice.createMany({
+     *   data: [
+     *     // ... provide data here
+     *   ]
+     * })
+     *     
+     */
+    createMany<T extends KonstructorInvoiceCreateManyArgs>(args?: SelectSubset<T, KonstructorInvoiceCreateManyArgs<ExtArgs>>): Prisma.PrismaPromise<BatchPayload>
+
+    /**
+     * Delete a KonstructorInvoice.
+     * @param {KonstructorInvoiceDeleteArgs} args - Arguments to delete one KonstructorInvoice.
+     * @example
+     * // Delete one KonstructorInvoice
+     * const KonstructorInvoice = await prisma.konstructorInvoice.delete({
+     *   where: {
+     *     // ... filter to delete one KonstructorInvoice
+     *   }
+     * })
+     * 
+     */
+    delete<T extends KonstructorInvoiceDeleteArgs>(args: SelectSubset<T, KonstructorInvoiceDeleteArgs<ExtArgs>>): Prisma__KonstructorInvoiceClient<$Result.GetResult<Prisma.$KonstructorInvoicePayload<ExtArgs>, T, "delete", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Update one KonstructorInvoice.
+     * @param {KonstructorInvoiceUpdateArgs} args - Arguments to update one KonstructorInvoice.
+     * @example
+     * // Update one KonstructorInvoice
+     * const konstructorInvoice = await prisma.konstructorInvoice.update({
+     *   where: {
+     *     // ... provide filter here
+     *   },
+     *   data: {
+     *     // ... provide data here
+     *   }
+     * })
+     * 
+     */
+    update<T extends KonstructorInvoiceUpdateArgs>(args: SelectSubset<T, KonstructorInvoiceUpdateArgs<ExtArgs>>): Prisma__KonstructorInvoiceClient<$Result.GetResult<Prisma.$KonstructorInvoicePayload<ExtArgs>, T, "update", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Delete zero or more KonstructorInvoices.
+     * @param {KonstructorInvoiceDeleteManyArgs} args - Arguments to filter KonstructorInvoices to delete.
+     * @example
+     * // Delete a few KonstructorInvoices
+     * const { count } = await prisma.konstructorInvoice.deleteMany({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     * 
+     */
+    deleteMany<T extends KonstructorInvoiceDeleteManyArgs>(args?: SelectSubset<T, KonstructorInvoiceDeleteManyArgs<ExtArgs>>): Prisma.PrismaPromise<BatchPayload>
+
+    /**
+     * Update zero or more KonstructorInvoices.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {KonstructorInvoiceUpdateManyArgs} args - Arguments to update one or more rows.
+     * @example
+     * // Update many KonstructorInvoices
+     * const konstructorInvoice = await prisma.konstructorInvoice.updateMany({
+     *   where: {
+     *     // ... provide filter here
+     *   },
+     *   data: {
+     *     // ... provide data here
+     *   }
+     * })
+     * 
+     */
+    updateMany<T extends KonstructorInvoiceUpdateManyArgs>(args: SelectSubset<T, KonstructorInvoiceUpdateManyArgs<ExtArgs>>): Prisma.PrismaPromise<BatchPayload>
+
+    /**
+     * Create or update one KonstructorInvoice.
+     * @param {KonstructorInvoiceUpsertArgs} args - Arguments to update or create a KonstructorInvoice.
+     * @example
+     * // Update or create a KonstructorInvoice
+     * const konstructorInvoice = await prisma.konstructorInvoice.upsert({
+     *   create: {
+     *     // ... data to create a KonstructorInvoice
+     *   },
+     *   update: {
+     *     // ... in case it already exists, update
+     *   },
+     *   where: {
+     *     // ... the filter for the KonstructorInvoice we want to update
+     *   }
+     * })
+     */
+    upsert<T extends KonstructorInvoiceUpsertArgs>(args: SelectSubset<T, KonstructorInvoiceUpsertArgs<ExtArgs>>): Prisma__KonstructorInvoiceClient<$Result.GetResult<Prisma.$KonstructorInvoicePayload<ExtArgs>, T, "upsert", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+
+    /**
+     * Count the number of KonstructorInvoices.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {KonstructorInvoiceCountArgs} args - Arguments to filter KonstructorInvoices to count.
+     * @example
+     * // Count the number of KonstructorInvoices
+     * const count = await prisma.konstructorInvoice.count({
+     *   where: {
+     *     // ... the filter for the KonstructorInvoices we want to count
+     *   }
+     * })
+    **/
+    count<T extends KonstructorInvoiceCountArgs>(
+      args?: Subset<T, KonstructorInvoiceCountArgs>,
+    ): Prisma.PrismaPromise<
+      T extends $Utils.Record<'select', any>
+        ? T['select'] extends true
+          ? number
+          : GetScalarType<T['select'], KonstructorInvoiceCountAggregateOutputType>
+        : number
+    >
+
+    /**
+     * Allows you to perform aggregations operations on a KonstructorInvoice.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {KonstructorInvoiceAggregateArgs} args - Select which aggregations you would like to apply and on what fields.
+     * @example
+     * // Ordered by age ascending
+     * // Where email contains prisma.io
+     * // Limited to the 10 users
+     * const aggregations = await prisma.user.aggregate({
+     *   _avg: {
+     *     age: true,
+     *   },
+     *   where: {
+     *     email: {
+     *       contains: "prisma.io",
+     *     },
+     *   },
+     *   orderBy: {
+     *     age: "asc",
+     *   },
+     *   take: 10,
+     * })
+    **/
+    aggregate<T extends KonstructorInvoiceAggregateArgs>(args: Subset<T, KonstructorInvoiceAggregateArgs>): Prisma.PrismaPromise<GetKonstructorInvoiceAggregateType<T>>
+
+    /**
+     * Group by KonstructorInvoice.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {KonstructorInvoiceGroupByArgs} args - Group by arguments.
+     * @example
+     * // Group by city, order by createdAt, get count
+     * const result = await prisma.user.groupBy({
+     *   by: ['city', 'createdAt'],
+     *   orderBy: {
+     *     createdAt: true
+     *   },
+     *   _count: {
+     *     _all: true
+     *   },
+     * })
+     * 
+    **/
+    groupBy<
+      T extends KonstructorInvoiceGroupByArgs,
+      HasSelectOrTake extends Or<
+        Extends<'skip', Keys<T>>,
+        Extends<'take', Keys<T>>
+      >,
+      OrderByArg extends True extends HasSelectOrTake
+        ? { orderBy: KonstructorInvoiceGroupByArgs['orderBy'] }
+        : { orderBy?: KonstructorInvoiceGroupByArgs['orderBy'] },
+      OrderFields extends ExcludeUnderscoreKeys<Keys<MaybeTupleToUnion<T['orderBy']>>>,
+      ByFields extends MaybeTupleToUnion<T['by']>,
+      ByValid extends Has<ByFields, OrderFields>,
+      HavingFields extends GetHavingFields<T['having']>,
+      HavingValid extends Has<ByFields, HavingFields>,
+      ByEmpty extends T['by'] extends never[] ? True : False,
+      InputErrors extends ByEmpty extends True
+      ? `Error: "by" must not be empty.`
+      : HavingValid extends False
+      ? {
+          [P in HavingFields]: P extends ByFields
+            ? never
+            : P extends string
+            ? `Error: Field "${P}" used in "having" needs to be provided in "by".`
+            : [
+                Error,
+                'Field ',
+                P,
+                ` in "having" needs to be provided in "by"`,
+              ]
+        }[HavingFields]
+      : 'take' extends Keys<T>
+      ? 'orderBy' extends Keys<T>
+        ? ByValid extends True
+          ? {}
+          : {
+              [P in OrderFields]: P extends ByFields
+                ? never
+                : `Error: Field "${P}" in "orderBy" needs to be provided in "by"`
+            }[OrderFields]
+        : 'Error: If you provide "take", you also need to provide "orderBy"'
+      : 'skip' extends Keys<T>
+      ? 'orderBy' extends Keys<T>
+        ? ByValid extends True
+          ? {}
+          : {
+              [P in OrderFields]: P extends ByFields
+                ? never
+                : `Error: Field "${P}" in "orderBy" needs to be provided in "by"`
+            }[OrderFields]
+        : 'Error: If you provide "skip", you also need to provide "orderBy"'
+      : ByValid extends True
+      ? {}
+      : {
+          [P in OrderFields]: P extends ByFields
+            ? never
+            : `Error: Field "${P}" in "orderBy" needs to be provided in "by"`
+        }[OrderFields]
+    >(args: SubsetIntersection<T, KonstructorInvoiceGroupByArgs, OrderByArg> & InputErrors): {} extends InputErrors ? GetKonstructorInvoiceGroupByPayload<T> : Prisma.PrismaPromise<InputErrors>
+  /**
+   * Fields of the KonstructorInvoice model
+   */
+  readonly fields: KonstructorInvoiceFieldRefs;
+  }
+
+  /**
+   * The delegate class that acts as a "Promise-like" for KonstructorInvoice.
+   * Why is this prefixed with `Prisma__`?
+   * Because we want to prevent naming conflicts as mentioned in
+   * https://github.com/prisma/prisma-client-js/issues/707
+   */
+  export interface Prisma__KonstructorInvoiceClient<T, Null = never, ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs, GlobalOmitOptions = {}> extends Prisma.PrismaPromise<T> {
+    readonly [Symbol.toStringTag]: "PrismaPromise"
+    portal<T extends PortalDefaultArgs<ExtArgs> = {}>(args?: Subset<T, PortalDefaultArgs<ExtArgs>>): Prisma__PortalClient<$Result.GetResult<Prisma.$PortalPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | Null, Null, ExtArgs, GlobalOmitOptions>
+    payments<T extends KonstructorInvoice$paymentsArgs<ExtArgs> = {}>(args?: Subset<T, KonstructorInvoice$paymentsArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$OnecPaymentPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
+    /**
+     * Attaches callbacks for the resolution and/or rejection of the Promise.
+     * @param onfulfilled The callback to execute when the Promise is resolved.
+     * @param onrejected The callback to execute when the Promise is rejected.
+     * @returns A Promise for the completion of which ever callback is executed.
+     */
+    then<TResult1 = T, TResult2 = never>(onfulfilled?: ((value: T) => TResult1 | PromiseLike<TResult1>) | undefined | null, onrejected?: ((reason: any) => TResult2 | PromiseLike<TResult2>) | undefined | null): $Utils.JsPromise<TResult1 | TResult2>
+    /**
+     * Attaches a callback for only the rejection of the Promise.
+     * @param onrejected The callback to execute when the Promise is rejected.
+     * @returns A Promise for the completion of the callback.
+     */
+    catch<TResult = never>(onrejected?: ((reason: any) => TResult | PromiseLike<TResult>) | undefined | null): $Utils.JsPromise<T | TResult>
+    /**
+     * Attaches a callback that is invoked when the Promise is settled (fulfilled or rejected). The
+     * resolved value cannot be modified from the callback.
+     * @param onfinally The callback to execute when the Promise is settled (fulfilled or rejected).
+     * @returns A Promise for the completion of the callback.
+     */
+    finally(onfinally?: (() => void) | undefined | null): $Utils.JsPromise<T>
+  }
+
+
+
+
+  /**
+   * Fields of the KonstructorInvoice model
+   */
+  interface KonstructorInvoiceFieldRefs {
+    readonly id: FieldRef<"KonstructorInvoice", 'String'>
+    readonly createdAt: FieldRef<"KonstructorInvoice", 'DateTime'>
+    readonly updatedAt: FieldRef<"KonstructorInvoice", 'DateTime'>
+    readonly portalId: FieldRef<"KonstructorInvoice", 'BigInt'>
+    readonly domain: FieldRef<"KonstructorInvoice", 'String'>
+    readonly dealId: FieldRef<"KonstructorInvoice", 'Int'>
+    readonly variantSmartId: FieldRef<"KonstructorInvoice", 'Int'>
+    readonly userId: FieldRef<"KonstructorInvoice", 'Int'>
+    readonly providerRqId: FieldRef<"KonstructorInvoice", 'BigInt'>
+    readonly providerName: FieldRef<"KonstructorInvoice", 'String'>
+    readonly providerInn: FieldRef<"KonstructorInvoice", 'String'>
+    readonly number: FieldRef<"KonstructorInvoice", 'String'>
+    readonly issuedAt: FieldRef<"KonstructorInvoice", 'DateTime'>
+    readonly clientInn: FieldRef<"KonstructorInvoice", 'String'>
+    readonly clientName: FieldRef<"KonstructorInvoice", 'String'>
+    readonly sum: FieldRef<"KonstructorInvoice", 'Decimal'>
+    readonly setKind: FieldRef<"KonstructorInvoice", 'String'>
+    readonly setIndex: FieldRef<"KonstructorInvoice", 'Int'>
+    readonly complectCode: FieldRef<"KonstructorInvoice", 'String'>
+    readonly complectTitle: FieldRef<"KonstructorInvoice", 'String'>
+    readonly contractType: FieldRef<"KonstructorInvoice", 'String'>
+    readonly supplyTitle: FieldRef<"KonstructorInvoice", 'String'>
+    readonly rows: FieldRef<"KonstructorInvoice", 'Json'>
+    readonly fileUrl: FieldRef<"KonstructorInvoice", 'String'>
+    readonly status: FieldRef<"KonstructorInvoice", 'String'>
+    readonly paidAt: FieldRef<"KonstructorInvoice", 'DateTime'>
+    readonly paidSum: FieldRef<"KonstructorInvoice", 'Decimal'>
+  }
+    
+
+  // Custom InputTypes
+  /**
+   * KonstructorInvoice findUnique
+   */
+  export type KonstructorInvoiceFindUniqueArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the KonstructorInvoice
+     */
+    select?: KonstructorInvoiceSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the KonstructorInvoice
+     */
+    omit?: KonstructorInvoiceOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: KonstructorInvoiceInclude<ExtArgs> | null
+    /**
+     * Filter, which KonstructorInvoice to fetch.
+     */
+    where: KonstructorInvoiceWhereUniqueInput
+  }
+
+  /**
+   * KonstructorInvoice findUniqueOrThrow
+   */
+  export type KonstructorInvoiceFindUniqueOrThrowArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the KonstructorInvoice
+     */
+    select?: KonstructorInvoiceSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the KonstructorInvoice
+     */
+    omit?: KonstructorInvoiceOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: KonstructorInvoiceInclude<ExtArgs> | null
+    /**
+     * Filter, which KonstructorInvoice to fetch.
+     */
+    where: KonstructorInvoiceWhereUniqueInput
+  }
+
+  /**
+   * KonstructorInvoice findFirst
+   */
+  export type KonstructorInvoiceFindFirstArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the KonstructorInvoice
+     */
+    select?: KonstructorInvoiceSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the KonstructorInvoice
+     */
+    omit?: KonstructorInvoiceOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: KonstructorInvoiceInclude<ExtArgs> | null
+    /**
+     * Filter, which KonstructorInvoice to fetch.
+     */
+    where?: KonstructorInvoiceWhereInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/sorting Sorting Docs}
+     * 
+     * Determine the order of KonstructorInvoices to fetch.
+     */
+    orderBy?: KonstructorInvoiceOrderByWithRelationInput | KonstructorInvoiceOrderByWithRelationInput[]
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination#cursor-based-pagination Cursor Docs}
+     * 
+     * Sets the position for searching for KonstructorInvoices.
+     */
+    cursor?: KonstructorInvoiceWhereUniqueInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Take `±n` KonstructorInvoices from the position of the cursor.
+     */
+    take?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Skip the first `n` KonstructorInvoices.
+     */
+    skip?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/distinct Distinct Docs}
+     * 
+     * Filter by unique combinations of KonstructorInvoices.
+     */
+    distinct?: KonstructorInvoiceScalarFieldEnum | KonstructorInvoiceScalarFieldEnum[]
+  }
+
+  /**
+   * KonstructorInvoice findFirstOrThrow
+   */
+  export type KonstructorInvoiceFindFirstOrThrowArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the KonstructorInvoice
+     */
+    select?: KonstructorInvoiceSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the KonstructorInvoice
+     */
+    omit?: KonstructorInvoiceOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: KonstructorInvoiceInclude<ExtArgs> | null
+    /**
+     * Filter, which KonstructorInvoice to fetch.
+     */
+    where?: KonstructorInvoiceWhereInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/sorting Sorting Docs}
+     * 
+     * Determine the order of KonstructorInvoices to fetch.
+     */
+    orderBy?: KonstructorInvoiceOrderByWithRelationInput | KonstructorInvoiceOrderByWithRelationInput[]
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination#cursor-based-pagination Cursor Docs}
+     * 
+     * Sets the position for searching for KonstructorInvoices.
+     */
+    cursor?: KonstructorInvoiceWhereUniqueInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Take `±n` KonstructorInvoices from the position of the cursor.
+     */
+    take?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Skip the first `n` KonstructorInvoices.
+     */
+    skip?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/distinct Distinct Docs}
+     * 
+     * Filter by unique combinations of KonstructorInvoices.
+     */
+    distinct?: KonstructorInvoiceScalarFieldEnum | KonstructorInvoiceScalarFieldEnum[]
+  }
+
+  /**
+   * KonstructorInvoice findMany
+   */
+  export type KonstructorInvoiceFindManyArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the KonstructorInvoice
+     */
+    select?: KonstructorInvoiceSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the KonstructorInvoice
+     */
+    omit?: KonstructorInvoiceOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: KonstructorInvoiceInclude<ExtArgs> | null
+    /**
+     * Filter, which KonstructorInvoices to fetch.
+     */
+    where?: KonstructorInvoiceWhereInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/sorting Sorting Docs}
+     * 
+     * Determine the order of KonstructorInvoices to fetch.
+     */
+    orderBy?: KonstructorInvoiceOrderByWithRelationInput | KonstructorInvoiceOrderByWithRelationInput[]
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination#cursor-based-pagination Cursor Docs}
+     * 
+     * Sets the position for listing KonstructorInvoices.
+     */
+    cursor?: KonstructorInvoiceWhereUniqueInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Take `±n` KonstructorInvoices from the position of the cursor.
+     */
+    take?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Skip the first `n` KonstructorInvoices.
+     */
+    skip?: number
+    distinct?: KonstructorInvoiceScalarFieldEnum | KonstructorInvoiceScalarFieldEnum[]
+  }
+
+  /**
+   * KonstructorInvoice create
+   */
+  export type KonstructorInvoiceCreateArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the KonstructorInvoice
+     */
+    select?: KonstructorInvoiceSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the KonstructorInvoice
+     */
+    omit?: KonstructorInvoiceOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: KonstructorInvoiceInclude<ExtArgs> | null
+    /**
+     * The data needed to create a KonstructorInvoice.
+     */
+    data: XOR<KonstructorInvoiceCreateInput, KonstructorInvoiceUncheckedCreateInput>
+  }
+
+  /**
+   * KonstructorInvoice createMany
+   */
+  export type KonstructorInvoiceCreateManyArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * The data used to create many KonstructorInvoices.
+     */
+    data: KonstructorInvoiceCreateManyInput | KonstructorInvoiceCreateManyInput[]
+    skipDuplicates?: boolean
+  }
+
+  /**
+   * KonstructorInvoice update
+   */
+  export type KonstructorInvoiceUpdateArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the KonstructorInvoice
+     */
+    select?: KonstructorInvoiceSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the KonstructorInvoice
+     */
+    omit?: KonstructorInvoiceOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: KonstructorInvoiceInclude<ExtArgs> | null
+    /**
+     * The data needed to update a KonstructorInvoice.
+     */
+    data: XOR<KonstructorInvoiceUpdateInput, KonstructorInvoiceUncheckedUpdateInput>
+    /**
+     * Choose, which KonstructorInvoice to update.
+     */
+    where: KonstructorInvoiceWhereUniqueInput
+  }
+
+  /**
+   * KonstructorInvoice updateMany
+   */
+  export type KonstructorInvoiceUpdateManyArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * The data used to update KonstructorInvoices.
+     */
+    data: XOR<KonstructorInvoiceUpdateManyMutationInput, KonstructorInvoiceUncheckedUpdateManyInput>
+    /**
+     * Filter which KonstructorInvoices to update
+     */
+    where?: KonstructorInvoiceWhereInput
+    /**
+     * Limit how many KonstructorInvoices to update.
+     */
+    limit?: number
+  }
+
+  /**
+   * KonstructorInvoice upsert
+   */
+  export type KonstructorInvoiceUpsertArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the KonstructorInvoice
+     */
+    select?: KonstructorInvoiceSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the KonstructorInvoice
+     */
+    omit?: KonstructorInvoiceOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: KonstructorInvoiceInclude<ExtArgs> | null
+    /**
+     * The filter to search for the KonstructorInvoice to update in case it exists.
+     */
+    where: KonstructorInvoiceWhereUniqueInput
+    /**
+     * In case the KonstructorInvoice found by the `where` argument doesn't exist, create a new KonstructorInvoice with this data.
+     */
+    create: XOR<KonstructorInvoiceCreateInput, KonstructorInvoiceUncheckedCreateInput>
+    /**
+     * In case the KonstructorInvoice was found with the provided `where` argument, update it with this data.
+     */
+    update: XOR<KonstructorInvoiceUpdateInput, KonstructorInvoiceUncheckedUpdateInput>
+  }
+
+  /**
+   * KonstructorInvoice delete
+   */
+  export type KonstructorInvoiceDeleteArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the KonstructorInvoice
+     */
+    select?: KonstructorInvoiceSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the KonstructorInvoice
+     */
+    omit?: KonstructorInvoiceOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: KonstructorInvoiceInclude<ExtArgs> | null
+    /**
+     * Filter which KonstructorInvoice to delete.
+     */
+    where: KonstructorInvoiceWhereUniqueInput
+  }
+
+  /**
+   * KonstructorInvoice deleteMany
+   */
+  export type KonstructorInvoiceDeleteManyArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Filter which KonstructorInvoices to delete
+     */
+    where?: KonstructorInvoiceWhereInput
+    /**
+     * Limit how many KonstructorInvoices to delete.
+     */
+    limit?: number
+  }
+
+  /**
+   * KonstructorInvoice.payments
+   */
+  export type KonstructorInvoice$paymentsArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the OnecPayment
+     */
+    select?: OnecPaymentSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the OnecPayment
+     */
+    omit?: OnecPaymentOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: OnecPaymentInclude<ExtArgs> | null
+    where?: OnecPaymentWhereInput
+    orderBy?: OnecPaymentOrderByWithRelationInput | OnecPaymentOrderByWithRelationInput[]
+    cursor?: OnecPaymentWhereUniqueInput
+    take?: number
+    skip?: number
+    distinct?: OnecPaymentScalarFieldEnum | OnecPaymentScalarFieldEnum[]
+  }
+
+  /**
+   * KonstructorInvoice without action
+   */
+  export type KonstructorInvoiceDefaultArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the KonstructorInvoice
+     */
+    select?: KonstructorInvoiceSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the KonstructorInvoice
+     */
+    omit?: KonstructorInvoiceOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: KonstructorInvoiceInclude<ExtArgs> | null
+  }
+
+
+  /**
+   * Model OnecPayment
+   */
+
+  export type AggregateOnecPayment = {
+    _count: OnecPaymentCountAggregateOutputType | null
+    _avg: OnecPaymentAvgAggregateOutputType | null
+    _sum: OnecPaymentSumAggregateOutputType | null
+    _min: OnecPaymentMinAggregateOutputType | null
+    _max: OnecPaymentMaxAggregateOutputType | null
+  }
+
+  export type OnecPaymentAvgAggregateOutputType = {
+    portalId: number | null
+    sum: Decimal | null
+  }
+
+  export type OnecPaymentSumAggregateOutputType = {
+    portalId: bigint | null
+    sum: Decimal | null
+  }
+
+  export type OnecPaymentMinAggregateOutputType = {
+    id: string | null
+    createdAt: Date | null
+    updatedAt: Date | null
+    portalId: bigint | null
+    paymentId: string | null
+    status: string | null
+    number: string | null
+    paymentDate: Date | null
+    inn: string | null
+    orgInn: string | null
+    sum: Decimal | null
+    purpose: string | null
+    invoiceId: string | null
+    state: string | null
+    matchType: string | null
+    error: string | null
+    processedAt: Date | null
+  }
+
+  export type OnecPaymentMaxAggregateOutputType = {
+    id: string | null
+    createdAt: Date | null
+    updatedAt: Date | null
+    portalId: bigint | null
+    paymentId: string | null
+    status: string | null
+    number: string | null
+    paymentDate: Date | null
+    inn: string | null
+    orgInn: string | null
+    sum: Decimal | null
+    purpose: string | null
+    invoiceId: string | null
+    state: string | null
+    matchType: string | null
+    error: string | null
+    processedAt: Date | null
+  }
+
+  export type OnecPaymentCountAggregateOutputType = {
+    id: number
+    createdAt: number
+    updatedAt: number
+    portalId: number
+    paymentId: number
+    status: number
+    number: number
+    paymentDate: number
+    inn: number
+    orgInn: number
+    sum: number
+    purpose: number
+    invoiceId: number
+    state: number
+    matchType: number
+    raw: number
+    error: number
+    processedAt: number
+    _all: number
+  }
+
+
+  export type OnecPaymentAvgAggregateInputType = {
+    portalId?: true
+    sum?: true
+  }
+
+  export type OnecPaymentSumAggregateInputType = {
+    portalId?: true
+    sum?: true
+  }
+
+  export type OnecPaymentMinAggregateInputType = {
+    id?: true
+    createdAt?: true
+    updatedAt?: true
+    portalId?: true
+    paymentId?: true
+    status?: true
+    number?: true
+    paymentDate?: true
+    inn?: true
+    orgInn?: true
+    sum?: true
+    purpose?: true
+    invoiceId?: true
+    state?: true
+    matchType?: true
+    error?: true
+    processedAt?: true
+  }
+
+  export type OnecPaymentMaxAggregateInputType = {
+    id?: true
+    createdAt?: true
+    updatedAt?: true
+    portalId?: true
+    paymentId?: true
+    status?: true
+    number?: true
+    paymentDate?: true
+    inn?: true
+    orgInn?: true
+    sum?: true
+    purpose?: true
+    invoiceId?: true
+    state?: true
+    matchType?: true
+    error?: true
+    processedAt?: true
+  }
+
+  export type OnecPaymentCountAggregateInputType = {
+    id?: true
+    createdAt?: true
+    updatedAt?: true
+    portalId?: true
+    paymentId?: true
+    status?: true
+    number?: true
+    paymentDate?: true
+    inn?: true
+    orgInn?: true
+    sum?: true
+    purpose?: true
+    invoiceId?: true
+    state?: true
+    matchType?: true
+    raw?: true
+    error?: true
+    processedAt?: true
+    _all?: true
+  }
+
+  export type OnecPaymentAggregateArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Filter which OnecPayment to aggregate.
+     */
+    where?: OnecPaymentWhereInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/sorting Sorting Docs}
+     * 
+     * Determine the order of OnecPayments to fetch.
+     */
+    orderBy?: OnecPaymentOrderByWithRelationInput | OnecPaymentOrderByWithRelationInput[]
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination#cursor-based-pagination Cursor Docs}
+     * 
+     * Sets the start position
+     */
+    cursor?: OnecPaymentWhereUniqueInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Take `±n` OnecPayments from the position of the cursor.
+     */
+    take?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Skip the first `n` OnecPayments.
+     */
+    skip?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+     * 
+     * Count returned OnecPayments
+    **/
+    _count?: true | OnecPaymentCountAggregateInputType
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+     * 
+     * Select which fields to average
+    **/
+    _avg?: OnecPaymentAvgAggregateInputType
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+     * 
+     * Select which fields to sum
+    **/
+    _sum?: OnecPaymentSumAggregateInputType
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+     * 
+     * Select which fields to find the minimum value
+    **/
+    _min?: OnecPaymentMinAggregateInputType
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+     * 
+     * Select which fields to find the maximum value
+    **/
+    _max?: OnecPaymentMaxAggregateInputType
+  }
+
+  export type GetOnecPaymentAggregateType<T extends OnecPaymentAggregateArgs> = {
+        [P in keyof T & keyof AggregateOnecPayment]: P extends '_count' | 'count'
+      ? T[P] extends true
+        ? number
+        : GetScalarType<T[P], AggregateOnecPayment[P]>
+      : GetScalarType<T[P], AggregateOnecPayment[P]>
+  }
+
+
+
+
+  export type OnecPaymentGroupByArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    where?: OnecPaymentWhereInput
+    orderBy?: OnecPaymentOrderByWithAggregationInput | OnecPaymentOrderByWithAggregationInput[]
+    by: OnecPaymentScalarFieldEnum[] | OnecPaymentScalarFieldEnum
+    having?: OnecPaymentScalarWhereWithAggregatesInput
+    take?: number
+    skip?: number
+    _count?: OnecPaymentCountAggregateInputType | true
+    _avg?: OnecPaymentAvgAggregateInputType
+    _sum?: OnecPaymentSumAggregateInputType
+    _min?: OnecPaymentMinAggregateInputType
+    _max?: OnecPaymentMaxAggregateInputType
+  }
+
+  export type OnecPaymentGroupByOutputType = {
+    id: string
+    createdAt: Date | null
+    updatedAt: Date | null
+    portalId: bigint
+    paymentId: string
+    status: string
+    number: string | null
+    paymentDate: Date | null
+    inn: string | null
+    orgInn: string | null
+    sum: Decimal
+    purpose: string | null
+    invoiceId: string | null
+    state: string
+    matchType: string | null
+    raw: JsonValue | null
+    error: string | null
+    processedAt: Date | null
+    _count: OnecPaymentCountAggregateOutputType | null
+    _avg: OnecPaymentAvgAggregateOutputType | null
+    _sum: OnecPaymentSumAggregateOutputType | null
+    _min: OnecPaymentMinAggregateOutputType | null
+    _max: OnecPaymentMaxAggregateOutputType | null
+  }
+
+  type GetOnecPaymentGroupByPayload<T extends OnecPaymentGroupByArgs> = Prisma.PrismaPromise<
+    Array<
+      PickEnumerable<OnecPaymentGroupByOutputType, T['by']> &
+        {
+          [P in ((keyof T) & (keyof OnecPaymentGroupByOutputType))]: P extends '_count'
+            ? T[P] extends boolean
+              ? number
+              : GetScalarType<T[P], OnecPaymentGroupByOutputType[P]>
+            : GetScalarType<T[P], OnecPaymentGroupByOutputType[P]>
+        }
+      >
+    >
+
+
+  export type OnecPaymentSelect<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetSelect<{
+    id?: boolean
+    createdAt?: boolean
+    updatedAt?: boolean
+    portalId?: boolean
+    paymentId?: boolean
+    status?: boolean
+    number?: boolean
+    paymentDate?: boolean
+    inn?: boolean
+    orgInn?: boolean
+    sum?: boolean
+    purpose?: boolean
+    invoiceId?: boolean
+    state?: boolean
+    matchType?: boolean
+    raw?: boolean
+    error?: boolean
+    processedAt?: boolean
+    portal?: boolean | PortalDefaultArgs<ExtArgs>
+    invoice?: boolean | OnecPayment$invoiceArgs<ExtArgs>
+  }, ExtArgs["result"]["onecPayment"]>
+
+
+
+  export type OnecPaymentSelectScalar = {
+    id?: boolean
+    createdAt?: boolean
+    updatedAt?: boolean
+    portalId?: boolean
+    paymentId?: boolean
+    status?: boolean
+    number?: boolean
+    paymentDate?: boolean
+    inn?: boolean
+    orgInn?: boolean
+    sum?: boolean
+    purpose?: boolean
+    invoiceId?: boolean
+    state?: boolean
+    matchType?: boolean
+    raw?: boolean
+    error?: boolean
+    processedAt?: boolean
+  }
+
+  export type OnecPaymentOmit<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetOmit<"id" | "createdAt" | "updatedAt" | "portalId" | "paymentId" | "status" | "number" | "paymentDate" | "inn" | "orgInn" | "sum" | "purpose" | "invoiceId" | "state" | "matchType" | "raw" | "error" | "processedAt", ExtArgs["result"]["onecPayment"]>
+  export type OnecPaymentInclude<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    portal?: boolean | PortalDefaultArgs<ExtArgs>
+    invoice?: boolean | OnecPayment$invoiceArgs<ExtArgs>
+  }
+
+  export type $OnecPaymentPayload<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    name: "OnecPayment"
+    objects: {
+      portal: Prisma.$PortalPayload<ExtArgs>
+      invoice: Prisma.$KonstructorInvoicePayload<ExtArgs> | null
+    }
+    scalars: $Extensions.GetPayloadResult<{
+      id: string
+      createdAt: Date | null
+      updatedAt: Date | null
+      portalId: bigint
+      /**
+       * GUID документа поступления в 1С
+       */
+      paymentId: string
+      /**
+       * 'paid' | 'cancelled' — что прислала 1С
+       */
+      status: string
+      number: string | null
+      paymentDate: Date | null
+      inn: string | null
+      /**
+       * ИНН нашей организации-получателя: по нему выбирается поставщик
+       */
+      orgInn: string | null
+      sum: Prisma.Decimal
+      purpose: string | null
+      invoiceId: string | null
+      /**
+       * 'matched' | 'unmatched' | 'resolved' (привязали руками в админке)
+       */
+      state: string
+      /**
+       * 'number' | 'inn_sum' | 'manual'
+       */
+      matchType: string | null
+      /**
+       * Тело запроса 1С как есть
+       */
+      raw: Prisma.JsonValue | null
+      /**
+       * Почему обработка упала (state = 'failed'); 1С видит его при опросе
+       */
+      error: string | null
+      processedAt: Date | null
+    }, ExtArgs["result"]["onecPayment"]>
+    composites: {}
+  }
+
+  type OnecPaymentGetPayload<S extends boolean | null | undefined | OnecPaymentDefaultArgs> = $Result.GetResult<Prisma.$OnecPaymentPayload, S>
+
+  type OnecPaymentCountArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> =
+    Omit<OnecPaymentFindManyArgs, 'select' | 'include' | 'distinct' | 'omit'> & {
+      select?: OnecPaymentCountAggregateInputType | true
+    }
+
+  export interface OnecPaymentDelegate<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs, GlobalOmitOptions = {}> {
+    [K: symbol]: { types: Prisma.TypeMap<ExtArgs>['model']['OnecPayment'], meta: { name: 'OnecPayment' } }
+    /**
+     * Find zero or one OnecPayment that matches the filter.
+     * @param {OnecPaymentFindUniqueArgs} args - Arguments to find a OnecPayment
+     * @example
+     * // Get one OnecPayment
+     * const onecPayment = await prisma.onecPayment.findUnique({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     */
+    findUnique<T extends OnecPaymentFindUniqueArgs>(args: SelectSubset<T, OnecPaymentFindUniqueArgs<ExtArgs>>): Prisma__OnecPaymentClient<$Result.GetResult<Prisma.$OnecPaymentPayload<ExtArgs>, T, "findUnique", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Find one OnecPayment that matches the filter or throw an error with `error.code='P2025'`
+     * if no matches were found.
+     * @param {OnecPaymentFindUniqueOrThrowArgs} args - Arguments to find a OnecPayment
+     * @example
+     * // Get one OnecPayment
+     * const onecPayment = await prisma.onecPayment.findUniqueOrThrow({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     */
+    findUniqueOrThrow<T extends OnecPaymentFindUniqueOrThrowArgs>(args: SelectSubset<T, OnecPaymentFindUniqueOrThrowArgs<ExtArgs>>): Prisma__OnecPaymentClient<$Result.GetResult<Prisma.$OnecPaymentPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Find the first OnecPayment that matches the filter.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {OnecPaymentFindFirstArgs} args - Arguments to find a OnecPayment
+     * @example
+     * // Get one OnecPayment
+     * const onecPayment = await prisma.onecPayment.findFirst({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     */
+    findFirst<T extends OnecPaymentFindFirstArgs>(args?: SelectSubset<T, OnecPaymentFindFirstArgs<ExtArgs>>): Prisma__OnecPaymentClient<$Result.GetResult<Prisma.$OnecPaymentPayload<ExtArgs>, T, "findFirst", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Find the first OnecPayment that matches the filter or
+     * throw `PrismaKnownClientError` with `P2025` code if no matches were found.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {OnecPaymentFindFirstOrThrowArgs} args - Arguments to find a OnecPayment
+     * @example
+     * // Get one OnecPayment
+     * const onecPayment = await prisma.onecPayment.findFirstOrThrow({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     */
+    findFirstOrThrow<T extends OnecPaymentFindFirstOrThrowArgs>(args?: SelectSubset<T, OnecPaymentFindFirstOrThrowArgs<ExtArgs>>): Prisma__OnecPaymentClient<$Result.GetResult<Prisma.$OnecPaymentPayload<ExtArgs>, T, "findFirstOrThrow", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Find zero or more OnecPayments that matches the filter.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {OnecPaymentFindManyArgs} args - Arguments to filter and select certain fields only.
+     * @example
+     * // Get all OnecPayments
+     * const onecPayments = await prisma.onecPayment.findMany()
+     * 
+     * // Get first 10 OnecPayments
+     * const onecPayments = await prisma.onecPayment.findMany({ take: 10 })
+     * 
+     * // Only select the `id`
+     * const onecPaymentWithIdOnly = await prisma.onecPayment.findMany({ select: { id: true } })
+     * 
+     */
+    findMany<T extends OnecPaymentFindManyArgs>(args?: SelectSubset<T, OnecPaymentFindManyArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$OnecPaymentPayload<ExtArgs>, T, "findMany", GlobalOmitOptions>>
+
+    /**
+     * Create a OnecPayment.
+     * @param {OnecPaymentCreateArgs} args - Arguments to create a OnecPayment.
+     * @example
+     * // Create one OnecPayment
+     * const OnecPayment = await prisma.onecPayment.create({
+     *   data: {
+     *     // ... data to create a OnecPayment
+     *   }
+     * })
+     * 
+     */
+    create<T extends OnecPaymentCreateArgs>(args: SelectSubset<T, OnecPaymentCreateArgs<ExtArgs>>): Prisma__OnecPaymentClient<$Result.GetResult<Prisma.$OnecPaymentPayload<ExtArgs>, T, "create", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Create many OnecPayments.
+     * @param {OnecPaymentCreateManyArgs} args - Arguments to create many OnecPayments.
+     * @example
+     * // Create many OnecPayments
+     * const onecPayment = await prisma.onecPayment.createMany({
+     *   data: [
+     *     // ... provide data here
+     *   ]
+     * })
+     *     
+     */
+    createMany<T extends OnecPaymentCreateManyArgs>(args?: SelectSubset<T, OnecPaymentCreateManyArgs<ExtArgs>>): Prisma.PrismaPromise<BatchPayload>
+
+    /**
+     * Delete a OnecPayment.
+     * @param {OnecPaymentDeleteArgs} args - Arguments to delete one OnecPayment.
+     * @example
+     * // Delete one OnecPayment
+     * const OnecPayment = await prisma.onecPayment.delete({
+     *   where: {
+     *     // ... filter to delete one OnecPayment
+     *   }
+     * })
+     * 
+     */
+    delete<T extends OnecPaymentDeleteArgs>(args: SelectSubset<T, OnecPaymentDeleteArgs<ExtArgs>>): Prisma__OnecPaymentClient<$Result.GetResult<Prisma.$OnecPaymentPayload<ExtArgs>, T, "delete", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Update one OnecPayment.
+     * @param {OnecPaymentUpdateArgs} args - Arguments to update one OnecPayment.
+     * @example
+     * // Update one OnecPayment
+     * const onecPayment = await prisma.onecPayment.update({
+     *   where: {
+     *     // ... provide filter here
+     *   },
+     *   data: {
+     *     // ... provide data here
+     *   }
+     * })
+     * 
+     */
+    update<T extends OnecPaymentUpdateArgs>(args: SelectSubset<T, OnecPaymentUpdateArgs<ExtArgs>>): Prisma__OnecPaymentClient<$Result.GetResult<Prisma.$OnecPaymentPayload<ExtArgs>, T, "update", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Delete zero or more OnecPayments.
+     * @param {OnecPaymentDeleteManyArgs} args - Arguments to filter OnecPayments to delete.
+     * @example
+     * // Delete a few OnecPayments
+     * const { count } = await prisma.onecPayment.deleteMany({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     * 
+     */
+    deleteMany<T extends OnecPaymentDeleteManyArgs>(args?: SelectSubset<T, OnecPaymentDeleteManyArgs<ExtArgs>>): Prisma.PrismaPromise<BatchPayload>
+
+    /**
+     * Update zero or more OnecPayments.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {OnecPaymentUpdateManyArgs} args - Arguments to update one or more rows.
+     * @example
+     * // Update many OnecPayments
+     * const onecPayment = await prisma.onecPayment.updateMany({
+     *   where: {
+     *     // ... provide filter here
+     *   },
+     *   data: {
+     *     // ... provide data here
+     *   }
+     * })
+     * 
+     */
+    updateMany<T extends OnecPaymentUpdateManyArgs>(args: SelectSubset<T, OnecPaymentUpdateManyArgs<ExtArgs>>): Prisma.PrismaPromise<BatchPayload>
+
+    /**
+     * Create or update one OnecPayment.
+     * @param {OnecPaymentUpsertArgs} args - Arguments to update or create a OnecPayment.
+     * @example
+     * // Update or create a OnecPayment
+     * const onecPayment = await prisma.onecPayment.upsert({
+     *   create: {
+     *     // ... data to create a OnecPayment
+     *   },
+     *   update: {
+     *     // ... in case it already exists, update
+     *   },
+     *   where: {
+     *     // ... the filter for the OnecPayment we want to update
+     *   }
+     * })
+     */
+    upsert<T extends OnecPaymentUpsertArgs>(args: SelectSubset<T, OnecPaymentUpsertArgs<ExtArgs>>): Prisma__OnecPaymentClient<$Result.GetResult<Prisma.$OnecPaymentPayload<ExtArgs>, T, "upsert", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+
+    /**
+     * Count the number of OnecPayments.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {OnecPaymentCountArgs} args - Arguments to filter OnecPayments to count.
+     * @example
+     * // Count the number of OnecPayments
+     * const count = await prisma.onecPayment.count({
+     *   where: {
+     *     // ... the filter for the OnecPayments we want to count
+     *   }
+     * })
+    **/
+    count<T extends OnecPaymentCountArgs>(
+      args?: Subset<T, OnecPaymentCountArgs>,
+    ): Prisma.PrismaPromise<
+      T extends $Utils.Record<'select', any>
+        ? T['select'] extends true
+          ? number
+          : GetScalarType<T['select'], OnecPaymentCountAggregateOutputType>
+        : number
+    >
+
+    /**
+     * Allows you to perform aggregations operations on a OnecPayment.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {OnecPaymentAggregateArgs} args - Select which aggregations you would like to apply and on what fields.
+     * @example
+     * // Ordered by age ascending
+     * // Where email contains prisma.io
+     * // Limited to the 10 users
+     * const aggregations = await prisma.user.aggregate({
+     *   _avg: {
+     *     age: true,
+     *   },
+     *   where: {
+     *     email: {
+     *       contains: "prisma.io",
+     *     },
+     *   },
+     *   orderBy: {
+     *     age: "asc",
+     *   },
+     *   take: 10,
+     * })
+    **/
+    aggregate<T extends OnecPaymentAggregateArgs>(args: Subset<T, OnecPaymentAggregateArgs>): Prisma.PrismaPromise<GetOnecPaymentAggregateType<T>>
+
+    /**
+     * Group by OnecPayment.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {OnecPaymentGroupByArgs} args - Group by arguments.
+     * @example
+     * // Group by city, order by createdAt, get count
+     * const result = await prisma.user.groupBy({
+     *   by: ['city', 'createdAt'],
+     *   orderBy: {
+     *     createdAt: true
+     *   },
+     *   _count: {
+     *     _all: true
+     *   },
+     * })
+     * 
+    **/
+    groupBy<
+      T extends OnecPaymentGroupByArgs,
+      HasSelectOrTake extends Or<
+        Extends<'skip', Keys<T>>,
+        Extends<'take', Keys<T>>
+      >,
+      OrderByArg extends True extends HasSelectOrTake
+        ? { orderBy: OnecPaymentGroupByArgs['orderBy'] }
+        : { orderBy?: OnecPaymentGroupByArgs['orderBy'] },
+      OrderFields extends ExcludeUnderscoreKeys<Keys<MaybeTupleToUnion<T['orderBy']>>>,
+      ByFields extends MaybeTupleToUnion<T['by']>,
+      ByValid extends Has<ByFields, OrderFields>,
+      HavingFields extends GetHavingFields<T['having']>,
+      HavingValid extends Has<ByFields, HavingFields>,
+      ByEmpty extends T['by'] extends never[] ? True : False,
+      InputErrors extends ByEmpty extends True
+      ? `Error: "by" must not be empty.`
+      : HavingValid extends False
+      ? {
+          [P in HavingFields]: P extends ByFields
+            ? never
+            : P extends string
+            ? `Error: Field "${P}" used in "having" needs to be provided in "by".`
+            : [
+                Error,
+                'Field ',
+                P,
+                ` in "having" needs to be provided in "by"`,
+              ]
+        }[HavingFields]
+      : 'take' extends Keys<T>
+      ? 'orderBy' extends Keys<T>
+        ? ByValid extends True
+          ? {}
+          : {
+              [P in OrderFields]: P extends ByFields
+                ? never
+                : `Error: Field "${P}" in "orderBy" needs to be provided in "by"`
+            }[OrderFields]
+        : 'Error: If you provide "take", you also need to provide "orderBy"'
+      : 'skip' extends Keys<T>
+      ? 'orderBy' extends Keys<T>
+        ? ByValid extends True
+          ? {}
+          : {
+              [P in OrderFields]: P extends ByFields
+                ? never
+                : `Error: Field "${P}" in "orderBy" needs to be provided in "by"`
+            }[OrderFields]
+        : 'Error: If you provide "skip", you also need to provide "orderBy"'
+      : ByValid extends True
+      ? {}
+      : {
+          [P in OrderFields]: P extends ByFields
+            ? never
+            : `Error: Field "${P}" in "orderBy" needs to be provided in "by"`
+        }[OrderFields]
+    >(args: SubsetIntersection<T, OnecPaymentGroupByArgs, OrderByArg> & InputErrors): {} extends InputErrors ? GetOnecPaymentGroupByPayload<T> : Prisma.PrismaPromise<InputErrors>
+  /**
+   * Fields of the OnecPayment model
+   */
+  readonly fields: OnecPaymentFieldRefs;
+  }
+
+  /**
+   * The delegate class that acts as a "Promise-like" for OnecPayment.
+   * Why is this prefixed with `Prisma__`?
+   * Because we want to prevent naming conflicts as mentioned in
+   * https://github.com/prisma/prisma-client-js/issues/707
+   */
+  export interface Prisma__OnecPaymentClient<T, Null = never, ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs, GlobalOmitOptions = {}> extends Prisma.PrismaPromise<T> {
+    readonly [Symbol.toStringTag]: "PrismaPromise"
+    portal<T extends PortalDefaultArgs<ExtArgs> = {}>(args?: Subset<T, PortalDefaultArgs<ExtArgs>>): Prisma__PortalClient<$Result.GetResult<Prisma.$PortalPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | Null, Null, ExtArgs, GlobalOmitOptions>
+    invoice<T extends OnecPayment$invoiceArgs<ExtArgs> = {}>(args?: Subset<T, OnecPayment$invoiceArgs<ExtArgs>>): Prisma__KonstructorInvoiceClient<$Result.GetResult<Prisma.$KonstructorInvoicePayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
+    /**
+     * Attaches callbacks for the resolution and/or rejection of the Promise.
+     * @param onfulfilled The callback to execute when the Promise is resolved.
+     * @param onrejected The callback to execute when the Promise is rejected.
+     * @returns A Promise for the completion of which ever callback is executed.
+     */
+    then<TResult1 = T, TResult2 = never>(onfulfilled?: ((value: T) => TResult1 | PromiseLike<TResult1>) | undefined | null, onrejected?: ((reason: any) => TResult2 | PromiseLike<TResult2>) | undefined | null): $Utils.JsPromise<TResult1 | TResult2>
+    /**
+     * Attaches a callback for only the rejection of the Promise.
+     * @param onrejected The callback to execute when the Promise is rejected.
+     * @returns A Promise for the completion of the callback.
+     */
+    catch<TResult = never>(onrejected?: ((reason: any) => TResult | PromiseLike<TResult>) | undefined | null): $Utils.JsPromise<T | TResult>
+    /**
+     * Attaches a callback that is invoked when the Promise is settled (fulfilled or rejected). The
+     * resolved value cannot be modified from the callback.
+     * @param onfinally The callback to execute when the Promise is settled (fulfilled or rejected).
+     * @returns A Promise for the completion of the callback.
+     */
+    finally(onfinally?: (() => void) | undefined | null): $Utils.JsPromise<T>
+  }
+
+
+
+
+  /**
+   * Fields of the OnecPayment model
+   */
+  interface OnecPaymentFieldRefs {
+    readonly id: FieldRef<"OnecPayment", 'String'>
+    readonly createdAt: FieldRef<"OnecPayment", 'DateTime'>
+    readonly updatedAt: FieldRef<"OnecPayment", 'DateTime'>
+    readonly portalId: FieldRef<"OnecPayment", 'BigInt'>
+    readonly paymentId: FieldRef<"OnecPayment", 'String'>
+    readonly status: FieldRef<"OnecPayment", 'String'>
+    readonly number: FieldRef<"OnecPayment", 'String'>
+    readonly paymentDate: FieldRef<"OnecPayment", 'DateTime'>
+    readonly inn: FieldRef<"OnecPayment", 'String'>
+    readonly orgInn: FieldRef<"OnecPayment", 'String'>
+    readonly sum: FieldRef<"OnecPayment", 'Decimal'>
+    readonly purpose: FieldRef<"OnecPayment", 'String'>
+    readonly invoiceId: FieldRef<"OnecPayment", 'String'>
+    readonly state: FieldRef<"OnecPayment", 'String'>
+    readonly matchType: FieldRef<"OnecPayment", 'String'>
+    readonly raw: FieldRef<"OnecPayment", 'Json'>
+    readonly error: FieldRef<"OnecPayment", 'String'>
+    readonly processedAt: FieldRef<"OnecPayment", 'DateTime'>
+  }
+    
+
+  // Custom InputTypes
+  /**
+   * OnecPayment findUnique
+   */
+  export type OnecPaymentFindUniqueArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the OnecPayment
+     */
+    select?: OnecPaymentSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the OnecPayment
+     */
+    omit?: OnecPaymentOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: OnecPaymentInclude<ExtArgs> | null
+    /**
+     * Filter, which OnecPayment to fetch.
+     */
+    where: OnecPaymentWhereUniqueInput
+  }
+
+  /**
+   * OnecPayment findUniqueOrThrow
+   */
+  export type OnecPaymentFindUniqueOrThrowArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the OnecPayment
+     */
+    select?: OnecPaymentSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the OnecPayment
+     */
+    omit?: OnecPaymentOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: OnecPaymentInclude<ExtArgs> | null
+    /**
+     * Filter, which OnecPayment to fetch.
+     */
+    where: OnecPaymentWhereUniqueInput
+  }
+
+  /**
+   * OnecPayment findFirst
+   */
+  export type OnecPaymentFindFirstArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the OnecPayment
+     */
+    select?: OnecPaymentSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the OnecPayment
+     */
+    omit?: OnecPaymentOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: OnecPaymentInclude<ExtArgs> | null
+    /**
+     * Filter, which OnecPayment to fetch.
+     */
+    where?: OnecPaymentWhereInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/sorting Sorting Docs}
+     * 
+     * Determine the order of OnecPayments to fetch.
+     */
+    orderBy?: OnecPaymentOrderByWithRelationInput | OnecPaymentOrderByWithRelationInput[]
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination#cursor-based-pagination Cursor Docs}
+     * 
+     * Sets the position for searching for OnecPayments.
+     */
+    cursor?: OnecPaymentWhereUniqueInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Take `±n` OnecPayments from the position of the cursor.
+     */
+    take?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Skip the first `n` OnecPayments.
+     */
+    skip?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/distinct Distinct Docs}
+     * 
+     * Filter by unique combinations of OnecPayments.
+     */
+    distinct?: OnecPaymentScalarFieldEnum | OnecPaymentScalarFieldEnum[]
+  }
+
+  /**
+   * OnecPayment findFirstOrThrow
+   */
+  export type OnecPaymentFindFirstOrThrowArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the OnecPayment
+     */
+    select?: OnecPaymentSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the OnecPayment
+     */
+    omit?: OnecPaymentOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: OnecPaymentInclude<ExtArgs> | null
+    /**
+     * Filter, which OnecPayment to fetch.
+     */
+    where?: OnecPaymentWhereInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/sorting Sorting Docs}
+     * 
+     * Determine the order of OnecPayments to fetch.
+     */
+    orderBy?: OnecPaymentOrderByWithRelationInput | OnecPaymentOrderByWithRelationInput[]
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination#cursor-based-pagination Cursor Docs}
+     * 
+     * Sets the position for searching for OnecPayments.
+     */
+    cursor?: OnecPaymentWhereUniqueInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Take `±n` OnecPayments from the position of the cursor.
+     */
+    take?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Skip the first `n` OnecPayments.
+     */
+    skip?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/distinct Distinct Docs}
+     * 
+     * Filter by unique combinations of OnecPayments.
+     */
+    distinct?: OnecPaymentScalarFieldEnum | OnecPaymentScalarFieldEnum[]
+  }
+
+  /**
+   * OnecPayment findMany
+   */
+  export type OnecPaymentFindManyArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the OnecPayment
+     */
+    select?: OnecPaymentSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the OnecPayment
+     */
+    omit?: OnecPaymentOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: OnecPaymentInclude<ExtArgs> | null
+    /**
+     * Filter, which OnecPayments to fetch.
+     */
+    where?: OnecPaymentWhereInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/sorting Sorting Docs}
+     * 
+     * Determine the order of OnecPayments to fetch.
+     */
+    orderBy?: OnecPaymentOrderByWithRelationInput | OnecPaymentOrderByWithRelationInput[]
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination#cursor-based-pagination Cursor Docs}
+     * 
+     * Sets the position for listing OnecPayments.
+     */
+    cursor?: OnecPaymentWhereUniqueInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Take `±n` OnecPayments from the position of the cursor.
+     */
+    take?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Skip the first `n` OnecPayments.
+     */
+    skip?: number
+    distinct?: OnecPaymentScalarFieldEnum | OnecPaymentScalarFieldEnum[]
+  }
+
+  /**
+   * OnecPayment create
+   */
+  export type OnecPaymentCreateArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the OnecPayment
+     */
+    select?: OnecPaymentSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the OnecPayment
+     */
+    omit?: OnecPaymentOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: OnecPaymentInclude<ExtArgs> | null
+    /**
+     * The data needed to create a OnecPayment.
+     */
+    data: XOR<OnecPaymentCreateInput, OnecPaymentUncheckedCreateInput>
+  }
+
+  /**
+   * OnecPayment createMany
+   */
+  export type OnecPaymentCreateManyArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * The data used to create many OnecPayments.
+     */
+    data: OnecPaymentCreateManyInput | OnecPaymentCreateManyInput[]
+    skipDuplicates?: boolean
+  }
+
+  /**
+   * OnecPayment update
+   */
+  export type OnecPaymentUpdateArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the OnecPayment
+     */
+    select?: OnecPaymentSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the OnecPayment
+     */
+    omit?: OnecPaymentOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: OnecPaymentInclude<ExtArgs> | null
+    /**
+     * The data needed to update a OnecPayment.
+     */
+    data: XOR<OnecPaymentUpdateInput, OnecPaymentUncheckedUpdateInput>
+    /**
+     * Choose, which OnecPayment to update.
+     */
+    where: OnecPaymentWhereUniqueInput
+  }
+
+  /**
+   * OnecPayment updateMany
+   */
+  export type OnecPaymentUpdateManyArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * The data used to update OnecPayments.
+     */
+    data: XOR<OnecPaymentUpdateManyMutationInput, OnecPaymentUncheckedUpdateManyInput>
+    /**
+     * Filter which OnecPayments to update
+     */
+    where?: OnecPaymentWhereInput
+    /**
+     * Limit how many OnecPayments to update.
+     */
+    limit?: number
+  }
+
+  /**
+   * OnecPayment upsert
+   */
+  export type OnecPaymentUpsertArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the OnecPayment
+     */
+    select?: OnecPaymentSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the OnecPayment
+     */
+    omit?: OnecPaymentOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: OnecPaymentInclude<ExtArgs> | null
+    /**
+     * The filter to search for the OnecPayment to update in case it exists.
+     */
+    where: OnecPaymentWhereUniqueInput
+    /**
+     * In case the OnecPayment found by the `where` argument doesn't exist, create a new OnecPayment with this data.
+     */
+    create: XOR<OnecPaymentCreateInput, OnecPaymentUncheckedCreateInput>
+    /**
+     * In case the OnecPayment was found with the provided `where` argument, update it with this data.
+     */
+    update: XOR<OnecPaymentUpdateInput, OnecPaymentUncheckedUpdateInput>
+  }
+
+  /**
+   * OnecPayment delete
+   */
+  export type OnecPaymentDeleteArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the OnecPayment
+     */
+    select?: OnecPaymentSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the OnecPayment
+     */
+    omit?: OnecPaymentOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: OnecPaymentInclude<ExtArgs> | null
+    /**
+     * Filter which OnecPayment to delete.
+     */
+    where: OnecPaymentWhereUniqueInput
+  }
+
+  /**
+   * OnecPayment deleteMany
+   */
+  export type OnecPaymentDeleteManyArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Filter which OnecPayments to delete
+     */
+    where?: OnecPaymentWhereInput
+    /**
+     * Limit how many OnecPayments to delete.
+     */
+    limit?: number
+  }
+
+  /**
+   * OnecPayment.invoice
+   */
+  export type OnecPayment$invoiceArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the KonstructorInvoice
+     */
+    select?: KonstructorInvoiceSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the KonstructorInvoice
+     */
+    omit?: KonstructorInvoiceOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: KonstructorInvoiceInclude<ExtArgs> | null
+    where?: KonstructorInvoiceWhereInput
+  }
+
+  /**
+   * OnecPayment without action
+   */
+  export type OnecPaymentDefaultArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the OnecPayment
+     */
+    select?: OnecPaymentSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the OnecPayment
+     */
+    omit?: OnecPaymentOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: OnecPaymentInclude<ExtArgs> | null
   }
 
 
@@ -136782,6 +139510,7 @@ export namespace Prisma {
     nestWebhooksKey: 'nestWebhooksKey',
     nestScheduleKey: 'nestScheduleKey',
     vibeKey: 'vibeKey',
+    onecKey: 'onecKey',
     llmKey: 'llmKey',
     llmBaseUrl: 'llmBaseUrl',
     llmModelName: 'llmModelName',
@@ -136793,6 +139522,63 @@ export namespace Prisma {
   };
 
   export type PortalScalarFieldEnum = (typeof PortalScalarFieldEnum)[keyof typeof PortalScalarFieldEnum]
+
+
+  export const KonstructorInvoiceScalarFieldEnum: {
+    id: 'id',
+    createdAt: 'createdAt',
+    updatedAt: 'updatedAt',
+    portalId: 'portalId',
+    domain: 'domain',
+    dealId: 'dealId',
+    variantSmartId: 'variantSmartId',
+    userId: 'userId',
+    providerRqId: 'providerRqId',
+    providerName: 'providerName',
+    providerInn: 'providerInn',
+    number: 'number',
+    issuedAt: 'issuedAt',
+    clientInn: 'clientInn',
+    clientName: 'clientName',
+    sum: 'sum',
+    setKind: 'setKind',
+    setIndex: 'setIndex',
+    complectCode: 'complectCode',
+    complectTitle: 'complectTitle',
+    contractType: 'contractType',
+    supplyTitle: 'supplyTitle',
+    rows: 'rows',
+    fileUrl: 'fileUrl',
+    status: 'status',
+    paidAt: 'paidAt',
+    paidSum: 'paidSum'
+  };
+
+  export type KonstructorInvoiceScalarFieldEnum = (typeof KonstructorInvoiceScalarFieldEnum)[keyof typeof KonstructorInvoiceScalarFieldEnum]
+
+
+  export const OnecPaymentScalarFieldEnum: {
+    id: 'id',
+    createdAt: 'createdAt',
+    updatedAt: 'updatedAt',
+    portalId: 'portalId',
+    paymentId: 'paymentId',
+    status: 'status',
+    number: 'number',
+    paymentDate: 'paymentDate',
+    inn: 'inn',
+    orgInn: 'orgInn',
+    sum: 'sum',
+    purpose: 'purpose',
+    invoiceId: 'invoiceId',
+    state: 'state',
+    matchType: 'matchType',
+    raw: 'raw',
+    error: 'error',
+    processedAt: 'processedAt'
+  };
+
+  export type OnecPaymentScalarFieldEnum = (typeof OnecPaymentScalarFieldEnum)[keyof typeof OnecPaymentScalarFieldEnum]
 
 
   export const PortalUserScalarFieldEnum: {
@@ -138866,6 +141652,7 @@ export namespace Prisma {
     nestWebhooksKey: 'nestWebhooksKey',
     nestScheduleKey: 'nestScheduleKey',
     vibeKey: 'vibeKey',
+    onecKey: 'onecKey',
     llmKey: 'llmKey',
     llmBaseUrl: 'llmBaseUrl',
     llmModelName: 'llmModelName',
@@ -138876,6 +141663,60 @@ export namespace Prisma {
   };
 
   export type PortalOrderByRelevanceFieldEnum = (typeof PortalOrderByRelevanceFieldEnum)[keyof typeof PortalOrderByRelevanceFieldEnum]
+
+
+  export const JsonNullValueFilter: {
+    DbNull: typeof DbNull,
+    JsonNull: typeof JsonNull,
+    AnyNull: typeof AnyNull
+  };
+
+  export type JsonNullValueFilter = (typeof JsonNullValueFilter)[keyof typeof JsonNullValueFilter]
+
+
+  export const QueryMode: {
+    default: 'default',
+    insensitive: 'insensitive'
+  };
+
+  export type QueryMode = (typeof QueryMode)[keyof typeof QueryMode]
+
+
+  export const KonstructorInvoiceOrderByRelevanceFieldEnum: {
+    id: 'id',
+    domain: 'domain',
+    providerName: 'providerName',
+    providerInn: 'providerInn',
+    number: 'number',
+    clientInn: 'clientInn',
+    clientName: 'clientName',
+    setKind: 'setKind',
+    complectCode: 'complectCode',
+    complectTitle: 'complectTitle',
+    contractType: 'contractType',
+    supplyTitle: 'supplyTitle',
+    fileUrl: 'fileUrl',
+    status: 'status'
+  };
+
+  export type KonstructorInvoiceOrderByRelevanceFieldEnum = (typeof KonstructorInvoiceOrderByRelevanceFieldEnum)[keyof typeof KonstructorInvoiceOrderByRelevanceFieldEnum]
+
+
+  export const OnecPaymentOrderByRelevanceFieldEnum: {
+    id: 'id',
+    paymentId: 'paymentId',
+    status: 'status',
+    number: 'number',
+    inn: 'inn',
+    orgInn: 'orgInn',
+    purpose: 'purpose',
+    invoiceId: 'invoiceId',
+    state: 'state',
+    matchType: 'matchType',
+    error: 'error'
+  };
+
+  export type OnecPaymentOrderByRelevanceFieldEnum = (typeof OnecPaymentOrderByRelevanceFieldEnum)[keyof typeof OnecPaymentOrderByRelevanceFieldEnum]
 
 
   export const PortalUserOrderByRelevanceFieldEnum: {
@@ -138908,23 +141749,6 @@ export namespace Prisma {
   };
 
   export type SupportDialogOrderByRelevanceFieldEnum = (typeof SupportDialogOrderByRelevanceFieldEnum)[keyof typeof SupportDialogOrderByRelevanceFieldEnum]
-
-
-  export const JsonNullValueFilter: {
-    DbNull: typeof DbNull,
-    JsonNull: typeof JsonNull,
-    AnyNull: typeof AnyNull
-  };
-
-  export type JsonNullValueFilter = (typeof JsonNullValueFilter)[keyof typeof JsonNullValueFilter]
-
-
-  export const QueryMode: {
-    default: 'default',
-    insensitive: 'insensitive'
-  };
-
-  export type QueryMode = (typeof QueryMode)[keyof typeof QueryMode]
 
 
   export const PortalAiSettingsOrderByRelevanceFieldEnum: {
@@ -140002,6 +142826,13 @@ export namespace Prisma {
 
 
   /**
+   * Reference to a field of type 'Decimal'
+   */
+  export type DecimalFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'Decimal'>
+    
+
+
+  /**
    * Reference to a field of type 'Json'
    */
   export type JsonFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'Json'>
@@ -140019,13 +142850,6 @@ export namespace Prisma {
    * Reference to a field of type 'offer_templates_visibility'
    */
   export type Enumoffer_templates_visibilityFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'offer_templates_visibility'>
-    
-
-
-  /**
-   * Reference to a field of type 'Decimal'
-   */
-  export type DecimalFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'Decimal'>
     
 
 
@@ -143056,6 +145880,7 @@ export namespace Prisma {
     nestWebhooksKey?: StringNullableFilter<"Portal"> | string | null
     nestScheduleKey?: StringNullableFilter<"Portal"> | string | null
     vibeKey?: StringNullableFilter<"Portal"> | string | null
+    onecKey?: StringNullableFilter<"Portal"> | string | null
     llmKey?: StringNullableFilter<"Portal"> | string | null
     llmBaseUrl?: StringNullableFilter<"Portal"> | string | null
     llmModelName?: StringNullableFilter<"Portal"> | string | null
@@ -143108,6 +145933,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserListRelationFilter
     portalUsers?: PortalUserListRelationFilter
     telegramBindings?: TelegramBindingListRelationFilter
+    konstructorInvoices?: KonstructorInvoiceListRelationFilter
+    onecPayments?: OnecPaymentListRelationFilter
   }
 
   export type PortalOrderByWithRelationInput = {
@@ -143129,6 +145956,7 @@ export namespace Prisma {
     nestWebhooksKey?: SortOrderInput | SortOrder
     nestScheduleKey?: SortOrderInput | SortOrder
     vibeKey?: SortOrderInput | SortOrder
+    onecKey?: SortOrderInput | SortOrder
     llmKey?: SortOrderInput | SortOrder
     llmBaseUrl?: SortOrderInput | SortOrder
     llmModelName?: SortOrderInput | SortOrder
@@ -143181,6 +146009,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserOrderByRelationAggregateInput
     portalUsers?: PortalUserOrderByRelationAggregateInput
     telegramBindings?: TelegramBindingOrderByRelationAggregateInput
+    konstructorInvoices?: KonstructorInvoiceOrderByRelationAggregateInput
+    onecPayments?: OnecPaymentOrderByRelationAggregateInput
     _relevance?: PortalOrderByRelevanceInput
   }
 
@@ -143207,6 +146037,7 @@ export namespace Prisma {
     nestWebhooksKey?: StringNullableFilter<"Portal"> | string | null
     nestScheduleKey?: StringNullableFilter<"Portal"> | string | null
     vibeKey?: StringNullableFilter<"Portal"> | string | null
+    onecKey?: StringNullableFilter<"Portal"> | string | null
     llmKey?: StringNullableFilter<"Portal"> | string | null
     llmBaseUrl?: StringNullableFilter<"Portal"> | string | null
     llmModelName?: StringNullableFilter<"Portal"> | string | null
@@ -143258,6 +146089,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserListRelationFilter
     portalUsers?: PortalUserListRelationFilter
     telegramBindings?: TelegramBindingListRelationFilter
+    konstructorInvoices?: KonstructorInvoiceListRelationFilter
+    onecPayments?: OnecPaymentListRelationFilter
   }, "id" | "member_id">
 
   export type PortalOrderByWithAggregationInput = {
@@ -143279,6 +146112,7 @@ export namespace Prisma {
     nestWebhooksKey?: SortOrderInput | SortOrder
     nestScheduleKey?: SortOrderInput | SortOrder
     vibeKey?: SortOrderInput | SortOrder
+    onecKey?: SortOrderInput | SortOrder
     llmKey?: SortOrderInput | SortOrder
     llmBaseUrl?: SortOrderInput | SortOrder
     llmModelName?: SortOrderInput | SortOrder
@@ -143316,6 +146150,7 @@ export namespace Prisma {
     nestWebhooksKey?: StringNullableWithAggregatesFilter<"Portal"> | string | null
     nestScheduleKey?: StringNullableWithAggregatesFilter<"Portal"> | string | null
     vibeKey?: StringNullableWithAggregatesFilter<"Portal"> | string | null
+    onecKey?: StringNullableWithAggregatesFilter<"Portal"> | string | null
     llmKey?: StringNullableWithAggregatesFilter<"Portal"> | string | null
     llmBaseUrl?: StringNullableWithAggregatesFilter<"Portal"> | string | null
     llmModelName?: StringNullableWithAggregatesFilter<"Portal"> | string | null
@@ -143324,6 +146159,305 @@ export namespace Prisma {
     approval_status?: StringNullableWithAggregatesFilter<"Portal"> | string | null
     approved_at?: DateTimeNullableWithAggregatesFilter<"Portal"> | Date | string | null
     approved_by?: StringNullableWithAggregatesFilter<"Portal"> | string | null
+  }
+
+  export type KonstructorInvoiceWhereInput = {
+    AND?: KonstructorInvoiceWhereInput | KonstructorInvoiceWhereInput[]
+    OR?: KonstructorInvoiceWhereInput[]
+    NOT?: KonstructorInvoiceWhereInput | KonstructorInvoiceWhereInput[]
+    id?: StringFilter<"KonstructorInvoice"> | string
+    createdAt?: DateTimeNullableFilter<"KonstructorInvoice"> | Date | string | null
+    updatedAt?: DateTimeNullableFilter<"KonstructorInvoice"> | Date | string | null
+    portalId?: BigIntFilter<"KonstructorInvoice"> | bigint | number
+    domain?: StringFilter<"KonstructorInvoice"> | string
+    dealId?: IntFilter<"KonstructorInvoice"> | number
+    variantSmartId?: IntNullableFilter<"KonstructorInvoice"> | number | null
+    userId?: IntNullableFilter<"KonstructorInvoice"> | number | null
+    providerRqId?: BigIntFilter<"KonstructorInvoice"> | bigint | number
+    providerName?: StringNullableFilter<"KonstructorInvoice"> | string | null
+    providerInn?: StringNullableFilter<"KonstructorInvoice"> | string | null
+    number?: StringFilter<"KonstructorInvoice"> | string
+    issuedAt?: DateTimeFilter<"KonstructorInvoice"> | Date | string
+    clientInn?: StringNullableFilter<"KonstructorInvoice"> | string | null
+    clientName?: StringNullableFilter<"KonstructorInvoice"> | string | null
+    sum?: DecimalFilter<"KonstructorInvoice"> | Decimal | DecimalJsLike | number | string
+    setKind?: StringFilter<"KonstructorInvoice"> | string
+    setIndex?: IntNullableFilter<"KonstructorInvoice"> | number | null
+    complectCode?: StringNullableFilter<"KonstructorInvoice"> | string | null
+    complectTitle?: StringNullableFilter<"KonstructorInvoice"> | string | null
+    contractType?: StringNullableFilter<"KonstructorInvoice"> | string | null
+    supplyTitle?: StringNullableFilter<"KonstructorInvoice"> | string | null
+    rows?: JsonNullableFilter<"KonstructorInvoice">
+    fileUrl?: StringNullableFilter<"KonstructorInvoice"> | string | null
+    status?: StringFilter<"KonstructorInvoice"> | string
+    paidAt?: DateTimeNullableFilter<"KonstructorInvoice"> | Date | string | null
+    paidSum?: DecimalNullableFilter<"KonstructorInvoice"> | Decimal | DecimalJsLike | number | string | null
+    portal?: XOR<PortalScalarRelationFilter, PortalWhereInput>
+    payments?: OnecPaymentListRelationFilter
+  }
+
+  export type KonstructorInvoiceOrderByWithRelationInput = {
+    id?: SortOrder
+    createdAt?: SortOrderInput | SortOrder
+    updatedAt?: SortOrderInput | SortOrder
+    portalId?: SortOrder
+    domain?: SortOrder
+    dealId?: SortOrder
+    variantSmartId?: SortOrderInput | SortOrder
+    userId?: SortOrderInput | SortOrder
+    providerRqId?: SortOrder
+    providerName?: SortOrderInput | SortOrder
+    providerInn?: SortOrderInput | SortOrder
+    number?: SortOrder
+    issuedAt?: SortOrder
+    clientInn?: SortOrderInput | SortOrder
+    clientName?: SortOrderInput | SortOrder
+    sum?: SortOrder
+    setKind?: SortOrder
+    setIndex?: SortOrderInput | SortOrder
+    complectCode?: SortOrderInput | SortOrder
+    complectTitle?: SortOrderInput | SortOrder
+    contractType?: SortOrderInput | SortOrder
+    supplyTitle?: SortOrderInput | SortOrder
+    rows?: SortOrderInput | SortOrder
+    fileUrl?: SortOrderInput | SortOrder
+    status?: SortOrder
+    paidAt?: SortOrderInput | SortOrder
+    paidSum?: SortOrderInput | SortOrder
+    portal?: PortalOrderByWithRelationInput
+    payments?: OnecPaymentOrderByRelationAggregateInput
+    _relevance?: KonstructorInvoiceOrderByRelevanceInput
+  }
+
+  export type KonstructorInvoiceWhereUniqueInput = Prisma.AtLeast<{
+    id?: string
+    providerRqId_number?: KonstructorInvoiceProviderRqIdNumberCompoundUniqueInput
+    AND?: KonstructorInvoiceWhereInput | KonstructorInvoiceWhereInput[]
+    OR?: KonstructorInvoiceWhereInput[]
+    NOT?: KonstructorInvoiceWhereInput | KonstructorInvoiceWhereInput[]
+    createdAt?: DateTimeNullableFilter<"KonstructorInvoice"> | Date | string | null
+    updatedAt?: DateTimeNullableFilter<"KonstructorInvoice"> | Date | string | null
+    portalId?: BigIntFilter<"KonstructorInvoice"> | bigint | number
+    domain?: StringFilter<"KonstructorInvoice"> | string
+    dealId?: IntFilter<"KonstructorInvoice"> | number
+    variantSmartId?: IntNullableFilter<"KonstructorInvoice"> | number | null
+    userId?: IntNullableFilter<"KonstructorInvoice"> | number | null
+    providerRqId?: BigIntFilter<"KonstructorInvoice"> | bigint | number
+    providerName?: StringNullableFilter<"KonstructorInvoice"> | string | null
+    providerInn?: StringNullableFilter<"KonstructorInvoice"> | string | null
+    number?: StringFilter<"KonstructorInvoice"> | string
+    issuedAt?: DateTimeFilter<"KonstructorInvoice"> | Date | string
+    clientInn?: StringNullableFilter<"KonstructorInvoice"> | string | null
+    clientName?: StringNullableFilter<"KonstructorInvoice"> | string | null
+    sum?: DecimalFilter<"KonstructorInvoice"> | Decimal | DecimalJsLike | number | string
+    setKind?: StringFilter<"KonstructorInvoice"> | string
+    setIndex?: IntNullableFilter<"KonstructorInvoice"> | number | null
+    complectCode?: StringNullableFilter<"KonstructorInvoice"> | string | null
+    complectTitle?: StringNullableFilter<"KonstructorInvoice"> | string | null
+    contractType?: StringNullableFilter<"KonstructorInvoice"> | string | null
+    supplyTitle?: StringNullableFilter<"KonstructorInvoice"> | string | null
+    rows?: JsonNullableFilter<"KonstructorInvoice">
+    fileUrl?: StringNullableFilter<"KonstructorInvoice"> | string | null
+    status?: StringFilter<"KonstructorInvoice"> | string
+    paidAt?: DateTimeNullableFilter<"KonstructorInvoice"> | Date | string | null
+    paidSum?: DecimalNullableFilter<"KonstructorInvoice"> | Decimal | DecimalJsLike | number | string | null
+    portal?: XOR<PortalScalarRelationFilter, PortalWhereInput>
+    payments?: OnecPaymentListRelationFilter
+  }, "id" | "providerRqId_number">
+
+  export type KonstructorInvoiceOrderByWithAggregationInput = {
+    id?: SortOrder
+    createdAt?: SortOrderInput | SortOrder
+    updatedAt?: SortOrderInput | SortOrder
+    portalId?: SortOrder
+    domain?: SortOrder
+    dealId?: SortOrder
+    variantSmartId?: SortOrderInput | SortOrder
+    userId?: SortOrderInput | SortOrder
+    providerRqId?: SortOrder
+    providerName?: SortOrderInput | SortOrder
+    providerInn?: SortOrderInput | SortOrder
+    number?: SortOrder
+    issuedAt?: SortOrder
+    clientInn?: SortOrderInput | SortOrder
+    clientName?: SortOrderInput | SortOrder
+    sum?: SortOrder
+    setKind?: SortOrder
+    setIndex?: SortOrderInput | SortOrder
+    complectCode?: SortOrderInput | SortOrder
+    complectTitle?: SortOrderInput | SortOrder
+    contractType?: SortOrderInput | SortOrder
+    supplyTitle?: SortOrderInput | SortOrder
+    rows?: SortOrderInput | SortOrder
+    fileUrl?: SortOrderInput | SortOrder
+    status?: SortOrder
+    paidAt?: SortOrderInput | SortOrder
+    paidSum?: SortOrderInput | SortOrder
+    _count?: KonstructorInvoiceCountOrderByAggregateInput
+    _avg?: KonstructorInvoiceAvgOrderByAggregateInput
+    _max?: KonstructorInvoiceMaxOrderByAggregateInput
+    _min?: KonstructorInvoiceMinOrderByAggregateInput
+    _sum?: KonstructorInvoiceSumOrderByAggregateInput
+  }
+
+  export type KonstructorInvoiceScalarWhereWithAggregatesInput = {
+    AND?: KonstructorInvoiceScalarWhereWithAggregatesInput | KonstructorInvoiceScalarWhereWithAggregatesInput[]
+    OR?: KonstructorInvoiceScalarWhereWithAggregatesInput[]
+    NOT?: KonstructorInvoiceScalarWhereWithAggregatesInput | KonstructorInvoiceScalarWhereWithAggregatesInput[]
+    id?: StringWithAggregatesFilter<"KonstructorInvoice"> | string
+    createdAt?: DateTimeNullableWithAggregatesFilter<"KonstructorInvoice"> | Date | string | null
+    updatedAt?: DateTimeNullableWithAggregatesFilter<"KonstructorInvoice"> | Date | string | null
+    portalId?: BigIntWithAggregatesFilter<"KonstructorInvoice"> | bigint | number
+    domain?: StringWithAggregatesFilter<"KonstructorInvoice"> | string
+    dealId?: IntWithAggregatesFilter<"KonstructorInvoice"> | number
+    variantSmartId?: IntNullableWithAggregatesFilter<"KonstructorInvoice"> | number | null
+    userId?: IntNullableWithAggregatesFilter<"KonstructorInvoice"> | number | null
+    providerRqId?: BigIntWithAggregatesFilter<"KonstructorInvoice"> | bigint | number
+    providerName?: StringNullableWithAggregatesFilter<"KonstructorInvoice"> | string | null
+    providerInn?: StringNullableWithAggregatesFilter<"KonstructorInvoice"> | string | null
+    number?: StringWithAggregatesFilter<"KonstructorInvoice"> | string
+    issuedAt?: DateTimeWithAggregatesFilter<"KonstructorInvoice"> | Date | string
+    clientInn?: StringNullableWithAggregatesFilter<"KonstructorInvoice"> | string | null
+    clientName?: StringNullableWithAggregatesFilter<"KonstructorInvoice"> | string | null
+    sum?: DecimalWithAggregatesFilter<"KonstructorInvoice"> | Decimal | DecimalJsLike | number | string
+    setKind?: StringWithAggregatesFilter<"KonstructorInvoice"> | string
+    setIndex?: IntNullableWithAggregatesFilter<"KonstructorInvoice"> | number | null
+    complectCode?: StringNullableWithAggregatesFilter<"KonstructorInvoice"> | string | null
+    complectTitle?: StringNullableWithAggregatesFilter<"KonstructorInvoice"> | string | null
+    contractType?: StringNullableWithAggregatesFilter<"KonstructorInvoice"> | string | null
+    supplyTitle?: StringNullableWithAggregatesFilter<"KonstructorInvoice"> | string | null
+    rows?: JsonNullableWithAggregatesFilter<"KonstructorInvoice">
+    fileUrl?: StringNullableWithAggregatesFilter<"KonstructorInvoice"> | string | null
+    status?: StringWithAggregatesFilter<"KonstructorInvoice"> | string
+    paidAt?: DateTimeNullableWithAggregatesFilter<"KonstructorInvoice"> | Date | string | null
+    paidSum?: DecimalNullableWithAggregatesFilter<"KonstructorInvoice"> | Decimal | DecimalJsLike | number | string | null
+  }
+
+  export type OnecPaymentWhereInput = {
+    AND?: OnecPaymentWhereInput | OnecPaymentWhereInput[]
+    OR?: OnecPaymentWhereInput[]
+    NOT?: OnecPaymentWhereInput | OnecPaymentWhereInput[]
+    id?: StringFilter<"OnecPayment"> | string
+    createdAt?: DateTimeNullableFilter<"OnecPayment"> | Date | string | null
+    updatedAt?: DateTimeNullableFilter<"OnecPayment"> | Date | string | null
+    portalId?: BigIntFilter<"OnecPayment"> | bigint | number
+    paymentId?: StringFilter<"OnecPayment"> | string
+    status?: StringFilter<"OnecPayment"> | string
+    number?: StringNullableFilter<"OnecPayment"> | string | null
+    paymentDate?: DateTimeNullableFilter<"OnecPayment"> | Date | string | null
+    inn?: StringNullableFilter<"OnecPayment"> | string | null
+    orgInn?: StringNullableFilter<"OnecPayment"> | string | null
+    sum?: DecimalFilter<"OnecPayment"> | Decimal | DecimalJsLike | number | string
+    purpose?: StringNullableFilter<"OnecPayment"> | string | null
+    invoiceId?: StringNullableFilter<"OnecPayment"> | string | null
+    state?: StringFilter<"OnecPayment"> | string
+    matchType?: StringNullableFilter<"OnecPayment"> | string | null
+    raw?: JsonNullableFilter<"OnecPayment">
+    error?: StringNullableFilter<"OnecPayment"> | string | null
+    processedAt?: DateTimeNullableFilter<"OnecPayment"> | Date | string | null
+    portal?: XOR<PortalScalarRelationFilter, PortalWhereInput>
+    invoice?: XOR<KonstructorInvoiceNullableScalarRelationFilter, KonstructorInvoiceWhereInput> | null
+  }
+
+  export type OnecPaymentOrderByWithRelationInput = {
+    id?: SortOrder
+    createdAt?: SortOrderInput | SortOrder
+    updatedAt?: SortOrderInput | SortOrder
+    portalId?: SortOrder
+    paymentId?: SortOrder
+    status?: SortOrder
+    number?: SortOrderInput | SortOrder
+    paymentDate?: SortOrderInput | SortOrder
+    inn?: SortOrderInput | SortOrder
+    orgInn?: SortOrderInput | SortOrder
+    sum?: SortOrder
+    purpose?: SortOrderInput | SortOrder
+    invoiceId?: SortOrderInput | SortOrder
+    state?: SortOrder
+    matchType?: SortOrderInput | SortOrder
+    raw?: SortOrderInput | SortOrder
+    error?: SortOrderInput | SortOrder
+    processedAt?: SortOrderInput | SortOrder
+    portal?: PortalOrderByWithRelationInput
+    invoice?: KonstructorInvoiceOrderByWithRelationInput
+    _relevance?: OnecPaymentOrderByRelevanceInput
+  }
+
+  export type OnecPaymentWhereUniqueInput = Prisma.AtLeast<{
+    id?: string
+    portalId_paymentId_status?: OnecPaymentPortalIdPaymentIdStatusCompoundUniqueInput
+    AND?: OnecPaymentWhereInput | OnecPaymentWhereInput[]
+    OR?: OnecPaymentWhereInput[]
+    NOT?: OnecPaymentWhereInput | OnecPaymentWhereInput[]
+    createdAt?: DateTimeNullableFilter<"OnecPayment"> | Date | string | null
+    updatedAt?: DateTimeNullableFilter<"OnecPayment"> | Date | string | null
+    portalId?: BigIntFilter<"OnecPayment"> | bigint | number
+    paymentId?: StringFilter<"OnecPayment"> | string
+    status?: StringFilter<"OnecPayment"> | string
+    number?: StringNullableFilter<"OnecPayment"> | string | null
+    paymentDate?: DateTimeNullableFilter<"OnecPayment"> | Date | string | null
+    inn?: StringNullableFilter<"OnecPayment"> | string | null
+    orgInn?: StringNullableFilter<"OnecPayment"> | string | null
+    sum?: DecimalFilter<"OnecPayment"> | Decimal | DecimalJsLike | number | string
+    purpose?: StringNullableFilter<"OnecPayment"> | string | null
+    invoiceId?: StringNullableFilter<"OnecPayment"> | string | null
+    state?: StringFilter<"OnecPayment"> | string
+    matchType?: StringNullableFilter<"OnecPayment"> | string | null
+    raw?: JsonNullableFilter<"OnecPayment">
+    error?: StringNullableFilter<"OnecPayment"> | string | null
+    processedAt?: DateTimeNullableFilter<"OnecPayment"> | Date | string | null
+    portal?: XOR<PortalScalarRelationFilter, PortalWhereInput>
+    invoice?: XOR<KonstructorInvoiceNullableScalarRelationFilter, KonstructorInvoiceWhereInput> | null
+  }, "id" | "portalId_paymentId_status">
+
+  export type OnecPaymentOrderByWithAggregationInput = {
+    id?: SortOrder
+    createdAt?: SortOrderInput | SortOrder
+    updatedAt?: SortOrderInput | SortOrder
+    portalId?: SortOrder
+    paymentId?: SortOrder
+    status?: SortOrder
+    number?: SortOrderInput | SortOrder
+    paymentDate?: SortOrderInput | SortOrder
+    inn?: SortOrderInput | SortOrder
+    orgInn?: SortOrderInput | SortOrder
+    sum?: SortOrder
+    purpose?: SortOrderInput | SortOrder
+    invoiceId?: SortOrderInput | SortOrder
+    state?: SortOrder
+    matchType?: SortOrderInput | SortOrder
+    raw?: SortOrderInput | SortOrder
+    error?: SortOrderInput | SortOrder
+    processedAt?: SortOrderInput | SortOrder
+    _count?: OnecPaymentCountOrderByAggregateInput
+    _avg?: OnecPaymentAvgOrderByAggregateInput
+    _max?: OnecPaymentMaxOrderByAggregateInput
+    _min?: OnecPaymentMinOrderByAggregateInput
+    _sum?: OnecPaymentSumOrderByAggregateInput
+  }
+
+  export type OnecPaymentScalarWhereWithAggregatesInput = {
+    AND?: OnecPaymentScalarWhereWithAggregatesInput | OnecPaymentScalarWhereWithAggregatesInput[]
+    OR?: OnecPaymentScalarWhereWithAggregatesInput[]
+    NOT?: OnecPaymentScalarWhereWithAggregatesInput | OnecPaymentScalarWhereWithAggregatesInput[]
+    id?: StringWithAggregatesFilter<"OnecPayment"> | string
+    createdAt?: DateTimeNullableWithAggregatesFilter<"OnecPayment"> | Date | string | null
+    updatedAt?: DateTimeNullableWithAggregatesFilter<"OnecPayment"> | Date | string | null
+    portalId?: BigIntWithAggregatesFilter<"OnecPayment"> | bigint | number
+    paymentId?: StringWithAggregatesFilter<"OnecPayment"> | string
+    status?: StringWithAggregatesFilter<"OnecPayment"> | string
+    number?: StringNullableWithAggregatesFilter<"OnecPayment"> | string | null
+    paymentDate?: DateTimeNullableWithAggregatesFilter<"OnecPayment"> | Date | string | null
+    inn?: StringNullableWithAggregatesFilter<"OnecPayment"> | string | null
+    orgInn?: StringNullableWithAggregatesFilter<"OnecPayment"> | string | null
+    sum?: DecimalWithAggregatesFilter<"OnecPayment"> | Decimal | DecimalJsLike | number | string
+    purpose?: StringNullableWithAggregatesFilter<"OnecPayment"> | string | null
+    invoiceId?: StringNullableWithAggregatesFilter<"OnecPayment"> | string | null
+    state?: StringWithAggregatesFilter<"OnecPayment"> | string
+    matchType?: StringNullableWithAggregatesFilter<"OnecPayment"> | string | null
+    raw?: JsonNullableWithAggregatesFilter<"OnecPayment">
+    error?: StringNullableWithAggregatesFilter<"OnecPayment"> | string | null
+    processedAt?: DateTimeNullableWithAggregatesFilter<"OnecPayment"> | Date | string | null
   }
 
   export type PortalUserWhereInput = {
@@ -155312,6 +158446,7 @@ export namespace Prisma {
     nestWebhooksKey?: string | null
     nestScheduleKey?: string | null
     vibeKey?: string | null
+    onecKey?: string | null
     llmKey?: string | null
     llmBaseUrl?: string | null
     llmModelName?: string | null
@@ -155364,6 +158499,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserCreateNestedManyWithoutPortalInput
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
   }
 
   export type PortalUncheckedCreateInput = {
@@ -155385,6 +158522,7 @@ export namespace Prisma {
     nestWebhooksKey?: string | null
     nestScheduleKey?: string | null
     vibeKey?: string | null
+    onecKey?: string | null
     llmKey?: string | null
     llmBaseUrl?: string | null
     llmModelName?: string | null
@@ -155436,6 +158574,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUncheckedCreateNestedManyWithoutPortalInput
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
   }
 
   export type PortalUpdateInput = {
@@ -155456,6 +158596,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -155508,6 +158649,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUpdateManyWithoutPortalNestedInput
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateInput = {
@@ -155529,6 +158672,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -155580,6 +158724,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUncheckedUpdateManyWithoutPortalNestedInput
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
   }
 
   export type PortalCreateManyInput = {
@@ -155601,6 +158747,7 @@ export namespace Prisma {
     nestWebhooksKey?: string | null
     nestScheduleKey?: string | null
     vibeKey?: string | null
+    onecKey?: string | null
     llmKey?: string | null
     llmBaseUrl?: string | null
     llmModelName?: string | null
@@ -155629,6 +158776,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -155658,6 +158806,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -155666,6 +158815,364 @@ export namespace Prisma {
     approval_status?: NullableStringFieldUpdateOperationsInput | string | null
     approved_at?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     approved_by?: NullableStringFieldUpdateOperationsInput | string | null
+  }
+
+  export type KonstructorInvoiceCreateInput = {
+    id: string
+    createdAt?: Date | string | null
+    updatedAt?: Date | string | null
+    domain: string
+    dealId: number
+    variantSmartId?: number | null
+    userId?: number | null
+    providerRqId: bigint | number
+    providerName?: string | null
+    providerInn?: string | null
+    number: string
+    issuedAt: Date | string
+    clientInn?: string | null
+    clientName?: string | null
+    sum: Decimal | DecimalJsLike | number | string
+    setKind?: string
+    setIndex?: number | null
+    complectCode?: string | null
+    complectTitle?: string | null
+    contractType?: string | null
+    supplyTitle?: string | null
+    rows?: NullableJsonNullValueInput | InputJsonValue
+    fileUrl?: string | null
+    status?: string
+    paidAt?: Date | string | null
+    paidSum?: Decimal | DecimalJsLike | number | string | null
+    portal: PortalCreateNestedOneWithoutKonstructorInvoicesInput
+    payments?: OnecPaymentCreateNestedManyWithoutInvoiceInput
+  }
+
+  export type KonstructorInvoiceUncheckedCreateInput = {
+    id: string
+    createdAt?: Date | string | null
+    updatedAt?: Date | string | null
+    portalId: bigint | number
+    domain: string
+    dealId: number
+    variantSmartId?: number | null
+    userId?: number | null
+    providerRqId: bigint | number
+    providerName?: string | null
+    providerInn?: string | null
+    number: string
+    issuedAt: Date | string
+    clientInn?: string | null
+    clientName?: string | null
+    sum: Decimal | DecimalJsLike | number | string
+    setKind?: string
+    setIndex?: number | null
+    complectCode?: string | null
+    complectTitle?: string | null
+    contractType?: string | null
+    supplyTitle?: string | null
+    rows?: NullableJsonNullValueInput | InputJsonValue
+    fileUrl?: string | null
+    status?: string
+    paidAt?: Date | string | null
+    paidSum?: Decimal | DecimalJsLike | number | string | null
+    payments?: OnecPaymentUncheckedCreateNestedManyWithoutInvoiceInput
+  }
+
+  export type KonstructorInvoiceUpdateInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    createdAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    updatedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    domain?: StringFieldUpdateOperationsInput | string
+    dealId?: IntFieldUpdateOperationsInput | number
+    variantSmartId?: NullableIntFieldUpdateOperationsInput | number | null
+    userId?: NullableIntFieldUpdateOperationsInput | number | null
+    providerRqId?: BigIntFieldUpdateOperationsInput | bigint | number
+    providerName?: NullableStringFieldUpdateOperationsInput | string | null
+    providerInn?: NullableStringFieldUpdateOperationsInput | string | null
+    number?: StringFieldUpdateOperationsInput | string
+    issuedAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    clientInn?: NullableStringFieldUpdateOperationsInput | string | null
+    clientName?: NullableStringFieldUpdateOperationsInput | string | null
+    sum?: DecimalFieldUpdateOperationsInput | Decimal | DecimalJsLike | number | string
+    setKind?: StringFieldUpdateOperationsInput | string
+    setIndex?: NullableIntFieldUpdateOperationsInput | number | null
+    complectCode?: NullableStringFieldUpdateOperationsInput | string | null
+    complectTitle?: NullableStringFieldUpdateOperationsInput | string | null
+    contractType?: NullableStringFieldUpdateOperationsInput | string | null
+    supplyTitle?: NullableStringFieldUpdateOperationsInput | string | null
+    rows?: NullableJsonNullValueInput | InputJsonValue
+    fileUrl?: NullableStringFieldUpdateOperationsInput | string | null
+    status?: StringFieldUpdateOperationsInput | string
+    paidAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    paidSum?: NullableDecimalFieldUpdateOperationsInput | Decimal | DecimalJsLike | number | string | null
+    portal?: PortalUpdateOneRequiredWithoutKonstructorInvoicesNestedInput
+    payments?: OnecPaymentUpdateManyWithoutInvoiceNestedInput
+  }
+
+  export type KonstructorInvoiceUncheckedUpdateInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    createdAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    updatedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    portalId?: BigIntFieldUpdateOperationsInput | bigint | number
+    domain?: StringFieldUpdateOperationsInput | string
+    dealId?: IntFieldUpdateOperationsInput | number
+    variantSmartId?: NullableIntFieldUpdateOperationsInput | number | null
+    userId?: NullableIntFieldUpdateOperationsInput | number | null
+    providerRqId?: BigIntFieldUpdateOperationsInput | bigint | number
+    providerName?: NullableStringFieldUpdateOperationsInput | string | null
+    providerInn?: NullableStringFieldUpdateOperationsInput | string | null
+    number?: StringFieldUpdateOperationsInput | string
+    issuedAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    clientInn?: NullableStringFieldUpdateOperationsInput | string | null
+    clientName?: NullableStringFieldUpdateOperationsInput | string | null
+    sum?: DecimalFieldUpdateOperationsInput | Decimal | DecimalJsLike | number | string
+    setKind?: StringFieldUpdateOperationsInput | string
+    setIndex?: NullableIntFieldUpdateOperationsInput | number | null
+    complectCode?: NullableStringFieldUpdateOperationsInput | string | null
+    complectTitle?: NullableStringFieldUpdateOperationsInput | string | null
+    contractType?: NullableStringFieldUpdateOperationsInput | string | null
+    supplyTitle?: NullableStringFieldUpdateOperationsInput | string | null
+    rows?: NullableJsonNullValueInput | InputJsonValue
+    fileUrl?: NullableStringFieldUpdateOperationsInput | string | null
+    status?: StringFieldUpdateOperationsInput | string
+    paidAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    paidSum?: NullableDecimalFieldUpdateOperationsInput | Decimal | DecimalJsLike | number | string | null
+    payments?: OnecPaymentUncheckedUpdateManyWithoutInvoiceNestedInput
+  }
+
+  export type KonstructorInvoiceCreateManyInput = {
+    id: string
+    createdAt?: Date | string | null
+    updatedAt?: Date | string | null
+    portalId: bigint | number
+    domain: string
+    dealId: number
+    variantSmartId?: number | null
+    userId?: number | null
+    providerRqId: bigint | number
+    providerName?: string | null
+    providerInn?: string | null
+    number: string
+    issuedAt: Date | string
+    clientInn?: string | null
+    clientName?: string | null
+    sum: Decimal | DecimalJsLike | number | string
+    setKind?: string
+    setIndex?: number | null
+    complectCode?: string | null
+    complectTitle?: string | null
+    contractType?: string | null
+    supplyTitle?: string | null
+    rows?: NullableJsonNullValueInput | InputJsonValue
+    fileUrl?: string | null
+    status?: string
+    paidAt?: Date | string | null
+    paidSum?: Decimal | DecimalJsLike | number | string | null
+  }
+
+  export type KonstructorInvoiceUpdateManyMutationInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    createdAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    updatedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    domain?: StringFieldUpdateOperationsInput | string
+    dealId?: IntFieldUpdateOperationsInput | number
+    variantSmartId?: NullableIntFieldUpdateOperationsInput | number | null
+    userId?: NullableIntFieldUpdateOperationsInput | number | null
+    providerRqId?: BigIntFieldUpdateOperationsInput | bigint | number
+    providerName?: NullableStringFieldUpdateOperationsInput | string | null
+    providerInn?: NullableStringFieldUpdateOperationsInput | string | null
+    number?: StringFieldUpdateOperationsInput | string
+    issuedAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    clientInn?: NullableStringFieldUpdateOperationsInput | string | null
+    clientName?: NullableStringFieldUpdateOperationsInput | string | null
+    sum?: DecimalFieldUpdateOperationsInput | Decimal | DecimalJsLike | number | string
+    setKind?: StringFieldUpdateOperationsInput | string
+    setIndex?: NullableIntFieldUpdateOperationsInput | number | null
+    complectCode?: NullableStringFieldUpdateOperationsInput | string | null
+    complectTitle?: NullableStringFieldUpdateOperationsInput | string | null
+    contractType?: NullableStringFieldUpdateOperationsInput | string | null
+    supplyTitle?: NullableStringFieldUpdateOperationsInput | string | null
+    rows?: NullableJsonNullValueInput | InputJsonValue
+    fileUrl?: NullableStringFieldUpdateOperationsInput | string | null
+    status?: StringFieldUpdateOperationsInput | string
+    paidAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    paidSum?: NullableDecimalFieldUpdateOperationsInput | Decimal | DecimalJsLike | number | string | null
+  }
+
+  export type KonstructorInvoiceUncheckedUpdateManyInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    createdAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    updatedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    portalId?: BigIntFieldUpdateOperationsInput | bigint | number
+    domain?: StringFieldUpdateOperationsInput | string
+    dealId?: IntFieldUpdateOperationsInput | number
+    variantSmartId?: NullableIntFieldUpdateOperationsInput | number | null
+    userId?: NullableIntFieldUpdateOperationsInput | number | null
+    providerRqId?: BigIntFieldUpdateOperationsInput | bigint | number
+    providerName?: NullableStringFieldUpdateOperationsInput | string | null
+    providerInn?: NullableStringFieldUpdateOperationsInput | string | null
+    number?: StringFieldUpdateOperationsInput | string
+    issuedAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    clientInn?: NullableStringFieldUpdateOperationsInput | string | null
+    clientName?: NullableStringFieldUpdateOperationsInput | string | null
+    sum?: DecimalFieldUpdateOperationsInput | Decimal | DecimalJsLike | number | string
+    setKind?: StringFieldUpdateOperationsInput | string
+    setIndex?: NullableIntFieldUpdateOperationsInput | number | null
+    complectCode?: NullableStringFieldUpdateOperationsInput | string | null
+    complectTitle?: NullableStringFieldUpdateOperationsInput | string | null
+    contractType?: NullableStringFieldUpdateOperationsInput | string | null
+    supplyTitle?: NullableStringFieldUpdateOperationsInput | string | null
+    rows?: NullableJsonNullValueInput | InputJsonValue
+    fileUrl?: NullableStringFieldUpdateOperationsInput | string | null
+    status?: StringFieldUpdateOperationsInput | string
+    paidAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    paidSum?: NullableDecimalFieldUpdateOperationsInput | Decimal | DecimalJsLike | number | string | null
+  }
+
+  export type OnecPaymentCreateInput = {
+    id: string
+    createdAt?: Date | string | null
+    updatedAt?: Date | string | null
+    paymentId: string
+    status: string
+    number?: string | null
+    paymentDate?: Date | string | null
+    inn?: string | null
+    orgInn?: string | null
+    sum: Decimal | DecimalJsLike | number | string
+    purpose?: string | null
+    state: string
+    matchType?: string | null
+    raw?: NullableJsonNullValueInput | InputJsonValue
+    error?: string | null
+    processedAt?: Date | string | null
+    portal: PortalCreateNestedOneWithoutOnecPaymentsInput
+    invoice?: KonstructorInvoiceCreateNestedOneWithoutPaymentsInput
+  }
+
+  export type OnecPaymentUncheckedCreateInput = {
+    id: string
+    createdAt?: Date | string | null
+    updatedAt?: Date | string | null
+    portalId: bigint | number
+    paymentId: string
+    status: string
+    number?: string | null
+    paymentDate?: Date | string | null
+    inn?: string | null
+    orgInn?: string | null
+    sum: Decimal | DecimalJsLike | number | string
+    purpose?: string | null
+    invoiceId?: string | null
+    state: string
+    matchType?: string | null
+    raw?: NullableJsonNullValueInput | InputJsonValue
+    error?: string | null
+    processedAt?: Date | string | null
+  }
+
+  export type OnecPaymentUpdateInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    createdAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    updatedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    paymentId?: StringFieldUpdateOperationsInput | string
+    status?: StringFieldUpdateOperationsInput | string
+    number?: NullableStringFieldUpdateOperationsInput | string | null
+    paymentDate?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    inn?: NullableStringFieldUpdateOperationsInput | string | null
+    orgInn?: NullableStringFieldUpdateOperationsInput | string | null
+    sum?: DecimalFieldUpdateOperationsInput | Decimal | DecimalJsLike | number | string
+    purpose?: NullableStringFieldUpdateOperationsInput | string | null
+    state?: StringFieldUpdateOperationsInput | string
+    matchType?: NullableStringFieldUpdateOperationsInput | string | null
+    raw?: NullableJsonNullValueInput | InputJsonValue
+    error?: NullableStringFieldUpdateOperationsInput | string | null
+    processedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    portal?: PortalUpdateOneRequiredWithoutOnecPaymentsNestedInput
+    invoice?: KonstructorInvoiceUpdateOneWithoutPaymentsNestedInput
+  }
+
+  export type OnecPaymentUncheckedUpdateInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    createdAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    updatedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    portalId?: BigIntFieldUpdateOperationsInput | bigint | number
+    paymentId?: StringFieldUpdateOperationsInput | string
+    status?: StringFieldUpdateOperationsInput | string
+    number?: NullableStringFieldUpdateOperationsInput | string | null
+    paymentDate?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    inn?: NullableStringFieldUpdateOperationsInput | string | null
+    orgInn?: NullableStringFieldUpdateOperationsInput | string | null
+    sum?: DecimalFieldUpdateOperationsInput | Decimal | DecimalJsLike | number | string
+    purpose?: NullableStringFieldUpdateOperationsInput | string | null
+    invoiceId?: NullableStringFieldUpdateOperationsInput | string | null
+    state?: StringFieldUpdateOperationsInput | string
+    matchType?: NullableStringFieldUpdateOperationsInput | string | null
+    raw?: NullableJsonNullValueInput | InputJsonValue
+    error?: NullableStringFieldUpdateOperationsInput | string | null
+    processedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  }
+
+  export type OnecPaymentCreateManyInput = {
+    id: string
+    createdAt?: Date | string | null
+    updatedAt?: Date | string | null
+    portalId: bigint | number
+    paymentId: string
+    status: string
+    number?: string | null
+    paymentDate?: Date | string | null
+    inn?: string | null
+    orgInn?: string | null
+    sum: Decimal | DecimalJsLike | number | string
+    purpose?: string | null
+    invoiceId?: string | null
+    state: string
+    matchType?: string | null
+    raw?: NullableJsonNullValueInput | InputJsonValue
+    error?: string | null
+    processedAt?: Date | string | null
+  }
+
+  export type OnecPaymentUpdateManyMutationInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    createdAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    updatedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    paymentId?: StringFieldUpdateOperationsInput | string
+    status?: StringFieldUpdateOperationsInput | string
+    number?: NullableStringFieldUpdateOperationsInput | string | null
+    paymentDate?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    inn?: NullableStringFieldUpdateOperationsInput | string | null
+    orgInn?: NullableStringFieldUpdateOperationsInput | string | null
+    sum?: DecimalFieldUpdateOperationsInput | Decimal | DecimalJsLike | number | string
+    purpose?: NullableStringFieldUpdateOperationsInput | string | null
+    state?: StringFieldUpdateOperationsInput | string
+    matchType?: NullableStringFieldUpdateOperationsInput | string | null
+    raw?: NullableJsonNullValueInput | InputJsonValue
+    error?: NullableStringFieldUpdateOperationsInput | string | null
+    processedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  }
+
+  export type OnecPaymentUncheckedUpdateManyInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    createdAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    updatedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    portalId?: BigIntFieldUpdateOperationsInput | bigint | number
+    paymentId?: StringFieldUpdateOperationsInput | string
+    status?: StringFieldUpdateOperationsInput | string
+    number?: NullableStringFieldUpdateOperationsInput | string | null
+    paymentDate?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    inn?: NullableStringFieldUpdateOperationsInput | string | null
+    orgInn?: NullableStringFieldUpdateOperationsInput | string | null
+    sum?: DecimalFieldUpdateOperationsInput | Decimal | DecimalJsLike | number | string
+    purpose?: NullableStringFieldUpdateOperationsInput | string | null
+    invoiceId?: NullableStringFieldUpdateOperationsInput | string | null
+    state?: StringFieldUpdateOperationsInput | string
+    matchType?: NullableStringFieldUpdateOperationsInput | string | null
+    raw?: NullableJsonNullValueInput | InputJsonValue
+    error?: NullableStringFieldUpdateOperationsInput | string | null
+    processedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   }
 
   export type PortalUserCreateInput = {
@@ -168367,6 +171874,18 @@ export namespace Prisma {
     none?: TelegramBindingWhereInput
   }
 
+  export type KonstructorInvoiceListRelationFilter = {
+    every?: KonstructorInvoiceWhereInput
+    some?: KonstructorInvoiceWhereInput
+    none?: KonstructorInvoiceWhereInput
+  }
+
+  export type OnecPaymentListRelationFilter = {
+    every?: OnecPaymentWhereInput
+    some?: OnecPaymentWhereInput
+    none?: OnecPaymentWhereInput
+  }
+
   export type bitrix_appsOrderByRelationAggregateInput = {
     _count?: SortOrder
   }
@@ -168519,6 +172038,14 @@ export namespace Prisma {
     _count?: SortOrder
   }
 
+  export type KonstructorInvoiceOrderByRelationAggregateInput = {
+    _count?: SortOrder
+  }
+
+  export type OnecPaymentOrderByRelationAggregateInput = {
+    _count?: SortOrder
+  }
+
   export type PortalOrderByRelevanceInput = {
     fields: PortalOrderByRelevanceFieldEnum | PortalOrderByRelevanceFieldEnum[]
     sort: SortOrder
@@ -168544,6 +172071,7 @@ export namespace Prisma {
     nestWebhooksKey?: SortOrder
     nestScheduleKey?: SortOrder
     vibeKey?: SortOrder
+    onecKey?: SortOrder
     llmKey?: SortOrder
     llmBaseUrl?: SortOrder
     llmModelName?: SortOrder
@@ -168579,6 +172107,7 @@ export namespace Prisma {
     nestWebhooksKey?: SortOrder
     nestScheduleKey?: SortOrder
     vibeKey?: SortOrder
+    onecKey?: SortOrder
     llmKey?: SortOrder
     llmBaseUrl?: SortOrder
     llmModelName?: SortOrder
@@ -168608,6 +172137,7 @@ export namespace Prisma {
     nestWebhooksKey?: SortOrder
     nestScheduleKey?: SortOrder
     vibeKey?: SortOrder
+    onecKey?: SortOrder
     llmKey?: SortOrder
     llmBaseUrl?: SortOrder
     llmModelName?: SortOrder
@@ -168622,6 +172152,318 @@ export namespace Prisma {
     id?: SortOrder
     number?: SortOrder
     client_id?: SortOrder
+  }
+
+  export type DecimalFilter<$PrismaModel = never> = {
+    equals?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
+    in?: Decimal[] | DecimalJsLike[] | number[] | string[]
+    notIn?: Decimal[] | DecimalJsLike[] | number[] | string[]
+    lt?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
+    lte?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
+    gt?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
+    gte?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
+    not?: NestedDecimalFilter<$PrismaModel> | Decimal | DecimalJsLike | number | string
+  }
+  export type JsonNullableFilter<$PrismaModel = never> =
+    | PatchUndefined<
+        Either<Required<JsonNullableFilterBase<$PrismaModel>>, Exclude<keyof Required<JsonNullableFilterBase<$PrismaModel>>, 'path'>>,
+        Required<JsonNullableFilterBase<$PrismaModel>>
+      >
+    | OptionalFlat<Omit<Required<JsonNullableFilterBase<$PrismaModel>>, 'path'>>
+
+  export type JsonNullableFilterBase<$PrismaModel = never> = {
+    equals?: InputJsonValue | JsonFieldRefInput<$PrismaModel> | JsonNullValueFilter
+    path?: string
+    mode?: QueryMode | EnumQueryModeFieldRefInput<$PrismaModel>
+    string_contains?: string | StringFieldRefInput<$PrismaModel>
+    string_starts_with?: string | StringFieldRefInput<$PrismaModel>
+    string_ends_with?: string | StringFieldRefInput<$PrismaModel>
+    array_starts_with?: InputJsonValue | JsonFieldRefInput<$PrismaModel> | null
+    array_ends_with?: InputJsonValue | JsonFieldRefInput<$PrismaModel> | null
+    array_contains?: InputJsonValue | JsonFieldRefInput<$PrismaModel> | null
+    lt?: InputJsonValue
+    lte?: InputJsonValue
+    gt?: InputJsonValue
+    gte?: InputJsonValue
+    not?: InputJsonValue | JsonFieldRefInput<$PrismaModel> | JsonNullValueFilter
+  }
+
+  export type DecimalNullableFilter<$PrismaModel = never> = {
+    equals?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel> | null
+    in?: Decimal[] | DecimalJsLike[] | number[] | string[] | null
+    notIn?: Decimal[] | DecimalJsLike[] | number[] | string[] | null
+    lt?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
+    lte?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
+    gt?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
+    gte?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
+    not?: NestedDecimalNullableFilter<$PrismaModel> | Decimal | DecimalJsLike | number | string | null
+  }
+
+  export type KonstructorInvoiceOrderByRelevanceInput = {
+    fields: KonstructorInvoiceOrderByRelevanceFieldEnum | KonstructorInvoiceOrderByRelevanceFieldEnum[]
+    sort: SortOrder
+    search: string
+  }
+
+  export type KonstructorInvoiceProviderRqIdNumberCompoundUniqueInput = {
+    providerRqId: bigint | number
+    number: string
+  }
+
+  export type KonstructorInvoiceCountOrderByAggregateInput = {
+    id?: SortOrder
+    createdAt?: SortOrder
+    updatedAt?: SortOrder
+    portalId?: SortOrder
+    domain?: SortOrder
+    dealId?: SortOrder
+    variantSmartId?: SortOrder
+    userId?: SortOrder
+    providerRqId?: SortOrder
+    providerName?: SortOrder
+    providerInn?: SortOrder
+    number?: SortOrder
+    issuedAt?: SortOrder
+    clientInn?: SortOrder
+    clientName?: SortOrder
+    sum?: SortOrder
+    setKind?: SortOrder
+    setIndex?: SortOrder
+    complectCode?: SortOrder
+    complectTitle?: SortOrder
+    contractType?: SortOrder
+    supplyTitle?: SortOrder
+    rows?: SortOrder
+    fileUrl?: SortOrder
+    status?: SortOrder
+    paidAt?: SortOrder
+    paidSum?: SortOrder
+  }
+
+  export type KonstructorInvoiceAvgOrderByAggregateInput = {
+    portalId?: SortOrder
+    dealId?: SortOrder
+    variantSmartId?: SortOrder
+    userId?: SortOrder
+    providerRqId?: SortOrder
+    sum?: SortOrder
+    setIndex?: SortOrder
+    paidSum?: SortOrder
+  }
+
+  export type KonstructorInvoiceMaxOrderByAggregateInput = {
+    id?: SortOrder
+    createdAt?: SortOrder
+    updatedAt?: SortOrder
+    portalId?: SortOrder
+    domain?: SortOrder
+    dealId?: SortOrder
+    variantSmartId?: SortOrder
+    userId?: SortOrder
+    providerRqId?: SortOrder
+    providerName?: SortOrder
+    providerInn?: SortOrder
+    number?: SortOrder
+    issuedAt?: SortOrder
+    clientInn?: SortOrder
+    clientName?: SortOrder
+    sum?: SortOrder
+    setKind?: SortOrder
+    setIndex?: SortOrder
+    complectCode?: SortOrder
+    complectTitle?: SortOrder
+    contractType?: SortOrder
+    supplyTitle?: SortOrder
+    fileUrl?: SortOrder
+    status?: SortOrder
+    paidAt?: SortOrder
+    paidSum?: SortOrder
+  }
+
+  export type KonstructorInvoiceMinOrderByAggregateInput = {
+    id?: SortOrder
+    createdAt?: SortOrder
+    updatedAt?: SortOrder
+    portalId?: SortOrder
+    domain?: SortOrder
+    dealId?: SortOrder
+    variantSmartId?: SortOrder
+    userId?: SortOrder
+    providerRqId?: SortOrder
+    providerName?: SortOrder
+    providerInn?: SortOrder
+    number?: SortOrder
+    issuedAt?: SortOrder
+    clientInn?: SortOrder
+    clientName?: SortOrder
+    sum?: SortOrder
+    setKind?: SortOrder
+    setIndex?: SortOrder
+    complectCode?: SortOrder
+    complectTitle?: SortOrder
+    contractType?: SortOrder
+    supplyTitle?: SortOrder
+    fileUrl?: SortOrder
+    status?: SortOrder
+    paidAt?: SortOrder
+    paidSum?: SortOrder
+  }
+
+  export type KonstructorInvoiceSumOrderByAggregateInput = {
+    portalId?: SortOrder
+    dealId?: SortOrder
+    variantSmartId?: SortOrder
+    userId?: SortOrder
+    providerRqId?: SortOrder
+    sum?: SortOrder
+    setIndex?: SortOrder
+    paidSum?: SortOrder
+  }
+
+  export type DecimalWithAggregatesFilter<$PrismaModel = never> = {
+    equals?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
+    in?: Decimal[] | DecimalJsLike[] | number[] | string[]
+    notIn?: Decimal[] | DecimalJsLike[] | number[] | string[]
+    lt?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
+    lte?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
+    gt?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
+    gte?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
+    not?: NestedDecimalWithAggregatesFilter<$PrismaModel> | Decimal | DecimalJsLike | number | string
+    _count?: NestedIntFilter<$PrismaModel>
+    _avg?: NestedDecimalFilter<$PrismaModel>
+    _sum?: NestedDecimalFilter<$PrismaModel>
+    _min?: NestedDecimalFilter<$PrismaModel>
+    _max?: NestedDecimalFilter<$PrismaModel>
+  }
+  export type JsonNullableWithAggregatesFilter<$PrismaModel = never> =
+    | PatchUndefined<
+        Either<Required<JsonNullableWithAggregatesFilterBase<$PrismaModel>>, Exclude<keyof Required<JsonNullableWithAggregatesFilterBase<$PrismaModel>>, 'path'>>,
+        Required<JsonNullableWithAggregatesFilterBase<$PrismaModel>>
+      >
+    | OptionalFlat<Omit<Required<JsonNullableWithAggregatesFilterBase<$PrismaModel>>, 'path'>>
+
+  export type JsonNullableWithAggregatesFilterBase<$PrismaModel = never> = {
+    equals?: InputJsonValue | JsonFieldRefInput<$PrismaModel> | JsonNullValueFilter
+    path?: string
+    mode?: QueryMode | EnumQueryModeFieldRefInput<$PrismaModel>
+    string_contains?: string | StringFieldRefInput<$PrismaModel>
+    string_starts_with?: string | StringFieldRefInput<$PrismaModel>
+    string_ends_with?: string | StringFieldRefInput<$PrismaModel>
+    array_starts_with?: InputJsonValue | JsonFieldRefInput<$PrismaModel> | null
+    array_ends_with?: InputJsonValue | JsonFieldRefInput<$PrismaModel> | null
+    array_contains?: InputJsonValue | JsonFieldRefInput<$PrismaModel> | null
+    lt?: InputJsonValue
+    lte?: InputJsonValue
+    gt?: InputJsonValue
+    gte?: InputJsonValue
+    not?: InputJsonValue | JsonFieldRefInput<$PrismaModel> | JsonNullValueFilter
+    _count?: NestedIntNullableFilter<$PrismaModel>
+    _min?: NestedJsonNullableFilter<$PrismaModel>
+    _max?: NestedJsonNullableFilter<$PrismaModel>
+  }
+
+  export type DecimalNullableWithAggregatesFilter<$PrismaModel = never> = {
+    equals?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel> | null
+    in?: Decimal[] | DecimalJsLike[] | number[] | string[] | null
+    notIn?: Decimal[] | DecimalJsLike[] | number[] | string[] | null
+    lt?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
+    lte?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
+    gt?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
+    gte?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
+    not?: NestedDecimalNullableWithAggregatesFilter<$PrismaModel> | Decimal | DecimalJsLike | number | string | null
+    _count?: NestedIntNullableFilter<$PrismaModel>
+    _avg?: NestedDecimalNullableFilter<$PrismaModel>
+    _sum?: NestedDecimalNullableFilter<$PrismaModel>
+    _min?: NestedDecimalNullableFilter<$PrismaModel>
+    _max?: NestedDecimalNullableFilter<$PrismaModel>
+  }
+
+  export type KonstructorInvoiceNullableScalarRelationFilter = {
+    is?: KonstructorInvoiceWhereInput | null
+    isNot?: KonstructorInvoiceWhereInput | null
+  }
+
+  export type OnecPaymentOrderByRelevanceInput = {
+    fields: OnecPaymentOrderByRelevanceFieldEnum | OnecPaymentOrderByRelevanceFieldEnum[]
+    sort: SortOrder
+    search: string
+  }
+
+  export type OnecPaymentPortalIdPaymentIdStatusCompoundUniqueInput = {
+    portalId: bigint | number
+    paymentId: string
+    status: string
+  }
+
+  export type OnecPaymentCountOrderByAggregateInput = {
+    id?: SortOrder
+    createdAt?: SortOrder
+    updatedAt?: SortOrder
+    portalId?: SortOrder
+    paymentId?: SortOrder
+    status?: SortOrder
+    number?: SortOrder
+    paymentDate?: SortOrder
+    inn?: SortOrder
+    orgInn?: SortOrder
+    sum?: SortOrder
+    purpose?: SortOrder
+    invoiceId?: SortOrder
+    state?: SortOrder
+    matchType?: SortOrder
+    raw?: SortOrder
+    error?: SortOrder
+    processedAt?: SortOrder
+  }
+
+  export type OnecPaymentAvgOrderByAggregateInput = {
+    portalId?: SortOrder
+    sum?: SortOrder
+  }
+
+  export type OnecPaymentMaxOrderByAggregateInput = {
+    id?: SortOrder
+    createdAt?: SortOrder
+    updatedAt?: SortOrder
+    portalId?: SortOrder
+    paymentId?: SortOrder
+    status?: SortOrder
+    number?: SortOrder
+    paymentDate?: SortOrder
+    inn?: SortOrder
+    orgInn?: SortOrder
+    sum?: SortOrder
+    purpose?: SortOrder
+    invoiceId?: SortOrder
+    state?: SortOrder
+    matchType?: SortOrder
+    error?: SortOrder
+    processedAt?: SortOrder
+  }
+
+  export type OnecPaymentMinOrderByAggregateInput = {
+    id?: SortOrder
+    createdAt?: SortOrder
+    updatedAt?: SortOrder
+    portalId?: SortOrder
+    paymentId?: SortOrder
+    status?: SortOrder
+    number?: SortOrder
+    paymentDate?: SortOrder
+    inn?: SortOrder
+    orgInn?: SortOrder
+    sum?: SortOrder
+    purpose?: SortOrder
+    invoiceId?: SortOrder
+    state?: SortOrder
+    matchType?: SortOrder
+    error?: SortOrder
+    processedAt?: SortOrder
+  }
+
+  export type OnecPaymentSumOrderByAggregateInput = {
+    portalId?: SortOrder
+    sum?: SortOrder
   }
 
   export type UserScalarRelationFilter = {
@@ -168834,29 +172676,6 @@ export namespace Prisma {
     lineId?: SortOrder
     maxWaitedMinutes?: SortOrder
   }
-  export type JsonNullableFilter<$PrismaModel = never> =
-    | PatchUndefined<
-        Either<Required<JsonNullableFilterBase<$PrismaModel>>, Exclude<keyof Required<JsonNullableFilterBase<$PrismaModel>>, 'path'>>,
-        Required<JsonNullableFilterBase<$PrismaModel>>
-      >
-    | OptionalFlat<Omit<Required<JsonNullableFilterBase<$PrismaModel>>, 'path'>>
-
-  export type JsonNullableFilterBase<$PrismaModel = never> = {
-    equals?: InputJsonValue | JsonFieldRefInput<$PrismaModel> | JsonNullValueFilter
-    path?: string
-    mode?: QueryMode | EnumQueryModeFieldRefInput<$PrismaModel>
-    string_contains?: string | StringFieldRefInput<$PrismaModel>
-    string_starts_with?: string | StringFieldRefInput<$PrismaModel>
-    string_ends_with?: string | StringFieldRefInput<$PrismaModel>
-    array_starts_with?: InputJsonValue | JsonFieldRefInput<$PrismaModel> | null
-    array_ends_with?: InputJsonValue | JsonFieldRefInput<$PrismaModel> | null
-    array_contains?: InputJsonValue | JsonFieldRefInput<$PrismaModel> | null
-    lt?: InputJsonValue
-    lte?: InputJsonValue
-    gt?: InputJsonValue
-    gte?: InputJsonValue
-    not?: InputJsonValue | JsonFieldRefInput<$PrismaModel> | JsonNullValueFilter
-  }
 
   export type PortalAiSettingsOrderByRelevanceInput = {
     fields: PortalAiSettingsOrderByRelevanceFieldEnum | PortalAiSettingsOrderByRelevanceFieldEnum[]
@@ -168960,32 +172779,6 @@ export namespace Prisma {
     nightScanIntervalMinutes?: SortOrder
     nightStartHour?: SortOrder
     nightEndHour?: SortOrder
-  }
-  export type JsonNullableWithAggregatesFilter<$PrismaModel = never> =
-    | PatchUndefined<
-        Either<Required<JsonNullableWithAggregatesFilterBase<$PrismaModel>>, Exclude<keyof Required<JsonNullableWithAggregatesFilterBase<$PrismaModel>>, 'path'>>,
-        Required<JsonNullableWithAggregatesFilterBase<$PrismaModel>>
-      >
-    | OptionalFlat<Omit<Required<JsonNullableWithAggregatesFilterBase<$PrismaModel>>, 'path'>>
-
-  export type JsonNullableWithAggregatesFilterBase<$PrismaModel = never> = {
-    equals?: InputJsonValue | JsonFieldRefInput<$PrismaModel> | JsonNullValueFilter
-    path?: string
-    mode?: QueryMode | EnumQueryModeFieldRefInput<$PrismaModel>
-    string_contains?: string | StringFieldRefInput<$PrismaModel>
-    string_starts_with?: string | StringFieldRefInput<$PrismaModel>
-    string_ends_with?: string | StringFieldRefInput<$PrismaModel>
-    array_starts_with?: InputJsonValue | JsonFieldRefInput<$PrismaModel> | null
-    array_ends_with?: InputJsonValue | JsonFieldRefInput<$PrismaModel> | null
-    array_contains?: InputJsonValue | JsonFieldRefInput<$PrismaModel> | null
-    lt?: InputJsonValue
-    lte?: InputJsonValue
-    gt?: InputJsonValue
-    gte?: InputJsonValue
-    not?: InputJsonValue | JsonFieldRefInput<$PrismaModel> | JsonNullValueFilter
-    _count?: NestedIntNullableFilter<$PrismaModel>
-    _min?: NestedJsonNullableFilter<$PrismaModel>
-    _max?: NestedJsonNullableFilter<$PrismaModel>
   }
 
   export type PortalAppSettingsOrderByRelevanceInput = {
@@ -172817,17 +176610,6 @@ export namespace Prisma {
     offer_template_id?: SortOrder
   }
 
-  export type DecimalNullableFilter<$PrismaModel = never> = {
-    equals?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel> | null
-    in?: Decimal[] | DecimalJsLike[] | number[] | string[] | null
-    notIn?: Decimal[] | DecimalJsLike[] | number[] | string[] | null
-    lt?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
-    lte?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
-    gt?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
-    gte?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
-    not?: NestedDecimalNullableFilter<$PrismaModel> | Decimal | DecimalJsLike | number | string | null
-  }
-
   export type RegionsScalarRelationFilter = {
     is?: regionsWhereInput
     isNot?: regionsWhereInput
@@ -172886,33 +176668,6 @@ export namespace Prisma {
     own_tax?: SortOrder
     own_tax_abs?: SortOrder
     own_abs_region_id?: SortOrder
-  }
-
-  export type DecimalNullableWithAggregatesFilter<$PrismaModel = never> = {
-    equals?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel> | null
-    in?: Decimal[] | DecimalJsLike[] | number[] | string[] | null
-    notIn?: Decimal[] | DecimalJsLike[] | number[] | string[] | null
-    lt?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
-    lte?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
-    gt?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
-    gte?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
-    not?: NestedDecimalNullableWithAggregatesFilter<$PrismaModel> | Decimal | DecimalJsLike | number | string | null
-    _count?: NestedIntNullableFilter<$PrismaModel>
-    _avg?: NestedDecimalNullableFilter<$PrismaModel>
-    _sum?: NestedDecimalNullableFilter<$PrismaModel>
-    _min?: NestedDecimalNullableFilter<$PrismaModel>
-    _max?: NestedDecimalNullableFilter<$PrismaModel>
-  }
-
-  export type DecimalFilter<$PrismaModel = never> = {
-    equals?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
-    in?: Decimal[] | DecimalJsLike[] | number[] | string[]
-    notIn?: Decimal[] | DecimalJsLike[] | number[] | string[]
-    lt?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
-    lte?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
-    gt?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
-    gte?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
-    not?: NestedDecimalFilter<$PrismaModel> | Decimal | DecimalJsLike | number | string
   }
 
   export type regionsOrderByRelevanceInput = {
@@ -172974,22 +176729,6 @@ export namespace Prisma {
     abs?: SortOrder
     tax?: SortOrder
     tax_abs?: SortOrder
-  }
-
-  export type DecimalWithAggregatesFilter<$PrismaModel = never> = {
-    equals?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
-    in?: Decimal[] | DecimalJsLike[] | number[] | string[]
-    notIn?: Decimal[] | DecimalJsLike[] | number[] | string[]
-    lt?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
-    lte?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
-    gt?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
-    gte?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
-    not?: NestedDecimalWithAggregatesFilter<$PrismaModel> | Decimal | DecimalJsLike | number | string
-    _count?: NestedIntFilter<$PrismaModel>
-    _avg?: NestedDecimalFilter<$PrismaModel>
-    _sum?: NestedDecimalFilter<$PrismaModel>
-    _min?: NestedDecimalFilter<$PrismaModel>
-    _max?: NestedDecimalFilter<$PrismaModel>
   }
 
   export type OfferTemplateFontOrderByRelevanceInput = {
@@ -176794,6 +180533,20 @@ export namespace Prisma {
     connect?: TelegramBindingWhereUniqueInput | TelegramBindingWhereUniqueInput[]
   }
 
+  export type KonstructorInvoiceCreateNestedManyWithoutPortalInput = {
+    create?: XOR<KonstructorInvoiceCreateWithoutPortalInput, KonstructorInvoiceUncheckedCreateWithoutPortalInput> | KonstructorInvoiceCreateWithoutPortalInput[] | KonstructorInvoiceUncheckedCreateWithoutPortalInput[]
+    connectOrCreate?: KonstructorInvoiceCreateOrConnectWithoutPortalInput | KonstructorInvoiceCreateOrConnectWithoutPortalInput[]
+    createMany?: KonstructorInvoiceCreateManyPortalInputEnvelope
+    connect?: KonstructorInvoiceWhereUniqueInput | KonstructorInvoiceWhereUniqueInput[]
+  }
+
+  export type OnecPaymentCreateNestedManyWithoutPortalInput = {
+    create?: XOR<OnecPaymentCreateWithoutPortalInput, OnecPaymentUncheckedCreateWithoutPortalInput> | OnecPaymentCreateWithoutPortalInput[] | OnecPaymentUncheckedCreateWithoutPortalInput[]
+    connectOrCreate?: OnecPaymentCreateOrConnectWithoutPortalInput | OnecPaymentCreateOrConnectWithoutPortalInput[]
+    createMany?: OnecPaymentCreateManyPortalInputEnvelope
+    connect?: OnecPaymentWhereUniqueInput | OnecPaymentWhereUniqueInput[]
+  }
+
   export type bitrix_appsUncheckedCreateNestedManyWithoutPortalsInput = {
     create?: XOR<bitrix_appsCreateWithoutPortalsInput, bitrix_appsUncheckedCreateWithoutPortalsInput> | bitrix_appsCreateWithoutPortalsInput[] | bitrix_appsUncheckedCreateWithoutPortalsInput[]
     connectOrCreate?: bitrix_appsCreateOrConnectWithoutPortalsInput | bitrix_appsCreateOrConnectWithoutPortalsInput[]
@@ -177092,6 +180845,20 @@ export namespace Prisma {
     connectOrCreate?: TelegramBindingCreateOrConnectWithoutPortalInput | TelegramBindingCreateOrConnectWithoutPortalInput[]
     createMany?: TelegramBindingCreateManyPortalInputEnvelope
     connect?: TelegramBindingWhereUniqueInput | TelegramBindingWhereUniqueInput[]
+  }
+
+  export type KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput = {
+    create?: XOR<KonstructorInvoiceCreateWithoutPortalInput, KonstructorInvoiceUncheckedCreateWithoutPortalInput> | KonstructorInvoiceCreateWithoutPortalInput[] | KonstructorInvoiceUncheckedCreateWithoutPortalInput[]
+    connectOrCreate?: KonstructorInvoiceCreateOrConnectWithoutPortalInput | KonstructorInvoiceCreateOrConnectWithoutPortalInput[]
+    createMany?: KonstructorInvoiceCreateManyPortalInputEnvelope
+    connect?: KonstructorInvoiceWhereUniqueInput | KonstructorInvoiceWhereUniqueInput[]
+  }
+
+  export type OnecPaymentUncheckedCreateNestedManyWithoutPortalInput = {
+    create?: XOR<OnecPaymentCreateWithoutPortalInput, OnecPaymentUncheckedCreateWithoutPortalInput> | OnecPaymentCreateWithoutPortalInput[] | OnecPaymentUncheckedCreateWithoutPortalInput[]
+    connectOrCreate?: OnecPaymentCreateOrConnectWithoutPortalInput | OnecPaymentCreateOrConnectWithoutPortalInput[]
+    createMany?: OnecPaymentCreateManyPortalInputEnvelope
+    connect?: OnecPaymentWhereUniqueInput | OnecPaymentWhereUniqueInput[]
   }
 
   export type bitrix_appsUpdateManyWithoutPortalsNestedInput = {
@@ -177702,6 +181469,34 @@ export namespace Prisma {
     deleteMany?: TelegramBindingScalarWhereInput | TelegramBindingScalarWhereInput[]
   }
 
+  export type KonstructorInvoiceUpdateManyWithoutPortalNestedInput = {
+    create?: XOR<KonstructorInvoiceCreateWithoutPortalInput, KonstructorInvoiceUncheckedCreateWithoutPortalInput> | KonstructorInvoiceCreateWithoutPortalInput[] | KonstructorInvoiceUncheckedCreateWithoutPortalInput[]
+    connectOrCreate?: KonstructorInvoiceCreateOrConnectWithoutPortalInput | KonstructorInvoiceCreateOrConnectWithoutPortalInput[]
+    upsert?: KonstructorInvoiceUpsertWithWhereUniqueWithoutPortalInput | KonstructorInvoiceUpsertWithWhereUniqueWithoutPortalInput[]
+    createMany?: KonstructorInvoiceCreateManyPortalInputEnvelope
+    set?: KonstructorInvoiceWhereUniqueInput | KonstructorInvoiceWhereUniqueInput[]
+    disconnect?: KonstructorInvoiceWhereUniqueInput | KonstructorInvoiceWhereUniqueInput[]
+    delete?: KonstructorInvoiceWhereUniqueInput | KonstructorInvoiceWhereUniqueInput[]
+    connect?: KonstructorInvoiceWhereUniqueInput | KonstructorInvoiceWhereUniqueInput[]
+    update?: KonstructorInvoiceUpdateWithWhereUniqueWithoutPortalInput | KonstructorInvoiceUpdateWithWhereUniqueWithoutPortalInput[]
+    updateMany?: KonstructorInvoiceUpdateManyWithWhereWithoutPortalInput | KonstructorInvoiceUpdateManyWithWhereWithoutPortalInput[]
+    deleteMany?: KonstructorInvoiceScalarWhereInput | KonstructorInvoiceScalarWhereInput[]
+  }
+
+  export type OnecPaymentUpdateManyWithoutPortalNestedInput = {
+    create?: XOR<OnecPaymentCreateWithoutPortalInput, OnecPaymentUncheckedCreateWithoutPortalInput> | OnecPaymentCreateWithoutPortalInput[] | OnecPaymentUncheckedCreateWithoutPortalInput[]
+    connectOrCreate?: OnecPaymentCreateOrConnectWithoutPortalInput | OnecPaymentCreateOrConnectWithoutPortalInput[]
+    upsert?: OnecPaymentUpsertWithWhereUniqueWithoutPortalInput | OnecPaymentUpsertWithWhereUniqueWithoutPortalInput[]
+    createMany?: OnecPaymentCreateManyPortalInputEnvelope
+    set?: OnecPaymentWhereUniqueInput | OnecPaymentWhereUniqueInput[]
+    disconnect?: OnecPaymentWhereUniqueInput | OnecPaymentWhereUniqueInput[]
+    delete?: OnecPaymentWhereUniqueInput | OnecPaymentWhereUniqueInput[]
+    connect?: OnecPaymentWhereUniqueInput | OnecPaymentWhereUniqueInput[]
+    update?: OnecPaymentUpdateWithWhereUniqueWithoutPortalInput | OnecPaymentUpdateWithWhereUniqueWithoutPortalInput[]
+    updateMany?: OnecPaymentUpdateManyWithWhereWithoutPortalInput | OnecPaymentUpdateManyWithWhereWithoutPortalInput[]
+    deleteMany?: OnecPaymentScalarWhereInput | OnecPaymentScalarWhereInput[]
+  }
+
   export type bitrix_appsUncheckedUpdateManyWithoutPortalsNestedInput = {
     create?: XOR<bitrix_appsCreateWithoutPortalsInput, bitrix_appsUncheckedCreateWithoutPortalsInput> | bitrix_appsCreateWithoutPortalsInput[] | bitrix_appsUncheckedCreateWithoutPortalsInput[]
     connectOrCreate?: bitrix_appsCreateOrConnectWithoutPortalsInput | bitrix_appsCreateOrConnectWithoutPortalsInput[]
@@ -178298,6 +182093,136 @@ export namespace Prisma {
     update?: TelegramBindingUpdateWithWhereUniqueWithoutPortalInput | TelegramBindingUpdateWithWhereUniqueWithoutPortalInput[]
     updateMany?: TelegramBindingUpdateManyWithWhereWithoutPortalInput | TelegramBindingUpdateManyWithWhereWithoutPortalInput[]
     deleteMany?: TelegramBindingScalarWhereInput | TelegramBindingScalarWhereInput[]
+  }
+
+  export type KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput = {
+    create?: XOR<KonstructorInvoiceCreateWithoutPortalInput, KonstructorInvoiceUncheckedCreateWithoutPortalInput> | KonstructorInvoiceCreateWithoutPortalInput[] | KonstructorInvoiceUncheckedCreateWithoutPortalInput[]
+    connectOrCreate?: KonstructorInvoiceCreateOrConnectWithoutPortalInput | KonstructorInvoiceCreateOrConnectWithoutPortalInput[]
+    upsert?: KonstructorInvoiceUpsertWithWhereUniqueWithoutPortalInput | KonstructorInvoiceUpsertWithWhereUniqueWithoutPortalInput[]
+    createMany?: KonstructorInvoiceCreateManyPortalInputEnvelope
+    set?: KonstructorInvoiceWhereUniqueInput | KonstructorInvoiceWhereUniqueInput[]
+    disconnect?: KonstructorInvoiceWhereUniqueInput | KonstructorInvoiceWhereUniqueInput[]
+    delete?: KonstructorInvoiceWhereUniqueInput | KonstructorInvoiceWhereUniqueInput[]
+    connect?: KonstructorInvoiceWhereUniqueInput | KonstructorInvoiceWhereUniqueInput[]
+    update?: KonstructorInvoiceUpdateWithWhereUniqueWithoutPortalInput | KonstructorInvoiceUpdateWithWhereUniqueWithoutPortalInput[]
+    updateMany?: KonstructorInvoiceUpdateManyWithWhereWithoutPortalInput | KonstructorInvoiceUpdateManyWithWhereWithoutPortalInput[]
+    deleteMany?: KonstructorInvoiceScalarWhereInput | KonstructorInvoiceScalarWhereInput[]
+  }
+
+  export type OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput = {
+    create?: XOR<OnecPaymentCreateWithoutPortalInput, OnecPaymentUncheckedCreateWithoutPortalInput> | OnecPaymentCreateWithoutPortalInput[] | OnecPaymentUncheckedCreateWithoutPortalInput[]
+    connectOrCreate?: OnecPaymentCreateOrConnectWithoutPortalInput | OnecPaymentCreateOrConnectWithoutPortalInput[]
+    upsert?: OnecPaymentUpsertWithWhereUniqueWithoutPortalInput | OnecPaymentUpsertWithWhereUniqueWithoutPortalInput[]
+    createMany?: OnecPaymentCreateManyPortalInputEnvelope
+    set?: OnecPaymentWhereUniqueInput | OnecPaymentWhereUniqueInput[]
+    disconnect?: OnecPaymentWhereUniqueInput | OnecPaymentWhereUniqueInput[]
+    delete?: OnecPaymentWhereUniqueInput | OnecPaymentWhereUniqueInput[]
+    connect?: OnecPaymentWhereUniqueInput | OnecPaymentWhereUniqueInput[]
+    update?: OnecPaymentUpdateWithWhereUniqueWithoutPortalInput | OnecPaymentUpdateWithWhereUniqueWithoutPortalInput[]
+    updateMany?: OnecPaymentUpdateManyWithWhereWithoutPortalInput | OnecPaymentUpdateManyWithWhereWithoutPortalInput[]
+    deleteMany?: OnecPaymentScalarWhereInput | OnecPaymentScalarWhereInput[]
+  }
+
+  export type PortalCreateNestedOneWithoutKonstructorInvoicesInput = {
+    create?: XOR<PortalCreateWithoutKonstructorInvoicesInput, PortalUncheckedCreateWithoutKonstructorInvoicesInput>
+    connectOrCreate?: PortalCreateOrConnectWithoutKonstructorInvoicesInput
+    connect?: PortalWhereUniqueInput
+  }
+
+  export type OnecPaymentCreateNestedManyWithoutInvoiceInput = {
+    create?: XOR<OnecPaymentCreateWithoutInvoiceInput, OnecPaymentUncheckedCreateWithoutInvoiceInput> | OnecPaymentCreateWithoutInvoiceInput[] | OnecPaymentUncheckedCreateWithoutInvoiceInput[]
+    connectOrCreate?: OnecPaymentCreateOrConnectWithoutInvoiceInput | OnecPaymentCreateOrConnectWithoutInvoiceInput[]
+    createMany?: OnecPaymentCreateManyInvoiceInputEnvelope
+    connect?: OnecPaymentWhereUniqueInput | OnecPaymentWhereUniqueInput[]
+  }
+
+  export type OnecPaymentUncheckedCreateNestedManyWithoutInvoiceInput = {
+    create?: XOR<OnecPaymentCreateWithoutInvoiceInput, OnecPaymentUncheckedCreateWithoutInvoiceInput> | OnecPaymentCreateWithoutInvoiceInput[] | OnecPaymentUncheckedCreateWithoutInvoiceInput[]
+    connectOrCreate?: OnecPaymentCreateOrConnectWithoutInvoiceInput | OnecPaymentCreateOrConnectWithoutInvoiceInput[]
+    createMany?: OnecPaymentCreateManyInvoiceInputEnvelope
+    connect?: OnecPaymentWhereUniqueInput | OnecPaymentWhereUniqueInput[]
+  }
+
+  export type DecimalFieldUpdateOperationsInput = {
+    set?: Decimal | DecimalJsLike | number | string
+    increment?: Decimal | DecimalJsLike | number | string
+    decrement?: Decimal | DecimalJsLike | number | string
+    multiply?: Decimal | DecimalJsLike | number | string
+    divide?: Decimal | DecimalJsLike | number | string
+  }
+
+  export type NullableDecimalFieldUpdateOperationsInput = {
+    set?: Decimal | DecimalJsLike | number | string | null
+    increment?: Decimal | DecimalJsLike | number | string
+    decrement?: Decimal | DecimalJsLike | number | string
+    multiply?: Decimal | DecimalJsLike | number | string
+    divide?: Decimal | DecimalJsLike | number | string
+  }
+
+  export type PortalUpdateOneRequiredWithoutKonstructorInvoicesNestedInput = {
+    create?: XOR<PortalCreateWithoutKonstructorInvoicesInput, PortalUncheckedCreateWithoutKonstructorInvoicesInput>
+    connectOrCreate?: PortalCreateOrConnectWithoutKonstructorInvoicesInput
+    upsert?: PortalUpsertWithoutKonstructorInvoicesInput
+    connect?: PortalWhereUniqueInput
+    update?: XOR<XOR<PortalUpdateToOneWithWhereWithoutKonstructorInvoicesInput, PortalUpdateWithoutKonstructorInvoicesInput>, PortalUncheckedUpdateWithoutKonstructorInvoicesInput>
+  }
+
+  export type OnecPaymentUpdateManyWithoutInvoiceNestedInput = {
+    create?: XOR<OnecPaymentCreateWithoutInvoiceInput, OnecPaymentUncheckedCreateWithoutInvoiceInput> | OnecPaymentCreateWithoutInvoiceInput[] | OnecPaymentUncheckedCreateWithoutInvoiceInput[]
+    connectOrCreate?: OnecPaymentCreateOrConnectWithoutInvoiceInput | OnecPaymentCreateOrConnectWithoutInvoiceInput[]
+    upsert?: OnecPaymentUpsertWithWhereUniqueWithoutInvoiceInput | OnecPaymentUpsertWithWhereUniqueWithoutInvoiceInput[]
+    createMany?: OnecPaymentCreateManyInvoiceInputEnvelope
+    set?: OnecPaymentWhereUniqueInput | OnecPaymentWhereUniqueInput[]
+    disconnect?: OnecPaymentWhereUniqueInput | OnecPaymentWhereUniqueInput[]
+    delete?: OnecPaymentWhereUniqueInput | OnecPaymentWhereUniqueInput[]
+    connect?: OnecPaymentWhereUniqueInput | OnecPaymentWhereUniqueInput[]
+    update?: OnecPaymentUpdateWithWhereUniqueWithoutInvoiceInput | OnecPaymentUpdateWithWhereUniqueWithoutInvoiceInput[]
+    updateMany?: OnecPaymentUpdateManyWithWhereWithoutInvoiceInput | OnecPaymentUpdateManyWithWhereWithoutInvoiceInput[]
+    deleteMany?: OnecPaymentScalarWhereInput | OnecPaymentScalarWhereInput[]
+  }
+
+  export type OnecPaymentUncheckedUpdateManyWithoutInvoiceNestedInput = {
+    create?: XOR<OnecPaymentCreateWithoutInvoiceInput, OnecPaymentUncheckedCreateWithoutInvoiceInput> | OnecPaymentCreateWithoutInvoiceInput[] | OnecPaymentUncheckedCreateWithoutInvoiceInput[]
+    connectOrCreate?: OnecPaymentCreateOrConnectWithoutInvoiceInput | OnecPaymentCreateOrConnectWithoutInvoiceInput[]
+    upsert?: OnecPaymentUpsertWithWhereUniqueWithoutInvoiceInput | OnecPaymentUpsertWithWhereUniqueWithoutInvoiceInput[]
+    createMany?: OnecPaymentCreateManyInvoiceInputEnvelope
+    set?: OnecPaymentWhereUniqueInput | OnecPaymentWhereUniqueInput[]
+    disconnect?: OnecPaymentWhereUniqueInput | OnecPaymentWhereUniqueInput[]
+    delete?: OnecPaymentWhereUniqueInput | OnecPaymentWhereUniqueInput[]
+    connect?: OnecPaymentWhereUniqueInput | OnecPaymentWhereUniqueInput[]
+    update?: OnecPaymentUpdateWithWhereUniqueWithoutInvoiceInput | OnecPaymentUpdateWithWhereUniqueWithoutInvoiceInput[]
+    updateMany?: OnecPaymentUpdateManyWithWhereWithoutInvoiceInput | OnecPaymentUpdateManyWithWhereWithoutInvoiceInput[]
+    deleteMany?: OnecPaymentScalarWhereInput | OnecPaymentScalarWhereInput[]
+  }
+
+  export type PortalCreateNestedOneWithoutOnecPaymentsInput = {
+    create?: XOR<PortalCreateWithoutOnecPaymentsInput, PortalUncheckedCreateWithoutOnecPaymentsInput>
+    connectOrCreate?: PortalCreateOrConnectWithoutOnecPaymentsInput
+    connect?: PortalWhereUniqueInput
+  }
+
+  export type KonstructorInvoiceCreateNestedOneWithoutPaymentsInput = {
+    create?: XOR<KonstructorInvoiceCreateWithoutPaymentsInput, KonstructorInvoiceUncheckedCreateWithoutPaymentsInput>
+    connectOrCreate?: KonstructorInvoiceCreateOrConnectWithoutPaymentsInput
+    connect?: KonstructorInvoiceWhereUniqueInput
+  }
+
+  export type PortalUpdateOneRequiredWithoutOnecPaymentsNestedInput = {
+    create?: XOR<PortalCreateWithoutOnecPaymentsInput, PortalUncheckedCreateWithoutOnecPaymentsInput>
+    connectOrCreate?: PortalCreateOrConnectWithoutOnecPaymentsInput
+    upsert?: PortalUpsertWithoutOnecPaymentsInput
+    connect?: PortalWhereUniqueInput
+    update?: XOR<XOR<PortalUpdateToOneWithWhereWithoutOnecPaymentsInput, PortalUpdateWithoutOnecPaymentsInput>, PortalUncheckedUpdateWithoutOnecPaymentsInput>
+  }
+
+  export type KonstructorInvoiceUpdateOneWithoutPaymentsNestedInput = {
+    create?: XOR<KonstructorInvoiceCreateWithoutPaymentsInput, KonstructorInvoiceUncheckedCreateWithoutPaymentsInput>
+    connectOrCreate?: KonstructorInvoiceCreateOrConnectWithoutPaymentsInput
+    upsert?: KonstructorInvoiceUpsertWithoutPaymentsInput
+    disconnect?: KonstructorInvoiceWhereInput | boolean
+    delete?: KonstructorInvoiceWhereInput | boolean
+    connect?: KonstructorInvoiceWhereUniqueInput
+    update?: XOR<XOR<KonstructorInvoiceUpdateToOneWithWhereWithoutPaymentsInput, KonstructorInvoiceUpdateWithoutPaymentsInput>, KonstructorInvoiceUncheckedUpdateWithoutPaymentsInput>
   }
 
   export type PortalCreateNestedOneWithoutPortalUsersInput = {
@@ -180078,14 +184003,6 @@ export namespace Prisma {
     connect?: regionsWhereUniqueInput
   }
 
-  export type NullableDecimalFieldUpdateOperationsInput = {
-    set?: Decimal | DecimalJsLike | number | string | null
-    increment?: Decimal | DecimalJsLike | number | string
-    decrement?: Decimal | DecimalJsLike | number | string
-    multiply?: Decimal | DecimalJsLike | number | string
-    divide?: Decimal | DecimalJsLike | number | string
-  }
-
   export type PortalUpdateOneRequiredWithoutPortal_regionNestedInput = {
     create?: XOR<PortalCreateWithoutPortal_regionInput, PortalUncheckedCreateWithoutPortal_regionInput>
     connectOrCreate?: PortalCreateOrConnectWithoutPortal_regionInput
@@ -180138,14 +184055,6 @@ export namespace Prisma {
     connectOrCreate?: portal_regionCreateOrConnectWithoutOwn_abs_regionInput | portal_regionCreateOrConnectWithoutOwn_abs_regionInput[]
     createMany?: portal_regionCreateManyOwn_abs_regionInputEnvelope
     connect?: portal_regionWhereUniqueInput | portal_regionWhereUniqueInput[]
-  }
-
-  export type DecimalFieldUpdateOperationsInput = {
-    set?: Decimal | DecimalJsLike | number | string
-    increment?: Decimal | DecimalJsLike | number | string
-    decrement?: Decimal | DecimalJsLike | number | string
-    multiply?: Decimal | DecimalJsLike | number | string
-    divide?: Decimal | DecimalJsLike | number | string
   }
 
   export type portal_regionUpdateManyWithoutRegionNestedInput = {
@@ -181275,6 +185184,44 @@ export namespace Prisma {
     _min?: NestedDateTimeFilter<$PrismaModel>
     _max?: NestedDateTimeFilter<$PrismaModel>
   }
+
+  export type NestedDecimalFilter<$PrismaModel = never> = {
+    equals?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
+    in?: Decimal[] | DecimalJsLike[] | number[] | string[]
+    notIn?: Decimal[] | DecimalJsLike[] | number[] | string[]
+    lt?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
+    lte?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
+    gt?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
+    gte?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
+    not?: NestedDecimalFilter<$PrismaModel> | Decimal | DecimalJsLike | number | string
+  }
+
+  export type NestedDecimalNullableFilter<$PrismaModel = never> = {
+    equals?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel> | null
+    in?: Decimal[] | DecimalJsLike[] | number[] | string[] | null
+    notIn?: Decimal[] | DecimalJsLike[] | number[] | string[] | null
+    lt?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
+    lte?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
+    gt?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
+    gte?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
+    not?: NestedDecimalNullableFilter<$PrismaModel> | Decimal | DecimalJsLike | number | string | null
+  }
+
+  export type NestedDecimalWithAggregatesFilter<$PrismaModel = never> = {
+    equals?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
+    in?: Decimal[] | DecimalJsLike[] | number[] | string[]
+    notIn?: Decimal[] | DecimalJsLike[] | number[] | string[]
+    lt?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
+    lte?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
+    gt?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
+    gte?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
+    not?: NestedDecimalWithAggregatesFilter<$PrismaModel> | Decimal | DecimalJsLike | number | string
+    _count?: NestedIntFilter<$PrismaModel>
+    _avg?: NestedDecimalFilter<$PrismaModel>
+    _sum?: NestedDecimalFilter<$PrismaModel>
+    _min?: NestedDecimalFilter<$PrismaModel>
+    _max?: NestedDecimalFilter<$PrismaModel>
+  }
   export type NestedJsonNullableFilter<$PrismaModel = never> =
     | PatchUndefined<
         Either<Required<NestedJsonNullableFilterBase<$PrismaModel>>, Exclude<keyof Required<NestedJsonNullableFilterBase<$PrismaModel>>, 'path'>>,
@@ -181297,6 +185244,22 @@ export namespace Prisma {
     gt?: InputJsonValue
     gte?: InputJsonValue
     not?: InputJsonValue | JsonFieldRefInput<$PrismaModel> | JsonNullValueFilter
+  }
+
+  export type NestedDecimalNullableWithAggregatesFilter<$PrismaModel = never> = {
+    equals?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel> | null
+    in?: Decimal[] | DecimalJsLike[] | number[] | string[] | null
+    notIn?: Decimal[] | DecimalJsLike[] | number[] | string[] | null
+    lt?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
+    lte?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
+    gt?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
+    gte?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
+    not?: NestedDecimalNullableWithAggregatesFilter<$PrismaModel> | Decimal | DecimalJsLike | number | string | null
+    _count?: NestedIntNullableFilter<$PrismaModel>
+    _avg?: NestedDecimalNullableFilter<$PrismaModel>
+    _sum?: NestedDecimalNullableFilter<$PrismaModel>
+    _min?: NestedDecimalNullableFilter<$PrismaModel>
+    _max?: NestedDecimalNullableFilter<$PrismaModel>
   }
   export type NestedJsonFilter<$PrismaModel = never> =
     | PatchUndefined<
@@ -181353,60 +185316,6 @@ export namespace Prisma {
     _count?: NestedIntFilter<$PrismaModel>
     _min?: NestedEnumoffer_templates_visibilityFilter<$PrismaModel>
     _max?: NestedEnumoffer_templates_visibilityFilter<$PrismaModel>
-  }
-
-  export type NestedDecimalNullableFilter<$PrismaModel = never> = {
-    equals?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel> | null
-    in?: Decimal[] | DecimalJsLike[] | number[] | string[] | null
-    notIn?: Decimal[] | DecimalJsLike[] | number[] | string[] | null
-    lt?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
-    lte?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
-    gt?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
-    gte?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
-    not?: NestedDecimalNullableFilter<$PrismaModel> | Decimal | DecimalJsLike | number | string | null
-  }
-
-  export type NestedDecimalNullableWithAggregatesFilter<$PrismaModel = never> = {
-    equals?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel> | null
-    in?: Decimal[] | DecimalJsLike[] | number[] | string[] | null
-    notIn?: Decimal[] | DecimalJsLike[] | number[] | string[] | null
-    lt?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
-    lte?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
-    gt?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
-    gte?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
-    not?: NestedDecimalNullableWithAggregatesFilter<$PrismaModel> | Decimal | DecimalJsLike | number | string | null
-    _count?: NestedIntNullableFilter<$PrismaModel>
-    _avg?: NestedDecimalNullableFilter<$PrismaModel>
-    _sum?: NestedDecimalNullableFilter<$PrismaModel>
-    _min?: NestedDecimalNullableFilter<$PrismaModel>
-    _max?: NestedDecimalNullableFilter<$PrismaModel>
-  }
-
-  export type NestedDecimalFilter<$PrismaModel = never> = {
-    equals?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
-    in?: Decimal[] | DecimalJsLike[] | number[] | string[]
-    notIn?: Decimal[] | DecimalJsLike[] | number[] | string[]
-    lt?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
-    lte?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
-    gt?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
-    gte?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
-    not?: NestedDecimalFilter<$PrismaModel> | Decimal | DecimalJsLike | number | string
-  }
-
-  export type NestedDecimalWithAggregatesFilter<$PrismaModel = never> = {
-    equals?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
-    in?: Decimal[] | DecimalJsLike[] | number[] | string[]
-    notIn?: Decimal[] | DecimalJsLike[] | number[] | string[]
-    lt?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
-    lte?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
-    gt?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
-    gte?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
-    not?: NestedDecimalWithAggregatesFilter<$PrismaModel> | Decimal | DecimalJsLike | number | string
-    _count?: NestedIntFilter<$PrismaModel>
-    _avg?: NestedDecimalFilter<$PrismaModel>
-    _sum?: NestedDecimalFilter<$PrismaModel>
-    _min?: NestedDecimalFilter<$PrismaModel>
-    _max?: NestedDecimalFilter<$PrismaModel>
   }
 
   export type NestedEnumoffer_template_images_storage_typeFilter<$PrismaModel = never> = {
@@ -181529,6 +185438,7 @@ export namespace Prisma {
     nestWebhooksKey?: string | null
     nestScheduleKey?: string | null
     vibeKey?: string | null
+    onecKey?: string | null
     llmKey?: string | null
     llmBaseUrl?: string | null
     llmModelName?: string | null
@@ -181580,6 +185490,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserCreateNestedManyWithoutPortalInput
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutAgentsInput = {
@@ -181601,6 +185513,7 @@ export namespace Prisma {
     nestWebhooksKey?: string | null
     nestScheduleKey?: string | null
     vibeKey?: string | null
+    onecKey?: string | null
     llmKey?: string | null
     llmBaseUrl?: string | null
     llmModelName?: string | null
@@ -181651,6 +185564,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUncheckedCreateNestedManyWithoutPortalInput
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutAgentsInput = {
@@ -181838,6 +185753,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -181889,6 +185805,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUpdateManyWithoutPortalNestedInput
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutAgentsInput = {
@@ -181910,6 +185828,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -181960,6 +185879,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUncheckedUpdateManyWithoutPortalNestedInput
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
   }
 
   export type rqsUpsertWithoutAgentsInput = {
@@ -182335,6 +186256,7 @@ export namespace Prisma {
     nestWebhooksKey?: string | null
     nestScheduleKey?: string | null
     vibeKey?: string | null
+    onecKey?: string | null
     llmKey?: string | null
     llmBaseUrl?: string | null
     llmModelName?: string | null
@@ -182386,6 +186308,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserCreateNestedManyWithoutPortalInput
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutBitrixlistsInput = {
@@ -182407,6 +186331,7 @@ export namespace Prisma {
     nestWebhooksKey?: string | null
     nestScheduleKey?: string | null
     vibeKey?: string | null
+    onecKey?: string | null
     llmKey?: string | null
     llmBaseUrl?: string | null
     llmModelName?: string | null
@@ -182457,6 +186382,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUncheckedCreateNestedManyWithoutPortalInput
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutBitrixlistsInput = {
@@ -182493,6 +186420,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -182544,6 +186472,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUpdateManyWithoutPortalNestedInput
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutBitrixlistsInput = {
@@ -182565,6 +186495,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -182615,6 +186546,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUncheckedUpdateManyWithoutPortalNestedInput
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
   }
 
   export type btx_stagesCreateWithoutBtx_categoriesInput = {
@@ -182701,6 +186634,7 @@ export namespace Prisma {
     nestWebhooksKey?: string | null
     nestScheduleKey?: string | null
     vibeKey?: string | null
+    onecKey?: string | null
     llmKey?: string | null
     llmBaseUrl?: string | null
     llmModelName?: string | null
@@ -182752,6 +186686,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserCreateNestedManyWithoutPortalInput
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutBtx_companiesInput = {
@@ -182773,6 +186709,7 @@ export namespace Prisma {
     nestWebhooksKey?: string | null
     nestScheduleKey?: string | null
     vibeKey?: string | null
+    onecKey?: string | null
     llmKey?: string | null
     llmBaseUrl?: string | null
     llmModelName?: string | null
@@ -182823,6 +186760,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUncheckedCreateNestedManyWithoutPortalInput
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutBtx_companiesInput = {
@@ -182859,6 +186798,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -182910,6 +186850,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUpdateManyWithoutPortalNestedInput
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutBtx_companiesInput = {
@@ -182931,6 +186873,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -182981,6 +186924,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUncheckedUpdateManyWithoutPortalNestedInput
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
   }
 
   export type PortalCreateWithoutBtx_dealsInput = {
@@ -183001,6 +186946,7 @@ export namespace Prisma {
     nestWebhooksKey?: string | null
     nestScheduleKey?: string | null
     vibeKey?: string | null
+    onecKey?: string | null
     llmKey?: string | null
     llmBaseUrl?: string | null
     llmModelName?: string | null
@@ -183052,6 +186998,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserCreateNestedManyWithoutPortalInput
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutBtx_dealsInput = {
@@ -183073,6 +187021,7 @@ export namespace Prisma {
     nestWebhooksKey?: string | null
     nestScheduleKey?: string | null
     vibeKey?: string | null
+    onecKey?: string | null
     llmKey?: string | null
     llmBaseUrl?: string | null
     llmModelName?: string | null
@@ -183123,6 +187072,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUncheckedCreateNestedManyWithoutPortalInput
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutBtx_dealsInput = {
@@ -183159,6 +187110,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -183210,6 +187162,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUpdateManyWithoutPortalNestedInput
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutBtx_dealsInput = {
@@ -183231,6 +187185,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -183281,6 +187236,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUncheckedUpdateManyWithoutPortalNestedInput
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
   }
 
   export type PortalCreateWithoutBtx_leadsInput = {
@@ -183301,6 +187258,7 @@ export namespace Prisma {
     nestWebhooksKey?: string | null
     nestScheduleKey?: string | null
     vibeKey?: string | null
+    onecKey?: string | null
     llmKey?: string | null
     llmBaseUrl?: string | null
     llmModelName?: string | null
@@ -183352,6 +187310,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserCreateNestedManyWithoutPortalInput
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutBtx_leadsInput = {
@@ -183373,6 +187333,7 @@ export namespace Prisma {
     nestWebhooksKey?: string | null
     nestScheduleKey?: string | null
     vibeKey?: string | null
+    onecKey?: string | null
     llmKey?: string | null
     llmBaseUrl?: string | null
     llmModelName?: string | null
@@ -183423,6 +187384,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUncheckedCreateNestedManyWithoutPortalInput
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutBtx_leadsInput = {
@@ -183459,6 +187422,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -183510,6 +187474,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUpdateManyWithoutPortalNestedInput
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutBtx_leadsInput = {
@@ -183531,6 +187497,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -183581,6 +187548,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUncheckedUpdateManyWithoutPortalNestedInput
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
   }
 
   export type PortalCreateWithoutBtx_rpasInput = {
@@ -183601,6 +187570,7 @@ export namespace Prisma {
     nestWebhooksKey?: string | null
     nestScheduleKey?: string | null
     vibeKey?: string | null
+    onecKey?: string | null
     llmKey?: string | null
     llmBaseUrl?: string | null
     llmModelName?: string | null
@@ -183652,6 +187622,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserCreateNestedManyWithoutPortalInput
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutBtx_rpasInput = {
@@ -183673,6 +187645,7 @@ export namespace Prisma {
     nestWebhooksKey?: string | null
     nestScheduleKey?: string | null
     vibeKey?: string | null
+    onecKey?: string | null
     llmKey?: string | null
     llmBaseUrl?: string | null
     llmModelName?: string | null
@@ -183723,6 +187696,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUncheckedCreateNestedManyWithoutPortalInput
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutBtx_rpasInput = {
@@ -183759,6 +187734,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -183810,6 +187786,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUpdateManyWithoutPortalNestedInput
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutBtx_rpasInput = {
@@ -183831,6 +187809,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -183881,6 +187860,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUncheckedUpdateManyWithoutPortalNestedInput
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
   }
 
   export type btx_categoriesCreateWithoutBtx_stagesInput = {
@@ -183985,6 +187966,7 @@ export namespace Prisma {
     nestWebhooksKey?: string | null
     nestScheduleKey?: string | null
     vibeKey?: string | null
+    onecKey?: string | null
     llmKey?: string | null
     llmBaseUrl?: string | null
     llmModelName?: string | null
@@ -184036,6 +188018,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserCreateNestedManyWithoutPortalInput
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutCallingsInput = {
@@ -184057,6 +188041,7 @@ export namespace Prisma {
     nestWebhooksKey?: string | null
     nestScheduleKey?: string | null
     vibeKey?: string | null
+    onecKey?: string | null
     llmKey?: string | null
     llmBaseUrl?: string | null
     llmModelName?: string | null
@@ -184107,6 +188092,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUncheckedCreateNestedManyWithoutPortalInput
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutCallingsInput = {
@@ -184143,6 +188130,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -184194,6 +188182,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUpdateManyWithoutPortalNestedInput
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutCallingsInput = {
@@ -184215,6 +188205,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -184265,6 +188256,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUncheckedUpdateManyWithoutPortalNestedInput
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
   }
 
   export type PortalCreateWithoutClientsInput = {
@@ -184285,6 +188278,7 @@ export namespace Prisma {
     nestWebhooksKey?: string | null
     nestScheduleKey?: string | null
     vibeKey?: string | null
+    onecKey?: string | null
     llmKey?: string | null
     llmBaseUrl?: string | null
     llmModelName?: string | null
@@ -184336,6 +188330,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserCreateNestedManyWithoutPortalInput
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutClientsInput = {
@@ -184356,6 +188352,7 @@ export namespace Prisma {
     nestWebhooksKey?: string | null
     nestScheduleKey?: string | null
     vibeKey?: string | null
+    onecKey?: string | null
     llmKey?: string | null
     llmBaseUrl?: string | null
     llmModelName?: string | null
@@ -184407,6 +188404,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUncheckedCreateNestedManyWithoutPortalInput
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutClientsInput = {
@@ -184557,6 +188556,7 @@ export namespace Prisma {
     nestWebhooksKey?: StringNullableFilter<"Portal"> | string | null
     nestScheduleKey?: StringNullableFilter<"Portal"> | string | null
     vibeKey?: StringNullableFilter<"Portal"> | string | null
+    onecKey?: StringNullableFilter<"Portal"> | string | null
     llmKey?: StringNullableFilter<"Portal"> | string | null
     llmBaseUrl?: StringNullableFilter<"Portal"> | string | null
     llmModelName?: StringNullableFilter<"Portal"> | string | null
@@ -184849,6 +188849,7 @@ export namespace Prisma {
     nestWebhooksKey?: string | null
     nestScheduleKey?: string | null
     vibeKey?: string | null
+    onecKey?: string | null
     llmKey?: string | null
     llmBaseUrl?: string | null
     llmModelName?: string | null
@@ -184900,6 +188901,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserCreateNestedManyWithoutPortalInput
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutDepartamentsInput = {
@@ -184921,6 +188924,7 @@ export namespace Prisma {
     nestWebhooksKey?: string | null
     nestScheduleKey?: string | null
     vibeKey?: string | null
+    onecKey?: string | null
     llmKey?: string | null
     llmBaseUrl?: string | null
     llmModelName?: string | null
@@ -184971,6 +188975,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUncheckedCreateNestedManyWithoutPortalInput
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutDepartamentsInput = {
@@ -185007,6 +189013,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -185058,6 +189065,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUpdateManyWithoutPortalNestedInput
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutDepartamentsInput = {
@@ -185079,6 +189088,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -185129,6 +189139,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUncheckedUpdateManyWithoutPortalNestedInput
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
   }
 
   export type TemplateFieldCreateWithoutFieldsInput = {
@@ -187234,6 +191246,7 @@ export namespace Prisma {
     nestWebhooksKey?: string | null
     nestScheduleKey?: string | null
     vibeKey?: string | null
+    onecKey?: string | null
     llmKey?: string | null
     llmBaseUrl?: string | null
     llmModelName?: string | null
@@ -187285,6 +191298,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserCreateNestedManyWithoutPortalInput
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutPortal_contractsInput = {
@@ -187306,6 +191321,7 @@ export namespace Prisma {
     nestWebhooksKey?: string | null
     nestScheduleKey?: string | null
     vibeKey?: string | null
+    onecKey?: string | null
     llmKey?: string | null
     llmBaseUrl?: string | null
     llmModelName?: string | null
@@ -187356,6 +191372,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUncheckedCreateNestedManyWithoutPortalInput
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutPortal_contractsInput = {
@@ -187513,6 +191531,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -187564,6 +191583,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUpdateManyWithoutPortalNestedInput
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutPortal_contractsInput = {
@@ -187585,6 +191606,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -187635,6 +191657,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUncheckedUpdateManyWithoutPortalNestedInput
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
   }
 
   export type portal_measureUpsertWithoutPortal_contractsInput = {
@@ -187755,6 +191779,7 @@ export namespace Prisma {
     nestWebhooksKey?: string | null
     nestScheduleKey?: string | null
     vibeKey?: string | null
+    onecKey?: string | null
     llmKey?: string | null
     llmBaseUrl?: string | null
     llmModelName?: string | null
@@ -187806,6 +191831,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserCreateNestedManyWithoutPortalInput
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutPortal_measureInput = {
@@ -187827,6 +191854,7 @@ export namespace Prisma {
     nestWebhooksKey?: string | null
     nestScheduleKey?: string | null
     vibeKey?: string | null
+    onecKey?: string | null
     llmKey?: string | null
     llmBaseUrl?: string | null
     llmModelName?: string | null
@@ -187877,6 +191905,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUncheckedCreateNestedManyWithoutPortalInput
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutPortal_measureInput = {
@@ -187962,6 +191992,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -188013,6 +192044,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUpdateManyWithoutPortalNestedInput
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutPortal_measureInput = {
@@ -188034,6 +192067,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -188084,6 +192118,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUncheckedUpdateManyWithoutPortalNestedInput
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
   }
 
   export type bitrix_appsCreateWithoutPortalsInput = {
@@ -189890,6 +193926,126 @@ export namespace Prisma {
     skipDuplicates?: boolean
   }
 
+  export type KonstructorInvoiceCreateWithoutPortalInput = {
+    id: string
+    createdAt?: Date | string | null
+    updatedAt?: Date | string | null
+    domain: string
+    dealId: number
+    variantSmartId?: number | null
+    userId?: number | null
+    providerRqId: bigint | number
+    providerName?: string | null
+    providerInn?: string | null
+    number: string
+    issuedAt: Date | string
+    clientInn?: string | null
+    clientName?: string | null
+    sum: Decimal | DecimalJsLike | number | string
+    setKind?: string
+    setIndex?: number | null
+    complectCode?: string | null
+    complectTitle?: string | null
+    contractType?: string | null
+    supplyTitle?: string | null
+    rows?: NullableJsonNullValueInput | InputJsonValue
+    fileUrl?: string | null
+    status?: string
+    paidAt?: Date | string | null
+    paidSum?: Decimal | DecimalJsLike | number | string | null
+    payments?: OnecPaymentCreateNestedManyWithoutInvoiceInput
+  }
+
+  export type KonstructorInvoiceUncheckedCreateWithoutPortalInput = {
+    id: string
+    createdAt?: Date | string | null
+    updatedAt?: Date | string | null
+    domain: string
+    dealId: number
+    variantSmartId?: number | null
+    userId?: number | null
+    providerRqId: bigint | number
+    providerName?: string | null
+    providerInn?: string | null
+    number: string
+    issuedAt: Date | string
+    clientInn?: string | null
+    clientName?: string | null
+    sum: Decimal | DecimalJsLike | number | string
+    setKind?: string
+    setIndex?: number | null
+    complectCode?: string | null
+    complectTitle?: string | null
+    contractType?: string | null
+    supplyTitle?: string | null
+    rows?: NullableJsonNullValueInput | InputJsonValue
+    fileUrl?: string | null
+    status?: string
+    paidAt?: Date | string | null
+    paidSum?: Decimal | DecimalJsLike | number | string | null
+    payments?: OnecPaymentUncheckedCreateNestedManyWithoutInvoiceInput
+  }
+
+  export type KonstructorInvoiceCreateOrConnectWithoutPortalInput = {
+    where: KonstructorInvoiceWhereUniqueInput
+    create: XOR<KonstructorInvoiceCreateWithoutPortalInput, KonstructorInvoiceUncheckedCreateWithoutPortalInput>
+  }
+
+  export type KonstructorInvoiceCreateManyPortalInputEnvelope = {
+    data: KonstructorInvoiceCreateManyPortalInput | KonstructorInvoiceCreateManyPortalInput[]
+    skipDuplicates?: boolean
+  }
+
+  export type OnecPaymentCreateWithoutPortalInput = {
+    id: string
+    createdAt?: Date | string | null
+    updatedAt?: Date | string | null
+    paymentId: string
+    status: string
+    number?: string | null
+    paymentDate?: Date | string | null
+    inn?: string | null
+    orgInn?: string | null
+    sum: Decimal | DecimalJsLike | number | string
+    purpose?: string | null
+    state: string
+    matchType?: string | null
+    raw?: NullableJsonNullValueInput | InputJsonValue
+    error?: string | null
+    processedAt?: Date | string | null
+    invoice?: KonstructorInvoiceCreateNestedOneWithoutPaymentsInput
+  }
+
+  export type OnecPaymentUncheckedCreateWithoutPortalInput = {
+    id: string
+    createdAt?: Date | string | null
+    updatedAt?: Date | string | null
+    paymentId: string
+    status: string
+    number?: string | null
+    paymentDate?: Date | string | null
+    inn?: string | null
+    orgInn?: string | null
+    sum: Decimal | DecimalJsLike | number | string
+    purpose?: string | null
+    invoiceId?: string | null
+    state: string
+    matchType?: string | null
+    raw?: NullableJsonNullValueInput | InputJsonValue
+    error?: string | null
+    processedAt?: Date | string | null
+  }
+
+  export type OnecPaymentCreateOrConnectWithoutPortalInput = {
+    where: OnecPaymentWhereUniqueInput
+    create: XOR<OnecPaymentCreateWithoutPortalInput, OnecPaymentUncheckedCreateWithoutPortalInput>
+  }
+
+  export type OnecPaymentCreateManyPortalInputEnvelope = {
+    data: OnecPaymentCreateManyPortalInput | OnecPaymentCreateManyPortalInput[]
+    skipDuplicates?: boolean
+  }
+
   export type bitrix_appsUpsertWithWhereUniqueWithoutPortalsInput = {
     where: bitrix_appsWhereUniqueInput
     update: XOR<bitrix_appsUpdateWithoutPortalsInput, bitrix_appsUncheckedUpdateWithoutPortalsInput>
@@ -191377,6 +195533,921 @@ export namespace Prisma {
     updatedAt?: DateTimeNullableFilter<"TelegramBinding"> | Date | string | null
   }
 
+  export type KonstructorInvoiceUpsertWithWhereUniqueWithoutPortalInput = {
+    where: KonstructorInvoiceWhereUniqueInput
+    update: XOR<KonstructorInvoiceUpdateWithoutPortalInput, KonstructorInvoiceUncheckedUpdateWithoutPortalInput>
+    create: XOR<KonstructorInvoiceCreateWithoutPortalInput, KonstructorInvoiceUncheckedCreateWithoutPortalInput>
+  }
+
+  export type KonstructorInvoiceUpdateWithWhereUniqueWithoutPortalInput = {
+    where: KonstructorInvoiceWhereUniqueInput
+    data: XOR<KonstructorInvoiceUpdateWithoutPortalInput, KonstructorInvoiceUncheckedUpdateWithoutPortalInput>
+  }
+
+  export type KonstructorInvoiceUpdateManyWithWhereWithoutPortalInput = {
+    where: KonstructorInvoiceScalarWhereInput
+    data: XOR<KonstructorInvoiceUpdateManyMutationInput, KonstructorInvoiceUncheckedUpdateManyWithoutPortalInput>
+  }
+
+  export type KonstructorInvoiceScalarWhereInput = {
+    AND?: KonstructorInvoiceScalarWhereInput | KonstructorInvoiceScalarWhereInput[]
+    OR?: KonstructorInvoiceScalarWhereInput[]
+    NOT?: KonstructorInvoiceScalarWhereInput | KonstructorInvoiceScalarWhereInput[]
+    id?: StringFilter<"KonstructorInvoice"> | string
+    createdAt?: DateTimeNullableFilter<"KonstructorInvoice"> | Date | string | null
+    updatedAt?: DateTimeNullableFilter<"KonstructorInvoice"> | Date | string | null
+    portalId?: BigIntFilter<"KonstructorInvoice"> | bigint | number
+    domain?: StringFilter<"KonstructorInvoice"> | string
+    dealId?: IntFilter<"KonstructorInvoice"> | number
+    variantSmartId?: IntNullableFilter<"KonstructorInvoice"> | number | null
+    userId?: IntNullableFilter<"KonstructorInvoice"> | number | null
+    providerRqId?: BigIntFilter<"KonstructorInvoice"> | bigint | number
+    providerName?: StringNullableFilter<"KonstructorInvoice"> | string | null
+    providerInn?: StringNullableFilter<"KonstructorInvoice"> | string | null
+    number?: StringFilter<"KonstructorInvoice"> | string
+    issuedAt?: DateTimeFilter<"KonstructorInvoice"> | Date | string
+    clientInn?: StringNullableFilter<"KonstructorInvoice"> | string | null
+    clientName?: StringNullableFilter<"KonstructorInvoice"> | string | null
+    sum?: DecimalFilter<"KonstructorInvoice"> | Decimal | DecimalJsLike | number | string
+    setKind?: StringFilter<"KonstructorInvoice"> | string
+    setIndex?: IntNullableFilter<"KonstructorInvoice"> | number | null
+    complectCode?: StringNullableFilter<"KonstructorInvoice"> | string | null
+    complectTitle?: StringNullableFilter<"KonstructorInvoice"> | string | null
+    contractType?: StringNullableFilter<"KonstructorInvoice"> | string | null
+    supplyTitle?: StringNullableFilter<"KonstructorInvoice"> | string | null
+    rows?: JsonNullableFilter<"KonstructorInvoice">
+    fileUrl?: StringNullableFilter<"KonstructorInvoice"> | string | null
+    status?: StringFilter<"KonstructorInvoice"> | string
+    paidAt?: DateTimeNullableFilter<"KonstructorInvoice"> | Date | string | null
+    paidSum?: DecimalNullableFilter<"KonstructorInvoice"> | Decimal | DecimalJsLike | number | string | null
+  }
+
+  export type OnecPaymentUpsertWithWhereUniqueWithoutPortalInput = {
+    where: OnecPaymentWhereUniqueInput
+    update: XOR<OnecPaymentUpdateWithoutPortalInput, OnecPaymentUncheckedUpdateWithoutPortalInput>
+    create: XOR<OnecPaymentCreateWithoutPortalInput, OnecPaymentUncheckedCreateWithoutPortalInput>
+  }
+
+  export type OnecPaymentUpdateWithWhereUniqueWithoutPortalInput = {
+    where: OnecPaymentWhereUniqueInput
+    data: XOR<OnecPaymentUpdateWithoutPortalInput, OnecPaymentUncheckedUpdateWithoutPortalInput>
+  }
+
+  export type OnecPaymentUpdateManyWithWhereWithoutPortalInput = {
+    where: OnecPaymentScalarWhereInput
+    data: XOR<OnecPaymentUpdateManyMutationInput, OnecPaymentUncheckedUpdateManyWithoutPortalInput>
+  }
+
+  export type OnecPaymentScalarWhereInput = {
+    AND?: OnecPaymentScalarWhereInput | OnecPaymentScalarWhereInput[]
+    OR?: OnecPaymentScalarWhereInput[]
+    NOT?: OnecPaymentScalarWhereInput | OnecPaymentScalarWhereInput[]
+    id?: StringFilter<"OnecPayment"> | string
+    createdAt?: DateTimeNullableFilter<"OnecPayment"> | Date | string | null
+    updatedAt?: DateTimeNullableFilter<"OnecPayment"> | Date | string | null
+    portalId?: BigIntFilter<"OnecPayment"> | bigint | number
+    paymentId?: StringFilter<"OnecPayment"> | string
+    status?: StringFilter<"OnecPayment"> | string
+    number?: StringNullableFilter<"OnecPayment"> | string | null
+    paymentDate?: DateTimeNullableFilter<"OnecPayment"> | Date | string | null
+    inn?: StringNullableFilter<"OnecPayment"> | string | null
+    orgInn?: StringNullableFilter<"OnecPayment"> | string | null
+    sum?: DecimalFilter<"OnecPayment"> | Decimal | DecimalJsLike | number | string
+    purpose?: StringNullableFilter<"OnecPayment"> | string | null
+    invoiceId?: StringNullableFilter<"OnecPayment"> | string | null
+    state?: StringFilter<"OnecPayment"> | string
+    matchType?: StringNullableFilter<"OnecPayment"> | string | null
+    raw?: JsonNullableFilter<"OnecPayment">
+    error?: StringNullableFilter<"OnecPayment"> | string | null
+    processedAt?: DateTimeNullableFilter<"OnecPayment"> | Date | string | null
+  }
+
+  export type PortalCreateWithoutKonstructorInvoicesInput = {
+    id?: bigint | number
+    created_at?: Date | string | null
+    updated_at?: Date | string | null
+    domain?: string | null
+    key?: string | null
+    C_REST_CLIENT_ID?: string | null
+    C_REST_CLIENT_SECRET?: string | null
+    C_REST_WEB_HOOK_URL?: string | null
+    number: number
+    nestKey?: string | null
+    nestKonstructorKey?: string | null
+    nestReportKey?: string | null
+    nestEventsKey?: string | null
+    nestServiceKey?: string | null
+    nestWebhooksKey?: string | null
+    nestScheduleKey?: string | null
+    vibeKey?: string | null
+    onecKey?: string | null
+    llmKey?: string | null
+    llmBaseUrl?: string | null
+    llmModelName?: string | null
+    member_id?: string | null
+    source?: string
+    approval_status?: string | null
+    approved_at?: Date | string | null
+    approved_by?: string | null
+    bitrix_apps?: bitrix_appsCreateNestedManyWithoutPortalsInput
+    bitrixlists?: bitrixlistsCreateNestedManyWithoutPortalsInput
+    btx_companies?: btx_companiesCreateNestedManyWithoutPortalsInput
+    btx_contacts?: btx_contactsCreateNestedManyWithoutPortalsInput
+    btx_deals?: btx_dealsCreateNestedManyWithoutPortalsInput
+    btx_leads?: btx_leadsCreateNestedManyWithoutPortalsInput
+    btx_rpas?: btx_rpasCreateNestedManyWithoutPortalsInput
+    btx_users?: BtxUserCreateNestedManyWithoutPortalsInput
+    callings?: callingsCreateNestedManyWithoutPortalsInput
+    departaments?: departamentsCreateNestedManyWithoutPortalsInput
+    offerTemplateImages?: OfferTemplateImageCreateNestedManyWithoutPortalsInput
+    offerTemplatePortal?: OfferTemplatePortalCreateNestedManyWithoutPortalsInput
+    offer_zakupki_settings?: offer_zakupki_settingsCreateNestedManyWithoutPortalsInput
+    portal_contracts?: portal_contractsCreateNestedManyWithoutPortalsInput
+    portal_measure?: portal_measureCreateNestedManyWithoutPortalsInput
+    portal_region?: portal_regionCreateNestedManyWithoutPortalInput
+    clients?: ClientCreateNestedOneWithoutPortalsInput
+    smarts?: smartsCreateNestedManyWithoutPortalsInput
+    timezones?: timezonesCreateNestedManyWithoutPortalsInput
+    userSelectedTemplates?: UserSelectedTemplateCreateNestedManyWithoutPortalsInput
+    agents?: agentsCreateNestedManyWithoutPortalInput
+    templates?: TemplateCreateNestedManyWithoutPortalInput
+    invoiceTemplates?: InvoiceTemplateCreateNestedManyWithoutPortalInput
+    bxRqs?: bx_rqsCreateNestedManyWithoutPortalInput
+    marketplace_installs?: marketplace_installsCreateNestedManyWithoutPortalsInput
+    portal_products?: portal_productsCreateNestedManyWithoutPortalsInput
+    marketplace_install_components?: marketplace_install_componentsCreateNestedManyWithoutPortalsInput
+    portal_invites?: portal_invitesCreateNestedManyWithoutPortalsInput
+    appCaches?: AppCacheCreateNestedManyWithoutPortalInput
+    shareLinks?: ShareLinkCreateNestedManyWithoutPortalInput
+    konstructorPublicLinks?: KonstructorPublicLinkCreateNestedManyWithoutPortalInput
+    offerLetters?: OfferLetterCreateNestedManyWithoutPortalInput
+    aiSettings?: PortalAiSettingsCreateNestedOneWithoutPortalInput
+    appSettings?: PortalAppSettingsCreateNestedManyWithoutPortalInput
+    skapImportFiles?: SkapImportFileCreateNestedManyWithoutPortalInput
+    skapImportItems?: SkapImportItemCreateNestedManyWithoutPortalInput
+    skapSessions?: SkapSessionCreateNestedManyWithoutPortalInput
+    skapSubscriptions?: SkapSubscriptionCreateNestedManyWithoutPortalInput
+    skapImportRuns?: SkapImportRunCreateNestedManyWithoutPortalInput
+    questionnaires?: PortalQuestionnaireCreateNestedManyWithoutPortalInput
+    questionnaireItems?: PortalQuestionnaireItemCreateNestedManyWithoutPortalInput
+    vendorSuperUsers?: VendorSuperUserCreateNestedManyWithoutPortalInput
+    portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
+    telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
+  }
+
+  export type PortalUncheckedCreateWithoutKonstructorInvoicesInput = {
+    id?: bigint | number
+    created_at?: Date | string | null
+    updated_at?: Date | string | null
+    domain?: string | null
+    key?: string | null
+    C_REST_CLIENT_ID?: string | null
+    C_REST_CLIENT_SECRET?: string | null
+    C_REST_WEB_HOOK_URL?: string | null
+    number: number
+    client_id?: bigint | number | null
+    nestKey?: string | null
+    nestKonstructorKey?: string | null
+    nestReportKey?: string | null
+    nestEventsKey?: string | null
+    nestServiceKey?: string | null
+    nestWebhooksKey?: string | null
+    nestScheduleKey?: string | null
+    vibeKey?: string | null
+    onecKey?: string | null
+    llmKey?: string | null
+    llmBaseUrl?: string | null
+    llmModelName?: string | null
+    member_id?: string | null
+    source?: string
+    approval_status?: string | null
+    approved_at?: Date | string | null
+    approved_by?: string | null
+    bitrix_apps?: bitrix_appsUncheckedCreateNestedManyWithoutPortalsInput
+    bitrixlists?: bitrixlistsUncheckedCreateNestedManyWithoutPortalsInput
+    btx_companies?: btx_companiesUncheckedCreateNestedManyWithoutPortalsInput
+    btx_contacts?: btx_contactsUncheckedCreateNestedManyWithoutPortalsInput
+    btx_deals?: btx_dealsUncheckedCreateNestedManyWithoutPortalsInput
+    btx_leads?: btx_leadsUncheckedCreateNestedManyWithoutPortalsInput
+    btx_rpas?: btx_rpasUncheckedCreateNestedManyWithoutPortalsInput
+    btx_users?: BtxUserUncheckedCreateNestedManyWithoutPortalsInput
+    callings?: callingsUncheckedCreateNestedManyWithoutPortalsInput
+    departaments?: departamentsUncheckedCreateNestedManyWithoutPortalsInput
+    offerTemplateImages?: OfferTemplateImageUncheckedCreateNestedManyWithoutPortalsInput
+    offerTemplatePortal?: OfferTemplatePortalUncheckedCreateNestedManyWithoutPortalsInput
+    offer_zakupki_settings?: offer_zakupki_settingsUncheckedCreateNestedManyWithoutPortalsInput
+    portal_contracts?: portal_contractsUncheckedCreateNestedManyWithoutPortalsInput
+    portal_measure?: portal_measureUncheckedCreateNestedManyWithoutPortalsInput
+    portal_region?: portal_regionUncheckedCreateNestedManyWithoutPortalInput
+    smarts?: smartsUncheckedCreateNestedManyWithoutPortalsInput
+    timezones?: timezonesUncheckedCreateNestedManyWithoutPortalsInput
+    userSelectedTemplates?: UserSelectedTemplateUncheckedCreateNestedManyWithoutPortalsInput
+    agents?: agentsUncheckedCreateNestedManyWithoutPortalInput
+    templates?: TemplateUncheckedCreateNestedManyWithoutPortalInput
+    invoiceTemplates?: InvoiceTemplateUncheckedCreateNestedManyWithoutPortalInput
+    bxRqs?: bx_rqsUncheckedCreateNestedManyWithoutPortalInput
+    marketplace_installs?: marketplace_installsUncheckedCreateNestedManyWithoutPortalsInput
+    portal_products?: portal_productsUncheckedCreateNestedManyWithoutPortalsInput
+    marketplace_install_components?: marketplace_install_componentsUncheckedCreateNestedManyWithoutPortalsInput
+    portal_invites?: portal_invitesUncheckedCreateNestedManyWithoutPortalsInput
+    appCaches?: AppCacheUncheckedCreateNestedManyWithoutPortalInput
+    shareLinks?: ShareLinkUncheckedCreateNestedManyWithoutPortalInput
+    konstructorPublicLinks?: KonstructorPublicLinkUncheckedCreateNestedManyWithoutPortalInput
+    offerLetters?: OfferLetterUncheckedCreateNestedManyWithoutPortalInput
+    aiSettings?: PortalAiSettingsUncheckedCreateNestedOneWithoutPortalInput
+    appSettings?: PortalAppSettingsUncheckedCreateNestedManyWithoutPortalInput
+    skapImportFiles?: SkapImportFileUncheckedCreateNestedManyWithoutPortalInput
+    skapImportItems?: SkapImportItemUncheckedCreateNestedManyWithoutPortalInput
+    skapSessions?: SkapSessionUncheckedCreateNestedManyWithoutPortalInput
+    skapSubscriptions?: SkapSubscriptionUncheckedCreateNestedManyWithoutPortalInput
+    skapImportRuns?: SkapImportRunUncheckedCreateNestedManyWithoutPortalInput
+    questionnaires?: PortalQuestionnaireUncheckedCreateNestedManyWithoutPortalInput
+    questionnaireItems?: PortalQuestionnaireItemUncheckedCreateNestedManyWithoutPortalInput
+    vendorSuperUsers?: VendorSuperUserUncheckedCreateNestedManyWithoutPortalInput
+    portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
+    telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
+  }
+
+  export type PortalCreateOrConnectWithoutKonstructorInvoicesInput = {
+    where: PortalWhereUniqueInput
+    create: XOR<PortalCreateWithoutKonstructorInvoicesInput, PortalUncheckedCreateWithoutKonstructorInvoicesInput>
+  }
+
+  export type OnecPaymentCreateWithoutInvoiceInput = {
+    id: string
+    createdAt?: Date | string | null
+    updatedAt?: Date | string | null
+    paymentId: string
+    status: string
+    number?: string | null
+    paymentDate?: Date | string | null
+    inn?: string | null
+    orgInn?: string | null
+    sum: Decimal | DecimalJsLike | number | string
+    purpose?: string | null
+    state: string
+    matchType?: string | null
+    raw?: NullableJsonNullValueInput | InputJsonValue
+    error?: string | null
+    processedAt?: Date | string | null
+    portal: PortalCreateNestedOneWithoutOnecPaymentsInput
+  }
+
+  export type OnecPaymentUncheckedCreateWithoutInvoiceInput = {
+    id: string
+    createdAt?: Date | string | null
+    updatedAt?: Date | string | null
+    portalId: bigint | number
+    paymentId: string
+    status: string
+    number?: string | null
+    paymentDate?: Date | string | null
+    inn?: string | null
+    orgInn?: string | null
+    sum: Decimal | DecimalJsLike | number | string
+    purpose?: string | null
+    state: string
+    matchType?: string | null
+    raw?: NullableJsonNullValueInput | InputJsonValue
+    error?: string | null
+    processedAt?: Date | string | null
+  }
+
+  export type OnecPaymentCreateOrConnectWithoutInvoiceInput = {
+    where: OnecPaymentWhereUniqueInput
+    create: XOR<OnecPaymentCreateWithoutInvoiceInput, OnecPaymentUncheckedCreateWithoutInvoiceInput>
+  }
+
+  export type OnecPaymentCreateManyInvoiceInputEnvelope = {
+    data: OnecPaymentCreateManyInvoiceInput | OnecPaymentCreateManyInvoiceInput[]
+    skipDuplicates?: boolean
+  }
+
+  export type PortalUpsertWithoutKonstructorInvoicesInput = {
+    update: XOR<PortalUpdateWithoutKonstructorInvoicesInput, PortalUncheckedUpdateWithoutKonstructorInvoicesInput>
+    create: XOR<PortalCreateWithoutKonstructorInvoicesInput, PortalUncheckedCreateWithoutKonstructorInvoicesInput>
+    where?: PortalWhereInput
+  }
+
+  export type PortalUpdateToOneWithWhereWithoutKonstructorInvoicesInput = {
+    where?: PortalWhereInput
+    data: XOR<PortalUpdateWithoutKonstructorInvoicesInput, PortalUncheckedUpdateWithoutKonstructorInvoicesInput>
+  }
+
+  export type PortalUpdateWithoutKonstructorInvoicesInput = {
+    id?: BigIntFieldUpdateOperationsInput | bigint | number
+    created_at?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    updated_at?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    domain?: NullableStringFieldUpdateOperationsInput | string | null
+    key?: NullableStringFieldUpdateOperationsInput | string | null
+    C_REST_CLIENT_ID?: NullableStringFieldUpdateOperationsInput | string | null
+    C_REST_CLIENT_SECRET?: NullableStringFieldUpdateOperationsInput | string | null
+    C_REST_WEB_HOOK_URL?: NullableStringFieldUpdateOperationsInput | string | null
+    number?: IntFieldUpdateOperationsInput | number
+    nestKey?: NullableStringFieldUpdateOperationsInput | string | null
+    nestKonstructorKey?: NullableStringFieldUpdateOperationsInput | string | null
+    nestReportKey?: NullableStringFieldUpdateOperationsInput | string | null
+    nestEventsKey?: NullableStringFieldUpdateOperationsInput | string | null
+    nestServiceKey?: NullableStringFieldUpdateOperationsInput | string | null
+    nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
+    nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
+    vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
+    llmKey?: NullableStringFieldUpdateOperationsInput | string | null
+    llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
+    llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
+    member_id?: NullableStringFieldUpdateOperationsInput | string | null
+    source?: StringFieldUpdateOperationsInput | string
+    approval_status?: NullableStringFieldUpdateOperationsInput | string | null
+    approved_at?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    approved_by?: NullableStringFieldUpdateOperationsInput | string | null
+    bitrix_apps?: bitrix_appsUpdateManyWithoutPortalsNestedInput
+    bitrixlists?: bitrixlistsUpdateManyWithoutPortalsNestedInput
+    btx_companies?: btx_companiesUpdateManyWithoutPortalsNestedInput
+    btx_contacts?: btx_contactsUpdateManyWithoutPortalsNestedInput
+    btx_deals?: btx_dealsUpdateManyWithoutPortalsNestedInput
+    btx_leads?: btx_leadsUpdateManyWithoutPortalsNestedInput
+    btx_rpas?: btx_rpasUpdateManyWithoutPortalsNestedInput
+    btx_users?: BtxUserUpdateManyWithoutPortalsNestedInput
+    callings?: callingsUpdateManyWithoutPortalsNestedInput
+    departaments?: departamentsUpdateManyWithoutPortalsNestedInput
+    offerTemplateImages?: OfferTemplateImageUpdateManyWithoutPortalsNestedInput
+    offerTemplatePortal?: OfferTemplatePortalUpdateManyWithoutPortalsNestedInput
+    offer_zakupki_settings?: offer_zakupki_settingsUpdateManyWithoutPortalsNestedInput
+    portal_contracts?: portal_contractsUpdateManyWithoutPortalsNestedInput
+    portal_measure?: portal_measureUpdateManyWithoutPortalsNestedInput
+    portal_region?: portal_regionUpdateManyWithoutPortalNestedInput
+    clients?: ClientUpdateOneWithoutPortalsNestedInput
+    smarts?: smartsUpdateManyWithoutPortalsNestedInput
+    timezones?: timezonesUpdateManyWithoutPortalsNestedInput
+    userSelectedTemplates?: UserSelectedTemplateUpdateManyWithoutPortalsNestedInput
+    agents?: agentsUpdateManyWithoutPortalNestedInput
+    templates?: TemplateUpdateManyWithoutPortalNestedInput
+    invoiceTemplates?: InvoiceTemplateUpdateManyWithoutPortalNestedInput
+    bxRqs?: bx_rqsUpdateManyWithoutPortalNestedInput
+    marketplace_installs?: marketplace_installsUpdateManyWithoutPortalsNestedInput
+    portal_products?: portal_productsUpdateManyWithoutPortalsNestedInput
+    marketplace_install_components?: marketplace_install_componentsUpdateManyWithoutPortalsNestedInput
+    portal_invites?: portal_invitesUpdateManyWithoutPortalsNestedInput
+    appCaches?: AppCacheUpdateManyWithoutPortalNestedInput
+    shareLinks?: ShareLinkUpdateManyWithoutPortalNestedInput
+    konstructorPublicLinks?: KonstructorPublicLinkUpdateManyWithoutPortalNestedInput
+    offerLetters?: OfferLetterUpdateManyWithoutPortalNestedInput
+    aiSettings?: PortalAiSettingsUpdateOneWithoutPortalNestedInput
+    appSettings?: PortalAppSettingsUpdateManyWithoutPortalNestedInput
+    skapImportFiles?: SkapImportFileUpdateManyWithoutPortalNestedInput
+    skapImportItems?: SkapImportItemUpdateManyWithoutPortalNestedInput
+    skapSessions?: SkapSessionUpdateManyWithoutPortalNestedInput
+    skapSubscriptions?: SkapSubscriptionUpdateManyWithoutPortalNestedInput
+    skapImportRuns?: SkapImportRunUpdateManyWithoutPortalNestedInput
+    questionnaires?: PortalQuestionnaireUpdateManyWithoutPortalNestedInput
+    questionnaireItems?: PortalQuestionnaireItemUpdateManyWithoutPortalNestedInput
+    vendorSuperUsers?: VendorSuperUserUpdateManyWithoutPortalNestedInput
+    portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
+    telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
+  }
+
+  export type PortalUncheckedUpdateWithoutKonstructorInvoicesInput = {
+    id?: BigIntFieldUpdateOperationsInput | bigint | number
+    created_at?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    updated_at?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    domain?: NullableStringFieldUpdateOperationsInput | string | null
+    key?: NullableStringFieldUpdateOperationsInput | string | null
+    C_REST_CLIENT_ID?: NullableStringFieldUpdateOperationsInput | string | null
+    C_REST_CLIENT_SECRET?: NullableStringFieldUpdateOperationsInput | string | null
+    C_REST_WEB_HOOK_URL?: NullableStringFieldUpdateOperationsInput | string | null
+    number?: IntFieldUpdateOperationsInput | number
+    client_id?: NullableBigIntFieldUpdateOperationsInput | bigint | number | null
+    nestKey?: NullableStringFieldUpdateOperationsInput | string | null
+    nestKonstructorKey?: NullableStringFieldUpdateOperationsInput | string | null
+    nestReportKey?: NullableStringFieldUpdateOperationsInput | string | null
+    nestEventsKey?: NullableStringFieldUpdateOperationsInput | string | null
+    nestServiceKey?: NullableStringFieldUpdateOperationsInput | string | null
+    nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
+    nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
+    vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
+    llmKey?: NullableStringFieldUpdateOperationsInput | string | null
+    llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
+    llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
+    member_id?: NullableStringFieldUpdateOperationsInput | string | null
+    source?: StringFieldUpdateOperationsInput | string
+    approval_status?: NullableStringFieldUpdateOperationsInput | string | null
+    approved_at?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    approved_by?: NullableStringFieldUpdateOperationsInput | string | null
+    bitrix_apps?: bitrix_appsUncheckedUpdateManyWithoutPortalsNestedInput
+    bitrixlists?: bitrixlistsUncheckedUpdateManyWithoutPortalsNestedInput
+    btx_companies?: btx_companiesUncheckedUpdateManyWithoutPortalsNestedInput
+    btx_contacts?: btx_contactsUncheckedUpdateManyWithoutPortalsNestedInput
+    btx_deals?: btx_dealsUncheckedUpdateManyWithoutPortalsNestedInput
+    btx_leads?: btx_leadsUncheckedUpdateManyWithoutPortalsNestedInput
+    btx_rpas?: btx_rpasUncheckedUpdateManyWithoutPortalsNestedInput
+    btx_users?: BtxUserUncheckedUpdateManyWithoutPortalsNestedInput
+    callings?: callingsUncheckedUpdateManyWithoutPortalsNestedInput
+    departaments?: departamentsUncheckedUpdateManyWithoutPortalsNestedInput
+    offerTemplateImages?: OfferTemplateImageUncheckedUpdateManyWithoutPortalsNestedInput
+    offerTemplatePortal?: OfferTemplatePortalUncheckedUpdateManyWithoutPortalsNestedInput
+    offer_zakupki_settings?: offer_zakupki_settingsUncheckedUpdateManyWithoutPortalsNestedInput
+    portal_contracts?: portal_contractsUncheckedUpdateManyWithoutPortalsNestedInput
+    portal_measure?: portal_measureUncheckedUpdateManyWithoutPortalsNestedInput
+    portal_region?: portal_regionUncheckedUpdateManyWithoutPortalNestedInput
+    smarts?: smartsUncheckedUpdateManyWithoutPortalsNestedInput
+    timezones?: timezonesUncheckedUpdateManyWithoutPortalsNestedInput
+    userSelectedTemplates?: UserSelectedTemplateUncheckedUpdateManyWithoutPortalsNestedInput
+    agents?: agentsUncheckedUpdateManyWithoutPortalNestedInput
+    templates?: TemplateUncheckedUpdateManyWithoutPortalNestedInput
+    invoiceTemplates?: InvoiceTemplateUncheckedUpdateManyWithoutPortalNestedInput
+    bxRqs?: bx_rqsUncheckedUpdateManyWithoutPortalNestedInput
+    marketplace_installs?: marketplace_installsUncheckedUpdateManyWithoutPortalsNestedInput
+    portal_products?: portal_productsUncheckedUpdateManyWithoutPortalsNestedInput
+    marketplace_install_components?: marketplace_install_componentsUncheckedUpdateManyWithoutPortalsNestedInput
+    portal_invites?: portal_invitesUncheckedUpdateManyWithoutPortalsNestedInput
+    appCaches?: AppCacheUncheckedUpdateManyWithoutPortalNestedInput
+    shareLinks?: ShareLinkUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorPublicLinks?: KonstructorPublicLinkUncheckedUpdateManyWithoutPortalNestedInput
+    offerLetters?: OfferLetterUncheckedUpdateManyWithoutPortalNestedInput
+    aiSettings?: PortalAiSettingsUncheckedUpdateOneWithoutPortalNestedInput
+    appSettings?: PortalAppSettingsUncheckedUpdateManyWithoutPortalNestedInput
+    skapImportFiles?: SkapImportFileUncheckedUpdateManyWithoutPortalNestedInput
+    skapImportItems?: SkapImportItemUncheckedUpdateManyWithoutPortalNestedInput
+    skapSessions?: SkapSessionUncheckedUpdateManyWithoutPortalNestedInput
+    skapSubscriptions?: SkapSubscriptionUncheckedUpdateManyWithoutPortalNestedInput
+    skapImportRuns?: SkapImportRunUncheckedUpdateManyWithoutPortalNestedInput
+    questionnaires?: PortalQuestionnaireUncheckedUpdateManyWithoutPortalNestedInput
+    questionnaireItems?: PortalQuestionnaireItemUncheckedUpdateManyWithoutPortalNestedInput
+    vendorSuperUsers?: VendorSuperUserUncheckedUpdateManyWithoutPortalNestedInput
+    portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
+    telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
+  }
+
+  export type OnecPaymentUpsertWithWhereUniqueWithoutInvoiceInput = {
+    where: OnecPaymentWhereUniqueInput
+    update: XOR<OnecPaymentUpdateWithoutInvoiceInput, OnecPaymentUncheckedUpdateWithoutInvoiceInput>
+    create: XOR<OnecPaymentCreateWithoutInvoiceInput, OnecPaymentUncheckedCreateWithoutInvoiceInput>
+  }
+
+  export type OnecPaymentUpdateWithWhereUniqueWithoutInvoiceInput = {
+    where: OnecPaymentWhereUniqueInput
+    data: XOR<OnecPaymentUpdateWithoutInvoiceInput, OnecPaymentUncheckedUpdateWithoutInvoiceInput>
+  }
+
+  export type OnecPaymentUpdateManyWithWhereWithoutInvoiceInput = {
+    where: OnecPaymentScalarWhereInput
+    data: XOR<OnecPaymentUpdateManyMutationInput, OnecPaymentUncheckedUpdateManyWithoutInvoiceInput>
+  }
+
+  export type PortalCreateWithoutOnecPaymentsInput = {
+    id?: bigint | number
+    created_at?: Date | string | null
+    updated_at?: Date | string | null
+    domain?: string | null
+    key?: string | null
+    C_REST_CLIENT_ID?: string | null
+    C_REST_CLIENT_SECRET?: string | null
+    C_REST_WEB_HOOK_URL?: string | null
+    number: number
+    nestKey?: string | null
+    nestKonstructorKey?: string | null
+    nestReportKey?: string | null
+    nestEventsKey?: string | null
+    nestServiceKey?: string | null
+    nestWebhooksKey?: string | null
+    nestScheduleKey?: string | null
+    vibeKey?: string | null
+    onecKey?: string | null
+    llmKey?: string | null
+    llmBaseUrl?: string | null
+    llmModelName?: string | null
+    member_id?: string | null
+    source?: string
+    approval_status?: string | null
+    approved_at?: Date | string | null
+    approved_by?: string | null
+    bitrix_apps?: bitrix_appsCreateNestedManyWithoutPortalsInput
+    bitrixlists?: bitrixlistsCreateNestedManyWithoutPortalsInput
+    btx_companies?: btx_companiesCreateNestedManyWithoutPortalsInput
+    btx_contacts?: btx_contactsCreateNestedManyWithoutPortalsInput
+    btx_deals?: btx_dealsCreateNestedManyWithoutPortalsInput
+    btx_leads?: btx_leadsCreateNestedManyWithoutPortalsInput
+    btx_rpas?: btx_rpasCreateNestedManyWithoutPortalsInput
+    btx_users?: BtxUserCreateNestedManyWithoutPortalsInput
+    callings?: callingsCreateNestedManyWithoutPortalsInput
+    departaments?: departamentsCreateNestedManyWithoutPortalsInput
+    offerTemplateImages?: OfferTemplateImageCreateNestedManyWithoutPortalsInput
+    offerTemplatePortal?: OfferTemplatePortalCreateNestedManyWithoutPortalsInput
+    offer_zakupki_settings?: offer_zakupki_settingsCreateNestedManyWithoutPortalsInput
+    portal_contracts?: portal_contractsCreateNestedManyWithoutPortalsInput
+    portal_measure?: portal_measureCreateNestedManyWithoutPortalsInput
+    portal_region?: portal_regionCreateNestedManyWithoutPortalInput
+    clients?: ClientCreateNestedOneWithoutPortalsInput
+    smarts?: smartsCreateNestedManyWithoutPortalsInput
+    timezones?: timezonesCreateNestedManyWithoutPortalsInput
+    userSelectedTemplates?: UserSelectedTemplateCreateNestedManyWithoutPortalsInput
+    agents?: agentsCreateNestedManyWithoutPortalInput
+    templates?: TemplateCreateNestedManyWithoutPortalInput
+    invoiceTemplates?: InvoiceTemplateCreateNestedManyWithoutPortalInput
+    bxRqs?: bx_rqsCreateNestedManyWithoutPortalInput
+    marketplace_installs?: marketplace_installsCreateNestedManyWithoutPortalsInput
+    portal_products?: portal_productsCreateNestedManyWithoutPortalsInput
+    marketplace_install_components?: marketplace_install_componentsCreateNestedManyWithoutPortalsInput
+    portal_invites?: portal_invitesCreateNestedManyWithoutPortalsInput
+    appCaches?: AppCacheCreateNestedManyWithoutPortalInput
+    shareLinks?: ShareLinkCreateNestedManyWithoutPortalInput
+    konstructorPublicLinks?: KonstructorPublicLinkCreateNestedManyWithoutPortalInput
+    offerLetters?: OfferLetterCreateNestedManyWithoutPortalInput
+    aiSettings?: PortalAiSettingsCreateNestedOneWithoutPortalInput
+    appSettings?: PortalAppSettingsCreateNestedManyWithoutPortalInput
+    skapImportFiles?: SkapImportFileCreateNestedManyWithoutPortalInput
+    skapImportItems?: SkapImportItemCreateNestedManyWithoutPortalInput
+    skapSessions?: SkapSessionCreateNestedManyWithoutPortalInput
+    skapSubscriptions?: SkapSubscriptionCreateNestedManyWithoutPortalInput
+    skapImportRuns?: SkapImportRunCreateNestedManyWithoutPortalInput
+    questionnaires?: PortalQuestionnaireCreateNestedManyWithoutPortalInput
+    questionnaireItems?: PortalQuestionnaireItemCreateNestedManyWithoutPortalInput
+    vendorSuperUsers?: VendorSuperUserCreateNestedManyWithoutPortalInput
+    portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
+    telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+  }
+
+  export type PortalUncheckedCreateWithoutOnecPaymentsInput = {
+    id?: bigint | number
+    created_at?: Date | string | null
+    updated_at?: Date | string | null
+    domain?: string | null
+    key?: string | null
+    C_REST_CLIENT_ID?: string | null
+    C_REST_CLIENT_SECRET?: string | null
+    C_REST_WEB_HOOK_URL?: string | null
+    number: number
+    client_id?: bigint | number | null
+    nestKey?: string | null
+    nestKonstructorKey?: string | null
+    nestReportKey?: string | null
+    nestEventsKey?: string | null
+    nestServiceKey?: string | null
+    nestWebhooksKey?: string | null
+    nestScheduleKey?: string | null
+    vibeKey?: string | null
+    onecKey?: string | null
+    llmKey?: string | null
+    llmBaseUrl?: string | null
+    llmModelName?: string | null
+    member_id?: string | null
+    source?: string
+    approval_status?: string | null
+    approved_at?: Date | string | null
+    approved_by?: string | null
+    bitrix_apps?: bitrix_appsUncheckedCreateNestedManyWithoutPortalsInput
+    bitrixlists?: bitrixlistsUncheckedCreateNestedManyWithoutPortalsInput
+    btx_companies?: btx_companiesUncheckedCreateNestedManyWithoutPortalsInput
+    btx_contacts?: btx_contactsUncheckedCreateNestedManyWithoutPortalsInput
+    btx_deals?: btx_dealsUncheckedCreateNestedManyWithoutPortalsInput
+    btx_leads?: btx_leadsUncheckedCreateNestedManyWithoutPortalsInput
+    btx_rpas?: btx_rpasUncheckedCreateNestedManyWithoutPortalsInput
+    btx_users?: BtxUserUncheckedCreateNestedManyWithoutPortalsInput
+    callings?: callingsUncheckedCreateNestedManyWithoutPortalsInput
+    departaments?: departamentsUncheckedCreateNestedManyWithoutPortalsInput
+    offerTemplateImages?: OfferTemplateImageUncheckedCreateNestedManyWithoutPortalsInput
+    offerTemplatePortal?: OfferTemplatePortalUncheckedCreateNestedManyWithoutPortalsInput
+    offer_zakupki_settings?: offer_zakupki_settingsUncheckedCreateNestedManyWithoutPortalsInput
+    portal_contracts?: portal_contractsUncheckedCreateNestedManyWithoutPortalsInput
+    portal_measure?: portal_measureUncheckedCreateNestedManyWithoutPortalsInput
+    portal_region?: portal_regionUncheckedCreateNestedManyWithoutPortalInput
+    smarts?: smartsUncheckedCreateNestedManyWithoutPortalsInput
+    timezones?: timezonesUncheckedCreateNestedManyWithoutPortalsInput
+    userSelectedTemplates?: UserSelectedTemplateUncheckedCreateNestedManyWithoutPortalsInput
+    agents?: agentsUncheckedCreateNestedManyWithoutPortalInput
+    templates?: TemplateUncheckedCreateNestedManyWithoutPortalInput
+    invoiceTemplates?: InvoiceTemplateUncheckedCreateNestedManyWithoutPortalInput
+    bxRqs?: bx_rqsUncheckedCreateNestedManyWithoutPortalInput
+    marketplace_installs?: marketplace_installsUncheckedCreateNestedManyWithoutPortalsInput
+    portal_products?: portal_productsUncheckedCreateNestedManyWithoutPortalsInput
+    marketplace_install_components?: marketplace_install_componentsUncheckedCreateNestedManyWithoutPortalsInput
+    portal_invites?: portal_invitesUncheckedCreateNestedManyWithoutPortalsInput
+    appCaches?: AppCacheUncheckedCreateNestedManyWithoutPortalInput
+    shareLinks?: ShareLinkUncheckedCreateNestedManyWithoutPortalInput
+    konstructorPublicLinks?: KonstructorPublicLinkUncheckedCreateNestedManyWithoutPortalInput
+    offerLetters?: OfferLetterUncheckedCreateNestedManyWithoutPortalInput
+    aiSettings?: PortalAiSettingsUncheckedCreateNestedOneWithoutPortalInput
+    appSettings?: PortalAppSettingsUncheckedCreateNestedManyWithoutPortalInput
+    skapImportFiles?: SkapImportFileUncheckedCreateNestedManyWithoutPortalInput
+    skapImportItems?: SkapImportItemUncheckedCreateNestedManyWithoutPortalInput
+    skapSessions?: SkapSessionUncheckedCreateNestedManyWithoutPortalInput
+    skapSubscriptions?: SkapSubscriptionUncheckedCreateNestedManyWithoutPortalInput
+    skapImportRuns?: SkapImportRunUncheckedCreateNestedManyWithoutPortalInput
+    questionnaires?: PortalQuestionnaireUncheckedCreateNestedManyWithoutPortalInput
+    questionnaireItems?: PortalQuestionnaireItemUncheckedCreateNestedManyWithoutPortalInput
+    vendorSuperUsers?: VendorSuperUserUncheckedCreateNestedManyWithoutPortalInput
+    portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
+    telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+  }
+
+  export type PortalCreateOrConnectWithoutOnecPaymentsInput = {
+    where: PortalWhereUniqueInput
+    create: XOR<PortalCreateWithoutOnecPaymentsInput, PortalUncheckedCreateWithoutOnecPaymentsInput>
+  }
+
+  export type KonstructorInvoiceCreateWithoutPaymentsInput = {
+    id: string
+    createdAt?: Date | string | null
+    updatedAt?: Date | string | null
+    domain: string
+    dealId: number
+    variantSmartId?: number | null
+    userId?: number | null
+    providerRqId: bigint | number
+    providerName?: string | null
+    providerInn?: string | null
+    number: string
+    issuedAt: Date | string
+    clientInn?: string | null
+    clientName?: string | null
+    sum: Decimal | DecimalJsLike | number | string
+    setKind?: string
+    setIndex?: number | null
+    complectCode?: string | null
+    complectTitle?: string | null
+    contractType?: string | null
+    supplyTitle?: string | null
+    rows?: NullableJsonNullValueInput | InputJsonValue
+    fileUrl?: string | null
+    status?: string
+    paidAt?: Date | string | null
+    paidSum?: Decimal | DecimalJsLike | number | string | null
+    portal: PortalCreateNestedOneWithoutKonstructorInvoicesInput
+  }
+
+  export type KonstructorInvoiceUncheckedCreateWithoutPaymentsInput = {
+    id: string
+    createdAt?: Date | string | null
+    updatedAt?: Date | string | null
+    portalId: bigint | number
+    domain: string
+    dealId: number
+    variantSmartId?: number | null
+    userId?: number | null
+    providerRqId: bigint | number
+    providerName?: string | null
+    providerInn?: string | null
+    number: string
+    issuedAt: Date | string
+    clientInn?: string | null
+    clientName?: string | null
+    sum: Decimal | DecimalJsLike | number | string
+    setKind?: string
+    setIndex?: number | null
+    complectCode?: string | null
+    complectTitle?: string | null
+    contractType?: string | null
+    supplyTitle?: string | null
+    rows?: NullableJsonNullValueInput | InputJsonValue
+    fileUrl?: string | null
+    status?: string
+    paidAt?: Date | string | null
+    paidSum?: Decimal | DecimalJsLike | number | string | null
+  }
+
+  export type KonstructorInvoiceCreateOrConnectWithoutPaymentsInput = {
+    where: KonstructorInvoiceWhereUniqueInput
+    create: XOR<KonstructorInvoiceCreateWithoutPaymentsInput, KonstructorInvoiceUncheckedCreateWithoutPaymentsInput>
+  }
+
+  export type PortalUpsertWithoutOnecPaymentsInput = {
+    update: XOR<PortalUpdateWithoutOnecPaymentsInput, PortalUncheckedUpdateWithoutOnecPaymentsInput>
+    create: XOR<PortalCreateWithoutOnecPaymentsInput, PortalUncheckedCreateWithoutOnecPaymentsInput>
+    where?: PortalWhereInput
+  }
+
+  export type PortalUpdateToOneWithWhereWithoutOnecPaymentsInput = {
+    where?: PortalWhereInput
+    data: XOR<PortalUpdateWithoutOnecPaymentsInput, PortalUncheckedUpdateWithoutOnecPaymentsInput>
+  }
+
+  export type PortalUpdateWithoutOnecPaymentsInput = {
+    id?: BigIntFieldUpdateOperationsInput | bigint | number
+    created_at?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    updated_at?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    domain?: NullableStringFieldUpdateOperationsInput | string | null
+    key?: NullableStringFieldUpdateOperationsInput | string | null
+    C_REST_CLIENT_ID?: NullableStringFieldUpdateOperationsInput | string | null
+    C_REST_CLIENT_SECRET?: NullableStringFieldUpdateOperationsInput | string | null
+    C_REST_WEB_HOOK_URL?: NullableStringFieldUpdateOperationsInput | string | null
+    number?: IntFieldUpdateOperationsInput | number
+    nestKey?: NullableStringFieldUpdateOperationsInput | string | null
+    nestKonstructorKey?: NullableStringFieldUpdateOperationsInput | string | null
+    nestReportKey?: NullableStringFieldUpdateOperationsInput | string | null
+    nestEventsKey?: NullableStringFieldUpdateOperationsInput | string | null
+    nestServiceKey?: NullableStringFieldUpdateOperationsInput | string | null
+    nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
+    nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
+    vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
+    llmKey?: NullableStringFieldUpdateOperationsInput | string | null
+    llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
+    llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
+    member_id?: NullableStringFieldUpdateOperationsInput | string | null
+    source?: StringFieldUpdateOperationsInput | string
+    approval_status?: NullableStringFieldUpdateOperationsInput | string | null
+    approved_at?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    approved_by?: NullableStringFieldUpdateOperationsInput | string | null
+    bitrix_apps?: bitrix_appsUpdateManyWithoutPortalsNestedInput
+    bitrixlists?: bitrixlistsUpdateManyWithoutPortalsNestedInput
+    btx_companies?: btx_companiesUpdateManyWithoutPortalsNestedInput
+    btx_contacts?: btx_contactsUpdateManyWithoutPortalsNestedInput
+    btx_deals?: btx_dealsUpdateManyWithoutPortalsNestedInput
+    btx_leads?: btx_leadsUpdateManyWithoutPortalsNestedInput
+    btx_rpas?: btx_rpasUpdateManyWithoutPortalsNestedInput
+    btx_users?: BtxUserUpdateManyWithoutPortalsNestedInput
+    callings?: callingsUpdateManyWithoutPortalsNestedInput
+    departaments?: departamentsUpdateManyWithoutPortalsNestedInput
+    offerTemplateImages?: OfferTemplateImageUpdateManyWithoutPortalsNestedInput
+    offerTemplatePortal?: OfferTemplatePortalUpdateManyWithoutPortalsNestedInput
+    offer_zakupki_settings?: offer_zakupki_settingsUpdateManyWithoutPortalsNestedInput
+    portal_contracts?: portal_contractsUpdateManyWithoutPortalsNestedInput
+    portal_measure?: portal_measureUpdateManyWithoutPortalsNestedInput
+    portal_region?: portal_regionUpdateManyWithoutPortalNestedInput
+    clients?: ClientUpdateOneWithoutPortalsNestedInput
+    smarts?: smartsUpdateManyWithoutPortalsNestedInput
+    timezones?: timezonesUpdateManyWithoutPortalsNestedInput
+    userSelectedTemplates?: UserSelectedTemplateUpdateManyWithoutPortalsNestedInput
+    agents?: agentsUpdateManyWithoutPortalNestedInput
+    templates?: TemplateUpdateManyWithoutPortalNestedInput
+    invoiceTemplates?: InvoiceTemplateUpdateManyWithoutPortalNestedInput
+    bxRqs?: bx_rqsUpdateManyWithoutPortalNestedInput
+    marketplace_installs?: marketplace_installsUpdateManyWithoutPortalsNestedInput
+    portal_products?: portal_productsUpdateManyWithoutPortalsNestedInput
+    marketplace_install_components?: marketplace_install_componentsUpdateManyWithoutPortalsNestedInput
+    portal_invites?: portal_invitesUpdateManyWithoutPortalsNestedInput
+    appCaches?: AppCacheUpdateManyWithoutPortalNestedInput
+    shareLinks?: ShareLinkUpdateManyWithoutPortalNestedInput
+    konstructorPublicLinks?: KonstructorPublicLinkUpdateManyWithoutPortalNestedInput
+    offerLetters?: OfferLetterUpdateManyWithoutPortalNestedInput
+    aiSettings?: PortalAiSettingsUpdateOneWithoutPortalNestedInput
+    appSettings?: PortalAppSettingsUpdateManyWithoutPortalNestedInput
+    skapImportFiles?: SkapImportFileUpdateManyWithoutPortalNestedInput
+    skapImportItems?: SkapImportItemUpdateManyWithoutPortalNestedInput
+    skapSessions?: SkapSessionUpdateManyWithoutPortalNestedInput
+    skapSubscriptions?: SkapSubscriptionUpdateManyWithoutPortalNestedInput
+    skapImportRuns?: SkapImportRunUpdateManyWithoutPortalNestedInput
+    questionnaires?: PortalQuestionnaireUpdateManyWithoutPortalNestedInput
+    questionnaireItems?: PortalQuestionnaireItemUpdateManyWithoutPortalNestedInput
+    vendorSuperUsers?: VendorSuperUserUpdateManyWithoutPortalNestedInput
+    portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
+    telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+  }
+
+  export type PortalUncheckedUpdateWithoutOnecPaymentsInput = {
+    id?: BigIntFieldUpdateOperationsInput | bigint | number
+    created_at?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    updated_at?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    domain?: NullableStringFieldUpdateOperationsInput | string | null
+    key?: NullableStringFieldUpdateOperationsInput | string | null
+    C_REST_CLIENT_ID?: NullableStringFieldUpdateOperationsInput | string | null
+    C_REST_CLIENT_SECRET?: NullableStringFieldUpdateOperationsInput | string | null
+    C_REST_WEB_HOOK_URL?: NullableStringFieldUpdateOperationsInput | string | null
+    number?: IntFieldUpdateOperationsInput | number
+    client_id?: NullableBigIntFieldUpdateOperationsInput | bigint | number | null
+    nestKey?: NullableStringFieldUpdateOperationsInput | string | null
+    nestKonstructorKey?: NullableStringFieldUpdateOperationsInput | string | null
+    nestReportKey?: NullableStringFieldUpdateOperationsInput | string | null
+    nestEventsKey?: NullableStringFieldUpdateOperationsInput | string | null
+    nestServiceKey?: NullableStringFieldUpdateOperationsInput | string | null
+    nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
+    nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
+    vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
+    llmKey?: NullableStringFieldUpdateOperationsInput | string | null
+    llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
+    llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
+    member_id?: NullableStringFieldUpdateOperationsInput | string | null
+    source?: StringFieldUpdateOperationsInput | string
+    approval_status?: NullableStringFieldUpdateOperationsInput | string | null
+    approved_at?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    approved_by?: NullableStringFieldUpdateOperationsInput | string | null
+    bitrix_apps?: bitrix_appsUncheckedUpdateManyWithoutPortalsNestedInput
+    bitrixlists?: bitrixlistsUncheckedUpdateManyWithoutPortalsNestedInput
+    btx_companies?: btx_companiesUncheckedUpdateManyWithoutPortalsNestedInput
+    btx_contacts?: btx_contactsUncheckedUpdateManyWithoutPortalsNestedInput
+    btx_deals?: btx_dealsUncheckedUpdateManyWithoutPortalsNestedInput
+    btx_leads?: btx_leadsUncheckedUpdateManyWithoutPortalsNestedInput
+    btx_rpas?: btx_rpasUncheckedUpdateManyWithoutPortalsNestedInput
+    btx_users?: BtxUserUncheckedUpdateManyWithoutPortalsNestedInput
+    callings?: callingsUncheckedUpdateManyWithoutPortalsNestedInput
+    departaments?: departamentsUncheckedUpdateManyWithoutPortalsNestedInput
+    offerTemplateImages?: OfferTemplateImageUncheckedUpdateManyWithoutPortalsNestedInput
+    offerTemplatePortal?: OfferTemplatePortalUncheckedUpdateManyWithoutPortalsNestedInput
+    offer_zakupki_settings?: offer_zakupki_settingsUncheckedUpdateManyWithoutPortalsNestedInput
+    portal_contracts?: portal_contractsUncheckedUpdateManyWithoutPortalsNestedInput
+    portal_measure?: portal_measureUncheckedUpdateManyWithoutPortalsNestedInput
+    portal_region?: portal_regionUncheckedUpdateManyWithoutPortalNestedInput
+    smarts?: smartsUncheckedUpdateManyWithoutPortalsNestedInput
+    timezones?: timezonesUncheckedUpdateManyWithoutPortalsNestedInput
+    userSelectedTemplates?: UserSelectedTemplateUncheckedUpdateManyWithoutPortalsNestedInput
+    agents?: agentsUncheckedUpdateManyWithoutPortalNestedInput
+    templates?: TemplateUncheckedUpdateManyWithoutPortalNestedInput
+    invoiceTemplates?: InvoiceTemplateUncheckedUpdateManyWithoutPortalNestedInput
+    bxRqs?: bx_rqsUncheckedUpdateManyWithoutPortalNestedInput
+    marketplace_installs?: marketplace_installsUncheckedUpdateManyWithoutPortalsNestedInput
+    portal_products?: portal_productsUncheckedUpdateManyWithoutPortalsNestedInput
+    marketplace_install_components?: marketplace_install_componentsUncheckedUpdateManyWithoutPortalsNestedInput
+    portal_invites?: portal_invitesUncheckedUpdateManyWithoutPortalsNestedInput
+    appCaches?: AppCacheUncheckedUpdateManyWithoutPortalNestedInput
+    shareLinks?: ShareLinkUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorPublicLinks?: KonstructorPublicLinkUncheckedUpdateManyWithoutPortalNestedInput
+    offerLetters?: OfferLetterUncheckedUpdateManyWithoutPortalNestedInput
+    aiSettings?: PortalAiSettingsUncheckedUpdateOneWithoutPortalNestedInput
+    appSettings?: PortalAppSettingsUncheckedUpdateManyWithoutPortalNestedInput
+    skapImportFiles?: SkapImportFileUncheckedUpdateManyWithoutPortalNestedInput
+    skapImportItems?: SkapImportItemUncheckedUpdateManyWithoutPortalNestedInput
+    skapSessions?: SkapSessionUncheckedUpdateManyWithoutPortalNestedInput
+    skapSubscriptions?: SkapSubscriptionUncheckedUpdateManyWithoutPortalNestedInput
+    skapImportRuns?: SkapImportRunUncheckedUpdateManyWithoutPortalNestedInput
+    questionnaires?: PortalQuestionnaireUncheckedUpdateManyWithoutPortalNestedInput
+    questionnaireItems?: PortalQuestionnaireItemUncheckedUpdateManyWithoutPortalNestedInput
+    vendorSuperUsers?: VendorSuperUserUncheckedUpdateManyWithoutPortalNestedInput
+    portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
+    telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+  }
+
+  export type KonstructorInvoiceUpsertWithoutPaymentsInput = {
+    update: XOR<KonstructorInvoiceUpdateWithoutPaymentsInput, KonstructorInvoiceUncheckedUpdateWithoutPaymentsInput>
+    create: XOR<KonstructorInvoiceCreateWithoutPaymentsInput, KonstructorInvoiceUncheckedCreateWithoutPaymentsInput>
+    where?: KonstructorInvoiceWhereInput
+  }
+
+  export type KonstructorInvoiceUpdateToOneWithWhereWithoutPaymentsInput = {
+    where?: KonstructorInvoiceWhereInput
+    data: XOR<KonstructorInvoiceUpdateWithoutPaymentsInput, KonstructorInvoiceUncheckedUpdateWithoutPaymentsInput>
+  }
+
+  export type KonstructorInvoiceUpdateWithoutPaymentsInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    createdAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    updatedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    domain?: StringFieldUpdateOperationsInput | string
+    dealId?: IntFieldUpdateOperationsInput | number
+    variantSmartId?: NullableIntFieldUpdateOperationsInput | number | null
+    userId?: NullableIntFieldUpdateOperationsInput | number | null
+    providerRqId?: BigIntFieldUpdateOperationsInput | bigint | number
+    providerName?: NullableStringFieldUpdateOperationsInput | string | null
+    providerInn?: NullableStringFieldUpdateOperationsInput | string | null
+    number?: StringFieldUpdateOperationsInput | string
+    issuedAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    clientInn?: NullableStringFieldUpdateOperationsInput | string | null
+    clientName?: NullableStringFieldUpdateOperationsInput | string | null
+    sum?: DecimalFieldUpdateOperationsInput | Decimal | DecimalJsLike | number | string
+    setKind?: StringFieldUpdateOperationsInput | string
+    setIndex?: NullableIntFieldUpdateOperationsInput | number | null
+    complectCode?: NullableStringFieldUpdateOperationsInput | string | null
+    complectTitle?: NullableStringFieldUpdateOperationsInput | string | null
+    contractType?: NullableStringFieldUpdateOperationsInput | string | null
+    supplyTitle?: NullableStringFieldUpdateOperationsInput | string | null
+    rows?: NullableJsonNullValueInput | InputJsonValue
+    fileUrl?: NullableStringFieldUpdateOperationsInput | string | null
+    status?: StringFieldUpdateOperationsInput | string
+    paidAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    paidSum?: NullableDecimalFieldUpdateOperationsInput | Decimal | DecimalJsLike | number | string | null
+    portal?: PortalUpdateOneRequiredWithoutKonstructorInvoicesNestedInput
+  }
+
+  export type KonstructorInvoiceUncheckedUpdateWithoutPaymentsInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    createdAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    updatedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    portalId?: BigIntFieldUpdateOperationsInput | bigint | number
+    domain?: StringFieldUpdateOperationsInput | string
+    dealId?: IntFieldUpdateOperationsInput | number
+    variantSmartId?: NullableIntFieldUpdateOperationsInput | number | null
+    userId?: NullableIntFieldUpdateOperationsInput | number | null
+    providerRqId?: BigIntFieldUpdateOperationsInput | bigint | number
+    providerName?: NullableStringFieldUpdateOperationsInput | string | null
+    providerInn?: NullableStringFieldUpdateOperationsInput | string | null
+    number?: StringFieldUpdateOperationsInput | string
+    issuedAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    clientInn?: NullableStringFieldUpdateOperationsInput | string | null
+    clientName?: NullableStringFieldUpdateOperationsInput | string | null
+    sum?: DecimalFieldUpdateOperationsInput | Decimal | DecimalJsLike | number | string
+    setKind?: StringFieldUpdateOperationsInput | string
+    setIndex?: NullableIntFieldUpdateOperationsInput | number | null
+    complectCode?: NullableStringFieldUpdateOperationsInput | string | null
+    complectTitle?: NullableStringFieldUpdateOperationsInput | string | null
+    contractType?: NullableStringFieldUpdateOperationsInput | string | null
+    supplyTitle?: NullableStringFieldUpdateOperationsInput | string | null
+    rows?: NullableJsonNullValueInput | InputJsonValue
+    fileUrl?: NullableStringFieldUpdateOperationsInput | string | null
+    status?: StringFieldUpdateOperationsInput | string
+    paidAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    paidSum?: NullableDecimalFieldUpdateOperationsInput | Decimal | DecimalJsLike | number | string | null
+  }
+
   export type PortalCreateWithoutPortalUsersInput = {
     id?: bigint | number
     created_at?: Date | string | null
@@ -191395,6 +196466,7 @@ export namespace Prisma {
     nestWebhooksKey?: string | null
     nestScheduleKey?: string | null
     vibeKey?: string | null
+    onecKey?: string | null
     llmKey?: string | null
     llmBaseUrl?: string | null
     llmModelName?: string | null
@@ -191446,6 +196518,8 @@ export namespace Prisma {
     questionnaireItems?: PortalQuestionnaireItemCreateNestedManyWithoutPortalInput
     vendorSuperUsers?: VendorSuperUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutPortalUsersInput = {
@@ -191467,6 +196541,7 @@ export namespace Prisma {
     nestWebhooksKey?: string | null
     nestScheduleKey?: string | null
     vibeKey?: string | null
+    onecKey?: string | null
     llmKey?: string | null
     llmBaseUrl?: string | null
     llmModelName?: string | null
@@ -191517,6 +196592,8 @@ export namespace Prisma {
     questionnaireItems?: PortalQuestionnaireItemUncheckedCreateNestedManyWithoutPortalInput
     vendorSuperUsers?: VendorSuperUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutPortalUsersInput = {
@@ -191596,6 +196673,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -191647,6 +196725,8 @@ export namespace Prisma {
     questionnaireItems?: PortalQuestionnaireItemUpdateManyWithoutPortalNestedInput
     vendorSuperUsers?: VendorSuperUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutPortalUsersInput = {
@@ -191668,6 +196748,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -191718,6 +196799,8 @@ export namespace Prisma {
     questionnaireItems?: PortalQuestionnaireItemUncheckedUpdateManyWithoutPortalNestedInput
     vendorSuperUsers?: VendorSuperUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
   }
 
   export type UserUpsertWithoutPortalUsersInput = {
@@ -191787,6 +196870,7 @@ export namespace Prisma {
     nestWebhooksKey?: string | null
     nestScheduleKey?: string | null
     vibeKey?: string | null
+    onecKey?: string | null
     llmKey?: string | null
     llmBaseUrl?: string | null
     llmModelName?: string | null
@@ -191838,6 +196922,8 @@ export namespace Prisma {
     questionnaireItems?: PortalQuestionnaireItemCreateNestedManyWithoutPortalInput
     vendorSuperUsers?: VendorSuperUserCreateNestedManyWithoutPortalInput
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutTelegramBindingsInput = {
@@ -191859,6 +196945,7 @@ export namespace Prisma {
     nestWebhooksKey?: string | null
     nestScheduleKey?: string | null
     vibeKey?: string | null
+    onecKey?: string | null
     llmKey?: string | null
     llmBaseUrl?: string | null
     llmModelName?: string | null
@@ -191909,6 +196996,8 @@ export namespace Prisma {
     questionnaireItems?: PortalQuestionnaireItemUncheckedCreateNestedManyWithoutPortalInput
     vendorSuperUsers?: VendorSuperUserUncheckedCreateNestedManyWithoutPortalInput
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutTelegramBindingsInput = {
@@ -191988,6 +197077,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -192039,6 +197129,8 @@ export namespace Prisma {
     questionnaireItems?: PortalQuestionnaireItemUpdateManyWithoutPortalNestedInput
     vendorSuperUsers?: VendorSuperUserUpdateManyWithoutPortalNestedInput
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutTelegramBindingsInput = {
@@ -192060,6 +197152,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -192110,6 +197203,8 @@ export namespace Prisma {
     questionnaireItems?: PortalQuestionnaireItemUncheckedUpdateManyWithoutPortalNestedInput
     vendorSuperUsers?: VendorSuperUserUncheckedUpdateManyWithoutPortalNestedInput
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
   }
 
   export type UserUpsertWithoutTelegramBindingsInput = {
@@ -192179,6 +197274,7 @@ export namespace Prisma {
     nestWebhooksKey?: string | null
     nestScheduleKey?: string | null
     vibeKey?: string | null
+    onecKey?: string | null
     llmKey?: string | null
     llmBaseUrl?: string | null
     llmModelName?: string | null
@@ -192230,6 +197326,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserCreateNestedManyWithoutPortalInput
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutAiSettingsInput = {
@@ -192251,6 +197349,7 @@ export namespace Prisma {
     nestWebhooksKey?: string | null
     nestScheduleKey?: string | null
     vibeKey?: string | null
+    onecKey?: string | null
     llmKey?: string | null
     llmBaseUrl?: string | null
     llmModelName?: string | null
@@ -192301,6 +197400,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUncheckedCreateNestedManyWithoutPortalInput
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutAiSettingsInput = {
@@ -192337,6 +197438,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -192388,6 +197490,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUpdateManyWithoutPortalNestedInput
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutAiSettingsInput = {
@@ -192409,6 +197513,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -192459,6 +197564,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUncheckedUpdateManyWithoutPortalNestedInput
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
   }
 
   export type PortalCreateWithoutAppSettingsInput = {
@@ -192479,6 +197586,7 @@ export namespace Prisma {
     nestWebhooksKey?: string | null
     nestScheduleKey?: string | null
     vibeKey?: string | null
+    onecKey?: string | null
     llmKey?: string | null
     llmBaseUrl?: string | null
     llmModelName?: string | null
@@ -192530,6 +197638,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserCreateNestedManyWithoutPortalInput
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutAppSettingsInput = {
@@ -192551,6 +197661,7 @@ export namespace Prisma {
     nestWebhooksKey?: string | null
     nestScheduleKey?: string | null
     vibeKey?: string | null
+    onecKey?: string | null
     llmKey?: string | null
     llmBaseUrl?: string | null
     llmModelName?: string | null
@@ -192601,6 +197712,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUncheckedCreateNestedManyWithoutPortalInput
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutAppSettingsInput = {
@@ -192637,6 +197750,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -192688,6 +197802,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUpdateManyWithoutPortalNestedInput
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutAppSettingsInput = {
@@ -192709,6 +197825,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -192759,6 +197876,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUncheckedUpdateManyWithoutPortalNestedInput
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
   }
 
   export type PortalCreateWithoutVendorSuperUsersInput = {
@@ -192779,6 +197898,7 @@ export namespace Prisma {
     nestWebhooksKey?: string | null
     nestScheduleKey?: string | null
     vibeKey?: string | null
+    onecKey?: string | null
     llmKey?: string | null
     llmBaseUrl?: string | null
     llmModelName?: string | null
@@ -192830,6 +197950,8 @@ export namespace Prisma {
     questionnaireItems?: PortalQuestionnaireItemCreateNestedManyWithoutPortalInput
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutVendorSuperUsersInput = {
@@ -192851,6 +197973,7 @@ export namespace Prisma {
     nestWebhooksKey?: string | null
     nestScheduleKey?: string | null
     vibeKey?: string | null
+    onecKey?: string | null
     llmKey?: string | null
     llmBaseUrl?: string | null
     llmModelName?: string | null
@@ -192901,6 +198024,8 @@ export namespace Prisma {
     questionnaireItems?: PortalQuestionnaireItemUncheckedCreateNestedManyWithoutPortalInput
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutVendorSuperUsersInput = {
@@ -192937,6 +198062,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -192988,6 +198114,8 @@ export namespace Prisma {
     questionnaireItems?: PortalQuestionnaireItemUpdateManyWithoutPortalNestedInput
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutVendorSuperUsersInput = {
@@ -193009,6 +198137,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -193059,6 +198188,8 @@ export namespace Prisma {
     questionnaireItems?: PortalQuestionnaireItemUncheckedUpdateManyWithoutPortalNestedInput
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
   }
 
   export type PortalCreateWithoutQuestionnairesInput = {
@@ -193079,6 +198210,7 @@ export namespace Prisma {
     nestWebhooksKey?: string | null
     nestScheduleKey?: string | null
     vibeKey?: string | null
+    onecKey?: string | null
     llmKey?: string | null
     llmBaseUrl?: string | null
     llmModelName?: string | null
@@ -193130,6 +198262,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserCreateNestedManyWithoutPortalInput
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutQuestionnairesInput = {
@@ -193151,6 +198285,7 @@ export namespace Prisma {
     nestWebhooksKey?: string | null
     nestScheduleKey?: string | null
     vibeKey?: string | null
+    onecKey?: string | null
     llmKey?: string | null
     llmBaseUrl?: string | null
     llmModelName?: string | null
@@ -193201,6 +198336,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUncheckedCreateNestedManyWithoutPortalInput
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutQuestionnairesInput = {
@@ -193317,6 +198454,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -193368,6 +198506,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUpdateManyWithoutPortalNestedInput
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutQuestionnairesInput = {
@@ -193389,6 +198529,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -193439,6 +198580,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUncheckedUpdateManyWithoutPortalNestedInput
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
   }
 
   export type PortalQuestionnaireItemUpsertWithWhereUniqueWithoutQuestionnaireInput = {
@@ -193526,6 +198669,7 @@ export namespace Prisma {
     nestWebhooksKey?: string | null
     nestScheduleKey?: string | null
     vibeKey?: string | null
+    onecKey?: string | null
     llmKey?: string | null
     llmBaseUrl?: string | null
     llmModelName?: string | null
@@ -193577,6 +198721,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserCreateNestedManyWithoutPortalInput
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutQuestionnaireItemsInput = {
@@ -193598,6 +198744,7 @@ export namespace Prisma {
     nestWebhooksKey?: string | null
     nestScheduleKey?: string | null
     vibeKey?: string | null
+    onecKey?: string | null
     llmKey?: string | null
     llmBaseUrl?: string | null
     llmModelName?: string | null
@@ -193648,6 +198795,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUncheckedCreateNestedManyWithoutPortalInput
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutQuestionnaireItemsInput = {
@@ -193777,6 +198926,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -193828,6 +198978,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUpdateManyWithoutPortalNestedInput
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutQuestionnaireItemsInput = {
@@ -193849,6 +199001,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -193899,6 +199052,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUncheckedUpdateManyWithoutPortalNestedInput
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
   }
 
   export type PortalQuestionnaireItemOptionUpsertWithWhereUniqueWithoutItemInput = {
@@ -194108,6 +199263,7 @@ export namespace Prisma {
     nestWebhooksKey?: string | null
     nestScheduleKey?: string | null
     vibeKey?: string | null
+    onecKey?: string | null
     llmKey?: string | null
     llmBaseUrl?: string | null
     llmModelName?: string | null
@@ -194159,6 +199315,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserCreateNestedManyWithoutPortalInput
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutSkapImportFilesInput = {
@@ -194180,6 +199338,7 @@ export namespace Prisma {
     nestWebhooksKey?: string | null
     nestScheduleKey?: string | null
     vibeKey?: string | null
+    onecKey?: string | null
     llmKey?: string | null
     llmBaseUrl?: string | null
     llmModelName?: string | null
@@ -194230,6 +199389,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUncheckedCreateNestedManyWithoutPortalInput
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutSkapImportFilesInput = {
@@ -194324,6 +199485,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -194375,6 +199537,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUpdateManyWithoutPortalNestedInput
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutSkapImportFilesInput = {
@@ -194396,6 +199560,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -194446,6 +199611,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUncheckedUpdateManyWithoutPortalNestedInput
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
   }
 
   export type SkapImportItemUpsertWithWhereUniqueWithoutFileInput = {
@@ -194482,6 +199649,7 @@ export namespace Prisma {
     nestWebhooksKey?: string | null
     nestScheduleKey?: string | null
     vibeKey?: string | null
+    onecKey?: string | null
     llmKey?: string | null
     llmBaseUrl?: string | null
     llmModelName?: string | null
@@ -194533,6 +199701,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserCreateNestedManyWithoutPortalInput
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutSkapImportItemsInput = {
@@ -194554,6 +199724,7 @@ export namespace Prisma {
     nestWebhooksKey?: string | null
     nestScheduleKey?: string | null
     vibeKey?: string | null
+    onecKey?: string | null
     llmKey?: string | null
     llmBaseUrl?: string | null
     llmModelName?: string | null
@@ -194604,6 +199775,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUncheckedCreateNestedManyWithoutPortalInput
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutSkapImportItemsInput = {
@@ -194785,6 +199958,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -194836,6 +200010,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUpdateManyWithoutPortalNestedInput
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutSkapImportItemsInput = {
@@ -194857,6 +200033,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -194907,6 +200084,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUncheckedUpdateManyWithoutPortalNestedInput
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
   }
 
   export type SkapImportFileUpsertWithoutItemsInput = {
@@ -195006,6 +200185,7 @@ export namespace Prisma {
     nestWebhooksKey?: string | null
     nestScheduleKey?: string | null
     vibeKey?: string | null
+    onecKey?: string | null
     llmKey?: string | null
     llmBaseUrl?: string | null
     llmModelName?: string | null
@@ -195057,6 +200237,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserCreateNestedManyWithoutPortalInput
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutSkapSessionsInput = {
@@ -195078,6 +200260,7 @@ export namespace Prisma {
     nestWebhooksKey?: string | null
     nestScheduleKey?: string | null
     vibeKey?: string | null
+    onecKey?: string | null
     llmKey?: string | null
     llmBaseUrl?: string | null
     llmModelName?: string | null
@@ -195128,6 +200311,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUncheckedCreateNestedManyWithoutPortalInput
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutSkapSessionsInput = {
@@ -195217,6 +200402,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -195268,6 +200454,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUpdateManyWithoutPortalNestedInput
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutSkapSessionsInput = {
@@ -195289,6 +200477,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -195339,6 +200528,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUncheckedUpdateManyWithoutPortalNestedInput
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
   }
 
   export type SkapImportItemUpsertWithoutSessionsInput = {
@@ -195418,6 +200609,7 @@ export namespace Prisma {
     nestWebhooksKey?: string | null
     nestScheduleKey?: string | null
     vibeKey?: string | null
+    onecKey?: string | null
     llmKey?: string | null
     llmBaseUrl?: string | null
     llmModelName?: string | null
@@ -195469,6 +200661,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserCreateNestedManyWithoutPortalInput
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutSkapSubscriptionsInput = {
@@ -195490,6 +200684,7 @@ export namespace Prisma {
     nestWebhooksKey?: string | null
     nestScheduleKey?: string | null
     vibeKey?: string | null
+    onecKey?: string | null
     llmKey?: string | null
     llmBaseUrl?: string | null
     llmModelName?: string | null
@@ -195540,6 +200735,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUncheckedCreateNestedManyWithoutPortalInput
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutSkapSubscriptionsInput = {
@@ -195629,6 +200826,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -195680,6 +200878,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUpdateManyWithoutPortalNestedInput
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutSkapSubscriptionsInput = {
@@ -195701,6 +200901,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -195751,6 +200952,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUncheckedUpdateManyWithoutPortalNestedInput
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
   }
 
   export type SkapImportItemUpsertWithoutSubscriptionsInput = {
@@ -195830,6 +201033,7 @@ export namespace Prisma {
     nestWebhooksKey?: string | null
     nestScheduleKey?: string | null
     vibeKey?: string | null
+    onecKey?: string | null
     llmKey?: string | null
     llmBaseUrl?: string | null
     llmModelName?: string | null
@@ -195881,6 +201085,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserCreateNestedManyWithoutPortalInput
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutSkapImportRunsInput = {
@@ -195902,6 +201108,7 @@ export namespace Prisma {
     nestWebhooksKey?: string | null
     nestScheduleKey?: string | null
     vibeKey?: string | null
+    onecKey?: string | null
     llmKey?: string | null
     llmBaseUrl?: string | null
     llmModelName?: string | null
@@ -195952,6 +201159,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUncheckedCreateNestedManyWithoutPortalInput
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutSkapImportRunsInput = {
@@ -195988,6 +201197,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -196039,6 +201249,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUpdateManyWithoutPortalNestedInput
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutSkapImportRunsInput = {
@@ -196060,6 +201272,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -196110,6 +201323,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUncheckedUpdateManyWithoutPortalNestedInput
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
   }
 
   export type countersCreateWithoutRq_counterInput = {
@@ -196558,6 +201773,7 @@ export namespace Prisma {
     nestWebhooksKey?: string | null
     nestScheduleKey?: string | null
     vibeKey?: string | null
+    onecKey?: string | null
     llmKey?: string | null
     llmBaseUrl?: string | null
     llmModelName?: string | null
@@ -196609,6 +201825,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserCreateNestedManyWithoutPortalInput
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutSmartsInput = {
@@ -196630,6 +201848,7 @@ export namespace Prisma {
     nestWebhooksKey?: string | null
     nestScheduleKey?: string | null
     vibeKey?: string | null
+    onecKey?: string | null
     llmKey?: string | null
     llmBaseUrl?: string | null
     llmModelName?: string | null
@@ -196680,6 +201899,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUncheckedCreateNestedManyWithoutPortalInput
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutSmartsInput = {
@@ -196716,6 +201937,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -196767,6 +201989,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUpdateManyWithoutPortalNestedInput
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutSmartsInput = {
@@ -196788,6 +202012,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -196838,6 +202063,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUncheckedUpdateManyWithoutPortalNestedInput
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
   }
 
   export type telescope_entries_tagsCreateWithoutTelescope_entriesInput = {
@@ -197292,6 +202519,7 @@ export namespace Prisma {
     nestWebhooksKey?: string | null
     nestScheduleKey?: string | null
     vibeKey?: string | null
+    onecKey?: string | null
     llmKey?: string | null
     llmBaseUrl?: string | null
     llmModelName?: string | null
@@ -197343,6 +202571,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserCreateNestedManyWithoutPortalInput
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutTemplatesInput = {
@@ -197364,6 +202594,7 @@ export namespace Prisma {
     nestWebhooksKey?: string | null
     nestScheduleKey?: string | null
     vibeKey?: string | null
+    onecKey?: string | null
     llmKey?: string | null
     llmBaseUrl?: string | null
     llmModelName?: string | null
@@ -197414,6 +202645,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUncheckedCreateNestedManyWithoutPortalInput
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutTemplatesInput = {
@@ -197482,6 +202715,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -197533,6 +202767,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUpdateManyWithoutPortalNestedInput
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutTemplatesInput = {
@@ -197554,6 +202790,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -197604,6 +202841,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUncheckedUpdateManyWithoutPortalNestedInput
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
   }
 
   export type PortalCreateWithoutTimezonesInput = {
@@ -197624,6 +202863,7 @@ export namespace Prisma {
     nestWebhooksKey?: string | null
     nestScheduleKey?: string | null
     vibeKey?: string | null
+    onecKey?: string | null
     llmKey?: string | null
     llmBaseUrl?: string | null
     llmModelName?: string | null
@@ -197675,6 +202915,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserCreateNestedManyWithoutPortalInput
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutTimezonesInput = {
@@ -197696,6 +202938,7 @@ export namespace Prisma {
     nestWebhooksKey?: string | null
     nestScheduleKey?: string | null
     vibeKey?: string | null
+    onecKey?: string | null
     llmKey?: string | null
     llmBaseUrl?: string | null
     llmModelName?: string | null
@@ -197746,6 +202989,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUncheckedCreateNestedManyWithoutPortalInput
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutTimezonesInput = {
@@ -197782,6 +203027,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -197833,6 +203079,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUpdateManyWithoutPortalNestedInput
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutTimezonesInput = {
@@ -197854,6 +203102,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -197904,6 +203153,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUncheckedUpdateManyWithoutPortalNestedInput
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
   }
 
   export type ClientCreateWithoutUsersInput = {
@@ -198192,6 +203443,7 @@ export namespace Prisma {
     nestWebhooksKey?: string | null
     nestScheduleKey?: string | null
     vibeKey?: string | null
+    onecKey?: string | null
     llmKey?: string | null
     llmBaseUrl?: string | null
     llmModelName?: string | null
@@ -198243,6 +203495,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserCreateNestedManyWithoutPortalInput
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutBitrix_appsInput = {
@@ -198264,6 +203518,7 @@ export namespace Prisma {
     nestWebhooksKey?: string | null
     nestScheduleKey?: string | null
     vibeKey?: string | null
+    onecKey?: string | null
     llmKey?: string | null
     llmBaseUrl?: string | null
     llmModelName?: string | null
@@ -198314,6 +203569,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUncheckedCreateNestedManyWithoutPortalInput
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutBitrix_appsInput = {
@@ -198481,6 +203738,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -198532,6 +203790,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUpdateManyWithoutPortalNestedInput
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutBitrix_appsInput = {
@@ -198553,6 +203813,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -198603,6 +203864,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUncheckedUpdateManyWithoutPortalNestedInput
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
   }
 
   export type bitrix_tokensUpsertWithWhereUniqueWithoutBitrix_appsInput = {
@@ -198740,6 +204003,7 @@ export namespace Prisma {
     nestWebhooksKey?: string | null
     nestScheduleKey?: string | null
     vibeKey?: string | null
+    onecKey?: string | null
     llmKey?: string | null
     llmBaseUrl?: string | null
     llmModelName?: string | null
@@ -198791,6 +204055,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserCreateNestedManyWithoutPortalInput
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutBtx_contactsInput = {
@@ -198812,6 +204078,7 @@ export namespace Prisma {
     nestWebhooksKey?: string | null
     nestScheduleKey?: string | null
     vibeKey?: string | null
+    onecKey?: string | null
     llmKey?: string | null
     llmBaseUrl?: string | null
     llmModelName?: string | null
@@ -198862,6 +204129,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUncheckedCreateNestedManyWithoutPortalInput
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutBtx_contactsInput = {
@@ -198898,6 +204167,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -198949,6 +204219,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUpdateManyWithoutPortalNestedInput
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutBtx_contactsInput = {
@@ -198970,6 +204242,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -199020,6 +204293,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUncheckedUpdateManyWithoutPortalNestedInput
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
   }
 
   export type PortalCreateWithoutBxRqsInput = {
@@ -199040,6 +204315,7 @@ export namespace Prisma {
     nestWebhooksKey?: string | null
     nestScheduleKey?: string | null
     vibeKey?: string | null
+    onecKey?: string | null
     llmKey?: string | null
     llmBaseUrl?: string | null
     llmModelName?: string | null
@@ -199091,6 +204367,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserCreateNestedManyWithoutPortalInput
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutBxRqsInput = {
@@ -199112,6 +204390,7 @@ export namespace Prisma {
     nestWebhooksKey?: string | null
     nestScheduleKey?: string | null
     vibeKey?: string | null
+    onecKey?: string | null
     llmKey?: string | null
     llmBaseUrl?: string | null
     llmModelName?: string | null
@@ -199162,6 +204441,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUncheckedCreateNestedManyWithoutPortalInput
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutBxRqsInput = {
@@ -199198,6 +204479,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -199249,6 +204531,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUpdateManyWithoutPortalNestedInput
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutBxRqsInput = {
@@ -199270,6 +204554,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -199320,6 +204605,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUncheckedUpdateManyWithoutPortalNestedInput
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
   }
 
   export type complectsCreateWithoutComplect_infoblockInput = {
@@ -201085,6 +206372,7 @@ export namespace Prisma {
     nestWebhooksKey?: string | null
     nestScheduleKey?: string | null
     vibeKey?: string | null
+    onecKey?: string | null
     llmKey?: string | null
     llmBaseUrl?: string | null
     llmModelName?: string | null
@@ -201136,6 +206424,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserCreateNestedManyWithoutPortalInput
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutOfferTemplatePortalInput = {
@@ -201157,6 +206447,7 @@ export namespace Prisma {
     nestWebhooksKey?: string | null
     nestScheduleKey?: string | null
     vibeKey?: string | null
+    onecKey?: string | null
     llmKey?: string | null
     llmBaseUrl?: string | null
     llmModelName?: string | null
@@ -201207,6 +206498,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUncheckedCreateNestedManyWithoutPortalInput
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutOfferTemplatePortalInput = {
@@ -201328,6 +206621,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -201379,6 +206673,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUpdateManyWithoutPortalNestedInput
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutOfferTemplatePortalInput = {
@@ -201400,6 +206696,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -201450,6 +206747,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUncheckedUpdateManyWithoutPortalNestedInput
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
   }
 
   export type OfferTemplateFontCreateWithoutOffer_templatesInput = {
@@ -201726,6 +207025,7 @@ export namespace Prisma {
     nestWebhooksKey?: string | null
     nestScheduleKey?: string | null
     vibeKey?: string | null
+    onecKey?: string | null
     llmKey?: string | null
     llmBaseUrl?: string | null
     llmModelName?: string | null
@@ -201777,6 +207077,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserCreateNestedManyWithoutPortalInput
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutOffer_zakupki_settingsInput = {
@@ -201798,6 +207100,7 @@ export namespace Prisma {
     nestWebhooksKey?: string | null
     nestScheduleKey?: string | null
     vibeKey?: string | null
+    onecKey?: string | null
     llmKey?: string | null
     llmBaseUrl?: string | null
     llmModelName?: string | null
@@ -201848,6 +207151,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUncheckedCreateNestedManyWithoutPortalInput
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutOffer_zakupki_settingsInput = {
@@ -201884,6 +207189,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -201935,6 +207241,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUpdateManyWithoutPortalNestedInput
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutOffer_zakupki_settingsInput = {
@@ -201956,6 +207264,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -202006,6 +207315,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUncheckedUpdateManyWithoutPortalNestedInput
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
   }
 
   export type garant_prof_pricesCreateWithoutSuppliesInput = {
@@ -202167,6 +207478,7 @@ export namespace Prisma {
     nestWebhooksKey?: string | null
     nestScheduleKey?: string | null
     vibeKey?: string | null
+    onecKey?: string | null
     llmKey?: string | null
     llmBaseUrl?: string | null
     llmModelName?: string | null
@@ -202218,6 +207530,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserCreateNestedManyWithoutPortalInput
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutUserSelectedTemplatesInput = {
@@ -202239,6 +207553,7 @@ export namespace Prisma {
     nestWebhooksKey?: string | null
     nestScheduleKey?: string | null
     vibeKey?: string | null
+    onecKey?: string | null
     llmKey?: string | null
     llmBaseUrl?: string | null
     llmModelName?: string | null
@@ -202289,6 +207604,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUncheckedCreateNestedManyWithoutPortalInput
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutUserSelectedTemplatesInput = {
@@ -202410,6 +207727,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -202461,6 +207779,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUpdateManyWithoutPortalNestedInput
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutUserSelectedTemplatesInput = {
@@ -202482,6 +207802,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -202532,6 +207853,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUncheckedUpdateManyWithoutPortalNestedInput
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
   }
 
   export type PortalCreateWithoutPortal_regionInput = {
@@ -202552,6 +207875,7 @@ export namespace Prisma {
     nestWebhooksKey?: string | null
     nestScheduleKey?: string | null
     vibeKey?: string | null
+    onecKey?: string | null
     llmKey?: string | null
     llmBaseUrl?: string | null
     llmModelName?: string | null
@@ -202603,6 +207927,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserCreateNestedManyWithoutPortalInput
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutPortal_regionInput = {
@@ -202624,6 +207950,7 @@ export namespace Prisma {
     nestWebhooksKey?: string | null
     nestScheduleKey?: string | null
     vibeKey?: string | null
+    onecKey?: string | null
     llmKey?: string | null
     llmBaseUrl?: string | null
     llmModelName?: string | null
@@ -202674,6 +208001,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUncheckedCreateNestedManyWithoutPortalInput
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutPortal_regionInput = {
@@ -202776,6 +208105,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -202827,6 +208157,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUpdateManyWithoutPortalNestedInput
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutPortal_regionInput = {
@@ -202848,6 +208180,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -202898,6 +208231,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUncheckedUpdateManyWithoutPortalNestedInput
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
   }
 
   export type regionsUpsertWithoutPortal_regionInput = {
@@ -203244,6 +208579,7 @@ export namespace Prisma {
     nestWebhooksKey?: string | null
     nestScheduleKey?: string | null
     vibeKey?: string | null
+    onecKey?: string | null
     llmKey?: string | null
     llmBaseUrl?: string | null
     llmModelName?: string | null
@@ -203295,6 +208631,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserCreateNestedManyWithoutPortalInput
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutOfferTemplateImagesInput = {
@@ -203316,6 +208654,7 @@ export namespace Prisma {
     nestWebhooksKey?: string | null
     nestScheduleKey?: string | null
     vibeKey?: string | null
+    onecKey?: string | null
     llmKey?: string | null
     llmBaseUrl?: string | null
     llmModelName?: string | null
@@ -203366,6 +208705,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUncheckedCreateNestedManyWithoutPortalInput
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutOfferTemplateImagesInput = {
@@ -203490,6 +208831,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -203541,6 +208883,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUpdateManyWithoutPortalNestedInput
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutOfferTemplateImagesInput = {
@@ -203562,6 +208906,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -203612,6 +208957,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUncheckedUpdateManyWithoutPortalNestedInput
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
   }
 
   export type OfferTemplatePageBlockUpsertWithWhereUniqueWithoutOfferTemplateImageInput = {
@@ -204374,6 +209721,7 @@ export namespace Prisma {
     nestWebhooksKey?: string | null
     nestScheduleKey?: string | null
     vibeKey?: string | null
+    onecKey?: string | null
     llmKey?: string | null
     llmBaseUrl?: string | null
     llmModelName?: string | null
@@ -204425,6 +209773,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserCreateNestedManyWithoutPortalInput
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutBtx_usersInput = {
@@ -204446,6 +209796,7 @@ export namespace Prisma {
     nestWebhooksKey?: string | null
     nestScheduleKey?: string | null
     vibeKey?: string | null
+    onecKey?: string | null
     llmKey?: string | null
     llmBaseUrl?: string | null
     llmModelName?: string | null
@@ -204496,6 +209847,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUncheckedCreateNestedManyWithoutPortalInput
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutBtx_usersInput = {
@@ -204532,6 +209885,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -204583,6 +209937,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUpdateManyWithoutPortalNestedInput
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutBtx_usersInput = {
@@ -204604,6 +209960,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -204654,6 +210011,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUncheckedUpdateManyWithoutPortalNestedInput
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
   }
 
   export type agentsCreateWithoutInvoiceTemplatesInput = {
@@ -204705,6 +210064,7 @@ export namespace Prisma {
     nestWebhooksKey?: string | null
     nestScheduleKey?: string | null
     vibeKey?: string | null
+    onecKey?: string | null
     llmKey?: string | null
     llmBaseUrl?: string | null
     llmModelName?: string | null
@@ -204756,6 +210116,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserCreateNestedManyWithoutPortalInput
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutInvoiceTemplatesInput = {
@@ -204777,6 +210139,7 @@ export namespace Prisma {
     nestWebhooksKey?: string | null
     nestScheduleKey?: string | null
     vibeKey?: string | null
+    onecKey?: string | null
     llmKey?: string | null
     llmBaseUrl?: string | null
     llmModelName?: string | null
@@ -204827,6 +210190,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUncheckedCreateNestedManyWithoutPortalInput
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutInvoiceTemplatesInput = {
@@ -204900,6 +210265,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -204951,6 +210317,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUpdateManyWithoutPortalNestedInput
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutInvoiceTemplatesInput = {
@@ -204972,6 +210340,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -205022,6 +210391,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUncheckedUpdateManyWithoutPortalNestedInput
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
   }
 
   export type marketplace_install_componentsCreateWithoutMarketplace_installsInput = {
@@ -205113,6 +210484,7 @@ export namespace Prisma {
     nestWebhooksKey?: string | null
     nestScheduleKey?: string | null
     vibeKey?: string | null
+    onecKey?: string | null
     llmKey?: string | null
     llmBaseUrl?: string | null
     llmModelName?: string | null
@@ -205164,6 +210536,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserCreateNestedManyWithoutPortalInput
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutMarketplace_installsInput = {
@@ -205185,6 +210559,7 @@ export namespace Prisma {
     nestWebhooksKey?: string | null
     nestScheduleKey?: string | null
     vibeKey?: string | null
+    onecKey?: string | null
     llmKey?: string | null
     llmBaseUrl?: string | null
     llmModelName?: string | null
@@ -205235,6 +210610,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUncheckedCreateNestedManyWithoutPortalInput
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutMarketplace_installsInput = {
@@ -205324,6 +210701,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -205375,6 +210753,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUpdateManyWithoutPortalNestedInput
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutMarketplace_installsInput = {
@@ -205396,6 +210776,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -205446,6 +210827,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUncheckedUpdateManyWithoutPortalNestedInput
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
   }
 
   export type PortalCreateWithoutPortal_productsInput = {
@@ -205466,6 +210849,7 @@ export namespace Prisma {
     nestWebhooksKey?: string | null
     nestScheduleKey?: string | null
     vibeKey?: string | null
+    onecKey?: string | null
     llmKey?: string | null
     llmBaseUrl?: string | null
     llmModelName?: string | null
@@ -205517,6 +210901,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserCreateNestedManyWithoutPortalInput
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutPortal_productsInput = {
@@ -205538,6 +210924,7 @@ export namespace Prisma {
     nestWebhooksKey?: string | null
     nestScheduleKey?: string | null
     vibeKey?: string | null
+    onecKey?: string | null
     llmKey?: string | null
     llmBaseUrl?: string | null
     llmModelName?: string | null
@@ -205588,6 +210975,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUncheckedCreateNestedManyWithoutPortalInput
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutPortal_productsInput = {
@@ -205624,6 +211013,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -205675,6 +211065,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUpdateManyWithoutPortalNestedInput
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutPortal_productsInput = {
@@ -205696,6 +211088,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -205746,6 +211139,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUncheckedUpdateManyWithoutPortalNestedInput
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
   }
 
   export type marketplace_installsCreateWithoutMarketplace_install_componentsInput = {
@@ -205823,6 +211218,7 @@ export namespace Prisma {
     nestWebhooksKey?: string | null
     nestScheduleKey?: string | null
     vibeKey?: string | null
+    onecKey?: string | null
     llmKey?: string | null
     llmBaseUrl?: string | null
     llmModelName?: string | null
@@ -205874,6 +211270,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserCreateNestedManyWithoutPortalInput
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutMarketplace_install_componentsInput = {
@@ -205895,6 +211293,7 @@ export namespace Prisma {
     nestWebhooksKey?: string | null
     nestScheduleKey?: string | null
     vibeKey?: string | null
+    onecKey?: string | null
     llmKey?: string | null
     llmBaseUrl?: string | null
     llmModelName?: string | null
@@ -205945,6 +211344,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUncheckedCreateNestedManyWithoutPortalInput
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutMarketplace_install_componentsInput = {
@@ -206044,6 +211445,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -206095,6 +211497,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUpdateManyWithoutPortalNestedInput
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutMarketplace_install_componentsInput = {
@@ -206116,6 +211520,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -206166,6 +211571,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUncheckedUpdateManyWithoutPortalNestedInput
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
   }
 
   export type ClientCreateWithoutPortal_invitesInput = {
@@ -206215,6 +211622,7 @@ export namespace Prisma {
     nestWebhooksKey?: string | null
     nestScheduleKey?: string | null
     vibeKey?: string | null
+    onecKey?: string | null
     llmKey?: string | null
     llmBaseUrl?: string | null
     llmModelName?: string | null
@@ -206266,6 +211674,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserCreateNestedManyWithoutPortalInput
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutPortal_invitesInput = {
@@ -206287,6 +211697,7 @@ export namespace Prisma {
     nestWebhooksKey?: string | null
     nestScheduleKey?: string | null
     vibeKey?: string | null
+    onecKey?: string | null
     llmKey?: string | null
     llmBaseUrl?: string | null
     llmModelName?: string | null
@@ -206337,6 +211748,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUncheckedCreateNestedManyWithoutPortalInput
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutPortal_invitesInput = {
@@ -206408,6 +211821,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -206459,6 +211873,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUpdateManyWithoutPortalNestedInput
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutPortal_invitesInput = {
@@ -206480,6 +211896,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -206530,6 +211947,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUncheckedUpdateManyWithoutPortalNestedInput
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
   }
 
   export type PortalCreateWithoutAppCachesInput = {
@@ -206550,6 +211969,7 @@ export namespace Prisma {
     nestWebhooksKey?: string | null
     nestScheduleKey?: string | null
     vibeKey?: string | null
+    onecKey?: string | null
     llmKey?: string | null
     llmBaseUrl?: string | null
     llmModelName?: string | null
@@ -206601,6 +212021,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserCreateNestedManyWithoutPortalInput
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutAppCachesInput = {
@@ -206622,6 +212044,7 @@ export namespace Prisma {
     nestWebhooksKey?: string | null
     nestScheduleKey?: string | null
     vibeKey?: string | null
+    onecKey?: string | null
     llmKey?: string | null
     llmBaseUrl?: string | null
     llmModelName?: string | null
@@ -206672,6 +212095,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUncheckedCreateNestedManyWithoutPortalInput
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutAppCachesInput = {
@@ -206708,6 +212133,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -206759,6 +212185,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUpdateManyWithoutPortalNestedInput
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutAppCachesInput = {
@@ -206780,6 +212208,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -206830,6 +212259,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUncheckedUpdateManyWithoutPortalNestedInput
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
   }
 
   export type PortalCreateWithoutShareLinksInput = {
@@ -206850,6 +212281,7 @@ export namespace Prisma {
     nestWebhooksKey?: string | null
     nestScheduleKey?: string | null
     vibeKey?: string | null
+    onecKey?: string | null
     llmKey?: string | null
     llmBaseUrl?: string | null
     llmModelName?: string | null
@@ -206901,6 +212333,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserCreateNestedManyWithoutPortalInput
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutShareLinksInput = {
@@ -206922,6 +212356,7 @@ export namespace Prisma {
     nestWebhooksKey?: string | null
     nestScheduleKey?: string | null
     vibeKey?: string | null
+    onecKey?: string | null
     llmKey?: string | null
     llmBaseUrl?: string | null
     llmModelName?: string | null
@@ -206972,6 +212407,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUncheckedCreateNestedManyWithoutPortalInput
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutShareLinksInput = {
@@ -207008,6 +212445,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -207059,6 +212497,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUpdateManyWithoutPortalNestedInput
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutShareLinksInput = {
@@ -207080,6 +212520,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -207130,6 +212571,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUncheckedUpdateManyWithoutPortalNestedInput
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
   }
 
   export type PortalCreateWithoutKonstructorPublicLinksInput = {
@@ -207150,6 +212593,7 @@ export namespace Prisma {
     nestWebhooksKey?: string | null
     nestScheduleKey?: string | null
     vibeKey?: string | null
+    onecKey?: string | null
     llmKey?: string | null
     llmBaseUrl?: string | null
     llmModelName?: string | null
@@ -207201,6 +212645,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserCreateNestedManyWithoutPortalInput
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutKonstructorPublicLinksInput = {
@@ -207222,6 +212668,7 @@ export namespace Prisma {
     nestWebhooksKey?: string | null
     nestScheduleKey?: string | null
     vibeKey?: string | null
+    onecKey?: string | null
     llmKey?: string | null
     llmBaseUrl?: string | null
     llmModelName?: string | null
@@ -207272,6 +212719,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUncheckedCreateNestedManyWithoutPortalInput
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutKonstructorPublicLinksInput = {
@@ -207308,6 +212757,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -207359,6 +212809,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUpdateManyWithoutPortalNestedInput
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutKonstructorPublicLinksInput = {
@@ -207380,6 +212832,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -207430,6 +212883,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUncheckedUpdateManyWithoutPortalNestedInput
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
   }
 
   export type PortalCreateWithoutOfferLettersInput = {
@@ -207450,6 +212905,7 @@ export namespace Prisma {
     nestWebhooksKey?: string | null
     nestScheduleKey?: string | null
     vibeKey?: string | null
+    onecKey?: string | null
     llmKey?: string | null
     llmBaseUrl?: string | null
     llmModelName?: string | null
@@ -207501,6 +212957,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserCreateNestedManyWithoutPortalInput
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutOfferLettersInput = {
@@ -207522,6 +212980,7 @@ export namespace Prisma {
     nestWebhooksKey?: string | null
     nestScheduleKey?: string | null
     vibeKey?: string | null
+    onecKey?: string | null
     llmKey?: string | null
     llmBaseUrl?: string | null
     llmModelName?: string | null
@@ -207572,6 +213031,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUncheckedCreateNestedManyWithoutPortalInput
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutOfferLettersInput = {
@@ -207608,6 +213069,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -207659,6 +213121,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUpdateManyWithoutPortalNestedInput
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutOfferLettersInput = {
@@ -207680,6 +213144,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -207730,6 +213195,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUncheckedUpdateManyWithoutPortalNestedInput
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
   }
 
   export type rqsCreateWithoutProviderImagesInput = {
@@ -208833,6 +214300,7 @@ export namespace Prisma {
     nestWebhooksKey?: string | null
     nestScheduleKey?: string | null
     vibeKey?: string | null
+    onecKey?: string | null
     llmKey?: string | null
     llmBaseUrl?: string | null
     llmModelName?: string | null
@@ -208899,6 +214367,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -208950,6 +214419,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUpdateManyWithoutPortalNestedInput
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutClientsInput = {
@@ -208970,6 +214441,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -209021,6 +214493,8 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUncheckedUpdateManyWithoutPortalNestedInput
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateManyWithoutClientsInput = {
@@ -209041,6 +214515,7 @@ export namespace Prisma {
     nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
     nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
     vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmKey?: NullableStringFieldUpdateOperationsInput | string | null
     llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
     llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -211256,6 +216731,55 @@ export namespace Prisma {
     updatedAt?: Date | string | null
   }
 
+  export type KonstructorInvoiceCreateManyPortalInput = {
+    id: string
+    createdAt?: Date | string | null
+    updatedAt?: Date | string | null
+    domain: string
+    dealId: number
+    variantSmartId?: number | null
+    userId?: number | null
+    providerRqId: bigint | number
+    providerName?: string | null
+    providerInn?: string | null
+    number: string
+    issuedAt: Date | string
+    clientInn?: string | null
+    clientName?: string | null
+    sum: Decimal | DecimalJsLike | number | string
+    setKind?: string
+    setIndex?: number | null
+    complectCode?: string | null
+    complectTitle?: string | null
+    contractType?: string | null
+    supplyTitle?: string | null
+    rows?: NullableJsonNullValueInput | InputJsonValue
+    fileUrl?: string | null
+    status?: string
+    paidAt?: Date | string | null
+    paidSum?: Decimal | DecimalJsLike | number | string | null
+  }
+
+  export type OnecPaymentCreateManyPortalInput = {
+    id: string
+    createdAt?: Date | string | null
+    updatedAt?: Date | string | null
+    paymentId: string
+    status: string
+    number?: string | null
+    paymentDate?: Date | string | null
+    inn?: string | null
+    orgInn?: string | null
+    sum: Decimal | DecimalJsLike | number | string
+    purpose?: string | null
+    invoiceId?: string | null
+    state: string
+    matchType?: string | null
+    raw?: NullableJsonNullValueInput | InputJsonValue
+    error?: string | null
+    processedAt?: Date | string | null
+  }
+
   export type bitrix_appsUpdateWithoutPortalsInput = {
     id?: BigIntFieldUpdateOperationsInput | bigint | number
     created_at?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -213189,6 +218713,235 @@ export namespace Prisma {
     revokedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     createdAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     updatedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  }
+
+  export type KonstructorInvoiceUpdateWithoutPortalInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    createdAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    updatedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    domain?: StringFieldUpdateOperationsInput | string
+    dealId?: IntFieldUpdateOperationsInput | number
+    variantSmartId?: NullableIntFieldUpdateOperationsInput | number | null
+    userId?: NullableIntFieldUpdateOperationsInput | number | null
+    providerRqId?: BigIntFieldUpdateOperationsInput | bigint | number
+    providerName?: NullableStringFieldUpdateOperationsInput | string | null
+    providerInn?: NullableStringFieldUpdateOperationsInput | string | null
+    number?: StringFieldUpdateOperationsInput | string
+    issuedAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    clientInn?: NullableStringFieldUpdateOperationsInput | string | null
+    clientName?: NullableStringFieldUpdateOperationsInput | string | null
+    sum?: DecimalFieldUpdateOperationsInput | Decimal | DecimalJsLike | number | string
+    setKind?: StringFieldUpdateOperationsInput | string
+    setIndex?: NullableIntFieldUpdateOperationsInput | number | null
+    complectCode?: NullableStringFieldUpdateOperationsInput | string | null
+    complectTitle?: NullableStringFieldUpdateOperationsInput | string | null
+    contractType?: NullableStringFieldUpdateOperationsInput | string | null
+    supplyTitle?: NullableStringFieldUpdateOperationsInput | string | null
+    rows?: NullableJsonNullValueInput | InputJsonValue
+    fileUrl?: NullableStringFieldUpdateOperationsInput | string | null
+    status?: StringFieldUpdateOperationsInput | string
+    paidAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    paidSum?: NullableDecimalFieldUpdateOperationsInput | Decimal | DecimalJsLike | number | string | null
+    payments?: OnecPaymentUpdateManyWithoutInvoiceNestedInput
+  }
+
+  export type KonstructorInvoiceUncheckedUpdateWithoutPortalInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    createdAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    updatedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    domain?: StringFieldUpdateOperationsInput | string
+    dealId?: IntFieldUpdateOperationsInput | number
+    variantSmartId?: NullableIntFieldUpdateOperationsInput | number | null
+    userId?: NullableIntFieldUpdateOperationsInput | number | null
+    providerRqId?: BigIntFieldUpdateOperationsInput | bigint | number
+    providerName?: NullableStringFieldUpdateOperationsInput | string | null
+    providerInn?: NullableStringFieldUpdateOperationsInput | string | null
+    number?: StringFieldUpdateOperationsInput | string
+    issuedAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    clientInn?: NullableStringFieldUpdateOperationsInput | string | null
+    clientName?: NullableStringFieldUpdateOperationsInput | string | null
+    sum?: DecimalFieldUpdateOperationsInput | Decimal | DecimalJsLike | number | string
+    setKind?: StringFieldUpdateOperationsInput | string
+    setIndex?: NullableIntFieldUpdateOperationsInput | number | null
+    complectCode?: NullableStringFieldUpdateOperationsInput | string | null
+    complectTitle?: NullableStringFieldUpdateOperationsInput | string | null
+    contractType?: NullableStringFieldUpdateOperationsInput | string | null
+    supplyTitle?: NullableStringFieldUpdateOperationsInput | string | null
+    rows?: NullableJsonNullValueInput | InputJsonValue
+    fileUrl?: NullableStringFieldUpdateOperationsInput | string | null
+    status?: StringFieldUpdateOperationsInput | string
+    paidAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    paidSum?: NullableDecimalFieldUpdateOperationsInput | Decimal | DecimalJsLike | number | string | null
+    payments?: OnecPaymentUncheckedUpdateManyWithoutInvoiceNestedInput
+  }
+
+  export type KonstructorInvoiceUncheckedUpdateManyWithoutPortalInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    createdAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    updatedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    domain?: StringFieldUpdateOperationsInput | string
+    dealId?: IntFieldUpdateOperationsInput | number
+    variantSmartId?: NullableIntFieldUpdateOperationsInput | number | null
+    userId?: NullableIntFieldUpdateOperationsInput | number | null
+    providerRqId?: BigIntFieldUpdateOperationsInput | bigint | number
+    providerName?: NullableStringFieldUpdateOperationsInput | string | null
+    providerInn?: NullableStringFieldUpdateOperationsInput | string | null
+    number?: StringFieldUpdateOperationsInput | string
+    issuedAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    clientInn?: NullableStringFieldUpdateOperationsInput | string | null
+    clientName?: NullableStringFieldUpdateOperationsInput | string | null
+    sum?: DecimalFieldUpdateOperationsInput | Decimal | DecimalJsLike | number | string
+    setKind?: StringFieldUpdateOperationsInput | string
+    setIndex?: NullableIntFieldUpdateOperationsInput | number | null
+    complectCode?: NullableStringFieldUpdateOperationsInput | string | null
+    complectTitle?: NullableStringFieldUpdateOperationsInput | string | null
+    contractType?: NullableStringFieldUpdateOperationsInput | string | null
+    supplyTitle?: NullableStringFieldUpdateOperationsInput | string | null
+    rows?: NullableJsonNullValueInput | InputJsonValue
+    fileUrl?: NullableStringFieldUpdateOperationsInput | string | null
+    status?: StringFieldUpdateOperationsInput | string
+    paidAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    paidSum?: NullableDecimalFieldUpdateOperationsInput | Decimal | DecimalJsLike | number | string | null
+  }
+
+  export type OnecPaymentUpdateWithoutPortalInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    createdAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    updatedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    paymentId?: StringFieldUpdateOperationsInput | string
+    status?: StringFieldUpdateOperationsInput | string
+    number?: NullableStringFieldUpdateOperationsInput | string | null
+    paymentDate?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    inn?: NullableStringFieldUpdateOperationsInput | string | null
+    orgInn?: NullableStringFieldUpdateOperationsInput | string | null
+    sum?: DecimalFieldUpdateOperationsInput | Decimal | DecimalJsLike | number | string
+    purpose?: NullableStringFieldUpdateOperationsInput | string | null
+    state?: StringFieldUpdateOperationsInput | string
+    matchType?: NullableStringFieldUpdateOperationsInput | string | null
+    raw?: NullableJsonNullValueInput | InputJsonValue
+    error?: NullableStringFieldUpdateOperationsInput | string | null
+    processedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    invoice?: KonstructorInvoiceUpdateOneWithoutPaymentsNestedInput
+  }
+
+  export type OnecPaymentUncheckedUpdateWithoutPortalInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    createdAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    updatedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    paymentId?: StringFieldUpdateOperationsInput | string
+    status?: StringFieldUpdateOperationsInput | string
+    number?: NullableStringFieldUpdateOperationsInput | string | null
+    paymentDate?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    inn?: NullableStringFieldUpdateOperationsInput | string | null
+    orgInn?: NullableStringFieldUpdateOperationsInput | string | null
+    sum?: DecimalFieldUpdateOperationsInput | Decimal | DecimalJsLike | number | string
+    purpose?: NullableStringFieldUpdateOperationsInput | string | null
+    invoiceId?: NullableStringFieldUpdateOperationsInput | string | null
+    state?: StringFieldUpdateOperationsInput | string
+    matchType?: NullableStringFieldUpdateOperationsInput | string | null
+    raw?: NullableJsonNullValueInput | InputJsonValue
+    error?: NullableStringFieldUpdateOperationsInput | string | null
+    processedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  }
+
+  export type OnecPaymentUncheckedUpdateManyWithoutPortalInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    createdAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    updatedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    paymentId?: StringFieldUpdateOperationsInput | string
+    status?: StringFieldUpdateOperationsInput | string
+    number?: NullableStringFieldUpdateOperationsInput | string | null
+    paymentDate?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    inn?: NullableStringFieldUpdateOperationsInput | string | null
+    orgInn?: NullableStringFieldUpdateOperationsInput | string | null
+    sum?: DecimalFieldUpdateOperationsInput | Decimal | DecimalJsLike | number | string
+    purpose?: NullableStringFieldUpdateOperationsInput | string | null
+    invoiceId?: NullableStringFieldUpdateOperationsInput | string | null
+    state?: StringFieldUpdateOperationsInput | string
+    matchType?: NullableStringFieldUpdateOperationsInput | string | null
+    raw?: NullableJsonNullValueInput | InputJsonValue
+    error?: NullableStringFieldUpdateOperationsInput | string | null
+    processedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  }
+
+  export type OnecPaymentCreateManyInvoiceInput = {
+    id: string
+    createdAt?: Date | string | null
+    updatedAt?: Date | string | null
+    portalId: bigint | number
+    paymentId: string
+    status: string
+    number?: string | null
+    paymentDate?: Date | string | null
+    inn?: string | null
+    orgInn?: string | null
+    sum: Decimal | DecimalJsLike | number | string
+    purpose?: string | null
+    state: string
+    matchType?: string | null
+    raw?: NullableJsonNullValueInput | InputJsonValue
+    error?: string | null
+    processedAt?: Date | string | null
+  }
+
+  export type OnecPaymentUpdateWithoutInvoiceInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    createdAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    updatedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    paymentId?: StringFieldUpdateOperationsInput | string
+    status?: StringFieldUpdateOperationsInput | string
+    number?: NullableStringFieldUpdateOperationsInput | string | null
+    paymentDate?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    inn?: NullableStringFieldUpdateOperationsInput | string | null
+    orgInn?: NullableStringFieldUpdateOperationsInput | string | null
+    sum?: DecimalFieldUpdateOperationsInput | Decimal | DecimalJsLike | number | string
+    purpose?: NullableStringFieldUpdateOperationsInput | string | null
+    state?: StringFieldUpdateOperationsInput | string
+    matchType?: NullableStringFieldUpdateOperationsInput | string | null
+    raw?: NullableJsonNullValueInput | InputJsonValue
+    error?: NullableStringFieldUpdateOperationsInput | string | null
+    processedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    portal?: PortalUpdateOneRequiredWithoutOnecPaymentsNestedInput
+  }
+
+  export type OnecPaymentUncheckedUpdateWithoutInvoiceInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    createdAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    updatedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    portalId?: BigIntFieldUpdateOperationsInput | bigint | number
+    paymentId?: StringFieldUpdateOperationsInput | string
+    status?: StringFieldUpdateOperationsInput | string
+    number?: NullableStringFieldUpdateOperationsInput | string | null
+    paymentDate?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    inn?: NullableStringFieldUpdateOperationsInput | string | null
+    orgInn?: NullableStringFieldUpdateOperationsInput | string | null
+    sum?: DecimalFieldUpdateOperationsInput | Decimal | DecimalJsLike | number | string
+    purpose?: NullableStringFieldUpdateOperationsInput | string | null
+    state?: StringFieldUpdateOperationsInput | string
+    matchType?: NullableStringFieldUpdateOperationsInput | string | null
+    raw?: NullableJsonNullValueInput | InputJsonValue
+    error?: NullableStringFieldUpdateOperationsInput | string | null
+    processedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  }
+
+  export type OnecPaymentUncheckedUpdateManyWithoutInvoiceInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    createdAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    updatedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    portalId?: BigIntFieldUpdateOperationsInput | bigint | number
+    paymentId?: StringFieldUpdateOperationsInput | string
+    status?: StringFieldUpdateOperationsInput | string
+    number?: NullableStringFieldUpdateOperationsInput | string | null
+    paymentDate?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    inn?: NullableStringFieldUpdateOperationsInput | string | null
+    orgInn?: NullableStringFieldUpdateOperationsInput | string | null
+    sum?: DecimalFieldUpdateOperationsInput | Decimal | DecimalJsLike | number | string
+    purpose?: NullableStringFieldUpdateOperationsInput | string | null
+    state?: StringFieldUpdateOperationsInput | string
+    matchType?: NullableStringFieldUpdateOperationsInput | string | null
+    raw?: NullableJsonNullValueInput | InputJsonValue
+    error?: NullableStringFieldUpdateOperationsInput | string | null
+    processedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   }
 
   export type PortalQuestionnaireItemCreateManyQuestionnaireInput = {

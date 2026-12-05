@@ -16,6 +16,7 @@ const emptyKeys = (): PortalKeysRecord => ({
     llmKey: null,
     llmBaseUrl: null,
     llmModelName: null,
+    onecKey: null,
 });
 
 describe('PortalKeysService', () => {

@@ -15,7 +15,9 @@ export type PortalKeyName =
     | 'vibeKey'
     | 'llmKey'
     | 'llmBaseUrl'
-    | 'llmModelName';
+    | 'llmModelName'
+    /** Ключ обмена 1С портала: им 1С бухгалтера ходит в ручки `onec/*` конструктора. */
+    | 'onecKey';
 
 /**
  * Runtime-список имён ключей. Единый источник правды для:
@@ -34,6 +36,7 @@ export const PORTAL_KEY_NAMES = [
     'llmKey',
     'llmBaseUrl',
     'llmModelName',
+    'onecKey',
 ] as const satisfies readonly PortalKeyName[];
 
 /** Набор всех ключей портала (в открытом или зашифрованном виде). */

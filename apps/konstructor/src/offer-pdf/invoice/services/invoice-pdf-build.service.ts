@@ -121,6 +121,12 @@ export class InvoicePdfBuildService {
                 position,
             ),
             absolutePath,
+            // номер и набор — для журнала выданных счетов
+            invoice: {
+                number: model.data.InvoiceNumber ?? '',
+                setKind,
+                setIndex,
+            },
         };
     }
 }

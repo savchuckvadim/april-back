@@ -42,7 +42,13 @@ describe('PBX_DEAL_SALES_BASE_STAGES', () => {
         expect(getSalesBaseStageOrder('sales_success')).toBe(
             PBX_DEAL_SALES_BASE_WON_ORDER,
         );
-        expect(PBX_DEAL_SALES_BASE_WON_ORDER).toBe(11);
+        expect(PBX_DEAL_SALES_BASE_WON_ORDER).toBe(12);
+        expect(getSalesBaseStageOrder('sales_paid')).toBeGreaterThan(
+            getSalesBaseStageOrder('sales_money_await'),
+        );
+        expect(getSalesBaseStageOrder('sales_paid')).toBeLessThan(
+            getSalesBaseStageOrder('sales_supply'),
+        );
         expect(getSalesBaseStageOrder('sales_supply')).toBeLessThan(
             PBX_DEAL_SALES_BASE_WON_ORDER,
         );

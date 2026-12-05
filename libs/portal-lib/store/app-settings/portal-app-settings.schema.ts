@@ -1,5 +1,8 @@
 import { EVENT_TYPE_REGISTRY } from '@lib/portal-lib/pbx/event-type-registry';
-import { PBX_DEAL_SALES_BASE_STAGES } from '@lib/portal-lib/pbx-domain/portal-deal/sales/base/const/pbx-deal-sales-base-stages.const';
+import {
+    getSalesBaseStageOrder,
+    PBX_DEAL_SALES_BASE_STAGES,
+} from '@lib/portal-lib/pbx-domain/portal-deal/sales/base/const/pbx-deal-sales-base-stages.const';
 import { DEAL_SALES_BASE_STAGE_TITLES } from '@lib/portal-lib/hooks/catalog/lib/stage-titles';
 import { APP_PARTS, APP_WIDGETS } from './lib/app-widgets.registry';
 import {
@@ -67,7 +70,9 @@ const REPORT_TAKEOVER_PROTECT_OPTIONS = [
         name: 'Без защиты — забирать на любой стадии',
     },
     ...PBX_DEAL_SALES_BASE_STAGES.filter(
-        stage => stage.order >= 3 && stage.order <= 10,
+        stage =>
+            stage.order >= getSalesBaseStageOrder('sales_warm') &&
+            stage.order <= getSalesBaseStageOrder('sales_supply'),
     ).map(stage => ({
         code: stage.code,
         name: `С «${DEAL_SALES_BASE_STAGE_TITLES[stage.code] ?? stage.code}» и дальше`,
@@ -2834,6 +2839,41 @@ export const PORTAL_APP_SETTINGS_SCHEMA = {
                 'долгого простоя; остальные подождут следующего тика.',
             type: 'number',
             default: 10,
+        }),
+        // --- Счета и оплаты из 1С (модуль konstructor-invoice): журнал
+        // выданных счетов и приём оплат из 1С бухгалтера. Выключено — журнал
+        // не пишется, ручки 1С отвечают «не настроено».
+        onecInvoicesEnabled: setting({
+            code: 'onec_invoices_enabled',
+            name: 'Счета и оплаты из 1С',
+            description:
+                'Журнал выданных счетов и приём оплат из 1С. Включено — каждый ' +
+                'счёт, сформированный в конструкторе, записывается в журнал ' +
+                '(номер, поставщик, сделка, комплект, строки, ссылка на файл), ' +
+                'а оплата из 1С находит по нему сделку и комплект. Нужен ключ ' +
+                'обмена 1С в ключах портала.',
+            type: 'boolean',
+            default: false,
+        }),
+        onecInvoicesKeepIssuedMonths: setting({
+            code: 'onec_invoices_keep_issued_months',
+            name: 'Счета 1С: хранить неоплаченные, месяцев',
+            description:
+                'Сколько месяцев журнал хранит счета без оплаты. Старше — ' +
+                'удаляются: варианты и переделки, которые так и не оплатили. ' +
+                'Оплата по удалённому счёту не теряется, она попадёт в ' +
+                '«нераспознанные».',
+            type: 'number',
+            default: 6,
+        }),
+        onecInvoicesKeepPaidMonths: setting({
+            code: 'onec_invoices_keep_paid_months',
+            name: 'Счета 1С: хранить оплаченные, месяцев',
+            description:
+                'Сколько месяцев журнал хранит оплаченные счета. Отметка об ' +
+                'оплате к этому времени уже стоит в сделке.',
+            type: 'number',
+            default: 24,
         }),
     },
     [EnumPortalAppCode.skap]: {

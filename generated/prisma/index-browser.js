@@ -603,6 +603,7 @@ exports.Prisma.PortalScalarFieldEnum = {
   nestWebhooksKey: 'nestWebhooksKey',
   nestScheduleKey: 'nestScheduleKey',
   vibeKey: 'vibeKey',
+  onecKey: 'onecKey',
   llmKey: 'llmKey',
   llmBaseUrl: 'llmBaseUrl',
   llmModelName: 'llmModelName',
@@ -611,6 +612,57 @@ exports.Prisma.PortalScalarFieldEnum = {
   approval_status: 'approval_status',
   approved_at: 'approved_at',
   approved_by: 'approved_by'
+};
+
+exports.Prisma.KonstructorInvoiceScalarFieldEnum = {
+  id: 'id',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt',
+  portalId: 'portalId',
+  domain: 'domain',
+  dealId: 'dealId',
+  variantSmartId: 'variantSmartId',
+  userId: 'userId',
+  providerRqId: 'providerRqId',
+  providerName: 'providerName',
+  providerInn: 'providerInn',
+  number: 'number',
+  issuedAt: 'issuedAt',
+  clientInn: 'clientInn',
+  clientName: 'clientName',
+  sum: 'sum',
+  setKind: 'setKind',
+  setIndex: 'setIndex',
+  complectCode: 'complectCode',
+  complectTitle: 'complectTitle',
+  contractType: 'contractType',
+  supplyTitle: 'supplyTitle',
+  rows: 'rows',
+  fileUrl: 'fileUrl',
+  status: 'status',
+  paidAt: 'paidAt',
+  paidSum: 'paidSum'
+};
+
+exports.Prisma.OnecPaymentScalarFieldEnum = {
+  id: 'id',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt',
+  portalId: 'portalId',
+  paymentId: 'paymentId',
+  status: 'status',
+  number: 'number',
+  paymentDate: 'paymentDate',
+  inn: 'inn',
+  orgInn: 'orgInn',
+  sum: 'sum',
+  purpose: 'purpose',
+  invoiceId: 'invoiceId',
+  state: 'state',
+  matchType: 'matchType',
+  raw: 'raw',
+  error: 'error',
+  processedAt: 'processedAt'
 };
 
 exports.Prisma.PortalUserScalarFieldEnum = {
@@ -2339,6 +2391,7 @@ exports.Prisma.PortalOrderByRelevanceFieldEnum = {
   nestWebhooksKey: 'nestWebhooksKey',
   nestScheduleKey: 'nestScheduleKey',
   vibeKey: 'vibeKey',
+  onecKey: 'onecKey',
   llmKey: 'llmKey',
   llmBaseUrl: 'llmBaseUrl',
   llmModelName: 'llmModelName',
@@ -2346,6 +2399,48 @@ exports.Prisma.PortalOrderByRelevanceFieldEnum = {
   source: 'source',
   approval_status: 'approval_status',
   approved_by: 'approved_by'
+};
+
+exports.Prisma.JsonNullValueFilter = {
+  DbNull: Prisma.DbNull,
+  JsonNull: Prisma.JsonNull,
+  AnyNull: Prisma.AnyNull
+};
+
+exports.Prisma.QueryMode = {
+  default: 'default',
+  insensitive: 'insensitive'
+};
+
+exports.Prisma.KonstructorInvoiceOrderByRelevanceFieldEnum = {
+  id: 'id',
+  domain: 'domain',
+  providerName: 'providerName',
+  providerInn: 'providerInn',
+  number: 'number',
+  clientInn: 'clientInn',
+  clientName: 'clientName',
+  setKind: 'setKind',
+  complectCode: 'complectCode',
+  complectTitle: 'complectTitle',
+  contractType: 'contractType',
+  supplyTitle: 'supplyTitle',
+  fileUrl: 'fileUrl',
+  status: 'status'
+};
+
+exports.Prisma.OnecPaymentOrderByRelevanceFieldEnum = {
+  id: 'id',
+  paymentId: 'paymentId',
+  status: 'status',
+  number: 'number',
+  inn: 'inn',
+  orgInn: 'orgInn',
+  purpose: 'purpose',
+  invoiceId: 'invoiceId',
+  state: 'state',
+  matchType: 'matchType',
+  error: 'error'
 };
 
 exports.Prisma.PortalUserOrderByRelevanceFieldEnum = {
@@ -2369,17 +2464,6 @@ exports.Prisma.SupportDialogOrderByRelevanceFieldEnum = {
   clientPortal: 'clientPortal',
   clientName: 'clientName',
   operatorName: 'operatorName'
-};
-
-exports.Prisma.JsonNullValueFilter = {
-  DbNull: Prisma.DbNull,
-  JsonNull: Prisma.JsonNull,
-  AnyNull: Prisma.AnyNull
-};
-
-exports.Prisma.QueryMode = {
-  default: 'default',
-  insensitive: 'insensitive'
 };
 
 exports.Prisma.PortalAiSettingsOrderByRelevanceFieldEnum = {
@@ -3298,6 +3382,8 @@ exports.Prisma.ModelName = {
   portal_contracts: 'portal_contracts',
   portal_measure: 'portal_measure',
   Portal: 'Portal',
+  KonstructorInvoice: 'KonstructorInvoice',
+  OnecPayment: 'OnecPayment',
   PortalUser: 'PortalUser',
   TelegramBinding: 'TelegramBinding',
   SupportDialog: 'SupportDialog',

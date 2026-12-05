@@ -42,6 +42,8 @@ export class QueueDispatcherService {
         private readonly serviceCallEventQueue: Queue,
         @InjectQueue(QueueNames.SERVICE_ORK_TASKS)
         private readonly serviceOrkTasksQueue: Queue,
+        @InjectQueue(QueueNames.ONEC_PAYMENTS)
+        private readonly onecPaymentsQueue: Queue,
 
         // event-sales-app
         @InjectQueue(QueueNames.EVENT_SALES_COLD_CALL)
@@ -145,6 +147,8 @@ export class QueueDispatcherService {
                 return this.serviceCallEventQueue;
             case QueueNames.SERVICE_ORK_TASKS:
                 return this.serviceOrkTasksQueue;
+            case QueueNames.ONEC_PAYMENTS:
+                return this.onecPaymentsQueue;
             case QueueNames.ORK_KPI_REPORT:
                 return this.orkKpiReportQueue;
             case QueueNames.OFFER_WORD_EPHEMERAL_PDF:

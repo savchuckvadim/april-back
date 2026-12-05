@@ -92,6 +92,8 @@ export enum JobNames {
     SERVICE_CALL_EVENT = 'service-call-event',
     /** Первичное обучение + Поставка менеджеру ОРК (воркер в event-service) */
     SERVICE_ORK_SUPPLY_TASKS = 'service-ork-supply-tasks',
+    /** Обработать оплату из 1С: найти счёт в журнале и отметить оплату. */
+    ONEC_PAYMENT_PROCESS = 'onec-payment-process',
 
     OFFER_WORD_EPHEMERAL_PDF_GENERATE = 'offer-word-ephemeral-pdf-generate',
 
@@ -134,6 +136,11 @@ export enum JobNames {
 
     /** Поток документов: событие «документ сформирован» из конструктора */
     EVENT_SALES_DOCUMENT_FLOW = 'event-sales-document-flow',
+    /**
+     * Счёт оплачен или оплата отменена (оплата из 1С): тот же поток
+     * документов, отдельный вид задания.
+     */
+    EVENT_SALES_INVOICE_PAYMENT = 'event-sales-invoice-payment',
 
     /** Движение сделок: прогон портала по кнопке админки (подсчёт или счёт) */
     EVENT_SALES_DEAL_MOVEMENT_RUN = 'event-sales-deal-movement-run',

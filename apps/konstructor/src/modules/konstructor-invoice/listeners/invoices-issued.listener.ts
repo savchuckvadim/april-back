@@ -1,0 +1,22 @@
+import { Injectable } from '@nestjs/common';
+import { OnEvent } from '@nestjs/event-emitter';
+import { KonstructorInvoiceService } from '../services/konstructor-invoice.service';
+import {
+    InvoicesIssuedEvent,
+    KONSTRUCTOR_INVOICES_ISSUED,
+} from '../events/invoice-issued.event';
+
+/**
+ * Слушатель события «счета выданы»: пишет строки журнала. `async: true` —
+ * генерация не ждёт журнал, ответ менеджеру уходит сразу. Ошибки сервис
+ * гасит сам (предупреждение в лог), здесь их нет.
+ */
+@Injectable()
+export class InvoicesIssuedListener {
+    constructor(private readonly invoices: KonstructorInvoiceService) {}
+
+    @OnEvent(KONSTRUCTOR_INVOICES_ISSUED, { async: true })
+    async handle(event: InvoicesIssuedEvent): Promise<void> {
+        await this.invoices.registerIssuedEvent(event);
+    }
+}
