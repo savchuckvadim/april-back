@@ -9,6 +9,7 @@ export interface InvoiceMetaSource {
         companyName?: string | null;
     } | null;
     readonly contractType?: string | null;
+    readonly clientType?: string | null;
     readonly supply?: { name?: string | null } | null;
     readonly sets: {
         readonly general?: readonly ProductRowSetDto[] | null;
@@ -60,5 +61,6 @@ export const buildInvoiceMeta = (
         supplyTitle: trimmedOrNull(source.supply?.name),
         clientInn: trimmedOrNull(source.recipient?.inn),
         clientName: trimmedOrNull(source.recipient?.companyName),
+        clientType: trimmedOrNull(source.clientType),
     };
 };

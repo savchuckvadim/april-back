@@ -27,6 +27,7 @@ const invoice = (id: string, number: string, sum = 45000): IssuedInvoice => ({
     issuedAt: new Date('2026-12-01T00:00:00Z'),
     clientInn: '7707083893',
     clientName: 'ООО «Ромашка»',
+    clientType: 'org',
     sum,
     setKind: 'general',
     setIndex: null,

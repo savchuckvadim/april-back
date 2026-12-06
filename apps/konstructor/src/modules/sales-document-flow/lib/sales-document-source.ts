@@ -34,9 +34,7 @@ export const toPositiveInt = (value: unknown): number | null => {
         typeof value === 'string' && value.trim() !== ''
             ? Number(value)
             : value;
-    return typeof parsed === 'number' &&
-        Number.isInteger(parsed) &&
-        parsed > 0
+    return typeof parsed === 'number' && Number.isInteger(parsed) && parsed > 0
         ? parsed
         : null;
 };

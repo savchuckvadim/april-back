@@ -46,7 +46,9 @@ const presentationRefOf = (
 };
 
 /** Виды без повторов в порядке контракта: КП, счёт, договор, поставка. */
-const uniqueKinds = (kinds: readonly SalesDocumentKind[]): SalesDocumentKind[] =>
+const uniqueKinds = (
+    kinds: readonly SalesDocumentKind[],
+): SalesDocumentKind[] =>
     SALES_DOCUMENT_KINDS.filter(kind => kinds.includes(kind));
 
 /**

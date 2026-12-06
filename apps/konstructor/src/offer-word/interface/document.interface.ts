@@ -38,6 +38,8 @@ export interface PreparedInvoiceMeta {
     supplyTitle: string | null;
     clientInn: string | null;
     clientName: string | null;
+    /** Тип клиента запроса (`ClientTypeEnum`). */
+    clientType: string | null;
 }
 
 export interface IPreparedDocument<

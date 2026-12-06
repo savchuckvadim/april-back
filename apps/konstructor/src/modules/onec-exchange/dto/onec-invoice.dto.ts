@@ -38,6 +38,13 @@ export class OnecInvoiceListQueryDto extends PageQueryDto {
     inn?: string;
 
     @ApiPropertyOptional({
+        description: 'Тип клиента: fiz, ip, org, org_state, advokat',
+    })
+    @IsOptional()
+    @IsString()
+    clientType?: string;
+
+    @ApiPropertyOptional({
         description: 'Номер счёта целиком',
         example: '112-551',
     })
@@ -88,6 +95,12 @@ export class OnecInvoiceDto {
 
     @ApiPropertyOptional({ nullable: true })
     clientName!: string | null;
+
+    @ApiPropertyOptional({
+        nullable: true,
+        description: 'Тип клиента: fiz, ip, org, org_state, advokat',
+    })
+    clientType!: string | null;
 
     @ApiProperty()
     sum!: number;

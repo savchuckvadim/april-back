@@ -92,9 +92,10 @@ describe('ComplectVariantLifecycleService', () => {
         });
         const service = makeService(bitrix);
 
-        const result = await service.markRejected('d.ru', [
-            5001, 5002, 5003, 5004,
-        ]);
+        const result = await service.markRejected(
+            'd.ru',
+            [5001, 5002, 5003, 5004],
+        );
 
         // закрывается только вариант без итога
         expect(result).toEqual({ requested: 4, moved: 1, skipped: 3 });

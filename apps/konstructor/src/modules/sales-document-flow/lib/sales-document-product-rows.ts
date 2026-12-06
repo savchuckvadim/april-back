@@ -56,7 +56,9 @@ export const toSalesDocumentProductRow = (
         priceNetto,
         discountSum: roundMoney(priceNetto - price),
         discountTypeId: DISCOUNT_TYPE_SUM,
-        ...(measure ? { measureCode: String(measure), measureId: measure } : {}),
+        ...(measure
+            ? { measureCode: String(measure), measureId: measure }
+            : {}),
         sort,
     };
 };

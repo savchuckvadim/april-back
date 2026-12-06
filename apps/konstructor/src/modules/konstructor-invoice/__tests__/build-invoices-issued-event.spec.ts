@@ -33,6 +33,7 @@ const request = (
 ): InvoiceMetaSource => ({
     recipient: { inn: ' 7707083893 ', companyName: 'ООО «Ромашка»' },
     contractType: 'internet',
+    clientType: 'org',
     supply: { name: 'Интернет 3 ОД' },
     sets: {
         general: [set([row('ГАРАНТ-Офис', 1, 45000, 'office')], 45000)],
@@ -58,6 +59,7 @@ describe('buildInvoiceMeta', () => {
             supplyTitle: 'Интернет 3 ОД',
             clientInn: '7707083893',
             clientName: 'ООО «Ромашка»',
+            clientType: 'org',
         });
     });
 

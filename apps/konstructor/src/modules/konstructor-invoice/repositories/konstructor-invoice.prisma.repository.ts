@@ -38,6 +38,7 @@ const toWritableFields = (input: IssuedInvoiceInput) => ({
     issuedAt: input.issuedAt,
     clientInn: input.clientInn ?? null,
     clientName: input.clientName ?? null,
+    clientType: input.clientType ?? null,
     // Decimal-колонка: Prisma принимает обычное число
     sum: input.sum,
     setKind: input.setKind ?? INVOICE_SET_KIND.general,
@@ -130,19 +131,31 @@ export class KonstructorInvoicePrismaRepository
         return rows.map(toIssuedInvoice);
     }
 
+    private buildWhere(
+        portalId: number,
+        filter: InvoiceFilter,
+    ): Prisma.KonstructorInvoiceWhereInput {
+        const issuedAt = {
+            ...(filter.from ? { gte: filter.from } : {}),
+            ...(filter.to ? { lte: filter.to } : {}),
+        };
+        return {
+            portalId: convertToBigint(portalId),
+            ...(Object.keys(issuedAt).length ? { issuedAt } : {}),
+            ...(filter.dealId ? { dealId: filter.dealId } : {}),
+            ...(filter.clientInn ? { clientInn: filter.clientInn } : {}),
+            ...(filter.clientType ? { clientType: filter.clientType } : {}),
+            ...(filter.number ? { number: filter.number } : {}),
+            ...(filter.status ? { status: filter.status } : {}),
+        };
+    }
+
     async list(
         portalId: number,
         filter: InvoiceFilter,
         window: PageWindow,
     ): Promise<PageSlice<IssuedInvoice>> {
-        const where = {
-            portalId: convertToBigint(portalId),
-            ...(filter.from ? { issuedAt: { gte: filter.from } } : {}),
-            ...(filter.dealId ? { dealId: filter.dealId } : {}),
-            ...(filter.clientInn ? { clientInn: filter.clientInn } : {}),
-            ...(filter.number ? { number: filter.number } : {}),
-            ...(filter.status ? { status: filter.status } : {}),
-        };
+        const where = this.buildWhere(portalId, filter);
         const [rows, total] = await Promise.all([
             this.prisma.konstructorInvoice.findMany({
                 where,
@@ -153,6 +166,37 @@ export class KonstructorInvoicePrismaRepository
             this.prisma.konstructorInvoice.count({ where }),
         ]);
         return { items: rows.map(toIssuedInvoice), total };
+    }
+
+    async listByDeal(
+        portalId: number,
+        filter: InvoiceFilter,
+        window: PageWindow,
+    ): Promise<PageSlice<IssuedInvoice[]>> {
+        const where = this.buildWhere(portalId, filter);
+        const [page, all] = await Promise.all([
+            this.prisma.konstructorInvoice.groupBy({
+                by: ['dealId'],
+                where,
+                _max: { createdAt: true },
+                orderBy: { _max: { createdAt: 'desc' } },
+                skip: window.skip,
+                take: window.take,
+            }),
+            this.prisma.konstructorInvoice.groupBy({ by: ['dealId'], where }),
+        ]);
+        const dealIds = page.map(group => group.dealId);
+        if (!dealIds.length) {
+            return { items: [], total: all.length };
+        }
+        const rows = await this.prisma.konstructorInvoice.findMany({
+            where: { ...where, dealId: { in: dealIds } },
+            orderBy: [{ issuedAt: 'desc' }, { createdAt: 'desc' }],
+        });
+        const items = dealIds.map(dealId =>
+            rows.filter(row => row.dealId === dealId).map(toIssuedInvoice),
+        );
+        return { items, total: all.length };
     }
 
     async findPaidByDeal(

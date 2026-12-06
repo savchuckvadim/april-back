@@ -60,6 +60,16 @@ export abstract class KonstructorInvoiceRepository {
         window: PageWindow,
     ): Promise<PageSlice<IssuedInvoice>>;
 
+    /**
+     * Выданные счета портала, сгруппированные по сделкам. Страница считается
+     * по сделкам: свежие первыми, у каждой сделки все её счета (под фильтром).
+     */
+    abstract listByDeal(
+        portalId: number,
+        filter: InvoiceFilter,
+        window: PageWindow,
+    ): Promise<PageSlice<IssuedInvoice[]>>;
+
     /** Все оплаченные счета сделки: по ним считается итог оплат в карточке. */
     abstract findPaidByDeal(
         portalId: number,

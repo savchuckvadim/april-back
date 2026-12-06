@@ -25,6 +25,7 @@ const row = (patch: Partial<KonstructorInvoice> = {}): KonstructorInvoice =>
         issuedAt: new Date('2026-12-05T00:00:00Z'),
         clientInn: '7707083893',
         clientName: 'ООО «Ромашка»',
+        clientType: 'org',
         sum: new Prisma.Decimal('45000.00'),
         setKind: INVOICE_SET_KIND.general,
         setIndex: null,

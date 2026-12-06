@@ -49530,6 +49530,7 @@ export namespace Prisma {
     issuedAt: Date | null
     clientInn: string | null
     clientName: string | null
+    clientType: string | null
     sum: Decimal | null
     setKind: string | null
     setIndex: number | null
@@ -49559,6 +49560,7 @@ export namespace Prisma {
     issuedAt: Date | null
     clientInn: string | null
     clientName: string | null
+    clientType: string | null
     sum: Decimal | null
     setKind: string | null
     setIndex: number | null
@@ -49588,6 +49590,7 @@ export namespace Prisma {
     issuedAt: number
     clientInn: number
     clientName: number
+    clientType: number
     sum: number
     setKind: number
     setIndex: number
@@ -49642,6 +49645,7 @@ export namespace Prisma {
     issuedAt?: true
     clientInn?: true
     clientName?: true
+    clientType?: true
     sum?: true
     setKind?: true
     setIndex?: true
@@ -49671,6 +49675,7 @@ export namespace Prisma {
     issuedAt?: true
     clientInn?: true
     clientName?: true
+    clientType?: true
     sum?: true
     setKind?: true
     setIndex?: true
@@ -49700,6 +49705,7 @@ export namespace Prisma {
     issuedAt?: true
     clientInn?: true
     clientName?: true
+    clientType?: true
     sum?: true
     setKind?: true
     setIndex?: true
@@ -49817,6 +49823,7 @@ export namespace Prisma {
     issuedAt: Date
     clientInn: string | null
     clientName: string | null
+    clientType: string | null
     sum: Decimal
     setKind: string
     setIndex: number | null
@@ -49866,6 +49873,7 @@ export namespace Prisma {
     issuedAt?: boolean
     clientInn?: boolean
     clientName?: boolean
+    clientType?: boolean
     sum?: boolean
     setKind?: boolean
     setIndex?: boolean
@@ -49901,6 +49909,7 @@ export namespace Prisma {
     issuedAt?: boolean
     clientInn?: boolean
     clientName?: boolean
+    clientType?: boolean
     sum?: boolean
     setKind?: boolean
     setIndex?: boolean
@@ -49915,7 +49924,7 @@ export namespace Prisma {
     paidSum?: boolean
   }
 
-  export type KonstructorInvoiceOmit<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetOmit<"id" | "createdAt" | "updatedAt" | "portalId" | "domain" | "dealId" | "variantSmartId" | "userId" | "providerRqId" | "providerName" | "providerInn" | "number" | "issuedAt" | "clientInn" | "clientName" | "sum" | "setKind" | "setIndex" | "complectCode" | "complectTitle" | "contractType" | "supplyTitle" | "rows" | "fileUrl" | "status" | "paidAt" | "paidSum", ExtArgs["result"]["konstructorInvoice"]>
+  export type KonstructorInvoiceOmit<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetOmit<"id" | "createdAt" | "updatedAt" | "portalId" | "domain" | "dealId" | "variantSmartId" | "userId" | "providerRqId" | "providerName" | "providerInn" | "number" | "issuedAt" | "clientInn" | "clientName" | "clientType" | "sum" | "setKind" | "setIndex" | "complectCode" | "complectTitle" | "contractType" | "supplyTitle" | "rows" | "fileUrl" | "status" | "paidAt" | "paidSum", ExtArgs["result"]["konstructorInvoice"]>
   export type KonstructorInvoiceInclude<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
     portal?: boolean | PortalDefaultArgs<ExtArgs>
     payments?: boolean | KonstructorInvoice$paymentsArgs<ExtArgs>
@@ -49953,6 +49962,10 @@ export namespace Prisma {
        */
       clientInn: string | null
       clientName: string | null
+      /**
+       * Тип клиента (`ClientTypeEnum`): org_state, org, ip, fiz, advokat
+       */
+      clientType: string | null
       sum: Prisma.Decimal
       /**
        * 'general' — общий набор, 'alternative' — набор для сравнения
@@ -50360,6 +50373,7 @@ export namespace Prisma {
     readonly issuedAt: FieldRef<"KonstructorInvoice", 'DateTime'>
     readonly clientInn: FieldRef<"KonstructorInvoice", 'String'>
     readonly clientName: FieldRef<"KonstructorInvoice", 'String'>
+    readonly clientType: FieldRef<"KonstructorInvoice", 'String'>
     readonly sum: FieldRef<"KonstructorInvoice", 'Decimal'>
     readonly setKind: FieldRef<"KonstructorInvoice", 'String'>
     readonly setIndex: FieldRef<"KonstructorInvoice", 'Int'>
@@ -139540,6 +139554,7 @@ export namespace Prisma {
     issuedAt: 'issuedAt',
     clientInn: 'clientInn',
     clientName: 'clientName',
+    clientType: 'clientType',
     sum: 'sum',
     setKind: 'setKind',
     setIndex: 'setIndex',
@@ -141690,6 +141705,7 @@ export namespace Prisma {
     number: 'number',
     clientInn: 'clientInn',
     clientName: 'clientName',
+    clientType: 'clientType',
     setKind: 'setKind',
     complectCode: 'complectCode',
     complectTitle: 'complectTitle',
@@ -146180,6 +146196,7 @@ export namespace Prisma {
     issuedAt?: DateTimeFilter<"KonstructorInvoice"> | Date | string
     clientInn?: StringNullableFilter<"KonstructorInvoice"> | string | null
     clientName?: StringNullableFilter<"KonstructorInvoice"> | string | null
+    clientType?: StringNullableFilter<"KonstructorInvoice"> | string | null
     sum?: DecimalFilter<"KonstructorInvoice"> | Decimal | DecimalJsLike | number | string
     setKind?: StringFilter<"KonstructorInvoice"> | string
     setIndex?: IntNullableFilter<"KonstructorInvoice"> | number | null
@@ -146212,6 +146229,7 @@ export namespace Prisma {
     issuedAt?: SortOrder
     clientInn?: SortOrderInput | SortOrder
     clientName?: SortOrderInput | SortOrder
+    clientType?: SortOrderInput | SortOrder
     sum?: SortOrder
     setKind?: SortOrder
     setIndex?: SortOrderInput | SortOrder
@@ -146249,6 +146267,7 @@ export namespace Prisma {
     issuedAt?: DateTimeFilter<"KonstructorInvoice"> | Date | string
     clientInn?: StringNullableFilter<"KonstructorInvoice"> | string | null
     clientName?: StringNullableFilter<"KonstructorInvoice"> | string | null
+    clientType?: StringNullableFilter<"KonstructorInvoice"> | string | null
     sum?: DecimalFilter<"KonstructorInvoice"> | Decimal | DecimalJsLike | number | string
     setKind?: StringFilter<"KonstructorInvoice"> | string
     setIndex?: IntNullableFilter<"KonstructorInvoice"> | number | null
@@ -146281,6 +146300,7 @@ export namespace Prisma {
     issuedAt?: SortOrder
     clientInn?: SortOrderInput | SortOrder
     clientName?: SortOrderInput | SortOrder
+    clientType?: SortOrderInput | SortOrder
     sum?: SortOrder
     setKind?: SortOrder
     setIndex?: SortOrderInput | SortOrder
@@ -146319,6 +146339,7 @@ export namespace Prisma {
     issuedAt?: DateTimeWithAggregatesFilter<"KonstructorInvoice"> | Date | string
     clientInn?: StringNullableWithAggregatesFilter<"KonstructorInvoice"> | string | null
     clientName?: StringNullableWithAggregatesFilter<"KonstructorInvoice"> | string | null
+    clientType?: StringNullableWithAggregatesFilter<"KonstructorInvoice"> | string | null
     sum?: DecimalWithAggregatesFilter<"KonstructorInvoice"> | Decimal | DecimalJsLike | number | string
     setKind?: StringWithAggregatesFilter<"KonstructorInvoice"> | string
     setIndex?: IntNullableWithAggregatesFilter<"KonstructorInvoice"> | number | null
@@ -158832,6 +158853,7 @@ export namespace Prisma {
     issuedAt: Date | string
     clientInn?: string | null
     clientName?: string | null
+    clientType?: string | null
     sum: Decimal | DecimalJsLike | number | string
     setKind?: string
     setIndex?: number | null
@@ -158864,6 +158886,7 @@ export namespace Prisma {
     issuedAt: Date | string
     clientInn?: string | null
     clientName?: string | null
+    clientType?: string | null
     sum: Decimal | DecimalJsLike | number | string
     setKind?: string
     setIndex?: number | null
@@ -158894,6 +158917,7 @@ export namespace Prisma {
     issuedAt?: DateTimeFieldUpdateOperationsInput | Date | string
     clientInn?: NullableStringFieldUpdateOperationsInput | string | null
     clientName?: NullableStringFieldUpdateOperationsInput | string | null
+    clientType?: NullableStringFieldUpdateOperationsInput | string | null
     sum?: DecimalFieldUpdateOperationsInput | Decimal | DecimalJsLike | number | string
     setKind?: StringFieldUpdateOperationsInput | string
     setIndex?: NullableIntFieldUpdateOperationsInput | number | null
@@ -158926,6 +158950,7 @@ export namespace Prisma {
     issuedAt?: DateTimeFieldUpdateOperationsInput | Date | string
     clientInn?: NullableStringFieldUpdateOperationsInput | string | null
     clientName?: NullableStringFieldUpdateOperationsInput | string | null
+    clientType?: NullableStringFieldUpdateOperationsInput | string | null
     sum?: DecimalFieldUpdateOperationsInput | Decimal | DecimalJsLike | number | string
     setKind?: StringFieldUpdateOperationsInput | string
     setIndex?: NullableIntFieldUpdateOperationsInput | number | null
@@ -158957,6 +158982,7 @@ export namespace Prisma {
     issuedAt: Date | string
     clientInn?: string | null
     clientName?: string | null
+    clientType?: string | null
     sum: Decimal | DecimalJsLike | number | string
     setKind?: string
     setIndex?: number | null
@@ -158986,6 +159012,7 @@ export namespace Prisma {
     issuedAt?: DateTimeFieldUpdateOperationsInput | Date | string
     clientInn?: NullableStringFieldUpdateOperationsInput | string | null
     clientName?: NullableStringFieldUpdateOperationsInput | string | null
+    clientType?: NullableStringFieldUpdateOperationsInput | string | null
     sum?: DecimalFieldUpdateOperationsInput | Decimal | DecimalJsLike | number | string
     setKind?: StringFieldUpdateOperationsInput | string
     setIndex?: NullableIntFieldUpdateOperationsInput | number | null
@@ -159016,6 +159043,7 @@ export namespace Prisma {
     issuedAt?: DateTimeFieldUpdateOperationsInput | Date | string
     clientInn?: NullableStringFieldUpdateOperationsInput | string | null
     clientName?: NullableStringFieldUpdateOperationsInput | string | null
+    clientType?: NullableStringFieldUpdateOperationsInput | string | null
     sum?: DecimalFieldUpdateOperationsInput | Decimal | DecimalJsLike | number | string
     setKind?: StringFieldUpdateOperationsInput | string
     setIndex?: NullableIntFieldUpdateOperationsInput | number | null
@@ -172226,6 +172254,7 @@ export namespace Prisma {
     issuedAt?: SortOrder
     clientInn?: SortOrder
     clientName?: SortOrder
+    clientType?: SortOrder
     sum?: SortOrder
     setKind?: SortOrder
     setIndex?: SortOrder
@@ -172267,6 +172296,7 @@ export namespace Prisma {
     issuedAt?: SortOrder
     clientInn?: SortOrder
     clientName?: SortOrder
+    clientType?: SortOrder
     sum?: SortOrder
     setKind?: SortOrder
     setIndex?: SortOrder
@@ -172296,6 +172326,7 @@ export namespace Prisma {
     issuedAt?: SortOrder
     clientInn?: SortOrder
     clientName?: SortOrder
+    clientType?: SortOrder
     sum?: SortOrder
     setKind?: SortOrder
     setIndex?: SortOrder
@@ -193941,6 +193972,7 @@ export namespace Prisma {
     issuedAt: Date | string
     clientInn?: string | null
     clientName?: string | null
+    clientType?: string | null
     sum: Decimal | DecimalJsLike | number | string
     setKind?: string
     setIndex?: number | null
@@ -193971,6 +194003,7 @@ export namespace Prisma {
     issuedAt: Date | string
     clientInn?: string | null
     clientName?: string | null
+    clientType?: string | null
     sum: Decimal | DecimalJsLike | number | string
     setKind?: string
     setIndex?: number | null
@@ -195568,6 +195601,7 @@ export namespace Prisma {
     issuedAt?: DateTimeFilter<"KonstructorInvoice"> | Date | string
     clientInn?: StringNullableFilter<"KonstructorInvoice"> | string | null
     clientName?: StringNullableFilter<"KonstructorInvoice"> | string | null
+    clientType?: StringNullableFilter<"KonstructorInvoice"> | string | null
     sum?: DecimalFilter<"KonstructorInvoice"> | Decimal | DecimalJsLike | number | string
     setKind?: StringFilter<"KonstructorInvoice"> | string
     setIndex?: IntNullableFilter<"KonstructorInvoice"> | number | null
@@ -196168,6 +196202,7 @@ export namespace Prisma {
     issuedAt: Date | string
     clientInn?: string | null
     clientName?: string | null
+    clientType?: string | null
     sum: Decimal | DecimalJsLike | number | string
     setKind?: string
     setIndex?: number | null
@@ -196199,6 +196234,7 @@ export namespace Prisma {
     issuedAt: Date | string
     clientInn?: string | null
     clientName?: string | null
+    clientType?: string | null
     sum: Decimal | DecimalJsLike | number | string
     setKind?: string
     setIndex?: number | null
@@ -196403,6 +196439,7 @@ export namespace Prisma {
     issuedAt?: DateTimeFieldUpdateOperationsInput | Date | string
     clientInn?: NullableStringFieldUpdateOperationsInput | string | null
     clientName?: NullableStringFieldUpdateOperationsInput | string | null
+    clientType?: NullableStringFieldUpdateOperationsInput | string | null
     sum?: DecimalFieldUpdateOperationsInput | Decimal | DecimalJsLike | number | string
     setKind?: StringFieldUpdateOperationsInput | string
     setIndex?: NullableIntFieldUpdateOperationsInput | number | null
@@ -196434,6 +196471,7 @@ export namespace Prisma {
     issuedAt?: DateTimeFieldUpdateOperationsInput | Date | string
     clientInn?: NullableStringFieldUpdateOperationsInput | string | null
     clientName?: NullableStringFieldUpdateOperationsInput | string | null
+    clientType?: NullableStringFieldUpdateOperationsInput | string | null
     sum?: DecimalFieldUpdateOperationsInput | Decimal | DecimalJsLike | number | string
     setKind?: StringFieldUpdateOperationsInput | string
     setIndex?: NullableIntFieldUpdateOperationsInput | number | null
@@ -216746,6 +216784,7 @@ export namespace Prisma {
     issuedAt: Date | string
     clientInn?: string | null
     clientName?: string | null
+    clientType?: string | null
     sum: Decimal | DecimalJsLike | number | string
     setKind?: string
     setIndex?: number | null
@@ -218730,6 +218769,7 @@ export namespace Prisma {
     issuedAt?: DateTimeFieldUpdateOperationsInput | Date | string
     clientInn?: NullableStringFieldUpdateOperationsInput | string | null
     clientName?: NullableStringFieldUpdateOperationsInput | string | null
+    clientType?: NullableStringFieldUpdateOperationsInput | string | null
     sum?: DecimalFieldUpdateOperationsInput | Decimal | DecimalJsLike | number | string
     setKind?: StringFieldUpdateOperationsInput | string
     setIndex?: NullableIntFieldUpdateOperationsInput | number | null
@@ -218760,6 +218800,7 @@ export namespace Prisma {
     issuedAt?: DateTimeFieldUpdateOperationsInput | Date | string
     clientInn?: NullableStringFieldUpdateOperationsInput | string | null
     clientName?: NullableStringFieldUpdateOperationsInput | string | null
+    clientType?: NullableStringFieldUpdateOperationsInput | string | null
     sum?: DecimalFieldUpdateOperationsInput | Decimal | DecimalJsLike | number | string
     setKind?: StringFieldUpdateOperationsInput | string
     setIndex?: NullableIntFieldUpdateOperationsInput | number | null
@@ -218790,6 +218831,7 @@ export namespace Prisma {
     issuedAt?: DateTimeFieldUpdateOperationsInput | Date | string
     clientInn?: NullableStringFieldUpdateOperationsInput | string | null
     clientName?: NullableStringFieldUpdateOperationsInput | string | null
+    clientType?: NullableStringFieldUpdateOperationsInput | string | null
     sum?: DecimalFieldUpdateOperationsInput | Decimal | DecimalJsLike | number | string
     setKind?: StringFieldUpdateOperationsInput | string
     setIndex?: NullableIntFieldUpdateOperationsInput | number | null

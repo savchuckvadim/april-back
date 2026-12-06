@@ -7,7 +7,10 @@ import {
     salesDocumentSum,
     toPositiveInt,
 } from '../lib/sales-document-source';
-import { describeSalesDocument, formatRubles } from '../lib/sales-document-summary';
+import {
+    describeSalesDocument,
+    formatRubles,
+} from '../lib/sales-document-summary';
 import { garantSet, offerSource, priceRow } from './sales-document.fixtures';
 
 describe('toSalesDocumentProductRow: строка конструктора в товарную строку Bitrix', () => {
@@ -97,7 +100,10 @@ describe('toSalesDocumentProductRow: строка конструктора в т
 describe('salesDocumentProductRows: строки общих наборов', () => {
     it('строки наборов для сравнения в событие не попадают', () => {
         const general = priceRow({ name: 'Основной' });
-        const alternative = priceRow({ name: 'Для сравнения', type: 'alternative' });
+        const alternative = priceRow({
+            name: 'Для сравнения',
+            type: 'alternative',
+        });
 
         const rows = salesDocumentProductRows([
             { rows: [general, alternative] },
@@ -178,9 +184,9 @@ describe('salesDocumentSum: итог общего набора', () => {
     });
 
     it('документ без итога в сумму не входит', () => {
-        expect(
-            salesDocumentSum([{}, offerSource({ totalSum: 700 })]),
-        ).toBe(700);
+        expect(salesDocumentSum([{}, offerSource({ totalSum: 700 })])).toBe(
+            700,
+        );
     });
 });
 
@@ -213,12 +219,12 @@ describe('describeSalesDocument: текст события', () => {
     });
 
     it('договор и поставка подписываются своим видом', () => {
-        expect(describeSalesDocument(['contract'], [offerSource()], 5000)).toMatch(
-            /^Договор: /,
-        );
-        expect(describeSalesDocument(['supply'], [offerSource()], 5000)).toMatch(
-            /^Поставка: /,
-        );
+        expect(
+            describeSalesDocument(['contract'], [offerSource()], 5000),
+        ).toMatch(/^Договор: /);
+        expect(
+            describeSalesDocument(['supply'], [offerSource()], 5000),
+        ).toMatch(/^Поставка: /);
     });
 
     it('несколько документов: комплекты через «;», сумма общая', () => {

@@ -119,9 +119,9 @@ describe('SalesDocumentFlowService: постановка события', () => 
     it('не хватает данных: событие не ставится, исключения нет', async () => {
         const { service, dispatch } = await setup();
 
-        await expect(
-            service.publish(input({ companyId: null })),
-        ).resolves.toBe(false);
+        await expect(service.publish(input({ companyId: null }))).resolves.toBe(
+            false,
+        );
         expect(dispatch).not.toHaveBeenCalled();
     });
 });

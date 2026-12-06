@@ -74,6 +74,7 @@ export const toIssuedInvoice = (row: KonstructorInvoice): IssuedInvoice => ({
     issuedAt: row.issuedAt,
     clientInn: row.clientInn,
     clientName: row.clientName,
+    clientType: row.clientType,
     sum: row.sum.toNumber(),
     setKind: toSetKind(row.setKind),
     setIndex: row.setIndex,

@@ -63,6 +63,8 @@ export interface IssuedInvoiceInput {
     /** ИНН клиента бывает пустым: счёт разрешили без ИНН. */
     readonly clientInn?: string | null;
     readonly clientName?: string | null;
+    /** Тип клиента (`ClientTypeEnum`): физлицо, ИП, организация и т.д. */
+    readonly clientType?: string | null;
 
     readonly sum: number;
 
@@ -102,6 +104,7 @@ export interface IssuedInvoice {
     readonly issuedAt: Date;
     readonly clientInn: string | null;
     readonly clientName: string | null;
+    readonly clientType: string | null;
     readonly sum: number;
     readonly setKind: InvoiceSetKind;
     readonly setIndex: number | null;
@@ -120,9 +123,30 @@ export interface IssuedInvoice {
 export interface InvoiceFilter {
     /** Счета, выданные начиная с этой даты. */
     readonly from?: Date | null;
+    /** Счета, выданные до этой даты включительно. */
+    readonly to?: Date | null;
     readonly dealId?: number | null;
     readonly clientInn?: string | null;
+    readonly clientType?: string | null;
     /** Номер счёта целиком. */
     readonly number?: string | null;
     readonly status?: InvoiceStatus | null;
+}
+
+/** Счета одной сделки: общая шапка и итоги по оплате. */
+export interface InvoiceDealGroup {
+    readonly dealId: number;
+    /** Клиент, поставщик и тип берутся из свежего счёта сделки. */
+    readonly clientName: string | null;
+    readonly clientInn: string | null;
+    readonly clientType: string | null;
+    readonly providerName: string | null;
+    readonly lastIssuedAt: Date;
+    /** Сумма всех счетов сделки, кроме отменённых. */
+    readonly totalSum: number;
+    readonly paidSum: number;
+    readonly issuedCount: number;
+    readonly paidCount: number;
+    /** Свежие первыми. */
+    readonly invoices: readonly IssuedInvoice[];
 }

@@ -7,6 +7,7 @@ import {
 } from '@lib/portal-lib/store/app-settings';
 import { KonstructorInvoiceRepository } from '../repositories/konstructor-invoice.repository';
 import {
+    InvoiceDealGroup,
     InvoiceFilter,
     InvoiceProviderRefs,
     InvoiceStatus,
@@ -14,6 +15,7 @@ import {
     IssuedInvoiceInput,
 } from '../type/konstructor-invoice.type';
 import { describeIssuedInvoice } from '../lib/describe-issued-invoice';
+import { groupInvoiceDeal } from '../lib/group-invoice-deal';
 import { InvoicesIssuedEvent } from '../events/invoice-issued.event';
 
 /**
@@ -195,6 +197,26 @@ export class KonstructorInvoiceService {
         window: PageWindow,
     ): Promise<PageSlice<IssuedInvoice>> {
         return this.repository.list(portalId, filter, window);
+    }
+
+    /** Выданные счета, сгруппированные по сделкам: страница считается по сделкам. */
+    async listByDeal(
+        portalId: number,
+        filter: InvoiceFilter,
+        window: PageWindow,
+    ): Promise<PageSlice<InvoiceDealGroup>> {
+        const slice = await this.repository.listByDeal(
+            portalId,
+            filter,
+            window,
+        );
+        return {
+            total: slice.total,
+            items: slice.items.flatMap(invoices => {
+                const group = groupInvoiceDeal(invoices);
+                return group ? [group] : [];
+            }),
+        };
     }
 
     /** Оплаченные счета сделки, свежие первыми. */

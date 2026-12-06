@@ -36,6 +36,7 @@ const stored = (patch: Partial<IssuedInvoice> = {}): IssuedInvoice => ({
     issuedAt: new Date('2026-12-05T00:00:00Z'),
     clientInn: '7707083893',
     clientName: 'ООО «Ромашка»',
+    clientType: 'org',
     sum: 45000,
     setKind: INVOICE_SET_KIND.general,
     setIndex: null,
@@ -173,6 +174,7 @@ describe('KonstructorInvoiceService', () => {
             supplyTitle: 'Интернет 3 ОД',
             clientInn: '7707083893',
             clientName: 'ООО «Ромашка»',
+            clientType: 'org',
             fileUrl: null,
         });
         const event = {

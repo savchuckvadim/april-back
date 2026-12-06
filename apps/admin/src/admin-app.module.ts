@@ -82,6 +82,7 @@ import { MarketplaceModerationModule } from './marketplace-moderation/marketplac
 import { BitrixAppSecretsModule } from './bitrix-app-secrets/bitrix-app-secrets.module';
 import { MaintenanceModule } from './maintenance';
 import { OfferLettersAdminModule } from './konstructor/offer-letters/offer-letters-admin.module';
+import { AdminInvoicesModule } from './konstructor/invoices/admin-invoices.module';
 import { HooksAdminModule } from '@lib/portal-lib/hooks';
 import { SupportMonitorAdminModule } from '@lib/support';
 import { LogsAdminModule } from '@lib/logger/query';
@@ -227,6 +228,7 @@ import {
         // умолчанию на область (ноябрь 2026). Временный перенос из легаси —
         // в MaintenanceModule.
         OfferLettersAdminModule,
+        AdminInvoicesModule,
         // Каталог хуков и автоматики ОП: теория, параметры, готовность
         // портала (поля, стадии, настройки) и мониторинг операций.
         HooksAdminModule,

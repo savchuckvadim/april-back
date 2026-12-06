@@ -8,6 +8,7 @@ export const toInvoiceFilter = (
     from: query.from ? new Date(query.from) : null,
     dealId: query.dealId ?? null,
     clientInn: query.inn?.trim() || null,
+    clientType: query.clientType?.trim() || null,
     number: query.number?.trim() || null,
     status: query.status ?? null,
 });

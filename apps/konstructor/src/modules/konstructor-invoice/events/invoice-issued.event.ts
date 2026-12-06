@@ -22,6 +22,7 @@ export interface IssuedInvoiceDraft {
     readonly supplyTitle: string | null;
     readonly clientInn: string | null;
     readonly clientName: string | null;
+    readonly clientType: string | null;
     /** Ссылка на файл в сделке (Диск Битрикса), без неё — на наш сервер. */
     readonly fileUrl: string | null;
 }

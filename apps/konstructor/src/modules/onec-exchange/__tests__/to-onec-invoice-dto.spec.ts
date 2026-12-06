@@ -14,6 +14,7 @@ const invoice = (patch: Partial<IssuedInvoice> = {}): IssuedInvoice => ({
     issuedAt: new Date('2026-12-05T00:00:00Z'),
     clientInn: '7707083893',
     clientName: 'ООО «Ромашка»',
+    clientType: 'org',
     sum: 45000,
     setKind: 'general',
     setIndex: null,

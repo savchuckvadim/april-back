@@ -753,6 +753,8 @@ model KonstructorInvoice {
   /// ИНН клиента бывает пустым: счёт разрешили без ИНН
   clientInn  String? @map("client_inn") @db.VarChar(12)
   clientName String? @map("client_name") @db.VarChar(255)
+  /// Тип клиента (`ClientTypeEnum`): org_state, org, ip, fiz, advokat
+  clientType String? @map("client_type") @db.VarChar(16)
 
   sum Decimal @db.Decimal(15, 2)
 

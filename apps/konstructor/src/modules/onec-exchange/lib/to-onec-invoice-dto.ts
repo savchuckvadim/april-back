@@ -14,6 +14,7 @@ export const toOnecInvoiceDto = (invoice: IssuedInvoice): OnecInvoiceDto => ({
     providerInn: invoice.providerInn,
     clientInn: invoice.clientInn,
     clientName: invoice.clientName,
+    clientType: invoice.clientType,
     sum: invoice.sum,
     setKind: invoice.setKind,
     setIndex: invoice.setIndex,
