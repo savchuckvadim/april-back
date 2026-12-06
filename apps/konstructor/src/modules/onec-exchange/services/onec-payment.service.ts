@@ -1,4 +1,5 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { PageSlice, PageWindow } from '@lib/shared';
 import { QueueDispatcherService } from '@lib/queue/dispatch/queue-dispatcher.service';
 import { QueueNames } from '@lib/queue/constants/queue-names.enum';
 import { JobNames } from '@lib/queue/constants/job-names.enum';
@@ -7,7 +8,7 @@ import { OnecPaymentRepository } from '../repositories/onec-payment.repository';
 import {
     ONEC_PAYMENT_STATE,
     OnecPaymentInput,
-    OnecPaymentListQuery,
+    OnecPaymentFilter,
     OnecPaymentRecord,
     OnecPortal,
 } from '../type/onec-payment.type';
@@ -26,9 +27,6 @@ export const ONEC_PAYMENT_JOB_OPTIONS = {
 export interface OnecPaymentJob {
     readonly operationId: string;
 }
-
-/** Сколько операций список отдаёт по умолчанию. */
-export const ONEC_PAYMENT_LIST_DEFAULT_LIMIT = 100;
 
 const toIso = (value: Date | null): string | null =>
     value ? value.toISOString() : null;
@@ -84,10 +82,16 @@ export class OnecPaymentService {
 
     async list(
         portal: OnecPortal,
-        query: OnecPaymentListQuery,
-    ): Promise<OnecPaymentOperationDto[]> {
-        const records = await this.payments.list(portal.portalId, query);
-        return Promise.all(records.map(record => this.toOperation(record)));
+        filter: OnecPaymentFilter,
+        window: PageWindow,
+    ): Promise<PageSlice<OnecPaymentOperationDto>> {
+        const slice = await this.payments.list(portal.portalId, filter, window);
+        return {
+            items: await Promise.all(
+                slice.items.map(record => this.toOperation(record)),
+            ),
+            total: slice.total,
+        };
     }
 
     private async enqueue(operationId: string): Promise<void> {

@@ -1,4 +1,6 @@
+import { PageSlice, PageWindow } from '@lib/shared';
 import {
+    InvoiceFilter,
     InvoiceProviderRefs,
     InvoiceStatus,
     IssuedInvoice,
@@ -57,6 +59,13 @@ export abstract class KonstructorInvoiceRepository {
         paidAt: Date,
         paidSum: number,
     ): Promise<IssuedInvoice | null>;
+
+    /** Выданные счета портала, свежие первыми. */
+    abstract list(
+        portalId: number,
+        filter: InvoiceFilter,
+        window: PageWindow,
+    ): Promise<PageSlice<IssuedInvoice>>;
 
     /** Все оплаченные счета сделки: по ним считается итог оплат в карточке. */
     abstract findPaidByDeal(

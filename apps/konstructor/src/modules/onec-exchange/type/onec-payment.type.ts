@@ -103,8 +103,7 @@ export interface OnecPaymentResult {
 }
 
 /** Фильтр списка операций для 1С. */
-export interface OnecPaymentListQuery {
+export interface OnecPaymentFilter {
     readonly from?: Date | null;
     readonly state?: OnecPaymentState | null;
-    readonly limit: number;
 }

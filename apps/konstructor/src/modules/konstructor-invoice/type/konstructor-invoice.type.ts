@@ -95,6 +95,7 @@ export interface IssuedInvoice {
     readonly dealId: number;
     readonly variantSmartId: number | null;
     readonly providerRqId: number;
+    readonly providerName: string | null;
     readonly providerInn: string | null;
     readonly number: string;
     readonly issuedAt: Date;
@@ -108,7 +109,19 @@ export interface IssuedInvoice {
     readonly contractType: string | null;
     readonly supplyTitle: string | null;
     readonly rows: readonly InvoiceRow[];
+    readonly fileUrl: string | null;
     readonly status: InvoiceStatus;
     readonly paidAt: Date | null;
     readonly paidSum: number | null;
+}
+
+/** Фильтр списка выданных счетов портала (отладка и панель бухгалтера). */
+export interface InvoiceFilter {
+    /** Счета, выданные начиная с этой даты. */
+    readonly from?: Date | null;
+    readonly dealId?: number | null;
+    readonly clientInn?: string | null;
+    /** Номер счёта целиком. */
+    readonly number?: string | null;
+    readonly status?: InvoiceStatus | null;
 }

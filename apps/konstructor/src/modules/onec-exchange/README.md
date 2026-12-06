@@ -13,7 +13,8 @@
 |---|---|
 | `POST /api/onec/payments` | Пришла оплата (`status: paid`) или её отмена (`cancelled`). Ответ сразу, `202`, с номером операции. |
 | `GET /api/onec/payments/:operationId` | Чем кончилась операция. 1С опрашивает её, пока `state` = `queued`. |
-| `GET /api/onec/payments?from=&state=&limit=` | Список принятых оплат портала, свежие первыми. |
+| `GET /api/onec/payments?from=&state=&page=&pageSize=` | Список принятых оплат портала, свежие первыми. |
+| `GET /api/onec/invoices?from=&dealId=&inn=&number=&status=&page=&pageSize=` | Выданные счета портала из журнала (отладка и панель бухгалтера): номер, клиент, сумма, комплект, строки, файл в сделке, статус оплаты. Только чтение; ответ с `total`, `page`, `pageSize`, `pages`. |
 
 `state`: `queued` — ждёт обработки; `matched` — счёт найден, оплата отмечена
 (или снята при отмене); `unmatched` — счёт не найден, разбор в админке;

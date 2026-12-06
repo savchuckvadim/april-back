@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { QueueModule } from '@lib/queue/queue.module';
 import { PortalKeyCryptoService } from '@lib/portal-lib/store/keys/portal-key-crypto.service';
 import { KonstructorInvoiceModule } from '../konstructor-invoice';
+import { OnecInvoicesController } from './controllers/onec-invoices.controller';
 import { OnecPaymentsController } from './controllers/onec-payments.controller';
 import { OnecKeyGuard } from './guards/onec-key.guard';
 import { OnecInvoicePaymentPublisher } from './services/onec-invoice-payment-publisher.service';
@@ -19,7 +20,7 @@ import { OnecPortalResolverService } from './services/onec-portal-resolver.servi
  */
 @Module({
     imports: [KonstructorInvoiceModule, QueueModule],
-    controllers: [OnecPaymentsController],
+    controllers: [OnecPaymentsController, OnecInvoicesController],
     providers: [
         OnecPaymentService,
         OnecPaymentMatchService,

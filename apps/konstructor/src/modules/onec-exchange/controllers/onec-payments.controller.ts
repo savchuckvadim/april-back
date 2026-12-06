@@ -19,12 +19,11 @@ import {
     ApiTags,
     ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
+import { pageResult, resolvePage } from '@lib/shared';
 import { OnecKeyGuard } from '../guards/onec-key.guard';
 import { CurrentOnecPortal } from '../guards/onec-portal.decorator';
-import {
-    ONEC_PAYMENT_LIST_DEFAULT_LIMIT,
-    OnecPaymentService,
-} from '../services/onec-payment.service';
+import { OnecPaymentService } from '../services/onec-payment.service';
+import { ONEC_LIST_PAGE } from '../lib/onec-list-page';
 import {
     OnecPaymentListQueryDto,
     OnecPaymentRequestDto,
@@ -91,11 +90,15 @@ export class OnecPaymentsController {
         @CurrentOnecPortal() portal: OnecPortal,
         @Query() query: OnecPaymentListQueryDto,
     ): Promise<OnecPaymentListDto> {
-        const items = await this.payments.list(portal, {
-            from: query.from ? new Date(query.from) : null,
-            state: query.state ?? null,
-            limit: query.limit ?? ONEC_PAYMENT_LIST_DEFAULT_LIMIT,
-        });
-        return { items };
+        const window = resolvePage(query, ONEC_LIST_PAGE);
+        const slice = await this.payments.list(
+            portal,
+            {
+                from: query.from ? new Date(query.from) : null,
+                state: query.state ?? null,
+            },
+            window,
+        );
+        return pageResult(slice, window);
     }
 }

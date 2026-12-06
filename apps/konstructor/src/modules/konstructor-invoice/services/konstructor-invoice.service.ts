@@ -1,10 +1,12 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { PageSlice, PageWindow } from '@lib/shared';
 import {
     EnumPortalAppCode,
     PortalAppSettingsService,
 } from '@lib/portal-lib/store/app-settings';
 import { KonstructorInvoiceRepository } from '../repositories/konstructor-invoice.repository';
 import {
+    InvoiceFilter,
     InvoiceProviderRefs,
     InvoiceStatus,
     IssuedInvoice,
@@ -154,6 +156,15 @@ export class KonstructorInvoiceService {
             clientInn,
             sum,
         );
+    }
+
+    /** Выданные счета портала с фильтром, свежие первыми. */
+    async list(
+        portalId: number,
+        filter: InvoiceFilter,
+        window: PageWindow,
+    ): Promise<PageSlice<IssuedInvoice>> {
+        return this.repository.list(portalId, filter, window);
     }
 
     /** Оплаченные счета сделки, свежие первыми. */

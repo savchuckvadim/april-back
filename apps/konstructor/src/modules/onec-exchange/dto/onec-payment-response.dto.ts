@@ -1,3 +1,4 @@
+import { PageResultDto } from '@lib/shared';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
     ONEC_MATCH_TYPE,
@@ -65,7 +66,7 @@ export class OnecPaymentOperationDto {
     processedAt!: string | null;
 }
 
-export class OnecPaymentListDto {
+export class OnecPaymentListDto extends PageResultDto {
     @ApiProperty({ type: [OnecPaymentOperationDto] })
     items!: OnecPaymentOperationDto[];
 }

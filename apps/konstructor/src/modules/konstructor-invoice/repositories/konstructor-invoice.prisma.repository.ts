@@ -1,11 +1,17 @@
 import { randomUUID } from 'crypto';
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '@lib/core';
-import { bigintConvertToNumber, convertToBigint } from '@lib/shared';
+import {
+    bigintConvertToNumber,
+    convertToBigint,
+    PageSlice,
+    PageWindow,
+} from '@lib/shared';
 import { Prisma } from 'generated/prisma';
 import {
     INVOICE_SET_KIND,
     INVOICE_STATUS,
+    InvoiceFilter,
     InvoiceProviderRefs,
     InvoiceStatus,
     IssuedInvoice,
@@ -138,6 +144,31 @@ export class KonstructorInvoicePrismaRepository
             orderBy: { issuedAt: 'desc' },
         });
         return rows.map(toIssuedInvoice);
+    }
+
+    async list(
+        portalId: number,
+        filter: InvoiceFilter,
+        window: PageWindow,
+    ): Promise<PageSlice<IssuedInvoice>> {
+        const where = {
+            portalId: convertToBigint(portalId),
+            ...(filter.from ? { issuedAt: { gte: filter.from } } : {}),
+            ...(filter.dealId ? { dealId: filter.dealId } : {}),
+            ...(filter.clientInn ? { clientInn: filter.clientInn } : {}),
+            ...(filter.number ? { number: filter.number } : {}),
+            ...(filter.status ? { status: filter.status } : {}),
+        };
+        const [rows, total] = await Promise.all([
+            this.prisma.konstructorInvoice.findMany({
+                where,
+                orderBy: [{ issuedAt: 'desc' }, { createdAt: 'desc' }],
+                skip: window.skip,
+                take: window.take,
+            }),
+            this.prisma.konstructorInvoice.count({ where }),
+        ]);
+        return { items: rows.map(toIssuedInvoice), total };
     }
 
     async findPaidByDeal(

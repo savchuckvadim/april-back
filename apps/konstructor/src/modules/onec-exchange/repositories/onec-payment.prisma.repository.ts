@@ -1,13 +1,13 @@
 import { randomUUID } from 'crypto';
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '@lib/core';
-import { convertToBigint } from '@lib/shared';
+import { convertToBigint, PageSlice, PageWindow } from '@lib/shared';
 import { Prisma } from 'generated/prisma';
 import {
     ONEC_PAYMENT_STATE,
     ONEC_PAYMENT_STATUS,
     OnecPaymentInput,
-    OnecPaymentListQuery,
+    OnecPaymentFilter,
     OnecPaymentRecord,
     OnecPaymentResult,
 } from '../type/onec-payment.type';
@@ -84,18 +84,24 @@ export class OnecPaymentPrismaRepository implements OnecPaymentRepository {
 
     async list(
         portalId: number,
-        query: OnecPaymentListQuery,
-    ): Promise<OnecPaymentRecord[]> {
-        const rows = await this.prisma.onecPayment.findMany({
-            where: {
-                portalId: convertToBigint(portalId),
-                ...(query.state ? { state: query.state } : {}),
-                ...(query.from ? { createdAt: { gte: query.from } } : {}),
-            },
-            orderBy: { createdAt: 'desc' },
-            take: query.limit,
-        });
-        return rows.map(toOnecPaymentRecord);
+        filter: OnecPaymentFilter,
+        window: PageWindow,
+    ): Promise<PageSlice<OnecPaymentRecord>> {
+        const where = {
+            portalId: convertToBigint(portalId),
+            ...(filter.state ? { state: filter.state } : {}),
+            ...(filter.from ? { createdAt: { gte: filter.from } } : {}),
+        };
+        const [rows, total] = await Promise.all([
+            this.prisma.onecPayment.findMany({
+                where,
+                orderBy: { createdAt: 'desc' },
+                skip: window.skip,
+                take: window.take,
+            }),
+            this.prisma.onecPayment.count({ where }),
+        ]);
+        return { items: rows.map(toOnecPaymentRecord), total };
     }
 
     async findMatchedPayment(

@@ -15,6 +15,7 @@ export {
 export {
     INVOICE_SET_KIND,
     INVOICE_STATUS,
+    type InvoiceFilter,
     type InvoiceRow,
     type InvoiceSetKind,
     type InvoiceStatus,

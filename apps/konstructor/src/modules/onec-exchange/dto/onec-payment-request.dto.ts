@@ -1,16 +1,14 @@
+import { PageQueryDto } from '@lib/shared';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
     IsArray,
     IsIn,
-    IsInt,
     IsISO8601,
     IsNotEmpty,
     IsNumber,
     IsOptional,
     IsString,
-    Max,
-    Min,
     ValidateNested,
 } from 'class-validator';
 import {
@@ -117,7 +115,7 @@ export class OnecPaymentRequestDto {
 }
 
 /** Фильтр списка операций. */
-export class OnecPaymentListQueryDto {
+export class OnecPaymentListQueryDto extends PageQueryDto {
     @ApiPropertyOptional({
         description: 'Операции, принятые начиная с этого момента',
         example: '2026-12-01',
@@ -133,15 +131,4 @@ export class OnecPaymentListQueryDto {
     @IsOptional()
     @IsIn(Object.values(ONEC_PAYMENT_STATE))
     state?: OnecPaymentState;
-
-    @ApiPropertyOptional({
-        description: 'Сколько последних операций вернуть (1–500)',
-        default: 100,
-    })
-    @IsOptional()
-    @Type(() => Number)
-    @IsInt()
-    @Min(1)
-    @Max(500)
-    limit?: number;
 }

@@ -1,6 +1,7 @@
+import { PageSlice, PageWindow } from '@lib/shared';
 import {
     OnecPaymentInput,
-    OnecPaymentListQuery,
+    OnecPaymentFilter,
     OnecPaymentRecord,
     OnecPaymentResult,
 } from '../type/onec-payment.type';
@@ -29,8 +30,9 @@ export abstract class OnecPaymentRepository {
 
     abstract list(
         portalId: number,
-        query: OnecPaymentListQuery,
-    ): Promise<OnecPaymentRecord[]>;
+        filter: OnecPaymentFilter,
+        window: PageWindow,
+    ): Promise<PageSlice<OnecPaymentRecord>>;
 
     /** Найденная оплата того же платежа 1С: её снимает отмена. */
     abstract findMatchedPayment(

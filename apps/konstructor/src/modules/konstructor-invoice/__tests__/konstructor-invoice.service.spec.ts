@@ -29,6 +29,7 @@ const stored = (patch: Partial<IssuedInvoice> = {}): IssuedInvoice => ({
     dealId: 220625,
     variantSmartId: null,
     providerRqId: 15,
+    providerName: 'ООО фирма «Апрель»',
     providerInn: '2626006843',
     number: '112-551',
     issuedAt: new Date('2026-12-05T00:00:00Z'),
@@ -42,6 +43,7 @@ const stored = (patch: Partial<IssuedInvoice> = {}): IssuedInvoice => ({
     contractType: 'Интернет',
     supplyTitle: 'Интернет 3 ОД',
     rows: [{ name: 'ГАРАНТ-Офис', quantity: 1, sum: 45000 }],
+    fileUrl: null,
     status: INVOICE_STATUS.issued,
     paidAt: null,
     paidSum: null,
@@ -59,6 +61,7 @@ const makeMocks = () => ({
     markCancelled: jest.fn(),
     markUnpaid: jest.fn(),
     findPaidByDeal: jest.fn(),
+    list: jest.fn(),
     deleteStale: jest.fn(),
 });
 
@@ -141,6 +144,16 @@ describe('KonstructorInvoiceService', () => {
         expect(repository.markCancelled).toHaveBeenCalledWith(
             'c0ffee00-0000-4000-8000-000000000001',
         );
+    });
+
+    it('список счетов портала с фильтром и страницей идёт в репозиторий', async () => {
+        const slice = { items: [stored()], total: 31 };
+        repository.list.mockResolvedValue(slice);
+        const filter = { status: INVOICE_STATUS.paid };
+        const window = { page: 2, pageSize: 10, skip: 10, take: 10 };
+
+        await expect(service.list(1, filter, window)).resolves.toBe(slice);
+        expect(repository.list).toHaveBeenCalledWith(1, filter, window);
     });
 
     describe('счета одной генерации (событие «счета выданы»)', () => {
