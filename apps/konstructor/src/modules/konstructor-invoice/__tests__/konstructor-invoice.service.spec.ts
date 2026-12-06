@@ -1,3 +1,4 @@
+import { ProviderService } from '@lib/portal-lib/konstructor/provider';
 import { Logger } from '@nestjs/common';
 import { PortalAppSettingsService } from '@lib/portal-lib/store/app-settings';
 import { KonstructorInvoiceService } from '../services/konstructor-invoice.service';
@@ -54,7 +55,7 @@ const stored = (patch: Partial<IssuedInvoice> = {}): IssuedInvoice => ({
 const makeMocks = () => ({
     upsertIssued: jest.fn(),
     findById: jest.fn(),
-    findProviderRefs: jest.fn(),
+    findPortalId: jest.fn(),
     findByNumber: jest.fn(),
     findCandidatesByInnAndSum: jest.fn(),
     markPaid: jest.fn(),
@@ -69,6 +70,7 @@ describe('KonstructorInvoiceService', () => {
     let repository: ReturnType<typeof makeMocks>;
     let service: KonstructorInvoiceService;
     let appSettings: { resolve: jest.Mock };
+    let providers: { findById: jest.Mock };
 
     beforeEach(() => {
         jest.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
@@ -79,9 +81,11 @@ describe('KonstructorInvoiceService', () => {
         appSettings = {
             resolve: jest.fn().mockResolvedValue({ onecInvoicesEnabled: true }),
         };
+        providers = { findById: jest.fn() };
         service = new KonstructorInvoiceService(
             repository as unknown as KonstructorInvoiceRepository,
             appSettings as unknown as PortalAppSettingsService,
+            providers as unknown as ProviderService,
         );
     });
 
@@ -188,7 +192,13 @@ describe('KonstructorInvoiceService', () => {
         };
 
         it('каждый счёт пишется со ссылками поставщика и сделки', async () => {
-            repository.findProviderRefs.mockResolvedValue(refs);
+            repository.findPortalId.mockResolvedValue(refs.portalId);
+            providers.findById.mockResolvedValue({
+                id: refs.providerRqId,
+                fullname: refs.providerName,
+                name: 'Апрель',
+                inn: ` ${refs.providerInn} `,
+            });
             repository.upsertIssued.mockResolvedValue(stored());
 
             const written = await service.registerIssuedEvent(event);
@@ -207,7 +217,8 @@ describe('KonstructorInvoiceService', () => {
         });
 
         it('у поставщика нет реквизитов — журнал пропускается без ошибки', async () => {
-            repository.findProviderRefs.mockResolvedValue(null);
+            repository.findPortalId.mockResolvedValue(1);
+            providers.findById.mockResolvedValue(null);
 
             await expect(service.registerIssuedEvent(event)).resolves.toEqual(
                 [],
@@ -223,7 +234,7 @@ describe('KonstructorInvoiceService', () => {
             await expect(service.registerIssuedEvent(event)).resolves.toEqual(
                 [],
             );
-            expect(repository.findProviderRefs).not.toHaveBeenCalled();
+            expect(providers.findById).not.toHaveBeenCalled();
         });
 
         it('настройка не прочиталась — считаем выключенным', async () => {
@@ -236,9 +247,7 @@ describe('KonstructorInvoiceService', () => {
         });
 
         it('поставщик не прочитался — журнал пропускается без ошибки', async () => {
-            repository.findProviderRefs.mockRejectedValue(
-                new Error('база недоступна'),
-            );
+            providers.findById.mockRejectedValue(new Error('база недоступна'));
 
             await expect(service.registerIssuedEvent(event)).resolves.toEqual(
                 [],

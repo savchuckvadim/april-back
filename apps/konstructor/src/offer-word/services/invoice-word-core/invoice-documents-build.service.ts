@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { IPreparedDocument } from '../../interface/document.interface';
 import { getInvoiceDocumentProductName } from '../../lib/get-invoice-document-product-name';
 import { getInvoiceDiskName } from '../../lib/document-disk-name.util';
+import { buildInvoiceMeta } from '@app/konstructor/modules/konstructor-invoice/lib/build-invoice-meta';
 import { InvoiceBuildRequest } from '../../types/invoice-build-request.type';
 import { OfferWordPdfExportService } from '../pdf-export/offer-word-pdf-export.service';
 import { InvoiceWordCoreGenerateService } from './invoice-word-core-generate.service';
@@ -102,11 +103,13 @@ export class InvoiceDocumentsBuildService {
                 ),
                 absolutePath,
                 // номер и набор — для журнала выданных счетов
-                invoice: {
-                    number: saved.renderData?.InvoiceNumber ?? '',
-                    setKind: saved.setKind,
-                    setIndex: saved.setIndex,
-                },
+                invoice:
+                    buildInvoiceMeta(
+                        dto,
+                        saved.renderData?.InvoiceNumber ?? '',
+                        saved.setKind,
+                        saved.setIndex,
+                    ) ?? undefined,
             });
         }
 

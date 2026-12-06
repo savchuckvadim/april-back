@@ -12,7 +12,6 @@ import {
     INVOICE_SET_KIND,
     INVOICE_STATUS,
     InvoiceFilter,
-    InvoiceProviderRefs,
     InvoiceStatus,
     IssuedInvoice,
     IssuedInvoiceInput,
@@ -90,27 +89,12 @@ export class KonstructorInvoicePrismaRepository
         return row ? toIssuedInvoice(row) : null;
     }
 
-    async findProviderRefs(
-        providerId: number,
-    ): Promise<InvoiceProviderRefs | null> {
-        const agent = await this.prisma.agents.findUnique({
-            where: { id: convertToBigint(providerId) },
-            select: {
-                portalId: true,
-                rqId: true,
-                name: true,
-                rq: { select: { inn: true, fullname: true, name: true } },
-            },
+    async findPortalId(domain: string): Promise<number | null> {
+        const portal = await this.prisma.portal.findFirst({
+            where: { domain },
+            select: { id: true },
         });
-        if (!agent?.rqId) {
-            return null;
-        }
-        return {
-            portalId: bigintConvertToNumber(agent.portalId),
-            providerRqId: bigintConvertToNumber(agent.rqId),
-            providerName: agent.rq?.fullname || agent.rq?.name || agent.name,
-            providerInn: agent.rq?.inn?.trim() || null,
-        };
+        return portal ? bigintConvertToNumber(portal.id) : null;
     }
 
     async findByNumber(

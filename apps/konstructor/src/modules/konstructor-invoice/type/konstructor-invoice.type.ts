@@ -77,8 +77,9 @@ export interface IssuedInvoiceInput {
 }
 
 /**
- * Поставщик документа в журнале: портал и реквизиты. Находятся по агенту
- * (`agents.id`): у агента есть и портал, и реквизиты.
+ * Поставщик документа в журнале: портал и реквизиты. Портал находится по
+ * домену, реквизиты по `providerId` запроса через `ProviderService`, как их
+ * берут КП и счёт.
  */
 export interface InvoiceProviderRefs {
     readonly portalId: number;

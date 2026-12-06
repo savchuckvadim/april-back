@@ -1,7 +1,6 @@
 import { PageSlice, PageWindow } from '@lib/shared';
 import {
     InvoiceFilter,
-    InvoiceProviderRefs,
     InvoiceStatus,
     IssuedInvoice,
     IssuedInvoiceInput,
@@ -24,14 +23,8 @@ export abstract class KonstructorInvoiceRepository {
 
     abstract findById(id: string): Promise<IssuedInvoice | null>;
 
-    /**
-     * Портал и реквизиты поставщика по агенту. null — агента нет или у него
-     * нет реквизитов: счётчик номеров считает по реквизитам, без них строку
-     * журнала не записать.
-     */
-    abstract findProviderRefs(
-        providerId: number,
-    ): Promise<InvoiceProviderRefs | null>;
+    /** Id портала по домену. null — такого портала нет. */
+    abstract findPortalId(domain: string): Promise<number | null>;
 
     /**
      * Счёт по номеру. `providerInn` сужает поиск до поставщика, когда 1С

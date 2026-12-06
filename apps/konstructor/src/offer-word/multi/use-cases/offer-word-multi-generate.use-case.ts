@@ -93,6 +93,10 @@ export class OfferWordMultiGenerateUseCase {
             );
             if (event) {
                 this.events.emit(KONSTRUCTOR_INVOICES_ISSUED, event);
+            } else {
+                this.logger.warn(
+                    `${prepared.domain}: счета сделки ${prepared.dealId} собраны, но событие «счета выданы» не создано: у ${invoices.length} счетов нет метки или номера`,
+                );
             }
         } catch (error) {
             this.logger.warn(

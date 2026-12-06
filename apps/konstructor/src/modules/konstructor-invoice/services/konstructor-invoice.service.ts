@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { PageSlice, PageWindow } from '@lib/shared';
+import { ProviderService } from '@lib/portal-lib/konstructor/provider';
 import {
     EnumPortalAppCode,
     PortalAppSettingsService,
@@ -31,6 +32,7 @@ export class KonstructorInvoiceService {
     constructor(
         private readonly repository: KonstructorInvoiceRepository,
         private readonly appSettings: PortalAppSettingsService,
+        private readonly providers: ProviderService,
     ) {}
 
     /**
@@ -93,11 +95,14 @@ export class KonstructorInvoiceService {
     ): Promise<IssuedInvoice[]> {
         // функционал включается по порталу в админке
         if (!(await this.isEnabled(event.domain))) {
+            this.logger.log(
+                `${event.domain}: журнал счетов выключен («Счета и оплаты из 1С»), ${event.invoices.length} счетов сделки ${event.dealId} не записано`,
+            );
             return [];
         }
         let refs: InvoiceProviderRefs | null;
         try {
-            refs = await this.repository.findProviderRefs(event.providerId);
+            refs = await this.resolveProviderRefs(event);
         } catch (error) {
             this.logger.warn(
                 `${event.domain}: счета сделки ${event.dealId} не записаны в журнал, поставщик ${event.providerId} не прочитан: ${error instanceof Error ? error.message : String(error)}`,
@@ -106,11 +111,14 @@ export class KonstructorInvoiceService {
         }
         if (!refs) {
             this.logger.warn(
-                `${event.domain}: счета сделки ${event.dealId} не записаны в журнал, у поставщика ${event.providerId} нет реквизитов`,
+                `${event.domain}: счета сделки ${event.dealId} не записаны в журнал: не найден портал по домену или реквизиты поставщика ${event.providerId}`,
             );
             return [];
         }
 
+        this.logger.log(
+            `${event.domain}: пишу в журнал ${event.invoices.length} счетов сделки ${event.dealId} (поставщик ${event.providerId}, реквизиты ${refs.providerRqId}): ${event.invoices.map(draft => draft.number).join(', ')}`,
+        );
         const written: IssuedInvoice[] = [];
         for (const draft of event.invoices) {
             const invoice = await this.registerIssued({
@@ -127,6 +135,28 @@ export class KonstructorInvoiceService {
             }
         }
         return written;
+    }
+
+    /**
+     * Портал по домену и реквизиты поставщика через ProviderService, тем же
+     * путём, каким их берут КП и счёт. null — портала или реквизитов нет.
+     */
+    private async resolveProviderRefs(
+        event: InvoicesIssuedEvent,
+    ): Promise<InvoiceProviderRefs | null> {
+        const [portalId, rq] = await Promise.all([
+            this.repository.findPortalId(event.domain),
+            this.providers.findById(event.providerId),
+        ]);
+        if (!portalId || !rq) {
+            return null;
+        }
+        return {
+            portalId,
+            providerRqId: rq.id,
+            providerName: rq.fullname || rq.name || null,
+            providerInn: rq.inn?.trim() || null,
+        };
     }
 
     async findById(id: string): Promise<IssuedInvoice | null> {

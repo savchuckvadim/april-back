@@ -18,8 +18,9 @@ export interface IResultDocumentLink<
 }
 
 /**
- * Метка собранного счёта: номер и набор, из которого он собран. По ней
- * журнал выданных счетов знает, что именно напечатано в документе.
+ * Метка собранного счёта: что именно в нём напечатано. Составляется там, где
+ * счёт собирается и известен его запрос (у счетов по вариантам запрос свой, с
+ * подставленным вариантом), и по ней журнал выданных счетов пишет строку.
  */
 export interface PreparedInvoiceMeta {
     number: string;
@@ -27,6 +28,16 @@ export interface PreparedInvoiceMeta {
     setKind: 'general' | 'alternative';
     /** Индекс в `sets.general` или `sets.alternative` — по `setKind`. */
     setIndex: number;
+    /** Итог счёта: строка «итого» набора, без неё сумма строк. */
+    sum: number;
+    /** Строки счёта: название, количество, сумма. */
+    rows: Array<{ name: string; quantity: number; sum: number }>;
+    complectCode: string | null;
+    complectTitle: string | null;
+    contractType: string | null;
+    supplyTitle: string | null;
+    clientInn: string | null;
+    clientName: string | null;
 }
 
 export interface IPreparedDocument<

@@ -6,6 +6,7 @@ import { StorageService, StorageType } from '@lib/core/storage/storage.service';
 import { IPreparedDocument } from '@app/konstructor/offer-word/interface/document.interface';
 import { getInvoiceDiskName } from '@app/konstructor/offer-word/lib/document-disk-name.util';
 import { getInvoiceDocumentProductName } from '@app/konstructor/offer-word/lib/get-invoice-document-product-name';
+import { buildInvoiceMeta } from '@app/konstructor/modules/konstructor-invoice/lib/build-invoice-meta';
 import { InvoiceBuildRequest } from '@app/konstructor/offer-word/types/invoice-build-request.type';
 import {
     InvoicePdfModelItem,
@@ -122,11 +123,13 @@ export class InvoicePdfBuildService {
             ),
             absolutePath,
             // номер и набор — для журнала выданных счетов
-            invoice: {
-                number: model.data.InvoiceNumber ?? '',
-                setKind,
-                setIndex,
-            },
+            invoice:
+                buildInvoiceMeta(
+                    dto,
+                    model.data.InvoiceNumber ?? '',
+                    setKind,
+                    setIndex,
+                ) ?? undefined,
         };
     }
 }

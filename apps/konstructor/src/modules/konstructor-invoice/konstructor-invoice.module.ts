@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { PortalAppSettingsModule } from '@lib/portal-lib/store/app-settings';
+import { ProviderModule } from '@lib/portal-lib/konstructor/provider';
 import { KonstructorInvoiceService } from './services/konstructor-invoice.service';
 import { KonstructorInvoicePrismaRepository } from './repositories/konstructor-invoice.prisma.repository';
 import { KonstructorInvoiceRepository } from './repositories/konstructor-invoice.repository';
@@ -13,7 +14,8 @@ import { InvoicesIssuedListener } from './listeners/invoices-issued.listener';
  */
 @Module({
     // настройка портала «Счета и оплаты из 1С» (onec_invoices_enabled)
-    imports: [PortalAppSettingsModule],
+    // реквизиты поставщика по providerId запроса
+    imports: [PortalAppSettingsModule, ProviderModule],
     providers: [
         KonstructorInvoiceService,
         InvoicesIssuedListener,
