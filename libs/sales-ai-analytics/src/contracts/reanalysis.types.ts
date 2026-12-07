@@ -11,6 +11,7 @@
  * функции без DI.
  */
 import { JobNames } from '@lib/queue/constants/job-names.enum';
+import type { ReanalysisListCallType } from './reanalysis-call-type.types';
 import {
     isReanalysisListJob,
     reanalysisListRunKey,
@@ -182,6 +183,11 @@ export interface ReanalysisRunStatus {
     runKey?: string;
     /** Номера транскрипций прогона по списку; у периода поля нет. */
     transcriptionIds?: string[];
+    /**
+     * Типы звонков, заданные вручную в последнем запуске прогона по списку;
+     * не задавались — поля нет.
+     */
+    callTypes?: ReanalysisListCallType[];
 }
 
 export const REANALYSIS_DEFAULTS = {

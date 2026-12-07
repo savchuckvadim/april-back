@@ -5,6 +5,7 @@ import {
     type AiService,
     type TranscriptionPipelineView,
 } from '@lib/call-lib';
+import { manualCallTypeField, manualCallTypeOf } from '@lib/sales-ai-analytics';
 import type { AgentCallAnalysisDto } from '../../agent-gate/dto/agent-analysis-request.dto';
 import { buildAgentAnalysisRecord } from '../../agent-gate/services/agent-analysis-smart-input.mapper';
 import type { AnalysisUsageColumns } from '../../agent-gate/services/agent-analysis-usage.util';
@@ -57,6 +58,9 @@ export function buildConversationReplacementRecord(input: {
         user_result: {
             ...(base.user_result as Record<string, unknown>),
             reanalysisOf: old.id,
+            // Тип, заданный человеком при переразборе по списку, не теряется:
+            // следующий переразбор возьмёт задание по нему.
+            ...manualCallTypeField(manualCallTypeOf(old.user_result)),
         },
         report_item_id: old.report_item_id || undefined,
         in_report: false,

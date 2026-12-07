@@ -1,10 +1,8 @@
 import { BadRequestException, type ArgumentMetadata } from '@nestjs/common';
 import { createGlobalValidationPipe } from '@lib/core/bootstrap/global-validation-pipe';
 import { reanalysisListRunKey } from '../../contracts/reanalysis-list.types';
-import {
-    AiAnalyticsReanalyzeListRunDto,
-    AiAnalyticsReanalyzeListStatusQueryDto,
-} from '../dto/ai-analytics-reanalyze-list.dto';
+import { AiAnalyticsReanalyzeListStatusQueryDto } from '../dto/ai-analytics-reanalyze-list-status.dto';
+import { AiAnalyticsReanalyzeListRunDto } from '../dto/ai-analytics-reanalyze-list.dto';
 
 /**
  * DTO переразбора по списку через тот же ValidationPipe, что в bootstrapApp

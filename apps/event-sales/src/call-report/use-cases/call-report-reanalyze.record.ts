@@ -16,11 +16,14 @@ import {
     type TranscriptionPipelineView,
 } from '@lib/call-lib';
 import {
+    manualCallTypeField,
+    manualCallTypeOf,
     REANALYSIS_DEFAULTS,
     REANALYSIS_LIST_RUN_FIELD,
     REANALYSIS_PROVIDER,
     versionSeriesDate,
     type AnalysisVersions,
+    type ReanalysisManualCallType,
     type ReanalysisCostEstimate,
     type VersionAgreementPair,
 } from '@lib/sales-ai-analytics';
@@ -52,6 +55,10 @@ function stringField(source: unknown, field: string): string | null {
  * `user_result.conversation` — при замене он не теряется; у одиночной
  * записи поля нет. Прогон по списку (`runKey`) помечает запись своим
  * ключом (`REANALYSIS_LIST_RUN_FIELD`); у прогона по периоду метки нет.
+ * Тип звонка, заданный вручную (`manualCallType`), пишется в запись; не
+ * задан в этом прогоне — переносится из старой записи, если был, чтобы
+ * правка человека пережила следующий переразбор. `classifierCallType`
+ * остаётся словом классификатора, `classifierMismatch` — как раньше.
  */
 export function buildReanalysisRecord(input: {
     row: TranscriptionPipelineView;
@@ -63,6 +70,8 @@ export function buildReanalysisRecord(input: {
     conversation?: ConversationBlock | null;
     /** Ключ прогона по списку; нет — прогон по периоду. */
     runKey?: string | null;
+    /** Тип звонка, заданный вручную в этом прогоне; нет — из старой записи. */
+    manualCallType?: ReanalysisManualCallType | null;
 }): Parameters<AiService['create']>[0] {
     const { row, old, versions, usage } = input;
     // Метки методики и правил разбора портала — из нового разбора:
@@ -101,6 +110,9 @@ export function buildReanalysisRecord(input: {
             ...(input.runKey
                 ? { [REANALYSIS_LIST_RUN_FIELD]: input.runKey }
                 : {}),
+            ...manualCallTypeField(
+                input.manualCallType ?? manualCallTypeOf(old.user_result),
+            ),
         },
         report_item_id: old.report_item_id || undefined,
         in_report: Boolean(old.report_item_id),

@@ -12,6 +12,7 @@
  * и методики. Чистые типы и функции без DI.
  */
 import { createHash } from 'node:crypto';
+import type { ReanalysisCallTypeMap } from './reanalysis-call-type.types';
 import type {
     ReanalysisJobData,
     ReanalysisRunStatus,
@@ -62,6 +63,13 @@ export interface ReanalysisListJobData {
     requestedBy?: string;
     /** Номер части цепочки продолжений, с 1. */
     part?: number;
+    /**
+     * Типы звонков, заданные вручную: номер транскрипции → код. Звонок
+     * переразбирается по заданию этого типа, код пишется в запись разбора
+     * (`manualCallType`). Ключ прогона от поля не зависит; продолжения несут
+     * его как есть. Нет — типы из записей разбора.
+     */
+    callTypes?: ReanalysisCallTypeMap;
 }
 
 /** Нагрузка джобы CALL_REPORT_REANALYZE в любом режиме. */

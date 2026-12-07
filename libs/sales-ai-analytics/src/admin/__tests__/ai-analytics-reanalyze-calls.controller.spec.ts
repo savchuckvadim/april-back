@@ -12,6 +12,7 @@ import {
     AI_ANALYTICS_REANALYZE_ROUTES,
     AiAnalyticsReanalyzeAdminController,
 } from '../controllers/reanalyze.admin.controller';
+import type { AiAnalyticsReanalyzeCallTypeDto } from '../dto/ai-analytics-reanalyze-call-type.dto';
 import { SalesAiAnalyticsAdminModule } from '../sales-ai-analytics-admin.module';
 
 /**
@@ -114,6 +115,20 @@ describe('ручки переразбора по списку: reanalyze-calls, 
             transcriptionIds: ['71869'],
             quota: 5,
             dryRun: true,
+        });
+
+        const callTypes: AiAnalyticsReanalyzeCallTypeDto[] = [
+            { transcriptionId: '71869', callType: 'cold' },
+        ];
+        await controller.runCalls({
+            domain: 'garantservisvoronezh.bitrix24.ru',
+            transcriptionIds: ['71869'],
+            callTypes,
+        });
+        expect(list.run).toHaveBeenLastCalledWith({
+            domain: 'garantservisvoronezh.bitrix24.ru',
+            transcriptionIds: ['71869'],
+            callTypes,
         });
 
         await expect(

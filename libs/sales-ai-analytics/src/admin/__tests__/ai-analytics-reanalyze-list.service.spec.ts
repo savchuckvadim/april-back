@@ -104,6 +104,7 @@ describe('AiAnalyticsReanalyzeListService.run', () => {
             jobId,
             reason: null,
             quota: 300,
+            callTypes: [],
         });
 
         // Боевой запуск — ключ статуса без окончания, jobId — run.

@@ -13,6 +13,7 @@ import {
     dateKeyOf,
     REANALYSIS_PERIOD_SKIP_REASONS,
     versionSeriesDate,
+    type ReanalysisManualCallType,
     type ReanalysisPeriodSkipReason,
     type ReanalysisSkipCounts,
 } from '@lib/sales-ai-analytics';
@@ -62,6 +63,11 @@ export interface ReanalysisCandidate {
     old: ReanalysisRecordView;
     oldPromptVersion: string | null;
     oldSeries: string | null;
+    /**
+     * Тип звонка, заданный вручную в прогоне по списку (`callTypes`): по
+     * нему идёт задание, он пишется в новую запись. У периода поля нет.
+     */
+    callType?: ReanalysisManualCallType;
 }
 
 export interface ReanalysisSelection {
