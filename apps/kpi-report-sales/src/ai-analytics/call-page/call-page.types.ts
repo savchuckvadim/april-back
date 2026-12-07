@@ -199,6 +199,8 @@ export interface CallPageAnalysisView {
     /** Когда началась презентация; null — нет или не размечено. */
     presentationStartSec: number | null;
     productsOffered: string[];
+    /** Что менеджер показал в системе (07.12.2026); прежний разбор — пусто. */
+    productsShown: string[];
     priceDiscussed: boolean | null;
     competitors: string[];
     riskFlags: string[];
@@ -231,6 +233,11 @@ export interface CallPageAnalysisView {
     dialog: CallPageDialogTurnView[];
     /** Части разбора, которые не собрались; пусто — разбор полный. */
     incompleteParts: string[];
+    /**
+     * Метка правил разбора портала («cold-demo@1,agreed-step@1»), с которыми
+     * сделан разбор; null — правил не было или разбор старый.
+     */
+    rulesTag: string | null;
 }
 
 /** Реплика расшифровки на странице. */

@@ -3,11 +3,11 @@ import type { TranscriptSegment } from '@lib/call-lib';
 import { AgentCallAnalysisDto } from '../dto/agent-analysis-request.dto';
 import { verifyAnalysisEvidence } from './agent-analysis-evidence.util';
 import { placeMethodologyTimes } from './agent-analysis-methodology-times.util';
+import { normalizeAgentAnalysis } from './agent-analysis-normalize.util';
 import {
     clampObjectionTimecodes,
-    normalizeAgentAnalysis,
-} from './agent-analysis-normalize.util';
-import { clampRiskEvidenceTimecodes } from './agent-analysis-risk.util';
+    clampRiskEvidenceTimecodes,
+} from './agent-analysis-risk.util';
 import { dedupeSectionsWithLog } from './agent-analysis-sections.util';
 import { withSpeakerLabelsMark } from './agent-analysis-speaker-mark.util';
 

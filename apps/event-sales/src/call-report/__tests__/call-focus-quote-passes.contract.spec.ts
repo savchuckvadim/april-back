@@ -44,7 +44,9 @@ import {
  * (a818f857, focus-v3.3) и пересняты 26.11.2026 после правки «обрыв связи»
  * (focus-v3.5); блок отчётности после презентации не менялся — его хэш
  * прежний. 07.12.2026 (focus-v3.7, «Специалист по закупкам») пересняты
- * хэши прохода «форма» и цельного разбора.
+ * хэши прохода «форма» и цельного разбора; в той же версии (на прод ещё не
+ * выходила) — факт «что показывали» (productsShown): пересняты хэши прохода
+ * «содержание» и цельного разбора.
  */
 
 const hash = (value: unknown): string =>
@@ -53,14 +55,14 @@ const hash = (value: unknown): string =>
 /** Хэши {prompt, schema} проходов и цельного разбора: снимок focus-v3.7 (07.12.2026). */
 const ORIGINAL_HASHES: Record<string, string> = {
     form: '1f55adc2935687c07f7f5290d938c2f670cb2251ce9752da9d8ce2a874e84e0f',
-    content: '8770ebbbf34685ace0def4663afc1623b313072b7e9b9ab4f631b968a5225d0e',
+    content: '6f7a21012bde0b4da52e228506228f2b2c403248bf5f1ee93fb27cbd17cd8ef8',
     movement:
         'd4d79b168ee111b6061a7ede19d289f08de1cff5926629e866fa106197442fea',
     closing: '81cfe9443983028d692d3971862981ced98feb17d8f78b6c225b0eb8945f8930',
     // Блок обязательной отчётности после презентации (withCheckPresentation).
     afterPresentation:
         '327ec4f9e9e222165ef5a6ca36231049ba2d48fd9f9700b15ad4c3dd5a331251',
-    deep: '4bd750ffff5d4073af9a5aa9d356cfe1fc74d2b5abde01571082190fffbc5735',
+    deep: '770bd5281340c3f34058cd58d6afedf8dcbca87bf4757af2fbf43205bae96924',
 };
 
 type Schema = Record<string, unknown>;

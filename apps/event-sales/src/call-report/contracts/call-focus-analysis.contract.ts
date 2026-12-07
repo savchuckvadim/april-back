@@ -13,6 +13,7 @@ import {
     focusCatalog,
     focusSectionsSchema,
 } from './call-focus-sections.contract';
+import { PRODUCTS_SHOWN_SPEC } from './call-products-shown.contract';
 import {
     FORM_FACTS_PROPERTIES,
     FORM_FACTS_REQUIRED,
@@ -134,6 +135,7 @@ export const FOCUS_CONTENT_SCHEMA: Record<string, unknown> = {
         needs: { type: 'array', items: { type: 'string' } },
         presentationDone: { type: 'boolean' },
         productsOffered: { type: 'array', items: { type: 'string' } },
+        productsShown: { type: 'array', items: { type: 'string' } },
         ...CONTENT_MOMENTS_PROPERTIES,
     },
     required: [
@@ -142,6 +144,7 @@ export const FOCUS_CONTENT_SCHEMA: Record<string, unknown> = {
         'needs',
         'presentationDone',
         'productsOffered',
+        'productsShown',
         ...CONTENT_MOMENTS_REQUIRED,
     ],
     additionalProperties: false,
@@ -175,6 +178,7 @@ ${SECTION_FIELDS_SPEC}
 - needsFound / presentationDone — было ли это фактически.
 ${needsSpec}
 - productsOffered — что именно предлагали, по одному на пункт.
+${PRODUCTS_SHOWN_SPEC}
 ${CONTENT_MOMENTS_SPEC}`;
 
 export const FOCUS_CONTENT_PROMPT = focusContentPrompt(CONTENT_NEEDS_SPEC);

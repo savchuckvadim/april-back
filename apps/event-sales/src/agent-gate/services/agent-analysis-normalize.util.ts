@@ -6,16 +6,14 @@ import {
     hvostChecklistLines,
     tidyChecklistTexts,
 } from './agent-analysis-checklist.util';
+import { reconcileAgreedStepOutcome } from './agent-analysis-agreed-step.util';
 import { applyConnectionLostRules } from './agent-analysis-connection-lost.util';
 import { applyAnalysisDisplayRules } from './agent-analysis-display-rules.util';
 import { stripAnalysisJsonTails } from './agent-analysis-json-tail.util';
 import { reconcileOutcomeWithNextStep } from './agent-analysis-outcome.util';
 import { correctPriceRefusal } from './agent-analysis-refusal.util';
 import { applyAnalysisRules } from './agent-analysis-rules.util';
-import {
-    isTimecodeRangeValid,
-    reconcileRiskFlags,
-} from './agent-analysis-risk.util';
+import { reconcileRiskFlags } from './agent-analysis-risk.util';
 import { computeSpeechMetrics } from './speech-metrics.util';
 import { sanitizeLatexDeep } from './text-sanitize.util';
 
@@ -48,11 +46,16 @@ export function normalizeAgentAnalysis(
     const proven = reconcileRiskFlags(transcriptionId, shown, logger);
     const withMetrics = applySpeechMetrics(transcriptionId, proven, logger);
     const checked = enforceConsistency(transcriptionId, withMetrics, logger);
-    // «Отложено без даты» при шаге с датой или временем — по виду шага;
+    // «Отложено без даты» при шаге с датой или временем — по виду шага,
+    // затем зеркало правила agreed_step (шаг не назначен — «отложено»);
     // отказ «цена» без разговора о цене, конкурент назван — «конкурент».
     const consistent = correctPriceRefusal(
         `transcription ${transcriptionId}`,
-        reconcileOutcomeWithNextStep(transcriptionId, checked, logger),
+        reconcileAgreedStepOutcome(
+            transcriptionId,
+            reconcileOutcomeWithNextStep(transcriptionId, checked, logger),
+            logger,
+        ),
         logger,
     );
     // Обрыв связи — не вина менеджера (26.11.2026): недостижимые разделы и
@@ -106,44 +109,6 @@ export function applySpeechMetrics(
         talkRatioPct: metrics.talkRatioPct,
         questionsCount: metrics.questionsCount,
     };
-}
-
-/**
- * Таймкоды цитат возражений (П6) сверяются с длительностью записи:
- * секунда за пределами записи (с запасом в секунду) обнуляется с
- * предупреждением — разбор принимается, ссылка на запись не ставится.
- * Длительность неизвестна — проверять нечем, таймкоды остаются.
- */
-export function clampObjectionTimecodes(
-    transcriptionId: string,
-    dto: AgentCallAnalysisDto,
-    durationSec: number | null,
-    logger: Logger,
-): AgentCallAnalysisDto {
-    if (!dto.objections?.length) return dto;
-    let dropped = 0;
-    const objections = dto.objections.map(objection => {
-        if (
-            isTimecodeRangeValid(
-                objection.startSec,
-                objection.endSec,
-                durationSec,
-            )
-        ) {
-            return objection;
-        }
-        dropped += 1;
-
-        return { ...objection, startSec: null, endSec: null };
-    });
-    if (dropped > 0) {
-        logger.warn(
-            `Таймкоды ${dropped} возражений вне записи ` +
-                `(${durationSec ?? '?'} с) обнулены (transcription ${transcriptionId})`,
-        );
-    }
-
-    return { ...dto, objections };
 }
 
 /**

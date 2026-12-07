@@ -51,6 +51,13 @@ export const CHECKLIST_SCENARIOS: readonly PromptScenarioName[] = [
     'deep:presentation',
 ];
 
+/**
+ * Правило «итоги — договорённость» действует на холодный, звонок под
+ * презентацию и презентацию — на все сценарии.
+ */
+export const AGREED_STEP_SCENARIOS: readonly PromptScenarioName[] =
+    PROMPT_SCENARIO_NAMES;
+
 /** Обращения к модели в сценарии `name` при настройках портала `extra`. */
 export async function scenarioCalls(
     name: PromptScenarioName,

@@ -22,18 +22,20 @@ import {
 } from './call-page-checklist-lines.presenter';
 import type { CallPageFactHighlightIds } from './call-page-highlights.presenter';
 import {
+    callPageOfferedTitle,
+    callPageOutcomeTitle,
+    joinedTitle as joined,
+    priceTitle,
+    whenTitle,
+} from './call-page-fact-values.presenter';
+import {
     NO_POINT_ITEMS,
     type CallPagePointItems,
 } from './call-page-points.presenter';
-import {
-    callPageTitleOf,
-    callPageTitlesOf,
-    rubTitle,
-} from './call-page-titles.util';
+import { callPageTitleOf, callPageTitlesOf } from './call-page-titles.util';
 import type {
     CallPageAnalysisView,
     CallPageNextStepView,
-    CallPagePriceView,
 } from './call-page.types';
 import type {
     CallPageFactDto,
@@ -59,15 +61,6 @@ const fact = (
     value === null || value === ''
         ? null
         : { label, value, tone, highlightId, items, lines: [] };
-
-const joined = (parts: readonly (string | null)[], glue: string): string =>
-    parts.filter((part): part is string => Boolean(part)).join(glue);
-
-/** «2026-11-19» → «19.11.2026»; другой формат — как есть. */
-function dateTitle(date: string): string {
-    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
-    return match ? `${match[3]}.${match[2]}.${match[1]}` : date;
-}
 
 const OUTCOME_TONES: Readonly<Record<string, CallPageTone>> = {
     advanced: 'good',
@@ -123,13 +116,6 @@ function needsFact(
           );
 }
 
-function priceTitle(price: CallPagePriceView): string {
-    const period = price.periodMonths ? ` за ${price.periodMonths} мес.` : '';
-    const promo = price.kind === 'promo' ? ', по акции' : '';
-    const product = price.product ? ` — ${price.product}` : '';
-    return `${rubTitle(price.amount)}${period}${promo}${product}`;
-}
-
 function priceFact(
     view: CallPageAnalysisView,
     highlightId: string | null,
@@ -144,15 +130,6 @@ function priceFact(
     }
     if (view.priceDiscussed === null) return null;
     return fact('Цена', view.priceDiscussed ? 'обсуждалась' : 'не обсуждалась');
-}
-
-/**
- * Когда шаг: время с цифры — «16.12.2026 в 11:00», словами — через запятую
- * («16.12.2026, первая половина дня»); без времени — только дата.
- */
-function whenTitle(date: string | null, time: string | null): string {
-    const glue = time && /^\d/.test(time.trim()) ? ' в ' : ', ';
-    return joined([date ? dateTitle(date) : null, time], glue);
 }
 
 function nextStepFact(
@@ -241,7 +218,7 @@ export function buildCallPageFacts(
     const facts: Fact[] = [
         fact(
             'Результат звонка',
-            callPageTitleOf('outcome', view.outcome),
+            callPageOutcomeTitle(view),
             OUTCOME_TONES[view.outcome ?? ''] ?? 'neutral',
         ),
         fact(
@@ -268,7 +245,8 @@ export function buildCallPageFacts(
                   'neutral',
                   highlightIds.presentation,
               ),
-        fact('Что предлагали', view.productsOffered.join(', ')),
+        fact('Что показывали', view.productsShown.join(', ')),
+        fact('Что предлагали', callPageOfferedTitle(view)),
         priceFact(view, highlightIds.price),
         fact(
             'Конкуренты',

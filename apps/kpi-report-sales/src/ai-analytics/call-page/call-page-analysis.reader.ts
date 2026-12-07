@@ -250,6 +250,7 @@ export function readCallPageAnalysis(
         presentationDone: asBoolean(source.presentationDone),
         presentationStartSec: asNumber(source.presentationStartSec),
         productsOffered: readTexts(source.productsOffered),
+        productsShown: readTexts(source.productsShown),
         priceDiscussed: asBoolean(source.priceDiscussed),
         competitors: readTexts(source.competitors),
         riskFlags: readTexts(source.riskFlags),
@@ -273,5 +274,9 @@ export function readCallPageAnalysis(
         methodology: methodologyOf(source.methodology),
         dialog: present(asRecordArray(source.dialog).map(dialogTurnOf)),
         incompleteParts: readTexts(source.incompleteParts),
+        // Метка правил портала — в версиях разбора; до сборки версий —
+        // служебная метка фокус-разбора.
+        rulesTag:
+            text(asRecord(source.versions)?.rules) ?? text(source.rulesTag),
     };
 }

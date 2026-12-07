@@ -15,6 +15,10 @@ describe('правила разбора портала: мусор в настр
         [{ analysisRules: ['cold_demo', 'pres_visual'] }, true],
         [{ analysisRules: [1] }, true],
         [{ analysisRules: ['cold_demo', 'connection_lost'] }, false],
+        [
+            { analysisRules: ['cold_demo', 'connection_lost', 'agreed_step'] },
+            false,
+        ],
         [{ analysisRules: [] }, false],
         [{ analysisRules: null }, false],
         [{ presentationStrictness: 'strict' }, false],

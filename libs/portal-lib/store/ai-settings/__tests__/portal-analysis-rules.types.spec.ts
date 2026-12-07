@@ -21,6 +21,25 @@ describe('перечень правил разбора портала', () => {
             expect(PORTAL_ANALYSIS_RULE_TAGS[code]).not.toMatch(ISO_DATE);
         }
         expect(PORTAL_ANALYSIS_RULE_TAGS.cold_demo).toBe('cold-demo');
+        expect(PORTAL_ANALYSIS_RULE_TAGS.agreed_step).toBe('agreed-step');
+    });
+
+    it('правило «итоги — договорённость» — третьим в перечне', () => {
+        expect(PORTAL_ANALYSIS_RULE_CODES).toEqual([
+            'cold_demo',
+            'connection_lost',
+            'agreed_step',
+        ]);
+        expect(
+            analysisRulesTagOf(
+                ['agreed_step', 'cold_demo', 'connection_lost'],
+                () => 1,
+            ),
+        ).toBe('cold-demo@1,connection-lost@1,agreed-step@1');
+        expect(
+            hasAnalysisRule('cold-demo@1,agreed-step@1', 'agreed_step'),
+        ).toBe(true);
+        expect(hasAnalysisRule('cold-demo@1', 'agreed_step')).toBe(false);
     });
 
     it('код правила: только из перечня', () => {

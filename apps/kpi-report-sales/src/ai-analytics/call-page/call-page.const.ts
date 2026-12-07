@@ -3,6 +3,7 @@
  * ответа и тексты для человека.
  */
 import type { EvidenceNearRule } from '@lib/call-lib/call-report/transcript-anchor';
+import type { CallReportNextStepKind } from '@lib/portal-lib/pbx/pbx-aicall-smart';
 
 /** Карточка звонка по ссылке-пропуску. */
 export const CALL_PAGE_ROUTE = 'call-page/:token' as const;
@@ -94,6 +95,26 @@ export const CALL_PAGE_CHECKLIST_HEADS = {
 
 /** Пометка о неполном разборе, когда оценки или разделы скрыты видом разбора. */
 export const CALL_PAGE_INCOMPLETE_NOTE_NEUTRAL = 'Разбор ещё дополняется.';
+
+/**
+ * «Результат звонка» у исхода «продвинут» по виду назначенного шага (все
+ * порталы, 07.12.2026): вместо общей подписи «Продвинут: показ, доступ, КП
+ * или счёт». Созвон, «другое», вид не задан — общая подпись.
+ */
+export const CALL_PAGE_ADVANCED_OUTCOME_TITLES: Readonly<
+    Partial<Record<CallReportNextStepKind, string>>
+> = {
+    presentation: 'Назначен показ',
+    offer: 'Договорились: клиент рассмотрит КП',
+    invoice: 'Договорились о счёте',
+    demo_access: 'Договорились о тестовом доступе',
+};
+
+/**
+ * «Что предлагали» при правиле портала agreed_step: на презентации, доработке
+ * и решении клиенту ничего не предложили купить.
+ */
+export const CALL_PAGE_NOTHING_OFFERED_TITLE = 'ничего не предложили';
 
 /** Шкала продвижения сделки в итогах: «3 из 5». */
 export const CALL_PAGE_DEAL_PROGRESS_SCALE = 5;

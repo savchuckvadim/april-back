@@ -1,9 +1,14 @@
 import { CALL_REPORT_CHECKLIST_LOST_CALL_TYPES } from '@lib/call-lib';
 import {
+    CALL_REPORT_AGREED_STEP_CALL_TYPES,
     CALL_REPORT_COLD_DEMO_CALL_TYPES,
     type CallReportCallTypeCode,
 } from '@lib/portal-lib/pbx/pbx-aicall-smart';
 import type { PortalAnalysisRuleCode } from '@lib/portal-lib/store/ai-settings/portal-analysis-rules.types';
+import {
+    CALL_AGREED_STEP_BLOCK,
+    CALL_AGREED_STEP_RULE_VERSION,
+} from '../contracts/call-agreed-step.contract';
 import {
     CALL_COLD_DEMO_BLOCK,
     CALL_COLD_DEMO_RULE_VERSION,
@@ -63,6 +68,18 @@ export const ANALYSIS_RULE_SPECS: Readonly<
         version: CALL_CHECKLIST_LOST_RULE_VERSION,
         callTypes: CALL_REPORT_CHECKLIST_LOST_CALL_TYPES,
         block: CALL_CHECKLIST_LOST_BLOCK,
+        classifyBlock: '',
+    },
+    // Итоги разговора — только обоюдная договорённость и предложение
+    // купить: блок у типов воронки продажи (холодный, заявка с сайта,
+    // звонок под презентацию, презентация, доработка, решение); оплата,
+    // приглашение, «другое» — без блока. С правилами холодного звонка и обрыва связи типы
+    // пересекаются — в задании оба блока, в порядке перечня.
+    // Классификатора правило не трогает.
+    agreed_step: {
+        version: CALL_AGREED_STEP_RULE_VERSION,
+        callTypes: CALL_REPORT_AGREED_STEP_CALL_TYPES,
+        block: CALL_AGREED_STEP_BLOCK,
         classifyBlock: '',
     },
 };
