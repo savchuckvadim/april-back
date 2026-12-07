@@ -146,17 +146,22 @@ function priceFact(
     return fact('Цена', view.priceDiscussed ? 'обсуждалась' : 'не обсуждалась');
 }
 
+/**
+ * Когда шаг: время с цифры — «16.12.2026 в 11:00», словами — через запятую
+ * («16.12.2026, первая половина дня»); без времени — только дата.
+ */
+function whenTitle(date: string | null, time: string | null): string {
+    const glue = time && /^\d/.test(time.trim()) ? ' в ' : ', ';
+    return joined([date ? dateTitle(date) : null, time], glue);
+}
+
 function nextStepFact(
     step: CallPageNextStepView | null,
     highlightId: string | null,
 ): Fact {
     if (step === null) return null;
     if (!step.set) return fact('Следующий шаг', 'не назначен', 'warn');
-    // Времени нет — только дата, без «в …» (читатель отбрасывает «null» словом).
-    const when = joined(
-        [step.date ? dateTitle(step.date) : null, step.time],
-        ' в ',
-    );
+    const when = whenTitle(step.date, step.time);
     const what = joined(
         [callPageTitleOf('nextStepKind', step.kind), step.description],
         ': ',
