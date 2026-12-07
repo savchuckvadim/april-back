@@ -4,6 +4,7 @@ import { RedisService } from '@lib/core/redis/redis.service';
 import { BitrixService } from '@lib/bitrix';
 import { PortalModel } from '@lib/portal-lib/portal/services/portal.model';
 import { PBX_SALES_EVENT_FIELD_CODES } from '@lib/portal-lib/pbx';
+import { isClientStoryEnabled } from '@lib/portal-lib/pbx/pbx-aicall-smart';
 import {
     AiService,
     CallAnalysisBitrixService,
@@ -28,8 +29,16 @@ import {
     resolveDealCodes,
     resolveLeadStatusTitle,
 } from './call-passport-codes.util';
-import { CallReportSettingsService } from './call-report-settings.service';
+import {
+    CallReportSettingsService,
+    EffectiveCallReportSettings,
+} from './call-report-settings.service';
 import { CallTypePrior, resolveCallTypePrior } from './call-type-prior.util';
+import { CallClientStoryStep } from './client-story/client-story.step';
+import type {
+    CallFamilyHolder,
+    CallPassportClientStory,
+} from './client-story/client-story.types';
 
 /** Кандидат identity, найденный по номеру телефона. НИКОГДА не факт. */
 export interface CallPassportIdentity {
@@ -55,7 +64,7 @@ interface PersonaFields {
  * какого-либо LLM. Паспорт — подсказка, не приговор: уровень certainty
  * определяет, насколько жёсткие выводы допустимы.
  */
-export interface CallPassport {
+export interface CallPassport extends CallPassportClientStory {
     /**
      * rich — сделка со стадией; lead — лид со статусом; naked — CRM-контекст
      * отсутствует или сырой (может оказаться действующим клиентом с
@@ -224,8 +233,20 @@ export class CallContextBuilderService {
             history: [],
         };
         if (!row.domain) return passport;
-        passport.ownOrgNames = await this.readOwnOrgNames(row.domain);
+        const settings = await this.readSettings(row.domain);
+        passport.ownOrgNames = settings.ownOrgNames;
         const callType = await this.readCallType(row);
+        // Контекст работы с клиентом — только при правиле client_story;
+        // ответ раскладки связей этой сборки — общий для шагов.
+        const story = isClientStoryEnabled(settings.analysisRules)
+            ? new CallClientStoryStep({
+                  dealFamily: this.dealFamily,
+                  transcriptionStore: this.transcriptionStore,
+                  aiService: this.aiService,
+                  logger: this.logger,
+              })
+            : null;
+        const family: CallFamilyHolder = {};
 
         try {
             const { bitrix, PortalModel } = await this.pbxService.init(
@@ -237,31 +258,48 @@ export class CallContextBuilderService {
                 row,
                 passport,
                 callType,
+                family,
             );
             await this.fillDirectionAndIdentity(bitrix, row, passport);
+            await story?.readLists(
+                bitrix,
+                PortalModel,
+                row,
+                passport,
+                callType,
+                family,
+            );
         } catch (error) {
             this.logger.warn(
                 `Паспорт: CRM-контекст не собран (${row.domain}): ${(error as Error).message}`,
             );
         }
-        await this.fillHistory(row, passport);
+        if (story) await story.fillHistory(row, passport);
+        else await this.fillHistory(row, passport);
         return passport;
     }
 
     /**
-     * Названия своих организаций из настроек портала. Fail-open: настройки
-     * недоступны — паспорт без имён, промпт остаётся прежним (лучше пусто,
-     * чем ложное «это чужой бренд»).
+     * Названия своих организаций и правила разбора из настроек портала.
+     * Fail-open: настройки недоступны — паспорт без имён и без правил,
+     * промпт остаётся прежним (лучше пусто, чем ложное «это чужой бренд»).
      */
-    private async readOwnOrgNames(domain: string): Promise<string[]> {
+    private async readSettings(
+        domain: string,
+    ): Promise<
+        Pick<EffectiveCallReportSettings, 'ownOrgNames' | 'analysisRules'>
+    > {
         try {
             const settings = await this.reportSettings.resolve(domain);
-            return settings.ownOrgNames;
+            return {
+                ownOrgNames: settings.ownOrgNames,
+                analysisRules: settings.analysisRules,
+            };
         } catch (error) {
             this.logger.warn(
                 `Паспорт: названия своих организаций не прочитаны (${domain}): ${(error as Error).message}`,
             );
-            return [];
+            return { ownOrgNames: [], analysisRules: [] };
         }
     }
 
@@ -368,6 +406,7 @@ export class CallContextBuilderService {
         row: TranscriptionPipelineView,
         passport: CallPassport,
         callType: string | null,
+        holder: CallFamilyHolder,
     ): Promise<void> {
         if (!row.domain) return;
         try {
@@ -380,6 +419,7 @@ export class CallContextBuilderService {
                 args.dealId,
                 args.context,
             );
+            holder.value = family;
             if (
                 !family.mainDealId ||
                 (passport.entityType === 'deal' &&
@@ -419,6 +459,7 @@ export class CallContextBuilderService {
         row: TranscriptionPipelineView,
         passport: CallPassport,
         callType: string | null,
+        family: CallFamilyHolder,
     ): Promise<void> {
         if (!row.entityId) return;
         const entityId = Number(row.entityId);
@@ -456,6 +497,7 @@ export class CallContextBuilderService {
                         row,
                         passport,
                         callType,
+                        family,
                     );
                 }
                 passport.callTypePrior = resolveCallTypePrior({
@@ -527,6 +569,7 @@ export class CallContextBuilderService {
                     row,
                     passport,
                     callType,
+                    family,
                 );
             }
         }

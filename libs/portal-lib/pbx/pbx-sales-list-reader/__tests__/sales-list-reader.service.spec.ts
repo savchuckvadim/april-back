@@ -98,8 +98,19 @@ const makeDeps = (options?: {
     listMissing?: boolean;
     apiError?: boolean;
     dropEventDateField?: boolean;
+    /** В слепке есть поле «Дата следующей коммуникации». */
+    withPlanDateField?: boolean;
 }) => {
     const list = makeList();
+    if (options?.withPlanDateField) {
+        list.bitrixfields.push({
+            code: 'sales_kpi_plan_date',
+            name: 'Дата следующей коммуникации',
+            bitrixId: 'PROPERTY_8',
+            bitrixCamelId: 'PROPERTY_8',
+            items: [],
+        });
+    }
     if (options?.dropEventDateField) {
         list.bitrixfields = list.bitrixfields.filter(
             field => field.code !== 'sales_kpi_event_date',
@@ -241,5 +252,32 @@ describe('SalesListReaderService («робот» списков отчётнос
         expect(await missing.service.read('sales_kpi', {})).toEqual([]);
         const broken = makeDeps({ apiError: true });
         expect(await broken.service.read('sales_kpi', {})).toEqual([]);
+    });
+
+    it('tryRead: «не прочитано» (нет списка, Bitrix упал) — null; записей нет — пустой массив', async () => {
+        const missing = makeDeps({ listMissing: true });
+        expect(await missing.service.tryRead('sales_kpi', {})).toBeNull();
+        const broken = makeDeps({ apiError: true });
+        expect(await broken.service.tryRead('sales_kpi', {})).toBeNull();
+        const empty = makeDeps({ items: [] });
+        expect(await empty.service.tryRead('sales_kpi', {})).toEqual([]);
+    });
+
+    it('дата следующей коммуникации: заполнена — planDate, пусто или поля нет — ключа нет', async () => {
+        const filled = makeDeps({
+            withPlanDateField: true,
+            items: [
+                { ...ITEM, PROPERTY_8: { 18: '03.12.2026 10:00:00' } },
+                { ...ITEM, ID: 9002 },
+            ],
+        });
+        const [withPlan, withoutPlan] = await filled.service.read(
+            'sales_kpi',
+            {},
+        );
+        expect(withPlan.planDate).toBe('03.12.2026 10:00:00');
+        expect('planDate' in withoutPlan).toBe(false);
+        const [plain] = await makeDeps().service.read('sales_kpi', {});
+        expect('planDate' in plain).toBe(false);
     });
 });

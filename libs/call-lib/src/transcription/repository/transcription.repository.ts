@@ -9,6 +9,7 @@ import {
     TranscriptionPipelineUpsertInput,
 } from '../types/transcription-pipeline.types';
 import type { TranscriptSegment } from '../types/transcript-segment.types';
+import type { TranscriptionEntityRef } from '../types/transcription-entity-ref.types';
 
 /**
  * Колонки лёгкой выборки done-строк (без text и прочих LongText) — для
@@ -159,6 +160,17 @@ export abstract class TranscriptionRepository {
         domain: string,
         entityType: string,
         entityId: string,
+        excludeId: string | null,
+        take: number,
+    ): Promise<Transcription[]>;
+
+    /**
+     * То же по нескольким CRM-сущностям сразу (связка сделок клиента):
+     * done-строки любой из пар (тип, id), новые первыми, без excludeId.
+     */
+    abstract findRecentByEntities(
+        domain: string,
+        entities: readonly TranscriptionEntityRef[],
         excludeId: string | null,
         take: number,
     ): Promise<Transcription[]>;

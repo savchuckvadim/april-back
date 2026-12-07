@@ -8,6 +8,7 @@ import type {
     TranscriptionConversationCandidate,
     TranscriptionConversationQuery,
 } from '../types/transcription-conversation.types';
+import type { TranscriptionEntityRef } from '../types/transcription-entity-ref.types';
 import {
     TranscriptionPipelineLiteRow,
     TranscriptionRepository,
@@ -198,6 +199,27 @@ export class TranscriptionStoreService {
             domain,
             entityType,
             entityId,
+            excludeId,
+            take,
+        );
+        return rows.map(row => this.toPipelineView(row));
+    }
+
+    /**
+     * История звонков нескольких CRM-сущностей сразу (связка сделок
+     * клиента — правило разбора client_story): done-строки любой из пар,
+     * новые первыми, без текущей. Пар нет — пусто, без запроса.
+     */
+    async findRecentByEntities(
+        domain: string,
+        entities: readonly TranscriptionEntityRef[],
+        excludeId: string | null,
+        take = 3,
+    ): Promise<TranscriptionPipelineView[]> {
+        if (!entities.length) return [];
+        const rows = await this.transcriptionRepository.findRecentByEntities(
+            domain,
+            entities,
             excludeId,
             take,
         );
