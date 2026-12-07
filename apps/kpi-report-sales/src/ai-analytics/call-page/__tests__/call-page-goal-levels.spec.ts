@@ -82,6 +82,35 @@ describe('страница звонка: пустой младший урове�
         expect(goal?.levels[1].criteria).toHaveLength(2);
     });
 
+    it('старший уровень достигнут — младший не показан, даже с критериями', () => {
+        const goal = methodologyOf(
+            goalAnalysis({
+                checkpoints: [
+                    ...GOAL_CHECKPOINTS,
+                    { ...KP_POINTS[0], status: 'done' },
+                    { ...KP_POINTS[1], status: 'missed' },
+                ],
+                goal: {
+                    ...GOAL_OUTCOME,
+                    levels: [
+                        { ...GOAL_OUTCOME.levels[0], achieved: true },
+                        {
+                            ...KP_LEVEL,
+                            achieved: false,
+                            criteria: [
+                                { checkpoint: 'kp.price', met: true },
+                                { checkpoint: 'kp.decision', met: false },
+                            ],
+                        },
+                    ],
+                    achieved: GOAL_OUTCOME.levels[0].code,
+                    mainFailure: null,
+                },
+            }),
+        ).goal;
+        expect(goal?.levels.map(level => level.code)).toEqual(['max']);
+    });
+
     it('спорный пункт или пункт без строки — не «неприменимо»: уровень показан', () => {
         const unknownRow = methodologyOf(
             withJunior(KP_POINTS, {

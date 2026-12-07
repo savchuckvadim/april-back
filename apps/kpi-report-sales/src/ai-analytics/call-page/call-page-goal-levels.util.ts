@@ -40,13 +40,22 @@ function isEmptyLevel(
     );
 }
 
-/** Уровни для блока цели: старший всегда, младшие — кроме пустых. */
+/**
+ * Уровни для блока цели: старший всегда; младшие — кроме пустых и кроме
+ * тех, что ниже достигнутого уровня (07.12.2026: показ назначен, а ниже
+ * красным «Допустимый исход — не достигнута» — читатель видит прокол там,
+ * где цель выполнена).
+ */
 export function visibleGoalLevels(
     goal: MethodologyGoalOutcome,
     rows: CheckpointRows,
 ): MethodologyGoalLevelOutcome[] {
+    const reached = goal.levels.findIndex(level => level.achieved === true);
     return goal.levels.filter(
-        (level, index) => index === 0 || !isEmptyLevel(level, rows),
+        (level, index) =>
+            index === 0 ||
+            ((reached === -1 || index <= reached) &&
+                !isEmptyLevel(level, rows)),
     );
 }
 
