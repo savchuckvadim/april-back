@@ -80,6 +80,9 @@ export class ReanalysisListPlanner {
                     analysisRulesTagForType(input.analysisRules, callType),
                 methodology: input.methodology,
             },
+            ...(data.callTypes === undefined
+                ? {}
+                : { callTypes: data.callTypes }),
         });
         const previous = await this.reports.loadStatusByKey(
             data.domain,

@@ -31,9 +31,11 @@ import {
 import {
     AiAnalyticsReanalyzeListRunDto,
     AiAnalyticsReanalyzeListRunResultDto,
+} from '../dto/ai-analytics-reanalyze-list.dto';
+import {
     AiAnalyticsReanalyzeListStatusDto,
     AiAnalyticsReanalyzeListStatusQueryDto,
-} from '../dto/ai-analytics-reanalyze-list.dto';
+} from '../dto/ai-analytics-reanalyze-list-status.dto';
 import { AiAnalyticsReanalyzeService } from '../services/ai-analytics-reanalyze.service';
 import { AiAnalyticsReanalyzeListService } from '../services/ai-analytics-reanalyze-list.service';
 
@@ -131,7 +133,10 @@ export class AiAnalyticsReanalyzeAdminController {
             'согласия версий по списку не строится. В ответе — ключ статуса ' +
             '(у dryRun — свой, с :dry); повтор запуска с тем же списком ' +
             'пропускает звонки, уже переразобранные с теми же версиями ' +
-            'промпта, правил разбора и методики.',
+            'промпта, правил разбора и методики. Поле callTypes задаёт тип ' +
+            'звонка вручную для отдельных номеров: звонок переразбирается по ' +
+            'заданию и методике этого типа, тип сохраняется в разборе ' +
+            '(manualCallType) и действует при следующих переразборах.',
     })
     @ApiBody({ type: AiAnalyticsReanalyzeListRunDto })
     @ApiOkResponse({
@@ -147,6 +152,9 @@ export class AiAnalyticsReanalyzeAdminController {
             transcriptionIds: dto.transcriptionIds,
             ...(dto.quota === undefined ? {} : { quota: dto.quota }),
             ...(dto.dryRun === undefined ? {} : { dryRun: dto.dryRun }),
+            ...(dto.callTypes === undefined
+                ? {}
+                : { callTypes: dto.callTypes }),
         });
     }
 

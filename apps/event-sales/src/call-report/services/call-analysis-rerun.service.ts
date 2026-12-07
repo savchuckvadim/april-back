@@ -3,8 +3,10 @@
  * (CallReportRetestUseCase) и переразбора истории
  * (CallReportReanalyzeUseCase): вход тот же, что у штатного конвейера —
  * расшифровка с таймкодами (П6), паспорт звонка тем же построителем, тип
- * звонка из старой записи (приор классификатора, как видел его конвейер) и
- * модель портала. Расход модели считается в колонки ais по цене портала.
+ * звонка из старой записи (ручной тип, иначе приор классификатора, как
+ * видел его конвейер) либо заданный вызывающим и модель портала. Расход
+ * модели считается в колонки ais по цене портала. Вход и чистые помощники —
+ * `call-analysis-rerun.util.ts` (реэкспорт ниже — для прежних импортов).
  *
  * В Битрикс не пишет и записей ais не создаёт — это делает вызывающий
  * use-case (разные типы записей и правила замещения).
@@ -19,7 +21,6 @@ import {
 } from '@lib/call-lib';
 import type { StructuredLlmResponse } from '@lib/llm-gateway';
 import type { AgentCallAnalysisDto } from '../../agent-gate/dto/agent-analysis-request.dto';
-import { readSpeakerLabelsMark } from '../../agent-gate/services/agent-analysis-speaker-mark.util';
 import {
     analysisUsageColumns,
     type AnalysisUsageColumns,
@@ -31,53 +32,24 @@ import {
 } from '../conversation/conversation-restore.util';
 import { ConversationSourceService } from '../conversation/conversation-source.service';
 import { addCompletionsUsage } from '../conversation/conversation-usage.util';
-import {
-    preparedRowOf,
-    type SpeakerLabelsMode,
-    type SpeakerLabelsSettings,
-} from '../speaker-labels/speaker-labels-row.util';
+import { preparedRowOf } from '../speaker-labels/speaker-labels-row.util';
 import { SpeakerLabelsService } from '../speaker-labels/speaker-labels.service';
+import {
+    callTypeOfAnalysis,
+    rerunLabelsMode,
+    storedPassesLabelled,
+    type CallAnalysisRerunInput,
+} from './call-analysis-rerun.util';
 import { CallContextBuilderService } from './call-context-builder.service';
 import { passportWithoutConversationRecords } from './call-context-history-conversation.util';
 import { CallFocusAnalysisService } from './call-focus-analysis.service';
-import type { StoredFocusPasses } from './call-focus-stored.util';
 
-export interface CallAnalysisRerunInput {
-    transcriptionId: string;
-    /** user_result старой записи разбора — источник типа звонка. */
-    source: unknown;
-    /** Модель глубокого разбора портала; null — модель провайдера по умолчанию. */
-    model: string | null;
-    /**
-     * Сохранённые ответы проходов неполного разбора (догон): эти проходы
-     * заново не вызываются. Не задано — разбор целиком.
-     */
-    stored?: StoredFocusPasses;
-    /**
-     * Задание с цитатами (focus-v3.4) — проверка разбора на звонке включает
-     * его явно; не задано — по выключателю.
-     */
-    quoteEvidence?: boolean;
-    /**
-     * Резать длинный разговор по частям, даже если режим в настройках
-     * выключен (проверка из админки). Остальные вызывающие поле не задают —
-     * у них решает настройка.
-     */
-    longParts?: boolean;
-    /**
-     * Подписи говорящих: persist (по умолчанию) — разметить и сохранить;
-     * memory — разметить только на этот прогон (проверка разбора на звонке
-     * ничего не пишет); stored / none — без модели и без записи в базу
-     * (test-retest повторяет режим исходного разбора). С сохранёнными
-     * проходами (`stored`) режим задают они.
-     */
-    speakerLabels?: SpeakerLabelsMode;
-    /**
-     * Настройки портала, уже прочитанные вызывающим на свой прогон: разметка
-     * их не читает. Не заданы или разметка в них выключена — без подписей.
-     */
-    speakerLabelsSettings?: SpeakerLabelsSettings;
-}
+export {
+    callTypeOfAnalysis,
+    rerunLabelsMode,
+    storedPassesLabelled,
+    type CallAnalysisRerunInput,
+} from './call-analysis-rerun.util';
 
 export interface CallAnalysisRerunOutcome {
     row: TranscriptionPipelineView;
@@ -102,45 +74,6 @@ export interface CallAnalysisRerunOutcome {
      * иначе каждый догон снова отбрасывал бы те же проходы.
      */
     storedDropped?: boolean;
-}
-
-/**
- * Шли ли сохранённые проходы по расшифровке с подписями: их собственная
- * отметка (догон копит проходы неполного прогона вместе с ней), а без неё —
- * метка записи-источника (проходы из того же прогона, что и запись).
- */
-export function storedPassesLabelled(
-    input: Pick<CallAnalysisRerunInput, 'stored' | 'source'>,
-): boolean {
-    return input.stored?.speakerLabels ?? readSpeakerLabelsMark(input.source);
-}
-
-/**
- * Подписи говорящих для повторного прогона. Догон с сохранёнными проходами
- * модель заново не размечает: подписи — только если сами проходы шли с
- * подписями (сохранённые как есть), иначе без подписей. Без сохранённых
- * проходов — режим вызывающего.
- */
-export function rerunLabelsMode(
-    input: Pick<CallAnalysisRerunInput, 'stored' | 'source' | 'speakerLabels'>,
-): SpeakerLabelsMode {
-    if (input.stored) {
-        return storedPassesLabelled(input) ? 'stored' : 'none';
-    }
-    return input.speakerLabels ?? 'persist';
-}
-
-/**
- * Тип звонка для повторного прогона: приор классификатора, который видел
- * штатный конвейер (`classifierCallType`), иначе итоговый `callType`.
- */
-export function callTypeOfAnalysis(source: unknown): string | null {
-    if (typeof source !== 'object' || source === null) return null;
-    const record = source as Record<string, unknown>;
-    if (typeof record.classifierCallType === 'string') {
-        return record.classifierCallType;
-    }
-    return typeof record.callType === 'string' ? record.callType : null;
 }
 
 @Injectable()
@@ -215,7 +148,7 @@ export class CallAnalysisRerunService {
         const raw = await this.focusAnalysis.run(
             domain,
             transcript,
-            callTypeOfAnalysis(input.source),
+            input.callType ?? callTypeOfAnalysis(input.source),
             await this.passportBlock(row, conversation),
             hasOptions
                 ? {

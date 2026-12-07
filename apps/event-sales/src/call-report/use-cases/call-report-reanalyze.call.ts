@@ -10,6 +10,7 @@
  */
 import type { Logger } from '@nestjs/common';
 import { AI_RECORD_SUPERSEDED_STATUS, type AiService } from '@lib/call-lib';
+import { callReportCallTypeTitle } from '@lib/portal-lib/pbx/pbx-aicall-smart/type/pbx-aicall-smart.type';
 import {
     REANALYSIS_PROVIDER,
     type AnalysisVersions,
@@ -17,6 +18,7 @@ import {
 import { prepareAgentAnalysis } from '../../agent-gate/services/agent-analysis-prepare.util';
 import { evidenceOf } from '../conversation/conversation-restore.util';
 import type { CallAnalysisRerunService } from '../services/call-analysis-rerun.service';
+import { callTypeOfAnalysis } from '../services/call-analysis-rerun.util';
 import type { SpeakerLabelsSettings } from '../speaker-labels/speaker-labels-row.util';
 import type { ReanalysisOneOutcome } from './call-report-reanalyze.pool';
 import { buildReanalysisRecord } from './call-report-reanalyze.record';
@@ -44,10 +46,13 @@ export class ReanalysisCallWriter {
         runKey: string | null = null,
     ): Promise<ReanalysisOneOutcome> {
         const model = settings.deepAnalysisModel;
+        const callType = candidate.callType ?? null;
+        if (callType !== null) this.logAssignedType(candidate, runKey);
         try {
             const outcome = await this.rerunService.rerun({
                 transcriptionId: candidate.transcriptionId,
                 source: candidate.old.user_result,
+                ...(callType === null ? {} : { callType }),
                 model,
                 // Настройки уже прочитаны на прогон.
                 speakerLabelsSettings: settings,
@@ -87,6 +92,7 @@ export class ReanalysisCallWriter {
                     model,
                     conversation: outcome.conversation?.block,
                     ...(runKey === null ? {} : { runKey }),
+                    manualCallType: callType,
                 }),
             );
             await this.aiService.update(candidate.old.id, {
@@ -100,5 +106,19 @@ export class ReanalysisCallWriter {
             );
             return { ok: false, error: message };
         }
+    }
+
+    /** Строка журнала: тип звонка задан вручную — какой и какой был. */
+    private logAssignedType(
+        candidate: ReanalysisCandidate,
+        runKey: string | null,
+    ): void {
+        const title = (code: string | null): string =>
+            callReportCallTypeTitle(code) ?? 'не определён';
+        this.logger.log(
+            `Переразбор ${candidate.transcriptionId} (${runKey ?? 'период'}): ` +
+                `тип звонка задан вручную — «${title(candidate.callType ?? null)}», ` +
+                `был «${title(callTypeOfAnalysis(candidate.old.user_result))}»`,
+        );
     }
 }

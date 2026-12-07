@@ -9,15 +9,19 @@
 import { pickActiveAnalysis } from '@lib/call-lib';
 import { sameAnalysisRulesTag } from '@lib/portal-lib/store/ai-settings/portal-analysis-rules.types';
 import {
+    assignedCallTypeOf,
+    reanalysisCallTypeItems,
     REANALYSIS_LIST_RUN_FIELD,
     REANALYSIS_LIST_SKIP_REASONS,
     uniqueTranscriptionIds,
     type AnalysisVersions,
+    type ReanalysisCallTypeMap,
     type ReanalysisListJobData,
     type ReanalysisListSkipReason,
+    type ReanalysisManualCallType,
     type ReanalysisRunStatus,
 } from '@lib/sales-ai-analytics';
-import { callTypeOfAnalysis } from '../services/call-analysis-rerun.service';
+import { callTypeOfAnalysis } from '../services/call-analysis-rerun.util';
 import {
     recordMethodologyTag,
     type ReanalysisMethodology,
@@ -93,14 +97,15 @@ export interface ReanalysisListCurrentVersions {
 
 /**
  * Запись сделана с теми же версиями, что дал бы переразбор сейчас: промпт,
- * правила разбора портала и методика — для типа задания звонка (приор
- * классификатора, как у повторного прогона).
+ * правила разбора портала и методика — для типа задания звонка (заданный
+ * вручную в этом прогоне, иначе тип записи, как у повторного прогона).
  */
 export function hasCurrentVersions(
     userResult: unknown,
     current: ReanalysisListCurrentVersions,
+    assigned: ReanalysisManualCallType | null = null,
 ): boolean {
-    const taskType = callTypeOfAnalysis(userResult);
+    const taskType = assigned ?? callTypeOfAnalysis(userResult);
     const methodologyTag = current.methodology?.appliesTo(taskType)
         ? current.methodology.tag
         : null;
@@ -121,7 +126,10 @@ export function hasCurrentVersions(
  * чужой портал, нет транскрипции или расшифровки, нет разбора, нет
  * активной записи, активная запись уже сделана этим прогоном (`runKey`) с
  * теми же версиями, что сейчас (сменились промпт, правила или методика —
- * звонок переразбирается снова).
+ * звонок переразбирается снова). Звонок с заданным вручную типом, который
+ * не равен типу задания активной записи, — кандидат всегда (повтор списка
+ * с исправленным типом не должен пропускать его как doneInRun); кандидат
+ * несёт заданный тип.
  */
 export function selectListCandidates(input: {
     domain: string;
@@ -130,6 +138,8 @@ export function selectListCandidates(input: {
     records: readonly ReanalysisRecordView[];
     runKey: string;
     current: ReanalysisListCurrentVersions;
+    /** Типы, заданные вручную: номер → код; нет — типы записей. */
+    callTypes?: ReanalysisCallTypeMap;
 }): ReanalysisSelection {
     const grouped = analysisByTranscription(input.records);
     const skippedBy = emptyListSkipCounts();
@@ -151,14 +161,22 @@ export function selectListCandidates(input: {
             skippedBy.noActive += 1;
             continue;
         }
+        const assigned = assignedCallTypeOf(input.callTypes, id);
+        const typeChanges =
+            assigned !== null &&
+            callTypeOfAnalysis(old.user_result) !== assigned;
         if (
+            !typeChanges &&
             listRunMarkOf(old.user_result) === input.runKey &&
-            hasCurrentVersions(old.user_result, input.current)
+            hasCurrentVersions(old.user_result, input.current, assigned)
         ) {
             skippedBy.doneInRun += 1;
             continue;
         }
-        candidates.push(reanalysisCandidateOf(row, old));
+        candidates.push({
+            ...reanalysisCandidateOf(row, old),
+            ...(assigned === null ? {} : { callType: assigned }),
+        });
     }
     return { candidates, skippedBy, methodologyOnly: 0 };
 }
@@ -199,9 +217,12 @@ export function initialListRunStatus(input: {
         previous: carried,
         now: input.now,
     });
+    // Типы, заданные в этом запуске (у прошлого запуска могли быть другие).
+    const callTypes = reanalysisCallTypeItems(data.callTypes);
     return {
         ...status,
         runKey: input.runKey,
         transcriptionIds: uniqueTranscriptionIds(data.transcriptionIds),
+        ...(callTypes.length === 0 ? {} : { callTypes }),
     };
 }
