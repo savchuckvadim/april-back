@@ -1,14 +1,18 @@
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import { RedisService } from '@lib/core/redis/redis.service';
 import { ChunkProgressStore, type DoneChunk } from './chunk-progress.store';
+import { isAttemptsFailure, runChunkAttempts } from './chunk-attempts.util';
 import { runChunkPool } from './chunk-pool.util';
 import {
     chunkFileName,
     chunkSummaryLine,
     countProviders,
     providerSeconds,
+    summarizeTails,
+    tailProviderChunks,
 } from './chunk-report.util';
 import { stitchChunkTranscripts } from './chunk-stitch.util';
+import { ChunkTailRecovery } from './chunk-tail-recovery';
 import { ChunkTranscriptionError } from './chunk-transcription.error';
 import type {
     ChunkedTranscriptionResult,
@@ -18,9 +22,6 @@ import { splitMp3, type Mp3Chunk } from './mp3-split.util';
 
 /** Распознанный кусок вместе с его границами в записи. */
 type RecognizedPart = DoneChunk & Pick<Mp3Chunk, 'startSec' | 'endSec'>;
-
-const errorText = (error: unknown): string =>
-    error instanceof Error ? error.message : String(error);
 
 /**
  * Распознавание длинного звонка кусками (19.11.2026: длинные звонки целиком
@@ -33,7 +34,9 @@ const errorText = (error: unknown): string =>
  * с номером куска, новые куски не начинаются. Готовые куски сразу ложатся
  * в Redis (chunk-progress.store): повторный запуск звонка распознаёт только
  * оставшиеся — в том числе не платит Яндексу второй раз за его куски.
- * Склейка — chunk-stitch.util, после неё прогресс удаляется.
+ * Склейка — chunk-stitch.util, после неё прогресс удаляется. Перед
+ * склейкой у каждого куска один раз проверяется хвост: распознаватель не
+ * вернул конец куска — хвост дораспознаётся (chunk-tail-recovery).
  *
  * Кто распознаёт куски, решает вызывающий (маршрутизатор): сервис не знает
  * ни провайдеров, ни Битрикса, в `this` — только Redis.
@@ -82,19 +85,32 @@ export class ChunkedTranscriptionService {
                 `готовых из прошлого запуска ${ready.size}`,
         );
 
+        const tails = new ChunkTailRecovery({
+            callKey: input.callKey,
+            fileName: input.fileName,
+            audio: input.audio,
+            count: chunks.length,
+            recordingEndSec: chunks[chunks.length - 1].endSec,
+            attempts: input.attempts,
+            logger: this.logger,
+        });
         const parts = await runChunkPool(
             chunks.length,
             input.parallel,
             async (index): Promise<RecognizedPart> => {
                 const chunk = chunks[index];
-                const done =
+                const done = await this.withTail(
+                    chunk,
                     ready.get(index) ??
-                    (await this.recognize(
-                        chunk,
-                        chunks.length,
-                        input,
-                        progress,
-                    ));
+                        (await this.recognize(
+                            chunk,
+                            chunks.length,
+                            input,
+                            progress,
+                        )),
+                    tails,
+                    progress,
+                );
                 return {
                     ...done,
                     startSec: chunk.startSec,
@@ -106,6 +122,8 @@ export class ChunkedTranscriptionService {
         const stitched = stitchChunkTranscripts(parts);
         await progress.clear();
         const providers = countProviders(parts);
+        const checks = parts.map(part => part.tail);
+        const tailsSummary = summarizeTails(checks);
         this.logger.log(
             chunkSummaryLine({
                 callKey: input.callKey,
@@ -115,6 +133,7 @@ export class ChunkedTranscriptionService {
                 elapsedMs: Date.now() - startedAt,
                 reused: ready.size,
                 untimed: stitched.untimed,
+                tails: tailsSummary,
             }),
         );
         return {
@@ -122,9 +141,29 @@ export class ChunkedTranscriptionService {
             segments: stitched.segments,
             chunks: chunks.length,
             providers,
-            providerSeconds: providerSeconds(parts),
+            providerSeconds: providerSeconds([
+                ...parts,
+                ...tailProviderChunks(checks),
+            ]),
             untimed: stitched.untimed,
+            tails: tailsSummary,
         };
+    }
+
+    /**
+     * Хвост куска проверяется один раз: итог проверки (и влитый хвост)
+     * сохраняется в прогресс — повторный запуск звонка его не повторяет.
+     */
+    private async withTail(
+        chunk: Mp3Chunk,
+        done: DoneChunk,
+        tails: ChunkTailRecovery,
+        progress: ChunkProgressStore,
+    ): Promise<DoneChunk> {
+        if (done.tail) return done;
+        const checked = await tails.check(chunk, done);
+        await progress.saveDone(chunk.index, checked);
+        return checked;
     }
 
     /** Кусок — распознавателям по очереди; первый успех сохраняется в прогресс. */
@@ -134,44 +173,38 @@ export class ChunkedTranscriptionService {
         input: TranscribeChunkedInput,
         progress: ChunkProgressStore,
     ): Promise<DoneChunk> {
-        const fileName = chunkFileName(input.fileName, chunk.index, count);
-        const info = {
-            index: chunk.index,
-            count,
-            startSec: chunk.startSec,
-            endSec: chunk.endSec,
-        };
-        const errors: string[] = [];
-        for (const [position, attempt] of input.attempts.entries()) {
-            try {
-                const recognized = await attempt.transcribe(
-                    chunk.buffer,
-                    fileName,
-                    info,
-                );
-                const done: DoneChunk = {
-                    provider: attempt.provider,
-                    text: recognized.text,
-                    segments: recognized.segments,
-                };
-                await progress.saveDone(chunk.index, done);
-                return done;
-            } catch (error) {
-                errors.push(`${attempt.provider}: ${errorText(error)}`);
-                const next = input.attempts[position + 1];
+        const result = await runChunkAttempts(
+            input.attempts,
+            chunk.buffer,
+            chunkFileName(input.fileName, chunk.index, count),
+            {
+                index: chunk.index,
+                count,
+                startSec: chunk.startSec,
+                endSec: chunk.endSec,
+            },
+            (provider, message, next) =>
                 this.logger.warn(
                     `Звонок ${input.callKey}, кусок ${chunk.index + 1} из ${count}: ` +
-                        `${attempt.provider} не справился (${errorText(error)})` +
-                        (next ? ` — пробуем ${next.provider}` : ''),
-                );
-            }
+                        `${provider} не справился (${message})` +
+                        (next ? ` — пробуем ${next}` : ''),
+                ),
+        );
+        if (!isAttemptsFailure(result)) {
+            const done: DoneChunk = {
+                provider: result.provider,
+                text: result.recognition.text,
+                segments: result.recognition.segments,
+            };
+            await progress.saveDone(chunk.index, done);
+            return done;
         }
-        await progress.saveFailed(chunk.index, errors);
+        await progress.saveFailed(chunk.index, result.errors);
         throw new ChunkTranscriptionError(
             input.callKey,
             chunk.index,
             count,
-            errors,
+            result.errors,
             chunk.startSec,
             chunk.endSec,
         );

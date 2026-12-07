@@ -57,7 +57,8 @@ const whisperReply =
         const text = `кусок ${number}`;
         return Promise.resolve({
             text,
-            segments: [{ start: 20, end: 21, text }],
+            // До 58-й секунды куска (~60–65 с): хвост покрыт, дораспознавания нет.
+            segments: [{ start: 20, end: 58, text }],
         });
     };
 
@@ -84,7 +85,7 @@ const chunkDeps = (
         segments: [
             {
                 startSec: 20,
-                endSec: 21,
+                endSec: 58,
                 speaker: 'unknown',
                 text: 'кусок от яндекса',
             },

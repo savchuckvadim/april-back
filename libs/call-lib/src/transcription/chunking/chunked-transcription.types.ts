@@ -21,6 +21,11 @@ export interface ChunkInfo {
     /** Границы куска в записи, секунд. */
     startSec: number;
     endSec: number;
+    /**
+     * Дораспознавание потерянного хвоста куска `index` (границы — хвоста):
+     * у стража Яндекса свой ключ, чтобы не взять ответ за родительский кусок.
+     */
+    tail?: boolean;
 }
 
 /** Один распознаватель куска; порядок в списке — порядок попыток. */
@@ -63,4 +68,16 @@ export interface ChunkedTranscriptionResult {
     providerSeconds: Record<string, number>;
     /** Хотя бы один кусок без таймкодов. */
     untimed: boolean;
+    /** Дораспознавание потерянных хвостов кусков. */
+    tails: ChunkTailsSummary;
+}
+
+/** Сводка по хвостам кусков звонка (для журнала, в базу не пишется). */
+export interface ChunkTailsSummary {
+    /** Хвостов дораспознано (с текстом и пустых). */
+    recovered: number;
+    /** Хвостов, которые распознать не удалось или не дали по пределу. */
+    failed: number;
+    /** Секунд, оставшихся непокрытыми после дораспознавания. */
+    uncoveredSec: number;
 }

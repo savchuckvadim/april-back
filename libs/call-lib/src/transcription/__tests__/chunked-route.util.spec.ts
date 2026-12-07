@@ -70,6 +70,12 @@ describe('chunkCallKey', () => {
             'k:part12of12',
         );
     });
+
+    it('хвост куска — свой ключ :tail, не ответ родительского куска', () => {
+        expect(chunkCallKey('k', { index: 2, count: 12, tail: true })).toBe(
+            'k:part03of12:tail',
+        );
+    });
 });
 
 describe('dominantChunkProvider', () => {

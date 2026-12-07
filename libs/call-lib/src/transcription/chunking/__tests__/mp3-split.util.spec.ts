@@ -1,5 +1,5 @@
 import { parseMp3FrameHeader, scanMp3Frames } from '../mp3-frames.util';
-import { splitMp3, type Mp3Chunk } from '../mp3-split.util';
+import { createMp3Cutter, splitMp3, type Mp3Chunk } from '../mp3-split.util';
 import {
     PHONE_FRAME_BYTES,
     PHONE_FRAME_SEC,
@@ -203,5 +203,29 @@ describe('splitMp3', () => {
         expect(() =>
             splitMp3(phoneMp3(10), { chunkSec: 60, overlapSec: -1 }),
         ).toThrow(RangeError);
+    });
+});
+
+describe('createMp3Cutter', () => {
+    it('отрезок по кадрам: от кадра с началом до кадра с концом включительно', () => {
+        const cut = createMp3Cutter(phoneMp3(100));
+        const piece = cut?.(0.5, 1.0);
+        // 0,5 / 0,072 = 6,9 → кадр 6; 1,0 / 0,072 = 13,9 → до кадра 13.
+        expect(frameIndexes(piece?.buffer ?? Buffer.alloc(0))).toEqual(
+            range(6, 14),
+        );
+        expect(piece?.startSec).toBeCloseTo(6 * PHONE_FRAME_SEC, 3);
+        expect(piece?.endSec).toBeCloseTo(14 * PHONE_FRAME_SEC, 3);
+    });
+
+    it('конец за записью — до последнего кадра', () => {
+        const piece = createMp3Cutter(phoneMp3(100))?.(7, 60);
+        expect(frameIndexes(piece?.buffer ?? Buffer.alloc(0))).toEqual(
+            range(97, 100),
+        );
+    });
+
+    it('не MP3 — null', () => {
+        expect(createMp3Cutter(Buffer.alloc(5000, 0xff))).toBeNull();
     });
 });
