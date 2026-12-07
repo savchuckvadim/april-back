@@ -27,6 +27,25 @@ export const CALL_REPORT_AGREED_STEP_CALL_TYPES = [
     'decision',
 ] as const satisfies readonly CallReportCallTypeCode[];
 
+/**
+ * Типы звонков, у которых при правиле пустой список предложенного — факт
+ * «ничего не предложили» (страница звонка): презентация, доработка, решение.
+ */
+export const CALL_REPORT_AGREED_STEP_OFFER_CALL_TYPES = [
+    'presentation',
+    'refine',
+    'decision',
+] as const satisfies readonly CallReportCallTypeCode[];
+
+/** Тип звонка — из тех, где при правиле ждут предложения купить. */
+export const isAgreedStepOfferCallType = (
+    callType: string | null | undefined,
+): boolean =>
+    typeof callType === 'string' &&
+    (CALL_REPORT_AGREED_STEP_OFFER_CALL_TYPES as readonly string[]).includes(
+        callType,
+    );
+
 /** Блок правила был в задании разбора: метка правил разбора несёт правило. */
 export const isAgreedStepInTask = (
     rulesTag: string | null | undefined,

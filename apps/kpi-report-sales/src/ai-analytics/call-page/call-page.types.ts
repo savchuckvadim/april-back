@@ -231,6 +231,11 @@ export interface CallPageAnalysisView {
     dialog: CallPageDialogTurnView[];
     /** Части разбора, которые не собрались; пусто — разбор полный. */
     incompleteParts: string[];
+    /**
+     * Метка правил разбора портала («cold-demo@1,agreed-step@1»), с которыми
+     * сделан разбор; null — правил не было или разбор старый.
+     */
+    rulesTag: string | null;
 }
 
 /** Реплика расшифровки на странице. */

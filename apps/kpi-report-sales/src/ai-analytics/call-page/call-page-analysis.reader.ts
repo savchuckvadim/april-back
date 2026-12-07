@@ -273,5 +273,9 @@ export function readCallPageAnalysis(
         methodology: methodologyOf(source.methodology),
         dialog: present(asRecordArray(source.dialog).map(dialogTurnOf)),
         incompleteParts: readTexts(source.incompleteParts),
+        // Метка правил портала — в версиях разбора; до сборки версий —
+        // служебная метка фокус-разбора.
+        rulesTag:
+            text(asRecord(source.versions)?.rules) ?? text(source.rulesTag),
     };
 }
