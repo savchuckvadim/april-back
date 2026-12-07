@@ -205,6 +205,19 @@ export class AgentCallAnalysisContentDto extends AgentCallAnalysisClassification
 
     @ApiPropertyOptional({
         description:
+            'Что менеджер показал клиенту в системе: сервисы, функции, экраны ' +
+            '(07.12.2026). Только страница звонка — в карточку Битрикса не ' +
+            'пишется. Показа не было — пустой список; старый разбор — поля нет.',
+        example: ['Поиск по ситуации', 'Энциклопедия решений'],
+        type: [String],
+    })
+    @IsOptional()
+    @IsArray()
+    @IsString({ each: true })
+    productsShown?: string[];
+
+    @ApiPropertyOptional({
+        description:
             'Возражения клиента и их отработка (с разбором, как к возражению пришли).',
         type: [AgentObjectionDto],
     })

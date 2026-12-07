@@ -245,6 +245,7 @@ export function buildCallPageFacts(
                   'neutral',
                   highlightIds.presentation,
               ),
+        fact('Что показывали', view.productsShown.join(', ')),
         fact('Что предлагали', callPageOfferedTitle(view)),
         priceFact(view, highlightIds.price),
         fact(

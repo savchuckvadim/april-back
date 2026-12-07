@@ -35,6 +35,7 @@ import {
     AGENT_FLOW_RESULT_STATUSES,
 } from '../../agent-gate/dto/agent-analysis-request.dto';
 import { CALL_CONNECTION_LOST_RULE } from './call-connection-lost.contract';
+import { PRODUCTS_SHOWN_SPEC } from './call-products-shown.contract';
 import { QUOTE_TIMECODE_SPEC } from './call-quote-timecode.contract';
 import {
     RISK_EVIDENCE_LIST_SCHEMA,
@@ -327,6 +328,7 @@ export const CALL_DEEP_ANALYSIS_SCHEMA: Record<string, unknown> = {
         nextStep: NEXT_STEP_SCHEMA,
         needs: { type: 'array', items: { type: 'string' } },
         productsOffered: { type: 'array', items: { type: 'string' } },
+        productsShown: { type: 'array', items: { type: 'string' } },
         objections: { type: 'array', items: OBJECTION_SCHEMA },
         competitors: {
             type: 'array',
@@ -385,6 +387,7 @@ export const CALL_DEEP_ANALYSIS_SCHEMA: Record<string, unknown> = {
         'nextStep',
         'needs',
         'productsOffered',
+        'productsShown',
         'objections',
         'competitors',
         'riskFlags',
@@ -780,6 +783,7 @@ ${FIVE_K_CHECKLIST_SPEC}
   managerAction — что делает менеджер; не прозвучало — null.
 - needs — выявленные потребности клиента, по одной на пункт.
 - productsOffered — что именно предлагали, по одному на пункт.
+${PRODUCTS_SHOWN_SPEC}
 - objections — каждое возражение: формулировка клиента, как менеджер отработал,
   удалось ли, дословная цитата, категория из справочника. Считай возражением и
   СКРЫТОЕ сопротивление: «у нас уже есть Консультант», «пришлите на почту»,

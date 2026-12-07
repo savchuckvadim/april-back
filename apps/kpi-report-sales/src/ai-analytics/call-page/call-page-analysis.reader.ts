@@ -250,6 +250,7 @@ export function readCallPageAnalysis(
         presentationDone: asBoolean(source.presentationDone),
         presentationStartSec: asNumber(source.presentationStartSec),
         productsOffered: readTexts(source.productsOffered),
+        productsShown: readTexts(source.productsShown),
         priceDiscussed: asBoolean(source.priceDiscussed),
         competitors: readTexts(source.competitors),
         riskFlags: readTexts(source.riskFlags),

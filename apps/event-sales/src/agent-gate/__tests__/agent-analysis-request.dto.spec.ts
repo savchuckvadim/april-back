@@ -50,6 +50,8 @@ const EXPECTED_FIELDS = [
     'fiveKItems',
     'reportComparison',
     'productsOffered',
+    // 07.12.2026: что показывали — сразу после предложенного.
+    'productsShown',
     'objections',
     'sections',
     'speechAnalysis',

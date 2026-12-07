@@ -199,6 +199,8 @@ export interface CallPageAnalysisView {
     /** Когда началась презентация; null — нет или не размечено. */
     presentationStartSec: number | null;
     productsOffered: string[];
+    /** Что менеджер показал в системе (07.12.2026); прежний разбор — пусто. */
+    productsShown: string[];
     priceDiscussed: boolean | null;
     competitors: string[];
     riskFlags: string[];
