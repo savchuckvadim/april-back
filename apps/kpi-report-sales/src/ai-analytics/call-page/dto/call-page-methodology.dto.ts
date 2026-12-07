@@ -123,7 +123,8 @@ export class CallPageCheckpointDto {
         description:
             'Коды причин «спорно» (есть вместе с disputed): quote_not_found — ' +
             'цитата не нашлась в разговоре, wrong_speaker — слова другой ' +
-            'стороны, quote_not_proving — цитата не доказывает пункт.',
+            'стороны, quote_not_proving — цитата не доказывает пункт, ' +
+            'facts_conflict — в итогах разговора записано иначе.',
         enum: CHECKPOINT_DISPUTE_REASONS,
         isArray: true,
         example: ['wrong_speaker'],

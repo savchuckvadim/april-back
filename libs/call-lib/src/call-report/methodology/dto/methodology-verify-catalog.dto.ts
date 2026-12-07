@@ -50,7 +50,8 @@ export class CatalogDisputeReasonDto
         description:
             'Код причины: quote_not_found — цитата не нашлась в расшифровке, ' +
             'wrong_speaker — слова другой стороны, quote_not_proving — модель ' +
-            'сочла, что цитата пункт не доказывает.',
+            'сочла, что цитата пункт не доказывает, facts_conflict — вердикт ' +
+            'спорит с фактами того же разбора.',
         enum: CHECKPOINT_DISPUTE_REASONS,
         example: 'wrong_speaker',
     })

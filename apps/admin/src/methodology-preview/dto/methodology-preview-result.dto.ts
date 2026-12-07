@@ -130,7 +130,8 @@ export class PreviewCheckpointDto
         description:
             'Почему спорно: quote_not_found — цитата не нашлась в ' +
             'расшифровке, wrong_speaker — слова другой стороны, ' +
-            'quote_not_proving — модель сочла, что цитата пункт не доказывает.',
+            'quote_not_proving — модель сочла, что цитата пункт не доказывает, ' +
+            'facts_conflict — вердикт спорит с фактами того же разбора.',
         enum: CHECKPOINT_DISPUTE_REASONS,
         isArray: true,
         example: ['quote_not_found'],

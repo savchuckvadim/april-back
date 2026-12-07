@@ -8,8 +8,6 @@ import {
     CHECKPOINT_SUBJECT_DEFAULT,
     CHECKPOINT_SUBJECTS,
     METHODOLOGY_CAP_TARGETS,
-    METHODOLOGY_CONDITION_OPS,
-    METHODOLOGY_FACT_FIELDS,
     METHODOLOGY_GROUPS_MAX,
     METHODOLOGY_PASS_MODE_DEFAULT,
     METHODOLOGY_PASS_MODES,
@@ -22,18 +20,13 @@ import {
     type MethodologyCap,
     type MethodologyCapTarget,
     type MethodologyCheckpoint,
-    type MethodologyCondition,
-    type MethodologyConditionOp,
-    type MethodologyFactField,
-    type MethodologyFactValue,
     type MethodologyRelevance,
     type MethodologySpirals,
 } from '../methodology.types';
 import type { MethodologyVerify } from '../methodology-verify.types';
-import {
-    MethodologyCheckpointStabilityDto,
-    MethodologyStabilityFieldsDto,
-} from './methodology-stability-config.dto';
+import { MethodologyConditionDto } from './methodology-condition.dto';
+import { MethodologyCheckpointFactsFieldDto } from './methodology-facts-config.dto';
+import { MethodologyStabilityFieldsDto } from './methodology-stability-config.dto';
 
 /**
  * Swagger-описание конфига методики для генерируемого клиента админки:
@@ -42,45 +35,11 @@ import {
  * классы только описывают форму и реализуют доменные типы.
  */
 
-/** Условие ограничителя или правила пункта. */
-export class MethodologyConditionDto implements MethodologyCondition {
-    @ApiProperty({
-        description:
-            'Операция: is / not — равенство; empty / not_empty — пусто; ' +
-            'lt / lte / gt / gte — числа; above_norm / within_norm — против ' +
-            'нормы типа; checkpoint_missed / checkpoint_done — статус пункта.',
-        enum: METHODOLOGY_CONDITION_OPS,
-        example: 'is',
-    })
-    op: MethodologyConditionOp;
+export { MethodologyConditionDto };
 
-    @ApiPropertyOptional({
-        description: 'Факт разбора (для всех операций, кроме checkpoint_*).',
-        enum: METHODOLOGY_FACT_FIELDS,
-        example: 'needsFound',
-    })
-    field?: MethodologyFactField;
-
-    @ApiPropertyOptional({
-        description:
-            'Значение сравнения для is / not / lt / lte / gt / gte (true/false, число, строка или null).',
-        example: false,
-        oneOf: [{ type: 'boolean' }, { type: 'number' }, { type: 'string' }],
-        nullable: true,
-    })
-    value?: MethodologyFactValue;
-
-    @ApiPropertyOptional({
-        description: 'Код пункта для checkpoint_missed / checkpoint_done.',
-        example: 'pres.needs_confirmed',
-        type: String,
-    })
-    checkpoint?: string;
-}
-
-/** Чек-пункт методики; `fail`, `excludedBy` и `applicable` — methodology-stability-config.dto. */
+/** Чек-пункт методики; `fail`, `excludedBy` и `applicable` — methodology-stability-config.dto, `facts` — methodology-facts-config.dto. */
 export class MethodologyCheckpointDto
-    extends MethodologyCheckpointStabilityDto
+    extends MethodologyCheckpointFactsFieldDto
     implements MethodologyCheckpoint
 {
     @ApiProperty({

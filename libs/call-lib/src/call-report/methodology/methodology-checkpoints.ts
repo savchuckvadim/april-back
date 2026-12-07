@@ -161,12 +161,15 @@ export function evaluateCheckpoints(
         applicable,
         applyCheckpointExclusions(
             applicable,
+            // Сверка с фактами разбора (facts_conflict) — здесь: факты уже
+            // собраны, и через этот расчёт идут все пути методики.
             modelCheckpointResults(
                 methodology,
                 callType,
                 pass,
                 connectionLost,
                 disputes,
+                facts,
             ),
             connectionLost,
         ),

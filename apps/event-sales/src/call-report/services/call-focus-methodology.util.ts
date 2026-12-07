@@ -169,6 +169,7 @@ export function toMethodologyView(
                   goal: step.goal ?? null,
                   clientAction: step.clientAction ?? null,
                   managerAction: step.managerAction ?? null,
+                  kind: step.kind ?? null,
               }
             : step,
         talkRatioPct: dto.talkRatioPct,
