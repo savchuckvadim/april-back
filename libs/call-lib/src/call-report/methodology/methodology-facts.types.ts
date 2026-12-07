@@ -26,7 +26,8 @@ export const METHODOLOGY_NEXT_STEP_EXTRA_FACT_FIELDS = [
 
 /**
  * Списки условий `facts` пункта: confirm — по фактам пункт выполнен (спор
- * с «пропущен»), deny — по фактам пункт не выполнен (спор с «выполнен»).
+ * с «пропущен»; у «выполнен» снимает спор «цитата не доказывает пункт»),
+ * deny — по фактам пункт не выполнен (спор с «выполнен»).
  */
 export const CHECKPOINT_FACTS_LISTS = ['confirm', 'deny'] as const;
 export type CheckpointFactsList = (typeof CHECKPOINT_FACTS_LISTS)[number];
@@ -55,7 +56,8 @@ export interface MethodologyCheckpointFactsField {
     /**
      * Сверка вердикта модели с фактами разбора: confirm при «пропущен» или
      * deny при «выполнен» — все условия известны и выполнены — пункт
-     * «спорно» (facts_conflict). Не задано — сверки нет.
+     * «спорно» (facts_conflict). Выполненные confirm у «выполнен», спорного
+     * только по quote_not_proving, снимают спор. Не задано — сверки нет.
      */
     facts?: MethodologyCheckpointFacts;
 }
