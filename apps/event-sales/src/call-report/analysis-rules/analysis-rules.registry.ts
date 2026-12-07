@@ -1,6 +1,7 @@
 import { CALL_REPORT_CHECKLIST_LOST_CALL_TYPES } from '@lib/call-lib';
 import {
     CALL_REPORT_AGREED_STEP_CALL_TYPES,
+    CALL_REPORT_CLIENT_STORY_CALL_TYPES,
     CALL_REPORT_COLD_DEMO_CALL_TYPES,
     type CallReportCallTypeCode,
 } from '@lib/portal-lib/pbx/pbx-aicall-smart';
@@ -9,6 +10,11 @@ import {
     CALL_AGREED_STEP_BLOCK,
     CALL_AGREED_STEP_RULE_VERSION,
 } from '../contracts/call-agreed-step.contract';
+import {
+    CALL_CLIENT_STORY_BLOCK,
+    CALL_CLIENT_STORY_CLASSIFY_BLOCK,
+    CALL_CLIENT_STORY_RULE_VERSION,
+} from '../contracts/call-client-story.contract';
 import {
     CALL_COLD_DEMO_BLOCK,
     CALL_COLD_DEMO_RULE_VERSION,
@@ -81,5 +87,16 @@ export const ANALYSIS_RULE_SPECS: Readonly<
         callTypes: CALL_REPORT_AGREED_STEP_CALL_TYPES,
         block: CALL_AGREED_STEP_BLOCK,
         classifyBlock: '',
+    },
+    // Контекст работы с клиентом: блок у всех типов, кроме нерелевантного
+    // (с прочими правилами — последним, порядок перечня), и блок
+    // классификатора — за ним в инструкции идут факты паспорта
+    // (renderClientStoryClassifyFacts). Сведения в паспорт собирает
+    // services/client-story только при включённом правиле.
+    client_story: {
+        version: CALL_CLIENT_STORY_RULE_VERSION,
+        callTypes: CALL_REPORT_CLIENT_STORY_CALL_TYPES,
+        block: CALL_CLIENT_STORY_BLOCK,
+        classifyBlock: CALL_CLIENT_STORY_CLASSIFY_BLOCK,
     },
 };

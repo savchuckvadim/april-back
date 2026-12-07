@@ -22,6 +22,7 @@ import {
     TranscriptionPipelineUpsertInput,
 } from '../types/transcription-pipeline.types';
 import type { TranscriptSegment } from '../types/transcript-segment.types';
+import type { TranscriptionEntityRef } from '../types/transcription-entity-ref.types';
 
 @Injectable()
 export class TranscriptionPrismaRepository implements TranscriptionRepository {
@@ -348,6 +349,28 @@ export class TranscriptionPrismaRepository implements TranscriptionRepository {
                 domain,
                 entity_type: entityType,
                 entity_id: entityId,
+                ...(excludeId ? { id: { not: BigInt(excludeId) } } : {}),
+            },
+            orderBy: { id: 'desc' },
+            take,
+        });
+    }
+
+    async findRecentByEntities(
+        domain: string,
+        entities: readonly TranscriptionEntityRef[],
+        excludeId: string | null,
+        take: number,
+    ): Promise<Transcription[]> {
+        if (!entities.length) return [];
+        return this.prisma.transcription.findMany({
+            where: {
+                status: 'done',
+                domain,
+                OR: entities.map(entity => ({
+                    entity_type: entity.entityType,
+                    entity_id: entity.entityId,
+                })),
                 ...(excludeId ? { id: { not: BigInt(excludeId) } } : {}),
             },
             orderBy: { id: 'desc' },

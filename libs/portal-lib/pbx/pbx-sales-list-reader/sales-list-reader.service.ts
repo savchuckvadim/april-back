@@ -50,9 +50,21 @@ export class SalesListReaderService {
         listCode: SalesListCode,
         query: SalesListQuery,
     ): Promise<SalesListRecord[]> {
+        return (await this.tryRead(listCode, query)) ?? [];
+    }
+
+    /**
+     * То же чтение, но «не прочитано» отличимо от «записей нет»: список не
+     * заведён в слепке или Битрикс ответил ошибкой — null (с той же
+     * строкой в журнал), иначе записи (возможно, пустой список).
+     */
+    async tryRead(
+        listCode: SalesListCode,
+        query: SalesListQuery,
+    ): Promise<SalesListRecord[] | null> {
         try {
             const list = this.portal.getListByCode(listCode);
-            if (!list?.bitrixId) return [];
+            if (!list?.bitrixId) return null;
 
             const response = (await this.bitrix.listItem.get({
                 IBLOCK_ID: String(list.bitrixId),
@@ -67,7 +79,7 @@ export class SalesListReaderService {
             this.logger.warn(
                 `Чтение списка ${listCode} не удалось: ${(error as Error).message}`,
             );
-            return [];
+            return null;
         }
     }
 
@@ -193,6 +205,7 @@ export class SalesListReaderService {
         const eventType = this.resolveEnum(list, item, 'event_type');
         const eventAction = this.resolveEnum(list, item, 'event_action');
         const rawId = item.ID;
+        const planDate = this.firstScalar(this.rawOf(list, item, 'plan_date'));
 
         return {
             id:
@@ -213,6 +226,8 @@ export class SalesListReaderService {
             ),
             crmRefs: this.scalars(this.rawOf(list, item, 'crm')),
             fields: this.resolveContentFields(list, item),
+            // Поле есть не у каждой записи — у прочих ключа нет вовсе.
+            ...(planDate ? { planDate } : {}),
         };
     }
 

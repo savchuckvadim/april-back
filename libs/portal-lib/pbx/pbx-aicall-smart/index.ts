@@ -3,6 +3,7 @@ export * from './type/pbx-aicall-report-facts.type';
 export * from './type/call-report-connection-lost.util';
 export * from './type/call-report-cold-demo.util';
 export * from './type/call-report-agreed-step.util';
+export * from './type/call-report-client-story.util';
 export * from './type/call-report-objection-outcome.type';
 export * from './type/pbx-aicall-smart-field.type';
 export * from './type/pbx-aicall-smart.descriptor';

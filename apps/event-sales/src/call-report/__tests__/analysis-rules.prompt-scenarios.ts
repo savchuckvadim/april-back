@@ -58,6 +58,13 @@ export const CHECKLIST_SCENARIOS: readonly PromptScenarioName[] = [
 export const AGREED_STEP_SCENARIOS: readonly PromptScenarioName[] =
     PROMPT_SCENARIO_NAMES;
 
+/**
+ * Правило «контекст работы с клиентом» действует на все типы, кроме
+ * нерелевантного, — на все сценарии, те же, что «итоги — договорённость».
+ */
+export const CLIENT_STORY_SCENARIOS: readonly PromptScenarioName[] =
+    PROMPT_SCENARIO_NAMES;
+
 /** Обращения к модели в сценарии `name` при настройках портала `extra`. */
 export async function scenarioCalls(
     name: PromptScenarioName,

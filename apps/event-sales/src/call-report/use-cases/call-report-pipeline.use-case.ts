@@ -28,7 +28,9 @@ import {
 import { LlmOrchestratorService, LlmModel, LLM_MODELS } from '@lib/ai-rag';
 import { AI_FIRST_PASS_DISABLED } from '@lib/portal-lib/store/ai-settings/portal-ai-settings.types';
 import { renderPresentationStrictnessBlock } from '../contracts/call-deep-analysis.contract';
+import { isClientStoryEnabled } from '@lib/portal-lib/pbx/pbx-aicall-smart';
 import { renderAnalysisRulesClassifyBlock } from '../analysis-rules/analysis-rules.util';
+import { renderClientStoryClassifyFacts } from '../services/client-story/client-story-render.util';
 import { CallClassifyStepService } from '../services/call-classify-step.service';
 import {
     CallContextBuilderService,
@@ -437,6 +439,12 @@ export class CallReportPipelineUseCase {
                 ) || null,
                 renderAnalysisRulesClassifyBlock(settings.analysisRules) ||
                     null,
+                // Факты контекста работы с клиентом — сразу за блоком
+                // классификатора правила client_story (он ссылается на них
+                // «ниже»); правило выключено — ничего.
+                passport && isClientStoryEnabled(settings.analysisRules)
+                    ? renderClientStoryClassifyFacts(passport) || null
+                    : null,
             ]
                 .filter(Boolean)
                 .join('') || null;

@@ -24,12 +24,20 @@ describe('перечень правил разбора портала', () => {
         expect(PORTAL_ANALYSIS_RULE_TAGS.agreed_step).toBe('agreed-step');
     });
 
-    it('правило «итоги — договорённость» — третьим в перечне', () => {
+    it('правило «итоги — договорённость» — третьим в перечне, «контекст работы с клиентом» — четвёртым', () => {
         expect(PORTAL_ANALYSIS_RULE_CODES).toEqual([
             'cold_demo',
             'connection_lost',
             'agreed_step',
+            'client_story',
         ]);
+        expect(PORTAL_ANALYSIS_RULE_TAGS.client_story).toBe('client-story');
+        expect(PORTAL_ANALYSIS_RULE_TITLES.client_story).toBe(
+            'Контекст работы с клиентом: запись менеджера о звонке, хронология по связке сделок и прошлые звонки связки — в определении типа и в разборе',
+        );
+        expect(
+            analysisRulesTagOf(['client_story', 'agreed_step'], () => 1),
+        ).toBe('agreed-step@1,client-story@1');
         expect(
             analysisRulesTagOf(
                 ['agreed_step', 'cold_demo', 'connection_lost'],
