@@ -81,8 +81,14 @@ describe('ChunkedTranscriptionService — потерянный хвост кус
     let store: HashRedis;
     let service: ChunkedTranscriptionService;
     let lines: string[];
+    /** Вызовы warn с параметрами — так сообщение уходит в Telegram. */
+    let alerts: unknown[][];
     const remember = (message: unknown): void => {
         lines.push(String(message));
+    };
+    const rememberWarn = (...args: unknown[]): void => {
+        remember(args[0]);
+        if (args.length > 1) alerts.push(args);
     };
 
     const run = (attempt: ChunkAttempt, parallel = 3) =>
@@ -100,10 +106,11 @@ describe('ChunkedTranscriptionService — потерянный хвост кус
 
     beforeEach(() => {
         lines = [];
+        alerts = [];
         store = createHashRedis();
         service = new ChunkedTranscriptionService(store.redis);
         jest.spyOn(Logger.prototype, 'log').mockImplementation(remember);
-        jest.spyOn(Logger.prototype, 'warn').mockImplementation(remember);
+        jest.spyOn(Logger.prototype, 'warn').mockImplementation(rememberWarn);
     });
 
     afterEach(() => jest.restoreAllMocks());
@@ -146,6 +153,20 @@ describe('ChunkedTranscriptionService — потерянный хвост кус
         );
         expect(journal()).toContain('получено слов: 5');
         expect(journal()).toContain('дораспознано хвостов: 1');
+        // Ровно одно сообщение на звонок уходит в Telegram.
+        expect(alerts).toEqual([
+            [
+                'Длинный звонок gsr.bitrix24.ru:5721: распознаватель не вернул конец у ' +
+                    '1 из 5 кусков, потеряно 35 с. Итог: дораспознано 1 (получено слов: 5).',
+                { telegram: true },
+            ],
+        ]);
+    });
+
+    it('концы кусков на месте — сообщения в Telegram нет', async () => {
+        await run(scripted(full));
+
+        expect(alerts).toEqual([]);
     });
 
     it('повтор пустой — тишина в журнале, новых вызовов нет', async () => {
