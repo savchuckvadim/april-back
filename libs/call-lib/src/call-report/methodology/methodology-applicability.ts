@@ -116,6 +116,46 @@ function gatedResultOf(
 }
 
 /**
+ * Строгие ворота: «неприменимо» поверх любого ответа модели — «сделан»,
+ * спорного и неустойчивого (спор и неустойчивость снимаются, голоса
+ * остаются); не проверенный из-за сбоя — как есть.
+ */
+function strictlyNotApplicable(result: CheckpointResult): CheckpointResult {
+    if (result.unchecked === true) return result;
+    if (result.status === 'not_applicable' && !isVerdictUnknown(result)) {
+        return result;
+    }
+    const settled = withGateStatus(result, 'not_applicable');
+    delete settled.disputed;
+    delete settled.disputeReasons;
+    delete settled.dependsOnDisputed;
+    delete settled.unstable;
+    return settled;
+}
+
+/** Пункт-ворота (neverMissed): известный «не сделано» — «неприменимо». */
+function withoutMissed(result: CheckpointResult): CheckpointResult {
+    if (result.status !== 'missed' || isVerdictUnknown(result)) return result;
+    return withGateStatus(result, 'not_applicable');
+}
+
+/** Пункт по выводу условий и флагам strict / neverMissed пункта. */
+function resultUnderRules(
+    result: CheckpointResult,
+    config: MethodologyCheckpoint | undefined,
+    verdict: GateVerdict,
+): CheckpointResult {
+    const rules = config?.applicable;
+    let next = result;
+    if (verdict === 'not_applicable' && rules?.strict === true) {
+        next = strictlyNotApplicable(next);
+    } else if (verdict !== null) {
+        next = gatedResultOf(next, verdict);
+    }
+    return rules?.neverMissed === true ? withoutMissed(next) : next;
+}
+
+/**
  * Пункты после условий применимости. Выводы считаются по статусам до
  * шага — порядок пунктов внутри шага ни на что не влияет.
  */
@@ -141,8 +181,12 @@ export function applyCheckpointApplicability(
             ),
         ]),
     );
-    return results.map(result => {
-        const verdict = verdicts.get(result.code) ?? null;
-        return verdict === null ? result : gatedResultOf(result, verdict);
-    });
+    const configByCode = new Map(gated.map(config => [config.code, config]));
+    return results.map(result =>
+        resultUnderRules(
+            result,
+            configByCode.get(result.code),
+            verdicts.get(result.code) ?? null,
+        ),
+    );
 }

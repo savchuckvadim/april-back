@@ -144,8 +144,36 @@ describe('валидатор: applicable', () => {
             `${P}.applicable: нужен объект условий { onlyWhenDone, notWhenDone, requiredWhenDone }`,
         ]);
         expect(errorsOf({ applicable: {} })).toEqual([
-            `${P}.applicable: нужен хотя бы один список — onlyWhenDone, notWhenDone или requiredWhenDone`,
+            `${P}.applicable: нужен хотя бы один список — onlyWhenDone, notWhenDone или requiredWhenDone — или neverMissed`,
         ]);
+    });
+
+    it('strict и neverMissed: только true; strict — только со списком ворот', () => {
+        const parsed = parseMethodology(
+            config({
+                applicable: { onlyWhenDone: ['pres.agreed'], strict: true },
+            }),
+        );
+        expect(parsed.ok).toBe(true);
+        if (parsed.ok) {
+            expect(parsed.value.checkpoints[0].applicable).toEqual({
+                onlyWhenDone: ['pres.agreed'],
+                strict: true,
+            });
+        }
+        expect(errorsOf({ applicable: { neverMissed: true } })).toEqual([]);
+        expect(
+            errorsOf({
+                applicable: { requiredWhenDone: ['pres.agreed'], strict: true },
+            }),
+        ).toEqual([
+            `${P}.applicable.strict: строгие ворота нужны только вместе с onlyWhenDone или notWhenDone`,
+        ]);
+        expect(
+            errorsOf({
+                applicable: { onlyWhenDone: ['pres.agreed'], strict: 'да' },
+            }),
+        ).toEqual([`${P}.applicable.strict: только true или без поля`]);
     });
 
     it('в каждом списке от 1 до 5 кодов без повторов', () => {

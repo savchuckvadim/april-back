@@ -2,6 +2,7 @@ import { validateCheckpointStability } from './methodology-stability-refs.valida
 import {
     CHECKPOINT_APPLICABILITY_MAX,
     CHECKPOINT_EXCLUDED_BY_MAX,
+    METHODOLOGY_APPLICABILITY_FLAGS,
     METHODOLOGY_APPLICABILITY_LISTS,
     METHODOLOGY_PASS_VOTES,
     type MethodologyApplicability,
@@ -53,8 +54,25 @@ function parseCodeList(
     return codes;
 }
 
+/** Флаги strict и neverMissed: только true или нет поля. */
+function parseApplicabilityFlags(
+    input: Record<string, unknown>,
+    path: string,
+    errors: string[],
+): Pick<MethodologyApplicability, 'strict' | 'neverMissed'> {
+    const flags: Pick<MethodologyApplicability, 'strict' | 'neverMissed'> = {};
+    for (const flag of METHODOLOGY_APPLICABILITY_FLAGS) {
+        const value = input[flag];
+        if (value === undefined || value === null || value === false) continue;
+        if (value === true) flags[flag] = true;
+        else errors.push(`${path}.${flag}: только true или без поля`);
+    }
+    return flags;
+}
+
 /**
- * Условия применимости: объект хотя бы с одним списком; код из notWhenDone
+ * Условия применимости: объект хотя бы с одним списком (или neverMissed);
+ * strict — только при onlyWhenDone или notWhenDone; код из notWhenDone
  * не может стоять в onlyWhenDone или requiredWhenDone того же пункта.
  */
 function parseApplicability(
@@ -81,9 +99,20 @@ function parseApplicability(
         );
         if (codes !== undefined) applicability[list] = codes;
     }
-    if (given.length === 0) {
+    const flags = parseApplicabilityFlags(input, path, errors);
+    Object.assign(applicability, flags);
+    if (given.length === 0 && flags.neverMissed !== true) {
         errors.push(
-            `${path}: нужен хотя бы один список — onlyWhenDone, notWhenDone или requiredWhenDone`,
+            `${path}: нужен хотя бы один список — onlyWhenDone, notWhenDone или requiredWhenDone — или neverMissed`,
+        );
+    }
+    if (
+        flags.strict === true &&
+        applicability.onlyWhenDone === undefined &&
+        applicability.notWhenDone === undefined
+    ) {
+        errors.push(
+            `${path}.strict: строгие ворота нужны только вместе с onlyWhenDone или notWhenDone`,
         );
     }
     const positive = new Set([

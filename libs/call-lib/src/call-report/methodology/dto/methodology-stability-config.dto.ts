@@ -63,6 +63,30 @@ export class MethodologyApplicabilityDto implements MethodologyApplicability {
         maxItems: CHECKPOINT_APPLICABILITY_MAX,
     })
     requiredWhenDone?: string[];
+
+    @ApiPropertyOptional({
+        description:
+            'Строгие ворота: когда по onlyWhenDone или notWhenDone пункт ' +
+            'неприменим, он «неприменимо» при любом ответе модели — и ' +
+            '«выполнен», и спорном, и неустойчивом (не проверенный из-за сбоя ' +
+            'не меняется). Только вместе с onlyWhenDone или notWhenDone; ' +
+            'true или без поля.',
+        example: true,
+        type: Boolean,
+        enum: [true],
+    })
+    strict?: true;
+
+    @ApiPropertyOptional({
+        description:
+            'Пункт-ворота: у него бывает только «выполнен» или «неприменимо» — ' +
+            'ответ модели «не выполнен» становится «неприменимо». Может стоять ' +
+            'без списков; true или без поля.',
+        example: true,
+        type: Boolean,
+        enum: [true],
+    })
+    neverMissed?: true;
 }
 
 /** Формулировка «не сделано», взаимоисключение и применимость пункта. */
