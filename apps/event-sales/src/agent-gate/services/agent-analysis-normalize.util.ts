@@ -8,6 +8,7 @@ import {
 } from './agent-analysis-checklist.util';
 import { applyConnectionLostRules } from './agent-analysis-connection-lost.util';
 import { applyAnalysisDisplayRules } from './agent-analysis-display-rules.util';
+import { stripAnalysisJsonTails } from './agent-analysis-json-tail.util';
 import { correctPriceRefusal } from './agent-analysis-refusal.util';
 import { applyAnalysisRules } from './agent-analysis-rules.util';
 import {
@@ -33,7 +34,11 @@ export function normalizeAgentAnalysis(
     // Гигиена входа от LLM-агента: LaTeX-артефакты (\rightarrow → «→»)
     // и литеральные "null"-строки (боевые кейсы 2026-07-30); запись
     // словаря в разборах хвоста и 5К — строками по блокам (17.11.2026).
-    const sanitized = tidyChecklistTexts(sanitizeLatexDeep(dto), logger);
+    // Хвост JSON (`"}`) в конце текстов разбора срезается (07.12.2026).
+    const sanitized = tidyChecklistTexts(
+        stripAnalysisJsonTails(transcriptionId, sanitizeLatexDeep(dto), logger),
+        logger,
+    );
     // Правила показа (18.11.2026) — до проверок формы и консистентности:
     // снятое правилом ни предупреждений, ни «исправлений» не вызывает.
     const shown = applyAnalysisDisplayRules(transcriptionId, sanitized, logger);
