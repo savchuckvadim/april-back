@@ -1,4 +1,6 @@
+import type { MethodologyFacts } from './methodology-condition';
 import { statusUnderConnectionLost } from './methodology-connection-lost';
+import { withFactsConflict } from './methodology-facts-conflict';
 import type {
     CheckpointResult,
     MethodologyPassRaw,
@@ -130,9 +132,12 @@ function withDispute(
 
 /**
  * Пункты типа звонка, которые оценивает модель (без правила кода), по
- * ответу прохода в порядке конфига: статус с поправкой на обрыв связи и
- * (`disputes`) пометкой «спорно». Взаимоисключение, применимость и правила
- * идут после — в evaluateCheckpoints.
+ * ответу прохода в порядке конфига: статус с поправкой на обрыв связи,
+ * (`disputes`) пометка «спорно» проверки цитат и (`facts`) сверка с фактами
+ * разбора — поле `facts` пункта, причина facts_conflict
+ * (methodology-facts-conflict). Без `facts` сверки нет: так пункты берёт
+ * проверка цитат, ей нужны только «выполнен». Взаимоисключение,
+ * применимость и правила идут после — в evaluateCheckpoints.
  */
 export function modelCheckpointResults(
     methodology: Methodology,
@@ -140,11 +145,19 @@ export function modelCheckpointResults(
     pass: MethodologyPassRaw | null,
     connectionLost: boolean,
     disputes?: CheckpointDisputes,
+    facts?: MethodologyFacts,
 ): CheckpointResult[] {
     return checkpointsForType(methodology, callType)
         .filter(checkpoint => checkpoint.rule === undefined)
         .map(checkpoint =>
-            withDispute(fromModel(checkpoint, pass, connectionLost), disputes),
+            withFactsConflict(
+                withDispute(
+                    fromModel(checkpoint, pass, connectionLost),
+                    disputes,
+                ),
+                checkpoint,
+                facts,
+            ),
         );
 }
 

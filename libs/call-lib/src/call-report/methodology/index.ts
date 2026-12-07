@@ -6,6 +6,7 @@ export * from './methodology-goal.types';
 export * from './methodology-goal';
 export * from './methodology-layout';
 export * from './methodology-stability.types';
+export * from './methodology-facts.types';
 export { modelCheckpointResults } from './methodology-model-results';
 export * from './methodology-checkpoint-times';
 export * from './methodology-tone';

@@ -5,6 +5,10 @@ import {
 } from '@lib/portal-lib/pbx/pbx-aicall-smart';
 import { AI_METHODOLOGY_CODE_PATTERN } from '@lib/portal-lib/store/ai-settings/portal-ai-settings.types';
 import type { MethodologyVerify } from './methodology-verify.types';
+import {
+    METHODOLOGY_NEXT_STEP_EXTRA_FACT_FIELDS,
+    type MethodologyCheckpointFactsField,
+} from './methodology-facts.types';
 import type {
     MethodologyCheckpointFailField,
     MethodologyGoalFields,
@@ -115,6 +119,7 @@ export const METHODOLOGY_FACT_FIELDS = [
     'nextStepManagerAction',
     /** Дата, время и цель следующего шага заполнены все три. */
     'nextStepComplete',
+    ...METHODOLOGY_NEXT_STEP_EXTRA_FACT_FIELDS,
     'talkRatioPct',
     'questionsCount',
     'interlocutorRole',
@@ -170,10 +175,11 @@ export interface MethodologyCondition {
 /** Предел длины названия бейджа-фильтра пункта, в знаках. */
 export const CHECKPOINT_BADGE_MAX_LENGTH = 28;
 
-/** Пункт методики; `fail` — methodology-goal.types, `excludedBy` и `applicable` — methodology-stability.types. */
+/** Пункт методики; `fail` — methodology-goal.types, `excludedBy` и `applicable` — methodology-stability.types, `facts` — methodology-facts.types. */
 export interface MethodologyCheckpoint
     extends MethodologyCheckpointFailField,
-        MethodologyCheckpointStabilityFields {
+        MethodologyCheckpointStabilityFields,
+        MethodologyCheckpointFactsField {
     code: string;
     /** Формулировка, которую менеджер увидит в разборе дословно. */
     title: string;

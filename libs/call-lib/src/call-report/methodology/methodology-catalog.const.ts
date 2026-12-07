@@ -73,6 +73,9 @@ export const METHODOLOGY_FACT_TITLES: Readonly<
     nextStepClientAction: 'Действие клиента до следующего контакта',
     nextStepManagerAction: 'Действие менеджера до следующего контакта',
     nextStepComplete: 'Шаг полный: дата, время и цель (да/нет)',
+    nextStepKind:
+        'Вид следующего шага (показ, доступ, КП, счёт, созвон, другое)',
+    nextStepHasWhen: 'У шага есть дата или время (да/нет)',
     talkRatioPct: 'Доля речи менеджера, %',
     questionsCount: 'Число вопросов менеджера',
     interlocutorRole: 'Роль собеседника (ЛПР, пользователь, секретарь)',

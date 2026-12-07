@@ -21,6 +21,7 @@ import {
     parseTypes,
     text,
 } from './methodology-validator.util';
+import { parseCheckpointFacts } from './methodology-facts.validator';
 import { parseCheckpointFail } from './methodology-goal.validator';
 import { parseCheckpointStability } from './methodology-stability.validator';
 
@@ -211,6 +212,10 @@ export function parseCheckpoints(
         }
         if (rule !== undefined) checkpoint.rule = rule;
         Object.assign(checkpoint, parseCheckpointOptions(item, path, errors));
+        Object.assign(
+            checkpoint,
+            parseCheckpointFacts(item.facts, path, checkpoint, errors),
+        );
         // Ошибку модель засчитывает только с цитатой (правка ревью
         // 02.12.2026): пункт-ошибка без правила — только evidence: quote.
         if (

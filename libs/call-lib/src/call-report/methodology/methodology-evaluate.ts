@@ -89,6 +89,9 @@ export function buildMethodologyFacts(
             facts.nextStepDate !== null &&
             facts.nextStepTime !== null &&
             facts.nextStepGoal !== null;
+        facts.nextStepKind = cleanText(step?.kind);
+        facts.nextStepHasWhen =
+            facts.nextStepDate !== null || facts.nextStepTime !== null;
     }
 
     const hvost = view.hvostSteps;

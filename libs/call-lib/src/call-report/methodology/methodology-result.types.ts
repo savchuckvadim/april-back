@@ -179,6 +179,8 @@ export interface MethodologyNextStepView {
     goal?: string | null;
     clientAction?: string | null;
     managerAction?: string | null;
+    /** Вид шага (CALL_REPORT_NEXT_STEP_KINDS); нет или null — не задан. */
+    kind?: string | null;
 }
 
 export interface MethodologyHvostView {

@@ -108,6 +108,7 @@ describe('каталог формы методики: проверка верд�
             'quote_not_found',
             'wrong_speaker',
             'quote_not_proving',
+            'facts_conflict',
         ]);
         for (const item of [
             ...catalog.verifyOptions,

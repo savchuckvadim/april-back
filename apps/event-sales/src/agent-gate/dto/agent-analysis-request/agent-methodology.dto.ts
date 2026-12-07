@@ -302,7 +302,8 @@ export class AgentCheckpointResultDto
             'Почему спорно (есть только вместе с disputed): quote_not_found — ' +
             'цитата не нашлась в расшифровке, wrong_speaker — слова другой ' +
             'стороны, quote_not_proving — модель сочла, что цитата пункт не ' +
-            'доказывает.',
+            'доказывает, facts_conflict — вердикт спорит с фактами того же ' +
+            'разбора (и при «выполнен», и при «пропущен»).',
         enum: CHECKPOINT_DISPUTE_REASONS,
         isArray: true,
         example: ['wrong_speaker'],
