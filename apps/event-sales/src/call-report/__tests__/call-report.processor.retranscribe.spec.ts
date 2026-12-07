@@ -151,6 +151,37 @@ describe('CallReportProcessor: приём разбора после повтор
         );
     });
 
+    it('«только расшифровка»: ANALYZE не ставится, в журнале — подсказка про переразбор по списку', async () => {
+        const { processor, pipeline, dispatcher } = makeDeps();
+        const log = jest
+            .spyOn(Logger.prototype, 'log')
+            .mockImplementation(() => undefined);
+        await processor.handleTranscribe(
+            makeJob({ ...PAYLOAD, retranscribe: true, textOnly: true }),
+        );
+        expect(pipeline.executeTranscribe).toHaveBeenCalledWith(
+            expect.objectContaining({ retranscribe: true, textOnly: true }),
+        );
+        expect(dispatcher.dispatch).not.toHaveBeenCalled();
+        expect(log).toHaveBeenCalledWith(
+            'Строка 42: расшифровка заменена, разбор не запускался — обновите переразбором по списку',
+        );
+    });
+
+    it('textOnly без повторного распознавания не действует — ANALYZE ставится', async () => {
+        const { processor, dispatcher } = makeDeps();
+        await processor.handleTranscribe(
+            makeJob({ ...PAYLOAD, textOnly: true }),
+        );
+        expect(dispatcher.dispatch).toHaveBeenCalledWith(
+            'call-report',
+            'call-report-analyze',
+            expect.objectContaining({ transcriptionId: '42' }),
+            expect.any(String),
+            expect.anything(),
+        );
+    });
+
     it('разбор записывается с ignoreSuperseded: старые замещённые записи не держат идемпотентность', async () => {
         const { processor, analysisIntake } = makeDeps();
         await processor.handleAnalyze(

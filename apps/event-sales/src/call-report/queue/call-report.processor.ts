@@ -78,6 +78,10 @@ import {
     CallReportJobPayload,
     CallReportPipelineUseCase,
 } from '../use-cases/call-report-pipeline.use-case';
+import {
+    isTextOnlyRetranscribe,
+    textOnlyRetranscribeNote,
+} from '../use-cases/call-retranscribe-text-only.util';
 
 /**
  * Concurrency стадий читается на этапе декорации класса, поэтому только
@@ -281,6 +285,13 @@ export class CallReportProcessor {
         );
         try {
             const result = await this.pipeline.executeTranscribe(job.data);
+            // «Только расшифровка»: разбор обновит переразбор по списку.
+            if (isTextOnlyRetranscribe(job.data)) {
+                this.logger.log(
+                    textOnlyRetranscribeNote(result.transcriptionId),
+                );
+                return;
+            }
             await this.dispatchAnalyze(job.data, result.transcriptionId);
         } catch (error) {
             // Звонок уже распознаёт другой запуск (замок стража Яндекса): он

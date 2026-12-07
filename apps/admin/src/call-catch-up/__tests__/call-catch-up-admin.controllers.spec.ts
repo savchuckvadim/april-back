@@ -73,6 +73,25 @@ describe('ручки догона звонков и повторного рас�
         },
     );
 
+    it('повторное распознавание: флаг textOnly из тела уходит в сервис', async () => {
+        const service = { start: jest.fn().mockResolvedValue({}) };
+        const controller = new CallRetranscribeController(service as never);
+        await controller.start(
+            {
+                domain: 'gsr.bitrix24.ru',
+                transcriptionIds: ['4461'],
+                textOnly: true,
+            },
+            undefined,
+        );
+        expect(service.start).toHaveBeenCalledWith({
+            domain: 'gsr.bitrix24.ru',
+            transcriptionIds: ['4461'],
+            requestedBy: undefined,
+            textOnly: true,
+        });
+    });
+
     it('модуль только в админке; DI-граф цел (очередь, Redis, хранилище расшифровок)', () => {
         expect(
             findMissingDependenciesDeep(CallCatchUpAdminModule, [

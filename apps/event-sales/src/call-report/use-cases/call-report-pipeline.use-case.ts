@@ -44,7 +44,7 @@ import { conversationRecordResult } from '../conversation/conversation-result.ut
 import type { ConversationResolution } from '../conversation/conversation-source.types';
 import { withoutSpeakerLabels } from '../speaker-labels/speaker-labels-row.util';
 import { aiEntityOf, entityColumnsOf, hasCardOf } from './call-entity.util';
-import { supersedeAnalysisRecords } from './call-retranscribe-supersede.util';
+import { settleRetranscribedAnalysis } from './call-retranscribe-text-only.util';
 
 /** Итог контура 1: тексты (null — не посчитано) и модель, которой считали. */
 interface LlmAnalysisOutcome {
@@ -119,6 +119,13 @@ export interface CallReportJobPayload {
      * записи не меняются. Ставит только воркер повторного распознавания.
      */
     retranscribe?: boolean;
+    /**
+     * Повторное распознавание «только расшифровка» (вместе с retranscribe):
+     * после удачи классификация и разбор остаются действующими, на разбор
+     * ставится метка «расшифровка заменена», ANALYZE не ставится. Разбор
+     * обновляет переразбор по списку. Нет — как обычно.
+     */
+    textOnly?: boolean;
 }
 
 /**
@@ -338,7 +345,11 @@ export class CallReportPipelineUseCase {
                         : undefined,
             });
             if (payload.retranscribe) {
-                await supersedeAnalysisRecords(this.aiService, row.id);
+                await settleRetranscribedAnalysis(this.aiService, row.id, {
+                    textOnly: payload.textOnly === true,
+                    now: new Date(),
+                    logger: this.logger,
+                });
             }
             this.logger.log(
                 `Стадия TRANSCRIBE готова: строка ${row.id}, ${provider}, ${text.length} симв.`,

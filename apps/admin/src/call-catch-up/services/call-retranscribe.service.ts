@@ -26,6 +26,8 @@ export interface CallRetranscribeStartInput {
     domain: string;
     transcriptionIds: string[];
     requestedBy?: string;
+    /** Только расшифровка, без нового разбора и карточки. */
+    textOnly?: boolean;
 }
 
 /**
@@ -61,6 +63,7 @@ export class CallRetranscribeService {
             domain,
             transcriptionIds: input.transcriptionIds,
             ...(input.requestedBy ? { requestedBy: input.requestedBy } : {}),
+            ...(input.textOnly === true ? { textOnly: true } : {}),
         };
         await this.queueDispatcher.dispatch(
             QueueNames.CALL_REPORT,

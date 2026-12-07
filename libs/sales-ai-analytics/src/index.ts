@@ -285,6 +285,8 @@ export * from './contracts/reanalysis.types';
 export * from './contracts/reanalysis-list.types';
 // …и тип звонка, заданный вручную при переразборе по списку (manualCallType)
 export * from './contracts/reanalysis-call-type.types';
+// …и метка «расшифровка заменена» (повторное распознавание «только расшифровка»)
+export * from './contracts/reanalysis-transcript-replaced.types';
 export * from './contracts/facts-catchup.types';
 // Дописывание полей карточек разборов из ais без модели (джоба, статус, окно крона)
 export * from './contracts/smart-backfill.types';

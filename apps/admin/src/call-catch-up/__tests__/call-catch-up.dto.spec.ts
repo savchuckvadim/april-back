@@ -123,6 +123,24 @@ describe('CallRetranscribeStartDto', () => {
             ),
         ).toEqual(['transcriptionIds']);
     });
+
+    it('textOnly: true и false приняты; без флага — годен, поля нет', async () => {
+        expect(fieldsOf(await retranscribe({ ...OK, textOnly: true }))).toEqual(
+            [],
+        );
+        expect(
+            fieldsOf(await retranscribe({ ...OK, textOnly: false })),
+        ).toEqual([]);
+        expect(
+            plainToInstance(CallRetranscribeStartDto, OK).textOnly,
+        ).toBeUndefined();
+    });
+
+    it('textOnly не булево — отказ по этому полю', async () => {
+        expect(fieldsOf(await retranscribe({ ...OK, textOnly: 'да' }))).toEqual(
+            ['textOnly'],
+        );
+    });
 });
 
 describe('CallOperationQueryDto', () => {
