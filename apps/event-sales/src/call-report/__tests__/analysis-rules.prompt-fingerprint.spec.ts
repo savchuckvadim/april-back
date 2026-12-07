@@ -1,11 +1,13 @@
 import { Logger } from '@nestjs/common';
 import { CALL_AGREED_STEP_BLOCK } from '../contracts/call-agreed-step.contract';
 import { CALL_CHECKLIST_LOST_BLOCK } from '../contracts/call-checklist-connection-lost.contract';
+import { CALL_CLIENT_STORY_BLOCK } from '../contracts/call-client-story.contract';
 import { CALL_COLD_DEMO_BLOCK } from '../contracts/call-cold-demo.contract';
 import { promptFingerprint } from './analysis-rules.fixture';
 import {
     AGREED_STEP_SCENARIOS,
     CHECKLIST_SCENARIOS,
+    CLIENT_STORY_SCENARIOS,
     COLD_DEMO_SCENARIOS,
     PROMPT_SCENARIO_NAMES,
     scenarioCalls,
@@ -35,7 +37,8 @@ import {
  * — каждый тип получает только свой блок; задание остальных типов прежнее.
  * С правилом «итоги — договорённость» (agreed_step, 07.12.2026) — блок у
  * всех типов сценариев, вместе с блоком холодного или обрыва связи — после
- * него (порядок перечня).
+ * него (порядок перечня). С правилом «контекст работы с клиентом»
+ * (client_story, 07.12.2026) — блок в тех же заданиях, последним.
  */
 
 type Fingerprint = Record<string, string>;
@@ -45,6 +48,7 @@ const ALL_BLOCKS: readonly string[] = [
     CALL_COLD_DEMO_BLOCK,
     CALL_CHECKLIST_LOST_BLOCK,
     CALL_AGREED_STEP_BLOCK,
+    CALL_CLIENT_STORY_BLOCK,
 ];
 
 const FOCUS_COLD: Fingerprint = {
@@ -183,6 +187,10 @@ describe('правила разбора портала: без правил за
         AGREED_STEP_SCENARIOS.includes(name)
             ? [CALL_AGREED_STEP_BLOCK]
             : []),
+        ...(rules.includes('client_story') &&
+        CLIENT_STORY_SCENARIOS.includes(name)
+            ? [CALL_CLIENT_STORY_BLOCK]
+            : []),
     ];
 
     const RULE_SETS: readonly (readonly string[])[] = [
@@ -193,6 +201,9 @@ describe('правила разбора портала: без правил за
         ['cold_demo', 'agreed_step'],
         ['connection_lost', 'agreed_step'],
         ['cold_demo', 'connection_lost', 'agreed_step'],
+        ['client_story'],
+        ['agreed_step', 'client_story'],
+        ['cold_demo', 'connection_lost', 'agreed_step', 'client_story'],
     ];
 
     it.each(
@@ -259,6 +270,25 @@ describe('правила разбора портала: без правил за
                     2,
                 );
             }
+        }
+    });
+
+    it('правило «контекст работы с клиентом» идёт в те же задания, что «итоги — договорённость»', async () => {
+        for (const name of PROMPT_SCENARIO_NAMES) {
+            const agreed = await scenarioCalls(name, {
+                analysisRules: ['agreed_step'],
+            });
+            const story = await scenarioCalls(name, {
+                analysisRules: ['client_story'],
+            });
+            const withAgreed = agreed
+                .filter(call => call.system.includes(CALL_AGREED_STEP_BLOCK))
+                .map(call => call.schema);
+            const withStory = story
+                .filter(call => call.system.includes(CALL_CLIENT_STORY_BLOCK))
+                .map(call => call.schema);
+            expect(withStory.length).toBeGreaterThan(0);
+            expect(withStory).toEqual(withAgreed);
         }
     });
 });

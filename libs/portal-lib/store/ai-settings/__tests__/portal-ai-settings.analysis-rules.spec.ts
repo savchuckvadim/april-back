@@ -86,6 +86,7 @@ describe('настройка AI портала analysisRules (правила р�
             'cold_demo',
             'connection_lost',
             'agreed_step',
+            'client_story',
         ]);
         expect(EMPTY_PORTAL_AI_SETTINGS.analysisRules).toBeNull();
         expect(new PortalAiSettingsResponseDto(null).analysisRules).toBeNull();
