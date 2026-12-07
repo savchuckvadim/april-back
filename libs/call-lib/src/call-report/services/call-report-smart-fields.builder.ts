@@ -1,6 +1,7 @@
 import { Logger } from '@nestjs/common';
 import { BitrixOwnerTypeId } from '@lib/bitrix';
 import { IBXItem } from '@lib/bitrix/domain/crm/item/interface/item.interface';
+import { CALL_REPORT_SPECIALIST_OTHER } from '@lib/portal-lib/pbx/pbx-aicall-smart';
 import {
     CALL_REPORT_SMART_TITLE,
     splitTranscriptForSmart,
@@ -156,7 +157,8 @@ function collectFields(
     set.setEnum('CALL_TYPE', input.callType);
     set.setBool('PRODUCTIVE', input.productive);
     set.setEnum('INTERLOCUTOR_ROLE', input.interlocutorRole);
-    set.setEnum('SPECIALIST', input.specialist);
+    // Специальности нет среди пунктов поля портала — «Другой специалист».
+    set.setEnum('SPECIALIST', input.specialist, CALL_REPORT_SPECIALIST_OTHER);
     set.setEnum('SENTIMENT', input.sentiment);
 
     // — Следующий шаг —

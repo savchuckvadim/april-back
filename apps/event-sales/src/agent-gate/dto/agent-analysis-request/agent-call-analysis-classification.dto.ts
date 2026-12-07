@@ -119,7 +119,8 @@ export class AgentCallAnalysisClassificationDto {
     @ApiPropertyOptional({
         description:
             'Специальность собеседника по лексике разговора (бухгалтер / ' +
-            'юрист / кадровик / руководитель / другой) — под неё подбирается ' +
+            'юрист / кадровик / руководитель / специалист по закупкам / ' +
+            'другой) — под неё подбирается ' +
             'карта демонстрации. null — явных признаков в разговоре нет.',
         enum: CALL_REPORT_SPECIALIST_CODES,
         example: 'accountant',

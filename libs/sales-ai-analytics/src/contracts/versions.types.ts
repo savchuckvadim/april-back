@@ -97,6 +97,11 @@ export const PROMPT_SERIES_START = {
     'focus-v3.5-2026-11-26': AI_ANALYSIS_SERIES_START,
     // v3.6 (26.11.2026): то же для задания с цитатами (v3.4 + правка v3.5).
     'focus-v3.6-2026-11-26': AI_ANALYSIS_SERIES_START,
+    // v3.7 и v3.8 (07.12.2026): новая специальность собеседника «Специалист
+    // по закупкам» (procurement) — признаки в заданиях и код в схеме;
+    // рубрика и оценки разделов не менялись. v3.8 — задание с цитатами.
+    'focus-v3.7-2026-12-07': AI_ANALYSIS_SERIES_START,
+    'focus-v3.8-2026-12-07': AI_ANALYSIS_SERIES_START,
 } as const satisfies Readonly<Record<string, string>>;
 
 /**

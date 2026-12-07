@@ -457,6 +457,7 @@ export const CALL_REPORT_SPECIALIST_CODES = [
     'lawyer',
     'hr',
     'director',
+    'procurement',
     'other',
 ] as const;
 export type CallReportSpecialistCode =
@@ -466,10 +467,18 @@ export const CALL_REPORT_SPECIALIST_ITEMS = [
     { CODE: 'lawyer', VALUE: 'Юрист', SORT: 200 },
     { CODE: 'hr', VALUE: 'Кадровик', SORT: 300 },
     { CODE: 'director', VALUE: 'Руководитель', SORT: 400 },
+    { CODE: 'procurement', VALUE: 'Специалист по закупкам', SORT: 450 },
     { CODE: 'other', VALUE: 'Другой специалист', SORT: 500 },
 ] as const satisfies readonly (CallReportSmartEnumItem & {
     CODE: CallReportSpecialistCode;
 })[];
+/**
+ * «Другой специалист» — запасной пункт карточки: специальности, которой нет
+ * среди пунктов поля портала (новый код ставится на порталы отдельно, по
+ * слову владельца), пишется он, а не пусто.
+ */
+export const CALL_REPORT_SPECIALIST_OTHER =
+    'other' satisfies CallReportSpecialistCode;
 
 /** Категории возражений (классическая пятёрка + скрытое). */
 export const CALL_REPORT_OBJECTION_CODES = [
