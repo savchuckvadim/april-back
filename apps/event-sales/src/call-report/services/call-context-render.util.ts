@@ -5,6 +5,10 @@ import {
 import type { CallPassport } from './call-context-builder.service';
 import { renderHistoryLine } from './call-context-history-render.util';
 import { renderCallTypePrior } from './call-type-prior.util';
+import {
+    historyHeadingOf,
+    renderClientStoryPromptLines,
+} from './client-story/client-story-render.util';
 
 /**
  * Текстовые представления паспорта звонка (слой 0) для промптов — чистые
@@ -121,8 +125,11 @@ export function renderPassportForPrompt(passport: CallPassport): string {
             `- По номеру телефона ПРЕДПОЛОЖИТЕЛЬНО найдены: ${found}. Это догадка (suspected), не факт — не выдавай её за установленную связь.`,
         );
     }
+    // Контекст работы с клиентом (правило client_story); без правила —
+    // ни строки, заголовок истории прежний.
+    lines.push(...renderClientStoryPromptLines(passport));
     if (passport.history.length) {
-        lines.push('- История прошлых звонков этой сущности (новые первыми):');
+        lines.push(historyHeadingOf(passport));
         for (const item of passport.history) {
             lines.push(renderHistoryLine(item));
         }
