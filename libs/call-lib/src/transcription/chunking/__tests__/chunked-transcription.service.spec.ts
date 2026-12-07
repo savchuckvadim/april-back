@@ -30,7 +30,11 @@ const CALL_KEY = 'gsr.bitrix24.ru:777';
 const chunkNumberOf = (buffer: Buffer): number =>
     CHUNK_BY_FIRST_FRAME.get(frameIndexAt(buffer)) ?? -1;
 
-/** Распознаватель: «кусок N» одним сегментом; failOn — номера кусков, где он падает. */
+/**
+ * Распознаватель: «кусок N» одним сегментом с 20-й секунды почти до конца
+ * куска (хвост покрыт — дораспознавания нет); failOn — номера кусков, где
+ * он падает.
+ */
 function recognizer(
     provider: string,
     failOn: readonly number[] = [],
@@ -39,7 +43,7 @@ function recognizer(
     return {
         provider,
         calls,
-        transcribe: (chunk: Buffer) => {
+        transcribe: (chunk: Buffer, _fileName: string, info: ChunkInfo) => {
             const number = chunkNumberOf(chunk);
             calls.push(number);
             if (failOn.includes(number)) {
@@ -47,7 +51,12 @@ function recognizer(
             }
             const text = `кусок ${number}`;
             const segments: TranscriptSegment[] = [
-                { startSec: 20, endSec: 21, speaker: 'unknown', text },
+                {
+                    startSec: 20,
+                    endSec: info.endSec - info.startSec - 2,
+                    speaker: 'unknown',
+                    text,
+                },
             ];
             return Promise.resolve({ text, segments });
         },

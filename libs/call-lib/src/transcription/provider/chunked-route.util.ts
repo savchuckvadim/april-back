@@ -40,11 +40,15 @@ const pad2 = (value: number): string => String(value).padStart(2, '0');
 /**
  * Ключ куска для стража Яндекса: замок, лимит отправок и номер операции —
  * свои у каждого куска, упавший кусок не перезапускает в Яндексе весь звонок.
+ * Хвост куска — со своим ключом (`:tail`): иначе страж вернул бы операцию
+ * родительского куска.
  */
 export const chunkCallKey = (
     callKey: string,
-    info: Pick<ChunkInfo, 'index' | 'count'>,
-): string => `${callKey}:part${pad2(info.index + 1)}of${pad2(info.count)}`;
+    info: Pick<ChunkInfo, 'index' | 'count' | 'tail'>,
+): string =>
+    `${callKey}:part${pad2(info.index + 1)}of${pad2(info.count)}` +
+    (info.tail ? ':tail' : '');
 
 /**
  * Распознаватель звонка для строки расшифровки — тот, кто распознал больше

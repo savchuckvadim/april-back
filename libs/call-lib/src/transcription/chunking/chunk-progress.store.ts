@@ -5,6 +5,7 @@ import {
     parseTranscriptSegments,
     type TranscriptSegment,
 } from '../types/transcript-segment.types';
+import { parseTailCheck, type TailCheck } from './chunk-tail.types';
 
 /** Префикс ключа прогресса; версия — форма записи. */
 export const CHUNK_PROGRESS_KEY_PREFIX = 'stt-chunks:v1:';
@@ -29,6 +30,11 @@ export interface DoneChunk {
     provider: string;
     text: string;
     segments: TranscriptSegment[] | null;
+    /**
+     * Итог проверки хвоста (дораспознанный хвост уже влит в segments);
+     * нет — хвост ещё не проверялся.
+     */
+    tail?: TailCheck;
 }
 
 export const chunkProgressKey = (callKey: string): string =>
@@ -73,11 +79,14 @@ function parseDone(raw: string | undefined): DoneChunk | null {
     ) {
         return null;
     }
-    return {
+    const done: DoneChunk = {
         provider: stored.provider,
         text: stored.text,
         segments: parseTranscriptSegments(stored.segments),
     };
+    const tail = parseTailCheck(stored.tail);
+    if (tail) done.tail = tail;
+    return done;
 }
 
 /**

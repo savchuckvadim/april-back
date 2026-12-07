@@ -86,6 +86,51 @@ function frameBytes(
 
 const roundMs = (sec: number): number => Math.round(sec * 1000) / 1000;
 
+/** Отрезок записи по кадрам: границы — границы кадров. */
+export type Mp3Piece = Omit<Mp3Chunk, 'index'>;
+
+/** Кадры отрезка [fromSec, toSec): от кадра с fromSec до кадра с toSec включительно. */
+export function pieceFrameRange(
+    frameCount: number,
+    frameSec: number,
+    fromSec: number,
+    toSec: number,
+): FrameRange {
+    const from = Math.min(
+        frameCount - 1,
+        Math.max(0, Math.floor(fromSec / frameSec + EPS)),
+    );
+    const to = Math.min(
+        frameCount,
+        Math.max(from + 1, Math.ceil(toSec / frameSec - EPS)),
+    );
+    return { from, to };
+}
+
+/**
+ * Резчик отрезков записи (дораспознавание хвоста куска): кадры
+ * сканируются один раз. null — не MP3 или битый поток.
+ */
+export function createMp3Cutter(
+    buffer: Buffer,
+): ((fromSec: number, toSec: number) => Mp3Piece) | null {
+    const map = scanMp3Frames(buffer);
+    if (!map) return null;
+    return (fromSec, toSec) => {
+        const range = pieceFrameRange(
+            map.offsets.length,
+            map.frameSec,
+            fromSec,
+            toSec,
+        );
+        return {
+            startSec: roundMs(range.from * map.frameSec),
+            endSec: roundMs(range.to * map.frameSec),
+            buffer: frameBytes(buffer, map, range),
+        };
+    };
+}
+
 /**
  * Запись → куски по `chunkSec` с нахлёстом `overlapSec`, режутся только
  * между кадрами. null — не MP3 или битый поток: звонок распознаётся
