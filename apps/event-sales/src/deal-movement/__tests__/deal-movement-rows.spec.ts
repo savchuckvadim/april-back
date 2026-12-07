@@ -1,4 +1,8 @@
 import type { IBXStageHistoryItem } from '@lib/bitrix/domain/crm/stage-history';
+import {
+    getSalesBaseStageOrder,
+    PBX_DEAL_SALES_BASE_STAGE_CODE,
+} from '@lib/portal-lib/pbx-domain/portal-deal/sales/base/const/pbx-deal-sales-base-stages.const';
 import { toDealMovementRow } from '../lib/deal-movement-deal-row';
 import { resolveSalesBaseStage } from '../lib/deal-movement-stages';
 import { dealMovementStageNorms } from '../lib/deal-movement-stage-norms';
@@ -144,8 +148,16 @@ describe('история стадий → переходы', () => {
             ),
         );
 
+        // Порядок «Отказа» — из лестницы portal-lib: он сдвигается, когда в
+        // воронку добавляют стадию (05.12.2026 — «Оплачен»).
         expect(byDeal.get(20)).toEqual([
-            { at: '2026-11-10T07:00:00.000Z', fromOrder: 12, toOrder: 2 },
+            {
+                at: '2026-11-10T07:00:00.000Z',
+                fromOrder: getSalesBaseStageOrder(
+                    PBX_DEAL_SALES_BASE_STAGE_CODE.fail,
+                ),
+                toOrder: 2,
+            },
         ]);
     });
 });
