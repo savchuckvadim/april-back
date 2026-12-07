@@ -19,6 +19,7 @@ import {
     type CallPageTone,
 } from './call-page.const';
 import type { CallPageMethodologyView } from './call-page.types';
+import { visibleGoalLevels } from './call-page-goal-levels.util';
 import type {
     CallPageGoalCriterionDto,
     CallPageGoalDto,
@@ -145,7 +146,8 @@ export function presentCallPageGoal(
     return {
         title: goal.title,
         ...goalStatusOf(goal),
-        levels: goal.levels.map(level =>
+        // Младший уровень, где все критерии «неприменимо», не показывается.
+        levels: visibleGoalLevels(goal, rows).map(level =>
             levelOf(level, goal.mainFailure, rows),
         ),
         mainFailure: failureOf(goal, rows),

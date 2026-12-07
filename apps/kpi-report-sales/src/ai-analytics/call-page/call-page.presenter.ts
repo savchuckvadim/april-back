@@ -18,6 +18,7 @@ import {
 } from './call-page-conversation-transcript.util';
 import { buildCallPageFacts } from './call-page-facts.presenter';
 import { presentCallPageLayout } from './call-page-goal.presenter';
+import { withoutGoalLevelRepeats } from './call-page-goal-levels.util';
 import { buildCallPageHighlights } from './call-page-highlights.presenter';
 import { buildCallPagePointHighlights } from './call-page-points.presenter';
 import {
@@ -114,7 +115,6 @@ function methodologyOf(
     highlightIds: readonly (string | null)[],
 ): CallPageMethodologyDto | null {
     if (methodology === null) return null;
-    const checkpoints: CallPageCheckpointDto[] = [];
     // Строки по коду — блоку цели: критерий и причина ссылаются на ту же
     // подсветку, что строка пункта в списке.
     const rows = new Map<string, CallPageCheckpointDto>();
@@ -125,6 +125,7 @@ function methodologyOf(
             checkpoint.title,
         ]),
     );
+    const listed: CallPageCheckpointDto[] = [];
     methodology.checkpoints.forEach((checkpoint, position) => {
         if (!isCheckpointStatus(checkpoint.status)) return;
         // Подпись и тон — по виду пункта (у ошибки «выполнен» — «ошибка
@@ -137,11 +138,14 @@ function methodologyOf(
                 ? undefined
                 : titles.get(checkpoint.excludedBy),
         );
-        checkpoints.push(row);
+        listed.push(row);
         if (checkpoint.code !== null && !rows.has(checkpoint.code)) {
             rows.set(checkpoint.code, row);
         }
     });
+    // Пункт-уровень цели повторяет блок цели: в списке — только выполненный
+    // (строки по коду для блока цели остаются все).
+    const checkpoints = withoutGoalLevelRepeats(listed, methodology.goal);
     // Ошибки в долю выполнения не входят — и в запасном счёте старых записей;
     // спорный и неустойчивый пункт — «не знаем»: ни в выполненные, ни в
     // применимые.

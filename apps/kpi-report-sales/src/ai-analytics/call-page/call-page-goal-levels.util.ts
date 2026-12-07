@@ -1,0 +1,89 @@
+/**
+ * Показ уровней цели на странице звонка (07.12.2026) — только показ,
+ * сохранённый итог разбора (`goal.levels`) не меняется. Чистые функции.
+ *
+ * 1. Младший уровень, у которого ВСЕ критерии — пункты со статусом
+ *    «неприменимо» (именно статус: не спорный, не неустойчивый вердикт и не
+ *    пункт без строки), в блок цели не выводится: у холодного звонка, где до
+ *    цены не дошли, уровень «обсуждение КП без показа» висел пустой строкой
+ *    «не определить». Старший (первый) уровень выводится всегда.
+ * 2. Пункт-правило уровня цели («Цель-максимум: …») повторяет блок цели; в
+ *    списке пунктов страницы с блоком цели он остаётся, только когда
+ *    выполнен (даёт бейдж «… достигнута»).
+ */
+import type {
+    MethodologyGoalLevelOutcome,
+    MethodologyGoalOutcome,
+} from '@lib/call-lib/call-report/methodology';
+import type { CallPageCheckpointDto } from './dto/call-page-methodology.dto';
+
+/** Строки пунктов по коду (те же, что у блока цели). */
+type CheckpointRows = ReadonlyMap<string, CallPageCheckpointDto>;
+
+/** Пункт точно «неприменимо»: статус, а не «не знаем». */
+const isNotApplicable = (row: CallPageCheckpointDto | undefined): boolean =>
+    row !== undefined &&
+    row.status === 'not_applicable' &&
+    !row.disputed &&
+    !row.unstable;
+
+/** Уровень пустой: критерии есть, и все — «неприменимо». */
+function isEmptyLevel(
+    level: MethodologyGoalLevelOutcome,
+    rows: CheckpointRows,
+): boolean {
+    return (
+        level.criteria.length > 0 &&
+        level.criteria.every(criterion =>
+            isNotApplicable(rows.get(criterion.checkpoint)),
+        )
+    );
+}
+
+/** Уровни для блока цели: старший всегда, младшие — кроме пустых. */
+export function visibleGoalLevels(
+    goal: MethodologyGoalOutcome,
+    rows: CheckpointRows,
+): MethodologyGoalLevelOutcome[] {
+    return goal.levels.filter(
+        (level, index) => index === 0 || !isEmptyLevel(level, rows),
+    );
+}
+
+/** Разделитель названия уровня и формулировки в названии пункта-уровня. */
+const LEVEL_TITLE_SEPARATOR = ':';
+
+/**
+ * Пункт-уровень цели: пункт без группы, названный «<уровень>: …». Итог
+ * разбора не хранит, какой пункт назначен уровню, поэтому пункт узнаётся
+ * по названию — так названы пункты-уровни методики.
+ */
+function isGoalLevelCheckpoint(
+    checkpoint: CallPageCheckpointDto,
+    goal: MethodologyGoalOutcome,
+): boolean {
+    return (
+        checkpoint.group === undefined &&
+        goal.levels.some(level =>
+            checkpoint.title.startsWith(
+                `${level.title}${LEVEL_TITLE_SEPARATOR}`,
+            ),
+        )
+    );
+}
+
+/**
+ * Пункты для списка страницы: блока цели нет — все как есть; есть — без
+ * невыполненных и неприменимых пунктов-уровней цели.
+ */
+export function withoutGoalLevelRepeats(
+    checkpoints: readonly CallPageCheckpointDto[],
+    goal: MethodologyGoalOutcome | null,
+): CallPageCheckpointDto[] {
+    if (goal === null) return [...checkpoints];
+    return checkpoints.filter(
+        checkpoint =>
+            checkpoint.status === 'done' ||
+            !isGoalLevelCheckpoint(checkpoint, goal),
+    );
+}
