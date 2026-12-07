@@ -58,6 +58,36 @@ describe('markTranscriptReplaced', () => {
         });
     });
 
+    it('неполный разбор: сохранённые проходы по прежнему тексту убираются, остальное цело', async () => {
+        const ai = makeAi({
+            '42': [
+                {
+                    ...ANALYSIS,
+                    user_result: {
+                        score: 7,
+                        incompleteParts: ['closing'],
+                        extra: {
+                            speakerLabels: true,
+                            focusPasses: {
+                                promptVersion: 'v1',
+                                passes: { form: { score: 5 } },
+                            },
+                        },
+                    },
+                },
+            ],
+        });
+        await markTranscriptReplaced(ai as never, '42', NOW, logger());
+        expect(ai.update).toHaveBeenCalledWith('20', {
+            user_result: {
+                score: 7,
+                incompleteParts: ['closing'],
+                extra: { speakerLabels: true },
+                transcriptReplacedAt: NOW.toISOString(),
+            },
+        });
+    });
+
     it('действующей записи разбора нет — ничего не ставится, без ошибки', async () => {
         const ai = makeAi({
             '42': [{ id: '15', type: 'agent-analysis', status: 'superseded' }],

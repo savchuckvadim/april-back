@@ -6,6 +6,7 @@ import {
     type AiService,
 } from '@lib/call-lib';
 import { withTranscriptReplacedMark } from '@lib/sales-ai-analytics';
+import { withoutFocusPasses } from '../services/call-focus-stored.util';
 import type { CallReportJobPayload } from './call-report-pipeline.use-case';
 import { supersedeAnalysisRecords } from './call-retranscribe-supersede.util';
 
@@ -61,9 +62,11 @@ export async function replacedTranscriptTarget(
 
 /**
  * Метка «расшифровка заменена» на действующей записи разбора (остальной
- * `user_result` не меняется). Записи нет — ничего. Сбой не бросается:
- * распознавание уже сохранено, в журнал — предупреждение. Возвращает id
- * помеченной записи или null.
+ * `user_result` не меняется). Сохранённые проходы неполного разбора
+ * убираются: они получены по прежнему тексту, и догон неполных разборов
+ * иначе смешал бы их с проходами по новому. Записи нет — ничего. Сбой не
+ * бросается: распознавание уже сохранено, в журнал — предупреждение.
+ * Возвращает id помеченной записи или null.
  */
 export async function markTranscriptReplaced(
     ai: AiRecords,
@@ -75,7 +78,10 @@ export async function markTranscriptReplaced(
         const target = await replacedTranscriptTarget(ai, transcriptionId);
         if (target === null) return null;
         await ai.update(target.id, {
-            user_result: withTranscriptReplacedMark(target.user_result, now),
+            user_result: withTranscriptReplacedMark(
+                withoutFocusPasses(target.user_result),
+                now,
+            ),
         });
         return target.id;
     } catch (error) {
