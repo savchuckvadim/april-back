@@ -63,12 +63,14 @@ function entityOfRow(
  * Задание TRANSCRIBE по строке расшифровки: тот же звонок (дело, сущность,
  * кто звонил), но с флагом повторного распознавания. Карточка — по настройке
  * портала `createSmartEnabled`: выключена — без карточки (skipCard); звонок
- * без сделки и лида остаётся без карточки всегда. null — строка не звонок
- * конвейера (нет ключа, дела или понятной сущности).
+ * без сделки и лида остаётся без карточки всегда. `textOnly` — режим
+ * «только расшифровка» (флаг в задании; нет — задание прежнее). null —
+ * строка не звонок конвейера (нет ключа, дела или понятной сущности).
  */
 export function retranscribePayloadOf(
     row: TranscriptionPipelineView,
     createSmartEnabled: boolean,
+    textOnly = false,
 ): CallReportJobPayload | null {
     const activityId = positive(row.activityId);
     const entity = entityOfRow(row);
@@ -91,5 +93,6 @@ export function retranscribePayloadOf(
         ...portalCardFlagsOf(createSmartEnabled),
         ...(isCardEntityType(entity.entityType) ? {} : { skipCard: true }),
         retranscribe: true,
+        ...(textOnly ? { textOnly: true } : {}),
     };
 }

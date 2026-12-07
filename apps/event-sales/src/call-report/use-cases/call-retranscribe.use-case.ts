@@ -35,7 +35,9 @@ const FAILURE_MESSAGE =
  * нового распознавания старые классификация и разбор получают `superseded`,
  * затем классификация, разбор и карточка в Битриксе (обновляется по ключу
  * дела; карточки выключены на портале — без карточки и таймлайна сделки).
- * Не удалось — строка и её записи не меняются.
+ * Не удалось — строка и её записи не меняются. Режим «только расшифровка»
+ * (`textOnly`): после удачи разбор не замещается и не запускается, на него
+ * ставится метка «расшифровка заменена» — обновит переразбор по списку.
  *
  * Итог операции — сколько строк поставлено и какие нет (с причиной словами);
  * само распознавание идёт позже, в очереди звонков. Счётчики стража Яндекса
@@ -93,6 +95,7 @@ export class CallRetranscribeUseCase {
                 data.domain,
                 transcriptionId,
                 portal.createSmartEnabled,
+                data.textOnly === true,
             );
             if (reason) skipped.push({ transcriptionId, reason });
             else queued++;
@@ -112,6 +115,7 @@ export class CallRetranscribeUseCase {
         domain: string,
         transcriptionId: string,
         createSmartEnabled: boolean,
+        textOnly: boolean,
     ): Promise<string | null> {
         try {
             const row =
@@ -120,7 +124,11 @@ export class CallRetranscribeUseCase {
                 return RETRANSCRIBE_REASONS.foreignPortal;
             }
             if (isRowBusy(row)) return RETRANSCRIBE_REASONS.busy;
-            const payload = retranscribePayloadOf(row, createSmartEnabled);
+            const payload = retranscribePayloadOf(
+                row,
+                createSmartEnabled,
+                textOnly,
+            );
             if (!payload || !row.dedupKey) return RETRANSCRIBE_REASONS.noCall;
             await this.queueDispatcher.dispatch(
                 QueueNames.CALL_REPORT,

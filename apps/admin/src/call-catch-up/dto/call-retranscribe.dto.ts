@@ -5,7 +5,9 @@ import {
     ArrayMinSize,
     ArrayUnique,
     IsArray,
+    IsBoolean,
     IsNotEmpty,
+    IsOptional,
     IsString,
     Matches,
     MaxLength,
@@ -54,6 +56,21 @@ export class CallRetranscribeStartDto {
         message: 'Номер расшифровки — целое число.',
     })
     transcriptionIds: string[];
+
+    @ApiProperty({
+        description:
+            'Только расшифровка: разбор и карточка в Битриксе не трогаются, ' +
+            'новый разбор не запускается; разбор обновляется переразбором по ' +
+            'списку (admin/ai-analytics/reanalyze-calls). Нет или false — ' +
+            'как раньше: после удачи новый разбор и обновление карточки.',
+        example: true,
+        type: Boolean,
+        required: false,
+        default: false,
+    })
+    @IsOptional()
+    @IsBoolean()
+    textOnly?: boolean;
 }
 
 /** Строка, которую не удалось поставить на повторное распознавание. */

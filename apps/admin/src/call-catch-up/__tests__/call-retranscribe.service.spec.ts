@@ -100,6 +100,21 @@ describe('CallRetranscribeService.start', () => {
         expect(queueDispatcher.dispatch).not.toHaveBeenCalled();
     });
 
+    it('textOnly: true доходит до задания воркеру; false и без флага — поля в задании нет', async () => {
+        const dataOf = async (textOnly?: boolean) => {
+            const { service, queueDispatcher } = makeDeps();
+            await service.start({
+                domain: DOMAIN,
+                transcriptionIds: ['4461'],
+                ...(textOnly === undefined ? {} : { textOnly }),
+            });
+            return (queueDispatcher.dispatch.mock.calls as unknown[][])[0][2];
+        };
+        expect(await dataOf(true)).toMatchObject({ textOnly: true });
+        expect(await dataOf(false)).not.toHaveProperty('textOnly');
+        expect(await dataOf()).not.toHaveProperty('textOnly');
+    });
+
     it('домен берётся без пробелов по краям', async () => {
         const { service, transcriptionStore } = makeDeps();
         await service.start({

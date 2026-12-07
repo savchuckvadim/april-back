@@ -13,6 +13,7 @@ import {
     reanalysisCallTypeItems,
     REANALYSIS_LIST_RUN_FIELD,
     REANALYSIS_LIST_SKIP_REASONS,
+    transcriptReplacedAtOf,
     uniqueTranscriptionIds,
     type AnalysisVersions,
     type ReanalysisCallTypeMap,
@@ -129,7 +130,9 @@ export function hasCurrentVersions(
  * звонок переразбирается снова). Звонок с заданным вручную типом, который
  * не равен типу задания активной записи, — кандидат всегда (повтор списка
  * с исправленным типом не должен пропускать его как doneInRun); кандидат
- * несёт заданный тип.
+ * несёт заданный тип. Активная запись с меткой «расшифровка заменена»
+ * (повторное распознавание «только расшифровка») — кандидат всегда: разбор
+ * сделан по прежнему тексту.
  */
 export function selectListCandidates(input: {
     domain: string;
@@ -167,6 +170,7 @@ export function selectListCandidates(input: {
             callTypeOfAnalysis(old.user_result) !== assigned;
         if (
             !typeChanges &&
+            transcriptReplacedAtOf(old.user_result) === null &&
             listRunMarkOf(old.user_result) === input.runKey &&
             hasCurrentVersions(old.user_result, input.current, assigned)
         ) {
