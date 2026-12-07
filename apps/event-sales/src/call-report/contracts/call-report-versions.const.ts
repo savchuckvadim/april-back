@@ -126,9 +126,16 @@ import { QUOTE_EVIDENCE_ENABLED } from './call-evidence.contract';
  * v3.6 — 26.11.2026, МИНОРНАЯ (та же серия, запись в PROMPT_SERIES_START):
  * задание с цитатами (как v3.4) плюс правка v3.5 — действует, когда
  * включён выключатель QUOTE_EVIDENCE_ENABLED.
+ *
+ * v3.7 / v3.8 — 07.12.2026, МИНОРНАЯ (та же серия, запись в
+ * PROMPT_SERIES_START): новая специальность собеседника «Специалист по
+ * закупкам» (procurement) — код в схеме ответа и признаки по лексике
+ * (закупки, тендеры, 44-ФЗ / 223-ФЗ, контракты, поставщики, ОКПД,
+ * котировки) в цельном разборе и проходе «форма». Рубрика и оценки разделов
+ * не менялись. v3.7 — базовое задание, v3.8 — с цитатами.
  */
-export const CALL_REPORT_PROMPT_VERSION_BASE = 'focus-v3.5-2026-11-26';
-export const CALL_REPORT_PROMPT_VERSION_QUOTES = 'focus-v3.6-2026-11-26';
+export const CALL_REPORT_PROMPT_VERSION_BASE = 'focus-v3.7-2026-12-07';
+export const CALL_REPORT_PROMPT_VERSION_QUOTES = 'focus-v3.8-2026-12-07';
 
 /** Версия задания: с цитатами или базовое. */
 export const promptVersionFor = (quoteEvidence: boolean): string =>

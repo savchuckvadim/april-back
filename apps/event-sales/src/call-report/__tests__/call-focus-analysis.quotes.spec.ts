@@ -257,6 +257,6 @@ describe('CallFocusAnalysisService — задание с цитатами', () =
             { quoteEvidence: true },
         );
         const stored = dto?.extra?.focusPasses as { promptVersion: string };
-        expect(stored.promptVersion).toBe('focus-v3.6-2026-11-26');
+        expect(stored.promptVersion).toBe('focus-v3.8-2026-12-07');
     });
 });

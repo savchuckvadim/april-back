@@ -122,7 +122,8 @@ describe('versions.rules — метка правил разбора портал
 
     it('без правил — версии слово в слово как на проде (литерал снят с 863c8eba)', () => {
         const PROD = {
-            prompt: 'focus-v3.5-2026-11-26',
+            // 07.12.2026 — focus-v3.7 (специалист по закупкам), прочее прежнее.
+            prompt: 'focus-v3.7-2026-12-07',
             rubric: 'sections-7-v2',
             registry: 'abc',
             attribution: '2026-08-24',

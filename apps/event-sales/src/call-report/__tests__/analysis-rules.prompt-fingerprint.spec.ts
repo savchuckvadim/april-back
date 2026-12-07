@@ -21,6 +21,9 @@ import {
  * Отпечатки сняты с кода ДО правил разбора (863c8eba, 02.12.2026) теми же
  * сценариями (analysis-rules.prompt-scenarios). Правка, которая их меняет,
  * протекла в задание портала без правил — чинить код, а не отпечатки.
+ * Исключение — намеренная правка задания для всех порталов с подъёмом
+ * версии: 07.12.2026 (focus-v3.7, «Специалист по закупкам») пересняты
+ * отпечатки call_focus_form и call_deep_analysis, остальные прежние.
  *
  * С правилом холодного звонка (cold_demo) задание холодного и звонка под
  * презентацию — то же задание плюс блок правила, и только он; с правилом
@@ -36,7 +39,7 @@ const FOCUS_COLD: Fingerprint = {
     call_focus_content:
         'a400aa3fcbe1cd78f30e9e8e35e60afeb99bfa5c2e69e4c6d8bd4bd8a7ca152b',
     call_focus_form:
-        'c2a16da55b93f5e15c1a522ecdd901f1f6fa1c8b2908282299fd77a7712eecca',
+        '00ac63b7d74b618d64dc1c0d65e5a1b418bccb299375ee34d31470ccebb42ce9',
     call_focus_movement:
         '8a4f9e53375ce56c94925e5ad237be4c053338556f58b0374297a25e13be1161',
     call_focus_synthesis:
@@ -49,7 +52,7 @@ const FOCUS_CALL: Fingerprint = {
     call_focus_content:
         'b93e01d95cf86a19621623767ecd0e1443965a04147868b1ba7099e3393f77bd',
     call_focus_form:
-        '092eaa3d3502137d58166112f0ce9d526457e231e900e9f5325358b9849a724a',
+        '77619f8ed212a5cd9b1f3bd67b011ca1207629a3696e23785b2a9bbb55a0561e',
     call_focus_movement:
         'dc6672a895ffbb39f8d9ee97f5e5befbc36860b485e9431aa304d2fc5d08fd1c',
     call_focus_synthesis:
@@ -71,7 +74,7 @@ const BASE_PROMPT_FINGERPRINTS: Readonly<
         call_focus_content:
             '559a8eaf6c3179bc5dcaec699f95347c2e88a8d61c613f001267a3e73dd33101',
         call_focus_form:
-            'bfb281330b770a0b4d590cebd552d9aa2b3b78b77f42f394a2a20b6da54eb598',
+            '308449717aa8c2da2a93102aa069e5dccef6750bca60ac409b81dbd62bf81d71',
         call_focus_movement:
             'c4c8ed5de40e3cf4ea3b860fd3d8fc3410d24dbb6daf2cfc93783c8d88247695',
         call_focus_synthesis:
@@ -92,7 +95,7 @@ const BASE_PROMPT_FINGERPRINTS: Readonly<
         call_focus_content:
             'e284c74fc316e3d52aba979a43a5e13bd6e222e42388782505fd5620d4d0ee40',
         call_focus_form:
-            'c83dd890b6fe84dfbbe6f3a07143ba71e3bd799a60bce7f3c4ce7b2f6e7ef3f9',
+            '6ac25259060704285792d0dac9655dc169f4289860faad3014a6c22ea39eaf9d',
         call_focus_movement:
             'c28461552d3c07522dda084a44777545091b954bb023f4616ff048887b3781f8',
         call_focus_synthesis:
@@ -104,7 +107,7 @@ const BASE_PROMPT_FINGERPRINTS: Readonly<
         call_focus_content:
             'd22c5035481bf20f077d00fb34d8ddf9602a2918260d73c68bd47248621bc4b1',
         call_focus_form:
-            '527d850af1c6a434c5f22b4e1e3f40553bda48aca7778fcf667653d81ce5ef48',
+            'a7e40081531a7713996dcb8b5bc7064afc542cabe5c3eb49f56a2b9679a6461b',
         call_focus_movement:
             '17fe325c0dd5aaf12cfd20b8d2bf70b6e4679dbc76de322e551dbca6afeee272',
         call_focus_synthesis:
@@ -113,15 +116,15 @@ const BASE_PROMPT_FINGERPRINTS: Readonly<
     'methodologyPass:cold': { call_focus_methodology: METHODOLOGY_COLD },
     'deep:cold': {
         call_deep_analysis:
-            '369d8b5f0db0e9cccd0a3f3e7dcd0e379b0e37e5aeef3ae6deb70a3eb7d32ce1',
+            'a9f5dfadf998f8db4dfa60333984cab5b98739202a8b4e81063edcb5481e8ad2',
     },
     'deep:call': {
         call_deep_analysis:
-            '922989b25d2773668af31ecc39d5a37b3a781b15cff025b548f139c7397e5810',
+            'ff8dc4bc47bb2c213dc28b67a7a891d449e0d17e5ca102e54b36448f22798e93',
     },
     'deep:presentation': {
         call_deep_analysis:
-            'dc0c3c9a15115bb3649513694e558e1a1301bf366b915fb8808672844274f372',
+            '6878c6e5b12639b9c8f4db9d2f64b6f7ad70afbea34bab694fc1e212dc59cb29',
     },
 };
 

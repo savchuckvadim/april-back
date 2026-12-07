@@ -211,16 +211,35 @@ export class CallReportSmartFieldSet {
         if (ids.length) this.fields[this.ufName(code)] = ids;
     }
 
-    /** Enum пишется числовым id значения; неизвестный код — warn и skip. */
-    setEnum(code: string, xmlId: string | undefined): void {
+    /**
+     * Enum пишется числовым id значения; неизвестный код — warn и skip.
+     * С запасным кодом `fallbackXmlId` (есть у поля портала) пишется он:
+     * пункта ещё нет на портале — значение не теряется (07.12.2026).
+     */
+    setEnum(
+        code: string,
+        xmlId: string | undefined,
+        fallbackXmlId?: string,
+    ): void {
         if (!xmlId) return;
-        const enumId = this.smartInfo.enumItems[code]?.[xmlId];
-        if (enumId === undefined) {
-            this.logger.warn(
-                `Неизвестное enum-значение "${xmlId}" для поля ${code} — пропущено`,
-            );
+        const mapping = this.smartInfo.enumItems[code];
+        const enumId = mapping?.[xmlId];
+        if (enumId !== undefined) {
+            this.fields[this.ufName(code)] = enumId;
             return;
         }
-        this.fields[this.ufName(code)] = enumId;
+        const fallbackId =
+            fallbackXmlId === undefined ? undefined : mapping?.[fallbackXmlId];
+        if (fallbackId !== undefined) {
+            this.logger.warn(
+                `Нет пункта "${xmlId}" у поля ${code} на портале — ` +
+                    `записан запасной "${fallbackXmlId}"`,
+            );
+            this.fields[this.ufName(code)] = fallbackId;
+            return;
+        }
+        this.logger.warn(
+            `Неизвестное enum-значение "${xmlId}" для поля ${code} — пропущено`,
+        );
     }
 }
