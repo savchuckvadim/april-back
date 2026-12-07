@@ -27,6 +27,13 @@ export type CallReportOutcomeCode = (typeof CALL_REPORT_OUTCOME_CODES)[number];
 /** Исход «связь прервалась» — единственное место, где записан код. */
 export const CALL_REPORT_OUTCOME_CONNECTION_LOST =
     'connection_lost' satisfies CallReportOutcomeCode;
+/** Исходы «продвинут», «перезвон с датой», «отложено без даты». */
+export const CALL_REPORT_OUTCOME_ADVANCED =
+    'advanced' satisfies CallReportOutcomeCode;
+export const CALL_REPORT_OUTCOME_CALLBACK_DATED =
+    'callback_dated' satisfies CallReportOutcomeCode;
+export const CALL_REPORT_OUTCOME_POSTPONED =
+    'postponed' satisfies CallReportOutcomeCode;
 export const CALL_REPORT_OUTCOME_ITEMS = [
     {
         CODE: 'advanced',
@@ -53,6 +60,16 @@ export const CALL_REPORT_NEXT_STEP_KINDS = [
 ] as const;
 export type CallReportNextStepKind =
     (typeof CALL_REPORT_NEXT_STEP_KINDS)[number];
+/**
+ * Виды шага, продвигающие сделку (показ, доступ, КП, счёт) — исход
+ * `advanced`; созвон и «другое» — нет.
+ */
+export const CALL_REPORT_ADVANCING_NEXT_STEP_KINDS = [
+    'presentation',
+    'demo_access',
+    'offer',
+    'invoice',
+] as const satisfies readonly CallReportNextStepKind[];
 export const CALL_REPORT_NEXT_STEP_KIND_ITEMS = [
     { CODE: 'presentation', VALUE: 'Показ системы', SORT: 100 },
     { CODE: 'demo_access', VALUE: 'Тестовый доступ', SORT: 200 },

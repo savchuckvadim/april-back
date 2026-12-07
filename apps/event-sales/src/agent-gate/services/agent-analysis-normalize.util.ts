@@ -9,6 +9,7 @@ import {
 import { applyConnectionLostRules } from './agent-analysis-connection-lost.util';
 import { applyAnalysisDisplayRules } from './agent-analysis-display-rules.util';
 import { stripAnalysisJsonTails } from './agent-analysis-json-tail.util';
+import { reconcileOutcomeWithNextStep } from './agent-analysis-outcome.util';
 import { correctPriceRefusal } from './agent-analysis-refusal.util';
 import { applyAnalysisRules } from './agent-analysis-rules.util';
 import {
@@ -46,10 +47,12 @@ export function normalizeAgentAnalysis(
     // Флаг без доказательства-цитаты снимается (решение владельца 19.10.2026).
     const proven = reconcileRiskFlags(transcriptionId, shown, logger);
     const withMetrics = applySpeechMetrics(transcriptionId, proven, logger);
-    // Отказ «цена» без разговора о цене, конкурент назван — «конкурент».
+    const checked = enforceConsistency(transcriptionId, withMetrics, logger);
+    // «Отложено без даты» при шаге с датой или временем — по виду шага;
+    // отказ «цена» без разговора о цене, конкурент назван — «конкурент».
     const consistent = correctPriceRefusal(
         `transcription ${transcriptionId}`,
-        enforceConsistency(transcriptionId, withMetrics, logger),
+        reconcileOutcomeWithNextStep(transcriptionId, checked, logger),
         logger,
     );
     // Обрыв связи — не вина менеджера (26.11.2026): недостижимые разделы и
