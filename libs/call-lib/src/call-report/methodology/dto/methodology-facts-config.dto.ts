@@ -24,7 +24,9 @@ export class MethodologyCheckpointFactsDto
             'условия известны и выполнены — пункт «спорно» (в итогах ' +
             'разговора записано иначе), не засчитывается и не штрафует. ' +
             'Только условия по фактам разбора (без checkpoint_*, above_norm, ' +
-            `within_norm); от 1 до ${CHECKPOINT_FACTS_CONDITIONS_MAX}.`,
+            `within_norm); от 1 до ${CHECKPOINT_FACTS_CONDITIONS_MAX}. ` +
+            'confirm также снимает спор «цитата не доказывает пункт» у ' +
+            'выполненного пункта.',
         type: [MethodologyConditionDto],
         example: [
             { op: 'is', field: 'nextStepSet', value: true },

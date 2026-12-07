@@ -132,7 +132,8 @@ import { QUOTE_EVIDENCE_ENABLED } from './call-evidence.contract';
  * закупкам» (procurement) — код в схеме ответа и признаки по лексике
  * (закупки, тендеры, 44-ФЗ / 223-ФЗ, контракты, поставщики, ОКПД,
  * котировки) в цельном разборе и проходе «форма». Рубрика и оценки разделов
- * не менялись. v3.7 — базовое задание, v3.8 — с цитатами.
+ * не менялись. В этих же версиях в задание добавлен факт `productsShown`
+ * («что показывали»). v3.7 — базовое задание, v3.8 — с цитатами.
  */
 export const CALL_REPORT_PROMPT_VERSION_BASE = 'focus-v3.7-2026-12-07';
 export const CALL_REPORT_PROMPT_VERSION_QUOTES = 'focus-v3.8-2026-12-07';
