@@ -9,6 +9,7 @@ import {
     countProviders,
     providerSeconds,
     summarizeTails,
+    tailAlertLine,
     tailProviderChunks,
 } from './chunk-report.util';
 import { stitchChunkTranscripts } from './chunk-stitch.util';
@@ -136,6 +137,10 @@ export class ChunkedTranscriptionService {
                 tails: tailsSummary,
             }),
         );
+        // Пока правка новая — каждый звонок с потерянным концом куска уходит
+        // в Telegram одним сообщением (решение владельца 07.12.2026).
+        const alert = tailAlertLine(input.callKey, chunks.length, checks);
+        if (alert) this.logger.warn(alert, { telegram: true });
         return {
             text: stitched.text,
             segments: stitched.segments,

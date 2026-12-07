@@ -26,6 +26,21 @@ export const TAIL_RECOGNIZED_OUTCOMES: readonly TailOutcome[] = [
     'silent',
 ];
 
+/** Исходы, при которых хвост куска не удалось вернуть (ошибка или предел). */
+export const TAIL_UNRECOVERED_OUTCOMES: readonly TailOutcome[] = [
+    'failed',
+    'limit',
+];
+
+/**
+ * Исходы, при которых распознаватель не вернул конец куска (потеря была,
+ * чем бы ни кончилось дораспознавание).
+ */
+export const TAIL_LOST_OUTCOMES: readonly TailOutcome[] = [
+    ...TAIL_RECOGNIZED_OUTCOMES,
+    ...TAIL_UNRECOVERED_OUTCOMES,
+];
+
 export interface TailCheck {
     outcome: TailOutcome;
     /** Непокрытый конец куска до дораспознавания, секунд. */

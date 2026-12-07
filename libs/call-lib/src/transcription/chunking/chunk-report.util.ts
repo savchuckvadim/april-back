@@ -2,8 +2,55 @@
  * Подписи и итог распознавания кусками: имя файла куска, счёт по
  * распознавателям, строка журнала. Чистые функции.
  */
-import { TAIL_RECOGNIZED_OUTCOMES, type TailCheck } from './chunk-tail.types';
+import {
+    TAIL_LOST_OUTCOMES,
+    TAIL_RECOGNIZED_OUTCOMES,
+    TAIL_UNRECOVERED_OUTCOMES,
+    type TailCheck,
+} from './chunk-tail.types';
 import type { ChunkTailsSummary } from './chunked-transcription.types';
+
+/** Исход «хвост дораспознан, текст влит» — первый из отработанных. */
+const [TAIL_RECOVERED, TAIL_SILENT] = TAIL_RECOGNIZED_OUTCOMES;
+
+/**
+ * Сообщение о звонке, у которого распознаватель не вернул конец куска, —
+ * одно на звонок, уходит в Telegram (решение владельца 07.12.2026: пока
+ * правка новая, видеть каждый такой звонок). null — потерь не было.
+ */
+export function tailAlertLine(
+    callKey: string,
+    chunks: number,
+    checks: readonly (TailCheck | undefined)[],
+): string | null {
+    const lost = checks.filter(
+        (check): check is TailCheck =>
+            check !== undefined && TAIL_LOST_OUTCOMES.includes(check.outcome),
+    );
+    if (lost.length === 0) return null;
+    const total = (pick: (check: TailCheck) => number): number =>
+        Math.round(lost.reduce((sum, check) => sum + pick(check), 0));
+    const recovered = lost.filter(check => check.outcome === TAIL_RECOVERED);
+    const silent = lost.filter(check => check.outcome === TAIL_SILENT).length;
+    const failed = lost.filter(check =>
+        TAIL_UNRECOVERED_OUTCOMES.includes(check.outcome),
+    ).length;
+    const words = recovered.reduce((sum, check) => sum + (check.words ?? 0), 0);
+    const outcome = [
+        recovered.length > 0
+            ? `дораспознано ${recovered.length} (получено слов: ${words})`
+            : '',
+        silent > 0 ? `повтор без текста ${silent}` : '',
+        failed > 0 ? `не удалось дораспознать ${failed}` : '',
+    ].filter(Boolean);
+    const left = total(check => check.uncoveredSec);
+    return (
+        `Длинный звонок ${callKey}: распознаватель не вернул конец у ` +
+        `${lost.length} из ${chunks} кусков, потеряно ${total(check => check.lostSec)} с. ` +
+        `Итог: ${outcome.join(', ')}.` +
+        (left > 0 ? ` Без текста осталось ${left} с.` : '')
+    );
+}
 
 /** Кусок с распознавателем и границами в секундах записи. */
 export interface ProviderChunk {
@@ -67,7 +114,7 @@ export function summarizeTails(
         if (TAIL_RECOGNIZED_OUTCOMES.includes(check.outcome)) {
             summary.recovered += 1;
         }
-        if (check.outcome === 'failed' || check.outcome === 'limit') {
+        if (TAIL_UNRECOVERED_OUTCOMES.includes(check.outcome)) {
             summary.failed += 1;
         }
         summary.uncoveredSec =
