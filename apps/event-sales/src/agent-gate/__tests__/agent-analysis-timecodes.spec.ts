@@ -1,6 +1,6 @@
 import { Logger } from '@nestjs/common';
 import type { AgentCallAnalysisDto } from '../dto/agent-analysis-request.dto';
-import { clampObjectionTimecodes } from '../services/agent-analysis-normalize.util';
+import { clampObjectionTimecodes } from '../services/agent-analysis-risk.util';
 
 /**
  * Таймкоды цитат возражений (Фаза 3, П6): секунда вне записи обнуляется
