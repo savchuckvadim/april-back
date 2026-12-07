@@ -26,6 +26,12 @@ export const STUB_RULE_SPECS: Readonly<
         block: '',
         classifyBlock: '',
     },
+    agreed_step: {
+        version: 1,
+        callTypes: [],
+        block: '',
+        classifyBlock: '',
+    },
 };
 
 /** Вид модуля заглушки — для jest.requireActual в фабрике мока. */

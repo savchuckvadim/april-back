@@ -85,6 +85,7 @@ describe('настройка AI портала analysisRules (правила р�
         expect(PORTAL_ANALYSIS_RULE_CODES).toEqual([
             'cold_demo',
             'connection_lost',
+            'agreed_step',
         ]);
         expect(EMPTY_PORTAL_AI_SETTINGS.analysisRules).toBeNull();
         expect(new PortalAiSettingsResponseDto(null).analysisRules).toBeNull();

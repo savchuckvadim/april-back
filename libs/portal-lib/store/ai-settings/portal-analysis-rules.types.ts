@@ -16,6 +16,7 @@
 export const PORTAL_ANALYSIS_RULE_CODES = [
     'cold_demo',
     'connection_lost',
+    'agreed_step',
 ] as const;
 export type PortalAnalysisRuleCode =
     (typeof PORTAL_ANALYSIS_RULE_CODES)[number];
@@ -24,6 +25,7 @@ export type PortalAnalysisRuleCode =
 export const PORTAL_ANALYSIS_RULE = {
     coldDemo: 'cold_demo',
     connectionLost: 'connection_lost',
+    agreedStep: 'agreed_step',
 } as const satisfies Readonly<Record<string, PortalAnalysisRuleCode>>;
 
 /** Подписи правил для админки и путеводителя. */
@@ -34,6 +36,8 @@ export const PORTAL_ANALYSIS_RULE_TITLES: Readonly<
         'Холодный звонок и звонок под презентацию: цель — назначить показ; потребности не оцениваются',
     connection_lost:
         'Обрыв связи: пункты «Хвоста» и 5К, не выполненные к моменту обрыва, не оцениваются',
+    agreed_step:
+        'Итоги разговора: шаг — только обоюдная договорённость; показ назначен, когда названы день и время совместного просмотра; „что предложили“ — комплект и цена',
 };
 
 /**
@@ -46,6 +50,7 @@ export const PORTAL_ANALYSIS_RULE_TAGS: Readonly<
 > = {
     cold_demo: 'cold-demo',
     connection_lost: 'connection-lost',
+    agreed_step: 'agreed-step',
 };
 
 /** Разделитель правил в метке версий и имени с версией внутри правила. */

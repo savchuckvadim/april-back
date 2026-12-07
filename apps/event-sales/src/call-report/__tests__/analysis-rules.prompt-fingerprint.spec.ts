@@ -1,8 +1,10 @@
 import { Logger } from '@nestjs/common';
+import { CALL_AGREED_STEP_BLOCK } from '../contracts/call-agreed-step.contract';
 import { CALL_CHECKLIST_LOST_BLOCK } from '../contracts/call-checklist-connection-lost.contract';
 import { CALL_COLD_DEMO_BLOCK } from '../contracts/call-cold-demo.contract';
 import { promptFingerprint } from './analysis-rules.fixture';
 import {
+    AGREED_STEP_SCENARIOS,
     CHECKLIST_SCENARIOS,
     COLD_DEMO_SCENARIOS,
     PROMPT_SCENARIO_NAMES,
@@ -29,9 +31,19 @@ import {
  * презентацию — то же задание плюс блок правила, и только он; с правилом
  * обрыва связи (connection_lost) — то же у звонков с чек-листами; с обоими
  * — каждый тип получает только свой блок; задание остальных типов прежнее.
+ * С правилом «итоги — договорённость» (agreed_step, 07.12.2026) — блок у
+ * всех типов сценариев, вместе с блоком холодного или обрыва связи — после
+ * него (порядок перечня).
  */
 
 type Fingerprint = Record<string, string>;
+
+/** Блоки всех правил — чужих для типа в задании быть не должно. */
+const ALL_BLOCKS: readonly string[] = [
+    CALL_COLD_DEMO_BLOCK,
+    CALL_CHECKLIST_LOST_BLOCK,
+    CALL_AGREED_STEP_BLOCK,
+];
 
 const FOCUS_COLD: Fingerprint = {
     call_focus_closing:
@@ -150,27 +162,35 @@ describe('правила разбора портала: без правил за
         },
     );
 
-    /** Блок, который правила `rules` дописывают к заданию сценария; нет — null. */
-    const blockOf = (
+    /**
+     * Блоки, которые правила `rules` дописывают к заданию сценария, в
+     * порядке перечня (холодный, обрыв связи, итоги — договорённость).
+     */
+    const blocksOf = (
         name: PromptScenarioName,
         rules: readonly string[],
-    ): string | null => {
-        if (rules.includes('cold_demo') && COLD_DEMO_SCENARIOS.includes(name)) {
-            return CALL_COLD_DEMO_BLOCK;
-        }
-        if (
-            rules.includes('connection_lost') &&
-            CHECKLIST_SCENARIOS.includes(name)
-        ) {
-            return CALL_CHECKLIST_LOST_BLOCK;
-        }
-        return null;
-    };
+    ): string[] => [
+        ...(rules.includes('cold_demo') && COLD_DEMO_SCENARIOS.includes(name)
+            ? [CALL_COLD_DEMO_BLOCK]
+            : []),
+        ...(rules.includes('connection_lost') &&
+        CHECKLIST_SCENARIOS.includes(name)
+            ? [CALL_CHECKLIST_LOST_BLOCK]
+            : []),
+        ...(rules.includes('agreed_step') &&
+        AGREED_STEP_SCENARIOS.includes(name)
+            ? [CALL_AGREED_STEP_BLOCK]
+            : []),
+    ];
 
     const RULE_SETS: readonly (readonly string[])[] = [
         ['cold_demo'],
         ['connection_lost'],
         ['cold_demo', 'connection_lost'],
+        ['agreed_step'],
+        ['cold_demo', 'agreed_step'],
+        ['connection_lost', 'agreed_step'],
+        ['cold_demo', 'connection_lost', 'agreed_step'],
     ];
 
     it.each(
@@ -178,34 +198,65 @@ describe('правила разбора портала: без правил за
             PROMPT_SCENARIO_NAMES.map(name => [rules.join('+'), name] as const),
         ),
     )(
-        'правила %s, %s: у типов правила — прежнее задание плюс ровно один блок, у остальных — снимок до правил',
+        'правила %s, %s: у типов правил — прежнее задание плюс их блоки по разу в порядке перечня, у остальных — снимок до правил',
         async (rulesKey, name) => {
             const rules = rulesKey.split('+');
             const calls = await scenarioCalls(name, { analysisRules: rules });
-            const block = blockOf(name, rules);
-            if (block !== null) {
-                for (const call of calls) {
+            const blocks = blocksOf(name, rules);
+            for (const call of calls) {
+                // Блоки правил подряд в порядке перечня, каждый ровно раз.
+                if (blocks.length > 0) {
+                    expect(call.system.split(blocks.join(''))).toHaveLength(2);
+                }
+                for (const block of blocks) {
                     expect(call.system.split(block)).toHaveLength(2);
                 }
+                // Чужих для типа блоков в задании нет.
+                for (const block of ALL_BLOCKS) {
+                    if (!blocks.includes(block)) {
+                        expect(call.system.includes(block)).toBe(false);
+                    }
+                }
             }
-            // Блоки двух правил в одном задании не встречаются.
+            expect(
+                promptFingerprint(
+                    calls.map(call => ({
+                        ...call,
+                        system: blocks.reduce(
+                            (system, block) => system.replace(block, ''),
+                            call.system,
+                        ),
+                    })),
+                ),
+            ).toEqual(BASE_PROMPT_FINGERPRINTS[name]);
+        },
+    );
+
+    it('правила холодного звонка и обрыва связи в одном задании не встречаются', async () => {
+        for (const name of PROMPT_SCENARIO_NAMES) {
+            const calls = await scenarioCalls(name, {
+                analysisRules: ['cold_demo', 'connection_lost'],
+            });
             for (const call of calls) {
                 expect(
                     call.system.includes(CALL_COLD_DEMO_BLOCK) &&
                         call.system.includes(CALL_CHECKLIST_LOST_BLOCK),
                 ).toBe(false);
             }
-            expect(
-                promptFingerprint(
-                    calls.map(call => ({
-                        ...call,
-                        system:
-                            block === null
-                                ? call.system
-                                : call.system.replace(block, ''),
-                    })),
-                ),
-            ).toEqual(BASE_PROMPT_FINGERPRINTS[name]);
-        },
-    );
+        }
+    });
+
+    it('правило «итоги — договорённость» идёт во все задания сценариев: фокус-проходы, синтез, методика, цельный разбор', async () => {
+        for (const name of PROMPT_SCENARIO_NAMES) {
+            const calls = await scenarioCalls(name, {
+                analysisRules: ['agreed_step'],
+            });
+            expect(calls.length).toBeGreaterThan(0);
+            for (const call of calls) {
+                expect(call.system.split(CALL_AGREED_STEP_BLOCK)).toHaveLength(
+                    2,
+                );
+            }
+        }
+    });
 });
