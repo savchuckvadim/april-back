@@ -126,35 +126,122 @@ describe('reconcileAgreedStepOutcome', () => {
     });
 });
 
-describe('базовое правило и зеркало agreed_step не пересекаются', () => {
+/** Живой звонок 07.12.2026: показ «с 13:00 до 14:00», исход «перезвон с датой». */
+const SHOW_STEP: AgentNextStepDto = {
+    set: true,
+    kind: 'presentation',
+    description: 'Наберёт и покажет систему',
+    time: 'с 13:00 до 14:00',
+};
+
+describe('правило agreed_step: назначен продвигающий шаг, исход «перезвон с датой»', () => {
+    it('показ с часу до двух: с правилом — «продвинут», строка журнала с видом шага', () => {
+        const { logger, log } = makeLogger();
+        const source = dto('callback_dated', SHOW_STEP);
+        const result = reconcileAgreedStepOutcome('6002', source, logger);
+        expect(result.outcome).toBe('advanced');
+        expect(source.outcome).toBe('callback_dated');
+        expect(log).toHaveBeenCalledTimes(1);
+        const line = log.mock.calls[0][0];
+        expect(line).toContain('6002');
+        expect(line).toContain('callback_dated → advanced');
+        expect(line).toContain('presentation');
+    });
+
+    it('показ с часу до двух: без правила — без изменений (прочие порталы)', () => {
+        const { logger, log } = makeLogger();
+        const source = dto('callback_dated', SHOW_STEP, null);
+        expect(reconcileAgreedStepOutcome('6002', source, logger)).toBe(source);
+        expect(log).not.toHaveBeenCalled();
+        expect(
+            normalizeAgentAnalysis('6002', 'agent', source, logger).outcome,
+        ).toBe('callback_dated');
+    });
+
+    it.each(['presentation', 'demo_access', 'offer', 'invoice'] as const)(
+        'шаг %s с «перезвоном с датой» — «продвинут»',
+        kind => {
+            const { logger } = makeLogger();
+            const step = { set: true, kind, date: '2026-12-16' };
+            expect(
+                reconcileAgreedStepOutcome(
+                    '1',
+                    dto('callback_dated', step),
+                    logger,
+                ).outcome,
+            ).toBe('advanced');
+        },
+    );
+
+    it.each<[string, AgentNextStepDto]>([
+        ['созвон', { set: true, kind: 'callback', date: '2026-12-16' }],
+        ['«другое»', { set: true, kind: 'other', date: '2026-12-16' }],
+        ['вид не задан', { set: true, kind: null, date: '2026-12-16' }],
+    ])('%s с «перезвоном с датой» — без изменений', (_name, step) => {
+        const { logger, log } = makeLogger();
+        const source = dto('callback_dated', step);
+        expect(reconcileAgreedStepOutcome('1', source, logger)).toBe(source);
+        expect(log).not.toHaveBeenCalled();
+    });
+});
+
+describe('базовое правило и правило agreed_step не пересекаются', () => {
     const steps: readonly (AgentNextStepDto | undefined)[] = [
+        SHOW_STEP,
         { set: true, kind: 'presentation', time: 'с часу до двух' },
         { set: true, kind: 'callback', date: '2026-12-16' },
         { set: true, kind: 'offer' },
         { set: true, kind: 'callback' },
+        { set: true, kind: 'other', time: '11:00' },
         NOT_SET,
         { set: false, kind: 'presentation', date: '2026-12-16' },
         undefined,
     ];
     const outcomes = [...CALL_REPORT_OUTCOME_CODES, null];
 
-    it('каждое меняет исход только на своей стороне set; порядок вызова не важен', () => {
+    it('базовое — только «отложено» при назначенном шаге, правило — иные случаи; порядок вызова не важен', () => {
         const { logger } = makeLogger();
         for (const step of steps) {
             for (const outcome of outcomes) {
                 const source = dto(outcome, step);
                 const base = reconcileOutcomeWithNextStep('1', source, logger);
-                const mirror = reconcileAgreedStepOutcome('1', source, logger);
+                const rule = reconcileAgreedStepOutcome('1', source, logger);
                 // Оба сразу не срабатывают никогда.
-                expect(base !== source && mirror !== source).toBe(false);
-                if (base !== source) expect(step?.set).toBe(true);
-                if (mirror !== source) expect(step?.set).toBe(false);
-                // Базовое, потом зеркало — то же, что в обратном порядке.
+                expect(base !== source && rule !== source).toBe(false);
+                if (base !== source) {
+                    expect([step?.set, outcome]).toEqual([true, 'postponed']);
+                }
+                if (rule !== source && step?.set === true) {
+                    expect(outcome).toBe('callback_dated');
+                }
+                // Базовое, потом правило — то же, что в обратном порядке.
                 expect(
                     reconcileAgreedStepOutcome('1', base, logger).outcome,
-                ).toBe(
-                    reconcileOutcomeWithNextStep('1', mirror, logger).outcome,
+                ).toBe(reconcileOutcomeWithNextStep('1', rule, logger).outcome);
+            }
+        }
+    });
+
+    it('двойной проход normalizeAgentAnalysis ничего не меняет', () => {
+        const { logger } = makeLogger();
+        for (const step of steps) {
+            for (const outcome of outcomes) {
+                const once = normalizeAgentAnalysis(
+                    '1',
+                    'agent',
+                    dto(outcome, step),
+                    logger,
                 );
+                const twice = normalizeAgentAnalysis(
+                    '1',
+                    'agent',
+                    once,
+                    logger,
+                );
+                expect([twice.outcome, twice.nextStep?.set]).toEqual([
+                    once.outcome,
+                    once.nextStep?.set,
+                ]);
             }
         }
     });
