@@ -157,6 +157,9 @@ services:
         required: false
     environment:
       GF_INSTALL_PLUGINS: grafana-clickhouse-datasource
+      # SQLite в режиме WAL: без него параллельные запросы панелей ловят
+      # «database is locked» → 500 sqlstore.max-retries-reached (08.12.2026).
+      GF_DATABASE_WAL: "true"
     ports: ["3010:3000"]
     volumes:
       - grafana_data:/var/lib/grafana
