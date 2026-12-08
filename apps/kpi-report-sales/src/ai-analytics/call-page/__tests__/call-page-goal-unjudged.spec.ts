@@ -80,21 +80,39 @@ describe('страница звонка: цель не оценивается', 
         );
     });
 
-    it('младший уровень «неприменимо», старший провален — «не достигнута»', () => {
-        const goal = methodologyOf(
+    /** Старший уровень фикстуры и уровень КП, до которого разговор не дошёл. */
+    const withUnreachedJunior = (senior: Record<string, unknown>) =>
+        methodologyOf(
             goalAnalysis({
                 checkpoints: [...GOAL_CHECKPOINTS, ...KP_POINTS],
                 goal: {
                     ...GOAL_OUTCOME,
-                    levels: [
-                        GOAL_OUTCOME.levels[0],
-                        { ...KP_LEVEL, achieved: false },
-                    ],
+                    levels: [senior, KP_LEVEL],
                     mainFailure: null,
                 },
             }),
         ).goal;
-        expect(goal?.statusTitle).toBe('Цель не достигнута');
+
+    it('старший уровень провален, до младшего не дошли — «Цель не достигнута»', () => {
+        // Холодный звонок без названной цены: показ не назначен, уровень
+        // «обсуждение КП» пуст и скрыт — итог цели он не размывает.
+        const goal = withUnreachedJunior(GOAL_OUTCOME.levels[0]);
+        expect(goal).toMatchObject({
+            tone: 'bad',
+            statusTitle: 'Цель не достигнута',
+        });
+        expect(goal?.levels.map(level => level.code)).toEqual(['max']);
         expect(goal?.levels[0].statusTitle).toBe('не достигнута');
+    });
+
+    it('старший уровень без итога, до младшего не дошли — «не определена»', () => {
+        const goal = withUnreachedJunior({
+            ...GOAL_OUTCOME.levels[0],
+            achieved: null,
+        });
+        expect(goal).toMatchObject({
+            tone: 'neutral',
+            statusTitle: 'Цель не определена: не все критерии удалось оценить',
+        });
     });
 });

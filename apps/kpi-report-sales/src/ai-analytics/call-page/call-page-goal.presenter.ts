@@ -21,6 +21,7 @@ import {
 import type { CallPageMethodologyView } from './call-page.types';
 import {
     isUnjudgedGoal,
+    reachedGoalLevels,
     visibleGoalLevels,
 } from './call-page-goal-levels.util';
 import type {
@@ -54,12 +55,13 @@ function levelStatusTitle(achieved: boolean | null, unjudged: boolean): string {
 
 /**
  * Тон и итог цели: достигнут старший уровень — good, младший — warn; все
- * уровни не достигнуты — bad; разговор до цели не дошёл (все критерии
- * «неприменимо») — neutral «не оценивается»; иначе (не все критерии
- * удалось оценить) — neutral.
+ * уровни, до которых разговор дошёл, не достигнуты — bad; разговор до цели
+ * не дошёл (все критерии «неприменимо») — neutral «не оценивается»; иначе
+ * (не все критерии удалось оценить) — neutral.
  */
 function goalStatusOf(
     goal: MethodologyGoalOutcome,
+    rows: CallPageCheckpointRows,
     unjudged: boolean,
 ): Pick<CallPageGoalDto, 'tone' | 'statusTitle'> {
     if (unjudged) {
@@ -80,7 +82,8 @@ function goalStatusOf(
             statusTitle: callPageGoalAchievedTitle(goal.levels[index].title),
         };
     }
-    if (goal.levels.every(level => level.achieved === false)) {
+    const reached = reachedGoalLevels(goal, rows);
+    if (reached.every(level => level.achieved === false)) {
         return {
             tone: 'bad',
             statusTitle: CALL_PAGE_GOAL_STATUS_TITLES.missed,
@@ -160,7 +163,7 @@ export function presentCallPageGoal(
     const unjudged = isUnjudgedGoal(goal, rows);
     return {
         title: goal.title,
-        ...goalStatusOf(goal, unjudged),
+        ...goalStatusOf(goal, rows, unjudged),
         // Младший уровень, где все критерии «неприменимо», не показывается.
         levels: visibleGoalLevels(goal, rows).map(level =>
             levelOf(level, goal.mainFailure, rows, unjudged),

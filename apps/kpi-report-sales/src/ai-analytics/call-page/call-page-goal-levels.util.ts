@@ -40,6 +40,12 @@ function isEmptyLevel(
     );
 }
 
+/** До уровня разговор не дошёл: итога нет и все критерии — «неприменимо». */
+const isUnreachedLevel = (
+    level: MethodologyGoalLevelOutcome,
+    rows: CheckpointRows,
+): boolean => level.achieved === null && isEmptyLevel(level, rows);
+
 /**
  * Цель не оценивается (08.12.2026): ни один уровень не достигнут и не
  * провален, а у каждого уровня все критерии — «неприменимо». Так выглядит
@@ -53,10 +59,22 @@ export function isUnjudgedGoal(
 ): boolean {
     return (
         goal.levels.length > 0 &&
-        goal.levels.every(
-            level => level.achieved === null && isEmptyLevel(level, rows),
-        )
+        goal.levels.every(level => isUnreachedLevel(level, rows))
     );
+}
+
+/**
+ * Уровни, по которым считается итог цели: все, кроме тех, до которых
+ * разговор не дошёл (08.12.2026). У холодного звонка без названной цены
+ * уровень «обсуждение КП без показа» пуст и в блок не выводится — итог
+ * цели он не размывает: показ не назначен — «Цель не достигнута», а не
+ * «не определена».
+ */
+export function reachedGoalLevels(
+    goal: MethodologyGoalOutcome,
+    rows: CheckpointRows,
+): MethodologyGoalLevelOutcome[] {
+    return goal.levels.filter(level => !isUnreachedLevel(level, rows));
 }
 
 /**
