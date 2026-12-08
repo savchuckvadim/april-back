@@ -25,6 +25,18 @@ infra/
 > Наблюдаемость: логи — ротация stdout (json-file 3×10MB, якорь `x-logging`)
 > + ClickHouse с TTL 30 дней ([docs/LOGGING.md](../docs/LOGGING.md)); метрики —
 > Prometheus (30d/2GB) + Grafana UI ([docs/METRICS.md](../docs/METRICS.md)).
+>
+> Grafana на проде — https://log.back.april-app.ru (nginx → порт 3010). Дашборды
+> лежат файлами в `grafana/provisioning/dashboards/json` (папка April) и
+> подхватываются сами; правка в UI живёт до следующей выкладки — меняйте файл:
+> - «Сервер» — CPU, память, диски, сеть машины (node-exporter, только prod);
+> - «Контейнеры» — CPU и память каждого контейнера (cAdvisor, только prod);
+> - «Приложения» — запросы, ошибки, время ответа, память и event loop Nest-приложений;
+> - «Логи приложений» — ошибки, частые тексты и журнал из ClickHouse с поиском;
+> - «Битрикс: кто ест лимит» — нагрузка на порталы, ошибки по дням и их доля.
+>
+> Тревоги Grafana уходят вебхуком в admin (`/api/telegram/grafana-alert`), а он —
+> в Telegram через исходящий прокси; нужен `GRAFANA_ALERT_WEBHOOK_TOKEN` в `.env`.
 
 ## Порты
 
