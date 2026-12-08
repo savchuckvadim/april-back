@@ -284,3 +284,31 @@ describe('реестр: цена распознавания', () => {
         expect(integerSettingValue('15', rule)).toBe(15);
     });
 });
+
+/** Cloud.ru — третий запас распознавания за Groq (08.12.2026). */
+describe('реестр: облачное распознавание', () => {
+    it('порядок облаков: среди ключей AI, по умолчанию Groq и за ним Cloud.ru, только допустимые значения', () => {
+        const setting = vendorSettingOf('TRANSCRIPTION_CLOUD_WHISPER_ORDER');
+        expect(setting.group).toBe('ai-keys');
+        expect(setting.secret).toBe(false);
+        expect(setting.defaultValue).toBe('groq,cloudru');
+        for (const value of [
+            'groq,cloudru',
+            'cloudru,groq',
+            'groq',
+            'cloudru',
+        ]) {
+            expect(setting.validate?.(value)).toBeNull();
+        }
+        expect(setting.validate?.('yandex')).toContain('Допустимо');
+    });
+
+    it('модель распознавания Cloud.ru: не секрет, по умолчанию whisper-large-v3', () => {
+        const setting = vendorSettingOf('CLOUDRU_WHISPER_MODEL');
+        expect(setting.group).toBe('ai-keys');
+        expect(setting.secret).toBe(false);
+        expect(VENDOR_SECRET_KEYS).not.toContain('CLOUDRU_WHISPER_MODEL');
+        expect(setting.defaultValue).toBe('openai/whisper-large-v3');
+        expect(setting.validate).toBeUndefined();
+    });
+});

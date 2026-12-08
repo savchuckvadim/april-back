@@ -27,6 +27,8 @@ import {
 import {
     TRANSCRIPTION_SPEND_SETTING_KEYS,
     TRANSCRIPTION_SPEND_SETTINGS,
+    TRANSCRIPTION_WHISPER_SETTING_KEYS,
+    TRANSCRIPTION_WHISPER_SETTINGS,
 } from './vendor-settings.transcription';
 import { validateHosts, validateUrl } from './vendor-settings.validators';
 
@@ -81,6 +83,7 @@ export const VENDOR_SETTING_KEYS = [
     ...LLM_GATEWAY_SETTING_KEYS,
     ...CALL_SCAN_SETTING_KEYS,
     ...TRANSCRIPTION_SPEND_SETTING_KEYS,
+    ...TRANSCRIPTION_WHISPER_SETTING_KEYS,
     ...TELEGRAM_BOT_SETTING_KEYS,
     ...WIDGET_URL_SETTING_KEYS,
     ...KONSTRUKTOR_SETTING_KEYS,
@@ -226,6 +229,7 @@ export const VENDOR_SETTINGS: readonly VendorSettingDefinition[] = [
     ...LLM_GATEWAY_SETTINGS,
     ...CALL_SCAN_SETTINGS,
     ...TRANSCRIPTION_SPEND_SETTINGS,
+    ...TRANSCRIPTION_WHISPER_SETTINGS,
     {
         key: 'ANTHROPIC_API_KEY',
         group: 'support',

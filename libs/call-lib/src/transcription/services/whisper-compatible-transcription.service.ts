@@ -1,12 +1,25 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { GROQ_BASE_URL, groqPresetOf } from '@lib/ai-presets';
 import { EgressProxyService } from '@lib/egress-proxy';
 import {
     VENDOR_SETTINGS_READER,
     envOnlyReader,
     type VendorSettingsReader,
 } from '@lib/vendor-settings';
+import {
+    WHISPER_ENV_KEYS,
+    type WhisperEndpoint,
+    type WhisperEnvSettings,
+    whisperEndpointChain,
+    whisperEnvSettingsOf,
+} from './whisper-env-settings';
+
+export {
+    WHISPER_ENV_KEYS,
+    type WhisperEndpoint,
+    type WhisperEnvSettings,
+    whisperEnvSettingsOf,
+} from './whisper-env-settings';
 
 /** Текст и сырые сегменты verbose_json; segments null — сервер их не дал. */
 export interface WhisperTranscriptionDetailed {
@@ -14,19 +27,11 @@ export interface WhisperTranscriptionDetailed {
     segments: unknown;
 }
 
-/** Куда слать запись: адрес без хвостового слэша, ключ (null — без авторизации), модель. */
-export interface WhisperEndpoint {
-    baseUrl: string;
-    apiKey: string | null;
-    model: string;
-}
-
 interface WhisperResponse {
     text?: string;
     segments?: unknown;
 }
 
-const DEFAULT_MODEL = 'Systran/faster-whisper-large-v3';
 const DEFAULT_TIMEOUT_MS = 600_000;
 const DEFAULT_LANGUAGE = 'ru';
 
@@ -34,67 +39,16 @@ const DEFAULT_LANGUAGE = 'ru';
 const isClientError = (error: unknown): boolean =>
     /\[4\d\d\]/.test((error as Error)?.message ?? '');
 
-/** Общий Whisper-совместимый endpoint приложения из env и модель по умолчанию. */
-export interface WhisperEnvSettings {
-    /** null — нет ни TRANSCRIPTION_WHISPER_BASE_URL, ни GROQ_API_KEY. */
-    endpoint: WhisperEndpoint | null;
-    defaultModel: string;
-}
-
-/** Переменные общего endpoint'а; ключ Groq среди них можно задать и в админке. */
-export const WHISPER_ENV_KEYS = [
-    'TRANSCRIPTION_WHISPER_BASE_URL',
-    'TRANSCRIPTION_WHISPER_API_KEY',
-    'TRANSCRIPTION_WHISPER_MODEL',
-    'GROQ_API_KEY',
-    'GROQ_WHISPER_MODEL',
-] as const;
-
-/**
- * Разбор env TRANSCRIPTION_WHISPER_* — одна функция на сервис и чек-лист
- * готовности в админке (он не поднимает Yandex-модули ради этих трёх строк).
- * Явного адреса нет, но есть GROQ_API_KEY — общий резерв становится Groq
- * (@lib/ai-presets): тот же ключ, что у запасного LLM.
- */
-export function whisperEnvSettingsOf(
-    get: (key: string) => string | undefined,
-): WhisperEnvSettings {
-    const read = (key: string): string => (get(key) ?? '').trim();
-    const defaultModel = read('TRANSCRIPTION_WHISPER_MODEL') || DEFAULT_MODEL;
-    const baseUrl = read('TRANSCRIPTION_WHISPER_BASE_URL').replace(/\/+$/, '');
-    if (baseUrl) {
-        return {
-            endpoint: {
-                baseUrl,
-                apiKey: read('TRANSCRIPTION_WHISPER_API_KEY') || null,
-                model: defaultModel,
-            },
-            defaultModel,
-        };
-    }
-    const groq = groqPresetOf(get);
-    return {
-        endpoint: groq
-            ? {
-                  baseUrl: GROQ_BASE_URL,
-                  apiKey: groq.apiKey,
-                  model: groq.whisperModel,
-              }
-            : null,
-        defaultModel,
-    };
-}
-
 /**
  * Третий транскрибатор: любой OpenAI-совместимый `/audio/transcriptions` —
  * свой сервер (faster-whisper-server, speaches, vLLM-whisper на GPU) или
  * облако по ключу (OpenAI `whisper-1`, Groq `whisper-large-v3-turbo`;
  * зарубежные хосты идут через исходящий прокси @lib/egress-proxy). Общий
- * endpoint приложения — env TRANSCRIPTION_WHISPER_BASE_URL, иначе Groq по
- * GROQ_API_KEY (без них роутер провайдера не видит); у портала может быть
- * свой — роутер передаёт его
- * параметром (настройки AI портала: whisperBaseUrl / whisperModel /
- * whisperApiKey). Последний резерв, когда Яндекс и VibeCode отказали оба,
+ * endpoint приложения — env TRANSCRIPTION_WHISPER_BASE_URL, иначе облака
+ * по ключу: Groq и Cloud.ru в порядке настройки, второе — запасом за
+ * первым (whisper-env-settings; без адреса и ключей роутер провайдера не
+ * видит); у портала может быть свой — роутер передаёт его параметром
+ * (настройки AI портала: whisperBaseUrl / whisperModel / whisperApiKey). Последний резерв, когда Яндекс и VibeCode отказали оба,
  * либо основной при режиме whisper (план устойчивости к провайдерам,
  * 28–29.10.2026).
  */
@@ -133,8 +87,8 @@ export class WhisperCompatibleTranscriptionService {
     }
 
     /**
-     * Общий endpoint приложения: явный адрес TRANSCRIPTION_WHISPER_* или Groq
-     * по ключу — из админки (настройки вендора) либо env; `endpoint` null —
+     * Общий endpoint приложения: явный адрес TRANSCRIPTION_WHISPER_* или облако
+     * по ключу (Groq, Cloud.ru) — из админки (настройки вендора) либо env; `endpoint` null —
      * не задан, провайдера в маршрутах нет. Читается при каждом звонке:
      * правка в админке действует в течение минуты.
      */
@@ -146,7 +100,8 @@ export class WhisperCompatibleTranscriptionService {
     /**
      * Транскрибация с сегментами; сервер без verbose_json — повтор без них.
      * `endpoint` — свой Whisper портала; не передан — общий endpoint
-     * приложения (envSettings).
+     * приложения (envSettings). У endpoint'а есть запасной (`fallback`) —
+     * он пробуется, когда основной отказал; наружу идёт ошибка последнего.
      */
     async transcribeDetailed(
         buffer: Buffer,
@@ -159,17 +114,38 @@ export class WhisperCompatibleTranscriptionService {
                 : endpoint;
         if (!target) {
             throw new Error(
-                'Whisper-совместимый сервис не настроен: нет TRANSCRIPTION_WHISPER_BASE_URL или GROQ_API_KEY (в админке или env) и адреса у портала',
+                'Whisper-совместимый сервис не настроен: нет TRANSCRIPTION_WHISPER_BASE_URL, GROQ_API_KEY или CLOUDRU_API_KEY (в админке или env) и адреса у портала',
             );
         }
+        const chain = whisperEndpointChain(target);
+        for (const [index, step] of chain.entries()) {
+            try {
+                return await this.transcribeWith(buffer, fileName, step);
+            } catch (error) {
+                const next = chain[index + 1];
+                if (!next) throw error;
+                this.logger.warn(
+                    `Whisper (${step.model}) отказал — пробую запасной (${next.model}): ${(error as Error).message}`,
+                );
+            }
+        }
+        throw new Error("Whisper: цепочка endpoint'ов пуста");
+    }
+
+    /** Один endpoint: с сегментами, при отказе формата — без них. */
+    private async transcribeWith(
+        buffer: Buffer,
+        fileName: string,
+        endpoint: WhisperEndpoint,
+    ): Promise<WhisperTranscriptionDetailed> {
         try {
-            return await this.post(buffer, fileName, 'verbose_json', target);
+            return await this.post(buffer, fileName, 'verbose_json', endpoint);
         } catch (error) {
             if (!isClientError(error)) throw error;
             this.logger.warn(
                 `verbose_json не принят (${(error as Error).message}) — повтор без сегментов`,
             );
-            return this.post(buffer, fileName, null, target);
+            return this.post(buffer, fileName, null, endpoint);
         }
     }
 

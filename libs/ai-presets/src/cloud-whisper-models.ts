@@ -1,3 +1,4 @@
+import { CLOUDRU_DEFAULT_WHISPER_MODEL, CLOUDRU_HOST } from './cloudru.preset';
 import { GROQ_DEFAULT_WHISPER_MODEL, GROQ_HOST } from './groq.preset';
 
 /**
@@ -7,6 +8,7 @@ import { GROQ_DEFAULT_WHISPER_MODEL, GROQ_HOST } from './groq.preset';
  */
 const CLOUD_WHISPER_MODELS: Readonly<Record<string, string>> = {
     [GROQ_HOST]: GROQ_DEFAULT_WHISPER_MODEL,
+    [CLOUDRU_HOST]: CLOUDRU_DEFAULT_WHISPER_MODEL,
     'api.openai.com': 'whisper-1',
 };
 
