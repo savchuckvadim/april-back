@@ -122,6 +122,37 @@ export const GOAL_OUTCOME = {
     },
 };
 
+/**
+ * Критерии уровня холодного звонка «обсуждение КП без показа»: до цены не
+ * дошли — оба «неприменимо».
+ */
+export const KP_POINTS = [
+    point('kp.price', 'Назвал цену', 'not_applicable', null, {
+        group: 'kp',
+        mandatory: false,
+    }),
+    point(
+        'kp.decision',
+        'Выяснил, как принимается решение',
+        'not_applicable',
+        null,
+        { group: 'kp', mandatory: false },
+    ),
+];
+
+/** Уровень «обсуждение КП без показа» без итога: критерии не оценены. */
+export const KP_LEVEL = {
+    code: 'kp',
+    title: 'Обсуждение КП без показа',
+    achieved: null,
+    criteria: [
+        { checkpoint: 'kp.price', met: null },
+        { checkpoint: 'kp.decision', met: null },
+    ],
+    met: 0,
+    total: 2,
+};
+
 /** Разбор с подменой методики. */
 export const goalAnalysis = (methodology: Record<string, unknown> = {}) => ({
     callType: 'presentation',

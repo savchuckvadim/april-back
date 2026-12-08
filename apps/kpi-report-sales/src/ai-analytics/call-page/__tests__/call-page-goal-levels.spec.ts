@@ -2,6 +2,8 @@ import {
     GOAL_CHECKPOINTS,
     GOAL_OUTCOME,
     goalAnalysis,
+    KP_LEVEL,
+    KP_POINTS,
     methodologyOf,
     rowOf,
 } from './call-page-goal.fixture';
@@ -27,26 +29,6 @@ const point = (
     endSec: null,
     ...over,
 });
-
-/** Критерии младшего уровня холодного звонка «обсуждение КП без показа». */
-const KP_POINTS = [
-    point('kp.price', 'Назвал цену', 'not_applicable', { group: 'kp' }),
-    point('kp.decision', 'Выяснил, как принимается решение', 'not_applicable', {
-        group: 'kp',
-    }),
-];
-
-const KP_LEVEL = {
-    code: 'kp',
-    title: 'Обсуждение КП без показа',
-    achieved: null,
-    criteria: [
-        { checkpoint: 'kp.price', met: null },
-        { checkpoint: 'kp.decision', met: null },
-    ],
-    met: 0,
-    total: 2,
-};
 
 /** Разбор: старший уровень — как в фикстуре, младший — уровень КП. */
 const withJunior = (
