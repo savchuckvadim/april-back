@@ -20,8 +20,8 @@ import { CALL_COLD_DEMO_BLOCK } from '../contracts/call-cold-demo.contract';
  * блоков с другими правилами.
  */
 describe('правило разбора agreed_step: подключение', () => {
-    it('версия 1, типы воронки продажи, блока классификатора нет', () => {
-        expect(CALL_AGREED_STEP_RULE_VERSION).toBe(1);
+    it('версия 2, типы воронки продажи, блока классификатора нет', () => {
+        expect(CALL_AGREED_STEP_RULE_VERSION).toBe(2);
         expect(CALL_REPORT_AGREED_STEP_CALL_TYPES).toEqual([
             'cold',
             'site_lead',
@@ -31,7 +31,7 @@ describe('правило разбора agreed_step: подключение', ()
             'decision',
         ]);
         expect(ANALYSIS_RULE_SPECS.agreed_step).toEqual({
-            version: 1,
+            version: 2,
             callTypes: CALL_REPORT_AGREED_STEP_CALL_TYPES,
             block: CALL_AGREED_STEP_BLOCK,
             classifyBlock: '',
@@ -48,7 +48,7 @@ describe('правило разбора agreed_step: подключение', ()
                 CALL_AGREED_STEP_BLOCK,
             );
             expect(analysisRulesTagForType(['agreed_step'], callType)).toBe(
-                'agreed-step@1',
+                'agreed-step@2',
             );
         }
         for (const callType of [
@@ -77,13 +77,13 @@ describe('правило разбора agreed_step: подключение', ()
             CALL_COLD_DEMO_BLOCK + CALL_AGREED_STEP_BLOCK,
         );
         expect(analysisRulesTagForType(all, 'call')).toBe(
-            'cold-demo@1,agreed-step@1',
+            'cold-demo@1,agreed-step@2',
         );
         expect(renderAnalysisRulesBlock(all, 'presentation')).toBe(
             CALL_CHECKLIST_LOST_BLOCK + CALL_AGREED_STEP_BLOCK,
         );
         expect(analysisRulesTagForType(all, 'presentation')).toBe(
-            'connection-lost@1,agreed-step@1',
+            'connection-lost@1,agreed-step@2',
         );
         expect(renderAnalysisRulesBlock(all, 'site_lead')).toBe(
             CALL_AGREED_STEP_BLOCK,
@@ -100,6 +100,9 @@ describe('правило разбора agreed_step: подключение', ()
             'nextStep.kind = callback',
             'nextStep.kind = offer или invoice',
             'productsOffered пустой',
+            'priceDiscussed = false',
+            'presentationDone = false',
+            'открою вам доступ',
             'Определение типа звонка это правило не меняет.',
         ]) {
             expect(CALL_AGREED_STEP_BLOCK).toContain(marker);

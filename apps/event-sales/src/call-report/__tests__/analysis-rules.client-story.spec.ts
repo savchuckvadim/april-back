@@ -144,7 +144,7 @@ describe('правило разбора client_story: подключение', (
                 CALL_CLIENT_STORY_BLOCK,
         );
         expect(analysisRulesTagForType(all, 'cold')).toBe(
-            'cold-demo@1,agreed-step@1,client-story@1',
+            'cold-demo@1,agreed-step@2,client-story@1',
         );
         expect(renderAnalysisRulesBlock(all, 'payment')).toBe(
             CALL_CLIENT_STORY_BLOCK,
