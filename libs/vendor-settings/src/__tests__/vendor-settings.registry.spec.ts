@@ -17,7 +17,10 @@ import {
     isVendorSettingKey,
     vendorSettingOf,
 } from '../vendor-settings.registry';
-import { integerSettingValue } from '../vendor-settings.validators';
+import {
+    decimalSettingValue,
+    integerSettingValue,
+} from '../vendor-settings.validators';
 
 describe('реестр настроек вендора', () => {
     it('каждый ключ описан ровно один раз, с группой из справочника и текстами для админки', () => {
@@ -282,6 +285,27 @@ describe('реестр: цена распознавания', () => {
         expect(setting.validate?.('0')).toContain('Нужно целое число');
         expect(integerSettingValue('мусор', rule)).toBe(60);
         expect(integerSettingValue('15', rule)).toBe(15);
+    });
+
+    /** 08.12.2026: Cloud.ru платный — 36,6 копейки за минуту, цена дробная. */
+    it('цена минуты Cloud.ru — рядом с Яндексом, по умолчанию 36,6 копейки, дробь через запятую или точку', () => {
+        const rule =
+            TRANSCRIPTION_SPEND_SETTING_RULES.CLOUDRU_WHISPER_KOPECKS_PER_MINUTE;
+        const setting = vendorSettingOf('CLOUDRU_WHISPER_KOPECKS_PER_MINUTE');
+        expect(setting.group).toBe('llm-gateway');
+        expect(setting.secret).toBe(false);
+        expect(rule.defaultValue).toBe(36.6);
+        expect(decimalSettingValue(setting.defaultValue, rule)).toBe(36.6);
+        for (const value of ['36,6', '36.6', '40', '0,01', '1 000,25']) {
+            expect(setting.validate?.(value)).toBeNull();
+        }
+        for (const value of ['0', '36,666', '-5', 'дорого', '36,6,1']) {
+            expect(setting.validate?.(value)).toContain('Нужно число от 0,01');
+        }
+        expect(decimalSettingValue('мусор', rule)).toBe(36.6);
+        expect(decimalSettingValue(' 12,5 ', rule)).toBe(12.5);
+        expect(decimalSettingValue('0', rule)).toBe(0.01);
+        expect(decimalSettingValue('999999', rule)).toBe(100_000);
     });
 });
 

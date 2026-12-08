@@ -14,12 +14,13 @@ import {
     spendTotals,
     YANDEX_MIN_BILLED_SEC,
     type SpendTotals,
+    type TranscriptionSpendPrices,
 } from '../lib/transcription-spend.util';
 import {
     type SpendSlice,
     TranscriptionSpendRepository,
 } from '../repository/transcription-spend.repository';
-import { YandexSttPriceService } from './yandex-stt-price.service';
+import { TranscriptionPriceService } from './transcription-price.service';
 import {
     spendMonthDays,
     submissionKeys,
@@ -33,6 +34,17 @@ export const SPEND_TOP_CALLS = 20;
 /** Сколько сотрудников показывать у портала. */
 export const SPEND_TOP_USERS = 50;
 
+/** Цены в ответе: kopecksPerMinute — Яндекс (имя прежнее, его читает фронт). */
+const priceFields = (
+    prices: TranscriptionSpendPrices,
+): Pick<
+    TranscriptionSpendSummaryDto,
+    'kopecksPerMinute' | 'cloudruKopecksPerMinute'
+> => ({
+    kopecksPerMinute: prices.yandex,
+    cloudruKopecksPerMinute: prices.cloudru,
+});
+
 /** Расход портала за месяц — для оповещения о лимите. */
 export interface YandexMonthSpend {
     /** Месяц по Москве, YYYY-MM. */
@@ -43,8 +55,8 @@ export interface YandexMonthSpend {
 /**
  * Расход на распознавание звонков: сводка по всем порталам и подробности
  * одного портала за месяц (админка), расход портала за текущий месяц
- * (оповещение о лимите). Только чтение базы; цена минуты Яндекса — из
- * «Настроек приложения», месячный лимит портала — из настроек AI портала.
+ * (оповещение о лимите). Только чтение базы; цены минуты Яндекса и Cloud.ru —
+ * из «Настроек приложения», месячный лимит портала — из настроек AI портала.
  * Рядом со звонками — отправки в Яндекс из счётчика стража (Redis): их
  * больше, чем звонков, — звонки уходили и оплачивались повторно.
  */
@@ -54,7 +66,7 @@ export class TranscriptionSpendService {
 
     constructor(
         private readonly repository: TranscriptionSpendRepository,
-        private readonly price: YandexSttPriceService,
+        private readonly price: TranscriptionPriceService,
         private readonly portalAiSettings: PortalAiSettingsService,
         private readonly submissionStats: YandexSubmissionStatsRepository,
     ) {}
@@ -66,13 +78,13 @@ export class TranscriptionSpendService {
     ): Promise<TranscriptionSpendSummaryDto> {
         const range = spendMonthRange(month, now);
         const days = spendMonthDays(range);
-        const [kopecks, rows, budgets, sent] = await Promise.all([
-            this.price.kopecksPerMinute(),
+        const [prices, rows, budgets, sent] = await Promise.all([
+            this.price.prices(),
             this.repository.aggregate(range, 'domain'),
             this.budgets(),
             this.submissions(days),
         ]);
-        const groups = spendGroups(rows, row => row.key, kopecks);
+        const groups = spendGroups(rows, row => row.key, prices);
         // Портал мог только отправлять в Яндекс, не получив ни одной
         // расшифровки, — его строка тоже нужна.
         const domains = [
@@ -99,9 +111,9 @@ export class TranscriptionSpendService {
         );
         return {
             month: range.month,
-            kopecksPerMinute: kopecks,
+            ...priceFields(prices),
             totals: withSubmissions(
-                spendTotals(spendByProvider(rows, kopecks)),
+                spendTotals(spendByProvider(rows, prices)),
                 sent,
                 days,
             ),
@@ -121,7 +133,7 @@ export class TranscriptionSpendService {
         const monthDays = spendMonthDays(range);
         const previousDays = spendMonthDays(previous);
         const [
-            kopecks,
+            prices,
             providerRows,
             previousRows,
             dayRows,
@@ -130,7 +142,7 @@ export class TranscriptionSpendService {
             yandexBudgetRub,
             sent,
         ] = await Promise.all([
-            this.price.kopecksPerMinute(),
+            this.price.prices(),
             this.repository.aggregate(slice, 'domain'),
             this.repository.aggregate({ ...previous, domain }, 'domain'),
             this.repository.aggregate(slice, 'day'),
@@ -140,8 +152,8 @@ export class TranscriptionSpendService {
             this.submissions([...previousDays, ...monthDays]),
         ]);
 
-        const providers = spendByProvider(providerRows, kopecks);
-        const dayGroups = spendGroups(dayRows, row => row.key, kopecks);
+        const providers = spendByProvider(providerRows, prices);
+        const dayGroups = spendGroups(dayRows, row => row.key, prices);
         const days = [
             ...new Set([
                 ...dayGroups.keys(),
@@ -161,7 +173,7 @@ export class TranscriptionSpendService {
 
         const names = new Map(userRows.map(row => [row.key, row.label]));
         const users: TranscriptionSpendUserDto[] = [
-            ...spendGroups(userRows, row => row.key, kopecks),
+            ...spendGroups(userRows, row => row.key, prices),
         ]
             .map(([userId, group]) => ({
                 userId: userId || null,
@@ -178,7 +190,7 @@ export class TranscriptionSpendService {
         return {
             month: range.month,
             domain,
-            kopecksPerMinute: kopecks,
+            ...priceFields(prices),
             yandexBudgetRub,
             totals: withSubmissions(
                 spendTotals(providers),
@@ -187,7 +199,7 @@ export class TranscriptionSpendService {
                 domain,
             ),
             previousTotals: withSubmissions(
-                spendTotals(spendByProvider(previousRows, kopecks)),
+                spendTotals(spendByProvider(previousRows, prices)),
                 sent,
                 previousDays,
                 domain,
@@ -199,7 +211,7 @@ export class TranscriptionSpendService {
                 ...call,
                 rub: spendRub(
                     Math.max(call.durationSec, YANDEX_MIN_BILLED_SEC),
-                    kopecks,
+                    prices.yandex,
                 ),
             })),
         };
@@ -211,13 +223,13 @@ export class TranscriptionSpendService {
         now = new Date(),
     ): Promise<YandexMonthSpend> {
         const range = spendMonthRange(undefined, now);
-        const [kopecks, rows] = await Promise.all([
-            this.price.kopecksPerMinute(),
+        const [prices, rows] = await Promise.all([
+            this.price.prices(),
             this.repository.aggregate({ ...range, domain }, 'domain'),
         ]);
         return {
             month: range.month,
-            totals: spendTotals(spendByProvider(rows, kopecks)),
+            totals: spendTotals(spendByProvider(rows, prices)),
         };
     }
 

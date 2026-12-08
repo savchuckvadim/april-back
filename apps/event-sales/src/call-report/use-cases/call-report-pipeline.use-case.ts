@@ -21,6 +21,7 @@ import {
     TranscriptionPipelineView,
     TranscriptionRouterService,
     TranscriptionStoreService,
+    transcriptionProviderRecordOf,
     AiService,
     PortalStubGuard,
     YandexCallBusyError,
@@ -302,16 +303,19 @@ export class CallReportPipelineUseCase {
             const audioFile = audioFiles[0];
             const buffer = await bx.downloadAudioBuffer(audioFile.downloadUrl);
 
-            const { text, provider, segments } =
-                await this.transcriptionRouter.transcribe({
-                    buffer,
-                    fileName: audioFile.fileName,
-                    domain: payload.domain,
-                    durationSec: payload.durationSec,
-                    // Страж Яндекса: замок, лимит и номер операции — по звонку.
-                    callKey: dedupKey,
-                    ...(payload.retranscribe ? { fresh: true } : {}),
-                });
+            const transcribed = await this.transcriptionRouter.transcribe({
+                buffer,
+                fileName: audioFile.fileName,
+                domain: payload.domain,
+                durationSec: payload.durationSec,
+                // Страж Яндекса: замок, лимит и номер операции — по звонку.
+                callKey: dedupKey,
+                ...(payload.retranscribe ? { fresh: true } : {}),
+            });
+            const { text, segments } = transcribed;
+            // В базу — с облаком Whisper (local-whisper:cloudru): расход
+            // отличает платный Cloud.ru от бесплатных.
+            const provider = transcriptionProviderRecordOf(transcribed);
             // Заглушка портала вместо записи — сбой распознавания, а не текст.
             await this.stubGuard?.assertNotStub(text, {
                 key: dedupKey,

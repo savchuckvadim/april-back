@@ -6,6 +6,8 @@ export * from './vendor-settings.call-scan';
 export * from './vendor-settings.transcription';
 export * from './vendor-settings.konstructor';
 export {
+    type DecimalSettingRule,
+    decimalSettingValue,
     type IntegerSettingRule,
     integerSettingValue,
 } from './vendor-settings.validators';

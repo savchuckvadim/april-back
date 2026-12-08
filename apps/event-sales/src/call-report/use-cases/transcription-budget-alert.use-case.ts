@@ -53,6 +53,7 @@ export class TranscriptionBudgetAlertUseCase {
         if (budgetRub === null || budgetRub <= 0) return 'no-budget';
 
         const { month, totals } = await this.spend.yandexMonth(domain, now);
+        // rub — только Яндекс: Cloud.ru (cloudruRub) в лимит Яндекса не входит.
         if (!yandexBudgetReached(totals.rub, budgetRub)) return 'below';
 
         // Отметка ставится до отправки: две реплики приложения не пришлют

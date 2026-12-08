@@ -80,6 +80,51 @@ export function integerSettingValue(
     return Math.min(rule.max, Math.max(rule.min, parsed));
 }
 
+/**
+ * Дробная настройка (цена в копейках с долями — 36,6 копейки за минуту
+ * Cloud.ru): те же диапазон и значение по умолчанию, до двух знаков после
+ * запятой.
+ */
+export type DecimalSettingRule = IntegerSettingRule;
+
+/** Число без знака, до двух знаков после запятой или точки («36,6»). */
+function parseDecimal(value: string): number | null {
+    const text = value.trim().replace(/[\s_]/g, '').replace(',', '.');
+    if (!/^\d+(\.\d{1,2})?$/.test(text)) return null;
+    const parsed = Number(text);
+    return Number.isFinite(parsed) ? parsed : null;
+}
+
+/** 36.6 → «36,6» — как пишут по-русски. */
+const decimalText = (value: number): string =>
+    groupDigits(Math.trunc(value)) +
+    (Number.isInteger(value) ? '' : `,${String(value).split('.')[1] ?? ''}`);
+
+/** Проверка для админки: число в диапазоне правила, до двух знаков после запятой. */
+export function decimalInRange(
+    rule: DecimalSettingRule,
+): (value: string) => string | null {
+    return value => {
+        const parsed = parseDecimal(value);
+        return parsed !== null && parsed >= rule.min && parsed <= rule.max
+            ? null
+            : `Нужно число от ${decimalText(rule.min)} до ${decimalText(rule.max)}, не больше двух знаков после запятой, например 36,6`;
+    };
+}
+
+/**
+ * Значение дробной настройки при чтении — как у целой: не число —
+ * значение по умолчанию, вне диапазона — ближайшая граница.
+ */
+export function decimalSettingValue(
+    raw: string | null | undefined,
+    rule: DecimalSettingRule,
+): number {
+    const parsed = parseDecimal(raw ?? '');
+    if (parsed === null) return rule.defaultValue;
+    return Math.min(rule.max, Math.max(rule.min, parsed));
+}
+
 /** Проверка для админки: одно из допустимых значений. */
 export function oneOf(
     values: readonly string[],

@@ -1,11 +1,15 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsOptional, IsString, Matches } from 'class-validator';
 import {
-    TRANSCRIPTION_SPEND_PROVIDERS,
-    type SpendByProvider,
-    type SpendTotals,
-    type TranscriptionSpendProvider,
-} from '../lib/transcription-spend.util';
+    TranscriptionSpendProviderDto,
+    TranscriptionSpendTotalsDto,
+} from './transcription-spend-totals.dto';
+
+// Итоги и строки распознавателей — отдельным файлом (размер); имена прежние.
+export {
+    TranscriptionSpendProviderDto,
+    TranscriptionSpendTotalsDto,
+} from './transcription-spend-totals.dto';
 
 /** Запрос расхода: месяц по Москве. */
 export class TranscriptionSpendQueryDto {
@@ -21,138 +25,6 @@ export class TranscriptionSpendQueryDto {
         message: 'Месяц — в виде YYYY-MM, например 2026-11',
     })
     month?: string;
-}
-
-/** Расход по одному распознавателю. */
-export class TranscriptionSpendProviderDto implements SpendByProvider {
-    @ApiProperty({
-        description:
-            'Распознаватель: yandex — Yandex SpeechKit (платный), vibecode — VibeCode, whisper — свой Whisper, other — прочие записи.',
-        type: String,
-        enum: TRANSCRIPTION_SPEND_PROVIDERS,
-        example: 'yandex',
-    })
-    provider: TranscriptionSpendProvider;
-
-    @ApiProperty({
-        description: 'Название распознавателя для показа.',
-        type: String,
-        example: 'Яндекс',
-    })
-    label: string;
-
-    @ApiProperty({
-        description: 'Платный ли распознаватель: деньги идут только Яндексу.',
-        type: Boolean,
-        example: true,
-    })
-    paid: boolean;
-
-    @ApiProperty({
-        description: 'Сколько звонков распознано.',
-        type: Number,
-        example: 412,
-    })
-    calls: number;
-
-    @ApiProperty({
-        description:
-            'Сумма длительностей звонков, минут (один знак после запятой).',
-        type: Number,
-        example: 5320.4,
-    })
-    minutes: number;
-
-    @ApiProperty({
-        description:
-            'Оплачиваемые минуты: звонок короче 15 секунд — как 15 секунд. У бесплатных распознавателей — 0.',
-        type: Number,
-        example: 5331.2,
-    })
-    billedMinutes: number;
-
-    @ApiProperty({
-        description:
-            'Расход в рублях по цене минуты из «Настроек приложения». У бесплатных распознавателей — 0.',
-        type: Number,
-        example: 3198.72,
-    })
-    rub: number;
-
-    @ApiProperty({
-        description:
-            'Звонков без длительности: в минуты и рубли не попали, расход по ним занижен.',
-        type: Number,
-        example: 0,
-    })
-    unknownDurationCalls: number;
-}
-
-/** Итог среза: все распознаватели и отдельно Яндекс. */
-export class TranscriptionSpendTotalsDto implements SpendTotals {
-    @ApiProperty({
-        description: 'Всего распознанных звонков.',
-        type: Number,
-        example: 1250,
-    })
-    calls: number;
-
-    @ApiProperty({
-        description: 'Всего минут записей, всеми распознавателями.',
-        type: Number,
-        example: 9800.5,
-    })
-    minutes: number;
-
-    @ApiProperty({
-        description: 'Расход в рублях (только Яндекс).',
-        type: Number,
-        example: 3198.72,
-    })
-    rub: number;
-
-    @ApiProperty({
-        description: 'Звонков, распознанных Яндексом.',
-        type: Number,
-        example: 412,
-    })
-    yandexCalls: number;
-
-    @ApiProperty({
-        description: 'Минут записей, распознанных Яндексом.',
-        type: Number,
-        example: 5320.4,
-    })
-    yandexMinutes: number;
-
-    @ApiProperty({
-        description: 'Звонков без длительности во всём срезе.',
-        type: Number,
-        example: 0,
-    })
-    unknownDurationCalls: number;
-
-    @ApiProperty({
-        description:
-            'Отправок записей в Яндекс по счётчику отправок, включая повторы одного звонка: ' +
-            'Яндекс берёт деньги за каждую. Больше «звонков, распознанных Яндексом» — звонки ' +
-            'уходили и оплачивались повторно. null — счётчика за этот срез нет: дни до его ' +
-            'запуска (19.11.2026), дни старше 120 суток и разрез по сотрудникам.',
-        type: Number,
-        nullable: true,
-        example: 415,
-    })
-    yandexSubmissions: number | null;
-
-    @ApiProperty({
-        description:
-            'Минут записей во всех отправках в Яндекс по тому же счётчику (длительность по ' +
-            'телефонии, один знак после запятой); null — счётчика за срез нет.',
-        type: Number,
-        nullable: true,
-        example: 5410.7,
-    })
-    yandexSubmittedMinutes: number | null;
 }
 
 /** Строка сводки: один портал за месяц. */
@@ -211,6 +83,14 @@ export class TranscriptionSpendSummaryDto {
         example: 60,
     })
     kopecksPerMinute: number;
+
+    @ApiProperty({
+        description:
+            'Цена минуты облачного Whisper Cloud.ru в копейках (может быть дробной), по которой посчитаны рубли.',
+        type: Number,
+        example: 36.6,
+    })
+    cloudruKopecksPerMinute: number;
 
     @ApiProperty({
         description: 'Итог по всем порталам.',
@@ -352,6 +232,14 @@ export class TranscriptionSpendPortalDto {
         example: 60,
     })
     kopecksPerMinute: number;
+
+    @ApiProperty({
+        description:
+            'Цена минуты облачного Whisper Cloud.ru в копейках (может быть дробной).',
+        type: Number,
+        example: 36.6,
+    })
+    cloudruKopecksPerMinute: number;
 
     @ApiProperty({
         description:

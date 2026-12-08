@@ -1,5 +1,6 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import type { CloudWhisperProvider } from '@lib/ai-presets';
 import { EgressProxyService } from '@lib/egress-proxy';
 import {
     VENDOR_SETTINGS_READER,
@@ -25,6 +26,15 @@ export {
 export interface WhisperTranscriptionDetailed {
     text: string;
     segments: unknown;
+}
+
+/**
+ * Итог цепочки: расшифровка и какое облако ответило (Groq, Cloud.ru);
+ * null — ответил свой сервер (адрес приложения или Whisper портала).
+ */
+export interface WhisperChainTranscription
+    extends WhisperTranscriptionDetailed {
+    cloud: CloudWhisperProvider | null;
 }
 
 interface WhisperResponse {
@@ -102,12 +112,14 @@ export class WhisperCompatibleTranscriptionService {
      * `endpoint` — свой Whisper портала; не передан — общий endpoint
      * приложения (envSettings). У endpoint'а есть запасной (`fallback`) —
      * он пробуется, когда основной отказал; наружу идёт ошибка последнего.
+     * `cloud` — облако звена, которое ответило: по нему расход отличает
+     * платный Cloud.ru от бесплатных.
      */
     async transcribeDetailed(
         buffer: Buffer,
         fileName: string,
         endpoint?: WhisperEndpoint | null,
-    ): Promise<WhisperTranscriptionDetailed> {
+    ): Promise<WhisperChainTranscription> {
         const target =
             endpoint === undefined
                 ? (await this.envSettings()).endpoint
@@ -120,7 +132,12 @@ export class WhisperCompatibleTranscriptionService {
         const chain = whisperEndpointChain(target);
         for (const [index, step] of chain.entries()) {
             try {
-                return await this.transcribeWith(buffer, fileName, step);
+                const detailed = await this.transcribeWith(
+                    buffer,
+                    fileName,
+                    step,
+                );
+                return { ...detailed, cloud: step.cloud ?? null };
             } catch (error) {
                 const next = chain[index + 1];
                 if (!next) throw error;

@@ -105,6 +105,7 @@ describe('WhisperCompatibleTranscriptionService — свой Whisper', () => {
             baseUrl: 'https://api.groq.com/openai/v1',
             apiKey: 'gsk',
             model: 'whisper-large-v3-turbo',
+            cloud: 'groq',
         });
         expect(groq.defaultModel).toBe('Systran/faster-whisper-large-v3');
 
@@ -144,6 +145,8 @@ describe('WhisperCompatibleTranscriptionService — свой Whisper', () => {
         expect(result).toEqual({
             text: 'Добрый день',
             segments: [{ start: 0, end: 1 }],
+            // Свой сервер приложения — не облако.
+            cloud: null,
         });
         const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
         expect(url).toBe('http://whisper:8000/v1/audio/transcriptions');
@@ -164,7 +167,11 @@ describe('WhisperCompatibleTranscriptionService — свой Whisper', () => {
             Buffer.from('a'),
             'c.mp3',
         );
-        expect(result).toEqual({ text: 'текст', segments: null });
+        expect(result).toEqual({
+            text: 'текст',
+            segments: null,
+            cloud: null,
+        });
         const secondForm = (fetchMock.mock.calls[1] as [string, RequestInit])[1]
             .body as FormData;
         expect(secondForm.get('response_format')).toBeNull();

@@ -8,9 +8,12 @@ import {
     spendRub,
     spendTotals,
     type SpendAggregate,
+    type TranscriptionSpendPrices,
 } from '../lib/transcription-spend.util';
 
 const NOW = new Date('2026-11-13T12:00:00Z');
+/** Цены по умолчанию: Яндекс 60 копеек за минуту, Cloud.ru — 36,6. */
+const PRICES: TranscriptionSpendPrices = { yandex: 60, cloudru: 36.6 };
 
 const agg = (
     provider: string | null,
@@ -26,6 +29,17 @@ describe('transcription-spend.util — расход на распознаван�
         expect(spendProviderOf('Yandex SpeechKit')).toBe('yandex');
         expect(spendProviderOf('bitrix-vibecode')).toBe('vibecode');
         expect(spendProviderOf('local-whisper')).toBe('whisper');
+        // С 08.12.2026 облачный Whisper пишется с облаком.
+        expect(spendProviderOf('local-whisper:groq')).toBe('whisper-groq');
+        expect(spendProviderOf('local-whisper:cloudru')).toBe(
+            'whisper-cloudru',
+        );
+        expect(spendProviderOf(' Local-Whisper:CloudRu ')).toBe(
+            'whisper-cloudru',
+        );
+        expect(spendProviderOf('whisper')).toBe('whisper');
+        // Облако без whisper — не Whisper.
+        expect(spendProviderOf('cloudru')).toBe('other');
         expect(spendProviderOf('openai')).toBe('other');
         expect(spendProviderOf(null)).toBe('other');
     });
@@ -79,7 +93,7 @@ describe('transcription-spend.util — расход на распознаван�
                 agg('Yandex', 1, 600),
                 agg('local-whisper', 0, 0),
             ],
-            60,
+            PRICES,
         );
         expect(providers.map(item => item.provider)).toEqual([
             'yandex',
@@ -106,6 +120,7 @@ describe('transcription-spend.util — расход на распознаван�
             calls: 14,
             minutes: 90,
             rub: 36.15,
+            cloudruRub: 0,
             yandexCalls: 4,
             yandexMinutes: 60,
             unknownDurationCalls: 1,
@@ -117,7 +132,9 @@ describe('transcription-spend.util — расход на распознаван�
 
     it('итог без Яндекса — нули у Яндекса; пустой срез — нули', () => {
         expect(
-            spendTotals(spendByProvider([agg('bitrix-vibecode', 2, 120)], 60)),
+            spendTotals(
+                spendByProvider([agg('bitrix-vibecode', 2, 120)], PRICES),
+            ),
         ).toMatchObject({
             calls: 2,
             rub: 0,
@@ -128,6 +145,7 @@ describe('transcription-spend.util — расход на распознаван�
             calls: 0,
             minutes: 0,
             rub: 0,
+            cloudruRub: 0,
             yandexCalls: 0,
             yandexMinutes: 0,
             unknownDurationCalls: 0,
@@ -142,9 +160,72 @@ describe('transcription-spend.util — расход на распознаван�
             { ...agg('bitrix-vibecode', 2, 120), key: 'b' },
             { ...agg('yandex', 1, 60), key: 'b' },
         ];
-        const groups = spendGroups(rows, row => row.key, 60);
+        const groups = spendGroups(rows, row => row.key, PRICES);
         expect([...groups.keys()]).toEqual(['a', 'b']);
         expect(groups.get('a')?.totals.rub).toBe(0.6);
         expect(groups.get('b')?.totals).toMatchObject({ calls: 3, rub: 0.6 });
+    });
+});
+
+/** 08.12.2026: облачный Whisper — Groq бесплатно, Cloud.ru платный. */
+describe('transcription-spend.util — Whisper по облакам', () => {
+    const rows = [
+        agg('yandex', 1, 10, 15),
+        agg('local-whisper:cloudru', 3, 600, 615),
+        agg('local-whisper:groq', 2, 300),
+        agg('local-whisper', 1, 60),
+    ];
+
+    it('строки по облакам в порядке показа; Cloud.ru — по фактическим секундам, без минимума 15 с', () => {
+        const providers = spendByProvider(rows, PRICES);
+        expect(providers.map(item => [item.provider, item.label])).toEqual([
+            ['yandex', 'Яндекс'],
+            ['whisper-groq', 'Whisper · Groq'],
+            ['whisper-cloudru', 'Whisper · Cloud.ru'],
+            ['whisper', 'Свой Whisper'],
+        ]);
+        expect(providers[2]).toEqual({
+            provider: 'whisper-cloudru',
+            label: 'Whisper · Cloud.ru',
+            paid: true,
+            calls: 3,
+            minutes: 10,
+            // Не 10,3 (615 с): у Cloud.ru минимума нет.
+            billedMinutes: 10,
+            rub: 3.66,
+            unknownDurationCalls: 0,
+        });
+        expect(providers[1]).toMatchObject({
+            paid: false,
+            billedMinutes: 0,
+            rub: 0,
+        });
+        expect(providers[3]).toMatchObject({ paid: false, rub: 0 });
+        // Яндекс — как раньше: 10 с считаются как 15 с.
+        expect(providers[0]).toMatchObject({ billedMinutes: 0.3, rub: 0.15 });
+    });
+
+    it('итог: rub — только Яндекс, Cloud.ru — отдельно в cloudruRub', () => {
+        expect(spendTotals(spendByProvider(rows, PRICES))).toMatchObject({
+            calls: 7,
+            rub: 0.15,
+            cloudruRub: 3.66,
+            yandexCalls: 1,
+        });
+    });
+
+    it('цена Cloud.ru своя и может быть дробной; округление до копеек', () => {
+        const cloudru = [agg('local-whisper:cloudru', 1, 600)];
+        expect(
+            spendByProvider(cloudru, { yandex: 60, cloudru: 40 })[0].rub,
+        ).toBe(4);
+        expect(
+            spendByProvider([agg('local-whisper:cloudru', 1, 7)], PRICES)[0]
+                .rub,
+        ).toBe(0.04);
+        // Цена Яндекса на Cloud.ru не влияет.
+        expect(
+            spendByProvider(cloudru, { yandex: 1000, cloudru: 36.6 })[0].rub,
+        ).toBe(3.66);
     });
 });

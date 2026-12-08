@@ -1,19 +1,30 @@
+import {
+    CLOUD_WHISPER_PROVIDERS,
+    type CloudWhisperProvider,
+} from '@lib/ai-presets';
+export * from './transcription-spend-month.util';
+export * from './transcription-spend-alert.util';
+
 /**
  * Расход на распознавание звонков — чистые правила без DI и Prisma
  * (13.11.2026: «какой портал сколько денег съел»).
  *
- * Платит April только Яндексу: VibeCode и свой Whisper в расходе — нули.
+ * Платит April Яндексу и, с 08.12.2026, Cloud.ru (облачный Whisper в
+ * запасе за Groq). VibeCode, Groq и свой Whisper в расходе — нули.
  * Яндекс считает посекундно, пару каналов — как один, а звонок короче
- * 15 секунд — как 15 секунд. Длительность берётся из строки транскрибации
- * (телефония), не из файла записи: расхождение со счётом Яндекса —
- * секунды на звонок. Не видны и попытки, когда Яндекс сорвался и звонок
- * распознал запасной: за них Яндекс, вероятно, взял деньги.
+ * 15 секунд — как 15 секунд; Cloud.ru — по фактическим секундам, без
+ * минимума. Длительность берётся из строки транскрибации (телефония), не из
+ * файла записи: расхождение со счётом — секунды на звонок. Не видны и
+ * попытки, когда распознаватель сорвался и звонок распознал запасной: за
+ * них, вероятно, тоже взяли деньги.
  */
 
 /** Распознаватели в сводке расхода, в порядке показа. */
 export const TRANSCRIPTION_SPEND_PROVIDERS = [
     'yandex',
     'vibecode',
+    'whisper-groq',
+    'whisper-cloudru',
     'whisper',
     'other',
 ] as const;
@@ -26,25 +37,57 @@ export const TRANSCRIPTION_SPEND_PROVIDER_LABELS: Readonly<
 > = {
     yandex: 'Яндекс',
     vibecode: 'VibeCode',
+    'whisper-groq': 'Whisper · Groq',
+    'whisper-cloudru': 'Whisper · Cloud.ru',
     whisper: 'Свой Whisper',
     other: 'Другой',
 };
 
-/** Платный — только Яндекс. */
+/** Облако Whisper → строка расхода. */
+const WHISPER_CLOUD_SPEND: Readonly<
+    Record<CloudWhisperProvider, TranscriptionSpendProvider>
+> = {
+    groq: 'whisper-groq',
+    cloudru: 'whisper-cloudru',
+};
+
+/** Цены распознавания, копеек за минуту записи (из «Настроек приложения»). */
+export interface TranscriptionSpendPrices {
+    yandex: number;
+    cloudru: number;
+}
+
+/**
+ * Тариф платного распознавателя: по какой цене и с минимумом ли
+ * (Яндекс — звонок короче 15 с как 15 с, Cloud.ru — по факту).
+ */
+interface SpendTariff {
+    price: keyof TranscriptionSpendPrices;
+    minimumBilled: boolean;
+}
+
+const SPEND_TARIFFS: Readonly<
+    Partial<Record<TranscriptionSpendProvider, SpendTariff>>
+> = {
+    yandex: { price: 'yandex', minimumBilled: true },
+    'whisper-cloudru': { price: 'cloudru', minimumBilled: false },
+};
+
+/** Платные — Яндекс и Cloud.ru. */
 export const isPaidSpendProvider = (
     provider: TranscriptionSpendProvider,
-): boolean => provider === 'yandex';
+): boolean => SPEND_TARIFFS[provider] !== undefined;
 
 /** Звонок короче этого Яндекс тарифицирует как 15 секунд. */
 export const YANDEX_MIN_BILLED_SEC = 15;
 
-/** Смещение Москвы от UTC, часов (перехода на летнее время нет). */
-export const MOSCOW_UTC_OFFSET_HOURS = 3;
-
 /**
  * Распознаватель по значению колонки `transcriptions.provider`: роутер
- * пишет `yandex`, `bitrix-vibecode`, `local-whisper`; старые строки могли
- * писать иначе — сравнение без регистра и по вхождению.
+ * пишет `yandex`, `bitrix-vibecode`, `local-whisper`, с 08.12.2026 у
+ * облачного Whisper — с облаком (`local-whisper:groq`,
+ * `local-whisper:cloudru`); старые строки могли писать иначе — сравнение
+ * без регистра и по вхождению. Whisper без облака (старые строки, свой
+ * сервер, длинные звонки кусками) — «Свой Whisper».
  */
 export function spendProviderOf(
     raw: string | null | undefined,
@@ -52,60 +95,9 @@ export function spendProviderOf(
     const value = (raw ?? '').trim().toLowerCase();
     if (value.startsWith('yandex')) return 'yandex';
     if (value.includes('vibecode')) return 'vibecode';
-    if (value.includes('whisper')) return 'whisper';
-    return 'other';
-}
-
-/** Месяц расхода и его границы в UTC (месяц — по Москве). */
-export interface SpendMonthRange {
-    /** Месяц в виде YYYY-MM. */
-    month: string;
-    /** Начало месяца по Москве, включительно. */
-    from: Date;
-    /** Начало следующего месяца по Москве, не включительно. */
-    to: Date;
-}
-
-const MONTH_RE = /^(\d{4})-(0[1-9]|1[0-2])$/;
-
-const monthKey = (year: number, monthIndex: number): string =>
-    `${year}-${String(monthIndex + 1).padStart(2, '0')}`;
-
-const moscowMonthStart = (year: number, monthIndex: number): Date =>
-    new Date(Date.UTC(year, monthIndex, 1, -MOSCOW_UTC_OFFSET_HOURS));
-
-/** Текущий месяц по Москве: YYYY-MM. */
-export function currentMoscowMonth(now: Date): string {
-    const moscow = new Date(
-        now.getTime() + MOSCOW_UTC_OFFSET_HOURS * 3_600_000,
-    );
-    return monthKey(moscow.getUTCFullYear(), moscow.getUTCMonth());
-}
-
-/**
- * Границы месяца по Москве. `month` не задан или кривой — текущий месяц.
- * `shift` сдвигает месяц: −1 — предыдущий.
- */
-export function spendMonthRange(
-    month: string | undefined,
-    now: Date,
-    shift = 0,
-): SpendMonthRange {
-    const match = MONTH_RE.exec(month ?? '') ?? [
-        '',
-        ...currentMoscowMonth(now).split('-'),
-    ];
-    const total = Number(match[1]) * 12 + Number(match[2]) - 1 + shift;
-    const year = Math.floor(total / 12);
-    const monthIndex = total % 12;
-    return {
-        month: monthKey(year, monthIndex),
-        from: moscowMonthStart(year, monthIndex),
-        to: moscowMonthStart(
-            monthIndex === 11 ? year + 1 : year,
-            (monthIndex + 1) % 12,
-        ),
-    };
+    if (!value.includes('whisper')) return 'other';
+    const cloud = CLOUD_WHISPER_PROVIDERS.find(item => value.includes(item));
+    return cloud ? WHISPER_CLOUD_SPEND[cloud] : 'whisper';
 }
 
 /** Рубли за оплачиваемые секунды по цене минуты в копейках; до копеек. */
@@ -158,11 +150,14 @@ export interface SpendByProvider {
     unknownDurationCalls: number;
 }
 
-/** Итог среза: все распознаватели и отдельно платный Яндекс. */
+/** Итог среза: все распознаватели, отдельно Яндекс и Cloud.ru. */
 export interface SpendTotals {
     calls: number;
     minutes: number;
+    /** Рубли Яндекса (по ним и месячный лимит); Cloud.ru — в cloudruRub. */
     rub: number;
+    /** Рубли облачного Whisper Cloud.ru. */
+    cloudruRub: number;
     yandexCalls: number;
     yandexMinutes: number;
     unknownDurationCalls: number;
@@ -175,11 +170,21 @@ export interface SpendTotals {
     yandexSubmittedMinutes: number | null;
 }
 
-interface ProviderSums {
-    calls: number;
-    knownSec: number;
-    billedSec: number;
-    unknownCalls: number;
+type ProviderSums = Omit<SpendAggregate, 'provider'>;
+
+/** Оплачиваемые минуты и рубли распознавателя по его тарифу; бесплатный — нули. */
+function providerCost(
+    provider: TranscriptionSpendProvider,
+    sum: ProviderSums,
+    prices: TranscriptionSpendPrices,
+): Pick<SpendByProvider, 'billedMinutes' | 'rub'> {
+    const tariff = SPEND_TARIFFS[provider];
+    if (!tariff) return { billedMinutes: 0, rub: 0 };
+    const sec = tariff.minimumBilled ? sum.billedSec : sum.knownSec;
+    return {
+        billedMinutes: spendMinutes(sec),
+        rub: spendRub(sec, prices[tariff.price]),
+    };
 }
 
 /**
@@ -189,7 +194,7 @@ interface ProviderSums {
  */
 export function spendByProvider(
     rows: readonly SpendAggregate[],
-    kopecksPerMinute: number,
+    prices: TranscriptionSpendPrices,
 ): SpendByProvider[] {
     const sums = new Map<TranscriptionSpendProvider, ProviderSums>();
     for (const row of rows) {
@@ -209,16 +214,14 @@ export function spendByProvider(
     return TRANSCRIPTION_SPEND_PROVIDERS.flatMap(provider => {
         const sum = sums.get(provider);
         if (!sum || sum.calls === 0) return [];
-        const paid = isPaidSpendProvider(provider);
         return [
             {
                 provider,
                 label: TRANSCRIPTION_SPEND_PROVIDER_LABELS[provider],
-                paid,
+                paid: isPaidSpendProvider(provider),
                 calls: sum.calls,
                 minutes: spendMinutes(sum.knownSec),
-                billedMinutes: paid ? spendMinutes(sum.billedSec) : 0,
-                rub: paid ? spendRub(sum.billedSec, kopecksPerMinute) : 0,
+                ...providerCost(provider, sum, prices),
                 unknownDurationCalls: sum.unknownCalls,
             },
         ];
@@ -233,12 +236,14 @@ export function spendTotals(
     providers: readonly SpendByProvider[],
 ): SpendTotals {
     const yandex = providers.find(item => item.provider === 'yandex');
+    const cloudru = providers.find(item => item.provider === 'whisper-cloudru');
     const sum = (pick: (item: SpendByProvider) => number): number =>
         providers.reduce((total, item) => total + pick(item), 0);
     return {
         calls: sum(item => item.calls),
         minutes: Math.round(sum(item => item.minutes) * 10) / 10,
-        rub: Math.round(sum(item => item.rub) * 100) / 100,
+        rub: yandex?.rub ?? 0,
+        cloudruRub: cloudru?.rub ?? 0,
         yandexCalls: yandex?.calls ?? 0,
         yandexMinutes: yandex?.minutes ?? 0,
         unknownDurationCalls: sum(item => item.unknownDurationCalls),
@@ -254,7 +259,7 @@ export function spendTotals(
 export function spendGroups<T extends SpendAggregate>(
     rows: readonly T[],
     keyOf: (row: T) => string,
-    kopecksPerMinute: number,
+    prices: TranscriptionSpendPrices,
 ): Map<string, { providers: SpendByProvider[]; totals: SpendTotals }> {
     const grouped = new Map<string, T[]>();
     for (const row of rows) {
@@ -266,61 +271,8 @@ export function spendGroups<T extends SpendAggregate>(
         { providers: SpendByProvider[]; totals: SpendTotals }
     >();
     for (const [key, group] of grouped) {
-        const providers = spendByProvider(group, kopecksPerMinute);
+        const providers = spendByProvider(group, prices);
         result.set(key, { providers, totals: spendTotals(providers) });
     }
     return result;
-}
-
-const SPEND_MONTH_NAMES = [
-    'январь',
-    'февраль',
-    'март',
-    'апрель',
-    'май',
-    'июнь',
-    'июль',
-    'август',
-    'сентябрь',
-    'октябрь',
-    'ноябрь',
-    'декабрь',
-] as const;
-
-/** «ноябрь 2026» из YYYY-MM; кривой месяц — как есть. */
-export function spendMonthLabel(month: string): string {
-    const match = MONTH_RE.exec(month);
-    return match
-        ? `${SPEND_MONTH_NAMES[Number(match[2]) - 1]} ${match[1]}`
-        : month;
-}
-
-/** Достигнут ли месячный лимит Яндекса; лимит не задан — нет. */
-export function yandexBudgetReached(
-    spentRub: number,
-    budgetRub: number | null | undefined,
-): boolean {
-    return (
-        typeof budgetRub === 'number' && budgetRub > 0 && spentRub >= budgetRub
-    );
-}
-
-/**
- * Оповещение о достигнутом месячном лимите Яндекса (16.11.2026). Только
- * сообщает: маршрут распознавания не меняется — отключать Яндекс и на что
- * его заменить, решает человек в настройках AI портала.
- */
-export function yandexBudgetAlertText(input: {
-    domain: string;
-    month: string;
-    budgetRub: number;
-    totals: Pick<SpendTotals, 'rub' | 'yandexMinutes' | 'yandexCalls'>;
-}): string {
-    return (
-        `Яндекс: портал ${input.domain} за ${spendMonthLabel(input.month)} потратил на распознавание ` +
-        `${input.totals.rub.toFixed(2)} ₽ — месячный лимит ${input.budgetRub} ₽ достигнут ` +
-        `(${input.totals.yandexCalls} звонков, ${input.totals.yandexMinutes} мин). ` +
-        'Маршрут распознавания не менялся: Яндекс продолжает распознавать. ' +
-        'Тратить меньше — в настройках AI портала, карточка «Кто распознаёт звонки».'
-    );
 }

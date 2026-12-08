@@ -125,6 +125,9 @@ export class ChunkedRouteRunner {
                 });
             }
         }
+        // Облако Whisper (whisperCloud) кусками не помечается: куски могли
+        // распознать разные облака, в базу идёт прежний провайдер
+        // («local-whisper»), и в расходе такой звонок — «Свой Whisper».
         return { text: result.text, provider, segments: result.segments };
     }
 

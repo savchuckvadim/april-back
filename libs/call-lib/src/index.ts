@@ -10,6 +10,7 @@ export * from './transcription/services/transcription-call-state.service';
 export * from './transcription/provider/transcription-provider.module';
 export * from './transcription/provider/transcription-router.service';
 export * from './transcription/provider/transcription-prefs.util';
+export * from './transcription/provider/transcription-provider-record.util';
 export * from './transcription/provider/yandex-submission.errors';
 export * from './transcription/provider/yandex-submission.module';
 export * from './transcription/provider/portal-stub.errors';

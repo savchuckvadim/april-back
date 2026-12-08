@@ -51,7 +51,12 @@ export const makeWhisper = (configured = false) => ({
     defaultModel: 'Systran/faster-whisper-large-v3',
     transcribeDetailed: jest
         .fn()
-        .mockResolvedValue({ text: 'whisper text', segments: null }),
+        // cloud: null — ответил свой сервер, не облако.
+        .mockResolvedValue({
+            text: 'whisper text',
+            segments: null,
+            cloud: null,
+        }),
 });
 
 /** Настройки AI портала: по умолчанию строки нет — действуют env. */

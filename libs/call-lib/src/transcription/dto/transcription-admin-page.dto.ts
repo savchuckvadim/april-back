@@ -64,7 +64,9 @@ export class TranscriptionAdminPageQueryDto {
 
     @ApiPropertyOptional({
         description:
-            'Распознаватель, как записан в базе: yandex, bitrix-vibecode, local-whisper.',
+            'Распознаватель, как записан в базе: yandex, bitrix-vibecode, local-whisper; ' +
+            'с 08.12.2026 облачный Whisper — с облаком: local-whisper:groq, local-whisper:cloudru. ' +
+            'Сравнение точное.',
         type: String,
         example: 'yandex',
     })

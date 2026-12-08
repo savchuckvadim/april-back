@@ -28,6 +28,12 @@ export interface WhisperEndpoint {
     baseUrl: string;
     apiKey: string | null;
     model: string;
+    /**
+     * Облако по ключу, если endpoint — облачный (Groq, Cloud.ru): по нему
+     * расход отличает платный Cloud.ru от бесплатного. Свой сервер
+     * (TRANSCRIPTION_WHISPER_BASE_URL или Whisper портала) — без облака.
+     */
+    cloud?: CloudWhisperProvider;
     /** Запасной endpoint: пробуется, если этот отказал. Нет — null или пусто. */
     fallback?: WhisperEndpoint | null;
 }
@@ -68,6 +74,7 @@ function cloudEndpointOf(
                   baseUrl: GROQ_BASE_URL,
                   apiKey: groq.apiKey,
                   model: groq.whisperModel,
+                  cloud: provider,
               }
             : null;
     }
@@ -79,6 +86,7 @@ function cloudEndpointOf(
               model:
                   read(CLOUDRU_WHISPER_MODEL_KEY) ||
                   CLOUDRU_DEFAULT_WHISPER_MODEL,
+              cloud: provider,
           }
         : null;
 }

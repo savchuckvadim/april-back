@@ -18,7 +18,13 @@ import {
 const DOMAIN = 'gsr.bitrix24.ru';
 const NOW = new Date('2026-11-16T09:00:00Z');
 
-function setup(options: { budgetRub: number | null; spentRub: number }) {
+function setup(options: {
+    budgetRub: number | null;
+    /** Расход на Яндекс за месяц, рублей. */
+    spentRub: number;
+    /** Расход на Cloud.ru (тоже платный), рублей; в лимит Яндекса не входит. */
+    cloudruRub?: number;
+}) {
     const claimed = new Set<string>();
     const redis = {
         set: jest.fn((key: string) => {
@@ -41,6 +47,7 @@ function setup(options: { budgetRub: number | null; spentRub: number }) {
             month: '2026-11',
             totals: {
                 rub: options.spentRub,
+                cloudruRub: options.cloudruRub ?? 0,
                 yandexCalls: 120,
                 yandexMinutes: 2600,
             },
@@ -107,6 +114,30 @@ describe('TranscriptionBudgetAlertUseCase — месячный лимит Янд
         expect(meta).toEqual({ telegram: true, domain: DOMAIN });
     });
 
+    it('Cloud.ru в лимит Яндекса не входит: вместе за лимитом, Яндекс отдельно — нет', async () => {
+        const { useCase, redis } = setup({
+            budgetRub: 1500,
+            spentRub: 1000,
+            cloudruRub: 900,
+        });
+
+        await expect(useCase.check(DOMAIN, NOW)).resolves.toBe('below');
+        expect(redis.set).not.toHaveBeenCalled();
+        expect(warn).not.toHaveBeenCalled();
+    });
+
+    it('в тексте оповещения — сумма только Яндекса', async () => {
+        const { useCase } = setup({
+            budgetRub: 1500,
+            spentRub: 1560,
+            cloudruRub: 300,
+        });
+
+        await expect(useCase.check(DOMAIN, NOW)).resolves.toBe('alerted');
+        const [text] = warn.mock.calls[0] as [string];
+        expect(text).toContain('потратил на распознавание 1560.00 ₽');
+    });
+
     it('подняли лимит — у нового значения своя отметка', () => {
         expect(
             yandexBudgetAlertKey('GSR.bitrix24.ru', '2026-11', 1500),
@@ -133,7 +164,11 @@ describe('правила лимита Яндекса', () => {
             domain: DOMAIN,
             month: '2026-01',
             budgetRub: 700,
-            totals: { rub: 724.15, yandexCalls: 40, yandexMinutes: 1206.9 },
+            totals: {
+                rub: 724.15,
+                yandexCalls: 40,
+                yandexMinutes: 1206.9,
+            },
         });
         expect(text).toContain('за январь 2026');
         expect(text).toContain('724.15 ₽ — месячный лимит 700 ₽ достигнут');

@@ -331,6 +331,9 @@ export class TranscriptionRouterService {
             text: detailed.text,
             provider: 'local-whisper',
             segments: nonEmpty(whisperSegmentsOf(detailed.segments)),
+            // Облако — для записи в базу (transcriptionProviderRecordOf):
+            // расход отличает платный Cloud.ru от бесплатных.
+            ...(detailed.cloud ? { whisperCloud: detailed.cloud } : {}),
         };
     }
 

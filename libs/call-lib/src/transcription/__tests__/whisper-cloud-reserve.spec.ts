@@ -60,7 +60,11 @@ describe('WhisperCompatibleTranscriptionService — запасное облак�
     it('Groq ответил — Cloud.ru не трогаем', async () => {
         fetchMock.mockResolvedValueOnce(reply(200, { text: 'привет' }));
 
-        await expect(transcribe()).resolves.toMatchObject({ text: 'привет' });
+        await expect(transcribe()).resolves.toEqual({
+            text: 'привет',
+            segments: null,
+            cloud: 'groq',
+        });
         expect(sent().map(request => request.url)).toEqual([GROQ_URL]);
         expect(warn).not.toHaveBeenCalled();
     });
@@ -75,6 +79,8 @@ describe('WhisperCompatibleTranscriptionService — запасное облак�
         await expect(transcribe()).resolves.toEqual({
             text: 'из Cloud.ru',
             segments: [{ start: 0 }],
+            // Ответил запасной — в расход пойдёт платный Cloud.ru.
+            cloud: 'cloudru',
         });
         expect(sent()).toEqual([
             {
@@ -102,7 +108,11 @@ describe('WhisperCompatibleTranscriptionService — запасное облак�
             .mockRejectedValueOnce(new TypeError('fetch failed'))
             .mockResolvedValueOnce(reply(200, { text: 'ок' }));
 
-        await expect(transcribe()).resolves.toMatchObject({ text: 'ок' });
+        await expect(transcribe()).resolves.toEqual({
+            text: 'ок',
+            segments: null,
+            cloud: 'cloudru',
+        });
         expect(sent().map(request => request.url)).toEqual([
             GROQ_URL,
             CLOUDRU_URL,
@@ -119,7 +129,7 @@ describe('WhisperCompatibleTranscriptionService — запасное облак�
                 ...BOTH,
                 TRANSCRIPTION_CLOUD_WHISPER_ORDER: 'cloudru,groq',
             }),
-        ).resolves.toMatchObject({ text: 'из Groq' });
+        ).resolves.toEqual({ text: 'из Groq', segments: null, cloud: 'groq' });
         expect(sent().map(request => request.url)).toEqual([
             CLOUDRU_URL,
             GROQ_URL,
@@ -134,6 +144,7 @@ describe('WhisperCompatibleTranscriptionService — запасное облак�
         await expect(transcribe()).resolves.toEqual({
             text: 'только текст',
             segments: null,
+            cloud: 'groq',
         });
         expect(sent().map(request => [request.url, request.format])).toEqual([
             [GROQ_URL, 'verbose_json'],
@@ -163,5 +174,21 @@ describe('WhisperCompatibleTranscriptionService — запасное облак�
             }),
         ).rejects.toThrow('Whisper (large-v3-turbo) failed [503]');
         expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('свой Whisper портала ответил — облака нет (cloud: null)', async () => {
+        fetchMock.mockResolvedValueOnce(reply(200, { text: 'с GPU клиента' }));
+
+        await expect(
+            makeService(BOTH).transcribeDetailed(Buffer.from('a'), 'c.mp3', {
+                baseUrl: 'http://client-gpu:9000/v1',
+                apiKey: null,
+                model: 'large-v3-turbo',
+            }),
+        ).resolves.toEqual({
+            text: 'с GPU клиента',
+            segments: null,
+            cloud: null,
+        });
     });
 });

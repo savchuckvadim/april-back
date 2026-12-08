@@ -1,5 +1,6 @@
 import {
     WHISPER_ENV_KEYS,
+    type WhisperEndpoint,
     whisperEndpointChain,
     whisperEnvSettingsOf,
 } from '../services/whisper-env-settings';
@@ -12,15 +13,17 @@ import {
 const settingsOf = (values: Record<string, string>) =>
     whisperEnvSettingsOf(key => values[key]);
 
-const GROQ = {
+const GROQ: WhisperEndpoint = {
     baseUrl: 'https://api.groq.com/openai/v1',
     apiKey: 'gsk',
     model: 'whisper-large-v3-turbo',
+    cloud: 'groq',
 };
-const CLOUDRU = {
+const CLOUDRU: WhisperEndpoint = {
     baseUrl: 'https://foundation-models.api.cloud.ru/v1',
     apiKey: 'cloud-key',
     model: 'openai/whisper-large-v3',
+    cloud: 'cloudru',
 };
 const BOTH = { GROQ_API_KEY: 'gsk', CLOUDRU_API_KEY: 'cloud-key' };
 
@@ -99,7 +102,12 @@ describe('whisperEnvSettingsOf — облака по ключу', () => {
         ).toBe('openai/whisper-next');
     });
 
-    it('свой адрес Whisper важнее облаков: он один, запасных нет', () => {
+    it('у облачного звена записано облако — по нему расход отличает платный Cloud.ru', () => {
+        const chain = whisperEndpointChain(settingsOf(BOTH).endpoint ?? GROQ);
+        expect(chain.map(step => step.cloud)).toEqual(['groq', 'cloudru']);
+    });
+
+    it('свой адрес Whisper важнее облаков: он один, запасных нет, облака нет', () => {
         const settings = settingsOf({
             ...BOTH,
             TRANSCRIPTION_WHISPER_BASE_URL: 'http://whisper:8000/v1/',

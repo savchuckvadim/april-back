@@ -1,3 +1,4 @@
+import type { CloudWhisperProvider } from '@lib/ai-presets';
 import type { TranscriptSegment } from '../types/transcript-segment.types';
 import type { TranscriptionProvider } from './transcription-provider.types';
 
@@ -32,4 +33,10 @@ export interface TranscribeCallResult {
     provider: TranscriptionProvider;
     /** Сегменты с таймкодами (П6); null — провайдер их не дал. */
     segments: TranscriptSegment[] | null;
+    /**
+     * Какое облако ответило за Whisper (Groq, Cloud.ru); нет — свой сервер
+     * или не Whisper. Длинный звонок кусками облако не помечает: там
+     * провайдер — «больше всего секунд» среди кусков (chunked-route-runner).
+     */
+    whisperCloud?: CloudWhisperProvider;
 }
