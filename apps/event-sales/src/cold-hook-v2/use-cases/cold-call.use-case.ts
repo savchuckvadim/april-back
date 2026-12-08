@@ -28,6 +28,8 @@ export class ColdCallV2UseCase {
     constructor(
         private readonly portal: PortalModel,
         private readonly bitrix: BitrixService,
+        /** false — «ОП Текущая история работы» не трогаем (старый формат gsirk). */
+        private readonly writeOpHistory: boolean = true,
     ) {}
 
     /**
@@ -67,10 +69,12 @@ export class ColdCallV2UseCase {
         const dealsFlowService = new ColdDealFlowService(
             this.bitrix,
             this.portal,
+            this.writeOpHistory,
         );
         const entityFlowService = new ColdCallBxEntityFlowService(
             this.bitrix,
             this.portal,
+            this.writeOpHistory,
         );
         const taskFlowService = new ColdTaskFlowService(
             this.bitrix,

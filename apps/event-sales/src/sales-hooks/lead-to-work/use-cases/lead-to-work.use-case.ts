@@ -575,6 +575,7 @@ export class LeadToWorkUseCase
             {
                 assignBaseDealTitle: await this.baseDealTitleAssign(ctx.domain),
             },
+            !(await this.opHistoryLegacy(ctx.domain)),
         );
 
         // Накопитель: что запланировали по каждому лиду. Реальные id
@@ -917,6 +918,23 @@ export class LeadToWorkUseCase
      * по умолчанию да). Настройки не прочитались — как по умолчанию: заявка
      * важнее названия.
      */
+    /**
+     * «ОП Текущая история работы» в формате старого приложения
+     * (`with_op_history_legacy`): там «взять в работу» поле не трогало.
+     * Настройки не прочитались — пишем, как в новом формате.
+     */
+    private async opHistoryLegacy(domain: string): Promise<boolean> {
+        try {
+            const settings = await this.appSettings.resolve(
+                domain,
+                EnumPortalAppCode.eventSales,
+            );
+            return Boolean(settings.withOpHistoryLegacy);
+        } catch {
+            return false;
+        }
+    }
+
     private async baseDealTitleAssign(domain: string): Promise<boolean> {
         try {
             const settings = await this.appSettings.resolve(

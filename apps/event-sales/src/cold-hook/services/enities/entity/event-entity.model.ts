@@ -26,6 +26,8 @@ export class EventEntityModel {
         private readonly deadline: BitrixDateTime,
         private readonly eventResponsible: string,
         private readonly eventXoCreated: string,
+        /** false — «ОП Текущая история работы» не трогаем (старый формат gsirk). */
+        private readonly writeOpHistory: boolean = true,
     ) {
         if (!entity) {
             this.logger.log('создаем новую сущность' + entityType);
@@ -47,6 +49,11 @@ export class EventEntityModel {
                 const value = this.getCurrentValueByCode(code);
                 const field = this.getPortalFieldByCode(code);
                 if (!field) return;
+                if (
+                    code === ColdEntityCodesEnum.op_history &&
+                    !this.writeOpHistory
+                )
+                    return;
                 const bitrixId = this.getBitrixIdByPortalField(field);
                 if (!this.hasField(bitrixId)) return;
                 result[bitrixId] = value ?? '';

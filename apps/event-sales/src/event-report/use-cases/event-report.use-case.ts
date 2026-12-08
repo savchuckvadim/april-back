@@ -18,6 +18,7 @@ import { EventReportDealFlowService } from '../services/deal/event-report-deal-f
 import { EventReportTaskFlowService } from '../services/task/event-report-task-flow.service';
 import { EventReportKpiFlowService } from '../services/kpi-list/event-report-kpi-flow.service';
 import { EventReportPostFailService } from '../services/post-fail/event-report-post-fail.service';
+import { opHistoryLegacyAuthor } from '../services/entity/op-history-legacy.util';
 import { EventReportSettingsResolver } from '../services/settings/event-report-settings.resolver';
 import { EventReportLeadRelationService } from '../services/lead/event-report-lead-relation.service';
 import {
@@ -113,6 +114,12 @@ export class EventReportUseCase {
         ctx.setFieldPolicySettings(await this.settings.fieldPolicy(dto.domain));
         ctx.setStageRuleSettings(await this.settings.stageRule(dto.domain));
         ctx.setPostFailSettings(await this.settings.postFail(dto.domain));
+        // «ОП Текущая история работы» старого формата: автор — кто отправил.
+        ctx.setOpHistoryLegacyAuthor(
+            (await this.settings.opHistoryLegacy(dto.domain))
+                ? opHistoryLegacyAuthor(dto.departament?.currentUser)
+                : null,
+        );
         ctx.setBaseDealTitleAssign(
             await this.settings.baseDealTitleAssign(dto.domain),
         );

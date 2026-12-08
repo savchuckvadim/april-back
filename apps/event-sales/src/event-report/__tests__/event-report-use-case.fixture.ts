@@ -61,6 +61,8 @@ export const buildEventReportUseCase = ({
                     companyDateTextField: '',
                 }),
             taskChecklistEnabled: () => Promise.resolve(false),
+            // «ОП Текущая история работы» — новый формат.
+            opHistoryLegacy: () => Promise.resolve(false),
             // Перехват клиента выключен: ботов нет, force выключен.
             takeoverSettings: () => Promise.resolve(NO_REPORT_TAKEOVER),
             // Закрытие лидов по итогу работы выключено.

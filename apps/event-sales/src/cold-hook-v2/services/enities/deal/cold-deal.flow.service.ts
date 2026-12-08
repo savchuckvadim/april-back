@@ -47,6 +47,8 @@ export class ColdDealFlowService {
     constructor(
         private readonly bitrix: BitrixService,
         private readonly portal: PortalModel,
+        /** false — «ОП Текущая история работы» не трогаем (старый формат gsirk). */
+        private readonly writeOpHistory: boolean = true,
     ) {
         this.portlDealModel = new ColdPortalDealModel(this.portal);
     }
@@ -116,6 +118,7 @@ export class ColdDealFlowService {
             deadline,
             responsibleId,
             xoCreated,
+            this.writeOpHistory,
         );
         const fields: Partial<IBXDeal> = {
             ...(targetBase
@@ -190,6 +193,7 @@ export class ColdDealFlowService {
                 deadline,
                 responsibleId,
                 xoCreated,
+                this.writeOpHistory,
             );
             const coldDealEntityFieldValues = coldDealEntity.getNextValues();
             const coldAddDealData: Partial<IBXDeal> = {

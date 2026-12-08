@@ -81,6 +81,9 @@ const DEAL_ACCUMULATED_FIELD_CODES = [
     'pres_comments',
     'op_fail_comments',
     'op_mhistory',
+    // Скаляр «ОП Текущая история работы» — тоже read-modify-write: без
+    // чтения каждый отчёт оставлял на сделке одну последнюю запись.
+    'op_history',
     // Счётчик переносов (todo2508-02 №6): DealMoveCountService пишет
     // «текущее + 1» из слепка — без чтения инкремент вечно давал бы 1.
     'op_move_count',

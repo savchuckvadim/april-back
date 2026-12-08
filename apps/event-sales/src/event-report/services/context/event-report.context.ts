@@ -281,6 +281,19 @@ export class EventReportContext {
         DEFAULT_POST_FAIL_SETTINGS;
 
     /**
+     * «ОП Текущая история работы» в формате старого приложения: `null` —
+     * новый формат; строка — включено, это имя автора записи
+     * («Имя Фамилия», может быть пустым, если имя не прочиталось).
+     */
+    get opHistoryLegacyAuthor(): string | null {
+        return this.opHistoryLegacyAuthorVo;
+    }
+    setOpHistoryLegacyAuthor(author: string | null): void {
+        this.opHistoryLegacyAuthorVo = author;
+    }
+    private opHistoryLegacyAuthorVo: string | null = null;
+
+    /**
      * Ось событий клиента ПОСЛЕ этого отчёта: открытые дела без закрываемой
      * задачи + событие, которое отчёт ставит. `null` — фрейм списка дел не
      * прислал, считать нечего.
@@ -331,6 +344,11 @@ export class EventReportContext {
     // === Result/work-status flags ===
     get resultStatus(): EnumEventItemResultType | null {
         // null — отчёт из списка (недозвон / возврат в ТМЦ): меню результата не открывали.
+        // Недозвон — всегда несостоявшийся звонок: фрейм шлёт тип меню,
+        // открытого ДО недозвона, и «новое событие» прямо перед недозвоном
+        // превращало его в «новое» — KPI и «ОП История» его пропускали
+        // (gsirk 08.12.2026; в старом приложении было так же).
+        if (this.dto.report?.isNoCall) return null;
         return this.dto.report?.resultStatus ?? null;
     }
     get isResult(): boolean {

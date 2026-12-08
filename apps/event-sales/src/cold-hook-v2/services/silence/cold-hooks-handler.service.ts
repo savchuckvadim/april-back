@@ -140,7 +140,11 @@ export class ColdHooksHandlerV2Service {
             );
             const timeline = new ColdStartTimelineV2Service(bitrix);
             const notify = new ColdStartNotifyV2Service(bitrix);
-            const useCase = new ColdCallV2UseCase(PortalModel, bitrix);
+            const useCase = new ColdCallV2UseCase(
+                PortalModel,
+                bitrix,
+                !(await this.opHistoryLegacy(domain)),
+            );
             // Адресный ХО: лиды и контакты — новому ответственному. План
             // принятия — чистый расчёт, его зависимости (PBXService,
             // UserNameResolver) у обработчика уже есть: модуль заявок не нужен.
@@ -574,6 +578,23 @@ export class ColdHooksHandlerV2Service {
                 { domain },
             );
             return XO_START_BASE_DEAL_TITLE_MODE.default;
+        }
+    }
+
+    /**
+     * «ОП Текущая история работы» в формате старого приложения
+     * (`with_op_history_legacy`): там холодный обзвон поле не трогал.
+     * Настройки не прочитались — пишем, как в новом формате.
+     */
+    private async opHistoryLegacy(domain: string): Promise<boolean> {
+        try {
+            const settings = await this.appSettings.resolve(
+                domain,
+                EnumPortalAppCode.eventSales,
+            );
+            return Boolean(settings.withOpHistoryLegacy);
+        } catch {
+            return false;
         }
     }
 

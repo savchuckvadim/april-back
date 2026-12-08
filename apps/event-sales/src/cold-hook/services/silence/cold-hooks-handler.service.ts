@@ -9,6 +9,10 @@ import { PreColdDealFlowService } from '../enities/deal/pre-cold-deals-flow.serv
 import { PreColdEntitiesFlowService } from '../enities/entity/pre-cold-entities.flow.service';
 import { PreColdTasksFlowService } from '../enities/task/pre-cold-tasks.flow.service';
 import { ColdHookBatchGroupBuffer } from '../batch/cold-hook-batch-group-buffer';
+import {
+    EnumPortalAppCode,
+    PortalAppSettingsService,
+} from '@lib/portal-lib/store/app-settings';
 
 /**
  * Обрабатывает множество хуков
@@ -18,7 +22,10 @@ import { ColdHookBatchGroupBuffer } from '../batch/cold-hook-batch-group-buffer'
 export class ColdHooksHandlerService {
     private readonly logger = new Logger(ColdHooksHandlerService.name);
 
-    constructor(private readonly pbx: PBXService) {
+    constructor(
+        private readonly pbx: PBXService,
+        private readonly appSettings: PortalAppSettingsService,
+    ) {
         this.logger.log('Cold Hooks Silence Handler initialized');
     }
 
@@ -47,7 +54,11 @@ export class ColdHooksHandlerService {
                 PortalModel,
                 bitrix,
             );
-            const useCase = new ColdCallUseCase(PortalModel, bitrix);
+            const useCase = new ColdCallUseCase(
+                PortalModel,
+                bitrix,
+                !(await this.opHistoryLegacy(domain)),
+            );
 
             /**
              * Берем все компании для хуков
@@ -121,6 +132,23 @@ export class ColdHooksHandlerService {
                 message,
             );
             this.logger.error(stack);
+        }
+    }
+
+    /**
+     * «ОП Текущая история работы» в формате старого приложения
+     * (`with_op_history_legacy`): там холодный обзвон поле не трогал.
+     * Настройки не прочитались — пишем, как в новом формате.
+     */
+    private async opHistoryLegacy(domain: string): Promise<boolean> {
+        try {
+            const settings = await this.appSettings.resolve(
+                domain,
+                EnumPortalAppCode.eventSales,
+            );
+            return Boolean(settings.withOpHistoryLegacy);
+        } catch {
+            return false;
         }
     }
 }

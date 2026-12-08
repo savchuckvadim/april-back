@@ -51,6 +51,10 @@ import {
 } from './field-policy';
 import { fitMultipleEntries, joinScalarHistory } from './history-text';
 import {
+    appendOpHistoryLegacy,
+    buildOpHistoryLegacyEntry,
+} from './op-history-legacy.util';
+import {
     composeRefineReason,
     RefineObjection,
     RefineReasonSource,
@@ -1451,6 +1455,8 @@ export class EventReportEntityFieldsModel {
      * строкой — тем же toBatchSafeText, что и записи multiple-лент.
      */
     private appendScalarHistory(out: EntityFieldsMap, line: string): void {
+        const legacyAuthor = this.ctx.opHistoryLegacyAuthor;
+        if (legacyAuthor !== null && !this.isLegacyHistoryOwner()) return;
         const field = this.portal.getEntityFieldByCode(
             this.entityType,
             'op_history',
@@ -1458,8 +1464,29 @@ export class EventReportEntityFieldsModel {
         if (!field) return;
         const raw = this.entityRecord()?.[this.bitrixKey(field)];
         const previous = typeof raw === 'string' ? raw : '';
-        out[this.bitrixKey(field)] = toBatchSafeText(
-            joinScalarHistory(line, previous),
+        const next =
+            legacyAuthor === null
+                ? joinScalarHistory(line, previous)
+                : appendOpHistoryLegacy(
+                      previous,
+                      buildOpHistoryLegacyEntry({
+                          date: this.ctx.dateTime.crmDate(this.ctx.nowDate),
+                          author: legacyAuthor,
+                          comment: this.ctx.dto.report?.description ?? '',
+                          isFail: this.ctx.isFail,
+                      }),
+                  );
+        out[this.bitrixKey(field)] = toBatchSafeText(next);
+    }
+
+    /**
+     * Старый формат вёл историю только у клиента отчёта: у компании, а
+     * без компании — у лида. Сделки и контакты поле не получают.
+     */
+    private isLegacyHistoryOwner(): boolean {
+        if (this.entityType === EEventReportEntityType.COMPANY) return true;
+        return (
+            this.entityType === EEventReportEntityType.LEAD && !this.ctx.company
         );
     }
 

@@ -49,6 +49,27 @@ export class DepartamentModeDto {
     name: string;
 }
 
+/** Кто отправил отчёт: имя для «ОП Текущей истории работы» старого формата. */
+export class DepartamentCurrentUserDto {
+    @ApiPropertyOptional({
+        description: 'Имя сотрудника, отправившего отчёт.',
+        type: String,
+        example: 'Алексей',
+    })
+    @IsOptional()
+    @IsString()
+    NAME?: string;
+
+    @ApiPropertyOptional({
+        description: 'Фамилия сотрудника, отправившего отчёт.',
+        type: String,
+        example: 'Шаматов',
+    })
+    @IsOptional()
+    @IsString()
+    LAST_NAME?: string;
+}
+
 export class DepartamentDto {
     @ApiPropertyOptional({
         description: 'Текущий режим/подразделение, в котором выполняется flow.',
@@ -58,4 +79,16 @@ export class DepartamentDto {
     @ValidateNested()
     @Type(() => DepartamentModeDto)
     mode?: DepartamentModeDto;
+
+    @ApiPropertyOptional({
+        description:
+            'Пользователь Битрикса, отправивший отчёт (фрейм шлёт целиком, ' +
+            'читаются только имя и фамилия): автор записи «ОП Текущей ' +
+            'истории работы» в формате старого приложения.',
+        type: DepartamentCurrentUserDto,
+    })
+    @IsOptional()
+    @ValidateNested()
+    @Type(() => DepartamentCurrentUserDto)
+    currentUser?: DepartamentCurrentUserDto;
 }

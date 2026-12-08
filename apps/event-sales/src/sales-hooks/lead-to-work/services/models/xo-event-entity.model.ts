@@ -27,6 +27,11 @@ export interface IXoEventContext {
     xoCreatedById: number;
     /** Таймзона портала (для строки истории). */
     timezone: ETimeZone;
+    /**
+     * false — «ОП Текущая история работы» не трогаем: в старом формате
+     * gsirk (`with_op_history_legacy`) холодный обзвон поле не писал.
+     */
+    writeOpHistory?: boolean;
 }
 
 /** Префикс названия события — как в классическом холодном обзвоне. */
@@ -95,7 +100,9 @@ export class XoEventEntityModel {
             case EnumXoEventFieldCode.xoCreated:
                 return String(ctx.xoCreatedById);
             case EnumXoEventFieldCode.opHistory:
-                return this.nextHistoryString(ctx);
+                return ctx.writeOpHistory === false
+                    ? undefined
+                    : this.nextHistoryString(ctx);
             case EnumXoEventFieldCode.opMHistory:
                 return this.nextHistoryList(ctx);
             case EnumXoEventFieldCode.opCurrentStatus:

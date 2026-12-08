@@ -114,6 +114,8 @@ export class EventReportContactFieldsModel {
             toMultiFieldEntryLines,
         );
 
+        // Старый формат ведёт историю только у клиента (компания или лид).
+        if (this.ctx.opHistoryLegacyAuthor !== null) return;
         const field = this.field('op_history');
         if (!field) return;
         const raw = this.contact[this.key(field)];

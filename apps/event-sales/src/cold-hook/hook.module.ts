@@ -8,6 +8,7 @@ import { ColdHooksHandlerService } from './services/silence/cold-hooks-handler.s
 import { EventSilenceModule } from '@/core';
 import { QueueModule } from '@/modules/queue/queue.module';
 import { ColdHooksProcessor } from './queue/cold-hooks.processor';
+import { PortalAppSettingsModule } from '@lib/portal-lib/store/app-settings';
 
 @Module({
     imports: [
@@ -17,6 +18,8 @@ import { ColdHooksProcessor } from './queue/cold-hooks.processor';
         PBXModule,
         TelegramModule,
         HttpModule,
+        // Настройка «ОП Текущей истории работы» старого формата.
+        PortalAppSettingsModule,
     ],
     controllers: [EventSalesHookController],
     providers: [
