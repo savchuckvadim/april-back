@@ -1,5 +1,6 @@
 export * from './vibecode.module';
 export * from './vibecode.client';
+export * from './transcription-retry.util';
 export * from './chat-temperature.util';
 export * from './vibe-key-resolver.service';
 export * from './dto/call-sales-analysis.dto';

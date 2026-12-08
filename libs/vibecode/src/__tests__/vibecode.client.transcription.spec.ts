@@ -123,7 +123,8 @@ describe('VibeCodeClient — транскрибация', () => {
         },
     );
 
-    it.each([401, 404, 413, 429, 500])(
+    // 429 — отдельно: он повторяется после паузы (transcription-retry спека).
+    it.each([401, 404, 413, 500])(
         'ошибка %i формат не лечит — повтора без таймкодов нет, ошибка наружу',
         async status => {
             const fetchMock = mockFetchSequence([

@@ -8,6 +8,7 @@ import {
     integerSettingValue,
     type VendorSettingsReader,
 } from '@lib/vendor-settings';
+import { delay } from '@lib/shared/lib/utils/delay.util';
 import { temperatureField } from './chat-temperature.util';
 import { CallSalesAnalysisResultDto } from './dto/call-sales-analysis.dto';
 import { CallClassificationResultDto } from './dto/call-classification.dto';
@@ -20,6 +21,10 @@ import {
     CLASSIFICATION_TRANSCRIPT_LIMIT,
     DEFAULT_CLASSIFICATION_SYSTEM_PROMPT,
 } from './contracts/call-classification.contract';
+import {
+    VIBECODE_TRANSCRIPTION_RETRY_DELAYS_MS,
+    transcriptionRetryDelayMs,
+} from './transcription-retry.util';
 
 interface VibecodeTranscriptionResponse {
     text?: string;
@@ -37,7 +42,8 @@ export interface VibecodeTranscriptionDetailed {
  * Ответ «формат не принят» на `verbose_json` — 400, 415 или 422: повторяем
  * без формата. Остальные 4xx (401 ключ, 404 модель, 413 размер, 429 лимит)
  * формат не лечит: раньше на них тоже шёл повтор без сегментов, и минутный
- * лимит (429) молча стоил таймкодов (16.11.2026).
+ * лимит (429) молча стоил таймкодов (16.11.2026). Отказ 429 повторяется
+ * тем же форматом после паузы — см. transcription-retry.util.
  */
 export const isTranscriptionFormatRejected = (error: unknown): boolean =>
     /\[(400|415|422)\]/.test((error as Error)?.message ?? '');
@@ -166,8 +172,10 @@ export class VibeCodeClient {
     /**
      * Транскрибация с сегментами (`response_format=verbose_json`, П6).
      * Модель, не знающая формата, отвечает 400 / 415 / 422 — тогда один
-     * повтор без него; остальные ошибки, таймауты и 5xx наружу (fallback
-     * на Yandex решает роутер, он же сообщает о пропавших таймкодах).
+     * повтор без него. VibeCode занят (429, быстрый сбой сети) — запрос
+     * повторяется с короткими паузами (transcription-retry.util).
+     * Остальные ошибки, таймауты и 5xx наружу (fallback на Yandex решает
+     * роутер, он же сообщает о пропавших таймкодах).
      */
     async transcribeAudioDetailed(
         buffer: Buffer,
@@ -176,7 +184,7 @@ export class VibeCodeClient {
         model: string = VIBECODE_TRANSCRIPTION_MODEL,
     ): Promise<VibecodeTranscriptionDetailed> {
         try {
-            return await this.postTranscription(
+            return await this.postTranscriptionWithRetry(
                 buffer,
                 fileName,
                 apiKey,
@@ -189,13 +197,52 @@ export class VibeCodeClient {
                 `verbose_json не принят (${(error as Error).message}) — повтор без сегментов`,
             );
 
-            return this.postTranscription(
+            return this.postTranscriptionWithRetry(
                 buffer,
                 fileName,
                 apiKey,
                 null,
                 model,
             );
+        }
+    }
+
+    /**
+     * Запрос распознавания с повторами, пока VibeCode занят: пауза и новая
+     * попытка тем же файлом и форматом. Повторять нечего или повторы
+     * кончились — ошибка последней попытки наружу.
+     */
+    private async postTranscriptionWithRetry(
+        buffer: Buffer,
+        fileName: string,
+        apiKey: string,
+        responseFormat: 'verbose_json' | null,
+        model: string,
+    ): Promise<VibecodeTranscriptionDetailed> {
+        for (let retriesDone = 0; ; retriesDone += 1) {
+            const startedAt = Date.now();
+            try {
+                return await this.postTranscription(
+                    buffer,
+                    fileName,
+                    apiKey,
+                    responseFormat,
+                    model,
+                );
+            } catch (error) {
+                const pauseMs = transcriptionRetryDelayMs({
+                    error,
+                    retriesDone,
+                    elapsedMs: Date.now() - startedAt,
+                });
+                if (pauseMs === null) throw error;
+                this.logger.warn(
+                    `Vibecode занят (${fileName}): повтор ${retriesDone + 1} из ` +
+                        `${VIBECODE_TRANSCRIPTION_RETRY_DELAYS_MS.length} через ${pauseMs} мс — ` +
+                        (error as Error).message,
+                );
+                await delay(pauseMs);
+            }
         }
     }
 
