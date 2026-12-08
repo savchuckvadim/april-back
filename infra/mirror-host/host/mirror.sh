@@ -11,6 +11,7 @@
 #   mirror.sh certs      после переключения DNS: сертификаты Let's Encrypt
 #   mirror.sh standby    вернуть режим ожидания
 #   mirror.sh status
+#   mirror.sh notify [текст]   проверить, что итог доходит до Telegram
 set -Eeuo pipefail
 
 CONF=/etc/april-mirror/mirror.env
@@ -28,7 +29,17 @@ export RESTIC_REPOSITORY="${RESTIC_REPOSITORY:-$STATE_DIR/restic}" RESTIC_PASSWO
 log() { echo "$(date '+%F %T') mirror: $*"; }
 die() { log "ОШИБКА: $*"; exit 1; }
 
+# Итог в Telegram. Бот и чат — из mirror.env, а если там пусто — из прод-.env, который
+# каждую ночь приезжает с копией (TELEGRAM_BOT_TOKEN, TELEGRAM_ADMIN_CHAT_ID). Идёт с хоста
+# напрямую; если Telegram закроют — TELEGRAM_API_BASE и TELEGRAM_PROXY_TOKEN в mirror.env
+# (прокси приложений: https://<прокси>/p/api.telegram.org, токен из админки).
 notify() {
+    if [ -z "${TELEGRAM_BOT_TOKEN:-}" ] && [ -f "$BACK_DIR/.env" ]; then
+        TELEGRAM_BOT_TOKEN=$(env_value "$BACK_DIR/.env" TELEGRAM_BOT_TOKEN)
+    fi
+    if [ -z "${TELEGRAM_CHAT_ID:-}" ] && [ -f "$BACK_DIR/.env" ]; then
+        TELEGRAM_CHAT_ID=$(env_value "$BACK_DIR/.env" TELEGRAM_ADMIN_CHAT_ID)
+    fi
     [ -n "${TELEGRAM_BOT_TOKEN:-}" ] && [ -n "${TELEGRAM_CHAT_ID:-}" ] || return 0
     local base="${TELEGRAM_API_BASE:-https://api.telegram.org}" hdr=()
     [ -n "${TELEGRAM_PROXY_TOKEN:-}" ] && hdr=(-H "X-Egress-Token: ${TELEGRAM_PROXY_TOKEN}")
@@ -233,6 +244,7 @@ cmd_status() {
 case "${1:-status}" in
     fetch|restore|down|check|nightly|certs|standby|status) "cmd_$1" ;;
     up) shift; cmd_up "$@" ;;
+    notify) shift; notify "${*:-🧪 Зеркало: проверка уведомлений}" ;;
     activate) shift; cmd_activate "$@" ;;
     *) sed -n '2,15p' "$0"; exit 2 ;;
 esac
