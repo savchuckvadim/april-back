@@ -112,9 +112,10 @@ export const formatStandbyReport = (report: StandbyReport): string =>
     ].join('\n');
 
 /**
- * Провайдер, которого в приложении может не быть (например,
- * `SchedulerRegistry` без `ScheduleModule`). `strict:false` — app обёрнут
- * в ExceptionsZone-proxy, строгий `get` уронил бы процесс.
+ * Провайдер, который есть в любом приложении (`ModulesContainer` — ядро Nest).
+ * Для провайдеров, которых может не быть, не годится: app обёрнут в
+ * ExceptionsZone-proxy (abortOnError), и `get` несуществующего токена
+ * завершает процесс раньше, чем сработает catch.
  */
 const optionalProvider = <T>(
     app: INestApplication,
@@ -127,6 +128,30 @@ const optionalProvider = <T>(
     }
 };
 
+const isSchedulerRegistry = (value: unknown): value is SchedulerRegistry =>
+    typeof value === 'object' &&
+    value !== null &&
+    typeof (value as SchedulerRegistry).getCronJobs === 'function';
+
+/**
+ * Реестр расписания из контейнера модулей, без `app.get`: в приложении без
+ * `ScheduleModule` его нет, а `app.get(SchedulerRegistry)` там роняет процесс
+ * («Nest could not find SchedulerRegistry element», exit 1 — так падали
+ * back, admin, pbx, rq, pbx-install, bitrix-app-client на зеркале).
+ */
+export const findSchedulerRegistry = (
+    container: ModulesContainer,
+): SchedulerRegistry | undefined => {
+    for (const module of container.values()) {
+        const instance: unknown =
+            module.providers.get(SchedulerRegistry)?.instance;
+        if (isSchedulerRegistry(instance)) {
+            return instance;
+        }
+    }
+    return undefined;
+};
+
 /**
  * Перевести уже инициализированное приложение в режим ожидания: кроны,
  * интервалы и таймауты остановлены, воркеры Bull на локальной паузе.
@@ -137,10 +162,10 @@ export const applyStandbyMode = async (
     app: INestApplication,
     logger: LoggerService = new Logger('StandbyMode'),
 ): Promise<StandbyReport> => {
-    const schedule = await stopSchedule(
-        optionalProvider<SchedulerRegistry>(app, SchedulerRegistry),
-    );
     const container = optionalProvider<ModulesContainer>(app, ModulesContainer);
+    const schedule = await stopSchedule(
+        container ? findSchedulerRegistry(container) : undefined,
+    );
     const queues = await pauseQueues(
         container ? collectBullQueues(container) : [],
     );
