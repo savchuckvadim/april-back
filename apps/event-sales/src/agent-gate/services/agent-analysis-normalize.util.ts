@@ -10,6 +10,7 @@ import { reconcileAgreedStepOutcome } from './agent-analysis-agreed-step.util';
 import { applyConnectionLostRules } from './agent-analysis-connection-lost.util';
 import { applyAnalysisDisplayRules } from './agent-analysis-display-rules.util';
 import { stripAnalysisJsonTails } from './agent-analysis-json-tail.util';
+import { reconcileNoContactOutcome } from './agent-analysis-no-contact.util';
 import { reconcileOutcomeWithNextStep } from './agent-analysis-outcome.util';
 import { correctPriceRefusal } from './agent-analysis-refusal.util';
 import { applyAnalysisRules } from './agent-analysis-rules.util';
@@ -46,14 +47,19 @@ export function normalizeAgentAnalysis(
     const proven = reconcileRiskFlags(transcriptionId, shown, logger);
     const withMetrics = applySpeechMetrics(transcriptionId, proven, logger);
     const checked = enforceConsistency(transcriptionId, withMetrics, logger);
-    // «Отложено без даты» при шаге с датой или временем — по виду шага,
+    // «Без контакта» при состоявшемся показе или разговоре о цене —
+    // «отложено»; «отложено без даты» при назначенном шаге — по виду шага,
     // затем зеркало правила agreed_step (шаг не назначен — «отложено»);
     // отказ «цена» без разговора о цене, конкурент назван — «конкурент».
     const consistent = correctPriceRefusal(
         `transcription ${transcriptionId}`,
         reconcileAgreedStepOutcome(
             transcriptionId,
-            reconcileOutcomeWithNextStep(transcriptionId, checked, logger),
+            reconcileOutcomeWithNextStep(
+                transcriptionId,
+                reconcileNoContactOutcome(transcriptionId, checked, logger),
+                logger,
+            ),
             logger,
         ),
         logger,

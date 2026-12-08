@@ -34,6 +34,9 @@ export const CALL_REPORT_OUTCOME_CALLBACK_DATED =
     'callback_dated' satisfies CallReportOutcomeCode;
 export const CALL_REPORT_OUTCOME_POSTPONED =
     'postponed' satisfies CallReportOutcomeCode;
+/** Исход «без содержательного контакта»: до разговора по существу не дошло. */
+export const CALL_REPORT_OUTCOME_NO_CONTACT =
+    'no_contact' satisfies CallReportOutcomeCode;
 export const CALL_REPORT_OUTCOME_ITEMS = [
     {
         CODE: 'advanced',
