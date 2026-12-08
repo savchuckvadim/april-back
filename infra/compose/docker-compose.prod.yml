@@ -75,7 +75,7 @@ services:
         required: true
       - path: ../../apps/back/.env
         required: false
-    ports: ['${BACK_HOST_PORT}:3000']
+    ports: ['127.0.0.1:${BACK_HOST_PORT}:3000']
 
   kpi-report-sales:
     <<: *app-service
@@ -86,7 +86,7 @@ services:
         required: true
       - path: ../../apps/kpi-report-sales/.env
         required: false
-    ports: ['${KPI_REPORT_SALES_HOST_PORT}:3000']
+    ports: ['127.0.0.1:${KPI_REPORT_SALES_HOST_PORT}:3000']
 
   pbx-install:
     <<: *app-service
@@ -97,7 +97,7 @@ services:
         required: true
       - path: ../../apps/pbx-install/.env
         required: false
-    ports: ['${PBX_INSTALL_HOST_PORT}:3000']
+    ports: ['127.0.0.1:${PBX_INSTALL_HOST_PORT}:3000']
 
   kpi-report-service:
     <<: *app-service
@@ -108,7 +108,7 @@ services:
         required: true
       - path: ../../apps/kpi-report-service/.env
         required: false
-    ports: ['${KPI_REPORT_SERVICE_HOST_PORT}:3000']
+    ports: ['127.0.0.1:${KPI_REPORT_SERVICE_HOST_PORT}:3000']
 
   admin:
     <<: *app-service
@@ -119,7 +119,7 @@ services:
         required: true
       - path: ../../apps/admin/.env
         required: false
-    ports: ['${ADMIN_HOST_PORT}:3000']
+    ports: ['127.0.0.1:${ADMIN_HOST_PORT}:3000']
 
   event-sales:
     <<: *app-service
@@ -130,7 +130,7 @@ services:
         required: true
       - path: ../../apps/event-sales/.env
         required: false
-    ports: ['${EVENT_SALES_HOST_PORT}:3000']
+    ports: ['127.0.0.1:${EVENT_SALES_HOST_PORT}:3000']
 
   event-service:
     <<: *app-service
@@ -141,7 +141,7 @@ services:
         required: true
       - path: ../../apps/event-service/.env
         required: false
-    ports: ['${EVENT_SERVICE_HOST_PORT}:3000']
+    ports: ['127.0.0.1:${EVENT_SERVICE_HOST_PORT}:3000']
 
   konstructor:
     <<: *app-service
@@ -160,7 +160,7 @@ services:
         required: true
       - path: ../../apps/konstructor/.env
         required: false
-    ports: ['${KONSTRUCTOR_HOST_PORT}:3000']
+    ports: ['127.0.0.1:${KONSTRUCTOR_HOST_PORT}:3000']
 
   rq:
     <<: *app-service
@@ -171,7 +171,7 @@ services:
         required: true
       - path: ../../apps/rq/.env
         required: false
-    ports: ['${RQ_HOST_PORT}:3000']
+    ports: ['127.0.0.1:${RQ_HOST_PORT}:3000']
 
   pbx:
     <<: *app-service
@@ -182,7 +182,7 @@ services:
         required: true
       - path: ../../apps/pbx/.env
         required: false
-    ports: ['${PBX_HOST_PORT}:3000']
+    ports: ['127.0.0.1:${PBX_HOST_PORT}:3000']
 
   bot:
     <<: *app-service
@@ -193,7 +193,7 @@ services:
         required: true
       - path: ../../apps/bot/.env
         required: false
-    ports: ['${BOT_HOST_PORT}:3000']
+    ports: ['127.0.0.1:${BOT_HOST_PORT}:3000']
 
   bitrix-app-client:
     <<: *app-service
@@ -204,7 +204,7 @@ services:
         required: true
       - path: ../../apps/bitrix-app-client/.env
         required: false
-    ports: ['${BITRIX_APP_CLIENT_HOST_PORT}:3000']
+    ports: ['127.0.0.1:${BITRIX_APP_CLIENT_HOST_PORT}:3000']
 
   # ---------------- Инфраструктура ----------------
   # Redis с персистентностью: AOF (appendfsync everysec) + RDB-снапшоты.
@@ -228,7 +228,7 @@ services:
         '--save',
         '60 10000',
       ]
-    ports: ['${REDIS_HOST_PORT}:6379']
+    ports: ['127.0.0.1:${REDIS_HOST_PORT}:6379']
     restart: unless-stopped
     logging: *default-logging
     healthcheck:
@@ -393,7 +393,7 @@ services:
         required: true
     environment:
       GF_INSTALL_PLUGINS: grafana-clickhouse-datasource
-    ports: ['${GRAFANA_HOST_PORT}:3000']
+    ports: ['127.0.0.1:${GRAFANA_HOST_PORT}:3000']
     volumes:
       - grafana_data:/var/lib/grafana
       - ../grafana/provisioning:/etc/grafana/provisioning:ro
