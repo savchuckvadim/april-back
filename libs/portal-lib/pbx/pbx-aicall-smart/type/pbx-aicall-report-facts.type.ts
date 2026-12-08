@@ -73,6 +73,9 @@ export const CALL_REPORT_ADVANCING_NEXT_STEP_KINDS = [
     'offer',
     'invoice',
 ] as const satisfies readonly CallReportNextStepKind[];
+/** Вид шага «созвон» — единственное место, где записан код. */
+export const CALL_REPORT_NEXT_STEP_KIND_CALLBACK =
+    'callback' satisfies CallReportNextStepKind;
 export const CALL_REPORT_NEXT_STEP_KIND_ITEMS = [
     { CODE: 'presentation', VALUE: 'Показ системы', SORT: 100 },
     { CODE: 'demo_access', VALUE: 'Тестовый доступ', SORT: 200 },

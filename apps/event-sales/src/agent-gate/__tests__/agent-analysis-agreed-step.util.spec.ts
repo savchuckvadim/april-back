@@ -1,4 +1,3 @@
-import { Logger } from '@nestjs/common';
 import {
     CALL_REPORT_OUTCOME_CODES,
     type CallReportOutcomeCode,
@@ -10,19 +9,18 @@ import type {
 import { reconcileAgreedStepOutcome } from '../services/agent-analysis-agreed-step.util';
 import { normalizeAgentAnalysis } from '../services/agent-analysis-normalize.util';
 import { reconcileOutcomeWithNextStep } from '../services/agent-analysis-outcome.util';
+import {
+    AGREED_STEP_RULE_TAG as RULE_TAG,
+    agreedStepDto as dto,
+    makeLogger,
+} from './agent-analysis-agreed-step.fixture';
 
 /**
  * Правило портала agreed_step (07.12.2026) после модели: шаг не назначен —
  * исход «продвинут» / «перезвон с датой» не держится, «отложено без даты».
- * Без метки правила разбор не меняется.
+ * Без метки правила разбор не меняется. Созвон с исходом «продвинут» —
+ * agent-analysis-agreed-step.callback.spec.
  */
-function makeLogger() {
-    const log = jest.fn<void, [string]>();
-    const warn = jest.fn<void, [string]>();
-    return { logger: { log, warn } as unknown as Logger, log, warn };
-}
-
-const RULE_TAG = 'agreed-step@1';
 
 /** Обещание менеджера «наберу в понедельник» без договорённости. */
 const NOT_SET: AgentNextStepDto = {
@@ -30,20 +28,6 @@ const NOT_SET: AgentNextStepDto = {
     kind: 'callback',
     description: 'Менеджер наберёт в понедельник, уточнит впечатления',
 };
-
-const dto = (
-    outcome: CallReportOutcomeCode | null | undefined,
-    nextStep: AgentNextStepDto | undefined,
-    /** Метка правил разбора; null — метки нет. */
-    rulesTag: string | null = RULE_TAG,
-): AgentCallAnalysisDto =>
-    ({
-        callType: 'presentation',
-        presentationDone: true,
-        outcome,
-        nextStep,
-        ...(rulesTag === null ? {} : { rulesTag }),
-    }) as AgentCallAnalysisDto;
 
 describe('reconcileAgreedStepOutcome', () => {
     it.each<CallReportOutcomeCode>(['advanced', 'callback_dated'])(
@@ -96,6 +80,8 @@ describe('reconcileAgreedStepOutcome', () => {
 
     it.each<[string, AgentNextStepDto | undefined]>([
         ['шаг назначен', { set: true, kind: 'presentation', time: '13:00' }],
+        ['шаг «другое»', { set: true, kind: 'other', date: '2026-12-16' }],
+        ['вид шага не задан', { set: true, kind: null, date: '2026-12-16' }],
         ['шага нет', undefined],
     ])('%s — исход «продвинут» без изменений', (_name, step) => {
         const { logger, log } = makeLogger();
@@ -212,7 +198,13 @@ describe('базовое правило и правило agreed_step не пе�
                     expect([step?.set, outcome]).toEqual([true, 'postponed']);
                 }
                 if (rule !== source && step?.set === true) {
-                    expect(outcome).toBe('callback_dated');
+                    // Созвон теряет «продвинут», продвигающий шаг —
+                    // «перезвон с датой».
+                    expect(outcome).toBe(
+                        step.kind === 'callback'
+                            ? 'advanced'
+                            : 'callback_dated',
+                    );
                 }
                 // Базовое, потом правило — то же, что в обратном порядке.
                 expect(
