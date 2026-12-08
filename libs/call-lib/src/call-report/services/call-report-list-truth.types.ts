@@ -22,8 +22,9 @@ import { CallReportDealRow } from './call-report-deal-lookup';
  * ai/tasks/call-report-prod-fixes.md).
  *
  * Здесь только то, что считается БЕЗ Битрикса: сборка crm-ссылок звонка,
- * разбор ссылок записи, ранжирование кандидатов и окна времени. Чтение
- * портала — в `call-report-list-truth.service.ts`.
+ * разбор ссылок записи и окна времени. Выбор записи из кандидатов — в
+ * `call-report-list-rank.ts`, чтение портала — в
+ * `call-report-list-truth.service.ts`.
  */
 
 /** Окно по дате события вокруг звонка для записей клиента. */
@@ -196,84 +197,4 @@ export function callMoment(value: Date | string | null): number | null {
     if (!value) return null;
     const time = value instanceof Date ? value.getTime() : Date.parse(value);
     return Number.isFinite(time) ? time : null;
-}
-
-/** Вход ранжирования кандидатов одного списка. */
-export interface CallListRankInput {
-    records: readonly SalesListRecord[];
-    /** Ссылки клиента звонка — страховка от «сервер проигнорировал фильтр». */
-    crmRefs: ReadonlySet<string>;
-    callAt: number;
-    /** Пояс портала: в нём читаются даты записей без пояса. */
-    portalTz: ETimeZone;
-    callerId?: string | number | null;
-    callType?: string | null;
-}
-
-/** Итог ранжирования: лучшая запись, её статус и остальные кандидаты. */
-export interface CallListRankResult {
-    best: SalesListRecord | null;
-    status: CallReportLinkStatusCode;
-    rest: SalesListRecord[];
-}
-
-/**
- * Выбор записи списка: только записи, действительно ссылающиеся на клиента
- * звонка, ранжирование по совпадению типа события, ответственного и
- * близости даты. `confirmed` — запись того же дня с совпавшим типом или
- * ответственным, иначе `suspected`.
- */
-export function rankCallListRecords(
-    input: CallListRankInput,
-): CallListRankResult {
-    const wantedTypes = callListEventTypes(input.callType);
-    const ranked = input.records
-        .filter(record => record.crmRefs.some(ref => input.crmRefs.has(ref)))
-        .map(record => {
-            const at = callListEventTime(record, input.portalTz);
-            return {
-                record,
-                distanceMs:
-                    at === null ? Infinity : Math.abs(at - input.callAt),
-                typeMatch: Boolean(
-                    record.eventTypeCode &&
-                        wantedTypes?.some(
-                            code => code === record.eventTypeCode,
-                        ),
-                ),
-                responsibleMatch: Boolean(
-                    input.callerId &&
-                        record.responsibleId &&
-                        String(record.responsibleId) === String(input.callerId),
-                ),
-            };
-        })
-        .sort(
-            (a, b) =>
-                Number(b.typeMatch) - Number(a.typeMatch) ||
-                Number(b.responsibleMatch) - Number(a.responsibleMatch) ||
-                a.distanceMs - b.distanceMs,
-        );
-    const top = ranked[0];
-    if (!top) return { best: null, status: 'suspected', rest: [] };
-    const sameDay =
-        top.distanceMs <= CALL_LIST_CONFIRMED_MAX_HOURS * 60 * 60_000;
-    return {
-        best: top.record,
-        status:
-            sameDay && (top.typeMatch || top.responsibleMatch)
-                ? 'confirmed'
-                : 'suspected',
-        rest: ranked.slice(1).map(item => item.record),
-    };
-}
-
-/** Коды типов событий списка, ожидаемые для типа звонка. */
-export function callListEventTypes(
-    callType: string | null | undefined,
-): readonly PbxSalesKpiListFieldItemCode<'event_type'>[] | undefined {
-    if (!callType) return undefined;
-    return CALL_LIST_EVENT_TYPES_BY_CALL_TYPE[
-        callType as CallReportCallTypeCode
-    ];
 }

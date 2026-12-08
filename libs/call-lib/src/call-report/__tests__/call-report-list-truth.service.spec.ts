@@ -1,11 +1,11 @@
 import { Logger } from '@nestjs/common';
 import { ETimeZone } from '@lib/shared/lib/date';
+import { rankCallListRecords } from '../services/call-report-list-rank';
 import { CallReportListTruthService } from '../services/call-report-list-truth.service';
 import {
     buildCallCrmRefs,
     callListEventTime,
     parseCrmRef,
-    rankCallListRecords,
 } from '../services/call-report-list-truth.types';
 import {
     makeSalesList,

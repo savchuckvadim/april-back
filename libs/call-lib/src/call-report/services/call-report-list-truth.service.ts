@@ -13,6 +13,7 @@ import {
     CallReportDealLookup,
     CallReportDealRow,
 } from './call-report-deal-lookup';
+import { rankCallListRecords } from './call-report-list-rank';
 import {
     buildCallCrmRefs,
     CALL_LIST_CANDIDATES_LIMIT,
@@ -25,7 +26,6 @@ import {
     CallReportListSearchInput,
     emptyCallListSearch,
     parseCrmRef,
-    rankCallListRecords,
 } from './call-report-list-truth.types';
 
 /** Сделка записи с уже прочитанной строкой. */

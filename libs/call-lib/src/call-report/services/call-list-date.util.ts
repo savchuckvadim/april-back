@@ -28,6 +28,7 @@ const RU = /^(\d{2})\.(\d{2})\.(\d{4})(?:\s+(\d{2}):(\d{2})(?::(\d{2}))?)?/;
 const ISO = /^(\d{4})-(\d{2})-(\d{2})(?:[T\s](\d{2}):(\d{2})(?::(\d{2}))?)?/;
 /** Смещение в конце ISO-строки: «Z», «+03:00», «+0300». */
 const ISO_OFFSET = /(?:Z|[+-]\d{2}:?\d{2})$/i;
+const DAY_MS = 24 * 60 * 60_000;
 
 /** Части даты из строки списка — как написано, без пересчёта поясов. */
 interface WallClock {
@@ -118,4 +119,19 @@ export function recordMoment(
     portalTz: ETimeZone,
 ): number | null {
     return listMoment(recordTimeRaw(record), portalTz);
+}
+
+/**
+ * Самый поздний возможный момент записи. У строки со временем — сам момент;
+ * у строки только с датой время внутри дня неизвестно — конец её дня по
+ * часам портала. Нет даты — null.
+ */
+export function recordLatestMoment(
+    record: SalesListRecord,
+    portalTz: ETimeZone,
+): number | null {
+    const raw = recordTimeRaw(record);
+    const at = listMoment(raw, portalTz);
+    if (at === null) return null;
+    return wallClock(raw)?.time ? at : at + DAY_MS - 1;
 }
