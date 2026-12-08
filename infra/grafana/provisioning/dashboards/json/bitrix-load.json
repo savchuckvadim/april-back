@@ -201,6 +201,42 @@
           "legendFormat": "p95 · {{domain}}"
         }
       ]
+    },
+    {
+      "id": 12,
+      "type": "stat",
+      "title": "Доля ошибок в запросах к Битриксу за выбранный период",
+      "description": "Ошибки и таймауты от всех обращений; каждая попытка повтора считается отдельно. Цифра для обращений в поддержку Битрикса.",
+      "gridPos": { "x": 0, "y": 48, "w": 6, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "percentunit", "decimals": 2 }, "overrides": [] },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false }, "colorMode": "value", "graphMode": "none", "textMode": "value_and_name" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (domain) (increase(bitrix_requests_total{domain=~\"$domain\", result!=\"ok\"}[$__range])) / sum by (domain) (increase(bitrix_requests_total{domain=~\"$domain\"}[$__range]))",
+          "legendFormat": "{{domain}}",
+          "instant": true
+        }
+      ]
+    },
+    {
+      "id": 13,
+      "type": "timeseries",
+      "title": "Запросы к Битриксу по дням: успешные, ошибки, таймауты",
+      "description": "Сколько обращений в портал за сутки и чем они закончились. Выберите портал вверху и период «Last 30 days».",
+      "interval": "1d",
+      "gridPos": { "x": 6, "y": 48, "w": 18, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "short", "custom": { "drawStyle": "bars", "fillOpacity": 80, "lineWidth": 1, "stacking": { "mode": "normal", "group": "A" } } }, "overrides": [] },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (result) (increase(bitrix_requests_total{domain=~\"$domain\"}[1d]))",
+          "legendFormat": "{{result}}",
+          "interval": "1d"
+        }
+      ]
     }
   ]
 }
