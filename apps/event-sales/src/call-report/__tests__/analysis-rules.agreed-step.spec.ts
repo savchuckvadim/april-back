@@ -101,6 +101,7 @@ describe('правило разбора agreed_step: подключение', ()
             'nextStep.kind = offer или invoice',
             'productsOffered пустой',
             'priceDiscussed = false',
+            'поинтересовался мнением клиента о ней',
             'presentationDone = false',
             'открою вам доступ',
             'Определение типа звонка это правило не меняет.',
