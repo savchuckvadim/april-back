@@ -1,0 +1,296 @@
+{
+  "uid": "april-logs",
+  "title": "Логи приложений",
+  "description": "Логи всех приложений монорепо из ClickHouse (logs.app_logs, хранятся 30 дней). Поиск — по тексту сообщения, без учёта регистра.",
+  "tags": [
+    "logs"
+  ],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": true,
+  "refresh": "30s",
+  "time": {
+    "from": "now-3h",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "app",
+        "label": "Приложение",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-clickhouse-datasource",
+          "uid": "clickhouse-logs"
+        },
+        "query": "SELECT DISTINCT app FROM logs.app_logs WHERE timestamp > now() - INTERVAL 7 DAY ORDER BY app",
+        "definition": "SELECT DISTINCT app FROM logs.app_logs WHERE timestamp > now() - INTERVAL 7 DAY ORDER BY app",
+        "includeAll": true,
+        "multi": true,
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        },
+        "refresh": 2,
+        "sort": 1
+      },
+      {
+        "name": "level",
+        "label": "Уровень (для журнала)",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-clickhouse-datasource",
+          "uid": "clickhouse-logs"
+        },
+        "query": "SELECT DISTINCT level FROM logs.app_logs WHERE timestamp > now() - INTERVAL 7 DAY ORDER BY level",
+        "definition": "SELECT DISTINCT level FROM logs.app_logs WHERE timestamp > now() - INTERVAL 7 DAY ORDER BY level",
+        "includeAll": true,
+        "multi": true,
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        },
+        "refresh": 2,
+        "sort": 1
+      },
+      {
+        "name": "search",
+        "label": "Текст содержит",
+        "type": "textbox",
+        "query": "",
+        "current": {
+          "text": "",
+          "value": ""
+        }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Ошибки по приложениям",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse-logs"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 80,
+            "lineWidth": 1,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse-logs"
+          },
+          "editorType": "sql",
+          "queryType": "timeseries",
+          "format": 0,
+          "rawSql": "SELECT $__timeInterval(timestamp) AS time, app, count() AS errors FROM logs.app_logs WHERE $__timeFilter(timestamp) AND level = 'error' AND app IN (${app:singlequote}) AND ('${search}' = '' OR positionCaseInsensitiveUTF8(message, '${search}') > 0) GROUP BY time, app ORDER BY time"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Предупреждения по приложениям",
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse-logs"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 80,
+            "lineWidth": 1,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse-logs"
+          },
+          "editorType": "sql",
+          "queryType": "timeseries",
+          "format": 0,
+          "rawSql": "SELECT $__timeInterval(timestamp) AS time, app, count() AS warnings FROM logs.app_logs WHERE $__timeFilter(timestamp) AND level = 'warn' AND app IN (${app:singlequote}) AND ('${search}' = '' OR positionCaseInsensitiveUTF8(message, '${search}') > 0) GROUP BY time, app ORDER BY time"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "table",
+      "title": "Откуда ошибки: контекст и приложение",
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 12,
+        "h": 10
+      },
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse-logs"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse-logs"
+          },
+          "editorType": "sql",
+          "queryType": "table",
+          "format": 1,
+          "rawSql": "SELECT app AS \"Приложение\", context AS \"Где\", count() AS \"Ошибок\", max(timestamp) AS \"Последняя\" FROM logs.app_logs WHERE $__timeFilter(timestamp) AND level = 'error' AND app IN (${app:singlequote}) AND ('${search}' = '' OR positionCaseInsensitiveUTF8(message, '${search}') > 0) GROUP BY app, context ORDER BY \"Ошибок\" DESC LIMIT 30"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "table",
+      "title": "Частые тексты ошибок",
+      "gridPos": {
+        "x": 12,
+        "y": 8,
+        "w": 12,
+        "h": 10
+      },
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse-logs"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse-logs"
+          },
+          "editorType": "sql",
+          "queryType": "table",
+          "format": 1,
+          "rawSql": "SELECT app AS \"Приложение\", substring(message, 1, 160) AS \"Текст\", count() AS \"Раз\", max(timestamp) AS \"Последний\" FROM logs.app_logs WHERE $__timeFilter(timestamp) AND level = 'error' AND app IN (${app:singlequote}) AND ('${search}' = '' OR positionCaseInsensitiveUTF8(message, '${search}') > 0) GROUP BY app, \"Текст\" ORDER BY \"Раз\" DESC LIMIT 30"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "logs",
+      "title": "Журнал (последние 500 строк по фильтрам)",
+      "gridPos": {
+        "x": 0,
+        "y": 18,
+        "w": 24,
+        "h": 16
+      },
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse-logs"
+      },
+      "options": {
+        "showTime": true,
+        "wrapLogMessage": true,
+        "sortOrder": "Descending",
+        "enableLogDetails": true,
+        "dedupStrategy": "none"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse-logs"
+          },
+          "editorType": "sql",
+          "queryType": "logs",
+          "format": 2,
+          "rawSql": "SELECT timestamp, level, app, context, message FROM logs.app_logs WHERE $__timeFilter(timestamp) AND level IN (${level:singlequote}) AND app IN (${app:singlequote}) AND ('${search}' = '' OR positionCaseInsensitiveUTF8(message, '${search}') > 0) ORDER BY timestamp DESC LIMIT 500"
+        }
+      ]
+    }
+  ]
+}

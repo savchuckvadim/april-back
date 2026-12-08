@@ -249,8 +249,17 @@ jobs:
                       #  - clickhouse  — хранилище логов (@lib/logger, docs/LOGGING.md), схему создаёт сам;
                       #  - prometheus  — метрики приложений (@lib/metrics, docs/METRICS.md);
                       #  - grafana     — UI (метрики + логи), datasource'ы из infra/grafana/provisioning.
+                      #  - node-exporter — метрики машины (CPU, память, диски) для дашборда «Сервер».
                       # Apps от них не зависят (fail-open) — их сбой деплой не блокирует.
-                      $COMPOSE up -d redis gotenberg clickhouse prometheus grafana
+                      $COMPOSE up -d redis gotenberg clickhouse prometheus grafana node-exporter
+                      # cAdvisor (CPU/память по контейнерам) — с gcr.io; не скачался —
+                      # дашборд «Контейнеры» пуст, деплой продолжается.
+                      $COMPOSE up -d cadvisor || echo "⚠️ cadvisor не поднялся — дашборд «Контейнеры» будет пуст"
+                      # Конфиги читаются только при старте: Prometheus перечитывает
+                      # prometheus.yml по HUP (без простоя), Grafana — тревоги и
+                      # источники данных при перезапуске (дашборды подхватывает сама).
+                      docker kill -s HUP mono-prometheus || true
+                      docker restart mono-grafana || true
 
                       wait_healthy () {
                         local svc="$1" cname="app-$1" timeout=600 elapsed=0

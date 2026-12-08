@@ -38,6 +38,18 @@ scrape_configs:
     static_configs:
       - targets: ['localhost:9090']
 
+  # Машина целиком: CPU, память, диски, сеть (дашборд «Сервер»). Только prod.
+  - job_name: 'node'
+    static_configs:
+      - targets: ['node-exporter:9100']
+
+  # Контейнеры: CPU и память по каждому (дашборд «Контейнеры»). Только prod.
+  # cAdvisor сам обновляет данные раз в 30 с — чаще опрашивать незачем.
+  - job_name: 'cadvisor'
+    scrape_interval: 30s
+    static_configs:
+      - targets: ['cadvisor:8080']
+
   # Сценарий base (docker-compose.base.yml): приложения запущены ЛОКАЛЬНО
   # (nest start), а Prometheus — в контейнере. Раскомментируйте и перечислите
   # локальные порты нужных приложений (defaultPort из apps/<app>/src/main.ts).
