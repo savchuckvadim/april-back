@@ -68,7 +68,7 @@ groups:
                     type: gt
                     params: [5]
         noDataState: OK
-        execErrState: Error
+        execErrState: KeepLast
         for: 5m
         labels:
           severity: warning
@@ -107,7 +107,7 @@ groups:
                     type: gt
                     params: [3]
         noDataState: OK
-        execErrState: Error
+        execErrState: KeepLast
         for: 0s
         labels:
           severity: warning
@@ -147,7 +147,7 @@ groups:
                     type: gt
                     params: [20]
         noDataState: OK
-        execErrState: Error
+        execErrState: KeepLast
         for: 5m
         labels:
           severity: warning

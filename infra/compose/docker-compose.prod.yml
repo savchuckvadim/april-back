@@ -329,7 +329,9 @@ services:
       - '--storage.tsdb.retention.size=2GB'
     volumes:
       - prometheus_data:/prometheus
-      - ../prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      # Папкой, не файлом: git при выкладке заменяет файл новым, а смонтированный
+      # файл остаётся старым — HUP перечитывал прежний конфиг (08.12.2026).
+      - ../prometheus:/etc/prometheus:ro
     networks:
       - app-network
     healthcheck:
