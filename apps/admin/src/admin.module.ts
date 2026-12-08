@@ -8,6 +8,7 @@ import { AdminController } from './admin.controller';
 import { AdminAddModule } from './admin-app.module';
 import { OfferWordModule } from '@app/konstructor/offer-word/offer-word.module';
 import { GarantModule } from '@lib/garant';
+import { TelegramGrafanaAlertAdminModule } from '@lib/telegram/grafana-alert';
 // import { MailModule } from '@lib/mail';
 
 @Module({
@@ -25,6 +26,8 @@ import { GarantModule } from '@lib/garant';
         AdminAddModule,
         OfferWordModule,
         GarantModule,
+        // Тревоги Grafana → Telegram через исходящий прокси (вебхук контакта).
+        TelegramGrafanaAlertAdminModule,
         // MailModule,
     ],
     controllers: [AdminController],
