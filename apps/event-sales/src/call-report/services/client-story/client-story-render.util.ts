@@ -6,7 +6,6 @@ import {
     type CallPassportShownBefore,
     type CallPassportStoryItem,
 } from './client-story.types';
-import { shortDate } from './client-story-time.util';
 
 /**
  * Печать контекста работы с клиентом (правило client_story) в задания
@@ -89,6 +88,11 @@ function originLine(passport: CallPassportClientStory): string | null {
     if (!origin) return null;
     const date = origin.date ? `, ${origin.date}` : '';
     return `Первое событие по клиенту: «${origin.eventType}»${date}.`;
+}
+
+/** «ДД.ММ» из «ДД.ММ.ГГГГ» — короткая дата для классификатора. */
+function shortDate(date: string | null): string | null {
+    return date ? date.slice(0, 5) : null;
 }
 
 /** Событие хронологии коротко: «29.11 «Холодный звонок» — «Запланирован»». */

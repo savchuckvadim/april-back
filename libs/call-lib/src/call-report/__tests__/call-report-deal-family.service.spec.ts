@@ -72,6 +72,7 @@ const makeDeps = (options: Options = {}) => {
 
     const categories = options.categories ?? CATEGORIES;
     const portal = {
+        getTimezone: jest.fn(() => 'Europe/Moscow'),
         getDealCategoryByCode: jest.fn((code: string) => categories[code]),
         getEntityFieldByCode: jest.fn((_entity: string, code: string) =>
             FIELD_KEYS[code] ? { code } : undefined,

@@ -58,7 +58,10 @@ const makeService = (options?: {
         ),
     );
     const pbxService = {
-        init: jest.fn().mockResolvedValue({ bitrix: {}, PortalModel: {} }),
+        init: jest.fn().mockResolvedValue({
+            bitrix: {},
+            PortalModel: { getTimezone: () => 'Europe/Moscow' },
+        }),
     };
     return {
         service: new CallReportListLinkService(pbxService as never),

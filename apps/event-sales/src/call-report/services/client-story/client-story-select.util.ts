@@ -20,7 +20,7 @@ import {
     listDateTimeLabel,
     recordMoment,
     recordTimeRaw,
-} from './client-story-time.util';
+} from '@lib/call-lib/call-report/services/call-list-date.util';
 
 /**
  * Выбор записей списков отчётности для истории клиента — чистые функции

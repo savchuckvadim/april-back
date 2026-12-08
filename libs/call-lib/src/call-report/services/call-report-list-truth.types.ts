@@ -8,10 +8,12 @@ import {
     SalesListRecord,
 } from '@lib/portal-lib/pbx/pbx-sales-list-reader';
 import { PbxSalesKpiListFieldItemCode } from '@lib/portal-lib/pbx/pbx-sales-kpi-list/type/pbx-sales-kpi-list-field.type';
+import type { ETimeZone } from '@lib/shared/lib/date';
 import {
     CallReportCallTypeCode,
     CallReportLinkStatusCode,
 } from '../config/call-report-smart.config';
+import { recordMoment } from './call-list-date.util';
 import { CallReportDealRow } from './call-report-deal-lookup';
 
 /**
@@ -177,15 +179,16 @@ export function parseCrmRef(
 
 /**
  * Момент события записи: поле event_date, иначе дата создания. Значение
- * свойства списка приезжает и в ISO, и в русском формате `дд.мм.гггг` —
- * второй `new Date()` не понимает, поэтому разбирается явно.
+ * свойства списка приезжает и в ISO, и в русском формате `дд.мм.гггг`.
+ * Строка без пояса — часы ПОРТАЛА (`portalTz`), а не сервера: на проде
+ * сервер в UTC, и запись «уезжала» от звонка на разницу поясов
+ * (08.12.2026; разбор — в call-list-date.util).
  */
-export function callListEventTime(record: SalesListRecord): number | null {
-    for (const raw of [record.eventDate, record.createdAt]) {
-        const time = parseListDate(raw);
-        if (time !== null) return time;
-    }
-    return null;
+export function callListEventTime(
+    record: SalesListRecord,
+    portalTz: ETimeZone,
+): number | null {
+    return recordMoment(record, portalTz);
 }
 
 /** Момент звонка числом; null — даты нет или она непригодна. */
@@ -195,29 +198,14 @@ export function callMoment(value: Date | string | null): number | null {
     return Number.isFinite(time) ? time : null;
 }
 
-function parseListDate(raw: string | null): number | null {
-    if (!raw) return null;
-    const ru = /^(\d{2})\.(\d{2})\.(\d{4})(?:\s+(\d{2}):(\d{2}))?/.exec(raw);
-    if (ru) {
-        const time = new Date(
-            Number(ru[3]),
-            Number(ru[2]) - 1,
-            Number(ru[1]),
-            Number(ru[4] ?? 0),
-            Number(ru[5] ?? 0),
-        ).getTime();
-        return Number.isFinite(time) ? time : null;
-    }
-    const time = Date.parse(raw);
-    return Number.isFinite(time) ? time : null;
-}
-
 /** Вход ранжирования кандидатов одного списка. */
 export interface CallListRankInput {
     records: readonly SalesListRecord[];
     /** Ссылки клиента звонка — страховка от «сервер проигнорировал фильтр». */
     crmRefs: ReadonlySet<string>;
     callAt: number;
+    /** Пояс портала: в нём читаются даты записей без пояса. */
+    portalTz: ETimeZone;
     callerId?: string | number | null;
     callType?: string | null;
 }
@@ -242,7 +230,7 @@ export function rankCallListRecords(
     const ranked = input.records
         .filter(record => record.crmRefs.some(ref => input.crmRefs.has(ref)))
         .map(record => {
-            const at = callListEventTime(record);
+            const at = callListEventTime(record, input.portalTz);
             return {
                 record,
                 distanceMs:

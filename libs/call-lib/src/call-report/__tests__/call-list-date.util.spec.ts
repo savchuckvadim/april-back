@@ -1,3 +1,4 @@
+import type { SalesListRecord } from '@lib/portal-lib/pbx/pbx-sales-list-reader';
 import { ETimeZone } from '@lib/shared/lib/date';
 import {
     listDateLabel,
@@ -5,8 +6,7 @@ import {
     listMoment,
     recordMoment,
     recordTimeRaw,
-} from '../client-story-time.util';
-import { CALL_TYPE, DONE_ACTION, listRecord } from './client-story.fixture';
+} from '../services/call-list-date.util';
 
 const MOSCOW = ETimeZone.EUROPE_MOSCOW;
 const IRKUTSK = ETimeZone.ASIA_IRKUTSK;
@@ -14,7 +14,7 @@ const IRKUTSK = ETimeZone.ASIA_IRKUTSK;
 /** Абсолютный момент по UTC — ожидания не зависят от пояса машины. */
 const utc = (iso: string): number => Date.parse(`${iso}Z`);
 
-describe('история клиента: момент строки даты списка', () => {
+describe('даты списков отчётности: момент строки даты', () => {
     it('русский формат без пояса — часы портала: Москва +3, Иркутск +8', () => {
         const raw = '30.11.2026 09:52:53';
         expect(listMoment(raw, MOSCOW)).toBe(utc('2026-11-30T06:52:53'));
@@ -58,13 +58,21 @@ describe('история клиента: момент строки даты сп
     });
 });
 
-describe('история клиента: момент и подписи записи', () => {
-    const record = listRecord({
+describe('даты списков отчётности: момент и подписи записи', () => {
+    const record: SalesListRecord = {
         id: '1',
-        at: '30.11.2026 09:52:53',
-        type: CALL_TYPE,
-        action: DONE_ACTION,
-    });
+        listCode: 'sales_history',
+        name: '',
+        createdAt: '30.11.2026 09:52:53',
+        eventDate: '30.11.2026 09:52:53',
+        eventTypeCode: 'call',
+        eventTypeName: 'Звонок',
+        eventActionCode: 'done',
+        eventActionName: 'Состоялся',
+        responsibleId: '17',
+        crmRefs: ['D_100'],
+        fields: [],
+    };
 
     it('момент записи — дата события в поясе портала', () => {
         expect(recordMoment(record, MOSCOW)).toBe(utc('2026-11-30T06:52:53'));

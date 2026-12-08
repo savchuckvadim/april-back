@@ -1,4 +1,5 @@
 import { Logger } from '@nestjs/common';
+import { ETimeZone } from '@lib/shared/lib/date';
 import { CallReportListTruthService } from '../services/call-report-list-truth.service';
 import {
     buildCallCrmRefs,
@@ -20,6 +21,8 @@ import {
  */
 
 const CALL_AT = new Date('2026-09-14T09:00:00Z');
+/** Пояс портала в спеке: даты списка без пояса — московские часы. */
+const MOSCOW = ETimeZone.EUROPE_MOSCOW;
 
 interface Options {
     kpi?: Record<string, unknown>[];
@@ -58,6 +61,7 @@ const makeService = (options: Options = {}) => {
     });
     const bitrix = { listItem: { get }, api: { call } };
     const portal = {
+        getTimezone: jest.fn(() => MOSCOW),
         getListByCode: jest.fn((code: string) =>
             options.listsMissing ? undefined : lists[code],
         ),
@@ -437,23 +441,42 @@ describe('Чистые правила поиска записи по звонк�
         expect(parseCrmRef('X_5')).toBeNull();
     });
 
-    it('дата события читается и в ISO, и в русском формате дд.мм.гггг', () => {
+    it('дата события читается и в ISO, и в русском формате дд.мм.гггг; без пояса — часы портала, не сервера', () => {
         const record = {
             eventDate: '14.09.2026',
             createdAt: '2026-09-14T08:30:00Z',
         } as never;
-        expect(callListEventTime(record)).toBe(new Date(2026, 8, 14).getTime());
+        // Полночь 14.09 в Москве — 21:00 UTC накануне, каким бы ни был пояс машины.
+        expect(callListEventTime(record, MOSCOW)).toBe(
+            Date.parse('2026-09-13T21:00:00Z'),
+        );
+        const noon = {
+            eventDate: '14.09.2026 12:00:00',
+            createdAt: null,
+        } as never;
+        expect(callListEventTime(noon, MOSCOW)).toBe(
+            Date.parse('2026-09-14T09:00:00Z'),
+        );
+        expect(callListEventTime(noon, ETimeZone.ASIA_IRKUTSK)).toBe(
+            Date.parse('2026-09-14T04:00:00Z'),
+        );
         expect(
-            callListEventTime({
-                eventDate: null,
-                createdAt: '2026-09-14T08:30:00Z',
-            } as never),
+            callListEventTime(
+                {
+                    eventDate: null,
+                    createdAt: '2026-09-14T08:30:00Z',
+                } as never,
+                MOSCOW,
+            ),
         ).toBe(Date.parse('2026-09-14T08:30:00Z'));
         expect(
-            callListEventTime({
-                eventDate: 'позавчера',
-                createdAt: null,
-            } as never),
+            callListEventTime(
+                {
+                    eventDate: 'позавчера',
+                    createdAt: null,
+                } as never,
+                MOSCOW,
+            ),
         ).toBeNull();
     });
 
@@ -489,11 +512,44 @@ describe('Чистые правила поиска записи по звонк�
             ],
             crmRefs: new Set(['D_601']),
             callAt: CALL_AT.getTime(),
+            portalTz: MOSCOW,
             callerId: '622',
             callType: 'call',
         });
         expect(result.best?.id).toBe('typed');
         expect(result.rest.map(record => record.id)).toEqual(['mine', 'near']);
+        expect(result.status).toBe('confirmed');
+    });
+
+    it('близость по времени считается в часах портала: отчёт через 10 минут после звонка ближе записи за три часа до него', () => {
+        // Звонок в 12:00 по Москве (09:00 UTC). Сервер в UTC читал «09:05»
+        // как 09:05 UTC — «через 5 минут после звонка» — и выбирал запись,
+        // сделанную за три часа до разговора.
+        const base = {
+            listCode: 'sales_history' as const,
+            name: '',
+            createdAt: null,
+            eventTypeCode: 'call',
+            eventTypeName: null,
+            eventActionCode: null,
+            eventActionName: null,
+            responsibleId: '622',
+            crmRefs: ['D_601'],
+            fields: [],
+        };
+        const result = rankCallListRecords({
+            records: [
+                { ...base, id: 'before', eventDate: '14.09.2026 09:05:00' },
+                { ...base, id: 'report', eventDate: '14.09.2026 12:10:00' },
+            ],
+            crmRefs: new Set(['D_601']),
+            callAt: CALL_AT.getTime(),
+            portalTz: MOSCOW,
+            callerId: '622',
+            callType: 'call',
+        });
+        expect(result.best?.id).toBe('report');
+        expect(result.rest.map(record => record.id)).toEqual(['before']);
         expect(result.status).toBe('confirmed');
     });
 });

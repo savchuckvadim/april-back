@@ -113,11 +113,13 @@ export class CallReportListTruthService {
                 this.reader.read(SALES_LIST_CODES.history, query),
             ]);
             const crmSet = new Set(crmRefs);
+            const portalTz = this.portal.getTimezone();
             const rank = (records: SalesListRecord[]) =>
                 rankCallListRecords({
                     records,
                     crmRefs: crmSet,
                     callAt,
+                    portalTz,
                     callerId: input.callerId,
                     callType: input.callType,
                 });
