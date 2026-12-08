@@ -99,6 +99,8 @@ describe('правило разбора agreed_step: подключение', ()
             'nextStep.kind = presentation',
             'nextStep.kind = callback',
             'nextStep.kind = offer или invoice',
+            '«направьте, пусть будет»',
+            'КП счётом и договором не считается',
             'productsOffered пустой',
             'priceDiscussed = false',
             'поинтересовался мнением клиента о ней',
