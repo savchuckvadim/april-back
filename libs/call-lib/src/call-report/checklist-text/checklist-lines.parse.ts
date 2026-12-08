@@ -1,10 +1,8 @@
 import {
-    CHECKLIST_BULLET_PREFIX,
     CHECKLIST_CONNECTION_LOST,
+    CHECKLIST_DONE_START,
     CHECKLIST_LONE_ANSWER,
     CHECKLIST_MISSED_START,
-    CHECKLIST_NULL_MARK_BULLET,
-    CHECKLIST_NUMBER_PREFIX,
     CHECKLIST_PARTIAL_START,
     CHECKLIST_SUMMARY_START,
     CHECKLIST_UNRATED_START,
@@ -20,9 +18,13 @@ import {
     checklistLinePatterns,
     checklistMarkResult,
     checklistTrailMark,
-    normalizeChecklistLine,
     type ChecklistLinePatterns,
 } from './checklist-lines.patterns';
+import { splitPackedChecklistLine } from './checklist-lines.split';
+import {
+    checklistLineStart,
+    type ChecklistLineStart,
+} from './checklist-lines.start';
 import {
     FIVE_K_TEXT_BLOCKS,
     HVOST_TEXT_BLOCKS,
@@ -33,7 +35,9 @@ import {
  * Текст разбора чек-листа («Хвост», «5К») по строкам: вид строки, блок
  * анкеты и результат пункта по тексту — чтобы окрасить каждый пункт своим
  * цветом, а не весь блок цветом итога. Каждая строка текста — своя строка
- * ответа, к соседним не приклеивается.
+ * ответа, к соседним не приклеивается; строка с несколькими пунктами
+ * («1. … 2. … ИТОГ: …» одной строкой) сначала режется на пункты
+ * (checklist-lines.split).
  *
  * Пункт — строка с названием блока анкеты («КЛИЕНТ — …», «**КОЛЛЕГИ**: …»),
  * с номером («1. …», «2) …», «3 — …») или с отметкой в начале («✓ КЛИЕНТ»).
@@ -48,8 +52,8 @@ import {
  * слово «да» / «нет»; пустое значение после разделителя — не выполнен («—
  * КОЛЛЕГИ» текста кода — не оценивался, одно название без разделителя — по
  * тексту не понять); «не выяснено» и близкие — не выполнен; «частично» —
- * частично; иначе — по тексту не понять (unknown). Одно название блока без
- * отметки и слов — ещё не «выполнен».
+ * частично; «выяснено: …» — выполнен; иначе — по тексту не понять (unknown).
+ * Одно название блока без отметки и слов — ещё не «выполнен».
  *
  * Ни одного пункта — пустой список: страница рисует блок по-старому.
  * Исключений не бросает.
@@ -66,7 +70,10 @@ export {
 
 /** Строка разбора чек-листа. */
 export interface ChecklistLine {
-    /** Строка как в разборе, без пробелов по краям. */
+    /**
+     * Строка как в разборе, без пробелов по краям; у куска разрезанной строки
+     * — ещё и без «;» в конце.
+     */
     readonly text: string;
     readonly kind: ChecklistLineKind;
     /** Ключ блока анкеты (как в hvostSteps / fiveKItems); не распознан — null. */
@@ -93,38 +100,6 @@ const implicit = (result: ChecklistLineResult): ItemResult => ({
     result,
     verdict: null,
 });
-
-/** Начало строки: без номера, маркера списка и отметки перед названием. */
-interface LineStart {
-    readonly rest: string;
-    readonly numbered: boolean;
-    /** «— КОЛЛЕГИ»: тире перед названием у текста, собранного кодом. */
-    readonly nullMark: boolean;
-    readonly mark: ChecklistMarkResult | null;
-}
-
-function lineStartOf(line: string): LineStart {
-    let rest = normalizeChecklistLine(line);
-    // Номер и маркер списка — в любом порядке: «1. — …», «- 1. …».
-    let numbered = CHECKLIST_NUMBER_PREFIX.exec(rest);
-    if (numbered !== null) rest = rest.slice(numbered[0].length);
-    const bullet = CHECKLIST_BULLET_PREFIX.exec(rest);
-    if (bullet !== null) rest = rest.slice(bullet[0].length);
-    if (numbered === null) {
-        numbered = CHECKLIST_NUMBER_PREFIX.exec(rest);
-        if (numbered !== null) rest = rest.slice(numbered[0].length);
-    }
-    const lead = CHECKLIST_LEAD_MARK.exec(rest);
-    if (lead !== null) {
-        rest = rest.slice(lead[0].length).replace(CHECKLIST_LEAD_FILLER, '');
-    }
-    return {
-        rest,
-        numbered: numbered !== null,
-        nullMark: bullet !== null && CHECKLIST_NULL_MARK_BULLET.test(bullet[0]),
-        mark: lead === null ? null : checklistMarkResult(lead[0]),
-    };
-}
 
 /** Значение пункта без разделителей в начале; отметка в начале — отдельно. */
 function valueOf(text: string): {
@@ -167,6 +142,7 @@ function resultOf(
     if (value === '') return implicit(empty);
     if (CHECKLIST_MISSED_START.test(value)) return explicit('missed');
     if (CHECKLIST_PARTIAL_START.test(value)) return implicit('partial');
+    if (CHECKLIST_DONE_START.test(value)) return explicit('done');
     return implicit('unknown');
 }
 
@@ -190,7 +166,7 @@ function trailMarkOf(value: string): ChecklistMarkResult | null {
  */
 function emptyResultOf(
     labeled: boolean,
-    start: LineStart,
+    start: ChecklistLineStart,
     tail: string,
 ): ChecklistLineResult {
     if (!labeled) return 'unknown';
@@ -206,9 +182,9 @@ const lineWithout = (text: string, kind: ChecklistLineKind): ChecklistLine => ({
 });
 
 function lineOf(text: string, patterns: ChecklistLinePatterns): ChecklistLine {
-    const start = lineStartOf(text);
+    const start = checklistLineStart(text);
     const label = checklistLabelOf(start.rest, patterns);
-    if (label === null && !start.numbered && start.mark === null) {
+    if (label === null && start.number === null && start.mark === null) {
         const summary = CHECKLIST_SUMMARY_START.test(start.rest);
         return lineWithout(text, summary ? 'summary' : 'other');
     }
@@ -217,7 +193,8 @@ function lineOf(text: string, patterns: ChecklistLinePatterns): ChecklistLine {
             ? afterSeparator(start.rest)
             : start.rest.slice(label.length);
     const { value, mark } = valueOf(tail);
-    // Несколько пунктов в одной строке — по одному пункту не окрасить.
+    // Второй пункт, который не удалось отрезать («…, КОМПАНИЯ — …» после
+    // запятой), — по одному пункту строку не окрасить.
     if (patterns.innerLabel?.test(value)) return lineWithout(text, 'other');
     return {
         text,
@@ -243,6 +220,7 @@ export function parseChecklistLines(
             .split(/\r?\n/u)
             .map(line => line.trim())
             .filter(line => line !== '')
+            .flatMap(line => splitPackedChecklistLine(line, patterns))
             .map(line => lineOf(line, patterns));
         return lines.some(line => line.kind === 'item') ? lines : [];
     } catch {

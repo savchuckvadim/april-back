@@ -185,6 +185,24 @@ describe('parseChecklistLines: результат пункта по тексту
         ).toEqual(['item/competitor/partial', 'item/colleagues/missed']);
     });
 
+    it('«выяснено: …» — выполнен; «выяснено частично» — частично; «выяснены не все…» — по тексту не понять', () => {
+        expect(
+            fiveKShape(
+                'КЛИЕНТ — выяснено: юрист',
+                'КОМПАНИЯ — Выяснено.',
+                'КОЛЛЕГИ — выяснено частично: только бухгалтер',
+                'КОНКУРЕНТ — выяснены не все системы',
+                'КРИТЕРИИ ВЫБОРА — не выяснено',
+            ),
+        ).toEqual([
+            'item/client/done',
+            'item/company/done',
+            'item/colleagues/partial',
+            'item/competitor/unknown',
+            'item/criteria/missed',
+        ]);
+    });
+
     it('текст кода: ✓ / ✗ перед названием — по отметке, «— КОЛЛЕГИ» — не оценивался', () => {
         expect(
             fiveKShape(

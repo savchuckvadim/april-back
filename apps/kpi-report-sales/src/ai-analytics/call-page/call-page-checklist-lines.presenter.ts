@@ -109,7 +109,8 @@ function answerTone(
 /**
  * Окраска строки: строка вывода — окраской блока; пункт — по ответу на его
  * блок, когда ответы по пунктам есть (answerTone), иначе по тексту; прочий
- * текст — нейтрально.
+ * текст — нейтрально. «Частично» в тексте пункта — жёлтое при любом ответе:
+ * ни зелёным, ни красным такой пункт не назвать.
  */
 function lineTone(
     line: ChecklistLine,
@@ -118,7 +119,9 @@ function lineTone(
 ): CallPageTone {
     if (line.kind === 'summary') return blockTone;
     if (line.kind === 'other') return 'neutral';
-    if (marks === null) return RESULT_TONES[line.result];
+    if (marks === null || line.result === 'partial') {
+        return RESULT_TONES[line.result];
+    }
     const answer = line.key === null ? null : marks[line.key];
     return answerTone(answer, line.verdict);
 }
