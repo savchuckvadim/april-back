@@ -1,8 +1,13 @@
 # Оповещения о нагрузке на Битрикс (разбор 05.10.2026, пункт 1.5).
 # Заводятся сами вместе со всем provisioning (см. infra/compose).
-# ${VAR} разворачиваются из окружения контейнера grafana (env_file ../../.env):
-# бот и чат — те же, что у алертов приложений (TELEGRAM_BOT_TOKEN,
-# TELEGRAM_ADMIN_CHAT_ID). Пустые переменные — Grafana не примет контакт.
+# ${VAR} разворачиваются из окружения контейнера grafana (env_file ../../.env).
+# Telegram с прода доступен только через наш исходящий прокси (с токеном),
+# Grafana так не умеет — поэтому тревоги уходят вебхуком в admin
+# (POST /api/telegram/grafana-alert), а он шлёт их общим TelegramService
+# в тот же чат, что и тревоги приложений. Секрет — GRAFANA_ALERT_WEBHOOK_TOKEN
+# (корневой .env); пустой — admin отвечает 401, тревоги не доходят.
+# Значения в кавычках: подставленное число YAML прочёл бы как число,
+# и Grafana не стартует (так было с chatid до 08.12.2026).
 #
 # ВНИМАНИЕ: блок policies задаёт корневую политику уведомлений — всё, что
 # сработает в Grafana, уходит в этот чат. Свои маршруты добавлять здесь же.
@@ -13,10 +18,12 @@ contactPoints:
     name: Телеграм April
     receivers:
       - uid: april-telegram
-        type: telegram
+        type: webhook
         settings:
-          bottoken: ${TELEGRAM_BOT_TOKEN}
-          chatid: "${TELEGRAM_ADMIN_CHAT_ID}"
+          url: http://app-admin:3000/api/telegram/grafana-alert
+          httpMethod: POST
+          authorization_scheme: Bearer
+          authorization_credentials: "${GRAFANA_ALERT_WEBHOOK_TOKEN}"
         disableResolveMessage: false
 
 policies:
