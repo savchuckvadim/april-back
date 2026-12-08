@@ -1,4 +1,5 @@
 import type { SalesListRecord } from '@lib/portal-lib/pbx/pbx-sales-list-reader';
+import type { ETimeZone } from '@lib/shared/lib/date';
 import {
     EnumSalesKpiEventAction,
     EnumSalesKpiEventType,
@@ -83,6 +84,8 @@ export interface CallReportSelectInput {
     callAt: number;
     /** Владелец звонка из телефонии; нет — не сверяется. */
     callerId?: string | number | null;
+    /** Пояс портала: даты списка без пояса — его часы. */
+    portalTz: ETimeZone;
 }
 
 /** Выбранные записи: отчёт о звонке и план, записанный следом. */
@@ -102,7 +105,10 @@ export function selectCallReport(
                 String(record.responsibleId) !== String(input.callerId),
         );
     const timed = input.records
-        .map(record => ({ record, at: recordMoment(record) }))
+        .map(record => ({
+            record,
+            at: recordMoment(record, input.portalTz),
+        }))
         .filter(
             (item): item is { record: SalesListRecord; at: number } =>
                 item.at !== null,
@@ -162,18 +168,20 @@ interface TimedRecord {
 /**
  * Записи хронологии до звонка: не позже начала звонка и не раньше
  * {@link CLIENT_STORY_DAYS} дней до него, без записей `exclude` (отчёт и
- * план этого звонка); новые первыми.
+ * план этого звонка); новые первыми. Даты списка без пояса — часы портала
+ * `portalTz`.
  */
 export function storyRecordsBefore(
     records: readonly SalesListRecord[],
     callAt: number,
+    portalTz: ETimeZone,
     exclude: readonly (SalesListRecord | null)[] = [],
 ): TimedRecord[] {
     const excluded = new Set(exclude.filter(Boolean).map(record => record?.id));
     const from = callAt - CLIENT_STORY_DAYS * DAY_MS;
     return records
         .filter(record => !excluded.has(record.id))
-        .map(record => ({ record, at: recordMoment(record) }))
+        .map(record => ({ record, at: recordMoment(record, portalTz) }))
         .filter(
             (item): item is TimedRecord =>
                 item.at !== null && item.at < callAt && item.at >= from,

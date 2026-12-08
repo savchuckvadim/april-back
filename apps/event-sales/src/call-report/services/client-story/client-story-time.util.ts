@@ -1,63 +1,96 @@
+import dayjs from 'dayjs';
+import timezone from 'dayjs/plugin/timezone';
+import utc from 'dayjs/plugin/utc';
 import type { SalesListRecord } from '@lib/portal-lib/pbx/pbx-sales-list-reader';
+import type { ETimeZone } from '@lib/shared/lib/date';
+
+dayjs.extend(utc);
+dayjs.extend(timezone);
 
 /**
  * Время записей списков отчётности для истории клиента — чистые функции.
  *
- * Значения дат списка приезжают и русским форматом «дд.мм.гггг чч:мм:сс»
- * (часы портала), и ISO. Для сравнения со звонком строка без пояса
- * читается так же, как в раскладке связей (callListEventTime): местным
- * временем сервера; в отличие от неё — с секундами: отчёт о звонке и план
- * следующего события пишутся с разницей в секунду. Подписи для задания
- * берутся из самой строки, без пересчёта поясов: «как в списке».
+ * Значения дат списка приезжают русским форматом «дд.мм.гггг чч:мм:сс» или
+ * ISO. Строка без пояса — это часы ПОРТАЛА: приложение пишет дату события
+ * как `nowCrmDateTime(portal.getTimezone())`. Поэтому для сравнения со
+ * звонком такая строка читается в поясе портала, а не сервера (08.12.2026:
+ * сервер на проде в UTC, портал в Москве — отчёт, записанный за три часа до
+ * звонка, принимался за отчёт об этом звонке, а записи последних трёх часов
+ * выпадали из хронологии). ISO со смещением — момент уже абсолютный.
+ * Секунды учитываются: отчёт о звонке и план следующего события пишутся с
+ * разницей в секунду. Подписи для задания берутся из самой строки, без
+ * пересчёта поясов: «как в списке».
  */
 
 const RU = /^(\d{2})\.(\d{2})\.(\d{4})(?:\s+(\d{2}):(\d{2})(?::(\d{2}))?)?/;
-const ISO = /^(\d{4})-(\d{2})-(\d{2})(?:[T\s](\d{2}):(\d{2}))?/;
+const ISO = /^(\d{4})-(\d{2})-(\d{2})(?:[T\s](\d{2}):(\d{2})(?::(\d{2}))?)?/;
+/** Смещение в конце ISO-строки: «Z», «+03:00», «+0300». */
+const ISO_OFFSET = /(?:Z|[+-]\d{2}:?\d{2})$/i;
 
-/** Момент строки даты списка числом; не дата — null. */
-export function listMoment(raw: string | null | undefined): number | null {
-    if (!raw) return null;
-    const ru = RU.exec(raw);
-    if (ru) {
-        const time = new Date(
-            Number(ru[3]),
-            Number(ru[2]) - 1,
-            Number(ru[1]),
-            Number(ru[4] ?? 0),
-            Number(ru[5] ?? 0),
-            Number(ru[6] ?? 0),
-        ).getTime();
-        return Number.isFinite(time) ? time : null;
-    }
-    const time = Date.parse(raw);
-    return Number.isFinite(time) ? time : null;
+/** Части даты из строки списка — как написано, без пересчёта поясов. */
+interface WallClock {
+    year: string;
+    month: string;
+    day: string;
+    /** Время «чч:мм»; в строке только дата — null. */
+    time: string | null;
+    seconds: string;
 }
 
-/** Части даты из строки списка (без пересчёта поясов). */
-function wallClock(
-    raw: string | null | undefined,
-): { date: string; time: string | null } | null {
+function wallClock(raw: string | null | undefined): WallClock | null {
     if (!raw) return null;
     const ru = RU.exec(raw);
     if (ru) {
         return {
-            date: `${ru[1]}.${ru[2]}.${ru[3]}`,
+            year: ru[3],
+            month: ru[2],
+            day: ru[1],
             time: ru[4] ? `${ru[4]}:${ru[5]}` : null,
+            seconds: ru[6] ?? '00',
         };
     }
     const iso = ISO.exec(raw);
     if (iso) {
         return {
-            date: `${iso[3]}.${iso[2]}.${iso[1]}`,
+            year: iso[1],
+            month: iso[2],
+            day: iso[3],
             time: iso[4] ? `${iso[4]}:${iso[5]}` : null,
+            seconds: iso[6] ?? '00',
         };
     }
     return null;
 }
 
+/** Строка — ISO со смещением: момент абсолютный, пояс портала не нужен. */
+const hasOffset = (raw: string): boolean =>
+    ISO.test(raw) && ISO_OFFSET.test(raw.trim());
+
+/**
+ * Момент строки даты списка числом; не дата — null. Строка без пояса —
+ * часы портала `portalTz`; ISO со смещением — как есть.
+ */
+export function listMoment(
+    raw: string | null | undefined,
+    portalTz: ETimeZone,
+): number | null {
+    const parts = wallClock(raw);
+    if (!raw || !parts) return null;
+    if (hasOffset(raw)) {
+        const absolute = Date.parse(raw.trim());
+        return Number.isFinite(absolute) ? absolute : null;
+    }
+    const clock = `${parts.time ?? '00:00'}:${parts.seconds}`;
+    const time = dayjs
+        .tz(`${parts.year}-${parts.month}-${parts.day}T${clock}`, portalTz)
+        .valueOf();
+    return Number.isFinite(time) ? time : null;
+}
+
 /** «ДД.ММ.ГГГГ» из строки списка; не дата — null. */
 export function listDateLabel(raw: string | null | undefined): string | null {
-    return wallClock(raw)?.date ?? null;
+    const parts = wallClock(raw);
+    return parts ? `${parts.day}.${parts.month}.${parts.year}` : null;
 }
 
 /** «ДД.ММ.ГГГГ ЧЧ:ММ» (или только дата) из строки списка; не дата — null. */
@@ -65,20 +98,24 @@ export function listDateTimeLabel(
     raw: string | null | undefined,
 ): string | null {
     const parts = wallClock(raw);
-    if (!parts) return null;
-    return parts.time ? `${parts.date} ${parts.time}` : parts.date;
+    const date = listDateLabel(raw);
+    if (!parts || !date) return null;
+    return parts.time ? `${date} ${parts.time}` : date;
 }
 
 /** Строка момента записи: дата события, иначе дата создания. */
 export function recordTimeRaw(record: SalesListRecord): string | null {
-    return listMoment(record.eventDate) !== null
+    return wallClock(record.eventDate) !== null
         ? record.eventDate
         : record.createdAt;
 }
 
 /** Момент записи: дата события, иначе дата создания; нет — null. */
-export function recordMoment(record: SalesListRecord): number | null {
-    return listMoment(recordTimeRaw(record));
+export function recordMoment(
+    record: SalesListRecord,
+    portalTz: ETimeZone,
+): number | null {
+    return listMoment(recordTimeRaw(record), portalTz);
 }
 
 /** «ДД.ММ» из «ДД.ММ.ГГГГ» — короткая дата для классификатора. */

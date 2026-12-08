@@ -10,6 +10,7 @@ import {
     CASE_RECORDS,
     DONE_ACTION,
     listRecord,
+    PORTAL_TZ,
     PRESENTATION_DONE,
 } from './client-story.fixture';
 
@@ -92,7 +93,7 @@ async function runStep(
 ): Promise<void> {
     await step.readLists(
         {} as never,
-        {} as never,
+        { getTimezone: () => PORTAL_TZ } as never,
         row as never,
         passport,
         null,
@@ -238,6 +239,28 @@ describe('CallClientStoryStep: контекст работы с клиентом
         await runStep(step, passport);
         expect(passport.story).toHaveLength(2);
         expect(passport.shownBefore).toEqual({ status: 'unknown' });
+    });
+
+    it('полная страница списка (50 записей) — строка в журнал: хронология может быть неполной', async () => {
+        const page = Array.from({ length: 50 }, (_, index) =>
+            listRecord({
+                id: `h${index}`,
+                at: '20.11.2026 10:00:00',
+                type: PRESENTATION_DONE,
+                action: DONE_ACTION,
+            }),
+        );
+        mockLists(page);
+        const full = makeStep();
+        await runStep(full.step, passportOf());
+        expect(full.deps.warn).toHaveBeenCalledWith(
+            expect.stringContaining('прочитана одной страницей (50 записей)'),
+        );
+
+        mockLists(page.slice(0, 49));
+        const partial = makeStep();
+        await runStep(partial.step, passportOf());
+        expect(partial.deps.warn).not.toHaveBeenCalled();
     });
 
     it('fail-open: раскладка упала — строка в журнал, история по своей карточке, показ неизвестен', async () => {

@@ -15,7 +15,10 @@ import type { CallPassport } from '../call-context-builder.service';
 import { CALL_HISTORY_LOOKUP_LIMIT } from '../call-context-history.const';
 import { buildCallHistoryParts } from '../call-context-history.util';
 import { familyResolveArgsOf } from '../call-family-context.util';
-import type { CallFamilyHolder } from './client-story.types';
+import {
+    CLIENT_STORY_READ_LIMIT,
+    type CallFamilyHolder,
+} from './client-story.types';
 import { presentationCallDate } from './client-story-calls.util';
 import {
     clientStoryCrmRefs,
@@ -90,10 +93,13 @@ export class CallClientStoryStep {
             const callReport = toCallReport(lists.selection);
             if (callReport) passport.callReport = callReport;
             if (lists.history === null) return;
-            const before = storyRecordsBefore(lists.history, callAt, [
-                lists.selection.report,
-                lists.selection.plan,
-            ]);
+            this.warnIfPageFull(lists.history.length, row);
+            const before = storyRecordsBefore(
+                lists.history,
+                callAt,
+                portal.getTimezone(),
+                [lists.selection.report, lists.selection.plan],
+            );
             passport.story = toStoryItems(before);
             const origin = toOrigin(before);
             if (origin) passport.origin = origin;
@@ -153,6 +159,20 @@ export class CallClientStoryStep {
             records,
             callStartedAt: row.callStartedAt,
         });
+    }
+
+    /**
+     * Список читается одной страницей: полная страница — записей могло быть
+     * больше, хронология неполная. Строка в журнал, чтобы это было видно.
+     */
+    private warnIfPageFull(
+        count: number,
+        row: TranscriptionPipelineView,
+    ): void {
+        if (count < CLIENT_STORY_READ_LIMIT) return;
+        this.deps.logger.warn(
+            `Паспорт: «ОП История» по клиенту прочитана одной страницей (${count} записей) — хронология может быть неполной (${row.domain}, расшифровка ${row.id})`,
+        );
     }
 
     private shownBefore(): CallPassport['shownBefore'] {

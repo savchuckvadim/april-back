@@ -1,10 +1,13 @@
+import type { SalesListRecord } from '@lib/portal-lib/pbx/pbx-sales-list-reader';
+import { ETimeZone } from '@lib/shared/lib/date';
 import {
     lastPresentationDate,
-    selectCallReport,
-    storyRecordsBefore,
+    selectCallReport as selectIn,
+    storyRecordsBefore as storyIn,
     toCallReport,
     toOrigin,
     toStoryItems,
+    type CallReportSelectInput,
 } from '../client-story-select.util';
 import {
     CALL_AT,
@@ -13,11 +16,21 @@ import {
     DONE_ACTION,
     listRecord,
     PLAN_ACTION,
+    PORTAL_TZ,
     PRESENTATION_DONE,
     REPORT_COMMENT,
 } from './client-story.fixture';
 
 const callAt = CALL_AT.getTime();
+
+/** Выбор и хронология в поясе портала случая (Москва). */
+const selectCallReport = (input: Omit<CallReportSelectInput, 'portalTz'>) =>
+    selectIn({ ...input, portalTz: PORTAL_TZ });
+const storyRecordsBefore = (
+    records: readonly SalesListRecord[],
+    at: number,
+    exclude?: readonly (SalesListRecord | null)[],
+) => storyIn(records, at, PORTAL_TZ, exclude);
 
 describe('история клиента: запись этого звонка', () => {
     it('случай 30.11: отчёт «Состоялся» в 09:52:53, план «кп» в 09:52:54; вечерний план 29.11 и отчёт 12:24 — не этот звонок', () => {
@@ -199,5 +212,59 @@ describe('история клиента: хронология до звонка'
         expect(
             lastPresentationDate(storyRecordsBefore([planned, done], callAt)),
         ).toBe('28.11.2026');
+    });
+});
+
+describe('история клиента: даты списка — часы портала, а не сервера', () => {
+    /** Звонок 08.12 в 10:39 по Москве; в тот же день клиенту уже звонили в 08:28. */
+    const at = Date.parse('2026-12-08T10:39:00+03:00');
+    const earlier = listRecord({
+        id: 'e1',
+        at: '08.12.2026 08:30:00',
+        type: CALL_TYPE,
+        action: DONE_ACTION,
+        comment: 'не дозвонилась, перезвоню',
+    });
+    const own = listRecord({
+        id: 'o1',
+        at: '08.12.2026 10:42:10',
+        type: CALL_TYPE,
+        action: DONE_ACTION,
+        comment: 'назначили показ',
+    });
+
+    it('отчёт о звонке двумя часами раньше — не этот звонок (сервер в UTC принимал его за этот)', () => {
+        const selection = selectCallReport({
+            records: [earlier, own],
+            callAt: at,
+        });
+        expect(selection.report?.id).toBe('o1');
+        expect(
+            selectCallReport({ records: [earlier], callAt: at }).report,
+        ).toBeNull();
+    });
+
+    it('запись за два часа до звонка входит в хронологию, отчёт после звонка — нет', () => {
+        const before = storyRecordsBefore([earlier, own], at);
+        expect(before.map(item => item.record.id)).toEqual(['e1']);
+    });
+
+    it('портал в Иркутске: те же часы на стене — другой момент', () => {
+        const irkutskCall = Date.parse('2026-12-08T10:39:00+08:00');
+        const selection = selectIn({
+            records: [earlier, own],
+            callAt: irkutskCall,
+            portalTz: ETimeZone.ASIA_IRKUTSK,
+        });
+        expect(selection.report?.id).toBe('o1');
+        // Тот же звонок, прочитанный московскими часами, отчёта не находит:
+        // записи оказываются на пять часов позже.
+        expect(
+            selectIn({
+                records: [earlier],
+                callAt: irkutskCall,
+                portalTz: ETimeZone.EUROPE_MOSCOW,
+            }).report?.id,
+        ).toBe('e1');
     });
 });

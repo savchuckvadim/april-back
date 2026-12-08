@@ -1,6 +1,7 @@
 import { BitrixService } from '@lib/bitrix';
 import { CALL_LIST_WINDOW_DAYS } from '@lib/call-lib/call-report/services/call-report-list-truth.types';
 import { PortalModel } from '@lib/portal-lib/portal/services/portal.model';
+import type { ETimeZone } from '@lib/shared/lib/date';
 import {
     SALES_LIST_CODES,
     SalesListReaderService,
@@ -39,9 +40,12 @@ export interface ClientStoryLists {
  */
 export class ClientStoryListsReader {
     private readonly reader: SalesListReaderService;
+    /** Пояс портала: даты списка без пояса — его часы. */
+    private readonly portalTz: ETimeZone;
 
     constructor(bitrix: BitrixService, portal: PortalModel) {
         this.reader = new SalesListReaderService(bitrix, portal);
+        this.portalTz = portal.getTimezone();
     }
 
     async read(
@@ -60,6 +64,7 @@ export class ClientStoryListsReader {
             records: history ?? [],
             callAt,
             callerId,
+            portalTz: this.portalTz,
         });
         if (fromHistory.report) return { history, selection: fromHistory };
         const kpi = await this.reader.tryRead(SALES_LIST_CODES.kpi, {
@@ -74,6 +79,7 @@ export class ClientStoryListsReader {
                 records: kpi ?? [],
                 callAt,
                 callerId,
+                portalTz: this.portalTz,
             }),
         };
     }
