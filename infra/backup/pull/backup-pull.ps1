@@ -51,6 +51,7 @@ try {
 
     $step = 'база';  Invoke-Part 'db' 'mysql.sql.gz'
     $step = 'файлы'; Invoke-Part 'files' 'files.tar.gz'
+    $step = 'настройки'; Invoke-Part 'config' 'config.tar.gz'
 
     $step = 'чистка старых'
     & $restic forget --prune --keep-daily 7 --keep-weekly 4 --keep-monthly 6 --host $hostTag 2>&1 | ForEach-Object { Write-Log "  $_" }
