@@ -1,0 +1,59 @@
+# Дополнение к прод-compose бэка для зеркала. Подключается вторым файлом:
+#   docker compose --env-file infra/compose/ports.env --env-file /etc/april-mirror/mirror.env \
+#     -f infra/compose/docker-compose.prod.yml -f /opt/april-mirror/kit/stack/docker-compose.mirror.yml ...
+# (mirror.sh делает это сам.)
+#
+# Отличия от прода:
+#   - своя MySQL (на проде база внешняя — управляемая в Selectel), в неё каждую ночь
+#     восстанавливается дамп прода;
+#   - всем приложениям — APP_ROLE (standby по умолчанию: кроны и очереди стоят) и
+#     DATABASE_URL на эту MySQL;
+#   - Prometheus и Grafana не стартуют без --profile monitoring.
+# Порты: Docker на зеркале публикует их только на 127.0.0.1 (daemon.json «ip»).
+
+x-mirror-app: &mirror-app
+  environment:
+    APP_ROLE: ${APP_ROLE:-standby}
+    DATABASE_URL: ${MIRROR_DATABASE_URL:?MIRROR_DATABASE_URL не задан — mirror.sh restore его выставит}
+  depends_on:
+    mysql:
+      condition: service_healthy
+
+services:
+  mysql:
+    image: ${MIRROR_MYSQL_IMAGE:-mysql:8.0}
+    container_name: mirror-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MIRROR_MYSQL_ROOT_PASSWORD:?MIRROR_MYSQL_ROOT_PASSWORD не задан}
+    command:
+      - --innodb-buffer-pool-size=${MIRROR_MYSQL_BUFFER_POOL:-1G}
+      - --max-connections=300
+      - --skip-log-bin
+    volumes:
+      - /var/lib/april-mirror/mysql:/var/lib/mysql
+    networks:
+      - app-network
+    healthcheck:
+      test: ['CMD-SHELL', 'MYSQL_PWD="$$MYSQL_ROOT_PASSWORD" mysqladmin -uroot ping --silent']
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  back: *mirror-app
+  kpi-report-sales: *mirror-app
+  pbx-install: *mirror-app
+  kpi-report-service: *mirror-app
+  admin: *mirror-app
+  event-sales: *mirror-app
+  event-service: *mirror-app
+  konstructor: *mirror-app
+  rq: *mirror-app
+  pbx: *mirror-app
+  bot: *mirror-app
+  bitrix-app-client: *mirror-app
+
+  prometheus:
+    profiles: ['monitoring']
+  grafana:
+    profiles: ['monitoring']

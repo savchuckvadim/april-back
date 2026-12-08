@@ -154,15 +154,15 @@ describe('applyStandbyMode', () => {
         const registry = makeRegistry({ cronJobs: new Map([['sync', job]]) });
         const queue = makeQueue('calls');
         const container = makeContainer({
+            Schedule: new Map<unknown, { instance: unknown }>([
+                [SchedulerRegistry, { instance: registry }],
+            ]),
             M: new Map<unknown, { instance: unknown }>([
                 ['BullQueue_calls', { instance: queue }],
             ]),
         });
         const app = makeApp(
-            new Map<unknown, unknown>([
-                [SchedulerRegistry, registry],
-                [ModulesContainer, container],
-            ]),
+            new Map<unknown, unknown>([[ModulesContainer, container]]),
         );
         const logger = makeLogger();
 
@@ -198,6 +198,24 @@ describe('applyStandbyMode', () => {
         expect(report.cronJobs).toEqual([]);
         expect(report.queues).toEqual(['provision']);
         expect(queue.pause).toHaveBeenCalledWith(true, true);
+    });
+
+    it('не спрашивает SchedulerRegistry у app: в ExceptionsZone такой get роняет процесс', async () => {
+        const container = makeContainer({});
+        const get = jest.fn((token: unknown) => {
+            if (token === ModulesContainer) {
+                return container;
+            }
+            throw new Error('provider not found');
+        });
+        const app = { get } as unknown as INestApplication;
+
+        await applyStandbyMode(app, makeLogger());
+
+        expect(get).not.toHaveBeenCalledWith(
+            SchedulerRegistry,
+            expect.anything(),
+        );
     });
 
     it('приложение без очередей и кронов: пустой отчёт, без ошибок', async () => {
