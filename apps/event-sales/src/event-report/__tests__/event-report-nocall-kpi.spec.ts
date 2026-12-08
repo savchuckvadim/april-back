@@ -144,6 +144,24 @@ describe('Быстрый недозвон (isNoCall) — KPI/история пи
         expect(new Set(values).size).toBe(values.length);
     });
 
+    it.each(['new', 'result'])(
+        'тип меню «%s», оставшийся до недозвона, не мешает: запись act_noresult_fail',
+        async resultStatus => {
+            const { service, adds, buffer } = makeDeps();
+
+            await service.queue(
+                makeCtx({ report: { resultStatus } }),
+                deals,
+                buffer as never,
+            );
+
+            // gsirk 08.12.2026: «новое событие» прямо перед недозвоном.
+            expect(adds).toHaveLength(2);
+            const fields = adds[0].dto.FIELDS as Record<string, unknown>;
+            expect(fields.P_ACTION).toBe(60);
+        },
+    );
+
     it('недозвон по задаче «Презентация» тоже пишется (легаси-ветка isNoCall)', async () => {
         const { service, adds, buffer } = makeDeps();
 

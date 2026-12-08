@@ -94,6 +94,18 @@ export class EventReportSettingsResolver {
     }
 
     /**
+     * «ОП Текущая история работы» в формате старого приложения
+     * (`with_op_history_legacy`). Настройки недоступны — новый формат.
+     */
+    async opHistoryLegacy(domain: string): Promise<boolean> {
+        const settings = await this.read(
+            domain,
+            'история op_history в новом формате',
+        );
+        return Boolean(settings?.withOpHistoryLegacy);
+    }
+
+    /**
      * Перехват клиента отчётом: боты обзвона (`xo_start_bot_user_ids`) и
      * группа `report_takeover_*`. Настройки недоступны — перехвата нет,
      * отчёт работает по правилу «чужое не трогаем» (25.08).

@@ -20,6 +20,8 @@ export class ColdCallBxEntityFlowService {
     constructor(
         private readonly bitrix: BitrixService,
         private readonly portal: PortalModel,
+        /** false — «ОП Текущая история работы» не трогаем (старый формат gsirk). */
+        private readonly writeOpHistory: boolean = true,
     ) {}
 
     flow(data: IColdCallBxEntityData, buffer: ColdHookBatchGroupBuffer) {
@@ -35,6 +37,7 @@ export class ColdCallBxEntityFlowService {
             deadline,
             responsibleId,
             xoCreated,
+            this.writeOpHistory,
         );
         const nextValues = eventEntity.getNextValues();
 

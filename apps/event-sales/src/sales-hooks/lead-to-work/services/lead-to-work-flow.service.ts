@@ -121,6 +121,8 @@ export class LeadToWorkFlowService {
         private readonly userNames: Record<number, string> = {},
         /** Настройки портала для записи сделок; нет — поведение по умолчанию. */
         dealOptions: DealFlowOptions = { assignBaseDealTitle: true },
+        /** false — «ОП Текущая история работы» не трогаем (старый формат gsirk). */
+        private readonly writeOpHistory: boolean = true,
     ) {
         this.detector = new LeadRequestDetectorService(portal);
         this.kpi = new LeadToWorkKpiService(bitrix, portal);
@@ -551,6 +553,7 @@ export class LeadToWorkFlowService {
             responsibleId: item.responsible,
             xoCreatedById: authorId ?? item.responsible,
             timezone: tz,
+            writeOpHistory: this.writeOpHistory,
         };
     }
 

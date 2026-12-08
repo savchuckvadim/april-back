@@ -92,3 +92,21 @@ describe('EventEntityModel — новая сделка (entity = null)', () => {
         expect(Object.keys(values)).not.toContain('UF_CRM_');
     });
 });
+
+describe('EventEntityModel — старый формат «ОП Текущей истории работы» (gsirk)', () => {
+    it('writeOpHistory=false: op_history не пишется, «ОП История» — пишется', () => {
+        const values = new EventEntityModel(
+            portal,
+            null,
+            EnumColdCallEntityType.DEAL,
+            'test new xo',
+            deadline,
+            '502',
+            '502',
+            false,
+        ).getNextValues();
+
+        expect(values).not.toHaveProperty('UF_CRM_OP_HISTORY');
+        expect(values['UF_CRM_OP_MHISTORY']).toHaveLength(1);
+    });
+});
