@@ -4,12 +4,14 @@ import {
 } from '@lib/bitrix/core/base/batch-delivery.util';
 import { Injectable, Logger } from '@nestjs/common';
 import { PBXService } from '@lib/pbx';
-import {
-    IPCategory,
-    IStage,
-} from '@lib/portal-lib/portal/interfaces/portal.interface';
+import { IPCategory } from '@lib/portal-lib/portal/interfaces/portal.interface';
 import { DuplicateEntityType } from '../type/duplicate.type';
 import { resolveDuplicateDealCategories } from '../lib/deal-category.filter';
+import {
+    buildRelatedStageIndex,
+    RelatedStageIndex,
+    resolveRelatedStage,
+} from '../lib/related-stage-index';
 import {
     HIDDEN_STAGE_BITRIX_IDS,
     RelatedContact,
@@ -17,7 +19,6 @@ import {
     RelatedEntitiesOptions,
     RelatedEntitiesResult,
     RelatedLead,
-    RelatedStage,
     ResponsibleUser,
 } from '../type/related.type';
 import { ResponsibleService } from './responsible.service';
@@ -631,15 +632,10 @@ export class RelatedEntitiesService {
      * Стадии из PortalModel
      * ------------------------------------------------------------------ */
 
-    /**
-     * `C{categoryBitrixId}:{stageBitrixId}` → описание стадии. Ровно так
-     * Битрикс склеивает STAGE_ID сделки (см. ColdPortalDealModel в event-sales).
-     */
+    /** Стадии и воронки портала; без слепка — пустой индекс. */
     private buildStageIndex(
         portalModel: Awaited<ReturnType<PBXService['init']>>['PortalModel'],
-    ): Map<string, RelatedStage> {
-        const index = new Map<string, RelatedStage>();
-
+    ): RelatedStageIndex {
         let categories: IPCategory[] = [];
         try {
             categories = portalModel?.getDealCategories?.() ?? [];
@@ -647,26 +643,8 @@ export class RelatedEntitiesService {
             this.logger.warn(
                 `Воронки портала недоступны: ${this.errorText(error)}`,
             );
-            return index;
         }
-
-        for (const category of categories) {
-            const stages: IStage[] = category.stages ?? [];
-            stages.forEach((stage, position) => {
-                const bitrixId = `C${category.bitrixId}:${stage.bitrixId}`;
-                index.set(bitrixId, {
-                    bitrixId,
-                    code: stage.code,
-                    title: stage.title || stage.name,
-                    color: stage.color,
-                    categoryCode: category.code,
-                    categoryTitle: category.title || category.name,
-                    order: position,
-                    total: stages.length,
-                });
-            });
-        }
-        return index;
+        return buildRelatedStageIndex(categories);
     }
 
     /** APOLOGY — техническая стадия, менеджеру показывать нечего. */
@@ -683,7 +661,7 @@ export class RelatedEntitiesService {
 
     private toDeal(
         row: BxRow,
-        stageIndex: Map<string, RelatedStage>,
+        stageIndex: RelatedStageIndex,
         people: Map<number, ResponsibleUser>,
     ): RelatedDeal {
         const stageId = this.textOf(row.STAGE_ID);
@@ -692,7 +670,7 @@ export class RelatedEntitiesService {
         return {
             id: Number(row.ID),
             title: this.textOf(row.TITLE) || `Сделка ${Number(row.ID)}`,
-            stage: stageIndex.get(stageId) ?? { bitrixId: stageId },
+            stage: resolveRelatedStage(stageIndex, stageId, row.CATEGORY_ID),
             responsible: assignedId ? people.get(assignedId) : undefined,
             opportunity: row.OPPORTUNITY ? Number(row.OPPORTUNITY) : undefined,
             closed: (this.textOf(row.CLOSED) || 'N') === 'Y',
