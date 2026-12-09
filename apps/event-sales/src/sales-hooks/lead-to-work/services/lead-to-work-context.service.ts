@@ -15,6 +15,12 @@ export interface LeadToWorkContext {
     company: IBXCompany | null;
     /** Наша основная сделка по обратной ссылке лида to_base_sales. */
     existingOurDeal: IBXDeal | null;
+    /**
+     * existingOurDeal — открытая «ОП Основная» КОМПАНИИ лида, а не его
+     * собственная (CompanyWorkService): лид присоединяется к ней и
+     * первоисточником сделки не становится.
+     */
+    joinedToCompanyWork?: boolean;
     /** Наша ХО-сделка по обратной ссылке лида to_xo_sales (повторный ХО). */
     existingXoDeal: IBXDeal | null;
     /** Сделки, рождённые штатной конвертацией (deal.LEAD_ID = лид). */

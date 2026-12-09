@@ -999,6 +999,55 @@ describe('LeadToWorkFlowService', () => {
         expect(fields.UF_CRM_DEAL_JOINED_LEADS).toEqual(['L_11', 'L_42']);
     });
 
+    /*
+     * «Преобразовать в работу» при открытой «ОП Основной» компании
+     * (09.12.2026): лид присоединяется к ней — без новой сделки, без смены
+     * стадии и ответственного, первоисточником сделки не становится.
+     */
+    it('открытая ОП Основная компании: лид присоединён, сделка не создана, первоисточник не занят', () => {
+        const { bitrix, calls } = makeBitrix();
+        const service = new LeadToWorkFlowService(
+            bitrix as never,
+            makePortal(FIELDS) as never,
+        );
+
+        const plan = service.queue(
+            makeItem({
+                leadId: 42,
+                responsible: 5,
+                isXo: 'N',
+                stageMode: 'from_lead',
+            }),
+            baseContext({
+                company: { ID: '271217' } as never,
+                existingOurDeal: {
+                    ID: '282185',
+                    CATEGORY_ID: '3',
+                    STAGE_ID: 'C3:PRESENTATION',
+                    ASSIGNED_BY_ID: '2471',
+                    UF_CRM_DEAL_JOINED_LEADS: ['L_11'],
+                } as never,
+                joinedToCompanyWork: true,
+            }),
+            basePlan(),
+            makeBuffer() as never,
+        );
+
+        expect(plan.reused).toBe(true);
+        expect(calls.some(c => c.method === 'deal.set')).toBe(false);
+        const fields = calls.find(c => c.method === 'deal.update')
+            ?.args[1] as Record<string, unknown>;
+        expect(fields.UF_CRM_DEAL_JOINED_LEADS).toEqual(['L_11', 'L_42']);
+        expect(fields).not.toHaveProperty('UF_CRM_DEAL_FROM_LEAD_ID');
+        expect(fields).not.toHaveProperty('LEAD_ID');
+        expect(fields).not.toHaveProperty('STAGE_ID');
+        expect(fields).not.toHaveProperty('ASSIGNED_BY_ID');
+        const leadUpdate = calls.find(c => c.method === 'lead.update')
+            ?.args[1] as Record<string, unknown>;
+        // Формат ссылки (голый id или D_) — по SETTINGS поля, тут дефолт D_.
+        expect(leadUpdate.UF_CRM_TO_BASE_SALES).toBe('D_282185');
+    });
+
     it('reuse: своя сделка лида (штатный лид — он) с пустым первоисточником — дозаполняется', () => {
         const { bitrix, calls } = makeBitrix();
         const service = new LeadToWorkFlowService(

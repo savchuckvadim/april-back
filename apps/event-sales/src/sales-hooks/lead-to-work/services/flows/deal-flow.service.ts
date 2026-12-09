@@ -18,6 +18,7 @@ import { LeadToWorkStagePlan } from '../lead-to-work-stage.resolver';
 import { IXoEventContext } from '../models/xo-event-entity.model';
 import { queueDealContactLinks } from './deal-contact-links';
 import { baseDealTitle } from '../../lib/base-deal-title';
+import { companyWorkHistoryText } from '../../lib/company-work-join';
 import { BxRow, LeadToWorkFlowBase } from './lead-to-work-flow.base';
 
 /** Настройки портала, от которых зависит запись сделок. */
@@ -74,9 +75,21 @@ export class DealFlowService extends LeadToWorkFlowBase {
             const dealId = String(row.ID);
             const cmd = `lw_deal_upd_${item.leadId}`;
             const fields: BxRow = {
-                ...this.dealLinkFields(item.leadId, row),
+                ...this.dealLinkFields(
+                    item.leadId,
+                    row,
+                    !!ctx.joinedToCompanyWork,
+                ),
                 ...this.eventFields(eventCtx, 'deal', row),
             };
+            if (ctx.joinedToCompanyWork) {
+                appendDealHistory(
+                    this.portal,
+                    fields,
+                    row,
+                    companyWorkHistoryText(item.leadId),
+                );
+            }
             if (companyRef && !this.text(row.COMPANY_ID)) {
                 fields.COMPANY_ID = companyRef;
             }

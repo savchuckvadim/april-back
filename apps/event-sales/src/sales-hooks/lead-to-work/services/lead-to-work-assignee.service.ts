@@ -41,6 +41,9 @@ export const LEAD_TO_WORK_ASSIGNEE_SOURCES = [
     'round-robin',
     // Повторная заявка присоединена к сделке клиента — ответственный сделки.
     'repeat',
+    // Конвертация присоединена к открытой «ОП Основной» компании —
+    // ответственный сделки (решение владельца 09.12.2026).
+    'company-work',
 ] as const;
 export type LeadToWorkAssigneeSource =
     (typeof LEAD_TO_WORK_ASSIGNEE_SOURCES)[number];
