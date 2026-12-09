@@ -1,3 +1,4 @@
+import { isCallReportEndedByCode } from '@lib/portal-lib/pbx/pbx-aicall-smart';
 import {
     FACTS_CATCHUP_PROMPT_VERSION,
     type FactsCatchupGroup,
@@ -116,7 +117,8 @@ export function parseFactsCatchupResult(
     }
     return {
         outcome: outcome,
-        endedBy: typeof endedBy === 'string' ? endedBy : null,
+        // Чужое значение модели не пишем: только коды справочника.
+        endedBy: isCallReportEndedByCode(endedBy) ? endedBy : null,
         issues,
         prices,
         upsell,
