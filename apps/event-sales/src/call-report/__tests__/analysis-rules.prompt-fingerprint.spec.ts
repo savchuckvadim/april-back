@@ -30,6 +30,10 @@ import {
  * отпечатки call_focus_form и call_deep_analysis, остальные прежние; в той же
  * версии (на прод ещё не выходила) 07.12.2026 — факт «что показывали»
  * (productsShown): пересняты call_focus_content и call_deep_analysis.
+ * 09.12.2026 (focus-v3.9, решение владельца: клиент сам закончил разговор —
+ * не обрыв связи; что не считается возражением) пересняты все отпечатки:
+ * общее правило «ОБРЫВ СВЯЗИ» стоит в каждом задании, включая проход
+ * методики.
  *
  * С правилом холодного звонка (cold_demo) задание холодного и звонка под
  * презентацию — то же задание плюс блок правила, и только он; с правилом
@@ -53,32 +57,32 @@ const ALL_BLOCKS: readonly string[] = [
 
 const FOCUS_COLD: Fingerprint = {
     call_focus_closing:
-        '4a585e940094a7285d3ffbc177f93f79f52496a96cdbba55f7521f3c40b9886a',
+        '19d0e7af1e5073eccfceb0f5032d64878e51ff73d845d551f8365f0a928ec289',
     call_focus_content:
-        'eb4d57acc79c4ce97dc153d9a11bd9a9815a2b358f39ccc1162b56e1d8191248',
+        'b3a0af0a62600e04472c132a35e4230780ccba11e651849126ebaa9023755211',
     call_focus_form:
-        '00ac63b7d74b618d64dc1c0d65e5a1b418bccb299375ee34d31470ccebb42ce9',
+        'a310de9da5d2eb7d51d49cd92a41b96cc0d78447d0a4c3d8dd9d0520684762c3',
     call_focus_movement:
-        '8a4f9e53375ce56c94925e5ad237be4c053338556f58b0374297a25e13be1161',
+        '548a12d4f5aacde493c1a4054a7ff106725e1f4eb60a7398128ca4a27e966530',
     call_focus_synthesis:
-        '6481fb8b846cd8069b80bd07f26e4570170dd4d91c11b40ab961e9163f81e380',
+        '730e4cb3620f25143b97bedd76d6d0ae35e38bdfc9e56e18e2851108512480f5',
 };
 
 const FOCUS_CALL: Fingerprint = {
     call_focus_closing:
-        '7355f1b0e4ce05d5a34733fe958dcd90b78c862e0c8337aeee2c24b034b4a193',
+        'c5afb4d4be98c57354346df86f1f0fd4303db3a33683700bd05a11180e9eed53',
     call_focus_content:
-        '60418697ae26d451870eabd922824a78a2285c08e24f999932997a059d191c1b',
+        'c8258e5f2171f5fe607076256e28aeb833eb90fc5a6799b16f0c18e096a4216f',
     call_focus_form:
-        '77619f8ed212a5cd9b1f3bd67b011ca1207629a3696e23785b2a9bbb55a0561e',
+        'd4e8569c14ee141288a70bc017a39d3ada12c3200a5cd24bf9e0ddabb5a1d290',
     call_focus_movement:
-        'dc6672a895ffbb39f8d9ee97f5e5befbc36860b485e9431aa304d2fc5d08fd1c',
+        'bafcab1a136276b8416c0bc2aa150443974fa7d6bb004867e39f4aa232159635',
     call_focus_synthesis:
-        '82ee616d43176562e9b45d7630e45bd0c33cfdeb85f5f41e184be83e22e5777f',
+        '7581c7756428da7971ea54e061513f1d2363d23dda5c2b47c5b6d471f0e6ca4f',
 };
 
 const METHODOLOGY_COLD =
-    'c735dd58dd264791fb9efd69e9fbf6a7068acc02ecc94f45a10af3f6961e2e70';
+    '19bbfec5ff6e50d14393f45302f9814f7e3be1cd9c7b23f21f374601c6af5e71';
 
 /** Снимок заданий до правил разбора: сценарий → схема → sha256 задания. */
 const BASE_PROMPT_FINGERPRINTS: Readonly<
@@ -88,15 +92,15 @@ const BASE_PROMPT_FINGERPRINTS: Readonly<
     'focus:call': FOCUS_CALL,
     'focus:presentation': {
         call_focus_closing:
-            '746e3c08caf4f3c79d8d5c57c878044561aebaa36aedb723f12cd5fd47024cfe',
+            '4ea17a56b024a59d6e6f4083503430fb66c031081507f545c894f0f9d0c64a11',
         call_focus_content:
-            'f045d4bc419822e7fe0ba88692bd018c21f41f3f24477c563470355a3568f852',
+            '4e7c53297ca4225e60898726646b2ff5ff83569672055279b8dd17e9bd1ac886',
         call_focus_form:
-            '308449717aa8c2da2a93102aa069e5dccef6750bca60ac409b81dbd62bf81d71',
+            '66c5572335d6455b35811ef9d924f9e1f30dadb6638f90a20c23342f4f188f0d',
         call_focus_movement:
-            'c4c8ed5de40e3cf4ea3b860fd3d8fc3410d24dbb6daf2cfc93783c8d88247695',
+            '415279d142d14e70442779e0a488372014518b320f3db8f8197ab3c3041d48f6',
         call_focus_synthesis:
-            'fe8ba6ebfa8350be30e1561d8249571335951aaf2b6cc8e7bba96baf909ec303',
+            'a1ef7f47048c3ed76c91eee3847c1f297760fd65ce9b259bac851a1a472eff4f',
     },
     'focus:cold+methodology': {
         ...FOCUS_COLD,
@@ -105,44 +109,44 @@ const BASE_PROMPT_FINGERPRINTS: Readonly<
     'focus:call+methodology': {
         ...FOCUS_CALL,
         call_focus_methodology:
-            '6afe0bdd98f50ea1ae2d3dfeecf16d797bd97bef44577bf213a508fd4711b455',
+            '3cad697fbf605ef1fa27f7516c18a1f703d94bff0affea09887b65a513bdbc29',
     },
     'focus:presentation+check': {
         call_focus_closing:
-            'd4b0dc0f1d740df21e5f8c336e3a9f73a3b9be383a082ab85c1b76bd744f1c87',
+            '424aee5be3bf0a207662c20fa3c58c5cb315885e75dc1e2f1b908361d35fa326',
         call_focus_content:
-            '6acc0bb0b423521bcd1dfa252eae054664fa7949b9094e5f1fb08c6a194cc1c6',
+            '8312197c04cc625e36fd16c393625a09ef68ed141f29a5484250926717e10d81',
         call_focus_form:
-            '6ac25259060704285792d0dac9655dc169f4289860faad3014a6c22ea39eaf9d',
+            'f25f376ee3c917d97c9bd885d361963fcb7712a0182168cb901ffafb6ecb8b4f',
         call_focus_movement:
-            'c28461552d3c07522dda084a44777545091b954bb023f4616ff048887b3781f8',
+            'a272f0b169d586d7fb58521d8563a1e8ee83d08796631b25a0f549a3cb45bfd3',
         call_focus_synthesis:
-            '691299f219d0b3269e730e8ab2987f68d8cda6e26eacb9701aa9ccabe941fb0b',
+            'e1d3a2c3b37b3f52e63878aa138a81fe2aa533ff1f86b0dd41c7b2ad3701e1d4',
     },
     'focus:cold+normal': {
         call_focus_closing:
-            '3dc61691c6c2932b7fbdd9c9db52628902a51691c0dca9ee1d3c6b905f73859f',
+            '2d366d2d898622083861abae2c0a62e71f9f6482aa3f9bce3f6d5e79fff07fbc',
         call_focus_content:
-            '6f469696e77eb56024229a4f7d98cb3b03d53a91d928e8ce0011575f0a43a5e5',
+            'fcf24bc1df01fd77fca796e121b9219d0595401b0d524964f5af34a4fba4db79',
         call_focus_form:
-            'a7e40081531a7713996dcb8b5bc7064afc542cabe5c3eb49f56a2b9679a6461b',
+            '8d78099a9ba09081c326265f39c253be9fe6c883af82f404390076ab9a0bc363',
         call_focus_movement:
-            '17fe325c0dd5aaf12cfd20b8d2bf70b6e4679dbc76de322e551dbca6afeee272',
+            '8ff6f95839b85ba47b3ef1b4a6a23ea831779f0caf95a0cd76b87cafa32adde9',
         call_focus_synthesis:
-            '77c59dac262db0b1e2751a61b11092493ab26902ba94916230d2b4553ff70da5',
+            'e43e84c839217026b2e9379a9f45b48a48b12a0fda87a10167284d933b174169',
     },
     'methodologyPass:cold': { call_focus_methodology: METHODOLOGY_COLD },
     'deep:cold': {
         call_deep_analysis:
-            'd6361fad1c645c8d97e65b4523d0e7c324cc9be2cdefc94a3ee316ccf871ee06',
+            '72ca8f033fc1d7e75ccd08ea3ae3bf5b87bb40393e4bd099b363d7f7d8723822',
     },
     'deep:call': {
         call_deep_analysis:
-            '4cd6936422cf8fe432bb253039b7d198022c269b3b3be04d185ec351baa4eb5e',
+            'f1549a02bc6927bc669c40de98e237313321972f60eebf65975fa8fddd64c442',
     },
     'deep:presentation': {
         call_deep_analysis:
-            'd6988a2f55ecf707dc2082b95d4b345c7ff6058b28254900a57827b3ab6491d6',
+            'fb95aed9f78da5edfd0431f6fa51d4fe7c239ce5b76250c19b972770bb4c237a',
     },
 };
 

@@ -7,6 +7,11 @@ import {
 } from '@lib/portal-lib/pbx/pbx-aicall-smart/type/pbx-aicall-report-facts.type';
 import { CALL_CONNECTION_LOST_RULE } from '../contracts/call-connection-lost.contract';
 import {
+    CALL_CHECKLIST_LOST_BLOCK,
+    CALL_CHECKLIST_LOST_RULE_VERSION,
+    CHECKLIST_LOST_DROP_SIGN,
+} from '../contracts/call-checklist-connection-lost.contract';
+import {
     CALL_DEEP_ANALYSIS_SYSTEM_PROMPT,
     DEEP_ANALYSIS_CORE_RULES,
     DEEP_ANALYSIS_RULES_WITH_CONNECTION_LOST,
@@ -17,8 +22,10 @@ import { buildFocusPasses } from '../contracts/call-focus-passes.contract';
 import { COMPLIANCE_REVIEW_PROMPT } from '../contracts/call-compliance-review.contract';
 import { CALL_REVISION_PROMPT } from '../contracts/call-revision.contract';
 import {
+    CLOSING_FACTS_SPEC,
     ISSUES_SCHEMA,
     MOVEMENT_FACTS_SPEC,
+    OBJECTIONS_PRICE_FACTS_SPEC,
     OUTCOME_SCHEMA,
 } from '../contracts/call-report-facts.contract';
 import {
@@ -187,6 +194,100 @@ describe('тексты заданий про обрыв связи', () => {
         expect(prompt).toContain(
             'Пункты, до которых разговор не дошёл из-за обрыва связи (резюме договорённостей, следующий шаг, прощание), — not_applicable, а не missed.',
         );
+    });
+});
+
+/**
+ * Клиент сам закончил разговор — не обрыв связи (focus-v3.9 / v3.10,
+ * решение владельца 09.12.2026): «мне надо бежать, руководитель вызывает» в
+ * конце 25-минутной презентации выходило исходом «связь прервалась» и
+ * главной ошибкой менеджера.
+ */
+describe('клиент сам закончил разговор — не обрыв связи (focus-v3.9)', () => {
+    it('правило: отдельный пункт — завершение по обстоятельствам клиента, исход по общему правилу, этапы недостижимы, без главной ошибки и сигнала', () => {
+        const rule = flat(CALL_CONNECTION_LOST_RULE);
+        expect(rule).toContain(
+            'КЛИЕНТ САМ ЗАКОНЧИЛ РАЗГОВОР — это не обрыв связи.',
+        );
+        expect(rule).toContain(
+            '«мне надо бежать», «меня вызывают», «руководитель зовёт», «у меня совещание», «давайте позже, я занят», «перезвоню»',
+        );
+        expect(rule).toContain(
+            'это завершение по обстоятельствам клиента, не обрыв связи и не ошибка менеджера',
+        );
+        expect(rule).toContain(
+            'договорились о созвоне — «перезвон с датой», нет — «отложено», но не «связь прервалась»',
+        );
+        expect(rule).toContain(
+            '(итог, следующий шаг, выход на решение, прощание), — недостижимые, как при обрыве',
+        );
+        expect(rule).toContain(
+            'не делай из них главную ошибку менеджера и не ставь по ним сигнал руководителю',
+        );
+        expect(rule).toContain(
+            'то, что прозвучало до этих слов, оценивай как обычно',
+        );
+    });
+
+    it('«сомневаешься — обрыв» только когда слов о завершении нет вовсе; признак обрыва в первой фразе прежний', () => {
+        const rule = flat(CALL_CONNECTION_LOST_RULE);
+        expect(rule).toContain(
+            'считай, что оборвалась связь; так считай только когда слов о завершении нет вовсе',
+        );
+        expect(rule).toContain(CHECKLIST_LOST_DROP_SIGN);
+        // Пункт о клиенте стоит до пункта о сомнении: сомнение — последнее.
+        expect(rule.indexOf('КЛИЕНТ САМ ЗАКОНЧИЛ РАЗГОВОР')).toBeLessThan(
+            rule.indexOf('сомневаешься, оборвалась связь'),
+        );
+    });
+
+    it('факты: шапка, исход и сбой connection_lost не считают слова клиента о завершении обрывом', () => {
+        const spec = flat(MOVEMENT_FACTS_SPEC);
+        expect(spec).toContain(
+            'оборвалась связь. Но если клиент сам сказал, что должен закончить («мне надо бежать», «меня вызывают»), — это не обрыв, а завершение разговора по его обстоятельствам.',
+        );
+        expect(spec).toContain(
+            'клиент сам сказал, что должен закончить, — не обрыв: callback_dated или postponed по общему правилу',
+        );
+        expect(spec).toContain(
+            '(цитата — последняя прозвучавшая фраза) — слова клиента о том, что ему надо закончить, сбоем не считаются',
+        );
+        // Та же шапка — в обоих фокус-проходах.
+        for (const text of [OBJECTIONS_PRICE_FACTS_SPEC, CLOSING_FACTS_SPEC]) {
+            expect(flat(text)).toContain(
+                'завершение разговора по его обстоятельствам',
+            );
+        }
+    });
+
+    it('описание разделов, риск-флаги и методика: завершение разговора клиентом — как обрыв', () => {
+        const sections = flat(SECTION_FIELDS_SPEC);
+        expect(sections).toContain(
+            'То же, когда клиент сам закончил разговор по своим обстоятельствам («мне надо бежать», «меня вызывают»): это не обрыв связи, но этапы, до которых не дошли, так же недостижимы.',
+        );
+        expect(sections).toContain(
+            'следующий шаг не оцениваются. То же при завершении разговора клиентом по его обстоятельствам.',
+        );
+        expect(flat(RISK_FLAGS_SPEC)).toContain(
+            'дверь открытой у менеджера не было. То же, когда клиент сам закончил разговор по своим обстоятельствам («мне надо бежать», «меня вызывают»).',
+        );
+        expect(
+            flat(
+                buildMethodologyPassPrompt(
+                    POLYANSKY_METHODOLOGY,
+                    'presentation',
+                ),
+            ),
+        ).toContain(
+            'not_applicable, а не missed. То же, когда клиент сам закончил разговор по своим обстоятельствам («мне надо бежать», «меня вызывают»).',
+        );
+    });
+
+    it('правило портала «чек-листы при обрыве» согласовано и не менялось: прощание и «перезвоните позже» — завершение, не обрыв', () => {
+        expect(flat(CALL_CHECKLIST_LOST_BLOCK)).toContain(
+            'Прощание, «перезвоните позже», «я подумаю», отказ — это завершение разговора, а не обрыв',
+        );
+        expect(CALL_CHECKLIST_LOST_RULE_VERSION).toBe(1);
     });
 });
 

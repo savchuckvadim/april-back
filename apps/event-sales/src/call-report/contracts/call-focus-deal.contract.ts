@@ -10,6 +10,7 @@ import {
     FLOW_SCHEMA,
     HVOST_STEPS_SCHEMA,
     NEXT_STEP_SCHEMA,
+    OBJECTION_BOUNDARIES_SPEC,
     OBJECTION_SCHEMA,
     OBJECTION_TIMECODE_SPEC,
     SECTION_FIELDS_SPEC,
@@ -112,6 +113,7 @@ ${SECTION_FIELDS_SPEC}
   цитата, категория и тема (topic — см. факты ниже). Считай возражением и
   СКРЫТОЕ сопротивление: «у нас уже есть
   Консультант», «пришлите на почту», «надо посоветоваться».
+  ${OBJECTION_BOUNDARIES_SPEC}
   ${OBJECTION_TIMECODE_SPEC}
 - priceDiscussed — обсуждалась ли цена фактически.
 - competitors — конкуренты, упомянутые клиентом (коды справочника).

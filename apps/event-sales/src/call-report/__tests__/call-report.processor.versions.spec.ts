@@ -271,8 +271,10 @@ describe('версии промпта и классификатора 21.10.2026
         // исход и сбой «связь прервалась») — минорная, в общей серии.
         // v3.7 (07.12.2026): специальность «Специалист по закупкам» —
         // минорная, в общей серии.
-        expect(CALL_REPORT_PROMPT_VERSION).toBe('focus-v3.7-2026-12-07');
-        expect(versionDate(CALL_REPORT_PROMPT_VERSION)).toBe('2026-12-07');
+        // v3.9 (09.12.2026): клиент сам закончил разговор — не обрыв; что не
+        // возражение — минорная, в общей серии.
+        expect(CALL_REPORT_PROMPT_VERSION).toBe('focus-v3.9-2026-12-09');
+        expect(versionDate(CALL_REPORT_PROMPT_VERSION)).toBe('2026-12-09');
         expect(PROMPT_SERIES_START['focus-v3.2-2026-11-16']).toBe(
             SERIES_BOUNDARY,
         );

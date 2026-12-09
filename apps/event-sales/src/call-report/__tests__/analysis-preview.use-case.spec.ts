@@ -210,7 +210,7 @@ describe('AnalysisPreviewUseCase', () => {
             speakerLabelsSettings: { deepAnalysisModel: 'bitrixgpt-5.5' },
         });
         expect(writes.map(item => item.status)).toEqual(['running', 'done']);
-        expect(state.result?.promptVersion).toBe('focus-v3.8-2026-12-07');
+        expect(state.result?.promptVersion).toBe('focus-v3.10-2026-12-09');
         expect(state.result?.callType).toBe('presentation');
         expect(state.result?.durationSec).toBe(1260);
     });
