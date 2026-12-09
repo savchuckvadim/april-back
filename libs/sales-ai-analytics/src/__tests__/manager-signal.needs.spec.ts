@@ -93,7 +93,7 @@ describe('сигнал «Презентация без выявленных по
 
     it('сбой «связь прервалась» только в списке сбоев (не исход) — судить есть по чему, сигнал есть', () => {
         expect(
-            resolveManagerSignal(view({ connectionLost: true }), FLAGS)?.kind,
+            resolveManagerSignal(view({ cutShort: true }), FLAGS)?.kind,
         ).toBe('presentation_no_needs');
     });
 

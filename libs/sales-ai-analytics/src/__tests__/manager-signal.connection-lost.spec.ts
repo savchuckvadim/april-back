@@ -60,19 +60,14 @@ describe('сигнал руководителю: флаг «дверь закр�
             'door_closed',
         );
         expect(
-            resolveManagerSignal(
-                view({ ...door, connectionLost: false }),
-                ALL_FLAGS,
-            )?.kind,
+            resolveManagerSignal(view({ ...door, cutShort: false }), ALL_FLAGS)
+                ?.kind,
         ).toBe('door_closed');
     });
 
     it('при обрыве «дверь закрыта» сигнала не даёт', () => {
         expect(
-            resolveManagerSignal(
-                view({ ...door, connectionLost: true }),
-                ALL_FLAGS,
-            ),
+            resolveManagerSignal(view({ ...door, cutShort: true }), ALL_FLAGS),
         ).toBeNull();
     });
 
@@ -84,7 +79,7 @@ describe('сигнал руководителю: флаг «дверь закр�
                     ...evidence('door_closed'),
                     ...evidence('conflict'),
                 ],
-                connectionLost: true,
+                cutShort: true,
             }),
             ALL_FLAGS,
         );
@@ -113,7 +108,7 @@ describe('сигнал руководителю: возражение при о�
     it('при обрыве «клиент ушёл» не причина: возражение сигнала не даёт', () => {
         expect(
             resolveManagerSignal(
-                view({ objections: [left], connectionLost: true }),
+                view({ objections: [left], cutShort: true }),
                 ALL_FLAGS,
             ),
         ).toBeNull();
@@ -121,7 +116,7 @@ describe('сигнал руководителю: возражение при о�
 
     it('при обрыве остаётся причина «не ответил по существу» — сигнал только с ней', () => {
         const signal = resolveManagerSignal(
-            view({ objections: [leftAndOffPoint], connectionLost: true }),
+            view({ objections: [leftAndOffPoint], cutShort: true }),
             ALL_FLAGS,
         );
 
@@ -150,7 +145,7 @@ describe('сигнал руководителю: возражение при о�
                     left,
                     objection({ quote: 'Нет бюджета', reaction: 'other' }),
                 ],
-                connectionLost: true,
+                cutShort: true,
             }),
             ALL_FLAGS,
         );
@@ -193,17 +188,89 @@ describe('сигнал по lite-строке: признак обрыва бе�
                 ],
             }),
         ]) {
-            expect(toSignalView(row(report)).connectionLost).toBe(true);
+            expect(toSignalView(row(report)).cutShort).toBe(true);
             expect(resolveLiteSignal(row(report))).toBeNull();
         }
     });
 
     it('без обрыва и без report признака нет, сигнал как раньше', () => {
         expect(
-            toSignalView(row(reportFacts({ outcome: 'refused' })))
-                .connectionLost,
+            toSignalView(row(reportFacts({ outcome: 'refused' }))).cutShort,
         ).toBeUndefined();
-        expect(toSignalView(row(undefined)).connectionLost).toBeUndefined();
+        expect(toSignalView(row(undefined)).cutShort).toBeUndefined();
         expect(resolveLiteSignal(row(undefined))?.kind).toBe('door_closed');
+    });
+
+    it('клиент закончил разговор по своим обстоятельствам (endedBy в report) — признак есть, «дверь» не сигнал; null — нет', () => {
+        const endedByClient = reportFacts({
+            outcome: 'postponed',
+            endedBy: 'client',
+        });
+        expect(toSignalView(row(endedByClient)).cutShort).toBe(true);
+        expect(resolveLiteSignal(row(endedByClient))).toBeNull();
+        expect(
+            toSignalView(
+                row(reportFacts({ outcome: 'postponed', endedBy: null })),
+            ).cutShort,
+        ).toBeUndefined();
+    });
+});
+
+/**
+ * Ревью 09.12.2026: слова клиента о завершении («мне надо бежать») модель
+ * могла записать возражением «нет времени» — при прерванном разговоре такое
+ * возражение сигналом не бывает; другие темы — как раньше.
+ */
+describe('сигнал руководителю: возражение «нет времени» при прерванном разговоре', () => {
+    const noTime = objection({
+        quote: 'Мне надо бежать',
+        reaction: 'other',
+        outcome: 'disengaged',
+        topic: 'no_time',
+    });
+    const price = objection({ reaction: 'other', topic: 'price' });
+
+    it('без признака «нет времени» с причинами — сигнал, как раньше', () => {
+        expect(
+            resolveManagerSignal(view({ objections: [noTime] }), ALL_FLAGS)
+                ?.kind,
+        ).toBe('objection_mishandled');
+    });
+
+    it('разговор прерван — «нет времени» причин не даёт, следующее возражение проверяется', () => {
+        expect(
+            resolveManagerSignal(
+                view({ objections: [noTime], cutShort: true }),
+                ALL_FLAGS,
+            ),
+        ).toBeNull();
+        expect(
+            resolveManagerSignal(
+                view({ objections: [noTime, price], cutShort: true }),
+                ALL_FLAGS,
+            )?.quote,
+        ).toBe('Дорого у вас');
+    });
+
+    it('тема возражения lite-строки доходит до правила без приведений', () => {
+        const cutRow: SignalSourceRow = {
+            ...liteRow({
+                objections: [
+                    {
+                        category: null,
+                        quote: 'Некогда, бежать надо',
+                        handled: false,
+                        outcome: 'disengaged',
+                        reaction: 'other',
+                        topic: 'no_time',
+                    },
+                ],
+            }),
+            report: reportFacts({ outcome: 'postponed', endedBy: 'client' }),
+        };
+        expect(resolveLiteSignal(cutRow)).toBeNull();
+        expect(
+            resolveLiteSignal({ ...cutRow, report: reportFacts() })?.kind,
+        ).toBe('objection_mishandled');
     });
 });

@@ -2,7 +2,7 @@ import {
     CALL_REPORT_CALL_TYPE_ITEMS,
     CALL_REPORT_RISK_FLAG_ITEMS,
 } from '@lib/call-lib';
-import { isConnectionLostReported } from '@lib/portal-lib/pbx/pbx-aicall-smart/type/call-report-connection-lost.util';
+import { isCallCutShort } from '@lib/portal-lib/pbx/pbx-aicall-smart/type/call-report-connection-lost.util';
 import type { CallReportActiveRiskFlagCode } from '@lib/portal-lib/pbx/pbx-aicall-smart/type/pbx-aicall-smart.type';
 import {
     CALL_MISTAKE_SIGNAL_TITLES,
@@ -79,6 +79,7 @@ export function toSignalView(
             handled: objection.handled ?? null,
             outcome: objection.outcome ?? null,
             reaction: objection.reaction ?? null,
+            topic: objection.topic ?? null,
         })),
         sections: (analysis.sections ?? []).map(section => ({
             section: section.section,
@@ -90,7 +91,9 @@ export function toSignalView(
         needsFound: analysis.needsFound ?? null,
         spiralsFull: analysis.methodology?.spiralsFull ?? null,
         outcome: analysis.outcome ?? null,
-        ...(isConnectionLostReported(analysis) ? { connectionLost: true } : {}),
+        // Разговор прерван: обрыв связи или клиент закончил по своим
+        // обстоятельствам — тот же предикат, что у бейджей и витрины.
+        ...(isCallCutShort(analysis) ? { cutShort: true } : {}),
     };
 }
 

@@ -14,11 +14,11 @@ const row = (report: unknown): Record<string, unknown> => ({
     report,
 });
 
-describe('signalViewOf: признак обрыва связи в строке шины', () => {
-    it('исход «связь прервалась» и сбой «связь прервалась» дают connectionLost', () => {
+describe('signalViewOf: признак прерванного разговора (cutShort) в строке шины', () => {
+    it('исход «связь прервалась» и сбой «связь прервалась» дают cutShort', () => {
         expect(
             signalViewOf(row({ outcome: 'connection_lost', issues: [] }))
-                .connectionLost,
+                .cutShort,
         ).toBe(true);
         expect(
             signalViewOf(
@@ -26,30 +26,51 @@ describe('signalViewOf: признак обрыва связи в строке �
                     outcome: 'postponed',
                     issues: [{ code: 'connection_lost', quote: null }],
                 }),
-            ).connectionLost,
+            ).cutShort,
+        ).toBe(true);
+    });
+
+    it('клиент закончил разговор по своим обстоятельствам (report.endedBy) — тоже cutShort', () => {
+        expect(
+            signalViewOf(row({ outcome: 'postponed', endedBy: 'client' }))
+                .cutShort,
         ).toBe(true);
     });
 
     it('без обрыва, без report и при чужой форме report признака нет', () => {
         for (const report of [
             { outcome: 'refused', issues: [{ code: 'telephony' }] },
+            { outcome: 'postponed', endedBy: null },
+            { outcome: 'postponed', endedBy: 7 },
             undefined,
             null,
             'мусор',
             { issues: 'не список' },
         ]) {
-            expect(signalViewOf(row(report))).not.toHaveProperty(
-                'connectionLost',
-            );
+            expect(signalViewOf(row(report))).not.toHaveProperty('cutShort');
         }
+    });
+
+    it('тема возражения переносится в проекцию; чужая форма — null', () => {
+        const view = signalViewOf({
+            ...row(undefined),
+            objections: [{ quote: 'Некогда', topic: 'no_time' }, { topic: 5 }],
+        });
+        expect(view.objections.map(item => item.topic)).toEqual([
+            'no_time',
+            null,
+        ]);
     });
 });
 
-describe('hasManagerSignal: «дверь закрыта» при обрыве связи', () => {
-    it('без обрыва флаг с цитатой — сигнал, при обрыве — нет', () => {
+describe('hasManagerSignal: «дверь закрыта» при прерванном разговоре', () => {
+    it('без обрыва флаг с цитатой — сигнал, при обрыве и при завершении клиентом — нет', () => {
         expect(hasManagerSignal(row({ outcome: 'refused' }))).toBe(true);
         expect(hasManagerSignal(row({ outcome: 'connection_lost' }))).toBe(
             false,
         );
+        expect(
+            hasManagerSignal(row({ outcome: 'postponed', endedBy: 'client' })),
+        ).toBe(false);
     });
 });

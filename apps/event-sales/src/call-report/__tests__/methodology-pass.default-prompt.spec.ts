@@ -16,7 +16,13 @@ import { buildMethodologyPass } from '../services/call-focus-methodology.util';
  * чьи слова, группы, режим прохода) не меняется ни на байт: смена промпта
  * начала бы новую серию оценок. Отпечатки сняты с кода ДО появления новых
  * полей (01.12.2026); правка, которая их меняет, протекла в путь по
- * умолчанию — чинить код, а не отпечатки.
+ * умолчанию — чинить код, а не отпечатки. Исключение — намеренная правка
+ * задания для всех порталов с подъёмом версии: 09.12.2026 (focus-v3.9,
+ * решение владельца: клиент сам закончил разговор — не обрыв связи)
+ * пересняты все отпечатки — общее правило «ОБРЫВ СВЯЗИ» стоит в каждом
+ * задании прохода, и статус not_applicable дополнен этим случаем; в той же
+ * версии (ревью 09.12.2026, до выкладки) пересняты ещё раз — уточнён текст
+ * правила (внешняя причина, а не нежелание продолжать).
  */
 
 const hash = (value: unknown): string =>
@@ -85,38 +91,38 @@ const fingerprint = (methodology: Methodology): Record<string, string> =>
 
 /** Без пунктов для типа: промпт «пунктов нет», схемы нет. */
 const POLYANSKY_EMPTY =
-    '063553cb15d3caba71a454103d3dc23b3055ca4de337c6e7e0f2348d619e2365';
+    '43e7cf50496492f2b31e7c4290f22235a527118e5996ee8f32db92b8f889223c';
 const POLYANSKY_HASHES: Record<string, string> = {
-    call: '15e7222be56f3abb5aed0372543e208aeb8b5c9eb0d99c567acf2b3e68360819',
-    cold: 'c8927ed94313aa58ab89a5bd055fda07c891131c1e84f6da29a35b031005ef70',
+    call: '5ccc1b1cde49e73230d2251861e27014e295f7787ce121a25aa6495f7628606c',
+    cold: '08ad30825623be0cee801f8916410a4ce8f04064d061a168d4bf06bf0d2eb7bf',
     decision:
-        '79267cf413769dc0a665436e08bfbf963a75d1578c6b9e4c80a40cfb52b6dea3',
+        'bfb979534a1773f6c8926d024e07b27a485fad2b2de96bcd9bbf8f1f8af5f15c',
     event_invite: POLYANSKY_EMPTY,
     irrelevant: POLYANSKY_EMPTY,
     null: POLYANSKY_EMPTY,
     other: POLYANSKY_EMPTY,
-    payment: '2f963b31911ad08cc0e1337d54ac7d814c5009fff2a2dbab22a56f669be54154',
+    payment: '605a09164fe9537124f99051a70c96fc21b861201933f457fd1b3d42f6bacfe0',
     presentation:
-        'd205d10fd8827f78dbacbdca0bd1a0b2f7dc08eef6f3c1955672fef0c0b81113',
-    refine: 'beced12532ff72f5774045fbe573bf32bcd150e8d577fb890819624cb4f7a0c4',
+        'b69f59db8b9ca9218f902b1d95159bba3ed8ee1b7464d2759dc79b61c46af862',
+    refine: '921df96642c0e67ee2b556ab60c339be0cd95f1304daa94f04c36c235118fec4',
     site_lead: POLYANSKY_EMPTY,
 };
 
 const OWN_EMPTY =
-    '3a3da15054f0c55024fcb8f02d15a58de1ee5585e332ab5886c0547f13ec1db0';
+    '77cfe9486d9962b2a33f12751e4931ac9a877b6afc42afc75adca9874cede134';
 const OWN_HASHES: Record<string, string> = {
     call: OWN_EMPTY,
     cold: OWN_EMPTY,
     decision:
-        '88e9e0c1a2b4f7021c355de4371eb8d100996d38203991f95eddad007663c180',
+        'faef1c395d9325d7907464ac95f9702f5b38158a19ff5267f5b4e13952452dcb',
     event_invite: OWN_EMPTY,
     irrelevant: OWN_EMPTY,
     null: OWN_EMPTY,
     other: OWN_EMPTY,
     payment: OWN_EMPTY,
     presentation:
-        '8cf83c4d6db3d647544664979cc3929cfebcbbd1af9ad06af3bd431cf79c1082',
-    refine: '0aee751a61fd77149c02ffe28950e7e73de0f3db34a9a5732d0ee027ca2eb3b8',
+        'c939ee4a3011aa863156957a04f77ab0cca90e14bc6a8e547b4b1229c8199e63',
+    refine: '59167417b130d1408625c50d06e863676532cf04ae15e2331c1cb599e8080523',
     site_lead: OWN_EMPTY,
 };
 

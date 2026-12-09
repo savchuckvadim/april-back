@@ -253,6 +253,7 @@ describe('CallReportAnalyticsDataService.loadLite', () => {
                     upsellAttempted: null,
                     upsellKind: null,
                     selfIntro: null,
+                    endedBy: null,
                 },
                 // Маркеры стиля: в этом разборе их нет — все null, а не 0.
                 style: {

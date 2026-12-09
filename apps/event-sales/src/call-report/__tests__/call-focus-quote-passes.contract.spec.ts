@@ -46,23 +46,31 @@ import {
  * прежний. 07.12.2026 (focus-v3.7, «Специалист по закупкам») пересняты
  * хэши прохода «форма» и цельного разбора; в той же версии (на прод ещё не
  * выходила) — факт «что показывали» (productsShown): пересняты хэши прохода
- * «содержание» и цельного разбора.
+ * «содержание» и цельного разбора. 09.12.2026 (focus-v3.9, решение
+ * владельца: клиент сам закончил разговор — не обрыв; что не возражение)
+ * пересняты хэши всех четырёх проходов и цельного разбора — общее правило
+ * «ОБРЫВ СВЯЗИ» стоит в каждом задании; блок отчётности не тронут. В той же
+ * версии (ревью 09.12.2026, до выкладки) пересняты все хэши, включая блок
+ * отчётности: признак endedBy в схемах закрытия и цельного разбора,
+ * условная формулировка описания разделов, исключение в правиле закрытия
+ * после презентации, оговорки в чек-листах и границах возражения.
  */
 
 const hash = (value: unknown): string =>
     createHash('sha256').update(JSON.stringify(value)).digest('hex');
 
-/** Хэши {prompt, schema} проходов и цельного разбора: снимок focus-v3.7 (07.12.2026). */
+/** Хэши {prompt, schema} проходов и цельного разбора: снимок focus-v3.9 после ревью (09.12.2026). */
 const ORIGINAL_HASHES: Record<string, string> = {
-    form: '1f55adc2935687c07f7f5290d938c2f670cb2251ce9752da9d8ce2a874e84e0f',
-    content: '6f7a21012bde0b4da52e228506228f2b2c403248bf5f1ee93fb27cbd17cd8ef8',
+    form: 'd27498ea5e46951c701a8d69f0fe5ceb2870cb89a02b50a5fe62e056f4ea9cb0',
+    content: '49c629cfd675b5f668daf1ae5fd7972c4aed7647e7da98cbff6f1b68c0c402cd',
     movement:
-        'd4d79b168ee111b6061a7ede19d289f08de1cff5926629e866fa106197442fea',
-    closing: '81cfe9443983028d692d3971862981ced98feb17d8f78b6c225b0eb8945f8930',
-    // Блок обязательной отчётности после презентации (withCheckPresentation).
+        '4e43309befdb749962c34cc5d8d7db262f65ebf5fcac4fb7aa6d5bdd006cba78',
+    closing: '6d58f9269864dbe7ba39199e4643451d71892ba735c59f18d77b4555f22dea05',
+    // Блок обязательной отчётности после презентации (withCheckPresentation):
+    // с 09.12.2026 — с исключением для обрыва и завершения разговора клиентом.
     afterPresentation:
-        '327ec4f9e9e222165ef5a6ca36231049ba2d48fd9f9700b15ad4c3dd5a331251',
-    deep: '770bd5281340c3f34058cd58d6afedf8dcbca87bf4757af2fbf43205bae96924',
+        '09d4ddf6a578acebdbcdf67bc291cbd33e001c40345296fc8801a4ec128f8997',
+    deep: 'c4cfb99f48cf2e9a190005b3fa996ed2984e30f8477e7e68d056071a20d4547f',
 };
 
 type Schema = Record<string, unknown>;
@@ -91,9 +99,15 @@ const sectionItemOf = (pass: FocusPass): Schema =>
     (propertiesOf(pass.schema).sections as Schema).items as Schema;
 
 describe('задание фокус-проходов: выключатель цитат', () => {
-    it('выключатель по умолчанию выключен, версия — базовая 3.7', () => {
+    it('выключатель по умолчанию выключен, версия — базовая 3.9 в общей серии оценок', () => {
         expect(QUOTE_EVIDENCE_ENABLED).toBe(false);
-        expect(CALL_REPORT_PROMPT_VERSION).toBe('focus-v3.7-2026-12-07');
+        expect(CALL_REPORT_PROMPT_VERSION).toBe('focus-v3.9-2026-12-09');
+        expect(Object.keys(PROMPT_SERIES_START)).toContain(
+            CALL_REPORT_PROMPT_VERSION,
+        );
+        expect(versionSeriesDate(CALL_REPORT_PROMPT_VERSION)).toBe(
+            AI_ANALYSIS_SERIES_START,
+        );
         expect(promptVersionFor(false)).toBe(CALL_REPORT_PROMPT_VERSION_BASE);
     });
 
@@ -105,24 +119,23 @@ describe('задание фокус-проходов: выключатель ц�
         }
     });
 
-    it('без цитат задание — снимок focus-v3.7 (хэши), блок отчётности не тронут', () => {
-        for (const pass of FOCUS_PASSES) {
-            expect([
-                pass.key,
-                hash({ prompt: pass.prompt, schema: pass.schema }),
-            ]).toEqual([pass.key, ORIGINAL_HASHES[pass.key]]);
-        }
-        expect(
-            hash({
+    it('без цитат задание — снимок focus-v3.9 (хэши), блок отчётности не тронут', () => {
+        // Одна сверка целого объекта: при расхождении видны сразу все хэши.
+        expect({
+            ...Object.fromEntries(
+                FOCUS_PASSES.map(pass => [
+                    pass.key,
+                    hash({ prompt: pass.prompt, schema: pass.schema }),
+                ]),
+            ),
+            afterPresentation: createHash('sha256')
+                .update(AFTER_PRESENTATION_STRICT_BLOCK)
+                .digest('hex'),
+            deep: hash({
                 prompt: CALL_DEEP_ANALYSIS_SYSTEM_PROMPT,
                 schema: CALL_DEEP_ANALYSIS_SCHEMA,
             }),
-        ).toBe(ORIGINAL_HASHES.deep);
-        expect(
-            createHash('sha256')
-                .update(AFTER_PRESENTATION_STRICT_BLOCK)
-                .digest('hex'),
-        ).toBe(ORIGINAL_HASHES.afterPresentation);
+        }).toEqual(ORIGINAL_HASHES);
     });
 
     it('обязательная отчётность без цитат — прежний блок у презентации и решения', () => {
@@ -136,9 +149,9 @@ describe('задание фокус-проходов: выключатель ц�
         }
     });
 
-    it('версия с цитатами 3.8 — в общей серии оценок', () => {
+    it('версия с цитатами 3.10 — в общей серии оценок', () => {
         const quotes = promptVersionFor(true);
-        expect(quotes).toBe('focus-v3.8-2026-12-07');
+        expect(quotes).toBe('focus-v3.10-2026-12-09');
         expect(Object.keys(PROMPT_SERIES_START)).toContain(quotes);
         expect(versionSeriesDate(quotes)).toBe(AI_ANALYSIS_SERIES_START);
     });

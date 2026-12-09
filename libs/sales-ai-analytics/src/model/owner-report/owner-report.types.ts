@@ -145,6 +145,13 @@ export interface OwnerReportCall {
     objections: OwnerReportObjection[];
     /** Сбои не по вине разговора; null — не размечены. */
     issues: string[] | null;
+    /**
+     * Кто закончил разговор раньше его конца (focus-v3.9): `client` —
+     * клиент по своим обстоятельствам; null — обычное завершение или разбор
+     * без признака. Вместе с исходом и сбоями решает, прерван ли разговор
+     * (isCallCutShort) для доли «шаг с датой».
+     */
+    endedBy: string | null;
     prices: OwnerReportPrice[];
     upsellAttempted: boolean | null;
     needsFound: boolean | null;

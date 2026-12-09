@@ -15,6 +15,7 @@ import {
  */
 const facts: FactsCatchupResult = {
     outcome: 'callback_dated',
+    endedBy: null,
     issues: [{ code: 'telephony', quote: 'вас не слышно', note: null }],
     prices: [],
     upsell: { attempted: false, kind: null, what: null },
@@ -33,6 +34,7 @@ describe('FACTS_CATCHUP_SCHEMA и промпт', () => {
     it('схема требует все группы фактов, вид шага и темы возражений', () => {
         expect([...FACTS_CATCHUP_SCHEMA.required]).toEqual([
             'outcome',
+            'endedBy',
             'issues',
             'prices',
             'upsell',
@@ -58,6 +60,27 @@ describe('parseFactsCatchupResult', () => {
             ...facts,
             objectionTopics: ['price', null, null],
         });
+    });
+
+    it('endedBy (focus-v3.9): строка переносится, нет поля или не строка — null; слияние дописывает его с исходом', () => {
+        expect(
+            parseFactsCatchupResult({ ...facts, endedBy: 'client' })?.endedBy,
+        ).toBe('client');
+        const withoutEndedBy = Object.fromEntries(
+            Object.entries(facts).filter(([key]) => key !== 'endedBy'),
+        );
+        expect(parseFactsCatchupResult(withoutEndedBy)?.endedBy).toBeNull();
+        expect(parseFactsCatchupResult({ ...facts, endedBy: 7 })?.endedBy).toBe(
+            null,
+        );
+        expect(
+            mergeCatchupFacts(
+                { score: 7 },
+                { ...facts, endedBy: 'client' },
+                ['movement'],
+                META,
+            ),
+        ).toMatchObject({ outcome: 'callback_dated', endedBy: 'client' });
     });
 
     it('не объект, пропущенные массивы или не-строка исхода — null', () => {

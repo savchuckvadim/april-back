@@ -12,7 +12,8 @@ import {
  * наследования (лимит файла, 18.09.2026): набор и порядок полей, Swagger-
  * метаданные и правила class-validator обязаны остаться прежними.
  * 20.10.2026 добавлены riskEvidence (доказательства риск-флагов, сразу
- * после riskFlags) и usage (расход модели, перед extra).
+ * после riskFlags) и usage (расход модели, перед extra). 09.12.2026
+ * (focus-v3.9) — endedBy (кто закончил разговор), сразу после outcome.
  */
 
 /** Поля контракта в порядке объявления. */
@@ -58,6 +59,7 @@ const EXPECTED_FIELDS = [
     'recommendations',
     // Признаки для отчётов (focus-v3.1, 06.11.2026): перед оценками.
     'outcome',
+    'endedBy',
     'issues',
     'prices',
     'upsell',
@@ -96,7 +98,7 @@ const REQUIRED = {
 };
 
 describe('AgentCallAnalysisDto (слои наследования)', () => {
-    it('Swagger видит все 60 полей в порядке объявления', () => {
+    it('Swagger видит все 61 поле в порядке объявления', () => {
         const keys = (
             Reflect.getMetadata(
                 DECORATORS.API_MODEL_PROPERTIES_ARRAY,

@@ -26,6 +26,52 @@ const LOST_ISSUE = { code: CALL_REPORT_ISSUE_CONNECTION_LOST, quote: null };
 const lostByOutcome = reportFacts({ outcome: LOST });
 const lostByIssue = reportFacts({ outcome: 'postponed', issues: [LOST_ISSUE] });
 const noLoss = reportFacts({ outcome: 'postponed' });
+/** Клиент закончил разговор по своим обстоятельствам (focus-v3.9): исход обычный. */
+const endedByClient = reportFacts({ outcome: 'postponed', endedBy: 'client' });
+
+describe('бейджи шага, когда клиент закончил разговор по своим обстоятельствам', () => {
+    const NO_STEP = { set: false, date: null };
+    const NO_DATE = { set: true, date: null };
+
+    it('step_missing и step_no_date — неизвестно, как при обрыве (isCallCutShort)', () => {
+        expect(
+            callBadgeState(
+                'step_missing',
+                liteRow({ nextStep: NO_STEP, report: endedByClient }),
+            ),
+        ).toBe('unknown');
+        expect(
+            callBadgeState(
+                'step_no_date',
+                liteRow({ nextStep: NO_DATE, report: endedByClient }),
+            ),
+        ).toBe('unknown');
+        expect(
+            callBadgesOf(liteRow({ nextStep: NO_STEP, report: endedByClient })),
+        ).not.toContain('step_missing');
+    });
+
+    it('исход остаётся «отложено», бейдж исхода — обычный; «сбой не по вине разговора» — нет', () => {
+        const row = liteRow({ nextStep: NO_STEP, report: endedByClient });
+        expect(callBadgeState('outcome_postponed', row)).toBe('yes');
+        expect(callBadgeState('outcome_connection_lost', row)).toBe('no');
+        expect(callBadgeState('issue', row)).toBe('no');
+    });
+
+    it('без признака (null) и с чужим значением — как раньше: «да»', () => {
+        for (const endedBy of [null, 'manager']) {
+            expect(
+                callBadgeState(
+                    'step_missing',
+                    liteRow({
+                        nextStep: NO_STEP,
+                        report: reportFacts({ outcome: 'postponed', endedBy }),
+                    }),
+                ),
+            ).toBe('yes');
+        }
+    });
+});
 
 describe('бейджи шага при обрыве связи', () => {
     const NO_STEP = { set: false, date: null };

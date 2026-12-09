@@ -5,6 +5,7 @@ import {
     withKnownNextStep,
 } from '../model/next-step-known';
 import {
+    ENDED_BY_CLIENT_REPORT,
     LOST_REPORT,
     REFUSED_LOST_ISSUE_REPORT,
     REFUSED_REPORT,
@@ -80,6 +81,34 @@ describe('isNextStepUnknown: оборванный связью разговор 
         expect(isNextStepUnknown({ nextStep, report: REFUSED_REPORT })).toBe(
             false,
         );
+    });
+
+    it.each([
+        ['шаг не назначен', STEP_NOT_SET],
+        ['шаг без даты', STEP_NO_DATE],
+        ['шаг не прочитан', null],
+    ])(
+        'клиент закончил разговор по своим обстоятельствам (исход «отложено») и %s — неизвестно, как при обрыве',
+        (_label, nextStep) => {
+            expect(
+                isNextStepUnknown({ nextStep, report: ENDED_BY_CLIENT_REPORT }),
+            ).toBe(true);
+        },
+    );
+
+    it('клиент закончил разговор, но шаг с датой — известно; «отложено» без признака — известно', () => {
+        expect(
+            isNextStepUnknown({
+                nextStep: STEP_DATED,
+                report: ENDED_BY_CLIENT_REPORT,
+            }),
+        ).toBe(false);
+        expect(
+            isNextStepUnknown({
+                nextStep: STEP_NOT_SET,
+                report: { ...ENDED_BY_CLIENT_REPORT, endedBy: null },
+            }),
+        ).toBe(false);
     });
 
     it('нет фактов отчёта или исхода (старый разбор) — известно', () => {

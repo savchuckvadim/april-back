@@ -187,6 +187,14 @@ export interface AnalyticsLiteReportFacts {
     upsellAttempted: boolean | null;
     upsellKind: string | null;
     selfIntro: AnalyticsLiteSelfIntro | null;
+    /**
+     * Кто закончил разговор раньше его конца (focus-v3.9, 09.12.2026):
+     * `client` — клиент по своим обстоятельствам; null — обычное
+     * завершение или разбор без признака. Поле необязательное: выборка
+     * `loadLite` заполняет его всегда, старые сериализованные строки (кэш,
+     * фикстуры) его не несут — читатель готов к `undefined`.
+     */
+    endedBy?: string | null;
 }
 
 /** Статус одного пункта методики в разборе звонка. */

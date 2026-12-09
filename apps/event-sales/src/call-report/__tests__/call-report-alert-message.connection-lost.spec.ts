@@ -27,17 +27,49 @@ const lostByIssue = {
 };
 const notLost = { outcome: 'refused', issues: [{ code: 'telephony' }] };
 
-describe('toSignalView: признак обрыва связи', () => {
-    it('исход и сбой дают connectionLost', () => {
-        expect(toSignalView(analysis(lostByOutcome)).connectionLost).toBe(true);
-        expect(toSignalView(analysis(lostByIssue)).connectionLost).toBe(true);
+const endedByClient = { outcome: 'postponed', endedBy: 'client' };
+
+describe('toSignalView: признак прерванного разговора (cutShort)', () => {
+    it('исход и сбой «связь прервалась» дают cutShort', () => {
+        expect(toSignalView(analysis(lostByOutcome)).cutShort).toBe(true);
+        expect(toSignalView(analysis(lostByIssue)).cutShort).toBe(true);
     });
 
-    it('без обрыва поля в проекции нет', () => {
-        expect(toSignalView(analysis(notLost))).not.toHaveProperty(
-            'connectionLost',
+    it('клиент закончил разговор по своим обстоятельствам (endedBy) — тоже cutShort, исход обычный', () => {
+        const view = toSignalView(analysis(endedByClient));
+        expect(view.cutShort).toBe(true);
+        expect(view.outcome).toBe('postponed');
+    });
+
+    it('без обрыва и без признака поля в проекции нет', () => {
+        expect(toSignalView(analysis(notLost))).not.toHaveProperty('cutShort');
+        expect(toSignalView(analysis())).not.toHaveProperty('cutShort');
+        expect(
+            toSignalView(analysis({ outcome: 'postponed', endedBy: null })),
+        ).not.toHaveProperty('cutShort');
+    });
+
+    it('тема возражения уходит в проекцию: «нет времени» при завершении клиентом — не сигнал', () => {
+        const noTime = [
+            {
+                quote: 'Мне надо бежать',
+                handled: false,
+                outcome: 'disengaged',
+                reaction: 'other',
+                topic: 'no_time',
+            },
+        ];
+        expect(
+            toSignalView(analysis({ objections: noTime })).objections[0],
+        ).toMatchObject({ topic: 'no_time' });
+        expect(resolveAlertSignal(analysis({ objections: noTime }))?.kind).toBe(
+            'objection_mishandled',
         );
-        expect(toSignalView(analysis())).not.toHaveProperty('connectionLost');
+        expect(
+            resolveAlertSignal(
+                analysis({ objections: noTime, ...endedByClient }),
+            ),
+        ).toBeNull();
     });
 
     it('уведомление РОПу: неотработанное возражение «клиент ушёл» при обрыве не сигнал', () => {
@@ -64,5 +96,15 @@ describe('toMethodologyView: признак обрыва связи', () => {
         );
         expect(toMethodologyView(analysis(notLost)).connectionLost).toBe(false);
         expect(toMethodologyView(analysis()).connectionLost).toBe(false);
+    });
+
+    it('клиент закончил разговор по своим обстоятельствам — факт методики connectionLost тоже true (isCallCutShort)', () => {
+        expect(toMethodologyView(analysis(endedByClient)).connectionLost).toBe(
+            true,
+        );
+        expect(
+            toMethodologyView(analysis({ outcome: 'postponed', endedBy: null }))
+                .connectionLost,
+        ).toBe(false);
     });
 });

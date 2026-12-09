@@ -152,6 +152,7 @@ function toOwnerReportCall(
         issues: marked
             ? (row.report?.issues ?? []).map(issue => issue.code)
             : null,
+        endedBy: row.report?.endedBy ?? null,
         prices: (row.report?.prices ?? []).map(priceOf),
         upsellAttempted: marked ? (row.report?.upsellAttempted ?? null) : null,
         needsFound: style?.needsFound ?? null,

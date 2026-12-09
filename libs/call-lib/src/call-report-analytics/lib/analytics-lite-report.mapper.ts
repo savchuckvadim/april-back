@@ -31,6 +31,7 @@ export function mapLiteReport(
         upsellAttempted: upsell ? asBoolean(upsell.attempted) : null,
         upsellKind: upsell ? asString(upsell.kind) : null,
         selfIntro: mapSelfIntro(analysis.selfIntro),
+        endedBy: asString(analysis.endedBy),
     };
 }
 
@@ -43,6 +44,7 @@ export function emptyReport(): AnalyticsLiteReportFacts {
         upsellAttempted: null,
         upsellKind: null,
         selfIntro: null,
+        endedBy: null,
     };
 }
 

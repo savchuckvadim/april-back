@@ -18,12 +18,16 @@
  *     полного витка спирали; без методики — раздел «Презентация под
  *     потребности» на PRESENTATION_NO_SSV_MAX_SCORE из 10 и ниже.
  * Срочный приоритет коучинга сам по себе сигналом больше не является.
- * Обрыв связи — не вина менеджера (26.11.2026): при обрыве «дверь закрыта»
- * сигналом не бывает, а «клиент после этого ушёл из разговора» не причина.
+ * Прерванный разговор — не вина менеджера (26.11 и 09.12.2026,
+ * isCallCutShort: обрыв связи или клиент закончил по своим обстоятельствам):
+ * при нём «дверь закрыта» сигналом не бывает, «клиент после этого ушёл из
+ * разговора» не причина, а возражение «нет времени» — это слова клиента о
+ * завершении, не ошибка менеджера.
  *
  * Чистые функции над минимальной проекцией разбора: её собирают и DTO
  * разбора (event-sales), и lite-строка витрины (kpi-report-sales).
  */
+import { CALL_REPORT_OBJECTION_TOPIC_NO_TIME } from '@lib/portal-lib/pbx/pbx-aicall-smart/type/pbx-aicall-report-facts.type';
 import {
     CALL_REPORT_RISK_FLAG_DOOR_CLOSED,
     type CallReportActiveRiskFlagCode,
@@ -72,7 +76,7 @@ export const isCallMistakeSignalKind = (
 ): kind is CallMistakeSignalKind =>
     (CALL_MISTAKE_SIGNAL_KINDS as readonly string[]).includes(kind);
 
-/** Возражение в объёме правила: цитата клиента, отработано ли, исход, реакция. */
+/** Возражение в объёме правила: цитата клиента, отработано ли, исход, реакция, тема. */
 export interface ManagerSignalObjection {
     quote: string | null;
     handled: boolean | null;
@@ -80,6 +84,8 @@ export interface ManagerSignalObjection {
     outcome: string | null;
     /** answer / clarify / other; null или нет поля — старый разбор. */
     reaction?: string | null;
+    /** Тема возражения (focus-v3.1); null или нет поля — старый разбор. */
+    topic?: string | null;
 }
 
 /** Раздел разговора в объёме правила. */
@@ -101,8 +107,11 @@ export interface ManagerSignalCallView {
     needsFound: boolean | null;
     /** Полных витков спирали по методике; null — методика их не считала. */
     spiralsFull: number | null;
-    /** В разборе отмечен обрыв связи (исход или сбой); нет поля — не отмечен. */
-    connectionLost?: boolean;
+    /**
+     * Разговор прерван (isCallCutShort): обрыв связи — исход или сбой — либо
+     * клиент закончил его по своим обстоятельствам; нет поля — не прерван.
+     */
+    cutShort?: boolean;
     /**
      * Исход разговора (код справочника); null или нет поля — неизвестен. По
      * нему и актуальности раздела «Потребности» решается, можно ли судить о
@@ -130,7 +139,7 @@ export function resolveManagerSignal(
 ): ManagerSignal | null {
     return (
         flagSignal(view, flags) ??
-        objectionSignal(view.objections, view.connectionLost === true) ??
+        objectionSignal(view.objections, view.cutShort === true) ??
         presentationSignal(view)
     );
 }
@@ -139,13 +148,13 @@ function flagSignal(
     view: ManagerSignalCallView,
     flags: readonly CallReportActiveRiskFlagCode[],
 ): ManagerSignal | null {
-    // При обрыве связи «дверь закрыта» не сигнал: оставить её открытой было
-    // нельзя (страховка для уже записанных разборов).
+    // При прерванном разговоре «дверь закрыта» не сигнал: оставить её
+    // открытой было нельзя (страховка для уже записанных разборов).
     const proven = provenRiskFlags(view.riskFlags, view.riskEvidence).find(
         item =>
             flags.includes(item.flag) &&
             !(
-                view.connectionLost === true &&
+                view.cutShort === true &&
                 item.flag === CALL_REPORT_RISK_FLAG_DOOR_CLOSED
             ),
     );
@@ -161,19 +170,24 @@ function flagSignal(
 
 /**
  * Причины, по которым возражение не отработано: не ответил по существу;
- * клиент ушёл из разговора — при обрыве связи не причина (он не ушёл, а
- * связь прервалась). Возражение без причин сигнала не даёт.
+ * клиент ушёл из разговора — при прерванном разговоре не причина (он не
+ * ушёл, а связь прервалась или ему пришлось закончить). Возражение «нет
+ * времени» в прерванном разговоре — слова клиента о завершении, не
+ * возражение: причин у него нет. Возражение без причин сигнала не даёт.
  */
 function objectionReasons(
     objection: ManagerSignalObjection,
-    connectionLost: boolean,
+    cutShort: boolean,
 ): string[] {
     if (objection.handled !== false) return [];
+    if (cutShort && objection.topic === CALL_REPORT_OBJECTION_TOPIC_NO_TIME) {
+        return [];
+    }
     return [
         objection.reaction === REACTION_OFF_POINT
             ? 'менеджер не ответил по существу'
             : null,
-        objection.outcome === OUTCOME_CLIENT_LEFT && !connectionLost
+        objection.outcome === OUTCOME_CLIENT_LEFT && !cutShort
             ? 'клиент после этого ушёл из разговора'
             : null,
     ].filter((reason): reason is string => reason !== null);
@@ -182,10 +196,10 @@ function objectionReasons(
 /** Первое возражение, где менеджер не ответил по существу или клиент ушёл. */
 function objectionSignal(
     objections: readonly ManagerSignalObjection[],
-    connectionLost: boolean,
+    cutShort: boolean,
 ): ManagerSignal | null {
     for (const missed of objections) {
-        const reasons = objectionReasons(missed, connectionLost);
+        const reasons = objectionReasons(missed, cutShort);
         if (reasons.length === 0) continue;
         return {
             kind: 'objection_mishandled',

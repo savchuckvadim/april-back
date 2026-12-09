@@ -40,7 +40,15 @@ describe('toSignalView — проекция разбора для правила
             riskFlags: [],
             riskEvidence: [{ flag: 'conflict', quote: 'Да вы не слушаете' }],
             objections: [
-                { quote: null, handled: null, outcome: null, reaction: null },
+                {
+                    quote: null,
+                    handled: null,
+                    outcome: null,
+                    reaction: null,
+                    // Тема возражения (focus-v3.1) — для правила «нет времени»
+                    // при прерванном разговоре; нет в разборе — null.
+                    topic: null,
+                },
             ],
             sections: [
                 { section: 'NEEDS', relevance: 100, score: null, asWas: null },

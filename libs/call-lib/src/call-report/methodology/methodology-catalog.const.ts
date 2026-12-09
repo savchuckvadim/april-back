@@ -89,7 +89,8 @@ export const METHODOLOGY_FACT_TITLES: Readonly<
     spiralsWithoutNeed: 'Витков без связи с потребностью',
     spiralsWithoutQuestion: 'Витков без вопроса клиенту',
     dealProgressScore: 'Продвижение сделки по звонку (1–5)',
-    connectionLost: 'Связь прервалась',
+    connectionLost:
+        'Разговор прерван: связь прервалась или клиент закончил по своим обстоятельствам',
 };
 
 /** Операции условий — подписи. */

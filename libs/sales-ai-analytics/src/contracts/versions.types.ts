@@ -102,6 +102,12 @@ export const PROMPT_SERIES_START = {
     // рубрика и оценки разделов не менялись. v3.8 — задание с цитатами.
     'focus-v3.7-2026-12-07': AI_ANALYSIS_SERIES_START,
     'focus-v3.8-2026-12-07': AI_ANALYSIS_SERIES_START,
+    // v3.9 и v3.10 (09.12.2026, решение владельца): клиент сам закончил
+    // разговор — не обрыв связи и не ошибка менеджера; что не считается
+    // возражением (цена конкурента, выход на ЛПР). Только текст заданий:
+    // рубрика, схемы и оценки разделов не менялись. v3.10 — с цитатами.
+    'focus-v3.9-2026-12-09': AI_ANALYSIS_SERIES_START,
+    'focus-v3.10-2026-12-09': AI_ANALYSIS_SERIES_START,
 } as const satisfies Readonly<Record<string, string>>;
 
 /**
