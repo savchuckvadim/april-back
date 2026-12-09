@@ -78,3 +78,19 @@ export function pickCompanyWorkDeal(
  */
 export const companyWorkHistoryText = (leadId: number): string =>
     `Лид ${leadId} присоединён к открытой ОП Основной компании (Преобразовать в работу)`;
+
+/**
+ * Ответственный лида при присоединении к работе компании — ответственный
+ * сделки (решение владельца 09.12.2026). `active` — работающие сотрудники:
+ * уволенному лид не переходит (null). `active = null` — без проверки
+ * (сбор id для запроса «кто работает»).
+ */
+export function companyWorkOwnerId(
+    ctx: { joinedToCompanyWork?: boolean; existingOurDeal: unknown },
+    active: ReadonlySet<number> | null,
+): number | null {
+    if (!ctx.joinedToCompanyWork || !ctx.existingOurDeal) return null;
+    const ownerId = Number((ctx.existingOurDeal as BxRow).ASSIGNED_BY_ID);
+    if (!Number.isFinite(ownerId) || ownerId <= 0) return null;
+    return active === null || active.has(ownerId) ? ownerId : null;
+}

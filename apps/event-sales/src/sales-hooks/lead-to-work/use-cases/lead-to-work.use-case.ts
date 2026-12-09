@@ -42,6 +42,7 @@ import {
 } from '../lib/xo-takeover-notice';
 import { LeadToWorkContext } from '../services/lead-to-work-context.service';
 import { CompanyWorkService } from '../services/company-work.service';
+import { companyWorkOwnerId } from '../lib/company-work-join';
 import { PbxDealCategoryCodeEnum } from '@lib/portal-lib/portal/services/types/deals/portal.deal.type';
 import { leadToWorkNameIds } from './lead-to-work-name-ids';
 import { LeadToWorkDuplicateCheckService } from '../services/lead-to-work-duplicate-check.service';
@@ -179,6 +180,9 @@ export class LeadToWorkUseCase
      * Шаг 1.05: открытая «ОП Основная» компании подставляется в контекст
      * конвертируемого лида (CompanyWorkService). Сбой чтения — не повод
      * ронять пачку: лид идёт прежним путём, в предупреждения — причина.
+     *
+     * Возвращает РАБОТАЮЩИХ ответственных найденных сделок: лид переходит
+     * к ответственному сделки, уволенному — не переходит.
      */
     private async attachCompanyWork(
         ctx: SalesHookExecutionContext,
@@ -187,7 +191,7 @@ export class LeadToWorkUseCase
             leadContext?: LeadToWorkContext;
             resolution?: LeadToWorkIntentResolution;
         }[],
-    ): Promise<void> {
+    ): Promise<ReadonlySet<number>> {
         const entries = intents.flatMap(entry =>
             entry.leadContext && entry.resolution
                 ? [
@@ -199,7 +203,7 @@ export class LeadToWorkUseCase
                   ]
                 : [],
         );
-        if (!entries.length) return;
+        if (!entries.length) return new Set();
         try {
             const attached = await new CompanyWorkService(
                 ctx.bitrix,
@@ -209,6 +213,16 @@ export class LeadToWorkUseCase
                 const joined = attached.get(entry.item.leadId);
                 if (joined) entry.leadContext = joined;
             }
+            const ownerIds = [
+                ...new Set(
+                    [...attached.values()]
+                        .map(joined => companyWorkOwnerId(joined, null))
+                        .filter((id): id is number => id !== null),
+                ),
+            ];
+            return ownerIds.length
+                ? await this.activeUserIds(ctx, ownerIds)
+                : new Set();
         } catch (error) {
             const { message } = getErrorDetails(error);
             this.logger.warn(
@@ -219,6 +233,7 @@ export class LeadToWorkUseCase
                     `Открытая ОП Основная компании не проверена: ${message}`,
                 );
             }
+            return new Set();
         }
     }
 
@@ -551,7 +566,7 @@ export class LeadToWorkUseCase
          * лида, у компании которого уже открыта «ОП Основная», вторую не
          * создаёт — лид присоединяется к открытой. Только чтение, до записи.
          */
-        await this.attachCompanyWork(ctx, intents);
+        const companyOwners = await this.attachCompanyWork(ctx, intents);
 
         /*
          * 1.1 ПОВТОРНАЯ ЗАЯВКА (решения владельца 28.09.2026): до выбора
@@ -571,6 +586,11 @@ export class LeadToWorkUseCase
                 const leadRow = leadContext.lead as unknown as BxRow;
                 const join = repeat.joins.get(item.leadId);
                 const ownerId = activeRepeatOwner(join, repeat.activeIds);
+                // Присоединение к работе компании — лид ведёт ответственный
+                // сделки (решение владельца 09.12.2026); уволен — как раньше.
+                const companyOwnerId = ownerId
+                    ? null
+                    : companyWorkOwnerId(leadContext, companyOwners);
                 const assignee = ownerId
                     ? {
                           responsible: ownerId,
@@ -578,23 +598,30 @@ export class LeadToWorkUseCase
                           departmentKey: null,
                           warnings: [],
                       }
-                    : await this.assignee.resolve(
-                          ctx.domain,
-                          // Именно слитый элемент: responsible и department
-                          // могли прийти не из запроса, а из карточки.
-                          resolution.item,
-                          {
-                              leadResponsibleId:
-                                  Number(leadRow.ASSIGNED_BY_ID) || null,
-                              // ХО распределяет заявку по кругу,
-                              // конвертация — переносит работу как есть.
-                              keepLeadResponsible:
-                                  resolution.intent.isXo !== 'Y',
-                              // Уволенные в круге не участвуют.
-                              activeUserIds: ids =>
-                                  this.activeUserIds(ctx, ids),
-                          },
-                      );
+                    : companyOwnerId
+                      ? {
+                            responsible: companyOwnerId,
+                            source: 'company-work' as const,
+                            departmentKey: null,
+                            warnings: [],
+                        }
+                      : await this.assignee.resolve(
+                            ctx.domain,
+                            // Именно слитый элемент: responsible и department
+                            // могли прийти не из запроса, а из карточки.
+                            resolution.item,
+                            {
+                                leadResponsibleId:
+                                    Number(leadRow.ASSIGNED_BY_ID) || null,
+                                // ХО распределяет заявку по кругу,
+                                // конвертация — переносит работу как есть.
+                                keepLeadResponsible:
+                                    resolution.intent.isXo !== 'Y',
+                                // Уволенные в круге не участвуют.
+                                activeUserIds: ids =>
+                                    this.activeUserIds(ctx, ids),
+                            },
+                        );
                 prepared.push({
                     item: resolution.item,
                     leadContext,

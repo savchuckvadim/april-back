@@ -1,5 +1,6 @@
 import {
     companyWorkHistoryText,
+    companyWorkOwnerId,
     needsCompanyWork,
     pickCompanyWorkDeal,
 } from '../lib/company-work-join';
@@ -101,4 +102,32 @@ describe('pickCompanyWorkDeal', () => {
 it('история без «#» — batch обрезал бы значение', () => {
     expect(companyWorkHistoryText(1352289)).not.toContain('#');
     expect(companyWorkHistoryText(1352289)).toContain('1352289');
+});
+
+describe('companyWorkOwnerId', () => {
+    const joined = {
+        joinedToCompanyWork: true,
+        existingOurDeal: { ID: '282185', ASSIGNED_BY_ID: '2471' },
+    };
+
+    it('лид переходит к ответственному сделки, если тот работает', () => {
+        expect(companyWorkOwnerId(joined, new Set([2471]))).toBe(2471);
+    });
+
+    it('ответственный сделки уволен — лид не переходит', () => {
+        expect(companyWorkOwnerId(joined, new Set([1751]))).toBeNull();
+    });
+
+    it('сбор id без проверки активности', () => {
+        expect(companyWorkOwnerId(joined, null)).toBe(2471);
+    });
+
+    it('своя сделка лида (не работа компании) — правило не действует', () => {
+        expect(
+            companyWorkOwnerId(
+                { ...joined, joinedToCompanyWork: false },
+                new Set([2471]),
+            ),
+        ).toBeNull();
+    });
 });
