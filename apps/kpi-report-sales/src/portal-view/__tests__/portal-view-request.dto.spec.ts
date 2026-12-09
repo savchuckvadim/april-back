@@ -71,6 +71,22 @@ describe('PortalViewSaveRequestDto', () => {
         expect(dto.badgesMain).toEqual([]);
     });
 
+    it('показатели «К исполнению»: только «да»/«нет»', async () => {
+        expect((await validateSave({ dueEnabled: true })).dueEnabled).toBe(
+            true,
+        );
+        expect((await validateSave({ dueEnabled: false })).dueEnabled).toBe(
+            false,
+        );
+        expect((await validateSave({})).dueEnabled).toBeUndefined();
+        await expect(validateSave({ dueEnabled: 'да' })).rejects.toBeInstanceOf(
+            BadRequestException,
+        );
+        await expect(validateSave({ dueEnabled: 1 })).rejects.toBeInstanceOf(
+            BadRequestException,
+        );
+    });
+
     it('вкладки: только коды из справочника, мусор отклоняется; «all» — допустимый код', async () => {
         const dto = await validateSave({ tabsHidden: ['all', 'ai'] });
         expect(dto.tabsHidden).toEqual(['all', 'ai']);

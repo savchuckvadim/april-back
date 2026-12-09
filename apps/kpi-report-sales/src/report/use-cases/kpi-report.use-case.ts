@@ -1,27 +1,23 @@
-// report-kpi.service.ts
-
+import { Logger } from '@nestjs/common';
 import {
     IField,
     IPBXList,
     IPortal,
 } from '@lib/portal-lib/portal/interfaces/portal.interface';
-
 import { PortalModel } from '@lib/portal-lib/portal/services/portal.model';
 import { SALES_LIST_CODES } from '@lib/portal-lib/pbx/pbx-sales-list-reader/type/sales-list-record.type';
-import { BXUserDto, ReportGetFiltersDto } from '../dto/kpi-report-request.dto';
-import { ReportData, Filter, KPI } from '../../shared/dto/kpi.dto';
-import {
-    buildReportActions,
-    findKpiListReportFields,
-    REPORT_RESULT_COMMUNICATION_COLUMNS,
-} from '../lib/report-actions.util';
 import { PBXService } from '@/modules/pbx';
 import { BitrixBaseApi } from '@/modules/bitrix';
+import { BXUserDto, ReportGetFiltersDto } from '../dto/kpi-report-request.dto';
+import { FieldItem, Filter, ReportData } from '../../shared/dto/kpi.dto';
 import {
     assertBatchComplete,
     mergeBatchResults,
-    MergedBatchResults,
 } from '../../shared/lib/batch-completeness.util';
+import {
+    LISTS_ELEMENT_GET_METHOD,
+    LISTS_IBLOCK_TYPE_ID,
+} from '../../shared/constants/lists.const';
 import {
     normalizeReportPeriod,
     NormalizedReportPeriod,
@@ -32,24 +28,61 @@ import {
     buildReportUsersKey,
 } from '../cache/report-cache-key.util';
 import { reportResultTtlSeconds } from '../cache/report-cache-ttl.util';
-import { KPI_REPORT_CACHE_APP } from '../constants/report-queue.const';
+import {
+    KPI_REPORT_BATCH_CONTEXT,
+    KPI_REPORT_CACHE_APP,
+} from '../constants/report-queue.const';
+import {
+    buildReportActions,
+    findKpiListReportFields,
+    reportedActions,
+    type KpiListReportFields,
+} from '../lib/report-actions.util';
+import { reportDueColumns, type ReportDueColumn } from '../lib/report-due.util';
+import { buildReportRow, reportRowColumns } from '../lib/report-row.util';
+import { isCallEventType } from '../services/action.service';
+import { KpiDueCalculator, type KpiDueCounts } from './kpi-due.calculator';
+
+/** Ключ команды основного батча: сотрудник × действие. */
+const reportCmdKey = (userId: string | number, code: string): string =>
+    `user_${userId}_action_${code}`;
+
+/** Что ещё считать (настройки портала, прочитаны вызывающим). */
+export interface ReportKpiOptions {
+    /** Показатели «К исполнению» (ключ портала report_view_due_enabled). */
+    dueEnabled?: boolean;
+}
+
+/** Поля основного батча — обязательные; отсутствующее приходит пустым (как раньше). */
+interface ReportBatchFields {
+    listId: string;
+    actionId: string;
+    actionTypeId: string;
+    eventResponsibleId: string;
+    dateFieldForHookFrom: string;
+    dateFieldForHookTo: string;
+}
 
 /**
  * KPI-отчёт отдела продаж: батч lists.element.get (сотрудник × действие),
- * счётчики из result_total.
+ * счётчики из result_total; при включённых «К исполнению» — второй батч
+ * выборкой записей «план»/«перенос» с датой следующей коммуникации в
+ * периоде (`KpiDueCalculator`), считается каждая запись.
  *
  * Громкие ошибки: strict-батч + assertBatchComplete — пропавшая команда
  * (дроп rate-limiter) роняет расчёт, а не тихо занижает показатели.
- * Кардинальность фиксирована: у каждого сотрудника KPI по каждому
- * сгенерированному действию (count 0 при нуле).
+ * Кардинальность фиксирована: у каждого сотрудника KPI по каждой колонке
+ * строки (count 0 при нуле) — состав колонок общий с каталогом показателей
+ * (`reportRowColumns`).
  *
  * Даты нормализуются к ISO (легаси DD.MM.YYYY и канон YYYY-MM-DD дают
  * одинаковые фильтры и один ключ кэша).
  *
- * НЕ Injectable: `new ReportKpiUseCase()` + init(domain, pbx, cache?)
+ * НЕ Injectable: `new ReportKpiUseCase()` + init(domain, pbx, cache?, options?)
  * per-domain (правило CLAUDE.md). cache — write-through конверта результата.
  */
 export class ReportKpiUseCase {
+    private readonly logger = new Logger(ReportKpiUseCase.name);
     protected portal: IPortal;
     protected portalKPIList?: IPBXList;
     protected portalHistoryList?: IPBXList;
@@ -58,11 +91,13 @@ export class ReportKpiUseCase {
     private bitrixApi: BitrixBaseApi;
     private domain: string;
     private cache?: ReportResultCacheService;
+    private dueEnabled = false;
 
     async init(
         domain: string,
         pbx: PBXService,
         cache?: ReportResultCacheService,
+        options?: ReportKpiOptions,
     ) {
         const { portal, PortalModel, bitrix } = await pbx.init(domain);
         this.portalModel = PortalModel;
@@ -73,6 +108,7 @@ export class ReportKpiUseCase {
         this.portal = portal;
         this.domain = domain;
         this.cache = cache;
+        this.dueEnabled = options?.dueEnabled === true;
         this.hook = this.portalModel.getHook();
 
         this.portalKPIList = this.portalModel.getListByCode(
@@ -87,47 +123,53 @@ export class ReportKpiUseCase {
         const departament = dto.departament;
         const period = normalizeReportPeriod(dto.dateFrom, dto.dateTo);
 
-        const listId = this.portalKPIList?.bitrixId;
-        const {
-            eventAction,
-            eventActionType,
-            actionId,
-            actionTypeId,
-            eventResponsibleId,
-            dateFieldForHookFrom,
-            dateFieldForHookTo,
-        } = this.getPbxFiledsData().fields;
-
-        const currentActionsData = buildReportActions(
+        const found = findKpiListReportFields(this.portalKPIList?.bitrixfields);
+        // Отсутствующее поле приходит пустым, как и раньше: на портале без
+        // полей действия и типа отчёт падает при сборке действий.
+        const eventAction = found.eventAction as IField;
+        const eventActionType = found.eventActionType as IField;
+        const actions = buildReportActions(
             eventAction.items,
             eventActionType.items,
         );
+        const reported = reportedActions(actions);
 
         // Легаси-запрос шлёт в фильтры исходные строки (байт-в-байт как
         // прод), канон — ISO; см. NormalizedReportPeriod.bitrixFrom.
         const expectedKeys = this.generateBatchCommands(
             departament,
-            currentActionsData,
-            eventResponsibleId,
-            actionId,
-            actionTypeId,
-            dateFieldForHookFrom,
-            dateFieldForHookTo,
-            period.bitrixFrom,
-            period.bitrixTo,
-            listId as string,
+            actions,
+            reported,
+            this.batchFields(found),
+            period,
         );
-        const results = await this.bitrixApi.callBatchWithConcurrency(1, {
-            strict: true,
-        });
-        const merged = mergeBatchResults(results);
-        assertBatchComplete(merged, expectedKeys, 'KPI-отчёт');
+        const merged = mergeBatchResults(
+            await this.bitrixApi.callBatchWithConcurrency(1, { strict: true }),
+        );
+        assertBatchComplete(merged, expectedKeys, KPI_REPORT_BATCH_CONTEXT);
 
-        const report = this.getCalculateResults(
-            merged,
-            new Set(expectedKeys),
+        // Выключено на портале — ни колонок, ни запросов (решение владельца).
+        const dueColumns = this.dueEnabled
+            ? reportDueColumns(reported, found.due)
+            : [];
+        const dueCounts = await this.loadDueCounts(
             departament,
-            currentActionsData,
+            period,
+            dueColumns,
+            found,
+            eventAction,
+            eventActionType,
+        );
+
+        const columns = reportRowColumns(reported, dueColumns);
+        const report = departament.map(user =>
+            buildReportRow(user, columns, {
+                actionCount: action =>
+                    Number(merged.totals[reportCmdKey(user.ID, action.code)]) ||
+                    0,
+                dueCount: innerCode =>
+                    dueCounts.get(String(user.ID))?.get(innerCode) ?? 0,
+            }),
         );
         await this.writeCache(period, departament, report);
         return report;
@@ -148,6 +190,7 @@ export class ReportKpiUseCase {
                 period.fromIso,
                 period.toIsoInclusive,
                 usersKey,
+                { dueEnabled: this.dueEnabled },
             ),
             report,
             // Закрытый период — долгий кэш (решение 2026-11-25), открытый —
@@ -156,298 +199,98 @@ export class ReportKpiUseCase {
         );
     }
 
-    /**
-     * Поля отчёта в списке KPI (`findKpiListReportFields`). Отсутствующее
-     * поле приходит пустым, как и раньше: на портале без полей действия и
-     * типа отчёт падает при сборке действий.
-     */
-    private getPbxFiledsData = (): {
-        fields: {
-            eventAction: IField;
-            eventActionType: IField;
-            actionId: string;
-            actionTypeId: string;
-            eventResponsibleId: string;
-            dateFieldForHookFrom: string;
-            dateFieldForHookTo: string;
-        };
-    } => {
-        const found = findKpiListReportFields(this.portalKPIList?.bitrixfields);
+    private batchFields(found: KpiListReportFields): ReportBatchFields {
         return {
-            fields: {
-                eventAction: found.eventAction as IField,
-                eventActionType: found.eventActionType as IField,
-                actionId: found.actionId as string,
-                actionTypeId: found.actionTypeId as string,
-                eventResponsibleId: found.eventResponsibleId as string,
-                dateFieldForHookFrom: found.dateFieldForHookFrom as string,
-                dateFieldForHookTo: found.dateFieldForHookTo as string,
-            },
+            listId: String(this.portalKPIList?.bitrixId ?? ''),
+            actionId: found.actionId as string,
+            actionTypeId: found.actionTypeId as string,
+            eventResponsibleId: found.eventResponsibleId as string,
+            dateFieldForHookFrom: found.dateFieldForHookFrom as string,
+            dateFieldForHookTo: found.dateFieldForHookTo as string,
         };
-    };
+    }
 
     /**
      * Генерирует батч-команды и возвращает СПИСОК ОЖИДАЕМЫХ cmdKey —
      * единственный источник истины для контроля полноты результата и
-     * фиксированной кардинальности отчёта.
+     * фиксированной кардинальности отчёта. Команда — на каждое запрошенное
+     * действие (`reportedActions`): группа «Звонок» одной командой со всеми
+     * её типами, остальные — своим типом.
      */
-    private generateBatchCommands = (
+    private generateBatchCommands(
         departament: BXUserDto[],
-        currentActionsData: Filter[],
-        eventResponsibleFieldId: string,
-
-        actionFieldId: string,
-        actionTypeFieldId: string,
-        dateFieldForHookFrom: string,
-        dateFieldForHookTo: string,
-        dateFrom: string,
-        dateTo: string,
-        listId: string,
-    ): string[] => {
+        actions: readonly Filter[],
+        reported: readonly Filter[],
+        fields: ReportBatchFields,
+        period: NormalizedReportPeriod,
+    ): string[] {
         const expectedKeys: string[] = [];
         for (const user of departament) {
-            const userId = user.ID;
-
-            for (const action of currentActionsData) {
-                const innerCode = action.innerCode;
-
-                // если это обычный звонок, не результативный и не нерезультативный
-                const isCommunicationResult = innerCode.includes(
-                    'result_communication',
-                );
-                const isNoResult = innerCode.includes('noresult_communication');
-                const isCall = innerCode.includes('call');
-
-                if (!isCommunicationResult && !isNoResult && isCall) {
-                    const actionValuebitrixId = action.actionItem.bitrixId;
-                    const actionTypeValuebitrixId =
-                        action.actionTypeItem.bitrixId;
-                    const cmdKey = `user_${userId}_action_${action.code}`;
-                    if (action.code == 'call_plan') {
-                        const getListData = {
-                            IBLOCK_TYPE_ID: 'lists',
-                            IBLOCK_ID: listId,
-                            filter: {
-                                [`${eventResponsibleFieldId}`]: userId,
-                                [`${actionFieldId}`]: actionValuebitrixId,
-                                [`${actionTypeFieldId}`]: [
-                                    actionTypeValuebitrixId,
-                                ] as string[] | number[],
-                                [`${dateFieldForHookFrom}`]: dateFrom,
-                                [`${dateFieldForHookTo}`]: dateTo,
-                            },
-                            select: ['ID'],
-                        };
-
-                        for (const callPlanAction of currentActionsData) {
-                            if (
-                                callPlanAction.code == 'xo_plan' ||
-                                callPlanAction.code == 'call_in_money_plan' ||
-                                callPlanAction.code == 'call_in_progress_plan'
-                            ) {
-                                const actionTypeArray = getListData.filter[
-                                    `${actionTypeFieldId}`
-                                ] as (string | number)[];
-                                actionTypeArray.push(
-                                    callPlanAction.actionTypeItem.bitrixId as
-                                        | string
-                                        | number,
-                                );
-                            }
-                        }
-
-                        this.bitrixApi.addCmdBatch(
-                            cmdKey,
-                            'lists.element.get',
-                            getListData,
-                        );
-                        expectedKeys.push(cmdKey);
-                    }
-
-                    if (action.code == 'call_done') {
-                        const getListData = {
-                            IBLOCK_TYPE_ID: 'lists',
-                            IBLOCK_ID: listId,
-                            filter: {
-                                [`${eventResponsibleFieldId}`]: userId,
-                                [`${actionFieldId}`]: actionValuebitrixId,
-                                [`${actionTypeFieldId}`]: [
-                                    actionTypeValuebitrixId,
-                                ] as string[] | number[],
-                                [`${dateFieldForHookFrom}`]: dateFrom,
-                                [`${dateFieldForHookTo}`]: dateTo,
-                            },
-                            select: ['ID'],
-                        };
-
-                        for (const callDoneAction of currentActionsData) {
-                            if (
-                                callDoneAction.code == 'xo_done' ||
-                                callDoneAction.code == 'call_in_money_done' ||
-                                callDoneAction.code == 'call_in_progress_done'
-                            ) {
-                                const actionTypeArray = getListData.filter[
-                                    `${actionTypeFieldId}`
-                                ] as (string | number)[];
-                                actionTypeArray.push(
-                                    callDoneAction.actionTypeItem.bitrixId as
-                                        | string
-                                        | number,
-                                );
-                            }
-                        }
-
-                        this.bitrixApi.addCmdBatch(
-                            cmdKey,
-                            'lists.element.get',
-                            getListData,
-                        );
-                        expectedKeys.push(cmdKey);
-                    }
-                }
-            }
-
-            for (const action of currentActionsData) {
-                const innerCode = action.innerCode;
-                // исключаем звонки
-                if (!innerCode.includes('call')) {
-                    const actionValuebitrixId = action.actionItem.bitrixId;
-                    const actionTypeValuebitrixId =
-                        action.actionTypeItem.bitrixId;
-
-                    // Формируем ключ команды, используя ID пользователя и ID действия для уникальности
-                    const cmdKey = `user_${userId}_action_${action.code}`;
-
-                    const getListData = {
-                        IBLOCK_TYPE_ID: 'lists',
-                        IBLOCK_ID: listId,
-                        filter: {
-                            [`${eventResponsibleFieldId}`]: userId,
-                            [`${actionFieldId}`]: actionValuebitrixId,
-                            [`${actionTypeFieldId}`]: actionTypeValuebitrixId,
-                            [`${dateFieldForHookFrom}`]: dateFrom,
-                            [`${dateFieldForHookTo}`]: dateTo,
-                        },
-                        select: ['ID'],
-                    };
-
-                    this.bitrixApi.addCmdBatch(
-                        cmdKey,
-                        'lists.element.get',
-                        getListData,
-                    );
-                    expectedKeys.push(cmdKey);
-                }
+            for (const action of reported) {
+                const cmdKey = reportCmdKey(user.ID, action.code);
+                this.bitrixApi.addCmdBatch(cmdKey, LISTS_ELEMENT_GET_METHOD, {
+                    IBLOCK_TYPE_ID: LISTS_IBLOCK_TYPE_ID,
+                    IBLOCK_ID: fields.listId,
+                    filter: {
+                        [fields.eventResponsibleId]: user.ID,
+                        [fields.actionId]: action.actionItem.bitrixId,
+                        [fields.actionTypeId]: this.actionTypeFilter(
+                            action,
+                            actions,
+                        ),
+                        [fields.dateFieldForHookFrom]: period.bitrixFrom,
+                        [fields.dateFieldForHookTo]: period.bitrixTo,
+                    },
+                    select: ['ID'],
+                });
+                expectedKeys.push(cmdKey);
             }
         }
         return expectedKeys;
-    };
-
-    private proccesResultCommunications = (
-        reportData: ReportData,
-    ): ReportData => {
-        const resultPlan = REPORT_RESULT_COMMUNICATION_COLUMNS.plan;
-        const resultDone = REPORT_RESULT_COMMUNICATION_COLUMNS.done;
-        const targetKpiItemResultPlan = {
-            id: resultPlan.innerCode as string,
-            count: 0,
-        } as KPI;
-        const targetKpiItemResultDone = {
-            id: resultDone.innerCode as string,
-            count: 0,
-        } as KPI;
-        // const resultKpiPlan = {
-
-        //     action: {
-        //         actionItem: kpi.action.actionItem!,
-        //         actionTypeItem: kpi.action.actionTypeItem!,
-        //         innerCode: 'result_communication_plan' as FilterInnerCode,
-        //         code: 'call_done' as FilterCode,
-        //         name: 'Запланированные коммуникации',
-        //     },
-        // } as KPI;
-
-        // const resultKpiDone = {
-
-        //     action: {
-        //         actionItem: kpi.action.actionItem!,
-        //         actionTypeItem: kpi.action.actionTypeItem!,
-        //         innerCode: 'result_communication_done' as FilterInnerCode,
-        //         code: 'call_done' as FilterCode,
-        //         name: 'Результативные Коммуникации',
-        //     },
-        // } as KPI;
-        reportData.kpi.forEach(kpi => {
-            const isOriginalPlan =
-                kpi.action.innerCode === 'call_plan' ||
-                kpi.action.innerCode === 'presentation_plan';
-            const isOriginalDone =
-                kpi.action.innerCode === 'call_done' ||
-                kpi.action.innerCode === 'presentation_done';
-
-            if (isOriginalPlan) {
-                targetKpiItemResultPlan.count += kpi.count;
-            }
-            if (isOriginalDone) {
-                targetKpiItemResultDone.count += kpi.count;
-            }
-            if (kpi.action.innerCode === resultPlan.sourceInnerCode) {
-                targetKpiItemResultPlan.action = { ...kpi.action };
-                targetKpiItemResultPlan.action.name = resultPlan.name;
-
-                targetKpiItemResultPlan.action.innerCode = resultPlan.innerCode;
-            }
-            if (kpi.action.innerCode === resultDone.sourceInnerCode) {
-                targetKpiItemResultDone.action = { ...kpi.action };
-                targetKpiItemResultDone.action.name = resultDone.name;
-                targetKpiItemResultDone.action.innerCode = resultDone.innerCode;
-            }
-        });
-        reportData.kpi.unshift(
-            targetKpiItemResultPlan,
-            targetKpiItemResultDone,
-        );
-
-        return reportData;
-    };
+    }
 
     /**
-     * Сборка отчёта из СЛИТЫХ результатов: KPI создаётся для каждого
-     * сгенерированного действия (expectedKeys — источник истины), счётчик
-     * из result_total, count 0 при нуле. Раньше пропавший ключ молча
-     * СЖИМАЛ список KPI — теперь кардинальность фиксирована (полнота
-     * гарантирована assertBatchComplete выше).
+     * Фильтр по типу события команды: для группы «Звонок» — все её типы на
+     * портале (холодный, входящий, звонок, в работе, в деньгах) одним
+     * IN-списком, иначе часть записей выпадала бы из отчёта; для остальных —
+     * свой тип.
      */
-    private getCalculateResults = (
-        merged: MergedBatchResults,
-        expectedKeys: ReadonlySet<string>,
-        departament: BXUserDto[],
-        currentActionsData: Filter[],
-    ): ReportData[] => {
-        const report = [] as ReportData[];
-
-        for (const user of departament) {
-            const userId = user.ID;
-            const userName = user.NAME + ' ' + user.LAST_NAME;
-
-            let userReport = {
-                id: Number(userId),
-                user: user,
-                userName: userName,
-                kpi: [] as KPI[],
-            } as ReportData;
-            for (const action of currentActionsData) {
-                const cmdKey = `user_${userId}_action_${action.code}`;
-                if (!expectedKeys.has(cmdKey)) continue;
-                userReport.kpi.push({
-                    id: action.innerCode,
-                    action: action,
-                    count: Number(merged.totals[cmdKey]) || 0,
-                } as KPI);
-            }
-            userReport = this.proccesResultCommunications(userReport);
-            report.push(userReport);
+    private actionTypeFilter(
+        action: Filter,
+        actions: readonly Filter[],
+    ): FieldItem['bitrixId'] | FieldItem['bitrixId'][] {
+        if (!isCallEventType(String(action.actionTypeItem.code))) {
+            return action.actionTypeItem.bitrixId;
         }
-        return report;
-    };
+        return actions
+            .filter(entry => entry.innerCode === action.innerCode)
+            .map(entry => entry.actionTypeItem.bitrixId);
+    }
+
+    /** «К исполнению» вторым батчем — после основного (тот же инстанс api). */
+    private async loadDueCounts(
+        departament: BXUserDto[],
+        period: NormalizedReportPeriod,
+        columns: readonly ReportDueColumn[],
+        found: KpiListReportFields,
+        eventAction: IField,
+        eventActionType: IField,
+    ): Promise<KpiDueCounts> {
+        if (!columns.length) return new Map();
+        return new KpiDueCalculator(this.bitrixApi, this.logger).compute({
+            domain: this.domain,
+            departament,
+            period,
+            columns,
+            list: {
+                listId: String(this.portalKPIList?.bitrixId ?? ''),
+                responsibleId: found.eventResponsibleId as string,
+                actionId: found.actionId as string,
+                actionTypeId: found.actionTypeId as string,
+            },
+            fields: found.due,
+            actionItems: eventAction.items ?? [],
+            typeItems: eventActionType.items ?? [],
+        });
+    }
 }

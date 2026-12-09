@@ -151,7 +151,7 @@ describe('KpiLoader', () => {
 
         const [manager1, manager2] = result.months[0].managers;
         expect(manager1.managerId).toBe(1);
-        expect(manager1.calls).toEqual({ plan: 12, done: 10 });
+        expect(manager1.calls).toEqual({ plan: 12, done: 11 });
         expect(manager1.presentations).toEqual({ plan: 8, done: 7 });
         expect(manager1.presentationsUniq).toEqual({ plan: 6, done: 5 });
         expect(manager1.documents.offers).toBe(3);
@@ -161,6 +161,7 @@ describe('KpiLoader', () => {
         // per-type
         expect(manager1.byType.cold.kpi).toEqual([{ code: 'xo', done: 3 }]);
         expect(manager1.byType.cold.primaryDone).toBe(3);
+        // заявка с сайта — своей строкой отчёта (site_done), не батчем
         expect(manager1.byType.site_lead.primaryDone).toBe(5);
         expect(manager1.byType.call.kpi).toEqual([
             { code: 'call', done: 4 },
@@ -193,9 +194,9 @@ describe('KpiLoader', () => {
                 manager.checks.callDone,
             );
         }
-        expect(manager2.checks).toEqual({ perTypeCallDone: 20, callDone: 20 });
+        expect(manager2.checks).toEqual({ perTypeCallDone: 22, callDone: 22 });
 
-        // батч: по 6 команд на менеджера (4 слитых + site + come_call), strict
+        // батч: по 5 команд на менеджера — только слитые в call_done (с come_call), strict
         const perTypeCalls = api.addCmdBatch.mock.calls.filter(call =>
             PER_TYPE_KEY.test(String(call[0])),
         );
@@ -207,7 +208,7 @@ describe('KpiLoader', () => {
             .filter(key => key.startsWith('user_1_'))
             .map(key => key.replace('user_1_type_', '').replace(/_done$/, ''));
         expect(perTypeCodes.sort()).toEqual(
-            [...CALL_DONE_MERGED_EVENT_TYPE_CODES, 'site', 'come_call'].sort(),
+            [...CALL_DONE_MERGED_EVENT_TYPE_CODES].sort(),
         );
         expect(api.callBatchWithConcurrency).toHaveBeenCalledWith(1, {
             strict: true,

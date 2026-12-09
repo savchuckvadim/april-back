@@ -41,11 +41,15 @@ export class SalesKpiReportQueueProcessor {
 
     @Process(JobNames.SALES_KPI_REPORT_GENERATE)
     async handleReport(job: Job<ReportKpiJob>): Promise<void> {
-        const { domain, filters, socketId, requestKey } = job.data;
+        const { domain, filters, socketId, requestKey, dueEnabled } = job.data;
         this.logger.log(`SALES_KPI_REPORT_GENERATE: ${domain}`);
         try {
             const useCase = new ReportKpiUseCase();
-            await useCase.init(domain, this.pbx, this.resultCache);
+            // Флаг «К исполнению» — из задачи: контроллер прочитал настройку
+            // и заложил её в resultKey, воркер считает ровно тот же вариант.
+            await useCase.init(domain, this.pbx, this.resultCache, {
+                dueEnabled: dueEnabled === true,
+            });
             const data = await useCase.generateKpiReport(filters);
             this.notify(
                 socketId,

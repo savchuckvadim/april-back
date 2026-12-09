@@ -24,10 +24,32 @@ describe('ключи результата и jobId', () => {
     it('resultKey детерминирован и содержит версию', () => {
         expect(
             buildKpiReportResultKey('2026-07-01', '2026-07-30', '12_34'),
-        ).toBe('v1:result:2026-07-01_2026-07-30:12_34');
+        ).toBe('v2:result:2026-07-01_2026-07-30:12_34');
         expect(
             buildCallingStatResultKey('2026-07-01', '2026-07-30', '12_34'),
         ).toBe('v1:result:2026-07-01_2026-07-30:12_34');
+    });
+
+    it('отчёт с «К исполнению» — свой ключ и свой jobId (хвост due); выключено — как без варианта', () => {
+        expect(
+            buildKpiReportResultKey('2026-07-01', '2026-07-30', '12_34', {
+                dueEnabled: true,
+            }),
+        ).toBe('v2:result:2026-07-01_2026-07-30:12_34:due');
+        expect(
+            buildKpiReportResultKey('2026-07-01', '2026-07-30', '12_34', {
+                dueEnabled: false,
+            }),
+        ).toBe(buildKpiReportResultKey('2026-07-01', '2026-07-30', '12_34'));
+        expect(
+            buildKpiReportJobId(
+                'a.bitrix24.ru',
+                '2026-07-01',
+                '2026-07-30',
+                '12_34',
+                { dueEnabled: true },
+            ),
+        ).toBe('kpi-report:v2:a.bitrix24.ru:2026-07-01_2026-07-30:12_34:due');
     });
 
     it('jobId включает домен (изоляция порталов) и различает эндпоинты', () => {
@@ -44,7 +66,7 @@ describe('ключи результата и jobId', () => {
             '12_34',
         );
         expect(kpi).toBe(
-            'kpi-report:v1:a.bitrix24.ru:2026-07-01_2026-07-30:12_34',
+            'kpi-report:v2:a.bitrix24.ru:2026-07-01_2026-07-30:12_34',
         );
         expect(calling).toBe(
             'calling-stat:v1:a.bitrix24.ru:2026-07-01_2026-07-30:12_34',

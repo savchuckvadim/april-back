@@ -7,9 +7,10 @@ import { normalizeManagerIds } from '../../domain/loaders/managers.loader';
 /**
  * Слепок портала для KPI-слоя: список sales_kpi с действиями
  * plan/done/act_send и всеми типами событий карты. ActionService из него
- * строит строки kpi-report: call_* (6 типов слиты), presentation_*,
- * presentation_uniq_*, presentation_contact_uniq_*, ev_offer_act_send,
- * ev_invoice_act_send, ev_success_done, ev_fail_done.
+ * строит строки kpi-report: call_* (пять типов группы «Звонок» слиты,
+ * включая come_call), site_*, presentation_*, presentation_uniq_*,
+ * presentation_contact_uniq_*, ev_offer_act_send, ev_invoice_act_send,
+ * ev_success_done, ev_fail_done.
  */
 export const kpiListFixture = {
     group: 'sales',
@@ -75,7 +76,9 @@ export function portalModelMock(
 /** Счётчики kpi-report на менеджера 1 (для менеджера N — × N). */
 export const REPORT_TOTALS: Record<string, number> = {
     call_plan: 12,
-    call_done: 10,
+    call_done: 11,
+    site_plan: 6,
+    site_done: 5,
     presentation_plan: 8,
     presentation_done: 7,
     presentation_uniq_plan: 6,
@@ -88,14 +91,17 @@ export const REPORT_TOTALS: Record<string, number> = {
     ev_fail_done: 1,
 };
 
-/** Per-type факты `done` на менеджера 1; слитые в call_done дают ровно 10. */
+/**
+ * Per-type факты `done` на менеджера 1 — только коды, слитые в call_done
+ * (в сумме ровно 11 = call_done). У заявки с сайта своя строка отчёта
+ * (site_done), в батч она не идёт.
+ */
 export const PER_TYPE_TOTALS: Record<string, number> = {
     xo: 3,
     call: 4,
     call_in_progress: 2,
     call_in_money: 1,
     come_call: 1,
-    site: 5,
 };
 
 const REPORT_KEY = /^user_(\d+)_action_(.+)$/;

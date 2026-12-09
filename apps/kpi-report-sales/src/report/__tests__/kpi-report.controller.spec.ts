@@ -24,6 +24,8 @@ const createMocks = () => ({
         setReady: jest.fn(),
         setError: jest.fn(),
     },
+    /** Настройка портала «К исполнению»: по умолчанию выключена. */
+    dueSettings: { isEnabled: jest.fn(() => Promise.resolve(false)) },
 });
 
 /** Порядок вызовов моков: удаление конверта должно идти до постановки задачи. */
@@ -35,6 +37,7 @@ const createController = (mocks: ReturnType<typeof createMocks>) =>
         mocks.pbx as never,
         mocks.queue as never,
         mocks.resultCache as never,
+        mocks.dueSettings as never,
     );
 
 const callingDto = (
@@ -284,13 +287,39 @@ describe('KpiReportController (режим queue)', () => {
             QueueNames.SALES_KPI_REPORT,
             JobNames.SALES_KPI_REPORT_GENERATE,
             expect.objectContaining({
-                resultKey: 'v1:result:2026-07-01_2026-07-30:1',
+                resultKey: 'v2:result:2026-07-01_2026-07-30:1',
+                dueEnabled: false,
             }) as Record<string, unknown>,
-            'kpi-report:v1:example.bitrix24.ru:2026-07-01_2026-07-30:1',
+            'kpi-report:v2:example.bitrix24.ru:2026-07-01_2026-07-30:1',
             expect.objectContaining({ removeOnComplete: true }) as Record<
                 string,
                 unknown
             >,
+        );
+    });
+
+    it('kpi-report/get: «К исполнению» включены на портале → ключ и jobId с хвостом due, флаг в задаче', async () => {
+        const mocks = createMocks();
+        mocks.dueSettings.isEnabled.mockResolvedValue(true);
+        const controller = createController(mocks);
+
+        await controller.getReport(reportDto());
+
+        expect(mocks.dueSettings.isEnabled).toHaveBeenCalledWith(DOMAIN);
+        expect(mocks.resultCache.getEnvelope).toHaveBeenCalledWith(
+            'kpi-report',
+            DOMAIN,
+            'v2:result:2026-07-01_2026-07-30:1:due',
+        );
+        expect(mocks.queue.dispatch).toHaveBeenCalledWith(
+            QueueNames.SALES_KPI_REPORT,
+            JobNames.SALES_KPI_REPORT_GENERATE,
+            expect.objectContaining({
+                resultKey: 'v2:result:2026-07-01_2026-07-30:1:due',
+                dueEnabled: true,
+            }) as Record<string, unknown>,
+            'kpi-report:v2:example.bitrix24.ru:2026-07-01_2026-07-30:1:due',
+            expect.anything(),
         );
     });
 
@@ -394,7 +423,7 @@ describe('KpiReportController (режим queue)', () => {
         expect(mocks.resultCache.drop).toHaveBeenCalledWith(
             'kpi-report',
             DOMAIN,
-            'v1:result:2026-07-01_2026-07-30:1',
+            'v2:result:2026-07-01_2026-07-30:1',
         );
         expect(callOrder(mocks.resultCache.drop)).toBeLessThan(
             callOrder(mocks.queue.dispatch),
@@ -403,9 +432,9 @@ describe('KpiReportController (режим queue)', () => {
             QueueNames.SALES_KPI_REPORT,
             JobNames.SALES_KPI_REPORT_GENERATE,
             expect.objectContaining({
-                resultKey: 'v1:result:2026-07-01_2026-07-30:1',
+                resultKey: 'v2:result:2026-07-01_2026-07-30:1',
             }) as Record<string, unknown>,
-            'kpi-report:v1:example.bitrix24.ru:2026-07-01_2026-07-30:1',
+            'kpi-report:v2:example.bitrix24.ru:2026-07-01_2026-07-30:1',
             expect.anything(),
         );
         expect(result).toEqual({

@@ -19,6 +19,7 @@ import {
     labelsChangeProblem,
     normalizeLabelsChange,
     planColumnsChanges,
+    withoutDueLabels,
 } from './portal-view-labels.util';
 import { buildViewOptions } from './portal-view.options.util';
 import { PortalViewReader } from './portal-view.reader';
@@ -39,6 +40,12 @@ import {
 } from './portal-view.util';
 import { PortalViewWriter } from './portal-view.writer';
 
+/** Переданное в запросе значение флага «К исполнению»; null и отсутствие — не задано. */
+const dueEnabledOf = (
+    request: Pick<PortalViewSaveRequestDto, 'dueEnabled'>,
+): boolean | undefined =>
+    isGiven(request.dueEnabled) ? request.dueEnabled : undefined;
+
 /**
  * Запрос сохранения → изменения без повторов. Неизвестный общий бейдж —
  * 400: так опечатка во фронте не уходит в настройку молча. Пункты методики
@@ -47,8 +54,10 @@ import { PortalViewWriter } from './portal-view.writer';
  * сотрудника без прав на остальные вкладки не осталось бы ни одной.
  * Свои названия заменяют набор целиком: пустое значение убирает ключ,
  * ключ не из каталога показателей портала — 400; null — «не менять».
- * Вид разбора звонка меняется по полям: только переданные (варианты и
- * флаги проверяет DTO).
+ * Исключение — выключение «К исполнению» тем же запросом: названия его
+ * колонок отбрасываются молча (в каталоге их уже нет, а фронт мог
+ * прислать их из прежнего каталога). Вид разбора звонка меняется по
+ * полям: только переданные (варианты и флаги проверяет DTO).
  */
 function toChanges(
     request: PortalViewSaveRequestDto,
@@ -69,7 +78,11 @@ function toChanges(
         throw new BadRequestException(PORTAL_VIEW_MESSAGES.noCommonTab);
     }
     const labels = isGiven(request.labels)
-        ? normalizeLabelsChange(request.labels)
+        ? normalizeLabelsChange(
+              dueEnabledOf(request) === false
+                  ? withoutDueLabels(request.labels)
+                  : request.labels,
+          )
         : undefined;
     const labelsProblem = labels && labelsChangeProblem(labels, indicators);
     if (labelsProblem) {
@@ -84,6 +97,9 @@ function toChanges(
         ...(badgesMain === undefined ? {} : { badgesMain }),
         ...(labels === undefined ? {} : { labels }),
         ...planColumnsChanges(request),
+        ...(isGiven(request.dueEnabled)
+            ? { dueEnabled: request.dueEnabled }
+            : {}),
         ...(callView === undefined ? {} : { callView }),
     };
 }
@@ -116,6 +132,22 @@ export class PortalViewUseCase {
         return this.present(request.domain, view, mayEditView(access));
     }
 
+    /**
+     * Каталог для сохранения: с «К исполнению» из запроса, если он передан, —
+     * так в одном запросе можно и включить показатели, и назвать их; иначе
+     * по текущей настройке портала.
+     */
+    private async indicatorsForSave(
+        request: PortalViewSaveRequestDto,
+    ): Promise<PortalViewIndicator[]> {
+        const dueEnabled = dueEnabledOf(request);
+        // Без своих названий в запросе проверять нечего: сбой чтения портала
+        // не мешает сохранить остальное.
+        return isGiven(request.labels)
+            ? this.indicators.forDomain(request.domain, dueEnabled)
+            : this.indicatorsOrEmpty(request.domain, dueEnabled);
+    }
+
     async save(
         request: PortalViewSaveRequestDto,
     ): Promise<PortalViewResponseDto> {
@@ -125,11 +157,8 @@ export class PortalViewUseCase {
             throw new ForbiddenException(PORTAL_VIEW_MESSAGES.forbidden);
         }
         // Каталог нужен для проверки своих названий и для ответа — читается
-        // один раз на запрос. Без своих названий в запросе проверять нечего:
-        // сбой чтения портала не мешает сохранить остальное.
-        const indicators = isGiven(request.labels)
-            ? await this.indicators.forDomain(domain)
-            : await this.indicatorsOrEmpty(domain);
+        // один раз на запрос.
+        const indicators = await this.indicatorsForSave(request);
         const changes = toChanges(request, indicators);
         // Пустой запрос ничего не меняет и не должен ставить подпись «менял».
         if (!hasChanges(changes)) {
@@ -161,7 +190,7 @@ export class PortalViewUseCase {
         const [supportUrl, points, indicators] = await Promise.all([
             this.supportUrl.read(),
             this.points.forDomain(domain),
-            knownIndicators ?? this.indicatorsOrEmpty(domain),
+            knownIndicators ?? this.indicatorsOrEmpty(domain, view.dueEnabled),
         ]);
         return {
             view,
@@ -179,9 +208,10 @@ export class PortalViewUseCase {
      */
     private async indicatorsOrEmpty(
         domain: string,
+        dueEnabled?: boolean,
     ): Promise<PortalViewIndicator[]> {
         try {
-            return await this.indicators.forDomain(domain);
+            return await this.indicators.forDomain(domain, dueEnabled);
         } catch (error) {
             this.logger.warn(
                 `Каталог показателей портала ${domain} не прочитан: ${(error as Error).message}`,

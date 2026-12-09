@@ -36,7 +36,8 @@ describe('PortalViewUseCase.get: свои названия и колонки п�
             plansCallings: false,
             planColumnsHidden: [],
         });
-        expect(indicators.forDomain).toHaveBeenCalledWith(DOMAIN);
+        // Каталог — с «К исполнению» по прочитанному виду (выключено).
+        expect(indicators.forDomain).toHaveBeenCalledWith(DOMAIN, false);
         expect(response.options.indicators).toEqual(INDICATORS);
     });
 

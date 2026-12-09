@@ -116,6 +116,8 @@ export function viewFromSettings(
                 : true,
         badgesMain: parseBadgesMain(values.reportViewBadgesMain),
         ...labelsViewFromSettings(values),
+        // Только настоящее «да» включает; незаданное и чужой тип — выключено.
+        dueEnabled: values.reportViewDueEnabled === true,
         callView: resolveCallViewSettings(values),
         updatedBy: textOrNull(values.reportViewUpdatedBy),
         updatedAt: isoOrNull(values.reportViewUpdatedAt),
@@ -156,6 +158,9 @@ export function toSettingsPatch(
             ? { reportViewBadgesMain: joinCsvList(changes.badgesMain) }
             : {}),
         ...labelsSettingsPatch(changes),
+        ...(changes.dueEnabled !== undefined
+            ? { reportViewDueEnabled: changes.dueEnabled }
+            : {}),
         ...callViewSettingsPatch(changes.callView),
         reportViewUpdatedBy: stamp.updatedBy,
         reportViewUpdatedAt: stamp.updatedAt,

@@ -11,10 +11,9 @@ import {
     CALL_REPORT_CALL_TYPE_CODES,
     CallReportCallTypeCode,
 } from '@lib/portal-lib/pbx/pbx-aicall-smart';
-import {
-    EnumSalesKpiEventAction,
-    EnumSalesKpiEventType,
-} from '@lib/portal-lib/pbx/pbx-sales-kpi-list/type/pbx-sales-kpi-list.enum';
+import { EnumSalesKpiEventAction } from '@lib/portal-lib/pbx/pbx-sales-kpi-list/type/pbx-sales-kpi-list.enum';
+import { CALL_EVENT_TYPE_CODES } from '../../../report';
+import { LISTS_IBLOCK_TYPE_ID } from '../../../shared/constants/lists.const';
 import type { FilterInnerCode } from '../../../shared/dto/kpi.dto';
 import type { NormalizedReportPeriod } from '../../../shared/lib/date-util';
 import type {
@@ -32,21 +31,16 @@ export {
 } from './kpi-list-fields.util';
 export type { KpiListFields } from './kpi-list-fields.util';
 
-/** Тип инфоблока универсальных списков (как в kpi-report и bx-list.repository). */
-const LISTS_IBLOCK_TYPE_ID = 'lists';
-export const LISTS_ELEMENT_GET_METHOD = 'lists.element.get';
-
 /**
- * KPI-коды, которые kpi-report.use-case.ts сливает в одну строку call_done
- * (`site`/`come_call` туда НЕ входят — считаем как есть, план §2.2).
- * Сумма per-type `done` по ним обязана совпадать с call_done.
+ * KPI-коды, которые kpi-report.use-case.ts сливает в одну строку
+ * call_plan/call_done — группа «Звонок» отчёта (`CALL_EVENT_TYPE_CODES`,
+ * один источник правды): холодный, входящий (`come_call`), звонок, в
+ * работе, в деньгах. `site` в группу не входит — у заявки с сайта свои
+ * колонки site_plan/site_done (решение владельца 09.12.2026). Сумма
+ * per-type `done` по этим кодам обязана совпадать с call_done.
  */
-export const CALL_DONE_MERGED_EVENT_TYPE_CODES = [
-    EnumSalesKpiEventType.xo,
-    EnumSalesKpiEventType.call,
-    EnumSalesKpiEventType.call_in_progress,
-    EnumSalesKpiEventType.call_in_money,
-] as const satisfies readonly AiAnalyticsKpiEventTypeCode[];
+export const CALL_DONE_MERGED_EVENT_TYPE_CODES =
+    CALL_EVENT_TYPE_CODES satisfies readonly AiAnalyticsKpiEventTypeCode[];
 
 /** innerCode факта kpi-report для KPI-кода (`presentation_uniq` → `presentation_uniq_done`). */
 export function doneInnerCode(code: AiAnalyticsKpiEventTypeCode): string {
@@ -54,8 +48,9 @@ export function doneInnerCode(code: AiAnalyticsKpiEventTypeCode): string {
 }
 
 /**
- * Код слит в строку call_done: строка `call_done` отчёта — сумма четырёх
- * типов, а не факт по коду `call`, поэтому из отчёта его брать нельзя.
+ * Код слит в строку call_done: строка `call_done` отчёта — сумма всех типов
+ * группы «Звонок», а не факт по коду `call`, поэтому из отчёта его брать
+ * нельзя.
  */
 function isMergedIntoCallDone(code: AiAnalyticsKpiEventTypeCode): boolean {
     return (CALL_DONE_MERGED_EVENT_TYPE_CODES as readonly string[]).includes(

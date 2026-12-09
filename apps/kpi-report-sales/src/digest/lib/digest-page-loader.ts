@@ -12,12 +12,15 @@
  */
 import type { BitrixBaseApi } from '@lib/bitrix';
 import {
+    LISTS_ELEMENT_GET_METHOD,
+    LISTS_IBLOCK_TYPE_ID,
+} from '../../shared/constants/lists.const';
+import {
     assertBatchComplete,
     mergeBatchResults,
 } from '../../shared/lib/batch-completeness.util';
 import { KPI_DIGEST_LIST_PAGE_SIZE } from '../constants/digest.const';
 
-export const LISTS_ELEMENT_GET_METHOD = 'lists.element.get';
 export const CRM_DEAL_LIST_METHOD = 'crm.deal.list';
 
 export class DigestPageDroppedError extends Error {
@@ -139,7 +142,7 @@ export async function loadListElements(
     return loadPaged(api, {
         method: LISTS_ELEMENT_GET_METHOD,
         params: {
-            IBLOCK_TYPE_ID: 'lists',
+            IBLOCK_TYPE_ID: LISTS_IBLOCK_TYPE_ID,
             IBLOCK_ID: query.listId,
             filter: query.filter,
             select: query.select,

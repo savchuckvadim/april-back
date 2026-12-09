@@ -1,10 +1,12 @@
 import {
     assembleKpiManagerMonth,
     buildPerTypeCommands,
+    CALL_DONE_MERGED_EVENT_TYPE_CODES,
     codesNeedingBatch,
     KpiListConfigError,
     resolveKpiListFields,
 } from '../domain/loaders/kpi-month.assembler';
+import { CALL_EVENT_TYPE_CODES } from '../../report';
 import { normalizeReportPeriod } from '../../shared/lib/date-util';
 import { kpiListFixture, portalModelMock } from './fixtures/kpi-loader.fixture';
 
@@ -110,6 +112,17 @@ describe('kpi-month.assembler', () => {
                 'xo',
             ].sort(),
         );
+        // Заявка с сайта со своей строкой отчёта в батч не идёт; слитые — всегда.
+        const withSite = resolveKpiListFields(portalModelMock() as never);
+        expect(
+            codesNeedingBatch(new Set([...reportCodes, 'site_done']), withSite),
+        ).not.toContain('site');
+    });
+
+    it('CALL_DONE_MERGED_EVENT_TYPE_CODES — группа «Звонок» отчёта: с come_call, без site', () => {
+        expect(CALL_DONE_MERGED_EVENT_TYPE_CODES).toBe(CALL_EVENT_TYPE_CODES);
+        expect(CALL_DONE_MERGED_EVENT_TYPE_CODES).toContain('come_call');
+        expect(CALL_DONE_MERGED_EVENT_TYPE_CODES).not.toContain('site');
     });
 
     it('buildPerTypeCommands: команда на (менеджер × код) с фильтрами канона kpi-report', () => {
@@ -160,23 +173,25 @@ describe('kpi-month.assembler', () => {
         );
         const counters = new Map<string, number>([
             ['call_plan', 5],
-            ['call_done', 4],
+            ['call_done', 6],
             ['presentation_done', 2],
             ['presentation_plan', 3],
             ['ev_success_done', 1],
         ]);
-        const batch = new Map<'xo' | 'call', number>([
+        // Входящий слит в call_done вместе с группой — факт только из батча.
+        const batch = new Map<'xo' | 'call' | 'come_call', number>([
             ['xo', 3],
             ['call', 1],
+            ['come_call', 2],
         ]);
 
         const row = assembleKpiManagerMonth(10, counters, batch, fields);
 
-        expect(row.calls).toEqual({ plan: 5, done: 4 });
+        expect(row.calls).toEqual({ plan: 5, done: 6 });
         expect(row.byType.cold.primaryDone).toBe(3);
         expect(row.byType.call.kpi).toEqual([
             { code: 'call', done: 1 },
-            { code: 'come_call', done: 0 },
+            { code: 'come_call', done: 2 },
         ]);
         expect(row.byType.presentation.primaryDone).toBeNull();
         expect(row.byType.presentation.reason).toBe(
@@ -186,7 +201,7 @@ describe('kpi-month.assembler', () => {
             'presentation',
             'presentation_contact_uniq',
         ]);
-        expect(row.checks).toEqual({ perTypeCallDone: 4, callDone: 4 });
+        expect(row.checks).toEqual({ perTypeCallDone: 6, callDone: 6 });
         expect(row.counters).toEqual(Object.fromEntries(counters));
     });
 });

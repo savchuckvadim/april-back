@@ -16,6 +16,7 @@ import { AiAnalyticsKpiEventTypeCode } from '@lib/portal-lib/pbx/pbx-aicall-smar
 import { ReportKpiUseCase } from '../../../report';
 import type { ReportGetFiltersDto } from '../../../report';
 import type { ReportData } from '../../../shared/dto/kpi.dto';
+import { LISTS_ELEMENT_GET_METHOD } from '../../../shared/constants/lists.const';
 import {
     assertBatchComplete,
     mergeBatchResults,
@@ -28,7 +29,6 @@ import {
     codesNeedingBatch,
     KpiCounters,
     KpiListFields,
-    LISTS_ELEMENT_GET_METHOD,
     PerTypeCommand,
     resolveKpiListFields,
 } from './kpi-month.assembler';

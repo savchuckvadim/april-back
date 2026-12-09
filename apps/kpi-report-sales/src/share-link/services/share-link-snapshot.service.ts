@@ -5,6 +5,7 @@ import { ShareLink } from 'generated/prisma';
 import { ReportKpiUseCase } from '../../report/use-cases/kpi-report.use-case';
 import { CallingStatisticUseCase } from '../../report/use-cases/kpi-calling-statistic.use-case';
 import { ReportResultCacheService } from '../../report/cache/report-result-cache.service';
+import { ReportDueSettingsReader } from '../../report';
 import { ClosedSalesUseCase } from '../../sales-finance/domain/use-cases/closed-sales.use-case';
 import { HotClientsUseCase } from '../../sales-finance/domain/use-cases/hot-clients.use-case';
 import { SalesFinanceCacheService } from '../../sales-finance/cache/sales-finance-cache.service';
@@ -51,6 +52,7 @@ export class ShareLinkSnapshotService {
     constructor(
         private readonly pbx: PBXService,
         private readonly appCache: AppCacheService,
+        private readonly dueSettings: ReportDueSettingsReader,
     ) {}
 
     /** Полная регенерация снимка + запись в кэш. */
@@ -64,8 +66,11 @@ export class ShareLinkSnapshotService {
         // (прецедент — ручные new SalesFinanceCacheService/AirtimeCacheService ниже).
         const resultCache = new ReportResultCacheService(this.appCache);
 
+        // Те же колонки, что видит портал: «К исполнению» — по его настройке.
         const reportUseCase = new ReportKpiUseCase();
-        await reportUseCase.init(link.domain, this.pbx, resultCache);
+        await reportUseCase.init(link.domain, this.pbx, resultCache, {
+            dueEnabled: await this.dueSettings.isEnabled(link.domain),
+        });
         const report = await reportUseCase.generateKpiReport(
             snapshot.reportFilters,
         );

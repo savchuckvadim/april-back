@@ -74,6 +74,13 @@ const CONTRACT: Record<
         type: 'string',
         default: '',
     },
+    // Показатели «К исполнению» (09.12.2026): по умолчанию выключено —
+    // колонок нет и запросов в Битрикс ради них отчёт не делает.
+    reportViewDueEnabled: {
+        code: 'report_view_due_enabled',
+        type: 'boolean',
+        default: false,
+    },
     reportViewUpdatedBy: {
         code: 'report_view_updated_by',
         type: 'string',

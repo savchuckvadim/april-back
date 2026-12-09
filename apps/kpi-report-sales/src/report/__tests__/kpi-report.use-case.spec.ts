@@ -195,7 +195,7 @@ describe('ReportKpiUseCase', () => {
             );
 
             expect(app).toBe('kpi-report');
-            expect(key).toBe('v1:result:2026-06-01_2026-06-30:1');
+            expect(key).toBe('v2:result:2026-06-01_2026-06-30:1');
             expect(ttl).toBe(CLOSED_TTL);
         });
 
@@ -205,7 +205,7 @@ describe('ReportKpiUseCase', () => {
                 '01.11.2026',
             );
 
-            expect(key).toBe('v1:result:2026-10-01_2026-10-31:1');
+            expect(key).toBe('v2:result:2026-10-01_2026-10-31:1');
             expect(ttl).toBe(CLOSED_TTL);
         });
 
