@@ -248,7 +248,7 @@
         {
           "refId": "A",
           "instant": true,
-          "expr": "node_load5 / count(node_cpu_seconds_total{mode=\"idle\"})"
+          "expr": "node_load5 / scalar(count(node_cpu_seconds_total{mode=\"idle\"}))"
         }
       ]
     },

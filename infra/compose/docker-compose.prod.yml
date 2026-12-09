@@ -361,7 +361,7 @@ services:
   # метрик выключены, опрос раз в 30 с — сам сборщик берёт десятки МБ.
   # Порт наружу не публикуется.
   cadvisor:
-    image: gcr.io/cadvisor/cadvisor:v0.49.1
+    image: ghcr.io/google/cadvisor:v0.61.1
     container_name: mono-cadvisor
     restart: unless-stopped
     logging: *default-logging
