@@ -3,10 +3,13 @@ import {
     isReportViewPlanColumnCode,
     parseReportViewLabels,
     REPORT_VIEW_LABEL_LIMITS,
+    REPORT_VIEW_LABEL_PREFIXES,
+    reportViewLabelKey,
     serializeReportViewLabels,
     type ReportViewLabels,
     type ReportViewPlanColumnCode,
 } from '@lib/portal-lib/store/app-settings';
+import { REPORT_DUE_INNER_CODES } from '../report';
 import type { PortalViewMessageCode } from './portal-view.const';
 import { joinCsvList, parseCsvList, uniqueList } from './portal-view-csv.util';
 import type {
@@ -112,6 +115,26 @@ export function normalizeLabelsChange(
             const name = typeof value === 'string' ? value.trim() : '';
             return name === '' ? [] : [[key, name] as const];
         }),
+    );
+}
+
+/** Ключи своих названий колонок «К исполнению» (`ev:<код>_due`). */
+const DUE_LABEL_KEYS: ReadonlySet<string> = new Set(
+    REPORT_DUE_INNER_CODES.map(code =>
+        reportViewLabelKey(REPORT_VIEW_LABEL_PREFIXES.event, code),
+    ),
+);
+
+/**
+ * Свои названия без колонок «К исполнению» — когда показатели выключаются
+ * тем же запросом: в каталоге их уже нет, а фронт мог прислать названия из
+ * прежнего каталога. Отбрасываются молча, остальное проверяется как обычно.
+ */
+export function withoutDueLabels(
+    labels: Readonly<Record<string, string>>,
+): Record<string, string> {
+    return Object.fromEntries(
+        Object.entries(labels).filter(([key]) => !DUE_LABEL_KEYS.has(key)),
     );
 }
 

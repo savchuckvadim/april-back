@@ -1,7 +1,7 @@
+import { LISTS_ELEMENT_GET_METHOD } from '../constants/lists.const';
 import { IncompleteBatchError } from '../lib/batch-completeness.util';
 import {
     ListPageDroppedError,
-    LISTS_ELEMENT_GET_METHOD,
     loadListElementsBatch,
     type ListElementRow,
 } from '../lib/list-elements-batch.util';

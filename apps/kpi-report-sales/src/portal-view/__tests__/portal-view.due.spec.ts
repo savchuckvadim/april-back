@@ -1,3 +1,4 @@
+import { BadRequestException } from '@nestjs/common';
 import type { PortalViewSaveRequestDto } from '../dto/portal-view-request.dto';
 import {
     changeFields,
@@ -147,5 +148,47 @@ describe('PortalViewUseCase: «К исполнению»', () => {
         );
         expect(writer.write).not.toHaveBeenCalled();
         expect(author.nameOf).not.toHaveBeenCalled();
+    });
+
+    it('save: выключение вместе с названиями колонок «К исполнению» из прежнего каталога — названия отброшены, не 400', async () => {
+        const { useCase, writer, indicators } = buildUseCase(GROUP_ACCESS);
+        writer.write.mockResolvedValue({ ...DEFAULT_VIEW, dueEnabled: false });
+
+        await useCase.save(
+            saveRequest({
+                dueEnabled: false,
+                labels: {
+                    'ev:call_due': 'Звонки на сегодня',
+                    'ev:result_communication_due': 'На сегодня',
+                    'ev:result_communication_plan': 'План дня',
+                },
+            }),
+        );
+
+        expect(indicators.forDomain).toHaveBeenCalledWith(DOMAIN, false);
+        expect(writer.write).toHaveBeenCalledWith(
+            DOMAIN,
+            expect.objectContaining({
+                reportViewDueEnabled: false,
+                reportViewLabels: '{"ev:result_communication_plan":"План дня"}',
+            }),
+        );
+    });
+
+    it('save: без выключения флага название колонки «К исполнению» не из каталога — 400 как раньше', async () => {
+        const { useCase, writer } = buildUseCase(GROUP_ACCESS);
+
+        await expect(
+            useCase.save(saveRequest({ labels: { 'ev:call_due': 'Звонки' } })),
+        ).rejects.toBeInstanceOf(BadRequestException);
+        await expect(
+            useCase.save(
+                saveRequest({
+                    dueEnabled: true,
+                    labels: { 'ev:call_due': 'Звонки' },
+                }),
+            ),
+        ).rejects.toBeInstanceOf(BadRequestException);
+        expect(writer.write).not.toHaveBeenCalled();
     });
 });

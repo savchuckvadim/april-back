@@ -19,6 +19,7 @@ import {
     labelsChangeProblem,
     normalizeLabelsChange,
     planColumnsChanges,
+    withoutDueLabels,
 } from './portal-view-labels.util';
 import { buildViewOptions } from './portal-view.options.util';
 import { PortalViewReader } from './portal-view.reader';
@@ -39,6 +40,12 @@ import {
 } from './portal-view.util';
 import { PortalViewWriter } from './portal-view.writer';
 
+/** Переданное в запросе значение флага «К исполнению»; null и отсутствие — не задано. */
+const dueEnabledOf = (
+    request: Pick<PortalViewSaveRequestDto, 'dueEnabled'>,
+): boolean | undefined =>
+    isGiven(request.dueEnabled) ? request.dueEnabled : undefined;
+
 /**
  * Запрос сохранения → изменения без повторов. Неизвестный общий бейдж —
  * 400: так опечатка во фронте не уходит в настройку молча. Пункты методики
@@ -47,8 +54,10 @@ import { PortalViewWriter } from './portal-view.writer';
  * сотрудника без прав на остальные вкладки не осталось бы ни одной.
  * Свои названия заменяют набор целиком: пустое значение убирает ключ,
  * ключ не из каталога показателей портала — 400; null — «не менять».
- * Вид разбора звонка меняется по полям: только переданные (варианты и
- * флаги проверяет DTO).
+ * Исключение — выключение «К исполнению» тем же запросом: названия его
+ * колонок отбрасываются молча (в каталоге их уже нет, а фронт мог
+ * прислать их из прежнего каталога). Вид разбора звонка меняется по
+ * полям: только переданные (варианты и флаги проверяет DTO).
  */
 function toChanges(
     request: PortalViewSaveRequestDto,
@@ -69,7 +78,11 @@ function toChanges(
         throw new BadRequestException(PORTAL_VIEW_MESSAGES.noCommonTab);
     }
     const labels = isGiven(request.labels)
-        ? normalizeLabelsChange(request.labels)
+        ? normalizeLabelsChange(
+              dueEnabledOf(request) === false
+                  ? withoutDueLabels(request.labels)
+                  : request.labels,
+          )
         : undefined;
     const labelsProblem = labels && labelsChangeProblem(labels, indicators);
     if (labelsProblem) {
@@ -90,12 +103,6 @@ function toChanges(
         ...(callView === undefined ? {} : { callView }),
     };
 }
-
-/** Переданное в запросе значение флага «К исполнению»; null и отсутствие — не задано. */
-const dueEnabledOf = (
-    request: Pick<PortalViewSaveRequestDto, 'dueEnabled'>,
-): boolean | undefined =>
-    isGiven(request.dueEnabled) ? request.dueEnabled : undefined;
 
 /**
  * «Настройки отчёта» портала: чтение (любой пользователь) и сохранение

@@ -132,7 +132,7 @@ export const AI_ANALYTICS_DEFINITION_PARAMS = [
     },
     {
         code: 'call_done_includes_site_come_call',
-        title: 'Входят ли звонки с сайта в call_done',
+        title: 'Входят ли заявки с сайта в call_done',
         scope: 'portal',
         source: 'configured',
         unit: 'флаг',
@@ -140,7 +140,7 @@ export const AI_ANALYTICS_DEFINITION_PARAMS = [
         phase: 1,
         breaksSeries: true,
         description:
-            'Считать ли site/come_call частью call_done и знаменателя E1 «звонок → презентация». По умолчанию нет — как считает витрина; включение меняет знаменатель и рвёт сравнимость ряда.',
+            'Считать ли заявки с сайта (site) частью call_done и знаменателя E1 «звонок → презентация». Витрина с 09.12.2026 ведёт заявку отдельной колонкой (site_plan/site_done), а входящие (come_call) всегда включает в «Звонок» — флаг касается только заявок. По умолчанию нет — как считает витрина; включение меняет знаменатель и рвёт сравнимость ряда.',
     },
     {
         code: 'decision_stages',

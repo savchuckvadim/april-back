@@ -30,3 +30,8 @@ export type {
     ReportEventColumnsOptions,
 } from './lib/report-actions.util';
 export { CALLING_TYPES } from './types/calling-statistic.type';
+// Группа типов «Звонок» — единственный источник для AI-аналитики (коды,
+// слитые в call_done); коды колонок «К исполнению» — для своих названий
+// страницы «Настройки отчёта».
+export { CALL_EVENT_TYPE_CODES } from './services/action.service';
+export { REPORT_DUE_INNER_CODES } from './lib/report-due.util';

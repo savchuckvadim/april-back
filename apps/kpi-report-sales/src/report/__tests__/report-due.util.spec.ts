@@ -1,11 +1,11 @@
 import type { Filter } from '../../shared/dto/kpi.dto';
 import type { ListElementRow } from '../../shared/lib/list-elements-batch.util';
 import {
-    countDueClients,
-    dueClientKey,
+    countDueRows,
     dueTypeCodesById,
     fieldItemIds,
     listElementFieldOf,
+    REPORT_DUE_INNER_CODES,
     reportDueColumns,
     type ReportDueFields,
 } from '../lib/report-due.util';
@@ -17,28 +17,24 @@ const FIELDS: ReportDueFields = {
         filterKey: 'PROPERTY_101',
         valueKeys: ['PROPERTY_101', '101'],
     },
-    crm: { filterKey: 'PROPERTY_105', valueKeys: ['PROPERTY_105'] },
-    crmCompany: { filterKey: 'PROPERTY_106', valueKeys: ['PROPERTY_106'] },
-    crmContact: { filterKey: 'PROPERTY_107', valueKeys: ['PROPERTY_107'] },
 };
 
-/** Запись списка: значения свойств — объектами `{ valueId: value }`, как отдаёт Битрикс. */
+/**
+ * Запись списка: значения свойств — объектами `{ valueId: value }`, как
+ * отдаёт Битрикс. Действие (PROPERTY_100) и привязка к CRM (PROPERTY_105)
+ * — для наглядности: счёт на них не смотрит, их отбирает фильтр запроса.
+ */
 function record(
     id: number,
     typeId: number,
-    props: { crm?: string[]; company?: string; contact?: string } = {},
+    props: { actionId?: number; crm?: string } = {},
 ): ListElementRow {
     const row: ListElementRow = {
         ID: String(id),
         PROPERTY_101: { [`90${id}`]: String(typeId) },
     };
-    if (props.crm) {
-        row.PROPERTY_105 = Object.fromEntries(
-            props.crm.map((ref, index) => [String(1000 + index), ref]),
-        );
-    }
-    if (props.company) row.PROPERTY_106 = { [`91${id}`]: props.company };
-    if (props.contact) row.PROPERTY_107 = { [`92${id}`]: props.contact };
+    if (props.actionId) row.PROPERTY_100 = { [`93${id}`]: props.actionId };
+    if (props.crm) row.PROPERTY_105 = { [`94${id}`]: props.crm };
     return row;
 }
 
@@ -51,52 +47,8 @@ const action = (innerCode: Filter['innerCode']): Filter =>
         order: 0,
     }) as unknown as Filter;
 
-describe('report-due.util: ключ клиента', () => {
-    it('сделка или лид из поля CRM — главный ключ; ссылки на компанию при них не считаются', () => {
-        expect(dueClientKey(record(1, 21, { crm: ['D_5'] }), FIELDS)).toBe(
-            'crm:D_5',
-        );
-        expect(
-            dueClientKey(record(2, 21, { crm: ['CO_7', 'D_5'] }), FIELDS),
-        ).toBe('crm:D_5');
-        expect(dueClientKey(record(3, 21, { crm: ['L_7'] }), FIELDS)).toBe(
-            'crm:L_7',
-        );
-    });
-
-    it('без сделки и лида — связка компания/контакт из своих полей либо из ссылок CRM', () => {
-        expect(dueClientKey(record(4, 23, { company: '9' }), FIELDS)).toBe(
-            'client:9|',
-        );
-        expect(dueClientKey(record(5, 23, { crm: ['CO_9'] }), FIELDS)).toBe(
-            'client:9|',
-        );
-        expect(dueClientKey(record(6, 23, { contact: 'C_12' }), FIELDS)).toBe(
-            'client:|12',
-        );
-        expect(
-            dueClientKey(
-                record(7, 23, { company: '9', contact: '12' }),
-                FIELDS,
-            ),
-        ).toBe('client:9|12');
-    });
-
-    it('без привязок к CRM — сама запись', () => {
-        expect(dueClientKey(record(8, 22), FIELDS)).toBe('row:8');
-    });
-
-    it('значение типа читается и под сырым ключом поля', () => {
-        const typeCodes = new Map([['22', 'presentation']]);
-        const counts = countDueClients(
-            [{ ID: '9', '101': { '1': '22' } }],
-            reportDueColumns([action('presentation_plan')], FIELDS),
-            FIELDS,
-            typeCodes,
-        );
-        expect(counts.get('presentation_due')).toBe(1);
-    });
-});
+const PLAN = 11;
+const POUND = 13;
 
 describe('report-due.util: колонки портала', () => {
     const reported = [
@@ -137,11 +89,20 @@ describe('report-due.util: колонки портала', () => {
         ).toEqual([]);
     });
 
+    it('коды всех колонок «К исполнению»: сводная и группы', () => {
+        expect(REPORT_DUE_INNER_CODES).toEqual([
+            'result_communication_due',
+            'call_due',
+            'site_due',
+            'presentation_due',
+        ]);
+    });
+
     it("item'ы: id действий по кодам и карта «id типа → код» только для типов групп", () => {
         const actions = [
-            fieldItem('plan', 'План', 11),
+            fieldItem('plan', 'План', PLAN),
             fieldItem('done', 'Факт', 12),
-            fieldItem('pound', 'Перенос', 13),
+            fieldItem('pound', 'Перенос', POUND),
         ];
         expect(fieldItemIds(actions, ['plan', 'pound'])).toEqual(['11', '13']);
         expect(fieldItemIds(undefined, ['plan'])).toEqual([]);
@@ -179,7 +140,7 @@ describe('report-due.util: колонки портала', () => {
     });
 });
 
-describe('report-due.util: счётчики по строкам сотрудника', () => {
+describe('report-due.util: счётчики по записям сотрудника', () => {
     const columns = reportDueColumns(
         [action('call_plan'), action('site_plan'), action('presentation_plan')],
         FIELDS,
@@ -191,18 +152,45 @@ describe('report-due.util: счётчики по строкам сотрудни
         ['22', 'presentation'],
     ]);
 
-    it('считаются клиенты, не записи; строки чужого и неизвестного типа не считаются; сводная — сумма групп', () => {
-        const counts = countDueClients(
+    it('пять презентаций одного клиента на день — 5: считаются дела, по клиентам не схлопывается', () => {
+        const counts = countDueRows(
+            Array.from({ length: 5 }, (_, index) =>
+                record(index + 1, 22, { actionId: PLAN, crm: 'D_5' }),
+            ),
+            columns,
+            FIELDS,
+            typeCodes,
+        );
+
+        expect(counts.get('presentation_due')).toBe(5);
+        expect(counts.get('result_communication_due')).toBe(5);
+    });
+
+    it('план и перенос одного клиента — 2: перенос тоже дело на день', () => {
+        const counts = countDueRows(
             [
-                record(1, 21, { crm: ['D_5'] }),
-                record(2, 21, { crm: ['D_5'] }),
-                record(3, 24, { crm: ['L_7'] }),
-                record(4, 23, { company: '9' }),
-                record(5, 23, { crm: ['CO_9'] }),
-                record(6, 22),
-                record(7, 22, { crm: ['D_5'] }),
-                record(8, 25),
-                record(9, 99),
+                record(1, 21, { actionId: PLAN, crm: 'L_7' }),
+                record(2, 21, { actionId: POUND, crm: 'L_7' }),
+            ],
+            columns,
+            FIELDS,
+            typeCodes,
+        );
+
+        expect(counts.get('call_due')).toBe(2);
+        expect(counts.get('result_communication_due')).toBe(2);
+    });
+
+    it('типы раскладываются по своим группам; чужой и неизвестный тип не считаются; сводная — сумма групп', () => {
+        const counts = countDueRows(
+            [
+                record(1, 21),
+                record(2, 24),
+                record(3, 23),
+                record(4, 22),
+                record(5, 22),
+                record(6, 25),
+                record(7, 99),
             ],
             columns,
             FIELDS,
@@ -217,9 +205,19 @@ describe('report-due.util: счётчики по строкам сотрудни
         });
     });
 
-    it('нет строк — нули по всем колонкам', () => {
+    it('значение типа читается и под сырым ключом поля', () => {
+        const counts = countDueRows(
+            [{ ID: '9', '101': { '1': '22' } }],
+            reportDueColumns([action('presentation_plan')], FIELDS),
+            FIELDS,
+            typeCodes,
+        );
+        expect(counts.get('presentation_due')).toBe(1);
+    });
+
+    it('нет записей — нули по всем колонкам', () => {
         expect(
-            Object.fromEntries(countDueClients([], columns, FIELDS, typeCodes)),
+            Object.fromEntries(countDueRows([], columns, FIELDS, typeCodes)),
         ).toEqual({
             call_due: 0,
             site_due: 0,

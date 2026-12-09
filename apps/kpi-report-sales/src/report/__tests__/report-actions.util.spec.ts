@@ -79,14 +79,13 @@ describe('report-actions.util: поля списка KPI', () => {
             eventActionType: null,
             due: {},
         });
+        // Привязки к CRM отчёту не нужны: «К исполнению» считает записи, не клиентов.
         expect(
             findKpiListReportFields([listField('sales_kpi_crm', 'PROPERTY_9')]),
         ).toEqual({
             eventAction: null,
             eventActionType: null,
-            due: {
-                crm: { filterKey: 'PROPERTY_9', valueKeys: ['PROPERTY_9'] },
-            },
+            due: {},
         });
     });
 

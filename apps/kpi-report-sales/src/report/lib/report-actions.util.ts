@@ -28,7 +28,7 @@ export interface KpiListReportFields {
     eventResponsibleId?: string;
     dateFieldForHookFrom?: string;
     dateFieldForHookTo?: string;
-    /** Поля «К исполнению»: дата следующей коммуникации, тип и привязки к CRM. */
+    /** Поля «К исполнению»: дата следующей коммуникации и тип события. */
     due: ReportDueFields;
 }
 
@@ -61,13 +61,6 @@ export function findKpiListReportFields(
                 byCode.get(EnumSalesKpiFieldCode.plan_date),
             ),
             eventType: listElementFieldOf(eventActionType ?? undefined),
-            crm: listElementFieldOf(byCode.get(EnumSalesKpiFieldCode.crm)),
-            crmCompany: listElementFieldOf(
-                byCode.get(EnumSalesKpiFieldCode.crm_company),
-            ),
-            crmContact: listElementFieldOf(
-                byCode.get(EnumSalesKpiFieldCode.crm_contact),
-            ),
         },
     };
 }

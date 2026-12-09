@@ -9,6 +9,7 @@
  * `../../shared`). Алиасы `src/shared` и `@/shared` указывают на
  * libs/shared/src — это другой пакет.
  */
+export * from './constants/lists.const';
 export * from './dto/bx-user.dto';
 export * from './dto/kpi.dto';
 export * from './lib/batch-completeness.util';

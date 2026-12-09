@@ -14,6 +14,10 @@
  */
 import type { BitrixBaseApi } from '@lib/bitrix';
 import {
+    LISTS_ELEMENT_GET_METHOD,
+    LISTS_IBLOCK_TYPE_ID,
+} from '../constants/lists.const';
+import {
     assertBatchComplete,
     mergeBatchResults,
     type MergedBatchResults,
@@ -21,10 +25,6 @@ import {
 
 /** Страница `lists.element.get` — Битрикс отдаёт по 50 элементов. */
 export const BITRIX_LIST_PAGE_SIZE = 50;
-
-/** Тип инфоблока универсальных списков (как в kpi-report и дайджесте). */
-const LISTS_IBLOCK_TYPE_ID = 'lists';
-export const LISTS_ELEMENT_GET_METHOD = 'lists.element.get';
 
 export type ListElementRow = Record<string, unknown>;
 

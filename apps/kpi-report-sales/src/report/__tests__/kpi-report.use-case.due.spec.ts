@@ -6,8 +6,8 @@ import { IncompleteBatchError } from '../../shared/lib/batch-completeness.util';
 import { ReportKpiUseCase } from '../use-cases/kpi-report.use-case';
 
 /**
- * Портал с заявкой с сайта, входящим звонком, переносом и полями «К
- * исполнению» (дата следующей коммуникации, привязки к CRM). Основной батч:
+ * Портал с заявкой с сайта, входящим звонком, переносом и полем даты
+ * следующей коммуникации («К исполнению»). Основной батч:
  * call, site, presentation, presentation_uniq × plan/done — 8 команд на
  * сотрудника; входящий звонок — в команде звонка.
  */
@@ -56,7 +56,7 @@ const MAIN_TOTALS: Record<string, number> = {
     user_1_action_presentation_uniq_done: 0,
 };
 
-/** Запись «К исполнению»: тип и привязки к CRM в формате ответа Битрикса. */
+/** Запись «К исполнению»: тип (и привязки к CRM, которые отчёт не читает) в формате ответа Битрикса. */
 function dueRow(
     id: number,
     typeId: number,
@@ -75,7 +75,7 @@ function dueRow(
     return row;
 }
 
-/** Строки сотрудника 1: клиенты — D_5 (два плана), L_7, компания 9 (двумя записями), запись без CRM. */
+/** Записи сотрудника 1: три звонка (два по одной сделке), две заявки, две презентации; уникальная и неизвестный тип — не в группах. */
 const DUE_ROWS: ListElementRow[] = [
     dueRow(1, 21, { crm: ['D_5'] }),
     dueRow(2, 21, { crm: ['D_5'] }),
@@ -250,28 +250,39 @@ describe('ReportKpiUseCase: «К исполнению»', () => {
             '>=PROPERTY_104': '01.06.2026',
             '<PROPERTY_104': '02.06.2026',
         });
-        expect(params.select).toEqual([
-            'ID',
-            'PROPERTY_101',
-            'PROPERTY_105',
-            'PROPERTY_106',
-            'PROPERTY_107',
-        ]);
+        expect(params.select).toEqual(['ID', 'PROPERTY_101']);
     });
 
-    it('считаются клиенты, не записи: два плана на одну сделку — 1; сводная — сумма групп', async () => {
+    it('считается каждая запись: два плана на одну сделку — 2; сводная — сумма групп', async () => {
         const kpi = await generate(
             createMocks({ due_user_1: { rows: DUE_ROWS } }),
             true,
         );
 
-        expect(kpi.get('call_due')).toBe(2);
-        expect(kpi.get('site_due')).toBe(1);
+        expect(kpi.get('call_due')).toBe(3);
+        expect(kpi.get('site_due')).toBe(2);
         expect(kpi.get('presentation_due')).toBe(2);
-        expect(kpi.get('result_communication_due')).toBe(5);
+        expect(kpi.get('result_communication_due')).toBe(7);
         // «План» и «Результативные» по дате события не меняются.
         expect(kpi.get('result_communication_plan')).toBe(6);
         expect(kpi.get('result_communication_done')).toBe(7);
+    });
+
+    it('план и перенос одного клиента (L_7 из лида и D_5,L_7 из сделки) — две записи, по клиентам не схлопывается', async () => {
+        const kpi = await generate(
+            createMocks({
+                due_user_1: {
+                    rows: [
+                        dueRow(1, 21, { crm: ['L_7'] }),
+                        dueRow(2, 24, { crm: ['D_5', 'L_7'] }),
+                    ],
+                },
+            }),
+            true,
+        );
+
+        expect(kpi.get('call_due')).toBe(2);
+        expect(kpi.get('result_communication_due')).toBe(2);
     });
 
     it('порядок колонок: сводные, «К исполнению», затем действия как раньше', async () => {
@@ -333,7 +344,7 @@ describe('ReportKpiUseCase: «К исполнению»', () => {
 
         const kpi = await generate(mocks, true);
 
-        expect(kpi.get('result_communication_due')).toBe(5);
+        expect(kpi.get('result_communication_due')).toBe(7);
         expect(warn).toHaveBeenCalledWith(
             expect.stringContaining('показатель занижен'),
         );

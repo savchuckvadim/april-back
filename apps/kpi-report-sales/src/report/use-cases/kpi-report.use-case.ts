@@ -14,7 +14,10 @@ import {
     assertBatchComplete,
     mergeBatchResults,
 } from '../../shared/lib/batch-completeness.util';
-import { LISTS_ELEMENT_GET_METHOD } from '../../shared/lib/list-elements-batch.util';
+import {
+    LISTS_ELEMENT_GET_METHOD,
+    LISTS_IBLOCK_TYPE_ID,
+} from '../../shared/constants/lists.const';
 import {
     normalizeReportPeriod,
     NormalizedReportPeriod,
@@ -37,11 +40,8 @@ import {
 } from '../lib/report-actions.util';
 import { reportDueColumns, type ReportDueColumn } from '../lib/report-due.util';
 import { buildReportRow, reportRowColumns } from '../lib/report-row.util';
-import { CALL_EVENT_TYPE_CODES } from '../services/action.service';
+import { isCallEventType } from '../services/action.service';
 import { KpiDueCalculator, type KpiDueCounts } from './kpi-due.calculator';
-
-/** Тип инфоблока универсальных списков. */
-const LISTS_IBLOCK_TYPE_ID = 'lists';
 
 /** Ключ команды основного батча: сотрудник × действие. */
 const reportCmdKey = (userId: string | number, code: string): string =>
@@ -66,8 +66,8 @@ interface ReportBatchFields {
 /**
  * KPI-отчёт отдела продаж: батч lists.element.get (сотрудник × действие),
  * счётчики из result_total; при включённых «К исполнению» — второй батч
- * выборкой записей с датой следующей коммуникации в периоде
- * (`KpiDueCalculator`), считаются уникальные клиенты.
+ * выборкой записей «план»/«перенос» с датой следующей коммуникации в
+ * периоде (`KpiDueCalculator`), считается каждая запись.
  *
  * Громкие ошибки: strict-батч + assertBatchComplete — пропавшая команда
  * (дроп rate-limiter) роняет расчёт, а не тихо занижает показатели.
@@ -259,9 +259,7 @@ export class ReportKpiUseCase {
         action: Filter,
         actions: readonly Filter[],
     ): FieldItem['bitrixId'] | FieldItem['bitrixId'][] {
-        if (
-            !CALL_EVENT_TYPE_CODES.includes(String(action.actionTypeItem.code))
-        ) {
+        if (!isCallEventType(String(action.actionTypeItem.code))) {
             return action.actionTypeItem.bitrixId;
         }
         return actions

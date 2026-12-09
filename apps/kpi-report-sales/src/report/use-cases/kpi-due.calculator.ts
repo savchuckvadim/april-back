@@ -13,7 +13,7 @@ import {
     KPI_REPORT_DUE_ROWS_CAP,
 } from '../constants/report-queue.const';
 import {
-    countDueClients,
+    countDueRows,
     dueTypeCodesById,
     fieldItemIds,
     REPORT_DUE_ACTION_CODES,
@@ -21,7 +21,7 @@ import {
     type ReportDueFields,
 } from '../lib/report-due.util';
 
-/** userId → innerCode колонки «К исполнению» → число клиентов. */
+/** userId → innerCode колонки «К исполнению» → число дел. */
 export type KpiDueCounts = Map<string, Map<FilterInnerCode, number>>;
 
 /** Ключи фильтра списка KPI для выборки «К исполнению». */
@@ -50,9 +50,11 @@ const dueQueryKey = (userId: string | number): string => `due_user_${userId}`;
 /**
  * Расчёт «К исполнению»: записи списка KPI с действием «план»/«перенос» и
  * датой следующей коммуникации внутри периода (`>=` начало, `<` конец, как
- * у остальных фильтров отчёта), без условий по дате события. Элементы
- * читаются выборкой (тип и привязки к CRM), а не `result_total`: считаются
- * уникальные клиенты, не записи.
+ * у остальных фильтров отчёта), без условий по дате события. Считается
+ * каждая запись — перенос тоже дело на день, по клиентам не схлопывается
+ * (решение владельца 09.12.2026). Элементы читаются выборкой (ID и тип)
+ * одной командой на сотрудника и раскладываются по группам типов здесь —
+ * вместо команды `result_total` на каждую группу.
  *
  * Один батч на отдел (первые страницы всех сотрудников), второй — хвосты
  * тех, у кого записей больше страницы; команды копятся на том же инстансе
@@ -83,13 +85,7 @@ export class KpiDueCalculator {
             return counts;
         }
 
-        const select = [
-            'ID',
-            eventType.filterKey,
-            input.fields.crm?.filterKey,
-            input.fields.crmCompany?.filterKey,
-            input.fields.crmContact?.filterKey,
-        ].filter((key): key is string => !!key);
+        const select = ['ID', eventType.filterKey];
         const queries: ListElementsBatchQuery[] = input.departament.map(
             user => ({
                 key: dueQueryKey(user.ID),
@@ -121,7 +117,7 @@ export class KpiDueCalculator {
             }
             counts.set(
                 String(user.ID),
-                countDueClients(
+                countDueRows(
                     result.rows,
                     input.columns,
                     input.fields,

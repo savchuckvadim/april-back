@@ -16,14 +16,22 @@ import { Filter, FilterCode, FilterInnerCode } from '../../shared/dto/kpi.dto';
  * 09.12.2026 в группу не входит — у заявки свои колонки `site_plan`/
  * `site_done` (решение владельца), иначе её записи в батч звонка не
  * попадали и из отчёта исчезали.
+ *
+ * Единственный источник группы: отсюда же AI-аналитика берёт коды, слитые
+ * в `call_done` (`CALL_DONE_MERGED_EVENT_TYPE_CODES`), а «К исполнению» —
+ * типы колонки звонка.
  */
-export const CALL_EVENT_TYPE_CODES: readonly string[] = [
+export const CALL_EVENT_TYPE_CODES = [
     EnumSalesKpiEventType.xo,
     EnumSalesKpiEventType.come_call,
     EnumSalesKpiEventType.call,
     EnumSalesKpiEventType.call_in_progress,
     EnumSalesKpiEventType.call_in_money,
-];
+] as const;
+
+/** Код типа события (item'а портала) входит в группу «Звонок». */
+export const isCallEventType = (code: string): boolean =>
+    (CALL_EVENT_TYPE_CODES as readonly string[]).includes(code);
 
 /** Типы презентаций — у каждого своя пара колонок (`<тип>_plan`/`<тип>_done`). */
 const PRESENTATION_EVENT_TYPE_CODES: readonly string[] = [
@@ -88,7 +96,7 @@ export class ActionService {
             case EnumSalesKpiEventAction.plan:
             case EnumSalesKpiEventAction.done: {
                 const { actionName } = this.getFeminineActionForm(acCode);
-                if (CALL_EVENT_TYPE_CODES.includes(atCode)) {
+                if (isCallEventType(atCode)) {
                     result.innerCode = `call_${acCode}` as FilterInnerCode;
                     result.name = `Звонок`;
                 } else if (atCode === EnumSalesKpiEventType.site) {

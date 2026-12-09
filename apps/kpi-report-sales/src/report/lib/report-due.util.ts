@@ -10,19 +10,20 @@ import type { Filter, FilterInnerCode } from '../../shared/dto/kpi.dto';
 import {
     firstScalar,
     listElementValue,
-    scalarsOf,
     type ListElementField,
 } from '../../shared/lib/list-element-value.util';
 import type { ListElementRow } from '../../shared/lib/list-elements-batch.util';
 import { CALL_EVENT_TYPE_CODES } from '../services/action.service';
 
 /**
- * Показатели «К исполнению» (решение владельца 09.12.2026): сколько клиентов
- * у сотрудника запланировано НА дни периода по дате следующей коммуникации
- * (`sales_kpi_plan_date`) — новые планы и переносы. Считаются клиенты, а не
- * записи: один клиент с несколькими планами на день даёт 1. Дата самой
- * записи (`event_date`) не учитывается — в отличие от «Плана» и
- * «Результативных». Включается настройкой портала `report_view_due_enabled`.
+ * Показатели «К исполнению» (решение владельца 09.12.2026): сколько дел у
+ * сотрудника назначено НА дни периода по дате следующей коммуникации
+ * (`sales_kpi_plan_date`). Дело — каждая запись списка KPI с действием
+ * «план» или «перенос», у которой дата следующей коммуникации попадает в
+ * период; переносы тоже считаются, по клиентам записи не схлопываются
+ * (пять презентаций одного клиента на день — 5). Дата самой записи
+ * (`event_date`) не учитывается — в отличие от «Плана» и «Результативных».
+ * Включается настройкой портала `report_view_due_enabled`.
  */
 
 /** Описание колонки «К исполнению» одной группы типов события. */
@@ -66,7 +67,13 @@ export const REPORT_DUE_COLUMN_DEFS: readonly ReportDueColumnDef[] = [
     },
 ];
 
-/** Действия, создающие план на будущее: новый план и перенос. */
+/** innerCode всех колонок «К исполнению»: сводная и группы. */
+export const REPORT_DUE_INNER_CODES: readonly FilterInnerCode[] = [
+    REPORT_DUE_TOTAL_COLUMN.innerCode,
+    ...REPORT_DUE_COLUMN_DEFS.map(def => def.innerCode),
+];
+
+/** Действия, создающие дело на будущее: новый план и перенос. */
 export const REPORT_DUE_ACTION_CODES: readonly string[] = [
     EnumSalesKpiEventAction.plan,
     EnumSalesKpiEventAction.pound,
@@ -81,12 +88,8 @@ export interface ReportDueColumn extends ReportDueColumnDef {
 export interface ReportDueFields {
     /** Дата следующей коммуникации — без неё показателя нет. */
     planDate?: ListElementField;
-    /** Тип события — чтобы разложить строки по группам. */
+    /** Тип события — чтобы разложить записи по группам. */
     eventType?: ListElementField;
-    /** Привязки к CRM — ключ клиента для дедупликации. */
-    crm?: ListElementField;
-    crmCompany?: ListElementField;
-    crmContact?: ListElementField;
 }
 
 /** Поле слепка → ключи фильтра и значения (camel и сырой id, как в дайджесте). */
@@ -142,74 +145,41 @@ export function dueTypeCodesById(
     );
 }
 
-const DEAL_OR_LEAD_REF = /^(D|L)_\d+$/;
-const COMPANY_REF = /^CO_(\d+)$/;
-const CONTACT_REF = /^C_(\d+)$/;
-
-const digitsOf = (value: string | null): string | null => {
-    if (!value) return null;
-    const digits = value.replace(/\D/g, '');
-    return digits ? digits : null;
-};
-
-/**
- * Ключ клиента записи: сделка/лид из поля CRM; при пустом — связка
- * компания/контакт (из своих полей либо из ссылок CRM); при пустом и там —
- * сама запись (ID). Клиент с несколькими планами на день считается один раз.
- */
-export function dueClientKey(
+/** Колонка «К исполнению» записи по её типу события; неизвестный тип — undefined. */
+function dueColumnOf(
     row: ListElementRow,
+    columns: readonly ReportDueColumn[],
     fields: ReportDueFields,
-): string {
-    const refs = scalarsOf(listElementValue(row, fields.crm));
-    const dealOrLead = refs.filter(ref => DEAL_OR_LEAD_REF.test(ref)).sort();
-    if (dealOrLead.length) return `crm:${dealOrLead.join(',')}`;
-
-    const company =
-        digitsOf(firstScalar(listElementValue(row, fields.crmCompany))) ??
-        refs.map(ref => COMPANY_REF.exec(ref)?.[1] ?? null).find(Boolean) ??
-        null;
-    const contact =
-        digitsOf(firstScalar(listElementValue(row, fields.crmContact))) ??
-        refs.map(ref => CONTACT_REF.exec(ref)?.[1] ?? null).find(Boolean) ??
-        null;
-    if (company || contact) {
-        return `client:${company ?? ''}|${contact ?? ''}`;
-    }
-    return `row:${firstScalar(row.ID) ?? ''}`;
+    typeCodesById: ReadonlyMap<string, string>,
+): ReportDueColumn | undefined {
+    const typeId = firstScalar(listElementValue(row, fields.eventType));
+    const typeCode = typeId === null ? undefined : typeCodesById.get(typeId);
+    return typeCode === undefined
+        ? undefined
+        : columns.find(column => column.typeCodes.includes(typeCode));
 }
 
 /**
- * Счётчики «К исполнению» по строкам одного сотрудника: уникальные клиенты
- * на группу типов плюс сводный (сумма групп). Строка с неизвестным типом
- * не считается ни в одну группу.
+ * Счётчики «К исполнению» по записям одного сотрудника: число записей на
+ * группу типов плюс сводный (сумма групп). Каждая запись — отдельное дело;
+ * запись с неизвестным типом не считается ни в одну группу.
  */
-export function countDueClients(
+export function countDueRows(
     rows: readonly ListElementRow[],
     columns: readonly ReportDueColumn[],
     fields: ReportDueFields,
     typeCodesById: ReadonlyMap<string, string>,
 ): Map<FilterInnerCode, number> {
-    const clients = new Map<FilterInnerCode, Set<string>>(
-        columns.map(column => [column.innerCode, new Set<string>()]),
+    const counts = new Map<FilterInnerCode, number>(
+        columns.map(column => [column.innerCode, 0]),
     );
     for (const row of rows) {
-        const typeId = firstScalar(listElementValue(row, fields.eventType));
-        const typeCode =
-            typeId === null ? undefined : typeCodesById.get(typeId);
-        if (!typeCode) continue;
-        const column = columns.find(entry =>
-            entry.typeCodes.includes(typeCode),
-        );
+        const column = dueColumnOf(row, columns, fields, typeCodesById);
         if (!column) continue;
-        clients.get(column.innerCode)?.add(dueClientKey(row, fields));
+        counts.set(column.innerCode, (counts.get(column.innerCode) ?? 0) + 1);
     }
-    const counts = new Map<FilterInnerCode, number>();
     let total = 0;
-    for (const [innerCode, keys] of clients) {
-        counts.set(innerCode, keys.size);
-        total += keys.size;
-    }
+    for (const count of counts.values()) total += count;
     counts.set(REPORT_DUE_TOTAL_COLUMN.innerCode, total);
     return counts;
 }

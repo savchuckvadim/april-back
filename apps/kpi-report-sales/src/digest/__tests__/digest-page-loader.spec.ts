@@ -1,8 +1,8 @@
 import {
     DigestPageDroppedError,
-    LISTS_ELEMENT_GET_METHOD,
     loadListElements,
 } from '../lib/digest-page-loader';
+import { LISTS_ELEMENT_GET_METHOD } from '../../shared/constants/lists.const';
 import { IncompleteBatchError } from '../../shared/lib/batch-completeness.util';
 
 const row = (id: number) => ({ ID: String(id), NAME: `e${id}` });

@@ -6,6 +6,7 @@ import {
     parsePlanColumnsHidden,
     planColumnsChanges,
     reportViewLabelsProblem,
+    withoutDueLabels,
 } from '../portal-view-labels.util';
 import { changeFields, toSettingsPatch } from '../portal-view.util';
 import { INDICATORS, settingValues } from './portal-view.fixtures';
@@ -149,6 +150,20 @@ describe('portal-view-labels.util: изменения при сохранени�
             Array.from({ length: 101 }, (_, index) => [`ev:k${index}`, 'x']),
         );
         expect(labelsChangeProblem(many, INDICATORS)).toBe('tooManyLabels');
+    });
+
+    it('withoutDueLabels: убирает только ключи колонок «К исполнению», остальные — как были', () => {
+        expect(
+            withoutDueLabels({
+                'ev:call_due': 'a',
+                'ev:presentation_plan': 'b',
+                'ev:site_due': 'c',
+                'ev:presentation_due': 'd',
+                'ev:result_communication_due': 'e',
+                'call:30': 'f',
+            }),
+        ).toEqual({ 'ev:presentation_plan': 'b', 'call:30': 'f' });
+        expect(withoutDueLabels({})).toEqual({});
     });
 
     it('planColumnsChanges: только переданные поля; список без дублей', () => {
