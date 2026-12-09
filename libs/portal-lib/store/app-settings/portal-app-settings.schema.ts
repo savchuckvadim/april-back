@@ -1502,6 +1502,16 @@ export const PORTAL_APP_SETTINGS_SCHEMA = {
             type: 'boolean',
             default: false,
         }),
+        withLeadRequestPanel: setting({
+            code: 'with_lead_request_panel',
+            name: 'Карточка заявки (лида) на экране клиента',
+            description:
+                'Блок «Лид» с кнопками «Преобразовать в работу» и «Проверить ' +
+                'на дубли», когда у клиента есть заявка. Выключить на ' +
+                'порталах, где лиды не преобразуют (gsirk, 09.12.2026).',
+            type: 'boolean',
+            default: true,
+        }),
         withTM: setting({
             code: 'with_tm',
             name: 'Режим ТМЦ',
