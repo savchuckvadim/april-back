@@ -41,6 +41,7 @@ import {
     isXoTakeoverWorthNotice,
 } from '../lib/xo-takeover-notice';
 import { LeadToWorkContext } from '../services/lead-to-work-context.service';
+import { CompanyWorkService } from '../services/company-work.service';
 import { PbxDealCategoryCodeEnum } from '@lib/portal-lib/portal/services/types/deals/portal.deal.type';
 import { leadToWorkNameIds } from './lead-to-work-name-ids';
 import { LeadToWorkDuplicateCheckService } from '../services/lead-to-work-duplicate-check.service';
@@ -173,6 +174,53 @@ export class LeadToWorkUseCase
         /** Повторная заявка: поиск работы клиента и присоединение к ней. */
         private readonly repeat: LeadToWorkRepeatService,
     ) {}
+
+    /**
+     * Шаг 1.05: открытая «ОП Основная» компании подставляется в контекст
+     * конвертируемого лида (CompanyWorkService). Сбой чтения — не повод
+     * ронять пачку: лид идёт прежним путём, в предупреждения — причина.
+     */
+    private async attachCompanyWork(
+        ctx: SalesHookExecutionContext,
+        intents: {
+            item: ILeadToWorkItem;
+            leadContext?: LeadToWorkContext;
+            resolution?: LeadToWorkIntentResolution;
+        }[],
+    ): Promise<void> {
+        const entries = intents.flatMap(entry =>
+            entry.leadContext && entry.resolution
+                ? [
+                      {
+                          leadId: entry.item.leadId,
+                          isXo: entry.resolution.intent.isXo,
+                          ctx: entry.leadContext,
+                      },
+                  ]
+                : [],
+        );
+        if (!entries.length) return;
+        try {
+            const attached = await new CompanyWorkService(
+                ctx.bitrix,
+                ctx.portal,
+            ).attach(entries);
+            for (const entry of intents) {
+                const joined = attached.get(entry.item.leadId);
+                if (joined) entry.leadContext = joined;
+            }
+        } catch (error) {
+            const { message } = getErrorDetails(error);
+            this.logger.warn(
+                `lead-to-work: открытая работа компании не прочитана — ${message}`,
+            );
+            for (const entry of intents) {
+                entry.leadContext?.warnings.push(
+                    `Открытая ОП Основная компании не проверена: ${message}`,
+                );
+            }
+        }
+    }
 
     /**
      * Шаг 1.1: повторная заявка. Кандидат — ХО-заявка БЕЗ своей сделки,
@@ -497,6 +545,13 @@ export class LeadToWorkUseCase
                 intents.push({ item, error: message });
             }
         }
+
+        /*
+         * 1.05 РАБОТА КОМПАНИИ (решение владельца 09.12.2026): конвертация
+         * лида, у компании которого уже открыта «ОП Основная», вторую не
+         * создаёт — лид присоединяется к открытой. Только чтение, до записи.
+         */
+        await this.attachCompanyWork(ctx, intents);
 
         /*
          * 1.1 ПОВТОРНАЯ ЗАЯВКА (решения владельца 28.09.2026): до выбора
