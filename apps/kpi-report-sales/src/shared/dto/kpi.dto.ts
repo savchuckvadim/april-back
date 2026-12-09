@@ -113,11 +113,21 @@ export class Filter {
 export type FilterInnerCode =
     | 'result_communication_done'
     | 'result_communication_plan'
+    // «К исполнению»: запланировано на период по дате следующей коммуникации
+    // (включается настройкой портала report_view_due_enabled).
+    | 'result_communication_due'
+    | 'call_due'
+    | 'site_due'
+    | 'presentation_due'
     | 'call_plan'
     | 'call_expired'
     | 'call_done'
     | 'call_pound'
     | 'call_act_noresult_fail'
+    // Заявка с сайта — свои колонки («План Заявка» / «Заявка»), входят в
+    // сводные «План» и «Результативные» вместе со звонком и презентацией.
+    | 'site_plan'
+    | 'site_done'
     | 'presentation_plan'
     | 'presentation_expired'
     | 'presentation_done'

@@ -207,6 +207,7 @@ describe('категории настроек приложений', () => {
             'report_view_plans_merged',
             'report_view_plans_callings',
             'report_view_plan_columns_hidden',
+            'report_view_due_enabled',
             'report_view_updated_by',
             'report_view_updated_at',
         ]) {

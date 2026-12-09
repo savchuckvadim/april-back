@@ -96,5 +96,6 @@ export const PORTAL_VIEW_FIELD_LABELS = {
     plansMerged: 'колонки планов в объединённом отчёте',
     plansCallings: 'колонки планов в звонках',
     planColumnsHidden: 'какие планы колонками',
+    dueEnabled: 'показатели «К исполнению»',
     callView: 'вид разбора звонка',
 } as const;

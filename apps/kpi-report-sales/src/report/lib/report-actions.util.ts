@@ -3,12 +3,15 @@ import type {
     IFieldItem,
 } from '@lib/portal-lib/portal/interfaces/portal.interface';
 import { EnumSalesKpiFieldCode } from '@lib/portal-lib/pbx/pbx-sales-kpi-list/type/pbx-sales-kpi-list.enum';
-import type {
-    Filter,
-    FilterCode,
-    FilterInnerCode,
-} from '../../shared/dto/kpi.dto';
+import type { Filter, FilterCode } from '../../shared/dto/kpi.dto';
 import { ActionService } from '../services/action.service';
+import {
+    listElementFieldOf,
+    reportDueColumns,
+    type ReportDueColumn,
+    type ReportDueFields,
+} from './report-due.util';
+import { reportRowColumns } from './report-row.util';
 
 /**
  * Сборка действий KPI-отчёта из списка «KPI» портала — общая для расчёта
@@ -25,6 +28,8 @@ export interface KpiListReportFields {
     eventResponsibleId?: string;
     dateFieldForHookFrom?: string;
     dateFieldForHookTo?: string;
+    /** Поля «К исполнению»: дата следующей коммуникации, тип и привязки к CRM. */
+    due: ReportDueFields;
 }
 
 /**
@@ -51,6 +56,19 @@ export function findKpiListReportFields(
         eventResponsibleId: responsible?.bitrixCamelId,
         dateFieldForHookFrom: eventDate && '>' + eventDate.bitrixCamelId,
         dateFieldForHookTo: eventDate && '<' + eventDate.bitrixCamelId,
+        due: {
+            planDate: listElementFieldOf(
+                byCode.get(EnumSalesKpiFieldCode.plan_date),
+            ),
+            eventType: listElementFieldOf(eventActionType ?? undefined),
+            crm: listElementFieldOf(byCode.get(EnumSalesKpiFieldCode.crm)),
+            crmCompany: listElementFieldOf(
+                byCode.get(EnumSalesKpiFieldCode.crm_company),
+            ),
+            crmContact: listElementFieldOf(
+                byCode.get(EnumSalesKpiFieldCode.crm_contact),
+            ),
+        },
     };
 }
 
@@ -80,27 +98,6 @@ export function buildReportActions(
     return actions.sort((a, b) => a.order - b.order);
 }
 
-/** Колонки отчёта, которые сводят звонки и презентации в начало строки. */
-export const REPORT_RESULT_COMMUNICATION_COLUMNS = {
-    plan: {
-        innerCode: 'result_communication_plan',
-        name: 'План',
-        sourceInnerCode: 'call_plan',
-    },
-    done: {
-        innerCode: 'result_communication_done',
-        name: 'Результативные',
-        sourceInnerCode: 'call_done',
-    },
-} as const satisfies Record<
-    'plan' | 'done',
-    {
-        innerCode: FilterInnerCode;
-        name: string;
-        sourceInnerCode: FilterInnerCode;
-    }
->;
-
 /** Коды действий «Звонок», по которым use-case запрашивает Битрикс. */
 const REPORT_CALL_CODES: readonly FilterCode[] = ['call_plan', 'call_done'];
 
@@ -123,55 +120,56 @@ export function isQueriedReportAction(
     );
 }
 
+/** Действия, по которым отчёт шлёт команду батча — только они попадают в строку. */
+export function reportedActions(actions: readonly Filter[]): Filter[] {
+    return actions.filter(isQueriedReportAction);
+}
+
 /** Колонка таблицы событий: код показателя и название, как в отчёте. */
 export interface ReportEventColumn {
     innerCode: string;
     name: string;
 }
 
+/** Что ещё учитывать в составе колонок (настройки портала). */
+export interface ReportEventColumnsOptions {
+    /** Показатели «К исполнению» включены на портале. */
+    dueEnabled?: boolean;
+}
+
 /**
  * Колонки строки отчёта в порядке отчёта: сначала «План» и
  * «Результативные» (есть, только если есть их звонок-источник), затем
- * действия, которые отчёт запрашивает (строка отчёта берёт действие, если
- * запрошен его код — `getCalculateResults` use-case).
+ * «К исполнению» (если переданы), затем действия, которые отчёт
+ * запрашивает — тот же порядок, что у строки `ReportKpiUseCase`.
  */
 export function reportEventColumns(
     actions: readonly Filter[],
+    due: readonly ReportDueColumn[] = [],
 ): ReportEventColumn[] {
-    const queriedCodes = new Set(
-        actions.filter(isQueriedReportAction).map(action => action.code),
+    return reportRowColumns(reportedActions(actions), due).map(
+        ({ innerCode, name }) => ({ innerCode, name }),
     );
-    const reported = actions.filter(action => queriedCodes.has(action.code));
-    const synthetic = Object.values(REPORT_RESULT_COMMUNICATION_COLUMNS)
-        .filter(column =>
-            reported.some(
-                action => action.innerCode === column.sourceInnerCode,
-            ),
-        )
-        .map(({ innerCode, name }) => ({ innerCode, name }));
-    return [
-        ...synthetic,
-        ...reported.map(action => ({
-            innerCode: action.innerCode,
-            name: action.name ?? '',
-        })),
-    ];
 }
 
 /**
  * Колонки событий по полям списка KPI портала. Нет списка или полей
  * действия и типа — колонок нет (отчёт на таком портале не строится).
+ * «К исполнению» — только по опции и только если в списке есть поле даты
+ * следующей коммуникации.
  */
 export function reportEventColumnsOfList(
     listFields: readonly IField[] | undefined,
+    options: ReportEventColumnsOptions = {},
 ): ReportEventColumn[] {
-    const { eventAction, eventActionType } =
-        findKpiListReportFields(listFields);
-    if (!eventAction || !eventActionType) return [];
-    return reportEventColumns(
-        buildReportActions(
-            eventAction.items ?? [],
-            eventActionType.items ?? [],
-        ),
+    const fields = findKpiListReportFields(listFields);
+    if (!fields.eventAction || !fields.eventActionType) return [];
+    const actions = buildReportActions(
+        fields.eventAction.items ?? [],
+        fields.eventActionType.items ?? [],
     );
+    const due = options.dueEnabled
+        ? reportDueColumns(reportedActions(actions), fields.due)
+        : [];
+    return reportEventColumns(actions, due);
 }

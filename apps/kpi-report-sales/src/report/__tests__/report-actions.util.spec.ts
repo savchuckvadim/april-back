@@ -17,6 +17,9 @@ import {
 
 const [ACTION_FIELD, TYPE_FIELD] = KPI_LIST_FIELDS;
 
+/** Поле даты следующей коммуникации — без него «К исполнению» не считается. */
+const PLAN_DATE_FIELD = listField('sales_kpi_plan_date', 'PROPERTY_104');
+
 /** Расчёт отчёта на фикстуре: каждая команда батча отвечает «1». */
 async function reportOnFixture() {
     const api = {
@@ -74,10 +77,30 @@ describe('report-actions.util: поля списка KPI', () => {
         expect(findKpiListReportFields(undefined)).toEqual({
             eventAction: null,
             eventActionType: null,
+            due: {},
         });
         expect(
             findKpiListReportFields([listField('sales_kpi_crm', 'PROPERTY_9')]),
-        ).toEqual({ eventAction: null, eventActionType: null });
+        ).toEqual({
+            eventAction: null,
+            eventActionType: null,
+            due: {
+                crm: { filterKey: 'PROPERTY_9', valueKeys: ['PROPERTY_9'] },
+            },
+        });
+    });
+
+    it('поля «К исполнению»: дата следующей коммуникации и тип события — ключами фильтра и значения', () => {
+        expect(findKpiListReportFields(KPI_LIST_FIELDS).due).toEqual({
+            eventType: {
+                filterKey: 'PROPERTY_101',
+                valueKeys: ['PROPERTY_101'],
+            },
+        });
+        expect(
+            findKpiListReportFields([...KPI_LIST_FIELDS, PLAN_DATE_FIELD]).due
+                .planDate,
+        ).toEqual({ filterKey: 'PROPERTY_104', valueKeys: ['PROPERTY_104'] });
     });
 });
 
@@ -93,6 +116,8 @@ describe('report-actions.util: действия отчёта', () => {
             'call_plan',
             'xo_done',
             'call_done',
+            'site_plan',
+            'site_done',
             'presentation_plan',
             'presentation_done',
             'presentation_uniq_plan',
@@ -159,5 +184,67 @@ describe('report-actions.util: колонки таблицы событий', ()
     it('портал без списка KPI или без поля действия — колонок нет', () => {
         expect(reportEventColumnsOfList(undefined)).toEqual([]);
         expect(reportEventColumnsOfList([TYPE_FIELD])).toEqual([]);
+    });
+});
+
+describe('report-actions.util: колонки «К исполнению»', () => {
+    const DUE_COLUMNS = [
+        { innerCode: 'result_communication_due', name: 'К исполнению' },
+        { innerCode: 'call_due', name: 'К исполнению: звонок' },
+        { innerCode: 'site_due', name: 'К исполнению: заявка' },
+        { innerCode: 'presentation_due', name: 'К исполнению: презентация' },
+    ];
+
+    it('выключены на портале — колонок нет даже с полем даты следующей коммуникации', () => {
+        expect(
+            reportEventColumnsOfList([...KPI_LIST_FIELDS, PLAN_DATE_FIELD]),
+        ).toEqual(KPI_LIST_REPORT_COLUMNS);
+    });
+
+    it('включены, но поля даты следующей коммуникации нет — считать нечего, колонок нет', () => {
+        expect(
+            reportEventColumnsOfList(KPI_LIST_FIELDS, { dueEnabled: true }),
+        ).toEqual(KPI_LIST_REPORT_COLUMNS);
+    });
+
+    it('включены и поле есть — сводная и по группам сразу после «Результативных», действия без изменений', () => {
+        const columns = reportEventColumnsOfList(
+            [...KPI_LIST_FIELDS, PLAN_DATE_FIELD],
+            { dueEnabled: true },
+        );
+
+        expect(columns.slice(0, 2)).toEqual(
+            KPI_LIST_REPORT_COLUMNS.slice(0, 2),
+        );
+        expect(columns.slice(2, 6)).toEqual(DUE_COLUMNS);
+        expect(columns.slice(6)).toEqual(KPI_LIST_REPORT_COLUMNS.slice(2));
+    });
+
+    it('группа без колонки «План» на портале не получает и «К исполнению»; уникальные презентации не входят', () => {
+        const columns = reportEventColumnsOfList(
+            [
+                listField('sales_kpi_event_action', 'PROPERTY_100', [
+                    fieldItem('plan', 'План', 11),
+                    fieldItem('done', 'Факт', 12),
+                ]),
+                listField('sales_kpi_event_type', 'PROPERTY_101', [
+                    fieldItem('call', 'Звонок', 22),
+                    fieldItem('presentation_uniq', 'Уникальная', 24),
+                ]),
+                PLAN_DATE_FIELD,
+            ],
+            { dueEnabled: true },
+        );
+
+        expect(columns.map(column => column.innerCode)).toEqual([
+            'result_communication_plan',
+            'result_communication_done',
+            'result_communication_due',
+            'call_due',
+            'call_plan',
+            'call_done',
+            'presentation_uniq_plan',
+            'presentation_uniq_done',
+        ]);
     });
 });

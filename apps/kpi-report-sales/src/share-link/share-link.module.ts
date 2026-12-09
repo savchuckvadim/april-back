@@ -4,6 +4,7 @@ import { QueueModule } from 'src/modules/queue/queue.module';
 import { RedisModule } from '@/core/redis/redis.module';
 import { DownloadModule } from '../download';
 import { PortalViewModule } from '../portal-view';
+import { ReportModule } from '../report';
 import { ShareLinkController } from './controllers/share-link.controller';
 import { ShareLinkPublicController } from './controllers/share-link-public.controller';
 import { ShareLinkService } from './services/share-link.service';
@@ -28,7 +29,9 @@ import { ShareLinkViewReader } from './services/share-link-view.reader';
  *
  * PortalViewModule — ради `PortalViewReader`: публичная страница получает
  * свои названия показателей портала (модуль тоже уже смонтирован в
- * приложение, его ручки не дублируются).
+ * приложение, его ручки не дублируются). ReportModule — ради
+ * `ReportDueSettingsReader`: снимок считает «К исполнению» по настройке
+ * портала, как и сам отчёт.
  */
 @Module({
     imports: [
@@ -37,6 +40,7 @@ import { ShareLinkViewReader } from './services/share-link-view.reader';
         RedisModule,
         DownloadModule,
         PortalViewModule,
+        ReportModule,
     ],
     controllers: [ShareLinkController, ShareLinkPublicController],
     providers: [

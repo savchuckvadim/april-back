@@ -14,25 +14,14 @@ import type {
     DigestListFields,
 } from './digest-list-fields.util';
 import type { ListElementRow } from './digest-page-loader';
+import {
+    firstScalar,
+    scalarsOf,
+} from '../../shared/lib/list-element-value.util';
 
-/** Сырое значение свойства → скаляры ({id: value}-объекты и массивы — в значения). */
-export function scalarsOf(raw: unknown): string[] {
-    if (raw == null) return [];
-    if (Array.isArray(raw)) return raw.flatMap(entry => scalarsOf(entry));
-    if (typeof raw === 'object') return scalarsOf(Object.values(raw));
-    if (
-        typeof raw !== 'string' &&
-        typeof raw !== 'number' &&
-        typeof raw !== 'boolean'
-    ) {
-        return [];
-    }
-    const text = String(raw).trim();
-    return text ? [text] : [];
-}
-
-export const firstScalar = (raw: unknown): string | null =>
-    scalarsOf(raw)[0] ?? null;
+// Разбор значений свойств общий с «К исполнению» KPI-отчёта (shared);
+// отсюда — прежний публичный путь для соседей дайджеста.
+export { firstScalar, scalarsOf };
 
 const LEGACY_DT_RE =
     /^(\d{2})\.(\d{2})\.(\d{4})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?$/;

@@ -52,7 +52,7 @@ const reportJob = (
             filters: { dateFrom, dateTo, departament: [] },
             socketId: withSocket ? SOCKET_ID : undefined,
             requestKey: `${dateFrom}|${dateTo}|all`,
-            resultKey: `v1:result:${dateFrom}_${dateTo}:all`,
+            resultKey: `v2:result:${dateFrom}_${dateTo}:all`,
         },
         opts: { attempts: 2 },
         attemptsMade: 0,
@@ -140,6 +140,32 @@ describe('SalesKpiReportQueueProcessor (WS-события готовности)'
         });
     });
 
+    it('флаг «К исполнению» из задачи уходит в use-case; без флага — выключено', async () => {
+        const { processor, pbx, resultCache } = createProcessor();
+        mockGenerateKpiReport.mockResolvedValue([]);
+
+        await processor.handleReport(reportJob('2026-10-01', '2026-10-31'));
+        expect(mockReportInit).toHaveBeenLastCalledWith(
+            DOMAIN,
+            pbx,
+            resultCache,
+            { dueEnabled: false },
+        );
+
+        const dueJob = reportJob('2026-10-01', '2026-10-31');
+        Object.assign(dueJob.data, {
+            dueEnabled: true,
+            resultKey: 'v2:result:2026-10-01_2026-10-31:all:due',
+        });
+        await processor.handleReport(dueJob);
+        expect(mockReportInit).toHaveBeenLastCalledWith(
+            DOMAIN,
+            pbx,
+            resultCache,
+            { dueEnabled: true },
+        );
+    });
+
     it('без socketId событие не отправляется (поллинг)', async () => {
         const { processor, ws } = createProcessor();
         mockGenerateKpiReport.mockResolvedValue([]);
@@ -164,7 +190,7 @@ describe('SalesKpiReportQueueProcessor (WS-события готовности)'
         expect(resultCache.setError).toHaveBeenCalledWith(
             'kpi-report',
             DOMAIN,
-            'v1:result:2026-10-01_2026-10-31:all',
+            'v2:result:2026-10-01_2026-10-31:all',
             'сбой Битрикса',
             120,
         );

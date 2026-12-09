@@ -6,6 +6,7 @@ import type { PBXService } from '@/modules/pbx';
 import {
     KPI_LIST_FIELDS,
     KPI_LIST_REPORT_COLUMNS,
+    listField,
 } from '../../report/__tests__/fixtures/kpi-list.fixture';
 import { PortalViewIndicatorsService } from '../portal-view-indicators.service';
 import {
@@ -13,7 +14,21 @@ import {
     cleanIndicatorName,
     PLAN_COLUMN_INDICATORS,
 } from '../portal-view-indicators.util';
-import { DOMAIN } from './portal-view.fixtures';
+import type { PortalViewReader } from '../portal-view.reader';
+import { DEFAULT_VIEW, DOMAIN } from './portal-view.fixtures';
+
+/** Список KPI с полем даты следующей коммуникации — «К исполнению» считается. */
+const FIELDS_WITH_PLAN_DATE = [
+    ...KPI_LIST_FIELDS,
+    listField('sales_kpi_plan_date', 'PROPERTY_104'),
+];
+
+const DUE_KEYS = [
+    'ev:result_communication_due',
+    'ev:call_due',
+    'ev:site_due',
+    'ev:presentation_due',
+];
 
 const CALLING_KEYS = [
     'call:all',
@@ -24,8 +39,14 @@ const CALLING_KEYS = [
     'call:600',
 ];
 
-/** Сервис каталога на портале с заданным списком KPI (или без него). */
-function buildService(listFields: typeof KPI_LIST_FIELDS | null) {
+/**
+ * Сервис каталога на портале с заданным списком KPI (или без него) и
+ * настройкой «К исполнению» в виде отчёта портала.
+ */
+function buildService(
+    listFields: typeof KPI_LIST_FIELDS | null,
+    dueEnabled = false,
+) {
     const getListByCode = jest.fn((code: string) =>
         code === 'sales_kpi' && listFields
             ? { bitrixId: '55', bitrixfields: listFields }
@@ -34,10 +55,14 @@ function buildService(listFields: typeof KPI_LIST_FIELDS | null) {
     const pbx = {
         init: jest.fn().mockResolvedValue({ PortalModel: { getListByCode } }),
     };
+    const view = {
+        read: jest.fn().mockResolvedValue({ ...DEFAULT_VIEW, dueEnabled }),
+    };
     const service = new PortalViewIndicatorsService(
         pbx as unknown as PBXService,
+        view as unknown as PortalViewReader,
     );
-    return { service, pbx, getListByCode };
+    return { service, pbx, view, getListByCode };
 }
 
 describe('каталог показателей: сборка', () => {
@@ -218,5 +243,65 @@ describe('PortalViewIndicatorsService', () => {
         await expect(service.forDomain(DOMAIN)).rejects.toThrow(
             'портал не найден',
         );
+    });
+
+    it('«К исполнению» выключены на портале — их показателей в каталоге нет', async () => {
+        const { service, view } = buildService(FIELDS_WITH_PLAN_DATE);
+
+        const keys = (await service.forDomain(DOMAIN)).map(item => item.key);
+
+        expect(view.read).toHaveBeenCalledWith(DOMAIN);
+        expect(keys).toEqual(
+            buildIndicatorCatalog(KPI_LIST_REPORT_COLUMNS).map(
+                item => item.key,
+            ),
+        );
+        expect(keys.some(key => DUE_KEYS.includes(key))).toBe(false);
+    });
+
+    it('включены и есть поле даты следующей коммуникации — четыре показателя «К исполнению» после сводных', async () => {
+        const { service } = buildService(FIELDS_WITH_PLAN_DATE, true);
+
+        const events = (await service.forDomain(DOMAIN)).filter(
+            item => item.group === 'events',
+        );
+
+        expect(events.slice(2, 6)).toEqual([
+            {
+                key: 'ev:result_communication_due',
+                group: 'events',
+                name: 'К исполнению',
+                factKey: null,
+            },
+            {
+                key: 'ev:call_due',
+                group: 'events',
+                name: 'К исполнению: звонок',
+                factKey: null,
+            },
+            {
+                key: 'ev:site_due',
+                group: 'events',
+                name: 'К исполнению: заявка',
+                factKey: null,
+            },
+            {
+                key: 'ev:presentation_due',
+                group: 'events',
+                name: 'К исполнению: презентация',
+                factKey: null,
+            },
+        ]);
+    });
+
+    it('флаг передан явно (сохранение) — настройки портала не читаются', async () => {
+        const { service, view } = buildService(FIELDS_WITH_PLAN_DATE, false);
+
+        const keys = (await service.forDomain(DOMAIN, true)).map(
+            item => item.key,
+        );
+
+        expect(view.read).not.toHaveBeenCalled();
+        expect(keys).toEqual(expect.arrayContaining(DUE_KEYS));
     });
 });

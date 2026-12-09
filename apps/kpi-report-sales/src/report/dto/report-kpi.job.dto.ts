@@ -15,6 +15,11 @@ export interface ReportKpiJob {
     socketId?: string;
     requestKey: string;
     resultKey: string;
+    /**
+     * Считать показатели «К исполнению» (настройка портала, прочитана
+     * контроллером: ключ результата уже учитывает её). Нет — не считать.
+     */
+    dueEnabled?: boolean;
 }
 
 export interface CallingStatisticJob {

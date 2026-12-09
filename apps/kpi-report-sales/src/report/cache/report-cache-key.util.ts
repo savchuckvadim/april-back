@@ -7,11 +7,19 @@
  * domain — обязательная часть jobId (изоляция порталов); в ключе кэша
  * domain добавляет сам AppCache.
  *
- * Схема ключа: `v1:result:{from}_{to}:{usersKey}` — будущие месячные
- * партиции лягут рядом (`v1:month:…`) без смены схемы.
+ * Схема ключа: `{версия}:result:{from}_{to}:{usersKey}[:due]` — будущие
+ * месячные партиции лягут рядом (`v2:month:…`) без смены схемы. Версии у
+ * отчёта (v2) и статистики звонков (v1) свои: пространства AppCache разные,
+ * а смена формата одного не должна выбрасывать долгий кэш другого. Хвост
+ * `:due` — отчёт с показателями «К исполнению» (состав колонок другой —
+ * ключ другой).
  */
 import type { IsoDate } from '../../shared/lib/month-segments.util';
-import { KPI_REPORT_CACHE_VERSION } from '../constants/report-queue.const';
+import {
+    CALLING_STAT_CACHE_VERSION,
+    KPI_REPORT_CACHE_VERSION,
+    KPI_REPORT_KEY_VARIANT_DUE,
+} from '../constants/report-queue.const';
 
 /** Числовые userId: мусор отброшен, дедуп, сортировка; пусто → 'all'. */
 export const buildReportUsersKey = (
@@ -27,23 +35,56 @@ export const buildReportUsersKey = (
     return normalized.length ? normalized.join('_') : 'all';
 };
 
+/** Варианты расчёта KPI-отчёта, меняющие состав колонок (часть ключа). */
+export interface KpiReportKeyVariant {
+    /** Посчитан с показателями «К исполнению». */
+    dueEnabled?: boolean;
+}
+
+const variantSuffix = (variant?: KpiReportKeyVariant): string =>
+    variant?.dueEnabled ? `:${KPI_REPORT_KEY_VARIANT_DUE}` : '';
+
 const buildResultKey = (
+    version: string,
+    fromIso: IsoDate,
+    toIsoInclusive: IsoDate,
+    usersKey: string,
+): string => `${version}:result:${fromIso}_${toIsoInclusive}:${usersKey}`;
+
+export const buildKpiReportResultKey = (
+    fromIso: IsoDate,
+    toIsoInclusive: IsoDate,
+    usersKey: string,
+    variant?: KpiReportKeyVariant,
+): string =>
+    buildResultKey(
+        KPI_REPORT_CACHE_VERSION,
+        fromIso,
+        toIsoInclusive,
+        usersKey,
+    ) + variantSuffix(variant);
+
+export const buildCallingStatResultKey = (
     fromIso: IsoDate,
     toIsoInclusive: IsoDate,
     usersKey: string,
 ): string =>
-    `${KPI_REPORT_CACHE_VERSION}:result:${fromIso}_${toIsoInclusive}:${usersKey}`;
-
-export const buildKpiReportResultKey = buildResultKey;
-export const buildCallingStatResultKey = buildResultKey;
+    buildResultKey(
+        CALLING_STAT_CACHE_VERSION,
+        fromIso,
+        toIsoInclusive,
+        usersKey,
+    );
 
 export const buildKpiReportJobId = (
     domain: string,
     fromIso: IsoDate,
     toIsoInclusive: IsoDate,
     usersKey: string,
+    variant?: KpiReportKeyVariant,
 ): string =>
-    `kpi-report:${KPI_REPORT_CACHE_VERSION}:${domain}:${fromIso}_${toIsoInclusive}:${usersKey}`;
+    `kpi-report:${KPI_REPORT_CACHE_VERSION}:${domain}:${fromIso}_${toIsoInclusive}:${usersKey}` +
+    variantSuffix(variant);
 
 export const buildCallingStatJobId = (
     domain: string,
@@ -51,7 +92,7 @@ export const buildCallingStatJobId = (
     toIsoInclusive: IsoDate,
     usersKey: string,
 ): string =>
-    `calling-stat:${KPI_REPORT_CACHE_VERSION}:${domain}:${fromIso}_${toIsoInclusive}:${usersKey}`;
+    `calling-stat:${CALLING_STAT_CACHE_VERSION}:${domain}:${fromIso}_${toIsoInclusive}:${usersKey}`;
 
 /**
  * Эхо-ключ запроса для фронта: `${from}|${to}|${usersKey}` — формат
