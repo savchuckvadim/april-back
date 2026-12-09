@@ -8,7 +8,12 @@ import type {
     OwnerReportCall,
     OwnerReportCallInput,
 } from '../owner-report.types';
-import { OCTOBER, call, resetCounter } from './owner-report.fixture';
+import {
+    OCTOBER,
+    call,
+    defaultReport,
+    resetCounter,
+} from './owner-report.fixture';
 
 const LOST = CALL_REPORT_OUTCOME_CONNECTION_LOST;
 
@@ -24,7 +29,8 @@ const NO_DATE = { set: true, date: null, kind: null };
 type DatedSource = Pick<
     OwnerReportCall,
     'outcome' | 'issues' | 'nextStepDated'
->;
+> &
+    Partial<Pick<OwnerReportCall, 'endedBy'>>;
 
 const LOST_ISSUE = [CALL_REPORT_ISSUE_CONNECTION_LOST];
 
@@ -62,6 +68,38 @@ const DATED_CASES: [string, DatedSource, boolean | null][] = [
     [
         'исход не размечен (старый разбор)',
         { outcome: null, issues: null, nextStepDated: false },
+        false,
+    ],
+    // Клиент закончил разговор по своим обстоятельствам (focus-v3.9):
+    // исход обычный, признак endedBy — тот же прерванный разговор.
+    [
+        'клиент закончил разговор, без даты — неизвестно',
+        {
+            outcome: 'postponed',
+            issues: [],
+            nextStepDated: false,
+            endedBy: 'client',
+        },
+        null,
+    ],
+    [
+        'клиент закончил разговор, с датой — считается',
+        {
+            outcome: 'callback_dated',
+            issues: [],
+            nextStepDated: true,
+            endedBy: 'client',
+        },
+        true,
+    ],
+    [
+        'обычное «отложено» без даты (признака нет) — не считается, как раньше',
+        {
+            outcome: 'postponed',
+            issues: [],
+            nextStepDated: false,
+            endedBy: null,
+        },
         false,
     ],
 ];
@@ -112,6 +150,25 @@ describe('отчёт собственнику: «шаг с датой» при �
         const rows = [...base(), call({ outcome: LOST, nextStep: DATED })];
 
         expect(managerShare(rows)).toEqual({ successes: 4, n: 5 });
+    });
+
+    it('клиент закончил разговор (endedBy из report) без шага — доли и знаменателя не меняет; с датой — считается', () => {
+        const endedByClient = (nextStep: typeof NO_STEP | typeof DATED) =>
+            call({
+                nextStep,
+                report: defaultReport({
+                    outcome: nextStep.set ? 'callback_dated' : 'postponed',
+                    endedBy: 'client',
+                }),
+            });
+
+        expect(managerShare([...base(), endedByClient(NO_STEP)])).toEqual(
+            managerShare(base()),
+        );
+        expect(managerShare([...base(), endedByClient(DATED)])).toEqual({
+            successes: 4,
+            n: 5,
+        });
     });
 
     it('в презентациях: оборванный без даты шага в долю не входит', () => {

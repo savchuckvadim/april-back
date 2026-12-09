@@ -15,6 +15,7 @@ import type {
     CallReportSectionCode,
 } from '@lib/portal-lib/pbx/pbx-aicall-smart';
 import {
+    isCallCutShort,
     isConnectionLostOutcome,
     isConnectionLostReported,
 } from '@lib/portal-lib/pbx/pbx-aicall-smart/type/call-report-connection-lost.util';
@@ -95,16 +96,18 @@ const weakRule =
     };
 
 /**
- * Обрыв связи — не вина менеджера: до следующего шага разговор мог не
- * дойти, судить о нём не по чему — «неизвестно», а не «шаг не назначен».
+ * Прерванный разговор (обрыв связи или клиент закончил по своим
+ * обстоятельствам, isCallCutShort) — не вина менеджера: до следующего шага
+ * разговор мог не дойти, судить о нём не по чему — «неизвестно», а не «шаг
+ * не назначен».
  */
 const stepMissing: BadgeRule = row =>
-    row.nextStep === null || isConnectionLostReported(row.report)
+    row.nextStep === null || isCallCutShort(row.report)
         ? 'unknown'
         : yesNo(!row.nextStep.set);
 
 const stepNoDate: BadgeRule = row =>
-    row.nextStep === null || isConnectionLostReported(row.report)
+    row.nextStep === null || isCallCutShort(row.report)
         ? 'unknown'
         : yesNo(row.nextStep.set && !row.nextStep.date);
 

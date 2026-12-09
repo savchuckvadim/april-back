@@ -17,10 +17,13 @@ import {
 import { normalizeAgentAnalysis } from '../services/agent-analysis-normalize.util';
 
 /**
- * Обрыв связи — не вина менеджера (26.11.2026): код страхует разбор, если
- * модель не послушалась задания. Исход «связь прервалась» делает закрытие и
- * работу с отказом неактуальными; отмеченный обрыв (исход ИЛИ сбой) снимает
- * флаг «не оставил дверь открытой». Без обрыва разбор не меняется.
+ * Прерванный разговор — не вина менеджера (обрыв связи 26.11.2026, клиент
+ * закончил разговор 09.12.2026): код страхует разбор, если модель не
+ * послушалась задания. Прерванный до результата разговор (исход «связь
+ * прервалась» или endedBy = client без договорённости) делает закрытие и
+ * работу с отказом неактуальными; прерванный разговор (обрыв — исход ИЛИ
+ * сбой — либо завершение клиентом) снимает флаг «не оставил дверь
+ * открытой». Без обрыва и признака разбор не меняется.
  */
 const LOST = CALL_REPORT_OUTCOME_CONNECTION_LOST;
 const DOOR = CALL_REPORT_RISK_FLAG_DOOR_CLOSED;
@@ -295,5 +298,113 @@ describe('applyConnectionLostRules и приём разбора', () => {
         expect(byCode(result, 'CLOSING')?.relevance).toBe(90);
         expect(byCode(result, 'CLOSING')?.score).toBe(8);
         expect(result.riskFlags).toEqual([DOOR]);
+    });
+});
+
+/**
+ * Клиент сам закончил разговор по своим обстоятельствам (focus-v3.9,
+ * 09.12.2026): признак endedBy = client при обычном исходе ведёт себя как
+ * обрыв (isCallCutShort) — недостижимые разделы и флаг «дверь» снимаются;
+ * успел менеджер зафиксировать дату или шаг — закрытие оценивается.
+ */
+describe('клиент закончил разговор по своим обстоятельствам (endedBy = client)', () => {
+    const withDoor = (patch: Partial<AgentCallAnalysisDto>) =>
+        dto({
+            riskFlags: ['conflict', DOOR],
+            riskEvidence: [evidence('conflict'), evidence(DOOR)],
+            ...patch,
+        });
+
+    it('исход «отложено»: закрытие и отказ неактуальны, в журнале — причина «клиент закончил», исход не меняется', () => {
+        const { logger, log } = makeLogger();
+        const result = neutralizeUnreachedSections(
+            'transcription 9',
+            dto({ outcome: 'postponed', endedBy: 'client' }),
+            logger,
+        );
+
+        expect(byCode(result, 'CLOSING')).toEqual({
+            section: 'CLOSING',
+            relevance: 0,
+        });
+        expect(byCode(result, 'REFUSAL')).toEqual({
+            section: 'REFUSAL',
+            relevance: 0,
+        });
+        expect(result.outcome).toBe('postponed');
+        expect(log.mock.calls[0][0]).toContain('Клиент закончил разговор');
+        expect(log.mock.calls[0][0]).toContain('transcription 9');
+    });
+
+    it('исход не размечен, но признак есть — тоже недостижимые разделы', () => {
+        const { logger } = makeLogger();
+        const result = neutralizeUnreachedSections(
+            't',
+            dto({ outcome: null, endedBy: 'client' }),
+            logger,
+        );
+        expect(byCode(result, 'CLOSING')?.relevance).toBe(0);
+    });
+
+    it('успел зафиксировать дату или шаг, или клиент отказал — закрытие оценивается (разбор тот же)', () => {
+        const { logger, log } = makeLogger();
+        for (const outcome of ['callback_dated', 'advanced', 'refused']) {
+            const source = dto({
+                outcome: outcome as never,
+                endedBy: 'client',
+            });
+            expect(neutralizeUnreachedSections('t', source, logger)).toBe(
+                source,
+            );
+        }
+        expect(log).not.toHaveBeenCalled();
+    });
+
+    it('флаг «дверь закрыта» снимается при любом исходе, в том числе при «перезвоне с датой»', () => {
+        const { logger, log } = makeLogger();
+        for (const outcome of ['postponed', 'callback_dated']) {
+            const result = dropDoorClosedFlag(
+                't',
+                withDoor({ outcome: outcome as never, endedBy: 'client' }),
+                logger,
+            );
+            expect(result.riskFlags).toEqual(['conflict']);
+            expect(result.riskEvidence?.map(item => item.flag)).toEqual([
+                'conflict',
+            ]);
+        }
+        expect(log.mock.calls[0][0]).toContain('Клиент закончил разговор');
+    });
+
+    it('признак null или чужое значение — обычное завершение, разбор не меняется', () => {
+        const { logger, log } = makeLogger();
+        for (const endedBy of [null, 'manager' as never]) {
+            const source = withDoor({ outcome: 'postponed', endedBy });
+            expect(applyConnectionLostRules('t', source, logger)).toBe(source);
+        }
+        expect(log).not.toHaveBeenCalled();
+    });
+
+    it('normalizeAgentAnalysis: признак приводится к справочнику, страховки работают на пути приёма', () => {
+        const { logger } = makeLogger();
+        const ruled = normalizeAgentAnalysis(
+            'tr-3',
+            'agent',
+            withDoor({ outcome: 'postponed', endedBy: 'client' }),
+            logger,
+        );
+        expect(byCode(ruled, 'CLOSING')?.relevance).toBe(0);
+        expect(ruled.riskFlags).toEqual(['conflict']);
+        expect(ruled.endedBy).toBe('client');
+
+        const unknown = normalizeAgentAnalysis(
+            'tr-4',
+            'agent',
+            withDoor({ outcome: 'postponed', endedBy: 'manager' as never }),
+            logger,
+        );
+        expect(unknown.endedBy).toBeNull();
+        expect(byCode(unknown, 'CLOSING')?.relevance).toBe(90);
+        expect(unknown.riskFlags).toEqual(['conflict', DOOR]);
     });
 });

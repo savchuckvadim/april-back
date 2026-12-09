@@ -1,5 +1,9 @@
 import type { AnalyticsLiteReportFacts } from '@lib/call-lib/call-report-analytics/types/analytics-lite.types';
-import { isConnectionLostReported } from '@lib/portal-lib/pbx/pbx-aicall-smart/type/call-report-connection-lost.util';
+import {
+    isCallCutShort,
+    isCallCutShortBeforeResult,
+    isConnectionLostReported,
+} from '@lib/portal-lib/pbx/pbx-aicall-smart/type/call-report-connection-lost.util';
 import type { AgentCallAnalysisContentDto } from '../dto/agent-analysis-request/agent-call-analysis-content.dto';
 import { AgentIssueDto } from '../dto/agent-analysis-request/agent-report-facts.dto';
 
@@ -56,5 +60,20 @@ describe('isConnectionLostReported: формы разбора из call-lib и a
         expect(isConnectionLostReported(byOutcome)).toBe(true);
         expect(isConnectionLostReported(byIssue)).toBe(true);
         expect(isConnectionLostReported(neither)).toBe(false);
+    });
+
+    it('«разговор прерван» (endedBy, focus-v3.9): обе формы без приведений', () => {
+        const liteEnded = lite({ outcome: 'postponed', endedBy: 'client' });
+        const dtoEnded: Pick<
+            AgentCallAnalysisContentDto,
+            'outcome' | 'issues' | 'endedBy'
+        > = { outcome: 'callback_dated', endedBy: 'client' };
+        expect(isCallCutShort(liteEnded)).toBe(true);
+        expect(isCallCutShortBeforeResult(liteEnded)).toBe(true);
+        expect(isCallCutShort(dtoEnded)).toBe(true);
+        // Дата зафиксирована — результат есть, закрытие оценивается.
+        expect(isCallCutShortBeforeResult(dtoEnded)).toBe(false);
+        // Старая проекция без поля — не прерван.
+        expect(isCallCutShort(lite({ outcome: 'postponed' }))).toBe(false);
     });
 });

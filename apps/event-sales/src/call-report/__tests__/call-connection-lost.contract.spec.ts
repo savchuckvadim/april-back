@@ -5,26 +5,43 @@ import {
     CALL_REPORT_OUTCOME_CODES,
     CALL_REPORT_OUTCOME_CONNECTION_LOST,
 } from '@lib/portal-lib/pbx/pbx-aicall-smart/type/pbx-aicall-report-facts.type';
+import { CALL_REPORT_ENDED_BY_CODES } from '@lib/portal-lib/pbx/pbx-aicall-smart/type/pbx-aicall-report-facts.type';
+import {
+    CALL_AGREED_STEP_BLOCK,
+    CALL_AGREED_STEP_RULE_VERSION,
+} from '../contracts/call-agreed-step.contract';
 import { CALL_CONNECTION_LOST_RULE } from '../contracts/call-connection-lost.contract';
 import {
     CALL_CHECKLIST_LOST_BLOCK,
     CALL_CHECKLIST_LOST_RULE_VERSION,
+    CHECKLIST_CLIENT_ENDED_ITEM_VALUE,
+    CHECKLIST_CLIENT_ENDED_TOTAL_LINE,
     CHECKLIST_LOST_DROP_SIGN,
 } from '../contracts/call-checklist-connection-lost.contract';
 import {
+    AFTER_PRESENTATION_CLOSING_RULE,
     CALL_DEEP_ANALYSIS_SYSTEM_PROMPT,
     DEEP_ANALYSIS_CORE_RULES,
+    DEEP_ANALYSIS_OUTPUT_SPEC,
     DEEP_ANALYSIS_RULES_WITH_CONNECTION_LOST,
+    OBJECTION_BOUNDARIES_SPEC,
     SECTION_FIELDS_SPEC,
 } from '../contracts/call-deep-analysis.contract';
+import { CLOSING_CHECKLISTS_SPEC } from '../contracts/call-focus-deal.contract';
 import { FOCUS_SYNTHESIS_PROMPT } from '../contracts/call-focus-analysis.contract';
 import { buildFocusPasses } from '../contracts/call-focus-passes.contract';
 import { COMPLIANCE_REVIEW_PROMPT } from '../contracts/call-compliance-review.contract';
 import { CALL_REVISION_PROMPT } from '../contracts/call-revision.contract';
 import {
+    CLOSING_FACTS_PROPERTIES,
+    CLOSING_FACTS_REQUIRED,
     CLOSING_FACTS_SPEC,
+    ENDED_BY_SCHEMA,
     ISSUES_SCHEMA,
+    MOVEMENT_FACTS_PROPERTIES,
+    MOVEMENT_FACTS_REQUIRED,
     MOVEMENT_FACTS_SPEC,
+    OBJECTIONS_PRICE_FACTS_PROPERTIES,
     OBJECTIONS_PRICE_FACTS_SPEC,
     OUTCOME_SCHEMA,
 } from '../contracts/call-report-facts.contract';
@@ -143,7 +160,7 @@ describe('тексты заданий про обрыв связи', () => {
             'разговор просто не дошёл. Сюда же — обрыв связи посреди разговора: этапы, до которых разговор не успел дойти (закрытие, следующий шаг, работа с отказом), недостижимы.',
         );
         expect(spec).toContain(
-            'оцениваются и в таком звонке — кроме обрыва связи: там закрытие и следующий шаг не оцениваются.',
+            'оцениваются и в таком звонке. Закрытие и следующий шаг при обрыве связи и при завершении разговора клиентом не оцениваются, ЕСЛИ до них не дошли',
         );
         // Прежнее последнее предложение абзаца заменено, а не продублировано.
         expect(occurrences(spec, 'оцениваются и в таком звонке')).toBe(1);
@@ -209,11 +226,20 @@ describe('клиент сам закончил разговор — не обр�
         expect(rule).toContain(
             'КЛИЕНТ САМ ЗАКОНЧИЛ РАЗГОВОР — это не обрыв связи.',
         );
+        // Ревью 09.12.2026: в перечне реплик — только внешняя причина;
+        // «давайте позже, я занят» и «перезвоню» из перечня убраны и названы
+        // обычным завершением.
         expect(rule).toContain(
-            '«мне надо бежать», «меня вызывают», «руководитель зовёт», «у меня совещание», «давайте позже, я занят», «перезвоню»',
+            'по внешней причине («мне надо бежать», «меня вызывают», «руководитель зовёт», «у меня начинается совещание»), и разговор на этом закончился',
+        );
+        expect(rule).toContain(
+            'Внешняя причина, а не нежелание продолжать: «перезвоню», «давайте позже, я занят», «я подумаю», отказ — обычное завершение разговора, и менеджер обязан был зафиксировать дату.',
         );
         expect(rule).toContain(
             'это завершение по обстоятельствам клиента, не обрыв связи и не ошибка менеджера',
+        );
+        expect(rule).toContain(
+            'успел менеджер при словах клиента зафиксировать дату или шаг — закрытие состоялось, оцени его как обычно',
         );
         expect(rule).toContain(
             'договорились о созвоне — «перезвон с датой», нет — «отложено», но не «связь прервалась»',
@@ -265,8 +291,13 @@ describe('клиент сам закончил разговор — не обр�
         expect(sections).toContain(
             'То же, когда клиент сам закончил разговор по своим обстоятельствам («мне надо бежать», «меня вызывают»): это не обрыв связи, но этапы, до которых не дошли, так же недостижимы.',
         );
+        // Условная формулировка (ревью 09.12.2026): не оцениваются, ЕСЛИ до
+        // них не дошли; успел зафиксировать дату — закрытие оценивается.
         expect(sections).toContain(
-            'следующий шаг не оцениваются. То же при завершении разговора клиентом по его обстоятельствам.',
+            'Закрытие и следующий шаг при обрыве связи и при завершении разговора клиентом не оцениваются, ЕСЛИ до них не дошли; успел менеджер при словах клиента зафиксировать дату или шаг — закрытие состоялось, оцени его как обычно.',
+        );
+        expect(sections).not.toContain(
+            'То же при завершении разговора клиентом по его обстоятельствам.',
         );
         expect(flat(RISK_FLAGS_SPEC)).toContain(
             'дверь открытой у менеджера не было. То же, когда клиент сам закончил разговор по своим обстоятельствам («мне надо бежать», «меня вызывают»).',
@@ -283,11 +314,104 @@ describe('клиент сам закончил разговор — не обр�
         );
     });
 
-    it('правило портала «чек-листы при обрыве» согласовано и не менялось: прощание и «перезвоните позже» — завершение, не обрыв', () => {
-        expect(flat(CALL_CHECKLIST_LOST_BLOCK)).toContain(
-            'Прощание, «перезвоните позже», «я подумаю», отказ — это завершение разговора, а не обрыв',
+    it('правило портала «чек-листы при обрыве» (версия 2): завершение клиентом — как обрыв; «перезвоните позже» без внешней причины — обычное завершение', () => {
+        const block = flat(CALL_CHECKLIST_LOST_BLOCK);
+        expect(block).toContain(
+            'Правило действует и когда клиент сам закончил разговор по своим обстоятельствам («мне надо бежать», «меня вызывают»; в фактах endedBy = client)',
         );
-        expect(CALL_CHECKLIST_LOST_RULE_VERSION).toBe(1);
+        expect(block).toContain(
+            'Прощание, «перезвоните позже», «я подумаю», отказ без внешней причины — это обычное завершение разговора, а не обрыв и не завершение по обстоятельствам клиента',
+        );
+        expect(block).toContain(CHECKLIST_CLIENT_ENDED_ITEM_VALUE);
+        expect(block).toContain(CHECKLIST_CLIENT_ENDED_TOTAL_LINE);
+        expect(CALL_CHECKLIST_LOST_RULE_VERSION).toBe(2);
+    });
+});
+
+/**
+ * Ревью 09.12.2026: защита менеджера — не только текстом. Структурный
+ * признак endedBy в фактах закрытия и движения, его описание в заданиях,
+ * исключения в правиле закрытия после презентации, чек-листах, границах
+ * возражения и правиле портала agreed_step.
+ */
+describe('признак endedBy — клиент закончил разговор по своим обстоятельствам', () => {
+    it('схема признака — из справочника, с null; поле в фактах движения, закрытия и догона признаков', () => {
+        expect(ENDED_BY_SCHEMA.enum).toEqual([
+            ...CALL_REPORT_ENDED_BY_CODES,
+            null,
+        ]);
+        expect(Object.keys(MOVEMENT_FACTS_PROPERTIES)).toContain('endedBy');
+        expect([...MOVEMENT_FACTS_REQUIRED]).toContain('endedBy');
+        expect(Object.keys(CLOSING_FACTS_PROPERTIES)).toContain('endedBy');
+        expect([...CLOSING_FACTS_REQUIRED]).toContain('endedBy');
+        expect(Object.keys(OBJECTIONS_PRICE_FACTS_PROPERTIES)).not.toContain(
+            'endedBy',
+        );
+        expect(
+            Object.keys(FACTS_CATCHUP_SCHEMA.properties as object),
+        ).toContain('endedBy');
+        expect([...FACTS_CATCHUP_SCHEMA.required]).toContain('endedBy');
+    });
+
+    it('описание признака: только прямые слова клиента о внешней причине; «перезвоню», «я занят», «я подумаю», отказ — null', () => {
+        for (const text of [MOVEMENT_FACTS_SPEC, CLOSING_FACTS_SPEC]) {
+            const spec = flat(text);
+            expect(spec).toContain(
+                'endedBy — кто закончил разговор раньше его конца: client — клиент сам прямо сказал, что должен закончить по внешней причине',
+            );
+            expect(spec).toContain(
+                'Ставь ТОЛЬКО при таких словах клиента: это не обрыв связи (исход — по общему правилу, callback_dated или postponed) и не ошибка менеджера.',
+            );
+            expect(spec).toContain(
+                'Иначе null: «перезвоню», «давайте позже, я занят», «я подумаю», отказ, прощание — обычное завершение, менеджер обязан был зафиксировать дату',
+            );
+        }
+        // В проходе «возражения и цена» признака нет — он у закрытия.
+        expect(OBJECTIONS_PRICE_FACTS_SPEC).not.toContain('endedBy —');
+        // Тема «нет времени» отделена от слов клиента о завершении.
+        expect(flat(MOVEMENT_FACTS_SPEC)).toContain(
+            'слова клиента, что он должен закончить разговор по своим обстоятельствам, — не возражение, а endedBy = client',
+        );
+    });
+
+    it('границы возражения: слова клиента о завершении — не no_time, а endedBy = client', () => {
+        expect(flat(OBJECTION_BOUNDARIES_SPEC)).toContain(
+            'это не возражение «нет времени» (no_time), а завершение разговора клиентом: признак endedBy = client в фактах',
+        );
+    });
+
+    it('правило закрытия после презентации — с исключением для обрыва и завершения клиентом', () => {
+        expect(flat(AFTER_PRESENTATION_CLOSING_RULE)).toContain(
+            'грубая ошибка передачи инициативы (кроме обрыва связи и завершения разговора клиентом по его обстоятельствам: там закрытия не было и ошибки нет)',
+        );
+    });
+
+    it('чек-листы в цельном разборе и проходе «закрытие»: пункты, до которых не дошли, — null, итог — null', () => {
+        for (const text of [
+            DEEP_ANALYSIS_OUTPUT_SPEC,
+            CLOSING_CHECKLISTS_SPEC,
+        ]) {
+            const spec = flat(text);
+            expect(spec).toContain(
+                'Разговор закончен клиентом по его обстоятельствам (endedBy = client) и выполнены не все пункты — null (не оценён), а не false.',
+            );
+            expect(spec).toContain(
+                'разговор закончен клиентом по его обстоятельствам и выяснены не все — null (не оценён)',
+            );
+            expect(spec).toContain(
+                'или разговор закончен клиентом по его обстоятельствам и до пункта не дошли',
+            );
+            expect(spec).toContain(
+                'или разговор закончен клиентом по его обстоятельствам и до блока не дошли',
+            );
+        }
+    });
+
+    it('правило портала agreed_step (версия 4): завершение клиентом — пункт 5 не ✗, «Хвост» не false', () => {
+        expect(CALL_AGREED_STEP_RULE_VERSION).toBe(4);
+        expect(flat(CALL_AGREED_STEP_BLOCK)).toContain(
+            'Исключение — клиент сам закончил разговор по своим обстоятельствам («мне надо бежать», «меня вызывают»; в фактах endedBy = client) до выхода на решение: пункт не ✗, а null (не дошли), и «Хвост» из-за него не false (hvostDone = null)',
+        );
     });
 });
 

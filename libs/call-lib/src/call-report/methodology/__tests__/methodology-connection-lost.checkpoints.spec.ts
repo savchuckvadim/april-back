@@ -137,7 +137,11 @@ describe('факт «связь прервалась»', () => {
         const entry = buildMethodologyCatalog().factFields.find(
             item => item.code === 'connectionLost',
         );
-        expect(entry?.title).toBe('Связь прервалась');
+        // 09.12.2026: факт шире обрыва — разговор прерван и когда клиент
+        // закончил его по своим обстоятельствам (isCallCutShort).
+        expect(entry?.title).toBe(
+            'Разговор прерван: связь прервалась или клиент закончил по своим обстоятельствам',
+        );
     });
 
     it('условие по факту проходит проверку конфига', () => {

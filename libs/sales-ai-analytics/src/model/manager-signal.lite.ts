@@ -5,7 +5,7 @@
  * бейджи списка разборов.
  */
 import type { AnalyticsCallLiteRow } from '@lib/call-lib/call-report-analytics/types/analytics-lite.types';
-import { isConnectionLostReported } from '@lib/portal-lib/pbx/pbx-aicall-smart/type/call-report-connection-lost.util';
+import { isCallCutShort } from '@lib/portal-lib/pbx/pbx-aicall-smart/type/call-report-connection-lost.util';
 import { CALL_REPORT_ACTIVE_RISK_FLAG_CODES } from '@lib/portal-lib/pbx/pbx-aicall-smart/type/pbx-aicall-smart.type';
 import {
     ManagerSignal,
@@ -22,8 +22,8 @@ export type SignalSourceRow = Pick<
 
 /**
  * Проекция lite-строки для правила сигнала; старые строки без
- * style/methodology — null, без report — исход неизвестен, обрыв связи не
- * отмечен.
+ * style/methodology — null, без report — исход неизвестен, разговор не
+ * прерван (ни обрыва связи, ни завершения клиентом).
  */
 export function toSignalView(row: SignalSourceRow): ManagerSignalCallView {
     return {
@@ -35,9 +35,7 @@ export function toSignalView(row: SignalSourceRow): ManagerSignalCallView {
         needsFound: row.style?.needsFound ?? null,
         spiralsFull: row.methodology?.spiralsFull ?? null,
         outcome: row.report?.outcome ?? null,
-        ...(isConnectionLostReported(row.report)
-            ? { connectionLost: true }
-            : {}),
+        ...(isCallCutShort(row.report) ? { cutShort: true } : {}),
     };
 }
 

@@ -50,6 +50,8 @@ const MOVEMENT_FIELDS_BEFORE_SPLIT = [
     'issues',
     'prices',
     'upsell',
+    // focus-v3.9 (09.12.2026): кто закончил разговор — факт закрытия.
+    'endedBy',
 ];
 
 /** Что остаётся за проходом «возражения и цена». */
@@ -80,6 +82,7 @@ const CLOSING_FIELDS = [
     'fiveKItems',
     'flow',
     'outcome',
+    'endedBy',
     'upsell',
 ];
 
@@ -282,15 +285,17 @@ describe('MOVEMENT_FACTS_SPEC после деления на части', () => 
         expect(MOVEMENT_FACTS_SPEC).toBe(MOVEMENT_FACTS_SPEC_BEFORE_SPLIT);
     });
 
-    it('поля цельного разбора и догона признаков прежние', () => {
+    it('поля цельного разбора и догона признаков прежние плюс endedBy (focus-v3.9)', () => {
         expect(Object.keys(MOVEMENT_FACTS_PROPERTIES)).toEqual([
             'outcome',
+            'endedBy',
             'issues',
             'prices',
             'upsell',
         ]);
         expect([...MOVEMENT_FACTS_REQUIRED]).toEqual([
             'outcome',
+            'endedBy',
             'issues',
             'prices',
             'upsell',

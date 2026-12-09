@@ -1,4 +1,5 @@
 import {
+    CALL_REPORT_ENDED_BY_CODES,
     CALL_REPORT_ISSUE_CODES,
     CALL_REPORT_NEXT_STEP_KINDS,
     CALL_REPORT_OBJECTION_TOPICS,
@@ -18,12 +19,23 @@ import {
  * добавляются — ряд сравнимости не рвётся (запись в PROMPT_SERIES_START).
  * Подсхемы подключаются к фокусам «форма» (selfIntro), «возражения и цена»
  * (тема возражения, сбои, цены) и «закрытие и следующий шаг» (исход, вид и
- * время шага, допродажа) и к цельному разбору целиком.
+ * время шага, допродажа, кто закончил разговор) и к цельному разбору целиком.
+ *
+ * focus-v3.9 (09.12.2026, ревью): признак `endedBy` — клиент сам закончил
+ * разговор по своим обстоятельствам. Структурный, а не только текстовый:
+ * по нему код снимает с менеджера недостижимые этапы (isCallCutShort,
+ * portal-lib) так же, как при обрыве связи. В карточку Битрикса не пишется.
  */
 
 export const OUTCOME_SCHEMA = {
     type: ['string', 'null'],
     enum: [...CALL_REPORT_OUTCOME_CODES, null],
+} as const;
+
+/** Кто закончил разговор раньше его конца: клиент по своим обстоятельствам или null. */
+export const ENDED_BY_SCHEMA = {
+    type: ['string', 'null'],
+    enum: [...CALL_REPORT_ENDED_BY_CODES, null],
 } as const;
 
 export const NEXT_STEP_KIND_SCHEMA = {
@@ -118,12 +130,14 @@ export const SELF_INTRO_SCHEMA = {
  */
 export const MOVEMENT_FACTS_PROPERTIES = {
     outcome: OUTCOME_SCHEMA,
+    endedBy: ENDED_BY_SCHEMA,
     issues: ISSUES_SCHEMA,
     prices: PRICES_SCHEMA,
     upsell: UPSELL_SCHEMA,
 } as const;
 export const MOVEMENT_FACTS_REQUIRED = [
     'outcome',
+    'endedBy',
     'issues',
     'prices',
     'upsell',
@@ -136,12 +150,13 @@ export const OBJECTIONS_PRICE_FACTS_PROPERTIES = {
 } as const;
 export const OBJECTIONS_PRICE_FACTS_REQUIRED = ['issues', 'prices'] as const;
 
-/** Поля прохода «закрытие и следующий шаг»: исход разговора и допродажа. */
+/** Поля прохода «закрытие и следующий шаг»: исход, кто закончил разговор, допродажа. */
 export const CLOSING_FACTS_PROPERTIES = {
     outcome: OUTCOME_SCHEMA,
+    endedBy: ENDED_BY_SCHEMA,
     upsell: UPSELL_SCHEMA,
 } as const;
-export const CLOSING_FACTS_REQUIRED = ['outcome', 'upsell'] as const;
+export const CLOSING_FACTS_REQUIRED = ['outcome', 'endedBy', 'upsell'] as const;
 
 /**
  * Поля фокуса «содержание продажи» и цельного разбора (focus-v3.2): когда
@@ -195,6 +210,21 @@ const OUTCOME_FACT_SPEC = `- outcome — исход разговора, один
   связь оборвалась раньше, чем начался разговор по существу, разговор не
   состоялся. Нерелевантный звонок — null.`;
 
+/**
+ * Признак «разговор закончил клиент по своим обстоятельствам» (focus-v3.9,
+ * 09.12.2026). По нему код снимает с менеджера этапы, до которых не дошли, —
+ * как при обрыве связи; поэтому модель ставит его ТОЛЬКО при прямых словах
+ * клиента о внешней причине, а не при любом «перезвоню».
+ */
+const ENDED_BY_FACT_SPEC = `- endedBy — кто закончил разговор раньше его конца: client — клиент сам
+  прямо сказал, что должен закончить по внешней причине («мне надо бежать»,
+  «меня вызывают», «начинается совещание»), и разговор на этом кончился.
+  Ставь ТОЛЬКО при таких словах клиента: это не обрыв связи (исход — по
+  общему правилу, callback_dated или postponed) и не ошибка менеджера.
+  Иначе null: «перезвоню», «давайте позже, я занят», «я подумаю», отказ,
+  прощание — обычное завершение, менеджер обязан был зафиксировать дату;
+  обрыв связи — тоже null (он в outcome и issues).`;
+
 const NEXT_STEP_KIND_FACT_SPEC = `- nextStep.kind — вид следующего шага при nextStep.set = true: presentation —
   показ системы, demo_access — тестовый доступ, offer — КП, invoice — счёт,
   callback — созвон без нового материала, other — иное. nextStep.set = false —
@@ -204,7 +234,9 @@ const NEXT_STEP_START_FACT_SPEC = `- nextStep.startSec — секунда зво
   по метке [mm:ss] расшифровки; шаг не назначен или меток нет — null.`;
 
 const OBJECTION_TOPIC_FACT_SPEC = `- objections[].topic — тема возражения для отчёта, рядом с category:
-  no_time — нет времени, отчётный период, «позвоните позже»;
+  no_time — нет времени, отчётный период, «позвоните позже» (слова клиента,
+  что он должен закончить разговор по своим обстоятельствам, — не
+  возражение, а endedBy = client);
   not_decision_maker — решает руководитель, «я не решаю» (как отказ
   обсуждать, без выхода на решающего); budget_procurement —
   нет бюджета, закупки, бюджетная организация, 44-ФЗ; has_competitor — уже
@@ -254,6 +286,7 @@ const joinSpec = (parts: readonly string[]): string => parts.join('\n');
 export const MOVEMENT_FACTS_SPEC = joinSpec([
     FACTS_SPEC_HEADER,
     OUTCOME_FACT_SPEC,
+    ENDED_BY_FACT_SPEC,
     NEXT_STEP_KIND_FACT_SPEC,
     NEXT_STEP_START_FACT_SPEC,
     OBJECTION_TOPIC_FACT_SPEC,
@@ -270,10 +303,11 @@ export const OBJECTIONS_PRICE_FACTS_SPEC = joinSpec([
     PRICES_FACT_SPEC,
 ]);
 
-/** Факты прохода «закрытие и следующий шаг»: исход, вид и время шага, допродажа. */
+/** Факты прохода «закрытие и следующий шаг»: исход, кто закончил разговор, вид и время шага, допродажа. */
 export const CLOSING_FACTS_SPEC = joinSpec([
     FACTS_SPEC_HEADER,
     OUTCOME_FACT_SPEC,
+    ENDED_BY_FACT_SPEC,
     NEXT_STEP_KIND_FACT_SPEC,
     NEXT_STEP_START_FACT_SPEC,
     UPSELL_FACT_SPEC,

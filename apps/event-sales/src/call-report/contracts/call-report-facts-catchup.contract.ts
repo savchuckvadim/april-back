@@ -40,6 +40,7 @@ export const FACTS_CATCHUP_SCHEMA = {
     },
     required: [
         'outcome',
+        'endedBy',
         'issues',
         'prices',
         'upsell',
@@ -68,9 +69,14 @@ ${FORM_FACTS_SPEC}
   во входе (та же шкала тем, что у objections[].topic); списка нет —
   пустой массив.`;
 
-/** Факты, которые отдаёт модель; структура полей — как в разборе v3.1. */
+/**
+ * Факты, которые отдаёт модель; структура полей — как в разборе v3.1.
+ * `endedBy` (focus-v3.9) — кто закончил разговор; старый ответ без поля
+ * читается как null.
+ */
 export interface FactsCatchupResult {
     outcome: string | null;
+    endedBy: string | null;
     issues: unknown[];
     prices: unknown[];
     upsell: unknown;
@@ -89,6 +95,7 @@ export function parseFactsCatchupResult(
     if (!isRecord(value)) return null;
     const {
         outcome,
+        endedBy,
         issues,
         prices,
         upsell,
@@ -109,6 +116,7 @@ export function parseFactsCatchupResult(
     }
     return {
         outcome: outcome,
+        endedBy: typeof endedBy === 'string' ? endedBy : null,
         issues,
         prices,
         upsell,
@@ -202,6 +210,7 @@ export function mergeCatchupFacts(
     const next: Record<string, unknown> = { ...userResult };
     if (gaps.includes('movement')) {
         next.outcome = facts.outcome;
+        next.endedBy = facts.endedBy;
         next.issues = facts.issues;
         next.prices = facts.prices;
         next.upsell = facts.upsell;

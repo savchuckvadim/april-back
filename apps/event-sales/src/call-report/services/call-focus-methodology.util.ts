@@ -14,7 +14,7 @@ import {
     type MethodologyVerification,
     type ResolvedMethodology,
 } from '@lib/call-lib/call-report/methodology';
-import { isConnectionLostReported } from '@lib/portal-lib/pbx/pbx-aicall-smart/type/call-report-connection-lost.util';
+import { isCallCutShort } from '@lib/portal-lib/pbx/pbx-aicall-smart/type/call-report-connection-lost.util';
 import { AgentCallAnalysisDto } from '../../agent-gate/dto/agent-analysis-request.dto';
 import {
     buildMethodologyPassPrompt,
@@ -178,9 +178,10 @@ export function toMethodologyView(
         specialist: dto.specialist,
         hvostSteps: dto.hvostSteps,
         dealProgress: dto.dealProgress,
-        // Обрыв связи — не вина менеджера: ограничители и пункты о конце
-        // разговора при нём не срабатывают (methodology-connection-lost).
-        connectionLost: isConnectionLostReported(dto),
+        // Прерванный разговор (обрыв связи или клиент закончил по своим
+        // обстоятельствам) — не вина менеджера: ограничители и пункты о
+        // конце разговора при нём не срабатывают (methodology-connection-lost).
+        connectionLost: isCallCutShort(dto),
     };
 }
 
@@ -240,7 +241,7 @@ export function modelCheckpointsOfDto(
         methodology,
         callType,
         methodologyPassOf(methodology, callType, passResult),
-        isConnectionLostReported(dto),
+        isCallCutShort(dto),
     );
 }
 

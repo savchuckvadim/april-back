@@ -2,7 +2,8 @@ import { Logger } from '@nestjs/common';
 import {
     CALL_REPORT_CONNECTION_LOST_UNREACHED_SECTIONS,
     CALL_REPORT_RISK_FLAG_DOOR_CLOSED,
-    isConnectionLostOutcome,
+    isCallCutShort,
+    isCallCutShortBeforeResult,
     isConnectionLostReported,
 } from '@lib/portal-lib/pbx/pbx-aicall-smart';
 import {
@@ -11,13 +12,20 @@ import {
 } from '../dto/agent-analysis-request.dto';
 
 /**
- * Обрыв связи — не вина менеджера (решение владельца 26.11.2026). Модель
- * может не послушаться правила из задания, поэтому код страхует разбор при
- * приёме и в фокус-разборе (до ограничителей методики):
- * - исход «связь прервалась» (оборвалось до результата): закрытие и работа с
- *   отказом — недостижимые этапы, актуальность 0 без оценки и советов;
- * - отмечен обрыв (исход ИЛИ сбой): флаг «не оставил дверь открытой» снимается
- *   вместе с доказательством — возможности оставить дверь открытой не было.
+ * Прерванный разговор — не вина менеджера (решения владельца 26.11.2026 —
+ * обрыв связи, 09.12.2026 — клиент сам закончил разговор по своим
+ * обстоятельствам, признак `endedBy`). Модель может не послушаться правила
+ * из задания, поэтому код страхует разбор при приёме и в фокус-разборе (до
+ * ограничителей методики) одним предикатом с остальными читателями
+ * (isCallCutShort, portal-lib):
+ * - прервано до результата (исход «связь прервалась» либо клиент закончил
+ *   разговор без договорённости и без отказа — isCallCutShortBeforeResult):
+ *   закрытие и работа с отказом — недостижимые этапы, актуальность 0 без
+ *   оценки и советов. Успел менеджер при словах клиента зафиксировать дату
+ *   («перезвон с датой») или шаг — закрытие состоялось и оценивается;
+ * - разговор прерван (обрыв — исход ИЛИ сбой — либо завершение клиентом):
+ *   флаг «не оставил дверь открытой» снимается вместе с доказательством —
+ *   возможности оставить дверь открытой не было.
  * `where` — чей разбор, для журнала: «transcription N» при приёме и
  * «Фокус-разбор (портал)» в фокус-разборе, где номера расшифровки ещё нет.
  * Итоговая оценка здесь не пересчитывается. Чистые идемпотентные функции:
@@ -30,6 +38,12 @@ const UNREACHED: ReadonlySet<string> = new Set(
 
 const isLiveUnreached = (section: AgentSectionAnalysisDto): boolean =>
     UNREACHED.has(section.section) && section.relevance > 0;
+
+/** Подпись причины в журнале: обрыв связи или завершение разговора клиентом. */
+const cutShortLabel = (dto: AgentCallAnalysisDto): string =>
+    isConnectionLostReported(dto)
+        ? 'Обрыв связи'
+        : 'Клиент закончил разговор по своим обстоятельствам';
 
 /**
  * Раздел, которого разговор не достиг: актуальность 0, без оценки, текстов,
@@ -44,7 +58,7 @@ const unreachedOf = (
 });
 
 /**
- * Случай А — исход «связь прервалась»: актуальные закрытие и работа с
+ * Случай А — разговор прерван до результата: актуальные закрытие и работа с
  * отказом становятся неактуальными. Строка в журнал на каждый раздел.
  */
 export function neutralizeUnreachedSections(
@@ -52,13 +66,17 @@ export function neutralizeUnreachedSections(
     dto: AgentCallAnalysisDto,
     logger: Pick<Logger, 'log'>,
 ): AgentCallAnalysisDto {
-    if (!isConnectionLostOutcome(dto) || !dto.sections?.some(isLiveUnreached)) {
+    if (
+        !isCallCutShortBeforeResult(dto) ||
+        !dto.sections?.some(isLiveUnreached)
+    ) {
         return dto;
     }
+    const label = cutShortLabel(dto);
     const sections = dto.sections.map(section => {
         if (!isLiveUnreached(section)) return section;
         logger.log(
-            `Обрыв связи: раздел ${section.section} (актуальность ${section.relevance}) ` +
+            `${label}: раздел ${section.section} (актуальность ${section.relevance}) ` +
                 `стал неактуальным — разговор до него не дошёл (${where})`,
         );
         return unreachedOf(section);
@@ -67,22 +85,22 @@ export function neutralizeUnreachedSections(
 }
 
 /**
- * Случай Б — отмечен обрыв связи (исход или сбой): флаг «не оставил дверь
- * открытой» и его доказательство снимаются. Строка в журнал.
+ * Случай Б — разговор прерван (обрыв связи или завершение клиентом): флаг
+ * «не оставил дверь открытой» и его доказательство снимаются. Строка в журнал.
  */
 export function dropDoorClosedFlag(
     where: string,
     dto: AgentCallAnalysisDto,
     logger: Pick<Logger, 'log'>,
 ): AgentCallAnalysisDto {
-    if (!isConnectionLostReported(dto)) return dto;
+    if (!isCallCutShort(dto)) return dto;
     const isDoor = (flag: string): boolean =>
         flag === CALL_REPORT_RISK_FLAG_DOOR_CLOSED;
     const hasFlag = dto.riskFlags?.some(isDoor) === true;
     const hasEvidence = dto.riskEvidence?.some(item => isDoor(item.flag));
     if (!hasFlag && !hasEvidence) return dto;
     logger.log(
-        `Обрыв связи: флаг ${CALL_REPORT_RISK_FLAG_DOOR_CLOSED} снят — ` +
+        `${cutShortLabel(dto)}: флаг ${CALL_REPORT_RISK_FLAG_DOOR_CLOSED} снят — ` +
             `оставить дверь открытой было нельзя (${where})`,
     );
     return {
@@ -100,7 +118,7 @@ export function dropDoorClosedFlag(
     };
 }
 
-/** Все правила обрыва связи за один шаг — так их зовут и приём, и фокус-разбор. */
+/** Все правила прерванного разговора за один шаг — так их зовут и приём, и фокус-разбор. */
 export function applyConnectionLostRules(
     where: string,
     dto: AgentCallAnalysisDto,

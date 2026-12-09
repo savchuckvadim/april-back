@@ -9,7 +9,7 @@
  */
 import {
     CALL_REPORT_ACTIVE_RISK_FLAG_CODES,
-    isConnectionLostReported,
+    isCallCutShort,
 } from '@lib/portal-lib/pbx/pbx-aicall-smart';
 import {
     resolveManagerSignal,
@@ -61,6 +61,7 @@ const objectionsOf = (value: unknown): ManagerSignalObjection[] =>
         handled: boolOrNull(record.handled),
         outcome: textOrNull(record.outcome),
         reaction: textOrNull(record.reaction),
+        topic: textOrNull(record.topic),
     }));
 
 const sectionsOf = (value: unknown): ManagerSignalSection[] =>
@@ -77,15 +78,19 @@ const sectionsOf = (value: unknown): ManagerSignalSection[] =>
             : [],
     );
 
-/** Обрыв связи в разборе строки шины: исход или сбой «связь прервалась». */
-const connectionLostOf = (value: unknown): boolean => {
+/**
+ * Разговор прерван по разбору строки шины: исход или сбой «связь прервалась»
+ * либо клиент закончил разговор по своим обстоятельствам (report.endedBy).
+ */
+const cutShortOf = (value: unknown): boolean => {
     const report = asRecord(value);
     if (!report) return false;
-    return isConnectionLostReported({
+    return isCallCutShort({
         outcome: textOrNull(report.outcome),
         issues: recordsOf(report.issues).flatMap(issue =>
             typeof issue.code === 'string' ? [{ code: issue.code }] : [],
         ),
+        endedBy: textOrNull(report.endedBy),
     });
 };
 
@@ -104,7 +109,7 @@ export function signalViewOf(
         needsFound: boolOrNull(style?.needsFound),
         spiralsFull: numOrNull(methodology?.spiralsFull),
         outcome: textOrNull(asRecord(row.report)?.outcome),
-        ...(connectionLostOf(row.report) ? { connectionLost: true } : {}),
+        ...(cutShortOf(row.report) ? { cutShort: true } : {}),
     };
 }
 

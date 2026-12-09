@@ -133,7 +133,12 @@ export const METHODOLOGY_FACT_FIELDS = [
     'spiralsWithoutNeed',
     'spiralsWithoutQuestion',
     'dealProgressScore',
-    /** В разборе отмечен обрыв связи: исход или сбой «связь прервалась». */
+    /**
+     * Разговор прерван (isCallCutShort): обрыв связи — исход или сбой
+     * «связь прервалась» — либо клиент закончил разговор по своим
+     * обстоятельствам (focus-v3.9, 09.12.2026). Имя поля прежнее: на него
+     * ссылаются условия методик порталов.
+     */
     'connectionLost',
 ] as const;
 export type MethodologyFactField = (typeof METHODOLOGY_FACT_FIELDS)[number];

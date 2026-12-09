@@ -37,6 +37,17 @@ export const CALL_REPORT_OUTCOME_POSTPONED =
 /** Исход «без содержательного контакта»: до разговора по существу не дошло. */
 export const CALL_REPORT_OUTCOME_NO_CONTACT =
     'no_contact' satisfies CallReportOutcomeCode;
+/**
+ * Исходы, при которых разговор дошёл до результата: договорённость (шаг
+ * или перезвон с датой) либо отказ. У прерванного разговора (обрыв связи,
+ * клиент закончил по своим обстоятельствам) с другим исходом результата
+ * нет — закрытие и работа с отказом недостижимы (call-report-connection-lost.util).
+ */
+export const CALL_REPORT_RESULT_OUTCOME_CODES = [
+    'advanced',
+    'callback_dated',
+    'refused',
+] as const satisfies readonly CallReportOutcomeCode[];
 export const CALL_REPORT_OUTCOME_ITEMS = [
     {
         CODE: 'advanced',
@@ -51,6 +62,28 @@ export const CALL_REPORT_OUTCOME_ITEMS = [
 ] as const satisfies readonly (CallReportSmartEnumItem & {
     CODE: CallReportOutcomeCode;
 })[];
+
+/**
+ * Кто закончил разговор раньше его естественного конца (focus-v3.9,
+ * 09.12.2026, решение владельца): `client` — клиент сам сказал, что должен
+ * закончить по внешней причине («мне надо бежать», «меня вызывают»,
+ * «начинается совещание»). Это не обрыв связи (исход по общему правилу —
+ * «перезвон с датой» или «отложено») и не ошибка менеджера: этапы, до
+ * которых разговор не дошёл, недостижимы, как при обрыве. «Перезвоню»,
+ * «давайте позже, я занят», «я подумаю», отказ — обычное завершение, не
+ * признак. Признак внутренний: в поля смарта не пишется, живёт в
+ * `user_result` разбора и lite-проекции; null — обычное завершение.
+ */
+export const CALL_REPORT_ENDED_BY_CODES = ['client'] as const;
+export type CallReportEndedByCode = (typeof CALL_REPORT_ENDED_BY_CODES)[number];
+/** Разговор закончил клиент по своим обстоятельствам — единственное место кода. */
+export const CALL_REPORT_ENDED_BY_CLIENT =
+    'client' satisfies CallReportEndedByCode;
+export const isCallReportEndedByCode = (
+    value: unknown,
+): value is CallReportEndedByCode =>
+    typeof value === 'string' &&
+    (CALL_REPORT_ENDED_BY_CODES as readonly string[]).includes(value);
 
 /** Вид следующего шага при nextStep.set = true. */
 export const CALL_REPORT_NEXT_STEP_KINDS = [
@@ -107,7 +140,9 @@ export const CALL_REPORT_OBJECTION_TOPICS = [
 ] as const;
 export type CallReportObjectionTopic =
     (typeof CALL_REPORT_OBJECTION_TOPICS)[number];
-/** Темы «уже есть другая система» и «другое» — единственное место кодов. */
+/** Темы «нет времени», «уже есть другая система» и «другое» — единственное место кодов. */
+export const CALL_REPORT_OBJECTION_TOPIC_NO_TIME =
+    'no_time' satisfies CallReportObjectionTopic;
 export const CALL_REPORT_OBJECTION_TOPIC_HAS_COMPETITOR =
     'has_competitor' satisfies CallReportObjectionTopic;
 export const CALL_REPORT_OBJECTION_TOPIC_OTHER =

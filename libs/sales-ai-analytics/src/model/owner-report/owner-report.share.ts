@@ -1,4 +1,4 @@
-import { isConnectionLostReported } from '@lib/portal-lib/pbx/pbx-aicall-smart/type/call-report-connection-lost.util';
+import { isCallCutShort } from '@lib/portal-lib/pbx/pbx-aicall-smart/type/call-report-connection-lost.util';
 import { CALL_REPORT_OUTCOME_CONNECTION_LOST } from '@lib/portal-lib/pbx/pbx-aicall-smart/type/pbx-aicall-report-facts.type';
 import { isNextStepUnknownBy } from '../next-step-known';
 import type { OwnerReportCall, OwnerShare } from './owner-report.types';
@@ -68,19 +68,22 @@ export const isConnectionLostCall = (
 ): boolean => call.outcome === CALL_REPORT_OUTCOME_CONNECTION_LOST;
 
 /**
- * Шаг с датой для доли «шаг с датой»: разговор, в разборе которого отмечен
- * обрыв связи (исход или сбой), без даты шага — «неизвестно» (null), в долю
- * не входит (правило — next-step-known).
+ * Шаг с датой для доли «шаг с датой»: прерванный разговор (обрыв связи —
+ * исход или сбой — либо клиент закончил по своим обстоятельствам) без даты
+ * шага — «неизвестно» (null), в долю не входит (правило — next-step-known).
+ * `endedBy` у строки может отсутствовать — старые свёртки его не несут.
  */
 export const nextStepDatedOf = (
-    call: Pick<OwnerReportCall, 'outcome' | 'issues' | 'nextStepDated'>,
+    call: Pick<OwnerReportCall, 'outcome' | 'issues' | 'nextStepDated'> &
+        Partial<Pick<OwnerReportCall, 'endedBy'>>,
 ): boolean | null => {
-    const connectionLost = isConnectionLostReported({
+    const cutShort = isCallCutShort({
         outcome: call.outcome,
         issues: call.issues?.map(code => ({ code })) ?? null,
+        endedBy: call.endedBy ?? null,
     });
 
-    return isNextStepUnknownBy(connectionLost, call.nextStepDated)
+    return isNextStepUnknownBy(cutShort, call.nextStepDated)
         ? null
         : call.nextStepDated;
 };

@@ -208,7 +208,11 @@ export interface MethodologyAnalysisView {
     specialist?: string | null;
     hvostSteps?: MethodologyHvostView | null;
     dealProgress?: DealProgressResult | null;
-    /** В разборе отмечен обрыв связи (исход или сбой); нет — признак не передан. */
+    /**
+     * Разговор прерван (isCallCutShort): обрыв связи (исход или сбой) или
+     * клиент закончил разговор по своим обстоятельствам; нет — признак не
+     * передан. Имя поля прежнее — факт методики `connectionLost`.
+     */
     connectionLost?: boolean;
 }
 

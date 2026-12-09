@@ -12,7 +12,9 @@ import {
     ValidateNested,
 } from 'class-validator';
 import {
+    CALL_REPORT_ENDED_BY_CODES,
     CALL_REPORT_OUTCOME_CODES,
+    type CallReportEndedByCode,
     type CallReportOutcomeCode,
 } from '@lib/call-lib';
 import { AgentCallAnalysisClassificationDto } from './agent-call-analysis-classification.dto';
@@ -279,6 +281,22 @@ export class AgentCallAnalysisContentDto extends AgentCallAnalysisClassification
     @IsString()
     @IsIn(CALL_REPORT_OUTCOME_CODES as unknown as string[])
     outcome?: CallReportOutcomeCode | null;
+
+    @ApiPropertyOptional({
+        description:
+            'Кто закончил разговор раньше его конца (focus-v3.9): client — ' +
+            'клиент сам сказал, что должен закончить по внешней причине ' +
+            '(«мне надо бежать», «меня вызывают»); это не обрыв связи и не ' +
+            'ошибка менеджера. null — обычное завершение. Признак ' +
+            'внутренний: в карточку Битрикса не пишется.',
+        enum: CALL_REPORT_ENDED_BY_CODES,
+        nullable: true,
+        example: null,
+    })
+    @IsOptional()
+    @IsString()
+    @IsIn(CALL_REPORT_ENDED_BY_CODES as unknown as string[])
+    endedBy?: CallReportEndedByCode | null;
 
     @ApiPropertyOptional({
         description:

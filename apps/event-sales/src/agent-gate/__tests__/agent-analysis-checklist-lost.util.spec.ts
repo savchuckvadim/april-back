@@ -17,13 +17,15 @@ import { renderMethodologyComments } from '../services/agent-analysis-text-rende
 
 /**
  * Правило портала «чек-листы при обрыве связи» (connection_lost) после
- * модели: при ИСХОДЕ «связь прервалась» пункты «Хвоста» и 5К со значением
- * «нет» — «не оценивалось» (null), итоги — «не оценён» (null), выполненные
- * пункты остаются. Сбой «связь прервалась» в списке сбоев правило не
- * включает. Старый разбор без метки не меняется.
+ * модели: при ИСХОДЕ «связь прервалась» — а с версии 2 (09.12.2026) и когда
+ * клиент закончил разговор по своим обстоятельствам (endedBy = client) без
+ * договорённости и без отказа — пункты «Хвоста» и 5К со значением «нет» —
+ * «не оценивалось» (null), итоги — «не оценён» (null), выполненные пункты
+ * остаются. Сбой «связь прервалась» в списке сбоев правило не включает.
+ * Старый разбор без метки не меняется.
  */
 
-const TAG = 'connection-lost@1';
+const TAG = 'connection-lost@2';
 const VERSIONS: AgentAnalysisVersionsDto = {
     prompt: 'focus-v3.5-2026-11-26',
     rubric: 'sections-7-v2',
@@ -143,6 +145,57 @@ describe('applyChecklistLostRule', () => {
         expect(applyChecklistLostRule('t', cold, 'cold-demo@1', logger)).toBe(
             cold,
         );
+    });
+});
+
+/**
+ * Версия 2 правила (09.12.2026): клиент сам закончил разговор по своим
+ * обстоятельствам (endedBy = client) при исходе без договорённости и без
+ * отказа — чек-листы как при обрыве; успел менеджер договориться — как
+ * обычно.
+ */
+describe('applyChecklistLostRule: клиент закончил разговор по своим обстоятельствам', () => {
+    beforeEach(() => logger.log.mockClear());
+
+    it('исход «отложено» и endedBy = client: «нет» → «не оценивалось», итоги — «не оценён», причина в журнале', () => {
+        const result = applyChecklistLostRule(
+            't 7',
+            analysis({ outcome: 'postponed', endedBy: 'client' }),
+            TAG,
+            logger,
+        );
+
+        expect(result.hvostSteps).toEqual({
+            desire: null,
+            offered: true,
+            priceReaction: null,
+            decisionProcess: null,
+            decisionWay: null,
+        });
+        expect(result.fiveKDone).toBeNull();
+        expect(result.hvostDone).toBeNull();
+        expect(result.outcome).toBe('postponed');
+        expect(logger.log).toHaveBeenCalledWith(
+            expect.stringContaining('клиент закончил разговор'),
+        );
+    });
+
+    it('успел договориться («перезвон с датой», «продвинут») или клиент отказал — тот же объект', () => {
+        for (const outcome of ['callback_dated', 'advanced', 'refused']) {
+            const agreed = analysis({
+                outcome: outcome as never,
+                endedBy: 'client',
+            });
+            expect(applyChecklistLostRule('t', agreed, TAG, logger)).toBe(
+                agreed,
+            );
+        }
+        expect(logger.log).not.toHaveBeenCalled();
+    });
+
+    it('признак null — обычное завершение: модельные «нет» остаются', () => {
+        const usual = analysis({ outcome: 'postponed', endedBy: null });
+        expect(applyChecklistLostRule('t', usual, TAG, logger)).toBe(usual);
     });
 });
 

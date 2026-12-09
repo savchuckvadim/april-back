@@ -20,8 +20,8 @@ import { CALL_COLD_DEMO_BLOCK } from '../contracts/call-cold-demo.contract';
  * блоков с другими правилами.
  */
 describe('правило разбора agreed_step: подключение', () => {
-    it('версия 3, типы воронки продажи, блока классификатора нет', () => {
-        expect(CALL_AGREED_STEP_RULE_VERSION).toBe(3);
+    it('версия 4 (09.12.2026: исключение для завершения разговора клиентом), типы воронки продажи, блока классификатора нет', () => {
+        expect(CALL_AGREED_STEP_RULE_VERSION).toBe(4);
         expect(CALL_REPORT_AGREED_STEP_CALL_TYPES).toEqual([
             'cold',
             'site_lead',
@@ -31,7 +31,7 @@ describe('правило разбора agreed_step: подключение', ()
             'decision',
         ]);
         expect(ANALYSIS_RULE_SPECS.agreed_step).toEqual({
-            version: 3,
+            version: 4,
             callTypes: CALL_REPORT_AGREED_STEP_CALL_TYPES,
             block: CALL_AGREED_STEP_BLOCK,
             classifyBlock: '',
@@ -48,7 +48,7 @@ describe('правило разбора agreed_step: подключение', ()
                 CALL_AGREED_STEP_BLOCK,
             );
             expect(analysisRulesTagForType(['agreed_step'], callType)).toBe(
-                'agreed-step@3',
+                'agreed-step@4',
             );
         }
         for (const callType of [
@@ -77,13 +77,13 @@ describe('правило разбора agreed_step: подключение', ()
             CALL_COLD_DEMO_BLOCK + CALL_AGREED_STEP_BLOCK,
         );
         expect(analysisRulesTagForType(all, 'call')).toBe(
-            'cold-demo@1,agreed-step@3',
+            'cold-demo@1,agreed-step@4',
         );
         expect(renderAnalysisRulesBlock(all, 'presentation')).toBe(
             CALL_CHECKLIST_LOST_BLOCK + CALL_AGREED_STEP_BLOCK,
         );
         expect(analysisRulesTagForType(all, 'presentation')).toBe(
-            'connection-lost@1,agreed-step@3',
+            'connection-lost@2,agreed-step@4',
         );
         expect(renderAnalysisRulesBlock(all, 'site_lead')).toBe(
             CALL_AGREED_STEP_BLOCK,
@@ -104,6 +104,9 @@ describe('правило разбора agreed_step: подключение', ()
             'nextStep.date и nextStep.time не заполняй',
             'ПУНКТ «5. ВЫХОД НА РЕШЕНИЕ» ЧЕК-ЛИСТА «ХВОСТ»',
             'hvostDone = false',
+            // Версия 4: клиент закончил разговор — пункт не ✗, «Хвост» не false.
+            'в фактах endedBy = client) до выхода на решение',
+            'пункт не ✗, а null (не дошли), и «Хвост» из-за него не false (hvostDone = null)',
             'outcome = callback_dated: созвон — не продвижение',
             'КП счётом и договором не считается',
             'productsOffered пустой',

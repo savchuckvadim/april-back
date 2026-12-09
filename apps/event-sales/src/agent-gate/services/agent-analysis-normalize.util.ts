@@ -9,6 +9,7 @@ import {
 import { reconcileAgreedStepOutcome } from './agent-analysis-agreed-step.util';
 import { applyConnectionLostRules } from './agent-analysis-connection-lost.util';
 import { applyAnalysisDisplayRules } from './agent-analysis-display-rules.util';
+import { normalizeEndedBy } from './agent-analysis-ended-by.util';
 import { stripAnalysisJsonTails } from './agent-analysis-json-tail.util';
 import { reconcileNoContactOutcome } from './agent-analysis-no-contact.util';
 import { reconcileOutcomeWithNextStep } from './agent-analysis-outcome.util';
@@ -64,11 +65,17 @@ export function normalizeAgentAnalysis(
         ),
         logger,
     );
-    // Обрыв связи — не вина менеджера (26.11.2026): недостижимые разделы и
-    // флаг «дверь» страхуются кодом, если модель не послушалась задания.
+    // Прерванный разговор — не вина менеджера (обрыв связи 26.11.2026,
+    // клиент закончил разговор 09.12.2026): признак endedBy приводится к
+    // справочнику, недостижимые разделы и флаг «дверь» страхуются кодом,
+    // если модель не послушалась задания.
     const reached = applyConnectionLostRules(
         `transcription ${transcriptionId}`,
-        consistent,
+        normalizeEndedBy(
+            `transcription ${transcriptionId}`,
+            consistent,
+            logger,
+        ),
         logger,
     );
     // Правила разбора портала (02.12.2026) — по метке правил самого

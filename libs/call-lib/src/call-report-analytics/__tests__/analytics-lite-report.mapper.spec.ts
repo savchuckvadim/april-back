@@ -59,12 +59,21 @@ describe('mapLiteReport', () => {
                 companyNamed: false,
                 offerQuestion: 'evasive',
             },
+            // Признака «кто закончил разговор» в этом разборе нет — null.
+            endedBy: null,
         });
     });
 
     it('старый разбор без фактов и отсутствие разбора — пустые факты', () => {
         expect(mapLiteReport({ score: 7 })).toEqual(emptyReport());
         expect(mapLiteReport(null)).toEqual(emptyReport());
+        expect(emptyReport().endedBy).toBeNull();
+    });
+
+    it('endedBy (focus-v3.9): строка переносится как есть, не строка — null', () => {
+        expect(mapLiteReport({ endedBy: 'client' }).endedBy).toBe('client');
+        expect(mapLiteReport({ endedBy: null }).endedBy).toBeNull();
+        expect(mapLiteReport({ endedBy: 7 }).endedBy).toBeNull();
     });
 
     it('чужие типы значений в факты не попадают', () => {

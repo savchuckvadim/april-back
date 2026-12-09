@@ -1,5 +1,6 @@
 import type { AnalyticsLiteReportFacts } from '@lib/call-lib/call-report-analytics/types/analytics-lite.types';
 import {
+    CALL_REPORT_ENDED_BY_CLIENT,
     CALL_REPORT_ISSUE_CONNECTION_LOST,
     CALL_REPORT_OUTCOME_CODES,
     CALL_REPORT_OUTCOME_CONNECTION_LOST,
@@ -35,6 +36,16 @@ export const REFUSED_REPORT = reportWith('refused');
 export const REFUSED_LOST_ISSUE_REPORT: AnalyticsLiteReportFacts = {
     ...reportWith('refused'),
     issues: [{ code: CALL_REPORT_ISSUE_CONNECTION_LOST, quote: null }],
+};
+
+/**
+ * Клиент закончил разговор по своим обстоятельствам (focus-v3.9): исход
+ * обычный — «отложено», признак endedBy = client. Для показателей шага —
+ * тот же прерванный разговор, что и обрыв.
+ */
+export const ENDED_BY_CLIENT_REPORT: AnalyticsLiteReportFacts = {
+    ...reportWith('postponed'),
+    endedBy: CALL_REPORT_ENDED_BY_CLIENT,
 };
 
 /** Шаг не назначен. */
