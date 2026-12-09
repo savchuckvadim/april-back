@@ -43,6 +43,7 @@ const makeBuilder = (analysisRules: string[] | undefined) => {
         getEntityFieldByCode: jest.fn().mockReturnValue(null),
         getDealCategories: jest.fn().mockReturnValue([]),
         getLeadCategories: jest.fn().mockReturnValue([]),
+        getTimezone: jest.fn().mockReturnValue('Europe/Moscow'),
     };
     const transcriptionStore = {
         findRecentByEntity: jest.fn().mockResolvedValue([]),
