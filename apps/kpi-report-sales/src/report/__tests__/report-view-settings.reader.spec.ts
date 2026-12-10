@@ -91,15 +91,35 @@ describe('ReportViewSettingsReader', () => {
 });
 
 describe('EventTagTitlesReader', () => {
-    it('каталога признаков в схеме нет — встроенные названия, настройки не читаются', async () => {
-        const appSettings = { resolve: jest.fn() };
-        const reader = new EventTagTitlesReader(
-            appSettings as unknown as PortalAppSettingsService,
-        );
+    const readerWith = (resolve: jest.Mock) =>
+        new EventTagTitlesReader({
+            resolve,
+        } as unknown as PortalAppSettingsService);
 
-        await expect(reader.read('a.bitrix24.ru')).resolves.toEqual({
-            taken_to_work: 'Взят в работу',
+    it('названия — из каталога eventTags настроек «Звонков» плюс автоматические', async () => {
+        const resolve = jest.fn().mockResolvedValue({
+            eventTags: JSON.stringify([
+                { code: 'law_forum', title: 'Юрфорум' },
+            ]),
         });
-        expect(appSettings.resolve).not.toHaveBeenCalled();
+
+        await expect(
+            readerWith(resolve).read('a.bitrix24.ru'),
+        ).resolves.toEqual({
+            taken_to_work: 'Взят в работу',
+            law_forum: 'Юрфорум',
+        });
+        expect(resolve).toHaveBeenCalledWith(
+            'a.bitrix24.ru',
+            EnumPortalAppCode.eventSales,
+        );
+    });
+
+    it('настройки не читаются — только автоматические, отчёт не падает', async () => {
+        const resolve = jest.fn().mockRejectedValue(new Error('db'));
+
+        await expect(
+            readerWith(resolve).read('a.bitrix24.ru'),
+        ).resolves.toEqual({ taken_to_work: 'Взят в работу' });
     });
 });

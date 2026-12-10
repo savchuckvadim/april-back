@@ -240,7 +240,7 @@ export class PortalViewUseCase {
             this.points.forDomain(domain),
             knownIndicators ??
                 this.indicatorsOrEmpty(domain, viewSwitchesOfState(view)),
-            this.breakdownOptionsOrEmpty(domain),
+            this.breakdownOptionsOrEmpty(domain, viewSwitchesOfState(view)),
         ]);
         return {
             view,
@@ -250,18 +250,13 @@ export class PortalViewUseCase {
         };
     }
 
-    /**
-     * Каталог для ответа. Чтение настроек идёт при каждом открытии отчёта:
-     * сбой чтения портала не должен его ронять — без каталога страница
-     * настроек покажет пустой список названий, а вкладки, графики и бейджи
-     * продолжат работать.
-     */
     /** Признаки и показатели для подколонок; сбой чтения — пусто (как каталог). */
     private async breakdownOptionsOrEmpty(
         domain: string,
+        switches: ReportViewOptions,
     ): Promise<PortalViewBreakdownOptions> {
         try {
-            return await this.indicators.breakdownOptions(domain);
+            return await this.indicators.breakdownOptions(domain, switches);
         } catch (error) {
             this.logger.warn(
                 `Признаки и показатели подколонок портала ${domain} не прочитаны: ${(error as Error).message}`,
@@ -270,6 +265,12 @@ export class PortalViewUseCase {
         }
     }
 
+    /**
+     * Каталог для ответа. Чтение настроек идёт при каждом открытии отчёта:
+     * сбой чтения портала не должен его ронять — без каталога страница
+     * настроек покажет пустой список названий, а вкладки, графики и бейджи
+     * продолжат работать.
+     */
     private async indicatorsOrEmpty(
         domain: string,
         switches?: ReportViewOptions,

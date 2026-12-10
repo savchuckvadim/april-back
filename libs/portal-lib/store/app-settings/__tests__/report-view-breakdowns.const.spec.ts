@@ -1,7 +1,6 @@
 import {
     clientTypeBucketOf,
     isReportBreakdownColumnCode,
-    parseEventTagTitles,
     parseReportViewClientTypeSplit,
     parseReportViewTagColumns,
     reportClientTypeColumnCode,
@@ -46,6 +45,8 @@ describe('report_view_tag_columns', () => {
             { tag: 'law_forum', indicators: ['presentation_done', 'x y'] },
             { tag: 'Bad', indicators: ['call_done'] },
             { tag: 'a__b', indicators: ['call_done'] },
+            { tag: 'tail_', indicators: ['call_done'] },
+            { tag: 'x'.repeat(41), indicators: ['call_done'] },
             {
                 tag: 'law_forum',
                 indicators: ['presentation_done', 'call_done'],
@@ -88,29 +89,5 @@ describe('report_view_client_type_split', () => {
         ).toEqual(['call_done', 'call_done__tag__law_forum']);
         expect(parseReportViewClientTypeSplit(5)).toEqual([]);
         expect(serializeReportViewClientTypeSplit(['a', 'a', 'b'])).toBe('a,b');
-    });
-});
-
-describe('названия признаков из каталога event_tags', () => {
-    it('каталог перекрывает встроенные, битые записи пропускаются', () => {
-        expect(
-            parseEventTagTitles(
-                JSON.stringify([
-                    { code: 'law_forum', title: ' Юрфорум ', types: [] },
-                    { code: 'taken_to_work', title: 'Взял в работу' },
-                    { code: 'no_title' },
-                    'мусор',
-                ]),
-            ),
-        ).toEqual({ law_forum: 'Юрфорум', taken_to_work: 'Взял в работу' });
-    });
-
-    it('пусто и битый JSON — только встроенные', () => {
-        expect(parseEventTagTitles('')).toEqual({
-            taken_to_work: 'Взят в работу',
-        });
-        expect(parseEventTagTitles('[')).toEqual({
-            taken_to_work: 'Взят в работу',
-        });
     });
 });

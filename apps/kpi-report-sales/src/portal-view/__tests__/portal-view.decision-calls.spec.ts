@@ -163,6 +163,36 @@ describe('PortalViewIndicatorsService: звонки по решению отде
         await service.forDomain(DOMAIN, { dueEnabled: true });
         expect(view.read).toHaveBeenCalledWith(DOMAIN);
     });
+
+    it('варианты подколонок: включено на портале — колонки звонка по решению есть в выборе', async () => {
+        const { service } = buildService(true);
+
+        const { breakdownBases } = await service.breakdownOptions(DOMAIN);
+
+        expect(breakdownBases).toEqual(
+            expect.arrayContaining([
+                'call_in_progress_plan',
+                'call_in_progress_done',
+            ]),
+        );
+    });
+
+    it('варианты подколонок: выключено — колонок звонка по решению нет; переданный состав главнее', async () => {
+        const { service, view } = buildService(false);
+
+        const off = await service.breakdownOptions(DOMAIN);
+        expect(off.breakdownBases).not.toContain('call_in_progress_done');
+
+        const on = await service.breakdownOptions(DOMAIN, {
+            dueEnabled: false,
+            decisionCallsEnabled: true,
+            tasksOverdueEnabled: false,
+            tagColumns: [],
+            clientTypeSplit: [],
+        });
+        expect(on.breakdownBases).toContain('call_in_progress_done');
+        expect(view.read).toHaveBeenCalledTimes(1);
+    });
 });
 
 describe('PortalViewUseCase: звонки по решению отдельно', () => {
@@ -211,7 +241,7 @@ describe('PortalViewUseCase: звонки по решению отдельно',
         );
     });
 
-    it('get: каталог считается с обоими флагами прочитанного вида', async () => {
+    it('get: каталог и варианты подколонок считаются с флагами прочитанного вида', async () => {
         const { useCase, indicators, reader } = buildUseCase(GROUP_ACCESS);
         reader.read.mockResolvedValue({
             ...DEFAULT_VIEW,
@@ -221,12 +251,17 @@ describe('PortalViewUseCase: звонки по решению отдельно',
         const response = await useCase.get(base);
 
         expect(response.view.decisionCallsEnabled).toBe(true);
-        expect(indicators.forDomain).toHaveBeenLastCalledWith(DOMAIN, {
+        const switches = {
             dueEnabled: false,
             decisionCallsEnabled: true,
             tasksOverdueEnabled: false,
             tagColumns: [],
             clientTypeSplit: [],
-        });
+        };
+        expect(indicators.forDomain).toHaveBeenLastCalledWith(DOMAIN, switches);
+        expect(indicators.breakdownOptions).toHaveBeenLastCalledWith(
+            DOMAIN,
+            switches,
+        );
     });
 });

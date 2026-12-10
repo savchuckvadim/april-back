@@ -3,7 +3,9 @@ import {
     AUTO_EVENT_TAGS,
     EVENT_TAG_LIMITS,
     eventTagAppliesTo,
+    eventTagTitles,
     isAutoEventTagCode,
+    isEventTagCode,
     parseEventTags,
 } from '../lib/event-tags.const';
 
@@ -137,5 +139,54 @@ describe('каталог признаков событий: применимос
         expect(AUTO_EVENT_TAGS).toEqual([
             { code: 'taken_to_work', title: 'Взят в работу' },
         ]);
+    });
+});
+
+describe('каталог признаков событий: код признака и названия', () => {
+    it('один строгий шаблон: без «__», без «_» на конце, с буквы, не длиннее предела', () => {
+        expect(isEventTagCode('law_forum')).toBe(true);
+        expect(isEventTagCode('a1_b2')).toBe(true);
+        expect(isEventTagCode('a__b')).toBe(false);
+        expect(isEventTagCode('tail_')).toBe(false);
+        expect(isEventTagCode('_a')).toBe(false);
+        expect(isEventTagCode('1a')).toBe(false);
+        expect(isEventTagCode('Law')).toBe(false);
+        expect(isEventTagCode('a'.repeat(EVENT_TAG_LIMITS.codeLength))).toBe(
+            true,
+        );
+        expect(
+            isEventTagCode('a'.repeat(EVENT_TAG_LIMITS.codeLength + 1)),
+        ).toBe(false);
+        expect(isEventTagCode(5)).toBe(false);
+    });
+
+    it('каталог не принимает коды, которые отчёт бы отбросил', () => {
+        expect(
+            parseEventTags([
+                { code: 'a__b', title: 'A' },
+                { code: 'tail_', title: 'T' },
+                { code: 'ok', title: 'Ок' },
+            ]).map(tag => tag.code),
+        ).toEqual(['ok']);
+    });
+
+    it('названия: автоматические всегда, каталог добавляет свои, автоматические не перекрывает', () => {
+        expect(
+            eventTagTitles(
+                JSON.stringify([
+                    { code: 'law_forum', title: ' Юрфорум ', types: [] },
+                    { code: 'taken_to_work', title: 'Взял в работу' },
+                    { code: 'no_title' },
+                    'мусор',
+                ]),
+            ),
+        ).toEqual({ law_forum: 'Юрфорум', taken_to_work: 'Взят в работу' });
+    });
+
+    it('пусто и битый JSON — только автоматические', () => {
+        const auto = { taken_to_work: 'Взят в работу' };
+        expect(eventTagTitles('')).toEqual(auto);
+        expect(eventTagTitles('[')).toEqual(auto);
+        expect(eventTagTitles(null)).toEqual(auto);
     });
 });

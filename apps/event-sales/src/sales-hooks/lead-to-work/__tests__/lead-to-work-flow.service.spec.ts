@@ -1953,11 +1953,12 @@ describe('LeadToWorkFlowService.queueJoin', () => {
 });
 
 /*
- * «Взят в работу» (отчёт alfacentr, 10.12.2026): только когда основная
- * сделка создаётся этим батчем. Переиспользованная наша основная и
- * повторная заявка к открытой основной — работа уже взята, признака нет.
+ * «Взят в работу» (отчёт alfacentr, решение владельца 10.12.2026): плановая
+ * запись потока ставится всегда — новая основная, переиспользованная наша и
+ * повторная заявка к открытой основной (признак ставит LeadToWorkKpiService).
+ * Тип клиента: компания → строка существующей основной → лид.
  */
-describe('LeadToWorkFlowService — признак «Взят в работу»', () => {
+describe('LeadToWorkFlowService — плановая запись «Взят в работу»', () => {
     const plannedOf = (run: () => void): ILeadToWorkKpiPlanned => {
         const spy = jest
             .spyOn(LeadToWorkKpiService.prototype, 'queuePlanned')
@@ -1982,19 +1983,19 @@ describe('LeadToWorkFlowService — признак «Взят в работу»'
         );
     };
 
-    it('новая основная — признак ставится', () => {
-        expect(plannedOf(() => queue()).takenToWork).toBe(true);
+    it('новая основная — плановая запись есть', () => {
+        expect(plannedOf(() => queue())).toBeDefined();
     });
 
-    it('наша основная уже есть — признака нет', () => {
+    it('наша основная уже есть — плановая запись тоже есть', () => {
         expect(
             plannedOf(() =>
                 queue({ existingOurDeal: { ID: '25543' } as never }),
-            ).takenToWork,
-        ).toBe(false);
+            ),
+        ).toBeDefined();
     });
 
-    it('повторная заявка к открытой основной — признака нет', () => {
+    it('повторная заявка к открытой основной — плановая запись тоже есть', () => {
         const planned = plannedOf(() => {
             const { bitrix } = makeBitrix();
             new LeadToWorkFlowService(
@@ -2014,6 +2015,6 @@ describe('LeadToWorkFlowService — признак «Взят в работу»'
                 makeBuffer() as never,
             );
         });
-        expect(planned.takenToWork).toBe(false);
+        expect(planned).toBeDefined();
     });
 });

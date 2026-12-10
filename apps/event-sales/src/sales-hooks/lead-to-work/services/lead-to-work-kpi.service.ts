@@ -77,12 +77,6 @@ export interface ILeadToWorkKpiPlanned {
     authorId: number | null;
     /** Дедлайн задачи; нет — план-дата не пишется. */
     deadline: BitrixDateTime | null;
-    /**
-     * Основная сделка создаётся этим батчем — признак «Взят в работу».
-     * Повторная заявка к открытой основной и переиспользование нашей
-     * сделки — нет.
-     */
-    takenToWork: boolean;
     /** Тип клиента на момент события (компания → сделка → лид); null — не задан. */
     clientType: ClientTypeCode | null;
 }
@@ -141,10 +135,11 @@ export class LeadToWorkKpiService {
                 crm_company: this.buildCrmCompany(data.refs),
                 manager_comment: `${COMMENT_PREFIX} ${data.name}`,
                 // «Взять в работу» по лиду — признак «Взят в работу»
-                // (отчёт KPI: «Взял в работу: бюджет / коммерсы / всего»).
-                tags: data.takenToWork
-                    ? [AUTO_EVENT_TAG_CODE.takenToWork]
-                    : undefined,
+                // (отчёт KPI: «Взял в работу: бюджет / коммерсы / всего»)
+                // всегда: и новая основная, и переиспользованная наша, и
+                // повторная заявка к открытой основной (решение владельца
+                // 10.12 — работа по клиенту снова взята).
+                tags: [AUTO_EVENT_TAG_CODE.takenToWork],
                 client_type: data.clientType ?? undefined,
             },
             items: {

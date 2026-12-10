@@ -30,12 +30,13 @@ export type KpiReportExtrasBitrix = KpiTasksBitrix & {
 
 /**
  * Портал расчёта: домен; часовой пояс и группа задач обзвона — по запросу
- * (нужны только просрочкам по задачам).
+ * (нужны только просрочкам по задачам). Группа не задана у портала явно —
+ * undefined.
  */
 export interface KpiReportExtrasPortal {
     domain: string;
     timezone(): ETimeZone;
-    taskGroupId(): number;
+    taskGroupId(): number | undefined;
 }
 
 /**
@@ -113,7 +114,8 @@ export class KpiReportExtrasLoader {
 
     /**
      * «Просрочено (задачи)»: задачи группы обзвона сотрудника со сроком в
-     * периоде, закрытые позже срока или не закрытые после срока.
+     * периоде, закрытые позже срока или не закрытые после срока. Группа
+     * обзвона у портала не задана — в Битрикс не ходим: предупреждение и 0.
      */
     async tasksOverdue(
         departament: readonly BXUserDto[],
@@ -123,6 +125,13 @@ export class KpiReportExtrasLoader {
     ): Promise<KpiTasksOverdueCounts> {
         const counts: KpiTasksOverdueCounts = new Map();
         if (!columns.some(column => column.kind === 'tasks')) return counts;
+        const groupId = this.portal.taskGroupId();
+        if (groupId === undefined) {
+            this.logger.warn(
+                `[${this.portal.domain}] «Просрочено (задачи)»: группа задач обзвона у портала не задана — 0`,
+            );
+            return counts;
+        }
         const tasks = await new KpiTasksReader(
             this.bitrix,
             this.portal.timezone(),
@@ -130,7 +139,7 @@ export class KpiReportExtrasLoader {
         ).load({
             domain: this.portal.domain,
             departament,
-            groupId: this.portal.taskGroupId(),
+            groupId,
             deadlineFrom: period.fromIso,
             deadlineTo: period.toIsoExclusive,
         });

@@ -45,7 +45,6 @@ describe('LeadToWorkKpiService — признаки', () => {
                 responsibleId: 7,
                 authorId: null,
                 deadline: null,
-                takenToWork: true,
                 clientType: 'state',
             },
             {} as never,
@@ -64,7 +63,6 @@ describe('LeadToWorkKpiService — признаки', () => {
                 responsibleId: 7,
                 authorId: null,
                 deadline: null,
-                takenToWork: true,
                 clientType: null,
             },
             {} as never,
@@ -73,7 +71,7 @@ describe('LeadToWorkKpiService — признаки', () => {
         expect(payloadOf().values.client_type).toBeUndefined();
     });
 
-    it('повторная заявка или наша сделка уже есть — без «Взят в работу»', () => {
+    it('повторная заявка или наша сделка уже есть — «Взят в работу» тоже ставится', () => {
         service().queuePlanned(
             {
                 refs,
@@ -82,13 +80,12 @@ describe('LeadToWorkKpiService — признаки', () => {
                 responsibleId: 7,
                 authorId: null,
                 deadline: null,
-                takenToWork: false,
                 clientType: 'commerc',
             },
             {} as never,
         );
 
-        expect(payloadOf().values.tags).toBeUndefined();
+        expect(payloadOf().values.tags).toEqual(['taken_to_work']);
         expect(payloadOf().values.client_type).toBe('commerc');
     });
 

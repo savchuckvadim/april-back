@@ -216,9 +216,10 @@ export class ReportKpiUseCase {
             {
                 domain: this.domain,
                 timezone: () => this.portalModel.getTimezone(),
-                // Группа обзвона портала (PortalDB), как у остальных
-                // бэковых модулей (lead-to-work, repeat-work).
-                taskGroupId: () => this.portalModel.getSalesTaskGroupId(),
+                // Группа обзвона портала (PortalDB) — только заданная
+                // явно: запасная 41 из getSalesTaskGroupId — чужая группа.
+                taskGroupId: () =>
+                    this.portalModel.getConfiguredSalesTaskGroupId(),
             },
             this.logger,
         );

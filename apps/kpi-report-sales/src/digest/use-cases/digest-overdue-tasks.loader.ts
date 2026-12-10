@@ -18,11 +18,14 @@ import {
     type IsoDate,
 } from '../../shared/lib/month-segments.util';
 
-/** Портал снимка: домен, часовой пояс, группа задач обзвона. */
+/**
+ * Портал снимка: домен, часовой пояс, группа задач обзвона (не задана у
+ * портала явно — undefined).
+ */
 export interface DigestOverduePortal {
     domain: string;
     timezone: ETimeZone;
-    taskGroupId: number;
+    taskGroupId: number | undefined;
 }
 
 /**
@@ -46,7 +49,8 @@ export class DigestOverdueTasksLoader {
     /**
      * Снимок для дайджеста дня: только у сегодняшнего дня (у прошедших
      * «сейчас» вводило бы в заблуждение) — иначе null и ни одного запроса.
-     * Fail-open: задачи недоступны — предупреждение и null (нули).
+     * Fail-open: задачи недоступны — предупреждение и null (нули). Группа
+     * обзвона у портала не задана — в Битрикс не ходим: warn в лог и null.
      */
     async loadForDay(
         date: IsoDate,
@@ -56,8 +60,20 @@ export class DigestOverdueTasksLoader {
     ): Promise<DigestOverdueSnapshot | null> {
         if (date !== toIsoDateOf(now)) return null;
         const portal = this.portalOf();
+        const groupId = portal.taskGroupId;
+        if (groupId === undefined) {
+            this.logger.warn(
+                `[${portal.domain}] просрочки по задачам: группа задач обзвона у портала не задана — 0`,
+            );
+            return null;
+        }
         try {
-            return await this.load(portal, userIds, now, force);
+            return await this.load(
+                { ...portal, taskGroupId: groupId },
+                userIds,
+                now,
+                force,
+            );
         } catch (error) {
             const message =
                 error instanceof Error ? error.message : String(error);
@@ -71,7 +87,7 @@ export class DigestOverdueTasksLoader {
 
     /** userId → число просроченных открытых задач (нет — 0, в карте нет). */
     async load(
-        portal: DigestOverduePortal,
+        portal: DigestOverduePortal & { taskGroupId: number },
         userIds: readonly number[],
         now: Date,
         force: boolean,
@@ -96,7 +112,7 @@ export class DigestOverdueTasksLoader {
     }
 
     private async read(
-        portal: DigestOverduePortal,
+        portal: DigestOverduePortal & { taskGroupId: number },
         userIds: readonly number[],
         now: Date,
     ): Promise<DigestOverdueSnapshot> {

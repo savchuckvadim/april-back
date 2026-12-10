@@ -15,6 +15,8 @@
  * названия (`ev:<код>`) остаётся по шаблону.
  */
 
+import { isEventTagCode } from './event-tags.const';
+
 /** Разделители кода подколонки. */
 export const REPORT_BREAKDOWN_SEPARATORS = {
     tag: '__tag__',
@@ -50,38 +52,16 @@ export function clientTypeBucketOf(
     return 'other';
 }
 
-/** Признак, который ставит сервер: менеджер взял клиента в работу (ХО, лид). */
-export const EVENT_TAG_TAKEN_TO_WORK = 'taken_to_work' as const;
-
 /**
- * Названия признаков, которые есть всегда, даже без каталога портала
- * (автоматические признаки сервера). Каталог портала перекрывает.
- * ДУБЛИРУЕТ `AUTO_EVENT_TAGS` (lib/event-tags.const.ts) из ветки
- * feature/alfacentr-report-ui — свести при слиянии (как и разбор
- * `event_tags` ниже — с их парсером каталога).
+ * Пределы: признаков с подколонками, показателей у признака, разрезов, длина
+ * кода показателя (код признака — по каталогу, {@link isEventTagCode}).
  */
-export const REPORT_VIEW_BUILTIN_TAG_TITLES: Readonly<Record<string, string>> =
-    {
-        [EVENT_TAG_TAKEN_TO_WORK]: 'Взят в работу',
-    };
-
-/**
- * Код настройки event-sales с каталогом признаков портала
- * (`[{ code, title, types, prefill? }]`). Отчёт читает из него только
- * названия признаков.
- */
-export const EVENT_TAGS_SETTING_CODE = 'event_tags' as const;
-
-/** Пределы: признаков с подколонками, показателей у признака, разрезов, длина кода. */
 export const REPORT_VIEW_BREAKDOWN_LIMITS = {
     tagColumns: 20,
     indicators: 40,
     clientTypeSplit: 60,
     codeLength: 120,
 } as const;
-
-/** Код признака: строчная латиница и цифры, слова через одиночный «_». */
-export const REPORT_VIEW_TAG_CODE_PATTERN = /^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/;
 
 /** Код показателя отчёта (в т. ч. подколонки): строчная латиница, цифры и «_». */
 export const REPORT_VIEW_COLUMN_CODE_PATTERN = /^[a-z0-9_]+$/;
@@ -91,11 +71,6 @@ export interface ReportViewTagColumn {
     tag: string;
     indicators: string[];
 }
-
-export const isReportViewTagCode = (value: unknown): value is string =>
-    typeof value === 'string' &&
-    value.length <= REPORT_VIEW_BREAKDOWN_LIMITS.codeLength &&
-    REPORT_VIEW_TAG_CODE_PATTERN.test(value);
 
 export const isReportViewColumnCode = (value: unknown): value is string =>
     typeof value === 'string' &&
@@ -148,7 +123,7 @@ export function normalizeReportViewTagColumns(
         if (!isPlainObject(entry)) continue;
         const tag =
             typeof entry.tag === 'string' ? entry.tag.trim() : undefined;
-        if (!isReportViewTagCode(tag)) continue;
+        if (!isEventTagCode(tag)) continue;
         if (
             !byTag.has(tag) &&
             byTag.size >= REPORT_VIEW_BREAKDOWN_LIMITS.tagColumns
@@ -212,30 +187,4 @@ export function serializeReportViewClientTypeSplit(
     items: readonly unknown[],
 ): string {
     return normalizeReportViewClientTypeSplit(items).join(',');
-}
-
-/**
- * Названия признаков из каталога event-sales (`event_tags`, JSON-массив
- * `{ code, title, … }`): код → название. Пусто, битый JSON и записи без
- * кода или названия — пропускаются; встроенные названия — под каталогом.
- */
-export function parseEventTagTitles(raw: unknown): Record<string, string> {
-    const titles: Record<string, string> = {
-        ...REPORT_VIEW_BUILTIN_TAG_TITLES,
-    };
-    if (typeof raw !== 'string' || raw.trim() === '') return titles;
-    let parsed: unknown;
-    try {
-        parsed = JSON.parse(raw);
-    } catch {
-        return titles;
-    }
-    if (!Array.isArray(parsed)) return titles;
-    for (const entry of parsed) {
-        if (!isPlainObject(entry)) continue;
-        const code = typeof entry.code === 'string' ? entry.code.trim() : '';
-        const title = typeof entry.title === 'string' ? entry.title.trim() : '';
-        if (isReportViewTagCode(code) && title) titles[code] = title;
-    }
-    return titles;
 }

@@ -50,7 +50,11 @@ export {
     DECISION_CALL_INNER_CODES,
 } from './services/action.service';
 export { REPORT_DUE_INNER_CODES } from './lib/report-due.util';
-export { REPORT_TASKS_OVERDUE_COLUMN } from './lib/report-extra-columns.util';
+export {
+    isLowerBetterKpiCode,
+    REPORT_LOWER_IS_BETTER_CODES,
+    REPORT_TASKS_OVERDUE_COLUMN,
+} from './lib/report-extra-columns.util';
 // Читатель задач группы обзвона и правило «просрочено сейчас» — для
 // счётчика «просрочено» дайджеста (снимок на момент запроса).
 export { KpiTasksReader } from './use-cases/kpi-tasks.reader';

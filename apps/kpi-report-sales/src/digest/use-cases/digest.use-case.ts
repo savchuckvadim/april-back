@@ -272,7 +272,7 @@ export class DigestUseCase {
             () => ({
                 domain: this.domain,
                 timezone: this.portalModel.getTimezone(),
-                taskGroupId: this.portalModel.getSalesTaskGroupId(),
+                taskGroupId: this.portalModel.getConfiguredSalesTaskGroupId(),
             }),
             this.partitions,
             this.logger,

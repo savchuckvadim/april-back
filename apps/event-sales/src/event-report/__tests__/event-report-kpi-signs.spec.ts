@@ -39,6 +39,7 @@ interface CtxOver {
     currentPresDeal?: { ID: string } | null;
     currentBaseDeal?: { ID: string } | null;
     workStatus?: string;
+    resultStatus?: string;
     planType?: string | null;
     entityType?: string;
 }
@@ -51,7 +52,7 @@ const makeCtx = (over: CtxOver = {}) =>
                 isPresentationDone: over.presentationDone ?? false,
             },
             report: {
-                resultStatus: 'result',
+                resultStatus: over.resultStatus ?? 'result',
                 workStatus: {
                     current: { code: over.workStatus ?? 'inJob' },
                 },
@@ -202,13 +203,37 @@ describe('EventReportKpiPayloadBuilder — «Взят в работу»', () => 
         ).toEqual(['taken_to_work']);
     });
 
-    it('у клиента уже есть основная сделка — не «взят в работу»', () => {
+    it('основная сделка уже есть, по ХО назначен звонок — тоже «взят в работу»', () => {
         const ctx = makeCtx({ eventType: 'xo', currentBaseDeal: { ID: '50' } });
-        expect(isTakenToWorkReport(ctx)).toBe(false);
-        expect(find(build(ctx), 'xo', 'done')?.values.tags).toBeUndefined();
+        expect(isTakenToWorkReport(ctx)).toBe(true);
+        expect(find(build(ctx), 'xo', 'done')?.values.tags).toEqual([
+            'taken_to_work',
+        ]);
     });
 
-    it('отказ, отложено без сделки, тёплый звонок, лид без сделок — нет', () => {
+    it('«отложено» с планом — «взят в работу» (та же работа на большой срок)', () => {
+        expect(
+            isTakenToWorkReport(
+                makeCtx({ eventType: 'xo', workStatus: 'setAside' }),
+            ),
+        ).toBe(true);
+    });
+
+    it('без запланированного следующего события — нет', () => {
+        expect(
+            isTakenToWorkReport(makeCtx({ eventType: 'xo', planType: null })),
+        ).toBe(false);
+    });
+
+    it('недозвон — нет', () => {
+        expect(
+            isTakenToWorkReport(
+                makeCtx({ eventType: 'xo', resultStatus: 'noresult' }),
+            ),
+        ).toBe(false);
+    });
+
+    it('отказ, тёплый звонок, лид без сделок — нет', () => {
         expect(
             isTakenToWorkReport(
                 makeCtx({ eventType: 'xo', workStatus: 'fail' }),

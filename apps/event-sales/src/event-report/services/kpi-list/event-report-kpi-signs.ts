@@ -50,17 +50,19 @@ export const resolveEventReportKpiSigns = (
 });
 
 /**
- * «Взят в работу»: отчёт по холодной работе (ХО, заявка, входящий лид) со
- * статусом «в работе» создаёт основную сделку — своей открытой основной у
- * клиента нет (`SalesBaseDealService` идёт в `set_base_deal`). Режим ТМЦ и
- * постпродажа основную не создают.
+ * «Взят в работу» (решение владельца 10.12.2026): результативный отчёт по
+ * холодной работе (ХО, заявка, входящий лид) со статусом «в работе» или
+ * «отложено» (`isInWork`: отложено — та же работа, просто на большой срок),
+ * в котором запланировано следующее событие (любой план). Независимо от
+ * того, создаётся основная сделка этим отчётом или она уже была. Недозвон,
+ * лид без сделок, режим ТМЦ и постпродажа — без признака.
  */
 export function isTakenToWorkReport(ctx: EventReportContext): boolean {
     return (
         isColdEventType(ctx.reportEventType) &&
         ctx.isResult &&
         ctx.isInWork &&
-        !ctx.currentBaseDeal &&
+        ctx.isPlanned &&
         ctx.isDealFlow &&
         !ctx.isPostSale &&
         !ctx.isTmcMode

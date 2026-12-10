@@ -1,5 +1,6 @@
 import type { CellValue, Row } from 'exceljs';
 import { isReportBreakdownColumnCode } from '@lib/portal-lib/store/app-settings';
+import { isLowerBetterKpiCode } from '../../report/lib/report-extra-columns.util';
 
 /**
  * Плановые колонки основных листов Excel KPI-отчёта: фронт ставит колонку
@@ -99,6 +100,14 @@ export function planSubRowsOf<T>(
     return hasPlanColumns(rows) ? undefined : planRows;
 }
 
+/** Колонка листа рейтингов: название, место в строке отчёта, направление. */
+export interface ExcelRatingColumn {
+    action: string;
+    index: number;
+    /** «Меньше — лучше» («Просрочено (задачи)»): места по возрастанию. */
+    lowerIsBetter: boolean;
+}
+
 /**
  * Колонки листов рейтингов: без плановых и без подколонок признаков и типа
  * клиента (детализация показателя), с местом колонки в строке отчёта.
@@ -107,10 +116,23 @@ export function ratingColumns(
     kpis: readonly (Pick<ExcelKpiColumn, 'kind' | 'action'> & {
         id?: string | number;
     })[],
-): { action: string; index: number }[] {
-    return kpis.flatMap((kpi, index) =>
-        isPlanColumn(kpi) || isReportBreakdownColumnCode(String(kpi.id ?? ''))
+): ExcelRatingColumn[] {
+    return kpis.flatMap((kpi, index) => {
+        const code = String(kpi.id ?? '');
+        return isPlanColumn(kpi) || isReportBreakdownColumnCode(code)
             ? []
-            : [{ action: kpi.action, index }],
-    );
+            : [
+                  {
+                      action: kpi.action,
+                      index,
+                      lowerIsBetter: isLowerBetterKpiCode(code),
+                  },
+              ];
+    });
 }
+
+/** Порядок мест рейтинга: победитель первым (у «меньше — лучше» — наименьшее). */
+export const ratingOrder =
+    (lowerIsBetter: boolean) =>
+    (a: { value: number }, b: { value: number }): number =>
+        lowerIsBetter ? a.value - b.value : b.value - a.value;

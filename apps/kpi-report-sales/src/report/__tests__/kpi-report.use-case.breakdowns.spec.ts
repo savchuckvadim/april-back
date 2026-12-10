@@ -123,7 +123,9 @@ function createMocks() {
         getListByCode: (code: string) =>
             code === 'sales_kpi' ? LIST : undefined,
         getTimezone: jest.fn(() => ETimeZone.EUROPE_MOSCOW),
-        getSalesTaskGroupId: jest.fn(() => 41),
+        getConfiguredSalesTaskGroupId: jest.fn<number | undefined, []>(
+            () => 41,
+        ),
     };
     const pbx = {
         init: jest.fn(() =>
@@ -247,5 +249,18 @@ describe('ReportKpiUseCase: «Просрочено (задачи)»', () => {
             '<DEADLINE': '2026-06-02',
             '>ID': 0,
         });
+    });
+
+    it('группа обзвона у портала не задана — в Битрикс за задачами не ходим, 0', async () => {
+        const mocks = createMocks();
+        mocks.portalModel.getConfiguredSalesTaskGroupId.mockReturnValue(
+            undefined,
+        );
+        const kpi = await generate(mocks, { tasksOverdueEnabled: true });
+
+        expect(kpi[kpi.length - 1]).toEqual(
+            expect.objectContaining({ id: 'tasks_overdue', count: 0 }),
+        );
+        expect(mocks.getList).not.toHaveBeenCalled();
     });
 });

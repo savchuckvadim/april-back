@@ -64,8 +64,19 @@ export const EVENT_TAG_LIMITS = {
     titleLength: 60,
 } as const;
 
-/** Код признака: с буквы, строчная латиница, цифры и «_». */
-export const EVENT_TAG_CODE_PATTERN = /^[a-z][a-z0-9_]*$/;
+/**
+ * Код признака: с буквы, строчная латиница и цифры, слова через одиночный
+ * «_» (без «__» и «_» на конце — «__» занят разделителями подколонок
+ * отчёта KPI). Один шаблон на каталог, запись и отчёт; длина — ещё и
+ * {@link EVENT_TAG_LIMITS}.codeLength ({@link isEventTagCode}).
+ */
+export const EVENT_TAG_CODE_PATTERN = /^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/;
+
+/** Годный код признака: по {@link EVENT_TAG_CODE_PATTERN} и не длиннее предела. */
+export const isEventTagCode = (value: unknown): value is string =>
+    typeof value === 'string' &&
+    value.length <= EVENT_TAG_LIMITS.codeLength &&
+    EVENT_TAG_CODE_PATTERN.test(value);
 /** Код типа события в каталоге: латиница (`presentation`, `xoRequest`). */
 const EVENT_TYPE_CODE_PATTERN = /^[A-Za-z]+$/;
 /** Имя пользовательского поля Битрикса. */
@@ -102,8 +113,7 @@ const parseDefinition = (raw: unknown): EventTagDefinition | null => {
     const code = typeof raw.code === 'string' ? raw.code.trim() : '';
     const title = typeof raw.title === 'string' ? raw.title.trim() : '';
     if (
-        !EVENT_TAG_CODE_PATTERN.test(code) ||
-        code.length > EVENT_TAG_LIMITS.codeLength ||
+        !isEventTagCode(code) ||
         isAutoEventTagCode(code) ||
         !title ||
         title.length > EVENT_TAG_LIMITS.titleLength
@@ -149,3 +159,15 @@ export const eventTagAppliesTo = (
     eventType: string | null | undefined,
 ): boolean =>
     tag.types.length === 0 || (!!eventType && tag.types.includes(eventType));
+
+/**
+ * Названия признаков портала: код → название. Автоматические — из
+ * {@link AUTO_EVENT_TAGS} (есть всегда), остальные — из каталога
+ * (`event_tags`, разбор {@link parseEventTags}); мусор — только автоматические.
+ */
+export function eventTagTitles(raw: unknown): Record<string, string> {
+    const titles: Record<string, string> = {};
+    for (const tag of AUTO_EVENT_TAGS) titles[tag.code] = tag.title;
+    for (const tag of parseEventTags(raw)) titles[tag.code] = tag.title;
+    return titles;
+}

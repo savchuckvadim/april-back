@@ -18,6 +18,18 @@ export const REPORT_TASKS_OVERDUE_COLUMN = {
     name: 'Просрочено (задачи)',
 } as const satisfies { innerCode: FilterInnerCode; name: string };
 
+/**
+ * Показатели «меньше — лучше»: в рейтингах сортируются по возрастанию,
+ * первое место (подсветка победителя) — у наименьшего значения.
+ */
+export const REPORT_LOWER_IS_BETTER_CODES: ReadonlySet<string> = new Set([
+    REPORT_TASKS_OVERDUE_COLUMN.innerCode,
+]);
+
+/** Показатель «меньше — лучше» (по коду колонки). */
+export const isLowerBetterKpiCode = (code: string): boolean =>
+    REPORT_LOWER_IS_BETTER_CODES.has(code);
+
 /** Что добавить к колонкам строки: подколонки и колонку просрочек по задачам. */
 export interface ReportExtraColumnsOptions {
     breakdowns: ReportViewBreakdowns;

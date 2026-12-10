@@ -8,18 +8,25 @@ import type {
     DigestDayPartition,
     DigestPlannedPartition,
 } from '../types/digest-partition.type';
-import { DigestOverdueTasksLoader } from '../use-cases/digest-overdue-tasks.loader';
+import {
+    DigestOverdueTasksLoader,
+    type DigestOverduePortal,
+} from '../use-cases/digest-overdue-tasks.loader';
 
 const NOW = new Date(2026, 11, 10, 12, 0, 0);
 const TODAY = '2026-12-10' as IsoDate;
-const PORTAL = {
+const PORTAL: DigestOverduePortal = {
     domain: 'a.bitrix24.ru',
     timezone: ETimeZone.EUROPE_MOSCOW,
     taskGroupId: 41,
 };
 
 /** Битрикс: на команду сотрудника — его задачи (открытые, срок прошёл или нет). */
-function createLoader(tasks: Record<string, unknown[]>, fail = false) {
+function createLoader(
+    tasks: Record<string, unknown[]>,
+    fail = false,
+    portal: DigestOverduePortal = PORTAL,
+) {
     const pending: string[] = [];
     const getList = jest.fn<void, [string, Record<string, unknown>]>(key => {
         pending.push(key);
@@ -46,7 +53,7 @@ function createLoader(tasks: Record<string, unknown[]>, fail = false) {
     };
     const loader = new DigestOverdueTasksLoader(
         { batch: { task: { getList } }, api: { callBatchWithConcurrency } },
-        () => PORTAL,
+        () => portal,
         partitions as unknown as DigestPartitionCacheService,
         new Logger('test'),
     );
@@ -106,6 +113,20 @@ describe('DigestOverdueTasksLoader: «просрочено сейчас»', () =
         // Повтор в пределах TTL — из кэша, без Битрикса.
         await loader.loadForDay(TODAY, [2, 1], { now: NOW, force: false }, []);
         expect(getList).toHaveBeenCalledTimes(2);
+    });
+
+    it('группа обзвона у портала не задана — в Битрикс не ходим, нули', async () => {
+        const { loader, getList, partitions } = createLoader({}, false, {
+            ...PORTAL,
+            taskGroupId: undefined,
+        });
+        const warnings: string[] = [];
+
+        await expect(
+            loader.loadForDay(TODAY, [1], { now: NOW, force: true }, warnings),
+        ).resolves.toBeNull();
+        expect(getList).not.toHaveBeenCalled();
+        expect(partitions.set).not.toHaveBeenCalled();
     });
 
     it('задачи недоступны — предупреждение и нули, дайджест не падает', async () => {

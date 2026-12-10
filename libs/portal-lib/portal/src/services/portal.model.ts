@@ -430,6 +430,19 @@ export class PortalModel {
         return result;
     };
 
+    /**
+     * Группа задач обзвона, только если она задана у портала явно
+     * (`bitrixCallingTasksGroup` с id); иначе undefined — без запасной 41
+     * из {@link getSalesTaskGroupId}. Для подсчётов по группе (просрочки в
+     * отчёте и дайджесте): чужую группу считать нельзя.
+     */
+    getConfiguredSalesTaskGroupId = (): number | undefined => {
+        const bitrixId = Number(this.portal?.bitrixCallingTasksGroup?.bitrixId);
+        return Number.isInteger(bitrixId) && bitrixId > 0
+            ? bitrixId
+            : undefined;
+    };
+
     getServiceTaskGroupId = (): number => {
         const domain = this.portal.domain;
         if (domain.includes('dev')) {

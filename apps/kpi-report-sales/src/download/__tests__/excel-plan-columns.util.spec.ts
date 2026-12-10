@@ -8,6 +8,7 @@ import {
     PLAN_FILL_ARGB,
     planSubRowsOf,
     ratingColumns,
+    ratingOrder,
     type ExcelKpiColumn,
 } from '../lib/excel-plan-columns.util';
 
@@ -49,8 +50,8 @@ describe('excel-plan-columns.util', () => {
 
     it('ratingColumns: плановые колонки пропускаются, место колонки сохраняется', () => {
         expect(ratingColumns(KPIS)).toEqual([
-            { action: 'Звонок', index: 0 },
-            { action: 'Презентация', index: 2 },
+            { action: 'Звонок', index: 0, lowerIsBetter: false },
+            { action: 'Презентация', index: 2, lowerIsBetter: false },
         ]);
     });
 
@@ -66,8 +67,22 @@ describe('excel-plan-columns.util', () => {
                 { action: 'Просрочено (задачи)', id: 'tasks_overdue' },
             ]),
         ).toEqual([
-            { action: 'Звонок', index: 0 },
-            { action: 'Просрочено (задачи)', index: 3 },
+            { action: 'Звонок', index: 0, lowerIsBetter: false },
+            { action: 'Просрочено (задачи)', index: 3, lowerIsBetter: true },
+        ]);
+    });
+
+    it('ratingOrder: обычный показатель — по убыванию, «меньше — лучше» — по возрастанию', () => {
+        const rows = [{ value: 2 }, { value: 5 }, { value: 0 }];
+        expect([...rows].sort(ratingOrder(false))).toEqual([
+            { value: 5 },
+            { value: 2 },
+            { value: 0 },
+        ]);
+        expect([...rows].sort(ratingOrder(true))).toEqual([
+            { value: 0 },
+            { value: 2 },
+            { value: 5 },
         ]);
     });
 

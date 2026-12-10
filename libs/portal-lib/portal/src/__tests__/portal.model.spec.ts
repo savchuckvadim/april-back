@@ -75,3 +75,33 @@ describe('PortalModel UF_CRM-имена', () => {
         ).toBe('UF_CRM_OP_CLIENT_TYPE');
     });
 });
+
+describe('PortalModel: группа задач обзвона', () => {
+    const withGroup = (group: unknown): PortalModel =>
+        new PortalModel(
+            {
+                ...makePortal([]),
+                bitrixCallingTasksGroup: group,
+            } as unknown as IPortal,
+            telegramStub,
+        );
+
+    it('задана явно — её id и в getSalesTaskGroupId, и в getConfiguredSalesTaskGroupId', () => {
+        const model = withGroup({ bitrixId: 7 });
+        expect(model.getSalesTaskGroupId()).toBe(7);
+        expect(model.getConfiguredSalesTaskGroupId()).toBe(7);
+    });
+
+    it('не задана — getSalesTaskGroupId по-прежнему 41, getConfiguredSalesTaskGroupId — undefined', () => {
+        const model = withGroup(undefined);
+        expect(model.getSalesTaskGroupId()).toBe(41);
+        expect(model.getConfiguredSalesTaskGroupId()).toBeUndefined();
+    });
+
+    it('группа без годного id — не задана', () => {
+        expect(
+            withGroup({ bitrixId: 0 }).getConfiguredSalesTaskGroupId(),
+        ).toBeUndefined();
+        expect(withGroup({}).getConfiguredSalesTaskGroupId()).toBeUndefined();
+    });
+});

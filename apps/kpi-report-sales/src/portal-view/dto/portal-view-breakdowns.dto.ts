@@ -7,9 +7,10 @@ import {
     MaxLength,
 } from 'class-validator';
 import {
+    EVENT_TAG_CODE_PATTERN,
+    EVENT_TAG_LIMITS,
     REPORT_VIEW_BREAKDOWN_LIMITS,
     REPORT_VIEW_COLUMN_CODE_PATTERN,
-    REPORT_VIEW_TAG_CODE_PATTERN,
     type ReportViewTagColumn,
 } from '@lib/portal-lib/store/app-settings';
 import { PORTAL_VIEW_MESSAGES } from '../portal-view.const';
@@ -23,12 +24,12 @@ export class PortalViewTagColumnDto implements ReportViewTagColumn {
             'автоматический (taken_to_work — «Взят в работу»). Строчная ' +
             'латиница и цифры, слова через одиночный «_».',
         type: String,
-        maxLength: REPORT_VIEW_BREAKDOWN_LIMITS.codeLength,
+        maxLength: EVENT_TAG_LIMITS.codeLength,
         example: 'law_forum',
     })
     @IsString()
-    @MaxLength(REPORT_VIEW_BREAKDOWN_LIMITS.codeLength)
-    @Matches(REPORT_VIEW_TAG_CODE_PATTERN, {
+    @MaxLength(EVENT_TAG_LIMITS.codeLength)
+    @Matches(EVENT_TAG_CODE_PATTERN, {
         message: PORTAL_VIEW_MESSAGES.tagCode,
     })
     tag: string;

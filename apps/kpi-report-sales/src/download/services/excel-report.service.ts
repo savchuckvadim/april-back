@@ -25,6 +25,7 @@ import {
     PLAN_FILL_ARGB,
     planSubRowsOf,
     ratingColumns,
+    ratingOrder,
 } from '../lib/excel-plan-columns.util';
 /** numFmt достижения плана (доля 0.84 → 84,0%). */
 const PLAN_PERCENT_FORMAT = '0.0%';
@@ -335,7 +336,8 @@ export class ExcelReportService {
      * Листы рейтингов-победителей по каждому показателю отчёта (в отчёт
      * попадают только действия из фильтра пользователя): «Рейтинг —
      * Сотрудники» всегда; «— Группы» / «— Отделы» — при наличии структуры.
-     * Плановые колонки в рейтингах не участвуют.
+     * Плановые колонки в рейтингах не участвуют; «меньше — лучше»
+     * («Просрочено (задачи)») — места по возрастанию.
      */
     private renderRatingSheets(workbook: Workbook, dto: KpiReportDto): void {
         if (!dto.report.length) return;
@@ -345,37 +347,39 @@ export class ExcelReportService {
             workbook,
             dto,
             'Рейтинг — Сотрудники',
-            columns.map(({ action, index }) => ({
+            columns.map(({ action, index, lowerIsBetter }) => ({
                 action,
                 rows: dto.report
                     .map(item => ({
                         name: item.userName,
                         value: item.kpi[index]?.count ?? 0,
                     }))
-                    .sort((a, b) => b.value - a.value),
+                    .sort(ratingOrder(lowerIsBetter)),
             })),
         );
 
         const structure = dto.structure;
         if (!structure?.departments?.length) return;
 
-        const groupRatings = columns.map(({ action, index }) => ({
-            action,
-            rows: structure.departments
-                .flatMap(dep =>
-                    dep.groups.map(group => ({
-                        name: structure.isMultiple
-                            ? `${dep.name} — ${group.name}`
-                            : group.name,
-                        value: this.sumActionByUsers(
-                            dto.report,
-                            index,
-                            group.userIds,
-                        ),
-                    })),
-                )
-                .sort((a, b) => b.value - a.value),
-        }));
+        const groupRatings = columns.map(
+            ({ action, index, lowerIsBetter }) => ({
+                action,
+                rows: structure.departments
+                    .flatMap(dep =>
+                        dep.groups.map(group => ({
+                            name: structure.isMultiple
+                                ? `${dep.name} — ${group.name}`
+                                : group.name,
+                            value: this.sumActionByUsers(
+                                dto.report,
+                                index,
+                                group.userIds,
+                            ),
+                        })),
+                    )
+                    .sort(ratingOrder(lowerIsBetter)),
+            }),
+        );
         if (groupRatings.some(rating => rating.rows.length > 1)) {
             this.renderRatingSheet(
                 workbook,
@@ -386,18 +390,20 @@ export class ExcelReportService {
         }
 
         if (structure.departments.length > 1) {
-            const departmentRatings = columns.map(({ action, index }) => ({
-                action,
-                rows: structure.departments
-                    .map(dep => ({
-                        name: dep.name,
-                        value: this.sumActionByUsers(dto.report, index, [
-                            ...dep.userIds,
-                            ...dep.groups.flatMap(group => group.userIds),
-                        ]),
-                    }))
-                    .sort((a, b) => b.value - a.value),
-            }));
+            const departmentRatings = columns.map(
+                ({ action, index, lowerIsBetter }) => ({
+                    action,
+                    rows: structure.departments
+                        .map(dep => ({
+                            name: dep.name,
+                            value: this.sumActionByUsers(dto.report, index, [
+                                ...dep.userIds,
+                                ...dep.groups.flatMap(group => group.userIds),
+                            ]),
+                        }))
+                        .sort(ratingOrder(lowerIsBetter)),
+                }),
+            );
             this.renderRatingSheet(
                 workbook,
                 dto,

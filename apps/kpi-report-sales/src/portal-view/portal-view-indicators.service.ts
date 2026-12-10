@@ -65,17 +65,22 @@ export class PortalViewIndicatorsService {
 
     /**
      * Признаки портала и коды колонок событий, у которых бывают подколонки
-     * (действия и сводные — без «К исполнению» и самих подколонок).
+     * (действия и сводные — без «К исполнению» и самих подколонок). Состав
+     * колонок — по виду портала (как у каталога показателей): при отдельных
+     * колонках звонка по решению в выборе есть и они. Не переданное —
+     * из настроек портала.
      */
     async breakdownOptions(
         domain: string,
+        switches: ReportViewOptions = {},
     ): Promise<PortalViewBreakdownOptions> {
-        const [{ PortalModel }, titles] = await Promise.all([
+        const [{ PortalModel }, titles, options] = await Promise.all([
             this.pbx.init(domain),
             this.tagTitles.read(domain),
+            this.withViewDefaults(domain, switches),
         ]);
         const kpiList = PortalModel.getListByCode(SALES_LIST_CODES.kpi);
-        const bases = reportEventColumnsOfList(kpiList?.bitrixfields)
+        const bases = reportEventColumnsOfList(kpiList?.bitrixfields, options)
             .filter(column => BREAKDOWN_BASE_KINDS.has(column.kind ?? ''))
             .map(column => column.innerCode);
         return {
