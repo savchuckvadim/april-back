@@ -13,6 +13,8 @@ import {
     ValidateNested,
 } from 'class-validator';
 import {
+    REPORT_VIEW_BREAKDOWN_LIMITS,
+    REPORT_VIEW_COLUMN_CODE_PATTERN,
     REPORT_VIEW_COMMON_TAB_NAMES,
     REPORT_VIEW_PLAN_COLUMN_CODES,
     REPORT_VIEW_TAB_CODES,
@@ -27,6 +29,7 @@ import {
 } from '../portal-view.const';
 import type { PortalViewChanges } from '../portal-view.types';
 import { PortalViewCallViewChangesDto } from './portal-view-call-view.dto';
+import { PortalViewTagColumnDto } from './portal-view-breakdowns.dto';
 import { IsReportViewLabels } from './report-view-labels.validator';
 
 /** Запрос вида отчёта портала: домен и пользователь, от имени которого читают. */
@@ -208,6 +211,60 @@ export class PortalViewSaveRequestDto
     @IsOptional()
     @IsBoolean()
     decisionCallsEnabled?: boolean;
+
+    @ApiPropertyOptional({
+        description:
+            'Колонка «Просрочено (задачи)» у всех на портале: true — в конце ' +
+            'таблицы событий число задач группы обзвона со сроком в периоде, ' +
+            'закрытых позже срока или не закрытых после срока; false — ' +
+            'колонки нет и задачи не читаются, своё название колонки в том ' +
+            'же запросе отбрасывается без ошибки.',
+        type: Boolean,
+        example: true,
+    })
+    @IsOptional()
+    @IsBoolean()
+    tasksOverdueEnabled?: boolean;
+
+    @ApiPropertyOptional({
+        description:
+            'Подколонки «в т. ч. <признак>» (весь набор заменяется): признак ' +
+            'и показатели таблицы событий, за которыми встаёт подколонка — ' +
+            'сколько записей показателя отмечены признаком. Пустой список — ' +
+            'подколонок нет. Свои названия подколонок, которых в новом ' +
+            'наборе нет, отбрасываются без ошибки. Не больше ' +
+            `${REPORT_VIEW_BREAKDOWN_LIMITS.tagColumns} признаков.`,
+        type: [PortalViewTagColumnDto],
+        maxItems: REPORT_VIEW_BREAKDOWN_LIMITS.tagColumns,
+    })
+    @IsOptional()
+    @IsArray()
+    @ArrayMaxSize(REPORT_VIEW_BREAKDOWN_LIMITS.tagColumns)
+    @ValidateNested({ each: true })
+    @Type(() => PortalViewTagColumnDto)
+    tagColumns?: PortalViewTagColumnDto[];
+
+    @ApiPropertyOptional({
+        description:
+            'Показатели с разрезом по типу клиента (весь список заменяется): ' +
+            'за каждым встают подколонки «бюджет», «коммерсы» и «прочие». ' +
+            'Код колонки событий либо подколонки признака ' +
+            '(«call_done__tag__taken_to_work»). Пустой список — разреза нет. ' +
+            `Не больше ${REPORT_VIEW_BREAKDOWN_LIMITS.clientTypeSplit} кодов.`,
+        type: [String],
+        maxItems: REPORT_VIEW_BREAKDOWN_LIMITS.clientTypeSplit,
+        example: ['call_done__tag__taken_to_work'],
+    })
+    @IsOptional()
+    @IsArray()
+    @ArrayMaxSize(REPORT_VIEW_BREAKDOWN_LIMITS.clientTypeSplit)
+    @IsString({ each: true })
+    @MaxLength(REPORT_VIEW_BREAKDOWN_LIMITS.codeLength, { each: true })
+    @Matches(REPORT_VIEW_COLUMN_CODE_PATTERN, {
+        each: true,
+        message: PORTAL_VIEW_MESSAGES.columnCode,
+    })
+    clientTypeSplit?: string[];
 
     @ApiPropertyOptional({
         description:

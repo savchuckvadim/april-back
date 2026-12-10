@@ -17,7 +17,7 @@ import { USER_FIELD_PREFIX } from '@lib/pbx-user-fields';
 import { FilterInnerCode } from '../../shared/dto/kpi.dto';
 import { CallingDuration } from '../../report/types/calling-statistic.type';
 import { ClosedSalesTotalsDto } from '../../sales-finance/dto/closed-sales-response.dto';
-import type { ReportViewOptions } from '../../report/lib/report-view-options';
+import type { ReportViewFlags } from '../../report/lib/report-view-options';
 
 /** Единица измерения планового показателя (форматирование на фронте). */
 export const PLAN_UNITS = ['count', 'money', 'minutes'] as const;
@@ -62,7 +62,7 @@ export interface PlanIndicatorDef {
      * Показатель есть у портала только при включённой настройке вида
      * отчёта (без неё нет колонки факта); не задано — есть всегда.
      */
-    requiresView?: keyof ReportViewOptions;
+    requiresView?: keyof ReportViewFlags;
 }
 
 /** Настройка показателя на портале (конфиг планов, строка-сентинел). */

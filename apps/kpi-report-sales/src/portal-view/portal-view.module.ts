@@ -3,6 +3,7 @@ import { PBXModule } from 'src/modules/pbx/pbx.module';
 import { PortalSessionModule } from '@lib/auth';
 import { MethodologyModule } from '@lib/call-lib';
 import { PortalAppSettingsModule } from '@lib/portal-lib/store/app-settings';
+import { EventTagTitlesReader } from '../report';
 import { CallListPointsProvider } from '../ai-analytics/calls/calls-list-points.provider';
 import { AiAnalyticsCoreModule } from '../ai-analytics/core/ai-analytics-core.module';
 import { PortalViewAuthorReader } from './portal-view.author.reader';
@@ -46,6 +47,7 @@ import { PortalViewWriter } from './portal-view.writer';
         PortalViewAuthorReader,
         PortalViewSupportUrlReader,
         PortalViewIndicatorsService,
+        EventTagTitlesReader,
         CallListPointsProvider,
         PortalViewUseCase,
     ],

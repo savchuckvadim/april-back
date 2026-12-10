@@ -17,7 +17,14 @@ const response: PortalViewResponseDto = {
     view: DEFAULT_VIEW,
     canEdit: true,
     supportUrl: null,
-    options: { tabs: [], badges: [], methodology: null, indicators: [] },
+    options: {
+        tabs: [],
+        badges: [],
+        methodology: null,
+        indicators: [],
+        tags: [],
+        breakdownBases: [],
+    },
 };
 
 function build() {

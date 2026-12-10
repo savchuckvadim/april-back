@@ -216,6 +216,9 @@ describe('категории настроек приложений', () => {
             'report_view_plan_columns_hidden',
             'report_view_due_enabled',
             'report_view_decision_calls',
+            'report_view_tag_columns',
+            'report_view_client_type_split',
+            'report_view_tasks_overdue',
             'report_view_updated_by',
             'report_view_updated_at',
         ]) {

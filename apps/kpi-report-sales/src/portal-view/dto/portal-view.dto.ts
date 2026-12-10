@@ -9,6 +9,10 @@ import {
 } from '@lib/portal-lib/store/app-settings';
 import { CallViewSettingsDto } from '../../ai-analytics/call-view/dto/call-view.dto';
 import {
+    PortalViewTagColumnDto,
+    PortalViewTagOptionDto,
+} from './portal-view-breakdowns.dto';
+import {
     PORTAL_VIEW_BADGE_GROUPS,
     PORTAL_VIEW_INDICATOR_GROUPS,
     type PortalViewBadgeGroup,
@@ -143,6 +147,33 @@ export class PortalViewStateDto implements PortalViewState {
         example: false,
     })
     decisionCallsEnabled: boolean;
+
+    @ApiProperty({
+        description:
+            'Колонка «Просрочено (задачи)» в конце таблицы событий: задачи ' +
+            'группы обзвона со сроком в периоде, закрытые позже срока или не ' +
+            'закрытые после срока. Выключено — колонки нет.',
+        type: Boolean,
+        example: false,
+    })
+    tasksOverdueEnabled: boolean;
+
+    @ApiProperty({
+        description:
+            'Подколонки «в т. ч. <признак>»: признак события и показатели, ' +
+            'за которыми стоит подколонка. Пусто — подколонок нет.',
+        type: [PortalViewTagColumnDto],
+    })
+    tagColumns: PortalViewTagColumnDto[];
+
+    @ApiProperty({
+        description:
+            'Показатели (и подколонки признаков) с разрезом «бюджет / ' +
+            'коммерсы / прочие» по типу клиента записи. Пусто — разреза нет.',
+        type: [String],
+        example: ['call_done__tag__taken_to_work'],
+    })
+    clientTypeSplit: string[];
 
     @ApiProperty({
         description:
@@ -355,6 +386,24 @@ export class PortalViewOptionsDto implements PortalViewOptions {
         type: [PortalViewIndicatorDto],
     })
     indicators: PortalViewIndicatorDto[];
+
+    @ApiProperty({
+        description:
+            'Признаки события портала для подколонок: каталог признаков ' +
+            '«Звонков» и автоматические. Не прочитаны — пусто.',
+        type: [PortalViewTagOptionDto],
+    })
+    tags: PortalViewTagOptionDto[];
+
+    @ApiProperty({
+        description:
+            'Коды колонок событий, у которых бывают подколонки признаков и ' +
+            'разрез по типу клиента: действия и сводные «План» / ' +
+            '«Результативные» (без «К исполнению» и самих подколонок).',
+        type: [String],
+        example: ['call_done', 'presentation_done'],
+    })
+    breakdownBases: string[];
 }
 
 /** Ответ ручек «Настройки отчёта»: состояние, права, ссылка поддержки и варианты. */

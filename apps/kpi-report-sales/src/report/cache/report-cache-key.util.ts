@@ -12,16 +12,25 @@
  * отчёта (v2) и статистики звонков (v1) свои: пространства AppCache разные,
  * а смена формата одного не должна выбрасывать долгий кэш другого. Хвост
  * `:due` — отчёт с показателями «К исполнению» (состав колонок другой —
- * ключ другой). Хвост `:dc` — с отдельными колонками звонков по решению.
+ * ключ другой). Хвост `:dc` — с отдельными колонками звонков по решению,
+ * `:to` — с колонкой «Просрочено (задачи)», `:bd<хэш>` — с подколонками
+ * признаков и типа клиента (хэш набора: другой набор — другой ключ).
  */
+import { createHash } from 'node:crypto';
 import type { IsoDate } from '../../shared/lib/month-segments.util';
 import {
     CALLING_STAT_CACHE_VERSION,
     KPI_REPORT_CACHE_VERSION,
+    KPI_REPORT_KEY_VARIANT_BREAKDOWNS,
     KPI_REPORT_KEY_VARIANT_DECISION_CALLS,
     KPI_REPORT_KEY_VARIANT_DUE,
+    KPI_REPORT_KEY_VARIANT_TASKS_OVERDUE,
 } from '../constants/report-queue.const';
-import type { ReportViewOptions } from '../lib/report-view-options';
+import {
+    hasReportBreakdowns,
+    resolveReportViewOptions,
+    type ReportViewOptions,
+} from '../lib/report-view-options';
 
 /** Числовые userId: мусор отброшен, дедуп, сортировка; пусто → 'all'. */
 export const buildReportUsersKey = (
@@ -40,12 +49,33 @@ export const buildReportUsersKey = (
 /** Варианты расчёта KPI-отчёта, меняющие состав колонок (часть ключа). */
 export type KpiReportKeyVariant = ReportViewOptions;
 
+/** Длина хэша набора подколонок в ключе (hex). */
+const BREAKDOWNS_HASH_LENGTH = 12;
+
+/**
+ * Хвост подколонок: `:bd` и хэш очищенного набора (признаки с названиями —
+ * название входит в заголовок колонки — и разрез); набора нет — пусто.
+ */
+const breakdownsSuffix = (variant: KpiReportKeyVariant): string => {
+    if (!hasReportBreakdowns(variant)) return '';
+    const { tagColumns, clientTypeSplit } = resolveReportViewOptions(variant);
+    const hash = createHash('sha1')
+        .update(JSON.stringify({ tagColumns, clientTypeSplit }))
+        .digest('hex')
+        .slice(0, BREAKDOWNS_HASH_LENGTH);
+    return `:${KPI_REPORT_KEY_VARIANT_BREAKDOWNS}${hash}`;
+};
+
 /** Хвост ключа: включённые варианты в постоянном порядке; нет — пусто. */
 const variantSuffix = (variant?: KpiReportKeyVariant): string =>
     (variant?.dueEnabled ? `:${KPI_REPORT_KEY_VARIANT_DUE}` : '') +
     (variant?.decisionCallsEnabled
         ? `:${KPI_REPORT_KEY_VARIANT_DECISION_CALLS}`
-        : '');
+        : '') +
+    (variant?.tasksOverdueEnabled
+        ? `:${KPI_REPORT_KEY_VARIANT_TASKS_OVERDUE}`
+        : '') +
+    (variant ? breakdownsSuffix(variant) : '');
 
 const buildResultKey = (
     version: string,

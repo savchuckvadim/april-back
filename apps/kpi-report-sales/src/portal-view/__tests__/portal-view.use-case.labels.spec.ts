@@ -40,6 +40,9 @@ describe('PortalViewUseCase.get: свои названия и колонки п�
         expect(indicators.forDomain).toHaveBeenCalledWith(DOMAIN, {
             dueEnabled: false,
             decisionCallsEnabled: false,
+            tasksOverdueEnabled: false,
+            tagColumns: [],
+            clientTypeSplit: [],
         });
         expect(response.options.indicators).toEqual(INDICATORS);
     });

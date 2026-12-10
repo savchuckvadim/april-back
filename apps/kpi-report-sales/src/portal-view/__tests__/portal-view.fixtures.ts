@@ -47,6 +47,9 @@ export const DEFAULT_VIEW: PortalViewState = {
     planColumnsHidden: [],
     dueEnabled: false,
     decisionCallsEnabled: false,
+    tasksOverdueEnabled: false,
+    tagColumns: [],
+    clientTypeSplit: [],
     callView: { ...CALL_VIEW_DEFAULTS },
     updatedBy: null,
     updatedAt: null,
@@ -67,6 +70,9 @@ export function settingValues(
         reportViewPlanColumnsHidden: '',
         reportViewDueEnabled: false,
         reportViewDecisionCalls: false,
+        reportViewTasksOverdue: false,
+        reportViewTagColumns: '',
+        reportViewClientTypeSplit: '',
         reportViewUpdatedBy: '',
         reportViewUpdatedAt: '',
         callViewMode: 'full',
@@ -142,7 +148,7 @@ export function buildUseCase(access: RequesterAccess = MANAGER_ACCESS): {
     author: { nameOf: jest.Mock };
     supportUrl: { read: jest.Mock };
     points: { forDomain: jest.Mock };
-    indicators: { forDomain: jest.Mock };
+    indicators: { forDomain: jest.Mock; breakdownOptions: jest.Mock };
 } {
     const accessMock = { resolve: jest.fn().mockResolvedValue(access) };
     const reader = { read: jest.fn().mockResolvedValue(DEFAULT_VIEW) };
@@ -150,7 +156,12 @@ export function buildUseCase(access: RequesterAccess = MANAGER_ACCESS): {
     const author = { nameOf: jest.fn().mockResolvedValue('Иванов Пётр') };
     const supportUrl = { read: jest.fn().mockResolvedValue(SUPPORT_URL) };
     const points = { forDomain: jest.fn().mockResolvedValue(POINTS) };
-    const indicators = { forDomain: jest.fn().mockResolvedValue(INDICATORS) };
+    const indicators = {
+        forDomain: jest.fn().mockResolvedValue(INDICATORS),
+        breakdownOptions: jest
+            .fn()
+            .mockResolvedValue({ tags: [], breakdownBases: [] }),
+    };
     const useCase = new PortalViewUseCase(
         accessMock as unknown as RequesterAccessService,
         reader as unknown as PortalViewReader,

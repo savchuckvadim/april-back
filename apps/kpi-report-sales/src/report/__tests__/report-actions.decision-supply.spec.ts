@@ -97,7 +97,7 @@ describe('звонки по решению отдельно: колонки', ()
 
     it('включено — пара «План Звонок по решению» / «Звонок по решению» сразу после «Звонка»', () => {
         const columns = reportEventColumnsOfList(FIELDS, DECISION_ON);
-        expect(columns.slice(2, 6)).toEqual([
+        expect(columns.slice(2, 6)).toMatchObject([
             { innerCode: 'call_plan', name: 'План Звонок' },
             { innerCode: 'call_done', name: 'Звонок' },
             {

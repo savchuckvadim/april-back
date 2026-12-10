@@ -88,6 +88,23 @@ const CONTRACT: Record<
         type: 'boolean',
         default: false,
     },
+    // Подколонки признаков и разрез по типу клиента (10.12.2026): пусто —
+    // подколонок нет; просрочки по задачам — выключены.
+    reportViewTagColumns: {
+        code: 'report_view_tag_columns',
+        type: 'string',
+        default: '',
+    },
+    reportViewClientTypeSplit: {
+        code: 'report_view_client_type_split',
+        type: 'string',
+        default: '',
+    },
+    reportViewTasksOverdue: {
+        code: 'report_view_tasks_overdue',
+        type: 'boolean',
+        default: false,
+    },
     reportViewUpdatedBy: {
         code: 'report_view_updated_by',
         type: 'string',

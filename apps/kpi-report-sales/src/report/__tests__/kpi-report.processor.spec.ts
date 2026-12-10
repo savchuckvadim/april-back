@@ -149,7 +149,13 @@ describe('SalesKpiReportQueueProcessor (WS-события готовности)'
             DOMAIN,
             pbx,
             resultCache,
-            { dueEnabled: false, decisionCallsEnabled: false },
+            {
+                dueEnabled: false,
+                decisionCallsEnabled: false,
+                tasksOverdueEnabled: false,
+                tagColumns: [],
+                clientTypeSplit: [],
+            },
         );
 
         const dueJob = reportJob('2026-10-01', '2026-10-31');
@@ -163,7 +169,13 @@ describe('SalesKpiReportQueueProcessor (WS-события готовности)'
             DOMAIN,
             pbx,
             resultCache,
-            { dueEnabled: true, decisionCallsEnabled: true },
+            {
+                dueEnabled: true,
+                decisionCallsEnabled: true,
+                tasksOverdueEnabled: false,
+                tagColumns: [],
+                clientTypeSplit: [],
+            },
         );
     });
 

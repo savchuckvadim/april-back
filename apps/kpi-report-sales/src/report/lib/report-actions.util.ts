@@ -14,8 +14,16 @@ import {
     type ReportDueColumn,
     type ReportDueFields,
 } from './report-due.util';
-import { reportRowColumns } from './report-row.util';
-import type { ReportViewOptions } from './report-view-options';
+import type { ReportBreakdownFields } from './report-breakdown.util';
+import {
+    withExtraColumns,
+    type ReportExtraColumnsOptions,
+} from './report-extra-columns.util';
+import { reportRowColumns, type ReportRowColumn } from './report-row.util';
+import {
+    resolveReportViewOptions,
+    type ReportViewOptions,
+} from './report-view-options';
 
 /**
  * Сборка действий KPI-отчёта из списка «KPI» портала — общая для расчёта
@@ -34,6 +42,8 @@ export interface KpiListReportFields {
     dateFieldForHookTo?: string;
     /** Поля «К исполнению»: дата следующей коммуникации и тип события. */
     due: ReportDueFields;
+    /** Поля подколонок: признаки события и тип клиента записи. */
+    breakdown: ReportBreakdownFields;
 }
 
 /**
@@ -65,6 +75,12 @@ export function findKpiListReportFields(
                 byCode.get(EnumSalesKpiFieldCode.plan_date),
             ),
             eventType: listElementFieldOf(eventActionType ?? undefined),
+        },
+        breakdown: {
+            tags: listElementFieldOf(byCode.get(EnumSalesKpiFieldCode.tags)),
+            clientType: listElementFieldOf(
+                byCode.get(EnumSalesKpiFieldCode.client_type),
+            ),
         },
     };
 }
@@ -135,6 +151,8 @@ export function reportedActions(actions: readonly Filter[]): Filter[] {
 export interface ReportEventColumn {
     innerCode: string;
     name: string;
+    /** Вид колонки: действие, сводная, «К исполнению», подколонка, задачи. */
+    kind?: ReportRowColumn['kind'];
 }
 
 /** Что ещё учитывать в составе колонок (настройки вида отчёта портала). */
@@ -149,9 +167,11 @@ export type ReportEventColumnsOptions = ReportViewOptions;
 export function reportEventColumns(
     actions: readonly Filter[],
     due: readonly ReportDueColumn[] = [],
+    extras?: ReportExtraColumnsOptions,
 ): ReportEventColumn[] {
-    return reportRowColumns(reportedActions(actions), due).map(
-        ({ innerCode, name }) => ({ innerCode, name }),
+    const columns = reportRowColumns(reportedActions(actions), due);
+    return (extras ? withExtraColumns(columns, extras) : columns).map(
+        ({ innerCode, name, kind }) => ({ innerCode, name, kind }),
     );
 }
 
@@ -160,7 +180,9 @@ export function reportEventColumns(
  * действия и типа — колонок нет (отчёт на таком портале не строится).
  * «К исполнению» — только по опции и только если в списке есть поле даты
  * следующей коммуникации; звонки по решению отдельно — только по опции и
- * только если в списке есть этот тип события.
+ * только если в списке есть этот тип события. Подколонки признаков и типа
+ * клиента — по настройкам и только при полях записи в списке; «Просрочено
+ * (задачи)» — по опции, в конце.
  */
 export function reportEventColumnsOfList(
     listFields: readonly IField[] | undefined,
@@ -176,5 +198,10 @@ export function reportEventColumnsOfList(
     const due = options.dueEnabled
         ? reportDueColumns(reportedActions(actions), fields.due)
         : [];
-    return reportEventColumns(actions, due);
+    const view = resolveReportViewOptions(options);
+    return reportEventColumns(actions, due, {
+        breakdowns: view,
+        fields: fields.breakdown,
+        tasksOverdue: view.tasksOverdueEnabled,
+    });
 }

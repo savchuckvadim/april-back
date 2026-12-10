@@ -20,6 +20,12 @@ import {
     settingValues,
     USER_ID,
 } from './portal-view.fixtures';
+import type { EventTagTitlesReader } from '../../report';
+
+/** Каталог признаков: только встроенные названия. */
+const TAG_TITLES = {
+    read: jest.fn().mockResolvedValue({ taken_to_work: 'Взят в работу' }),
+};
 
 /**
  * «Настройки отчёта»: звонки по решению отдельно (ключ портала
@@ -70,6 +76,7 @@ function buildService(decisionCallsEnabled: boolean) {
     const service = new PortalViewIndicatorsService(
         pbx as unknown as PBXService,
         view as unknown as PortalViewReader,
+        TAG_TITLES as unknown as EventTagTitlesReader,
     );
     return { service, view };
 }
@@ -138,13 +145,16 @@ describe('PortalViewIndicatorsService: звонки по решению отде
         });
     });
 
-    it('флаги переданы оба — настройки портала не читаются; один — читаются', async () => {
+    it('весь состав передан — настройки портала не читаются; часть — читаются', async () => {
         const { service, view } = buildService(false);
 
         const keys = (
             await service.forDomain(DOMAIN, {
                 dueEnabled: false,
                 decisionCallsEnabled: true,
+                tasksOverdueEnabled: false,
+                tagColumns: [],
+                clientTypeSplit: [],
             })
         ).map(item => item.key);
         expect(view.read).not.toHaveBeenCalled();
@@ -214,6 +224,9 @@ describe('PortalViewUseCase: звонки по решению отдельно',
         expect(indicators.forDomain).toHaveBeenLastCalledWith(DOMAIN, {
             dueEnabled: false,
             decisionCallsEnabled: true,
+            tasksOverdueEnabled: false,
+            tagColumns: [],
+            clientTypeSplit: [],
         });
     });
 });

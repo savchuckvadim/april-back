@@ -16,17 +16,13 @@ import type {
 import type {
     DigestCallsPartition,
     DigestDayPartition,
+    DigestOverdueSnapshot,
     DigestPlannedPartition,
 } from '../types/digest-partition.type';
 import { addCalls, emptyCalls } from './digest-calls.util';
 import { assemblePresentations } from './digest-presentations-assemble.util';
 import type { DigestPresentationsPartition } from '../types/digest-presentations.type';
-import {
-    addCount,
-    addCounters,
-    emptyCount,
-    emptyCounters,
-} from './digest-reduce.util';
+import { addCounters, emptyCount, emptyCounters } from './digest-reduce.util';
 
 export interface AssembleDigestInput {
     date: IsoDate;
@@ -37,6 +33,11 @@ export interface AssembleDigestInput {
     calls: DigestCallsPartition | null;
     /** null — выборка сделок недоступна (warning уже добавлен). */
     presentations: DigestPresentationsPartition | null;
+    /**
+     * Снимок «просрочено сейчас» (задачи группы обзвона); null — не
+     * считается (не сегодняшний день или задачи недоступны) — нули.
+     */
+    overdue: DigestOverdueSnapshot | null;
     catalog: KpiDigestCatalogDto;
     listId: string;
     warnings: readonly string[];
@@ -67,11 +68,12 @@ export function requestedUsers(
     return users;
 }
 
-/** Счётчики сотрудника: события дня + план на начало дня. */
+/** Счётчики сотрудника: события дня, план на начало дня, просрочено сейчас. */
 function countersFor(
     userId: number,
     day: DigestDayPartition,
     planned: DigestPlannedPartition,
+    overdue: DigestOverdueSnapshot | null,
 ): KpiDigestCountersDto {
     const counters = emptyCounters();
     const dayUser = day.byUser[String(userId)];
@@ -83,6 +85,11 @@ function countersFor(
               byType: { ...plannedUser.count.byType },
           }
         : emptyCount();
+    // Задачи не делятся по типам событий — только итог.
+    counters.expired = {
+        total: overdue?.byUser[String(userId)] ?? 0,
+        byType: {},
+    };
     return counters;
 }
 
@@ -90,14 +97,15 @@ function buildSummary(
     day: DigestDayPartition,
     planned: DigestPlannedPartition,
     calls: DigestCallsPartition | null,
+    overdue: DigestOverdueSnapshot | null,
 ): KpiDigestSummaryDto {
     const userIds = new Set<string>([
-        ...Object.keys(day.byUser),
-        ...Object.keys(planned.byUser),
+        ...digestPortalUserIds(day, planned),
+        ...Object.keys(overdue?.byUser ?? {}),
     ]);
     const totals = emptyCounters();
     for (const id of userIds) {
-        addCounters(totals, countersFor(Number(id), day, planned));
+        addCounters(totals, countersFor(Number(id), day, planned, overdue));
     }
 
     let callsTotal: KpiDigestCallsDto | null = null;
@@ -118,8 +126,21 @@ function buildSummary(
     };
 }
 
+/** Ответственные дня по всему порталу (события и план на начало дня). */
+export function digestPortalUserIds(
+    day: DigestDayPartition,
+    planned: DigestPlannedPartition,
+): string[] {
+    return [
+        ...new Set([
+            ...Object.keys(day.byUser),
+            ...Object.keys(planned.byUser),
+        ]),
+    ];
+}
+
 export function assembleDigest(input: AssembleDigestInput): KpiDigestReportDto {
-    const { date, day, planned, calls } = input;
+    const { date, day, planned, calls, overdue } = input;
 
     const employees: KpiDigestEmployeeDto[] = requestedUsers(
         input.departament,
@@ -130,7 +151,7 @@ export function assembleDigest(input: AssembleDigestInput): KpiDigestReportDto {
         return {
             userId: user.id,
             name: user.name,
-            ...countersFor(user.id, day, planned),
+            ...countersFor(user.id, day, planned, overdue),
             calls: calls ? (calls.byUser[key] ?? emptyCalls()) : null,
             records: dayUser?.records ?? [],
             plannedAtStartRecords: plannedUser?.records ?? [],
@@ -143,7 +164,7 @@ export function assembleDigest(input: AssembleDigestInput): KpiDigestReportDto {
         catalog: input.catalog,
         listId: input.listId,
         employees,
-        summary: buildSummary(day, planned, calls),
+        summary: buildSummary(day, planned, calls, overdue),
         warnings: [...input.warnings, ...(input.presentations?.warnings ?? [])],
         truncated:
             day.truncated ||

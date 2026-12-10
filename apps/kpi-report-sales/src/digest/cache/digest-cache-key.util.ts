@@ -26,6 +26,13 @@ export const buildDigestCallsKey = (date: IsoDate): string =>
 export const buildDigestPresentationsKey = (date: IsoDate): string =>
     `${V}:pres:${date}`;
 
+/**
+ * Снимок «просрочено сейчас» по выборке сотрудников (запрошенные и все
+ * ответственные дня): от дня не зависит, короткий TTL.
+ */
+export const buildDigestOverdueKey = (usersKey: string): string =>
+    `${V}:overdue:${usersKey}`;
+
 /** Конверт результата по выборке сотрудников. */
 export const buildDigestResultKey = (date: IsoDate, usersKey: string): string =>
     `${V}:result:${date}:${usersKey}`;

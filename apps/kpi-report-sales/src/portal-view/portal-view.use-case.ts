@@ -14,7 +14,16 @@ import type { PortalViewResponseDto } from './dto/portal-view.dto';
 import { PORTAL_VIEW_MESSAGES } from './portal-view.const';
 import { PortalViewAuthorReader } from './portal-view.author.reader';
 import { callViewChanges } from './portal-view-call-view.util';
-import { PortalViewIndicatorsService } from './portal-view-indicators.service';
+import {
+    breakdownsChanges,
+    breakdownsSwitches,
+    withCodeTitles,
+    withoutStaleBreakdownLabels,
+} from './portal-view-breakdowns.util';
+import {
+    PortalViewIndicatorsService,
+    type PortalViewBreakdownOptions,
+} from './portal-view-indicators.service';
 import {
     isGiven,
     labelsChangeProblem,
@@ -42,20 +51,40 @@ import {
 import { PortalViewWriter } from './portal-view.writer';
 
 /**
- * Переданные в запросе флаги состава колонок («К исполнению», звонки по
- * решению отдельно); null и отсутствие — не задано (берётся из настроек).
+ * Переданный в запросе состав колонок («К исполнению», звонки по решению
+ * отдельно, просрочки по задачам, подколонки); null и отсутствие — не
+ * задано (берётся из настроек).
  */
 const viewSwitchesOf = (
     request: Pick<
         PortalViewSaveRequestDto,
-        'dueEnabled' | 'decisionCallsEnabled'
+        | 'dueEnabled'
+        | 'decisionCallsEnabled'
+        | 'tasksOverdueEnabled'
+        | 'tagColumns'
+        | 'clientTypeSplit'
     >,
 ): ReportViewOptions => ({
     ...(isGiven(request.dueEnabled) ? { dueEnabled: request.dueEnabled } : {}),
     ...(isGiven(request.decisionCallsEnabled)
         ? { decisionCallsEnabled: request.decisionCallsEnabled }
         : {}),
+    ...breakdownsSwitches(breakdownsChanges(request)),
 });
+
+/** Состав колонок сохранённого вида — для каталога показателей ответа. */
+const viewSwitchesOfState = (view: PortalViewState): ReportViewOptions => ({
+    dueEnabled: view.dueEnabled,
+    decisionCallsEnabled: view.decisionCallsEnabled,
+    tasksOverdueEnabled: view.tasksOverdueEnabled,
+    tagColumns: withCodeTitles(view.tagColumns),
+    clientTypeSplit: view.clientTypeSplit,
+});
+
+const NO_BREAKDOWN_OPTIONS: PortalViewBreakdownOptions = {
+    tags: [],
+    breakdownBases: [],
+};
 
 /**
  * Запрос сохранения → изменения без повторов. Неизвестный общий бейдж —
@@ -90,7 +119,13 @@ function toChanges(
     }
     const labels = isGiven(request.labels)
         ? normalizeLabelsChange(
-              withoutSwitchedOffLabels(request.labels, viewSwitchesOf(request)),
+              withoutStaleBreakdownLabels(
+                  withoutSwitchedOffLabels(
+                      request.labels,
+                      viewSwitchesOf(request),
+                  ),
+                  indicators,
+              ),
           )
         : undefined;
     const labelsProblem = labels && labelsChangeProblem(labels, indicators);
@@ -106,7 +141,13 @@ function toChanges(
         ...(badgesMain === undefined ? {} : { badgesMain }),
         ...(labels === undefined ? {} : { labels }),
         ...planColumnsChanges(request),
-        ...viewSwitchesOf(request),
+        ...(isGiven(request.dueEnabled)
+            ? { dueEnabled: request.dueEnabled }
+            : {}),
+        ...(isGiven(request.decisionCallsEnabled)
+            ? { decisionCallsEnabled: request.decisionCallsEnabled }
+            : {}),
+        ...breakdownsChanges(request),
         ...(callView === undefined ? {} : { callView }),
     };
 }
@@ -194,20 +235,18 @@ export class PortalViewUseCase {
         canEdit: boolean,
         knownIndicators?: readonly PortalViewIndicator[],
     ): Promise<PortalViewResponseDto> {
-        const [supportUrl, points, indicators] = await Promise.all([
+        const [supportUrl, points, indicators, breakdowns] = await Promise.all([
             this.supportUrl.read(),
             this.points.forDomain(domain),
             knownIndicators ??
-                this.indicatorsOrEmpty(domain, {
-                    dueEnabled: view.dueEnabled,
-                    decisionCallsEnabled: view.decisionCallsEnabled,
-                }),
+                this.indicatorsOrEmpty(domain, viewSwitchesOfState(view)),
+            this.breakdownOptionsOrEmpty(domain),
         ]);
         return {
             view,
             canEdit,
             supportUrl,
-            options: buildViewOptions(points, indicators),
+            options: buildViewOptions(points, indicators, breakdowns),
         };
     }
 
@@ -217,6 +256,20 @@ export class PortalViewUseCase {
      * настроек покажет пустой список названий, а вкладки, графики и бейджи
      * продолжат работать.
      */
+    /** Признаки и показатели для подколонок; сбой чтения — пусто (как каталог). */
+    private async breakdownOptionsOrEmpty(
+        domain: string,
+    ): Promise<PortalViewBreakdownOptions> {
+        try {
+            return await this.indicators.breakdownOptions(domain);
+        } catch (error) {
+            this.logger.warn(
+                `Признаки и показатели подколонок портала ${domain} не прочитаны: ${(error as Error).message}`,
+            );
+            return NO_BREAKDOWN_OPTIONS;
+        }
+    }
+
     private async indicatorsOrEmpty(
         domain: string,
         switches?: ReportViewOptions,

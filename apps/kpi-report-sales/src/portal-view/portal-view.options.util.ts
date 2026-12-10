@@ -49,11 +49,16 @@ function pointBadgeOption(point: PortalViewPointDef): PortalViewBadgeOption {
 
 /**
  * Варианты страницы настроек: вкладки, общие бейджи, затем пункты методики
- * портала; каталог показателей портала для своих названий и колонок планов.
+ * портала; каталог показателей портала для своих названий и колонок планов;
+ * признаки и показатели для подколонок (не прочитаны — пусто).
  */
 export function buildViewOptions(
     points: PortalViewPointsSnapshot,
     indicators: readonly PortalViewIndicator[],
+    breakdowns: Pick<PortalViewOptions, 'tags' | 'breakdownBases'> = {
+        tags: [],
+        breakdownBases: [],
+    },
 ): PortalViewOptions {
     return {
         tabs: buildTabOptions(),
@@ -63,5 +68,7 @@ export function buildViewOptions(
         ],
         methodology: points.methodology,
         indicators: [...indicators],
+        tags: [...breakdowns.tags],
+        breakdownBases: [...breakdowns.breakdownBases],
     };
 }
