@@ -1,9 +1,4 @@
-import {
-    crmCardUrl,
-    timelineBold,
-    timelineLink,
-    timelineText,
-} from '@lib/bitrix/consts/timeline.consts';
+import { timelineLink, timelineText } from '@lib/bitrix/consts/timeline.consts';
 import {
     eventDonePhrase,
     eventFailPhrase,
@@ -12,22 +7,16 @@ import {
     eventTypeName,
 } from '../../types/event-report.event-codes';
 import { actingManagerEmployeeLabel } from '../acting-manager/acting-manager.mark';
+import {
+    ITimelineCard,
+    ITimelineContact,
+    timelineLinkLines,
+} from './event-report-timeline.links';
 
-/** Контакт события: id + готовая подпись ссылки. */
-export interface ITimelineContact {
-    id: number;
-    name: string;
-}
-
-/** Карточка, на которую ведёт ссылка «куда смотреть» внизу записи. */
-export interface ITimelineCard {
-    /** Раздел url: `deal` / `company` / `lead`. */
-    section: string;
-    /** Подпись строки: «Сделка», «Компания», «Заявка». */
-    label: string;
-    id: number;
-    title: string;
-}
+export type {
+    ITimelineCard,
+    ITimelineContact,
+} from './event-report-timeline.links';
 
 /** Кто отчитался за сотрудника: подпись строки + ссылка на профиль. */
 export interface ITimelineActingManager {
@@ -55,8 +44,6 @@ export type TimelineOutcome = 'success' | 'fail' | 'notCa';
  */
 export interface IEventReportTimelineSource {
     domain: string;
-    /** Когда событие произошло — «15 сентября 2026». */
-    happenedAt: string;
     /** Тип события ОТЧЁТА; null — отчёта по событию нет (чистый план). */
     reportEventType: string | null;
     /** Название события отчёта, которое ввёл менеджер. */
@@ -85,8 +72,8 @@ export interface IEventReportTimelineSource {
     /** Режим руководителя; null/undefined — обычный отчёт. */
     actingManager?: ITimelineActingManager | null;
     /**
-     * Пометка подразделения перед первой строкой события («ТМЦ Звонок
-     * совершён…», «ТМЦ Следующий шаг…») — как писал легаси-хук ТМЦ.
+     * Пометка подразделения перед первой строкой события («ТМЦ Следующий
+     * шаг…», без плана — «ТМЦ Звонок совершён…») — как писал легаси-хук ТМЦ.
      * Пусто — отчёт отдела продаж, без пометки.
      */
     departmentMarker?: string | null;
@@ -102,27 +89,30 @@ const OUTCOME_TITLE: Record<TimelineOutcome, string> = {
  * ЗАПИСЬ ТАЙМЛАЙНА ОСНОВНОГО ПОТОКА ОТЧЁТА — то, что менеджер и руководитель
  * видят в карточке клиента после каждой отправки.
  *
- * Формат (строки без данных не рендерятся вовсе):
+ * Формат (решение владельца 10.12.2026; строки без данных не рендерятся):
  *
- *   <b>15 сентября 2026</b>
- *   Презентация проведена: Разбор договора
- *   Контакт: <a …>Иванов Иван</a>
- *   Следующий шаг: Запланирован Звонок по решению на 23 сентября 2026, 16:20
- *   Контакт: <a …>Петров Пётр</a>
+ *   договорились созвониться после совета директоров      ← 1. комментарий
+ *   Следующий шаг: Запланирован Звонок по решению          ← 2. план
+ *     «Созвон по договору» на 23 сентября 2026, 16:20
+ *   Презентация проведена: Разбор договора                 ← 3. остальное
+ *   Отчитался руководитель: <a …>Сидоров</a>
  *   Дополнительно: проведена спонтанная презентация
  *   Итог работы: Продажа
- *   Комментарий: договорились созвониться после совета директоров
- *   Сделка: <a …>ООО «Ромашка» — СПС</a>
+ *   Сделка: <a …>ООО «Ромашка» — СПС</a>                   ← 4. связи
  *   Компания: <a …>ООО «Ромашка»</a>
  *   Заявка: <a …>Заявка с сайта</a>
+ *   Контакт отчёта: <a …>Иванов Иван</a>
+ *   Контакт следующего шага: <a …>Петров Пётр</a>
  *
  * Правила, из-за которых формат именно такой:
+ *  - ДАТЫ ОТПРАВКИ НЕТ: ни заголовком, ни автоназванием события «от <дата>»
+ *    — дату показывает сама запись таймлайна. Срок следующего
+ *    шага остаётся: это дата другого события;
+ *  - комментарий менеджера — основной текст, без подписи «Комментарий:»;
+ *    нет комментария — запись начинается со следующего шага (или с того,
+ *    что есть), без пустых строк;
  *  - РАЗМЕТКА HTML, не BB-код: `[URL=…]` таймлайн карточки показывает сырым
  *    текстом (см. `@lib/bitrix/consts/timeline.consts`);
- *  - ДВА КОНТАКТА РАЗНЫЕ: верхний — тот, с кем говорили (контакт отчёта),
- *    нижний — тот, на кого назначен следующий шаг (контакт плана). Один и
- *    тот же человек в обеих ролях печатается ОДИН раз: повтор ссылки —
- *    шум, а не информация (так же делал легаси-хук);
  *  - ПЕРЕНОС ≠ ПЛАН: при переносе событие не выбирают заново, поэтому
  *    строка читается «Перенесён Звонок на …», а не «Запланирован»;
  *  - переносы строк — обычные `\n`: к batch-проводу запись готовит
@@ -131,69 +121,49 @@ const OUTCOME_TITLE: Record<TimelineOutcome, string> = {
 export const buildEventReportTimelineComment = (
     src: IEventReportTimelineSource,
 ): string => {
-    const lines: string[] = [timelineBold(src.happenedAt)];
     // Пометка подразделения — ровно один раз, на первой строке события
-    // (отчёт, а без него — следующий шаг).
+    // (следующий шаг, а без него — отчёт). Порядок вызовов = порядок строк.
     const marked = markerOnce(src.departmentMarker);
-
-    const done = doneLine(src);
-    if (done) lines.push(timelineText(marked(done)));
-
-    if (src.actingManager) {
-        lines.push(
-            `${timelineText(src.actingManager.label)}: ${timelineLink(
-                src.actingManager.profileUrl,
-                src.actingManager.name,
-            )}`,
-        );
-        const employee = src.actingManager.employee;
-        if (employee) {
-            lines.push(
-                `${timelineText(actingManagerEmployeeLabel())}: ${timelineLink(
-                    employee.profileUrl,
-                    employee.name,
-                )}`,
-            );
-        }
-    }
-
-    const reportContact = contactLine(src.domain, src.reportContact);
-    if (reportContact) lines.push(reportContact);
-
-    const next = nextStepLine(src);
-    if (next) lines.push(timelineText(marked(next)));
-
-    // Контакт плана — только когда он ДРУГОЙ: тот же человек уже назван выше.
-    if (
-        next &&
-        src.planContact &&
-        src.planContact.id !== src.reportContact?.id
-    ) {
-        const planContact = contactLine(src.domain, src.planContact);
-        if (planContact) lines.push(planContact);
-    }
-
-    if (src.isUnplannedPresentation) {
-        lines.push('Дополнительно: проведена спонтанная презентация');
-    }
-
-    if (src.outcome) {
-        lines.push(`Итог работы: ${OUTCOME_TITLE[src.outcome]}`);
-    }
-
     const comment = src.comment?.trim() ?? '';
-    if (comment) lines.push(`Комментарий: ${timelineText(comment)}`);
+    const next = nextStepLine(src);
+    const done = doneLine(src);
 
-    for (const card of src.cards) {
+    return [
+        comment ? timelineText(comment) : '',
+        next ? timelineText(marked(next)) : '',
+        done ? timelineText(marked(done)) : '',
+        ...actingManagerLines(src.actingManager),
+        src.isUnplannedPresentation
+            ? 'Дополнительно: проведена спонтанная презентация'
+            : '',
+        src.outcome ? `Итог работы: ${OUTCOME_TITLE[src.outcome]}` : '',
+        ...timelineLinkLines(src.domain, src.cards, {
+            report: src.reportContact,
+            // Контакт плана без следующего шага ни о чём не говорит.
+            plan: next ? src.planContact : null,
+        }),
+    ]
+        .filter(Boolean)
+        .join('\n');
+};
+
+/** Кто отчитался за сотрудника и кому назначен шаг; обычный отчёт — []. */
+const actingManagerLines = (
+    acting: ITimelineActingManager | null | undefined,
+): string[] => {
+    if (!acting) return [];
+    const lines = [
+        `${timelineText(acting.label)}: ${timelineLink(acting.profileUrl, acting.name)}`,
+    ];
+    if (acting.employee) {
         lines.push(
-            `${timelineText(card.label)}: ${timelineLink(
-                crmCardUrl(src.domain, card.section, card.id),
-                card.title,
+            `${timelineText(actingManagerEmployeeLabel())}: ${timelineLink(
+                acting.employee.profileUrl,
+                acting.employee.name,
             )}`,
         );
     }
-
-    return lines.join('\n');
+    return lines;
 };
 
 /**
@@ -218,11 +188,14 @@ const doneLine = (src: IEventReportTimelineSource): string => {
     const phrase = src.isResult
         ? eventDonePhrase(src.reportEventType)
         : eventFailPhrase(src.reportEventType);
-    const name = distinctEventName(src.reportEventName, src.reportEventType);
+    const name = meaningfulEventName(src.reportEventName, src.reportEventType);
     return name ? `${phrase}: ${name}` : phrase;
 };
 
-/** «Следующий шаг: Запланирован Звонок … на …»; '' — шага нет. */
+/**
+ * «Следующий шаг: <тип> «<название>» на <срок>»; '' — шага нет.
+ * Порядок частей — тип, название, срок (решение владельца 10.12.2026).
+ */
 const nextStepLine = (src: IEventReportTimelineSource): string => {
     // При переносе тип плана менеджер не выбирает заново — событие остаётся
     // тем же, и берётся оно с отчёта.
@@ -232,32 +205,30 @@ const nextStepLine = (src: IEventReportTimelineSource): string => {
     const phrase = src.isExpired
         ? eventMovedPhrase(type)
         : eventPlanPhrase(type);
-    const name = distinctEventName(src.planEventName, type);
+    const name = meaningfulEventName(src.planEventName, type);
+    const title = name ? ` «${name}»` : '';
     const when = src.planAt ? ` на ${src.planAt}` : '';
-    return `Следующий шаг: ${phrase}${when}${name ? ` — ${name}` : ''}`;
+    return `Следующий шаг: ${phrase}${title}${when}`;
 };
 
 /**
- * Название события, если оно добавляет смысл. Менеджер часто называет
- * событие ровно типом («Презентация»), и строка «Презентация проведена:
- * Презентация» выглядит сбоем, а не записью.
+ * Автоназвание события ЦЕЛИКОМ из даты: «от 09 декабря 2026», «от 9 декабря
+ * 2026 г.». Дата в нём — дата создания задачи, смысла записи она не несёт.
+ * Название с другим текстом («Звонок от 10 декабря 2026») не совпадёт.
  */
-const distinctEventName = (name: string, type: string): string => {
+const DATE_ONLY_EVENT_NAME =
+    /^от\s+\d{1,2}\s+(января|февраля|марта|апреля|мая|июня|июля|августа|сентября|октября|ноября|декабря)\s+\d{4}(\s*г\.?)?$/iu;
+
+/**
+ * Название события, если оно добавляет смысл. Отсеиваются:
+ *  - название, равное типу («Презентация проведена: Презентация» выглядит
+ *    сбоем, а не записью);
+ *  - автоназвание из одной даты «от <дата>» — см. {@link DATE_ONLY_EVENT_NAME}.
+ */
+const meaningfulEventName = (name: string, type: string): string => {
     const trimmed = name?.trim() ?? '';
     if (!trimmed) return '';
-    return trimmed.toLowerCase() === eventTypeName(type).toLowerCase()
-        ? ''
-        : trimmed;
-};
-
-/** «Контакт: <ссылка>»; '' — контакта нет или он без имени и без id. */
-const contactLine = (
-    domain: string,
-    contact: ITimelineContact | null,
-): string => {
-    if (!contact || !contact.id) return '';
-    return `Контакт: ${timelineLink(
-        crmCardUrl(domain, 'contact', contact.id),
-        contact.name || `контакт #${contact.id}`,
-    )}`;
+    if (trimmed.toLowerCase() === eventTypeName(type).toLowerCase()) return '';
+    if (DATE_ONLY_EVENT_NAME.test(trimmed)) return '';
+    return trimmed;
 };

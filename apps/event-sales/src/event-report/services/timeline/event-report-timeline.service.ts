@@ -139,7 +139,6 @@ export class EventReportTimelineService {
     private source(ctx: EventReportContext): IEventReportTimelineSource {
         return {
             domain: ctx.domain,
-            happenedAt: ctx.dateTime.ruHuman(ctx.nowDate),
             reportEventType: ctx.reportEventType,
             reportEventName: ctx.reportEventName,
             isResult: ctx.isResult,
