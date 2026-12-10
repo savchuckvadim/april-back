@@ -5,6 +5,8 @@ import { PortalModel } from '@lib/portal-lib/portal/services/portal.model';
 import { PBX_SALES_EVENT_FIELD_CODES } from '@lib/portal-lib/pbx';
 import {
     EnumPortalAppCode,
+    EventTagDefinition,
+    parseEventTags,
     PortalAppSettingsService,
 } from '@lib/portal-lib/store/app-settings';
 import {
@@ -15,6 +17,7 @@ import { EventSalesFlowDto } from '../../event-report/dto/event-sale-flow/event-
 import { EventReportInitService } from '../../event-report/services/init/event-report-init.service';
 import { EventReportContext } from '../../event-report/services/context/event-report.context';
 import { EventReportActingManagerService } from '../../event-report/services/acting-manager/event-report-acting-manager.service';
+import { resolveEventReportKpiSigns } from '../../event-report/services/kpi-list/event-report-kpi-signs';
 import {
     DEFAULT_FIELD_POLICY_SETTINGS,
     DEFAULT_STAGE_RULE_SETTINGS,
@@ -87,6 +90,13 @@ export class DeferredFlowContextFactory {
         // Режим руководителя: досылаемые KPI-записи обязаны нести ту же
         // пометку, что и записи обычного flow.
         ctx.setActingManager(await this.actingManager.resolve(payload));
+        // Досылка пишет KPI вместо браузера — с теми же признаками.
+        ctx.setKpiSigns(
+            resolveEventReportKpiSigns(
+                ctx,
+                await this.resolveEventTags(domain),
+            ),
+        );
 
         return { bitrix, portal, ctx };
     }
@@ -123,6 +133,28 @@ export class DeferredFlowContextFactory {
                     `на дефолтах схемы (${(error as Error).message})`,
             );
             return DEFAULT_STAGE_RULE_SETTINGS;
+        }
+    }
+
+    /**
+     * Каталог признаков событий (`event_tags`); настройки недоступны —
+     * пустой каталог: ручные признаки не пишутся, автоматические — да.
+     */
+    private async resolveEventTags(
+        domain: string,
+    ): Promise<EventTagDefinition[]> {
+        try {
+            const settings = await this.appSettings.resolve(
+                domain,
+                EnumPortalAppCode.eventSales,
+            );
+            return parseEventTags(settings.eventTags);
+        } catch (error) {
+            this.logger.warn(
+                `[deferred] настройки ${domain} недоступны — признаки событий ` +
+                    `без каталога (${(error as Error).message})`,
+            );
+            return [];
         }
     }
 

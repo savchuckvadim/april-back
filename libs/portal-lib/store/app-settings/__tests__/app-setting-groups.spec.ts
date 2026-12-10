@@ -121,6 +121,13 @@ describe('категории настроек приложений', () => {
             resolveAppSettingGroup(app, 'lead_intake_repeat_join_mode'),
         ).toBe('lead_repeat');
         expect(resolveAppSettingGroup(app, 'with_ai')).toBe('calls_features');
+        // Признаки событий и обязательный тип клиента — своя категория.
+        expect(resolveAppSettingGroup(app, 'event_tags')).toBe(
+            'calls_event_signs',
+        );
+        expect(resolveAppSettingGroup(app, 'require_client_type')).toBe(
+            'calls_event_signs',
+        );
         // Название основной — своя категория, не «Запуск ХО»: его создают
         // и отчёт «Звонков», и «Лид → работа».
         expect(resolveAppSettingGroup(app, 'base_deal_title_assign')).toBe(

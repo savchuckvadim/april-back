@@ -32,6 +32,7 @@ import { TaskFlowService } from './flows/task-flow.service';
 import { CrmRelationsReassignService } from '../../../shared/crm-relations';
 import { WorkTakeoverService } from '../../../shared/work-takeover';
 import { clientTitleOrNull } from '../../../shared/client-title';
+import { clientTypeSnapshot } from '../../../client-type/lib/client-type-snapshot';
 
 export { CALL_TASK_PREFIX, XO_TASK_PREFIX };
 
@@ -517,6 +518,13 @@ export class LeadToWorkFlowService {
                 responsibleId: item.responsible,
                 authorId: input.authorId,
                 deadline,
+                // Сделки ещё нет (создаётся этим же батчем) — тип клиента
+                // из компании, без неё из лида.
+                clientType: clientTypeSnapshot(this.portal, {
+                    company: ctx.company,
+                    deal: null,
+                    lead: ctx.lead,
+                }),
             },
             buffer,
         );

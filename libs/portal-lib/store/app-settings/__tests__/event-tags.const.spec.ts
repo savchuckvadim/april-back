@@ -1,0 +1,141 @@
+import {
+    AUTO_EVENT_TAG_CODE,
+    AUTO_EVENT_TAGS,
+    EVENT_TAG_LIMITS,
+    eventTagAppliesTo,
+    isAutoEventTagCode,
+    parseEventTags,
+} from '../lib/event-tags.const';
+
+/**
+ * Каталог признаков событий (`event_tags`): JSON из админки разбирается без
+ * исключений — мусор отбрасывается, автоматические признаки в каталог не
+ * попадают.
+ */
+describe('каталог признаков событий: разбор', () => {
+    const lawForum = {
+        code: 'law_forum',
+        title: 'Юрфорум',
+        types: ['presentation'],
+        prefill: { entity: 'company', field: 'UF_CRM_1700000000' },
+    };
+
+    it('разбирает JSON-строку из админки', () => {
+        expect(parseEventTags(JSON.stringify([lawForum]))).toEqual([lawForum]);
+    });
+
+    it('принимает уже разобранный массив', () => {
+        expect(parseEventTags([lawForum])).toEqual([lawForum]);
+    });
+
+    it('пусто, битый JSON и не массив — пустой каталог', () => {
+        expect(parseEventTags('')).toEqual([]);
+        expect(parseEventTags('   ')).toEqual([]);
+        expect(parseEventTags('[{')).toEqual([]);
+        expect(parseEventTags('{"code":"x"}')).toEqual([]);
+        expect(parseEventTags(null)).toEqual([]);
+        expect(parseEventTags(42)).toEqual([]);
+    });
+
+    it('отбрасывает записи с негодным кодом или без названия', () => {
+        const tags = parseEventTags([
+            { code: 'Law', title: 'Заглавная' },
+            { code: '1x', title: 'С цифры' },
+            { code: 'with space', title: 'Пробел' },
+            {
+                code: 'x'.repeat(EVENT_TAG_LIMITS.codeLength + 1),
+                title: 'Длинный',
+            },
+            { code: 'no_title', title: '  ' },
+            { code: 'ok', title: 'Годный' },
+        ]);
+        expect(tags.map(tag => tag.code)).toEqual(['ok']);
+    });
+
+    it('без types — для всех типов; мусор в types отбрасывается', () => {
+        const [tag] = parseEventTags([
+            { code: 'a', title: 'A', types: ['xo', 5, '', 'bad code', 'xo'] },
+        ]);
+        expect(tag?.types).toEqual(['xo']);
+        expect(parseEventTags([{ code: 'b', title: 'B' }])[0]?.types).toEqual(
+            [],
+        );
+    });
+
+    it('повтор кода — берётся первая запись', () => {
+        const tags = parseEventTags([
+            { code: 'a', title: 'Первая' },
+            { code: 'a', title: 'Вторая' },
+        ]);
+        expect(tags).toEqual([{ code: 'a', title: 'Первая', types: [] }]);
+    });
+
+    it('автоматический признак в каталог портала не попадает', () => {
+        const tags = parseEventTags([
+            { code: AUTO_EVENT_TAG_CODE.takenToWork, title: 'Руками' },
+        ]);
+        expect(tags).toEqual([]);
+    });
+
+    it('предзаполнение: только компания и UF-поле; truthy — строками', () => {
+        const [withTruthy, badEntity, badField] = parseEventTags([
+            {
+                code: 'a',
+                title: 'A',
+                prefill: {
+                    entity: 'company',
+                    field: 'UF_CRM_1',
+                    truthy: [1, 'Y', ''],
+                },
+            },
+            {
+                code: 'b',
+                title: 'B',
+                prefill: { entity: 'deal', field: 'UF_CRM_1' },
+            },
+            {
+                code: 'c',
+                title: 'C',
+                prefill: { entity: 'company', field: 'TITLE' },
+            },
+        ]);
+        expect(withTruthy?.prefill).toEqual({
+            entity: 'company',
+            field: 'UF_CRM_1',
+            truthy: ['1', 'Y'],
+        });
+        expect(badEntity?.prefill).toBeUndefined();
+        expect(badField?.prefill).toBeUndefined();
+    });
+
+    it('записей не больше предела', () => {
+        const many = Array.from(
+            { length: EVENT_TAG_LIMITS.entries + 5 },
+            (_, i) => ({ code: `t${i}`, title: `T${i}` }),
+        );
+        expect(parseEventTags(many)).toHaveLength(EVENT_TAG_LIMITS.entries);
+    });
+});
+
+describe('каталог признаков событий: применимость', () => {
+    it('пустой список типов — признак для любого события', () => {
+        const tag = { code: 'a', title: 'A', types: [] };
+        expect(eventTagAppliesTo(tag, 'xo')).toBe(true);
+        expect(eventTagAppliesTo(tag, null)).toBe(true);
+    });
+
+    it('с типами — только для перечисленных', () => {
+        const tag = { code: 'a', title: 'A', types: ['presentation'] };
+        expect(eventTagAppliesTo(tag, 'presentation')).toBe(true);
+        expect(eventTagAppliesTo(tag, 'warm')).toBe(false);
+        expect(eventTagAppliesTo(tag, null)).toBe(false);
+    });
+
+    it('«Взят в работу» — автоматический признак с названием', () => {
+        expect(isAutoEventTagCode('taken_to_work')).toBe(true);
+        expect(isAutoEventTagCode('law_forum')).toBe(false);
+        expect(AUTO_EVENT_TAGS).toEqual([
+            { code: 'taken_to_work', title: 'Взят в работу' },
+        ]);
+    });
+});

@@ -1,6 +1,8 @@
 import { Injectable, Logger } from '@nestjs/common';
 import {
     EnumPortalAppCode,
+    EventTagDefinition,
+    parseEventTags,
     parseUserIds,
     PortalAppSettingsService,
 } from '@lib/portal-lib/store/app-settings';
@@ -145,6 +147,19 @@ export class EventReportSettingsResolver {
     async leadClosingEnabled(domain: string): Promise<boolean> {
         const settings = await this.read(domain, 'лиды не закрываются');
         return settings?.leadClosingEnabled === true;
+    }
+
+    /**
+     * Каталог признаков событий (`event_tags`, JSON). Настройки недоступны
+     * или JSON битый — пустой каталог: отчёт уходит, ручные признаки
+     * отбрасываются, автоматические пишутся.
+     */
+    async eventTags(domain: string): Promise<EventTagDefinition[]> {
+        const settings = await this.read(
+            domain,
+            'признаки событий без каталога',
+        );
+        return parseEventTags(settings?.eventTags);
     }
 
     /**

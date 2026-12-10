@@ -280,6 +280,14 @@ export const PORTAL_APP_SETTING_GROUPS = {
             'транскрибация, AI, анкеты, подсказки, кнопки.',
         links: [LINK.questionnaires],
     },
+    calls_event_signs: {
+        title: 'Признаки событий и тип клиента',
+        description:
+            'Признаки, которые менеджер отмечает в отчёте («Юрфорум» и ' +
+            'другие), и обязательный тип клиента: оба уходят в записи KPI и ' +
+            '«ОП История» для подколонок отчёта.',
+        links: [LINK.lists, LINK.companyFields],
+    },
     calls_checklists: {
         title: 'Чек-листы и вопросы',
         description:
@@ -513,6 +521,10 @@ const GROUP_RULES: Record<EnumPortalAppCode, readonly GroupRule[]> = {
                 'calculated_next_event_enabled',
                 'final_fields_reset_enabled',
             ],
+        },
+        {
+            group: 'calls_event_signs',
+            codes: ['event_tags', 'require_client_type'],
         },
         {
             group: 'calls_features',

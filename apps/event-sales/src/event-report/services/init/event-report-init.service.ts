@@ -18,6 +18,7 @@ import {
     XVOST_DEAL_FIELD_CODES,
 } from '../entity/event-report-entity-fields.model';
 import { COMPANY_BACKFILL_CODES } from '../entity/event-report-company-backfill.model';
+import { CLIENT_TYPE_FIELD_CODE } from '../../../client-type/lib/client-type.const';
 import { parseDealContactItems } from '../deal/new-base-deal-client';
 import { isFinalWorkStatus } from '../task/report-closes-task';
 import { decideClosedLaunchBaseDeal } from './closed-launch-base-deal';
@@ -90,6 +91,14 @@ const DEAL_ACCUMULATED_FIELD_CODES = [
 ] as const;
 
 /**
+ * Поля сделки, которые отчёт читает для СНИМКА в записи KPI и «ОП История»:
+ * «Тип Клиента» (компания → сделка → лид, event-report-kpi-signs). Без
+ * select у основной сделки поле не приезжало бы, и клиент без типа у
+ * компании терял бы тип сделки.
+ */
+export const DEAL_KPI_SNAPSHOT_FIELD_CODES = [CLIENT_TYPE_FIELD_CODE] as const;
+
+/**
  * Коды pbx-полей сделки со связанными лидами (тот же набор, что в
  * pbx-duplicate/related-entities): стандартный LEAD_ID читается всегда,
  * эти — по слепку портала, когда проинсталлены.
@@ -145,6 +154,7 @@ export const buildDealListSelect = (portal: PortalModel): string[] => {
         ...XVOST_DEAL_FIELD_CODES,
         ...COMPANY_BACKFILL_CODES,
         ...DEAL_REFINE_FIELD_CODES,
+        ...DEAL_KPI_SNAPSHOT_FIELD_CODES,
     ]
         .map(code => {
             const field = portal.getEntityFieldByCode('deal', code);

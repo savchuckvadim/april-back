@@ -9,6 +9,7 @@ import { EventReportInitService } from '../services/init/event-report-init.servi
 import { IEventReportInitContext } from '../services/init/event-report-init.types';
 import { EventReportSettingsResolver } from '../services/settings/event-report-settings.resolver';
 import { EventReportActingManagerService } from '../services/acting-manager/event-report-acting-manager.service';
+import { resolveEventReportKpiSigns } from '../services/kpi-list/event-report-kpi-signs';
 import { DealFlowResult } from '../services/deal/event-report-deal-flow.service';
 import { takeoverOptionsFor } from '../services/takeover/takeover.settings';
 import { isTmcReport } from '../../event-report-tmc/lib/is-tmc-report';
@@ -60,6 +61,14 @@ export class KpiResendContextLoader {
         const ctx = new EventReportContext(dto, portal, init, eventAt);
         // Пометка руководителя уходит в комментарий строки — как у отчёта.
         ctx.setActingManager(await this.actingManager.resolve(dto));
+        // Признаки строк — те же, что записал бы отчёт (каталог портала
+        // сейчас, тип клиента — из прочитанных заново сущностей).
+        ctx.setKpiSigns(
+            resolveEventReportKpiSigns(
+                ctx,
+                await this.settings.eventTags(entry.domain),
+            ),
+        );
         const baseDealId = ctx.currentBaseDeal?.ID;
         return {
             bitrix,

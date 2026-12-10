@@ -47,6 +47,10 @@ export class KpiEventItemModel {
             code => {
                 const value = values[code];
                 if (value === undefined || value === null) return;
+                // Многозначное поле (`multiple`, например tags) уходит
+                // массивом строк — одно значение на элемент; пустой
+                // массив поле не трогает.
+                if (Array.isArray(value) && value.length === 0) return;
 
                 const bitrixId = this.getFieldBitrixId(code);
                 if (!bitrixId) return;

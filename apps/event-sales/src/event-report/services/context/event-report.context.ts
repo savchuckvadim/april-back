@@ -44,6 +44,10 @@ import {
     EventPostFailSettings,
 } from '../post-fail/post-fail.settings';
 import { HISTORY_MARKER_TMC } from '../history/event-history-comment.builder';
+import {
+    EventReportKpiSigns,
+    NO_KPI_SIGNS,
+} from '../kpi-list/event-report-kpi-signs';
 import { TMC_DEPARTMENT_CODE } from '../../dto/event-sale-flow/department.dto';
 
 /**
@@ -292,6 +296,19 @@ export class EventReportContext {
         this.opHistoryLegacyAuthorVo = author;
     }
     private opHistoryLegacyAuthorVo: string | null = null;
+
+    /**
+     * Признаки записей KPI и «ОП История»: каталог признаков портала и тип
+     * клиента на момент отчёта. Ставятся один раз до flow-сервисов
+     * (`resolveEventReportKpiSigns`); без установки — без признаков и типа.
+     */
+    get kpiSigns(): EventReportKpiSigns {
+        return this.kpiSignsVo;
+    }
+    setKpiSigns(signs: EventReportKpiSigns): void {
+        this.kpiSignsVo = signs;
+    }
+    private kpiSignsVo: EventReportKpiSigns = NO_KPI_SIGNS;
 
     /**
      * Ось событий клиента ПОСЛЕ этого отчёта: открытые дела без закрываемой

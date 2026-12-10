@@ -164,4 +164,80 @@ describe('KpiEventItemModel', () => {
         const fields = new KpiEventItemModel(list, basePayload).toFields();
         expect(fields).toEqual({ NAME: 'Холодный звонок Запланирован' });
     });
+
+    describe('признаки события и тип клиента', () => {
+        const withSignFields = (group: string, type: string): IPBXList => {
+            const list = buildList(group, type);
+            return {
+                ...list,
+                bitrixfields: [
+                    ...(list.bitrixfields ?? []),
+                    {
+                        type: 'multiple',
+                        code: `${group}_${type}_tags`,
+                        name: 'Признаки события',
+                        title: 'Признаки события',
+                        bitrixId: 'PROPERTY_8',
+                        bitrixCamelId: 'PROPERTY_8',
+                        items: [],
+                    },
+                    {
+                        type: 'string',
+                        code: `${group}_${type}_client_type`,
+                        name: 'Тип клиента',
+                        title: 'Тип клиента',
+                        bitrixId: 'PROPERTY_9',
+                        bitrixCamelId: 'PROPERTY_9',
+                        items: [],
+                    },
+                ],
+            };
+        };
+        const payload: KpiEventPayload = {
+            ...basePayload,
+            values: {
+                ...basePayload.values,
+                tags: ['law_forum', 'taken_to_work'],
+                client_type: 'state',
+            },
+        };
+
+        it('многозначное поле пишется массивом строк, тип — строкой', () => {
+            const fields = new KpiEventItemModel(
+                withSignFields('sales', 'kpi'),
+                payload,
+            ).toFields();
+            expect(fields.PROPERTY_8).toEqual(['law_forum', 'taken_to_work']);
+            expect(fields.PROPERTY_9).toBe('state');
+        });
+
+        it('то же для «ОП История» — по своему префиксу', () => {
+            const fields = new KpiEventItemModel(
+                withSignFields('sales', 'history'),
+                payload,
+            ).toFields();
+            expect(fields.PROPERTY_8).toEqual(['law_forum', 'taken_to_work']);
+            expect(fields.PROPERTY_9).toBe('state');
+        });
+
+        it('пустой список признаков поле не трогает', () => {
+            const fields = new KpiEventItemModel(
+                withSignFields('sales', 'kpi'),
+                {
+                    ...payload,
+                    values: { ...payload.values, tags: [] },
+                },
+            ).toFields();
+            expect(fields).not.toHaveProperty('PROPERTY_8');
+        });
+
+        it('полей нет на портале — запись без них, без ошибки', () => {
+            const fields = new KpiEventItemModel(
+                buildList('sales', 'kpi'),
+                payload,
+            ).toFields();
+            expect(fields).not.toHaveProperty('PROPERTY_8');
+            expect(fields).not.toHaveProperty('PROPERTY_9');
+        });
+    });
 });

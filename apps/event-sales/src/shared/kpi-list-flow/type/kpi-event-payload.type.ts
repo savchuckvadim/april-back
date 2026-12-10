@@ -98,6 +98,19 @@ export interface KpiEventScalarValues {
 
     /** sales_kpi_manager_comment */
     manager_comment?: string;
+
+    /**
+     * sales_kpi_tags — коды признаков события (многозначная строка):
+     * каталог портала `event_tags` и автоматические (`taken_to_work`).
+     * Пустой массив — поле не пишется.
+     */
+    tags?: string[];
+
+    /**
+     * sales_kpi_client_type — код «Тип Клиента» на момент события
+     * (`state`, `commerc`, `ip`, `fiz`, `layer`): снимок, не ссылка.
+     */
+    client_type?: string;
 }
 
 /**
