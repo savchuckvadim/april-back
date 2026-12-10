@@ -230,10 +230,10 @@ describe('Пометка режима руководителя: таймлайн
         expect(employeeLine).toContain('Назначено сотруднику:');
         expect(employeeLine).toContain('/company/personal/user/231/');
         expect(employeeLine).toContain('Зрелова Анна');
-        // Пометка — до комментария: сначала «кто», потом «что сказал».
-        expect(lines.indexOf(markLine as string)).toBeLessThan(
-            lines.findIndex(line => line.startsWith('Комментарий:')),
-        );
+        // Комментарий менеджера — первой строкой (владелец 10.12.2026),
+        // пометка — в блоке «остальное», ниже.
+        expect(lines[0]).toBe('Договорились о встрече');
+        expect(lines.indexOf(markLine as string)).toBeGreaterThan(0);
     });
 
     it('обычный отчёт — строки нет', () => {

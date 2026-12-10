@@ -44,39 +44,123 @@ const source = (
 const lines = (over: Partial<IEventReportTimelineSource> = {}): string[] =>
     buildEventReportTimelineComment(source(over)).split('\n');
 
+const IVANOV =
+    '<a href="https://d.b24.ru/crm/contact/details/56/" target="_blank">Иванов Иван</a>';
+const PETROV =
+    '<a href="https://d.b24.ru/crm/contact/details/57/" target="_blank">Петров Пётр</a>';
+const DEAL_LINK =
+    'Сделка: <a href="https://d.b24.ru/crm/deal/details/34/" target="_blank">ООО «Ромашка» — СПС</a>';
+const COMPANY_LINK =
+    'Компания: <a href="https://d.b24.ru/crm/company/details/12/" target="_blank">ООО «Ромашка»</a>';
+const NEXT_STEP =
+    'Следующий шаг: Запланирован Звонок по решению на 23 сентября 2026, 16:20';
+
 describe('buildEventReportTimelineComment', () => {
-    it('полная запись: дата, событие, контакты, следующий шаг, комментарий и карточки', () => {
+    it('порядок: комментарий, следующий шаг, остальное, связи внизу', () => {
         expect(lines()).toEqual([
-            '<b>15 сентября 2026</b>',
+            'договорились созвониться после совета директоров',
+            NEXT_STEP,
             'Презентация проведена: Разбор договора',
-            'Контакт: <a href="https://d.b24.ru/crm/contact/details/56/" target="_blank">Иванов Иван</a>',
-            'Следующий шаг: Запланирован Звонок по решению на 23 сентября 2026, 16:20',
-            'Контакт: <a href="https://d.b24.ru/crm/contact/details/57/" target="_blank">Петров Пётр</a>',
-            'Комментарий: договорились созвониться после совета директоров',
-            'Сделка: <a href="https://d.b24.ru/crm/deal/details/34/" target="_blank">ООО «Ромашка» — СПС</a>',
-            'Компания: <a href="https://d.b24.ru/crm/company/details/12/" target="_blank">ООО «Ромашка»</a>',
+            DEAL_LINK,
+            COMPANY_LINK,
+            `Контакт отчёта: ${IVANOV}`,
+            `Контакт следующего шага: ${PETROV}`,
         ]);
+    });
+
+    it('даты отправки в тексте нет: ни заголовком, ни подписью «Комментарий»', () => {
+        const comment = buildEventReportTimelineComment(source());
+        expect(comment).not.toContain('15 сентября 2026');
+        expect(comment).not.toContain('<b>');
+        expect(comment).not.toContain('Комментарий:');
+        // Срок ЗАПЛАНИРОВАННОГО события остаётся.
+        expect(comment).toContain('23 сентября 2026, 16:20');
+    });
+
+    it('автоназвание «от <дата отчёта>» не пишется ни у отчёта, ни у плана', () => {
+        const rows = lines({
+            reportEventType: 'xo',
+            reportEventName: 'от 15 сентября 2026',
+            planEventName: 'От 15 сентября 2026',
+        });
+        expect(rows).toContain('Холодный звонок совершён');
+        expect(rows).toContain(NEXT_STEP);
+        expect(rows.join('\n')).not.toContain('15 сентября');
+    });
+
+    it('название с другой датой — обычное название, остаётся', () => {
+        expect(lines({ reportEventName: 'от 01 сентября 2026' })).toContain(
+            'Презентация проведена: от 01 сентября 2026',
+        );
+    });
+
+    it('следующий шаг: тип, название, срок', () => {
+        expect(lines({ planEventName: 'Созвон по договору' })[1]).toBe(
+            'Следующий шаг: Запланирован Звонок по решению «Созвон по договору» на 23 сентября 2026, 16:20',
+        );
+    });
+
+    it('без комментария запись начинается со следующего шага — без пустых строк', () => {
+        const rows = lines({ comment: '  ' });
+        expect(rows[0]).toBe(NEXT_STEP);
+        expect(rows.every(row => row.trim())).toBe(true);
+    });
+
+    it('без комментария и плана — с того, что есть', () => {
+        expect(
+            lines({
+                comment: '',
+                planEventType: null,
+                planAt: null,
+                planContact: null,
+                outcome: 'fail',
+            }),
+        ).toEqual([
+            'Презентация проведена: Разбор договора',
+            'Итог работы: Отказ',
+            DEAL_LINK,
+            COMPANY_LINK,
+            `Контакт: ${IVANOV}`,
+        ]);
+    });
+
+    it('многострочный комментарий менеджера — целиком, первым', () => {
+        expect(
+            lines({ comment: 'первая строка\nвторая строка' }).slice(0, 3),
+        ).toEqual(['первая строка', 'вторая строка', NEXT_STEP]);
     });
 
     it('режим ТМЦ: пометка подразделения один раз — на первой строке события', () => {
         const marked = lines({ departmentMarker: 'ТМЦ' });
-        expect(marked[1]).toBe('ТМЦ Презентация проведена: Разбор договора');
-        expect(marked[3]).toBe(
-            'Следующий шаг: Запланирован Звонок по решению на 23 сентября 2026, 16:20',
-        );
+        expect(marked[1]).toBe(`ТМЦ ${NEXT_STEP}`);
+        expect(marked[2]).toBe('Презентация проведена: Разбор договора');
 
-        // Чистый план без отчёта — пометка уходит на следующий шаг.
-        const planOnly = lines({
+        // Без плана пометка уходит на строку отчёта.
+        const reportOnly = lines({
             departmentMarker: 'ТМЦ',
-            reportEventType: null,
-            reportContact: null,
+            planEventType: null,
         });
-        expect(planOnly[1]).toBe(
-            'ТМЦ Следующий шаг: Запланирован Звонок по решению на 23 сентября 2026, 16:20',
+        expect(reportOnly[1]).toBe(
+            'ТМЦ Презентация проведена: Разбор договора',
         );
 
         // Отдел продаж — без пометки, запись прежняя.
         expect(lines({ departmentMarker: null })).toEqual(lines());
+    });
+
+    it('режим руководителя — в блоке «остальное», после строки отчёта', () => {
+        const rows = lines({
+            actingManager: {
+                id: 9,
+                name: 'Сидоров Сидор',
+                label: 'Отчитался руководитель',
+                profileUrl: 'https://d.b24.ru/company/personal/user/9/',
+            },
+        });
+        expect(rows[3]).toBe(
+            'Отчитался руководитель: <a href="https://d.b24.ru/company/personal/user/9/" target="_blank">Сидоров Сидор</a>',
+        );
+        expect(rows[4]).toBe(DEAL_LINK);
     });
 
     it('ссылки — HTML: BB-код таймлайн карточки показывает сырым текстом', () => {
@@ -85,22 +169,24 @@ describe('buildEventReportTimelineComment', () => {
         expect(comment).not.toContain('[B]');
     });
 
-    it('контакт отчёта и контакт плана — РАЗНЫЕ: у каждого своя строка', () => {
-        const contacts = lines().filter(line => line.startsWith('Контакт: '));
-        expect(contacts).toHaveLength(2);
-        expect(contacts[0]).toContain('details/56/');
-        expect(contacts[1]).toContain('details/57/');
-    });
-
-    it('один человек в обеих ролях печатается один раз', () => {
+    it('один человек в обеих ролях печатается один раз — «Контакт»', () => {
         const contacts = lines({
             planContact: { id: 56, name: 'Иванов Иван' },
-        }).filter(line => line.startsWith('Контакт: '));
-        expect(contacts).toHaveLength(1);
+        }).filter(line => line.startsWith('Контакт'));
+        expect(contacts).toEqual([`Контакт: ${IVANOV}`]);
+    });
+
+    it('только контакт плана — «Контакт»; без плана контакт плана не пишется', () => {
+        expect(
+            lines({ reportContact: null }).filter(l => l.startsWith('Контакт')),
+        ).toEqual([`Контакт: ${PETROV}`]);
+        expect(
+            lines({ planEventType: null }).filter(l => l.startsWith('Контакт')),
+        ).toEqual([`Контакт: ${IVANOV}`]);
     });
 
     it('несостоявшееся событие склоняется по роду типа', () => {
-        expect(lines({ isResult: false })[1]).toBe(
+        expect(lines({ isResult: false })[2]).toBe(
             'Презентация не состоялась: Разбор договора',
         );
         expect(
@@ -108,7 +194,7 @@ describe('buildEventReportTimelineComment', () => {
                 isResult: false,
                 reportEventType: 'warm',
                 reportEventName: '',
-            })[1],
+            })[2],
         ).toBe('Звонок не состоялся');
     });
 
@@ -124,7 +210,7 @@ describe('buildEventReportTimelineComment', () => {
     });
 
     it('название события не дублирует тип', () => {
-        expect(lines({ reportEventName: 'Презентация' })[1]).toBe(
+        expect(lines({ reportEventName: 'Презентация' })[2]).toBe(
             'Презентация проведена',
         );
     });
@@ -147,25 +233,32 @@ describe('buildEventReportTimelineComment', () => {
         expect(lines({ outcome: 'notCa' })).toContain(
             'Итог работы: Отказ — не целевой клиент',
         );
+        expect(lines({ outcome: 'success' })).toContain('Итог работы: Продажа');
     });
 
-    it('пустых строк не бывает: нет данных — нет строки', () => {
+    it('нет данных — пустая запись (сервис её не пишет)', () => {
         expect(
-            lines({
-                reportEventType: null,
-                reportContact: null,
-                planEventType: null,
-                planAt: null,
-                planContact: null,
-                comment: '   ',
-                cards: [],
-            }),
-        ).toEqual(['<b>15 сентября 2026</b>']);
+            buildEventReportTimelineComment(
+                source({
+                    reportEventType: null,
+                    reportContact: null,
+                    planEventType: null,
+                    planAt: null,
+                    planContact: null,
+                    comment: '   ',
+                    cards: [],
+                }),
+            ),
+        ).toBe('');
     });
 
     it('контакт без имени — честная подпись по id, а не пустая ссылка', () => {
-        expect(lines({ reportContact: { id: 56, name: '' } })[2]).toContain(
-            '>контакт #56</a>',
-        );
+        expect(
+            lines({ reportContact: { id: 56, name: '' } }).join('\n'),
+        ).toContain('>контакт #56</a>');
+    });
+
+    it('угловые скобки комментария вырезаются — разметка не ломается', () => {
+        expect(lines({ comment: 'цена <скидка>' })[0]).toBe('цена скидка');
     });
 });
