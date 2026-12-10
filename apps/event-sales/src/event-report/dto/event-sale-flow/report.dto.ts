@@ -8,6 +8,8 @@ import {
     FailReason,
 } from '../../types/report-types';
 import {
+    ArrayMaxSize,
+    IsArray,
     IsBoolean,
     IsEnum,
     IsIn,
@@ -19,6 +21,7 @@ import {
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { EVENT_TAG_LIMITS } from '@lib/portal-lib/store/app-settings/lib/event-tags.const';
 import { ContactDto } from './contact.dto';
 
 /** Runtime-списки кодов справочников отчёта (для @IsIn и Swagger enum). */
@@ -330,4 +333,20 @@ export class ReportDto {
     })
     @IsBoolean()
     isNoCall: boolean;
+
+    @ApiPropertyOptional({
+        description:
+            'Признаки события, отмеченные менеджером в блоке «Признаки» — ' +
+            'коды из каталога портала (настройка event_tags). Коды вне ' +
+            'каталога сервер отбрасывает; автоматические признаки ' +
+            '(«Взят в работу») ставит сам. Не прислано — признаков нет.',
+        type: [String],
+        example: ['law_forum'],
+        maxItems: EVENT_TAG_LIMITS.entries,
+    })
+    @IsOptional()
+    @IsArray()
+    @ArrayMaxSize(EVENT_TAG_LIMITS.entries)
+    @IsString({ each: true })
+    tags?: string[];
 }

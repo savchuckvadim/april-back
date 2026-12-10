@@ -17,6 +17,7 @@ import { EventReportEntityFlowService } from '../services/entity/event-report-en
 import { EventReportDealFlowService } from '../services/deal/event-report-deal-flow.service';
 import { EventReportTaskFlowService } from '../services/task/event-report-task-flow.service';
 import { EventReportKpiFlowService } from '../services/kpi-list/event-report-kpi-flow.service';
+import { resolveEventReportKpiSigns } from '../services/kpi-list/event-report-kpi-signs';
 import { EventReportPostFailService } from '../services/post-fail/event-report-post-fail.service';
 import { opHistoryLegacyAuthor } from '../services/entity/op-history-legacy.util';
 import { EventReportSettingsResolver } from '../services/settings/event-report-settings.resolver';
@@ -122,6 +123,14 @@ export class EventReportUseCase {
         );
         ctx.setBaseDealTitleAssign(
             await this.settings.baseDealTitleAssign(dto.domain),
+        );
+        // Признаки записей KPI/«ОП История»: каталог портала и тип клиента
+        // из уже загруженных компании/сделки/лида.
+        ctx.setKpiSigns(
+            resolveEventReportKpiSigns(
+                ctx,
+                await this.settings.eventTags(dto.domain),
+            ),
         );
         // Режим руководителя: пометка ставится до flow-сервисов — её читают
         // история карточки, таймлайн, описание задачи и KPI.

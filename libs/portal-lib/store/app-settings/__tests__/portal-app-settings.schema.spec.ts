@@ -50,6 +50,9 @@ const FRONT_DEFAULTS: Record<string, boolean | number | string> = {
     reportTakeoverForce: false,
     reportTakeoverConfirm: true,
     xoStartBotUserIds: '',
+    // Признаки событий и обязательный тип клиента (10.12.2026).
+    eventTags: '',
+    requireClientType: false,
     taskGroupId: 1,
     bossId: 1,
 };

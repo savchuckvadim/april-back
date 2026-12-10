@@ -19,3 +19,10 @@ export const CLIENT_TYPE_CODES = Object.values(
 /** Где живёт тип клиента: главное — у компании, сделка его повторяет. */
 export const CLIENT_TYPE_ENTITIES = ['deal', 'company'] as const;
 export type ClientTypeEntity = (typeof CLIENT_TYPE_ENTITIES)[number];
+
+/**
+ * Откуда читается тип клиента для снимка в записи KPI: компания, сделка и
+ * лид (у лида поле то же, `op_client_type`). Писать тип — только в
+ * {@link CLIENT_TYPE_ENTITIES}.
+ */
+export type ClientTypeSourceEntity = ClientTypeEntity | 'lead';

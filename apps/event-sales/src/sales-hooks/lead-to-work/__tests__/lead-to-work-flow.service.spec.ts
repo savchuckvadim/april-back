@@ -1,5 +1,9 @@
 import { LeadToWorkFlowService } from '../services/lead-to-work-flow.service';
 import {
+    ILeadToWorkKpiPlanned,
+    LeadToWorkKpiService,
+} from '../services/lead-to-work-kpi.service';
+import {
     buildLeadToWorkItem,
     ResolvedLeadToWorkItem,
 } from '../dto/lead-to-work.dto';
@@ -1945,5 +1949,71 @@ describe('LeadToWorkFlowService.queueJoin', () => {
             .args[1] as Record<string, unknown>;
         expect(fields.ASSIGNED_BY_ID).toBe('455');
         expect(fields.UF_CRM_MANAGER_OP).toBe('455');
+    });
+});
+
+/*
+ * «Взят в работу» (отчёт alfacentr, 10.12.2026): только когда основная
+ * сделка создаётся этим батчем. Переиспользованная наша основная и
+ * повторная заявка к открытой основной — работа уже взята, признака нет.
+ */
+describe('LeadToWorkFlowService — признак «Взят в работу»', () => {
+    const plannedOf = (run: () => void): ILeadToWorkKpiPlanned => {
+        const spy = jest
+            .spyOn(LeadToWorkKpiService.prototype, 'queuePlanned')
+            .mockImplementation(() => undefined);
+        try {
+            run();
+            return spy.mock.calls[0][0];
+        } finally {
+            spy.mockRestore();
+        }
+    };
+    const queue = (ctxOverrides = {}) => {
+        const { bitrix } = makeBitrix();
+        new LeadToWorkFlowService(
+            bitrix as never,
+            makePortal(XO_EVENT_FIELDS) as never,
+        ).queue(
+            makeItem({ leadId: 42, responsible: 5, isXo: 'Y' }),
+            baseContext(ctxOverrides),
+            basePlan({ xoCategoryId: '7', xoStageId: 'C7:PLAN' }),
+            makeBuffer() as never,
+        );
+    };
+
+    it('новая основная — признак ставится', () => {
+        expect(plannedOf(() => queue()).takenToWork).toBe(true);
+    });
+
+    it('наша основная уже есть — признака нет', () => {
+        expect(
+            plannedOf(() =>
+                queue({ existingOurDeal: { ID: '25543' } as never }),
+            ).takenToWork,
+        ).toBe(false);
+    });
+
+    it('повторная заявка к открытой основной — признака нет', () => {
+        const planned = plannedOf(() => {
+            const { bitrix } = makeBitrix();
+            new LeadToWorkFlowService(
+                bitrix as never,
+                makePortal(XO_EVENT_FIELDS) as never,
+            ).queueJoin(
+                makeItem({ leadId: 42, responsible: 5, isXo: 'Y' }),
+                baseContext(),
+                basePlan(),
+                {
+                    mainDealId: 42423,
+                    mainDealRow: { ID: '42423', STAGE_ID: 'C3:EXECUTING' },
+                    mainCompanyId: 167119,
+                    openMainTasks: [],
+                    historyText: 'Повторная заявка',
+                },
+                makeBuffer() as never,
+            );
+        });
+        expect(planned.takenToWork).toBe(false);
     });
 });

@@ -20,6 +20,7 @@ import { withActingManagerNote } from '../acting-manager/acting-manager.mark';
 import { EEventReportEntityType } from '../init/event-report-init.types';
 import { DealFlowResult } from '../deal/event-report-deal-flow.service';
 import { toBatchSafeText } from '@lib/bitrix/consts/batch.consts';
+import { kpiRecordTags } from './event-report-kpi-signs';
 
 import { EnumWorkStatusCode } from '../../types/report-types';
 
@@ -838,6 +839,10 @@ export class EventReportKpiPayloadBuilder {
                 crm_contact: input.contactId
                     ? { n0: `C_${input.contactId}` }
                     : undefined,
+                // Признаки события и тип клиента — снимок на момент отчёта
+                // (см. event-report-kpi-signs): KPI и «ОП История» одинаково.
+                tags: kpiRecordTags(ctx, input.scenario, input.action),
+                client_type: ctx.kpiSigns.clientType ?? undefined,
                 /*
                  * Комментарий уходит в lists.element.* через batch-строку и
                  * экранируется СТРОГИМ вариантом: это свободный текст

@@ -14,6 +14,7 @@ import {
     parseAddedTaskId,
 } from '../../event-report/services/task/event-report-task-flow.service';
 import { EventReportKpiFlowService } from '../../event-report/services/kpi-list/event-report-kpi-flow.service';
+import { resolveEventReportKpiSigns } from '../../event-report/services/kpi-list/event-report-kpi-signs';
 import { EventReportTimelineService } from '../../event-report/services/timeline/event-report-timeline.service';
 import { EventReportActingManagerService } from '../../event-report/services/acting-manager/event-report-acting-manager.service';
 import { EventReportSettingsResolver } from '../../event-report/services/settings/event-report-settings.resolver';
@@ -84,6 +85,13 @@ export class EventReportTmcUseCase {
             toTmcInitContext(init, tmcDeal),
         );
         ctx.setFieldPolicySettings(await this.settings.fieldPolicy(dto.domain));
+        // Признаки записей KPI/«ОП История» — как у отчёта отдела продаж.
+        ctx.setKpiSigns(
+            resolveEventReportKpiSigns(
+                ctx,
+                await this.settings.eventTags(dto.domain),
+            ),
+        );
         ctx.setActingManager(await this.actingManager.resolve(dto));
 
         const entityFlow = new EventReportEntityFlowService(bitrix, portal);

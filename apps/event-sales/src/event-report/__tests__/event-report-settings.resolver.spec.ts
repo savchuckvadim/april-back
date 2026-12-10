@@ -74,6 +74,25 @@ describe('EventReportSettingsResolver', () => {
         ).toBe(true);
     });
 
+    it('каталог признаков событий: JSON из настройки, битый или недоступный — пусто', async () => {
+        const tag = {
+            code: 'law_forum',
+            title: 'Юрфорум',
+            types: ['presentation'],
+        };
+        expect(
+            await makeResolver({
+                eventTags: JSON.stringify([tag]),
+            }).eventTags('d'),
+        ).toEqual([tag]);
+        expect(await makeResolver({ eventTags: '[{' }).eventTags('d')).toEqual(
+            [],
+        );
+        expect(
+            await makeResolver(new Error('redis down')).eventTags('d'),
+        ).toEqual([]);
+    });
+
     it('настройки недоступны — дефолты схемы и выключенные чек-листы, без исключения', async () => {
         const resolver = makeResolver(new Error('redis down'));
 

@@ -32,6 +32,7 @@ import { TaskFlowService } from './flows/task-flow.service';
 import { CrmRelationsReassignService } from '../../../shared/crm-relations';
 import { WorkTakeoverService } from '../../../shared/work-takeover';
 import { clientTitleOrNull } from '../../../shared/client-title';
+import { clientTypeSnapshot } from '../../../client-type/lib/client-type-snapshot';
 
 export { CALL_TASK_PREFIX, XO_TASK_PREFIX };
 
@@ -296,6 +297,10 @@ export class LeadToWorkFlowService {
                 companyRef: company.ref,
                 dealRef: baseDeal.ref ?? '',
                 xoRef: xoDeal.ref,
+                // «Взят в работу» — только когда основная создаётся этим
+                // батчем; переиспользованная наша сделка — не новое взятие.
+                takenToWork: !result.reused,
+                dealRow: ctx.existingOurDeal ?? null,
             },
             buffer,
             result,
@@ -405,6 +410,9 @@ export class LeadToWorkFlowService {
                 companyRef: companyId ? String(companyId) : null,
                 dealRef: mainId,
                 xoRef: null,
+                // Повторная заявка к открытой основной — работа уже взята.
+                takenToWork: false,
+                dealRow: join.mainDealRow,
             },
             buffer,
             result,
@@ -469,6 +477,10 @@ export class LeadToWorkFlowService {
             companyRef: string | null;
             dealRef: string;
             xoRef: string | null;
+            /** Основная сделка создаётся этим батчем — признак «Взят в работу». */
+            takenToWork: boolean;
+            /** Строка существующей основной сделки (тип клиента); нет — null. */
+            dealRow: object | null;
         },
         buffer: IBatchGroupBuffer,
         result: LeadToWorkQueuedPlan,
@@ -517,6 +529,14 @@ export class LeadToWorkFlowService {
                 responsibleId: item.responsible,
                 authorId: input.authorId,
                 deadline,
+                takenToWork: input.takenToWork,
+                // Тип клиента: компания → существующая основная сделка
+                // (новая создаётся этим батчем и строки не имеет) → лид.
+                clientType: clientTypeSnapshot(this.portal, {
+                    company: ctx.company,
+                    deal: input.dealRow,
+                    lead: ctx.lead,
+                }),
             },
             buffer,
         );

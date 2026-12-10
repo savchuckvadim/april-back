@@ -206,6 +206,7 @@ const makeUseCase = (
                     resetOnFinal: false,
                 }),
             taskChecklistEnabled: () => Promise.resolve(false),
+            eventTags: () => Promise.resolve([]),
         } as unknown as ConstructorParameters<typeof EventReportTmcUseCase>[2],
         {
             resolve: () => Promise.resolve(null),

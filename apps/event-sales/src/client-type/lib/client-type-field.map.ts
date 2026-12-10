@@ -4,6 +4,7 @@ import {
     CLIENT_TYPE_FIELD_CODE,
     ClientTypeCode,
     ClientTypeEntity,
+    ClientTypeSourceEntity,
 } from './client-type.const';
 
 interface IEntityField {
@@ -17,7 +18,7 @@ const isClientTypeCode = (code: string): code is ClientTypeCode =>
     (CLIENT_TYPE_CODES as readonly string[]).includes(code);
 
 /**
- * Поле «Тип Клиента» у сделки и компании через `PortalModel`.
+ * Поле «Тип Клиента» у сделки, компании и лида через `PortalModel`.
  *
  * Значение enumeration-поля в Битриксе — id варианта, и у сделки и компании
  * эти id РАЗНЫЕ (на garant «Бюджетники» — 5473 у сделки и 5695 у компании).
@@ -26,11 +27,16 @@ const isClientTypeCode = (code: string): code is ClientTypeCode =>
  */
 export class ClientTypeFieldMap {
     private constructor(
-        private readonly fields: Record<ClientTypeEntity, IEntityField | null>,
+        private readonly fields: Record<
+            ClientTypeSourceEntity,
+            IEntityField | null
+        >,
     ) {}
 
     static from(portal: PortalModel): ClientTypeFieldMap {
-        const resolve = (entity: ClientTypeEntity): IEntityField | null => {
+        const resolve = (
+            entity: ClientTypeSourceEntity,
+        ): IEntityField | null => {
             const field = portal.getEntityFieldByCode(
                 entity,
                 CLIENT_TYPE_FIELD_CODE,
@@ -52,6 +58,7 @@ export class ClientTypeFieldMap {
         return new ClientTypeFieldMap({
             deal: resolve('deal'),
             company: resolve('company'),
+            lead: resolve('lead'),
         });
     }
 
@@ -62,7 +69,7 @@ export class ClientTypeFieldMap {
 
     /** Код варианта по сырому значению строки Битрикса; пусто — null. */
     codeOf(
-        entity: ClientTypeEntity,
+        entity: ClientTypeSourceEntity,
         row: Record<string, unknown> | null,
     ): ClientTypeCode | null {
         const field = this.fields[entity];

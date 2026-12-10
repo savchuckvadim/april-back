@@ -41,6 +41,7 @@ import {
     REPORT_VIEW_PLAN_COLUMN_OPTIONS,
 } from './lib/report-view-labels.const';
 import { TRANSCRIPTION_CHUNKING_DEFAULTS } from './lib/transcription-chunking.const';
+import { EVENT_TAG_LIMITS } from './lib/event-tags.const';
 
 /** Статусы движения сделок словами — для описаний настроек. */
 const DEAL_MOVEMENT_STATUS_LIST_TEXT = (
@@ -1659,6 +1660,39 @@ export const PORTAL_APP_SETTINGS_SCHEMA = {
                 'проведённой презентации с результатом: «Хвост», «Итоги ' +
                 'разговора», «Пять К»; ответы пишутся в поля опросника ' +
                 '(op_presentation_xvost, op_presentation_5k и др.).',
+            type: 'boolean',
+            default: false,
+        }),
+        // --- Признаки событий и тип клиента (задача «Отчёт alfacentr»,
+        // 10.12.2026): записи KPI и «ОП История» несут коды признаков и
+        // тип клиента; отчёт KPI даёт по ним подколонки «в т. ч. …».
+        // Разбор каталога — parseEventTags (lib/event-tags.const).
+        eventTags: setting({
+            code: 'event_tags',
+            name: 'Признаки событий (JSON)',
+            description:
+                'Массив [{"code":"law_forum","title":"Юрфорум",' +
+                '"types":["presentation"],"prefill":{"entity":"company",' +
+                '"field":"UF_CRM_…","truthy":["1"]}}]: признаки, которые ' +
+                'менеджер отмечает в отчёте. code — строчная латиница, цифры ' +
+                'и «_» (пишется в записи KPI и «ОП История»), title — ' +
+                'название в форме и отчёте, types — коды типов событий ' +
+                '(пусто — все), prefill — отметить заранее по полю компании ' +
+                '(truthy — значения поля, пусто — любое непустое). ' +
+                `Записей — до ${EVENT_TAG_LIMITS.entries}. Пусто или битый ` +
+                'JSON — признаков нет, блок в форме не показывается. ' +
+                '«Взят в работу» ставит сервер сам — в каталог не писать.',
+            type: 'string',
+            default: '',
+        }),
+        requireClientType: setting({
+            code: 'require_client_type',
+            name: 'Обязательный «Тип клиента»',
+            description:
+                'При отчёте по клиенту с компанией (кроме недозвона) ' +
+                'отправка ждёт выбранный тип клиента; выбрать можно прямо ' +
+                'в окне «Осталось заполнить». Тип пишется в компанию и ' +
+                'открытую сделку, а в записи KPI — снимком на момент отчёта.',
             type: 'boolean',
             default: false,
         }),

@@ -1,0 +1,151 @@
+/**
+ * Признаки событий (теги) — каталог портала, настройка event-sales
+ * `event_tags` (задача «Отчёт alfacentr», 10.12.2026).
+ *
+ * Признак фиксируется на событии: в записи KPI и «ОП История» (поле
+ * `tags`) лежат только КОДЫ, названия живут здесь — переименование
+ * признака старых записей не ломает. Пример записи каталога:
+ * `{"code":"law_forum","title":"Юрфорум","types":["presentation"],
+ * "prefill":{"entity":"company","field":"UF_CRM_1700000000"}}`.
+ *
+ * Автоматические признаки ставит сервер — в каталог портала их не пишут,
+ * в форме отчёта они не показываются ({@link AUTO_EVENT_TAGS}).
+ */
+
+/** Коды автоматических признаков: ставит сервер, менеджер не отмечает. */
+export const AUTO_EVENT_TAG_CODE = {
+    /** Основная сделка создана из холодной работы или «Взять в работу» по лиду. */
+    takenToWork: 'taken_to_work',
+} as const;
+
+export type AutoEventTagCode =
+    (typeof AUTO_EVENT_TAG_CODE)[keyof typeof AUTO_EVENT_TAG_CODE];
+
+/** Автоматические признаки с названиями — для отчёта и подписей колонок. */
+export const AUTO_EVENT_TAGS: ReadonlyArray<{
+    code: AutoEventTagCode;
+    title: string;
+}> = [{ code: AUTO_EVENT_TAG_CODE.takenToWork, title: 'Взят в работу' }];
+
+export const isAutoEventTagCode = (code: string): code is AutoEventTagCode =>
+    AUTO_EVENT_TAGS.some(tag => tag.code === code);
+
+/** Сущности, из полей которых признак предзаполняется в форме. */
+export const EVENT_TAG_PREFILL_ENTITIES = ['company'] as const;
+export type EventTagPrefillEntity = (typeof EVENT_TAG_PREFILL_ENTITIES)[number];
+
+/** Предзаполнение признака в форме отчёта по полю сущности Битрикса. */
+export interface EventTagPrefill {
+    entity: EventTagPrefillEntity;
+    /** Имя поля Битрикса (`UF_CRM_…`). */
+    field: string;
+    /**
+     * Значения поля, при которых признак отмечается (id варианта списка,
+     * текст). Пусто — любое непустое значение, кроме «нет»-значений.
+     */
+    truthy?: string[];
+}
+
+/** Запись каталога признаков портала. */
+export interface EventTagDefinition {
+    /** Код признака: строчная латиница, цифры и «_». Пишется в записи. */
+    code: string;
+    /** Название — в форме отчёта и в колонках KPI. */
+    title: string;
+    /** Коды типов событий отчёта (`presentation`, `xo`, …); пусто — все. */
+    types: string[];
+    prefill?: EventTagPrefill;
+}
+
+/** Пределы каталога. */
+export const EVENT_TAG_LIMITS = {
+    entries: 30,
+    codeLength: 40,
+    titleLength: 60,
+} as const;
+
+/** Код признака: с буквы, строчная латиница, цифры и «_». */
+export const EVENT_TAG_CODE_PATTERN = /^[a-z][a-z0-9_]*$/;
+/** Код типа события в каталоге: латиница (`presentation`, `xoRequest`). */
+const EVENT_TYPE_CODE_PATTERN = /^[A-Za-z]+$/;
+/** Имя пользовательского поля Битрикса. */
+const UF_FIELD_PATTERN = /^UF_[A-Z0-9_]+$/;
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+    typeof value === 'object' && value !== null && !Array.isArray(value);
+
+const toStringList = (raw: unknown, pattern?: RegExp): string[] =>
+    Array.isArray(raw)
+        ? [
+              ...new Set(
+                  raw
+                      .filter((item): item is string | number =>
+                          ['string', 'number'].includes(typeof item),
+                      )
+                      .map(item => String(item).trim())
+                      .filter(item => item && (!pattern || pattern.test(item))),
+              ),
+          ]
+        : [];
+
+const parsePrefill = (raw: unknown): EventTagPrefill | undefined => {
+    if (!isRecord(raw)) return undefined;
+    const entity = EVENT_TAG_PREFILL_ENTITIES.find(item => item === raw.entity);
+    const field = typeof raw.field === 'string' ? raw.field.trim() : '';
+    if (!entity || !UF_FIELD_PATTERN.test(field)) return undefined;
+    const truthy = toStringList(raw.truthy);
+    return truthy.length ? { entity, field, truthy } : { entity, field };
+};
+
+const parseDefinition = (raw: unknown): EventTagDefinition | null => {
+    if (!isRecord(raw)) return null;
+    const code = typeof raw.code === 'string' ? raw.code.trim() : '';
+    const title = typeof raw.title === 'string' ? raw.title.trim() : '';
+    if (
+        !EVENT_TAG_CODE_PATTERN.test(code) ||
+        code.length > EVENT_TAG_LIMITS.codeLength ||
+        isAutoEventTagCode(code) ||
+        !title ||
+        title.length > EVENT_TAG_LIMITS.titleLength
+    ) {
+        return null;
+    }
+    const prefill = parsePrefill(raw.prefill);
+    const types = toStringList(raw.types, EVENT_TYPE_CODE_PATTERN);
+    return prefill ? { code, title, types, prefill } : { code, title, types };
+};
+
+/**
+ * Каталог признаков из значения настройки (JSON-строка из админки или уже
+ * разобранный массив). Не падает на мусоре: битый JSON — пустой каталог,
+ * негодная запись, повтор кода и автоматический код отбрасываются.
+ */
+export function parseEventTags(raw: unknown): EventTagDefinition[] {
+    let value: unknown = raw;
+    if (typeof raw === 'string') {
+        if (!raw.trim()) return [];
+        try {
+            value = JSON.parse(raw);
+        } catch {
+            return [];
+        }
+    }
+    if (!Array.isArray(value)) return [];
+    const seen = new Set<string>();
+    const out: EventTagDefinition[] = [];
+    for (const item of value) {
+        const tag = parseDefinition(item);
+        if (!tag || seen.has(tag.code)) continue;
+        seen.add(tag.code);
+        out.push(tag);
+        if (out.length >= EVENT_TAG_LIMITS.entries) break;
+    }
+    return out;
+}
+
+/** Признак действует для типа события: пустой список типов — для всех. */
+export const eventTagAppliesTo = (
+    tag: EventTagDefinition,
+    eventType: string | null | undefined,
+): boolean =>
+    tag.types.length === 0 || (!!eventType && tag.types.includes(eventType));
