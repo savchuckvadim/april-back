@@ -521,6 +521,10 @@ const GROUP_RULES: Record<EnumPortalAppCode, readonly GroupRule[]> = {
                 'konstructor_slider_enabled',
                 'action_prompts_enabled',
                 'relation_strips_enabled',
+                // Отметки лидов при продаже/отказе и блок «Связать с заявками».
+                'require_lead_marks_requests',
+                'require_lead_marks_leads',
+                'lead_links_requests_only',
             ],
             // post_fail_* — спутники «Пост-отказной даты» (with_post_fail).
             prefixes: ['with_', 'post_fail_'],

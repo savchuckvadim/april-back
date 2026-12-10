@@ -1533,6 +1533,36 @@ export const PORTAL_APP_SETTINGS_SCHEMA = {
             type: 'boolean',
             default: true,
         }),
+        requireLeadMarksRequests: setting({
+            code: 'require_lead_marks_requests',
+            name: 'Статус заявок при продаже и отказе',
+            description:
+                'Продажа, отказ и «не ЦА» не отправляются, пока у связанных ' +
+                'заявок (лидов с «Кодом партнёра») не отмечен статус, а у ' +
+                '«не ЦА» — ещё и тип.',
+            type: 'boolean',
+            default: true,
+        }),
+        requireLeadMarksLeads: setting({
+            code: 'require_lead_marks_leads',
+            name: 'Статус обычных лидов при продаже и отказе',
+            description:
+                'То же для связанных лидов без «Кода партнёра» (холодные, ' +
+                'звонки). Выключить там, где таких лидов много и они не ' +
+                'разбираются (gsirk, 10.12.2026).',
+            type: 'boolean',
+            default: true,
+        }),
+        leadLinksRequestsOnly: setting({
+            code: 'lead_links_requests_only',
+            name: '«Связать с заявками» — только заявки',
+            description:
+                'В блоке связи новой задачи предлагаются только заявки ' +
+                '(лиды с «Кодом партнёра»). Выключено — все открытые лиды ' +
+                'клиента.',
+            type: 'boolean',
+            default: true,
+        }),
         withTM: setting({
             code: 'with_tm',
             name: 'Режим ТМЦ',
