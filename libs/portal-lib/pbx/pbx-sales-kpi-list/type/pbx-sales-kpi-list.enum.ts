@@ -16,6 +16,8 @@ export enum EnumSalesKpiFieldCode {
     op_fail_reason = 'op_fail_reason',
     crm_company = 'sales_kpi_crm_company',
     crm_contact = 'sales_kpi_crm_contact',
+    tags = 'sales_kpi_tags',
+    client_type = 'sales_kpi_client_type',
 }
 
 export enum EnumSalesKpiEventType {

@@ -103,6 +103,39 @@ export const PBX_SALES_KPI_LIST_FIELDS = [
         order: 80,
         items: [],
     },
+    /**
+     * Признаки события (теги): коды тегов из каталога портала «Признаки
+     * событий», например `law_forum`. Многозначная строка; названия тегов
+     * живут в настройках портала, в записи — только коды.
+     */
+    {
+        type: 'multiple',
+        appType: 'calling',
+        name: 'Признаки события',
+        title: 'Признаки события',
+        bitrixId: 'TAGS',
+        code: 'tags',
+        isActive: true,
+        isNeedUpdate: true,
+        order: 180,
+        items: [],
+    },
+    /**
+     * Тип клиента на момент события — код «Тип Клиента» (`state`, `commerc`,
+     * `ip`, `fiz`, `layer`): компания, иначе сделка, иначе лид. Снимок.
+     */
+    {
+        type: 'string',
+        appType: 'calling',
+        name: 'Тип клиента',
+        title: 'Тип клиента',
+        bitrixId: 'CLIENT_TYPE',
+        code: 'client_type',
+        isActive: true,
+        isNeedUpdate: true,
+        order: 190,
+        items: [],
+    },
     {
         type: 'enumeration',
         appType: 'calling',
