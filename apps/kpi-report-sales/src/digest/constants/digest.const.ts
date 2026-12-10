@@ -17,6 +17,7 @@ export const KPI_DIGEST_CACHE_GROUPS = {
     PLANNED: 'planned',
     CALLS: 'calls',
     PRESENTATIONS: 'presentations',
+    OVERDUE: 'overdue',
     RESULT: 'result',
 } as const;
 
@@ -80,6 +81,13 @@ export const KPI_DIGEST_CLOSED_DAY_TTL_SECONDS = 30 * 24 * 60 * 60;
 
 /** Сегодняшний (и будущий) день — короткий буфер: данные ещё пишутся. */
 export const KPI_DIGEST_OPEN_DAY_TTL_SECONDS = 120;
+
+/**
+ * TTL снимка «просрочено сейчас» (открытые задачи группы обзвона со сроком
+ * раньше момента запроса): короткий — снимок живой, но повторные запросы
+ * дайджеста в пределах TTL Битрикс не дёргают.
+ */
+export const KPI_DIGEST_OVERDUE_TTL_SECONDS = 120;
 
 /** TTL ready-конверта — транспортный буфер доставки очереди (как у отчёта). */
 export const KPI_DIGEST_RESULT_TTL_SECONDS = 180;
@@ -197,7 +205,6 @@ export const KPI_DIGEST_ACTIONS = {
     POUND: 'pound',
     DONE: 'done',
     NOT_HELD: 'act_noresult_fail',
-    EXPIRED: 'expired',
     ACT_SEND: 'act_send',
 } as const;
 

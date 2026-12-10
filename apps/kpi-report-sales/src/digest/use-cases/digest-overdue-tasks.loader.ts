@@ -1,0 +1,130 @@
+import type { Logger } from '@nestjs/common';
+import type { ETimeZone } from '@lib/shared/lib/date';
+import {
+    buildReportUsersKey,
+    isReportTaskOverdueNow,
+    KpiTasksReader,
+    type KpiTasksBitrix,
+} from '../../report';
+import { buildDigestOverdueKey } from '../cache/digest-cache-key.util';
+import {
+    KPI_DIGEST_CACHE_GROUPS,
+    KPI_DIGEST_OVERDUE_TTL_SECONDS,
+} from '../constants/digest.const';
+import type { DigestPartitionCacheService } from '../cache/digest-partition-cache.service';
+import type { DigestOverdueSnapshot } from '../types/digest-partition.type';
+import {
+    toIsoDateOf,
+    type IsoDate,
+} from '../../shared/lib/month-segments.util';
+
+/** Портал снимка: домен, часовой пояс, группа задач обзвона. */
+export interface DigestOverduePortal {
+    domain: string;
+    timezone: ETimeZone;
+    taskGroupId: number;
+}
+
+/**
+ * «Просрочено» дайджеста — снимок на момент запроса: открытые задачи группы
+ * обзвона портала (не «ждёт контроля» и не «завершена») со сроком раньше
+ * «сейчас», по ответственным. Читатель — общий с колонкой отчёта
+ * «Просрочено (задачи)» (`KpiTasksReader`). Снимок не зависит от дня, поэтому
+ * лежит вне партиций дня: свой ключ по составу сотрудников и короткий TTL —
+ * повторные запросы в пределах TTL Битрикс не дёргают, forceRefresh —
+ * перечитывает. НЕ Injectable: инстанс Битрикса — параметр конструктора.
+ */
+export class DigestOverdueTasksLoader {
+    constructor(
+        private readonly bitrix: KpiTasksBitrix,
+        /** Портал читается только когда снимок действительно собирается. */
+        private readonly portalOf: () => DigestOverduePortal,
+        private readonly partitions: DigestPartitionCacheService,
+        private readonly logger: Logger,
+    ) {}
+
+    /**
+     * Снимок для дайджеста дня: только у сегодняшнего дня (у прошедших
+     * «сейчас» вводило бы в заблуждение) — иначе null и ни одного запроса.
+     * Fail-open: задачи недоступны — предупреждение и null (нули).
+     */
+    async loadForDay(
+        date: IsoDate,
+        userIds: readonly number[],
+        { now, force }: { now: Date; force: boolean },
+        warnings: string[],
+    ): Promise<DigestOverdueSnapshot | null> {
+        if (date !== toIsoDateOf(now)) return null;
+        const portal = this.portalOf();
+        try {
+            return await this.load(portal, userIds, now, force);
+        } catch (error) {
+            const message =
+                error instanceof Error ? error.message : String(error);
+            this.logger.warn(
+                `[${portal.domain}] просрочки по задачам: ${message}`,
+            );
+            warnings.push(`Просроченные задачи недоступны: ${message}`);
+            return null;
+        }
+    }
+
+    /** userId → число просроченных открытых задач (нет — 0, в карте нет). */
+    async load(
+        portal: DigestOverduePortal,
+        userIds: readonly number[],
+        now: Date,
+        force: boolean,
+    ): Promise<DigestOverdueSnapshot> {
+        const key = buildDigestOverdueKey(buildReportUsersKey(userIds));
+        if (!force) {
+            const cached = await this.partitions.get<DigestOverdueSnapshot>(
+                portal.domain,
+                key,
+            );
+            if (cached) return cached;
+        }
+        const snapshot = await this.read(portal, userIds, now);
+        await this.partitions.set(
+            portal.domain,
+            key,
+            snapshot,
+            KPI_DIGEST_OVERDUE_TTL_SECONDS,
+            KPI_DIGEST_CACHE_GROUPS.OVERDUE,
+        );
+        return snapshot;
+    }
+
+    private async read(
+        portal: DigestOverduePortal,
+        userIds: readonly number[],
+        now: Date,
+    ): Promise<DigestOverdueSnapshot> {
+        const byUser: Record<string, number> = {};
+        if (!userIds.length) {
+            return { byUser, builtAt: now.toISOString() };
+        }
+        const tasks = await new KpiTasksReader(
+            this.bitrix,
+            portal.timezone,
+            this.logger,
+        ).load({
+            domain: portal.domain,
+            departament: userIds.map(id => ({
+                ID: String(id),
+                NAME: '',
+                LAST_NAME: '',
+            })),
+            groupId: portal.taskGroupId,
+            deadlineTo: now.toISOString(),
+            openOnly: true,
+        });
+        for (const [userId, rows] of tasks) {
+            const count = rows.filter(task =>
+                isReportTaskOverdueNow(task, now.valueOf()),
+            ).length;
+            if (count > 0) byUser[userId] = count;
+        }
+        return { byUser, builtAt: now.toISOString() };
+    }
+}

@@ -145,10 +145,9 @@ describe('reduceDayRecords', () => {
             total: 2,
             byType: { presentation: 2 },
         });
-        expect(user.counters.expired).toEqual({
-            total: 1,
-            byType: { call: 1 },
-        });
+        // Записи expired никто не пишет: «просрочено» — снимок задач, из
+        // записей KPI оно больше не считается.
+        expect(user.counters.expired).toEqual({ total: 0, byType: {} });
         expect(user.counters.documents).toEqual({
             total: 1,
             byType: { ev_offer: 1 },

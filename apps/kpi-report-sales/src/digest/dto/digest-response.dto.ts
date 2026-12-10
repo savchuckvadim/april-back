@@ -244,7 +244,10 @@ export class KpiDigestCountersDto {
     postponed: KpiDigestCountDto;
 
     @ApiProperty({
-        description: 'Просрочено (action expired).',
+        description:
+            'Просрочено сейчас: открытые задачи группы обзвона сотрудника со ' +
+            'сроком раньше момента запроса (снимок; только у сегодняшнего ' +
+            'дня, у прошедших — 0). По типам не делится.',
         type: KpiDigestCountDto,
     })
     expired: KpiDigestCountDto;

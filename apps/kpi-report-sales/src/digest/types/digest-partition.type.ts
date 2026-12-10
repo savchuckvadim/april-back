@@ -43,6 +43,15 @@ export interface DigestPlannedPartition {
     builtAt: string;
 }
 
+/**
+ * Снимок «просрочено сейчас»: userId → открытые задачи группы обзвона со
+ * сроком раньше момента сборки. Нет сотрудника — 0.
+ */
+export interface DigestOverdueSnapshot {
+    byUser: Record<string, number>;
+    builtAt: string;
+}
+
 /** Фактические звонки дня по сотрудникам (voximplant). */
 export interface DigestCallsPartition {
     date: IsoDate;

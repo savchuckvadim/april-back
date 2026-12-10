@@ -4,7 +4,8 @@
  *
  * Семантика (см. план): plan — новый план, pound — перенос (и план на
  * будущее), done — результативно, act_noresult_fail — не состоялось,
- * expired — просрочено, act_send у документных типов — отправка документа,
+ * act_send у документных типов — отправка документа (expired записей KPI
+ * никто не пишет: «просрочено» — снимок задач, digest-overdue-tasks.loader),
  * done у ev_success/ev_fail — продажа/отказ. Клоны уникальных презентаций
  * исключаются (дубль записи presentation).
  */
@@ -141,9 +142,6 @@ export function applyRecord(
             break;
         case KPI_DIGEST_ACTIONS.NOT_HELD:
             bumpCount(counters.notHeld, typeCode);
-            break;
-        case KPI_DIGEST_ACTIONS.EXPIRED:
-            bumpCount(counters.expired, typeCode);
             break;
         default:
             return;
