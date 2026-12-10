@@ -188,7 +188,6 @@ describe('Пометка режима руководителя: история �
 describe('Пометка режима руководителя: таймлайн', () => {
     const source = {
         domain: DOMAIN,
-        happenedAt: '28 сентября 2026',
         reportEventType: 'warm',
         reportEventName: 'Уточнить бюджет',
         isResult: true,

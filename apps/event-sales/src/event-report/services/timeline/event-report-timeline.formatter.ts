@@ -44,12 +44,6 @@ export type TimelineOutcome = 'success' | 'fail' | 'notCa';
  */
 export interface IEventReportTimelineSource {
     domain: string;
-    /**
-     * Дата отправки отчёта — «15 сентября 2026». В текст записи НЕ пишется:
-     * у записи таймлайна своя дата. Нужна только чтобы отсеять автоназвание
-     * события «от 15 сентября 2026» — это та же дата, а не название.
-     */
-    happenedAt: string;
     /** Тип события ОТЧЁТА; null — отчёта по событию нет (чистый план). */
     reportEventType: string | null;
     /** Название события отчёта, которое ввёл менеджер. */
@@ -111,8 +105,8 @@ const OUTCOME_TITLE: Record<TimelineOutcome, string> = {
  *   Контакт следующего шага: <a …>Петров Пётр</a>
  *
  * Правила, из-за которых формат именно такой:
- *  - ДАТЫ ОТПРАВКИ НЕТ: ни заголовком, ни автоназванием события «от <дата
- *    отчёта>» — дату показывает сама запись таймлайна. Срок следующего
+ *  - ДАТЫ ОТПРАВКИ НЕТ: ни заголовком, ни автоназванием события «от <дата>»
+ *    — дату показывает сама запись таймлайна. Срок следующего
  *    шага остаётся: это дата другого события;
  *  - комментарий менеджера — основной текст, без подписи «Комментарий:»;
  *    нет комментария — запись начинается со следующего шага (или с того,
@@ -194,11 +188,7 @@ const doneLine = (src: IEventReportTimelineSource): string => {
     const phrase = src.isResult
         ? eventDonePhrase(src.reportEventType)
         : eventFailPhrase(src.reportEventType);
-    const name = meaningfulEventName(
-        src.reportEventName,
-        src.reportEventType,
-        src.happenedAt,
-    );
+    const name = meaningfulEventName(src.reportEventName, src.reportEventType);
     return name ? `${phrase}: ${name}` : phrase;
 };
 
@@ -215,32 +205,30 @@ const nextStepLine = (src: IEventReportTimelineSource): string => {
     const phrase = src.isExpired
         ? eventMovedPhrase(type)
         : eventPlanPhrase(type);
-    const name = meaningfulEventName(src.planEventName, type, src.happenedAt);
+    const name = meaningfulEventName(src.planEventName, type);
     const title = name ? ` «${name}»` : '';
     const when = src.planAt ? ` на ${src.planAt}` : '';
     return `Следующий шаг: ${phrase}${title}${when}`;
 };
 
 /**
+ * Автоназвание события ЦЕЛИКОМ из даты: «от 09 декабря 2026», «от 9 декабря
+ * 2026 г.». Дата в нём — дата создания задачи, смысла записи она не несёт.
+ * Название с другим текстом («Звонок от 10 декабря 2026») не совпадёт.
+ */
+const DATE_ONLY_EVENT_NAME =
+    /^от\s+\d{1,2}\s+(января|февраля|марта|апреля|мая|июня|июля|августа|сентября|октября|ноября|декабря)\s+\d{4}(\s*г\.?)?$/iu;
+
+/**
  * Название события, если оно добавляет смысл. Отсеиваются:
  *  - название, равное типу («Презентация проведена: Презентация» выглядит
  *    сбоем, а не записью);
- *  - автоназвание «от <дата отчёта>» — это дата отправки, а её показывает
- *    сама запись таймлайна.
+ *  - автоназвание из одной даты «от <дата>» — см. {@link DATE_ONLY_EVENT_NAME}.
  */
-const meaningfulEventName = (
-    name: string,
-    type: string,
-    reportDate: string,
-): string => {
+const meaningfulEventName = (name: string, type: string): string => {
     const trimmed = name?.trim() ?? '';
     if (!trimmed) return '';
-    const normalized = trimmed.toLowerCase();
-    if (normalized === eventTypeName(type).toLowerCase()) return '';
-    if (reportDate && normalized === reportDateName(reportDate)) return '';
+    if (trimmed.toLowerCase() === eventTypeName(type).toLowerCase()) return '';
+    if (DATE_ONLY_EVENT_NAME.test(trimmed)) return '';
     return trimmed;
 };
-
-/** Автоназвание события датой отчёта: «от 09 декабря 2026». */
-const reportDateName = (reportDate: string): string =>
-    `от ${reportDate.trim()}`.toLowerCase();

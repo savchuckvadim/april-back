@@ -11,7 +11,6 @@ const source = (
     over: Partial<IEventReportTimelineSource> = {},
 ): IEventReportTimelineSource => ({
     domain: 'd.b24.ru',
-    happenedAt: '15 сентября 2026',
     reportEventType: 'presentation',
     reportEventName: 'Разбор договора',
     isResult: true,
@@ -77,21 +76,86 @@ describe('buildEventReportTimelineComment', () => {
         expect(comment).toContain('23 сентября 2026, 16:20');
     });
 
-    it('автоназвание «от <дата отчёта>» не пишется ни у отчёта, ни у плана', () => {
+    it('название целиком «от <дата>» не пишется ни у отчёта, ни у плана', () => {
         const rows = lines({
             reportEventType: 'xo',
             reportEventName: 'от 15 сентября 2026',
-            planEventName: 'От 15 сентября 2026',
+            planEventName: 'От 9 сентября 2026 г.',
         });
         expect(rows).toContain('Холодный звонок совершён');
         expect(rows).toContain(NEXT_STEP);
-        expect(rows.join('\n')).not.toContain('15 сентября');
+        expect(rows.join('\n')).not.toMatch(/от \d/i);
     });
 
-    it('название с другой датой — обычное название, остаётся', () => {
-        expect(lines({ reportEventName: 'от 01 сентября 2026' })).toContain(
-            'Презентация проведена: от 01 сентября 2026',
+    it('«от <дата>» с любой датой — тоже автоназвание', () => {
+        expect(lines({ reportEventName: 'от 01 сентября 2025' })).toContain(
+            'Презентация проведена',
         );
+    });
+
+    it('название с другим текстом и датой остаётся', () => {
+        expect(
+            lines({ reportEventName: 'Звонок от 10 декабря 2026' }),
+        ).toContain('Презентация проведена: Звонок от 10 декабря 2026');
+        expect(
+            lines({ reportEventName: 'от 10 декабря 2026 повтор' }),
+        ).toContain('Презентация проведена: от 10 декабря 2026 повтор');
+    });
+
+    it('перенос с названием события: тип, название, срок', () => {
+        expect(
+            lines({
+                isExpired: true,
+                planEventType: null,
+                reportEventType: 'warm',
+                planEventName: 'Уточнить бюджет',
+            })[1],
+        ).toBe(
+            'Следующий шаг: Перенесён Звонок «Уточнить бюджет» на 23 сентября 2026, 16:20',
+        );
+    });
+
+    it('руководитель и «Назначено сотруднику» — в общем порядке записи', () => {
+        expect(
+            lines({
+                actingManager: {
+                    id: 9,
+                    name: 'Сидоров Сидор',
+                    label: 'Отчитался руководитель',
+                    profileUrl: 'https://d.b24.ru/company/personal/user/9/',
+                    employee: {
+                        name: 'Зрелова Анна',
+                        profileUrl:
+                            'https://d.b24.ru/company/personal/user/231/',
+                    },
+                },
+                isUnplannedPresentation: true,
+                outcome: 'success',
+            }),
+        ).toEqual([
+            'договорились созвониться после совета директоров',
+            NEXT_STEP,
+            'Презентация проведена: Разбор договора',
+            'Отчитался руководитель: <a href="https://d.b24.ru/company/personal/user/9/" target="_blank">Сидоров Сидор</a>',
+            'Назначено сотруднику: <a href="https://d.b24.ru/company/personal/user/231/" target="_blank">Зрелова Анна</a>',
+            'Дополнительно: проведена спонтанная презентация',
+            'Итог работы: Продажа',
+            DEAL_LINK,
+            COMPANY_LINK,
+            `Контакт отчёта: ${IVANOV}`,
+            `Контакт следующего шага: ${PETROV}`,
+        ]);
+    });
+
+    it('пустой комментарий и нет событий — только ссылки, без пустых строк', () => {
+        expect(
+            lines({
+                comment: '',
+                reportEventType: null,
+                planEventType: null,
+                planAt: null,
+            }),
+        ).toEqual([DEAL_LINK, COMPANY_LINK, `Контакт: ${IVANOV}`]);
     });
 
     it('следующий шаг: тип, название, срок', () => {
