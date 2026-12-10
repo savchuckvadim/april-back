@@ -148,6 +148,33 @@ export function buildPerTypeCommands(
 /** Счётчики kpi-report менеджера по innerCode. */
 export type KpiCounters = ReadonlyMap<string, number>;
 
+/**
+ * Колонки отчёта, которые AI берёт из per-type батча, а не из отчёта:
+ * отчёт для AI считается без настроек вида, и отдельной колонки
+ * «Звонок по решению» в нём нет, а факт плана «Звонки по решению» нужен
+ * всегда. Батч считает ровно те же записи (тип × «состоялся» × период).
+ */
+const COUNTERS_FROM_BATCH: Readonly<
+    Partial<Record<FilterInnerCode, AiAnalyticsKpiEventTypeCode>>
+> = {
+    call_in_progress_done: 'call_in_progress',
+};
+
+/** Счётчики отчёта + колонки из батча (есть значение в батче — оно). */
+function countersWithBatch(
+    counters: KpiCounters,
+    batchDone: ReadonlyMap<AiAnalyticsKpiEventTypeCode, number>,
+): Partial<Record<FilterInnerCode, number>> {
+    const result = Object.fromEntries(counters) as Partial<
+        Record<FilterInnerCode, number>
+    >;
+    for (const [innerCode, code] of Object.entries(COUNTERS_FROM_BATCH)) {
+        const done = code === undefined ? undefined : batchDone.get(code);
+        if (done !== undefined) result[innerCode as FilterInnerCode] = done;
+    }
+    return result;
+}
+
 function counter(counters: KpiCounters, code: FilterInnerCode): number {
     return counters.get(code) ?? 0;
 }
@@ -243,9 +270,7 @@ export function assembleKpiManagerMonth(
             fail: counter(counters, 'ev_fail_done'),
         },
         byType,
-        counters: Object.fromEntries(counters) as Partial<
-            Record<FilterInnerCode, number>
-        >,
+        counters: countersWithBatch(counters, batchDone),
         checks: { perTypeCallDone, callDone: counter(counters, 'call_done') },
     };
 }

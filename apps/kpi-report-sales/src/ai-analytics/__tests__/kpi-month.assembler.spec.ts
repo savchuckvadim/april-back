@@ -151,6 +151,21 @@ describe('kpi-month.assembler', () => {
         expect(row.byType.decision.primaryDone).toBe(2);
         expect(row.checks).toEqual({ perTypeCallDone: 6, callDone: 6 });
         expect(row.counters.ev_supply_done).toBe(7);
+        // Факт плана «Звонки по решению» — из батча, а не из колонки отчёта.
+        expect(row.counters.call_in_progress_done).toBe(2);
+    });
+
+    it('факт «Звонок по решению» есть и без отдельной колонки в отчёте (настройка выключена)', () => {
+        const fields = resolveKpiListFields(portalModelMock() as never);
+        const counters = new Map<string, number>([['call_done', 6]]);
+        const batch = new Map<'call_in_progress', number>([
+            ['call_in_progress', 3],
+        ]);
+
+        const row = assembleKpiManagerMonth(10, counters, batch, fields);
+
+        expect(row.counters.call_in_progress_done).toBe(3);
+        expect(row.counters.call_done).toBe(6);
     });
 
     it('CALL_DONE_MERGED_EVENT_TYPE_CODES — группа «Звонок» отчёта: с come_call, без site', () => {

@@ -4,7 +4,11 @@ import { PBXService } from '@/modules/pbx';
 import { PlansConfigService } from './services/plans-config.service';
 import { PlanUserFieldsService } from './domain/plan-user-fields.service';
 import { PlanTargetsService } from './domain/plan-targets.service';
-import { PLAN_INDICATORS } from './constants/plan-indicators.const';
+import { ReportViewSettingsReader } from '../report';
+import {
+    visiblePlanCatalog,
+    visiblePlansConfig,
+} from './domain/visible-plan-indicators.util';
 import {
     PlansConfigGetRequestDto,
     PlansConfigGetResponseDto,
@@ -34,6 +38,7 @@ export class PlansController {
     constructor(
         private readonly pbx: PBXService,
         private readonly config: PlansConfigService,
+        private readonly viewSettings: ReportViewSettingsReader,
     ) {}
 
     @Post('config/get')
@@ -42,15 +47,24 @@ export class PlansController {
         summary: 'Каталог показателей + конфиг планов портала',
         description:
             'Каталог фиксированный (истинная типизация); конфиг — включённые ' +
-            'показатели, свои имена, период-типы. Дефолт — всё выключено.',
+            'показатели, свои имена, период-типы. Дефолт — всё выключено. ' +
+            'Показатели, чья колонка факта есть только при настройке вида ' +
+            'отчёта (например, «Звонки по решению»), отдаются лишь порталам с ' +
+            'этой настройкой.',
     })
     @ApiBody({ type: PlansConfigGetRequestDto })
     @ApiOkResponse({ type: PlansConfigGetResponseDto })
     async getConfig(
         @Body() dto: PlansConfigGetRequestDto,
     ): Promise<PlansConfigGetResponseDto> {
-        const config = await this.config.getConfig(dto.domain);
-        return { catalog: [...PLAN_INDICATORS], config };
+        const [config, view] = await Promise.all([
+            this.config.getConfig(dto.domain),
+            this.viewSettings.read(dto.domain),
+        ]);
+        return {
+            catalog: visiblePlanCatalog(view),
+            config: visiblePlansConfig(config, view),
+        };
     }
 
     @Post('config/save')
@@ -59,15 +73,21 @@ export class PlansController {
         summary: 'Сохранить конфиг планов портала',
         description:
             'Настройка руководителя: какие показатели включены, свои ' +
-            'названия, период задания плана.',
+            'названия, период задания плана. Показатели, скрытые у портала ' +
+            'настройкой вида отчёта, из запроса не принимаются и сохраняют ' +
+            'прежние значения.',
     })
     @ApiBody({ type: PlansConfigSaveRequestDto })
     @ApiOkResponse({ type: PlansConfigSaveResponseDto })
     async saveConfig(
         @Body() dto: PlansConfigSaveRequestDto,
     ): Promise<PlansConfigSaveResponseDto> {
-        const config = await this.config.saveConfig(dto.domain, dto.config);
-        return { config };
+        const view = await this.viewSettings.read(dto.domain);
+        const config = await this.config.saveConfig(
+            dto.domain,
+            visiblePlansConfig(dto.config, view),
+        );
+        return { config: visiblePlansConfig(config, view) };
     }
 
     @Post('targets/get')

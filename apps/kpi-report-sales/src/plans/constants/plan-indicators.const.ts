@@ -17,6 +17,7 @@ import { USER_FIELD_PREFIX } from '@lib/pbx-user-fields';
 import { FilterInnerCode } from '../../shared/dto/kpi.dto';
 import { CallingDuration } from '../../report/types/calling-statistic.type';
 import { ClosedSalesTotalsDto } from '../../sales-finance/dto/closed-sales-response.dto';
+import type { ReportViewOptions } from '../../report/lib/report-view-options';
 
 /** Единица измерения планового показателя (форматирование на фронте). */
 export const PLAN_UNITS = ['count', 'money', 'minutes'] as const;
@@ -57,6 +58,11 @@ export interface PlanIndicatorDef {
      */
     factKey: string;
     defaultName: string;
+    /**
+     * Показатель есть у портала только при включённой настройке вида
+     * отчёта (без неё нет колонки факта); не задано — есть всегда.
+     */
+    requiresView?: keyof ReportViewOptions;
 }
 
 /** Настройка показателя на портале (конфиг планов, строка-сентинел). */
@@ -156,6 +162,7 @@ export const PLAN_INDICATORS: readonly PlanIndicatorDef[] = [
         factSource: PLAN_FACT_SOURCE.kpi,
         factKey: kpiKey('call_in_progress_done'),
         defaultName: 'Звонки по решению',
+        requiresView: 'decisionCallsEnabled',
     },
 ] as const;
 

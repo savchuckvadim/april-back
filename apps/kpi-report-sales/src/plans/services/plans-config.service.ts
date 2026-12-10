@@ -44,13 +44,24 @@ export class PlansConfigService {
         return this.normalize(stored?.config ?? null);
     }
 
-    /** Сохраняет конфиг (создаёт/обновляет строку-сентинел). */
+    /**
+     * Сохраняет конфиг (создаёт/обновляет строку-сентинел). Показатель,
+     * которого нет в запросе (скрыт у портала настройкой вида отчёта),
+     * сохраняет прежнее значение, а не сбрасывается.
+     */
     async saveConfig(
         domain: string,
         config: PlansConfigDto,
     ): Promise<PlansConfigDto> {
         const portal = await this.findPortal(domain);
-        const normalized = this.normalize(config);
+        const existing = await this.prisma.report_settings.findFirst({
+            where: {
+                portalId: Number(portal.id),
+                bxUserId: PLAN_CONFIG_SENTINEL_BX_USER_ID,
+            },
+        });
+        const previous = this.parseEnvelope(existing?.other ?? null)?.config;
+        const normalized = this.normalize(config, previous ?? null);
         const envelope: PlansConfigEnvelope = {
             version: PLANS_CONFIG_VERSION,
             updatedAt: new Date().toISOString(),
@@ -58,12 +69,6 @@ export class PlansConfigService {
         };
         const other = JSON.stringify(envelope);
 
-        const existing = await this.prisma.report_settings.findFirst({
-            where: {
-                portalId: Number(portal.id),
-                bxUserId: PLAN_CONFIG_SENTINEL_BX_USER_ID,
-            },
-        });
         if (existing) {
             await this.prisma.report_settings.update({
                 where: { id: existing.id },
@@ -90,12 +95,21 @@ export class PlansConfigService {
 
     /**
      * Нормализация к полному каталогу: каждый показатель ровно один раз
-     * (недостающие — дефолт «выключен, месяц»; чужие коды отброшены).
+     * (недостающие — из прежнего конфига, иначе дефолт «выключен, месяц»;
+     * чужие коды отброшены).
      */
-    private normalize(config: PlansConfigDto | null): PlansConfigDto {
-        const byCode = new Map<string, PlanIndicatorConfigDto>(
-            (config?.indicators ?? []).map(item => [item.code, item]),
-        );
+    private normalize(
+        config: PlansConfigDto | null,
+        previous: PlansConfigDto | null = null,
+    ): PlansConfigDto {
+        const byCode = new Map<string, PlanIndicatorConfigDto>([
+            ...(previous?.indicators ?? []).map(
+                item => [item.code, item] as const,
+            ),
+            ...(config?.indicators ?? []).map(
+                item => [item.code, item] as const,
+            ),
+        ]);
         return {
             version: PLANS_CONFIG_VERSION,
             indicators: PLAN_INDICATORS.map(indicator => {

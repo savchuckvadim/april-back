@@ -108,12 +108,57 @@ describe('PlansConfigService', () => {
         );
         expect(prisma.report_settings.create).not.toHaveBeenCalled();
         const savedOther = (
-            prisma.report_settings.update.mock.calls[0][0] as {
+            (prisma.report_settings.update.mock.calls as unknown[][])[0][0] as {
                 data: { other: string };
             }
         ).data.other;
-        const envelope = JSON.parse(savedOther);
+        const envelope = JSON.parse(savedOther) as {
+            config: { indicators: unknown[] };
+        };
         expect(envelope.config.indicators).toHaveLength(PLAN_INDICATORS.length);
+    });
+
+    it('save: показатель, которого нет в запросе (скрыт у портала), сохраняет прежнее значение', async () => {
+        const stored = {
+            version: 1,
+            updatedAt: 'x',
+            config: {
+                version: 1,
+                indicators: [
+                    {
+                        code: PLAN_INDICATOR_CODES.decision_calls,
+                        enabled: true,
+                        customName: 'На решение',
+                        periodType: PLAN_PERIOD_TYPE.month,
+                    },
+                ],
+            },
+        };
+        const prisma = makePrisma({ id: 42, other: JSON.stringify(stored) });
+        const saved = await new PlansConfigService(prisma).saveConfig(DOMAIN, {
+            version: 1,
+            indicators: [
+                {
+                    code: PLAN_INDICATOR_CODES.calls_done,
+                    enabled: true,
+                    customName: null,
+                    periodType: PLAN_PERIOD_TYPE.month,
+                },
+            ],
+        });
+
+        const decision = saved.indicators.find(
+            item => item.code === PLAN_INDICATOR_CODES.decision_calls,
+        );
+        expect(decision).toMatchObject({
+            enabled: true,
+            customName: 'На решение',
+        });
+        expect(
+            saved.indicators.find(
+                item => item.code === PLAN_INDICATOR_CODES.calls_done,
+            )?.enabled,
+        ).toBe(true);
     });
 
     it('портал не найден → NotFound', async () => {
