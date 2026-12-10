@@ -6,6 +6,7 @@ import {
     type ReportViewTabCode,
 } from '@lib/portal-lib/store/app-settings';
 import { isLeaderViewer } from '../ai-analytics/call-view/call-view.util';
+import { reportViewOptionsFromSettings } from '../report';
 import type { RequesterAccess } from '../ai-analytics/domain/access/requester-access.service';
 import {
     PORTAL_VIEW_BADGE_ID_PATTERN,
@@ -116,8 +117,9 @@ export function viewFromSettings(
                 : true,
         badgesMain: parseBadgesMain(values.reportViewBadgesMain),
         ...labelsViewFromSettings(values),
-        // Только настоящее «да» включает; незаданное и чужой тип — выключено.
-        dueEnabled: values.reportViewDueEnabled === true,
+        // Флаги состава колонок («К исполнению», звонки по решению): только
+        // настоящее «да» включает; незаданное и чужой тип — выключено.
+        ...reportViewOptionsFromSettings(values),
         callView: resolveCallViewSettings(values),
         updatedBy: textOrNull(values.reportViewUpdatedBy),
         updatedAt: isoOrNull(values.reportViewUpdatedAt),
@@ -160,6 +162,9 @@ export function toSettingsPatch(
         ...labelsSettingsPatch(changes),
         ...(changes.dueEnabled !== undefined
             ? { reportViewDueEnabled: changes.dueEnabled }
+            : {}),
+        ...(changes.decisionCallsEnabled !== undefined
+            ? { reportViewDecisionCalls: changes.decisionCallsEnabled }
             : {}),
         ...callViewSettingsPatch(changes.callView),
         reportViewUpdatedBy: stamp.updatedBy,

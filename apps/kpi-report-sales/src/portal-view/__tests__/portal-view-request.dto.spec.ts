@@ -87,6 +87,17 @@ describe('PortalViewSaveRequestDto', () => {
         );
     });
 
+    it('звонки по решению отдельно: только «да»/«нет»', async () => {
+        expect(
+            (await validateSave({ decisionCallsEnabled: true }))
+                .decisionCallsEnabled,
+        ).toBe(true);
+        expect((await validateSave({})).decisionCallsEnabled).toBeUndefined();
+        await expect(
+            validateSave({ decisionCallsEnabled: 'да' }),
+        ).rejects.toBeInstanceOf(BadRequestException);
+    });
+
     it('вкладки: только коды из справочника, мусор отклоняется; «all» — допустимый код', async () => {
         const dto = await validateSave({ tabsHidden: ['all', 'ai'] });
         expect(dto.tabsHidden).toEqual(['all', 'ai']);

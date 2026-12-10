@@ -40,18 +40,23 @@ import {
 } from '../lib/report-actions.util';
 import { reportDueColumns, type ReportDueColumn } from '../lib/report-due.util';
 import { buildReportRow, reportRowColumns } from '../lib/report-row.util';
-import { isCallEventType } from '../services/action.service';
+import {
+    isCallEventType,
+    isDecisionCallInnerCode,
+} from '../services/action.service';
+import {
+    resolveReportViewOptions,
+    type ReportViewOptions,
+    type ResolvedReportViewOptions,
+} from '../lib/report-view-options';
 import { KpiDueCalculator, type KpiDueCounts } from './kpi-due.calculator';
 
 /** Ключ команды основного батча: сотрудник × действие. */
 const reportCmdKey = (userId: string | number, code: string): string =>
     `user_${userId}_action_${code}`;
 
-/** Что ещё считать (настройки портала, прочитаны вызывающим). */
-export interface ReportKpiOptions {
-    /** Показатели «К исполнению» (ключ портала report_view_due_enabled). */
-    dueEnabled?: boolean;
-}
+/** Что ещё считать (настройки вида отчёта портала, прочитаны вызывающим). */
+export type ReportKpiOptions = ReportViewOptions;
 
 /** Поля основного батча — обязательные; отсутствующее приходит пустым (как раньше). */
 interface ReportBatchFields {
@@ -91,7 +96,7 @@ export class ReportKpiUseCase {
     private bitrixApi: BitrixBaseApi;
     private domain: string;
     private cache?: ReportResultCacheService;
-    private dueEnabled = false;
+    private view: ResolvedReportViewOptions = resolveReportViewOptions();
 
     async init(
         domain: string,
@@ -108,7 +113,7 @@ export class ReportKpiUseCase {
         this.portal = portal;
         this.domain = domain;
         this.cache = cache;
-        this.dueEnabled = options?.dueEnabled === true;
+        this.view = resolveReportViewOptions(options);
         this.hook = this.portalModel.getHook();
 
         this.portalKPIList = this.portalModel.getListByCode(
@@ -131,6 +136,7 @@ export class ReportKpiUseCase {
         const actions = buildReportActions(
             eventAction.items,
             eventActionType.items,
+            this.view,
         );
         const reported = reportedActions(actions);
 
@@ -149,7 +155,7 @@ export class ReportKpiUseCase {
         assertBatchComplete(merged, expectedKeys, KPI_REPORT_BATCH_CONTEXT);
 
         // Выключено на портале — ни колонок, ни запросов (решение владельца).
-        const dueColumns = this.dueEnabled
+        const dueColumns = this.view.dueEnabled
             ? reportDueColumns(reported, found.due)
             : [];
         const dueCounts = await this.loadDueCounts(
@@ -190,7 +196,7 @@ export class ReportKpiUseCase {
                 period.fromIso,
                 period.toIsoInclusive,
                 usersKey,
-                { dueEnabled: this.dueEnabled },
+                this.view,
             ),
             report,
             // Закрытый период — долгий кэш (решение 2026-11-25), открытый —
@@ -215,7 +221,8 @@ export class ReportKpiUseCase {
      * единственный источник истины для контроля полноты результата и
      * фиксированной кардинальности отчёта. Команда — на каждое запрошенное
      * действие (`reportedActions`): группа «Звонок» одной командой со всеми
-     * её типами, остальные — своим типом.
+     * её типами, остальные (и отдельные колонки звонка по решению) — своим
+     * типом.
      */
     private generateBatchCommands(
         departament: BXUserDto[],
@@ -259,7 +266,10 @@ export class ReportKpiUseCase {
         action: Filter,
         actions: readonly Filter[],
     ): FieldItem['bitrixId'] | FieldItem['bitrixId'][] {
-        if (!isCallEventType(String(action.actionTypeItem.code))) {
+        if (
+            !isCallEventType(String(action.actionTypeItem.code)) ||
+            isDecisionCallInnerCode(action.innerCode)
+        ) {
             return action.actionTypeItem.bitrixId;
         }
         return actions

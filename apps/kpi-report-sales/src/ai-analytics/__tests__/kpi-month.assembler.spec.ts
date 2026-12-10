@@ -119,6 +119,40 @@ describe('kpi-month.assembler', () => {
         ).not.toContain('site');
     });
 
+    it('новые колонки отчёта (звонок по решению отдельно, «Поставка») не меняют AI-факты', () => {
+        const fields = resolveKpiListFields(portalModelMock() as never);
+        const reportCodes = new Set([
+            'call_done',
+            // Отдельная колонка «в т. ч.»: звонок по решению всё равно слит в
+            // call_done, его факт — только из per-type батча.
+            'call_in_progress_done',
+            'call_in_progress_plan',
+            'ev_supply_done',
+        ]);
+        expect(codesNeedingBatch(reportCodes, fields)).toContain(
+            'call_in_progress',
+        );
+
+        const counters = new Map<string, number>([
+            ['call_plan', 5],
+            ['call_done', 6],
+            ['call_in_progress_plan', 4],
+            ['call_in_progress_done', 99],
+            ['ev_supply_done', 7],
+        ]);
+        const batch = new Map<'call' | 'call_in_progress', number>([
+            ['call', 4],
+            ['call_in_progress', 2],
+        ]);
+
+        const row = assembleKpiManagerMonth(10, counters, batch, fields);
+
+        expect(row.calls).toEqual({ plan: 5, done: 6 });
+        expect(row.byType.decision.primaryDone).toBe(2);
+        expect(row.checks).toEqual({ perTypeCallDone: 6, callDone: 6 });
+        expect(row.counters.ev_supply_done).toBe(7);
+    });
+
     it('CALL_DONE_MERGED_EVENT_TYPE_CODES — группа «Звонок» отчёта: с come_call, без site', () => {
         expect(CALL_DONE_MERGED_EVENT_TYPE_CODES).toBe(CALL_EVENT_TYPE_CODES);
         expect(CALL_DONE_MERGED_EVENT_TYPE_CODES).toContain('come_call');

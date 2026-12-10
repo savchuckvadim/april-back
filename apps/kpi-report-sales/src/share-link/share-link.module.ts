@@ -30,8 +30,8 @@ import { ShareLinkViewReader } from './services/share-link-view.reader';
  * PortalViewModule — ради `PortalViewReader`: публичная страница получает
  * свои названия показателей портала (модуль тоже уже смонтирован в
  * приложение, его ручки не дублируются). ReportModule — ради
- * `ReportDueSettingsReader`: снимок считает «К исполнению» по настройке
- * портала, как и сам отчёт.
+ * `ReportViewSettingsReader`: снимок считает «К исполнению» и звонки по
+ * решению отдельно по настройкам портала, как и сам отчёт.
  */
 @Module({
     imports: [

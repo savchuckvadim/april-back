@@ -83,6 +83,15 @@ export const PBX_SALES_USER_PLAN_FIELDS = [
         user: 'A_SALES_PLAN_CALLS_OVER_60',
         order: 600,
     },
+    // Звонки по решению (10.12.2026): факт — колонка «Звонок по решению»
+    // отчёта, есть при включённой настройке report_view_decision_calls.
+    {
+        name: 'План: Звонки по решению',
+        type: 'integer',
+        code: 'decision_calls',
+        user: 'A_SALES_PLAN_DECISION_CALLS',
+        order: 610,
+    },
 ] as const;
 
 export type PbxSalesUserPlanField = (typeof PBX_SALES_USER_PLAN_FIELDS)[number];

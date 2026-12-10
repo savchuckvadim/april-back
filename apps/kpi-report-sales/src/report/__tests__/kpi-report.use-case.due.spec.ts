@@ -314,7 +314,7 @@ describe('ReportKpiUseCase: «К исполнению»', () => {
         await generate(mocks, true);
 
         const call = mocks.cache.setReady.mock.calls[0] as unknown as unknown[];
-        expect(call[2]).toBe('v2:result:2026-06-01_2026-06-01:1:due');
+        expect(call[2]).toBe('v3:result:2026-06-01_2026-06-01:1:due');
     });
 
     it('включено, но поля даты следующей коммуникации на портале нет — колонок нет и второго батча нет', async () => {

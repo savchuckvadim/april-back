@@ -4,7 +4,10 @@ import type {
 } from '@lib/portal-lib/portal/interfaces/portal.interface';
 import { EnumSalesKpiFieldCode } from '@lib/portal-lib/pbx/pbx-sales-kpi-list/type/pbx-sales-kpi-list.enum';
 import type { Filter, FilterCode } from '../../shared/dto/kpi.dto';
-import { ActionService } from '../services/action.service';
+import {
+    ActionService,
+    isDecisionCallInnerCode,
+} from '../services/action.service';
 import {
     listElementFieldOf,
     reportDueColumns,
@@ -12,6 +15,7 @@ import {
     type ReportDueFields,
 } from './report-due.util';
 import { reportRowColumns } from './report-row.util';
+import type { ReportViewOptions } from './report-view-options';
 
 /**
  * Сборка действий KPI-отчёта из списка «KPI» портала — общая для расчёта
@@ -67,11 +71,14 @@ export function findKpiListReportFields(
 
 /**
  * Действия отчёта: каждое сочетание «тип события × действие», которое
- * `ActionService` распознаёт, по порядку колонок отчёта (`order`).
+ * `ActionService` распознаёт, по порядку колонок отчёта (`order`). При
+ * `decisionCallsEnabled` звонок по решению даёт ещё и свои колонки «в т. ч.»
+ * (сам он остаётся в группе «Звонок»).
  */
 export function buildReportActions(
     actionItems: IFieldItem[],
     actionTypeItems: IFieldItem[],
+    options: Pick<ReportViewOptions, 'decisionCallsEnabled'> = {},
 ): Filter[] {
     const actions = [] as Filter[];
     const actionService = new ActionService();
@@ -85,6 +92,10 @@ export function buildReportActions(
                 if (actionData?.actionTypeItem && actionData?.actionItem) {
                     actions.push(actionData);
                 }
+                const decision = options.decisionCallsEnabled
+                    ? actionService.getDecisionCallAction(actionType, action)
+                    : null;
+                if (decision) actions.push(decision);
             }
         }
     }
@@ -97,13 +108,15 @@ const REPORT_CALL_CODES: readonly FilterCode[] = ['call_plan', 'call_done'];
 /**
  * Запрашивает ли расчёт отчёта это действие — тот же отбор, что в
  * `generateBatchCommands` use-case: не звонки — все; из звонков — только
- * `call_plan` и `call_done` (остальные типы «Звонка» добавляются к ним).
+ * `call_plan` и `call_done` (остальные типы «Звонка» добавляются к ним) и
+ * отдельные колонки звонка по решению (есть только при настройке портала).
  */
 export function isQueriedReportAction(
     action: Pick<Filter, 'innerCode' | 'code'>,
 ): boolean {
     const innerCode = action.innerCode;
     if (!innerCode.includes('call')) return true;
+    if (isDecisionCallInnerCode(innerCode)) return true;
     const isCommunicationResult = innerCode.includes('result_communication');
     const isNoResult = innerCode.includes('noresult_communication');
     return (
@@ -124,11 +137,8 @@ export interface ReportEventColumn {
     name: string;
 }
 
-/** Что ещё учитывать в составе колонок (настройки портала). */
-export interface ReportEventColumnsOptions {
-    /** Показатели «К исполнению» включены на портале. */
-    dueEnabled?: boolean;
-}
+/** Что ещё учитывать в составе колонок (настройки вида отчёта портала). */
+export type ReportEventColumnsOptions = ReportViewOptions;
 
 /**
  * Колонки строки отчёта в порядке отчёта: сначала «План» и
@@ -149,7 +159,8 @@ export function reportEventColumns(
  * Колонки событий по полям списка KPI портала. Нет списка или полей
  * действия и типа — колонок нет (отчёт на таком портале не строится).
  * «К исполнению» — только по опции и только если в списке есть поле даты
- * следующей коммуникации.
+ * следующей коммуникации; звонки по решению отдельно — только по опции и
+ * только если в списке есть этот тип события.
  */
 export function reportEventColumnsOfList(
     listFields: readonly IField[] | undefined,
@@ -160,6 +171,7 @@ export function reportEventColumnsOfList(
     const actions = buildReportActions(
         fields.eventAction.items ?? [],
         fields.eventActionType.items ?? [],
+        options,
     );
     const due = options.dueEnabled
         ? reportDueColumns(reportedActions(actions), fields.due)

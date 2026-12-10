@@ -148,6 +148,15 @@ export const PLAN_INDICATORS: readonly PlanIndicatorDef[] = [
         factKey: callingKey(60),
         defaultName: 'Звонки > 60 сек',
     },
+    // Колонка факта есть только при включённой настройке портала
+    // report_view_decision_calls: без неё нет и колонки плана.
+    {
+        code: PLAN_INDICATOR_CODES.decision_calls,
+        unit: PLAN_UNIT.count,
+        factSource: PLAN_FACT_SOURCE.kpi,
+        factKey: kpiKey('call_in_progress_done'),
+        defaultName: 'Звонки по решению',
+    },
 ] as const;
 
 /** Runtime-массив кодов (для @IsIn/Swagger enum). */

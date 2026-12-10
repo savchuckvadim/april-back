@@ -24,7 +24,7 @@ describe('ключи результата и jobId', () => {
     it('resultKey детерминирован и содержит версию', () => {
         expect(
             buildKpiReportResultKey('2026-07-01', '2026-07-30', '12_34'),
-        ).toBe('v2:result:2026-07-01_2026-07-30:12_34');
+        ).toBe('v3:result:2026-07-01_2026-07-30:12_34');
         expect(
             buildCallingStatResultKey('2026-07-01', '2026-07-30', '12_34'),
         ).toBe('v1:result:2026-07-01_2026-07-30:12_34');
@@ -35,7 +35,7 @@ describe('ключи результата и jobId', () => {
             buildKpiReportResultKey('2026-07-01', '2026-07-30', '12_34', {
                 dueEnabled: true,
             }),
-        ).toBe('v2:result:2026-07-01_2026-07-30:12_34:due');
+        ).toBe('v3:result:2026-07-01_2026-07-30:12_34:due');
         expect(
             buildKpiReportResultKey('2026-07-01', '2026-07-30', '12_34', {
                 dueEnabled: false,
@@ -49,7 +49,36 @@ describe('ключи результата и jobId', () => {
                 '12_34',
                 { dueEnabled: true },
             ),
-        ).toBe('kpi-report:v2:a.bitrix24.ru:2026-07-01_2026-07-30:12_34:due');
+        ).toBe('kpi-report:v3:a.bitrix24.ru:2026-07-01_2026-07-30:12_34:due');
+    });
+
+    it('звонки по решению отдельно — хвост dc после due; выключено — ключ прежний', () => {
+        expect(
+            buildKpiReportResultKey('2026-07-01', '2026-07-30', '12_34', {
+                decisionCallsEnabled: true,
+            }),
+        ).toBe('v3:result:2026-07-01_2026-07-30:12_34:dc');
+        expect(
+            buildKpiReportResultKey('2026-07-01', '2026-07-30', '12_34', {
+                dueEnabled: true,
+                decisionCallsEnabled: true,
+            }),
+        ).toBe('v3:result:2026-07-01_2026-07-30:12_34:due:dc');
+        expect(
+            buildKpiReportResultKey('2026-07-01', '2026-07-30', '12_34', {
+                dueEnabled: false,
+                decisionCallsEnabled: false,
+            }),
+        ).toBe(buildKpiReportResultKey('2026-07-01', '2026-07-30', '12_34'));
+        expect(
+            buildKpiReportJobId(
+                'a.bitrix24.ru',
+                '2026-07-01',
+                '2026-07-30',
+                '12_34',
+                { decisionCallsEnabled: true },
+            ),
+        ).toBe('kpi-report:v3:a.bitrix24.ru:2026-07-01_2026-07-30:12_34:dc');
     });
 
     it('jobId включает домен (изоляция порталов) и различает эндпоинты', () => {
@@ -66,7 +95,7 @@ describe('ключи результата и jobId', () => {
             '12_34',
         );
         expect(kpi).toBe(
-            'kpi-report:v2:a.bitrix24.ru:2026-07-01_2026-07-30:12_34',
+            'kpi-report:v3:a.bitrix24.ru:2026-07-01_2026-07-30:12_34',
         );
         expect(calling).toBe(
             'calling-stat:v1:a.bitrix24.ru:2026-07-01_2026-07-30:12_34',

@@ -81,6 +81,13 @@ const CONTRACT: Record<
         type: 'boolean',
         default: false,
     },
+    // Звонки по решению отдельными колонками (10.12.2026): по умолчанию
+    // выключено — колонок нет и запросов ради них отчёт не делает.
+    reportViewDecisionCalls: {
+        code: 'report_view_decision_calls',
+        type: 'boolean',
+        default: false,
+    },
     reportViewUpdatedBy: {
         code: 'report_view_updated_by',
         type: 'string',

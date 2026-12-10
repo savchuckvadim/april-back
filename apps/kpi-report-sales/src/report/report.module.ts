@@ -7,7 +7,7 @@ import { KpiReportController } from './controllers/kpi-report.controller';
 import { SalesKpiReportQueueProcessor } from './queue/kpi-report.processor';
 
 import { ReportResultCacheService } from './cache/report-result-cache.service';
-import { ReportDueSettingsReader } from './services/report-due-settings.reader';
+import { ReportViewSettingsReader } from './services/report-view-settings.reader';
 
 /**
  * KPI-отчёт отдела продаж (тег Swagger «Sales Report»): расчёт показателей
@@ -21,8 +21,9 @@ import { ReportDueSettingsReader } from './services/report-due-settings.reader';
  * Use-case'ы (ReportKpiUseCase, CallingStatisticUseCase) создаются
  * per-domain через `new` внутри контроллера/процессора — см. CLAUDE.md
  * про race condition c this.bitrix. В providers — только @Injectable
- * без bitrix-состояния. `ReportDueSettingsReader` — настройка портала
- * «К исполнению» (PortalAppSettingsModule — только сервис, без роутов).
+ * без bitrix-состояния. `ReportViewSettingsReader` — настройки вида отчёта
+ * портала, меняющие состав колонок («К исполнению», звонки по решению
+ * отдельно); PortalAppSettingsModule — только сервис, без роутов.
  */
 @Module({
     imports: [PBXModule, QueueModule, WsModule, PortalAppSettingsModule],
@@ -30,8 +31,8 @@ import { ReportDueSettingsReader } from './services/report-due-settings.reader';
     providers: [
         SalesKpiReportQueueProcessor,
         ReportResultCacheService,
-        ReportDueSettingsReader,
+        ReportViewSettingsReader,
     ],
-    exports: [ReportResultCacheService, ReportDueSettingsReader],
+    exports: [ReportResultCacheService, ReportViewSettingsReader],
 })
 export class ReportModule {}

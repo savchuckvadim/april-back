@@ -17,6 +17,7 @@ import {
     KPI_RESULT_ERROR_TTL_SECONDS,
 } from '../constants/report-queue.const';
 import { CallingStatisticJob, ReportKpiJob } from '../dto/report-kpi.job.dto';
+import { resolveReportViewOptions } from '../lib/report-view-options';
 
 /**
  * Воркер KPI-отчёта и статистики звонков (очередь SALES_KPI_REPORT,
@@ -41,15 +42,18 @@ export class SalesKpiReportQueueProcessor {
 
     @Process(JobNames.SALES_KPI_REPORT_GENERATE)
     async handleReport(job: Job<ReportKpiJob>): Promise<void> {
-        const { domain, filters, socketId, requestKey, dueEnabled } = job.data;
+        const { domain, filters, socketId, requestKey } = job.data;
         this.logger.log(`SALES_KPI_REPORT_GENERATE: ${domain}`);
         try {
             const useCase = new ReportKpiUseCase();
-            // Флаг «К исполнению» — из задачи: контроллер прочитал настройку
-            // и заложил её в resultKey, воркер считает ровно тот же вариант.
-            await useCase.init(domain, this.pbx, this.resultCache, {
-                dueEnabled: dueEnabled === true,
-            });
+            // Флаги вида отчёта — из задачи: контроллер прочитал настройки
+            // и заложил их в resultKey, воркер считает ровно тот же вариант.
+            await useCase.init(
+                domain,
+                this.pbx,
+                this.resultCache,
+                resolveReportViewOptions(job.data),
+            );
             const data = await useCase.generateKpiReport(filters);
             this.notify(
                 socketId,

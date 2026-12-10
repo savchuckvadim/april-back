@@ -40,11 +40,33 @@ const PRESENTATION_EVENT_TYPE_CODES: readonly string[] = [
     EnumSalesKpiEventType.presentation_contact_uniq,
 ];
 
-/** Исходы: только `done` (продажа и отказ «в плане» не бывают). */
-const OUTCOME_EVENT_TYPE_CODES: readonly string[] = [
+/**
+ * Только `done`: исходы (продажа и отказ «в плане» не бывают) и поставка —
+ * её пишет документный поток после конструктора действием «состоялось»
+ * (колонка «Поставка» рядом с документами, без настройки портала).
+ */
+const DONE_ONLY_EVENT_TYPE_CODES: readonly string[] = [
+    EnumSalesKpiEventType.ev_supply,
     EnumSalesKpiEventType.ev_success,
     EnumSalesKpiEventType.ev_fail,
 ];
+
+/**
+ * Звонок по решению отдельными колонками «в т. ч.» (настройка портала
+ * report_view_decision_calls): тот же тип остаётся и в группе «Звонок» —
+ * сводные цифры не меняются (решение владельца 09.12.2026).
+ */
+export const DECISION_CALL_INNER_CODES = [
+    'call_in_progress_plan',
+    'call_in_progress_done',
+] as const satisfies readonly FilterInnerCode[];
+
+/** innerCode — отдельная колонка звонка по решению. */
+export const isDecisionCallInnerCode = (innerCode: string): boolean =>
+    (DECISION_CALL_INNER_CODES as readonly string[]).includes(innerCode);
+
+/** Названия отдельных колонок звонка по решению (как у «Звонка»: «План …»). */
+const DECISION_CALL_COLUMN_NAME = 'Звонок по решению';
 
 /** Документы: действие «отправлено» (`act_send`). */
 const DOCUMENT_EVENT_TYPE_CODES: readonly string[] = [
@@ -65,21 +87,24 @@ const DOCUMENT_COLUMN_NAMES: Readonly<Record<string, string>> = {
 const ACTION_ORDER: Readonly<Partial<Record<FilterInnerCode, number>>> = {
     call_plan: 1,
     call_done: 2,
-    site_plan: 3,
-    site_done: 4,
-    presentation_plan: 5,
-    presentation_done: 6,
-    presentation_uniq_plan: 7,
-    presentation_uniq_done: 8,
-    presentation_contact_uniq_plan: 9,
-    presentation_contact_uniq_done: 10,
-    ev_offer_act_send: 11,
-    ev_offer_pres_act_send: 12,
-    ev_invoice_act_send: 13,
-    ev_invoice_pres_act_send: 14,
-    ev_contract_act_send: 15,
-    ev_success_done: 16,
-    ev_fail_done: 17,
+    call_in_progress_plan: 3,
+    call_in_progress_done: 4,
+    site_plan: 5,
+    site_done: 6,
+    presentation_plan: 7,
+    presentation_done: 8,
+    presentation_uniq_plan: 9,
+    presentation_uniq_done: 10,
+    presentation_contact_uniq_plan: 11,
+    presentation_contact_uniq_done: 12,
+    ev_offer_act_send: 13,
+    ev_offer_pres_act_send: 14,
+    ev_invoice_act_send: 15,
+    ev_invoice_pres_act_send: 16,
+    ev_contract_act_send: 17,
+    ev_supply_done: 18,
+    ev_success_done: 19,
+    ev_fail_done: 20,
 };
 
 @Injectable()
@@ -108,7 +133,7 @@ export class ActionService {
                         this.getFeminineActionTypeForm(atCode);
                     result.name = ` ${actionTypeName}`;
                 } else if (
-                    OUTCOME_EVENT_TYPE_CODES.includes(atCode) &&
+                    DONE_ONLY_EVENT_TYPE_CODES.includes(atCode) &&
                     acCode !== EnumSalesKpiEventAction.plan
                 ) {
                     result.innerCode = `${atCode}_${acCode}` as FilterInnerCode;
@@ -143,6 +168,39 @@ export class ActionService {
         }
         result.order = this.getActionOrder(result.innerCode);
         return result as Filter;
+    }
+
+    /**
+     * Отдельная колонка звонка по решению («План Звонок по решению» /
+     * «Звонок по решению») для сочетания «тип × действие»; не звонок по
+     * решению или не план/состоялся — null. Основное действие этого типа
+     * (`getActionWithTypeData`) остаётся в группе «Звонок».
+     */
+    getDecisionCallAction(
+        actionType: IFieldItem,
+        action: IFieldItem,
+    ): Filter | null {
+        const atCode = actionType.code as EnumSalesKpiEventType;
+        const acCode = action.code as EnumSalesKpiEventAction;
+        if (
+            atCode !== EnumSalesKpiEventType.call_in_progress ||
+            (acCode !== EnumSalesKpiEventAction.plan &&
+                acCode !== EnumSalesKpiEventAction.done)
+        ) {
+            return null;
+        }
+        const innerCode: FilterInnerCode = `call_in_progress_${acCode}`;
+        const { actionName } = this.getFeminineActionForm(acCode);
+        return {
+            innerCode,
+            code: innerCode,
+            name: actionName
+                ? `${actionName} ${DECISION_CALL_COLUMN_NAME}`
+                : DECISION_CALL_COLUMN_NAME,
+            actionItem: action,
+            actionTypeItem: actionType,
+            order: this.getActionOrder(innerCode),
+        };
     }
 
     /** Женская форма действия: «План» перед названием типа. */

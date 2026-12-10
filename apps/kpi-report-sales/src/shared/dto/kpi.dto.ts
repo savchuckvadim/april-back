@@ -124,6 +124,10 @@ export type FilterInnerCode =
     | 'call_done'
     | 'call_pound'
     | 'call_act_noresult_fail'
+    // Звонок по решению отдельно — «в т. ч.» к «Звонку» (настройка портала
+    // report_view_decision_calls): сам он остаётся и в call_plan/call_done.
+    | 'call_in_progress_plan'
+    | 'call_in_progress_done'
     // Заявка с сайта — свои колонки («План Заявка» / «Заявка»), входят в
     // сводные «План» и «Результативные» вместе со звонком и презентацией.
     | 'site_plan'
@@ -145,6 +149,8 @@ export type FilterInnerCode =
     | 'ev_invoice_act_send'
     | 'ev_invoice_pres_act_send'
     | 'ev_contract_act_send'
+    // Поставка: запись документного потока после конструктора (действие done).
+    | 'ev_supply_done'
     | 'ev_success_done'
     | 'ev_fail_done';
 
@@ -196,6 +202,7 @@ export type FilterCode =
     | 'ev_invoice_act_send'
     | 'ev_invoice_pres_act_send'
     | 'ev_contract_act_send'
+    | 'ev_supply_done'
     | 'ev_success_done'
     | 'ev_fail_done';
 

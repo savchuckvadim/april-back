@@ -15,9 +15,18 @@ export {
     buildReportRequestKey,
 } from './cache/report-cache-key.util';
 export type { ReportGetFiltersDto } from './dto/kpi-report-request.dto';
-// Настройка портала «К исполнению» — читают контроллер отчёта и снимок
-// публичной ссылки (ключ кэша и состав колонок зависят от неё).
-export { ReportDueSettingsReader } from './services/report-due-settings.reader';
+// Настройки вида отчёта, меняющие состав колонок («К исполнению», звонки
+// по решению отдельно), — читают контроллер отчёта, снимок публичной ссылки
+// и каталог показателей «Настроек отчёта».
+export { ReportViewSettingsReader } from './services/report-view-settings.reader';
+export {
+    resolveReportViewOptions,
+    reportViewOptionsFromSettings,
+} from './lib/report-view-options';
+export type {
+    ReportViewOptions,
+    ResolvedReportViewOptions,
+} from './lib/report-view-options';
 // Колонки таблицы событий в порядке отчёта и бакеты звонков — для
 // каталога показателей страницы «Настройки отчёта» (тот же расчёт, что у
 // отчёта).
@@ -33,5 +42,8 @@ export { CALLING_TYPES } from './types/calling-statistic.type';
 // Группа типов «Звонок» — единственный источник для AI-аналитики (коды,
 // слитые в call_done); коды колонок «К исполнению» — для своих названий
 // страницы «Настройки отчёта».
-export { CALL_EVENT_TYPE_CODES } from './services/action.service';
+export {
+    CALL_EVENT_TYPE_CODES,
+    DECISION_CALL_INNER_CODES,
+} from './services/action.service';
 export { REPORT_DUE_INNER_CODES } from './lib/report-due.util';

@@ -97,5 +97,6 @@ export const PORTAL_VIEW_FIELD_LABELS = {
     plansCallings: 'колонки планов в звонках',
     planColumnsHidden: 'какие планы колонками',
     dueEnabled: 'показатели «К исполнению»',
+    decisionCallsEnabled: 'звонки по решению отдельно',
     callView: 'вид разбора звонка',
 } as const;

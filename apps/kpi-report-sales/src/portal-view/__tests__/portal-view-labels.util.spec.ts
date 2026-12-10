@@ -6,7 +6,7 @@ import {
     parsePlanColumnsHidden,
     planColumnsChanges,
     reportViewLabelsProblem,
-    withoutDueLabels,
+    withoutSwitchedOffLabels,
 } from '../portal-view-labels.util';
 import { changeFields, toSettingsPatch } from '../portal-view.util';
 import { INDICATORS, settingValues } from './portal-view.fixtures';
@@ -152,18 +152,47 @@ describe('portal-view-labels.util: изменения при сохранени�
         expect(labelsChangeProblem(many, INDICATORS)).toBe('tooManyLabels');
     });
 
-    it('withoutDueLabels: убирает только ключи колонок «К исполнению», остальные — как были', () => {
+    it('withoutSwitchedOffLabels: при выключении «К исполнению» убирает только их ключи', () => {
         expect(
-            withoutDueLabels({
-                'ev:call_due': 'a',
-                'ev:presentation_plan': 'b',
-                'ev:site_due': 'c',
-                'ev:presentation_due': 'd',
-                'ev:result_communication_due': 'e',
-                'call:30': 'f',
+            withoutSwitchedOffLabels(
+                {
+                    'ev:call_due': 'a',
+                    'ev:presentation_plan': 'b',
+                    'ev:site_due': 'c',
+                    'ev:presentation_due': 'd',
+                    'ev:result_communication_due': 'e',
+                    'call:30': 'f',
+                    'ev:call_in_progress_done': 'g',
+                },
+                { dueEnabled: false },
+            ),
+        ).toEqual({
+            'ev:presentation_plan': 'b',
+            'call:30': 'f',
+            'ev:call_in_progress_done': 'g',
+        });
+        expect(withoutSwitchedOffLabels({}, { dueEnabled: false })).toEqual({});
+    });
+
+    it('withoutSwitchedOffLabels: при выключении звонков по решению убирает их колонки и план', () => {
+        const labels = {
+            'ev:call_in_progress_plan': 'На решение',
+            'ev:call_in_progress_done': 'По решению',
+            'plan:decision_calls': 'План на решение',
+            'ev:call_due': 'a',
+            'plan:calls_done': 'b',
+        };
+        expect(
+            withoutSwitchedOffLabels(labels, { decisionCallsEnabled: false }),
+        ).toEqual({ 'ev:call_due': 'a', 'plan:calls_done': 'b' });
+        // Включение или «не передано» ничего не убирает.
+        expect(
+            withoutSwitchedOffLabels(labels, {
+                dueEnabled: true,
+                decisionCallsEnabled: true,
             }),
-        ).toEqual({ 'ev:presentation_plan': 'b', 'call:30': 'f' });
-        expect(withoutDueLabels({})).toEqual({});
+        ).toEqual(labels);
+        expect(withoutSwitchedOffLabels(labels, {})).toEqual(labels);
     });
 
     it('planColumnsChanges: только переданные поля; список без дублей', () => {

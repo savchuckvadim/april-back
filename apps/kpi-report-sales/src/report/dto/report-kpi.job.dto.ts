@@ -1,5 +1,6 @@
 import { ReportGetFiltersDto } from './kpi-report-request.dto';
 import { GetCallingStatisticFiltersDto } from './calling-statistic.dto';
+import type { ReportViewOptions } from '../lib/report-view-options';
 
 /**
  * Контракты «контроллер → воркер» (валидаторы не нужны — данные не с фронта).
@@ -9,17 +10,17 @@ import { GetCallingStatisticFiltersDto } from './calling-statistic.dto';
  * запроса. resultKey/requestKey посчитаны контроллером — воркер пишет
  * результат/ошибку ровно в тот ключ, который опрашивает поллинг.
  */
-export interface ReportKpiJob {
+/**
+ * Флаги вида отчёта (ReportViewOptions: «К исполнению», звонки по решению
+ * отдельно) прочитаны контроллером из настроек портала — ключ результата
+ * уже учитывает их; воркер считает ровно этот вариант. Нет флага — выключен.
+ */
+export interface ReportKpiJob extends ReportViewOptions {
     domain: string;
     filters: ReportGetFiltersDto;
     socketId?: string;
     requestKey: string;
     resultKey: string;
-    /**
-     * Считать показатели «К исполнению» (настройка портала, прочитана
-     * контроллером: ключ результата уже учитывает её). Нет — не считать.
-     */
-    dueEnabled?: boolean;
 }
 
 export interface CallingStatisticJob {

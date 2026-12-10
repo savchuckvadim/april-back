@@ -9,7 +9,12 @@ import {
     type ReportViewLabels,
     type ReportViewPlanColumnCode,
 } from '@lib/portal-lib/store/app-settings';
-import { REPORT_DUE_INNER_CODES } from '../report';
+import { PBX_SALES_USER_PLAN_FIELD_CODES } from '@lib/portal-lib/pbx-domain/field/type/sales/user/pbx-sales-user-plan-field.type';
+import {
+    DECISION_CALL_INNER_CODES,
+    REPORT_DUE_INNER_CODES,
+    type ReportViewOptions,
+} from '../report';
 import type { PortalViewMessageCode } from './portal-view.const';
 import { joinCsvList, parseCsvList, uniqueList } from './portal-view-csv.util';
 import type {
@@ -118,23 +123,50 @@ export function normalizeLabelsChange(
     );
 }
 
-/** Ключи своих названий колонок «К исполнению» (`ev:<код>_due`). */
-const DUE_LABEL_KEYS: ReadonlySet<string> = new Set(
-    REPORT_DUE_INNER_CODES.map(code =>
+/** Ключи своих названий колонок событий по их кодам (`ev:<код>`). */
+const eventLabelKeys = (codes: readonly string[]): string[] =>
+    codes.map(code =>
         reportViewLabelKey(REPORT_VIEW_LABEL_PREFIXES.event, code),
-    ),
-);
+    );
 
 /**
- * Свои названия без колонок «К исполнению» — когда показатели выключаются
- * тем же запросом: в каталоге их уже нет, а фронт мог прислать названия из
- * прежнего каталога. Отбрасываются молча, остальное проверяется как обычно.
+ * Ключи своих названий показателей, которые есть в каталоге только при
+ * включённой настройке вида отчёта: колонки «К исполнению»; колонки звонка
+ * по решению и колонка его плана.
  */
-export function withoutDueLabels(
+const SWITCHABLE_LABEL_KEYS: Record<
+    keyof ReportViewOptions,
+    ReadonlySet<string>
+> = {
+    dueEnabled: new Set(eventLabelKeys(REPORT_DUE_INNER_CODES)),
+    decisionCallsEnabled: new Set([
+        ...eventLabelKeys(DECISION_CALL_INNER_CODES),
+        reportViewLabelKey(
+            REPORT_VIEW_LABEL_PREFIXES.plan,
+            PBX_SALES_USER_PLAN_FIELD_CODES.decision_calls,
+        ),
+    ]),
+};
+
+/**
+ * Свои названия без показателей, которые выключаются тем же запросом
+ * (флаг === false): в каталоге их уже нет, а фронт мог прислать названия
+ * из прежнего каталога. Отбрасываются молча, остальное проверяется как
+ * обычно.
+ */
+export function withoutSwitchedOffLabels(
     labels: Readonly<Record<string, string>>,
+    switches: ReportViewOptions,
 ): Record<string, string> {
+    const dropped = (
+        Object.keys(SWITCHABLE_LABEL_KEYS) as (keyof ReportViewOptions)[]
+    )
+        .filter(flag => switches[flag] === false)
+        .map(flag => SWITCHABLE_LABEL_KEYS[flag]);
     return Object.fromEntries(
-        Object.entries(labels).filter(([key]) => !DUE_LABEL_KEYS.has(key)),
+        Object.entries(labels).filter(
+            ([key]) => !dropped.some(keys => keys.has(key)),
+        ),
     );
 }
 

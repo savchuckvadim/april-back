@@ -297,9 +297,12 @@ describe('PortalViewIndicatorsService', () => {
     it('флаг передан явно (сохранение) — настройки портала не читаются', async () => {
         const { service, view } = buildService(FIELDS_WITH_PLAN_DATE, false);
 
-        const keys = (await service.forDomain(DOMAIN, true)).map(
-            item => item.key,
-        );
+        const keys = (
+            await service.forDomain(DOMAIN, {
+                dueEnabled: true,
+                decisionCallsEnabled: false,
+            })
+        ).map(item => item.key);
 
         expect(view.read).not.toHaveBeenCalled();
         expect(keys).toEqual(expect.arrayContaining(DUE_KEYS));

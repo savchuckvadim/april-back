@@ -8,6 +8,7 @@ import { hidesEveryCommonReportTab } from '@lib/portal-lib/store/app-settings';
 import { CallListPointsProvider } from '../ai-analytics/calls/calls-list-points.provider';
 import { RequesterAccessService } from '../ai-analytics/domain/access/requester-access.service';
 import type { AiRequestBaseDto } from '../ai-analytics/dto/ai-request-base.dto';
+import type { ReportViewOptions } from '../report';
 import type { PortalViewSaveRequestDto } from './dto/portal-view-request.dto';
 import type { PortalViewResponseDto } from './dto/portal-view.dto';
 import { PORTAL_VIEW_MESSAGES } from './portal-view.const';
@@ -19,7 +20,7 @@ import {
     labelsChangeProblem,
     normalizeLabelsChange,
     planColumnsChanges,
-    withoutDueLabels,
+    withoutSwitchedOffLabels,
 } from './portal-view-labels.util';
 import { buildViewOptions } from './portal-view.options.util';
 import { PortalViewReader } from './portal-view.reader';
@@ -40,11 +41,21 @@ import {
 } from './portal-view.util';
 import { PortalViewWriter } from './portal-view.writer';
 
-/** Переданное в запросе значение флага «К исполнению»; null и отсутствие — не задано. */
-const dueEnabledOf = (
-    request: Pick<PortalViewSaveRequestDto, 'dueEnabled'>,
-): boolean | undefined =>
-    isGiven(request.dueEnabled) ? request.dueEnabled : undefined;
+/**
+ * Переданные в запросе флаги состава колонок («К исполнению», звонки по
+ * решению отдельно); null и отсутствие — не задано (берётся из настроек).
+ */
+const viewSwitchesOf = (
+    request: Pick<
+        PortalViewSaveRequestDto,
+        'dueEnabled' | 'decisionCallsEnabled'
+    >,
+): ReportViewOptions => ({
+    ...(isGiven(request.dueEnabled) ? { dueEnabled: request.dueEnabled } : {}),
+    ...(isGiven(request.decisionCallsEnabled)
+        ? { decisionCallsEnabled: request.decisionCallsEnabled }
+        : {}),
+});
 
 /**
  * Запрос сохранения → изменения без повторов. Неизвестный общий бейдж —
@@ -54,8 +65,8 @@ const dueEnabledOf = (
  * сотрудника без прав на остальные вкладки не осталось бы ни одной.
  * Свои названия заменяют набор целиком: пустое значение убирает ключ,
  * ключ не из каталога показателей портала — 400; null — «не менять».
- * Исключение — выключение «К исполнению» тем же запросом: названия его
- * колонок отбрасываются молча (в каталоге их уже нет, а фронт мог
+ * Исключение — выключение «К исполнению» или отдельных звонков по решению
+ * тем же запросом: названия их колонок отбрасываются молча (в каталоге их уже нет, а фронт мог
  * прислать их из прежнего каталога). Вид разбора звонка меняется по
  * полям: только переданные (варианты и флаги проверяет DTO).
  */
@@ -79,9 +90,7 @@ function toChanges(
     }
     const labels = isGiven(request.labels)
         ? normalizeLabelsChange(
-              dueEnabledOf(request) === false
-                  ? withoutDueLabels(request.labels)
-                  : request.labels,
+              withoutSwitchedOffLabels(request.labels, viewSwitchesOf(request)),
           )
         : undefined;
     const labelsProblem = labels && labelsChangeProblem(labels, indicators);
@@ -97,9 +106,7 @@ function toChanges(
         ...(badgesMain === undefined ? {} : { badgesMain }),
         ...(labels === undefined ? {} : { labels }),
         ...planColumnsChanges(request),
-        ...(isGiven(request.dueEnabled)
-            ? { dueEnabled: request.dueEnabled }
-            : {}),
+        ...viewSwitchesOf(request),
         ...(callView === undefined ? {} : { callView }),
     };
 }
@@ -133,19 +140,19 @@ export class PortalViewUseCase {
     }
 
     /**
-     * Каталог для сохранения: с «К исполнению» из запроса, если он передан, —
-     * так в одном запросе можно и включить показатели, и назвать их; иначе
-     * по текущей настройке портала.
+     * Каталог для сохранения: с флагами состава колонок из запроса, если они
+     * переданы, — так в одном запросе можно и включить показатели, и назвать
+     * их; иначе по текущим настройкам портала.
      */
     private async indicatorsForSave(
         request: PortalViewSaveRequestDto,
     ): Promise<PortalViewIndicator[]> {
-        const dueEnabled = dueEnabledOf(request);
+        const switches = viewSwitchesOf(request);
         // Без своих названий в запросе проверять нечего: сбой чтения портала
         // не мешает сохранить остальное.
         return isGiven(request.labels)
-            ? this.indicators.forDomain(request.domain, dueEnabled)
-            : this.indicatorsOrEmpty(request.domain, dueEnabled);
+            ? this.indicators.forDomain(request.domain, switches)
+            : this.indicatorsOrEmpty(request.domain, switches);
     }
 
     async save(
@@ -190,7 +197,11 @@ export class PortalViewUseCase {
         const [supportUrl, points, indicators] = await Promise.all([
             this.supportUrl.read(),
             this.points.forDomain(domain),
-            knownIndicators ?? this.indicatorsOrEmpty(domain, view.dueEnabled),
+            knownIndicators ??
+                this.indicatorsOrEmpty(domain, {
+                    dueEnabled: view.dueEnabled,
+                    decisionCallsEnabled: view.decisionCallsEnabled,
+                }),
         ]);
         return {
             view,
@@ -208,10 +219,10 @@ export class PortalViewUseCase {
      */
     private async indicatorsOrEmpty(
         domain: string,
-        dueEnabled?: boolean,
+        switches?: ReportViewOptions,
     ): Promise<PortalViewIndicator[]> {
         try {
-            return await this.indicators.forDomain(domain, dueEnabled);
+            return await this.indicators.forDomain(domain, switches);
         } catch (error) {
             this.logger.warn(
                 `Каталог показателей портала ${domain} не прочитан: ${(error as Error).message}`,

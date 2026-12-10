@@ -76,12 +76,18 @@ describe('PortalViewUseCase: «К исполнению»', () => {
 
         const response = await useCase.get(base);
         expect(response.view.dueEnabled).toBe(false);
-        expect(indicators.forDomain).toHaveBeenLastCalledWith(DOMAIN, false);
+        expect(indicators.forDomain).toHaveBeenLastCalledWith(DOMAIN, {
+            dueEnabled: false,
+            decisionCallsEnabled: false,
+        });
 
         reader.read.mockResolvedValue({ ...DEFAULT_VIEW, dueEnabled: true });
         const enabled = await useCase.get(base);
         expect(enabled.view.dueEnabled).toBe(true);
-        expect(indicators.forDomain).toHaveBeenLastCalledWith(DOMAIN, true);
+        expect(indicators.forDomain).toHaveBeenLastCalledWith(DOMAIN, {
+            dueEnabled: true,
+            decisionCallsEnabled: false,
+        });
     });
 
     it('save: включение пишется в свой ключ с подписью, каталог для ответа — уже с «К исполнению»', async () => {
@@ -96,7 +102,9 @@ describe('PortalViewUseCase: «К исполнению»', () => {
             reportViewUpdatedAt: NOW,
         });
         expect(indicators.forDomain).toHaveBeenCalledTimes(1);
-        expect(indicators.forDomain).toHaveBeenCalledWith(DOMAIN, true);
+        expect(indicators.forDomain).toHaveBeenCalledWith(DOMAIN, {
+            dueEnabled: true,
+        });
         expect(response.view.dueEnabled).toBe(true);
     });
 
@@ -118,7 +126,9 @@ describe('PortalViewUseCase: «К исполнению»', () => {
             }),
         );
 
-        expect(indicators.forDomain).toHaveBeenCalledWith(DOMAIN, true);
+        expect(indicators.forDomain).toHaveBeenCalledWith(DOMAIN, {
+            dueEnabled: true,
+        });
         expect(writer.write).toHaveBeenCalledWith(
             DOMAIN,
             expect.objectContaining({
@@ -133,10 +143,7 @@ describe('PortalViewUseCase: «К исполнению»', () => {
             buildUseCase(GROUP_ACCESS);
 
         await useCase.save(saveRequest({ chartsEnabled: false }));
-        expect(indicators.forDomain).toHaveBeenLastCalledWith(
-            DOMAIN,
-            undefined,
-        );
+        expect(indicators.forDomain).toHaveBeenLastCalledWith(DOMAIN, {});
         const calls = writer.write.mock.calls as unknown[][];
         const patch = calls[0][1] as Record<string, unknown>;
         expect(patch).not.toHaveProperty('reportViewDueEnabled');
@@ -165,7 +172,9 @@ describe('PortalViewUseCase: «К исполнению»', () => {
             }),
         );
 
-        expect(indicators.forDomain).toHaveBeenCalledWith(DOMAIN, false);
+        expect(indicators.forDomain).toHaveBeenCalledWith(DOMAIN, {
+            dueEnabled: false,
+        });
         expect(writer.write).toHaveBeenCalledWith(
             DOMAIN,
             expect.objectContaining({

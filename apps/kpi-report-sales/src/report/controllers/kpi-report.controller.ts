@@ -45,7 +45,7 @@ import {
     KPI_REPORT_WS_EVENTS,
 } from '../constants/report-queue.const';
 import { CallingStatisticJob, ReportKpiJob } from '../dto/report-kpi.job.dto';
-import { ReportDueSettingsReader } from '../services/report-due-settings.reader';
+import { ReportViewSettingsReader } from '../services/report-view-settings.reader';
 
 /**
  * KPI-отчёт и статистика звонков. Два режима (поле mode):
@@ -64,7 +64,7 @@ export class KpiReportController {
         private readonly pbx: PBXService,
         private readonly queue: QueueDispatcherService,
         private readonly resultCache: ReportResultCacheService,
-        private readonly dueSettings: ReportDueSettingsReader,
+        private readonly viewSettings: ReportViewSettingsReader,
     ) {}
 
     @Post('get')
@@ -101,9 +101,12 @@ export class KpiReportController {
                 'переведите клиент на mode=queue',
         );
         const reportKpiUseCase = new ReportKpiUseCase();
-        await reportKpiUseCase.init(dto.domain, this.pbx, this.resultCache, {
-            dueEnabled: await this.dueSettings.isEnabled(dto.domain),
-        });
+        await reportKpiUseCase.init(
+            dto.domain,
+            this.pbx,
+            this.resultCache,
+            await this.viewSettings.read(dto.domain),
+        );
         return await reportKpiUseCase.generateKpiReport(dto.filters);
     }
 
@@ -159,11 +162,10 @@ export class KpiReportController {
         const usersKey = buildReportUsersKey(
             dto.filters.departament.map(user => user.ID),
         );
-        // Состав колонок зависит от настройки «К исполнению» — она же в
-        // ключе кэша и jobId: переключение не выдаёт прежний отчёт за новый.
-        const variant = {
-            dueEnabled: await this.dueSettings.isEnabled(dto.domain),
-        };
+        // Состав колонок зависит от настроек вида отчёта («К исполнению»,
+        // звонки по решению отдельно) — они же в ключе кэша и jobId:
+        // переключение не выдаёт прежний отчёт за новый.
+        const variant = await this.viewSettings.read(dto.domain);
         const resultKey = buildKpiReportResultKey(
             period.fromIso,
             period.toIsoInclusive,
@@ -197,7 +199,7 @@ export class KpiReportController {
             socketId: dto.socketId,
             requestKey,
             resultKey,
-            dueEnabled: variant.dueEnabled,
+            ...variant,
         };
         await this.queue.dispatch(
             QueueNames.SALES_KPI_REPORT,

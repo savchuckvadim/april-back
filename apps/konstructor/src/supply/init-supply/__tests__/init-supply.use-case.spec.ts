@@ -706,6 +706,22 @@ describe('InitSupplyUseCase: событие в поток продаж', () => {
 
         expect(result.id_rpa).toBe(77);
     });
+
+    it('поставка по закрытой сделке: новой сделки нет, событие — по той же сделке', async () => {
+        // Решение владельца 09.12.2026: из закрытой сделки поставка не
+        // создаёт новую. Заявка стадию сделки не читает и сделок не создаёт:
+        // у фейкового Битрикса есть только deal.update — вызов deal.add или
+        // deal.set уронил бы заявку.
+        const { useCase, dispatch, dealUpdate } = await setup({
+            dealFileFields: { UF_CONTRACT: { fileData: ['д.docx', 'AA=='] } },
+        });
+
+        await useCase.initSupply(salesDto());
+
+        expect(dealUpdate).toHaveBeenCalledTimes(1);
+        expect(dealUpdate).toHaveBeenCalledWith(35018, expect.anything());
+        expect(eventOfCall(dispatch).dealId).toBe(35018);
+    });
 });
 
 /**

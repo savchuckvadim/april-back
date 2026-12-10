@@ -7,19 +7,21 @@
  * domain — обязательная часть jobId (изоляция порталов); в ключе кэша
  * domain добавляет сам AppCache.
  *
- * Схема ключа: `{версия}:result:{from}_{to}:{usersKey}[:due]` — будущие
+ * Схема ключа: `{версия}:result:{from}_{to}:{usersKey}[:due][:dc]` — будущие
  * месячные партиции лягут рядом (`v2:month:…`) без смены схемы. Версии у
  * отчёта (v2) и статистики звонков (v1) свои: пространства AppCache разные,
  * а смена формата одного не должна выбрасывать долгий кэш другого. Хвост
  * `:due` — отчёт с показателями «К исполнению» (состав колонок другой —
- * ключ другой).
+ * ключ другой). Хвост `:dc` — с отдельными колонками звонков по решению.
  */
 import type { IsoDate } from '../../shared/lib/month-segments.util';
 import {
     CALLING_STAT_CACHE_VERSION,
     KPI_REPORT_CACHE_VERSION,
+    KPI_REPORT_KEY_VARIANT_DECISION_CALLS,
     KPI_REPORT_KEY_VARIANT_DUE,
 } from '../constants/report-queue.const';
+import type { ReportViewOptions } from '../lib/report-view-options';
 
 /** Числовые userId: мусор отброшен, дедуп, сортировка; пусто → 'all'. */
 export const buildReportUsersKey = (
@@ -36,13 +38,14 @@ export const buildReportUsersKey = (
 };
 
 /** Варианты расчёта KPI-отчёта, меняющие состав колонок (часть ключа). */
-export interface KpiReportKeyVariant {
-    /** Посчитан с показателями «К исполнению». */
-    dueEnabled?: boolean;
-}
+export type KpiReportKeyVariant = ReportViewOptions;
 
+/** Хвост ключа: включённые варианты в постоянном порядке; нет — пусто. */
 const variantSuffix = (variant?: KpiReportKeyVariant): string =>
-    variant?.dueEnabled ? `:${KPI_REPORT_KEY_VARIANT_DUE}` : '';
+    (variant?.dueEnabled ? `:${KPI_REPORT_KEY_VARIANT_DUE}` : '') +
+    (variant?.decisionCallsEnabled
+        ? `:${KPI_REPORT_KEY_VARIANT_DECISION_CALLS}`
+        : '');
 
 const buildResultKey = (
     version: string,

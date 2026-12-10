@@ -27,6 +27,7 @@ export const PORTAL_VIEW_SETTING_KEYS = [
     'reportViewPlansCallings',
     'reportViewPlanColumnsHidden',
     'reportViewDueEnabled',
+    'reportViewDecisionCalls',
     'reportViewUpdatedBy',
     'reportViewUpdatedAt',
     // Вид разбора звонка (CALL_VIEW_SETTING_KEYS): та же страница настроек.
@@ -82,6 +83,11 @@ export interface PortalViewState extends PortalViewLabelsState {
      * дате следующей коммуникации). Выключено — бэк их не считает и не отдаёт.
      */
     dueEnabled: boolean;
+    /**
+     * Звонки по решению отдельными колонками «в т. ч.» (в «Звонке» и сводных
+     * они остаются). Выключено — бэк их не считает и не отдаёт.
+     */
+    decisionCallsEnabled: boolean;
     /** Вид разбора звонка: раскладка и что скрыто; не задано — прежний вид. */
     callView: CallViewSettings;
     /** «Фамилия Имя» того, кто менял последним; null — не меняли. */
@@ -96,6 +102,7 @@ export interface PortalViewChanges extends Partial<PortalViewLabelsState> {
     chartsEnabled?: boolean;
     badgesMain?: string[];
     dueEnabled?: boolean;
+    decisionCallsEnabled?: boolean;
     /** Только переданные поля вида разбора; пустой объект не передаётся. */
     callView?: Partial<CallViewSettings>;
 }
