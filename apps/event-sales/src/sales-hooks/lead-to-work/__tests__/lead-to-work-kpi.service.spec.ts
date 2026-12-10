@@ -45,6 +45,7 @@ describe('LeadToWorkKpiService — признаки', () => {
                 responsibleId: 7,
                 authorId: null,
                 deadline: null,
+                takenToWork: true,
                 clientType: 'state',
             },
             {} as never,
@@ -63,12 +64,32 @@ describe('LeadToWorkKpiService — признаки', () => {
                 responsibleId: 7,
                 authorId: null,
                 deadline: null,
+                takenToWork: true,
                 clientType: null,
             },
             {} as never,
         );
 
         expect(payloadOf().values.client_type).toBeUndefined();
+    });
+
+    it('повторная заявка или наша сделка уже есть — без «Взят в работу»', () => {
+        service().queuePlanned(
+            {
+                refs,
+                name: 'ООО Ромашка',
+                kind: LEAD_WORK_KIND.request,
+                responsibleId: 7,
+                authorId: null,
+                deadline: null,
+                takenToWork: false,
+                clientType: 'commerc',
+            },
+            {} as never,
+        );
+
+        expect(payloadOf().values.tags).toBeUndefined();
+        expect(payloadOf().values.client_type).toBe('commerc');
     });
 
     it('«не состоялся» прежнему ответственному — без признака', () => {
