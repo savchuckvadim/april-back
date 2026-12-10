@@ -13,7 +13,8 @@ import { PBX_SALES_USER_PLAN_FIELD_CODES } from '@lib/portal-lib/pbx-domain/fiel
 import {
     DECISION_CALL_INNER_CODES,
     REPORT_DUE_INNER_CODES,
-    type ReportViewOptions,
+    REPORT_TASKS_OVERDUE_COLUMN,
+    type ReportViewFlags,
 } from '../report';
 import type { PortalViewMessageCode } from './portal-view.const';
 import { joinCsvList, parseCsvList, uniqueList } from './portal-view-csv.util';
@@ -135,7 +136,7 @@ const eventLabelKeys = (codes: readonly string[]): string[] =>
  * по решению и колонка его плана.
  */
 const SWITCHABLE_LABEL_KEYS: Record<
-    keyof ReportViewOptions,
+    keyof ReportViewFlags,
     ReadonlySet<string>
 > = {
     dueEnabled: new Set(eventLabelKeys(REPORT_DUE_INNER_CODES)),
@@ -146,6 +147,9 @@ const SWITCHABLE_LABEL_KEYS: Record<
             PBX_SALES_USER_PLAN_FIELD_CODES.decision_calls,
         ),
     ]),
+    tasksOverdueEnabled: new Set(
+        eventLabelKeys([REPORT_TASKS_OVERDUE_COLUMN.innerCode]),
+    ),
 };
 
 /**
@@ -156,10 +160,10 @@ const SWITCHABLE_LABEL_KEYS: Record<
  */
 export function withoutSwitchedOffLabels(
     labels: Readonly<Record<string, string>>,
-    switches: ReportViewOptions,
+    switches: ReportViewFlags,
 ): Record<string, string> {
     const dropped = (
-        Object.keys(SWITCHABLE_LABEL_KEYS) as (keyof ReportViewOptions)[]
+        Object.keys(SWITCHABLE_LABEL_KEYS) as (keyof ReportViewFlags)[]
     )
         .filter(flag => switches[flag] === false)
         .map(flag => SWITCHABLE_LABEL_KEYS[flag]);

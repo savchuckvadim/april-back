@@ -42,6 +42,29 @@ export const KPI_REPORT_KEY_VARIANT_DUE = 'due' as const;
  */
 export const KPI_REPORT_KEY_VARIANT_DECISION_CALLS = 'dc' as const;
 
+/** Хвост ключа отчёта с колонкой «Просрочено (задачи)» (report_view_tasks_overdue). */
+export const KPI_REPORT_KEY_VARIANT_TASKS_OVERDUE = 'to' as const;
+
+/**
+ * Приставка хвоста ключа отчёта с подколонками признаков и типа клиента
+ * (report_view_tag_columns, report_view_client_type_split): за ней — хэш
+ * набора. Без настроек хвоста нет — ключ и версия кэша прежние.
+ */
+export const KPI_REPORT_KEY_VARIANT_BREAKDOWNS = 'bd' as const;
+
+/**
+ * Предохранитель выборки записей для подколонок: на одного сотрудника и
+ * одну колонку-источник за период. Больше — учитываются первые строки,
+ * в журнал — предупреждение (подколонка занижена, отчёт не падает).
+ */
+export const KPI_REPORT_BREAKDOWN_ROWS_CAP = 5_000;
+
+/**
+ * Предохранитель чтения задач для «Просрочено (задачи)»: страниц по 50 на
+ * сотрудника за период. Больше — учитываются первые, предупреждение.
+ */
+export const KPI_REPORT_TASKS_PAGES_CAP = 40;
+
 /**
  * Предохранитель объёма выборки «К исполнению» на одного сотрудника за
  * период: больше — учитываются первые строки, в журнал — предупреждение
@@ -53,6 +76,10 @@ export const KPI_REPORT_DUE_ROWS_CAP = 5_000;
 /** Контексты сообщений о полноте батчей отчёта. */
 export const KPI_REPORT_BATCH_CONTEXT = 'KPI-отчёт' as const;
 export const KPI_REPORT_DUE_BATCH_CONTEXT = 'KPI-отчёт: к исполнению' as const;
+export const KPI_REPORT_BREAKDOWN_BATCH_CONTEXT =
+    'KPI-отчёт: подколонки признаков и типа клиента' as const;
+export const KPI_REPORT_TASKS_BATCH_CONTEXT =
+    'KPI-отчёт: просроченные задачи' as const;
 
 /**
  * TTL ready-конверта ОТКРЫТОГО периода (задевает текущий месяц):

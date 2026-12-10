@@ -1,0 +1,153 @@
+import type { Logger } from '@nestjs/common';
+import type { ETimeZone } from '@lib/shared/lib/date';
+import type { IFieldItem } from '@lib/portal-lib/portal/interfaces/portal.interface';
+import type { BXUserDto } from '../../shared/dto/bx-user.dto';
+import type { Filter, FilterInnerCode } from '../../shared/dto/kpi.dto';
+import type { NormalizedReportPeriod } from '../../shared/lib/date-util';
+import type { ListElementsBatchApi } from '../../shared/lib/list-elements-batch.util';
+import type { KpiListReportFields } from '../lib/report-actions.util';
+import type { ReportDueColumn } from '../lib/report-due.util';
+import {
+    reportActionFilter,
+    type ReportBatchFields,
+} from '../lib/report-main-filter.util';
+import type { ReportRowColumn } from '../lib/report-row.util';
+import { isReportTaskOverdue } from '../lib/report-tasks-overdue.util';
+import {
+    KpiBreakdownCalculator,
+    type KpiBreakdownCounts,
+} from './kpi-breakdown.calculator';
+import { KpiDueCalculator, type KpiDueCounts } from './kpi-due.calculator';
+import { KpiTasksReader, type KpiTasksBitrix } from './kpi-tasks.reader';
+
+/** userId → число просроченных задач. */
+export type KpiTasksOverdueCounts = Map<string, number>;
+
+/** Инстанс Битрикса расчёта: батч списков и задач — один и тот же. */
+export type KpiReportExtrasBitrix = KpiTasksBitrix & {
+    api: ListElementsBatchApi;
+};
+
+/**
+ * Портал расчёта: домен; часовой пояс и группа задач обзвона — по запросу
+ * (нужны только просрочкам по задачам).
+ */
+export interface KpiReportExtrasPortal {
+    domain: string;
+    timezone(): ETimeZone;
+    taskGroupId(): number;
+}
+
+/**
+ * Показатели отчёта сверх основного батча — каждый своим батчем на ТОМ ЖЕ
+ * инстансе Битрикса, строго после основного и по очереди: «К исполнению»,
+ * подколонки признаков и типа клиента, просрочки по задачам. Нечего
+ * считать — ни одной команды. НЕ Injectable: создаётся use-case'ом на
+ * расчёт.
+ */
+export class KpiReportExtrasLoader {
+    constructor(
+        private readonly bitrix: KpiReportExtrasBitrix,
+        private readonly portal: KpiReportExtrasPortal,
+        private readonly logger: Logger,
+    ) {}
+
+    async due(
+        departament: readonly BXUserDto[],
+        period: NormalizedReportPeriod,
+        columns: readonly ReportDueColumn[],
+        found: KpiListReportFields,
+        listKeys: ReportBatchFields,
+        items: { actions: IFieldItem[]; types: IFieldItem[] },
+    ): Promise<KpiDueCounts> {
+        if (!columns.length) return new Map();
+        return new KpiDueCalculator(this.bitrix.api, this.logger).compute({
+            domain: this.portal.domain,
+            departament,
+            period,
+            columns,
+            list: {
+                listId: listKeys.listId,
+                responsibleId: listKeys.eventResponsibleId,
+                actionId: listKeys.actionId,
+                actionTypeId: listKeys.actionTypeId,
+            },
+            fields: found.due,
+            actionItems: items.actions,
+            typeItems: items.types,
+        });
+    }
+
+    /** Подколонки строки — по записям колонок-источников с теми же фильтрами. */
+    async breakdowns(
+        departament: readonly BXUserDto[],
+        period: NormalizedReportPeriod,
+        columns: readonly ReportRowColumn[],
+        found: KpiListReportFields,
+        listKeys: ReportBatchFields,
+        actions: { all: readonly Filter[]; reported: readonly Filter[] },
+    ): Promise<KpiBreakdownCounts> {
+        const breakdowns = columns.flatMap(column =>
+            column.kind === 'breakdown' ? [column.breakdown] : [],
+        );
+        if (!breakdowns.length) return new Map();
+        return new KpiBreakdownCalculator(this.bitrix.api, this.logger).compute(
+            {
+                domain: this.portal.domain,
+                departament,
+                listId: listKeys.listId,
+                columns: breakdowns,
+                reported: actions.reported,
+                fields: found.breakdown,
+                filterOf: (user, action) =>
+                    reportActionFilter(
+                        user,
+                        action,
+                        actions.all,
+                        listKeys,
+                        period,
+                    ),
+            },
+        );
+    }
+
+    /**
+     * «Просрочено (задачи)»: задачи группы обзвона сотрудника со сроком в
+     * периоде, закрытые позже срока или не закрытые после срока.
+     */
+    async tasksOverdue(
+        departament: readonly BXUserDto[],
+        period: NormalizedReportPeriod,
+        columns: readonly ReportRowColumn[],
+        now: Date,
+    ): Promise<KpiTasksOverdueCounts> {
+        const counts: KpiTasksOverdueCounts = new Map();
+        if (!columns.some(column => column.kind === 'tasks')) return counts;
+        const tasks = await new KpiTasksReader(
+            this.bitrix,
+            this.portal.timezone(),
+            this.logger,
+        ).load({
+            domain: this.portal.domain,
+            departament,
+            groupId: this.portal.taskGroupId(),
+            deadlineFrom: period.fromIso,
+            deadlineTo: period.toIsoExclusive,
+        });
+        for (const [userId, rows] of tasks) {
+            counts.set(
+                userId,
+                rows.filter(task => isReportTaskOverdue(task, now.valueOf()))
+                    .length,
+            );
+        }
+        return counts;
+    }
+}
+
+/** innerCode → число у сотрудника; нет — 0. */
+export const countOf = (
+    counts: ReadonlyMap<string, ReadonlyMap<FilterInnerCode, number>>,
+    userId: string | number,
+    innerCode: FilterInnerCode,
+): number => counts.get(String(userId))?.get(innerCode) ?? 0;

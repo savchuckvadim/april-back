@@ -6,6 +6,7 @@ import type {
     ReportViewLabels,
     ReportViewPlanColumnCode,
     ReportViewTabCode,
+    ReportViewTagColumn,
 } from '@lib/portal-lib/store/app-settings';
 import type {
     PortalViewBadgeGroup,
@@ -28,6 +29,9 @@ export const PORTAL_VIEW_SETTING_KEYS = [
     'reportViewPlanColumnsHidden',
     'reportViewDueEnabled',
     'reportViewDecisionCalls',
+    'reportViewTasksOverdue',
+    'reportViewTagColumns',
+    'reportViewClientTypeSplit',
     'reportViewUpdatedBy',
     'reportViewUpdatedAt',
     // Вид разбора звонка (CALL_VIEW_SETTING_KEYS): та же страница настроек.
@@ -88,6 +92,12 @@ export interface PortalViewState extends PortalViewLabelsState {
      * они остаются). Выключено — бэк их не считает и не отдаёт.
      */
     decisionCallsEnabled: boolean;
+    /** Колонка «Просрочено (задачи)» в конце таблицы событий. */
+    tasksOverdueEnabled: boolean;
+    /** Подколонки «в т. ч. <признак>»: признак → показатели. */
+    tagColumns: ReportViewTagColumn[];
+    /** Показатели (и подколонки признаков) с разрезом по типу клиента. */
+    clientTypeSplit: string[];
     /** Вид разбора звонка: раскладка и что скрыто; не задано — прежний вид. */
     callView: CallViewSettings;
     /** «Фамилия Имя» того, кто менял последним; null — не меняли. */
@@ -103,6 +113,9 @@ export interface PortalViewChanges extends Partial<PortalViewLabelsState> {
     badgesMain?: string[];
     dueEnabled?: boolean;
     decisionCallsEnabled?: boolean;
+    tasksOverdueEnabled?: boolean;
+    tagColumns?: ReportViewTagColumn[];
+    clientTypeSplit?: string[];
     /** Только переданные поля вида разбора; пустой объект не передаётся. */
     callView?: Partial<CallViewSettings>;
 }
@@ -148,12 +161,25 @@ export interface PortalViewIndicator {
     factKey: string | null;
 }
 
+/** Признак события, по которому можно завести подколонку. */
+export interface PortalViewTagOption {
+    code: string;
+    title: string;
+}
+
 export interface PortalViewOptions {
     tabs: PortalViewTabOption[];
     badges: PortalViewBadgeOption[];
     methodology: PortalViewMethodologyInfo | null;
     /** Каталог показателей портала для своих названий и колонок планов. */
     indicators: PortalViewIndicator[];
+    /** Признаки портала (каталог «Звонков» и автоматические) для подколонок. */
+    tags: PortalViewTagOption[];
+    /**
+     * Коды колонок событий, у которых могут быть подколонки (действия и
+     * сводные «План»/«Результативные»; не «К исполнению» и не подколонки).
+     */
+    breakdownBases: string[];
 }
 
 /** Пункт методики, как его отдаёт источник пунктов списка разборов. */

@@ -19,11 +19,14 @@ export type { ReportGetFiltersDto } from './dto/kpi-report-request.dto';
 // по решению отдельно), — читают контроллер отчёта, снимок публичной ссылки
 // и каталог показателей «Настроек отчёта».
 export { ReportViewSettingsReader } from './services/report-view-settings.reader';
+export { EventTagTitlesReader } from './services/event-tag-titles.reader';
 export {
     resolveReportViewOptions,
     reportViewOptionsFromSettings,
 } from './lib/report-view-options';
 export type {
+    ReportTagTitles,
+    ReportViewFlags,
     ReportViewOptions,
     ResolvedReportViewOptions,
 } from './lib/report-view-options';
@@ -47,3 +50,4 @@ export {
     DECISION_CALL_INNER_CODES,
 } from './services/action.service';
 export { REPORT_DUE_INNER_CODES } from './lib/report-due.util';
+export { REPORT_TASKS_OVERDUE_COLUMN } from './lib/report-extra-columns.util';

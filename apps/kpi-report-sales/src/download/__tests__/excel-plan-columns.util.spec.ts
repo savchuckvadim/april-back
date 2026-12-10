@@ -54,6 +54,23 @@ describe('excel-plan-columns.util', () => {
         ]);
     });
 
+    it('ratingColumns: подколонки признаков и типа клиента в рейтинг не идут', () => {
+        expect(
+            ratingColumns([
+                { action: 'Звонок', id: 'call_done' },
+                {
+                    action: 'Звонок в т. ч. Взят в работу',
+                    id: 'call_done__tag__taken_to_work',
+                },
+                { action: 'Звонок: бюджет', id: 'call_done__ct__state' },
+                { action: 'Просрочено (задачи)', id: 'tasks_overdue' },
+            ]),
+        ).toEqual([
+            { action: 'Звонок', index: 0 },
+            { action: 'Просрочено (задачи)', index: 3 },
+        ]);
+    });
+
     it('шапка: заметка только у плановой колонки, стиль не трогается', () => {
         const sheet = new Workbook().addWorksheet('Лист');
         const head = sheet.addRow(['ФИО', ...KPIS.map(kpi => kpi.action)]);

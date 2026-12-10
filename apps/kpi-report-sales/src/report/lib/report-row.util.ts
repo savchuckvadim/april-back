@@ -5,6 +5,7 @@ import type {
     KPI,
     ReportData,
 } from '../../shared/dto/kpi.dto';
+import type { ReportBreakdownColumn } from './report-breakdown.util';
 import {
     REPORT_DUE_TOTAL_COLUMN,
     type ReportDueColumn,
@@ -60,6 +61,18 @@ export type ReportRowColumn =
       }
     | {
           kind: 'due';
+          innerCode: FilterInnerCode;
+          name: string;
+          template: Filter;
+      }
+    | {
+          kind: 'breakdown';
+          innerCode: FilterInnerCode;
+          name: string;
+          breakdown: ReportBreakdownColumn;
+      }
+    | {
+          kind: 'tasks';
           innerCode: FilterInnerCode;
           name: string;
           template: Filter;
@@ -125,10 +138,15 @@ export function reportRowColumns(
     ];
 }
 
-/** Откуда строка берёт числа: счётчик действия из батча и счётчик «К исполнению». */
+/**
+ * Откуда строка берёт числа: счётчик действия из батча, «К исполнению»,
+ * подколонки и просрочки по задачам (нет источника — 0).
+ */
 export interface ReportRowCounts {
     actionCount(action: Filter): number;
     dueCount(innerCode: FilterInnerCode): number;
+    breakdownCount?(innerCode: FilterInnerCode): number;
+    tasksOverdueCount?(): number;
 }
 
 /** KPI сводной/«К исполнению» колонки: поля действия-шаблона со своими кодом и названием. */
@@ -187,6 +205,20 @@ export function buildReportRow(
                     column.name,
                     column.template,
                     counts.dueCount(column.innerCode),
+                );
+            case 'breakdown':
+                return syntheticKpi(
+                    column.innerCode,
+                    column.name,
+                    column.breakdown.template,
+                    counts.breakdownCount?.(column.innerCode) ?? 0,
+                );
+            case 'tasks':
+                return syntheticKpi(
+                    column.innerCode,
+                    column.name,
+                    column.template,
+                    counts.tasksOverdueCount?.() ?? 0,
                 );
         }
     });

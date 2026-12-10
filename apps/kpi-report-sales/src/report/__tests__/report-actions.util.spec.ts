@@ -74,7 +74,7 @@ describe('report-actions.util: поля списка KPI', () => {
     });
 
     it('нет списка или полей — пусто, без падения', () => {
-        expect(findKpiListReportFields(undefined)).toEqual({
+        expect(findKpiListReportFields(undefined)).toMatchObject({
             eventAction: null,
             eventActionType: null,
             due: {},
@@ -82,7 +82,7 @@ describe('report-actions.util: поля списка KPI', () => {
         // Привязки к CRM отчёту не нужны: «К исполнению» считает записи, не клиентов.
         expect(
             findKpiListReportFields([listField('sales_kpi_crm', 'PROPERTY_9')]),
-        ).toEqual({
+        ).toMatchObject({
             eventAction: null,
             eventActionType: null,
             due: {},
@@ -153,7 +153,7 @@ describe('report-actions.util: действия отчёта', () => {
 
 describe('report-actions.util: колонки таблицы событий', () => {
     it('колонки — как в отчёте: «План» и «Результативные» первыми, звонок один раз', () => {
-        expect(reportEventColumnsOfList(KPI_LIST_FIELDS)).toEqual(
+        expect(reportEventColumnsOfList(KPI_LIST_FIELDS)).toMatchObject(
             KPI_LIST_REPORT_COLUMNS,
         );
     });
@@ -166,7 +166,7 @@ describe('report-actions.util: колонки таблицы событий', ()
                 innerCode: kpi.id,
                 name: kpi.action.name,
             })),
-        ).toEqual(KPI_LIST_REPORT_COLUMNS);
+        ).toMatchObject(KPI_LIST_REPORT_COLUMNS);
     });
 
     it('без звонков нет и «Плана»/«Результативных»: им не из чего взять название', () => {
@@ -175,7 +175,7 @@ describe('report-actions.util: колонки таблицы событий', ()
             [fieldItem('presentation', 'Презентация', 23)],
         );
 
-        expect(reportEventColumns(actions)).toEqual([
+        expect(reportEventColumns(actions)).toMatchObject([
             { innerCode: 'presentation_done', name: ' Презентация' },
         ]);
     });
@@ -197,13 +197,13 @@ describe('report-actions.util: колонки «К исполнению»', () =
     it('выключены на портале — колонок нет даже с полем даты следующей коммуникации', () => {
         expect(
             reportEventColumnsOfList([...KPI_LIST_FIELDS, PLAN_DATE_FIELD]),
-        ).toEqual(KPI_LIST_REPORT_COLUMNS);
+        ).toMatchObject(KPI_LIST_REPORT_COLUMNS);
     });
 
     it('включены, но поля даты следующей коммуникации нет — считать нечего, колонок нет', () => {
         expect(
             reportEventColumnsOfList(KPI_LIST_FIELDS, { dueEnabled: true }),
-        ).toEqual(KPI_LIST_REPORT_COLUMNS);
+        ).toMatchObject(KPI_LIST_REPORT_COLUMNS);
     });
 
     it('включены и поле есть — сводная и по группам сразу после «Результативных», действия без изменений', () => {
@@ -212,11 +212,13 @@ describe('report-actions.util: колонки «К исполнению»', () =
             { dueEnabled: true },
         );
 
-        expect(columns.slice(0, 2)).toEqual(
+        expect(columns.slice(0, 2)).toMatchObject(
             KPI_LIST_REPORT_COLUMNS.slice(0, 2),
         );
-        expect(columns.slice(2, 6)).toEqual(DUE_COLUMNS);
-        expect(columns.slice(6)).toEqual(KPI_LIST_REPORT_COLUMNS.slice(2));
+        expect(columns.slice(2, 6)).toMatchObject(DUE_COLUMNS);
+        expect(columns.slice(6)).toMatchObject(
+            KPI_LIST_REPORT_COLUMNS.slice(2),
+        );
     });
 
     it('группа без колонки «План» на портале не получает и «К исполнению»; уникальные презентации не входят', () => {

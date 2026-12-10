@@ -79,6 +79,9 @@ describe('PortalViewUseCase: «К исполнению»', () => {
         expect(indicators.forDomain).toHaveBeenLastCalledWith(DOMAIN, {
             dueEnabled: false,
             decisionCallsEnabled: false,
+            tasksOverdueEnabled: false,
+            tagColumns: [],
+            clientTypeSplit: [],
         });
 
         reader.read.mockResolvedValue({ ...DEFAULT_VIEW, dueEnabled: true });
@@ -87,6 +90,9 @@ describe('PortalViewUseCase: «К исполнению»', () => {
         expect(indicators.forDomain).toHaveBeenLastCalledWith(DOMAIN, {
             dueEnabled: true,
             decisionCallsEnabled: false,
+            tasksOverdueEnabled: false,
+            tagColumns: [],
+            clientTypeSplit: [],
         });
     });
 

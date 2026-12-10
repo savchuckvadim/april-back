@@ -110,7 +110,8 @@ export class Filter {
     code: FilterCode;
 }
 
-export type FilterInnerCode =
+/** Коды базовых колонок отчёта (без подколонок). */
+export type BaseFilterInnerCode =
     | 'result_communication_done'
     | 'result_communication_plan'
     // «К исполнению»: запланировано на период по дате следующей коммуникации
@@ -152,7 +153,22 @@ export type FilterInnerCode =
     // Поставка: запись документного потока после конструктора (действие done).
     | 'ev_supply_done'
     | 'ev_success_done'
-    | 'ev_fail_done';
+    | 'ev_fail_done'
+    // Просрочено по задачам группы обзвона (report_view_tasks_overdue).
+    | 'tasks_overdue';
+
+/**
+ * Подколонка показателя: признак события (`<база>__tag__<признак>`) и
+ * разрез по типу клиента (`<база>__ct__<корзина>`, в т. ч. у подколонки
+ * признака). Состав — по настройкам портала report_view_tag_columns и
+ * report_view_client_type_split.
+ */
+export type ReportBreakdownInnerCode =
+    | `${BaseFilterInnerCode}__tag__${string}`
+    | `${BaseFilterInnerCode}__ct__${string}`;
+
+/** Код колонки отчёта: базовая колонка либо её подколонка. */
+export type FilterInnerCode = BaseFilterInnerCode | ReportBreakdownInnerCode;
 
 export type FilterCode =
     | 'xo_plan' //тип события презентация, звонок

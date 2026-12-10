@@ -82,6 +82,9 @@ export const PORTAL_VIEW_MESSAGES = {
     callViewRecommendations:
         'Неизвестный вариант «кому показывать рекомендации»: можно всем, только руководителям или никому',
     callViewFlag: 'Переключатель вида разбора звонка — «да» или «нет»',
+    tagCode: 'Признак — строчная латиница и цифры, слова через одиночный «_»',
+    columnCode:
+        'Показатель — код колонки событий: строчная латиница, цифры и «_»',
 } as const;
 
 export type PortalViewMessageCode = keyof typeof PORTAL_VIEW_MESSAGES;
@@ -98,5 +101,8 @@ export const PORTAL_VIEW_FIELD_LABELS = {
     planColumnsHidden: 'какие планы колонками',
     dueEnabled: 'показатели «К исполнению»',
     decisionCallsEnabled: 'звонки по решению отдельно',
+    tasksOverdueEnabled: 'просрочки по задачам',
+    tagColumns: 'подколонки признаков',
+    clientTypeSplit: 'разрез по типу клиента',
     callView: 'вид разбора звонка',
 } as const;

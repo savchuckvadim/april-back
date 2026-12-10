@@ -81,6 +81,45 @@ describe('ключи результата и jobId', () => {
         ).toBe('kpi-report:v3:a.bitrix24.ru:2026-07-01_2026-07-30:12_34:dc');
     });
 
+    it('просрочки по задачам — хвост to; подколонки — хвост bd с хэшем набора', () => {
+        const base = buildKpiReportResultKey('2026-07-01', '2026-07-30', '1');
+        expect(
+            buildKpiReportResultKey('2026-07-01', '2026-07-30', '1', {
+                tasksOverdueEnabled: true,
+            }),
+        ).toBe(`${base}:to`);
+        // Пустые наборы — ключ прежний (версия кэша не меняется).
+        expect(
+            buildKpiReportResultKey('2026-07-01', '2026-07-30', '1', {
+                tagColumns: [],
+                clientTypeSplit: [],
+            }),
+        ).toBe(base);
+        const tagged = (title: string) =>
+            buildKpiReportResultKey('2026-07-01', '2026-07-30', '1', {
+                tagColumns: [
+                    {
+                        tag: 'law_forum',
+                        title,
+                        indicators: ['presentation_done'],
+                    },
+                ],
+            });
+        expect(tagged('Юрфорум')).toMatch(/:bd[0-9a-f]{12}$/);
+        expect(tagged('Юрфорум')).toBe(tagged('Юрфорум'));
+        // Название признака — в заголовке колонки: другое название — другой ключ.
+        expect(tagged('Форум')).not.toBe(tagged('Юрфорум'));
+        expect(
+            buildKpiReportResultKey('2026-07-01', '2026-07-30', '1', {
+                clientTypeSplit: ['call_done'],
+            }),
+        ).not.toBe(
+            buildKpiReportResultKey('2026-07-01', '2026-07-30', '1', {
+                clientTypeSplit: ['presentation_done'],
+            }),
+        );
+    });
+
     it('jobId включает домен (изоляция порталов) и различает эндпоинты', () => {
         const kpi = buildKpiReportJobId(
             'a.bitrix24.ru',

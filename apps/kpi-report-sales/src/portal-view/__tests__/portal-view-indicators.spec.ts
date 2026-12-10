@@ -16,6 +16,12 @@ import {
 } from '../portal-view-indicators.util';
 import type { PortalViewReader } from '../portal-view.reader';
 import { DEFAULT_VIEW, DOMAIN } from './portal-view.fixtures';
+import type { EventTagTitlesReader } from '../../report';
+
+/** Каталог признаков: только встроенные названия. */
+const TAG_TITLES = {
+    read: jest.fn().mockResolvedValue({ taken_to_work: 'Взят в работу' }),
+};
 
 /** Список KPI с полем даты следующей коммуникации — «К исполнению» считается. */
 const FIELDS_WITH_PLAN_DATE = [
@@ -61,6 +67,7 @@ function buildService(
     const service = new PortalViewIndicatorsService(
         pbx as unknown as PBXService,
         view as unknown as PortalViewReader,
+        TAG_TITLES as unknown as EventTagTitlesReader,
     );
     return { service, pbx, view, getListByCode };
 }
@@ -294,13 +301,16 @@ describe('PortalViewIndicatorsService', () => {
         ]);
     });
 
-    it('флаг передан явно (сохранение) — настройки портала не читаются', async () => {
+    it('весь состав передан явно (сохранение) — настройки портала не читаются', async () => {
         const { service, view } = buildService(FIELDS_WITH_PLAN_DATE, false);
 
         const keys = (
             await service.forDomain(DOMAIN, {
                 dueEnabled: true,
                 decisionCallsEnabled: false,
+                tasksOverdueEnabled: false,
+                tagColumns: [],
+                clientTypeSplit: [],
             })
         ).map(item => item.key);
 

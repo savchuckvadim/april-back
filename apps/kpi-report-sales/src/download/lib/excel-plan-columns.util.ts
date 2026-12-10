@@ -1,4 +1,5 @@
 import type { CellValue, Row } from 'exceljs';
+import { isReportBreakdownColumnCode } from '@lib/portal-lib/store/app-settings';
 
 /**
  * Плановые колонки основных листов Excel KPI-отчёта: фронт ставит колонку
@@ -98,11 +99,18 @@ export function planSubRowsOf<T>(
     return hasPlanColumns(rows) ? undefined : planRows;
 }
 
-/** Колонки листов рейтингов: без плановых, с местом колонки в строке отчёта. */
+/**
+ * Колонки листов рейтингов: без плановых и без подколонок признаков и типа
+ * клиента (детализация показателя), с местом колонки в строке отчёта.
+ */
 export function ratingColumns(
-    kpis: readonly Pick<ExcelKpiColumn, 'kind' | 'action'>[],
+    kpis: readonly (Pick<ExcelKpiColumn, 'kind' | 'action'> & {
+        id?: string | number;
+    })[],
 ): { action: string; index: number }[] {
     return kpis.flatMap((kpi, index) =>
-        isPlanColumn(kpi) ? [] : [{ action: kpi.action, index }],
+        isPlanColumn(kpi) || isReportBreakdownColumnCode(String(kpi.id ?? ''))
+            ? []
+            : [{ action: kpi.action, index }],
     );
 }
