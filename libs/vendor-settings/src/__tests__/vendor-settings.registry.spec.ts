@@ -44,6 +44,8 @@ describe('реестр настроек вендора', () => {
             'ANTHROPIC_API_KEY',
             'CABINET_TELEGRAM_BOT_TOKEN',
             'CLOUDRU_API_KEY',
+            'DADATA_API_KEY',
+            'DADATA_SECRET_KEY',
             'EGRESS_PROXY_TOKEN',
             'GROQ_API_KEY',
             'LLM_FALLBACK_API_KEY',

@@ -196,6 +196,15 @@
         "tsConfigPath": "libs/pdf-render/tsconfig.lib.json"
       }
     },
+    "dadata": {
+      "type": "library",
+      "root": "libs/dadata",
+      "entryFile": "index",
+      "sourceRoot": "libs/dadata/src",
+      "compilerOptions": {
+        "tsConfigPath": "libs/dadata/tsconfig.lib.json"
+      }
+    },
     "llm-gateway": {
       "type": "library",
       "root": "libs/llm-gateway",
