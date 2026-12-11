@@ -13,6 +13,13 @@ import {
     CALL_REPORT_RISK_FLAG_ITEMS,
     CALL_REPORT_SECTIONS,
 } from '@lib/portal-lib/pbx/pbx-aicall-smart/type/pbx-aicall-smart.type';
+import {
+    CALL_REPORT_COLD_SINGLE_CALL_TYPE,
+    CALL_REPORT_COLD_SINGLE_TITLE,
+    coldSingleCallTypeOf,
+    isColdSingleEnabled,
+} from '@lib/portal-lib/pbx/pbx-aicall-smart/type/call-report-cold-single.util';
+import type { PortalAnalysisRuleCode } from '@lib/portal-lib/store/ai-settings/portal-analysis-rules.types';
 import { CALL_MISTAKE_SIGNAL_TITLES } from './manager-signal.rules';
 
 const SECTION_TITLES: ReadonlyMap<string, string> = new Map(
@@ -74,4 +81,21 @@ export function riskTitleOf(kind: string): string {
 /** Название типа звонка из справочника смарта; чужой код — как есть. */
 export function callTypeTitleOf(callType: string): string {
     return CALL_TYPE_TITLES.get(callType) ?? callType;
+}
+
+/**
+ * Название типа звонка на портале с набором правил разбора `rules`. Правило
+ * «один холодный звонок»: холодный звонок и слитый с ним «Звонок (цель —
+ * презентация)» называются одинаково — «Холодный звонок». Правил нет или
+ * тип другой — название из справочника смарта, как у `callTypeTitleOf`.
+ */
+export function callTypeTitleForPortal(
+    callType: string,
+    rules: readonly PortalAnalysisRuleCode[] | null | undefined,
+): string {
+    return isColdSingleEnabled(rules) &&
+        coldSingleCallTypeOf(callType, rules) ===
+            CALL_REPORT_COLD_SINGLE_CALL_TYPE
+        ? CALL_REPORT_COLD_SINGLE_TITLE
+        : callTypeTitleOf(callType);
 }

@@ -3,6 +3,7 @@ import type { DynamicModule, FactoryProvider } from '@nestjs/common';
 import { AppCacheService } from '@lib/app-cache';
 import { BxDepartmentModule } from '@lib/bx-department';
 import { PrismaService } from '@/core/prisma/prisma.service';
+import { PortalAiSettingsService } from '@lib/portal-lib/store/ai-settings/portal-ai-settings.service';
 import { WsService } from '@/core/ws';
 import { TelegramModule } from '@lib/telegram/telegram.module';
 import { TelegramService } from '@lib/telegram/telegram.service';
@@ -11,7 +12,9 @@ import { AiAnalyticsAboutModule } from '../about/ai-analytics-about.module';
 import { AiAnalyticsModule } from '../ai-analytics.module';
 import { AiAnalyticsBriefModule } from '../brief/ai-analytics-brief.module';
 import { AiAnalyticsCallPageModule } from '../call-page/ai-analytics-call-page.module';
+import { CallPageUseCase } from '../call-page/call-page.use-case';
 import { AiAnalyticsCallsModule } from '../calls/ai-analytics-calls.module';
+import { CallsListUseCase } from '../calls/calls-list.use-case';
 import { AiAnalyticsCallReviewsDigestModule } from '../call-reviews/ai-analytics-call-reviews-digest.module';
 import { AiAnalyticsDealMovementModule } from '../deal-movement/ai-analytics-deal-movement.module';
 import {
@@ -24,6 +27,7 @@ import {
 } from '../core/ai-analytics-core.module';
 import { AiAnalyticsCacheService } from '../cache/ai-analytics-cache.service';
 import { AiManagerScopeResolver } from '../domain/access/ai-manager-scope.resolver';
+import { AnalysisRulesLoader } from '../domain/loaders/analysis-rules.loader';
 import { ManagersLoader } from '../domain/loaders/managers.loader';
 import { SettingsLoader } from '../domain/loaders/settings.loader';
 import { BriefJobUseCase } from '../domain/use-cases/brief-job.use-case';
@@ -359,6 +363,26 @@ describe('DI-граф AiAnalyticsModule (kpi-report-sales)', () => {
                 availableIn(module, GLOBAL_PROVIDERS).has(
                     AiManagerScopeResolver,
                 ),
+            ).toBe(true);
+        }
+    });
+
+    it('правила разбора портала для показа — в ядре; страница звонка и «Разборы звонков» берут загрузчик из DI', () => {
+        expect(AI_ANALYTICS_CORE_PROVIDERS).toContain(AnalysisRulesLoader);
+        // Без Битрикса: только настройки AI портала.
+        expect(dependenciesOf(AnalysisRulesLoader)).toEqual([
+            PortalAiSettingsService,
+        ]);
+        const consumers: [Ctor, Ctor][] = [
+            [AiAnalyticsCallPageModule, CallPageUseCase],
+            [AiAnalyticsCallsModule, CallsListUseCase],
+        ];
+        for (const [module, consumer] of consumers) {
+            // Зависимость необязательная (@Optional) — без этой проверки её
+            // отсутствие в модуле осталось бы незамеченным.
+            expect(dependenciesOf(consumer)).toContain(AnalysisRulesLoader);
+            expect(
+                availableIn(module, GLOBAL_PROVIDERS).has(AnalysisRulesLoader),
             ).toBe(true);
         }
     });

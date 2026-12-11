@@ -3,10 +3,12 @@ import {
     CALL_VIEW_DEFAULTS,
     type CallViewSettings,
 } from '@lib/portal-lib/store/app-settings';
+import type { PortalAnalysisRuleCode } from '@lib/portal-lib/store/ai-settings/portal-analysis-rules.types';
 import { DEFAULT_VIEW } from '../../../portal-view/__tests__/portal-view.fixtures';
 import type { PortalViewReader } from '../../../portal-view/portal-view.reader';
 import type { PortalViewState } from '../../../portal-view/portal-view.types';
 import type { RequesterAccess } from '../../domain/access/perimeter.util';
+import type { AnalysisRulesLoader } from '../../domain/loaders/analysis-rules.loader';
 import type { CallClientTitlesService } from '../call-client-titles.service';
 import type { CallListIndexLoader } from '../calls-list-index.loader';
 import type { CallListPointsProvider } from '../calls-list-points.provider';
@@ -72,6 +74,11 @@ export interface HarnessPortalView {
     error?: Error;
     /** Своя выборка периода вместо стандартной. */
     index?: CallListIndex;
+    /**
+     * Правила разбора портала. Не заданы — загрузчик правил в сценарий не
+     * передаётся (как до появления правил).
+     */
+    analysisRules?: readonly PortalAnalysisRuleCode[];
 }
 
 /** Стандартная выборка: три звонка менеджера 447 и один — 512. */
@@ -156,6 +163,14 @@ export function harness(
                 : Promise.resolve(state),
         ),
     };
+    const rules =
+        portal.analysisRules === undefined
+            ? undefined
+            : {
+                  forDomain: jest.fn(() =>
+                      Promise.resolve(portal.analysisRules),
+                  ),
+              };
     const useCase = new CallsListUseCase(
         loader as unknown as CallListIndexLoader,
         clients as unknown as CallClientTitlesService,
@@ -163,6 +178,17 @@ export function harness(
         leads as unknown as CallPageLeadService,
         points as unknown as CallListPointsProvider,
         portalView as unknown as PortalViewReader,
+        rules as unknown as AnalysisRulesLoader | undefined,
     );
-    return { useCase, loader, clients, links, leads, points, portalView };
+    return {
+        useCase,
+        loader,
+        clients,
+        links,
+        leads,
+        points,
+        portalView,
+        rules,
+        index,
+    };
 }

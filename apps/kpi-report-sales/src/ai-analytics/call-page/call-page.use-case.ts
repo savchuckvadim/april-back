@@ -1,10 +1,12 @@
 import { Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { pickActiveAnalysis, withoutSpeakerLabels } from '@lib/call-lib';
 import { PbxAicallSmartService } from '@lib/portal-lib/pbx/pbx-aicall-smart';
+import type { PortalAnalysisRuleCode } from '@lib/portal-lib/store/ai-settings/portal-analysis-rules.types';
 import type { CallViewSettings } from '@lib/portal-lib/store/app-settings';
 import { PortalViewReader } from '../../portal-view/portal-view.reader';
 import { applyCallViewToPage } from '../call-view/call-page-view.strip';
 import { callViewFor, viewerRoleMatters } from '../call-view/call-view.util';
+import { AnalysisRulesLoader } from '../domain/loaders/analysis-rules.loader';
 import { toCallEntityType } from '../domain/loaders/call-entity.loader';
 import { buildSmartItemLink } from '../domain/presenter/smart-link.util';
 import { readCallPageAnalysis } from './call-page-analysis.reader';
@@ -44,6 +46,11 @@ export function crmEntityUrl(
  * без них не понять, что скрыть, и отдавать скрытое нельзя. Роль зрителя
  * нужна только при «рекомендации только руководителям» — тогда её узнаёт
  * CallPageViewerResolver по личному ключу руководителя.
+ *
+ * Правила разбора портала (`AnalysisRulesLoader`) меняют только подпись типа
+ * звонка: с правилом «один холодный звонок» типы cold и call подписаны
+ * «Холодный звонок». Сохранённый код типа не трогается — от него зависят
+ * чек-листы и факты. Правила не прочитались — подпись прежняя.
  */
 @Injectable()
 export class CallPageUseCase {
@@ -56,6 +63,8 @@ export class CallPageUseCase {
         private readonly viewer: CallPageViewerResolver,
         @Optional()
         private readonly speakerLabels?: CallPageSpeakerLabelsService,
+        @Optional()
+        private readonly analysisRules?: AnalysisRulesLoader,
     ) {}
 
     /**
@@ -81,11 +90,13 @@ export class CallPageUseCase {
         if (analysis === null || view === null) {
             throw new NotFoundException(CALL_PAGE_MESSAGES.noAnalysis);
         }
-        const [managerName, smartUrl, settings] = await Promise.all([
-            this.managers.nameOf(call.domain, call.row.userId),
-            this.smartUrl(call, analysis.report_item_id),
-            this.portalView.callView(call.domain),
-        ]);
+        const [managerName, smartUrl, settings, analysisRules] =
+            await Promise.all([
+                this.managers.nameOf(call.domain, call.row.userId),
+                this.smartUrl(call, analysis.report_item_id),
+                this.portalView.callView(call.domain),
+                this.rulesOf(call.domain),
+            ]);
         const page = presentCallPage({
             call: source,
             view,
@@ -96,6 +107,7 @@ export class CallPageUseCase {
                 call.row.entityType,
                 call.row.entityId,
             ),
+            analysisRules,
         });
         const leader = await this.viewerIsLeader(
             settings,
@@ -106,6 +118,13 @@ export class CallPageUseCase {
         return applyCallViewToPage(page, callViewFor(settings, leader), {
             signalFromSections: isSectionScoreSignal(view),
         });
+    }
+
+    /** Правила разбора портала; загрузчик не подключён — правил нет. */
+    private async rulesOf(
+        domain: string,
+    ): Promise<readonly PortalAnalysisRuleCode[]> {
+        return this.analysisRules ? this.analysisRules.forDomain(domain) : [];
     }
 
     /** Роль зрителя — только если от неё что-то зависит. */

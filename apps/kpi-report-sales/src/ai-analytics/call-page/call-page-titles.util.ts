@@ -20,16 +20,25 @@ import {
     CALL_REPORT_UPSELL_ITEMS,
     type CallReportObjectionReaction,
 } from '@lib/portal-lib/pbx/pbx-aicall-smart';
-import { callTypeTitleOf, objectionTitleOf } from '@lib/sales-ai-analytics';
+import type { PortalAnalysisRuleCode } from '@lib/portal-lib/store/ai-settings/portal-analysis-rules.types';
+import {
+    callTypeTitleForPortal,
+    objectionTitleOf,
+} from '@lib/sales-ai-analytics';
 import type { CallPageObjectionView } from './call-page.types';
 
 /**
  * Подпись типа звонка; кода нет в справочнике — null (код не показываем).
- * Одна для страницы звонка и раздела «Разборы звонков».
+ * Одна для страницы звонка и раздела «Разборы звонков». `rules` — правила
+ * разбора портала: с правилом «один холодный звонок» типы cold и call
+ * подписаны «Холодный звонок»; правила не переданы — подпись из справочника.
  */
-export function callTypeTitle(callType: string | null): string | null {
+export function callTypeTitle(
+    callType: string | null,
+    rules?: readonly PortalAnalysisRuleCode[] | null,
+): string | null {
     if (callType === null) return null;
-    const title = callTypeTitleOf(callType);
+    const title = callTypeTitleForPortal(callType, rules);
     return title === callType ? null : title;
 }
 

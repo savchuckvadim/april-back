@@ -3,6 +3,7 @@
  * звонков» поверх выборки периода. Чистые функции: периметр, фильтры и
  * автор «моего» отзыва приходят параметрами.
  */
+import type { PortalAnalysisRuleCode } from '@lib/portal-lib/store/ai-settings/portal-analysis-rules.types';
 import { pageOf } from '@lib/shared/lib/list-query';
 import { callTypeTitle } from '../call-page/call-page-titles.util';
 import {
@@ -168,11 +169,14 @@ function countBy(
 /**
  * Фасеты по видимым звонкам периода (без фильтров запроса и страницы):
  * менеджеры по имени, типы звонка — по числу звонков. Ранние записи
- * разговоров — не звонки, в числа фасетов не входят.
+ * разговоров — не звонки, в числа фасетов не входят. `rules` — правила
+ * разбора портала для подписи типа; сами типы в строках уже приведены к
+ * правилам (calls-list-rules.util).
  */
 export function callListFacets(
     rows: readonly CallListRow[],
     managerNames: CallListIndex['managerNames'],
+    rules?: readonly PortalAnalysisRuleCode[],
 ): { managers: CallListManagerFacet[]; callTypes: CallListCallTypeFacet[] } {
     const calls = callRowsOf(rows);
     const managers = [...countBy(calls, row => row.managerId)]
@@ -183,7 +187,11 @@ export function callListFacets(
                 Number(a.id) - Number(b.id),
         );
     const callTypes = [...countBy(calls, row => row.callType)]
-        .map(([code, count]) => ({ code, title: callTypeTitle(code), count }))
+        .map(([code, count]) => ({
+            code,
+            title: callTypeTitle(code, rules),
+            count,
+        }))
         .sort((a, b) => b.count - a.count || a.code.localeCompare(b.code));
     return { managers, callTypes };
 }

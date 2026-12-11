@@ -3,6 +3,7 @@
  * фильтров и сборка строки ответа. Чистые функции.
  */
 import { adminPageBounds } from '@lib/call-lib/admin-list/admin-list.util';
+import type { PortalAnalysisRuleCode } from '@lib/portal-lib/store/ai-settings/portal-analysis-rules.types';
 import { CALL_BADGES } from '@lib/sales-ai-analytics';
 import { callTypeTitle } from '../call-page/call-page-titles.util';
 import {
@@ -68,6 +69,8 @@ export interface CallListItemContext {
     points: CallListBadgeContext;
     /** «Основные» бейджи портала; null — по справочнику и методике. */
     mainOverride: CallListMainOverride;
+    /** Правила разбора портала для подписи типа; нет — подпись из справочника. */
+    analysisRules?: readonly PortalAnalysisRuleCode[];
 }
 
 /**
@@ -142,7 +145,7 @@ export function presentCallListItem(
                 : (index.managerNames[row.managerId] ?? null),
         durationSec: row.durationSec,
         callType: row.callType,
-        callTypeTitle: callTypeTitle(row.callType),
+        callTypeTitle: callTypeTitle(row.callType, context.analysisRules),
         aiScore: row.aiScore,
         client: clients.get(row.transcriptionId) ?? null,
         reviews: summarizeCallReviews(
