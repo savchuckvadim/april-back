@@ -17,7 +17,10 @@ import {
 import type { VibecodeStructuredCompletionWithUsage } from '@lib/vibecode';
 import { StructuredLlmGateway, isRetryableLlmError } from '@lib/llm-gateway';
 import { AgentCallAnalysisDto } from '../../agent-gate/dto/agent-analysis-request.dto';
-import { isColdDemoInTask } from '@lib/portal-lib/pbx/pbx-aicall-smart';
+import {
+    coldSingleCallTypeOf,
+    isColdDemoInTask,
+} from '@lib/portal-lib/pbx/pbx-aicall-smart';
 import { applyConnectionLostRules } from '../../agent-gate/services/agent-analysis-connection-lost.util';
 import { dedupeSectionsWithLog } from '../../agent-gate/services/agent-analysis-sections.util';
 import {
@@ -27,6 +30,10 @@ import {
     renderCallTypeProfile,
     buildDeepAnalysisUserContent,
 } from '../contracts/call-deep-analysis.contract';
+import {
+    callTypeProfileWithRules,
+    callTypeTitleWithRules,
+} from '../analysis-rules/analysis-rules.util';
 import {
     NO_PORTAL_PROMPT_SETTINGS,
     portalPromptSettingsOf,
@@ -302,17 +309,20 @@ export class CallFocusAnalysisService {
      * готовом звонке из админки. Контекст тот же, что у штатного прохода:
      * материалы базы знаний (общий слой и объявленные методикой), поправки
      * этапа, паспорт звонка. Остальные проходы не вызываются. Ошибку модели
-     * бросает — решает вызывающий.
+     * бросает — решает вызывающий. Тип задания — `givenCallType` по правилам
+     * разбора портала, как у штатного разбора.
      * @returns ответ прохода; null — у методики нет прохода для этого типа
      */
     async runMethodologyPass(
         domain: string,
         transcript: string,
-        callType: string | null,
+        givenCallType: string | null,
         resolved: ResolvedMethodology,
         passportBlock?: string,
         options?: Pick<CallFocusRunOptions, 'model' | 'longParts'>,
     ): Promise<CallMethodologyPassOutcome | null> {
+        const portal = await this.portalPromptOf(domain);
+        const callType = coldSingleCallTypeOf(givenCallType, portal.rules);
         const pass = buildMethodologyPass(resolved, callType);
         if (pass === null) return null;
         const long = await this.longCall.prepare(domain, transcript, {
@@ -320,15 +330,15 @@ export class CallFocusAnalysisService {
             force: options?.longParts === 'force',
         });
         const text = long?.texts.methodology ?? transcript;
-        const materials = await this.buildMaterials(domain, callType, {
+        const materials = await this.buildMaterials(domain, callType, portal, {
             knowledge: resolved.methodology.knowledge,
             relevance: methodologyRelevanceFor(resolved, callType),
         });
-        const common = await this.commonTailOf(domain, callType);
+        const common = await this.commonTailOf(domain, callType, portal);
         const response = await this.callMethodology(
             pass,
             methodologyContextOf(materials) + common.tail,
-            this.buildUserContent(text, callType, passportBlock),
+            this.buildUserContent(text, callType, portal, passportBlock),
             domain,
             // Повтора у разовой проверки нет — тревогу не откладываем.
             2,
@@ -369,11 +379,13 @@ export class CallFocusAnalysisService {
      * Общие поправки разбора (этап звонка, требование закрытия хвоста/5К,
      * строгость презентации, правила разбора портала для этого типа) — идут
      * в КАЖДЫЙ проход вместе с материалами. Вместе с текстом — метка правил,
-     * блок которых в задании был (нет блока — null).
+     * блок которых в задании был (нет блока — null). `portal` — поправки
+     * портала, прочитанные один раз на весь разбор.
      */
     private async commonTailOf(
         domain: string,
         callType: string | null,
+        portal: PortalPromptSettings,
         quoteEvidence = QUOTE_EVIDENCE_ENABLED,
     ): Promise<{ tail: string; rulesTag: string | null }> {
         const head =
@@ -383,7 +395,6 @@ export class CallFocusAnalysisService {
                 callType,
                 quoteEvidence,
             ));
-        const portal = await this.portalPromptOf(domain);
         const rules = portalRulesPromptFor(portal, callType);
         return {
             tail: head + portal.strictnessBlock + rules.block,
@@ -393,12 +404,14 @@ export class CallFocusAnalysisService {
 
     /**
      * Разбор и причина провала — для процессора. options.model — модель
-     * VibeCode из настроек портала (deepAnalysisModel).
+     * VibeCode из настроек портала (deepAnalysisModel). Тип задания —
+     * `givenCallType` по правилам разбора портала («один холодный звонок»:
+     * call — это cold); так же правится и тип, уточнённый синтезом.
      */
     async runWithOutcome(
         domain: string,
         transcript: string,
-        callType: string | null,
+        givenCallType: string | null,
         passportBlock?: string,
         options?: CallFocusRunOptions,
     ): Promise<CallFocusOutcome> {
@@ -409,6 +422,10 @@ export class CallFocusAnalysisService {
             return { analysis: null, providerFailure: false };
         }
         try {
+            // Поправки портала — одним чтением на весь разбор; тип задания
+            // считается по его правилам.
+            const portal = await this.portalPromptOf(domain);
+            const callType = coldSingleCallTypeOf(givenCallType, portal.rules);
             // Длинный разговор — проходам тексты по частям; null — как раньше.
             const longInput = await this.longCall.prepare(domain, transcript, {
                 model: options?.model,
@@ -425,6 +442,7 @@ export class CallFocusAnalysisService {
             const materials = await this.buildMaterials(
                 domain,
                 callType,
+                portal,
                 methodologyPass && resolved
                     ? {
                           knowledge: resolved.methodology.knowledge,
@@ -442,6 +460,7 @@ export class CallFocusAnalysisService {
             const { tail: commonTail, rulesTag } = await this.commonTailOf(
                 domain,
                 callType,
+                portal,
                 quoteEvidence,
             );
             // Якоря шкалы из методики — только проходам, которые ставят
@@ -452,7 +471,7 @@ export class CallFocusAnalysisService {
                     ? renderMethodologyAnchorsBlock(resolved)
                     : '');
             const userContentOf = longUserContent(longInput, transcript, text =>
-                this.buildUserContent(text, callType, passportBlock),
+                this.buildUserContent(text, callType, portal, passportBlock),
             );
 
             // Ошибки сорвавшихся фокус-проходов — по ним причина провала.
@@ -616,6 +635,12 @@ export class CallFocusAnalysisService {
                 usage: sumCompletionUsage(completions),
             });
             const dto = plainToInstance(AgentCallAnalysisDto, merged);
+            // Тип, уточнённый синтезом, — по тем же правилам портала.
+            const refined = coldSingleCallTypeOf(
+                dto.callTypeRefined,
+                portal.rules,
+            );
+            if (refined !== dto.callTypeRefined) dto.callTypeRefined = refined;
             // Был ли скрипт разговора в материалах — по сборке, не по
             // ответу модели: без скрипта приём обнулит процент соответствия.
             dto.scriptIncluded = materials.scriptIncluded;
@@ -727,7 +752,8 @@ export class CallFocusAnalysisService {
     /**
      * Материалы базы знаний по проходам + профиль типа звонка. Какие виды и
      * сколько знаков читать — общая таблица бюджетов; что куда подмешать —
-     * call-focus-materials.util.ts.
+     * call-focus-materials.util.ts. Профиль в задании — с поправками правил
+     * разбора портала (название этапа, «главное на этапе», норма вопросов).
      * @param methodology что методика портала добавляет звонку: виды
      * материалов и приоры актуальности разделов; нет — прохода методики у
      * звонка нет
@@ -735,6 +761,7 @@ export class CallFocusAnalysisService {
     private async buildMaterials(
         domain: string,
         callType: string | null,
+        portal: Pick<PortalPromptSettings, 'rules'>,
         methodology?: {
             knowledge?: Readonly<Record<string, string>>;
             relevance?: Readonly<Record<string, number>>;
@@ -745,9 +772,14 @@ export class CallFocusAnalysisService {
         let typedKind = `call-analysis-${callType ?? FALLBACK_CALL_TYPE}`;
         try {
             const registry = await this.callTypeRegistry.resolve(domain);
-            const profile: CallTypeDefinition | null =
+            const known: CallTypeDefinition | null =
                 registry.types[callType ?? FALLBACK_CALL_TYPE] ?? null;
-            if (profile) {
+            if (known) {
+                const profile = callTypeProfileWithRules(
+                    portal.rules,
+                    callType,
+                    known,
+                );
                 // Приоры методики важнее приоров профиля типа звонка.
                 profileBlock = renderCallTypeProfile(
                     methodology?.relevance
@@ -795,16 +827,21 @@ export class CallFocusAnalysisService {
         return materials;
     }
 
-    /** User-часть — та же, что у цельного разбора: тип словами, паспорт, расшифровка. */
+    /**
+     * User-часть — та же, что у цельного разбора: тип словами (название — с
+     * учётом правил разбора портала), паспорт, расшифровка.
+     */
     private buildUserContent(
         transcript: string,
         callType: string | null,
+        portal: Pick<PortalPromptSettings, 'rules'>,
         passportBlock?: string,
     ): string {
         return buildDeepAnalysisUserContent(
             transcript,
             callType,
             passportBlock,
+            callTypeTitleWithRules(portal.rules, callType),
         );
     }
 

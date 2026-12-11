@@ -3,6 +3,7 @@ import {
     hasAnalysisRule,
     isPortalAnalysisRuleCode,
     parseAnalysisRulesTag,
+    PORTAL_ANALYSIS_RULE,
     PORTAL_ANALYSIS_RULE_CODES,
     PORTAL_ANALYSIS_RULE_TAGS,
     PORTAL_ANALYSIS_RULE_TITLES,
@@ -24,11 +25,13 @@ describe('перечень правил разбора портала', () => {
         expect(PORTAL_ANALYSIS_RULE_TAGS.agreed_step).toBe('agreed-step');
     });
 
-    it('правило «итоги — договорённость» — третьим в перечне, «контекст работы с клиентом» — четвёртым', () => {
+    it('правило «итоги — договорённость» — третьим в перечне, «контекст работы с клиентом» — последним', () => {
         expect(PORTAL_ANALYSIS_RULE_CODES).toEqual([
             'cold_demo',
             'connection_lost',
             'agreed_step',
+            'cold_single',
+            'no_question_norm',
             'client_story',
         ]);
         expect(PORTAL_ANALYSIS_RULE_TAGS.client_story).toBe('client-story');
@@ -48,6 +51,46 @@ describe('перечень правил разбора портала', () => {
             hasAnalysisRule('cold-demo@1,agreed-step@1', 'agreed_step'),
         ).toBe(true);
         expect(hasAnalysisRule('cold-demo@1', 'agreed_step')).toBe(false);
+    });
+
+    it('правила 11.12.2026 «один холодный звонок» и «нормы числа вопросов нет»: подписи, имена меток, место в метке набора', () => {
+        expect(PORTAL_ANALYSIS_RULE.coldSingle).toBe('cold_single');
+        expect(PORTAL_ANALYSIS_RULE.noQuestionNorm).toBe('no_question_norm');
+        expect(PORTAL_ANALYSIS_RULE_TAGS.cold_single).toBe('cold-single');
+        expect(PORTAL_ANALYSIS_RULE_TAGS.no_question_norm).toBe(
+            'no-question-norm',
+        );
+        expect(PORTAL_ANALYSIS_RULE_TITLES.cold_single).toBe(
+            'Один холодный звонок: тип „Звонок (цель — презентация)“ не используется, такие звонки считаются холодными; название типа — „Холодный звонок“',
+        );
+        expect(PORTAL_ANALYSIS_RULE_TITLES.no_question_norm).toBe(
+            'Норма числа вопросов менеджера не применяется: оценивается, что выяснено и что осталось выяснить',
+        );
+        // В метке набора — после прежних правил и перед «контекстом работы».
+        expect(
+            analysisRulesTagOf(
+                [
+                    'client_story',
+                    'no_question_norm',
+                    'cold_single',
+                    'cold_demo',
+                ],
+                () => 1,
+            ),
+        ).toBe('cold-demo@1,cold-single@1,no-question-norm@1,client-story@1');
+        expect(
+            hasAnalysisRule('cold-single@1,no-question-norm@1', 'cold_single'),
+        ).toBe(true);
+        expect(hasAnalysisRule('no-question-norm@1', 'cold_single')).toBe(
+            false,
+        );
+        expect(
+            parseAnalysisRulesTag('cold-single@1,no-question-norm@1'),
+        ).toEqual({ codes: ['cold_single', 'no_question_norm'], unknown: [] });
+        expect(toAnalysisRules(['no_question_norm', 'cold_single'])).toEqual([
+            'cold_single',
+            'no_question_norm',
+        ]);
     });
 
     it('код правила: только из перечня', () => {

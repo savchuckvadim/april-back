@@ -1,3 +1,4 @@
+import { coldSingleCallTypeOf } from '@lib/portal-lib/pbx/pbx-aicall-smart';
 import {
     analysisRulesTagOf,
     hasAnalysisRule,
@@ -5,7 +6,10 @@ import {
     PORTAL_ANALYSIS_RULE_TAGS,
     type PortalAnalysisRuleCode,
 } from '@lib/portal-lib/store/ai-settings/portal-analysis-rules.types';
-import { ANALYSIS_RULE_SPECS } from './analysis-rules.registry';
+import {
+    ANALYSIS_RULE_SPECS,
+    type AnalysisRuleProfile,
+} from './analysis-rules.registry';
 
 /**
  * Правила разбора портала в задании модели (02.12.2026): блоки включённых
@@ -13,6 +17,10 @@ import { ANALYSIS_RULE_SPECS } from './analysis-rules.registry';
  * в задании которого блок правила реально был (тип задания — из перечня
  * правила): у презентации на портале с правилом холодного звонка метки нет.
  * Нет правил — пустые строки и null: задание и версии побайтно прежние.
+ *
+ * Тип задания считается по правилам портала: при правиле «один холодный
+ * звонок» (cold_single) тип call — это cold, и блоки, профиль и метка
+ * берутся для холодного.
  * Чистые функции без DI.
  */
 
@@ -39,14 +47,16 @@ const appliesTo = (
     );
 
 /**
- * Включённые правила, блок которых идёт в задание звонка типа `callType`
- * (тип задания — приор классификатора); тип не задан — ни одного.
+ * Включённые правила, которые меняют задание звонка типа `callType` (тип
+ * задания — приор классификатора; слитый тип — как у холодного): их блоки
+ * и поправки профиля идут в задание; тип не задан — ни одного.
  */
 export function promptRulesFor(
     rules: AnalysisRulesInput,
     callType: string | null | undefined,
 ): PortalAnalysisRuleCode[] {
-    return enabledCodes(rules).filter(code => appliesTo(code, callType));
+    const taskType = coldSingleCallTypeOf(callType, rules);
+    return enabledCodes(rules).filter(code => appliesTo(code, taskType));
 }
 
 /**
@@ -80,6 +90,37 @@ export function renderAnalysisRulesBlock(
     return promptRulesFor(rules, callType)
         .map(code => ANALYSIS_RULE_SPECS[code].block)
         .join('');
+}
+
+/**
+ * Профиль типа звонка `callType` для задания разбора и пакета внешнего
+ * агента: поправки включённых правил, которые действуют на этот тип, в
+ * порядке перечня. Поправок нет — тот же объект.
+ */
+export function callTypeProfileWithRules<T extends AnalysisRuleProfile>(
+    rules: AnalysisRulesInput,
+    callType: string | null | undefined,
+    profile: T,
+): T {
+    return promptRulesFor(rules, callType).reduce<T>((current, code) => {
+        const patch = ANALYSIS_RULE_SPECS[code].profile;
+        return patch ? { ...current, ...patch } : current;
+    }, profile);
+}
+
+/**
+ * Название типа звонка `callType`, которое ему дают правила портала (у
+ * холодного при правиле «один холодный звонок»); правила названия не
+ * меняют — null: название из справочника типов.
+ */
+export function callTypeTitleWithRules(
+    rules: AnalysisRulesInput,
+    callType: string | null | undefined,
+): string | null {
+    return promptRulesFor(rules, callType).reduce<string | null>(
+        (title, code) => ANALYSIS_RULE_SPECS[code].profile?.title ?? title,
+        null,
+    );
 }
 
 /**

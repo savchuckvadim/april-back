@@ -3,7 +3,9 @@ import {
     PBX_DEAL_SALES_BASE_STAGE_CODE,
     PbxDealSalesBaseStageCode,
 } from '@lib/portal-lib/pbx-domain/portal-deal/sales/base/const/pbx-deal-sales-base-stages.const';
+import { coldSingleCallTypeOf } from '@lib/portal-lib/pbx/pbx-aicall-smart';
 import { PbxDealCategoryCodeEnum } from '@lib/portal-lib/portal/services/types/deals/portal.deal.type';
+import type { PortalAnalysisRuleCode } from '@lib/portal-lib/store/ai-settings/portal-analysis-rules.types';
 
 /** Коды воронок как строки — сравнение с pbx-кодом паспорта (не magic string). */
 const CATEGORY_CODE_BASE: string = PbxDealCategoryCodeEnum.sales_base;
@@ -201,6 +203,20 @@ export function resolveCallTypePrior(
     const prior = table?.[input.dealStageCode];
     if (!prior) return null;
     return { ...prior, reason: priorReason(input) };
+}
+
+/**
+ * Приор по правилам разбора портала: при правиле «один холодный звонок»
+ * ожидаемый тип call — это cold (типа call на таком портале нет). Правило
+ * выключено или тип другой — тот же объект.
+ */
+export function callTypePriorWithRules(
+    prior: CallTypePrior | null,
+    rules: readonly PortalAnalysisRuleCode[] | null | undefined,
+): CallTypePrior | null {
+    if (!prior) return null;
+    const callType = coldSingleCallTypeOf(prior.callType, rules);
+    return callType === prior.callType ? prior : { ...prior, callType };
 }
 
 /** Причина приора словами: названия из слепка портала, без них — pbx-коды. */

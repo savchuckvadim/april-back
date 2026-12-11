@@ -13,9 +13,11 @@ import {
     sampleTranscriptForClassification,
 } from '@lib/vibecode';
 import { LLM_PROVIDER_AIS_CODE, StructuredLlmGateway } from '@lib/llm-gateway';
+import { coldSingleCallTypeOf } from '@lib/portal-lib/pbx/pbx-aicall-smart';
+import type { PortalAnalysisRuleCode } from '@lib/portal-lib/store/ai-settings/portal-analysis-rules.types';
 import { plainToInstance } from 'class-transformer';
 import { CallClassifyInstructionService } from './call-classify-instruction.service';
-import { CallTypePrior } from './call-type-prior.util';
+import { CallTypePrior, callTypePriorWithRules } from './call-type-prior.util';
 import { aiEntityOf } from '../use-cases/call-entity.util';
 import { CallReportJobPayload } from '../use-cases/call-report-pipeline.use-case';
 
@@ -80,6 +82,8 @@ export class CallClassifyStepService {
      * дописывается к инструкции, тип всё равно решается по содержанию.
      * prior — ожидаемый тип по CRM: применяется кодом, когда модель ответила
      * «другое» или не уверена (см. applyPrior).
+     * analysisRules — правила разбора портала: при правиле «один холодный
+     * звонок» тип call (и в ответе модели, и в приоре) считается cold.
      */
     async run(
         text: string,
@@ -88,6 +92,7 @@ export class CallClassifyStepService {
         enabledOverride?: boolean,
         crmHint?: string | null,
         prior?: CallTypePrior | null,
+        analysisRules?: readonly PortalAnalysisRuleCode[] | null,
     ): Promise<ClassificationWithPrior | null> {
         if (!(enabledOverride ?? true)) return null;
         try {
@@ -110,13 +115,14 @@ export class CallClassifyStepService {
                 classificationSchemaFor(registry.codes),
                 payload.domain,
             );
-            const modelAnswer = plainToInstance(
-                CallClassificationResultDto,
-                response.result,
+            const modelAnswer = this.withPortalRules(
+                plainToInstance(CallClassificationResultDto, response.result),
+                analysisRules,
+                payload.activityId,
             );
             const classification = this.applyPrior(
                 modelAnswer,
-                prior ?? null,
+                callTypePriorWithRules(prior ?? null, analysisRules),
                 payload.activityId,
             );
 
@@ -156,6 +162,25 @@ export class CallClassifyStepService {
             );
             return null;
         }
+    }
+
+    /**
+     * Ответ модели по правилам разбора портала: при правиле «один холодный
+     * звонок» тип call — это cold (типа call на портале нет, а модель его
+     * всё же может назвать). Тип не изменился — тот же объект.
+     */
+    private withPortalRules(
+        answer: CallClassificationResultDto,
+        analysisRules: readonly PortalAnalysisRuleCode[] | null | undefined,
+        activityId: number | string,
+    ): CallClassificationResultDto {
+        const callType = coldSingleCallTypeOf(answer.callType, analysisRules);
+        if (callType === answer.callType) return answer;
+        this.logger.log(
+            `Правило портала «один холодный звонок» (activity ${activityId}): ` +
+                `тип ${answer.callType} → ${callType}`,
+        );
+        return { ...answer, callType };
     }
 
     /**

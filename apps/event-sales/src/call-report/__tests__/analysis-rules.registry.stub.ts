@@ -32,6 +32,18 @@ export const STUB_RULE_SPECS: Readonly<
         block: '',
         classifyBlock: '',
     },
+    cold_single: {
+        version: 1,
+        callTypes: [],
+        block: '',
+        classifyBlock: '',
+    },
+    no_question_norm: {
+        version: 1,
+        callTypes: [],
+        block: '',
+        classifyBlock: '',
+    },
     client_story: {
         version: 1,
         callTypes: [],
