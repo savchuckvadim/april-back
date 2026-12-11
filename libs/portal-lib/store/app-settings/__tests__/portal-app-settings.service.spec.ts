@@ -1,3 +1,4 @@
+import { UserInputException } from '@lib/core/filters/user-input.exception';
 import {
     EnumPortalAppCode,
     getPortalAppDefaults,
@@ -267,5 +268,80 @@ describe('PortalAppSettingsService.save: что становится «зада�
         expect(redis.store.size).toBe(0);
         const resolved = await service.resolveWithStored(DOMAIN, APP);
         expect(resolved.storedKeys).toEqual(['withTM']);
+    });
+});
+
+describe('PortalAppSettingsService.save: настройки с JSON-редактором', () => {
+    const lawForum = {
+        code: 'law_forum',
+        title: 'Юрфорум',
+        types: ['presentation'],
+    };
+
+    it('битый JSON не сохраняется: 400 с кодом настройки, запись не тронута', async () => {
+        const { service, repository } = makeService(null);
+
+        const attempt = service.save(PORTAL_ID, APP, {
+            eventTags: '[{"code":',
+            withTM: true,
+        });
+
+        // Ошибка ввода владельца: 400 без тревоги, код настройки — в ответе.
+        await expect(attempt).rejects.toBeInstanceOf(UserInputException);
+        await attempt.catch((error: UserInputException) => {
+            expect(error.getStatus()).toBe(400);
+            expect(error.details).toEqual({ setting: 'event_tags' });
+            expect(error.message).toContain('(event_tags)');
+        });
+        // Весь патч отклонён — и соседний годный ключ тоже не записан.
+        expect(repository.upsert).not.toHaveBeenCalled();
+    });
+
+    it('каталог признаков сохраняется нормализованным, негодное отброшено', async () => {
+        const { service } = makeService(null);
+
+        const values = await service.save(PORTAL_ID, APP, {
+            event_tags: JSON.stringify(
+                [lawForum, { code: 'Плохой', title: 'x' }],
+                null,
+                2,
+            ),
+        } as never);
+
+        expect(values.eventTags).toBe(JSON.stringify([lawForum]));
+    });
+
+    it('общий JSON-редактор: годное значение ложится как прислали', async () => {
+        const { service } = makeService(null);
+        const labels = '{\n  "plan:calls_done": "План"\n}';
+
+        const values = await service.save(
+            PORTAL_ID,
+            EnumPortalAppCode.kpiSales,
+            {
+                reportViewLabels: labels,
+            },
+        );
+
+        expect(values.reportViewLabels).toBe(labels);
+    });
+
+    it('сброс null у настройки с редактором работает как раньше', async () => {
+        const { service } = makeService({ event_tags: '[]' });
+
+        await service.save(PORTAL_ID, APP, { eventTags: null });
+        const { storedKeys } = await service.resolveWithStored(DOMAIN, APP);
+
+        expect(storedKeys).not.toContain('eventTags');
+    });
+
+    it('настройки без редактора не проверяются разбором', async () => {
+        const { service } = makeService(null);
+
+        const values = await service.save(PORTAL_ID, APP, {
+            leadIntakeRoundRobinExcludedUserIds: '447, {',
+        });
+
+        expect(values.leadIntakeRoundRobinExcludedUserIds).toBe('447, {');
     });
 });
