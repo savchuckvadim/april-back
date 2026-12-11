@@ -68,6 +68,8 @@
       "@lib/skap-lib/*": ["libs/skap-lib/src/*"],
       "@lib/vibecode": ["libs/vibecode/src"],
       "@lib/vibecode/*": ["libs/vibecode/src/*"],
+      "@lib/april-connect": ["libs/april-connect/src"],
+      "@lib/april-connect/*": ["libs/april-connect/src/*"],
       "@lib/llm-gateway": ["libs/llm-gateway/src"],
       "@lib/llm-gateway/*": ["libs/llm-gateway/src/*"],
       "@lib/pdf-render": ["libs/pdf-render/src"],

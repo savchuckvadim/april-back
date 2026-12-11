@@ -438,6 +438,15 @@
       "compilerOptions": {
         "tsConfigPath": "libs/site-content/tsconfig.lib.json"
       }
+    },
+    "april-connect": {
+      "type": "library",
+      "root": "libs/april-connect",
+      "entryFile": "index",
+      "sourceRoot": "libs/april-connect/src",
+      "compilerOptions": {
+        "tsConfigPath": "libs/april-connect/tsconfig.lib.json"
+      }
     }
   }
 }
