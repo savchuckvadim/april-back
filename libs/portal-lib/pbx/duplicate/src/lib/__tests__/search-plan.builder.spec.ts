@@ -94,16 +94,31 @@ describe('buildSearchPlan', () => {
         expect(commands.some(c => c.method === 'crm.deal.list')).toBe(false);
     });
 
-    it('много телефонов не превращаются в много команд — чанки по 20', () => {
+    it('телефон уходит в findbycomm двумя написаниями: с 7 и 10 цифрами', () => {
+        const phoneCommand = plan().find(
+            c =>
+                c.method === 'crm.duplicate.findbycomm' &&
+                c.params.type === 'PHONE',
+        );
+        expect(phoneCommand?.params.values).toEqual([
+            '79991234567',
+            '9991234567',
+        ]);
+        // В причине совпадения — наш ключ, а не написание для Битрикса.
+        expect(phoneCommand?.meta.values).toEqual(['9991234567']);
+    });
+
+    it('много телефонов не превращаются в много команд — по 10 номеров (20 значений)', () => {
         const phones = Array.from({ length: 25 }, (_, i) =>
             String(9000000000 + i),
         );
         const commands = plan({
             signals: { ...signals, phones, emails: [], inns: [], titles: [] },
         });
-        expect(commands).toHaveLength(2);
+        expect(commands).toHaveLength(3);
         expect(commands[0].params.values).toHaveLength(20);
-        expect(commands[1].params.values).toHaveLength(5);
+        expect(commands[0].meta.values).toHaveLength(10);
+        expect(commands[2].params.values).toHaveLength(10);
     });
 
     it('несколько ИНН идут одной командой на поле — Битрикс понимает массив как IN', () => {

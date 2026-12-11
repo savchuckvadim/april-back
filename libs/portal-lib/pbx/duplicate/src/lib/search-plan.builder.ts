@@ -1,3 +1,4 @@
+import { phoneSearchVariants } from './normalize.util';
 import {
     DuplicateEntityType,
     DuplicateSearchLevel,
@@ -128,12 +129,25 @@ export function buildSearchPlan(input: SearchPlanInput): SearchCommand[] {
         [DuplicateSignalKind.PHONE, signals.phones, 'PHONE'],
         [DuplicateSignalKind.EMAIL, signals.emails, 'EMAIL'],
     ] as const) {
-        const chunkSize = values.length <= COMM_PRECISE_LIMIT ? 1 : COMM_CHUNK;
+        // Телефон уходит двумя написаниями (phoneSearchVariants), поэтому
+        // ключей в команде вдвое меньше лимита findbycomm.
+        const isPhone = kind === DuplicateSignalKind.PHONE;
+        const chunkSize =
+            values.length <= COMM_PRECISE_LIMIT
+                ? 1
+                : isPhone
+                  ? COMM_CHUNK / 2
+                  : COMM_CHUNK;
         for (const chunk of chunked(values, chunkSize)) {
             commands.push({
                 cmd: next(),
                 method: 'crm.duplicate.findbycomm',
-                params: { type, values: chunk },
+                params: {
+                    type,
+                    values: isPhone
+                        ? chunk.flatMap(phoneSearchVariants)
+                        : chunk,
+                },
                 meta: {
                     shape: 'findbycomm',
                     kind,
