@@ -24,13 +24,43 @@ const DOMAIN = 'gsirk.bitrix24.ru';
 /** Контракт: ключ схемы → snake_case-код в JSON, тип, дефолт кода. */
 const CONTRACT: Record<
     string,
-    { code: string; type: PortalAppSettingType; default: boolean | string }
+    {
+        code: string;
+        type: PortalAppSettingType;
+        default: boolean | string | number;
+    }
 > = {
     // Видимость рядовых в KPI-отчёте (04.11.2026): дефолт own = как раньше.
     visibilityEmployeeDefault: {
         code: 'visibility_employee_default',
         type: 'string',
         default: 'own',
+    },
+    // «Загрузка данных» (импорт базы клиентов): бережность к порталу.
+    dataImportBatchSize: {
+        code: 'data_import_batch_size',
+        type: 'number',
+        default: 50,
+    },
+    dataImportBatchPauseMs: {
+        code: 'data_import_batch_pause_ms',
+        type: 'number',
+        default: 3000,
+    },
+    dataImportMaxParallel: {
+        code: 'data_import_max_parallel',
+        type: 'number',
+        default: 3,
+    },
+    dataImportMaxRows: {
+        code: 'data_import_max_rows',
+        type: 'number',
+        default: 20000,
+    },
+    dataImportFieldMap: {
+        code: 'data_import_field_map',
+        type: 'string',
+        default: '',
     },
     // Вид KPI-отчёта (страница «Настройки отчёта»): по умолчанию видно всё.
     reportViewTabsHidden: {

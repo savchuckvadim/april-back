@@ -15,6 +15,7 @@ import { DuplicateSourceGraphService } from './services/duplicate-source-graph.s
 import { RelatedEntitiesService } from './services/related-entities.service';
 import { ResponsibleService } from './services/responsible.service';
 import { SignalFieldMapService } from './services/signal-field-map.service';
+import { BulkDuplicateSearchService } from './bulk/bulk-duplicate-search.service';
 
 /**
  * Поиск дублей CRM. Без контроллеров: модуль подключают приложения
@@ -44,6 +45,7 @@ import { SignalFieldMapService } from './services/signal-field-map.service';
         DuplicateScoreService,
         RelatedEntitiesService,
         ResponsibleService,
+        BulkDuplicateSearchService,
     ],
     exports: [
         SignalFieldMapService,
@@ -53,6 +55,7 @@ import { SignalFieldMapService } from './services/signal-field-map.service';
         DuplicateScoreService,
         RelatedEntitiesService,
         ResponsibleService,
+        BulkDuplicateSearchService,
     ],
 })
 export class PbxDuplicateModule {}

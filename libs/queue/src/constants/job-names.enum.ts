@@ -57,6 +57,13 @@ export enum JobNames {
     SALES_FINANCE_CLOSED_SALES = 'sales-finance-closed-sales',
     SALES_FINANCE_HOT_CLIENTS = 'sales-finance-hot-clients',
 
+    //«Загрузка данных» kpi-sales (очередь KPI_DATA_IMPORT): массовая
+    //проверка дублей загрузки с порталом (только чтение)
+    DATA_IMPORT_DUPLICATES = 'data-import-duplicates',
+    //запись загрузки в Битрикс (компания → реквизит → контакты) и откат
+    DATA_IMPORT_WRITE = 'data-import-write',
+    DATA_IMPORT_ROLLBACK = 'data-import-rollback',
+
     //AI-аналитика ОП (kpi-report-sales/ai-analytics, очередь
     //QueueNames.SALES_KPI_REPORT): overview/brief/snapshot/dossier —
     //тяжёлые отчёты по паттерну очередь + WS + Redis-кэш; push — утренние

@@ -421,6 +421,15 @@
         "tsConfigPath": "libs/event-report-flow/tsconfig.lib.json"
       }
     },
+    "data-import": {
+      "type": "library",
+      "root": "libs/data-import",
+      "entryFile": "index",
+      "sourceRoot": "libs/data-import/src",
+      "compilerOptions": {
+        "tsConfigPath": "libs/data-import/tsconfig.lib.json"
+      }
+    },
     "renewal-offer": {
       "type": "library",
       "root": "libs/renewal-offer",

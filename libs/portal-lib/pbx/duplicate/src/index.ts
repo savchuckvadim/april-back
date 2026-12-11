@@ -11,4 +11,5 @@ export * from './services/duplicate-search.service';
 export * from './services/duplicate-score.service';
 export * from './services/related-entities.service';
 export * from './services/responsible.service';
+export * from './bulk';
 export * from './pbx-duplicate.module';

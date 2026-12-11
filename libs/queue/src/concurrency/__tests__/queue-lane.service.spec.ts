@@ -126,3 +126,43 @@ describe('QueueLaneService — касса на ключ', () => {
         expect(lane).toEqual({ status: 'unavailable', reason: 'ECONNREFUSED' });
     });
 });
+
+describe('QueueLaneService.acquireOneOf — N мест ключа', () => {
+    const PORTAL = { queue: 'kpi-data-import', lane: 'garant.bitrix24.ru' };
+
+    it('выдаёт места по очереди, сверх ёмкости — busy, освобождённое место снова выдаётся', async () => {
+        const service = makeService(makeRedis());
+        const a = await service.acquireOneOf({ ...PORTAL, capacity: 2 });
+        const b = await service.acquireOneOf({ ...PORTAL, capacity: 2 });
+        expect(a.status).toBe('acquired');
+        expect(b.status).toBe('acquired');
+        expect(
+            (await service.acquireOneOf({ ...PORTAL, capacity: 2 })).status,
+        ).toBe('busy');
+
+        if (a.status === 'acquired') await a.release();
+        const c = await service.acquireOneOf({ ...PORTAL, capacity: 2 });
+        expect(c.status).toBe('acquired');
+        if (b.status === 'acquired') await b.release();
+        if (c.status === 'acquired') await c.release();
+    });
+
+    it('renew продлевает свою аренду и сообщает о потере чужой', async () => {
+        const redis = makeRedis();
+        const service = makeService(redis);
+        const lane = await service.acquireOneOf({ ...PORTAL, capacity: 1 });
+        if (lane.status !== 'acquired') throw new Error('ожидалась касса');
+        const key = `queue:${PORTAL.queue}:lane:${PORTAL.lane}:0`;
+        redis.leases.set(key, {
+            token: redis.leases.get(key)?.token ?? '',
+            ttl: 1,
+        });
+
+        expect(await lane.renew()).toBe(true);
+        expect(redis.leases.get(key)?.ttl).toBe(QUEUE_LANE_LEASE_MS);
+
+        redis.leases.set(key, { token: 'другой', ttl: 1 });
+        expect(await lane.renew()).toBe(false);
+        await lane.release();
+    });
+});
