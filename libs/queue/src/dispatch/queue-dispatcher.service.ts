@@ -97,6 +97,9 @@ export class QueueDispatcherService {
 
         @InjectQueue(QueueNames.AI_ANALYTICS_ADMIN)
         private readonly aiAnalyticsAdminQueue: Queue,
+
+        @InjectQueue(QueueNames.KPI_DATA_IMPORT)
+        private readonly kpiDataImportQueue: Queue,
     ) {
         this.logger.log('QueueDispatcherService initialized');
     }
@@ -212,6 +215,9 @@ export class QueueDispatcherService {
 
             case QueueNames.AI_ANALYTICS_ADMIN:
                 return this.aiAnalyticsAdminQueue;
+
+            case QueueNames.KPI_DATA_IMPORT:
+                return this.kpiDataImportQueue;
 
             default: {
                 const error = `Unknown queue name: ${name}`;

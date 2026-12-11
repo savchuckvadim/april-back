@@ -167,6 +167,7 @@ describe('касса портала в очереди холодного ста�
         const { processor, handleHooks, acquire } = makeProcessor({
             status: 'acquired',
             release,
+            renew: jest.fn().mockResolvedValue(true),
         });
         const { job, add } = makeJob();
 
@@ -186,6 +187,7 @@ describe('касса портала в очереди холодного ста�
         const { processor, handleHooks } = makeProcessor({
             status: 'acquired',
             release,
+            renew: jest.fn().mockResolvedValue(true),
         });
         handleHooks.mockRejectedValueOnce(new Error('500'));
         const { job } = makeJob();

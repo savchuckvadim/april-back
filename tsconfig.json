@@ -94,6 +94,8 @@
       "@lib/sales-ai-analytics/*": ["libs/sales-ai-analytics/src/*"],
       "@lib/event-report-flow": ["libs/event-report-flow/src"],
       "@lib/event-report-flow/*": ["libs/event-report-flow/src/*"],
+      "@lib/data-import": ["libs/data-import/src"],
+      "@lib/data-import/*": ["libs/data-import/src/*"],
 
       // ---- portal-lib: единая библиотека Portal (portal + store + pbx-domain + konstructor) ----
       // Канонический алиас. Старые @lib/portal, @lib/portal-konstructor,

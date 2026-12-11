@@ -29,8 +29,15 @@ export const RELEASE_LANE_IF_OWNER_LUA =
     'if redis.call("get", KEYS[1]) == ARGV[1] then return redis.call("del", KEYS[1]) else return 0 end';
 
 export type QueueLaneAcquire =
-    /** Касса твоя: работай и обязательно вызови release в finally. */
-    | { status: 'acquired'; release: () => Promise<void> }
+    /**
+     * Касса твоя: работай и обязательно вызови release в finally. renew —
+     * продлить аренду сейчас (сверх таймера); false — аренда потеряна.
+     */
+    | {
+          status: 'acquired';
+          release: () => Promise<void>;
+          renew: () => Promise<boolean>;
+      }
     /** Касса занята другой задачей того же ключа. */
     | { status: 'busy' }
     /** Redis не ответил — занята ли касса, неизвестно. */
@@ -88,6 +95,7 @@ export class QueueLaneService {
         let released = false;
         return {
             status: 'acquired',
+            renew: () => this.renew(redis, key, token),
             release: async () => {
                 if (released) return;
                 released = true;
@@ -110,7 +118,7 @@ export class QueueLaneService {
         redis: LaneRedis,
         key: string,
         token: string,
-    ): Promise<void> {
+    ): Promise<boolean> {
         try {
             const renewed = await redis.eval(
                 RENEW_LANE_IF_OWNER_LUA,
@@ -124,12 +132,38 @@ export class QueueLaneService {
                     `касса ${key} потеряна во время работы — возможна параллельная обработка того же ключа`,
                     { telegram: true },
                 );
+                return false;
             }
+            return true;
         } catch (error) {
             this.logger.warn(
                 `касса ${key}: продление не удалось (${(error as Error).message}) — повторю через ${QUEUE_LANE_RENEW_MS / 1000} с`,
             );
+            // Redis не ответил — потерю не доказали, работа продолжается.
+            return true;
         }
+    }
+
+    /**
+     * Одно из `capacity` мест ключа («не больше N загрузок портала»): места
+     * — отдельные кассы `<lane>:0…N-1`, каждая со своей арендой и
+     * продлением. Процесс упал — его место истекает само, счётчику «утечь»
+     * нечем (в отличие от incr/decr у QueueConcurrencyService).
+     */
+    async acquireOneOf(input: {
+        queue: string;
+        lane: string;
+        capacity: number;
+    }): Promise<QueueLaneAcquire> {
+        const capacity = Math.max(1, Math.floor(input.capacity) || 1);
+        for (let place = 0; place < capacity; place++) {
+            const result = await this.acquire({
+                queue: input.queue,
+                lane: `${input.lane}:${place}`,
+            });
+            if (result.status !== 'busy') return result;
+        }
+        return { status: 'busy' };
     }
 
     private key(queue: string, lane: string): string {

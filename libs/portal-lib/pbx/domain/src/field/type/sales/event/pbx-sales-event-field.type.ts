@@ -799,6 +799,9 @@ export const PBX_SALES_EVENT_FIELDS = [
             { code: 'my_business', name: 'Мое дело' },
             { code: 'case_look', name: 'CaseLook' },
             { code: 'audar_info', name: 'Аюдар-Инфо' },
+            // Гарант другого партнёра: «Чужой ГАРАНТ», «ГАРАНТ-Максимум».
+            // Добавлен для импорта базы клиентов (11.12.2026).
+            { code: 'garant_other', name: 'Гарант (другой партнёр)' },
             { code: 'internet', name: 'Интернет' },
             { code: 'magazine', name: 'Журналы' },
             { code: 'other', name: 'Другое' },

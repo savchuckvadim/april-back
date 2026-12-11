@@ -26,6 +26,7 @@ import { AiAnalyticsModule } from './ai-analytics';
 import { DigestModule } from './digest';
 import { PortalViewModule } from './portal-view';
 import { PortalSessionViewAsModule } from './portal-session-view-as';
+import { DataImportModule } from './data-import';
 
 /**
  * Корневой модуль приложения kpi-report-sales.
@@ -46,6 +47,7 @@ import { PortalSessionViewAsModule } from './portal-session-view-as';
  *   AiAnalyticsModule    → «Sales AI Analytics» (AI-аналитика ОП, Фаза 1a)
  *   DigestModule         → «Sales Report» (ручки kpi-report/digest/*: дневной дайджест)
  *   PortalViewModule     → «Sales Report» (ручки kpi-report/portal-view/*: «Настройки отчёта» портала)
+ *   DataImportModule     → «Data Import» (загрузка базы клиентов: шаблон, предпросмотр)
  *
  * BxDepartmentModule подключён, чтобы эндпоинты отделов/команд Bitrix
  * были доступны и из этого приложения (как в event-sales).
@@ -101,6 +103,8 @@ import { PortalSessionViewAsModule } from './portal-session-view-as';
         // В корне, а не внутри AI-аналитики: ручки нужны и там, где AI
         // портала выключен.
         PortalViewModule,
+        // «Загрузка данных»: импорт базы клиентов (шаблон, предпросмотр).
+        DataImportModule,
         // Обмен AUTH_ID фрейма на portal-context JWT (POST auth/portal-session)
         // для guard'а мутирующих ручек ai-analytics (PORTAL_SESSION_GUARD_MODE).
         PortalSessionApiModule,

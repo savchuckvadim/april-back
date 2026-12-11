@@ -142,4 +142,11 @@ export enum QueueNames {
      * SALES_KPI_REPORT админке слушать нельзя — Bull уронит чужие джобы).
      */
     AI_ANALYTICS_ADMIN = 'ai-analytics-admin',
+
+    /**
+     * «Загрузка данных» kpi-sales (импорт базы клиентов): проверка дублей и
+     * запись идут десятки минут — своя очередь, чтобы не занимать воркеры
+     * отчётов SALES_KPI_REPORT. Воркер — ТОЛЬКО в kpi-report-sales.
+     */
+    KPI_DATA_IMPORT = 'kpi-data-import',
 }

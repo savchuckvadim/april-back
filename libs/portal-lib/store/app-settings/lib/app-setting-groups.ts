@@ -162,6 +162,14 @@ export const PORTAL_APP_SETTING_GROUPS = {
             'чек-листы, кому отдавать рекомендации, число в сводке методики.',
         links: [],
     },
+    data_import: {
+        title: 'Загрузка данных: импорт базы клиентов',
+        description:
+            'Насколько бережно загрузка базы клиентов ходит в портал: размер ' +
+            'пачки, пауза между пачками, сколько загрузок одновременно и ' +
+            'сколько строк принимается в файле.',
+        links: [LINK.companyFields],
+    },
     ai_analytics_main: {
         title: 'AI-аналитика: включение и рассылки',
         description:
@@ -470,6 +478,7 @@ const GROUP_RULES: Record<EnumPortalAppCode, readonly GroupRule[]> = {
         { group: 'kpi_sales_visibility', prefixes: ['visibility_'] },
         { group: 'kpi_report_view', prefixes: ['report_view_'] },
         { group: 'kpi_call_view', prefixes: ['call_view_'] },
+        { group: 'data_import', prefixes: ['data_import_'] },
         { group: 'ai_analytics_people', codes: AI_PEOPLE_CODES },
         { group: 'ai_analytics_model', codes: AI_MODEL_CODES },
         { group: 'ai_analytics_main', prefixes: ['ai_analytics_'] },

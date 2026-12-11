@@ -1143,6 +1143,71 @@ export const PORTAL_APP_SETTINGS_SCHEMA = {
             type: 'boolean',
             default: CALL_VIEW_DEFAULTS.summaryNumber,
         }),
+        // --- «Загрузка данных» (импорт базы клиентов, план
+        // ai/tasks/kpi-sales-data-import-plan.md): бережность к порталу.
+        // Читают проверка дублей (этап 2) и очередь записи (этап 3).
+        dataImportBatchSize: setting({
+            code: 'data_import_batch_size',
+            name: 'Загрузка данных: команд в одной пачке',
+            description:
+                'Сколько команд уходит в Битрикс одним запросом при проверке ' +
+                'дублей и записи загрузки. Меньше — бережнее к порталу, но ' +
+                'дольше. От 1 до 50, по умолчанию 50.',
+            type: 'number',
+            default: 50,
+        }),
+        dataImportBatchPauseMs: setting({
+            code: 'data_import_batch_pause_ms',
+            name: 'Загрузка данных: пауза между пачками, мс',
+            description:
+                'Сколько ждать между запросами к Битриксу во время загрузки. ' +
+                'Защищает портал от перегрузки: сотрудники продолжают работать ' +
+                'во время загрузки. По умолчанию 3000 (3 секунды).',
+            type: 'number',
+            default: 3000,
+        }),
+        dataImportMaxParallel: setting({
+            code: 'data_import_max_parallel',
+            name: 'Загрузка данных: одновременных задач на портал',
+            description:
+                'Сколько проверок и загрузок портала идут одновременно; ' +
+                'остальные ждут в очереди. По умолчанию 3.',
+            type: 'number',
+            default: 3,
+        }),
+        dataImportMaxRows: setting({
+            code: 'data_import_max_rows',
+            name: 'Загрузка данных: максимум строк в файле',
+            description:
+                'Файл длиннее не принимается — его просят разбить на части. ' +
+                'По умолчанию 20 000.',
+            type: 'number',
+            default: 20000,
+        }),
+        // Карта полей загрузки: колонка → UF-поле компании портала, когда у
+        // клиента уже есть своё поле (иначе — наше поле из PortalModel).
+        // JSON-строкой по образцу ai_analytics_calendar; разбор —
+        // parseImportFieldMapSetting (@lib/data-import), битое — пропуск.
+        dataImportFieldMap: setting({
+            code: 'data_import_field_map',
+            name: 'Загрузка данных: карта полей (JSON колонка → поле компании)',
+            description:
+                'Объект {"колонка":"UF_CRM_…"}. Колонки: region (регион), ' +
+                'segment (сегмент), listName (название списка строкой), ' +
+                'listNameList (название списка в поле-список: нет варианта — ' +
+                'добавляется), amount (сумма, поле «деньги»), source ' +
+                '(источник), competitors (конкуренты, множественный список), ' +
+                'competitorKit (комплект конкурента), competitorRaw (конкурент ' +
+                'исходным текстом), inn, innPool. Не указано — наше поле, если ' +
+                'установлено; поля нет на портале — колонка пропускается с ' +
+                'предупреждением. Пример garantservisvoronezh: ' +
+                '{"region":"UF_CRM_1791463469310","segment":' +
+                '"UF_CRM_1791463492496","competitorRaw":"UF_CRM_1789653791",' +
+                '"listName":"UF_CRM_6A69B5D541781","listNameList":' +
+                '"UF_CRM_1612276108655"}.',
+            type: 'string',
+            default: '',
+        }),
     },
     [EnumPortalAppCode.eventSales]: {
         // --- Выключатель портального каталога анкет ПО ТИПУ СОБЫТИЯ.

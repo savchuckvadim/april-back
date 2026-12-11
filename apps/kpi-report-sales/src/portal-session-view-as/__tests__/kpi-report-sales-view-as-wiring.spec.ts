@@ -137,6 +137,11 @@ const VIEW_AS_CLOSED_HANDLERS = [
     'AiAnalyticsOwnerReportController.send',
     'AiAnalyticsRopMarkController.pick',
     'AiAnalyticsRopMarkController.save',
+    'DataImportController.preview',
+    'DataImportSessionController.cancel',
+    'DataImportSessionController.startDuplicates',
+    'DataImportWriteController.rollback',
+    'DataImportWriteController.start',
     'PortalViewController.saveView',
 ];
 
@@ -164,6 +169,8 @@ const VIEW_AS_OPEN_HANDLERS = [
     'AiAnalyticsStyleController.getStyleProfile',
     'CallPageLinksController.getLinks',
     'CallsListController.getList',
+    'DataImportSessionController.getStatus',
+    'DataImportWriteController.getList',
     'DealMovementVitrinaController.getDeals',
     'DealMovementVitrinaController.getOverview',
     'PortalViewController.getView',
