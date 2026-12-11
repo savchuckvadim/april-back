@@ -1,5 +1,11 @@
-import { ForbiddenException, Injectable, Logger } from '@nestjs/common';
+import {
+    ForbiddenException,
+    Injectable,
+    Logger,
+    Optional,
+} from '@nestjs/common';
 import { CallPageLeadService, CallPageLinkService } from '@lib/call-lib';
+import type { PortalAnalysisRuleCode } from '@lib/portal-lib/store/ai-settings/portal-analysis-rules.types';
 import type { CallViewSettings } from '@lib/portal-lib/store/app-settings';
 import { PortalViewReader } from '../../portal-view/portal-view.reader';
 import { badgesMainSetOf } from '../../portal-view/portal-view.util';
@@ -17,6 +23,7 @@ import {
     normalizeUserId,
     type RequesterAccess,
 } from '../domain/access/perimeter.util';
+import { AnalysisRulesLoader } from '../domain/loaders/analysis-rules.loader';
 import { CallClientTitlesService } from './call-client-titles.service';
 import { CALLS_LIST_MESSAGES, CALLS_LIST_ROLES } from './calls-list.const';
 import {
@@ -38,6 +45,11 @@ import { CallListIndexLoader } from './calls-list-index.loader';
 import { pointIndexMap } from './calls-list-points.util';
 import { CallListPointsProvider } from './calls-list-points.provider';
 import { callListQueryOf, presentCallListItem } from './calls-list.presenter';
+import {
+    callListIndexWithRules,
+    callListPointDefsWithRules,
+    callListQueryWithRules,
+} from './calls-list-rules.util';
 import type { CallListBadgeContext } from './calls-list.types';
 import type { CallsListRequestDto } from './dto/calls-list-request.dto';
 import type { CallsListResponseDto } from './dto/calls-list.dto';
@@ -77,6 +89,13 @@ interface CallsListPortalView {
  * Вид разбора портала (тот же «Вид отчёта», одно чтение на запрос) решает,
  * что скрыть: запрос не сортирует и не отбирает по скрытому, ответ — без
  * скрытых оценок и бейджей (call-view/calls-list-view.strip).
+ *
+ * Правила разбора портала (`AnalysisRulesLoader`) приводят типы звонков к
+ * тому, какими они считаются на портале: сразу после загрузки, на копии
+ * выборки (calls-list-rules.util) — кэш выборки хранит сохранённые коды. С
+ * правилом «один холодный звонок» сохранённый тип call показывается,
+ * отбирается и считается как cold с подписью «Холодный звонок». Правила не
+ * прочитались или их нет — список прежний.
  */
 @Injectable()
 export class CallsListUseCase {
@@ -89,6 +108,8 @@ export class CallsListUseCase {
         private readonly leads: CallPageLeadService,
         private readonly points: CallListPointsProvider,
         private readonly portalView: PortalViewReader,
+        @Optional()
+        private readonly analysisRules?: AnalysisRulesLoader,
     ) {}
 
     async execute(
@@ -97,19 +118,27 @@ export class CallsListUseCase {
         now: Date = new Date(),
     ): Promise<CallsListResponseDto> {
         assertCallsListAccess(access);
-        const [index, portalPoints, portal] = await Promise.all([
+        const [stored, portalPoints, portal, rules] = await Promise.all([
             this.index.load(dto.domain, dto.from, dto.to, now),
             this.points.forDomain(dto.domain),
             this.portalViewOf(dto.domain),
+            this.rulesOf(dto.domain),
         ]);
+        // Единственное место, где тип звонка приводится к правилам портала:
+        // выборка, типы пунктов методики и фильтр запроса — на копиях.
+        const index = callListIndexWithRules(stored, rules);
+        const pointDefs = callListPointDefsWithRules(portalPoints.defs, rules);
         const { mainOverride } = portal;
         const view = callViewFor(portal.settings, isLeaderViewer(access));
-        const query = applyCallViewToQuery(callListQueryOf(dto), view);
+        const query = callListQueryWithRules(
+            applyCallViewToQuery(callListQueryOf(dto), view),
+            rules,
+        );
         const visible = visibleCallRows(index, access);
         const base = filterCallRows(visible, index.reviews, query);
         const badgeContext: CallListBadgeContext = {
             pointIndex: pointIndexMap(index.pointCodes),
-            pointDefs: portalPoints.defs,
+            pointDefs,
         };
         const matched = sortCallRows(
             filterByBadges(base, query, badgeContext),
@@ -142,6 +171,7 @@ export class CallsListUseCase {
                         urls,
                         points: badgeContext,
                         mainOverride,
+                        analysisRules: rules,
                     }),
                 ),
                 total: matched.length,
@@ -149,7 +179,7 @@ export class CallsListUseCase {
                 page: query.page,
                 pageSize: query.pageSize,
                 facets: {
-                    ...callListFacets(visible, index.managerNames),
+                    ...callListFacets(visible, index.managerNames, rules),
                     badges: badgeFacets(
                         base,
                         query,
@@ -164,10 +194,17 @@ export class CallsListUseCase {
                     ),
                     methodology: portalPoints.methodology,
                 },
-                callTypesLock: callTypesLockOf(query.points, portalPoints.defs),
+                callTypesLock: callTypesLockOf(query.points, pointDefs),
             },
             view,
         );
+    }
+
+    /** Правила разбора портала; загрузчик не подключён — правил нет. */
+    private async rulesOf(
+        domain: string,
+    ): Promise<readonly PortalAnalysisRuleCode[]> {
+        return this.analysisRules ? this.analysisRules.forDomain(domain) : [];
     }
 
     /**
