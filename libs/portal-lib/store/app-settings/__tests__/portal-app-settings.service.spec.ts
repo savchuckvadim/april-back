@@ -1,4 +1,4 @@
-import { BadRequestException } from '@nestjs/common';
+import { UserInputException } from '@lib/core/filters/user-input.exception';
 import {
     EnumPortalAppCode,
     getPortalAppDefaults,
@@ -286,12 +286,12 @@ describe('PortalAppSettingsService.save: настройки с JSON-редакт
             withTM: true,
         });
 
-        await expect(attempt).rejects.toBeInstanceOf(BadRequestException);
-        await attempt.catch((error: BadRequestException) => {
-            expect(error.getResponse()).toMatchObject({
-                statusCode: 400,
-                setting: 'event_tags',
-            });
+        // Ошибка ввода владельца: 400 без тревоги, код настройки — в ответе.
+        await expect(attempt).rejects.toBeInstanceOf(UserInputException);
+        await attempt.catch((error: UserInputException) => {
+            expect(error.getStatus()).toBe(400);
+            expect(error.details).toEqual({ setting: 'event_tags' });
+            expect(error.message).toContain('(event_tags)');
         });
         // Весь патч отклонён — и соседний годный ключ тоже не записан.
         expect(repository.upsert).not.toHaveBeenCalled();

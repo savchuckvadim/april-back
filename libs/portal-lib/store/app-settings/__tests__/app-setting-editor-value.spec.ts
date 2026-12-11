@@ -117,6 +117,32 @@ describe('checkEditorSettingValue: каталог признаков', () => {
         expect(check.warnings).toEqual(['запись №1 («law_forum») отброшена']);
     });
 
+    it('вырезанное предзаполнение (не UF_, не компания) — в предупреждениях', () => {
+        const check = checkEditorSettingValue(
+            TAGS_SETTING,
+            JSON.stringify([
+                { ...lawForum, prefill: { entity: 'company', field: 'TITLE' } },
+                {
+                    code: 'b',
+                    title: 'B',
+                    prefill: { entity: 'deal', field: 'UF_CRM_1' },
+                },
+                {
+                    code: 'c',
+                    title: 'C',
+                    prefill: { entity: 'company', field: 'UF_CRM_2' },
+                },
+            ]),
+        );
+        expect(check.ok).toBe(true);
+        if (!check.ok) return;
+        expect(JSON.parse(check.value)).toHaveLength(3);
+        expect(check.warnings).toEqual([
+            'у записи №1 («law_forum») отброшено предзаполнение',
+            'у записи №2 («b») отброшено предзаполнение',
+        ]);
+    });
+
     it('сверх предела записей — лишние в предупреждениях', () => {
         const many = Array.from(
             { length: EVENT_TAG_LIMITS.entries + 2 },

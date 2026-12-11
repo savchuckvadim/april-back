@@ -67,11 +67,19 @@ const rawTagCode = (item: unknown): string =>
         ? (item as { code: string }).code.trim()
         : '';
 
+/** Предзаполнение прислано (не пусто) — его потерю стоит отметить. */
+const hasRawPrefill = (item: unknown): boolean =>
+    typeof item === 'object' &&
+    item !== null &&
+    (item as { prefill?: unknown }).prefill !== undefined &&
+    (item as { prefill?: unknown }).prefill !== null;
+
 /**
  * Каталог признаков: разбор тем же {@link parseEventTags}, что у
  * потребителя, — сохраняется ровно то, что потребитель увидит. Записи,
  * которые разбор отбросил (негодный код или название, повтор кода,
- * автоматический признак, сверх предела), перечисляются в предупреждениях.
+ * автоматический признак, сверх предела), перечисляются в предупреждениях;
+ * так же — вырезанное предзаполнение (поле не `UF_…`, сущность не компания).
  */
 const normalizeEventTags = (
     descriptor: EditorDescriptor,
@@ -91,9 +99,14 @@ const normalizeEventTags = (
     parsed.forEach((item, index) => {
         const code = rawTagCode(item);
         // Разбор берёт первую ГОДНУЮ запись с кодом; повтор — уже нет.
-        const taken = accepted.has(code) && parseEventTags([item]).length === 1;
-        if (taken) {
+        const [single] = parseEventTags([item]);
+        if (single && accepted.has(code)) {
             accepted.delete(code);
+            if (hasRawPrefill(item) && !single.prefill) {
+                warnings.push(
+                    `у записи №${index + 1} («${code}») отброшено предзаполнение`,
+                );
+            }
             return;
         }
         warnings.push(

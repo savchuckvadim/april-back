@@ -13,6 +13,7 @@ import { Request, Response } from 'express';
 import { TelegramService } from '@lib/telegram/telegram.service';
 import * as path from 'path';
 import { ApiResponse, EResultCode } from '../interfaces/response.interface';
+import { UserInputException } from './user-input.exception';
 
 /**
  * Инфраструктурный «шум»: запросы к путям, которых у приложения нет по
@@ -86,6 +87,19 @@ export class GlobalExceptionFilter implements ExceptionFilter {
             exception instanceof Error
                 ? exception
                 : new Error(JSON.stringify(exception));
+
+        // Ошибка ввода человека: исходный текст и поля места ошибки — клиенту,
+        // без тревоги в Telegram (это не сбой, см. UserInputException).
+        if (exception instanceof UserInputException) {
+            this.logger.warn(
+                `Ошибка ввода: ${exception.message} (${request.method} ${request.url})`,
+            );
+            return response.status(HttpStatus.BAD_REQUEST).json({
+                ...exception.details,
+                resultCode: EResultCode.ERROR,
+                message: exception.message,
+            });
+        }
 
         // Обработка валидационных ошибок
         if (

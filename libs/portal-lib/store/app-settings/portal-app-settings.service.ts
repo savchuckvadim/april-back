@@ -1,11 +1,7 @@
-import {
-    BadRequestException,
-    Injectable,
-    Logger,
-    NotFoundException,
-} from '@nestjs/common';
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import Redis from 'ioredis';
 import { RedisService } from '@lib/core/redis/redis.service';
+import { UserInputException } from '@lib/core/filters/user-input.exception';
 import { PortalRepository } from '../portal.repository';
 import {
     PortalAppSettingsRecord,
@@ -207,10 +203,7 @@ export class PortalAppSettingsService {
         if (!editor || typeof value !== 'string') return value;
         const check = checkEditorSettingValue({ ...descriptor, editor }, value);
         if (!check.ok) {
-            throw new BadRequestException({
-                statusCode: 400,
-                error: 'Bad Request',
-                message: check.error,
+            throw new UserInputException(check.error, {
                 setting: descriptor.code,
             });
         }
