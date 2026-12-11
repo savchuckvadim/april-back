@@ -1,4 +1,9 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import {
+    BadRequestException,
+    Injectable,
+    Logger,
+    NotFoundException,
+} from '@nestjs/common';
 import Redis from 'ioredis';
 import { RedisService } from '@lib/core/redis/redis.service';
 import { PortalRepository } from '../portal.repository';
@@ -15,6 +20,7 @@ import {
     PortalAppSettingsPatch,
     PortalAppSettingsValues,
 } from './portal-app-settings.schema';
+import { checkEditorSettingValue } from './lib/app-setting-editor-value';
 
 /** Готовые настройки кэшируются коротко: быстрый доступ из всех приложений. */
 const CACHE_TTL_SECONDS = 300;
@@ -131,6 +137,8 @@ export class PortalAppSettingsService {
      * выбрал его явно, и фрейм обязан его применить поверх своего
      * доменного значения. Снять решение портала можно только явным
      * `null` — тогда ключ удаляется из JSON и снова становится дефолтом.
+     * Настройки с JSON-редактором дополнительно проверяются разбором
+     * ({@link checkedValue}).
      */
     async save<App extends EnumPortalAppCode>(
         portalId: number,
@@ -165,7 +173,7 @@ export class PortalAppSettingsService {
                 );
                 continue;
             }
-            stored[descriptor.code] = value;
+            stored[descriptor.code] = this.checkedValue(app, descriptor, value);
         }
 
         const record = await this.repository.upsert(
@@ -180,6 +188,39 @@ export class PortalAppSettingsService {
                 `${Object.keys(stored).join(', ') || 'без изменений'}`,
         );
         return this.merge(app, record).values;
+    }
+
+    /**
+     * Значение к записи. У настройки с JSON-редактором (`editor`) непустая
+     * строка обязана разбираться: битый JSON потребитель молча читает как
+     * «не задано», поэтому он не сохраняется — 400 с местом ошибки и кодом
+     * настройки (`setting`), весь патч отклоняется. Каталог признаков
+     * сохраняется нормализованным; отброшенные записи — в журнал (ответ
+     * сохранения — карта значений, места под предупреждения в нём нет).
+     */
+    private checkedValue(
+        app: EnumPortalAppCode,
+        descriptor: PortalAppSettingDescriptor,
+        value: unknown,
+    ): unknown {
+        const { editor } = descriptor;
+        if (!editor || typeof value !== 'string') return value;
+        const check = checkEditorSettingValue({ ...descriptor, editor }, value);
+        if (!check.ok) {
+            throw new BadRequestException({
+                statusCode: 400,
+                error: 'Bad Request',
+                message: check.error,
+                setting: descriptor.code,
+            });
+        }
+        if (check.warnings.length) {
+            this.logger.warn(
+                `Настройка ${app}.${descriptor.code}: при нормализации ` +
+                    `${check.warnings.join('; ')}`,
+            );
+        }
+        return check.value;
     }
 
     /**

@@ -3,7 +3,10 @@ import { IsIn, IsObject } from 'class-validator';
 import {
     EnumPortalAppCode,
     PORTAL_APP_CODES,
+    PORTAL_APP_SETTING_EDITOR,
+    PORTAL_APP_SETTING_EDITORS,
     PORTAL_APP_SETTING_PICKS,
+    type PortalAppSettingEditor,
     type PortalAppSettingPick,
 } from './portal-app-settings.schema';
 
@@ -343,6 +346,20 @@ export class PortalAppSettingDescriptorDto {
         example: 'bitrix-users',
     })
     pick?: PortalAppSettingPick;
+
+    @ApiPropertyOptional({
+        description:
+            'Каким редактором правится значение-JSON (тип при этом string). ' +
+            'json — общий JSON-редактор: поле на всю ширину, проверка разбора, ' +
+            'форматирование; event-tags — форма каталога признаков событий ' +
+            'с вкладкой JSON. При сохранении непустое значение такой ' +
+            'настройки обязано разбираться как JSON, иначе 400 с местом ' +
+            'ошибки и кодом настройки в поле setting.',
+        type: String,
+        enum: PORTAL_APP_SETTING_EDITORS,
+        example: PORTAL_APP_SETTING_EDITOR.json,
+    })
+    editor?: PortalAppSettingEditor;
 
     @ApiProperty({
         description:
