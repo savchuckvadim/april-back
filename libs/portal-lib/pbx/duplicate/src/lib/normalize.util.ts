@@ -36,8 +36,8 @@ const LEGAL_FORMS = new Set([
  * Телефон → последние 10 цифр.
  *
  * Именно 10: так `+79991234567`, `89991234567` и `9991234567` схлопываются в
- * один ключ. crm.duplicate.findbycomm тоже игнорирует префикс страны и
- * добавочный номер, поэтому формат совпадает с тем, что ждёт Битрикс.
+ * один ключ — это НАШ ключ сравнения. В findbycomm его в таком виде не
+ * слать: Битрикс по 10 цифрам не находит «8…»/«+7…» — см. phoneSearchVariants.
  * Короче 10 цифр (внутренние номера) — не сигнал, вернём null.
  */
 export function normalizePhone(raw: string | null | undefined): string | null {
@@ -45,6 +45,17 @@ export function normalizePhone(raw: string | null | undefined): string | null {
     const digits = String(raw).replace(/\D/g, '');
     if (digits.length < 10) return null;
     return digits.slice(-10);
+}
+
+/**
+ * Значения для crm.duplicate.findbycomm по ключу из 10 цифр.
+ *
+ * Проверено на garant 11.12.2026: Битрикс хранит «8…» и «+7…» как «7…» и
+ * НЕ находит их по 10 цифрам; номер, записанный в CRM 10 цифрами без кода,
+ * наоборот, находится только по 10 цифрам. Поэтому ищем обоими вариантами.
+ */
+export function phoneSearchVariants(key: string): string[] {
+    return [`7${key}`, key];
 }
 
 /** Email → trim + lowercase; мусор без `@` отбрасываем. */
