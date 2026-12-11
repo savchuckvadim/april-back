@@ -35,6 +35,7 @@ import { PortalAppSettingsModule } from '@lib/portal-lib/store/app-settings';
 import { AiAnalyticsCacheService } from '../cache/ai-analytics-cache.service';
 import { AiManagerScopeResolver } from '../domain/access/ai-manager-scope.resolver';
 import { RequesterAccessService } from '../domain/access/requester-access.service';
+import { AnalysisRulesLoader } from '../domain/loaders/analysis-rules.loader';
 import { CallsLoader } from '../domain/loaders/calls.loader';
 import { ManagerOrgLoader } from '../domain/loaders/manager-org.loader';
 import { ManagersLoader } from '../domain/loaders/managers.loader';
@@ -59,6 +60,9 @@ export const AI_ANALYTICS_CORE_PROVIDERS: Type<unknown>[] = [
     // отдел в паспорте менеджера (Фаза 3, П3).
     ManagerOrgLoader,
     CallsLoader,
+    // Правила разбора портала для показа: тип и подпись сохранённого звонка
+    // (страница звонка, раздел «Разборы звонков»).
+    AnalysisRulesLoader,
     AiAnalyticsSnapshotStore,
     // Обратная связь (ais, без Битрикса): витрина, push-контур и отзыв с сайта.
     AiAnalyticsFeedbackStore,
@@ -76,7 +80,8 @@ export const AI_ANALYTICS_CORE_PROVIDERS: Type<unknown>[] = [
         CallReportAnalyticsCoreModule,
         PortalAppSettingsModule,
         // Старая админка разбора (portal_ai_settings): запасной скаляр порога
-        // длительности для SettingsLoader; модуль без контроллеров.
+        // длительности для SettingsLoader и правила разбора портала для
+        // AnalysisRulesLoader; модуль без контроллеров.
         PortalStoreModule,
         BxDepartmentModule,
     ],

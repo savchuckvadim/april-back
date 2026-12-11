@@ -33,7 +33,11 @@ import {
     CallReportSettingsService,
     EffectiveCallReportSettings,
 } from './call-report-settings.service';
-import { CallTypePrior, resolveCallTypePrior } from './call-type-prior.util';
+import {
+    CallTypePrior,
+    callTypePriorWithRules,
+    resolveCallTypePrior,
+} from './call-type-prior.util';
 import { CallClientStoryStep } from './client-story/client-story.step';
 import type {
     CallFamilyHolder,
@@ -274,6 +278,12 @@ export class CallContextBuilderService {
                 `Паспорт: CRM-контекст не собран (${row.domain}): ${(error as Error).message}`,
             );
         }
+        // Ожидаемый тип — по правилам разбора портала («один холодный
+        // звонок»: call — это cold); без правил приор прежний.
+        passport.callTypePrior = callTypePriorWithRules(
+            passport.callTypePrior,
+            settings.analysisRules,
+        );
         if (story) await story.fillHistory(row, passport);
         else await this.fillHistory(row, passport);
         return passport;

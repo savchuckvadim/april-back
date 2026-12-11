@@ -139,6 +139,24 @@ export const PORTAL_APP_SETTING_PICKS = [
 ] as const;
 export type PortalAppSettingPick = (typeof PORTAL_APP_SETTING_PICKS)[number];
 
+/**
+ * Каким редактором админка правит строковое значение-JSON:
+ * `json` — общий JSON-редактор (проверка разбора, форматирование),
+ * `event-tags` — форма каталога признаков событий поверх того же JSON.
+ * Тип значения остаётся `string`: потребители, кэш и хранение не меняются.
+ * При сохранении непустое значение такой настройки обязано разбираться
+ * как JSON (lib/app-setting-editor-value).
+ */
+export const PORTAL_APP_SETTING_EDITOR = {
+    json: 'json',
+    eventTags: 'event-tags',
+} as const;
+export type PortalAppSettingEditor =
+    (typeof PORTAL_APP_SETTING_EDITOR)[keyof typeof PORTAL_APP_SETTING_EDITOR];
+/** Runtime-массив видов редактора — для Swagger enum и проверок. */
+export const PORTAL_APP_SETTING_EDITORS: readonly PortalAppSettingEditor[] =
+    Object.values(PORTAL_APP_SETTING_EDITOR);
+
 /** Вариант значения-списка: код уезжает в CSV, название — подпись. */
 export interface PortalAppSettingOption {
     code: string;
@@ -177,6 +195,12 @@ export interface PortalAppSettingDescriptor<
      * сотрудников (имя, должность, отдел), а не ввод цифр.
      */
     pick?: PortalAppSettingPick;
+    /**
+     * Значение — JSON строкой (тип `string`): админка рисует редактор
+     * {@link PortalAppSettingEditor} вместо однострочного поля, а сервер
+     * не сохраняет неразбираемый JSON.
+     */
+    editor?: PortalAppSettingEditor;
 }
 
 const setting = <TType extends PortalAppSettingType, TDefault>(
@@ -572,6 +596,7 @@ export const PORTAL_APP_SETTINGS_SCHEMA = {
                 'праздников).',
             type: 'string',
             default: '',
+            editor: 'json',
         }),
         // --- Решения владельца 07.09.2026 (план §14.5, анкета «А-ответы»
         // и «Дополнения»): видимость витрины, план дня, сводный дайджест,
@@ -737,6 +762,7 @@ export const PORTAL_APP_SETTINGS_SCHEMA = {
                 'ключ пуст, читается она.',
             type: 'string',
             default: '',
+            editor: 'json',
         }),
         aiAnalyticsTargets: setting({
             code: 'ai_analytics_targets',
@@ -749,6 +775,7 @@ export const PORTAL_APP_SETTINGS_SCHEMA = {
                 '(null — снять). Пусто — цель считается медианой полосы стажа.',
             type: 'string',
             default: '',
+            editor: 'json',
         }),
         aiAnalyticsAbsences: setting({
             code: 'ai_analytics_absences',
@@ -761,6 +788,7 @@ export const PORTAL_APP_SETTINGS_SCHEMA = {
                 'отпуск выглядит как провал темпа.',
             type: 'string',
             default: '',
+            editor: 'json',
         }),
         aiAnalyticsModelParams: setting({
             code: 'ai_analytics_model_params',
@@ -773,6 +801,7 @@ export const PORTAL_APP_SETTINGS_SCHEMA = {
                 'применяется — действует дефолт кода.',
             type: 'string',
             default: '',
+            editor: 'json',
         }),
         aiAnalyticsManagerParams: setting({
             code: 'ai_analytics_manager_params',
@@ -785,6 +814,7 @@ export const PORTAL_APP_SETTINGS_SCHEMA = {
                 'Слой менеджера сильнее полосы стажа и портала.',
             type: 'string',
             default: '',
+            editor: 'json',
         }),
         aiAnalyticsDefinitions: setting({
             code: 'ai_analytics_definitions',
@@ -797,6 +827,7 @@ export const PORTAL_APP_SETTINGS_SCHEMA = {
                 'сдвигает comparableFrom вперёд.',
             type: 'string',
             default: '',
+            editor: 'json',
         }),
         aiAnalyticsEvents: setting({
             code: 'ai_analytics_events',
@@ -808,6 +839,7 @@ export const PORTAL_APP_SETTINGS_SCHEMA = {
                 'после смены определений. Журнал объясняет изломы трендов.',
             type: 'string',
             default: '',
+            editor: 'json',
         }),
         aiAnalyticsScoring: setting({
             code: 'ai_analytics_scoring',
@@ -820,6 +852,7 @@ export const PORTAL_APP_SETTINGS_SCHEMA = {
                 'шкалу оценки — сохранение сдвигает comparableFrom.',
             type: 'string',
             default: '',
+            editor: 'json',
         }),
         aiAnalyticsHypothesis: setting({
             code: 'ai_analytics_hypothesis',
@@ -832,6 +865,7 @@ export const PORTAL_APP_SETTINGS_SCHEMA = {
                 'только по объёму.',
             type: 'string',
             default: '',
+            editor: 'json',
         }),
         aiAnalyticsRosterConfirmedAt: setting({
             code: 'ai_analytics_roster_confirmed_at',
@@ -904,6 +938,7 @@ export const PORTAL_APP_SETTINGS_SCHEMA = {
                 'отчёта».',
             type: 'string',
             default: '',
+            editor: 'json',
         }),
         reportViewPlansEvents: setting({
             code: 'report_view_plans_events',
@@ -1011,6 +1046,7 @@ export const PORTAL_APP_SETTINGS_SCHEMA = {
                 'отчёта».',
             type: 'string',
             default: '',
+            editor: 'json',
         }),
         reportViewClientTypeSplit: setting({
             code: 'report_view_client_type_split',
@@ -1808,6 +1844,7 @@ export const PORTAL_APP_SETTINGS_SCHEMA = {
                 '«Взят в работу» ставит сервер сам — в каталог не писать.',
             type: 'string',
             default: '',
+            editor: 'event-tags',
         }),
         requireClientType: setting({
             code: 'require_client_type',

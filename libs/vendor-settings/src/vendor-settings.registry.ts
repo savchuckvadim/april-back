@@ -7,9 +7,14 @@
 
 import { CLOUDRU_DEFAULT_MODEL } from '@lib/ai-presets';
 import {
+    APRIL_CONNECT_SETTING_KEYS,
+    APRIL_CONNECT_SETTINGS,
+} from './vendor-settings.april-connect';
+import {
     CALL_SCAN_SETTING_KEYS,
     CALL_SCAN_SETTINGS,
 } from './vendor-settings.call-scan';
+import { DADATA_SETTING_KEYS, DADATA_SETTINGS } from './vendor-settings.dadata';
 import {
     KONSTRUKTOR_SETTING_KEYS,
     KONSTRUKTOR_SETTINGS,
@@ -40,6 +45,8 @@ export const VENDOR_SETTING_GROUPS = [
     'telegram-bots',
     'widgets',
     'konstructor',
+    'dadata',
+    'april-connect',
 ] as const;
 export type VendorSettingGroup = (typeof VENDOR_SETTING_GROUPS)[number];
 
@@ -87,6 +94,8 @@ export const VENDOR_SETTING_KEYS = [
     ...TELEGRAM_BOT_SETTING_KEYS,
     ...WIDGET_URL_SETTING_KEYS,
     ...KONSTRUKTOR_SETTING_KEYS,
+    ...DADATA_SETTING_KEYS,
+    ...APRIL_CONNECT_SETTING_KEYS,
     'REPORT_SALES_PUBLIC_URL',
     'SUPPORT_CHAT_URL',
 ] as const;
@@ -158,6 +167,16 @@ export const VENDOR_SETTING_GROUP_INFO: Readonly<
         title: 'Конструктор КП: цены',
         description:
             'Настройки расчёта цен в конструкторе коммерческих предложений, общие для всех порталов. Значения действуют в течение минуты, без перезапуска. Пустое поле — действует значение по умолчанию (оно показано у поля).',
+    },
+    dadata: {
+        title: 'DaData: реквизиты организаций и банков',
+        description:
+            'Ключи сервиса dadata.ru: поиск организации или ИП по ИНН/ОГРН и банка по БИК. Значения действуют в течение минуты, без перезапуска. Сервис российский, прокси не нужен.',
+    },
+    'april-connect': {
+        title: 'Сервер оплат СБП (april-garant.ru)',
+        description:
+            'Сервер, который по счёту выдаёт клиенту постоянную ссылку на оплату через СБП (ЮKassa) и сообщает нам об оплате. Значения действуют в течение минуты, без перезапуска.',
     },
 };
 
@@ -253,6 +272,8 @@ export const VENDOR_SETTINGS: readonly VendorSettingDefinition[] = [
     },
     ...TELEGRAM_BOT_SETTINGS,
     ...KONSTRUKTOR_SETTINGS,
+    ...DADATA_SETTINGS,
+    ...APRIL_CONNECT_SETTINGS,
     widgetUrl(
         'MARKETPLACE_WIDGET_URL_EVENT_SALES',
         'Звонки (отдел продаж)',

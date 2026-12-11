@@ -180,7 +180,8 @@ describe('CallReportPipelineUseCase', () => {
             expect.objectContaining({ status: 'done', provider: 'yandex' }),
         );
         // 4-й аргумент — classifyEnabled из настроек портала,
-        // 5-й — CRM-подсказка из паспорта (в моке подсказки нет).
+        // 5-й — CRM-подсказка из паспорта (в моке подсказки нет),
+        // 7-й — правила разбора портала (в моке настроек их нет).
         expect(classifyStep.run).toHaveBeenCalledWith(
             'текст',
             expect.objectContaining(PAYLOAD),
@@ -188,6 +189,7 @@ describe('CallReportPipelineUseCase', () => {
             true,
             null,
             null,
+            undefined,
         );
         // Резюме+рекомендации — ОДНИМ объединённым вызовом.
         expect(llm.analyzeCall).toHaveBeenCalledTimes(1);
@@ -491,6 +493,7 @@ describe('CallReportPipelineUseCase', () => {
             true,
             'КОНТЕКСТ ИЗ CRM: лид создан заявкой',
             null,
+            undefined,
         );
     });
 

@@ -1,0 +1,402 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "April Garant Backend Application",
+    "version": "2.0"
+  },
+  "paths": {
+    "/api/pay/links/batch": {
+      "post": {
+        "tags": [
+          "SBP Pay Links"
+        ],
+        "summary": "Пакетное создание «вечных» платёжных ссылок СБП",
+        "description": "Создаёт от 1 до 50 постоянных платёжных ссылок для оплаты счетов через ЮKassa (СБП). Операция идемпотентна по полю `external_id`: повторный запрос с тем же `external_id` вернёт ранее созданную ссылку без создания дубликата.",
+        "operationId": "create_pay_links_batch_api_pay_links_batch_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PayLinkBatchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayLinkBatchResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Неверный или отсутствующий заголовок X-API-Key"
+          },
+          "422": {
+            "description": "Ошибка валидации полей запроса"
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ]
+      }
+    }
+  },
+  "webhooks": {
+    "payment.succeeded": {
+      "post": {
+        "summary": "Уведомление об успешной оплате счёта (Сервер 2 → Сервер 1)",
+        "description": "Исходящий webhook-запрос от Сервера 2 к Серверу 1 после подтверждения оплаты счёта в ЮKassa. Запрос отправляется методом POST с заголовком `X-API-Key` для аутентификации.",
+        "operationId": "payment_succeeded_webhookpayment_succeeded_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PaymentSucceededWebhookPayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Уведомление об оплате успешно принято Сервером 1",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "PaymentSucceededWebhookPayload": {
+        "properties": {
+          "event": {
+            "type": "string",
+            "const": "payment.succeeded",
+            "title": "Event",
+            "description": "Тип события уведомления об оплате",
+            "default": "payment.succeeded"
+          },
+          "external_id": {
+            "type": "string",
+            "title": "External Id",
+            "description": "Уникальный внешний ID оплаченного счёта"
+          },
+          "deal_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deal Id",
+            "description": "ID сделки в Битрикс24 (если был передан при создании ссылки)"
+          },
+          "site_key": {
+            "type": "string",
+            "enum": [
+              "april",
+              "kavkaz"
+            ],
+            "title": "Site Key",
+            "description": "Ключ организации ('april' или 'kavkaz')"
+          },
+          "invoice_number": {
+            "type": "string",
+            "title": "Invoice Number",
+            "description": "Номер счёта"
+          },
+          "amount": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "title": "Amount",
+            "description": "Оплаченная сумма в рублях"
+          },
+          "paid_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Paid At",
+            "description": "Дата и время подтверждения оплаты в формате ISO 8601 (UTC)"
+          },
+          "yookassa_payment_id": {
+            "type": "string",
+            "title": "Yookassa Payment Id",
+            "description": "Идентификатор платежа в ЮKassa"
+          }
+        },
+        "type": "object",
+        "required": [
+          "external_id",
+          "site_key",
+          "invoice_number",
+          "amount",
+          "paid_at",
+          "yookassa_payment_id"
+        ],
+        "title": "PaymentSucceededWebhookPayload"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      },
+      "PayLinkBatchRequest": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PayLinkBatchItemRequest"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Items",
+            "description": "Список счетов для пакетной генерации платёжных ссылок (от 1 до 50 элементов)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "PayLinkBatchRequest",
+        "examples": [
+          {
+            "items": [
+              {
+                "amount": 15400,
+                "customer_email": "buh@client-company.ru",
+                "deal_id": "48219",
+                "description": "Информационно-правовое обслуживание ГАРАНТ за декабрь 2026",
+                "external_id": "inv-2026-000145",
+                "invoice_number": "АПР-145/26",
+                "site_key": "april"
+              },
+              {
+                "amount": 28900.5,
+                "customer_email": "finance@partner-skfo.ru",
+                "deal_id": "48220",
+                "description": "Информационно-правовое обслуживание ГАРАНТ за IV квартал 2026",
+                "external_id": "inv-2026-000146",
+                "invoice_number": "АПР-146/26",
+                "site_key": "april"
+              }
+            ]
+          }
+        ]
+      },
+      "PayLinkBatchResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PayLinkBatchItemResponse"
+            },
+            "type": "array",
+            "title": "Items",
+            "description": "Список сгенерированных (или найденных по external_id) платёжных ссылок"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "PayLinkBatchResponse"
+      },
+      "PayLinkBatchItemResponse": {
+        "properties": {
+          "external_id": {
+            "type": "string",
+            "title": "External Id",
+            "description": "Уникальный внешний ID счёта из запроса"
+          },
+          "token": {
+            "type": "string",
+            "title": "Token",
+            "description": "Уникальный короткий токен платёжной ссылки"
+          },
+          "pay_url": {
+            "type": "string",
+            "title": "Pay Url",
+            "description": "Публичный URL страницы оплаты счёта"
+          },
+          "qr_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Qr Url",
+            "description": "URL QR-кода СБП (при наличии; null, если QR формируется при переходе на pay_url)"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "paid"
+            ],
+            "title": "Status",
+            "description": "Текущий статус оплаты счёта ('pending' или 'paid')"
+          }
+        },
+        "type": "object",
+        "required": [
+          "external_id",
+          "token",
+          "pay_url",
+          "status"
+        ],
+        "title": "PayLinkBatchItemResponse"
+      },
+      "PayLinkBatchItemRequest": {
+        "properties": {
+          "external_id": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "External Id",
+            "description": "Уникальный внешний ID счёта для идемпотентности"
+          },
+          "deal_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deal Id",
+            "description": "ID сделки в Битрикс24 (опционально)"
+          },
+          "site_key": {
+            "type": "string",
+            "enum": [
+              "april",
+              "kavkaz"
+            ],
+            "title": "Site Key",
+            "description": "Ключ организации ('april' — ООО фирма «Апрель», 'kavkaz' — ООО «Гарант-Кавказ»)"
+          },
+          "invoice_number": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Invoice Number",
+            "description": "Номер счёта"
+          },
+          "amount": {
+            "type": "number",
+            "maximum": 10000000,
+            "exclusiveMinimum": 0,
+            "title": "Amount",
+            "description": "Сумма счёта в рублях (строго больше 0)"
+          },
+          "customer_email": {
+            "type": "string",
+            "format": "email",
+            "title": "Customer Email",
+            "description": "E-mail клиента для отправки фискального чека (ФФД 1.2)"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Description",
+            "description": "Описание счёта / назначение платежа"
+          }
+        },
+        "type": "object",
+        "required": [
+          "external_id",
+          "site_key",
+          "invoice_number",
+          "amount",
+          "customer_email",
+          "description"
+        ],
+        "title": "PayLinkBatchItemRequest"
+      }
+    },
+    "securitySchemes": {
+      "APIKeyHeader": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-API-Key"
+      }
+    }
+  }
+}

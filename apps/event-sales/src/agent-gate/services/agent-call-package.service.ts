@@ -3,13 +3,13 @@ import {
     Injectable,
     Logger,
     NotFoundException,
+    Optional,
 } from '@nestjs/common';
 import {
     AGENT_ANALYSIS_TYPE,
     AiEntityDto,
     AiService,
     CALL_CLASSIFY_TYPE,
-    CallTypeRegistry,
     CallTypeRegistryService,
     conversationMarkedIds,
     isConversationEarlyRecord,
@@ -19,10 +19,13 @@ import {
 import {
     AgentAiResultDto,
     AgentCallPackageDto,
-    AgentCallTypeProfileDto,
     AgentPendingCallDto,
 } from '../dto/agent-response.dto';
+import { coldSingleCallTypeOf } from '@lib/portal-lib/pbx/pbx-aicall-smart';
+import type { PortalAnalysisRuleCode } from '@lib/portal-lib/store/ai-settings/portal-analysis-rules.types';
+import { AgentAnalysisRulesTagService } from './agent-analysis-rules-tag.service';
 import { AgentBitrixContextService } from './agent-bitrix-context.service';
+import { agentCallTypeProfilesOf } from './agent-call-type-profiles.util';
 import { AgentSpeakerLabelsService } from './agent-speaker-labels.service';
 
 // Ре-экспорты для существующих импортов agent-gate: константы теперь в
@@ -35,7 +38,9 @@ export type { AgentDealCandidates } from './agent-bitrix-context.service';
  * Сборка данных для внешнего агента-аналитика:
  * список ожидающих звонков и полный пакет по звонку (транскрипт,
  * первичные AI-анализы, профили типов, Bitrix-контекст — его собирает
- * AgentBitrixContextService).
+ * AgentBitrixContextService). Тип звонка и профили типов в пакете звонка —
+ * с поправками правил разбора портала (слияние типов, «главное на этапе»,
+ * норма числа вопросов).
  */
 @Injectable()
 export class AgentCallPackageService {
@@ -47,6 +52,7 @@ export class AgentCallPackageService {
         private readonly bitrixContext: AgentBitrixContextService,
         private readonly callTypeRegistry: CallTypeRegistryService,
         private readonly speakerLabels: AgentSpeakerLabelsService,
+        @Optional() private readonly rulesTags?: AgentAnalysisRulesTagService,
     ) {}
 
     /**
@@ -197,7 +203,13 @@ export class AgentCallPackageService {
         const classifyRecord = aiRecords.find(
             record => record.type === CALL_CLASSIFY_TYPE && record.result,
         );
-        const callType = classifyRecord?.result;
+        // Правила разбора портала: тип call на портале с правилом «один
+        // холодный звонок» — это cold; без правил тип и профили прежние.
+        const rules: readonly PortalAnalysisRuleCode[] =
+            row.domain && this.rulesTags
+                ? await this.rulesTags.enabledRules(row.domain)
+                : [];
+        const callType = coldSingleCallTypeOf(classifyRecord?.result, rules);
 
         const bitrixData = await this.bitrixContext.load(row).catch(error => {
             this.logger.warn(
@@ -216,7 +228,7 @@ export class AgentCallPackageService {
                 );
                 return this.callTypeRegistry.builtin();
             });
-        const typeProfiles = this.buildTypeProfiles(registry);
+        const typeProfiles = agentCallTypeProfilesOf(registry, rules);
 
         return {
             call: this.toPendingDto(
@@ -245,27 +257,6 @@ export class AgentCallPackageService {
             return raw as Record<string, unknown>;
         }
         return record.result ? { callType: record.result } : null;
-    }
-
-    /**
-     * Профили типов звонков для агента — из реестра типов (встроенные +
-     * переопределения/дополнения из базы знаний, включая клиентские).
-     */
-    private buildTypeProfiles(
-        registry: CallTypeRegistry,
-    ): Record<string, AgentCallTypeProfileDto> {
-        const profiles: Record<string, AgentCallTypeProfileDto> = {};
-        for (const code of registry.codes) {
-            const profile = registry.types[code];
-            profiles[code] = {
-                focus: profile.focus,
-                sectionRelevance: { ...profile.sectionRelevance },
-                talkRatioNorm: profile.talkRatioNorm,
-                questionsNorm: profile.questionsNorm,
-                knowledgeKind: profile.knowledgeKind,
-            };
-        }
-        return profiles;
     }
 
     private toPendingDto(

@@ -8,6 +8,7 @@ import {
     Post,
 } from '@nestjs/common';
 import {
+    ApiBadRequestResponse,
     ApiBody,
     ApiOkResponse,
     ApiOperation,
@@ -136,6 +137,9 @@ export class PortalAppSettingsController {
                             : {}),
                         ...(descriptor.isList ? { isList: true } : {}),
                         ...(descriptor.pick ? { pick: descriptor.pick } : {}),
+                        ...(descriptor.editor
+                            ? { editor: descriptor.editor }
+                            : {}),
                         group,
                         // Связи отдаём только когда они есть: у настроек
                         // без хуков ответ не меняется.
@@ -196,6 +200,13 @@ export class PortalAppSettingsController {
     @ApiOkResponse({
         description: 'Действующие значения приложения после сохранения.',
         type: Object,
+    })
+    @ApiBadRequestResponse({
+        description:
+            'Значение настройки с JSON-редактором (editor) не разбирается ' +
+            'как JSON (или каталог признаков — не массив): ничего не ' +
+            'сохранено. message — текст с названием настройки и местом ' +
+            'ошибки, setting — код настройки.',
     })
     async save(
         @Param('portalId', ParseIntPipe) portalId: number,

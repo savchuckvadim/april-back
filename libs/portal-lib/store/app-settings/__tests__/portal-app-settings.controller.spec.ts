@@ -89,6 +89,14 @@ describe('PortalAppSettingsController: признак stored', () => {
         expect(setting?.options).toBeUndefined();
         expect(setting?.isList).toBeUndefined();
         expect(setting?.pick).toBeUndefined();
+        expect(setting?.editor).toBeUndefined();
+    });
+
+    it('каталог признаков едет с видом редактора event-tags', async () => {
+        const setting = await findSetting({ event_tags: '[]' }, 'event_tags');
+
+        expect(setting?.editor).toBe('event-tags');
+        expect(setting?.value).toBe('[]');
     });
 
     it('ключ получателей едет с признаком выбора сотрудников', async () => {

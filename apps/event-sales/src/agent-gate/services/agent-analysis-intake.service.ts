@@ -108,16 +108,17 @@ export class AgentAnalysisIntakeService {
                 `Транскрипция ${transcriptionId} не найдена`,
             );
         }
-        // Разбор извне: метка правил — только из известных правил,
-        // включённых у портала (иначе страховка правил сработала бы зря).
-        if (options.verifyRulesTag && dto.versions?.rules) {
-            dto = this.rulesTags
-                ? await this.rulesTags.verified(
-                      row.domain,
-                      transcriptionId,
-                      dto,
-                  )
-                : { ...dto, versions: versionsWithoutRules(dto.versions) };
+        // Разбор извне — по правилам портала: тип звонка («один холодный
+        // звонок»: call — это cold) и метка правил только из известных
+        // правил, включённых у портала (иначе страховка сработала бы зря).
+        if (options.verifyRulesTag && this.rulesTags) {
+            dto = await this.rulesTags.external(
+                row.domain,
+                transcriptionId,
+                dto,
+            );
+        } else if (options.verifyRulesTag && dto.versions?.rules) {
+            dto = { ...dto, versions: versionsWithoutRules(dto.versions) };
         }
 
         // Нормализация и таймкоды цитат (П6) в пределах записи — общий

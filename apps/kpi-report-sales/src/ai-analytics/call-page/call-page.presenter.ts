@@ -5,6 +5,7 @@
  * ссылки), приходит готовым.
  */
 import { methodologyDisplayTitle } from '@lib/call-lib';
+import type { PortalAnalysisRuleCode } from '@lib/portal-lib/store/ai-settings/portal-analysis-rules.types';
 import {
     CALL_PAGE_CHECKPOINT_STATUSES,
     type CallPageCheckpointStatus,
@@ -53,6 +54,11 @@ export interface CallPageSource {
     managerName: string | null;
     smartUrl: string | null;
     crmUrl: string | null;
+    /**
+     * Правила разбора портала: от них зависит только подпись типа звонка.
+     * Не переданы — подпись из справочника, как на портале без правил.
+     */
+    analysisRules?: readonly PortalAnalysisRuleCode[];
 }
 
 const INCOMPLETE_NOTE =
@@ -224,7 +230,9 @@ export function presentCallPage(source: CallPageSource): CallPageContent {
             managerName: source.managerName,
             startedAt: source.call.startedAt?.toISOString() ?? null,
             durationSec,
-            callTypeTitle: callTypeTitle(view.callType),
+            // Сам тип остаётся сохранённым кодом: от него зависят чек-листы
+            // и факты; правила портала меняют только подпись.
+            callTypeTitle: callTypeTitle(view.callType, source.analysisRules),
             callTypeReason: view.callTypeReason,
             hasAudio: source.call.hasAudio,
             smartUrl: source.smartUrl,

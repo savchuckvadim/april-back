@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { plainToInstance } from 'class-transformer';
 import { KnowledgeContentService } from '@lib/ai-rag';
 import { CallTypeDefinition, CallTypeRegistryService } from '@lib/call-lib';
+import { coldSingleCallTypeOf } from '@lib/portal-lib/pbx/pbx-aicall-smart';
 import {
     EnumPortalAppCode,
     PortalAppSettingsService,
@@ -15,6 +16,10 @@ import {
     CALL_DEEP_ANALYSIS_SYSTEM_PROMPT,
     renderCallTypeProfile,
 } from '../contracts/call-deep-analysis.contract';
+import {
+    callTypeProfileWithRules,
+    callTypeTitleWithRules,
+} from '../analysis-rules/analysis-rules.util';
 import {
     NO_PORTAL_PROMPT_SETTINGS,
     portalPromptSettingsOf,
@@ -110,11 +115,13 @@ export class CallDeepAnalysisService {
      * история, CallContextBuilderService.renderForPrompt); опционален —
      * без него разбор работает как раньше.
      * options.model — модель VibeCode из настроек портала (deepAnalysisModel).
+     * Тип задания — `givenCallType` по правилам разбора портала (правило
+     * «один холодный звонок»: call — это cold).
      */
     async run(
         domain: string,
         transcript: string,
-        callType: string | null,
+        givenCallType: string | null,
         passportBlock?: string,
         options?: { model?: string },
     ): Promise<AgentCallAnalysisDto | null> {
@@ -132,10 +139,11 @@ export class CallDeepAnalysisService {
             const longInput = await this.longCall.prepare(domain, transcript, {
                 model: options?.model,
             });
-            const head =
-                (await this.buildSystemPrompt(domain, callType)) +
-                (await this.buildAfterPresentationBlock(domain, callType));
             const portal = await this.portalPromptOf(domain);
+            const callType = coldSingleCallTypeOf(givenCallType, portal.rules);
+            const head =
+                (await this.buildSystemPrompt(domain, callType, portal)) +
+                (await this.buildAfterPresentationBlock(domain, callType));
             // Блок правил разбора портала — только у типов, на которые
             // действует включённое правило; иначе задание прежнее.
             const rules = portalRulesPromptFor(portal, callType);
@@ -146,6 +154,7 @@ export class CallDeepAnalysisService {
                     longInput?.texts.whole ?? transcript,
                     callType,
                     passportBlock,
+                    callTypeTitleWithRules(portal.rules, callType),
                 ),
                 'call_deep_analysis',
                 CALL_DEEP_ANALYSIS_SCHEMA,
@@ -198,14 +207,22 @@ export class CallDeepAnalysisService {
      *
      * Kind методички тоже берём из профиля (knowledgeKind), а не собираем
      * строкой: у клиентского типа звонка он может быть нестандартным.
+     *
+     * Правила разбора портала вправе поправить профиль в задании (название
+     * этапа, «главное на этапе», норма числа вопросов); без правил профиль
+     * как в реестре.
      */
     private async buildSystemPrompt(
         domain: string,
         callType: string | null,
+        portal: Pick<PortalPromptSettings, 'rules'>,
     ): Promise<string> {
         const profile = await this.resolveProfile(domain, callType);
         const basePrompt = profile
-            ? CALL_DEEP_ANALYSIS_SYSTEM_PROMPT + renderCallTypeProfile(profile)
+            ? CALL_DEEP_ANALYSIS_SYSTEM_PROMPT +
+              renderCallTypeProfile(
+                  callTypeProfileWithRules(portal.rules, callType, profile),
+              )
             : CALL_DEEP_ANALYSIS_SYSTEM_PROMPT;
         const kind =
             profile?.knowledgeKind ??

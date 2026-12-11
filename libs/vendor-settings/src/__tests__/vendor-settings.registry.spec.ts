@@ -42,8 +42,11 @@ describe('реестр настроек вендора', () => {
     it('ключи и токен — секреты, адрес и хосты прокси — нет', () => {
         expect([...VENDOR_SECRET_KEYS].sort()).toEqual([
             'ANTHROPIC_API_KEY',
+            'APRIL_CONNECT_PAY_API_KEY',
             'CABINET_TELEGRAM_BOT_TOKEN',
             'CLOUDRU_API_KEY',
+            'DADATA_API_KEY',
+            'DADATA_SECRET_KEY',
             'EGRESS_PROXY_TOKEN',
             'GROQ_API_KEY',
             'LLM_FALLBACK_API_KEY',
