@@ -958,16 +958,19 @@ ${relevance}
  * «паспортом звонка» (слой 0 плана v2: CRM-контекст, направление, история —
  * см. CallContextBuilderService.renderForPrompt). Паспорт идёт ПЕРЕД
  * транскриптом: модель читает контекст до разговора, как это сделал бы РОП.
+ * `typeTitle` — название типа по правилам разбора портала (правило «один
+ * холодный звонок»); не задано — название из справочника типов.
  */
 export function buildDeepAnalysisUserContent(
     transcript: string,
     callType: string | null,
     passportBlock?: string,
+    typeTitle?: string | null,
 ): string {
     // Тип — русским названием: код модель переносила в текст разбора как
     // есть; сам код остаётся рядом только как значение поля callType схемы.
     const typeLine = callType
-        ? `Тип звонка по классификатору: ${callReportCallTypeTitle(callType)} ` +
+        ? `Тип звонка по классификатору: ${typeTitle ?? callReportCallTypeTitle(callType)} ` +
           `(код для поля callType: ${callType}).\n`
         : '';
     const passport = passportBlock ? `${passportBlock}\n\n` : '\n';

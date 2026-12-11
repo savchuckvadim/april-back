@@ -44,6 +44,8 @@ const makeDeps = (options?: {
     settingsError?: boolean;
     /** Тип звонка из уже сделанной записи классификатора этой строки. */
     classifiedType?: string;
+    /** Правила разбора портала (по умолчанию в настройках их нет). */
+    analysisRules?: string[];
 }) => {
     const api = {
         call: jest.fn((method: string, data?: Record<string, unknown>) => {
@@ -213,6 +215,9 @@ const makeDeps = (options?: {
             ? jest.fn().mockRejectedValue(new Error('db down'))
             : jest.fn().mockResolvedValue({
                   ownOrgNames: options?.ownOrgNames ?? [],
+                  ...(options?.analysisRules
+                      ? { analysisRules: options.analysisRules }
+                      : {}),
               }),
     };
     const service = new CallContextBuilderService(
@@ -320,6 +325,47 @@ describe('CallContextBuilderService', () => {
         expect(passport.categoryTitle).toBe('ОП Основная');
         expect(passport.callTypePrior).toEqual(
             expect.objectContaining({ callType: 'call', strength: 'weak' }),
+        );
+    });
+
+    /**
+     * Правило портала «один холодный звонок» (cold_single, 11.12.2026): типа
+     * call на портале нет — ожидаемый тип по стадии сделки становится cold и
+     * в паспорте, и в подсказке классификатору. Без правила (тест выше) и с
+     * другими правилами приор прежний.
+     */
+    it('правило «один холодный звонок»: приор call по стадии сделки становится cold', async () => {
+        const stage = {
+            dealCategory: 28,
+            dealStage: 'SERVICE:NEW',
+            mainDealId: 232,
+            mainDealCategory: 0,
+            mainDealStage: 'APOLOGY',
+        };
+        const merged = await makeDeps({
+            ...stage,
+            analysisRules: ['cold_single'],
+        }).service.build(row() as never);
+
+        expect(merged.callTypePrior).toEqual({
+            callType: 'cold',
+            strength: 'weak',
+            reason: 'сделка на стадии «Не состоялась» воронки «ОП Основная»',
+        });
+
+        const other = makeDeps({
+            ...stage,
+            analysisRules: ['cold_demo', 'no_question_norm'],
+        });
+        const plain = await other.service.build(row() as never);
+        expect(plain.callTypePrior).toEqual(
+            expect.objectContaining({ callType: 'call', strength: 'weak' }),
+        );
+        expect(other.service.renderClassifyHint(plain)).toContain(
+            "ОЖИДАЕМЫЙ ТИП ПО CRM: 'call'",
+        );
+        expect(makeDeps().service.renderClassifyHint(merged)).toContain(
+            "ОЖИДАЕМЫЙ ТИП ПО CRM: 'cold'",
         );
     });
 

@@ -17,6 +17,8 @@ export const PORTAL_ANALYSIS_RULE_CODES = [
     'cold_demo',
     'connection_lost',
     'agreed_step',
+    'cold_single',
+    'no_question_norm',
     'client_story',
 ] as const;
 export type PortalAnalysisRuleCode =
@@ -27,6 +29,8 @@ export const PORTAL_ANALYSIS_RULE = {
     coldDemo: 'cold_demo',
     connectionLost: 'connection_lost',
     agreedStep: 'agreed_step',
+    coldSingle: 'cold_single',
+    noQuestionNorm: 'no_question_norm',
     clientStory: 'client_story',
 } as const satisfies Readonly<Record<string, PortalAnalysisRuleCode>>;
 
@@ -40,6 +44,10 @@ export const PORTAL_ANALYSIS_RULE_TITLES: Readonly<
         'Обрыв связи: пункты «Хвоста» и 5К, не выполненные к моменту обрыва, не оцениваются',
     agreed_step:
         'Итоги разговора: шаг — только обоюдная договорённость; показ назначен, когда названы день и время совместного просмотра; „что предложили“ — комплект и цена',
+    cold_single:
+        'Один холодный звонок: тип „Звонок (цель — презентация)“ не используется, такие звонки считаются холодными; название типа — „Холодный звонок“',
+    no_question_norm:
+        'Норма числа вопросов менеджера не применяется: оценивается, что выяснено и что осталось выяснить',
     client_story:
         'Контекст работы с клиентом: запись менеджера о звонке, хронология по связке сделок и прошлые звонки связки — в определении типа и в разборе',
 };
@@ -55,6 +63,8 @@ export const PORTAL_ANALYSIS_RULE_TAGS: Readonly<
     cold_demo: 'cold-demo',
     connection_lost: 'connection-lost',
     agreed_step: 'agreed-step',
+    cold_single: 'cold-single',
+    no_question_norm: 'no-question-norm',
     client_story: 'client-story',
 };
 

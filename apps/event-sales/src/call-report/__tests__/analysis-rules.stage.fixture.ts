@@ -52,6 +52,11 @@ export function runRulesStage(
             delivered: [],
         }),
     };
+    const focusAnalysis = {
+        runWithOutcome: jest
+            .fn()
+            .mockResolvedValue({ analysis, providerFailure: false }),
+    };
     const processor = new CallReportProcessor(
         {
             executeAnalyze: jest.fn().mockResolvedValue({
@@ -65,11 +70,7 @@ export function runRulesStage(
         { dispatch: jest.fn() } as never,
         { createBaseItem: jest.fn() } as never,
         { run: jest.fn().mockResolvedValue(null) } as never,
-        {
-            runWithOutcome: jest
-                .fn()
-                .mockResolvedValue({ analysis, providerFailure: false }),
-        } as never,
+        focusAnalysis as never,
         {
             build: jest.fn().mockResolvedValue({
                 certainty: 'rich',
@@ -113,6 +114,9 @@ export function runRulesStage(
     return {
         handle: () => processor.handleAnalyze(makeJob()),
         intakeArg,
+        /** Тип задания, с которым конвейер позвал фокус-разбор. */
+        taskCallType: (): unknown =>
+            (focusAnalysis.runWithOutcome.mock.calls[0] as unknown[])[2],
         /** Что ушло в алерт руководителю в день звонка. */
         alerted: (): AgentCallAnalysisDto =>
             (

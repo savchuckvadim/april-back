@@ -53,6 +53,7 @@ import {
     buildRegistryHash,
     CALL_REPORT_REGISTRY_BUILTIN,
 } from '../contracts/call-report-versions.const';
+import { coldSingleCallTypeOf } from '@lib/portal-lib/pbx/pbx-aicall-smart';
 import { analysisRulesTypeShiftNotes } from '../analysis-rules/analysis-rules.util';
 import { analysisWithRules } from '../../agent-gate/services/agent-analysis-rules.util';
 import { CLASSIFY_ESCALATION_CONFIDENCE } from '../services/call-classify-step.service';
@@ -409,18 +410,26 @@ export class CallReportProcessor {
      *
      * Ошибка НЕ роняет джоб: транскрипт, первичный анализ и базовый
      * элемент уже сохранены, разбор дольётся повторным прогоном.
+     *
+     * Тип задания — `givenCallType` по правилам разбора портала («один
+     * холодный звонок»: call — это cold).
      */
     private async runDeepAnalysis(
         transcriptionId: string,
-        callType: string | null,
+        givenCallType: string | null,
         payload: CallReportJobPayload,
         classifyConfidence: number | null = null,
         conversation: ConversationResolution | null = null,
     ): Promise<string | null> {
+        let callType = givenCallType;
         try {
             // Включение и модель шага — из настроек портала (склейка
             // портал → env CALL_REPORT_DEEP_ANALYSIS_ENABLED → дефолт).
             const settings = await this.settingsService.resolve(payload.domain);
+            callType = coldSingleCallTypeOf(
+                givenCallType,
+                settings.analysisRules,
+            );
             if (!settings.deepAnalysisEnabled) {
                 this.logger.log(
                     `Глубокий разбор выключен для ${payload.domain} (настройки/env) — пропуск`,

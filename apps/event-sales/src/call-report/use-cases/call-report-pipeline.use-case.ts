@@ -461,6 +461,8 @@ export class CallReportPipelineUseCase {
             classifyExtra,
             // Приор по CRM: подстраховка при «другое»/неуверенности.
             passport?.callTypePrior ?? null,
+            // Правила разбора портала: слияние типов («один холодный звонок»).
+            settings.analysisRules,
         );
 
         // ГЕЙТЫ ПОСЛЕ КЛАССИФИКАЦИИ (call-duration-gate.util): нерелевантный

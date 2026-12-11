@@ -154,7 +154,8 @@ export class AgentCallTypeProfileDto {
 
     @ApiPropertyOptional({
         description:
-            'Норма числа вопросов менеджера для этого типа. null — не нормируется.',
+            'Норма числа вопросов менеджера для этого типа. null — не нормируется ' +
+            '(в том числе на портале с правилом разбора «нормы числа вопросов нет»).',
         type: Object,
         nullable: true,
         example: { min: 11, max: 14 },
