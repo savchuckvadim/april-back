@@ -1,0 +1,100 @@
+# Compose-проект «cluster» одного узла: MySQL (узел InnoDB Cluster), MySQL Router,
+# Redis и Sentinel. Одинаковый на всех трёх узлах; своё у узла — только в .env.
+# Сборка кластера и порядок первого запуска — infra/ha/README.md.
+#
+# Сеть. MySQL, Redis и Sentinel работают в сети хоста (network_mode: host):
+#   - узел группы должен слушать и сообщать соседям свой адрес WireGuard (${WG_IP});
+#     в обычной сети Docker у контейнера другой адрес, а проброс портов с подменой адресов
+#     путает Group Replication и Sentinel;
+#   - наружу они не видны, потому что слушают только ${WG_IP} и 127.0.0.1 (bind-address),
+#     а не 0.0.0.0. Проброса портов нет — обхода ufw через Docker тоже.
+# Router — в общей сети april с приложениями compose back: они ходят на mysql-router:6446,
+# а сам Router ходит к узлам кластера по адресам WireGuard через хост.
+
+name: cluster
+
+services:
+  mysql:
+    image: mysql:8.4                 # если Docker Hub медленный: mirror.gcr.io/library/mysql:8.4 — тот же образ
+    restart: unless-stopped          # поднимать после падения, перезагрузки и перезапуска при clone
+    network_mode: host
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?задай в .env}
+    command:
+      - --server-id=${NODE_ID:?задай в .env}
+      - --report-host=${WG_IP:?задай в .env}
+      - --bind-address=${WG_IP},127.0.0.1
+      - --mysqlx-bind-address=${WG_IP},127.0.0.1
+      - --innodb-buffer-pool-size=${MYSQL_BUFFER_POOL:-4G}
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./mysql/node.cnf:/etc/mysql/conf.d/node.cnf:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 --silent"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+
+  # Router стартует с настройками из тома router-state. Их ОДИН раз создаёт
+  # ./bootstrap-router.sh (mysqlrouter --bootstrap). Стандартный запуск образа делает bootstrap
+  # при каждом старте и ждёт все узлы кластера — в аварию Router тогда не поднялся бы.
+  # depends_on на mysql нет намеренно: Router должен работать, даже если свой узел MySQL мёртв.
+  mysql-router:
+    image: container-registry.oracle.com/mysql/community-router:8.4
+    restart: unless-stopped
+    entrypoint: ["mysqlrouter"]
+    command: ["--config", "/router/mysqlrouter.conf"]
+    volumes:
+      - router-state:/router
+    networks: [april]
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c '</dev/tcp/127.0.0.1/6446'"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+
+  redis:
+    image: redis:7
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?задай в .env}
+      WG_IP: ${WG_IP}
+      REDIS_INITIAL_PRIMARY: ${REDIS_INITIAL_PRIMARY:?адрес первого главного Redis}
+    entrypoint: ["sh", "/scripts/redis-entrypoint.sh"]
+    volumes:
+      - redis-data:/data
+      - ./redis:/scripts:ro
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" --no-auth-warning ping | grep -q PONG"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+
+  sentinel:
+    image: redis:7
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+      WG_IP: ${WG_IP}
+      REDIS_INITIAL_PRIMARY: ${REDIS_INITIAL_PRIMARY}
+    entrypoint: ["sh", "/scripts/sentinel-entrypoint.sh"]
+    volumes:
+      - sentinel-data:/data      # Sentinel переписывает свой конфиг — он должен жить в томе
+      - ./redis:/scripts:ro
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -p 26379 ping | grep -q PONG"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+
+networks:
+  april:
+    external: true
+
+volumes:
+  mysql-data: {}
+  router-state: {}
+  redis-data: {}
+  sentinel-data: {}

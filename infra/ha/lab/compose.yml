@@ -1,0 +1,109 @@
+# Локальная лаборатория кластера: три узла MySQL, Router, три Redis и три Sentinel
+# на одном компьютере. Конфиги — те же, что у настоящих узлов (../cluster).
+# Сеть lab изображает WireGuard: у каждого узла постоянный адрес 172.30.0.1N.
+#
+#   infra/ha/lab/lab.sh up          # поднять, собрать кластер, запустить Router
+#   infra/ha/lab/lab.sh status
+#   infra/ha/lab/lab.sh test-failover
+#   infra/ha/lab/lab.sh down
+#
+# Наружу публикуется только Router на 127.0.0.1:16446 — на компьютере уже могут
+# работать свои MySQL и Redis на стандартных портах.
+
+name: ha-lab
+
+x-mysql: &mysql
+  # Конфиг копируется в образ, а не монтируется: с Windows файл приходит с правами 777,
+  # и MySQL игнорирует «доступный всем на запись» конфиг. На Linux-узлах (../cluster) монтирование работает.
+  image: ha-lab-mysql:8.4
+  build:
+    context: ../cluster/mysql
+    dockerfile_inline: |
+      FROM mirror.gcr.io/library/mysql:8.4
+      COPY node.cnf /etc/mysql/conf.d/node.cnf
+      RUN chmod 644 /etc/mysql/conf.d/node.cnf
+  # clone перезапускает узел командой RESTART, а без «надзирателя» это обычная остановка с кодом 0:
+  # нужна политика, которая поднимает контейнер после любого выхода
+  restart: unless-stopped
+  environment:
+    MYSQL_ROOT_PASSWORD: labroot
+    MYSQL_ROOT_HOST: "%"
+  healthcheck:
+    test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -plabroot --silent"]
+    interval: 5s
+    timeout: 3s
+    retries: 20
+
+x-redis: &redis
+  image: redis:7
+  entrypoint: ["sh", "/scripts/redis-entrypoint.sh"]
+  volumes: ["../cluster/redis:/scripts:ro"]
+
+x-sentinel: &sentinel
+  image: redis:7
+  entrypoint: ["sh", "/scripts/sentinel-entrypoint.sh"]
+  volumes: ["../cluster/redis:/scripts:ro"]
+
+services:
+  mysql1:
+    <<: *mysql
+    hostname: mysql1
+    command: [--server-id=1, --report-host=172.30.0.11, --innodb-buffer-pool-size=256M]
+    networks: {lab: {ipv4_address: 172.30.0.11}}
+  mysql2:
+    <<: *mysql
+    hostname: mysql2
+    command: [--server-id=2, --report-host=172.30.0.12, --innodb-buffer-pool-size=256M]
+    networks: {lab: {ipv4_address: 172.30.0.12}}
+  mysql3:
+    <<: *mysql
+    hostname: mysql3
+    command: [--server-id=3, --report-host=172.30.0.13, --innodb-buffer-pool-size=256M]
+    networks: {lab: {ipv4_address: 172.30.0.13}}
+
+  # Router запускается с настройками из тома router-state, которые один раз создаёт
+  # `lab.sh up` (mysqlrouter --bootstrap). Стандартный запуск образа делает bootstrap при
+  # каждом старте и ждёт ВСЕ узлы кластера — в аварию Router тогда не поднялся бы.
+  router:
+    image: container-registry.oracle.com/mysql/community-router:8.4
+    profiles: [router]
+    restart: unless-stopped
+    entrypoint: ["mysqlrouter"]
+    command: ["--config", "/router/mysqlrouter.conf"]
+    volumes: ["router-state:/router"]
+    ports: ["127.0.0.1:16446:6446"]
+    networks: {lab: {ipv4_address: 172.30.0.20}}
+
+  redis1:
+    <<: *redis
+    environment: {REDIS_PASSWORD: labredis, WG_IP: 172.30.0.31, REDIS_INITIAL_PRIMARY: 172.30.0.31}
+    networks: {lab: {ipv4_address: 172.30.0.31}}
+  redis2:
+    <<: *redis
+    environment: {REDIS_PASSWORD: labredis, WG_IP: 172.30.0.32, REDIS_INITIAL_PRIMARY: 172.30.0.31}
+    networks: {lab: {ipv4_address: 172.30.0.32}}
+  redis3:
+    <<: *redis
+    environment: {REDIS_PASSWORD: labredis, WG_IP: 172.30.0.33, REDIS_INITIAL_PRIMARY: 172.30.0.31}
+    networks: {lab: {ipv4_address: 172.30.0.33}}
+
+  sentinel1:
+    <<: *sentinel
+    environment: {REDIS_PASSWORD: labredis, WG_IP: 172.30.0.41, REDIS_INITIAL_PRIMARY: 172.30.0.31}
+    networks: {lab: {ipv4_address: 172.30.0.41}}
+  sentinel2:
+    <<: *sentinel
+    environment: {REDIS_PASSWORD: labredis, WG_IP: 172.30.0.42, REDIS_INITIAL_PRIMARY: 172.30.0.31}
+    networks: {lab: {ipv4_address: 172.30.0.42}}
+  sentinel3:
+    <<: *sentinel
+    environment: {REDIS_PASSWORD: labredis, WG_IP: 172.30.0.43, REDIS_INITIAL_PRIMARY: 172.30.0.31}
+    networks: {lab: {ipv4_address: 172.30.0.43}}
+
+networks:
+  lab:
+    ipam:
+      config: [{subnet: 172.30.0.0/24}]
+
+volumes:
+  router-state: {}
