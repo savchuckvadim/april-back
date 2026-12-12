@@ -1,0 +1,10 @@
+{
+  "name": "ha-lab-app",
+  "private": true,
+  "type": "module",
+  "description": "Тестовое приложение лаборатории кластера: MySQL через Router, Redis через Sentinel",
+  "dependencies": {
+    "ioredis": "^5.6.0",
+    "mysql2": "^3.14.0"
+  }
+}

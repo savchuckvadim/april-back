@@ -11,6 +11,9 @@
 #   lab.sh set-expel S     через сколько секунд исключать пропавший узел (expelTimeout)
 #   lab.sh test-two-down   погасить два узла с главным: запись встаёт; восстановить вручную
 #   lab.sh test-redis-failover  писать в Redis через Sentinel, убить главный Redis
+#   lab.sh obs-up          тестовое приложение + мониторинг (Grafana http://127.0.0.1:13000)
+#   lab.sh load [RPS] [время]      нагрузка k6 на приложение, метрики — в Grafana
+#   lab.sh test-failover-load [RPS] падение главного MySQL под нагрузкой k6
 #   lab.sh down            остановить и удалить всё вместе с данными
 #
 # Пользователи как на проде: root — служебные операции на узле, clusteradmin — управление
@@ -85,11 +88,19 @@ cmd_up() {
     sql "$(primary)" "CREATE DATABASE IF NOT EXISTS lab;
         CREATE TABLE IF NOT EXISTS lab.t (id INT PRIMARY KEY, at DATETIME(3), node VARCHAR(20));
         CREATE USER IF NOT EXISTS '$APP'@'%' IDENTIFIED BY '$APP_PW';
-        GRANT SELECT, INSERT, UPDATE, DELETE ON lab.* TO '$APP'@'%';"
+        GRANT SELECT, INSERT, UPDATE, DELETE ON lab.* TO '$APP'@'%';
+        CREATE TABLE IF NOT EXISTS lab.orders (id BIGINT AUTO_INCREMENT PRIMARY KEY, payload VARCHAR(200),
+            node VARCHAR(20), created_at DATETIME(3) DEFAULT CURRENT_TIMESTAMP(3));
+        GRANT SELECT ON performance_schema.replication_group_members TO '$APP'@'%';
+        CREATE USER IF NOT EXISTS 'exporter'@'%' IDENTIFIED BY 'labexporter' WITH MAX_USER_CONNECTIONS 3;
+        GRANT PROCESS, REPLICATION CLIENT, SELECT ON *.* TO 'exporter'@'%';"
 
     # Router подключается к кластеру ОДИН раз, настройки — в томе router-state.
     # Дальше он стартует с этих настроек и не зависит от того, жив ли конкретный узел.
-    if ! dc --profile router run --rm --no-deps -T --entrypoint sh router -c 'test -f /router/mysqlrouter.conf'; then
+    # Проверяем том напрямую: временный контейнер compose получил бы тот же постоянный адрес,
+    # что у работающего Router, и упал бы с «адрес занят»
+    if ! docker run --rm --entrypoint sh -v "${P}_router-state:/router" container-registry.oracle.com/mysql/community-router:8.4 \
+            -c 'test -f /router/mysqlrouter.conf'; then
         log "подключение Router к кластеру (bootstrap)"
         # образ работает от mysqlrouter (uid 999), а новый том Docker создаёт с владельцем root
         dc --profile router run --rm --no-deps -T --user root --entrypoint chown router 999:999 /router
@@ -297,13 +308,42 @@ cmd_test_redis_failover() {
     docker rm -f ${P}-rwriter >/dev/null
 }
 
+# ---------- мониторинг и нагрузка ----------
+cmd_obs_up() {
+    log "тестовое приложение, сборщики метрик, Prometheus, Grafana"
+    dc --profile obs up -d --build
+    local t=0
+    until curl -s -m 2 http://127.0.0.1:13001/healthz >/dev/null; do
+        sleep 2; t=$((t + 2)); [ $t -lt 120 ] || { log "приложение не ответило"; exit 1; }
+    done
+    log "Grafana: http://127.0.0.1:13000  Prometheus: http://127.0.0.1:19090  приложение: http://127.0.0.1:13001"
+    log "готовность приложения: $(curl -s -m 5 http://127.0.0.1:13001/health/ready)"
+}
+
+# Нагрузка k6 на тестовое приложение: lab.sh load [запросов/с] [длительность]
+cmd_load() {
+    dc --profile load run --rm k6 run -o experimental-prometheus-rw \
+        -e RATE="${1:-50}" -e DURATION="${2:-2m}" /scripts/load.js
+}
+
+# Падение главного MySQL под нагрузкой k6: что почувствуют пользователи
+cmd_test_failover_load() {
+    local p; p=$(primary); [ -n "$p" ] || { log "нет главного"; exit 1; }
+    log "главный — узел $p. Нагрузка k6 ${1:-50} запросов/с на 3 минуты; через 60 с роняю главный"
+    ( sleep 60; cmd_kill "$p"; sleep 60; cmd_start "$p" ) &
+    cmd_load "${1:-50}" 3m || true
+    wait
+    wait_online "$p" || true
+    cmd_status
+}
+
 cmd_set_expel() {
     local p; p=$(primary); [ -n "$p" ] || { log "нет главного"; exit 1; }
     sh_js "$p" "dba.getCluster().setOption('expelTimeout', $1)"
     log "expelTimeout = $(sql "$p" "SELECT @@group_replication_member_expel_timeout")"
 }
 
-cmd_down() { dc --profile router down -v; docker rm -f ${P}-writer ${P}-rwriter >/dev/null 2>&1 || true; }
+cmd_down() { dc --profile router --profile obs --profile load down -v; docker rm -f ${P}-writer ${P}-rwriter >/dev/null 2>&1 || true; }
 
 case "${1:-}" in
     up|status|down) "cmd_$1" ;;
@@ -313,5 +353,8 @@ case "${1:-}" in
     set-expel) cmd_set_expel "${2:?секунды}" ;;
     test-two-down) cmd_test_two_down ;;
     test-redis-failover) cmd_test_redis_failover ;;
-    *) sed -n '2,17p' "$0"; exit 1 ;;
+    obs-up) cmd_obs_up ;;
+    load) cmd_load "${2:-50}" "${3:-2m}" ;;
+    test-failover-load) cmd_test_failover_load "${2:-50}" ;;
+    *) sed -n '2,21p' "$0"; exit 1 ;;
 esac
