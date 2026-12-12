@@ -64,7 +64,8 @@ cmd_fetch() {
 }
 
 # Значение переменной из .env-файла (без кавычек).
-env_value() { grep -E "^$2=" "$1" | tail -n1 | cut -d= -f2- | sed -e 's/^["'\'']//' -e 's/["'\'']$//'; }
+# .env с прода может быть с CRLF (правился в Windows): без tr -d '\r' порт приходит как «5037\r» и curl не соединяется.
+env_value() { tr -d '\r' < "$1" | grep -E "^$2=" | tail -n1 | cut -d= -f2- | sed -e 's/^["'\'']//' -e 's/["'\'']$//'; }
 
 cmd_restore() {
     local tmp="$STATE_DIR/restore/$(date +%Y%m%d-%H%M%S)"
@@ -149,7 +150,7 @@ cmd_check() {
     while IFS='=' read -r name port; do
         case "$name" in REDIS_*|GOTENBERG_*|DB_*|CLICKHOUSE_*|PROMETHEUS_*|GRAFANA_*) continue ;; esac
         targets+=("back:${name%_HOST_PORT}:$port:/api/health")
-    done < <(grep -E '^[A-Z_]+_HOST_PORT=[0-9]+' "$BACK_DIR/infra/compose/ports.env")
+    done < <(tr -d '\r' < "$BACK_DIR/infra/compose/ports.env" | grep -E '^[A-Z_]+_HOST_PORT=[0-9]+')
     # Только фронты, которые есть в compose: в .env прода остаются порты выведенных (alfa).
     local services
     services=$(front_compose config --services 2>/dev/null || true)
@@ -157,7 +158,7 @@ cmd_check() {
         local svc="front-$(echo "${name#PORT_}" | tr 'A-Z_' 'a-z-')"
         grep -qx "$svc" <<< "$services" || continue
         targets+=("front:${name#PORT_}:$port:/")
-    done < <(grep -E '^PORT_[A-Z_]+=[0-9]+' "$FRONT_DIR/.env" 2>/dev/null || true)
+    done < <(tr -d '\r' < "$FRONT_DIR/.env" 2>/dev/null | grep -E '^PORT_[A-Z_]+=[0-9]+' || true)
     for t in "${targets[@]}"; do
         IFS=: read -r _ name port path <<< "$t"
         # Своё ожидание на каждое приложение: упавшее не съедает время остальных.
