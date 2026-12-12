@@ -45,6 +45,16 @@
 PROD_SSH=root@<адрес прода> infra/mirror-host/provision.sh april-mirror2   # ssh-хост из ~/.ssh/config
 ```
 
+Поменялись только скрипты зеркала (`host/`, `stack/`, `backup-pull.sh`) — после слияния в
+`monorepo` достаточно обновить их, без переустановки:
+
+```bash
+infra/mirror-host/provision.sh --kit-only april-mirror2   # скрипты из origin/monorepo
+```
+
+Берёт файлы из ветки на GitHub (не из рабочей копии), во время ночного цикла отказывается,
+прежняя версия остаётся в `/opt/april-mirror/kit.old`.
+
 Новый сервер: сначала положить свой ключ в `/root/.ssh/authorized_keys`. После установки
 скрипт печатает строку ключа зеркала — её добавить на проде в
 `/root/.ssh/authorized_keys` (принудительная команда уже в строке). Затем:
