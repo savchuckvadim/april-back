@@ -15,7 +15,7 @@ import { DataImportWriteJobData } from '../write/data-import-write.job';
 import { DataImportStatusUseCase } from './data-import-status.use-case';
 
 export const DATA_IMPORT_ROLLBACK_FORBIDDEN =
-    'Откатить загрузку может только тот, кто её загрузил или запустил, и суперпользователь April.';
+    'Откатить загрузку может только её автор (тот, кто загрузил файл) и суперпользователь April.';
 export const DATA_IMPORT_ROLLBACK_WRITE_RUNNING =
     'Идёт запись — сначала остановите её, затем откатывайте.';
 export const DATA_IMPORT_ROLLBACK_NOTHING =

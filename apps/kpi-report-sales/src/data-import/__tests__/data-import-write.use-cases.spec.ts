@@ -79,6 +79,7 @@ const setup = async (
             queue as unknown as QueueDispatcherService,
             settings as unknown as DataImportSettingsResolver,
             pbx as unknown as PBXService,
+            access,
         ),
         rollback: new DataImportRollbackUseCase(
             store,
@@ -102,7 +103,8 @@ const READY = {
 };
 const startDto = {
     domain: DOMAIN,
-    requesterUserId: '20',
+    // '10' — автор загрузки в фикстуре.
+    requesterUserId: '10',
     responsibleIds: [5, 5, 6],
     actions: {
         matchedCompanies: 'skip' as const,
@@ -134,7 +136,7 @@ describe('запуск записи', () => {
                 domain: DOMAIN,
                 importId: 'imp1',
                 runId: session?.writeRunId,
-                requesterUserId: '20',
+                requesterUserId: '10',
                 socketId: 's1',
             },
             `data-import:write:imp1:${session?.writeRunId}`,
@@ -172,25 +174,57 @@ describe('запуск записи', () => {
     });
 });
 
+describe('чья загрузка (решение владельца 12.12.2026)', () => {
+    it('чужую загрузку запустить нельзя — 403; суперпользователю можно', async () => {
+        const stranger = await setup(READY);
+        await expect(
+            stranger.start.execute('imp1', {
+                ...startDto,
+                requesterUserId: '99',
+            }),
+        ).rejects.toBeInstanceOf(ForbiddenException);
+        expect(stranger.queue.dispatch).not.toHaveBeenCalled();
+
+        const su = await setup(READY, { superUser: true });
+        await su.start.execute('imp1', { ...startDto, requesterUserId: '99' });
+        expect(su.queue.dispatch).toHaveBeenCalled();
+    });
+
+    it('запустивший запись, но не автор, не может ни остановить, ни откатить', async () => {
+        const { cancel, rollback } = await setup({
+            ...READY,
+            status: DATA_IMPORT_STATUS.write_done,
+            writeStartedByUserId: '20',
+            writeRunId: 'run',
+        });
+        await expect(
+            rollback.execute('imp1', { domain: DOMAIN, requesterUserId: '20' }),
+        ).rejects.toBeInstanceOf(ForbiddenException);
+        await expect(
+            cancel.execute('imp1', { domain: DOMAIN, requesterUserId: '20' }),
+        ).rejects.toBeInstanceOf(ForbiddenException);
+    });
+});
+
 describe('остановка записи', () => {
     it('ждущая запись снимается сразу (write_cancelled), идущая — флагом', async () => {
         const queued = await setup({
             status: DATA_IMPORT_STATUS.write_queued,
-            writeStartedByUserId: '20',
+            writeStartedByUserId: '10',
         });
         const view = await queued.cancel.execute('imp1', {
             domain: DOMAIN,
-            requesterUserId: '20',
+            requesterUserId: '10',
         });
         expect(view.session.status).toBe('write_cancelled');
 
         const running = await setup({
             status: DATA_IMPORT_STATUS.write_running,
-            writeStartedByUserId: '20',
+            writeStartedByUserId: '10',
         });
         await running.cancel.execute('imp1', {
             domain: DOMAIN,
-            requesterUserId: '20',
+            requesterUserId: '10',
         });
         expect(await running.store.isCancelRequested(DOMAIN, 'imp1')).toBe(
             true,

@@ -18,10 +18,7 @@ import {
     ApiParam,
     ApiTags,
 } from '@nestjs/swagger';
-import {
-    PORTAL_SESSION_VIEW_AS_FORBIDDEN_DESCRIPTION,
-    PortalSessionProtected,
-} from '@lib/auth';
+import { PortalSessionProtected } from '@lib/auth';
 import {
     DataImportListResponseDto,
     DataImportWriteStartResponseDto,
@@ -32,6 +29,10 @@ import {
     DataImportRollbackRequestDto,
     DataImportWriteStartRequestDto,
 } from './dto/data-import-write-request.dto';
+import {
+    DATA_IMPORT_START_FORBIDDEN,
+    dataImportForbiddenDescription,
+} from './services/data-import-access.service';
 import { DataImportReadProtected } from './services/data-import-read-protected.decorator';
 import { DataImportListUseCase } from './use-cases/data-import-list.use-case';
 import {
@@ -49,11 +50,6 @@ const IMPORT_ID_PARAM = {
     description: 'Номер загрузки из ответа POST data-import/preview.',
     example: '9f1c2e0b7a4d4e7f8a1b2c3d4e5f6a7b',
 } as const;
-
-/** 403 отката одним описанием: чужая сессия или не своя загрузка. */
-const ROLLBACK_FORBIDDEN_DESCRIPTION =
-    `${PORTAL_SESSION_VIEW_AS_FORBIDDEN_DESCRIPTION} Либо сессия своя, но ` +
-    `загрузка чужая: ${DATA_IMPORT_ROLLBACK_FORBIDDEN}`;
 
 /**
  * Запись загрузки в Битрикс, её откат и список загрузок портала. Работа —
@@ -93,13 +89,18 @@ export class DataImportWriteController {
         return this.list.execute(query.domain);
     }
 
+    @ApiForbiddenResponse({
+        description: dataImportForbiddenDescription(
+            DATA_IMPORT_START_FORBIDDEN,
+        ),
+    })
     @PortalSessionProtected({ enforce: true, viewAs: false })
     @Post(':importId/start')
     @HttpCode(200)
     @ApiOperation({
         summary: 'Запустить или продолжить запись загрузки в Битрикс',
         description:
-            'После проверки дублей ставит запись в очередь: компании пачками (компания → реквизит «Организация»/«ИП» по ИНН с юр. адресом → контакты), с паузами между пачками и лимитом одновременных загрузок портала. Новые компании распределяются между ответственными поровну; совпавшие с порталом по умолчанию дописываются (только пустые поля, ответственный не меняется). Каждая созданная сущность помечается меткой загрузки. Повторный вызов продолжает с места остановки, уже записанное пропускается. В ответе — замечания preflight: какие колонки пропустятся. Ход — WS data-import:write:*; итог — в GET data-import/:importId и колокольчике Битрикса запустившего. Нужен ключ сессии портала (Bearer), он проверяется всегда; запуск — только от своего имени.',
+            'После проверки дублей ставит запись в очередь: компании пачками (компания → реквизит «Организация»/«ИП» по ИНН с юр. адресом → контакты), с паузами между пачками и лимитом одновременных загрузок портала. Новые компании распределяются между ответственными поровну; совпавшие с порталом по умолчанию дописываются (только пустые поля, ответственный не меняется). Каждая созданная сущность помечается меткой загрузки. Повторный вызов продолжает с места остановки, уже записанное пропускается. В ответе — замечания preflight: какие колонки пропустятся. Ход — WS data-import:write:*; итог — в GET data-import/:importId и колокольчике Битрикса запустившего. Запускать может автор загрузки и суперпользователь April (иначе 403). Нужен ключ сессии портала (Bearer), он проверяется всегда; запуск — только от своего имени.',
     })
     @ApiParam(IMPORT_ID_PARAM)
     @ApiBody({
@@ -122,7 +123,11 @@ export class DataImportWriteController {
 
     // Стоит выше @PortalSessionProtected, значит применяется последним:
     // описание 403 с обеими причинами не затирается описанием пометки сессии.
-    @ApiForbiddenResponse({ description: ROLLBACK_FORBIDDEN_DESCRIPTION })
+    @ApiForbiddenResponse({
+        description: dataImportForbiddenDescription(
+            DATA_IMPORT_ROLLBACK_FORBIDDEN,
+        ),
+    })
     @PortalSessionProtected({ enforce: true, viewAs: false })
     @Post(':importId/rollback')
     @HttpCode(200)

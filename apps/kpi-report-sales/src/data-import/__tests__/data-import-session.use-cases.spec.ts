@@ -1,4 +1,8 @@
-import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import {
+    ConflictException,
+    ForbiddenException,
+    NotFoundException,
+} from '@nestjs/common';
 import { BxSuperUserService } from '@lib/bx-department/services/bx-super-user.service';
 import { JobNames, QueueDispatcherService, QueueNames } from '@/modules/queue';
 import { DATA_IMPORT_STATUS } from '../constants/data-import.const';
@@ -19,6 +23,9 @@ const setup = async (
     const queue = { dispatch: jest.fn().mockResolvedValue({}) };
     const notifier = { notify: jest.fn() };
     const superUsers = { isSuperUser: jest.fn().mockResolvedValue(superUser) };
+    const access = new DataImportAccessService(
+        superUsers as unknown as BxSuperUserService,
+    );
     return {
         store,
         queue,
@@ -28,20 +35,20 @@ const setup = async (
             store,
             status,
             queue as unknown as QueueDispatcherService,
+            access,
         ),
         cancel: new DataImportCancelUseCase(
             store,
             status,
-            new DataImportAccessService(
-                superUsers as unknown as BxSuperUserService,
-            ),
+            access,
             notifier as unknown as DataImportNotifier,
         ),
     };
 };
 
 describe('запуск проверки дублей', () => {
-    const dto = { domain: DOMAIN, requesterUserId: '20', socketId: 's1' };
+    // '10' — автор загрузки в фикстуре.
+    const dto = { domain: DOMAIN, requesterUserId: '10', socketId: 's1' };
 
     it('ставит задачу в очередь загрузок с номером запуска и снимает старую отмену', async () => {
         const { start, store, queue } = await setup();
@@ -50,7 +57,7 @@ describe('запуск проверки дублей', () => {
         const view = await start.execute('imp1', dto);
 
         expect(view.session.status).toBe('duplicates_queued');
-        expect(view.session.duplicatesStartedByUserId).toBe('20');
+        expect(view.session.duplicatesStartedByUserId).toBe('10');
         expect(await store.isCancelRequested(DOMAIN, 'imp1')).toBe(false);
         const session = await store.getSession(DOMAIN, 'imp1');
         expect(queue.dispatch).toHaveBeenCalledWith(
@@ -60,7 +67,7 @@ describe('запуск проверки дублей', () => {
                 domain: DOMAIN,
                 importId: 'imp1',
                 runId: session?.runId,
-                requesterUserId: '20',
+                requesterUserId: '10',
                 socketId: 's1',
             },
             'data-import:duplicates:imp1',
@@ -82,6 +89,38 @@ describe('запуск проверки дублей', () => {
         expect(done.queue.dispatch).not.toHaveBeenCalled();
         await done.start.execute('imp1', { ...dto, forceRefresh: true });
         expect(done.queue.dispatch).toHaveBeenCalledTimes(1);
+    });
+
+    it('чужую загрузку запустить нельзя — 403; суперпользователю можно', async () => {
+        const stranger = await setup();
+        await expect(
+            stranger.start.execute('imp1', { ...dto, requesterUserId: '99' }),
+        ).rejects.toBeInstanceOf(ForbiddenException);
+        expect(stranger.queue.dispatch).not.toHaveBeenCalled();
+
+        const su = await setup({}, true);
+        await su.start.execute('imp1', { ...dto, requesterUserId: '99' });
+        expect(su.queue.dispatch).toHaveBeenCalledTimes(1);
+    });
+
+    it('после начала записи проверка не перезапускается — 409; после отката можно', async () => {
+        for (const status of [
+            DATA_IMPORT_STATUS.write_running,
+            DATA_IMPORT_STATUS.write_done,
+            DATA_IMPORT_STATUS.write_failed,
+            DATA_IMPORT_STATUS.rollback_running,
+        ]) {
+            const { start, queue } = await setup({ status });
+            await expect(
+                start.execute('imp1', { ...dto, forceRefresh: true }),
+            ).rejects.toBeInstanceOf(ConflictException);
+            expect(queue.dispatch).not.toHaveBeenCalled();
+        }
+        const rolledBack = await setup({
+            status: DATA_IMPORT_STATUS.rollback_done,
+        });
+        await rolledBack.start.execute('imp1', dto);
+        expect(rolledBack.queue.dispatch).toHaveBeenCalledTimes(1);
     });
 
     it('чужой портал или устаревшая загрузка — 404', async () => {
@@ -112,11 +151,11 @@ describe('остановка проверки дублей', () => {
     it('идущая — только флаг, статус меняет воркер', async () => {
         const { cancel, store } = await setup({
             status: DATA_IMPORT_STATUS.duplicates_running,
-            duplicatesStartedByUserId: '20',
+            duplicatesStartedByUserId: '10',
         });
         const view = await cancel.execute('imp1', {
             domain: DOMAIN,
-            requesterUserId: '20',
+            requesterUserId: '10',
         });
         expect(view.session.status).toBe('duplicates_running');
         expect(await store.isCancelRequested(DOMAIN, 'imp1')).toBe(true);

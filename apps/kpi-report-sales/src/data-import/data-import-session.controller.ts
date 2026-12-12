@@ -10,6 +10,8 @@ import {
 import {
     ApiBearerAuth,
     ApiBody,
+    ApiConflictResponse,
+    ApiForbiddenResponse,
     ApiNotFoundResponse,
     ApiOkResponse,
     ApiOperation,
@@ -23,9 +25,19 @@ import {
     DataImportStatusQueryDto,
 } from './dto/data-import-request.dto';
 import { DataImportStatusResponseDto } from './dto/data-import-session.dto';
+import {
+    DATA_IMPORT_START_FORBIDDEN,
+    dataImportForbiddenDescription,
+} from './services/data-import-access.service';
 import { DataImportReadProtected } from './services/data-import-read-protected.decorator';
-import { DataImportCancelUseCase } from './use-cases/data-import-cancel.use-case';
-import { DataImportDuplicatesStartUseCase } from './use-cases/data-import-duplicates-start.use-case';
+import {
+    DATA_IMPORT_CANCEL_FORBIDDEN,
+    DataImportCancelUseCase,
+} from './use-cases/data-import-cancel.use-case';
+import {
+    DATA_IMPORT_DUPLICATES_AFTER_WRITE,
+    DataImportDuplicatesStartUseCase,
+} from './use-cases/data-import-duplicates-start.use-case';
 import {
     DATA_IMPORT_NOT_FOUND,
     DataImportStatusUseCase,
@@ -86,6 +98,11 @@ export class DataImportSessionController {
         });
     }
 
+    @ApiForbiddenResponse({
+        description: dataImportForbiddenDescription(
+            DATA_IMPORT_START_FORBIDDEN,
+        ),
+    })
     @PortalSessionProtected({ enforce: true, viewAs: false })
     @Post(':importId/duplicates')
     @HttpCode(200)
@@ -98,7 +115,9 @@ export class DataImportSessionController {
             'ничего не пишется. Ответ сразу; ход — WS-событиями ' +
             'data-import:duplicates:progress/done/error/cancelled и GET ' +
             'data-import/:importId. Идущая проверка не дублируется, готовая ' +
-            'перезапускается только с forceRefresh. Нужен ключ сессии портала ' +
+            'перезапускается только с forceRefresh; после начала записи — ' +
+            'только после отката (409). Запускать может автор загрузки и ' +
+            'суперпользователь April (иначе 403). Нужен ключ сессии портала ' +
             '(Bearer), он проверяется всегда; запуск — только от своего имени.',
     })
     @ApiParam(IMPORT_ID_PARAM)
@@ -111,6 +130,7 @@ export class DataImportSessionController {
         description: 'Состояние загрузки после постановки в очередь.',
     })
     @ApiNotFoundResponse({ description: DATA_IMPORT_NOT_FOUND })
+    @ApiConflictResponse({ description: DATA_IMPORT_DUPLICATES_AFTER_WRITE })
     async startDuplicates(
         @Param('importId') importId: string,
         @Body() dto: DataImportDuplicatesStartRequestDto,
@@ -118,6 +138,11 @@ export class DataImportSessionController {
         return this.start.execute(importId, dto);
     }
 
+    @ApiForbiddenResponse({
+        description: dataImportForbiddenDescription(
+            DATA_IMPORT_CANCEL_FORBIDDEN,
+        ),
+    })
     @PortalSessionProtected({ enforce: true, viewAs: false })
     @Post(':importId/cancel')
     @HttpCode(200)
@@ -125,9 +150,8 @@ export class DataImportSessionController {
         summary: 'Остановить проверку дублей или запись',
         description:
             'Останавливает ждущую или идущую проверку дублей или запись ' +
-            'загрузки в Битрикс. Остановить может тот, кто загрузил файл, ' +
-            'запустил проверку или запись, и суперпользователь April (иначе ' +
-            '403). Ждущая задача снимается сразу, идущая — перед следующей ' +
+            'загрузки в Битрикс. Остановить может автор загрузки (тот, кто ' +
+            'загрузил файл) и суперпользователь April (иначе 403). Ждущая задача снимается сразу, идущая — перед следующей ' +
             'пачкой. Остановленную запись продолжает POST data-import/:importId/start. ' +
             'Нужен ключ сессии портала (Bearer), он проверяется всегда; ' +
             'остановка — только от своего имени.',

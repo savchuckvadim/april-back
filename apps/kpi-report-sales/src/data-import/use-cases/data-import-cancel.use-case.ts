@@ -15,8 +15,8 @@ import { DataImportSessionStore } from '../session/data-import-session.store';
 import { DataImportStatusUseCase } from './data-import-status.use-case';
 
 export const DATA_IMPORT_CANCEL_FORBIDDEN =
-    'Остановить загрузку может только тот, кто загрузил файл, запустил ' +
-    'проверку или запись, и суперпользователь April.';
+    'Остановить загрузку может только её автор (тот, кто загрузил файл) ' +
+    'и суперпользователь April.';
 
 /** Ждущая очереди задача → в какое состояние её снимаем и каким событием. */
 const QUEUED_CANCEL: Partial<

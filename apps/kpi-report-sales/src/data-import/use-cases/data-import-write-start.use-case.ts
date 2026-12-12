@@ -15,6 +15,10 @@ import {
 } from '../constants/data-import.const';
 import { DataImportWriteStartResponseDto } from '../dto/data-import-list.dto';
 import { DataImportWriteStartRequestDto } from '../dto/data-import-write-request.dto';
+import {
+    DATA_IMPORT_START_FORBIDDEN,
+    DataImportAccessService,
+} from '../services/data-import-access.service';
 import { DataImportSettingsResolver } from '../services/data-import-settings.resolver';
 import { DataImportSessionStore } from '../session/data-import-session.store';
 import { DataImportStoredAnalysis } from '../session/data-import-session.types';
@@ -44,6 +48,7 @@ export class DataImportWriteStartUseCase {
         private readonly queue: QueueDispatcherService,
         private readonly settings: DataImportSettingsResolver,
         private readonly pbx: PBXService,
+        private readonly access: DataImportAccessService,
     ) {}
 
     async execute(
@@ -52,6 +57,12 @@ export class DataImportWriteStartUseCase {
     ): Promise<DataImportWriteStartResponseDto> {
         const { domain } = dto;
         const session = await this.status.requireSession(domain, importId);
+        // Автор загрузки или суперпользователь (решение владельца 12.12.2026).
+        await this.access.assertCanManage(
+            session,
+            dto.requesterUserId,
+            DATA_IMPORT_START_FORBIDDEN,
+        );
         if (DATA_IMPORT_WRITE_ACTIVE_STATUSES.includes(session.status)) {
             return { status: await this.status.view(session), warnings: [] };
         }
