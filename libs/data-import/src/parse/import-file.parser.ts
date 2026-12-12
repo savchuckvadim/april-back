@@ -26,6 +26,12 @@ export interface ParsedImportFile {
     format: ImportFileFormat;
     headers: HeaderMatchResult;
     rows: ParsedImportRow[];
+    /**
+     * Сколько строк данных с непустой ячейкой — по номеру колонки файла
+     * (с 0). Нужно предпросмотру: колонка, пустая во всех строках, ничего
+     * не запишет, даже если поле на портале есть.
+     */
+    columnFill: Readonly<Record<number, number>>;
 }
 
 export interface ParseImportFileInput {
@@ -89,7 +95,20 @@ export async function parseImportFile(
         format,
         headers,
         rows: dataRows.map(row => toImportRow(row, headers)),
+        columnFill: countColumnFill(headerRow.cells.length, dataRows),
     };
+}
+
+/** Непустые ячейки по колонкам файла. */
+export function countColumnFill(
+    columns: number,
+    rows: readonly SheetRow[],
+): Record<number, number> {
+    const fill: Record<number, number> = {};
+    for (let index = 0; index < columns; index++) {
+        fill[index] = rows.filter(row => cleanText(row.cells[index])).length;
+    }
+    return fill;
 }
 
 function readCsvRows(buffer: Buffer): { rows: SheetRow[]; totalRows: number } {

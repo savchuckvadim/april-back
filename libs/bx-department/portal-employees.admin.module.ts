@@ -1,9 +1,6 @@
 import { Module } from '@nestjs/common';
-import { PBXModule } from '@/modules/pbx';
-import { RedisModule } from 'src/core/redis/redis.module';
-import { PortalStoreModule } from '@lib/portal-lib/store/portal-store.module';
 import { PortalEmployeesAdminController } from './controllers/portal-employees.admin.controller';
-import { PortalEmployeesService } from './services/portal-employees.service';
+import { PortalEmployeesModule } from './portal-employees.module';
 
 /**
  * Админ-слой «сотрудники портала» (`admin/portal/:portalId/employees`):
@@ -11,11 +8,11 @@ import { PortalEmployeesService } from './services/portal-employees.service';
  *
  * Отдельный модуль, как {@link VendorSuperUserAdminModule}: роут нужен только
  * админке и не должен попадать в Swagger прикладных приложений
- * (ai/rules/app-api-surface.md). Подключать в приложении админки.
+ * (ai/rules/app-api-surface.md). Подключать в приложении админки. Сервис —
+ * из {@link PortalEmployeesModule}.
  */
 @Module({
-    imports: [PBXModule, RedisModule, PortalStoreModule],
+    imports: [PortalEmployeesModule],
     controllers: [PortalEmployeesAdminController],
-    providers: [PortalEmployeesService],
 })
 export class PortalEmployeesAdminModule {}

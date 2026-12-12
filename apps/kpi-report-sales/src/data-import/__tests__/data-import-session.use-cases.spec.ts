@@ -4,6 +4,7 @@ import {
     NotFoundException,
 } from '@nestjs/common';
 import { BxSuperUserService } from '@lib/bx-department/services/bx-super-user.service';
+import { DuplicateEntityType } from '@lib/portal-lib/pbx-duplicate/type/duplicate.type';
 import { JobNames, QueueDispatcherService, QueueNames } from '@/modules/queue';
 import { DATA_IMPORT_STATUS } from '../constants/data-import.const';
 import { DataImportAccessService } from '../services/data-import-access.service';
@@ -237,5 +238,75 @@ describe('состояние загрузки', () => {
         expect(view.session).not.toHaveProperty('runId');
         expect(view.session).not.toHaveProperty('fileSha256');
         expect(view.progress).toBeNull();
+    });
+
+    it('у компании с совпадениями — куда допишем; контакт без компании — дописать некуда', async () => {
+        const summary = {
+            companies: 2,
+            newCompanies: 0,
+            withMatches: 2,
+            byVia: { inn: 1, phone: 1, email: 0, title: 0 },
+            matches: 2,
+            fromImports: { companies: 0, matches: 0, imports: [] },
+            commands: 2,
+            requests: 1,
+            durationMs: 1,
+            warnings: [],
+        };
+        const { status, store } = await setup({
+            status: DATA_IMPORT_STATUS.duplicates_done,
+            duplicates: summary,
+        });
+        const ref = { title: 'Ромашка', assignedById: 1 };
+        await store.saveDuplicates(DOMAIN, 'imp1', {
+            summary,
+            companies: [
+                {
+                    groupKey: 'a',
+                    rowNumbers: [2],
+                    title: 'a',
+                    inn: null,
+                    matches: [
+                        {
+                            ...ref,
+                            entityType: DuplicateEntityType.COMPANY,
+                            id: 77,
+                            via: 'inn',
+                            value: '7700000009',
+                            source: 'RQ_INN',
+                        },
+                    ],
+                },
+                {
+                    groupKey: 'b',
+                    rowNumbers: [3],
+                    title: 'b',
+                    inn: null,
+                    matches: [
+                        {
+                            ...ref,
+                            entityType: DuplicateEntityType.CONTACT,
+                            id: 900,
+                            via: 'phone',
+                            value: '9000000002',
+                            source: 'findbycomm',
+                        },
+                    ],
+                },
+            ],
+        });
+
+        const view = await status.execute(DOMAIN, 'imp1');
+        const targets = view.duplicates?.companies.map(c => c.mergeTarget);
+        expect(targets).toEqual([
+            {
+                companyId: 77,
+                via: 'inn',
+                title: 'Ромашка',
+                contact: null,
+                candidates: 1,
+            },
+            null,
+        ]);
     });
 });

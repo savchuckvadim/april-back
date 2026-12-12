@@ -41,7 +41,22 @@ describe('buildImportPreview (файл по форме примера клиен
             header: 'Контактное лицо',
             key: 'fullName',
             title: 'ФИО специалиста',
+            filledRows: 7,
         });
+    });
+
+    it('колонки: сколько строк заполнено — по каждой колонке файла отдельно', async () => {
+        const { recognized } = buildImportPreview(await analyze()).columns;
+        const filled = Object.fromEntries(
+            recognized.map(column => [column.header, column.filledRows]),
+        );
+
+        // «Номер телефона 2» — та же колонка импорта, что и «… 1», но
+        // заполнена не везде: считаем по колонке файла, а не по ключу.
+        expect(filled['Номер телефона 1']).toBe(7);
+        expect(filled['Номер телефона 2']).toBe(4);
+        expect(filled['Комментарий']).toBe(1);
+        expect(filled['Конкурент']).toBe(5);
     });
 
     it('конкуренты: распознано / нет с частотами', async () => {
@@ -97,7 +112,11 @@ describe('buildImportPreview (файл по форме примера клиен
             rowNumbers: [2, 5, 8],
             segment: 'Коммерция',
         });
-        expect(romashka.contacts.map(c => c.rowNumbers)).toEqual([[2], [5], [8]]);
+        expect(romashka.contacts.map(c => c.rowNumbers)).toEqual([
+            [2],
+            [5],
+            [8],
+        ]);
         expect(ip).toMatchObject({
             requisiteType: 'IP',
             ipPerson: { lastName: 'Тестова' },

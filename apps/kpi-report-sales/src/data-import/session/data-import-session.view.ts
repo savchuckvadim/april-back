@@ -1,3 +1,4 @@
+import { withMergeTarget } from '@lib/data-import';
 import type { DataImportStatusResponseDto } from '../dto/data-import-session.dto';
 import {
     DataImportProgress,
@@ -64,7 +65,11 @@ export function toDataImportStatus(
                   total: report.companies.length,
                   offset,
                   limit,
-                  companies: report.companies.slice(offset, offset + limit),
+                  // Цель дописывания считается на выдаче: так она есть и у
+                  // проверок, сохранённых до 13.12.2026.
+                  companies: report.companies
+                      .slice(offset, offset + limit)
+                      .map(withMergeTarget),
               }
             : null,
         write,

@@ -17,6 +17,7 @@ import {
     PORTAL_SESSION_VIEW_AS_KEY,
 } from '@lib/auth/portal-session/portal-session.const';
 import { DataImportController } from '../data-import.controller';
+import { DataImportReviewController } from '../data-import-review.controller';
 import { DataImportSessionController } from '../data-import-session.controller';
 import { DataImportWriteController } from '../data-import-write.controller';
 import { DATA_IMPORT_READ_FORBIDDEN_DESCRIPTION } from '../services/data-import-read-protected.decorator';
@@ -28,7 +29,7 @@ import { DATA_IMPORT_ROLLBACK_FORBIDDEN } from '../use-cases/data-import-rollbac
  * Ручки «Загрузки данных» пишут в Битрикс клиента и отдают его данные,
  * поэтому сессия портала на них проверяется всегда — и там, где guard
  * работает в режиме «только лог». Списки ниже полные: новая ручка в любом
- * из трёх контроллеров роняет спеку, пока её явно не отнесут к одному из них.
+ * из контроллеров раздела роняет спеку, пока её явно не отнесут к одному из них.
  */
 
 /** Пишущие с JSON-телом: домен и сотрудника тела сверяет сам guard. */
@@ -48,6 +49,8 @@ const READ_ROUTES = [
     'GET data-import/:importId',
     'GET data-import/:importId/preview',
     'GET data-import/:importId/preflight',
+    'GET data-import/:importId/columns',
+    'GET data-import/employees',
 ];
 
 /** Единственное исключение без сессии: пустой шаблон, данных клиента в нём нет. */
@@ -77,6 +80,7 @@ interface RouteMarks {
 
 const CONTROLLERS: Ctor[] = [
     DataImportController,
+    DataImportReviewController,
     DataImportSessionController,
     DataImportWriteController,
 ];
@@ -158,7 +162,7 @@ describe('«Загрузка данных»: сессия портала на р
         return found;
     };
 
-    it('каждая ручка трёх контроллеров явно отнесена к пишущим, загрузке, читающим или открытым', () => {
+    it('каждая ручка контроллеров раздела явно отнесена к пишущим, загрузке, читающим или открытым', () => {
         expect(routes.map(item => item.route).sort()).toEqual(
             [
                 ...WRITE_ROUTES,
