@@ -4,11 +4,13 @@ import {
     Get,
     HttpCode,
     Post,
-    StreamableFile,
+    Query,
+    Res,
     UploadedFile,
     UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
+import { Response } from 'express';
 import {
     ApiBearerAuth,
     ApiBody,
@@ -29,6 +31,8 @@ import {
     DataImportPreviewRequestDto,
 } from './dto/data-import-preview-request.dto';
 import { DataImportUploadResponseDto } from './dto/data-import-session.dto';
+import { DataImportTemplateQueryDto } from './dto/data-import-template-query.dto';
+import { CSV_MIME_TYPE } from './services/import-csv-template.builder';
 import { DataImportUploadSessionInterceptor } from './services/data-import-upload-session.interceptor';
 import { DataImportTemplateUseCase } from './use-cases/data-import-template.use-case';
 import { DataImportUploadUseCase } from './use-cases/data-import-upload.use-case';
@@ -51,22 +55,32 @@ export class DataImportController {
 
     @Get('template')
     @ApiOperation({
-        summary: 'Скачать шаблон загрузки клиентов (.xlsx)',
+        summary: 'Скачать шаблон загрузки клиентов (.xlsx или .csv)',
         description:
-            'Шаблон таблицы для загрузки базы клиентов: лист «Данные» с заголовками ' +
-            'всех колонок и строкой-примером и лист «Как заполнять» с пояснениями.',
+            'Шаблон таблицы для загрузки базы клиентов. xlsx (по умолчанию): лист ' +
+            '«Данные» с заголовками всех колонок и строкой-примером и лист «Как ' +
+            'заполнять» с пояснениями. csv: заголовки и строка-пример через «;», ' +
+            'UTF-8 с BOM — открывается в Excel без порчи кириллицы. Ответ — сам ' +
+            'файл, без обёртки { resultCode, data }.',
     })
-    @ApiProduces(XLSX_MIME_TYPE)
+    @ApiProduces(XLSX_MIME_TYPE, CSV_MIME_TYPE)
     @ApiOkResponse({
-        description: 'Файл .xlsx с шаблоном.',
+        description: 'Файл шаблона.',
         schema: { type: 'string', format: 'binary' },
     })
-    async downloadTemplate(): Promise<StreamableFile> {
-        const file = await this.templateUseCase.execute();
-        return new StreamableFile(file.buffer, {
-            type: file.mimeType,
-            disposition: `attachment; filename="${file.fileName}"`,
-        });
+    async downloadTemplate(
+        @Query() query: DataImportTemplateQueryDto,
+        @Res() res: Response,
+    ): Promise<void> {
+        const file = await this.templateUseCase.execute(query.format);
+        // @Res — в обход глобальной обёртки ответа (ResponseInterceptor):
+        // StreamableFile она превращала в JSON, и в .xlsx уезжал текст.
+        res.setHeader('Content-Type', file.mimeType);
+        res.setHeader(
+            'Content-Disposition',
+            `attachment; filename="${file.fileName}"`,
+        );
+        res.send(file.buffer);
     }
 
     @ApiBearerAuth()
