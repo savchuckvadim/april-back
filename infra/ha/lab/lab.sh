@@ -18,6 +18,8 @@
 #   lab.sh test-router-down [RPS]  падение Router под нагрузкой k6
 #   lab.sh test-replace-node       узел сгорел с диском: убрать, поставить новый, clone под записью
 #   lab.sh test-big-tx             огромная транзакция против лимита Group Replication, затем пачками
+#   lab.sh test-redis-load [RPS]   падение главного Redis под нагрузкой k6
+#   lab.sh test-pitr               бэкап: копия + архив binlog, откат на момент перед ошибочным DELETE
 #   lab.sh down            остановить и удалить всё вместе с данными
 #
 # Пользователи как на проде: root — служебные операции на узле, clusteradmin — управление
@@ -97,7 +99,9 @@ cmd_up() {
             node VARCHAR(20), created_at DATETIME(3) DEFAULT CURRENT_TIMESTAMP(3));
         GRANT SELECT ON performance_schema.replication_group_members TO '$APP'@'%';
         CREATE USER IF NOT EXISTS 'exporter'@'%' IDENTIFIED BY 'labexporter' WITH MAX_USER_CONNECTIONS 3;
-        GRANT PROCESS, REPLICATION CLIENT, SELECT ON *.* TO 'exporter'@'%';"
+        GRANT PROCESS, REPLICATION CLIENT, SELECT ON *.* TO 'exporter'@'%';
+        CREATE USER IF NOT EXISTS 'backup'@'%' IDENTIFIED BY 'labbackup';
+        GRANT SELECT, SHOW VIEW, TRIGGER, EVENT, PROCESS, RELOAD, LOCK TABLES, REPLICATION CLIENT, REPLICATION SLAVE, BACKUP_ADMIN ON *.* TO 'backup'@'%';"
 
     # Router подключается к кластеру ОДИН раз, настройки — в томе router-state.
     # Дальше он стартует с этих настроек и не зависит от того, жив ли конкретный узел.
@@ -384,6 +388,57 @@ cmd_test_big_tx() {
     sql "$p" "DROP TABLE lab.big"
 }
 
+# Откат на минуту (PITR): полная копия + непрерывный архив binlog → восстановление на отдельном
+# экземпляре до момента перед «ошибочным» DELETE. Проверяем, что удалённое вернулось,
+# а сделанное после ошибки — нет. Строки пишутся ПОСЛЕ копии: вернуть их может только журнал.
+cmd_test_pitr() {
+    local p s T t0
+    p=$(primary); [ -n "$p" ] || { log "нет главного"; exit 1; }
+    s=$(others "$p" | cut -d' ' -f1)
+    log "непрерывный архив binlog с узла $p"
+    BINLOG_SOURCE=$(ip "$p") dc --profile backup up -d --force-recreate binlog-archiver >/dev/null 2>&1
+    sql "$p" "CREATE TABLE IF NOT EXISTS lab.pitr (id INT PRIMARY KEY, v VARCHAR(20)); DELETE FROM lab.pitr;"
+    sleep 3
+    log "полная копия базы lab с реплики (узел $s)"
+    dc --profile backup run --rm -T backup "MYSQL_PWD=labbackup mysqldump -ubackup -h$(ip "$s") --single-transaction --set-gtid-purged=ON --databases lab > /backup/full.sql 2>/dev/null; ls -la /backup/full.sql | sed 's/^/    /'"
+    log "после копии — 100 строк: их нет в копии, они только в журнале изменений"
+    sql "$p" "INSERT INTO lab.pitr WITH RECURSIVE s(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM s WHERE n < 100) SELECT n, 'before' FROM s"
+    sleep 2
+    T=$(date -u '+%Y-%m-%d %H:%M:%S')
+    sleep 2
+    log "«ошибка» после $T UTC: DELETE FROM lab.pitr, затем ещё одна запись"
+    sql "$p" "DELETE FROM lab.pitr; INSERT INTO lab.pitr VALUES (1000, 'after');"
+    log "на кластере сейчас строк: $(sql "$p" "SELECT COUNT(*) FROM lab.pitr") (удалено всё, кроме записи после ошибки)"
+    sleep 5   # архиватор дотягивает последние события
+    dc --profile backup run --rm -T backup "ls /backup/binlog | tr '\n' ' ' | sed 's/^/    в архиве: /'; echo"
+    log "отдельный экземпляр для восстановления"
+    t0=$(date +%s)
+    # чистый экземпляр каждый раз: --renew-anon-volumes, иначе compose сохранит его прежние данные
+    dc --profile backup up -d --force-recreate --renew-anon-volumes restore >/dev/null 2>&1
+    wait_healthy "${P}-restore-1"
+    log "восстановление: копия + журнал до $T UTC"
+    dc --profile backup run --rm -T backup "export MYSQL_PWD=labrestore; mysql -uroot -h172.30.0.50 < /backup/full.sql && mysqlbinlog --database=lab --stop-datetime='$T' /backup/binlog/binlog.* | mysql -uroot -h172.30.0.50"
+    local rows after
+    rows=$(dc --profile backup run --rm -T backup "MYSQL_PWD=labrestore mysql -uroot -h172.30.0.50 -N -s -e 'SELECT COUNT(*) FROM lab.pitr WHERE v = \"before\"'" 2>/dev/null)
+    after=$(dc --profile backup run --rm -T backup "MYSQL_PWD=labrestore mysql -uroot -h172.30.0.50 -N -s -e 'SELECT COUNT(*) FROM lab.pitr WHERE id = 1000'" 2>/dev/null)
+    echo "-----"
+    echo "восстановлено строк «до ошибки»: $rows из 100; запись после ошибки в восстановленной базе: $after (ждём 0)"
+    echo "восстановление заняло $(( $(date +%s) - t0 )) с (с подъёмом экземпляра)"
+    dc --profile backup stop restore binlog-archiver >/dev/null 2>&1
+}
+
+# Падение главного Redis под нагрузкой k6: приложение на каждой записи увеличивает счётчик в Redis
+cmd_test_redis_load() {
+    local m; m=$(redis_master); [ -n "$m" ] || { log "Sentinel не знает главного Redis"; exit 1; }
+    log "главный Redis — redis$m. Нагрузка k6 ${1:-50} запросов/с 2 мин; через 30 с роняю его, через 60 с поднимаю"
+    ( sleep 30; log "роняю redis$m (SIGKILL)"; docker kill "$(rc "$m")" >/dev/null
+      sleep 30; log "поднимаю redis$m"; docker start "$(rc "$m")" >/dev/null ) &
+    dc --profile load run --rm k6 run -o experimental-prometheus-rw -e RATE="${1:-50}" -e DURATION=2m /scripts/load.js 2>&1 \
+        | grep -E "http_req_failed|запись принята|чтение ок|✓|✗" | head -8 || true
+    wait
+    log "главный Redis теперь — redis$(redis_master); роли: $(for n in 1 2 3; do printf "redis%s=%s " "$n" "$(redis_role "$n")"; done)"
+}
+
 # ---------- мониторинг и нагрузка ----------
 cmd_obs_up() {
     log "тестовое приложение, сборщики метрик, Prometheus, Grafana"
@@ -441,5 +496,7 @@ case "${1:-}" in
     test-router-down) cmd_test_router_down "${2:-50}" ;;
     test-replace-node) cmd_test_replace_node ;;
     test-big-tx) cmd_test_big_tx ;;
-    *) sed -n '2,25p' "$0"; exit 1 ;;
+    test-redis-load) cmd_test_redis_load "${2:-50}" ;;
+    test-pitr) cmd_test_pitr ;;
+    *) sed -n '2,27p' "$0"; exit 1 ;;
 esac
