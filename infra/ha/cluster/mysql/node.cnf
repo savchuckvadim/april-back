@@ -1,0 +1,46 @@
+# Общие настройки узла InnoDB Cluster. Одинаковы на всех узлах.
+# Своё у каждого узла (server_id, report_host) передаётся флагами из compose,
+# чтобы не держать три почти одинаковых файла.
+# Почему именно так — https://claude.ai/artifact/B7BgUsPqqwEUUYeziEBxEU, раздел «Настройки».
+[mysqld]
+# номера транзакций: без них Group Replication не запустится
+gtid_mode = ON
+enforce_gtid_consistency = ON
+
+# в журнал — изменённые строки, а не текст запросов: одинаковый результат на всех узлах
+binlog_format = ROW
+# 14 дней журнала: окно отката на минуту из бэкапа и запас для вернувшегося узла
+binlog_expire_logs_seconds = 1209600
+
+# Group Replication работает только с InnoDB
+disabled_storage_engines = MyISAM,BLACKHOLE,FEDERATED,ARCHIVE
+
+# loose- : переменные плагина Group Replication — до его загрузки MySQL их пропускает, а не падает
+# новый главный сначала доприменяет принятое группой, потом пускает запись
+loose-group_replication_consistency = BEFORE_ON_PRIMARY_FAILOVER
+# через сколько секунд ПОСЛЕ обнаружения (≈5 с) исключать пропавший узел.
+# Замер в лаборатории 12.12, узел отрезан сетью: 5 → пауза записи 34 с, 0 → 16 с.
+# Цена нуля: короткий сбой сети тоже исключает узел, но он возвращается сам (autorejoin).
+# Перепроверить на настоящей сети между хостерами.
+loose-group_replication_member_expel_timeout = 0
+# исключённый узел сам пробует вернуться
+loose-group_replication_autorejoin_tries = 3
+# не смог вернуться — закрыться для приложений, а не отдавать устаревшие данные
+loose-group_replication_exit_state_action = OFFLINE_MODE
+# Ограничение потока: если реплики отстали больше чем на 1000 транзакций, главный притормаживает
+# запись, пока не догонят. По умолчанию 25000 — тогда при падении главного новый сначала
+# применяет весь хвост, и переключение длится минуты. Замер в лаборатории 12.12 под нагрузкой:
+# порог 25000 → очередь на репликах до 7254; порог 1000 → до 1256, а главный принял даже больше записей.
+loose-group_replication_flow_control_applier_threshold = 1000
+loose-group_replication_flow_control_certifier_threshold = 1000
+
+# Кодировка — как у всех 117 таблиц прода (проверено по дампу 12.12): utf8mb4 / utf8mb4_unicode_ci.
+# Часовой пояс НЕ проверен: дамп его не показывает. До переезда выполнить на базе Selectel
+# SELECT @@global.time_zone, @@system_time_zone и выставить так же — от него зависит NOW().
+default_time_zone = '+00:00'
+character_set_server = utf8mb4
+collation_server = utf8mb4_unicode_ci
+
+# база 1,5 ГБ целиком в памяти с запасом; в лаборатории переопределяется флагом
+innodb_buffer_pool_size = 4G
+max_connections = 500

@@ -1,0 +1,218 @@
+# Локальная лаборатория кластера: три узла MySQL, Router, три Redis и три Sentinel
+# на одном компьютере. Конфиги — те же, что у настоящих узлов (../cluster).
+# Сеть lab изображает WireGuard: у каждого узла постоянный адрес 172.30.0.1N.
+#
+#   infra/ha/lab/lab.sh up          # поднять, собрать кластер, запустить Router
+#   infra/ha/lab/lab.sh status
+#   infra/ha/lab/lab.sh test-failover
+#   infra/ha/lab/lab.sh down
+#
+# Наружу публикуется только Router на 127.0.0.1:16446 — на компьютере уже могут
+# работать свои MySQL и Redis на стандартных портах.
+
+name: ha-lab
+
+x-mysql: &mysql
+  # Конфиг копируется в образ, а не монтируется: с Windows файл приходит с правами 777,
+  # и MySQL игнорирует «доступный всем на запись» конфиг. На Linux-узлах (../cluster) монтирование работает.
+  image: ha-lab-mysql:8.4
+  build:
+    context: ../cluster/mysql
+    dockerfile_inline: |
+      FROM mirror.gcr.io/library/mysql:8.4
+      COPY node.cnf /etc/mysql/conf.d/node.cnf
+      RUN chmod 644 /etc/mysql/conf.d/node.cnf
+  # clone перезапускает узел командой RESTART, а без «надзирателя» это обычная остановка с кодом 0:
+  # нужна политика, которая поднимает контейнер после любого выхода
+  restart: unless-stopped
+  environment:
+    MYSQL_ROOT_PASSWORD: labroot
+    MYSQL_ROOT_HOST: "%"
+  healthcheck:
+    test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -plabroot --silent"]
+    interval: 5s
+    timeout: 3s
+    retries: 20
+
+x-redis: &redis
+  image: redis:7
+  entrypoint: ["sh", "/scripts/redis-entrypoint.sh"]
+  volumes: ["../cluster/redis:/scripts:ro"]
+
+x-mysqld-exporter: &mysqld-exporter
+  image: mirror.gcr.io/prom/mysqld-exporter:v0.17.2
+  profiles: [obs]
+  environment: {MYSQLD_EXPORTER_PASSWORD: labexporter}
+  networks: [lab]
+
+x-redis-exporter: &redis-exporter
+  image: mirror.gcr.io/oliver006/redis_exporter:v1.76.0
+  profiles: [obs]
+  networks: [lab]
+
+x-sentinel: &sentinel
+  image: redis:7
+  entrypoint: ["sh", "/scripts/sentinel-entrypoint.sh"]
+  volumes: ["../cluster/redis:/scripts:ro"]
+
+services:
+  mysql1:
+    <<: *mysql
+    hostname: mysql1
+    command: [--server-id=1, --report-host=172.30.0.11, --innodb-buffer-pool-size=256M]
+    networks: {lab: {ipv4_address: 172.30.0.11}}
+  mysql2:
+    <<: *mysql
+    hostname: mysql2
+    command: [--server-id=2, --report-host=172.30.0.12, --innodb-buffer-pool-size=256M]
+    networks: {lab: {ipv4_address: 172.30.0.12}}
+  mysql3:
+    <<: *mysql
+    hostname: mysql3
+    command: [--server-id=3, --report-host=172.30.0.13, --innodb-buffer-pool-size=256M]
+    networks: {lab: {ipv4_address: 172.30.0.13}}
+
+  # Router запускается с настройками из тома router-state, которые один раз создаёт
+  # `lab.sh up` (mysqlrouter --bootstrap). Стандартный запуск образа делает bootstrap при
+  # каждом старте и ждёт ВСЕ узлы кластера — в аварию Router тогда не поднялся бы.
+  router:
+    image: container-registry.oracle.com/mysql/community-router:8.4
+    profiles: [router]
+    restart: unless-stopped
+    # init: mysqlrouter — дочерний процесс маленького init. Падение процесса = выход контейнера
+    # с ошибкой, и Docker перезапускает его по restart-политике (docker kill — «ручная» остановка, её Docker не перезапускает)
+    init: true
+    entrypoint: ["mysqlrouter"]
+    command: ["--config", "/router/mysqlrouter.conf"]
+    volumes: ["router-state:/router"]
+    ports: ["127.0.0.1:16446:6446"]
+    networks: {lab: {ipv4_address: 172.30.0.20}}
+
+  redis1:
+    <<: *redis
+    environment: {REDIS_PASSWORD: labredis, WG_IP: 172.30.0.31, REDIS_INITIAL_PRIMARY: 172.30.0.31}
+    networks: {lab: {ipv4_address: 172.30.0.31}}
+  redis2:
+    <<: *redis
+    environment: {REDIS_PASSWORD: labredis, WG_IP: 172.30.0.32, REDIS_INITIAL_PRIMARY: 172.30.0.31}
+    networks: {lab: {ipv4_address: 172.30.0.32}}
+  redis3:
+    <<: *redis
+    environment: {REDIS_PASSWORD: labredis, WG_IP: 172.30.0.33, REDIS_INITIAL_PRIMARY: 172.30.0.31}
+    networks: {lab: {ipv4_address: 172.30.0.33}}
+
+  sentinel1:
+    <<: *sentinel
+    environment: {REDIS_PASSWORD: labredis, WG_IP: 172.30.0.41, REDIS_INITIAL_PRIMARY: 172.30.0.31}
+    networks: {lab: {ipv4_address: 172.30.0.41}}
+  sentinel2:
+    <<: *sentinel
+    environment: {REDIS_PASSWORD: labredis, WG_IP: 172.30.0.42, REDIS_INITIAL_PRIMARY: 172.30.0.31}
+    networks: {lab: {ipv4_address: 172.30.0.42}}
+  sentinel3:
+    <<: *sentinel
+    environment: {REDIS_PASSWORD: labredis, WG_IP: 172.30.0.43, REDIS_INITIAL_PRIMARY: 172.30.0.31}
+    networks: {lab: {ipv4_address: 172.30.0.43}}
+
+  # ---------- мониторинг и нагрузка: lab.sh obs-up / lab.sh load ----------
+  # Тестовое приложение: пишет в MySQL через Router, в Redis через Sentinel (app/server.mjs)
+  app:
+    build: ./app
+    image: ha-lab-app
+    profiles: [obs]
+    ports: ["127.0.0.1:13001:3000"]
+    networks: [lab]
+
+  mysqld-exporter1:
+    <<: *mysqld-exporter
+    command: [--mysqld.address=172.30.0.11:3306, --mysqld.username=exporter, --collect.perf_schema.replication_group_members, --collect.perf_schema.replication_group_member_stats]
+  mysqld-exporter2:
+    <<: *mysqld-exporter
+    command: [--mysqld.address=172.30.0.12:3306, --mysqld.username=exporter, --collect.perf_schema.replication_group_members, --collect.perf_schema.replication_group_member_stats]
+  mysqld-exporter3:
+    <<: *mysqld-exporter
+    command: [--mysqld.address=172.30.0.13:3306, --mysqld.username=exporter, --collect.perf_schema.replication_group_members, --collect.perf_schema.replication_group_member_stats]
+  redis-exporter1:
+    <<: *redis-exporter
+    environment: {REDIS_ADDR: "redis://172.30.0.31:6379", REDIS_PASSWORD: labredis}
+  redis-exporter2:
+    <<: *redis-exporter
+    environment: {REDIS_ADDR: "redis://172.30.0.32:6379", REDIS_PASSWORD: labredis}
+  redis-exporter3:
+    <<: *redis-exporter
+    environment: {REDIS_ADDR: "redis://172.30.0.33:6379", REDIS_PASSWORD: labredis}
+
+  prometheus:
+    image: mirror.gcr.io/prom/prometheus:v3.5.0
+    profiles: [obs]
+    command: [--config.file=/etc/prometheus/prometheus.yml, --web.enable-remote-write-receiver, --storage.tsdb.retention.time=2d]
+    volumes: ["./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro"]
+    ports: ["127.0.0.1:19090:9090"]
+    networks: [lab]
+
+  grafana:
+    image: mirror.gcr.io/grafana/grafana:12.1.1
+    profiles: [obs]
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"        # лаборатория на своём компьютере — без входа
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/dashboards/ha-lab.json
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/etc/grafana/dashboards:ro
+    ports: ["127.0.0.1:13000:3000"]
+    networks: [lab]
+
+  # k6: метрики — в Prometheus лаборатории (remote write)
+  k6:
+    image: mirror.gcr.io/grafana/k6:1.2.3
+    profiles: [load]
+    environment:
+      K6_PROMETHEUS_RW_SERVER_URL: http://prometheus:9090/api/v1/write
+      K6_PROMETHEUS_RW_TREND_STATS: "p(50),p(95),p(99),max"
+    volumes: ["./k6:/scripts:ro"]
+    networks: [lab]
+
+  # ---------- бэкапы с откатом на минуту: lab.sh test-pitr ----------
+  binlog-archiver:
+    image: ha-lab-mysql-tools
+    build: ./backup                 # в mysql:8.4 нет mysqlbinlog — см. backup/Dockerfile
+    profiles: [backup]
+    restart: unless-stopped
+    environment:
+      SOURCE: ${BINLOG_SOURCE:-172.30.0.11}
+      MYSQL_PWD: labbackup
+    entrypoint: ["sh", "/scripts/archiver.sh"]
+    volumes: ["backup-data:/backup", "./backup:/scripts:ro"]
+    networks: [lab]
+
+  # Одноразовые команды бэкапа (mysqldump, mysqlbinlog)
+  backup:
+    image: ha-lab-mysql-tools
+    profiles: [backup]
+    entrypoint: ["sh", "-c"]
+    volumes: ["backup-data:/backup"]
+    networks: [lab]
+
+  # Отдельный экземпляр для восстановления — не член кластера
+  restore:
+    image: mirror.gcr.io/library/mysql:8.4
+    profiles: [backup]
+    environment: {MYSQL_ROOT_PASSWORD: labrestore}
+    command: [--gtid-mode=ON, --enforce-gtid-consistency=ON, --server-id=99]
+    volumes: ["backup-data:/backup"]
+    networks: {lab: {ipv4_address: 172.30.0.50}}
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -plabrestore --silent"]
+      interval: 5s
+      retries: 30
+
+networks:
+  lab:
+    ipam:
+      config: [{subnet: 172.30.0.0/24}]
+
+volumes:
+  router-state: {}
+  backup-data: {}

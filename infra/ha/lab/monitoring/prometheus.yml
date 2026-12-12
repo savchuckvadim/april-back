@@ -1,0 +1,24 @@
+# Prometheus лаборатории: метрики узлов MySQL и Redis раз в 5 с.
+# k6 пишет свои метрики сюда же через remote write (--web.enable-remote-write-receiver).
+global:
+  scrape_interval: 5s
+  evaluation_interval: 5s
+
+scrape_configs:
+  - job_name: mysql
+    static_configs:
+      - targets: ['mysqld-exporter1:9104']
+        labels: {node: mysql1}
+      - targets: ['mysqld-exporter2:9104']
+        labels: {node: mysql2}
+      - targets: ['mysqld-exporter3:9104']
+        labels: {node: mysql3}
+
+  - job_name: redis
+    static_configs:
+      - targets: ['redis-exporter1:9121']
+        labels: {node: redis1}
+      - targets: ['redis-exporter2:9121']
+        labels: {node: redis2}
+      - targets: ['redis-exporter3:9121']
+        labels: {node: redis3}
