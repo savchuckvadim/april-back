@@ -14,6 +14,7 @@
 #   lab.sh obs-up          тестовое приложение + мониторинг (Grafana http://127.0.0.1:13000)
 #   lab.sh load [RPS] [время]      нагрузка k6 на приложение, метрики — в Grafana
 #   lab.sh test-failover-load [RPS] падение главного MySQL под нагрузкой k6
+#   lab.sh stress [макс RPS]       нагрузка ступенями до предела (k6 сам остановится на пороге)
 #   lab.sh down            остановить и удалить всё вместе с данными
 #
 # Пользователи как на проде: root — служебные операции на узле, clusteradmin — управление
@@ -326,6 +327,11 @@ cmd_load() {
         -e RATE="${1:-50}" -e DURATION="${2:-2m}" /scripts/load.js
 }
 
+# Нагрузка до предела: lab.sh stress [верхняя ступень, запросов/с]
+cmd_stress() {
+    dc --profile load run --rm k6 run -o experimental-prometheus-rw -e MAX_RATE="${1:-1600}" /scripts/stress.js || true
+}
+
 # Падение главного MySQL под нагрузкой k6: что почувствуют пользователи
 cmd_test_failover_load() {
     local p; p=$(primary); [ -n "$p" ] || { log "нет главного"; exit 1; }
@@ -356,5 +362,6 @@ case "${1:-}" in
     obs-up) cmd_obs_up ;;
     load) cmd_load "${2:-50}" "${3:-2m}" ;;
     test-failover-load) cmd_test_failover_load "${2:-50}" ;;
-    *) sed -n '2,21p' "$0"; exit 1 ;;
+    stress) cmd_stress "${2:-1600}" ;;
+    *) sed -n '2,22p' "$0"; exit 1 ;;
 esac
