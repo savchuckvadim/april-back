@@ -1,4 +1,4 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
     IMPORT_COLUMN_KEYS,
     IMPORT_FILE_FORMATS,
@@ -112,6 +112,14 @@ export class DataImportColumnDto implements ImportPreviewColumn {
         example: 'ФИО специалиста',
     })
     title: string;
+
+    @ApiPropertyOptional({
+        description:
+            'Сколько строк файла с непустой ячейкой в этой колонке (считается по колонке файла, а не по колонке импорта). Нет — предпросмотр сохранён до 13.12.2026.',
+        type: Number,
+        example: 47,
+    })
+    filledRows?: number;
 }
 
 export class DataImportColumnsDto implements ImportPreviewColumns {

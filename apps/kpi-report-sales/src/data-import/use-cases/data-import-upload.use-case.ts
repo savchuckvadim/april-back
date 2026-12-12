@@ -14,6 +14,7 @@ import {
     DataImportPreviewUseCase,
     DataImportUpload,
 } from './data-import-preview.use-case';
+import { recodeUploadFileName } from '../services/upload-file-name.util';
 
 /** Номер загрузки: 32 hex без дефисов (в ORIGIN_ID разделитель — «:»). */
 export const newImportId = (): string => randomUUID().replace(/-/g, '');
@@ -57,7 +58,7 @@ export class DataImportUploadUseCase {
             importId: newImportId(),
             domain,
             createdByUserId: requesterUserId,
-            fileName: upload.originalname || 'upload',
+            fileName: recodeUploadFileName(upload.originalname),
             fileSize: upload.size,
             fileSha256,
             createdAt: now,
@@ -113,7 +114,7 @@ export class DataImportUploadUseCase {
         return {
             importId,
             uploadedAt: session.createdAt,
-            fileName: session.fileName,
+            fileName: recodeUploadFileName(session.fileName),
             uploadedByUserId: session.createdByUserId,
         };
     }

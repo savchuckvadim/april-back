@@ -1243,6 +1243,7 @@ export const PORTAL_APP_SETTINGS_SCHEMA = {
                 '"UF_CRM_1612276108655"}.',
             type: 'string',
             default: '',
+            editor: 'json',
         }),
     },
     [EnumPortalAppCode.eventSales]: {

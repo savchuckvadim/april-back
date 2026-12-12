@@ -39,6 +39,7 @@ export function buildImportPreview(
                 header: item.header,
                 key: item.key,
                 title: getImportColumn(item.key).title,
+                filledRows: file.columnFill[item.index] ?? 0,
             })),
             unrecognized: file.headers.unrecognized,
             warnings: file.headers.warnings,

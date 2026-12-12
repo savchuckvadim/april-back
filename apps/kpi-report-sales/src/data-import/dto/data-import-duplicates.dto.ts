@@ -1,8 +1,8 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import type {
-    ImportCompanyDuplicates,
-    ImportDuplicatesFromImport,
-    ImportDuplicatesSummary,
+    ImportCompanyDuplicatesView,
+    ImportMergeContactRef,
+    ImportMergeTarget,
 } from '@lib/data-import';
 import {
     BULK_DUPLICATE_VIAS,
@@ -12,6 +12,13 @@ import {
     BulkDuplicateVia,
 } from '@lib/portal-lib/pbx-duplicate/bulk/bulk-duplicate.types';
 import { DuplicateEntityType } from '@lib/portal-lib/pbx-duplicate/type/duplicate.type';
+
+export {
+    DataImportDuplicatesByViaDto,
+    DataImportDuplicatesSummaryDto,
+    DataImportFromImportDto,
+    DataImportFromImportsDto,
+} from './data-import-duplicates-summary.dto';
 
 const ENTITY_TYPES = [
     DuplicateEntityType.COMPANY,
@@ -75,7 +82,7 @@ export class DataImportDuplicateMatchDto
         description:
             'Значение из файла, которое совпало (ИНН, 10 цифр телефона, почта, название).',
         type: String,
-        example: '7707083893',
+        example: '7700000009',
     })
     value: string;
 
@@ -94,11 +101,72 @@ export class DataImportDuplicateMatchDto
     companies?: DataImportEntityRefDto[];
 }
 
-export class DataImportCompanyDuplicatesDto implements ImportCompanyDuplicates {
+export class DataImportMergeContactDto implements ImportMergeContactRef {
+    @ApiProperty({
+        description: 'ID совпавшего контакта в Битриксе.',
+        type: Number,
+        example: 309843,
+    })
+    id: number;
+
+    @ApiProperty({
+        description: 'ФИО контакта; null — не удалось прочитать.',
+        type: String,
+        nullable: true,
+        example: 'Петрова Анна',
+    })
+    title: string | null;
+}
+
+export class DataImportMergeTargetDto implements ImportMergeTarget {
+    @ApiProperty({
+        description:
+            'ID компании портала, в которую запись допишет пустые поля и привяжет контакты.',
+        type: Number,
+        example: 188287,
+    })
+    companyId: number;
+
+    @ApiProperty({
+        description:
+            'Признак, по которому нашлась эта компания. Из нескольких компаний выбирается первая по порядку: ИНН, телефон, почта, название.',
+        enum: BULK_DUPLICATE_VIAS,
+        example: 'inn',
+    })
+    via: BulkDuplicateVia;
+
+    @ApiProperty({
+        description: 'Название компании портала; null — не удалось прочитать.',
+        type: String,
+        nullable: true,
+        example: 'ООО «Ромашка»',
+    })
+    title: string | null;
+
+    @ApiProperty({
+        description:
+            'Компания нашлась как компания совпавшего контакта — этот контакт; совпала сама компания — null.',
+        type: DataImportMergeContactDto,
+        nullable: true,
+    })
+    contact: DataImportMergeContactDto | null;
+
+    @ApiProperty({
+        description:
+            'Сколько разных компаний портала подходят (больше одной — выбрана первая по порядку признаков).',
+        type: Number,
+        example: 1,
+    })
+    candidates: number;
+}
+
+export class DataImportCompanyDuplicatesDto
+    implements ImportCompanyDuplicatesView
+{
     @ApiProperty({
         description: 'Ключ компании загрузки: inn:<ИНН> или title:<название>.',
         type: String,
-        example: 'inn:7707083893',
+        example: 'inn:7700000009',
     })
     groupKey: string;
 
@@ -120,7 +188,7 @@ export class DataImportCompanyDuplicatesDto implements ImportCompanyDuplicates {
         description: 'ИНН компании из файла; null — без ИНН.',
         type: String,
         nullable: true,
-        example: '7707083893',
+        example: '7700000009',
     })
     inn: string | null;
 
@@ -129,148 +197,12 @@ export class DataImportCompanyDuplicatesDto implements ImportCompanyDuplicates {
         type: [DataImportDuplicateMatchDto],
     })
     matches: DataImportDuplicateMatchDto[];
-}
-
-export class DataImportDuplicatesByViaDto
-    implements Record<BulkDuplicateVia, number>
-{
-    @ApiProperty({
-        description: 'Компаний загрузки с совпадением по ИНН.',
-        type: Number,
-        example: 12,
-    })
-    inn: number;
-
-    @ApiProperty({
-        description: 'Компаний загрузки с совпадением по телефону.',
-        type: Number,
-        example: 30,
-    })
-    phone: number;
-
-    @ApiProperty({
-        description: 'Компаний загрузки с совпадением по почте.',
-        type: Number,
-        example: 8,
-    })
-    email: number;
-
-    @ApiProperty({
-        description: 'Компаний загрузки с совпадением по точному названию.',
-        type: Number,
-        example: 5,
-    })
-    title: number;
-}
-
-export class DataImportFromImportDto implements ImportDuplicatesFromImport {
-    @ApiProperty({
-        description: 'Номер прошлой загрузки, чьи сущности нашлись.',
-        type: String,
-        example: '9f1c2e0b7a4d4e7f8a1b2c3d4e5f6a7b',
-    })
-    importId: string;
-
-    @ApiProperty({
-        description: 'Сколько совпадений пришлось на эту загрузку.',
-        type: Number,
-        example: 4,
-    })
-    matches: number;
-}
-
-export class DataImportFromImportsDto {
-    @ApiProperty({
-        description:
-            'Компаний загрузки, совпавших с сущностями, ранее созданными нашей загрузкой.',
-        type: Number,
-        example: 3,
-    })
-    companies: number;
-
-    @ApiProperty({
-        description: 'Совпадений с такими сущностями.',
-        type: Number,
-        example: 4,
-    })
-    matches: number;
-
-    @ApiProperty({
-        description: 'Какими загрузками созданы, по убыванию числа совпадений.',
-        type: [DataImportFromImportDto],
-    })
-    imports: DataImportFromImportDto[];
-}
-
-export class DataImportDuplicatesSummaryDto implements ImportDuplicatesSummary {
-    @ApiProperty({
-        description: 'Компаний в загрузке.',
-        type: Number,
-        example: 120,
-    })
-    companies: number;
-
-    @ApiProperty({
-        description: 'Компаний без единого совпадения — будут созданы.',
-        type: Number,
-        example: 80,
-    })
-    newCompanies: number;
-
-    @ApiProperty({
-        description: 'Компаний хотя бы с одним совпадением.',
-        type: Number,
-        example: 40,
-    })
-    withMatches: number;
 
     @ApiProperty({
         description:
-            'Разбивка компаний с совпадениями по признакам (одна компания может быть в нескольких).',
-        type: DataImportDuplicatesByViaDto,
+            'Куда допишем компанию при решении «Дописать» (та же компания, что выберет запись). null — дописать некуда: совпали только контакты без компании, запись создаст новую компанию (или пропустит — по решению для новых).',
+        type: DataImportMergeTargetDto,
+        nullable: true,
     })
-    byVia: DataImportDuplicatesByViaDto;
-
-    @ApiProperty({
-        description: 'Совпадений всего.',
-        type: Number,
-        example: 61,
-    })
-    matches: number;
-
-    @ApiProperty({
-        description:
-            'Совпадения с сущностями, ранее созданными нашей загрузкой.',
-        type: DataImportFromImportsDto,
-    })
-    fromImports: DataImportFromImportsDto;
-
-    @ApiProperty({
-        description: 'Команд Битрикса за проверку.',
-        type: Number,
-        example: 410,
-    })
-    commands: number;
-
-    @ApiProperty({
-        description: 'HTTP-запросов к порталу за проверку.',
-        type: Number,
-        example: 9,
-    })
-    requests: number;
-
-    @ApiProperty({
-        description: 'Длительность проверки, мс.',
-        type: Number,
-        example: 41000,
-    })
-    durationMs: number;
-
-    @ApiProperty({
-        description:
-            'Предупреждения: ошибки отдельных команд, слишком частые значения.',
-        type: [String],
-        example: [],
-    })
-    warnings: string[];
+    mergeTarget: DataImportMergeTargetDto | null;
 }

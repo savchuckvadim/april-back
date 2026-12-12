@@ -12,6 +12,7 @@ import { AUTH_OPTIONS } from '@lib/auth/config/auth.constants';
 import { createGlobalValidationPipe } from '@lib/core/bootstrap/global-validation-pipe';
 import { DATA_IMPORT_FILE_FIELD } from '../constants/data-import.const';
 import { DataImportController } from '../data-import.controller';
+import { DataImportReviewController } from '../data-import-review.controller';
 import { DataImportSessionController } from '../data-import-session.controller';
 import { DataImportWriteController } from '../data-import-write.controller';
 import { DATA_IMPORT_READ_DOMAIN_MISMATCH } from '../services/data-import-read-session.interceptor';
@@ -20,6 +21,8 @@ import {
     DATA_IMPORT_UPLOAD_USER_MISMATCH,
 } from '../services/data-import-upload-session.check';
 import { DataImportCancelUseCase } from '../use-cases/data-import-cancel.use-case';
+import { DataImportColumnsUseCase } from '../use-cases/data-import-columns.use-case';
+import { DataImportEmployeesUseCase } from '../use-cases/data-import-employees.use-case';
 import { DataImportDuplicatesStartUseCase } from '../use-cases/data-import-duplicates-start.use-case';
 import { DataImportListUseCase } from '../use-cases/data-import-list.use-case';
 import { DataImportPreflightUseCase } from '../use-cases/data-import-preflight.use-case';
@@ -69,6 +72,8 @@ const PROTECTED: Array<['get' | 'post', string]> = [
     ['get', '/data-import/imp1'],
     ['get', '/data-import/imp1/preview'],
     ['get', '/data-import/imp1/preflight'],
+    ['get', '/data-import/imp1/columns'],
+    ['get', '/data-import/employees'],
     ['post', '/data-import/imp1/duplicates'],
     ['post', '/data-import/imp1/cancel'],
     ['post', '/data-import/imp1/start'],
@@ -113,8 +118,10 @@ describe('«Загрузка данных» по HTTP: сессия портал
 
     beforeAll(async () => {
         const moduleRef = await Test.createTestingModule({
+            // Порядок — как в DataImportModule: employees раньше :importId.
             controllers: [
                 DataImportController,
+                DataImportReviewController,
                 DataImportWriteController,
                 DataImportSessionController,
             ],
@@ -139,6 +146,8 @@ describe('«Загрузка данных» по HTTP: сессия портал
                     DataImportRollbackUseCase,
                     DataImportSavedPreviewUseCase,
                     DataImportPreflightUseCase,
+                    DataImportColumnsUseCase,
+                    DataImportEmployeesUseCase,
                 ].map(useCase => ({ provide: useCase, useValue: other })),
             ],
         }).compile();
@@ -180,6 +189,8 @@ describe('«Загрузка данных» по HTTP: сессия портал
             '/data-import/imp1',
             '/data-import/imp1/preview',
             '/data-import/imp1/preflight',
+            '/data-import/imp1/columns',
+            '/data-import/employees',
         ];
 
         /** Чтение с сырой строкой query — как её пришлёт клиент. */
@@ -189,6 +200,11 @@ describe('«Загрузка данных» по HTTP: сессия портал
             query: string,
         ): request.Test =>
             authorized(request(server()).get(`${path}?${query}`), token);
+
+        it('GET /data-import/employees — сотрудники, а не загрузка с номером «employees»', async () => {
+            await read('/data-import/employees', 'own', `domain=${DOMAIN}`);
+            expect(other.execute).toHaveBeenCalledWith(DOMAIN);
+        });
 
         it.each(READS)('GET %s: ключ своего портала — 200', async path => {
             await read(path, 'own', `domain=${DOMAIN}`).expect(200);

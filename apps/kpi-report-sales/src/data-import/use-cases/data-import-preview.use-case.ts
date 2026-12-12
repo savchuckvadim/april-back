@@ -16,6 +16,7 @@ import {
     DATA_IMPORT_PREVIEW_COMPANIES,
 } from '../constants/data-import.const';
 import { DataImportPreviewResponseDto } from '../dto/data-import-preview-response.dto';
+import { recodeUploadFileName } from '../services/upload-file-name.util';
 
 /** Загруженный файл — ровно то, что нужно разбору (без типов Express). */
 export interface DataImportUpload {
@@ -67,7 +68,7 @@ export class DataImportPreviewUseCase {
         try {
             const analysis = await analyzeImportFile({
                 buffer: file.buffer,
-                fileName: file.originalname || 'upload',
+                fileName: recodeUploadFileName(file.originalname),
                 maxRows,
             });
             const preview = buildImportPreview(
@@ -75,7 +76,7 @@ export class DataImportPreviewUseCase {
                 DATA_IMPORT_PREVIEW_COMPANIES,
             );
             this.logger.log(
-                `Предпросмотр загрузки ${domain}: «${file.originalname}», строк ${preview.totals.rows}, ` +
+                `Предпросмотр загрузки ${domain}: «${recodeUploadFileName(file.originalname)}», строк ${preview.totals.rows}, ` +
                     `компаний ${preview.totals.companies}, контактов ${preview.totals.contacts}`,
             );
             return { analysis, preview };

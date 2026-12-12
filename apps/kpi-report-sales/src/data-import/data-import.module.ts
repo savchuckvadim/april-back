@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { PortalSessionModule } from '@lib/auth';
 import { BxDepartmentModule } from '@lib/bx-department';
+import { PortalEmployeesModule } from '@lib/bx-department/portal-employees.module';
 import { PBXModule } from '@lib/pbx';
 import { PbxDuplicateModule } from '@lib/portal-lib/pbx-duplicate/pbx-duplicate.module';
 import { PortalAppSettingsModule } from '@lib/portal-lib/store/app-settings';
@@ -8,8 +9,11 @@ import { RedisModule } from '@/core/redis/redis.module';
 import { WsModule } from '@/core/ws/ws.module';
 import { QueueModule } from '@/modules/queue';
 import { DataImportController } from './data-import.controller';
+import { DataImportReviewController } from './data-import-review.controller';
 import { DataImportSessionController } from './data-import-session.controller';
 import { DataImportWriteController } from './data-import-write.controller';
+import { DataImportColumnsUseCase } from './use-cases/data-import-columns.use-case';
+import { DataImportEmployeesUseCase } from './use-cases/data-import-employees.use-case';
 import { DataImportSlotGate } from './queue/data-import-slot.gate';
 import { DataImportAccessService } from './services/data-import-access.service';
 import { DataImportPreflightService } from './services/data-import-preflight.service';
@@ -43,10 +47,13 @@ import { DataImportUploadUseCase } from './use-cases/data-import-upload.use-case
  *
  * Провайдеры без bitrix-состояния: Битрикс берётся внутри прогона
  * (BulkDuplicateSearchService → pbx.init). Порядок контроллеров важен:
- * GET data-import/template регистрируется раньше GET data-import/:importId.
+ * GET data-import/template и GET data-import/employees регистрируются
+ * раньше GET data-import/:importId.
  *
  * BxDepartmentModule — ради BxSuperUserService (остановка чужой загрузки);
  * его роуты структуры приложение и так публикует из корневого модуля.
+ * PortalEmployeesModule — сервис без роутов: сотрудники портала для выбора
+ * ответственных.
  */
 @Module({
     imports: [
@@ -55,12 +62,14 @@ import { DataImportUploadUseCase } from './use-cases/data-import-upload.use-case
         PortalAppSettingsModule,
         PortalSessionModule,
         BxDepartmentModule,
+        PortalEmployeesModule,
         QueueModule,
         RedisModule,
         WsModule,
     ],
     controllers: [
         DataImportController,
+        DataImportReviewController,
         DataImportWriteController,
         DataImportSessionController,
     ],
@@ -87,6 +96,8 @@ import { DataImportUploadUseCase } from './use-cases/data-import-upload.use-case
         DataImportPreflightService,
         DataImportPreflightUseCase,
         DataImportSavedPreviewUseCase,
+        DataImportColumnsUseCase,
+        DataImportEmployeesUseCase,
     ],
 })
 export class DataImportModule {}

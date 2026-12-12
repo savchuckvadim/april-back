@@ -108,7 +108,7 @@ describe('parseImportFile', () => {
             rowNumber: 2,
             values: {
                 title: 'ООО «Ромашка»',
-                inn: '7707083893',
+                inn: '7700000009',
                 currency: 'RUB',
             },
         });

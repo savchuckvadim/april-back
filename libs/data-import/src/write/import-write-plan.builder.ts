@@ -1,11 +1,10 @@
 import {
-    BULK_DUPLICATE_VIAS,
     BulkDuplicateMatch,
     BulkDuplicateVia,
 } from '@lib/portal-lib/pbx-duplicate/bulk/bulk-duplicate.types';
-import { DuplicateEntityType } from '@lib/portal-lib/pbx-duplicate/type/duplicate.type';
 import { ImportCompanyDuplicates } from '../duplicates/import-duplicates.types';
 import { ImportCompanyDraft } from '../group/import-draft.types';
+import { mergeCandidateRefs } from './import-merge-target.util';
 import {
     IMPORT_COMPANY_ACTION,
     ImportCompanyAction,
@@ -44,28 +43,16 @@ export interface ImportMergeCandidate {
 /**
  * Компании портала из совпадений: сама компания или компания найденного
  * контакта. Порядок — ИНН → телефон → почта → название, внутри признака —
- * как нашлись. Повторы схлопываются.
+ * как нашлись. Повторы схлопываются. Тот же порядок видит интерфейс
+ * (importMergeTarget): «допишем в …» показывает ровно эту компанию.
  */
 export function mergeCandidates(
     matches: readonly BulkDuplicateMatch[],
 ): ImportMergeCandidate[] {
-    const result: ImportMergeCandidate[] = [];
-    const seen = new Set<number>();
-    for (const via of BULK_DUPLICATE_VIAS) {
-        for (const match of matches) {
-            if (match.via !== via) continue;
-            const ids =
-                match.entityType === DuplicateEntityType.COMPANY
-                    ? [match.id]
-                    : (match.companies ?? []).map(company => company.id);
-            for (const id of ids) {
-                if (seen.has(id)) continue;
-                seen.add(id);
-                result.push({ companyId: id, via });
-            }
-        }
-    }
-    return result;
+    return mergeCandidateRefs(matches).map(({ companyId, via }) => ({
+        companyId,
+        via,
+    }));
 }
 
 /**

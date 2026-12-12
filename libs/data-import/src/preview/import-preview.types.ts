@@ -30,6 +30,11 @@ export interface ImportPreviewColumn {
     header: string;
     key: ImportColumnKey;
     title: string;
+    /**
+     * Строк с непустой ячейкой в этой колонке. Нет — предпросмотр сохранён
+     * до 13.12.2026, заполненность не считалась.
+     */
+    filledRows?: number;
 }
 
 export interface ImportPreviewColumns {

@@ -169,6 +169,8 @@ const VIEW_AS_OPEN_HANDLERS = [
     'AiAnalyticsStyleController.getStyleProfile',
     'CallPageLinksController.getLinks',
     'CallsListController.getList',
+    'DataImportReviewController.getColumns',
+    'DataImportReviewController.getEmployees',
     'DataImportSessionController.getPreview',
     'DataImportSessionController.getStatus',
     'DataImportWriteController.getList',

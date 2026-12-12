@@ -93,7 +93,7 @@ export const IMPORT_FIELD_TARGET_LABEL: Readonly<
 };
 
 /** Имя пользовательского поля компании. */
-const UF_COMPANY_FIELD = /^UF_CRM_[A-Z0-9_]+$/;
+export const UF_COMPANY_FIELD_NAME = /^UF_CRM_[A-Z0-9_]+$/;
 
 /** Переопределение портала: цель → UF-имя (настройка data_import_field_map). */
 export type ImportFieldMapOverride = Partial<Record<ImportFieldTarget, string>>;
@@ -140,7 +140,7 @@ export function parseImportFieldMapSetting(raw: string | null | undefined): {
             );
             continue;
         }
-        if (!UF_COMPANY_FIELD.test(name)) {
+        if (!UF_COMPANY_FIELD_NAME.test(name)) {
             warnings.push(
                 `Карта полей: «${key}» — «${String(value)}» не похоже на поле компании (UF_CRM_…), пропущено.`,
             );

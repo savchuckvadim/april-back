@@ -1,15 +1,19 @@
 import {
+    describeLiveFieldType,
+    fetchCompanyLiveFields,
     IMPORT_FIELD_TARGET_DEFAULT_CODE,
     IMPORT_FIELD_TARGET_KIND,
     IMPORT_FIELD_TARGET_LABEL,
     IMPORT_FIELD_TARGETS,
     ImportCompanyDraft,
-    ImportFieldKind,
     ImportFieldMapOverride,
     ImportFieldTarget,
+    ImportPortalFields,
     ImportRequisitePresets,
     ImportWriteFieldMap,
+    isImportFieldCompatible,
     listItemKey,
+    LiveCompanyFields,
 } from '@lib/data-import';
 import {
     findPbxSalesEventField,
@@ -19,21 +23,10 @@ import {
     PBX_CONCURENT_BRAND_CODES,
     PbxConcurentBrandCode,
 } from '@lib/portal-lib/pbx-domain/field/type/sales/event/concurents/pbx-concurents-dictionary.const';
-import type { IField } from '@lib/portal-lib/portal/interfaces/portal.interface';
 import { ImportWriteBitrix } from './import-batch.sender';
 
-/** Что резолверу нужно от PortalModel. */
-export interface ImportPortalFields {
-    getCompanyFieldByCode(code: string): IField | undefined;
-    getFieldBitrixId(field: IField): string;
-}
-
-/** Поле компании портала из crm.company.fields. */
-interface LiveField {
-    type?: string;
-    isMultiple?: boolean;
-    items?: { ID?: string | number; VALUE?: string }[];
-}
+/** Что резолверу нужно от PortalModel (общий контракт — @lib/data-import). */
+export type { ImportPortalFields };
 
 export interface ImportPreflight {
     map: ImportWriteFieldMap;
@@ -48,17 +41,6 @@ export const REQUISITE_PRESET_XML_ID = {
     org: '#CRM_REQUISITE_PRESET_DEF_RU_COMPANY#',
     ip: '#CRM_REQUISITE_PRESET_DEF_RU_INDIVIDUAL#',
 } as const;
-
-const TYPE_OF_KIND: Record<
-    ImportFieldKind,
-    { type: string; multiple: boolean }
-> = {
-    string: { type: 'string', multiple: false },
-    stringMultiple: { type: 'string', multiple: true },
-    money: { type: 'money', multiple: false },
-    enumeration: { type: 'enumeration', multiple: false },
-    enumerationMultiple: { type: 'enumeration', multiple: true },
-};
 
 /** Варианты «Конкурентов» из типизации: item-код и название. */
 function concurentItems(): { code: PbxConcurentBrandCode; name: string }[] {
@@ -132,7 +114,6 @@ export class ImportFieldMapResolver {
                 continue;
             }
             const field = live[name];
-            const wanted = TYPE_OF_KIND[kind];
             if (!field) {
                 if (used)
                     warnings.push(
@@ -140,13 +121,10 @@ export class ImportFieldMapResolver {
                     );
                 continue;
             }
-            if (
-                field.type !== wanted.type ||
-                Boolean(field.isMultiple) !== wanted.multiple
-            ) {
+            if (!isImportFieldCompatible(kind, field)) {
                 if (used)
                     warnings.push(
-                        `«${label}»: поле ${name} другого типа (${field.type ?? '?'}${field.isMultiple ? ', множественное' : ''}) — колонка пропущена.`,
+                        `«${label}»: поле ${name} другого типа (${describeLiveFieldType(field)}) — колонка пропущена.`,
                     );
                 continue;
             }
@@ -159,17 +137,8 @@ export class ImportFieldMapResolver {
     }
 
     /** Живые поля компании (один запрос). */
-    async liveFields(): Promise<Record<string, LiveField>> {
-        const response = (await this.bitrix.api.call(
-            'crm.company.fields',
-            {},
-        )) as {
-            result?: Record<string, LiveField>;
-        };
-        const result = response?.result;
-        return result && typeof result === 'object' && !Array.isArray(result)
-            ? result
-            : {};
+    async liveFields(): Promise<LiveCompanyFields> {
+        return fetchCompanyLiveFields(this.bitrix);
     }
 
     private ownFieldName(target: ImportFieldTarget): string | null {
@@ -183,7 +152,7 @@ export class ImportFieldMapResolver {
     /** Конкуренты: ID вариантов из PortalModel, иначе — по названию варианта. */
     private fillCompetitorItems(
         map: ImportWriteFieldMap,
-        live: Record<string, LiveField>,
+        live: LiveCompanyFields,
     ): void {
         const target = map.fields.competitors;
         if (!target) return;
@@ -211,7 +180,7 @@ export class ImportFieldMapResolver {
 
     private fillListItems(
         map: ImportWriteFieldMap,
-        live: Record<string, LiveField>,
+        live: LiveCompanyFields,
         companies: readonly ImportCompanyDraft[],
     ): string[] {
         const target = map.fields.listNameList;

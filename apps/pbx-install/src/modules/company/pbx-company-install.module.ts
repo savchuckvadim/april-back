@@ -13,7 +13,7 @@ import { PbxCompanySearchService } from './services/pbx-company-search.service';
 import { PbxCompanyInstallUseCase } from './use-cases/pbx-company-install.use-case';
 import { PbxCompanyInstallController } from './controllers/pbx-comapany-install.controller';
 import { InstallEntityModule } from '../shared/entity/install-entity.module';
-import { PbxCompanyInstallFieldUseCase } from './use-cases/pbx-company-install-field.use-case';
+import { PbxCompanyFieldInstallModule } from './pbx-company-field-install.module';
 import { PbxCompanyFieldManageUseCase } from './use-cases/pbx-company-field-manage.use-case';
 import { PbxCompanyBitrixUseCase } from './use-cases/pbx-company-bitrix.use-case';
 import { PbxCompanyBitrixController } from './controllers/pbx-company-bitrix.controller';
@@ -26,6 +26,7 @@ import { PbxCompanyBitrixController } from './controllers/pbx-company-bitrix.con
         ParseFieldExcelModule,
         PbxFieldModule,
         InstallEntityModule,
+        PbxCompanyFieldInstallModule,
     ],
     controllers: [
         PbxCompanyInstallMonitoringController,
@@ -38,7 +39,6 @@ import { PbxCompanyBitrixController } from './controllers/pbx-company-bitrix.con
         PbxCompanySearchService,
         // PortalEntityFieldInstallService,
         PbxCompanyInstallUseCase,
-        PbxCompanyInstallFieldUseCase,
         PbxCompanyFieldManageUseCase,
         PbxCompanyBitrixUseCase,
     ],
