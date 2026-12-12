@@ -2,8 +2,9 @@
 
 Три равноправных узла у разных хостеров в одном городе. На каждом узле три Compose-проекта:
 `cluster` (MySQL InnoDB Cluster, MySQL Router, Redis, Sentinel), `back`, `front`.
-Здесь пока только `cluster` и локальная лаборатория; `back`, `front`, nginx, WireGuard и
-`provision.sh` — следующими шагами.
+Готово: `cluster`, дополнение `back`, шаблон WireGuard, `provision.sh`, лаборатория со сценариями
+отказов, мониторингом, нагрузкой и бэкапом. Дальше: nginx и сертификаты DNS-01, Syncthing для файлов,
+бэкапы по расписанию на настоящих узлах, тревоги, правки бэков за флагами.
 
 Документы:
 - план перехода — https://claude.ai/artifact/SYETXpeiwKUPgAAnZRo84w
@@ -18,9 +19,15 @@ cluster/
   redis/sentinel-entrypoint.sh
   bootstrap-router.sh         один раз: подключить Router к кластеру
   .env.example
+back/
+  compose.ha.yml              дополнение к infra/compose/docker-compose.prod.yml для узла
+wireguard/
+  wg0.conf.template, README   закрытая сеть узлов 10.10.0.0/24
+provision.sh                  разложить файлы на узел (ничего не запускает)
 lab/
-  compose.yml                 три узла на одном компьютере
+  compose.yml                 три узла на одном компьютере + мониторинг, нагрузка, бэкап
   lab.sh                      поднять, сломать, проверить
+  app/ k6/ monitoring/ backup/
 ```
 
 ## Локальная лаборатория
@@ -130,10 +137,28 @@ infra/ha/lab/lab.sh test-pitr               # бэкап: копия + архи�
 
 ## Узел: первый запуск
 
-На каждом из трёх серверов (WireGuard уже настроен, `10.10.0.1–3`):
+Порядок на каждом из трёх серверов:
+
+1. **WireGuard** — по `wireguard/README.md`; соседи пингуются по `10.10.0.1–3`.
+2. **Файлы** — с рабочей машины: `infra/ha/provision.sh <ssh-хост>`. Кладёт `/opt/april/cluster`
+   и `/opt/april/back/infra`, создаёт сеть Docker `april`. Ничего не запускает.
+3. **Кластер** — ниже.
+4. **Бэк** — после кластера и Router (база и Redis должны отвечать):
+
+   ```bash
+   cd /opt/april/back
+   docker compose -p back --env-file infra/compose/ports.env \
+     -f infra/compose/docker-compose.prod.yml -f infra/ha/back/compose.ha.yml up -d
+   ```
+
+   В окружении узла: `HA_DATABASE_URL` (Router, **с TLS**), `HA_REDIS_PASSWORD`, `NODE_ID`,
+   плюс всё, что сейчас в корневом `.env` прода. Пока бэки не умеют Sentinel и ведущего для кронов
+   (правки «за флагами»), этот шаг — только для проверки конфигурации.
+5. **Фронт** — прод-compose фронта без изменений: фронты без состояния, адреса API — публичные
+   домены, клиенты попадают на любой живой узел через DNS.
 
 ```bash
-docker network create april                   # общая сеть с compose back
+cd /opt/april/cluster
 cp .env.example .env && chmod 600 .env        # заполнить NODE_ID, WG_IP, пароли
 docker compose -p cluster up -d mysql redis sentinel
 ```

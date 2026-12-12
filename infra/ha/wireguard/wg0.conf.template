@@ -1,0 +1,23 @@
+# /etc/wireguard/wg0.conf узла N — закрытая сеть кластера 10.10.0.0/24.
+# Заполнить на самом узле (ключи не покидают сервер, где созданы), см. README рядом.
+# В репозитории — только шаблон: адресов и ключей здесь нет, репозиторий публичный.
+
+[Interface]
+Address = 10.10.0.<N>/24
+ListenPort = 51820
+PrivateKey = <PRIVATE_KEY_ЭТОГО_УЗЛА>
+
+# Один блок [Peer] на каждый ДРУГОЙ узел (на узле 1 — узлы 2 и 3 и т. д.)
+[Peer]
+# узел <M>
+PublicKey = <PUBLIC_KEY_УЗЛА_M>
+Endpoint = <ПУБЛИЧНЫЙ_IP_УЗЛА_M>:51820
+AllowedIPs = 10.10.0.<M>/32
+PersistentKeepalive = 25
+
+[Peer]
+# узел <K>
+PublicKey = <PUBLIC_KEY_УЗЛА_K>
+Endpoint = <ПУБЛИЧНЫЙ_IP_УЗЛА_K>:51820
+AllowedIPs = 10.10.0.<K>/32
+PersistentKeepalive = 25

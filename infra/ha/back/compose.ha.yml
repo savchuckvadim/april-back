@@ -1,0 +1,95 @@
+# Compose «back» на узле отказоустойчивой схемы — ДОПОЛНЕНИЕ к прод-файлу, а не его копия:
+# приложения, образы и порты остаются в infra/compose/docker-compose.prod.yml, здесь — только
+# отличия узла. Так две описи бэка не разъедутся.
+#
+#   docker compose -p back --env-file infra/compose/ports.env \
+#     -f infra/compose/docker-compose.prod.yml -f infra/ha/back/compose.ha.yml up -d
+#
+# Отличия от нынешнего прода:
+#   1. Своего Redis в проекте back нет — Redis кластерный, в проекте cluster (Sentinel).
+#   2. Prometheus и Grafana не запускаются: на настоящей схеме они на отдельном сервере
+#      мониторинга (иначе мониторинг умирает вместе с узлом). Сборщики node-exporter и
+#      cadvisor остаются — их опрашивает внешний Prometheus.
+#   3. Приложения подключены к общей сети april: там mysql-router (база) и Sentinel.
+#   4. Переменные окружения кластерной схемы (ниже). Часть из них код бэков ещё НЕ читает —
+#      это правки «за флагами» из плана: REDIS_SENTINELS, CRON_LEADER_LOCK. До их выхода
+#      этот файл годится только для лаборатории и проверки конфигурации.
+#
+# DATABASE_URL — в корневом .env узла: mysql://app:…@mysql-router:6446/online с TLS
+# (без TLS после смены главного приложения не подключаются — см. infra/ha/README.md).
+
+x-ha-env: &ha-env
+  # База — через MySQL Router своего узла (проект cluster, сеть april)
+  DATABASE_URL: ${HA_DATABASE_URL:?задай HA_DATABASE_URL в окружении узла}
+  # Redis — через Sentinel всех трёх узлов; REDIS_HOST/REDIS_PORT больше не используются
+  REDIS_SENTINELS: ${HA_REDIS_SENTINELS:-10.10.0.1:26379,10.10.0.2:26379,10.10.0.3:26379}
+  REDIS_SENTINEL_MASTER: april
+  REDIS_PASSWORD: ${HA_REDIS_PASSWORD:?задай HA_REDIS_PASSWORD}
+  # Кроны выполняет только «ведущий» узел — тот, кто держит замок в Redis
+  CRON_LEADER_LOCK: 'on'
+  NODE_ID: ${NODE_ID:?задай NODE_ID}
+  NODE_ENV: production
+  PORT: 3000
+  CLICKHOUSE_URL: http://clickhouse:8123
+
+# Для каждого приложения: без зависимости от локального Redis, плюс сеть april и переменные узла.
+# Блоки расписаны явно: тег !reset, переданный через якорь YAML, compose не применяет.
+# environment складывается с прод-файлом по ключам — свои переменные приложений (konstructor) остаются.
+services:
+  back:
+    depends_on: !reset {}
+    networks: [app-network, april]
+    environment: *ha-env
+  kpi-report-sales:
+    depends_on: !reset {}
+    networks: [app-network, april]
+    environment: *ha-env
+  pbx-install:
+    depends_on: !reset {}
+    networks: [app-network, april]
+    environment: *ha-env
+  kpi-report-service:
+    depends_on: !reset {}
+    networks: [app-network, april]
+    environment: *ha-env
+  admin:
+    depends_on: !reset {}
+    networks: [app-network, april]
+    environment: *ha-env
+  event-sales:
+    depends_on: !reset {}
+    networks: [app-network, april]
+    environment: *ha-env
+  event-service:
+    depends_on: !reset {}
+    networks: [app-network, april]
+    environment: *ha-env
+  konstructor:
+    depends_on: !reset {}
+    networks: [app-network, april]
+    environment: *ha-env
+  rq:
+    depends_on: !reset {}
+    networks: [app-network, april]
+    environment: *ha-env
+  pbx:
+    depends_on: !reset {}
+    networks: [app-network, april]
+    environment: *ha-env
+  bot:
+    depends_on: !reset {}
+    networks: [app-network, april]
+    environment: *ha-env
+  bitrix-app-client:
+    depends_on: !reset {}
+    networks: [app-network, april]
+    environment: *ha-env
+
+  # Не запускаются на узле (профиль, который никто не включает)
+  redis: {profiles: [not-on-ha-node]}
+  prometheus: {profiles: [not-on-ha-node]}
+  grafana: {profiles: [not-on-ha-node]}
+
+networks:
+  april:
+    external: true
