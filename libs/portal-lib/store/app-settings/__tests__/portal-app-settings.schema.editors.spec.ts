@@ -21,7 +21,7 @@ describe('PORTAL_APP_SETTINGS_SCHEMA: JSON-настройки правятся �
     );
     const withEditor = all.filter(item => item.editor);
 
-    it('редактор у всех 13 JSON-настроек, у каталога признаков — свой', () => {
+    it('редактор у всех 14 JSON-настроек, у каталога признаков — свой', () => {
         const byCode = Object.fromEntries(
             withEditor.map(item => [item.code, item.editor]),
         );
@@ -39,6 +39,7 @@ describe('PORTAL_APP_SETTINGS_SCHEMA: JSON-настройки правятся �
             ai_analytics_events: PORTAL_APP_SETTING_EDITOR.json,
             ai_analytics_scoring: PORTAL_APP_SETTING_EDITOR.json,
             ai_analytics_hypothesis: PORTAL_APP_SETTING_EDITOR.json,
+            data_import_field_map: PORTAL_APP_SETTING_EDITOR.json,
         });
     });
 

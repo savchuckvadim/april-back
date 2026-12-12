@@ -35,3 +35,7 @@ export * from './write/import-company-fields.builder';
 export * from './write/import-company-commands.builder';
 export * from './write/import-write-plan.builder';
 export * from './write/import-batch-outcome.util';
+export * from './field-map/company-live-field';
+export * from './field-map/import-own-field';
+export * from './field-map/import-field-map.edit';
+export * from './field-map/import-field-report';
