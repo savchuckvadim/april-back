@@ -15,6 +15,9 @@
 #   lab.sh load [RPS] [время]      нагрузка k6 на приложение, метрики — в Grafana
 #   lab.sh test-failover-load [RPS] падение главного MySQL под нагрузкой k6
 #   lab.sh stress [макс RPS]       нагрузка ступенями до предела (k6 сам остановится на пороге)
+#   lab.sh test-router-down [RPS]  падение Router под нагрузкой k6
+#   lab.sh test-replace-node       узел сгорел с диском: убрать, поставить новый, clone под записью
+#   lab.sh test-big-tx             огромная транзакция против лимита Group Replication, затем пачками
 #   lab.sh down            остановить и удалить всё вместе с данными
 #
 # Пользователи как на проде: root — служебные операции на узле, clusteradmin — управление
@@ -309,6 +312,78 @@ cmd_test_redis_failover() {
     docker rm -f ${P}-rwriter >/dev/null
 }
 
+# Падение Router под нагрузкой. Убиваем сам процесс mysqlrouter внутри контейнера (init: true —
+# он не PID 1): так выглядит настоящее падение, и Docker поднимает контейнер по restart-политике.
+# docker kill для этого не годится — его Docker считает ручной остановкой и не перезапускает.
+cmd_test_router_down() {
+    local rc0; rc0=$(docker inspect -f '{{.RestartCount}}' ${P}-router-1)
+    log "нагрузка k6 ${1:-50} запросов/с 90 с; через 30 с роняю Router"
+    ( sleep 30; log "роняю процесс Router (SIGKILL)"
+      # pgrep в образе нет — ищем процесс по /proc
+      docker exec ${P}-router-1 sh -c 'for p in /proc/[0-9]*; do [ "$(cat $p/comm 2>/dev/null)" = mysqlrouter ] && kill -9 ${p#/proc/}; done' >/dev/null 2>&1
+      local t=0
+      until [ "$(docker inspect -f '{{.RestartCount}}' ${P}-router-1)" -gt "$rc0" ] && [ "$(docker inspect -f '{{.State.Running}}' ${P}-router-1)" = true ]; do
+          sleep 1; t=$((t + 1)); [ $t -lt 60 ] || { log "Docker не перезапустил Router за 60 с"; break; }
+      done
+      log "Router перезапущен Docker'ом через ~$t с" ) &
+    dc --profile load run --rm k6 run -o experimental-prometheus-rw -e RATE="${1:-50}" -e DURATION=90s /scripts/load.js 2>&1 \
+        | grep -E "http_req_failed|запись принята|чтение ок|✓|✗" | head -8 || true
+    wait
+}
+
+# Замена узла: узел «сгорел» вместе с диском. Под записью: убрать его из кластера, поставить
+# новый пустой и скопировать данные через clone. Регламент из README, раздел «Регламенты».
+cmd_test_replace_node() {
+    local p d
+    p=$(primary); [ -n "$p" ] || { log "нет главного"; exit 1; }
+    d=$(others "$p" | cut -d' ' -f2)
+    log "главный — узел $p. Пишу 900 строк; узел $d «сгорает» вместе с данными"
+    start_writer 900; sleep 5
+    cmd_kill "$d"
+    dc rm -sfv "mysql$d" >/dev/null 2>&1                     # контейнер и его том с данными — в мусор
+    log "убираю мёртвый узел $d из кластера (removeInstance force)"
+    sh_js "$p" "dba.getCluster().removeInstance('$(ip "$d"):3306', {force: true})"
+    log "новый пустой узел $d"
+    local t0; t0=$(date +%s)
+    dc up -d "mysql$d" >/dev/null 2>&1; wait_healthy "$(c "$d")"
+    docker exec -e LC_ALL=C.UTF-8 "$(c "$d")" mysqlsh --js --quiet-start=2 --uri "root:$ROOT_PW@127.0.0.1:3306" -e \
+        "dba.configureInstance('root:$ROOT_PW@127.0.0.1:3306', {clusterAdmin: '$ADMIN', clusterAdminPassword: '$ADMIN_PW', restart: false})"
+    log "добавляю его копией данных (clone) — под записью"
+    sh_js "$p" "dba.getCluster().addInstance('$ADMIN:$ADMIN_PW@$(ip "$d"):3306', {recoveryMethod: 'clone'})"
+    wait_healthy "$(c "$d")"; wait_online "$d" || true
+    log "узел $d заменён за $(( $(date +%s) - t0 )) с от пустого контейнера до ONLINE"
+    for n in $p $(others "$p"); do
+        for f in flow_control_applier_threshold flow_control_certifier_threshold; do
+            sql "$n" "SET PERSIST group_replication_$f = 1000" || true   # новому узлу — те же пороги
+        done
+    done
+    wait_writer
+    report
+}
+
+# Огромная транзакция: Group Replication не принимает транзакции больше
+# group_replication_transaction_size_limit (по умолчанию 150 МБ) — такие изменения делать пачками
+cmd_test_big_tx() {
+    local p; p=$(primary); [ -n "$p" ] || { log "нет главного"; exit 1; }
+    sql "$p" "CREATE TABLE IF NOT EXISTS lab.big (id INT PRIMARY KEY, pad CHAR(200)); TRUNCATE lab.big;"
+    log "лимит размера транзакции: $(sql "$p" "SELECT ROUND(@@group_replication_transaction_size_limit/1024/1024)") МБ"
+    log "одна транзакция ~1 млн строк по 200 байт (~250 МБ):"
+    docker exec "$(c "$p")" mysql -uroot -p"$ROOT_PW" -h127.0.0.1 -e "SET SESSION cte_max_recursion_depth = 2000000;
+        INSERT INTO lab.big WITH RECURSIVE s(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM s WHERE n < 1000000)
+        SELECT n, REPEAT('x', 200) FROM s;" 2>&1 | grep -v Warning | sed 's/^/    /' || true
+    log "строк после неё: $(sql "$p" "SELECT COUNT(*) FROM lab.big")"
+    log "те же строки пачками по 50 000:"
+    local from=1 t0; t0=$(date +%s)
+    while [ $from -le 1000000 ]; do
+        docker exec "$(c "$p")" mysql -uroot -p"$ROOT_PW" -h127.0.0.1 -e "SET SESSION cte_max_recursion_depth = 2000000;
+            INSERT INTO lab.big WITH RECURSIVE s(n) AS (SELECT $from UNION ALL SELECT n + 1 FROM s WHERE n < $((from + 49999)))
+            SELECT n, REPEAT('x', 200) FROM s;" 2>/dev/null || { log "пачка с $from не прошла"; break; }
+        from=$((from + 50000))
+    done
+    log "строк: $(sql "$p" "SELECT COUNT(*) FROM lab.big") за $(( $(date +%s) - t0 )) с; на репликах: $(for n in $(others "$p"); do printf '%s ' "$(sql "$n" "SELECT COUNT(*) FROM lab.big")"; done)"
+    sql "$p" "DROP TABLE lab.big"
+}
+
 # ---------- мониторинг и нагрузка ----------
 cmd_obs_up() {
     log "тестовое приложение, сборщики метрик, Prometheus, Grafana"
@@ -363,5 +438,8 @@ case "${1:-}" in
     load) cmd_load "${2:-50}" "${3:-2m}" ;;
     test-failover-load) cmd_test_failover_load "${2:-50}" ;;
     stress) cmd_stress "${2:-1600}" ;;
-    *) sed -n '2,22p' "$0"; exit 1 ;;
+    test-router-down) cmd_test_router_down "${2:-50}" ;;
+    test-replace-node) cmd_test_replace_node ;;
+    test-big-tx) cmd_test_big_tx ;;
+    *) sed -n '2,25p' "$0"; exit 1 ;;
 esac

@@ -42,6 +42,9 @@ services:
   mysql-router:
     image: container-registry.oracle.com/mysql/community-router:8.4
     restart: unless-stopped
+    # init: mysqlrouter — дочерний процесс маленького init. Падение процесса = выход контейнера
+    # с ошибкой, и Docker перезапускает его по restart-политике (docker kill — «ручная» остановка, её Docker не перезапускает)
+    init: true
     entrypoint: ["mysqlrouter"]
     command: ["--config", "/router/mysqlrouter.conf"]
     volumes:
