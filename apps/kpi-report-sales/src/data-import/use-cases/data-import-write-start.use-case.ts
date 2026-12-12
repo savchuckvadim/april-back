@@ -1,10 +1,9 @@
-import { ConflictException, Injectable, Logger } from '@nestjs/common';
+import { ConflictException, Injectable } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import {
     DEFAULT_IMPORT_ACTION_CHOICE,
     ImportActionChoice,
 } from '@lib/data-import';
-import { PBXService } from '@lib/pbx';
 import { JobNames, QueueDispatcherService, QueueNames } from '@/modules/queue';
 import {
     DATA_IMPORT_ROLLBACK_ACTIVE_STATUSES,
@@ -19,12 +18,11 @@ import {
     DATA_IMPORT_START_FORBIDDEN,
     DataImportAccessService,
 } from '../services/data-import-access.service';
+import { DataImportPreflightService } from '../services/data-import-preflight.service';
 import { DataImportSettingsResolver } from '../services/data-import-settings.resolver';
 import { DataImportSessionStore } from '../session/data-import-session.store';
-import { DataImportStoredAnalysis } from '../session/data-import-session.types';
 import { DataImportWriteStore } from '../session/data-import-write.store';
 import { DataImportWriteJobData } from '../write/data-import-write.job';
-import { runImportPreflight } from '../write/import-preflight';
 import { DataImportStatusUseCase } from './data-import-status.use-case';
 
 export const DATA_IMPORT_WRITE_NOT_READY =
@@ -39,15 +37,13 @@ export const DATA_IMPORT_ROLLBACK_RUNNING =
  */
 @Injectable()
 export class DataImportWriteStartUseCase {
-    private readonly logger = new Logger(DataImportWriteStartUseCase.name);
-
     constructor(
         private readonly store: DataImportSessionStore,
         private readonly writeStore: DataImportWriteStore,
         private readonly status: DataImportStatusUseCase,
         private readonly queue: QueueDispatcherService,
         private readonly settings: DataImportSettingsResolver,
-        private readonly pbx: PBXService,
+        private readonly preflight: DataImportPreflightService,
         private readonly access: DataImportAccessService,
     ) {}
 
@@ -83,7 +79,10 @@ export class DataImportWriteStartUseCase {
                 `В загрузке ${session.totals.rows} строк — больше лимита портала ${limits.maxRows}. Разбейте файл на части.`,
             );
         }
-        const warnings = await this.preflight(domain, analysis);
+        const warnings = await this.preflight.warnings(
+            domain,
+            analysis.companies,
+        );
 
         const runId = randomUUID();
         await this.store.setCancelRequested(domain, importId, false);
@@ -132,30 +131,5 @@ export class DataImportWriteStartUseCase {
                 ]),
             ),
         };
-    }
-
-    /** Поля портала и шаблоны реквизитов; портал не ответил — запись всё равно в очередь. */
-    private async preflight(
-        domain: string,
-        analysis: DataImportStoredAnalysis,
-    ): Promise<string[]> {
-        try {
-            const { bitrix, PortalModel } = await this.pbx.init(domain);
-            const result = await runImportPreflight({
-                bitrix,
-                portal: PortalModel,
-                override: await this.settings.fieldMapOverride(domain),
-                companies: analysis.companies,
-                addListVariants: false,
-            });
-            return result.warnings;
-        } catch (error) {
-            this.logger.warn(
-                `${domain}: preflight не выполнен: ${(error as Error).message}`,
-            );
-            return [
-                'Поля портала сейчас не проверены (портал не ответил) — проверка повторится перед записью.',
-            ];
-        }
     }
 }

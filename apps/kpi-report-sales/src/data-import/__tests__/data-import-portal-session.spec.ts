@@ -43,7 +43,12 @@ const WRITE_ROUTES = [
 const UPLOAD_ROUTES = ['POST data-import/preview'];
 
 /** Читающие данные клиента: guard query не читает — портал сверяется отдельно. */
-const READ_ROUTES = ['GET data-import', 'GET data-import/:importId'];
+const READ_ROUTES = [
+    'GET data-import',
+    'GET data-import/:importId',
+    'GET data-import/:importId/preview',
+    'GET data-import/:importId/preflight',
+];
 
 /** Единственное исключение без сессии: пустой шаблон, данных клиента в нём нет. */
 const OPEN_ROUTES = ['GET data-import/template'];

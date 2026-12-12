@@ -50,3 +50,13 @@ export class DataImportUploadResponseDto extends DataImportPreviewResponseDto {
     })
     previousUpload: DataImportPreviousUploadDto | null;
 }
+
+/** Предпросмотр сохранённой загрузки (повторное открытие): как при загрузке файла + номер. */
+export class DataImportSavedPreviewResponseDto extends DataImportPreviewResponseDto {
+    @ApiProperty({
+        description: 'Номер загрузки, к которой относится предпросмотр.',
+        type: String,
+        example: '9f1c2e0b7a4d4e7f8a1b2c3d4e5f6a7b',
+    })
+    importId: string;
+}

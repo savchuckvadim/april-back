@@ -70,8 +70,8 @@ export class DataImportDuplicatesStartRequestDto extends DataImportActorRequestD
     forceRefresh?: boolean;
 }
 
-/** Параметры чтения состояния загрузки. */
-export class DataImportStatusQueryDto {
+/** Портал загрузки — для читающих ручек загрузки (предпросмотр, проверка). */
+export class DataImportDomainQueryDto {
     @ApiProperty({
         description: 'Домен портала Bitrix24, которому принадлежит загрузка.',
         type: String,
@@ -80,7 +80,10 @@ export class DataImportStatusQueryDto {
     @IsString()
     @IsNotEmpty()
     domain: string;
+}
 
+/** Параметры чтения состояния загрузки. */
+export class DataImportStatusQueryDto extends DataImportDomainQueryDto {
     @ApiPropertyOptional({
         description:
             'С какой компании (по порядку файла) отдавать список совпадений.',

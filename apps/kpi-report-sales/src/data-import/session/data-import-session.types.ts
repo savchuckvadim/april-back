@@ -3,6 +3,7 @@ import type {
     ImportAnalysis,
     ImportDuplicatesReport,
     ImportDuplicatesSummary,
+    ImportPreview,
 } from '@lib/data-import';
 import type { BulkDuplicatePhase } from '@lib/portal-lib/pbx-duplicate/bulk/bulk-duplicate.types';
 import { DataImportStatus } from '../constants/data-import.const';
@@ -68,6 +69,12 @@ export type DataImportStoredAnalysis = Pick<
     ImportAnalysis,
     'companies' | 'issues'
 >;
+
+/**
+ * Предпросмотр файла для повторного открытия загрузки. Замечания по строкам
+ * не дублируются — они уже лежат в разборе (DataImportStoredAnalysis).
+ */
+export type DataImportStoredPreview = Omit<ImportPreview, 'issues'>;
 
 export type { ImportDuplicatesReport };
 

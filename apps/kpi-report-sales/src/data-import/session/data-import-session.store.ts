@@ -11,6 +11,7 @@ import {
     DataImportProgress,
     DataImportSession,
     DataImportStoredAnalysis,
+    DataImportStoredPreview,
     ImportDuplicatesReport,
 } from './data-import-session.types';
 
@@ -91,6 +92,26 @@ export class DataImportSessionStore {
     ): Promise<DataImportStoredAnalysis | null> {
         return this.getPacked<DataImportStoredAnalysis>(
             this.key(domain, DATA_IMPORT_REDIS_SECTIONS.analysis, importId),
+        );
+    }
+
+    async savePreview(
+        domain: string,
+        importId: string,
+        preview: DataImportStoredPreview,
+    ): Promise<void> {
+        await this.setPacked(
+            this.key(domain, DATA_IMPORT_REDIS_SECTIONS.preview, importId),
+            preview,
+        );
+    }
+
+    async getPreview(
+        domain: string,
+        importId: string,
+    ): Promise<DataImportStoredPreview | null> {
+        return this.getPacked<DataImportStoredPreview>(
+            this.key(domain, DATA_IMPORT_REDIS_SECTIONS.preview, importId),
         );
     }
 

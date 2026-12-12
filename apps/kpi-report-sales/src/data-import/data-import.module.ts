@@ -12,8 +12,10 @@ import { DataImportSessionController } from './data-import-session.controller';
 import { DataImportWriteController } from './data-import-write.controller';
 import { DataImportSlotGate } from './queue/data-import-slot.gate';
 import { DataImportAccessService } from './services/data-import-access.service';
+import { DataImportPreflightService } from './services/data-import-preflight.service';
 import { DataImportWriteStore } from './session/data-import-write.store';
 import { DataImportListUseCase } from './use-cases/data-import-list.use-case';
+import { DataImportPreflightUseCase } from './use-cases/data-import-preflight.use-case';
 import { DataImportRollbackUseCase } from './use-cases/data-import-rollback.use-case';
 import { DataImportWriteStartUseCase } from './use-cases/data-import-write-start.use-case';
 import { DataImportRollbackRunner } from './write/data-import-rollback.runner';
@@ -26,6 +28,7 @@ import { DataImportSessionStore } from './session/data-import-session.store';
 import { DataImportCancelUseCase } from './use-cases/data-import-cancel.use-case';
 import { DataImportDuplicatesStartUseCase } from './use-cases/data-import-duplicates-start.use-case';
 import { DataImportPreviewUseCase } from './use-cases/data-import-preview.use-case';
+import { DataImportSavedPreviewUseCase } from './use-cases/data-import-saved-preview.use-case';
 import { DataImportStatusUseCase } from './use-cases/data-import-status.use-case';
 import { DataImportTemplateUseCase } from './use-cases/data-import-template.use-case';
 import { DataImportUploadUseCase } from './use-cases/data-import-upload.use-case';
@@ -81,6 +84,9 @@ import { DataImportUploadUseCase } from './use-cases/data-import-upload.use-case
         DataImportListUseCase,
         DataImportWriteRunner,
         DataImportRollbackRunner,
+        DataImportPreflightService,
+        DataImportPreflightUseCase,
+        DataImportSavedPreviewUseCase,
     ],
 })
 export class DataImportModule {}

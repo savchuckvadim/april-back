@@ -21,10 +21,12 @@ import {
 import { PortalSessionProtected } from '@lib/auth';
 import {
     DataImportActorRequestDto,
+    DataImportDomainQueryDto,
     DataImportDuplicatesStartRequestDto,
     DataImportStatusQueryDto,
 } from './dto/data-import-request.dto';
 import { DataImportStatusResponseDto } from './dto/data-import-session.dto';
+import { DataImportSavedPreviewResponseDto } from './dto/data-import-upload-response.dto';
 import {
     DATA_IMPORT_START_FORBIDDEN,
     dataImportForbiddenDescription,
@@ -38,6 +40,10 @@ import {
     DATA_IMPORT_DUPLICATES_AFTER_WRITE,
     DataImportDuplicatesStartUseCase,
 } from './use-cases/data-import-duplicates-start.use-case';
+import {
+    DATA_IMPORT_PREVIEW_UNAVAILABLE,
+    DataImportSavedPreviewUseCase,
+} from './use-cases/data-import-saved-preview.use-case';
 import {
     DATA_IMPORT_NOT_FOUND,
     DataImportStatusUseCase,
@@ -68,6 +74,7 @@ export class DataImportSessionController {
         private readonly status: DataImportStatusUseCase,
         private readonly start: DataImportDuplicatesStartUseCase,
         private readonly cancelUseCase: DataImportCancelUseCase,
+        private readonly savedPreview: DataImportSavedPreviewUseCase,
     ) {}
 
     @DataImportReadProtected()
@@ -96,6 +103,34 @@ export class DataImportSessionController {
             offset: query.offset,
             limit: query.limit,
         });
+    }
+
+    @DataImportReadProtected()
+    @Get(':importId/preview')
+    @ApiOperation({
+        summary: 'Предпросмотр сохранённой загрузки',
+        description:
+            'Тот же предпросмотр, что отдала загрузка файла (POST data-import/preview): ' +
+            'сводка, колонки, конкуренты, все замечания по строкам и первые компании, ' +
+            'плюс номер загрузки. Нужен, чтобы снова открыть загрузку из списка или по ' +
+            'адресу. Файл заново не разбирается, в Битрикс не обращается. Разбор файла ' +
+            'хранится 7 дней — после этого 404. Видят все сотрудники портала. Нужен ключ ' +
+            'сессии портала (Bearer), он проверяется всегда; загрузки другого портала ' +
+            'недоступны (403).',
+    })
+    @ApiParam(IMPORT_ID_PARAM)
+    @ApiOkResponse({
+        type: DataImportSavedPreviewResponseDto,
+        description: 'Предпросмотр загрузки.',
+    })
+    @ApiNotFoundResponse({
+        description: `${DATA_IMPORT_NOT_FOUND} Или: ${DATA_IMPORT_PREVIEW_UNAVAILABLE}`,
+    })
+    async getPreview(
+        @Param('importId') importId: string,
+        @Query() query: DataImportDomainQueryDto,
+    ): Promise<DataImportSavedPreviewResponseDto> {
+        return this.savedPreview.execute(query.domain, importId);
     }
 
     @ApiForbiddenResponse({

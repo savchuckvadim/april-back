@@ -21,8 +21,10 @@ import {
 import { PortalSessionProtected } from '@lib/auth';
 import {
     DataImportListResponseDto,
+    DataImportPreflightResponseDto,
     DataImportWriteStartResponseDto,
 } from './dto/data-import-list.dto';
+import { DataImportDomainQueryDto } from './dto/data-import-request.dto';
 import { DataImportStatusResponseDto } from './dto/data-import-session.dto';
 import {
     DataImportListQueryDto,
@@ -35,11 +37,15 @@ import {
 } from './services/data-import-access.service';
 import { DataImportReadProtected } from './services/data-import-read-protected.decorator';
 import { DataImportListUseCase } from './use-cases/data-import-list.use-case';
+import { DataImportPreflightUseCase } from './use-cases/data-import-preflight.use-case';
 import {
     DATA_IMPORT_ROLLBACK_FORBIDDEN,
     DataImportRollbackUseCase,
 } from './use-cases/data-import-rollback.use-case';
-import { DATA_IMPORT_NOT_FOUND } from './use-cases/data-import-status.use-case';
+import {
+    DATA_IMPORT_ANALYSIS_EXPIRED,
+    DATA_IMPORT_NOT_FOUND,
+} from './use-cases/data-import-status.use-case';
 import {
     DATA_IMPORT_WRITE_NOT_READY,
     DataImportWriteStartUseCase,
@@ -70,6 +76,7 @@ export class DataImportWriteController {
         private readonly list: DataImportListUseCase,
         private readonly writeStart: DataImportWriteStartUseCase,
         private readonly rollbackUseCase: DataImportRollbackUseCase,
+        private readonly preflightUseCase: DataImportPreflightUseCase,
     ) {}
 
     @DataImportReadProtected()
@@ -87,6 +94,28 @@ export class DataImportWriteController {
         @Query() query: DataImportListQueryDto,
     ): Promise<DataImportListResponseDto> {
         return this.list.execute(query.domain);
+    }
+
+    @DataImportReadProtected()
+    @Get(':importId/preflight')
+    @ApiOperation({
+        summary: 'Проверка загрузки перед записью',
+        description:
+            'Те же замечания, что вернёт запуск записи, но до него: какие колонки пропустятся (поля нет на портале или другого типа), нет шаблона реквизитов, варианты, которых нет в списке. Ничего не ставит в очередь и в Битрикс не пишет — только читает поля портала. Портал не ответил — одно замечание об этом. Видят все сотрудники портала. Нужен ключ сессии портала (Bearer), он проверяется всегда; загрузки другого портала недоступны (403).',
+    })
+    @ApiParam(IMPORT_ID_PARAM)
+    @ApiOkResponse({
+        type: DataImportPreflightResponseDto,
+        description: 'Замечания проверки перед записью.',
+    })
+    @ApiNotFoundResponse({
+        description: `${DATA_IMPORT_NOT_FOUND} Или: ${DATA_IMPORT_ANALYSIS_EXPIRED}`,
+    })
+    async getPreflight(
+        @Param('importId') importId: string,
+        @Query() query: DataImportDomainQueryDto,
+    ): Promise<DataImportPreflightResponseDto> {
+        return this.preflightUseCase.execute(query.domain, importId);
     }
 
     @ApiForbiddenResponse({

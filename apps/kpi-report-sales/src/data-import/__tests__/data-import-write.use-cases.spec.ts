@@ -5,6 +5,7 @@ import { JobNames, QueueDispatcherService, QueueNames } from '@/modules/queue';
 import { DATA_IMPORT_STATUS } from '../constants/data-import.const';
 import { DataImportAccessService } from '../services/data-import-access.service';
 import { DataImportNotifier } from '../services/data-import.notifier';
+import { DataImportPreflightService } from '../services/data-import-preflight.service';
 import { DataImportSettingsResolver } from '../services/data-import-settings.resolver';
 import { DataImportCancelUseCase } from '../use-cases/data-import-cancel.use-case';
 import { DataImportListUseCase } from '../use-cases/data-import-list.use-case';
@@ -78,7 +79,10 @@ const setup = async (
             status,
             queue as unknown as QueueDispatcherService,
             settings as unknown as DataImportSettingsResolver,
-            pbx as unknown as PBXService,
+            new DataImportPreflightService(
+                pbx as unknown as PBXService,
+                settings as unknown as DataImportSettingsResolver,
+            ),
             access,
         ),
         rollback: new DataImportRollbackUseCase(

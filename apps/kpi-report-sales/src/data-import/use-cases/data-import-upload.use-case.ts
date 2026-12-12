@@ -9,6 +9,7 @@ import {
     DataImportPreviousUpload,
     DataImportSession,
 } from '../session/data-import-session.types';
+import { toStoredPreview } from '../session/data-import-stored-preview.util';
 import {
     DataImportPreviewUseCase,
     DataImportUpload,
@@ -76,6 +77,12 @@ export class DataImportUploadUseCase {
             companies: analysis.companies,
             issues: analysis.issues,
         });
+        // Предпросмотр — для повторного открытия загрузки (GET …/preview).
+        await this.store.savePreview(
+            domain,
+            session.importId,
+            toStoredPreview(preview),
+        );
         await this.store.saveSession(session);
         // Список загрузок портала видят все сотрудники (GET data-import).
         await this.writeStore.addToIndex(

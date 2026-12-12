@@ -23,6 +23,8 @@ export const DATA_IMPORT_SESSION_TTL_SECONDS = 7 * 24 * 60 * 60;
 export const DATA_IMPORT_REDIS_SECTIONS = {
     session: 'session',
     analysis: 'analysis',
+    /** Предпросмотр файла без замечаний (они — в analysis): повторное открытие. */
+    preview: 'preview',
     duplicates: 'duplicates',
     progress: 'progress',
     cancel: 'cancel',

@@ -22,7 +22,9 @@ import {
 import { DataImportCancelUseCase } from '../use-cases/data-import-cancel.use-case';
 import { DataImportDuplicatesStartUseCase } from '../use-cases/data-import-duplicates-start.use-case';
 import { DataImportListUseCase } from '../use-cases/data-import-list.use-case';
+import { DataImportPreflightUseCase } from '../use-cases/data-import-preflight.use-case';
 import { DataImportRollbackUseCase } from '../use-cases/data-import-rollback.use-case';
+import { DataImportSavedPreviewUseCase } from '../use-cases/data-import-saved-preview.use-case';
 import { DataImportStatusUseCase } from '../use-cases/data-import-status.use-case';
 import { DataImportTemplateUseCase } from '../use-cases/data-import-template.use-case';
 import { DataImportUploadUseCase } from '../use-cases/data-import-upload.use-case';
@@ -65,6 +67,8 @@ const PROTECTED: Array<['get' | 'post', string]> = [
     ['post', '/data-import/preview'],
     ['get', '/data-import'],
     ['get', '/data-import/imp1'],
+    ['get', '/data-import/imp1/preview'],
+    ['get', '/data-import/imp1/preflight'],
     ['post', '/data-import/imp1/duplicates'],
     ['post', '/data-import/imp1/cancel'],
     ['post', '/data-import/imp1/start'],
@@ -133,6 +137,8 @@ describe('«Загрузка данных» по HTTP: сессия портал
                     DataImportListUseCase,
                     DataImportWriteStartUseCase,
                     DataImportRollbackUseCase,
+                    DataImportSavedPreviewUseCase,
+                    DataImportPreflightUseCase,
                 ].map(useCase => ({ provide: useCase, useValue: other })),
             ],
         }).compile();
@@ -169,7 +175,12 @@ describe('«Загрузка данных» по HTTP: сессия портал
     });
 
     describe('чтение (GET): портал из query — только свой', () => {
-        const READS = ['/data-import', '/data-import/imp1'];
+        const READS = [
+            '/data-import',
+            '/data-import/imp1',
+            '/data-import/imp1/preview',
+            '/data-import/imp1/preflight',
+        ];
 
         /** Чтение с сырой строкой query — как её пришлёт клиент. */
         const read = (
