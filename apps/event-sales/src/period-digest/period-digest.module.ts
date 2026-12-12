@@ -5,7 +5,7 @@ import { AiModule, CallReportAnalyticsCoreModule } from '@lib/call-lib';
 import { PortalAppSettingsModule } from '@lib/portal-lib/store/app-settings/portal-app-settings.module';
 import { QueueModule } from '@lib/queue';
 import { RopReportsModule } from '@lib/rop-reports';
-import { PortalWorkingHoursService } from '../shared/working-hours/portal-working-hours.service';
+import { PortalWorkingHoursService } from '@lib/portal-working-hours';
 import { PeriodDigestCalendarAdapter } from './adapters/period-digest-calendar.adapter';
 import { PeriodDigestDefinition } from './period-digest.definition';
 import { PeriodDigestScheduler } from './period-digest.scheduler';

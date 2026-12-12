@@ -8,7 +8,7 @@ import {
     PortalAppSettingsService,
 } from '@lib/portal-lib/store/app-settings';
 import { RejectReviveService } from './reject-revive.service';
-import { PortalWorkingHoursService } from '../../shared/working-hours/portal-working-hours.service';
+import { PortalWorkingHoursService } from '@lib/portal-working-hours';
 import { RejectReviveOptions } from './dto/reject-revive.types';
 
 const LOCK_KEY = 'sales-hooks:reject-revive-lock';

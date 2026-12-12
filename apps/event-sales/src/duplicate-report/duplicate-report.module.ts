@@ -5,7 +5,7 @@ import { RedisModule } from '@lib/core/redis/redis.module';
 import { PortalAppSettingsModule } from '@lib/portal-lib/store/app-settings/portal-app-settings.module';
 import { ActiveStaffModule } from '../shared/active-staff/active-staff.module';
 import { UserNameResolver } from '../shared/lead-request/user-name.resolver';
-import { PortalWorkingHoursService } from '../shared/working-hours/portal-working-hours.service';
+import { PortalWorkingHoursService } from '@lib/portal-working-hours';
 import { DuplicateReportController } from './controllers/duplicate-report.controller';
 import { DuplicateReportScheduler } from './duplicate-report.scheduler';
 import { DuplicateReportRunState } from './services/duplicate-report-run-state';

@@ -4,6 +4,10 @@ import {
     IBXTaskCreateFields,
     ITaskUpdateFields,
 } from '../interface/task.interface';
+import {
+    IBXTaskHistoryListRequest,
+    IBXTaskHistoryListResponse,
+} from '../interface/task-history.interface';
 
 /**
  * Schema для всех методов задач
@@ -186,14 +190,10 @@ export type TaskSchema = {
             access: any;
         };
     };
+    /** tasks.task.history.list — параметры и ответ по документации (MCP). */
     [EBxMethod.HISTORY_LIST]: {
-        request: {
-            taskId: number | string;
-            start?: number;
-        };
-        response: {
-            history: any[];
-        };
+        request: IBXTaskHistoryListRequest;
+        response: IBXTaskHistoryListResponse;
     };
     [EBxMethod.MUTE]: {
         request: {

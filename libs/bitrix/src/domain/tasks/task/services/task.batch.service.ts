@@ -7,6 +7,7 @@ import {
     IBXTask,
     ITaskCommentAddFields,
 } from '../interface/task.interface';
+import { IBXTaskHistoryListRequest } from '../interface/task-history.interface';
 
 export class BxTaskBatchService {
     private repo: BxTaskRepository;
@@ -46,6 +47,14 @@ export class BxTaskBatchService {
         start?: number,
     ) {
         return this.repo.getListBtch(cmdCode, filter, select, order, start);
+    }
+
+    /**
+     * История изменений задачи (batch, `tasks.task.history.list`): одна
+     * задача на команду, ответ команды — `{ list: [...] }`.
+     */
+    historyList(cmdCode: string, request: IBXTaskHistoryListRequest) {
+        return this.repo.historyListBtch(cmdCode, request);
     }
 
     /**

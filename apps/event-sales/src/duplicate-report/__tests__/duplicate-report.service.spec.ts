@@ -1,5 +1,5 @@
 import { ETimeZone } from '@lib/shared/lib/date';
-import { fallbackWorkingHours } from '../../shared/working-hours/working-hours.model';
+import { fallbackWorkingHours } from '@lib/portal-working-hours';
 import { classifyClient } from '../lib/duplicate-classify';
 import { STRUCTURE_MISSING_WARNING } from '../lib/duplicate-recipients';
 import {

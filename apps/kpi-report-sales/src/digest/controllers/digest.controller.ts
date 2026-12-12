@@ -1,15 +1,8 @@
-import {
-    BadRequestException,
-    Body,
-    Controller,
-    HttpCode,
-    Post,
-} from '@nestjs/common';
+import { Body, Controller, HttpCode, Post } from '@nestjs/common';
 import { ApiBody, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { QueueDispatcherService } from '@/modules/queue/dispatch/queue-dispatcher.service';
 import { QueueNames } from '@/modules/queue/constants/queue-names.enum';
 import { JobNames } from '@/modules/queue/constants/job-names.enum';
-import type { IsoDate } from '../../shared/lib/month-segments.util';
 import { buildReportUsersKey, ReportResultCacheService } from '../../report';
 import { DigestPartitionCacheService } from '../cache/digest-partition-cache.service';
 import {
@@ -33,7 +26,7 @@ import {
     KpiDigestResponseDto,
 } from '../dto/digest-response.dto';
 import type { KpiDigestJob } from '../dto/digest.job.dto';
-import { assertIsoDate, DigestDateError } from '../lib/digest-period.util';
+import { digestDateOr400 } from '../lib/digest-date-request.util';
 
 /**
  * Дневной дайджест ОП — только режим очереди («кэш-синхронно + очередь при
@@ -73,7 +66,7 @@ export class KpiDigestController {
     async getDigest(
         @Body() dto: KpiDigestRequestDto,
     ): Promise<KpiDigestResponseDto> {
-        const date = this.dateOr400(dto.filters.date);
+        const date = digestDateOr400(dto.filters.date);
         const usersKey = buildReportUsersKey(
             dto.filters.departament.map(user => user.ID),
         );
@@ -131,25 +124,16 @@ export class KpiDigestController {
         summary: 'Сброс кэша дневного дайджеста',
         description:
             'Удаляет партиции дайджеста домена (события, план на день, ' +
-            'звонки, конверты результатов): все дни либо только указанный день.',
+            'звонки, задачи дня, конверты результатов): все дни либо только ' +
+            'указанный день. История задач от дня не зависит и сбрасывается ' +
+            'только вместе со всем кэшем домена.',
     })
     @ApiBody({ type: KpiDigestCacheResetRequestDto })
     @ApiOkResponse({ type: KpiDigestCacheResetResponseDto })
     async resetCache(
         @Body() dto: KpiDigestCacheResetRequestDto,
     ): Promise<KpiDigestCacheResetResponseDto> {
-        const date = dto.date ? this.dateOr400(dto.date) : undefined;
+        const date = dto.date ? digestDateOr400(dto.date) : undefined;
         return this.partitionCache.reset(dto.domain, date);
-    }
-
-    private dateOr400(value: string): IsoDate {
-        try {
-            return assertIsoDate(value);
-        } catch (error) {
-            if (error instanceof DigestDateError) {
-                throw new BadRequestException(error.message);
-            }
-            throw error;
-        }
     }
 }

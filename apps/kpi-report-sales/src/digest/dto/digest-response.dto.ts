@@ -1,6 +1,10 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { KpiDigestPresentationsDto } from './digest-presentations.dto';
 import {
+    KpiDigestTasksCountersDto,
+    KpiDigestTasksMetaDto,
+} from './digest-tasks.dto';
+import {
     KPI_DIGEST_PERIOD_KINDS,
     KPI_DIGEST_RESPONSE_STATUSES,
     KPI_DIGEST_TYPE_GROUPS,
@@ -295,6 +299,17 @@ export class KpiDigestEmployeeDto extends KpiDigestCountersDto {
 
     @ApiProperty({
         description:
+            'Задачи Битрикса группы обзвона за день (рядом с «План CRM»): «С ' +
+            'утра», «Хоть раз за день», «Сейчас на день», «Закрыто за день» с ' +
+            'разбивками; null — задачи не считались (выключены на портале, ' +
+            'группа обзвона не задана или Битрикс недоступен).',
+        type: KpiDigestTasksCountersDto,
+        nullable: true,
+    })
+    tasks: KpiDigestTasksCountersDto | null;
+
+    @ApiProperty({
+        description:
             'События дня сотрудника (все действия) в хронологическом порядке.',
         type: [KpiDigestRecordDto],
     })
@@ -335,6 +350,15 @@ export class KpiDigestSummaryDto {
         example: 16,
     })
     callsUsersCount: number;
+
+    @ApiProperty({
+        description:
+            'Задачи дня суммарно по запрошенным сотрудникам и всем ' +
+            'ответственным дня; null — задачи не считались.',
+        type: KpiDigestTasksCountersDto,
+        nullable: true,
+    })
+    tasks: KpiDigestTasksCountersDto | null;
 }
 
 export class KpiDigestCatalogItemDto {
@@ -429,6 +453,14 @@ export class KpiDigestReportDto {
         example: false,
     })
     truncated: boolean;
+
+    @ApiProperty({
+        description:
+            'Задачи дня: включены ли на портале, начало рабочего дня, когда ' +
+            'посчитаны, обрезаны ли предохранителем.',
+        type: KpiDigestTasksMetaDto,
+    })
+    tasksMeta: KpiDigestTasksMetaDto;
 
     @ApiProperty({
         description:

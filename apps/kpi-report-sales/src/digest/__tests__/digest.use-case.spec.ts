@@ -352,6 +352,72 @@ describe('DigestUseCase', () => {
         expect(callsSet[3]).toBe(120);
     });
 
+    it('задачи дня выключены на портале — tasks: null, tasksMeta «выключено», задач не читаем', async () => {
+        voxRows([]);
+        const mocks = createMocks();
+        const tasksSettings = {
+            read: jest.fn(() =>
+                Promise.resolve({ enabled: false, dayStartHour: 9 }),
+            ),
+        };
+        const useCase = new DigestUseCase();
+        await useCase.init(
+            'example.bitrix24.ru',
+            mocks.pbx as never,
+            mocks.partitions as never,
+            undefined,
+            tasksSettings,
+        );
+
+        const report = await useCase.generate(filters(['42']));
+
+        expect(tasksSettings.read).toHaveBeenCalledWith('example.bitrix24.ru');
+        expect(report.employees[0].tasks).toBeNull();
+        expect(report.summary.tasks).toBeNull();
+        expect(report.tasksMeta).toEqual({
+            enabled: false,
+            dayStart: null,
+            computedAt: null,
+            truncated: false,
+        });
+        expect(mocks.api.callBatchWithConcurrency).not.toHaveBeenCalled();
+    });
+
+    it('задачи включены, группа обзвона не задана — tasks: null без запросов, enabled: true', async () => {
+        voxRows([]);
+        const mocks = createMocks();
+        const pbx = {
+            init: jest.fn(() =>
+                Promise.resolve({
+                    portal: { id: 1 },
+                    bitrix: { api: mocks.api },
+                    PortalModel: {
+                        ...portalModelMock(),
+                        getTimezone: () => 'Europe/Moscow',
+                        getConfiguredSalesTaskGroupId: () => undefined,
+                    },
+                }),
+            ),
+        };
+        const useCase = new DigestUseCase();
+        await useCase.init(
+            'example.bitrix24.ru',
+            pbx as never,
+            mocks.partitions as never,
+            undefined,
+            {
+                read: () => Promise.resolve({ enabled: true, dayStartHour: 9 }),
+            },
+        );
+
+        const report = await useCase.generate(filters(['42']));
+
+        expect(report.employees[0].tasks).toBeNull();
+        expect(report.tasksMeta.enabled).toBe(true);
+        expect(report.tasksMeta.computedAt).toBeNull();
+        expect(mocks.api.callBatchWithConcurrency).not.toHaveBeenCalled();
+    });
+
     it('сотрудники без активности получают нулевые строки, дубли и мусор в departament отсеиваются', async () => {
         voxRows([]);
         const mocks = createMocks();

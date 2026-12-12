@@ -3,8 +3,10 @@ import { getErrorString } from '@/shared/lib/utils/get-error-string.util';
 import { BitrixService } from '@/modules/bitrix';
 import { ETimeZone } from '@lib/shared/lib/date';
 import { UserNameResolver } from '../../shared/lead-request/user-name.resolver';
-import { fallbackWorkingHours } from '../../shared/working-hours/working-hours.model';
-import { PortalWorkingHoursService } from '../../shared/working-hours/portal-working-hours.service';
+import {
+    fallbackWorkingHours,
+    PortalWorkingHoursService,
+} from '@lib/portal-working-hours';
 import { buildDuplicateWorkbook } from '../excel/duplicate-excel.builder';
 import { reportTaskDeadline } from '../lib/duplicate-report-schedule';
 import {

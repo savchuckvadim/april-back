@@ -2,7 +2,7 @@ import { ETimeZone } from '@lib/shared/lib/date';
 import {
     fallbackWorkingHours,
     PortalWorkingHours,
-} from '../../shared/working-hours/working-hours.model';
+} from '@lib/portal-working-hours';
 import {
     isReportTimeReached,
     reportPeriod,

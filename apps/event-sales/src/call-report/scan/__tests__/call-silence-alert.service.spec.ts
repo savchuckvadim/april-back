@@ -1,6 +1,6 @@
 import { Logger } from '@nestjs/common';
 import { ETimeZone } from '@lib/shared/lib/date';
-import type { PortalWorkingHours } from '../../../shared/working-hours/working-hours.model';
+import type { PortalWorkingHours } from '@lib/portal-working-hours';
 import { CallSilenceAlertService } from '../call-silence-alert.service';
 
 /** График портала: пн–пт 9:00–18:00 (тревога сужает его до 10:00–18:00). */

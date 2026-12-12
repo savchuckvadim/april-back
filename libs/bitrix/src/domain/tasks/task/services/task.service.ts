@@ -6,6 +6,7 @@ import {
     ITaskUpdateFields,
     IBXTask,
 } from '../interface/task.interface';
+import { IBXTaskHistoryListRequest } from '../interface/task-history.interface';
 
 /** Размер страницы tasks.task.list. */
 const TASKS_PAGE_SIZE = 50;
@@ -253,10 +254,12 @@ export class BxTaskService {
     }
 
     /**
-     * Получает историю задачи
+     * История изменений задачи (`tasks.task.history.list`): события
+     * `{ list: [...] }`, фильтр по типу события и сортировка — как в
+     * документации.
      */
-    async historyList(taskId: number | string, start?: number) {
-        return this.repo.historyList(taskId, start);
+    async historyList(request: IBXTaskHistoryListRequest) {
+        return this.repo.historyList(request);
     }
 
     /**

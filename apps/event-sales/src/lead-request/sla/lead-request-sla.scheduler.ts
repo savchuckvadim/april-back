@@ -8,7 +8,7 @@ import {
     PortalAppSettingsService,
 } from '@lib/portal-lib/store/app-settings';
 import { LeadRequestSlaService } from './lead-request-sla.service';
-import { PortalWorkingHoursService } from '../../shared/working-hours/portal-working-hours.service';
+import { PortalWorkingHoursService } from '@lib/portal-working-hours';
 import {
     SLA_MIN_MINUTES,
     slaThresholdMinutes,

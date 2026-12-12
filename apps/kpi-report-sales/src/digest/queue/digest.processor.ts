@@ -13,6 +13,7 @@ import {
     KPI_DIGEST_WS_EVENTS,
 } from '../constants/digest.const';
 import type { KpiDigestJob } from '../dto/digest.job.dto';
+import { DigestTasksSettingsReader } from '../services/digest-tasks-settings.reader';
 import { DigestUseCase } from '../use-cases/digest.use-case';
 
 /**
@@ -35,6 +36,7 @@ export class KpiDigestQueueProcessor {
         private readonly pbx: PBXService,
         private readonly resultCache: ReportResultCacheService,
         private readonly partitionCache: DigestPartitionCacheService,
+        private readonly tasksSettings: DigestTasksSettingsReader,
     ) {}
 
     @Process(JobNames.SALES_DIGEST_GENERATE)
@@ -49,6 +51,7 @@ export class KpiDigestQueueProcessor {
                 this.pbx,
                 this.partitionCache,
                 this.resultCache,
+                this.tasksSettings,
             );
             const data = await useCase.generate(filters, { forceRefresh });
             this.notify(socketId, KPI_DIGEST_WS_EVENTS.DONE, {

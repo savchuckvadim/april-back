@@ -33,6 +33,20 @@ export const buildDigestPresentationsKey = (date: IsoDate): string =>
 export const buildDigestOverdueKey = (usersKey: string): string =>
     `${V}:overdue:${usersKey}`;
 
+/** Партиция задач дня одного сотрудника (колонки рядом с «План CRM»). */
+export const buildDigestTasksKey = (date: IsoDate, userId: number): string =>
+    `${V}:tasks:${date}:${userId}`;
+
+/**
+ * История задачи: ключ — id и момент последнего изменения (мс). Задача
+ * поменялась — новый ключ, старая запись доживает TTL; от дня не зависит,
+ * поэтому соседние дни и повторные подсчёты историю не перечитывают.
+ */
+export const buildDigestTaskHistoryKey = (
+    taskId: number,
+    changedAt: number | null,
+): string => `${V}:task-hist:${taskId}:${changedAt ?? 'none'}`;
+
 /** Конверт результата по выборке сотрудников. */
 export const buildDigestResultKey = (date: IsoDate, usersKey: string): string =>
     `${V}:result:${date}:${usersKey}`;
@@ -52,11 +66,15 @@ export const buildDigestRequestKey = (
     usersKey: string,
 ): string => `day|${date}|${date}|${usersKey}`;
 
-/** Префикс ключей всех партиций одного дня — для точечного сброса. */
+/**
+ * Префикс ключей всех партиций одного дня — для точечного сброса. История
+ * задач от дня не зависит и сбросом дня не трогается.
+ */
 export const buildDigestDayKeyPrefixes = (date: IsoDate): string[] => [
     buildDigestDayKey(date),
     buildDigestPlannedKey(date),
     buildDigestCallsKey(date),
     buildDigestPresentationsKey(date),
+    `${V}:tasks:${date}:`,
     `${V}:result:${date}:`,
 ];

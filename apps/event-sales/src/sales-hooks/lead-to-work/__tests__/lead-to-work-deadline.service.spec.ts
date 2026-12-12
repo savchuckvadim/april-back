@@ -1,5 +1,5 @@
 import { LeadToWorkDeadlineService } from '../services/lead-to-work-deadline.service';
-import { PortalWorkingHours } from '../../../shared/working-hours/working-hours.model';
+import { PortalWorkingHours } from '@lib/portal-working-hours';
 
 /** Пн–пт 9:00–18:00. 30.09.2026 — среда. */
 const OFFICE_HOURS: PortalWorkingHours = {

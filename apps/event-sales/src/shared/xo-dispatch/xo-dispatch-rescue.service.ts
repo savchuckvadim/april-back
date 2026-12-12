@@ -21,8 +21,10 @@ import {
     XoRescueReason,
     XoRescueThresholds,
 } from './xo-rescue.decision';
-import { PortalWorkingHoursService } from '../working-hours/portal-working-hours.service';
-import { workingHoursAgo } from '../working-hours/working-hours.model';
+import {
+    PortalWorkingHoursService,
+    workingHoursAgo,
+} from '@lib/portal-working-hours';
 import { XoLaunchRegistryService } from './launch/xo-launch-registry.service';
 import { xoLaunchEntityKey } from './launch/xo-launch.rule';
 

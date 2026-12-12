@@ -4,6 +4,17 @@ import type { IsoDate } from '../../shared/lib/month-segments.util';
 import { KPI_DIGEST_CACHE_APP } from '../constants/digest.const';
 import { buildDigestDayKeyPrefixes } from './digest-cache-key.util';
 
+/** Запись пакетной записи кэша дайджеста. */
+export interface DigestCacheEntry {
+    key: string;
+    data: unknown;
+    ttlSeconds: number;
+    group: string;
+}
+
+/** Записей в одной транзакции пакетной записи. */
+const DIGEST_CACHE_WRITE_CHUNK = 200;
+
 /**
  * Партиции дня дайджеста поверх центрального AppCache (Redis + app_cache
  * в MySQL; инспекция — POST /app-cache/list { app: 'kpi-digest' }).
@@ -47,6 +58,54 @@ export class DigestPartitionCacheService {
                     (error as Error).message
                 }`,
             );
+        }
+    }
+
+    /**
+     * Пакетное чтение (порядок = порядку ключей, промах — null): один Redis
+     * MGET, промахи — один запрос к БД. Для сотен мелких записей (история
+     * задач, партиции задач по сотрудникам).
+     */
+    async getMany<T>(
+        domain: string,
+        keys: readonly string[],
+    ): Promise<(T | null)[]> {
+        if (!keys.length) return [];
+        return this.appCache.getMany<T>(
+            keys.map(key => ({ app: KPI_DIGEST_CACHE_APP, domain, key })),
+        );
+    }
+
+    /**
+     * Пакетная запись (write-through, частями по `chunkSize` записей на
+     * транзакцию). Некритична, как `set`: ошибка — warn, значения уже
+     * посчитаны.
+     */
+    async setMany(
+        domain: string,
+        entries: readonly DigestCacheEntry[],
+        chunkSize = DIGEST_CACHE_WRITE_CHUNK,
+    ): Promise<void> {
+        for (let i = 0; i < entries.length; i += chunkSize) {
+            const part = entries.slice(i, i + chunkSize);
+            try {
+                await this.appCache.setMany(
+                    part.map(entry => ({
+                        app: KPI_DIGEST_CACHE_APP,
+                        domain,
+                        key: entry.key,
+                        data: entry.data,
+                        ttlSeconds: entry.ttlSeconds,
+                        group: entry.group,
+                    })),
+                );
+            } catch (error) {
+                this.logger.warn(
+                    `[${domain}] ${part.length} записей кэша не записаны: ${
+                        (error as Error).message
+                    }`,
+                );
+            }
         }
     }
 

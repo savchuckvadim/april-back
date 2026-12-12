@@ -1,8 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import type { RopCalendarPort, RopPortalCalendar } from '@lib/rop-reports';
 import { reportTaskDeadline } from '../../duplicate-report/lib/duplicate-report-schedule';
-import { PortalWorkingHoursService } from '../../shared/working-hours/portal-working-hours.service';
-import type { PortalWorkingHours } from '../../shared/working-hours/working-hours.model';
+import {
+    PortalWorkingHoursService,
+    type PortalWorkingHours,
+} from '@lib/portal-working-hours';
 
 /**
  * Календарь портала для каркаса отчётов РОПу: таймзона портала, рабочие

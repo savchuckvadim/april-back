@@ -1,5 +1,5 @@
 import { ETimeZone } from '@lib/shared/lib/date';
-import type { PortalWorkingHours } from '../../../shared/working-hours/working-hours.model';
+import type { PortalWorkingHours } from '@lib/portal-working-hours';
 import {
     lastCallStartMs,
     portalDayKey,

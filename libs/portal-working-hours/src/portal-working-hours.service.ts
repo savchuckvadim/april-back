@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { PBXService } from '@/modules/pbx';
+import { PBXService } from '@lib/pbx';
 import { ETimeZone } from '@lib/shared/lib/date';
 import {
     fallbackWorkingHours,
