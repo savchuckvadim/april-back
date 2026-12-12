@@ -9,6 +9,7 @@ import type {
     DataImportWriteProgress,
     DataImportWriteSummary,
 } from '../write/data-import-write.types';
+import { recodeUploadFileName } from '../services/upload-file-name.util';
 
 /** Запись и откат загрузки для ответа. */
 export interface DataImportWriteState {
@@ -44,7 +45,8 @@ export function toDataImportStatus(
             importId: session.importId,
             domain: session.domain,
             createdByUserId: session.createdByUserId,
-            fileName: session.fileName,
+            // Загрузки до 12.12.2026 сохранены с именем в latin1.
+            fileName: recodeUploadFileName(session.fileName),
             fileSize: session.fileSize,
             createdAt: session.createdAt,
             totals: session.totals,

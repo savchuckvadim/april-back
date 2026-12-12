@@ -6,6 +6,7 @@ import {
 } from '../dto/data-import-list.dto';
 import { DataImportSessionStore } from '../session/data-import-session.store';
 import { DataImportWriteStore } from '../session/data-import-write.store';
+import { recodeUploadFileName } from '../services/upload-file-name.util';
 
 /**
  * Все загрузки портала (кто, когда, состояние, %, штуки) — видят все
@@ -38,7 +39,8 @@ export class DataImportListUseCase {
             ]);
             items.push({
                 importId,
-                fileName: session.fileName,
+                // Загрузки до 12.12.2026 сохранены с именем в latin1.
+                fileName: recodeUploadFileName(session.fileName),
                 createdByUserId: session.createdByUserId,
                 writeStartedByUserId: session.writeStartedByUserId ?? null,
                 createdAt: session.createdAt,
