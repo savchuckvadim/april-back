@@ -3,11 +3,14 @@
 #
 #   lab.sh up              поднять узлы, собрать InnoDB Cluster, подключить и запустить Router
 #   lab.sh status          кто главный в MySQL и Redis
-#   lab.sh kill N | start N        жёстко погасить / поднять узел MySQL N (1–3)
+#   lab.sh kill N | start N        жёстко погасить (SIGKILL, как авария) / поднять узел MySQL N (1–3)
+#   lab.sh stop N                  планово остановить узел (корректно выходит из группы)
 #   lab.sh cut N  | heal N         отрезать узел MySQL N от сети / вернуть
 #   lab.sh test-failover   писать строки через Router, убить главный, проверить потери
 #   lab.sh test-partition  писать строки, отрезать главный сетью, проверить, что он не пишет
 #   lab.sh set-expel S     через сколько секунд исключать пропавший узел (expelTimeout)
+#   lab.sh test-two-down   погасить два узла с главным: запись встаёт; восстановить вручную
+#   lab.sh test-redis-failover  писать в Redis через Sentinel, убить главный Redis
 #   lab.sh down            остановить и удалить всё вместе с данными
 #
 # Пользователи как на проде: root — служебные операции на узле, clusteradmin — управление
@@ -40,12 +43,13 @@ wait_healthy() {
     done
 }
 
-# Узел MySQL, который сейчас главный (номер 1–3). Верим только узлу, который видит большинство
-# (не меньше двух ONLINE): отрезанный узел может по-прежнему считать главным себя.
+# Узел MySQL, который сейчас главный (номер 1–3). Не верим узлу, у которого в картине мира есть
+# UNREACHABLE: отрезанный или оставшийся без большинства узел может по-прежнему считать главным себя.
+# (Кластер из одного узла после forceQuorumUsingPartitionOf — законный главный: соседей в его группе нет.)
 primary() {
     local n out
     for n in 1 2 3; do
-        out=$(sql "$n" "SELECT MEMBER_HOST FROM performance_schema.replication_group_members WHERE MEMBER_ROLE='PRIMARY' AND MEMBER_STATE='ONLINE' AND (SELECT COUNT(*) FROM performance_schema.replication_group_members WHERE MEMBER_STATE='ONLINE') >= 2" || true)
+        out=$(sql "$n" "SELECT MEMBER_HOST FROM performance_schema.replication_group_members WHERE MEMBER_ROLE='PRIMARY' AND MEMBER_STATE='ONLINE' AND (SELECT COUNT(*) FROM performance_schema.replication_group_members WHERE MEMBER_STATE='UNREACHABLE') = 0" || true)
         [ -n "$out" ] && { echo "${out: -1}"; return; }
     done
     echo ""
@@ -115,10 +119,13 @@ cmd_status() {
     echo "Redis главный: $(docker exec ${P}-sentinel1-1 redis-cli -p 26379 sentinel get-master-addr-by-name april 2>/dev/null | head -1 || echo '?')"
 }
 
-# «Жёстко» — без корректной остановки (SIGKILL сразу). docker stop, а не docker kill: так Docker
-# считает остановку ручной и не поднимает узел сам по restart: unless-stopped.
-cmd_kill()  { log "жёстко гашу узел $1"; docker stop -t 0 "$(c "$1")" >/dev/null; }
-cmd_start() { log "поднимаю узел $1"; docker start "$(c "$1")" >/dev/null; }
+# «Жёстко» = как падение сервера: SIGKILL, узел не успевает выйти из группы.
+# Важно: docker stop даже с -t 0 успевает передать SIGTERM, и MySQL КОРРЕКТНО выходит из группы
+# (проверено 12.12: «left the group» в ту же миллисекунду) — это плановая остановка, а не авария.
+# Перед kill снимаем restart-политику, иначе Docker сразу поднимет узел; start её возвращает.
+cmd_kill()  { log "жёстко гашу узел $1 (SIGKILL)"; docker update --restart=no "$(c "$1")" >/dev/null; docker kill "$(c "$1")" >/dev/null; }
+cmd_stop()  { log "планово останавливаю узел $1"; docker stop "$(c "$1")" >/dev/null; }
+cmd_start() { log "поднимаю узел $1"; docker start "$(c "$1")" >/dev/null; docker update --restart=unless-stopped "$(c "$1")" >/dev/null; }
 cmd_cut()   { log "отрезаю узел $1 от сети"; docker network disconnect "$NET" "$(c "$1")"; }
 cmd_heal()  { log "возвращаю сеть узлу $1"; docker network connect --ip "$(ip "$1")" "$NET" "$(c "$1")"; }
 
@@ -188,19 +195,123 @@ cmd_test_partition() {
     report
 }
 
+# Узлы MySQL, кроме главного (номера через пробел)
+others() { local p=$1 n; for n in 1 2 3; do [ "$n" = "$p" ] || printf '%s ' "$n"; done; }
+
+# Два узла сразу, включая главный: у оставшегося нет большинства — запись должна встать.
+# Восстановление вручную, как в регламенте: forceQuorumUsingPartitionOf на выжившем.
+cmd_test_two_down() {
+    local p s d
+    p=$(primary); [ -n "$p" ] || { log "нет главного"; exit 1; }
+    s=$(others "$p" | cut -d' ' -f1)              # выживший
+    d=$(others "$p" | cut -d' ' -f2)              # второй погибший
+    log "главный — узел $p. Пишу 600 строк; гашу узлы $p и $d, выживает узел $s"
+    start_writer 600; sleep 5
+    cmd_kill "$p"; cmd_kill "$d"; sleep 15
+    log "узел $s о группе: $(sql "$s" "SELECT GROUP_CONCAT(CONCAT(MEMBER_HOST,'=',MEMBER_STATE)) FROM performance_schema.replication_group_members")"
+    log "записи последних 10 с: $(docker logs --since 10s ${P}-writer 2>/dev/null | grep -c '^ok' || true) успешных — ждём 0: без большинства писать нельзя"
+    log "восстанавливаю большинство вручную на узле $s (forceQuorumUsingPartitionOf)"
+    sh_js "$s" "dba.getCluster().forceQuorumUsingPartitionOf('$ADMIN:$ADMIN_PW@$(ip "$s"):3306')"
+    log "главный теперь — узел $(primary)"
+    # Пишет ли кластер из одного узла через Router — пробуем, пока не получится
+    local t=0
+    until docker run --rm --network "$NET" mysql:8.4 mysql -u"$APP" -p"$APP_PW" -h"$ROUTER" -P6446 --connect-timeout=2 \
+            -e "INSERT INTO lab.t VALUES(100000 + $t, NOW(3), @@report_host)" >/dev/null 2>&1; do
+        sleep 1; t=$((t + 1)); [ $t -lt 120 ] || { log "запись через Router так и не пошла"; break; }
+    done
+    log "запись через Router пошла через ~$t с после восстановления большинства"
+    wait_writer
+    cmd_start "$p"; cmd_start "$d"
+    local n
+    for n in $p $d; do
+        wait_healthy "$(c "$n")"
+        if ! wait_online "$n"; then
+            log "узел $n сам не вернулся — rejoinInstance"
+            sh_js "$(primary)" "dba.getCluster().rejoinInstance('$ADMIN:$ADMIN_PW@$(ip "$n"):3306')"
+            wait_online "$n" || true
+        fi
+    done
+    report
+}
+
+# ---------- Redis ----------
+RPW=labredis
+rc() { echo "${P}-redis$1-1"; }
+rip() { echo "172.30.0.3$1"; }
+# Кого Sentinel сейчас считает главным Redis (номер 1–3), спрашиваем любой живой Sentinel
+redis_master() {
+    local s out
+    for s in 1 2 3; do
+        out=$(docker exec ${P}-sentinel$s-1 redis-cli -p 26379 sentinel get-master-addr-by-name april 2>/dev/null | head -1 || true)
+        [ -n "$out" ] && { echo "${out: -1}"; return; }
+    done
+}
+redis_role() { docker exec "$(rc "$1")" redis-cli -a "$RPW" --no-auth-warning role 2>/dev/null | head -1; }
+
+# Пишет ключи в Redis так, как это делает клиент с Sentinel (ioredis): перед записью
+# спрашивает у Sentinel адрес главного. «ok N» — главный подтвердил запись.
+start_redis_writer() {
+    docker rm -f ${P}-rwriter >/dev/null 2>&1 || true
+    docker exec "$(rc "$(redis_master)")" redis-cli -a "$RPW" --no-auth-warning del lab:ids >/dev/null
+    docker run -d --name ${P}-rwriter --network "$NET" redis:7 sh -c "
+        i=0; while [ \$i -lt $1 ]; do i=\$((i+1))
+          m=''; for s in 172.30.0.41 172.30.0.42 172.30.0.43; do
+            m=\$(timeout 1 redis-cli -h \$s -p 26379 sentinel get-master-addr-by-name april 2>/dev/null | head -1); [ -n \"\$m\" ] && break
+          done
+          r=\$(timeout 2 redis-cli -h \$m -a $RPW --no-auth-warning sadd lab:ids \$i 2>&1)
+          case \"\$r\" in 0|1) echo \"ok \$i \$(date +%s.%N)\";; *) echo \"fail \$i \$(date +%s.%N)\";; esac
+          sleep 0.1
+        done; echo done" >/dev/null
+}
+
+cmd_test_redis_failover() {
+    local m logs ok fail gap lost n
+    m=$(redis_master); [ -n "$m" ] || { log "Sentinel не знает главного Redis"; exit 1; }
+    log "главный Redis — redis$m. Пишу 300 ключей через Sentinel"
+    start_redis_writer 300; sleep 5
+    log "жёстко гашу redis$m"; docker stop -t 0 "$(rc "$m")" >/dev/null
+    local t=0
+    until [ -n "$(redis_master)" ] && [ "$(redis_master)" != "$m" ]; do
+        sleep 1; t=$((t + 1)); [ $t -lt 60 ] || { log "Sentinel не сменил главного за 60 с"; break; }
+    done
+    log "новый главный Redis — redis$(redis_master) (через ~${t} с)"
+    until docker logs ${P}-rwriter 2>/dev/null | grep -q '^done'; do sleep 1; done
+    log "поднимаю redis$m"; docker start "$(rc "$m")" >/dev/null
+    # Вернувшийся старый главный сначала считает себя главным (его конфиг не знает о смене),
+    # пока Sentinel не переведёт его в реплики. Клиенты туда не пишут — они спрашивают Sentinel.
+    t=0
+    until [ "$(redis_role "$m")" = slave ]; do
+        sleep 1; t=$((t + 1)); [ $t -lt 60 ] || { log "redis$m за 60 с так и не стал репликой"; break; }
+    done
+    log "redis$m снова реплика через ~$t с после запуска"; sleep 2
+    logs=$(docker logs ${P}-rwriter)
+    ok=$(grep -c '^ok' <<< "$logs" || true); fail=$(grep -c '^fail' <<< "$logs" || true)
+    gap=$(awk '/^ok/{if(f){printf "%.1f", $3-last; exit} last=$3} /^fail/{f=1}' <<< "$logs")
+    local ids; ids=$(awk '/^ok/{print $2}' <<< "$logs")
+    local nm; nm=$(redis_master)
+    lost=$(for i in $ids; do docker exec "$(rc "$nm")" redis-cli -a "$RPW" --no-auth-warning sismember lab:ids "$i"; done | grep -c '^0' || true)
+    echo "-----"
+    echo "подтверждено записей: $ok, отказов: $fail, пауза записи: ${gap:-0} с"
+    echo "потеряно подтверждённых (асинхронная репликация Redis): $lost"
+    for n in 1 2 3; do echo "redis$n: $(redis_role "$n"), ключей $(docker exec "$(rc "$n")" redis-cli -a "$RPW" --no-auth-warning scard lab:ids 2>/dev/null)"; done
+    docker rm -f ${P}-rwriter >/dev/null
+}
+
 cmd_set_expel() {
     local p; p=$(primary); [ -n "$p" ] || { log "нет главного"; exit 1; }
     sh_js "$p" "dba.getCluster().setOption('expelTimeout', $1)"
     log "expelTimeout = $(sql "$p" "SELECT @@group_replication_member_expel_timeout")"
 }
 
-cmd_down() { dc --profile router down -v; docker rm -f ${P}-writer >/dev/null 2>&1 || true; }
+cmd_down() { dc --profile router down -v; docker rm -f ${P}-writer ${P}-rwriter >/dev/null 2>&1 || true; }
 
 case "${1:-}" in
     up|status|down) "cmd_$1" ;;
-    kill|start|cut|heal) "cmd_$1" "${2:?номер узла 1–3}" ;;
+    kill|stop|start|cut|heal) "cmd_$1" "${2:?номер узла 1–3}" ;;
     test-failover) cmd_test_failover ;;
     test-partition) cmd_test_partition ;;
     set-expel) cmd_set_expel "${2:?секунды}" ;;
-    *) sed -n '2,14p' "$0"; exit 1 ;;
+    test-two-down) cmd_test_two_down ;;
+    test-redis-failover) cmd_test_redis_failover ;;
+    *) sed -n '2,17p' "$0"; exit 1 ;;
 esac
