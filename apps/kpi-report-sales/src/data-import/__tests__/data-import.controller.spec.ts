@@ -1,4 +1,4 @@
-import { StreamableFile } from '@nestjs/common';
+import { Response } from 'express';
 import { DataImportController } from '../data-import.controller';
 import { DataImportUploadResponseDto } from '../dto/data-import-session.dto';
 import { DataImportTemplateUseCase } from '../use-cases/data-import-template.use-case';
@@ -19,13 +19,22 @@ describe('DataImportController', () => {
         preview as unknown as DataImportUploadUseCase,
     );
 
-    it('шаблон отдаётся файлом с именем и типом xlsx', async () => {
-        const file = await controller.downloadTemplate();
-        expect(file).toBeInstanceOf(StreamableFile);
-        expect(file.getHeaders()).toMatchObject({
-            type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-            disposition: 'attachment; filename="shablon.xlsx"',
-        });
+    it('шаблон отдаётся самим файлом через res — мимо обёртки { resultCode, data }', async () => {
+        const res = { setHeader: jest.fn(), send: jest.fn() };
+        await controller.downloadTemplate(
+            { format: 'csv' },
+            res as unknown as Response,
+        );
+        expect(template.execute).toHaveBeenCalledWith('csv');
+        expect(res.setHeader).toHaveBeenCalledWith(
+            'Content-Type',
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        );
+        expect(res.setHeader).toHaveBeenCalledWith(
+            'Content-Disposition',
+            'attachment; filename="shablon.xlsx"',
+        );
+        expect(res.send).toHaveBeenCalledWith(Buffer.from('xlsx'));
     });
 
     it('предпросмотр передаёт домен, автора и файл в use-case загрузки', async () => {
