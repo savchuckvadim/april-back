@@ -14,11 +14,20 @@ export abstract class OnecPaymentRepository {
     /**
      * Принять платёж. Пара «портал + платёж 1С + статус» уникальна: повторный
      * запрос 1С возвращает уже записанную строку, `created: false`.
+     *
+     * Исключение — повторное проведение: 1С провела документ, отменила и
+     * провела снова (тот же GUID). Если после строки с этим статусом пришла
+     * строка с противоположным, строка открывается заново (`reopened`):
+     * новые данные, состояние queued, счёт ищется с нуля.
      */
     abstract accept(
         portalId: number,
         input: OnecPaymentInput,
-    ): Promise<{ record: OnecPaymentRecord; created: boolean }>;
+    ): Promise<{
+        record: OnecPaymentRecord;
+        created: boolean;
+        reopened: boolean;
+    }>;
 
     abstract findById(id: string): Promise<OnecPaymentRecord | null>;
 

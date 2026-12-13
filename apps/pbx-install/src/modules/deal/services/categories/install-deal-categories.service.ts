@@ -13,6 +13,7 @@ import { InstallCategorySyncService } from '@app/pbx-install/category/install-ca
 import { BootstrapPortalCategoryStagesUseCase } from '@app/pbx-install/stage/use-cases/bootstrap-portal-category-stages.use-case';
 import { ReconcilePortalCategoryStagesUseCase } from '@app/pbx-install/stage/use-cases/reconcile-portal-category-stages.use-case';
 import { DealCategoryStageStrategy } from './deal-category-stage.strategy';
+import { PortalOnlineCacheService } from '@lib/portal-lib/store/portal-online-cache.service';
 
 /** Сводный результат установки воронок и стадий сделки. */
 export interface InstallDealCategoriesResult {
@@ -56,6 +57,7 @@ export class InstallDealCategoriesService {
         private readonly bootstrapStages: BootstrapPortalCategoryStagesUseCase,
         private readonly reconcileStages: ReconcilePortalCategoryStagesUseCase,
         private readonly strategy: DealCategoryStageStrategy,
+        private readonly portalCache: PortalOnlineCacheService,
     ) {}
 
     async installTemplateCategories(
@@ -121,6 +123,10 @@ export class InstallDealCategoriesService {
                 await this.reconcileStages.execute(payload);
             }
         }
+        // Без сброса слепка (Redis, до 10 ч) приложения не увидят новые
+        // воронки и стадии: поток оплаты 13.12 не сдвинул сделку на «Оплачен»,
+        // установленный за минуты до того.
+        await this.portalCache.invalidate(domain);
 
         return {
             dealId,

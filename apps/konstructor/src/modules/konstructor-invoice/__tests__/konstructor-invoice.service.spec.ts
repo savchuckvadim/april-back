@@ -56,6 +56,7 @@ const stored = (patch: Partial<IssuedInvoice> = {}): IssuedInvoice => ({
 const makeMocks = () => ({
     upsertIssued: jest.fn(),
     findById: jest.fn(),
+    findIssued: jest.fn().mockResolvedValue(null),
     findPortalId: jest.fn(),
     findByNumber: jest.fn(),
     findCandidatesByInnAndSum: jest.fn(),

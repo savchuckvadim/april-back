@@ -27,10 +27,21 @@ export class OnecPaymentPrismaRepository implements OnecPaymentRepository {
     async accept(
         portalId: number,
         input: OnecPaymentInput,
-    ): Promise<{ record: OnecPaymentRecord; created: boolean }> {
+    ): Promise<{
+        record: OnecPaymentRecord;
+        created: boolean;
+        reopened: boolean;
+    }> {
         const existing = await this.findByKey(portalId, input);
         if (existing) {
-            return { record: existing, created: false };
+            if (await this.isSuperseded(portalId, existing)) {
+                return {
+                    record: await this.reopen(existing.id, input),
+                    created: false,
+                    reopened: true,
+                };
+            }
+            return { record: existing, created: false, reopened: false };
         }
         const now = new Date();
         try {
@@ -52,7 +63,11 @@ export class OnecPaymentPrismaRepository implements OnecPaymentRepository {
                     raw: input as unknown as Prisma.InputJsonValue,
                 },
             });
-            return { record: toOnecPaymentRecord(row), created: true };
+            return {
+                record: toOnecPaymentRecord(row),
+                created: true,
+                reopened: false,
+            };
         } catch (error) {
             if (!isUniqueViolation(error)) {
                 throw error;
@@ -61,7 +76,7 @@ export class OnecPaymentPrismaRepository implements OnecPaymentRepository {
             if (!raced) {
                 throw error;
             }
-            return { record: raced, created: false };
+            return { record: raced, created: false, reopened: false };
         }
     }
 
@@ -133,6 +148,63 @@ export class OnecPaymentPrismaRepository implements OnecPaymentRepository {
                 updatedAt: now,
             },
         });
+    }
+
+    /**
+     * После этой строки по тому же платежу 1С пришла строка с противоположным
+     * статусом (оплата → отмена → снова оплата). Время хранится с точностью
+     * до секунды: равное время тоже считается «после».
+     */
+    private async isSuperseded(
+        portalId: number,
+        record: OnecPaymentRecord,
+    ): Promise<boolean> {
+        if (!record.receivedAt) return false;
+        const opposite =
+            record.status === ONEC_PAYMENT_STATUS.paid
+                ? ONEC_PAYMENT_STATUS.cancelled
+                : ONEC_PAYMENT_STATUS.paid;
+        const later = await this.prisma.onecPayment.findFirst({
+            where: {
+                portalId: convertToBigint(portalId),
+                paymentId: record.paymentId,
+                status: opposite,
+                createdAt: { gte: record.receivedAt },
+            },
+            select: { id: true },
+        });
+        return later !== null;
+    }
+
+    /**
+     * Открыть строку заново: данные нового запроса, время приёма — сейчас,
+     * итог прежней обработки стирается (счёт ищется с нуля).
+     */
+    private async reopen(
+        id: string,
+        input: OnecPaymentInput,
+    ): Promise<OnecPaymentRecord> {
+        const now = new Date();
+        const row = await this.prisma.onecPayment.update({
+            where: { id },
+            data: {
+                createdAt: now,
+                updatedAt: now,
+                number: input.number ?? null,
+                paymentDate: parseOnecDate(input.date),
+                inn: input.inn ?? null,
+                orgInn: input.orgInn ?? null,
+                sum: input.sum,
+                purpose: input.purpose ?? null,
+                state: ONEC_PAYMENT_STATE.queued,
+                matchType: null,
+                invoiceId: null,
+                error: null,
+                processedAt: null,
+                raw: input as unknown as Prisma.InputJsonValue,
+            },
+        });
+        return toOnecPaymentRecord(row);
     }
 
     private async findByKey(

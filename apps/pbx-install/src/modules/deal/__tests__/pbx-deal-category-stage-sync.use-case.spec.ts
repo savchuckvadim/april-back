@@ -117,13 +117,15 @@ const makeHarness = (
                 reorderedStatusIds: [],
             }),
     };
+    const portalCache = { invalidate: jest.fn().mockResolvedValue(undefined) };
     const useCase = new PbxDealCategoryStageSyncUseCase(
         parseCategoryService as never,
         resolver as never,
         stageSync as never,
         {} as never,
+        portalCache as never,
     );
-    return { useCase, parseCategoryService, resolver, stageSync };
+    return { useCase, parseCategoryService, resolver, stageSync, portalCache };
 };
 
 describe('PbxDealCategoryStageSyncUseCase', () => {
@@ -241,6 +243,11 @@ describe('PbxDealCategoryStageSyncUseCase', () => {
                 domain: 'b.bitrix24.ru',
                 ok: true,
             });
+            // слепок сбрасывается только там, где стадия реально встала
+            expect(h.portalCache.invalidate).toHaveBeenCalledTimes(1);
+            expect(h.portalCache.invalidate).toHaveBeenCalledWith(
+                'b.bitrix24.ru',
+            );
         });
     });
 
