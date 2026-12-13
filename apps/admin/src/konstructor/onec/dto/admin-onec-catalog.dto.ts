@@ -93,17 +93,30 @@ export class AdminOnecCatalogItemDto {
     })
     itemKey!: string;
     @ApiPropertyOptional({
+        type: String,
         nullable: true,
         example: '9cc435ba-0b41-11e9-9883-28c63f46030b',
     })
     guid!: string | null;
-    @ApiPropertyOptional({ nullable: true, example: '1' }) code!: string | null;
+    @ApiPropertyOptional({ type: String, nullable: true, example: '1' }) code!:
+        | string
+        | null;
     @ApiProperty({ example: 'ГАРАНТ-Бухгалтер' }) name!: string;
-    @ApiPropertyOptional({ nullable: true }) synonym!: string | null;
+    @ApiPropertyOptional({ type: String, nullable: true }) synonym!:
+        | string
+        | null;
     @ApiProperty({ description: 'Папка', example: false }) isFolder!: boolean;
-    @ApiPropertyOptional({ nullable: true, description: 'ИНН (организации)' })
+    @ApiPropertyOptional({
+        type: String,
+        nullable: true,
+        description: 'ИНН (организации)',
+    })
     inn!: string | null;
-    @ApiPropertyOptional({ nullable: true, description: 'КПП (организации)' })
+    @ApiPropertyOptional({
+        type: String,
+        nullable: true,
+        description: 'КПП (организации)',
+    })
     kpp!: string | null;
     @ApiProperty({ description: 'Порядок в выгрузке', example: 0 })
     position!: number;
@@ -198,7 +211,7 @@ export class AdminOnecCatalogItemPatchDto {
     @IsString()
     name?: string;
 
-    @ApiPropertyOptional({ nullable: true, example: '1' })
+    @ApiPropertyOptional({ type: String, nullable: true, example: '1' })
     @IsOptional()
     @IsString()
     code?: string | null;
@@ -248,6 +261,7 @@ export class AdminOnecMappingRowDto {
     @ApiProperty({ description: 'Наше название', example: 'Гарант-Бухгалтер' })
     entityName!: string;
     @ApiPropertyOptional({
+        type: String,
         nullable: true,
         description: 'Подсказка: тип, ИНН, номер',
     })
@@ -266,6 +280,7 @@ export class AdminOnecMappingChangeDto {
     catalog!: string;
 
     @ApiPropertyOptional({
+        type: String,
         nullable: true,
         description: 'Элемент 1С; null — снять соответствие',
     })

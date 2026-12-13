@@ -112,12 +112,14 @@ export class OnecPaymentOperationDto {
     allocations!: OnecPaymentAllocationDto[];
 
     @ApiPropertyOptional({
+        type: String,
         description: 'Почему обработка упала (state = failed)',
         nullable: true,
     })
     error!: string | null;
 
     @ApiPropertyOptional({
+        type: String,
         description:
             'Когда операция принята (ISO 8601). При перепроведении — время последнего приёма.',
         nullable: true,
@@ -126,6 +128,7 @@ export class OnecPaymentOperationDto {
     receivedAt!: string | null;
 
     @ApiPropertyOptional({
+        type: String,
         description: 'Когда операция обработана (ISO 8601)',
         nullable: true,
         example: '2026-12-13T09:15:04.000Z',

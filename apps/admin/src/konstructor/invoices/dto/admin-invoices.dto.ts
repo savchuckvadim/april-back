@@ -27,14 +27,21 @@ export class AdminInvoicesQueryDto extends OnecInvoiceListQueryDto {
 /** Все счета сделки и итоги по ним. */
 export class AdminInvoiceDealDto {
     @ApiProperty() dealId!: number;
-    @ApiPropertyOptional({ nullable: true }) clientName!: string | null;
-    @ApiPropertyOptional({ nullable: true }) clientInn!: string | null;
+    @ApiPropertyOptional({ type: String, nullable: true }) clientName!:
+        | string
+        | null;
+    @ApiPropertyOptional({ type: String, nullable: true }) clientInn!:
+        | string
+        | null;
     @ApiPropertyOptional({
+        type: String,
         nullable: true,
         description: 'Тип клиента: fiz, ip, org, org_state, advokat',
     })
     clientType!: string | null;
-    @ApiPropertyOptional({ nullable: true }) providerName!: string | null;
+    @ApiPropertyOptional({ type: String, nullable: true }) providerName!:
+        | string
+        | null;
     @ApiProperty({ description: 'Дата последнего счёта, yyyy-MM-dd' })
     lastIssuedAt!: string;
     @ApiProperty({ description: 'Сумма счетов сделки без отменённых' })

@@ -120,6 +120,7 @@ export class OnecInvoiceDto {
     dealId!: number;
 
     @ApiPropertyOptional({
+        type: Number,
         nullable: true,
         description:
             'Вариант комплекта (смарт «Варианты»), если счёт выставлен по одному варианту',
@@ -128,6 +129,7 @@ export class OnecInvoiceDto {
     variantSmartId!: number | null;
 
     @ApiPropertyOptional({
+        type: String,
         nullable: true,
         description: 'Наша организация-поставщик',
         example: 'ООО фирма «Апрель»',
@@ -135,6 +137,7 @@ export class OnecInvoiceDto {
     providerName!: string | null;
 
     @ApiPropertyOptional({
+        type: String,
         nullable: true,
         description: 'ИНН нашей организации',
         example: '2629006843',
@@ -142,6 +145,7 @@ export class OnecInvoiceDto {
     providerInn!: string | null;
 
     @ApiPropertyOptional({
+        type: String,
         nullable: true,
         description: 'ИНН клиента; бывает пустым, счёт разрешён без ИНН',
         example: '7708450296',
@@ -149,6 +153,7 @@ export class OnecInvoiceDto {
     clientInn!: string | null;
 
     @ApiPropertyOptional({
+        type: String,
         nullable: true,
         description: 'Клиент',
         example: 'ООО «Ромашка»',
@@ -156,6 +161,7 @@ export class OnecInvoiceDto {
     clientName!: string | null;
 
     @ApiPropertyOptional({
+        type: String,
         nullable: true,
         description: 'Тип клиента: fiz, ip, org, org_state, advokat',
         example: 'org',
@@ -173,6 +179,7 @@ export class OnecInvoiceDto {
     setKind!: InvoiceSetKind;
 
     @ApiPropertyOptional({
+        type: Number,
         nullable: true,
         description: 'Индекс набора в запросе (0 — первый)',
         example: 0,
@@ -180,6 +187,7 @@ export class OnecInvoiceDto {
     setIndex!: number | null;
 
     @ApiPropertyOptional({
+        type: String,
         nullable: true,
         description: 'Комплект, как назван в счёте',
         example: 'Гарант-Офис',
@@ -187,6 +195,7 @@ export class OnecInvoiceDto {
     complectTitle!: string | null;
 
     @ApiPropertyOptional({
+        type: String,
         nullable: true,
         description: 'Вид договора',
         example: 'service',
@@ -194,6 +203,7 @@ export class OnecInvoiceDto {
     contractType!: string | null;
 
     @ApiPropertyOptional({
+        type: String,
         nullable: true,
         description: 'Вид поставки',
         example: 'Интернет 2 ОД',
@@ -204,6 +214,7 @@ export class OnecInvoiceDto {
     rows!: OnecInvoiceRowDto[];
 
     @ApiPropertyOptional({
+        type: String,
         nullable: true,
         description: 'Файл счёта на Диске Битрикса',
     })
@@ -218,6 +229,7 @@ export class OnecInvoiceDto {
     status!: InvoiceStatus;
 
     @ApiPropertyOptional({
+        type: String,
         nullable: true,
         description: 'Дата последней оплаты, yyyy-MM-dd',
         example: '2026-12-13',
@@ -225,6 +237,7 @@ export class OnecInvoiceDto {
     paidAt!: string | null;
 
     @ApiPropertyOptional({
+        type: Number,
         nullable: true,
         description: 'Сколько оплачено всего (сумма активных долей платежей)',
         example: 50432,
@@ -253,6 +266,7 @@ export class OnecItemRefDto {
     itemKey!: string;
 
     @ApiPropertyOptional({
+        type: String,
         nullable: true,
         description: 'GUID элемента в 1С (у перечислений нет)',
         example: '9cc435ba-0b41-11e9-9883-28c63f46030b',
@@ -260,6 +274,7 @@ export class OnecItemRefDto {
     guid!: string | null;
 
     @ApiPropertyOptional({
+        type: String,
         nullable: true,
         description: 'Код в 1С',
         example: '1',
@@ -286,6 +301,7 @@ export class OnecInvoiceBlockDto {
     code!: string;
 
     @ApiPropertyOptional({
+        type: String,
         nullable: true,
         description: 'Наше название',
         example: 'Законодательство России',
@@ -391,6 +407,7 @@ export class OnecInvoiceAllocationDto {
     sum!: number;
 
     @ApiPropertyOptional({
+        type: String,
         nullable: true,
         description: 'Дата поступления, yyyy-MM-dd',
         example: '2026-12-13',

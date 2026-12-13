@@ -42,6 +42,7 @@ export class AdminOnecPaymentRefDto {
     number!: string;
 
     @ApiPropertyOptional({
+        type: Number,
         nullable: true,
         description:
             'Сумма на этот счёт; null — номер из назначения, суммы нет',
@@ -50,6 +51,7 @@ export class AdminOnecPaymentRefDto {
     sum!: number | null;
 
     @ApiPropertyOptional({
+        type: String,
         nullable: true,
         description: 'Дата счёта в 1С',
         example: '2026-12-13',
@@ -91,6 +93,7 @@ export class AdminInvoiceCandidateDto {
     sum!: number;
 
     @ApiPropertyOptional({
+        type: Number,
         nullable: true,
         description: 'Оплачено всего',
         example: 0,
@@ -105,6 +108,7 @@ export class AdminInvoiceCandidateDto {
     status!: InvoiceStatus;
 
     @ApiPropertyOptional({
+        type: String,
         nullable: true,
         description: 'Комплект',
         example: 'Гарант-Офис',
@@ -112,6 +116,7 @@ export class AdminInvoiceCandidateDto {
     complectTitle!: string | null;
 
     @ApiPropertyOptional({
+        type: String,
         nullable: true,
         description: 'Поставка',
         example: 'Интернет 2 ОД',
@@ -119,6 +124,7 @@ export class AdminInvoiceCandidateDto {
     supplyTitle!: string | null;
 
     @ApiPropertyOptional({
+        type: String,
         nullable: true,
         description: 'ИНН клиента',
         example: '7708450296',
@@ -132,6 +138,7 @@ export class AdminInvoiceCandidateDto {
 /** Операция оплаты для админки: ответ 1С, тело платежа и кандидаты. */
 export class AdminOnecPaymentDto extends OnecPaymentOperationDto {
     @ApiPropertyOptional({
+        type: String,
         nullable: true,
         description: 'Номер поступления в 1С',
         example: '245',
@@ -139,6 +146,7 @@ export class AdminOnecPaymentDto extends OnecPaymentOperationDto {
     number!: string | null;
 
     @ApiPropertyOptional({
+        type: String,
         nullable: true,
         description: 'Дата поступления',
         example: '2026-12-13',
@@ -146,6 +154,7 @@ export class AdminOnecPaymentDto extends OnecPaymentOperationDto {
     paymentDate!: string | null;
 
     @ApiPropertyOptional({
+        type: String,
         nullable: true,
         description: 'ИНН плательщика',
         example: '7708450296',
@@ -153,6 +162,7 @@ export class AdminOnecPaymentDto extends OnecPaymentOperationDto {
     inn!: string | null;
 
     @ApiPropertyOptional({
+        type: String,
         nullable: true,
         description: 'ИНН нашей организации',
         example: '2629006843',
@@ -162,7 +172,11 @@ export class AdminOnecPaymentDto extends OnecPaymentOperationDto {
     @ApiProperty({ description: 'Сумма поступления', example: 50432 })
     sum!: number;
 
-    @ApiPropertyOptional({ nullable: true, description: 'Назначение платежа' })
+    @ApiPropertyOptional({
+        type: String,
+        nullable: true,
+        description: 'Назначение платежа',
+    })
     purpose!: string | null;
 
     @ApiProperty({
