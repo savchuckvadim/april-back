@@ -1,0 +1,67 @@
+# Правила записи Prometheus для отказоустойчивой схемы: роли узлов MySQL и Redis одним числом.
+# Общие для лаборатории и прода: на них построены дашборд «Сбои и переключения»
+# (dashboards/ha-incidents.json) и тревоги (alerting/ha-rules.yml).
+#
+# Ожидаемые метрики:
+#   mysql_perf_schema_replication_group_member_info  mysqld-exporter с --collect.perf_schema.replication_group_members
+#                                                    (каждый узел перечисляет всю группу, как он её видит)
+#   redis_instance_info, redis_connected_slaves, redis_up  redis_exporter, метка node — имя узла
+#
+# Правила считаются раз в 5 с (interval ниже) — на этот шаг опираются формулы простоя:
+# секунды = (число точек − сумма точек) × 5 по ряду 0/1.
+#
+# Ряды «дополняются нулём» (or … * 0) для узлов, которые были видны за последние 15 минут:
+# упавший узел даёт 0, а не пропадает с графика. Так считаются и смены (changes), и время простоя.
+groups:
+  - name: ha
+    interval: 5s
+    rules:
+      # Главный MySQL — узел, которого PRIMARY ONLINE видят не меньше двух узлов (большинство из трёх).
+      # Отрезанный главный в своей картине мира остаётся PRIMARY — один голос не считается.
+      - record: ha:mysql_primary
+        expr: |
+          (count by (member_host) (mysql_perf_schema_replication_group_member_info{member_role="PRIMARY", member_state="ONLINE"}) >= bool 2)
+          or on (member_host)
+          (max by (member_host) (max_over_time(mysql_perf_schema_replication_group_member_info[15m])) * 0)
+
+      # Узел в группе: ONLINE по мнению большинства
+      - record: ha:mysql_online
+        expr: |
+          (count by (member_host) (mysql_perf_schema_replication_group_member_info{member_state="ONLINE"}) >= bool 2)
+          or on (member_host)
+          (max by (member_host) (max_over_time(mysql_perf_schema_replication_group_member_info[15m])) * 0)
+
+      # Роль узла для полосы на дашборде: 2 — главный, 1 — реплика, 0 — вне группы
+      - record: ha:mysql_role
+        expr: ha:mysql_primary + ha:mysql_online
+
+      # Есть ли главный: 1 — запись возможна, 0 — нет
+      - record: ha:mysql_has_primary
+        expr: sum(ha:mysql_primary)
+
+      # Главный Redis — master, у которого есть реплики. Вернувшийся после падения старый главный
+      # несколько секунд считает себя master, но реплик у него нет и клиенты к нему не ходят.
+      - record: ha:redis_primary
+        expr: |
+          (max by (node) (redis_instance_info{role="master"}) * on (node) max by (node) (redis_connected_slaves >= bool 1))
+          or on (node)
+          (max by (node) (redis_up) * 0)
+
+      # Реплика Redis в строю
+      - record: ha:redis_replica
+        expr: |
+          (max by (node) (redis_instance_info{role="slave"}) * on (node) max by (node) (redis_up))
+          or on (node)
+          (max by (node) (redis_up) * 0)
+
+      # Роль узла Redis: 2 — главный, 1 — реплика, 0 — не в строю (упал или «старый главный» без реплик)
+      - record: ha:redis_role
+        expr: ha:redis_primary * 2 + ha:redis_replica
+
+      # Узел Redis в строю (главный с репликами или реплика): 1 / 0
+      - record: ha:redis_in_service
+        expr: ha:redis_role > bool 0
+
+      # Есть ли главный Redis
+      - record: ha:redis_has_primary
+        expr: sum(ha:redis_primary)

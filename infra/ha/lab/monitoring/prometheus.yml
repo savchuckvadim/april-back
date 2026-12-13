@@ -4,6 +4,10 @@ global:
   scrape_interval: 5s
   evaluation_interval: 5s
 
+# Роли узлов одним числом — общие с продом (infra/ha/monitoring/ha.rules.yml)
+rule_files:
+  - /etc/prometheus/rules/*.yml
+
 scrape_configs:
   - job_name: mysql
     static_configs:
@@ -22,3 +26,21 @@ scrape_configs:
         labels: {node: redis2}
       - targets: ['redis-exporter3:9121']
         labels: {node: redis3}
+
+  # Готовность глазами клиента: blackbox раз в 5 с запрашивает /health/ready
+  # (200 — готово, 503 — нет). На проде так же проверяется /api/health/ready каждого узла.
+  - job_name: ready
+    scrape_interval: 5s    # на этот шаг опираются формулы простоя (ha.rules.yml)
+    scrape_timeout: 3s
+    metrics_path: /probe
+    params: {module: [http_2xx]}
+    static_configs:
+      - targets: ['http://app:3000/health/ready']
+        labels: {node: app}
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: target
+      - target_label: __address__
+        replacement: blackbox:9115

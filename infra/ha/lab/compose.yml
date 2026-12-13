@@ -146,8 +146,25 @@ services:
     image: mirror.gcr.io/prom/prometheus:v3.5.0
     profiles: [obs]
     command: [--config.file=/etc/prometheus/prometheus.yml, --web.enable-remote-write-receiver, --storage.tsdb.retention.time=2d]
-    volumes: ["./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro"]
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ../monitoring/ha.rules.yml:/etc/prometheus/rules/ha.rules.yml:ro   # общие с продом
     ports: ["127.0.0.1:19090:9090"]
+    networks: [lab]
+
+  # Проверка готовности приложения (/health/ready) для Prometheus — как будет на проде
+  blackbox:
+    image: mirror.gcr.io/prom/blackbox-exporter:v0.27.0
+    profiles: [obs]
+    networks: [lab]
+
+  # Приёмник тревог Grafana вместо Telegram: печатает в журнал контейнера текст, который на проде
+  # ушёл бы в Telegram. lab.sh показывает его в итоге тестов (docker logs ha-lab-alert-sink-1)
+  alert-sink:
+    image: mirror.gcr.io/library/node:22-slim
+    profiles: [obs]
+    command: [node, /sink/alert-sink.mjs]
+    volumes: ["./monitoring/alert-sink.mjs:/sink/alert-sink.mjs:ro"]
     networks: [lab]
 
   grafana:
@@ -158,9 +175,15 @@ services:
       GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
       GF_AUTH_DISABLE_LOGIN_FORM: "true"
       GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/dashboards/ha-lab.json
+    # Подпапки provisioning монтируются по отдельности: в alerting лежат рядом общий с продом
+    # файл правил и лабораторный файл получателей
     volumes:
-      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
+      - ./monitoring/grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ./monitoring/grafana/alerting/lab-contact.yml:/etc/grafana/provisioning/alerting/lab-contact.yml:ro
+      - ../monitoring/alerting/ha-rules.yml:/etc/grafana/provisioning/alerting/ha-rules.yml:ro
       - ./monitoring/grafana/dashboards:/etc/grafana/dashboards:ro
+      - ../monitoring/dashboards:/etc/grafana/dashboards-ha:ro
     ports: ["127.0.0.1:13000:3000"]
     networks: [lab]
 
@@ -171,7 +194,10 @@ services:
     environment:
       K6_PROMETHEUS_RW_SERVER_URL: http://prometheus:9090/api/v1/write
       K6_PROMETHEUS_RW_TREND_STATS: "p(50),p(95),p(99),max"
-    volumes: ["./k6:/scripts:ro"]
+    # Журнал запросов для итога lab.sh — в томе k6-out. От root: том создаётся с владельцем root,
+    # а образ k6 работает от своего пользователя
+    user: root
+    volumes: ["./k6:/scripts:ro", "k6-out:/out"]
     networks: [lab]
 
   # ---------- бэкапы с откатом на минуту: lab.sh test-pitr ----------
@@ -216,3 +242,4 @@ networks:
 volumes:
   router-state: {}
   backup-data: {}
+  k6-out: {}

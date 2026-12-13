@@ -1,0 +1,38 @@
+# Получатели тревог лаборатории: вместо Telegram — приёмник alert-sink (monitoring/alert-sink.mjs),
+# он печатает текст сообщения в журнал контейнера. Правила — общие: infra/ha/monitoring/alerting/ha-rules.yml.
+# На проде получатель — вебхук админки, который шлёт в Telegram (infra/grafana/provisioning/alerting).
+apiVersion: 1
+
+contactPoints:
+  - orgId: 1
+    name: Приёмник лаборатории
+    receivers:
+      - uid: lab-sink
+        type: webhook
+        settings:
+          url: http://alert-sink:8080/
+          httpMethod: POST
+        disableResolveMessage: false
+  # События (смена главного) — одно сообщение, без «прошло»
+  - orgId: 1
+    name: Приёмник лаборатории — события
+    receivers:
+      - uid: lab-sink-events
+        type: webhook
+        settings:
+          url: http://alert-sink:8080/
+          httpMethod: POST
+        disableResolveMessage: true
+
+policies:
+  - orgId: 1
+    receiver: Приёмник лаборатории
+    # каждый узел — отдельное сообщение, сразу, без накопления
+    group_by: ['alertname', 'member_host', 'node', 'target']
+    group_wait: 1s
+    group_interval: 10s
+    repeat_interval: 4h
+    routes:
+      - receiver: Приёмник лаборатории — события
+        object_matchers:
+          - ['kind', '=', 'event']

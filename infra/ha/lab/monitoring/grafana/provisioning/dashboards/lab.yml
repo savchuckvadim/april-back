@@ -1,7 +1,14 @@
 apiVersion: 1
 providers:
+  # Дашборд лаборатории (нагрузка k6, узлы)
   - name: ha-lab
     folder: ''
     type: file
     options:
       path: /etc/grafana/dashboards
+  # Общие с продом дашборды схемы: «Сбои и переключения» (infra/ha/monitoring/dashboards)
+  - name: ha
+    folder: ''
+    type: file
+    options:
+      path: /etc/grafana/dashboards-ha
