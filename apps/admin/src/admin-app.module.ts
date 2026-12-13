@@ -84,6 +84,7 @@ import { BitrixAppSecretsModule } from './bitrix-app-secrets/bitrix-app-secrets.
 import { MaintenanceModule } from './maintenance';
 import { OfferLettersAdminModule } from './konstructor/offer-letters/offer-letters-admin.module';
 import { AdminInvoicesModule } from './konstructor/invoices/admin-invoices.module';
+import { AdminOnecModule } from './konstructor/onec/admin-onec.module';
 import { HooksAdminModule } from '@lib/portal-lib/hooks';
 import { SupportMonitorAdminModule } from '@lib/support';
 import { LogsAdminModule } from '@lib/logger/query';
@@ -231,6 +232,7 @@ import {
         // в MaintenanceModule.
         OfferLettersAdminModule,
         AdminInvoicesModule,
+        AdminOnecModule,
         // Каталог хуков и автоматики ОП: теория, параметры, готовность
         // портала (поля, стадии, настройки) и мониторинг операций.
         HooksAdminModule,

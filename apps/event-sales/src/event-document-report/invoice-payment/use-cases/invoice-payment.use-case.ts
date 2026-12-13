@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import {
     SALES_INVOICE_PAYMENT_STATUS,
     SalesInvoicePaymentJobData,
+    SalesPaymentUnmatchedJobData,
 } from '@lib/queue';
 import { PBXService } from '@/modules/pbx/pbx.service';
 import { BitrixService, IBXDeal } from '@/modules/bitrix';
@@ -23,6 +24,8 @@ import { resolvePaymentStageMove } from '../lib/invoice-payment-stage';
 import {
     buildInvoicePaymentComment,
     buildInvoicePaymentMessage,
+    buildPaymentUnmatchedComment,
+    buildPaymentUnmatchedMessage,
 } from '../lib/invoice-payment-texts';
 
 /** Решение по стадии и пояснение для журнала. */
@@ -30,6 +33,13 @@ interface StageDecision {
     readonly fields: Record<string, string>;
     readonly note: string;
 }
+
+/** Как событие называется в журнале обмена. */
+const STATUS_LOG: Record<SalesInvoicePaymentJobData['status'], string> = {
+    paid: 'счёт оплачен',
+    partial: 'счёт оплачен частично',
+    cancelled: 'оплата снята',
+};
 
 const positiveOrNull = (value: unknown): number | null => {
     const parsed = Number(value);
@@ -117,7 +127,7 @@ export class InvoicePaymentUseCase {
         report.push('комментарий в ленту сделки: записан');
         report.push(await this.notify(bitrix, event, responsibleId));
         this.logger.log(
-            `[invoice-payment] ${event.domain}: «${isPaid ? 'счёт оплачен' : 'оплата отменена'}» записано в сделку ${event.dealId} (счёт № ${event.invoiceNumber}, событие ${event.eventId})\n${report.join('\n')}`,
+            `[invoice-payment] ${event.domain}: «${STATUS_LOG[event.status]}» записано в сделку ${event.dealId} (счёт № ${event.invoiceNumber}, событие ${event.eventId})\n${report.join('\n')}`,
             { telegram: true, domain: event.domain, onec: true },
         );
     }
@@ -202,7 +212,7 @@ export class InvoicePaymentUseCase {
         const keep = (note: string): StageDecision => ({ fields: {}, note });
         if (event.status !== SALES_INVOICE_PAYMENT_STATUS.paid) {
             return keep(
-                `отмена оплаты стадию не двигает (сейчас ${deal.STAGE_ID})`,
+                `${event.status === SALES_INVOICE_PAYMENT_STATUS.partial ? 'частичная оплата' : 'снятие оплаты'} стадию не двигает (сейчас ${deal.STAGE_ID})`,
             );
         }
         const category = portal.getDealCategoryByCode(
@@ -245,6 +255,48 @@ export class InvoicePaymentUseCase {
             },
             note: `«${current.name ?? current.code}» → «${target.name ?? target.code}» (${composeStageId(category.bitrixId, target.bitrixId)})`,
         };
+    }
+
+    /**
+     * Спорная оплата: комментарий в ленту сделки и сообщение ответственному —
+     * что пришло из 1С и какие версии счёта подходят. Поля, стадия и списки
+     * не трогаются: оплату ещё не привязали.
+     *
+     * @throws EventDocumentWriteError сбой записи комментария
+     */
+    async notifyUnmatched(event: SalesPaymentUnmatchedJobData): Promise<void> {
+        const { bitrix } = await this.pbx.init(event.domain);
+        const deal = (await bitrix.deal.get(event.dealId)).result;
+        if (!deal?.ID) {
+            throw new Error(
+                `Спорная оплата: сделка ${event.dealId} не найдена на портале ${event.domain}`,
+            );
+        }
+        const responsibleId = positiveOrNull(deal.ASSIGNED_BY_ID) ?? 1;
+        try {
+            await bitrix.timeline.addTimelineComment({
+                ENTITY_ID: event.dealId,
+                ENTITY_TYPE: 'deal',
+                COMMENT: buildPaymentUnmatchedComment(event),
+                AUTHOR_ID: String(responsibleId),
+            });
+        } catch (error) {
+            throw new EventDocumentWriteError(error);
+        }
+        let message = 'отправлено';
+        try {
+            await bitrix.message.add({
+                DIALOG_ID: String(responsibleId),
+                MESSAGE: buildPaymentUnmatchedMessage(event),
+            });
+        } catch (error) {
+            message = `не доставлено (${error instanceof Error ? error.message : String(error)})`;
+        }
+        this.logger.log(
+            `[invoice-payment] ${event.domain}: «спорная оплата» записана в сделку ${event.dealId} (операция ${event.operationId}, кандидатов ${event.candidates.length})` +
+                `\nкомментарий в ленту: записан\nсообщение ответственному ${responsibleId}: ${message}`,
+            { telegram: true, domain: event.domain, onec: true },
+        );
     }
 
     /**

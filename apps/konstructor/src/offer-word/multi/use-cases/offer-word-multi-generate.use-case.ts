@@ -13,6 +13,11 @@ import {
     buildInvoicesIssuedEvent,
     KONSTRUCTOR_INVOICES_ISSUED,
 } from '@app/konstructor/modules/konstructor-invoice';
+import {
+    InvoiceNumberDecision,
+    InvoiceNumberGuardService,
+} from '@app/konstructor/modules/invoice-number-guard';
+import { withInvoiceNumber } from '../../lib/with-invoice-number.util';
 import type {
     IPreparedDocument,
     IResultDocumentLink,
@@ -60,6 +65,7 @@ export class OfferWordMultiGenerateUseCase {
         private readonly offerWordCoreGenerate: OfferWordCoreGenerateService,
         private readonly offerTemplateService: OfferTemplateService,
         private readonly salesDocumentFlow: SalesDocumentFlowService,
+        private readonly numberGuard: InvoiceNumberGuardService,
         // нет в админке (она берёт OfferWordModule ради ручек): там журнал не пишется
         @Optional() private readonly events?: EventEmitter2,
     ) {}
@@ -182,6 +188,36 @@ export class OfferWordMultiGenerateUseCase {
     }
 
     /**
+     * Номер счёта до сборки: если он уже выдан счётом с другим составом,
+     * сторож берёт следующий у нумератора. План счетов строится тем же
+     * обходом, что сборка. Сбой плана номер не трогает.
+     */
+    private async decideInvoiceNumber(
+        prepared: OfferWordMultiGenerateDto,
+    ): Promise<InvoiceNumberDecision> {
+        const base = prepared.invoice?.invoiceNumber ?? '';
+        try {
+            return await this.numberGuard.decide({
+                domain: prepared.domain,
+                dealId: prepared.dealId,
+                providerId: Number(prepared.providerId),
+                baseNumber: base,
+                planned: await this.buildService.planInvoices(prepared),
+            });
+        } catch (error) {
+            this.logger.warn(
+                `${prepared.domain}: план счетов не построен, номер ${base} не сверен: ${error instanceof Error ? error.message : String(error)}`,
+            );
+            return {
+                number: base,
+                renumbered: false,
+                previousNumber: null,
+                warning: null,
+            };
+        }
+    }
+
+    /**
      * `options.operationId` — номер операции очереди: он же номер события в
      * потоке продаж, поэтому повторный прогон того же задания не запишет
      * документ дважды. Синхронный путь (withoutQueue) номера не имеет, событие
@@ -198,10 +234,15 @@ export class OfferWordMultiGenerateUseCase {
 
         try {
             // Подписи поставок для КП и счёта: верх запроса и каждый вариант
-            const prepared = await inOfferStep(
+            const enriched = await inOfferStep(
                 OFFER_GENERATION_STEP.build,
                 () => this.supplyEnrich.enrich(dto),
             );
+            // один номер — один состав: занятый номер меняется до сборки
+            const numbering = await this.decideInvoiceNumber(enriched);
+            const prepared = numbering.renumbered
+                ? withInvoiceNumber(enriched, numbering.number)
+                : enriched;
             const buildResult = await inOfferStep(
                 OFFER_GENERATION_STEP.build,
                 () => this.buildService.build(prepared),
@@ -282,7 +323,10 @@ export class OfferWordMultiGenerateUseCase {
                     renderData: buildResult.renderData,
                     invoiceLinks: finalInvoices,
                     portalFolderId: saveResult.portalFolderId || 0,
-                    warnings: buildResult.warnings,
+                    warnings: numbering.warning
+                        ? [...buildResult.warnings, numbering.warning]
+                        : buildResult.warnings,
+                    invoiceNumber: prepared.invoice?.invoiceNumber ?? null,
                 };
             });
         } catch (error) {

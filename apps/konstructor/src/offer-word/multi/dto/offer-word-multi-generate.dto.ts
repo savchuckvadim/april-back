@@ -1,4 +1,4 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
     IsArray,
@@ -123,6 +123,17 @@ export class OfferWordMultiGenerateResultDto {
     @IsArray()
     @IsString({ each: true })
     warnings: string[];
+
+    @ApiPropertyOptional({
+        description:
+            'Базовый номер, с которым собраны счета. Отличается от номера запроса, когда номер уже был выдан счётом с другим составом: сервер взял следующий у нумератора и записал его в поле сделки invoice_number. Экрану стоит подставить его в поле номера.',
+        example: '112-6814',
+        nullable: true,
+        type: String,
+    })
+    @IsOptional()
+    @IsString()
+    invoiceNumber?: string | null;
 }
 
 /**

@@ -711,6 +711,9 @@ model Portal {
   telegramBindings               TelegramBinding[]
   konstructorInvoices            KonstructorInvoice[]
   onecPayments                   OnecPayment[]
+  onecPaymentAllocations         OnecPaymentAllocation[]
+  onecCatalogItems               OnecCatalogItem[]
+  onecMappings                   OnecMapping[]
 
   @@index([client_id], map: "portals_client_id_foreign")
   @@map("portals")
@@ -726,9 +729,11 @@ model Portal {
 /// По этой строке оплата из 1С находит сделку и понимает, какой комплект
 /// оплачен: общий набор или набор для сравнения, вариант.
 ///
-/// `id` — ключ идемпотентности: он же уходит в ленту сделки и в слепок
-/// варианта. Номер уникален в пределах реквизитов поставщика (так считает
-/// счётчик), поэтому повторная сборка того же номера обновляет строку.
+/// `id` — ключ версии счёта: он же уходит в ленту сделки, в слепок варианта
+/// и в детализацию для 1С. Под одним номером бывает несколько версий
+/// (менеджер пересобирал набор): ключ версии — «реквизиты + номер + отпечаток
+/// состава» (миграция 2026_12_14_120000). Повтор того же состава новой
+/// строки не создаёт.
 model KonstructorInvoice {
   id        String    @id @db.Char(36)
   createdAt DateTime? @map("created_at") @db.Timestamp(0)
@@ -747,8 +752,14 @@ model KonstructorInvoice {
   providerName String? @map("provider_name") @db.VarChar(255)
   providerInn  String? @map("provider_inn") @db.VarChar(12)
 
-  number   String   @db.VarChar(64)
-  issuedAt DateTime @map("issued_at") @db.Date
+  number       String    @db.VarChar(64)
+  /// sha256 канонического состава счёта (lib/invoice-fingerprint.ts); у строк до 14.12 пусто
+  fingerprint  String?   @db.Char(64)
+  /// Порядковый номер версии под этим номером, с 1
+  version      Int       @default(1) @db.UnsignedInt
+  /// У номера есть версия новее; оплаты этой версии сохраняются
+  supersededAt DateTime? @map("superseded_at") @db.DateTime(0)
+  issuedAt     DateTime  @map("issued_at") @db.Date
 
   /// ИНН клиента бывает пустым: счёт разрешили без ИНН
   clientInn  String? @map("client_inn") @db.VarChar(12)
@@ -767,17 +778,22 @@ model KonstructorInvoice {
   supplyTitle   String? @map("supply_title") @db.VarChar(255)
   /// Строки счёта: [{ name, quantity, sum }]
   rows          Json?
+  /// Замороженный состав счёта (версия 1): набор с ценами, получатель, менеджер, поставка, договор
+  snapshot      Json?
   fileUrl       String? @map("file_url") @db.VarChar(1000)
 
-  /// 'issued' | 'paid' | 'cancelled'
+  /// 'issued' | 'partial' | 'paid' | 'cancelled'; partial и paid считаются по распределениям оплат
   status  String    @default("issued") @db.VarChar(16)
   paidAt  DateTime? @map("paid_at") @db.DateTime(0)
   paidSum Decimal?  @map("paid_sum") @db.Decimal(15, 2)
 
-  portal   Portal        @relation(fields: [portalId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "konstructor_invoices_portal_id_foreign")
-  payments OnecPayment[]
+  portal      Portal                  @relation(fields: [portalId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "konstructor_invoices_portal_id_foreign")
+  payments    OnecPayment[]
+  allocations OnecPaymentAllocation[]
 
-  @@unique([providerRqId, number], map: "konstructor_invoices_provider_rq_id_number_unique")
+  @@unique([providerRqId, number, fingerprint], map: "konstructor_invoices_rq_number_fingerprint_unique")
+  @@index([portalId, number], map: "konstructor_invoices_portal_number_index")
+  @@index([portalId, clientType], map: "konstructor_invoices_portal_client_type_index")
   @@index([portalId, clientInn], map: "konstructor_invoices_portal_id_client_inn_index")
   @@index([portalId, dealId], map: "konstructor_invoices_portal_id_deal_id_index")
   @@map("konstructor_invoices")
@@ -819,13 +835,103 @@ model OnecPayment {
   error       String?   @db.Text
   processedAt DateTime? @map("processed_at") @db.DateTime(0)
 
-  portal  Portal              @relation(fields: [portalId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "onec_payments_portal_id_foreign")
-  invoice KonstructorInvoice? @relation(fields: [invoiceId], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "onec_payments_invoice_id_foreign")
+  portal      Portal                  @relation(fields: [portalId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "onec_payments_portal_id_foreign")
+  invoice     KonstructorInvoice?     @relation(fields: [invoiceId], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "onec_payments_invoice_id_foreign")
+  allocations OnecPaymentAllocation[]
 
   @@unique([portalId, paymentId, status], map: "onec_payments_portal_id_payment_id_status_unique")
   @@index([portalId, state], map: "onec_payments_portal_id_state_index")
   @@index([invoiceId], map: "onec_payments_invoice_id_foreign")
   @@map("onec_payments")
+}
+
+/// Сколько денег какой платёж 1С положил на какой счёт (миграция 2026_12_14_120000).
+///
+/// Частичные оплаты копятся: оплаченная сумма счёта — итог активных строк
+/// (released_at пуст). Отмена снимает строки своего платежа, повторное
+/// проведение снимает прежние строки того же платежа и распределяет заново,
+/// ручная отвязка в админке тоже снимает.
+model OnecPaymentAllocation {
+  id        String    @id @db.Char(36)
+  createdAt DateTime? @map("created_at") @db.Timestamp(0)
+  updatedAt DateTime? @map("updated_at") @db.Timestamp(0)
+
+  portalId    BigInt    @map("portal_id") @db.UnsignedBigInt
+  operationId String    @map("operation_id") @db.Char(36)
+  /// GUID документа поступления в 1С
+  paymentId   String    @map("payment_id") @db.VarChar(64)
+  invoiceId   String    @map("invoice_id") @db.Char(36)
+  sum         Decimal   @db.Decimal(15, 2)
+  paymentDate DateTime? @map("payment_date") @db.Date
+  releasedAt  DateTime? @map("released_at") @db.DateTime(0)
+
+  portal    Portal             @relation(fields: [portalId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "onec_payment_allocations_portal_id_foreign")
+  operation OnecPayment        @relation(fields: [operationId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "onec_payment_allocations_operation_id_foreign")
+  invoice   KonstructorInvoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "onec_payment_allocations_invoice_id_foreign")
+
+  @@index([invoiceId, releasedAt], map: "onec_payment_allocations_invoice_released_index")
+  @@index([portalId, paymentId], map: "onec_payment_allocations_portal_payment_index")
+  @@index([operationId], map: "onec_payment_allocations_operation_id_foreign")
+  @@map("onec_payment_allocations")
+}
+
+/// Элемент справочника 1С портала (миграция 2026_12_14_130000). Загружается
+/// в админке JSON-выгрузкой бухгалтера, правится руками. itemKey — guid, у
+/// перечислений без guid («ВидДоговора») — имя. Исчезнувшие при новой
+/// загрузке получают removedAt. Строки не удаляются (кроме удаления портала):
+/// на них ссылаются соответствия составным ключом.
+model OnecCatalogItem {
+  id        String    @id @db.Char(36)
+  createdAt DateTime? @map("created_at") @db.Timestamp(0)
+  updatedAt DateTime? @map("updated_at") @db.Timestamp(0)
+
+  portalId  BigInt    @map("portal_id") @db.UnsignedBigInt
+  /// Ключ справочника в выгрузке: «Комплекты», «размещение», «Блоки_проф»…
+  catalog   String    @db.VarChar(64)
+  itemKey   String    @map("item_key") @db.VarChar(64)
+  guid      String?   @db.Char(36)
+  code      String?   @db.VarChar(64)
+  name      String    @db.VarChar(500)
+  synonym   String?   @db.VarChar(255)
+  isFolder  Boolean   @default(false) @map("is_folder")
+  inn       String?   @db.VarChar(12)
+  kpp       String?   @db.VarChar(12)
+  position  Int       @default(0) @db.UnsignedInt
+  data      Json?
+  removedAt DateTime? @map("removed_at") @db.DateTime(0)
+
+  portal   Portal        @relation(fields: [portalId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "onec_catalog_items_portal_id_foreign")
+  mappings OnecMapping[]
+
+  @@unique([portalId, catalog, itemKey], map: "onec_catalog_items_portal_catalog_key_unique")
+  @@index([portalId, catalog, removedAt], map: "onec_catalog_items_portal_catalog_removed_index")
+  @@map("onec_catalog_items")
+}
+
+/// Наш код → элемент справочника 1С (миграция 2026_12_14_130000). У поставки
+/// четыре строки: носитель, размещение, доставка, периодичность. Элемент —
+/// составным внешним ключом (portalId, catalog, itemKey); entityCode ссылается
+/// на разные наши таблицы и внешнего ключа не имеет.
+model OnecMapping {
+  id        String    @id @db.Char(36)
+  createdAt DateTime? @map("created_at") @db.Timestamp(0)
+  updatedAt DateTime? @map("updated_at") @db.Timestamp(0)
+
+  portalId   BigInt @map("portal_id") @db.UnsignedBigInt
+  /// complect | supply | infoblock | provider | manager | contract_kind
+  entityType String @map("entity_type") @db.VarChar(32)
+  entityCode String @map("entity_code") @db.VarChar(255)
+  catalog    String @db.VarChar(64)
+  itemKey    String @map("item_key") @db.VarChar(64)
+  /// auto — подсказка автоподбора, manual — выбрано руками
+  source     String @default("manual") @db.VarChar(16)
+
+  portal Portal          @relation(fields: [portalId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "onec_mappings_portal_id_foreign")
+  item   OnecCatalogItem @relation(fields: [portalId, catalog, itemKey], references: [portalId, catalog, itemKey], onDelete: Cascade, onUpdate: Cascade, map: "onec_mappings_catalog_item_foreign")
+
+  @@unique([portalId, entityType, entityCode, catalog], map: "onec_mappings_portal_entity_catalog_unique")
+  @@index([portalId, catalog, itemKey], map: "onec_mappings_portal_catalog_item_index")
+  @@map("onec_mappings")
 }
 
 /// Членство учётной записи кабинета клиента (`users`) в портале (libs/cabinet):

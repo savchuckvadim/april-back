@@ -1,5 +1,8 @@
 import { describeJournalWrite } from '../lib/describe-journal-write';
-import { IssuedInvoice } from '../type/konstructor-invoice.type';
+import {
+    IssuedInvoice,
+    JOURNAL_WRITE_OUTCOME,
+} from '../type/konstructor-invoice.type';
 
 const invoice = (patch: Partial<IssuedInvoice> = {}): IssuedInvoice =>
     ({
@@ -18,33 +21,57 @@ const invoice = (patch: Partial<IssuedInvoice> = {}): IssuedInvoice =>
         status: 'issued',
         paidAt: null,
         paidSum: null,
+        version: 1,
+        supersededAt: null,
+        fingerprint: 'f1',
         ...patch,
     }) as IssuedInvoice;
 
 describe('describeJournalWrite', () => {
     it('новый номер', () => {
-        expect(describeJournalWrite(null, invoice())).toContain(
-            'новый счёт № 112-6813',
-        );
+        expect(
+            describeJournalWrite({
+                invoice: invoice(),
+                outcome: JOURNAL_WRITE_OUTCOME.created,
+                previous: [],
+            }),
+        ).toContain('новый счёт № 112-6813');
     });
 
-    it('пересборка: что поменялось', () => {
-        const text = describeJournalWrite(
-            invoice(),
-            invoice({ sum: 61000, complectTitle: 'Гарант-Юрист' }),
-        );
-        expect(text).toContain('пересборка того же номера');
-        expect(text).toContain('сумма 50432 → 61000');
-        expect(text).toContain('комплект «Гарант-Офис» → «Гарант-Юрист»');
+    it('тот же состав: новой версии нет', () => {
+        expect(
+            describeJournalWrite({
+                invoice: invoice(),
+                outcome: JOURNAL_WRITE_OUTCOME.same,
+                previous: [],
+            }),
+        ).toContain('тот же состав, новой версии нет');
+    });
+
+    it('новая версия: что поменялось и что стало с прежними', () => {
+        const text = describeJournalWrite({
+            invoice: invoice({
+                id: 'inv-2',
+                version: 2,
+                sum: 39292,
+                complectTitle: 'Гарант-Бухгалтер',
+            }),
+            outcome: JOURNAL_WRITE_OUTCOME.version,
+            previous: [invoice()],
+        });
+        expect(text).toContain('новая версия v2');
+        expect(text).toContain('сумма 50432 → 39292');
+        expect(text).toContain('комплект «Гарант-Офис» → «Гарант-Бухгалтер»');
+        expect(text).toContain('прежние версии помечены заменёнными');
         expect(text).not.toContain('⚠');
     });
 
-    it('пересборка оплаченного счёта на другую сумму — предупреждение', () => {
-        const text = describeJournalWrite(
-            invoice({ status: 'paid', paidSum: 50432 }),
-            invoice({ status: 'paid', paidSum: 50432, sum: 61000 }),
-        );
-        expect(text).toContain('⚠ счёт был оплачен на 50432');
-        expect(text).toContain('отметка об оплате сохранена');
+    it('у номера уже есть оплаченная версия — предупреждение', () => {
+        const text = describeJournalWrite({
+            invoice: invoice({ id: 'inv-2', version: 2, sum: 61000 }),
+            outcome: JOURNAL_WRITE_OUTCOME.version,
+            previous: [invoice({ status: 'paid', paidSum: 50432 })],
+        });
+        expect(text).toContain('⚠ у номера уже есть оплаченные версии (v1)');
     });
 });

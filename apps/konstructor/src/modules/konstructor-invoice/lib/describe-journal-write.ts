@@ -1,25 +1,23 @@
-import { IssuedInvoice } from '../type/konstructor-invoice.type';
+import {
+    INVOICE_STATUS,
+    IssuedInvoice,
+    JOURNAL_WRITE_OUTCOME,
+    JournalWriteResult,
+} from '../type/konstructor-invoice.type';
 import { describeIssuedInvoice } from './describe-issued-invoice';
 
 const paidText = (invoice: IssuedInvoice): string =>
-    invoice.status === 'paid'
-        ? `оплачен${invoice.paidSum !== null ? ` на ${invoice.paidSum}` : ''}${invoice.paidAt ? ` ${invoice.paidAt.toISOString().slice(0, 10)}` : ''}`
+    invoice.status === INVOICE_STATUS.paid ||
+    invoice.status === INVOICE_STATUS.partial
+        ? `${invoice.status === INVOICE_STATUS.paid ? 'оплачен' : 'оплачен частично'}${invoice.paidSum !== null ? ` на ${invoice.paidSum}` : ''}${invoice.paidAt ? ` ${invoice.paidAt.toISOString().slice(0, 10)}` : ''}`
         : invoice.status;
 
-/**
- * Запись счёта в журнал для журнала обмена: новый номер или пересборка того
- * же номера. При пересборке видно, что поменялось, и отдельно — что оплата
- * сохранилась: строка обновляется, отметка об оплате не трогается.
- */
-export const describeJournalWrite = (
-    previous: IssuedInvoice | null,
+/** Чем версия отличается от прежней: сумма, сделка, комплект, поставка. */
+const changesBetween = (
+    previous: IssuedInvoice,
     current: IssuedInvoice,
-): string => {
-    const head = `${describeIssuedInvoice(current)}, сделка ${current.dealId}, клиент ${current.clientInn ?? '—'}, статус ${paidText(current)}`;
-    if (!previous) {
-        return `новый счёт ${head} (${current.id})`;
-    }
-    const changes = [
+): string[] =>
+    [
         previous.dealId !== current.dealId
             ? `сделка ${previous.dealId} → ${current.dealId}`
             : null,
@@ -32,14 +30,50 @@ export const describeJournalWrite = (
         (previous.supplyTitle ?? '') !== (current.supplyTitle ?? '')
             ? `поставка «${previous.supplyTitle ?? '—'}» → «${current.supplyTitle ?? '—'}»`
             : null,
-    ].filter(Boolean);
-    const paidKept =
-        current.status === 'paid' && previous.sum !== current.sum
-            ? `\n⚠ счёт был оплачен на ${current.paidSum ?? '—'}, после пересборки сумма ${current.sum}: отметка об оплате сохранена`
-            : '';
+    ].filter((change): change is string => change !== null);
+
+/** Прежние версии номера одной строкой: версия, состав, статус. */
+const describePrevious = (previous: readonly IssuedInvoice[]): string =>
+    previous
+        .map(
+            invoice =>
+                `v${invoice.version}: ${describeIssuedInvoice(invoice)}, ${paidText(invoice)}`,
+        )
+        .join('; ');
+
+/**
+ * Запись счёта в журнал для журнала обмена: новый номер, повтор того же
+ * состава или новая версия номера. У новой версии видно, что поменялось
+ * относительно последней, и какие версии номера уже есть (с оплатами).
+ */
+export const describeJournalWrite = (result: JournalWriteResult): string => {
+    const { invoice, outcome, previous } = result;
+    const head = `${describeIssuedInvoice(invoice)}, сделка ${invoice.dealId}, клиент ${invoice.clientInn ?? '—'}, статус ${paidText(invoice)}`;
+
+    if (outcome === JOURNAL_WRITE_OUTCOME.created) {
+        return `новый счёт ${head} (${invoice.id})`;
+    }
+    if (outcome === JOURNAL_WRITE_OUTCOME.same) {
+        return (
+            `тот же состав, новой версии нет: ${head} (v${invoice.version}, ${invoice.id})` +
+            (previous.length
+                ? `\nдругие версии номера: ${describePrevious(previous)}`
+                : '')
+        );
+    }
+    const [latest] = previous;
+    const changes = latest ? changesBetween(latest, invoice) : [];
+    const paidBefore = previous.filter(
+        version =>
+            version.status === INVOICE_STATUS.paid ||
+            version.status === INVOICE_STATUS.partial,
+    );
     return (
-        `пересборка того же номера ${head} (строка ${current.id} перезаписана)` +
-        `\nизменилось: ${changes.length ? changes.join('; ') : 'ничего из суммы, сделки, комплекта и поставки'}` +
-        paidKept
+        `новая версия v${invoice.version} номера: ${head} (${invoice.id})` +
+        `\nизменилось относительно v${latest?.version ?? '?'}: ${changes.length ? changes.join('; ') : 'строки счёта'}` +
+        `\nпрежние версии помечены заменёнными: ${describePrevious(previous)}` +
+        (paidBefore.length
+            ? `\n⚠ у номера уже есть оплаченные версии (${paidBefore.map(version => `v${version.version}`).join(', ')}): их оплата сохранена`
+            : '')
     );
 };

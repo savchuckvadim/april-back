@@ -14,6 +14,7 @@ import {
 } from '../type/onec-payment.type';
 import {
     OnecMatchedInvoiceDto,
+    OnecPaymentAllocationDto,
     OnecPaymentOperationDto,
 } from '../dto/onec-payment-response.dto';
 import { describeOnecRecord, onecTelegram } from '../lib/onec-trace';
@@ -69,7 +70,7 @@ export class OnecPaymentService {
                 created
                     ? `новая операция ${record.id}, в очереди`
                     : reopened
-                      ? `повторное проведение: по этому платежу после «${record.status}» был противоположный статус — операция ${record.id} открыта заново, счёт ищется с нуля, в очереди`
+                      ? `повторное проведение или исправленный документ (после «${record.status}» был противоположный статус либо изменилось тело) — операция ${record.id} открыта заново, платёж раскладывается с нуля, в очереди`
                       : requeued
                         ? `повтор упавшей операции ${record.id} (${record.error ?? 'без причины'}) — в очереди заново`
                         : `повтор: прежняя операция ${record.id}, state ${record.state}, новой не создано`
@@ -107,6 +108,71 @@ export class OnecPaymentService {
         };
     }
 
+    /** Строки операций для админки: с телом платежа, без перевода в ответ 1С. */
+    async listRecords(
+        portalId: number,
+        filter: OnecPaymentFilter,
+        window: PageWindow,
+    ): Promise<PageSlice<OnecPaymentRecord>> {
+        return this.payments.list(portalId, filter, window);
+    }
+
+    async findRecord(operationId: string): Promise<OnecPaymentRecord | null> {
+        return this.payments.findById(operationId);
+    }
+
+    /** Операция в том виде, в каком её видит 1С. */
+    async operationOf(
+        record: OnecPaymentRecord,
+    ): Promise<OnecPaymentOperationDto> {
+        return this.toOperation(record);
+    }
+
+    /**
+     * Временная ручка backfill: оплаты, найденные до 14.12 (без долей),
+     * получают долю на свой счёт — сумма из отметки счёта, без неё сумма
+     * платежа. Отменённые позже и уже разложенные пропускаются. Событий в
+     * сделку нет: отметки там уже стоят.
+     */
+    async backfillAllocations(portalId: number): Promise<{
+        readonly allocated: number;
+        readonly skipped: number;
+    }> {
+        const records = await this.payments.findMatchedPaid(portalId);
+        let allocated = 0;
+        let skipped = 0;
+        for (const record of records) {
+            const active = await this.invoices.findActiveAllocationsByPayment(
+                portalId,
+                record.paymentId,
+            );
+            const cancelled = await this.payments.hasCancelSince(
+                portalId,
+                record.paymentId,
+                record.receivedAt,
+            );
+            const invoice = record.invoiceId
+                ? await this.invoices.findById(record.invoiceId)
+                : null;
+            if (active.length || cancelled || !invoice) {
+                skipped += 1;
+                continue;
+            }
+            await this.invoices.reallocate(null, [
+                {
+                    portalId,
+                    operationId: record.id,
+                    paymentId: record.paymentId,
+                    invoiceId: invoice.id,
+                    sum: invoice.paidSum ?? record.sum,
+                    paymentDate: record.paymentDate,
+                },
+            ]);
+            allocated += 1;
+        }
+        return { allocated, skipped };
+    }
+
     private async enqueue(operationId: string, domain: string): Promise<void> {
         const job: OnecPaymentJob = { operationId, domain };
         await this.dispatcher.dispatch(
@@ -131,6 +197,7 @@ export class OnecPaymentService {
             state: record.state,
             matchType: record.matchType,
             invoice: await this.invoiceOf(record.invoiceId),
+            allocations: await this.allocationsOf(record.id),
             error: record.error,
             receivedAt: toIso(record.receivedAt),
             processedAt: toIso(record.processedAt),
@@ -149,9 +216,33 @@ export class OnecPaymentService {
             ? {
                   id: invoice.id,
                   number: invoice.number,
+                  version: invoice.version,
                   dealId: invoice.dealId,
                   sum: invoice.sum,
               }
             : null;
+    }
+
+    /** Активные доли операции со счётом каждой: версия, сделка, статус. */
+    private async allocationsOf(
+        operationId: string,
+    ): Promise<OnecPaymentAllocationDto[]> {
+        const allocations =
+            await this.invoices.findActiveAllocationsByOperation(operationId);
+        const result: OnecPaymentAllocationDto[] = [];
+        for (const allocation of allocations) {
+            const invoice = await this.invoices.findById(allocation.invoiceId);
+            if (!invoice) continue;
+            result.push({
+                id: invoice.id,
+                number: invoice.number,
+                version: invoice.version,
+                dealId: invoice.dealId,
+                sum: invoice.sum,
+                allocated: allocation.sum,
+                invoiceStatus: invoice.status,
+            });
+        }
+        return result;
     }
 }

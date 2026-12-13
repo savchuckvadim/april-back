@@ -215,4 +215,13 @@ export class OfferPdfGenerateResponseDto implements OfferPdfGenerateResult {
         example: [],
     })
     warnings?: string[];
+
+    @ApiPropertyOptional({
+        description:
+            'Базовый номер, с которым собраны счета. Отличается от номера запроса, когда номер уже был выдан счётом с другим составом: сервер взял следующий номер у нумератора и записал его в поле сделки invoice_number. Экрану стоит подставить его в поле номера.',
+        example: '112-6814',
+        nullable: true,
+        type: String,
+    })
+    invoiceNumber?: string | null;
 }

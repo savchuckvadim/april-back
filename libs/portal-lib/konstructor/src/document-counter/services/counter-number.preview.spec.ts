@@ -6,14 +6,15 @@ import { CounterType } from '../lib/counter-type.enum';
 
 /**
  * Сквозная проверка согласованности preview и next: настоящий
- * CounterPrismaRepository (инкремент в транзакции) на подмене Prisma,
+ * CounterPrismaRepository (атомарный инкремент) на подмене Prisma,
  * которая хранит одну строку rq_counter в памяти. Так видно, что обе ручки
  * считают шаг одним правилом и что preview ничего не пишет.
  */
 
 interface UpdateArgs {
     where: unknown;
-    data: { count: number };
+    /** Репозиторий шлёт атомарный инкремент: `{ count: { increment: size } }`. */
+    data: { count: number | { increment: number } };
 }
 
 interface FakeRqCounterDelegate {
@@ -53,7 +54,11 @@ const buildFakePrisma = (row: rq_counter): FakePrisma => {
                 Promise.resolve({ count: row.count }),
             ),
             update: jest.fn((args: UpdateArgs) => {
-                row.count = args.data.count;
+                const count = args.data.count;
+                row.count =
+                    typeof count === 'number'
+                        ? count
+                        : row.count + count.increment;
                 return Promise.resolve({ ...row });
             }),
         },

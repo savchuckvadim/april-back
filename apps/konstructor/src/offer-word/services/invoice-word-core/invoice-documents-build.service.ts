@@ -6,6 +6,7 @@ import { buildInvoiceMeta } from '@app/konstructor/modules/konstructor-invoice/l
 import { InvoiceBuildRequest } from '../../types/invoice-build-request.type';
 import { OfferWordPdfExportService } from '../pdf-export/offer-word-pdf-export.service';
 import { InvoiceWordCoreGenerateService } from './invoice-word-core-generate.service';
+import { planInvoiceMetas, PlannedInvoice } from '../../lib/invoice-plan.util';
 
 /** Как собирать документы счетов. */
 export interface InvoiceDocumentsBuildOptions {
@@ -45,6 +46,21 @@ export class InvoiceDocumentsBuildService {
         private readonly invoiceGenerateService: InvoiceWordCoreGenerateService,
         private readonly pdfExportService: OfferWordPdfExportService,
     ) {}
+
+    /**
+     * Счета, которые выпустит `build` с тем же запросом и сдвигом, без
+     * рендера и сохранения: номер и состав каждого. Нет шаблона — пусто, как
+     * у сборки.
+     */
+    async plan(
+        dto: InvoiceBuildRequest,
+        numberOffset = 0,
+    ): Promise<PlannedInvoice[]> {
+        if (!(await this.invoiceGenerateService.hasTemplate(dto))) {
+            return [];
+        }
+        return planInvoiceMetas(dto, numberOffset);
+    }
 
     async build(
         dto: InvoiceBuildRequest,

@@ -8,6 +8,7 @@ import {
     INVOICE_STATUS,
     IssuedInvoice,
     IssuedInvoiceInput,
+    JOURNAL_WRITE_OUTCOME,
 } from '../type/konstructor-invoice.type';
 
 const input = (
@@ -49,22 +50,38 @@ const stored = (patch: Partial<IssuedInvoice> = {}): IssuedInvoice => ({
     status: INVOICE_STATUS.issued,
     paidAt: null,
     paidSum: null,
+    userId: null,
+    fingerprint: null,
+    version: 1,
+    supersededAt: null,
+    snapshot: null,
     ...patch,
+});
+
+const written = (invoice: IssuedInvoice) => ({
+    invoice,
+    outcome: JOURNAL_WRITE_OUTCOME.created,
+    previous: [],
 });
 
 /** Моки методов репозитория отдельными функциями: так их можно проверять напрямую. */
 const makeMocks = () => ({
-    upsertIssued: jest.fn(),
+    saveIssued: jest.fn(),
     findById: jest.fn(),
-    findIssued: jest.fn().mockResolvedValue(null),
+    findByRqNumber: jest.fn().mockResolvedValue([]),
     findPortalId: jest.fn(),
     findByNumber: jest.fn(),
-    findCandidatesByInnAndSum: jest.fn(),
-    markPaid: jest.fn(),
+    findOpenByClientInn: jest.fn(),
+    reallocate: jest.fn(),
+    findAllocations: jest.fn(),
+    findActiveAllocationsByPayment: jest.fn(),
+    findActiveAllocationsByOperation: jest.fn(),
     markCancelled: jest.fn(),
-    markUnpaid: jest.fn(),
+    setFingerprint: jest.fn(),
+    findWithoutFingerprint: jest.fn(),
     findPaidByDeal: jest.fn(),
     list: jest.fn(),
+    listByDeal: jest.fn(),
     deleteStale: jest.fn(),
 });
 
@@ -93,23 +110,44 @@ describe('KonstructorInvoiceService', () => {
 
     afterEach(() => jest.restoreAllMocks());
 
-    it('записывает выданный счёт и возвращает строку журнала', async () => {
+    it('записывает выданный счёт версией с отпечатком состава', async () => {
         const row = stored();
-        repository.upsertIssued.mockResolvedValue(row);
+        repository.saveIssued.mockResolvedValue(written(row));
 
         await expect(service.registerIssued(input())).resolves.toBe(row);
-        expect(repository.upsertIssued).toHaveBeenCalledWith(input());
+        const [[saved]] = repository.saveIssued.mock.calls as Array<
+            [{ fingerprint: string }]
+        >;
+        expect(saved).toEqual(expect.objectContaining(input()));
+        expect(saved.fingerprint).toHaveLength(64);
+    });
+
+    it('тот же состав даёт тот же отпечаток, другая сумма — другой', async () => {
+        repository.saveIssued.mockResolvedValue(written(stored()));
+
+        await service.registerIssued(input());
+        await service.registerIssued(input());
+        await service.registerIssued(input({ sum: 50000 }));
+
+        const calls = repository.saveIssued.mock.calls as Array<
+            [{ fingerprint: string }]
+        >;
+        const [first, second, third] = calls.map(
+            ([saved]) => saved.fingerprint,
+        );
+        expect(first).toBe(second);
+        expect(third).not.toBe(first);
     });
 
     it('счёт без номера в журнал не пишется: оплата опознаёт счёт по номеру', async () => {
         await expect(
             service.registerIssued(input({ number: '  ' })),
         ).resolves.toBeNull();
-        expect(repository.upsertIssued).not.toHaveBeenCalled();
+        expect(repository.saveIssued).not.toHaveBeenCalled();
     });
 
     it('сбой записи журнала не роняет формирование документа', async () => {
-        repository.upsertIssued.mockRejectedValue(new Error('база недоступна'));
+        repository.saveIssued.mockRejectedValue(new Error('база недоступна'));
 
         await expect(service.registerIssued(input())).resolves.toBeNull();
     });
@@ -126,30 +164,37 @@ describe('KonstructorInvoiceService', () => {
         );
     });
 
-    it('отметка оплаты и отмена идут в репозиторий', async () => {
-        const paidAt = new Date('2026-12-06T10:00:00Z');
-        repository.markPaid.mockResolvedValue(
-            stored({ status: INVOICE_STATUS.paid }),
-        );
-        repository.markCancelled.mockResolvedValue(
-            stored({ status: INVOICE_STATUS.cancelled }),
-        );
+    it('перераспределение оплаты идёт в репозиторий одной операцией', async () => {
+        const allocation = {
+            portalId: 1,
+            operationId: 'op-1',
+            paymentId: 'guid-1',
+            invoiceId: 'c0ffee00-0000-4000-8000-000000000001',
+            sum: 45000,
+            paymentDate: null,
+        };
+        repository.reallocate.mockResolvedValue([]);
 
-        await service.markPaid(
-            'c0ffee00-0000-4000-8000-000000000001',
-            paidAt,
-            45000,
-        );
-        await service.markCancelled('c0ffee00-0000-4000-8000-000000000001');
+        await service.reallocate({ paymentId: 'guid-1' }, [allocation]);
 
-        expect(repository.markPaid).toHaveBeenCalledWith(
-            'c0ffee00-0000-4000-8000-000000000001',
-            paidAt,
-            45000,
+        expect(repository.reallocate).toHaveBeenCalledWith(
+            { paymentId: 'guid-1' },
+            [allocation],
         );
-        expect(repository.markCancelled).toHaveBeenCalledWith(
-            'c0ffee00-0000-4000-8000-000000000001',
-        );
+    });
+
+    it('backfill считает отпечатки строкам без него', async () => {
+        repository.findWithoutFingerprint.mockResolvedValue([
+            stored({ id: 'a' }),
+            stored({ id: 'b', sum: 50000 }),
+        ]);
+
+        await expect(service.backfillFingerprints(1)).resolves.toBe(2);
+        expect(repository.setFingerprint).toHaveBeenCalledTimes(2);
+        const fingerprints = repository.setFingerprint.mock.calls as Array<
+            [string, string]
+        >;
+        expect(fingerprints[0][1]).not.toBe(fingerprints[1][1]);
     });
 
     it('список счетов портала с фильтром и страницей идёт в репозиторий', async () => {
@@ -202,12 +247,12 @@ describe('KonstructorInvoiceService', () => {
                 name: 'Апрель',
                 inn: ` ${refs.providerInn} `,
             });
-            repository.upsertIssued.mockResolvedValue(stored());
+            repository.saveIssued.mockResolvedValue(written(stored()));
 
-            const written = await service.registerIssuedEvent(event);
+            const result = await service.registerIssuedEvent(event);
 
-            expect(written).toHaveLength(2);
-            expect(repository.upsertIssued).toHaveBeenCalledWith(
+            expect(result).toHaveLength(2);
+            expect(repository.saveIssued).toHaveBeenCalledWith(
                 expect.objectContaining({
                     ...refs,
                     number: '112-551',
@@ -226,7 +271,7 @@ describe('KonstructorInvoiceService', () => {
             await expect(service.registerIssuedEvent(event)).resolves.toEqual(
                 [],
             );
-            expect(repository.upsertIssued).not.toHaveBeenCalled();
+            expect(repository.saveIssued).not.toHaveBeenCalled();
         });
 
         it('на портале «Счета и оплаты из 1С» выключены — журнал не пишется', async () => {
@@ -246,7 +291,7 @@ describe('KonstructorInvoiceService', () => {
             await expect(service.registerIssuedEvent(event)).resolves.toEqual(
                 [],
             );
-            expect(repository.upsertIssued).not.toHaveBeenCalled();
+            expect(repository.saveIssued).not.toHaveBeenCalled();
         });
 
         it('поставщик не прочитался — журнал пропускается без ошибки', async () => {

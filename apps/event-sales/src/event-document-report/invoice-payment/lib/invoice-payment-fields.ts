@@ -1,7 +1,4 @@
-import {
-    SALES_INVOICE_PAYMENT_STATUS,
-    SalesInvoicePaymentJobData,
-} from '@lib/queue';
+import { SalesInvoicePaymentJobData } from '@lib/queue';
 import { IField } from '@lib/portal-lib/portal/interfaces/portal.interface';
 import { PortalModel } from '@lib/portal-lib/portal/services/portal.model';
 import { PBXDateTime } from '@lib/portal-lib/pbx-domain/date/pbx-datetime';
@@ -49,9 +46,8 @@ export const buildInvoicePaymentFields = (
     set(PAID_SUM, total ? String(total.sum) : '');
     set(
         PBX_SALES_EVENT_FIELD_CODES.op_current_status,
-        event.status === SALES_INVOICE_PAYMENT_STATUS.paid
-            ? INVOICE_PAYMENT_STATUS_TEXT.paid
-            : INVOICE_PAYMENT_STATUS_TEXT.cancelled,
+        INVOICE_PAYMENT_STATUS_TEXT[event.status] ??
+            INVOICE_PAYMENT_STATUS_TEXT.cancelled,
     );
     return out;
 };

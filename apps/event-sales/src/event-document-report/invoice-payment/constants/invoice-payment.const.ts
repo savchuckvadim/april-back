@@ -4,6 +4,7 @@ export const INVOICE_PAYMENT_KPI_TITLE = 'Счет оплачен';
 /** «ОП Текущий статус» карточки после оплаты и после её отмены. */
 export const INVOICE_PAYMENT_STATUS_TEXT = {
     paid: 'Счет оплачен',
+    partial: 'Счет оплачен частично',
     cancelled: 'Оплата счета отменена',
 } as const;
 

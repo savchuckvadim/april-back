@@ -15,7 +15,9 @@
 export const INVOICE_STATUS = {
     /** Номер выдан, счёт сформирован, оплаты пока нет. */
     issued: 'issued',
-    /** Оплата пришла из 1С и сопоставлена с этим счётом. */
+    /** Оплачен не полностью: платежи 1С покрыли часть суммы. */
+    partial: 'partial',
+    /** Платежи 1С покрыли сумму счёта (с допуском в копейку). */
     paid: 'paid',
     /** Оплату отменили в 1С. */
     cancelled: 'cancelled',
@@ -76,6 +78,13 @@ export interface IssuedInvoiceInput {
     readonly supplyTitle?: string | null;
     readonly rows?: readonly InvoiceRow[];
     readonly fileUrl?: string | null;
+    /**
+     * Отпечаток состава (lib/invoice-fingerprint.ts): ключ версии под номером.
+     * Не задан — сервис считает его по полям счёта.
+     */
+    readonly fingerprint?: string;
+    /** Замороженный состав счёта для детализации 1С. */
+    readonly snapshot?: InvoiceSnapshot | null;
 }
 
 /**
@@ -97,6 +106,8 @@ export interface IssuedInvoice {
     readonly domain: string;
     readonly dealId: number;
     readonly variantSmartId: number | null;
+    /** Кто выдал счёт (пользователь Битрикса). */
+    readonly userId: number | null;
     readonly providerRqId: number;
     readonly providerName: string | null;
     readonly providerInn: string | null;
@@ -117,6 +128,93 @@ export interface IssuedInvoice {
     readonly status: InvoiceStatus;
     readonly paidAt: Date | null;
     readonly paidSum: number | null;
+    /** Отпечаток состава; у строк до 14.12 пуст и считается по полям строки. */
+    readonly fingerprint: string | null;
+    /** Порядковый номер версии под этим номером, с 1. */
+    readonly version: number;
+    /** У номера есть версия новее; оплаты этой версии сохраняются. */
+    readonly supersededAt: Date | null;
+    readonly snapshot: InvoiceSnapshot | null;
+}
+
+/**
+ * Замороженный состав счёта (версия 1): всё, что запрос генерации знал о
+ * наборе этого счёта. Печатные данные Word/PDF сюда не входят: наружу сборка
+ * их не отдаёт. Детализация для 1С читает снимок и соответствия справочникам.
+ */
+export interface InvoiceSnapshot {
+    readonly v: 1;
+    /** Набор счёта как в запросе: строки с ценами, мерой, скидкой, комплектом, поставкой. */
+    readonly set: unknown;
+    readonly recipient: unknown;
+    readonly manager: unknown;
+    readonly clientType: string | null;
+    readonly contractType: string | null;
+    readonly contract: unknown;
+    readonly supply: unknown;
+    /** Срок оплаты счёта из запроса. */
+    readonly invoiceDate: string | null;
+    /** Инфоблоки наполнения из запроса (группы с блоками). */
+    readonly complect: unknown;
+}
+
+/** Как прошла запись счёта в журнал. */
+export const JOURNAL_WRITE_OUTCOME = {
+    /** Номер встречается впервые. */
+    created: 'created',
+    /** Тот же номер и тот же состав: строка та же, обновлены файл и время. */
+    same: 'same',
+    /** Номер уже был с другим составом: новая версия, прежние помечены заменёнными. */
+    version: 'version',
+} as const;
+
+export type JournalWriteOutcome =
+    (typeof JOURNAL_WRITE_OUTCOME)[keyof typeof JOURNAL_WRITE_OUTCOME];
+
+/** Итог записи: строка журнала и прежние версии того же номера. */
+export interface JournalWriteResult {
+    readonly invoice: IssuedInvoice;
+    readonly outcome: JournalWriteOutcome;
+    /** Прежние версии номера (до записи), свежие первыми. */
+    readonly previous: readonly IssuedInvoice[];
+}
+
+/** Доля платежа 1С на конкретный счёт. */
+export interface InvoiceAllocationInput {
+    readonly portalId: number;
+    /** Строка операции `onec_payments`. */
+    readonly operationId: string;
+    /** GUID документа поступления в 1С. */
+    readonly paymentId: string;
+    readonly invoiceId: string;
+    readonly sum: number;
+    readonly paymentDate: Date | null;
+}
+
+/** Доля платежа в журнале. */
+export interface InvoiceAllocation extends InvoiceAllocationInput {
+    readonly id: string;
+    readonly createdAt: Date | null;
+    /** Доля снята (отмена, перепроведение, отвязка). */
+    readonly releasedAt: Date | null;
+}
+
+/** Что снять перед новым распределением. */
+export interface AllocationRelease {
+    /** Все активные доли этого платежа 1С. */
+    readonly paymentId?: string;
+    /** Все активные доли этой операции. */
+    readonly operationId?: string;
+}
+
+/** Счёт до и после пересчёта оплат. */
+export interface InvoicePaymentChange {
+    readonly before: IssuedInvoice;
+    readonly after: IssuedInvoice;
+    /** Сколько эта операция положила на счёт (0 — доли сняты). */
+    readonly allocated: number;
+    /** Сколько снято с этого счёта прежних долей. */
+    readonly released: number;
 }
 
 /** Фильтр списка выданных счетов портала (отладка и панель бухгалтера). */

@@ -90,6 +90,15 @@ export class InvoiceWordCoreGenerateService {
         private readonly invoiceRenderDataService: InvoiceRenderDataService,
     ) {}
 
+    /**
+     * Будут ли счета у этого запроса: шаблон подбирается так же, как при
+     * сборке. Без шаблона счета не выпускаются, и планировать их номера
+     * незачем.
+     */
+    async hasTemplate(dto: InvoiceBuildRequest): Promise<boolean> {
+        return Boolean(await this.invoiceTemplateSource.resolve(dto));
+    }
+
     async execute(
         dto: InvoiceBuildRequest,
         options: InvoiceWordCoreExecuteOptions = {},

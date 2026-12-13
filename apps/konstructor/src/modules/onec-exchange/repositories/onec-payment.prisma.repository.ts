@@ -13,6 +13,7 @@ import {
 } from '../type/onec-payment.type';
 import { toOnecPaymentRecord } from '../lib/to-onec-payment-record';
 import { parseOnecDate } from '../lib/parse-onec-date';
+import { samePaymentPayload } from '../lib/same-payment-payload';
 import { OnecPaymentRepository } from './onec-payment.repository';
 
 /** Повтор вставки по уникальному ключу: другой запрос 1С успел раньше. */
@@ -32,9 +33,15 @@ export class OnecPaymentPrismaRepository implements OnecPaymentRepository {
         created: boolean;
         reopened: boolean;
     }> {
-        const existing = await this.findByKey(portalId, input);
+        const existingRow = await this.findRowByKey(portalId, input);
+        const existing = existingRow ? toOnecPaymentRecord(existingRow) : null;
         if (existing) {
-            if (await this.isSuperseded(portalId, existing)) {
+            // перепроведение после противоположного статуса или исправленный документ
+            if (
+                (await this.isSuperseded(portalId, existing)) ||
+                (existing.status === ONEC_PAYMENT_STATUS.paid &&
+                    !samePaymentPayload(existingRow?.raw, input))
+            ) {
                 return {
                     record: await this.reopen(existing.id, input),
                     created: false,
@@ -117,6 +124,41 @@ export class OnecPaymentPrismaRepository implements OnecPaymentRepository {
             this.prisma.onecPayment.count({ where }),
         ]);
         return { items: rows.map(toOnecPaymentRecord), total };
+    }
+
+    async findMatchedPaid(portalId: number): Promise<OnecPaymentRecord[]> {
+        const rows = await this.prisma.onecPayment.findMany({
+            where: {
+                portalId: convertToBigint(portalId),
+                status: ONEC_PAYMENT_STATUS.paid,
+                invoiceId: { not: null },
+                state: {
+                    in: [
+                        ONEC_PAYMENT_STATE.matched,
+                        ONEC_PAYMENT_STATE.resolved,
+                    ],
+                },
+            },
+            orderBy: { createdAt: 'asc' },
+        });
+        return rows.map(toOnecPaymentRecord);
+    }
+
+    async hasCancelSince(
+        portalId: number,
+        paymentId: string,
+        since: Date | null,
+    ): Promise<boolean> {
+        const row = await this.prisma.onecPayment.findFirst({
+            where: {
+                portalId: convertToBigint(portalId),
+                paymentId,
+                status: ONEC_PAYMENT_STATUS.cancelled,
+                ...(since ? { createdAt: { gte: since } } : {}),
+            },
+            select: { id: true },
+        });
+        return row !== null;
     }
 
     async findMatchedPayment(
@@ -211,7 +253,12 @@ export class OnecPaymentPrismaRepository implements OnecPaymentRepository {
         portalId: number,
         input: OnecPaymentInput,
     ): Promise<OnecPaymentRecord | null> {
-        const row = await this.prisma.onecPayment.findUnique({
+        const row = await this.findRowByKey(portalId, input);
+        return row ? toOnecPaymentRecord(row) : null;
+    }
+
+    private findRowByKey(portalId: number, input: OnecPaymentInput) {
+        return this.prisma.onecPayment.findUnique({
             where: {
                 portalId_paymentId_status: {
                     portalId: convertToBigint(portalId),
@@ -220,6 +267,5 @@ export class OnecPaymentPrismaRepository implements OnecPaymentRepository {
                 },
             },
         });
-        return row ? toOnecPaymentRecord(row) : null;
     }
 }

@@ -3,6 +3,16 @@ export { KonstructorInvoiceService } from './services/konstructor-invoice.servic
 export { KonstructorInvoiceRepository } from './repositories/konstructor-invoice.repository';
 export { describeIssuedInvoice } from './lib/describe-issued-invoice';
 export {
+    fingerprintInvoice,
+    fingerprintOf,
+    type InvoiceFingerprintSource,
+} from './lib/invoice-fingerprint';
+export {
+    MONEY_TOLERANCE,
+    roundMoney,
+    sameMoney,
+} from './lib/invoice-paid-status';
+export {
     buildInvoicesIssuedEvent,
     type InvoicesIssuedSource,
     type IssuedInvoiceFile,
@@ -15,6 +25,13 @@ export {
 export {
     INVOICE_SET_KIND,
     INVOICE_STATUS,
+    JOURNAL_WRITE_OUTCOME,
+    type AllocationRelease,
+    type InvoiceAllocation,
+    type InvoiceAllocationInput,
+    type InvoicePaymentChange,
+    type InvoiceProviderRefs,
+    type InvoiceSnapshot,
     type InvoiceDealGroup,
     type InvoiceFilter,
     type InvoiceRow,

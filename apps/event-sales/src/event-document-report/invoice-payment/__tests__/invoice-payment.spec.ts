@@ -136,7 +136,7 @@ describe('тексты', () => {
             buildInvoicePaymentComment(
                 event({ status: SALES_INVOICE_PAYMENT_STATUS.cancelled }),
             ),
-        ).toContain('Оплата по счёту № 112-551 отменена в 1С');
+        ).toContain('Оплата по счёту № 112-551 снята в 1С');
     });
 
     it('сообщение менеджеру ведёт на сделку', () => {

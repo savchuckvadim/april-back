@@ -627,6 +627,9 @@ exports.Prisma.KonstructorInvoiceScalarFieldEnum = {
   providerName: 'providerName',
   providerInn: 'providerInn',
   number: 'number',
+  fingerprint: 'fingerprint',
+  version: 'version',
+  supersededAt: 'supersededAt',
   issuedAt: 'issuedAt',
   clientInn: 'clientInn',
   clientName: 'clientName',
@@ -639,6 +642,7 @@ exports.Prisma.KonstructorInvoiceScalarFieldEnum = {
   contractType: 'contractType',
   supplyTitle: 'supplyTitle',
   rows: 'rows',
+  snapshot: 'snapshot',
   fileUrl: 'fileUrl',
   status: 'status',
   paidAt: 'paidAt',
@@ -664,6 +668,50 @@ exports.Prisma.OnecPaymentScalarFieldEnum = {
   raw: 'raw',
   error: 'error',
   processedAt: 'processedAt'
+};
+
+exports.Prisma.OnecPaymentAllocationScalarFieldEnum = {
+  id: 'id',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt',
+  portalId: 'portalId',
+  operationId: 'operationId',
+  paymentId: 'paymentId',
+  invoiceId: 'invoiceId',
+  sum: 'sum',
+  paymentDate: 'paymentDate',
+  releasedAt: 'releasedAt'
+};
+
+exports.Prisma.OnecCatalogItemScalarFieldEnum = {
+  id: 'id',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt',
+  portalId: 'portalId',
+  catalog: 'catalog',
+  itemKey: 'itemKey',
+  guid: 'guid',
+  code: 'code',
+  name: 'name',
+  synonym: 'synonym',
+  isFolder: 'isFolder',
+  inn: 'inn',
+  kpp: 'kpp',
+  position: 'position',
+  data: 'data',
+  removedAt: 'removedAt'
+};
+
+exports.Prisma.OnecMappingScalarFieldEnum = {
+  id: 'id',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt',
+  portalId: 'portalId',
+  entityType: 'entityType',
+  entityCode: 'entityCode',
+  catalog: 'catalog',
+  itemKey: 'itemKey',
+  source: 'source'
 };
 
 exports.Prisma.PortalUserScalarFieldEnum = {
@@ -2419,6 +2467,7 @@ exports.Prisma.KonstructorInvoiceOrderByRelevanceFieldEnum = {
   providerName: 'providerName',
   providerInn: 'providerInn',
   number: 'number',
+  fingerprint: 'fingerprint',
   clientInn: 'clientInn',
   clientName: 'clientName',
   clientType: 'clientType',
@@ -2443,6 +2492,34 @@ exports.Prisma.OnecPaymentOrderByRelevanceFieldEnum = {
   state: 'state',
   matchType: 'matchType',
   error: 'error'
+};
+
+exports.Prisma.OnecPaymentAllocationOrderByRelevanceFieldEnum = {
+  id: 'id',
+  operationId: 'operationId',
+  paymentId: 'paymentId',
+  invoiceId: 'invoiceId'
+};
+
+exports.Prisma.OnecCatalogItemOrderByRelevanceFieldEnum = {
+  id: 'id',
+  catalog: 'catalog',
+  itemKey: 'itemKey',
+  guid: 'guid',
+  code: 'code',
+  name: 'name',
+  synonym: 'synonym',
+  inn: 'inn',
+  kpp: 'kpp'
+};
+
+exports.Prisma.OnecMappingOrderByRelevanceFieldEnum = {
+  id: 'id',
+  entityType: 'entityType',
+  entityCode: 'entityCode',
+  catalog: 'catalog',
+  itemKey: 'itemKey',
+  source: 'source'
 };
 
 exports.Prisma.PortalUserOrderByRelevanceFieldEnum = {
@@ -3386,6 +3463,9 @@ exports.Prisma.ModelName = {
   Portal: 'Portal',
   KonstructorInvoice: 'KonstructorInvoice',
   OnecPayment: 'OnecPayment',
+  OnecPaymentAllocation: 'OnecPaymentAllocation',
+  OnecCatalogItem: 'OnecCatalogItem',
+  OnecMapping: 'OnecMapping',
   PortalUser: 'PortalUser',
   TelegramBinding: 'TelegramBinding',
   SupportDialog: 'SupportDialog',

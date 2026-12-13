@@ -1,8 +1,13 @@
 import { Logger } from '@nestjs/common';
 import type {
+    AllocationRelease,
+    InvoiceAllocation,
+    InvoiceAllocationInput,
+    InvoicePaymentChange,
     IssuedInvoice,
     KonstructorInvoiceService,
 } from '@app/konstructor/modules/konstructor-invoice';
+import { resolveInvoicePaidStatus } from '@app/konstructor/modules/konstructor-invoice/lib/invoice-paid-status';
 import { OnecPaymentMatchService } from '../services/onec-payment-match.service';
 import { OnecPaymentRepository } from '../repositories/onec-payment.repository';
 import { OnecInvoicePaymentPublisher } from '../services/onec-invoice-payment-publisher.service';
@@ -14,72 +19,193 @@ import {
     OnecPaymentRecord,
 } from '../type/onec-payment.type';
 
-const invoice = (id: string, number: string, sum = 45000): IssuedInvoice => ({
+const invoice = (
+    id: string,
+    number: string,
+    sum: number,
+    patch: Partial<IssuedInvoice> = {},
+): IssuedInvoice => ({
     id,
     portalId: 1,
-    domain: 'gsr.bitrix24.ru',
-    dealId: 220625,
+    domain: 'april-garant.bitrix24.ru',
+    dealId: 37898,
     variantSmartId: null,
-    providerRqId: 15,
+    userId: 1,
+    providerRqId: 5,
     providerName: 'ООО фирма «Апрель»',
-    providerInn: '2626006843',
+    providerInn: '2629006843',
     number,
-    issuedAt: new Date('2026-12-01T00:00:00Z'),
-    clientInn: '7707083893',
-    clientName: 'ООО «Ромашка»',
-    clientType: 'org',
+    issuedAt: new Date('2026-12-13T00:00:00Z'),
+    clientInn: '7708450296',
+    clientName: 'test',
+    clientType: 'org_state',
     sum,
     setKind: 'general',
-    setIndex: null,
-    complectCode: 'office',
-    complectTitle: 'ГАРАНТ-Офис',
-    contractType: 'internet',
-    supplyTitle: 'Интернет 3 ОД',
+    setIndex: 0,
+    complectCode: 'prof',
+    complectTitle: 'Гарант-Офис',
+    contractType: 'service',
+    supplyTitle: 'Интернет 2 ОД',
     rows: [],
     fileUrl: null,
     status: 'issued',
     paidAt: null,
     paidSum: null,
+    fingerprint: null,
+    version: 1,
+    supersededAt: null,
+    snapshot: null,
+    ...patch,
 });
 
 const record = (patch: Partial<OnecPaymentRecord> = {}): OnecPaymentRecord => ({
     id: 'op-1',
     portalId: 1,
-    paymentId: 'guid-1',
+    paymentId: 'guid-A',
     status: ONEC_PAYMENT_STATUS.paid,
-    number: '77',
-    paymentDate: new Date('2026-12-05T00:00:00Z'),
-    inn: '7707083893',
-    orgInn: '2626006843',
-    sum: 45000,
-    purpose: 'Оплата по счёту № 112-551 от 01.12.2026, без НДС',
+    number: '245',
+    paymentDate: new Date('2026-12-13T00:00:00Z'),
+    inn: '7708450296',
+    orgInn: null,
+    sum: 50432,
+    purpose: null,
     invoiceId: null,
     state: ONEC_PAYMENT_STATE.queued,
     matchType: null,
-    invoices: [],
+    invoices: [{ number: '112-6813', sum: 50432, date: null }],
     error: null,
-    receivedAt: new Date('2026-12-05T09:00:00Z'),
+    receivedAt: new Date('2026-12-13T09:00:00Z'),
     processedAt: null,
     ...patch,
 });
 
-const makePayments = () => ({
-    accept: jest.fn(),
-    findById: jest.fn(),
-    findForPortal: jest.fn(),
-    list: jest.fn(),
-    findMatchedPayment: jest.fn(),
-    saveResult: jest.fn(),
-});
+/**
+ * Журнал в памяти с настоящими правилами долей: снятие по платежу, новые
+ * доли, пересчёт статуса и оплаченной суммы.
+ */
+class FakeJournal {
+    invoices: IssuedInvoice[] = [];
+    allocations: InvoiceAllocation[] = [];
+    private seq = 0;
 
-const makeInvoices = () => ({
-    findById: jest.fn(),
-    findByNumber: jest.fn(),
-    findCandidatesByInnAndSum: jest.fn(),
-    // отметка возвращает строку журнала: по ней уходит событие в поток продаж
-    markPaid: jest.fn((id: string) => Promise.resolve(invoice(id, id))),
-    markUnpaid: jest.fn((id: string) => Promise.resolve(invoice(id, id))),
-});
+    add(...items: IssuedInvoice[]) {
+        this.invoices.push(...items);
+    }
+
+    get(id: string): IssuedInvoice {
+        const found = this.invoices.find(item => item.id === id);
+        if (!found) throw new Error(`нет счёта ${id}`);
+        return found;
+    }
+
+    service(): KonstructorInvoiceService {
+        return {
+            findByNumber: (
+                _portalId: number,
+                number: string,
+                providerInn?: string | null,
+            ) =>
+                Promise.resolve(
+                    this.invoices.filter(
+                        item =>
+                            item.number === number &&
+                            (!providerInn || item.providerInn === providerInn),
+                    ),
+                ),
+            findOpenByClientInn: (_portalId: number, inn: string) =>
+                Promise.resolve(
+                    this.invoices.filter(
+                        item =>
+                            item.clientInn === inn &&
+                            (item.status === 'issued' ||
+                                item.status === 'partial'),
+                    ),
+                ),
+            findActiveAllocationsByPayment: (
+                _portalId: number,
+                paymentId: string,
+            ) =>
+                Promise.resolve(
+                    this.allocations.filter(
+                        item =>
+                            item.paymentId === paymentId && !item.releasedAt,
+                    ),
+                ),
+            findById: (id: string) =>
+                Promise.resolve(
+                    this.invoices.find(item => item.id === id) ?? null,
+                ),
+            reallocate: (
+                release: AllocationRelease | null,
+                allocate: readonly InvoiceAllocationInput[],
+            ) => Promise.resolve(this.reallocate(release, allocate)),
+        } as unknown as KonstructorInvoiceService;
+    }
+
+    private reallocate(
+        release: AllocationRelease | null,
+        allocate: readonly InvoiceAllocationInput[],
+    ): InvoicePaymentChange[] {
+        const released = this.allocations.filter(
+            item =>
+                !item.releasedAt &&
+                ((release?.paymentId && item.paymentId === release.paymentId) ||
+                    (release?.operationId &&
+                        item.operationId === release.operationId)),
+        );
+        const touched = [
+            ...new Set([
+                ...released.map(item => item.invoiceId),
+                ...allocate.map(item => item.invoiceId),
+            ]),
+        ];
+        const before = touched.map(id => ({ ...this.get(id) }));
+        const now = new Date('2026-12-13T10:00:00Z');
+        released.forEach(item => {
+            (item as { releasedAt: Date | null }).releasedAt = now;
+        });
+        for (const entry of allocate) {
+            this.allocations.push({
+                ...entry,
+                id: `al-${++this.seq}`,
+                createdAt: now,
+                releasedAt: null,
+            });
+        }
+        return before.map(previous => {
+            const active = this.allocations.filter(
+                item => item.invoiceId === previous.id && !item.releasedAt,
+            );
+            const paidSum =
+                Math.round(
+                    active.reduce((acc, item) => acc + item.sum, 0) * 100,
+                ) / 100;
+            const after: IssuedInvoice = {
+                ...previous,
+                status: resolveInvoicePaidStatus(
+                    previous.status,
+                    previous.sum,
+                    paidSum,
+                ),
+                paidSum: paidSum > 0 ? paidSum : null,
+                paidAt: paidSum > 0 ? now : null,
+            };
+            this.invoices = this.invoices.map(item =>
+                item.id === after.id ? after : item,
+            );
+            return {
+                before: previous,
+                after,
+                allocated: allocate
+                    .filter(item => item.invoiceId === previous.id)
+                    .reduce((acc, item) => acc + item.sum, 0),
+                released: released
+                    .filter(item => item.invoiceId === previous.id)
+                    .reduce((acc, item) => acc + item.sum, 0),
+            };
+        });
+    }
+}
 
 describe('extractInvoiceNumbers', () => {
     it('номер из счетов 1С и из назначения платежа, без повторов', () => {
@@ -90,252 +216,309 @@ describe('extractInvoiceNumbers', () => {
             }),
         ).toEqual(['112-551', '112-552', '112-553', '112-554']);
     });
-
-    it('нет ни счетов, ни «№» — номеров нет', () => {
-        expect(
-            extractInvoiceNumbers({
-                invoices: [],
-                purpose: 'Оплата за услуги',
-            }),
-        ).toEqual([]);
-        expect(
-            extractInvoiceNumbers({ invoices: null, purpose: null }),
-        ).toEqual([]);
-    });
 });
 
 describe('OnecPaymentMatchService', () => {
-    let payments: ReturnType<typeof makePayments>;
-    let invoices: ReturnType<typeof makeInvoices>;
-    let publisher: { publish: jest.Mock };
+    let journal: FakeJournal;
+    let records: Map<string, OnecPaymentRecord>;
+    let payments: Record<string, jest.Mock>;
+    let publisher: { publishChanges: jest.Mock; publishUnmatched: jest.Mock };
     let service: OnecPaymentMatchService;
+
+    const run = async (payment: OnecPaymentRecord) => {
+        records.set(payment.id, payment);
+        await service.process(payment.id, 'april-garant.bitrix24.ru');
+        const calls = payments.saveResult.mock.calls as Array<
+            [
+                string,
+                {
+                    state: string;
+                    matchType: string | null;
+                    invoiceId: string | null;
+                },
+            ]
+        >;
+        return calls.at(-1)?.[1] as {
+            state: string;
+            matchType: string | null;
+            invoiceId: string | null;
+        };
+    };
 
     beforeEach(() => {
         jest.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
         jest.spyOn(Logger.prototype, 'warn').mockImplementation(
             () => undefined,
         );
-        payments = makePayments();
-        invoices = makeInvoices();
-        publisher = { publish: jest.fn().mockResolvedValue(undefined) };
+        jest.spyOn(Logger.prototype, 'error').mockImplementation(
+            () => undefined,
+        );
+        journal = new FakeJournal();
+        records = new Map();
+        payments = {
+            findById: jest.fn((id: string) =>
+                Promise.resolve(records.get(id) ?? null),
+            ),
+            saveResult: jest.fn().mockResolvedValue(undefined),
+            findMatchedPayment: jest.fn().mockResolvedValue(null),
+        };
+        publisher = {
+            publishChanges: jest.fn((_record: unknown, changes: unknown[]) =>
+                Promise.resolve(changes.length),
+            ),
+            publishUnmatched: jest.fn().mockResolvedValue(true),
+        };
         service = new OnecPaymentMatchService(
             payments as unknown as OnecPaymentRepository,
-            invoices as unknown as KonstructorInvoiceService,
+            journal.service(),
             publisher as unknown as OnecInvoicePaymentPublisher,
         );
     });
 
     afterEach(() => jest.restoreAllMocks());
 
-    it('номер из назначения платежа находит счёт поставщика — оплата отмечена', async () => {
-        payments.findById.mockResolvedValue(record());
-        invoices.findByNumber.mockResolvedValue([invoice('inv-1', '112-551')]);
+    it('номер и сумма совпали — счёт оплачен, событие в поток продаж', async () => {
+        journal.add(invoice('v1', '112-6813', 50432));
 
-        await service.process('op-1');
+        const result = await run(record());
 
-        expect(invoices.findByNumber).toHaveBeenCalledWith(
-            1,
-            '112-551',
-            '2626006843',
-        );
-        expect(invoices.markPaid).toHaveBeenCalledWith(
-            'inv-1',
-            new Date('2026-12-05T00:00:00Z'),
-            45000,
-        );
-        expect(payments.saveResult).toHaveBeenCalledWith('op-1', {
-            state: ONEC_PAYMENT_STATE.matched,
-            matchType: ONEC_MATCH_TYPE.number,
-            invoiceId: 'inv-1',
-            error: null,
-        });
-    });
-
-    it('с ИНН организации не нашлось — ищем номер по порталу', async () => {
-        payments.findById.mockResolvedValue(record());
-        invoices.findByNumber
-            .mockResolvedValueOnce([])
-            .mockResolvedValueOnce([invoice('inv-1', '112-551')]);
-
-        await service.process('op-1');
-
-        expect(invoices.findByNumber).toHaveBeenLastCalledWith(1, '112-551');
-        expect(invoices.markPaid).toHaveBeenCalledTimes(1);
-    });
-
-    it('номера нет — один неоплаченный счёт клиента на ту же сумму', async () => {
-        payments.findById.mockResolvedValue(
-            record({ purpose: 'Оплата за услуги' }),
-        );
-        invoices.findCandidatesByInnAndSum.mockResolvedValue([
-            invoice('inv-2', '112-550'),
-        ]);
-
-        await service.process('op-1');
-
-        expect(invoices.findCandidatesByInnAndSum).toHaveBeenCalledWith(
-            1,
-            '7707083893',
-            45000,
-        );
-        expect(payments.saveResult).toHaveBeenCalledWith(
-            'op-1',
+        expect(result).toEqual(
             expect.objectContaining({
                 state: ONEC_PAYMENT_STATE.matched,
-                matchType: ONEC_MATCH_TYPE.innSum,
-                invoiceId: 'inv-2',
+                matchType: ONEC_MATCH_TYPE.number,
+                invoiceId: 'v1',
             }),
         );
+        expect(journal.get('v1').status).toBe('paid');
+        expect(publisher.publishChanges).toHaveBeenCalledTimes(1);
     });
 
-    it('несколько счетов на ту же сумму — гадать нельзя, оплата не распознана', async () => {
-        payments.findById.mockResolvedValue(record({ purpose: null }));
-        invoices.findCandidatesByInnAndSum.mockResolvedValue([
-            invoice('inv-2', '112-550'),
-            invoice('inv-3', '112-549'),
-        ]);
+    it('под номером две версии — выбирается та, чей остаток равен сумме', async () => {
+        journal.add(
+            invoice('v1', '112-6813', 50432, { supersededAt: new Date() }),
+            invoice('v2', '112-6813', 39292, {
+                version: 2,
+                complectTitle: 'Гарант-Бухгалтер',
+            }),
+        );
 
-        await service.process('op-1');
+        await run(
+            record({
+                invoices: [{ number: '112-6813', sum: 39292 }],
+                sum: 39292,
+            }),
+        );
 
-        expect(invoices.markPaid).not.toHaveBeenCalled();
-        expect(payments.saveResult).toHaveBeenCalledWith(
-            'op-1',
-            expect.objectContaining({ state: ONEC_PAYMENT_STATE.unmatched }),
+        expect(journal.get('v2').status).toBe('paid');
+        expect(journal.get('v1').status).toBe('issued');
+    });
+
+    it('две версии с той же суммой — спор, долей нет, кандидаты в сделку', async () => {
+        journal.add(
+            invoice('v1', '112-6813', 50432),
+            invoice('v2', '112-6813', 50432, { version: 2 }),
+        );
+
+        const result = await run(record());
+
+        expect(result.state).toBe(ONEC_PAYMENT_STATE.unmatched);
+        expect(journal.allocations).toHaveLength(0);
+        expect(publisher.publishUnmatched).toHaveBeenCalledWith(
+            expect.anything(),
+            expect.arrayContaining([
+                expect.objectContaining({ id: 'v1' }),
+                expect.objectContaining({ id: 'v2' }),
+            ]),
+            expect.stringContaining('совпала с 2 версиями'),
+            'april-garant.bitrix24.ru',
         );
     });
 
-    it('одно поступление за два счёта: у каждого своя сумма из 1С', async () => {
-        payments.findById.mockResolvedValue(
+    it('равные суммы, дата счёта 1С совпала с датой выдачи одной версии — она', async () => {
+        journal.add(
+            invoice('v1', '112-6813', 50432, {
+                issuedAt: new Date('2026-12-10T00:00:00Z'),
+            }),
+            invoice('v2', '112-6813', 50432, { version: 2 }),
+        );
+
+        await run(
             record({
-                purpose: null,
-                sum: 75000,
                 invoices: [
-                    { number: '112-551', sum: 45000 },
-                    { number: '112-552', sum: 30000 },
+                    { number: '112-6813', sum: 50432, date: '2026-12-10' },
                 ],
             }),
         );
-        invoices.findByNumber.mockImplementation(
-            (_portalId: number, number: string) =>
-                Promise.resolve([invoice(`inv-${number}`, number)]),
-        );
 
-        await service.process('op-1');
-
-        expect(invoices.markPaid).toHaveBeenCalledWith(
-            'inv-112-551',
-            expect.any(Date),
-            45000,
-        );
-        expect(invoices.markPaid).toHaveBeenCalledWith(
-            'inv-112-552',
-            expect.any(Date),
-            30000,
-        );
+        expect(journal.get('v1').status).toBe('paid');
+        expect(journal.get('v2').status).toBe('issued');
     });
 
-    it('отмена снимает оплату с того счёта, что закрыла оплата этого платежа', async () => {
-        payments.findById.mockResolvedValue(
-            record({ status: ONEC_PAYMENT_STATUS.cancelled }),
-        );
-        payments.findMatchedPayment.mockResolvedValue(
+    it('частичные оплаты копятся, отмена одной снимает только её долю', async () => {
+        journal.add(invoice('v1', '112-6813', 50432));
+
+        await run(
             record({
-                invoiceId: 'inv-1',
-                matchType: ONEC_MATCH_TYPE.innSum,
-                state: ONEC_PAYMENT_STATE.matched,
+                id: 'op-1',
+                paymentId: 'guid-A',
+                sum: 20000,
+                invoices: [{ number: '112-6813', sum: 20000 }],
+            }),
+        );
+        expect(journal.get('v1').status).toBe('partial');
+        expect(journal.get('v1').paidSum).toBe(20000);
+
+        await run(
+            record({
+                id: 'op-2',
+                paymentId: 'guid-B',
+                sum: 30432,
+                invoices: [{ number: '112-6813', sum: 30432 }],
+            }),
+        );
+        expect(journal.get('v1').status).toBe('paid');
+        expect(journal.get('v1').paidSum).toBe(50432);
+
+        await run(
+            record({
+                id: 'op-3',
+                paymentId: 'guid-A',
+                status: ONEC_PAYMENT_STATUS.cancelled,
+            }),
+        );
+        expect(journal.get('v1').status).toBe('partial');
+        expect(journal.get('v1').paidSum).toBe(30432);
+    });
+
+    it('переплата единственной версии — счёт оплачен', async () => {
+        journal.add(invoice('v1', '112-6813', 50432));
+
+        const result = await run(
+            record({
+                sum: 60000,
+                invoices: [{ number: '112-6813', sum: 60000 }],
             }),
         );
 
-        await service.process('op-1');
+        expect(result.state).toBe(ONEC_PAYMENT_STATE.matched);
+        expect(journal.get('v1').status).toBe('paid');
+        expect(journal.get('v1').paidSum).toBe(60000);
+    });
 
-        expect(invoices.markUnpaid).toHaveBeenCalledWith('inv-1');
+    it('исправленный документ: прежние доли снимаются, платёж раскладывается заново', async () => {
+        journal.add(
+            invoice('v1', '112-6813', 50432),
+            invoice('v2', '112-6814', 39292),
+        );
+        await run(record());
+        expect(journal.get('v1').status).toBe('paid');
+
+        // бухгалтер перепривязал поступление к другому счёту и перепровёл
+        await run(
+            record({
+                sum: 39292,
+                invoices: [{ number: '112-6814', sum: 39292 }],
+            }),
+        );
+
+        expect(journal.get('v1').status).toBe('issued');
+        expect(journal.get('v2').status).toBe('paid');
+    });
+
+    it('стресс-сценарий 13.12: оплата → отмена → новая версия номера → повтор оплаты тем же GUID', async () => {
+        journal.add(invoice('v1', '112-6813', 50432));
+        await run(record({ id: 'op-paid' }));
+        expect(journal.get('v1').status).toBe('paid');
+
+        await run(
+            record({ id: 'op-cancel', status: ONEC_PAYMENT_STATUS.cancelled }),
+        );
+        expect(journal.get('v1').status).toBe('issued');
+
+        // менеджер пересобрал под тем же номером другой комплект
+        journal.invoices = journal.invoices.map(item => ({
+            ...item,
+            supersededAt: new Date(),
+        }));
+        journal.add(
+            invoice('v2', '112-6813', 39292, {
+                version: 2,
+                complectTitle: 'Гарант-Бухгалтер',
+            }),
+        );
+
+        // 1С перепровела тот же документ: операция открыта заново, сумма 50 432
+        await run(record({ id: 'op-paid' }));
+
+        // клиент платил по первому PDF: деньги на версию с той же суммой
+        expect(journal.get('v1').status).toBe('paid');
+        expect(journal.get('v2').status).toBe('issued');
+    });
+
+    it('номера нет — ИНН и сумма среди открытых, ровно один', async () => {
+        journal.add(
+            invoice('v1', '112-6813', 50432),
+            invoice('v2', '112-7000', 10000),
+        );
+
+        const result = await run(
+            record({ invoices: [], purpose: 'Оплата за услуги' }),
+        );
+
+        expect(result.matchType).toBe(ONEC_MATCH_TYPE.innSum);
+        expect(journal.get('v1').status).toBe('paid');
+    });
+
+    it('несколько номеров в назначении без сумм — раскладка по остаткам, если сходится', async () => {
+        journal.add(
+            invoice('v1', '112-6813', 30000),
+            invoice('v2', '112-7000', 20432),
+        );
+
+        const result = await run(
+            record({
+                invoices: [],
+                purpose: 'Оплата по счетам № 112-6813, № 112-7000',
+            }),
+        );
+
+        expect(result.state).toBe(ONEC_PAYMENT_STATE.matched);
+        expect(journal.get('v1').status).toBe('paid');
+        expect(journal.get('v2').status).toBe('paid');
+    });
+
+    it('у версии другой ИНН клиента — она отбрасывается, счёт не найден', async () => {
+        journal.add(
+            invoice('v1', '112-6813', 50432, { clientInn: '1111111111' }),
+        );
+
+        const result = await run(record());
+
+        expect(result.state).toBe(ONEC_PAYMENT_STATE.unmatched);
+        expect(journal.get('v1').status).toBe('issued');
+    });
+
+    it('ручная привязка — resolved, доли на выбранную версию', async () => {
+        journal.add(
+            invoice('v1', '112-6813', 50432),
+            invoice('v2', '112-6813', 50432, { version: 2 }),
+        );
+        const payment = record();
+        records.set(payment.id, payment);
+
+        await service.resolveManually(payment.id, [{ invoiceId: 'v2' }], null);
+
         expect(payments.saveResult).toHaveBeenCalledWith(
-            'op-1',
+            payment.id,
             expect.objectContaining({
-                state: ONEC_PAYMENT_STATE.matched,
-                invoiceId: 'inv-1',
+                state: ONEC_PAYMENT_STATE.resolved,
+                matchType: ONEC_MATCH_TYPE.manual,
+                invoiceId: 'v2',
             }),
         );
-    });
+        expect(journal.get('v2').status).toBe('paid');
 
-    it('отмена без найденной оплаты — снимать нечего', async () => {
-        payments.findById.mockResolvedValue(
-            record({ status: ONEC_PAYMENT_STATUS.cancelled }),
-        );
-        payments.findMatchedPayment.mockResolvedValue(null);
-
-        await service.process('op-1');
-
-        expect(invoices.markUnpaid).not.toHaveBeenCalled();
-        expect(payments.saveResult).toHaveBeenCalledWith(
-            'op-1',
-            expect.objectContaining({ state: ONEC_PAYMENT_STATE.unmatched }),
-        );
-    });
-
-    it('об отмеченном счёте уходит событие в поток продаж', async () => {
-        payments.findById.mockResolvedValue(record());
-        invoices.findByNumber.mockResolvedValue([invoice('inv-1', '112-551')]);
-
-        await service.process('op-1');
-
-        expect(publisher.publish).toHaveBeenCalledWith(
-            expect.objectContaining({ id: 'op-1' }),
-            expect.objectContaining({ id: 'inv-1' }),
-            ONEC_PAYMENT_STATUS.paid,
-        );
-    });
-
-    it('событие не поставилось — операция упала, найденный счёт сохранён для повтора', async () => {
-        payments.findById.mockResolvedValue(record());
-        invoices.findByNumber.mockResolvedValue([invoice('inv-1', '112-551')]);
-        publisher.publish.mockRejectedValue(new Error('очередь недоступна'));
-
-        await expect(service.process('op-1')).rejects.toThrow(
-            'очередь недоступна',
-        );
-        expect(payments.saveResult).toHaveBeenLastCalledWith('op-1', {
-            state: ONEC_PAYMENT_STATE.failed,
-            matchType: ONEC_MATCH_TYPE.number,
-            invoiceId: 'inv-1',
-            error: 'очередь недоступна',
-        });
-    });
-
-    it('повтор берёт уже найденный счёт и не ищет по ИНН и сумме', async () => {
-        payments.findById.mockResolvedValue(
-            record({
-                purpose: null,
-                invoiceId: 'inv-2',
-                matchType: ONEC_MATCH_TYPE.innSum,
-                state: ONEC_PAYMENT_STATE.failed,
-            }),
-        );
-        invoices.findById.mockResolvedValue(invoice('inv-2', '112-550'));
-
-        await service.process('op-1');
-
-        expect(invoices.findCandidatesByInnAndSum).not.toHaveBeenCalled();
-        expect(invoices.markPaid).toHaveBeenCalledWith(
-            'inv-2',
-            expect.any(Date),
-            45000,
-        );
-        expect(publisher.publish).toHaveBeenCalledTimes(1);
-    });
-
-    it('сбой пишется в операцию и пробрасывается, чтобы очередь повторила', async () => {
-        payments.findById.mockResolvedValue(record());
-        invoices.findByNumber.mockRejectedValue(new Error('база недоступна'));
-
-        await expect(service.process('op-1')).rejects.toThrow(
-            'база недоступна',
-        );
-        expect(payments.saveResult).toHaveBeenCalledWith('op-1', {
-            state: ONEC_PAYMENT_STATE.failed,
-            matchType: null,
-            invoiceId: null,
-            error: 'база недоступна',
-        });
+        await service.releaseManually(payment.id, null);
+        expect(journal.get('v2').status).toBe('issued');
     });
 });

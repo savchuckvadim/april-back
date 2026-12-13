@@ -1,4 +1,8 @@
-import { InvoiceRow, InvoiceSetKind } from '../type/konstructor-invoice.type';
+import {
+    InvoiceRow,
+    InvoiceSetKind,
+    InvoiceSnapshot,
+} from '../type/konstructor-invoice.type';
 
 /**
  * Событие приложения «счета выданы»: генерация КП (Word или PDF) собрала и
@@ -25,6 +29,8 @@ export interface IssuedInvoiceDraft {
     readonly clientType: string | null;
     /** Ссылка на файл в сделке (Диск Битрикса), без неё — на наш сервер. */
     readonly fileUrl: string | null;
+    /** Замороженный состав счёта. */
+    readonly snapshot?: InvoiceSnapshot | null;
 }
 
 /**

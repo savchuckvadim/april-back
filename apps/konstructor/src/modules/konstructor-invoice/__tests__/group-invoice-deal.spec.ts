@@ -37,6 +37,11 @@ const invoice = (
     status,
     paidAt: null,
     paidSum,
+    userId: null,
+    fingerprint: null,
+    version: 1,
+    supersededAt: null,
+    snapshot: null,
 });
 
 describe('groupInvoiceDeal', () => {

@@ -1,3 +1,4 @@
+import { InvoiceNumberGuardModule } from '@app/konstructor/modules/invoice-number-guard';
 import { Module } from '@nestjs/common';
 import { FileLinkModule } from '@lib/core/file-link/file-link.module';
 import { StorageModule } from '@lib/core/storage/storage.module';
@@ -42,6 +43,8 @@ import { OfferPdfStylePreviewService } from './services/offer-pdf-style-preview.
         PBXModule,
         // событие «КП сформировано» в поток продаж event-sales
         SalesDocumentFlowModule,
+        // номер счёта, занятый другим составом, меняется до сборки
+        InvoiceNumberGuardModule,
     ],
     controllers: [OfferPdfController],
     providers: [

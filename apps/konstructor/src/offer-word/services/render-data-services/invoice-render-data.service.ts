@@ -26,6 +26,7 @@ import dayjs from 'dayjs';
 import { getWithTax } from '@app/konstructor/document-generate/lib/get-with-tax.util';
 import { collectSetRows } from '../../lib/collect-set-rows.util';
 import { InvoiceSetKind } from '../../types/invoice-set.types';
+import { selectInvoiceSets } from '../../lib/invoice-sets.util';
 
 export type IInvoicePriceData = {
     rows: IProductRenderData;
@@ -133,71 +134,51 @@ export class InvoiceRenderDataService {
         };
     }
 
+    /**
+     * Счета по наборам: какие наборы и в каком порядке, решает
+     * `selectInvoiceSets` — та же функция планирует номера до сборки.
+     */
     private getInvoicePrices(
         dto: InvoiceBuildRequest,
         withTax: boolean,
     ): IInvoicePriceData[] {
-        const isMultipleInvoice = this.getIsMultipleInvoice(dto);
-        const needGeneral = dto.invoice.needGeneralInvoice;
-        const prices: IInvoicePriceData[] = [];
-
-        if (needGeneral) {
-            const generals = this.getSetGroupRows(
-                dto.sets.general,
-                'general',
-                dto.contract,
-                withTax,
-            );
-            prices.push(...generals);
-        }
-        if (isMultipleInvoice) {
-            const alternatives = this.getSetGroupRows(
-                dto.sets.alternative,
-                'alternative',
-                dto.contract,
-                withTax,
-            );
-            prices.push(...alternatives);
-        }
-
-        return prices;
-    }
-
-    private getSetGroupRows(
-        rowGroup: ProductRowSetDto[],
-        setKind: InvoiceSetKind,
-        contract: ContractDto,
-        withTax: boolean = false,
-    ): IInvoicePriceData[] {
-        const prices: IInvoicePriceData[] = [];
-        rowGroup.forEach((set, setIndex) => {
-            const rows = this.getRowsFromSetItemRow(set.rows);
-            prices.push({
-                rows: this.offerRenderPriceService.renderProductPrices(
-                    rows,
-                    contract,
-                    withTax,
-                ),
-                // счёт как КП: бюджетнику на 4 месяца — на 4 месяца
-                total: this.offerRenderPriceService.renderTotalPrice(
-                    set.total[0],
-                    withTax || false,
-                ),
+        return selectInvoiceSets(dto).map(({ setKind, setIndex }) =>
+            this.getSetPrice(
+                dto.sets[setKind][setIndex],
                 setKind,
                 setIndex,
-            });
-        });
-        return prices;
+                dto.contract,
+                withTax,
+            ),
+        );
+    }
+
+    private getSetPrice(
+        set: ProductRowSetDto,
+        setKind: InvoiceSetKind,
+        setIndex: number,
+        contract: ContractDto,
+        withTax: boolean = false,
+    ): IInvoicePriceData {
+        const rows = this.getRowsFromSetItemRow(set.rows);
+        return {
+            rows: this.offerRenderPriceService.renderProductPrices(
+                rows,
+                contract,
+                withTax,
+            ),
+            // счёт как КП: бюджетнику на 4 месяца — на 4 месяца
+            total: this.offerRenderPriceService.renderTotalPrice(
+                set.total[0],
+                withTax || false,
+            ),
+            setKind,
+            setIndex,
+        };
     }
     private getRowsFromSetItemRow(
         setItemRow: ProductRowSetItemDto,
     ): ProductRowDto[] {
         return collectSetRows(setItemRow);
-    }
-
-    private getIsMultipleInvoice(dto: InvoiceBuildRequest): boolean {
-        const withAlternative =
-            dto.invoice.needManyInvoices && dto.sets.alternative.length > 0;
-        return withAlternative;
     }
 }

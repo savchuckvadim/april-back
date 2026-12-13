@@ -7,13 +7,19 @@ import {
 } from '@lib/portal-lib/store/app-settings';
 import { KonstructorInvoiceRepository } from '../repositories/konstructor-invoice.repository';
 import {
+    AllocationRelease,
+    INVOICE_SET_KIND,
+    InvoiceAllocation,
+    InvoiceAllocationInput,
     InvoiceDealGroup,
     InvoiceFilter,
+    InvoicePaymentChange,
     InvoiceProviderRefs,
     InvoiceStatus,
     IssuedInvoice,
     IssuedInvoiceInput,
 } from '../type/konstructor-invoice.type';
+import { fingerprintInvoice } from '../lib/invoice-fingerprint';
 import { describeJournalWrite } from '../lib/describe-journal-write';
 import { groupInvoiceDeal } from '../lib/group-invoice-deal';
 import { InvoicesIssuedEvent } from '../events/invoice-issued.event';
@@ -58,9 +64,11 @@ export class KonstructorInvoiceService {
     }
 
     /**
-     * Записать выданный счёт. Вызывается из сборки документа, когда известны
-     * и номер из счётчика, и состав. Пересборка того же номера обновляет
-     * строку. `null` — записать не удалось, документ это не отменяет.
+     * Записать выданный счёт как версию номера. Вызывается из сборки
+     * документа, когда известны и номер, и состав. Тот же состав — та же
+     * строка; другой состав под тем же номером — новая версия, прежние
+     * помечаются заменёнными (оплаты сохраняются). `null` — записать не
+     * удалось, документ это не отменяет.
      */
     async registerIssued(
         input: IssuedInvoiceInput,
@@ -74,17 +82,27 @@ export class KonstructorInvoiceService {
         }
 
         try {
-            // прежняя строка того же номера: менеджер пересобрал счёт
-            const previous = await this.repository.findIssued(
-                input.providerRqId,
-                input.number,
-            );
-            const invoice = await this.repository.upsertIssued(input);
+            const fingerprint =
+                input.fingerprint ??
+                fingerprintInvoice({
+                    setKind: input.setKind ?? INVOICE_SET_KIND.general,
+                    sum: input.sum,
+                    rows: input.rows ?? [],
+                    complectCode: input.complectCode ?? null,
+                    supplyTitle: input.supplyTitle ?? null,
+                    contractType: input.contractType ?? null,
+                    clientInn: input.clientInn ?? null,
+                    clientType: input.clientType ?? null,
+                });
+            const result = await this.repository.saveIssued({
+                ...input,
+                fingerprint,
+            });
             this.logger.log(
-                `${input.domain}: журнал счетов — ${describeJournalWrite(previous, invoice)}`,
+                `${input.domain}: журнал счетов — ${describeJournalWrite(result)}`,
                 { telegram: true, domain: input.domain, onec: true },
             );
-            return invoice;
+            return result.invoice;
         } catch (error) {
             this.logger.warn(
                 `${input.domain}: счёт № ${input.number} сделки ${input.dealId} не записан в журнал, документ сформирован: ${error instanceof Error ? error.message : String(error)}`,
@@ -110,7 +128,10 @@ export class KonstructorInvoiceService {
         }
         let refs: InvoiceProviderRefs | null;
         try {
-            refs = await this.resolveProviderRefs(event);
+            refs = await this.resolveProviderRefs(
+                event.domain,
+                event.providerId,
+            );
         } catch (error) {
             this.logger.warn(
                 `${event.domain}: счета сделки ${event.dealId} не записаны в журнал, поставщик ${event.providerId} не прочитан: ${error instanceof Error ? error.message : String(error)}`,
@@ -149,12 +170,13 @@ export class KonstructorInvoiceService {
      * Портал по домену и реквизиты поставщика через ProviderService, тем же
      * путём, каким их берут КП и счёт. null — портала или реквизитов нет.
      */
-    private async resolveProviderRefs(
-        event: InvoicesIssuedEvent,
+    async resolveProviderRefs(
+        domain: string,
+        providerId: number,
     ): Promise<InvoiceProviderRefs | null> {
         const [portalId, rq] = await Promise.all([
-            this.repository.findPortalId(event.domain),
-            this.providers.findById(event.providerId),
+            this.repository.findPortalId(domain),
+            this.providers.findById(providerId),
         ]);
         if (!portalId || !rq) {
             return null;
@@ -183,17 +205,20 @@ export class KonstructorInvoiceService {
         return this.repository.findByNumber(portalId, number, providerInn);
     }
 
-    /** Неоплаченные счета клиента на эту сумму: когда в оплате нет номера. */
-    async findCandidatesByInnAndSum(
+    /** Все версии номера у реквизитов, свежие первыми. */
+    async findByRqNumber(
+        providerRqId: number,
+        number: string,
+    ): Promise<IssuedInvoice[]> {
+        return this.repository.findByRqNumber(providerRqId, number);
+    }
+
+    /** Неоплаченные и частично оплаченные счета клиента: когда в оплате нет номера. */
+    async findOpenByClientInn(
         portalId: number,
         clientInn: string,
-        sum: number,
     ): Promise<IssuedInvoice[]> {
-        return this.repository.findCandidatesByInnAndSum(
-            portalId,
-            clientInn,
-            sum,
-        );
+        return this.repository.findOpenByClientInn(portalId, clientInn);
     }
 
     /** Выданные счета портала с фильтром, свежие первыми. */
@@ -233,21 +258,58 @@ export class KonstructorInvoiceService {
         return this.repository.findPaidByDeal(portalId, dealId);
     }
 
-    async markPaid(
-        id: string,
-        paidAt: Date,
-        paidSum: number,
-    ): Promise<IssuedInvoice | null> {
-        return this.repository.markPaid(id, paidAt, paidSum);
+    /**
+     * Перераспределить оплату одной транзакцией: снять доли (`release`),
+     * записать новые и пересчитать статус, оплаченную сумму и дату у каждого
+     * затронутого счёта (частичные оплаты копятся).
+     */
+    async reallocate(
+        release: AllocationRelease | null,
+        allocate: readonly InvoiceAllocationInput[],
+    ): Promise<InvoicePaymentChange[]> {
+        return this.repository.reallocate(release, allocate);
+    }
+
+    /** Доли платежей по счёту, свежие первыми. */
+    async findAllocations(invoiceId: string): Promise<InvoiceAllocation[]> {
+        return this.repository.findAllocations(invoiceId);
+    }
+
+    /** Активные доли платежа 1С: их снимет перепроведение или отмена. */
+    async findActiveAllocationsByPayment(
+        portalId: number,
+        paymentId: string,
+    ): Promise<InvoiceAllocation[]> {
+        return this.repository.findActiveAllocationsByPayment(
+            portalId,
+            paymentId,
+        );
+    }
+
+    /** Активные доли операции оплаты. */
+    async findActiveAllocationsByOperation(
+        operationId: string,
+    ): Promise<InvoiceAllocation[]> {
+        return this.repository.findActiveAllocationsByOperation(operationId);
     }
 
     async markCancelled(id: string): Promise<IssuedInvoice | null> {
         return this.repository.markCancelled(id);
     }
 
-    /** Оплату отменили в 1С: счёт снова «выдан», повторная оплата его найдёт. */
-    async markUnpaid(id: string): Promise<IssuedInvoice | null> {
-        return this.repository.markUnpaid(id);
+    /**
+     * Временная ручка backfill: отпечатки строкам до 14.12, посчитанные по их
+     * полям. Сколько строк получило отпечаток.
+     */
+    async backfillFingerprints(portalId: number): Promise<number> {
+        const rows = await this.repository.findWithoutFingerprint(portalId);
+        for (const row of rows) {
+            await this.repository.setFingerprint(
+                row.id,
+                fingerprintInvoice(row),
+            );
+        }
+        return rows.length;
     }
 
     /** Чистка журнала по сроку хранения: сколько строк удалено. */

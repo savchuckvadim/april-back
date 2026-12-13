@@ -1,64 +1,117 @@
-import { Injectable, Logger } from '@nestjs/common';
 import {
+    BadRequestException,
+    Injectable,
+    Logger,
+    NotFoundException,
+} from '@nestjs/common';
+import {
+    INVOICE_STATUS,
+    InvoiceAllocationInput,
+    InvoicePaymentChange,
     IssuedInvoice,
     KonstructorInvoiceService,
+    roundMoney,
+    sameMoney,
 } from '@app/konstructor/modules/konstructor-invoice';
 import { OnecPaymentRepository } from '../repositories/onec-payment.repository';
 import {
     ONEC_MATCH_TYPE,
     ONEC_PAYMENT_STATE,
     ONEC_PAYMENT_STATUS,
-    OnecMatchType,
     OnecPaymentRecord,
     OnecPaymentResult,
 } from '../type/onec-payment.type';
-import { extractInvoiceNumbers } from '../lib/extract-invoice-numbers';
-import { OnecInvoicePaymentPublisher } from './onec-invoice-payment-publisher.service';
+import { buildPaymentRefs, PaymentRef } from '../lib/payment-refs';
+import {
+    chooseInvoiceVersion,
+    VersionChoice,
+} from '../lib/choose-invoice-version';
 import { describeOnecRecord, onecTelegram } from '../lib/onec-trace';
+import { OnecInvoicePaymentPublisher } from './onec-invoice-payment-publisher.service';
 
-/** Найденные счета и способ, которым их нашли. */
-interface FoundInvoices {
-    readonly invoices: readonly IssuedInvoice[];
-    readonly matchType: OnecMatchType | null;
-}
-
-const NOT_FOUND: FoundInvoices = { invoices: [], matchType: null };
-
-/** Итог операции и счета, о которых нужно сообщить потоку продаж. */
+/** Итог обработки операции: что записать, какие счета изменились, о чём спорить. */
 interface PaymentOutcome {
     readonly result: OnecPaymentResult;
-    readonly invoices: readonly IssuedInvoice[];
+    readonly changes: readonly InvoicePaymentChange[];
+    /** Спорная оплата: подходящие версии и почему не выбрали сами. */
+    readonly dispute: {
+        readonly candidates: readonly IssuedInvoice[];
+        readonly reason: string;
+    } | null;
 }
 
-const UNMATCHED: PaymentOutcome = {
+/** Доля ручной привязки из админки: счёт и сумма (без суммы — вся сумма платежа). */
+export interface ManualAllocation {
+    readonly invoiceId: string;
+    readonly sum?: number | null;
+}
+
+const unmatched = (
+    changes: readonly InvoicePaymentChange[],
+    dispute: PaymentOutcome['dispute'] = null,
+): PaymentOutcome => ({
     result: {
         state: ONEC_PAYMENT_STATE.unmatched,
         matchType: null,
         invoiceId: null,
         error: null,
     },
-    invoices: [],
+    changes,
+    dispute,
+});
+
+const isMatch = (
+    choice: VersionChoice,
+): choice is Extract<VersionChoice, { kind: 'match' }> =>
+    choice.kind === 'match';
+
+/** Счёт после операции одной строкой: версия, статус, сколько оплачено. */
+const describeChange = (change: InvoicePaymentChange): string => {
+    const invoice = change.after;
+    return `№ ${invoice.number} v${invoice.version} (сделка ${invoice.dealId}): ${change.before.status} → ${invoice.status}, оплачено ${invoice.paidSum ?? 0} из ${invoice.sum}${change.allocated ? `, +${change.allocated}` : ''}${change.released ? `, снято ${change.released}` : ''}`;
 };
 
-/** Счёт в журнале обработки: номер, сделка, сумма и оплата. */
-const describeInvoice = (invoice: IssuedInvoice): string =>
-    `№ ${invoice.number} (сделка ${invoice.dealId}, сумма ${invoice.sum}, статус ${invoice.status}${invoice.paidSum !== null ? `, оплачено ${invoice.paidSum}` : ''})`;
+/** Доли одного счёта сливаются: несколько строк расшифровки 1С на один счёт. */
+const mergeAllocations = (
+    entries: readonly InvoiceAllocationInput[],
+): InvoiceAllocationInput[] => {
+    const merged = new Map<string, InvoiceAllocationInput>();
+    for (const entry of entries) {
+        const previous = merged.get(entry.invoiceId);
+        merged.set(
+            entry.invoiceId,
+            previous
+                ? { ...previous, sum: roundMoney(previous.sum + entry.sum) }
+                : entry,
+        );
+    }
+    return [...merged.values()];
+};
 
 /**
- * Обработка оплаты из 1С (воркер очереди `onec-payments`): найти счёт в
- * журнале выданных счетов и отметить оплату или снять её.
+ * Обработка оплаты из 1С (воркер очереди `onec-payments`): разложить платёж
+ * по счетам журнала.
  *
- * Поиск: номер из счетов 1С и из назначения платежа (сужается ИНН нашей
- * организации), затем ИНН клиента и сумма среди неоплаченных счетов. Подошёл
- * ровно один — найден; иначе оплата «нераспознана», её разберут в админке.
+ * Оплата:
+ * 1. Прежние доли этого платежа (перепроведение, исправленный документ)
+ *    снимаются, платёж раскладывается заново.
+ * 2. Ссылки на счета — из расшифровки 1С (`invoices[]`: номер и сумма), без
+ *    неё — номера из назначения платежа.
+ * 3. По каждой ссылке кандидаты — все версии номера (сужаются по ИНН нашей
+ *    организации и ИНН клиента), версию выбирает `chooseInvoiceVersion`:
+ *    совпадение суммы с остатком, дата счёта, единственная версия
+ *    (частичная оплата или переплата).
+ * 4. Номеров нет — ИНН клиента и сумма среди неоплаченных, ровно один.
+ * 5. Хоть одна ссылка спорная — операция `unmatched` без долей, в сделку
+ *    уходит «спорная оплата» с кандидатами, привязка — в админке.
  *
- * Отметку в сделке (стадия, поля, история, KPI, лента, сообщение менеджеру)
- * делает поток продаж event-sales по событию от
- * {@link OnecInvoicePaymentPublisher}.
+ * Отмена снимает все доли платежа. Частичные оплаты копятся: статус счёта
+ * считает журнал по активным долям. Отметку в сделке делает поток продаж
+ * event-sales по событиям от {@link OnecInvoicePaymentPublisher}.
  */
 @Injectable()
 export class OnecPaymentMatchService {
-    private readonly logger = new Logger(OnecPaymentMatchService.name);
+    private readonly logger = new Logger('1С: обмен');
 
     constructor(
         private readonly payments: OnecPaymentRepository,
@@ -67,11 +120,10 @@ export class OnecPaymentMatchService {
     ) {}
 
     /**
-     * Обработать операцию: найти счёт, отметить в журнале, записать итог и
-     * поставить событие в поток продаж. Сбой пишется в строку операции
-     * (state 'failed', причина в `error`) и пробрасывается: очередь повторит
-     * задание. Найденный счёт при этом в строке сохраняется, и повтор берёт
-     * его же, а не ищет заново (по ИНН и сумме оплаченный счёт уже не найти).
+     * Обработать операцию и поставить события в поток продаж. Сбой пишется в
+     * строку операции (state 'failed', причина в `error`) и пробрасывается:
+     * очередь повторит задание. Доли пишутся одной транзакцией, поэтому
+     * повтор начнёт с того же состояния журнала.
      */
     async process(
         id: string,
@@ -88,24 +140,30 @@ export class OnecPaymentMatchService {
 
         // шаги поиска: почему счёт нашёлся или нет — в журнал обработки
         const trail: string[] = [];
-        let outcome: PaymentOutcome | null = null;
         try {
-            outcome =
+            const outcome =
                 record.status === ONEC_PAYMENT_STATUS.cancelled
                     ? await this.cancel(record, trail)
                     : await this.pay(record, trail);
             await this.payments.saveResult(id, outcome.result);
-            for (const invoice of outcome.invoices) {
-                await this.publisher.publish(record, invoice, record.status);
+            const published = await this.publisher.publishChanges(
+                record,
+                outcome.changes,
+            );
+            if (outcome.dispute) {
+                await this.publisher.publishUnmatched(
+                    record,
+                    outcome.dispute.candidates,
+                    outcome.dispute.reason,
+                    domain,
+                );
             }
             this.logger.log(
                 `${domain ?? '?'}: оплата 1С, операция ${id}: ${outcome.result.state}${outcome.result.matchType ? ` по ${outcome.result.matchType}` : ''}` +
                     `\n${describeOnecRecord(record)}` +
                     `\nпоиск: ${trail.length ? trail.join('; ') : '—'}` +
-                    `\nсчета ${record.status === ONEC_PAYMENT_STATUS.cancelled ? '(оплата снята)' : '(оплата отмечена)'}: ${outcome.invoices.length ? outcome.invoices.map(describeInvoice).join(', ') : 'нет'}` +
-                    (outcome.invoices.length
-                        ? `\nсобытий в поток продаж: ${outcome.invoices.length}`
-                        : ''),
+                    `\nсчета: ${outcome.changes.length ? outcome.changes.map(describeChange).join('; ') : 'без изменений'}` +
+                    `\nсобытий в поток продаж: ${published}${outcome.dispute ? ', плюс «спорная оплата»' : ''}`,
                 onecTelegram(domain),
             );
         } catch (error) {
@@ -119,8 +177,8 @@ export class OnecPaymentMatchService {
             );
             await this.payments.saveResult(id, {
                 state: ONEC_PAYMENT_STATE.failed,
-                matchType: outcome?.result.matchType ?? record.matchType,
-                invoiceId: outcome?.result.invoiceId ?? record.invoiceId,
+                matchType: record.matchType,
+                invoiceId: record.invoiceId,
                 error: message,
             });
             throw error;
@@ -132,186 +190,382 @@ export class OnecPaymentMatchService {
         record: OnecPaymentRecord,
         trail: string[],
     ): Promise<PaymentOutcome> {
-        const found = record.invoiceId
-            ? await this.reuseFound(record, trail)
-            : await this.findInvoices(record, trail);
-        if (!found.invoices.length) {
-            return UNMATCHED;
+        const prior = await this.invoices.findActiveAllocationsByPayment(
+            record.portalId,
+            record.paymentId,
+        );
+        const priorByInvoice = new Map<string, number>();
+        for (const allocation of prior) {
+            priorByInvoice.set(
+                allocation.invoiceId,
+                roundMoney(
+                    (priorByInvoice.get(allocation.invoiceId) ?? 0) +
+                        allocation.sum,
+                ),
+            );
+        }
+        if (prior.length) {
+            trail.push(
+                `у платежа уже были доли (${prior.map(allocation => `${allocation.sum} на ${allocation.invoiceId}`).join(', ')}) — снимаются и раскладываются заново`,
+            );
+        }
+        // остаток версии без долей этого же платежа: их разложим заново
+        const remainingOf = (invoice: IssuedInvoice): number =>
+            roundMoney(
+                invoice.sum -
+                    ((invoice.paidSum ?? 0) -
+                        (priorByInvoice.get(invoice.id) ?? 0)),
+            );
+
+        const refs = buildPaymentRefs(record);
+        if (!refs.length) {
+            trail.push(
+                'номера счёта нет ни в счетах 1С, ни в назначении после «№»',
+            );
+            return this.payByInnSum(
+                record,
+                trail,
+                remainingOf,
+                prior.length > 0,
+            );
         }
 
-        const paidAt = record.paymentDate ?? new Date();
-        const marked: IssuedInvoice[] = [];
-        for (const invoice of found.invoices) {
-            const updated = await this.invoices.markPaid(
-                invoice.id,
-                paidAt,
-                this.paidSumOf(invoice, record, found.invoices.length),
+        const choices: VersionChoice[] = [];
+        for (const ref of refs) {
+            const candidates = await this.candidatesFor(record, ref, trail);
+            const choice = chooseInvoiceVersion(ref, candidates, remainingOf);
+            trail.push(choice.note);
+            choices.push(choice);
+        }
+
+        const disputed = choices.filter(choice => !isMatch(choice));
+        if (disputed.length) {
+            const candidates = disputed.flatMap(choice =>
+                choice.kind === 'ambiguous' ? choice.candidates : [],
             );
-            if (updated) {
-                marked.push(updated);
+            return unmatched(
+                await this.releasePrior(record, prior.length > 0),
+                {
+                    candidates,
+                    reason: disputed.map(choice => choice.note).join('; '),
+                },
+            );
+        }
+
+        const matched = choices.filter(isMatch);
+        // сумм по счетам не было (несколько номеров в назначении): раскладка должна сойтись
+        if (refs.some(ref => ref.sum === null)) {
+            const total = roundMoney(
+                matched.reduce((acc, choice) => acc + choice.sum, 0),
+            );
+            if (!sameMoney(total, record.sum)) {
+                const reason = `сумма платежа ${record.sum} не раскладывается по счетам из назначения (остатки ${total})`;
+                trail.push(reason);
+                return unmatched(
+                    await this.releasePrior(record, prior.length > 0),
+                    {
+                        candidates: matched.map(choice => choice.invoice),
+                        reason,
+                    },
+                );
             }
         }
+        for (const choice of matched) {
+            if (choice.overpaid > 0) {
+                trail.push(
+                    `⚠ переплата ${choice.overpaid} по № ${choice.invoice.number} v${choice.invoice.version}`,
+                );
+            }
+        }
+
+        const changes = await this.invoices.reallocate(
+            { paymentId: record.paymentId },
+            mergeAllocations(
+                matched.map(choice =>
+                    this.allocationOf(record, choice.invoice.id, choice.sum),
+                ),
+            ),
+        );
         return {
             result: {
                 state: ONEC_PAYMENT_STATE.matched,
-                matchType: found.matchType,
-                invoiceId: found.invoices[0].id,
+                matchType: ONEC_MATCH_TYPE.number,
+                invoiceId: matched[0].invoice.id,
                 error: null,
             },
-            invoices: marked,
+            changes,
+            dispute: null,
+        };
+    }
+
+    /** Без номера: неоплаченный счёт клиента с остатком, равным сумме, ровно один. */
+    private async payByInnSum(
+        record: OnecPaymentRecord,
+        trail: string[],
+        remainingOf: (invoice: IssuedInvoice) => number,
+        hadPrior: boolean,
+    ): Promise<PaymentOutcome> {
+        if (!record.inn) {
+            trail.push('ИНН плательщика нет — по ИНН и сумме не искали');
+            return unmatched(await this.releasePrior(record, hadPrior));
+        }
+        const open = await this.invoices.findOpenByClientInn(
+            record.portalId,
+            record.inn,
+        );
+        const exact = open.filter(invoice =>
+            sameMoney(remainingOf(invoice), record.sum),
+        );
+        trail.push(
+            `ИНН ${record.inn}: открытых счетов ${open.length}, с остатком ${record.sum} — ${exact.length}${exact.length > 1 ? ' (гадать нельзя)' : ''}`,
+        );
+        if (exact.length !== 1) {
+            return unmatched(
+                await this.releasePrior(record, hadPrior),
+                exact.length > 1
+                    ? {
+                          candidates: exact,
+                          reason: `номера нет, по ИНН ${record.inn} и сумме ${record.sum} подходит счетов: ${exact.length}`,
+                      }
+                    : null,
+            );
+        }
+        const changes = await this.invoices.reallocate(
+            { paymentId: record.paymentId },
+            [this.allocationOf(record, exact[0].id, record.sum)],
+        );
+        return {
+            result: {
+                state: ONEC_PAYMENT_STATE.matched,
+                matchType: ONEC_MATCH_TYPE.innSum,
+                invoiceId: exact[0].id,
+                error: null,
+            },
+            changes,
+            dispute: null,
         };
     }
 
     /**
-     * Отмена поступления: снять отметку с тех счетов, которые закрыла оплата
-     * того же платежа 1С. Оплаты не было или её не нашли — снимать нечего.
+     * Отмена поступления: снять все доли этого платежа 1С. Долей нет (оплату
+     * не распознали или уже сняли) — снимать нечего.
      */
     private async cancel(
         record: OnecPaymentRecord,
         trail: string[],
     ): Promise<PaymentOutcome> {
+        const changes = await this.invoices.reallocate(
+            { paymentId: record.paymentId },
+            [],
+        );
+        if (!changes.length) {
+            trail.push(
+                'отмена: активных долей у платежа нет (оплату не распознали или уже сняли) — снимать нечего',
+            );
+            return unmatched([]);
+        }
         const paid = await this.payments.findMatchedPayment(
             record.portalId,
             record.paymentId,
         );
-        if (!paid?.invoiceId) {
-            trail.push(
-                'отмена: распознанной оплаты с этим paymentId в журнале нет — снимать нечего',
-            );
-            return UNMATCHED;
-        }
         trail.push(
-            `отмена: оплата операции ${paid.id} (${paid.matchType ?? '—'})`,
+            `отмена: сняты доли платежа с ${changes.length} счетов${paid ? ` (оплата операции ${paid.id})` : ''}`,
         );
-
-        const ids = new Set<string>([paid.invoiceId]);
-        if (paid.matchType === ONEC_MATCH_TYPE.number) {
-            const byNumber = await this.findByNumbers(paid, trail);
-            byNumber.forEach(invoice => ids.add(invoice.id));
-        }
-        const unmarked: IssuedInvoice[] = [];
-        for (const invoiceId of ids) {
-            const updated = await this.invoices.markUnpaid(invoiceId);
-            if (updated) {
-                unmarked.push(updated);
-            }
-        }
         return {
             result: {
                 state: ONEC_PAYMENT_STATE.matched,
-                matchType: paid.matchType,
-                invoiceId: paid.invoiceId,
+                matchType: paid?.matchType ?? null,
+                invoiceId: changes[0].after.id,
                 error: null,
             },
-            invoices: unmarked,
+            changes,
+            dispute: null,
         };
     }
 
-    /** Повтор упавшей операции: счета, которые она уже нашла. */
-    private async reuseFound(
-        record: OnecPaymentRecord,
-        trail: string[],
-    ): Promise<FoundInvoices> {
-        trail.push('повтор: счёт, найденный прошлой попыткой');
-        const found = new Map<string, IssuedInvoice>();
-        const first = record.invoiceId
-            ? await this.invoices.findById(record.invoiceId)
-            : null;
-        if (first) {
-            found.set(first.id, first);
-        }
-        if (record.matchType === ONEC_MATCH_TYPE.number) {
-            const byNumber = await this.findByNumbers(record, trail);
-            byNumber.forEach(invoice => found.set(invoice.id, invoice));
-        }
-        return { invoices: [...found.values()], matchType: record.matchType };
-    }
-
-    private async findInvoices(
-        record: OnecPaymentRecord,
-        trail: string[],
-    ): Promise<FoundInvoices> {
-        const byNumber = await this.findByNumbers(record, trail);
-        if (byNumber.length) {
-            return { invoices: byNumber, matchType: ONEC_MATCH_TYPE.number };
-        }
-
-        if (!record.inn) {
-            trail.push('ИНН плательщика нет — по ИНН и сумме не искали');
-            return NOT_FOUND;
-        }
-        const candidates = await this.invoices.findCandidatesByInnAndSum(
-            record.portalId,
-            record.inn,
-            record.sum,
-        );
-        trail.push(
-            `ИНН ${record.inn} и сумма ${record.sum}: неоплаченных счетов ${candidates.length}${candidates.length > 1 ? ' — гадать нельзя' : ''}`,
-        );
-        // несколько неоплаченных счетов на ту же сумму — гадать нельзя
-        return candidates.length === 1
-            ? { invoices: candidates, matchType: ONEC_MATCH_TYPE.innSum }
-            : NOT_FOUND;
-    }
-
     /**
-     * Счета по номерам оплаты. Сначала с ИНН нашей организации (у разных
-     * поставщиков номера считаются отдельно), без совпадений — по номеру на
-     * портале. Номер, под который подошло несколько счетов, пропускается.
+     * Ручная привязка из админки: доли платежа заменяются указанными, операция
+     * получает `resolved` и способ `manual`. Без суммы у единственного счёта —
+     * вся сумма платежа.
      */
-    private async findByNumbers(
-        record: OnecPaymentRecord,
-        trail: string[],
-    ): Promise<IssuedInvoice[]> {
-        const found = new Map<string, IssuedInvoice>();
-        const numbers = extractInvoiceNumbers({
-            invoices: record.invoices,
-            purpose: record.purpose,
-        });
-        if (!numbers.length) {
-            trail.push(
-                'номера счёта нет ни в счетах 1С, ни в назначении после «№»',
+    async resolveManually(
+        operationId: string,
+        allocations: readonly ManualAllocation[],
+        domain: string | null,
+    ): Promise<OnecPaymentRecord | null> {
+        const record = await this.requireRecord(operationId);
+        if (record.status === ONEC_PAYMENT_STATUS.cancelled) {
+            throw new BadRequestException(
+                'Это отмена поступления: привязывать её к счёту нечего',
             );
         }
-        for (const number of numbers) {
-            let candidates = record.orgInn
-                ? await this.invoices.findByNumber(
-                      record.portalId,
-                      number,
-                      record.orgInn,
-                  )
-                : [];
-            if (!candidates.length) {
-                candidates = await this.invoices.findByNumber(
-                    record.portalId,
-                    number,
+        if (!allocations.length) {
+            throw new BadRequestException('Укажите хотя бы один счёт');
+        }
+        if (
+            allocations.length > 1 &&
+            allocations.some(entry => entry.sum == null)
+        ) {
+            throw new BadRequestException(
+                'При нескольких счетах у каждого нужна сумма',
+            );
+        }
+        const entries: InvoiceAllocationInput[] = [];
+        for (const entry of allocations) {
+            const invoice = await this.invoices.findById(entry.invoiceId);
+            if (!invoice || invoice.portalId !== record.portalId) {
+                throw new BadRequestException(
+                    `Счёт ${entry.invoiceId} не найден на портале операции`,
                 );
             }
-            if (candidates.length === 1) {
-                found.set(candidates[0].id, candidates[0]);
+            if (invoice.status === INVOICE_STATUS.cancelled) {
+                throw new BadRequestException(
+                    `Счёт № ${invoice.number} v${invoice.version} отменён`,
+                );
             }
-            trail.push(
-                `№ ${number}: ${candidates.length === 1 ? 'найден' : candidates.length ? `подошло ${candidates.length} счетов — пропущен` : 'в журнале нет'}`,
+            entries.push(
+                this.allocationOf(record, invoice.id, entry.sum ?? record.sum),
             );
         }
-        return [...found.values()];
+        const changes = await this.invoices.reallocate(
+            { paymentId: record.paymentId },
+            mergeAllocations(entries),
+        );
+        return this.finishManual(
+            record,
+            {
+                state: ONEC_PAYMENT_STATE.resolved,
+                matchType: ONEC_MATCH_TYPE.manual,
+                invoiceId: entries[0].invoiceId,
+                error: null,
+            },
+            changes,
+            domain,
+            'привязана вручную',
+        );
+    }
+
+    /** Ручная отвязка из админки: доли платежа сняты, операция снова спорная. */
+    async releaseManually(
+        operationId: string,
+        domain: string | null,
+    ): Promise<OnecPaymentRecord | null> {
+        const record = await this.requireRecord(operationId);
+        const changes = await this.invoices.reallocate(
+            { paymentId: record.paymentId },
+            [],
+        );
+        return this.finishManual(
+            record,
+            {
+                state: ONEC_PAYMENT_STATE.unmatched,
+                matchType: null,
+                invoiceId: null,
+                error: null,
+            },
+            changes,
+            domain,
+            'отвязана вручную',
+        );
+    }
+
+    private async finishManual(
+        record: OnecPaymentRecord,
+        result: OnecPaymentResult,
+        changes: readonly InvoicePaymentChange[],
+        domain: string | null,
+        action: string,
+    ): Promise<OnecPaymentRecord | null> {
+        await this.payments.saveResult(record.id, result);
+        const published = await this.publisher.publishChanges(record, changes);
+        this.logger.log(
+            `${domain ?? '?'}: оплата 1С, операция ${record.id} ${action} в админке: ${result.state}` +
+                `\n${describeOnecRecord(record)}` +
+                `\nсчета: ${changes.length ? changes.map(describeChange).join('; ') : 'без изменений'}` +
+                `\nсобытий в поток продаж: ${published}`,
+            onecTelegram(domain),
+        );
+        return this.payments.findById(record.id);
+    }
+
+    private async requireRecord(
+        operationId: string,
+    ): Promise<OnecPaymentRecord> {
+        const record = await this.payments.findById(operationId);
+        if (!record) {
+            throw new NotFoundException(`Операция ${operationId} не найдена`);
+        }
+        return record;
+    }
+
+    /** Платёж стал спорным: прежние доли снимаются, иначе остались бы на старом счёте. */
+    private async releasePrior(
+        record: OnecPaymentRecord,
+        hadPrior: boolean,
+    ): Promise<InvoicePaymentChange[]> {
+        return hadPrior
+            ? this.invoices.reallocate({ paymentId: record.paymentId }, [])
+            : [];
     }
 
     /**
-     * Сколько оплачено по счёту: один счёт — вся сумма поступления; несколько —
-     * сумма этого счёта из 1С, без неё — сумма счёта из журнала.
+     * Версии номера для ссылки: сначала у нашей организации (`orgInn`), без
+     * совпадений — по порталу. Отменённые счета не берутся, версии с другим
+     * непустым ИНН клиента отбрасываются.
      */
-    private paidSumOf(
-        invoice: IssuedInvoice,
+    private async candidatesFor(
         record: OnecPaymentRecord,
-        count: number,
-    ): number {
-        if (count === 1) {
-            return record.sum;
+        ref: PaymentRef,
+        trail: string[],
+    ): Promise<IssuedInvoice[]> {
+        let list = record.orgInn
+            ? await this.invoices.findByNumber(
+                  record.portalId,
+                  ref.number,
+                  record.orgInn,
+              )
+            : [];
+        if (record.orgInn && !list.length) {
+            trail.push(
+                `№ ${ref.number}: у организации ${record.orgInn} нет, ищем по порталу`,
+            );
         }
-        const fromOnec = record.invoices.find(
-            ref => ref.number === invoice.number,
-        )?.sum;
-        return typeof fromOnec === 'number' ? fromOnec : invoice.sum;
+        if (!list.length) {
+            list = await this.invoices.findByNumber(
+                record.portalId,
+                ref.number,
+            );
+        }
+        list = list.filter(
+            invoice => invoice.status !== INVOICE_STATUS.cancelled,
+        );
+        if (record.inn) {
+            const byInn = list.filter(
+                invoice =>
+                    !invoice.clientInn || invoice.clientInn === record.inn,
+            );
+            if (byInn.length < list.length) {
+                trail.push(
+                    `№ ${ref.number}: отброшено версий с другим ИНН клиента — ${list.length - byInn.length}`,
+                );
+            }
+            list = byInn;
+        }
+        return list;
+    }
+
+    private allocationOf(
+        record: OnecPaymentRecord,
+        invoiceId: string,
+        sum: number,
+    ): InvoiceAllocationInput {
+        return {
+            portalId: record.portalId,
+            operationId: record.id,
+            paymentId: record.paymentId,
+            invoiceId,
+            sum: roundMoney(sum),
+            paymentDate: record.paymentDate,
+        };
     }
 }

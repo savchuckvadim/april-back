@@ -8,7 +8,11 @@
  */
 
 export const SALES_INVOICE_PAYMENT_STATUS = {
+    /** Счёт оплачен полностью (с допуском в копейку). */
     paid: 'paid',
+    /** Оплачена часть суммы: платежи копятся, стадия не двигается. */
+    partial: 'partial',
+    /** Оплату сняли (отмена в 1С, перепроведение, отвязка в админке). */
     cancelled: 'cancelled',
 } as const;
 
@@ -41,7 +45,50 @@ export interface SalesInvoicePaymentJobData {
     readonly paymentSum: number;
     /** null — по сделке не осталось оплаченных счетов. */
     readonly dealPaid: SalesDealPaidTotal | null;
+    /** Сумма счёта (в заданиях до 14.12 нет). */
+    readonly invoiceSum?: number;
+    /** Сколько оплачено по счёту всего после этой операции. */
+    readonly invoicePaidSum?: number;
+    /** Переплата по счёту; 0 — нет. */
+    readonly overpaid?: number;
 }
+
+/** Версия счёта, подходящая под спорную оплату. */
+export interface SalesPaymentCandidate {
+    readonly invoiceId: string;
+    readonly number: string;
+    readonly version: number;
+    /** «№ 112-551: ГАРАНТ-Офис, Интернет 3 ОД, 45 000 ₽». */
+    readonly description: string;
+    readonly sum: number;
+    readonly status: string;
+}
+
+/**
+ * Спорная оплата: 1С прислала платёж, а версию счёта однозначно определить
+ * нельзя (две версии с той же суммой, сумма не совпала ни с одной). В ленту
+ * сделки и ответственному уходит, что пришло и какие версии подходят;
+ * привязывают в админке «Оплаты из 1С». Ставится, когда все кандидаты в одной
+ * сделке.
+ */
+export interface SalesPaymentUnmatchedJobData {
+    readonly eventId: string;
+    readonly domain: string;
+    readonly dealId: number;
+    /** Операция оплаты в конструкторе. */
+    readonly operationId: string;
+    readonly paymentNumber: string | null;
+    /** Дата поступления, `yyyy-MM-dd`. */
+    readonly paymentDate: string | null;
+    readonly paymentSum: number;
+    readonly payerInn: string | null;
+    /** Почему не выбрали сами. */
+    readonly reason: string;
+    readonly candidates: readonly SalesPaymentCandidate[];
+}
+
+export const salesPaymentUnmatchedJobId = (eventId: string): string =>
+    `sales-payment-unmatched:${eventId}`;
 
 /** Один джоб на событие: повторная постановка того же события не дублируется. */
 export const salesInvoicePaymentJobId = (eventId: string): string =>

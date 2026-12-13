@@ -28,6 +28,15 @@ import { BitrixDocumentSaveFlowService } from '@app/konstructor/offer-word/servi
 import { OfferBxTimelineService } from '@app/konstructor/offer-word/services/bitrix/offer-bx-timeline.service';
 import { PdfMergeService } from '@app/konstructor/offer-word/services/pdf-export/pdf-merge.service';
 import { InvoiceBuildRequest } from '@app/konstructor/offer-word/types/invoice-build-request.type';
+import {
+    planInvoiceMetas,
+    PlannedInvoice,
+} from '@app/konstructor/offer-word/lib/invoice-plan.util';
+import { withInvoiceNumber } from '@app/konstructor/offer-word/lib/with-invoice-number.util';
+import {
+    InvoiceNumberDecision,
+    InvoiceNumberGuardService,
+} from '@app/konstructor/modules/invoice-number-guard';
 import { OfferPdfGenerateDto } from '../dto/offer-pdf-generate.dto';
 import { InvoicePdfBuildService } from '../invoice/services/invoice-pdf-build.service';
 import {
@@ -92,6 +101,11 @@ export interface OfferPdfGenerateResult extends OfferPdfDealResult {
      * собран счёт («Счёт не сформирован: <причина>»)
      */
     warnings?: string[];
+    /**
+     * Базовый номер, с которым собраны счета: отличается от номера запроса,
+     * когда номер был занят счётом с другим составом.
+     */
+    invoiceNumber?: string | null;
 }
 
 /** Что отдаёт предпросмотр: один PDF со всем, что будет напечатано. */
@@ -183,6 +197,7 @@ export class OfferPdfGenerateService {
         private readonly variantStage: ComplectVariantOfferStageService,
         private readonly invoicePdf: InvoicePdfBuildService,
         private readonly salesDocumentFlow: SalesDocumentFlowService,
+        private readonly numberGuard: InvoiceNumberGuardService,
         // нет в админке (она берёт модули КП ради ручек): там журнал не пишется
         @Optional() private readonly events?: EventEmitter2,
     ) {}
@@ -249,8 +264,20 @@ export class OfferPdfGenerateService {
     }
 
     async generate(dto: OfferPdfGenerateDto): Promise<OfferPdfGenerateResult> {
-        const { prepared, plan, documents } = await this.renderDocuments(dto);
+        const {
+            prepared: rendered,
+            plan,
+            documents,
+        } = await this.renderDocuments(dto);
         const warnings = [...plan.warnings];
+        // один номер — один состав: занятый номер меняется до сборки счетов
+        const numbering = await this.decideInvoiceNumber(rendered);
+        const prepared = numbering.renumbered
+            ? withInvoiceNumber(rendered, numbering.number)
+            : rendered;
+        if (numbering.warning) {
+            this.addWarning(warnings, numbering.warning);
+        }
         const files = await this.composeFiles(dto, plan, documents, warnings);
 
         const saved: SavedPdf[] = [];
@@ -296,7 +323,46 @@ export class OfferPdfGenerateService {
                 invoiceBitrixLinks,
             ),
             warnings,
+            invoiceNumber: prepared.invoice?.invoiceNumber ?? null,
         };
+    }
+
+    /**
+     * Счета, которые соберёт `buildInvoices`: открытый вариант, нумерация с
+     * нуля. По ним сторож номеров сверяет номер с журналом.
+     */
+    private planInvoices(prepared: OfferPdfGenerateDto): PlannedInvoice[] {
+        const invoice = prepared.invoice;
+        if (!invoice?.needGeneralInvoice && !invoice?.needManyInvoices) {
+            return [];
+        }
+        return planInvoiceMetas(this.invoiceRequestOf(prepared, invoice), 0);
+    }
+
+    /** Номер счёта до сборки: занятый другим составом меняется на следующий. */
+    private async decideInvoiceNumber(
+        prepared: OfferPdfGenerateDto,
+    ): Promise<InvoiceNumberDecision> {
+        const base = prepared.invoice?.invoiceNumber ?? '';
+        try {
+            return await this.numberGuard.decide({
+                domain: prepared.domain,
+                dealId: prepared.dealId,
+                providerId: Number(prepared.providerId),
+                baseNumber: base,
+                planned: this.planInvoices(prepared),
+            });
+        } catch (error) {
+            this.logger.warn(
+                `КП PDF (${prepared.domain}): план счетов не построен, номер ${base} не сверен: ${error instanceof Error ? error.message : String(error)}`,
+            );
+            return {
+                number: base,
+                renumbered: false,
+                previousNumber: null,
+                warning: null,
+            };
+        }
     }
 
     /**
@@ -389,6 +455,9 @@ export class OfferPdfGenerateService {
             contract: open.contract,
             sets: open.sets,
             invoice,
+            // для снимка счёта в журнале
+            manager: open.manager,
+            complect: open.complect,
         };
     }
 

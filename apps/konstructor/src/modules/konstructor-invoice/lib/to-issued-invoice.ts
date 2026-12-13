@@ -5,6 +5,7 @@ import {
     INVOICE_STATUS,
     InvoiceRow,
     InvoiceSetKind,
+    InvoiceSnapshot,
     InvoiceStatus,
     IssuedInvoice,
 } from '../type/konstructor-invoice.type';
@@ -46,10 +47,20 @@ const toRows = (value: unknown): InvoiceRow[] =>
         ? value.map(toRow).filter((row): row is InvoiceRow => row !== null)
         : [];
 
+const KNOWN_STATUSES: readonly string[] = Object.values(INVOICE_STATUS);
+
 const toStatus = (value: string): InvoiceStatus =>
-    value === INVOICE_STATUS.paid || value === INVOICE_STATUS.cancelled
-        ? value
+    KNOWN_STATUSES.includes(value)
+        ? (value as InvoiceStatus)
         : INVOICE_STATUS.issued;
+
+/** Снимок из json: пишем его сами, читаем только объект версии 1. */
+const toSnapshot = (value: unknown): InvoiceSnapshot | null =>
+    typeof value === 'object' &&
+    value !== null &&
+    (value as { v?: unknown }).v === 1
+        ? (value as InvoiceSnapshot)
+        : null;
 
 const toSetKind = (value: string): InvoiceSetKind =>
     value === INVOICE_SET_KIND.alternative
@@ -67,6 +78,7 @@ export const toIssuedInvoice = (row: KonstructorInvoice): IssuedInvoice => ({
     domain: row.domain,
     dealId: row.dealId,
     variantSmartId: row.variantSmartId,
+    userId: row.userId,
     providerRqId: bigintConvertToNumber(row.providerRqId),
     providerName: row.providerName,
     providerInn: row.providerInn,
@@ -87,4 +99,8 @@ export const toIssuedInvoice = (row: KonstructorInvoice): IssuedInvoice => ({
     status: toStatus(row.status),
     paidAt: row.paidAt,
     paidSum: row.paidSum ? row.paidSum.toNumber() : null,
+    fingerprint: row.fingerprint,
+    version: row.version,
+    supersededAt: row.supersededAt,
+    snapshot: toSnapshot(row.snapshot),
 });

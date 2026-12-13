@@ -1,6 +1,7 @@
 import { collectSetRows } from '@app/konstructor/offer-word/lib/collect-set-rows.util';
 import { PreparedInvoiceMeta } from '@app/konstructor/offer-word/interface/document.interface';
 import { ProductRowSetDto } from '@app/konstructor/document-generate/dto/product-row-set/product-row-set.dto';
+import { InvoiceSnapshot } from '../type/konstructor-invoice.type';
 
 /** Что собранный счёт знает о себе: запрос, из которого он построен. */
 export interface InvoiceMetaSource {
@@ -11,6 +12,11 @@ export interface InvoiceMetaSource {
     readonly contractType?: string | null;
     readonly clientType?: string | null;
     readonly supply?: { name?: string | null } | null;
+    /** Для снимка: менеджер, договор, срок оплаты, наполнение. */
+    readonly manager?: unknown;
+    readonly contract?: unknown;
+    readonly invoice?: { invoiceDate?: string | null } | null;
+    readonly complect?: unknown;
     readonly sets: {
         readonly general?: readonly ProductRowSetDto[] | null;
         readonly alternative?: readonly ProductRowSetDto[] | null;
@@ -62,5 +68,30 @@ export const buildInvoiceMeta = (
         clientInn: trimmedOrNull(source.recipient?.inn),
         clientName: trimmedOrNull(source.recipient?.companyName),
         clientType: trimmedOrNull(source.clientType),
+        snapshot: buildInvoiceSnapshot(source, set),
     };
 };
+
+/**
+ * Замороженный состав счёта: набор этого счёта и то, что запрос знает о
+ * документе. Копия через JSON: снимок не держит ссылок на запрос и пишется в
+ * json-колонку как есть.
+ */
+export const buildInvoiceSnapshot = (
+    source: InvoiceMetaSource,
+    set: ProductRowSetDto,
+): InvoiceSnapshot =>
+    JSON.parse(
+        JSON.stringify({
+            v: 1,
+            set,
+            recipient: source.recipient ?? null,
+            manager: source.manager ?? null,
+            clientType: trimmedOrNull(source.clientType),
+            contractType: trimmedOrNull(source.contractType),
+            contract: source.contract ?? null,
+            supply: source.supply ?? null,
+            invoiceDate: trimmedOrNull(source.invoice?.invoiceDate),
+            complect: source.complect ?? null,
+        }),
+    ) as InvoiceSnapshot;

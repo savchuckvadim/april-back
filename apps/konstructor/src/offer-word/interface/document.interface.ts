@@ -1,3 +1,4 @@
+import type { InvoiceSnapshot } from '@app/konstructor/modules/konstructor-invoice/type/konstructor-invoice.type';
 /** Что кладём на Диск Битрикса: КП и счёт — по умолчанию, договор — отдельно. */
 export type DocumentLinkType = 'offer' | 'invoice' | 'contract';
 type OfferDocumentType = 'offer' | 'invoice';
@@ -40,6 +41,8 @@ export interface PreparedInvoiceMeta {
     clientName: string | null;
     /** Тип клиента запроса (`ClientTypeEnum`). */
     clientType: string | null;
+    /** Замороженный состав для журнала и детализации 1С. */
+    snapshot?: InvoiceSnapshot | null;
 }
 
 export interface IPreparedDocument<

@@ -21,6 +21,8 @@ export type InvoiceBuildRequest = Pick<
     | 'contract'
     | 'sets'
     | 'invoice'
-> & {
-    invoiceTemplateId?: string;
-};
+> &
+    // для снимка счёта в журнале: менеджер и наполнение, если запрос их знает
+    Partial<Pick<OfferWordByTemplateGenerateDto, 'manager' | 'complect'>> & {
+        invoiceTemplateId?: string;
+    };

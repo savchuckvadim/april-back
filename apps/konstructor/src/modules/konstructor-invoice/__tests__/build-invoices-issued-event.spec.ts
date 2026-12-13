@@ -60,7 +60,23 @@ describe('buildInvoiceMeta', () => {
             clientInn: '7707083893',
             clientName: 'ООО «Ромашка»',
             clientType: 'org',
+            snapshot: expect.objectContaining({
+                v: 1,
+                clientType: 'org',
+                contractType: 'internet',
+            }) as unknown,
         });
+    });
+
+    it('снимок — копия набора этого счёта, без ссылок на запрос', () => {
+        const source = request();
+        const meta = buildInvoiceMeta(source, '112-550', 'alternative', 1);
+        const snapshotSet = meta?.snapshot?.set as { total: unknown[] };
+
+        expect(snapshotSet).toEqual(
+            JSON.parse(JSON.stringify(source.sets.alternative?.[1])),
+        );
+        expect(snapshotSet).not.toBe(source.sets.alternative?.[1]);
     });
 
     it('счёт набора для сравнения берёт свой набор по индексу', () => {

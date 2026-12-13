@@ -9,7 +9,6 @@ import {
 } from '../lib/counter.types';
 import { CounterType } from '../lib/counter-type.enum';
 import { CreateDocumentCounterDto } from '../document-counter.dto';
-import { nextCounterValue } from '../lib/counter-format.util';
 
 @Injectable()
 export class CounterPrismaRepository implements CounterRepository {
@@ -125,33 +124,25 @@ export class CounterPrismaRepository implements CounterRepository {
     }
 
     /**
-     * Atomically increment+read inside an interactive transaction
-     * so two concurrent requests can never get the same counter value.
+     * Атомарный инкремент: `UPDATE … SET count = count + size` и чтение
+     * результата той же командой. Прежняя версия читала значение и писала
+     * `count + size` абсолютным числом без блокировки строки: два
+     * одновременных вызова получали один номер. Теперь номер выдаёт ещё и
+     * сервер при перенумерации счёта, вызовы стали чаще.
      */
     async incrementAndGet(
         rqId: bigint,
         counterId: bigint,
         size: number,
     ): Promise<number> {
-        return this.prisma.$transaction(async tx => {
-            const pivot = await tx.rq_counter.findUniqueOrThrow({
-                where: {
-                    rq_id_counter_id: { rq_id: rqId, counter_id: counterId },
-                },
-                select: { count: true },
-            });
-
-            const newCount = nextCounterValue(pivot.count, size);
-
-            await tx.rq_counter.update({
-                where: {
-                    rq_id_counter_id: { rq_id: rqId, counter_id: counterId },
-                },
-                data: { count: newCount },
-            });
-
-            return newCount;
+        const updated = await this.prisma.rq_counter.update({
+            where: {
+                rq_id_counter_id: { rq_id: rqId, counter_id: counterId },
+            },
+            data: { count: { increment: size } },
+            select: { count: true },
         });
+        return updated.count;
     }
 
     async setCurrent(rqId: bigint, counterId: bigint, value: number) {

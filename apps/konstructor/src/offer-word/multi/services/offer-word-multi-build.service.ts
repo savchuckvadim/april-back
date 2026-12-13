@@ -9,6 +9,7 @@ import { InvoiceDocumentsBuildService } from '../../services/invoice-word-core/i
 import { OfferWordPdfExportService } from '../../services/pdf-export/offer-word-pdf-export.service';
 import { PdfMergeService } from '../../services/pdf-export/pdf-merge.service';
 import { IPreparedDocument } from '../../interface/document.interface';
+import { PlannedInvoice } from '../../lib/invoice-plan.util';
 import { OfferWordCoreGenerateResult } from '../../types/offer-word-core-generate.types';
 import { getOfferDocumentProductName } from '../../lib/get-offer-document-product-name.util';
 import { getOfferDiskName } from '../../lib/document-disk-name.util';
@@ -57,6 +58,11 @@ const INVOICE_SPLIT_BY_CONTRACT_TYPE_WARNING =
  */
 interface InvoiceNumbering {
     issued: number;
+    /**
+     * Режим плана: счета не собираются, а складываются сюда с номером и
+     * составом (сторож номеров сверяет их с журналом до сборки).
+     */
+    planned?: PlannedInvoice[];
 }
 
 interface RenderedOffers {
@@ -438,8 +444,36 @@ export class OfferWordMultiBuildService {
     }
 
     /**
+     * Счета генерации без сборки: тот же обход договоров и вариантов, что у
+     * `build`, и те же номера. По плану сторож номеров проверяет, не занят
+     * ли номер счётом с другим составом.
+     */
+    async planInvoices(
+        dto: OfferWordMultiGenerateDto,
+    ): Promise<PlannedInvoice[]> {
+        if (
+            !dto.invoice?.needGeneralInvoice &&
+            !dto.invoice?.needManyInvoices
+        ) {
+            return [];
+        }
+        const numbering: InvoiceNumbering = { issued: 0, planned: [] };
+        await this.buildInvoicesByContract(
+            dto,
+            resolveDocumentVariants(dto),
+            dayjs().format('YYYY'),
+            !dto.isWord,
+            // предупреждения плана менеджеру не показываются: их даст сборка
+            [],
+            numbering,
+        );
+        return numbering.planned ?? [];
+    }
+
+    /**
      * Счета одного вызова: сборку делает общий с PDF-КП сервис. Номер
-     * продолжает нумерацию прежних вызовов этой генерации.
+     * продолжает нумерацию прежних вызовов этой генерации. В режиме плана
+     * (`numbering.planned`) счета только планируются.
      */
     private async buildInvoiceDocuments(
         dto: OfferWordByTemplateGenerateDto,
@@ -448,6 +482,15 @@ export class OfferWordMultiBuildService {
         warnings: string[],
         numbering: InvoiceNumbering,
     ): Promise<IPreparedDocument[]> {
+        if (numbering.planned) {
+            const planned = await this.invoiceDocuments.plan(
+                dto,
+                numbering.issued,
+            );
+            numbering.planned.push(...planned);
+            numbering.issued += planned.length;
+            return [];
+        }
         const result = await this.invoiceDocuments.build(dto, {
             year,
             isPdf,

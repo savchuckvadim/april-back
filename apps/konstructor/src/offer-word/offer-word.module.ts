@@ -1,3 +1,4 @@
+import { InvoiceNumberGuardModule } from '@app/konstructor/modules/invoice-number-guard';
 import { WordTemplateModule } from '@app/konstructor/modules/offer-template/word';
 import { OfferWordGenerateController } from './controllers/offer-word-generate.controller';
 import { OfferWordPdfPreviewController } from './controllers/offer-word-pdf-preview.controller';
@@ -74,6 +75,8 @@ import { SalesDocumentFlowModule } from '../modules/sales-document-flow/sales-do
         PBXModule,
         // событие «документ сформирован» в поток продаж event-sales (КП v2)
         SalesDocumentFlowModule,
+        // номер счёта, занятый другим составом, меняется до сборки
+        InvoiceNumberGuardModule,
     ],
     controllers: [
         OfferWordGenerateController,

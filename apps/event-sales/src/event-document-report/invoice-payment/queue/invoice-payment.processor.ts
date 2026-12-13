@@ -7,6 +7,7 @@ import {
     QueueConcurrencyService,
     QueueNames,
     SalesInvoicePaymentJobData,
+    SalesPaymentUnmatchedJobData,
 } from '@lib/queue';
 import { EVENT_DOCUMENT_MAX_PER_DOMAIN } from '../../constants/event-document-flow.const';
 import { EventDocumentWriteError } from '../../lib/event-document-write.error';
@@ -61,6 +62,41 @@ export class InvoicePaymentProcessor {
             await this.run(event);
         } finally {
             await slot.release();
+        }
+    }
+
+    /**
+     * Спорная оплата: комментарий и сообщение менеджеру. Защита от повтора та
+     * же, слот сделки не нужен: в сделке ничего, кроме ленты, не меняется.
+     */
+    @Process({ name: JobNames.EVENT_SALES_PAYMENT_UNMATCHED, concurrency: 1 })
+    @CallSource(
+        `queue:${JobNames.EVENT_SALES_PAYMENT_UNMATCHED}`,
+        'Очередь: спорная оплата из 1С',
+    )
+    async handleUnmatched(
+        job: Job<SalesPaymentUnmatchedJobData>,
+    ): Promise<void> {
+        const event = job.data;
+        const { domain, eventId, dealId } = event;
+        if (!(await this.status.reserve(domain, eventId))) {
+            this.logger.warn(
+                `[invoice-payment] ${domain}: спорная оплата ${eventId} уже выполнялась — повторная доставка пропущена`,
+            );
+            return;
+        }
+        try {
+            await this.useCase.notifyUnmatched(event);
+        } catch (error) {
+            if (!(error instanceof EventDocumentWriteError)) {
+                await this.status.release(domain, eventId);
+            }
+            this.logger.error(
+                `[invoice-payment] ${domain}: спорная оплата ${eventId} не записана в сделку ${dealId} — ` +
+                    (error instanceof Error ? error.message : String(error)),
+                { telegram: true, domain },
+            );
+            throw error;
         }
     }
 

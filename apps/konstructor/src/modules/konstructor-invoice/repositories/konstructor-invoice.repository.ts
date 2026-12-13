@@ -1,9 +1,14 @@
 import { PageSlice, PageWindow } from '@lib/shared';
 import {
+    AllocationRelease,
+    InvoiceAllocation,
+    InvoiceAllocationInput,
     InvoiceFilter,
+    InvoicePaymentChange,
     InvoiceStatus,
     IssuedInvoice,
     IssuedInvoiceInput,
+    JournalWriteResult,
 } from '../type/konstructor-invoice.type';
 
 /**
@@ -15,27 +20,32 @@ import {
  */
 export abstract class KonstructorInvoiceRepository {
     /**
-     * Записать выданный счёт. Номер уникален в пределах реквизитов
-     * поставщика (так считает счётчик), поэтому повторная сборка того же
-     * номера обновляет строку: менеджер мог пересобрать документ.
+     * Записать выданный счёт как версию номера. Ключ версии — «реквизиты +
+     * номер + отпечаток состава». Тот же состав — та же строка (обновляются
+     * файл и время), другой состав под тем же номером — новая строка
+     * `version = max + 1`, прежние версии получают `superseded_at`. Строки
+     * до 14.12 без отпечатка сравниваются по отпечатку, посчитанному из
+     * их полей, и получают его при совпадении.
      */
-    abstract upsertIssued(input: IssuedInvoiceInput): Promise<IssuedInvoice>;
+    abstract saveIssued(
+        input: IssuedInvoiceInput & { readonly fingerprint: string },
+    ): Promise<JournalWriteResult>;
 
     abstract findById(id: string): Promise<IssuedInvoice | null>;
 
-    /** Строка журнала с этим номером у этих реквизитов (ключ upsert). */
-    abstract findIssued(
+    /** Все версии номера у реквизитов, свежие первыми. */
+    abstract findByRqNumber(
         providerRqId: number,
         number: string,
-    ): Promise<IssuedInvoice | null>;
+    ): Promise<IssuedInvoice[]>;
 
     /** Id портала по домену. null — такого портала нет. */
     abstract findPortalId(domain: string): Promise<number | null>;
 
     /**
-     * Счёт по номеру. `providerInn` сужает поиск до поставщика, когда 1С
-     * прислала ИНН организации-получателя: у разных поставщиков номера
-     * считаются отдельно и могут совпасть.
+     * Все версии счёта с этим номером на портале. `providerInn` сужает поиск
+     * до поставщика, когда 1С прислала ИНН организации-получателя: у разных
+     * поставщиков номера считаются отдельно и могут совпасть.
      */
     abstract findByNumber(
         portalId: number,
@@ -44,20 +54,13 @@ export abstract class KonstructorInvoiceRepository {
     ): Promise<IssuedInvoice[]>;
 
     /**
-     * Неоплаченные счета клиента на эту сумму: запасной способ найти счёт,
-     * когда в оплате нет номера.
+     * Неоплаченные и частично оплаченные счета клиента: запасной способ найти
+     * счёт, когда в оплате нет номера (сумму сверяет вызывающий).
      */
-    abstract findCandidatesByInnAndSum(
+    abstract findOpenByClientInn(
         portalId: number,
         clientInn: string,
-        sum: number,
     ): Promise<IssuedInvoice[]>;
-
-    abstract markPaid(
-        id: string,
-        paidAt: Date,
-        paidSum: number,
-    ): Promise<IssuedInvoice | null>;
 
     /** Выданные счета портала, свежие первыми. */
     abstract list(
@@ -76,19 +79,47 @@ export abstract class KonstructorInvoiceRepository {
         window: PageWindow,
     ): Promise<PageSlice<IssuedInvoice[]>>;
 
-    /** Все оплаченные счета сделки: по ним считается итог оплат в карточке. */
+    /**
+     * Оплаченные полностью и частично счета сделки: по ним считается итог
+     * оплат в карточке.
+     */
     abstract findPaidByDeal(
         portalId: number,
         dealId: number,
     ): Promise<IssuedInvoice[]>;
 
+    /**
+     * Перераспределить оплату одной транзакцией: снять активные доли
+     * (`release`), записать новые (`allocate`) и пересчитать статус, сумму и
+     * дату оплаты у каждого затронутого счёта. Возвращает затронутые счета до
+     * и после.
+     */
+    abstract reallocate(
+        release: AllocationRelease | null,
+        allocate: readonly InvoiceAllocationInput[],
+    ): Promise<InvoicePaymentChange[]>;
+
+    /** Доли платежей по счёту, свежие первыми (и снятые тоже). */
+    abstract findAllocations(invoiceId: string): Promise<InvoiceAllocation[]>;
+
+    /** Активные доли платежа 1С (по GUID поступления). */
+    abstract findActiveAllocationsByPayment(
+        portalId: number,
+        paymentId: string,
+    ): Promise<InvoiceAllocation[]>;
+
+    /** Активные доли операции. */
+    abstract findActiveAllocationsByOperation(
+        operationId: string,
+    ): Promise<InvoiceAllocation[]>;
+
     abstract markCancelled(id: string): Promise<IssuedInvoice | null>;
 
-    /**
-     * Оплату отменили в 1С: счёт снова «выдан», отметка оплаты снимается.
-     * Повторная оплата того же счёта найдёт его снова.
-     */
-    abstract markUnpaid(id: string): Promise<IssuedInvoice | null>;
+    /** Временная ручка backfill: записать отпечаток строке без него. */
+    abstract setFingerprint(id: string, fingerprint: string): Promise<void>;
+
+    /** Строки портала без отпечатка (до 14.12). */
+    abstract findWithoutFingerprint(portalId: number): Promise<IssuedInvoice[]>;
 
     /** Чистка журнала: сколько строк удалено. */
     abstract deleteStale(

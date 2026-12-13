@@ -9,7 +9,17 @@ const formatSum = (sum: number): string =>
  * «№ 112-551: Офис, Интернет 3 ОД, 45 000 ₽». Набор для сравнения назван
  * отдельно: по одной сделке счета выставляют и по общему набору, и по нему.
  */
-export const describeIssuedInvoice = (invoice: IssuedInvoice): string => {
+export const describeIssuedInvoice = (
+    invoice: Pick<
+        IssuedInvoice,
+        | 'number'
+        | 'complectTitle'
+        | 'supplyTitle'
+        | 'setKind'
+        | 'setIndex'
+        | 'sum'
+    >,
+): string => {
     const parts = [
         invoice.complectTitle,
         invoice.supplyTitle,

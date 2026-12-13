@@ -148,6 +148,7 @@ export enum JobNames {
      * документов, отдельный вид задания.
      */
     EVENT_SALES_INVOICE_PAYMENT = 'event-sales-invoice-payment',
+    EVENT_SALES_PAYMENT_UNMATCHED = 'event-sales-payment-unmatched',
 
     /** Движение сделок: прогон портала по кнопке админки (подсчёт или счёт) */
     EVENT_SALES_DEAL_MOVEMENT_RUN = 'event-sales-deal-movement-run',
