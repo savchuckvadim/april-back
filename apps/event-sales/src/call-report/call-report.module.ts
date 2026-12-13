@@ -82,7 +82,7 @@ import { CallRetranscribeUseCase } from './use-cases/call-retranscribe.use-case'
 import { CallScanSettingsService } from './scan/call-scan-settings.service';
 import { CallReconciliationService } from './services/call-reconciliation.service';
 import { CallSilenceAlertService } from './scan/call-silence-alert.service';
-import { PortalWorkingHoursService } from '../shared/working-hours/portal-working-hours.service';
+import { PortalWorkingHoursService } from '@lib/portal-working-hours';
 import { CallAnalysisRepairUseCase } from './use-cases/call-analysis-repair.use-case';
 import { CallPageLinksRepairStore } from './services/call-page-links-repair.store';
 import { CallPageLinksRepairUseCase } from './use-cases/call-page-links-repair.use-case';

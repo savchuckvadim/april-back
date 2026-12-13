@@ -135,6 +135,12 @@ const CONTRACT: Record<
         type: 'boolean',
         default: false,
     },
+    // Дайджест: задачи Битрикса рядом с «План CRM» (12.12.2026) — выключено.
+    digestTasksEnabled: {
+        code: 'digest_tasks_enabled',
+        type: 'boolean',
+        default: false,
+    },
     reportViewUpdatedBy: {
         code: 'report_view_updated_by',
         type: 'string',

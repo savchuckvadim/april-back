@@ -34,8 +34,10 @@ import {
 } from '../../shared/lead-request/lead-request-history.util';
 import { setManagerOp } from '../../shared/lead-request/manager-op.util';
 import { UserNameResolver } from '../../shared/lead-request/user-name.resolver';
-import { PortalWorkingHoursService } from '../../shared/working-hours/portal-working-hours.service';
-import { workingMinutesBefore } from '../../shared/working-hours/working-minutes.util';
+import {
+    PortalWorkingHoursService,
+    workingMinutesBefore,
+} from '@lib/portal-working-hours';
 import {
     followedDealMessage,
     notAcceptedHeadMessage,

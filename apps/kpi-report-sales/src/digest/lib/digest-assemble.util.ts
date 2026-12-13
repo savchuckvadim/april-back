@@ -22,7 +22,13 @@ import type {
 import { addCalls, emptyCalls } from './digest-calls.util';
 import { assemblePresentations } from './digest-presentations-assemble.util';
 import type { DigestPresentationsPartition } from '../types/digest-presentations.type';
+import type {
+    KpiDigestTasksCountersDto,
+    KpiDigestTasksMetaDto,
+} from '../dto/digest-tasks.dto';
+import type { DigestTasksDay } from '../types/digest-tasks.type';
 import { addCounters, emptyCount, emptyCounters } from './digest-reduce.util';
+import { countDigestTasks, sumDigestTasks } from './digest-tasks-counters.util';
 
 export interface AssembleDigestInput {
     date: IsoDate;
@@ -38,6 +44,13 @@ export interface AssembleDigestInput {
      * считается (не сегодняшний день или задачи недоступны) — нули.
      */
     overdue: DigestOverdueSnapshot | null;
+    /**
+     * Задачи дня по сотрудникам (колонки рядом с «План CRM»); null/нет —
+     * выключены, группа обзвона не задана или задачи недоступны.
+     */
+    tasks?: DigestTasksDay | null;
+    /** Метаданные задач дня; нет — задачи выключены. */
+    tasksMeta?: KpiDigestTasksMetaDto;
     catalog: KpiDigestCatalogDto;
     listId: string;
     warnings: readonly string[];
@@ -98,6 +111,7 @@ function buildSummary(
     planned: DigestPlannedPartition,
     calls: DigestCallsPartition | null,
     overdue: DigestOverdueSnapshot | null,
+    tasks: DigestTasksDay | null,
 ): KpiDigestSummaryDto {
     const userIds = new Set<string>([
         ...digestPortalUserIds(day, planned),
@@ -123,7 +137,17 @@ function buildSummary(
         totals,
         calls: callsTotal,
         callsUsersCount,
+        tasks: tasks ? sumDigestTasks(Object.values(tasks.byUser)) : null,
     };
+}
+
+/** Задачи дня сотрудника; задачи не считались или его партиции нет — null. */
+function tasksFor(
+    userId: number,
+    tasks: DigestTasksDay | null,
+): KpiDigestTasksCountersDto | null {
+    const partition = tasks?.byUser[String(userId)];
+    return partition ? countDigestTasks(partition) : null;
 }
 
 /** Ответственные дня по всему порталу (события и план на начало дня). */
@@ -141,6 +165,7 @@ export function digestPortalUserIds(
 
 export function assembleDigest(input: AssembleDigestInput): KpiDigestReportDto {
     const { date, day, planned, calls, overdue } = input;
+    const tasks = input.tasks ?? null;
 
     const employees: KpiDigestEmployeeDto[] = requestedUsers(
         input.departament,
@@ -153,6 +178,7 @@ export function assembleDigest(input: AssembleDigestInput): KpiDigestReportDto {
             name: user.name,
             ...countersFor(user.id, day, planned, overdue),
             calls: calls ? (calls.byUser[key] ?? emptyCalls()) : null,
+            tasks: tasksFor(user.id, tasks),
             records: dayUser?.records ?? [],
             plannedAtStartRecords: plannedUser?.records ?? [],
         };
@@ -164,13 +190,19 @@ export function assembleDigest(input: AssembleDigestInput): KpiDigestReportDto {
         catalog: input.catalog,
         listId: input.listId,
         employees,
-        summary: buildSummary(day, planned, calls, overdue),
+        summary: buildSummary(day, planned, calls, overdue, tasks),
         warnings: [...input.warnings, ...(input.presentations?.warnings ?? [])],
         truncated:
             day.truncated ||
             planned.truncated ||
             !!calls?.truncated ||
             !!input.presentations?.truncated,
+        tasksMeta: input.tasksMeta ?? {
+            enabled: false,
+            dayStart: null,
+            computedAt: null,
+            truncated: false,
+        },
         presentations: input.presentations
             ? assemblePresentations({
                   partition: input.presentations,

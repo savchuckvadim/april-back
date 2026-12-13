@@ -1,5 +1,5 @@
 import { Module } from '@nestjs/common';
-import { PortalWorkingHoursService } from '../../shared/working-hours/portal-working-hours.service';
+import { PortalWorkingHoursService } from '@lib/portal-working-hours';
 import { PBXModule } from '@/modules/pbx/pbx.module';
 import { RedisModule } from '@lib/core/redis/redis.module';
 import { PortalAppSettingsModule } from '@lib/portal-lib/store/app-settings/portal-app-settings.module';

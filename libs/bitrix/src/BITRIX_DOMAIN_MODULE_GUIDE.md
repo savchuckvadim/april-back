@@ -174,6 +174,16 @@ export class SomeRepository {
   (`entityTypeId`, `entityId`, `title`, `text`, `iconCode`) внутри `fields` — строго по
   официальной документации (MCP b24-dev-mcp).
 
+Дайджест kpi-sales: задачи дня (2026-12):
+
+- `tasks.task.history.list` — `bitrix.task.historyList(request)`, `bitrix.batch.task.historyList(cmd, request)`
+  (домен `task`, метод `HISTORY_LIST` уже был в enum'ах — схема переписана с `any` на типы). Параметры
+  (`taskId`, `filter: { FIELD }`, `order`) и ответ `{ list: [...] }` — строго по MCP b24-dev-mcp; `start`
+  взят из примера документации (дочитка по `next`). Типы и коды полей событий —
+  `interface/task-history.interface.ts` (`BX_TASK_HISTORY_FIELD`). У DEADLINE значения — unix-секунды
+  строкой, у STATUS — код статуса; порядок событий не гарантирован — сортировать самим. Метод на одну
+  задачу: в batch — одна команда на задачу.
+
 Домены поддержки клиентов (2026-10, `@lib/support`):
 
 - `imopenlines.v2.Session.list` — `BxImOpenlinesV2SessionService` / `BxImOpenlinesV2SessionBatchService`

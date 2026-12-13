@@ -6,7 +6,7 @@ import { BxDepartmentService } from '@lib/bx-department';
 import { ActiveStaffService } from '../../shared/active-staff/active-staff.service';
 import { loadSalesDepartments } from '../../shared/department-heads/sales-departments.loader';
 import { UserNameResolver } from '../../shared/lead-request/user-name.resolver';
-import { PortalWorkingHoursService } from '../../shared/working-hours/portal-working-hours.service';
+import { PortalWorkingHoursService } from '@lib/portal-working-hours';
 import { DUPLICATE_RECIPIENT_ROLE } from '../constants/duplicate-report.const';
 import {
     assignRecipients,

@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { RedisService } from '@lib/core/redis/redis.service';
-import { PortalWorkingHoursService } from '../../shared/working-hours/portal-working-hours.service';
+import { PortalWorkingHoursService } from '@lib/portal-working-hours';
 import type { VoximplantCallRow } from '../services/voximplant-calls.service';
 import {
     lastCallStartMs,

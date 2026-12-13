@@ -8,7 +8,7 @@ import {
     PORTAL_APP_SETTINGS_SCHEMA,
     PortalAppSettingsService,
 } from '@lib/portal-lib/store/app-settings';
-import { PortalWorkingHoursService } from '../working-hours/portal-working-hours.service';
+import { PortalWorkingHoursService } from '@lib/portal-working-hours';
 import {
     XoDispatchRescueService,
     XoRescueOptions,

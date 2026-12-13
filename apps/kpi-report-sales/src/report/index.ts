@@ -56,7 +56,17 @@ export {
     REPORT_TASKS_OVERDUE_COLUMN,
 } from './lib/report-extra-columns.util';
 // Читатель задач группы обзвона и правило «просрочено сейчас» — для
-// счётчика «просрочено» дайджеста (снимок на момент запроса).
+// счётчика «просрочено» дайджеста (снимок на момент запроса) и задач дня
+// дайджеста (несколько выборок одним проходом, свой select).
 export { KpiTasksReader } from './use-cases/kpi-tasks.reader';
-export type { KpiTasksBitrix } from './use-cases/kpi-tasks.reader';
-export { isReportTaskOverdueNow } from './lib/report-tasks-overdue.util';
+export type {
+    KpiTasksBitrix,
+    KpiTasksRange,
+    KpiTasksRawResult,
+} from './use-cases/kpi-tasks.reader';
+export {
+    isReportTaskOverdueNow,
+    REPORT_TASK_CLOSED_STATUSES,
+    REPORT_TASK_SELECT,
+    reportTaskRowOf,
+} from './lib/report-tasks-overdue.util';

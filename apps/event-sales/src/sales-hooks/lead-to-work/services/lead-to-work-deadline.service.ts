@@ -6,9 +6,11 @@ import {
 } from '@lib/portal-lib/store/app-settings';
 import { SalesHookExecutionContext } from '../../core/contracts/sales-hook-use-case.contract';
 import { LeadToWorkAssigneeSource } from './lead-to-work-assignee.service';
-import { PortalWorkingHoursService } from '../../../shared/working-hours/portal-working-hours.service';
-import { shiftDeadlineToWorkingHours } from '../../../shared/working-hours/working-hours.model';
-import { addWorkingMinutes } from '../../../shared/working-hours/working-minutes.util';
+import {
+    addWorkingMinutes,
+    PortalWorkingHoursService,
+    shiftDeadlineToWorkingHours,
+} from '@lib/portal-working-hours';
 import {
     SLA_MIN_MINUTES,
     slaThresholdMinutes,

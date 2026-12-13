@@ -17,7 +17,7 @@ import {
 import { periodDigestOptionsOf } from '../lib/period-digest-options';
 import { PeriodDigestDefinition } from '../period-digest.definition';
 import { PeriodDigestScheduler } from '../period-digest.scheduler';
-import { fallbackWorkingHours } from '../../shared/working-hours/working-hours.model';
+import { fallbackWorkingHours } from '@lib/portal-working-hours';
 
 const DOMAIN = 'garant.bitrix24.ru';
 

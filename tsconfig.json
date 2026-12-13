@@ -90,6 +90,8 @@
       "@lib/cabinet/*": ["libs/cabinet/src/*"],
       "@lib/ru-work-calendar": ["libs/ru-work-calendar/src"],
       "@lib/ru-work-calendar/*": ["libs/ru-work-calendar/src/*"],
+      "@lib/portal-working-hours": ["libs/portal-working-hours/src"],
+      "@lib/portal-working-hours/*": ["libs/portal-working-hours/src/*"],
       "@lib/rop-reports": ["libs/rop-reports/src"],
       "@lib/rop-reports/*": ["libs/rop-reports/src/*"],
       "@lib/pbx-user-fields": ["libs/pbx-user-fields/src"],

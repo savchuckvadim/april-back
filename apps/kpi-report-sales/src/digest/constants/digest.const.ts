@@ -19,6 +19,10 @@ export const KPI_DIGEST_CACHE_GROUPS = {
     PRESENTATIONS: 'presentations',
     OVERDUE: 'overdue',
     RESULT: 'result',
+    /** Задачи дня по сотруднику (колонки рядом с «План CRM»). */
+    TASKS: 'tasks',
+    /** История задачи (id + момент изменения) — общая для всех дней. */
+    TASK_HISTORY: 'task-history',
 } as const;
 
 // ---------------------------------------------------------------------

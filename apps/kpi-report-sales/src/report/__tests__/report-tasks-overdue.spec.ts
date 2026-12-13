@@ -163,6 +163,52 @@ describe('KpiTasksReader', () => {
         );
     });
 
+    it('несколько выборок одним проходом: свои ключи, фильтры создания/закрытия/изменения, без дублей', async () => {
+        const mocks = createBitrix({
+            tasks_user_1_0: [{ id: 5 }, { id: 7 }],
+            tasks_user_1_q1_0: [{ id: 7 }, { id: 9 }],
+            tasks_user_2_0: range(100, 50),
+            tasks_user_2_1: range(150, 1),
+        });
+        const reader = new KpiTasksReader(mocks.bitrix, TZ, new Logger('t'));
+
+        const result = await reader.loadRaw(
+            query,
+            [
+                { deadlineFrom: '2026-12-11', createdTo: '2026-12-12' },
+                {
+                    closedFrom: '2026-12-11',
+                    closedTo: '2026-12-12',
+                    changedFrom: '2026-12-11',
+                },
+            ],
+            ['ID', 'TITLE'],
+        );
+
+        expect(mocks.getList.mock.calls.map(call => call[0])).toEqual([
+            'tasks_user_1_0',
+            'tasks_user_1_q1_0',
+            'tasks_user_2_0',
+            'tasks_user_2_q1_0',
+            'tasks_user_2_1',
+        ]);
+        expect(mocks.getList.mock.calls[1][1]).toEqual({
+            RESPONSIBLE_ID: '1',
+            GROUP_ID: 41,
+            '>=CLOSED_DATE': '2026-12-11',
+            '<CLOSED_DATE': '2026-12-12',
+            '>=CHANGED_DATE': '2026-12-11',
+            '>ID': 0,
+        });
+        expect(mocks.getList.mock.calls[0][1]).toMatchObject({
+            '<CREATED_DATE': '2026-12-12',
+        });
+        expect(result.tasks.get('1')?.map(row => row['id'])).toEqual([5, 7, 9]);
+        expect(result.tasks.get('2')).toHaveLength(51);
+        expect(result.truncatedUserIds).toEqual([]);
+        expect(mocks.callBatchWithConcurrency).toHaveBeenCalledTimes(2);
+    });
+
     it('только открытые: фильтр по настоящему статусу', async () => {
         const mocks = createBitrix({});
         const reader = new KpiTasksReader(mocks.bitrix, TZ, new Logger('t'));

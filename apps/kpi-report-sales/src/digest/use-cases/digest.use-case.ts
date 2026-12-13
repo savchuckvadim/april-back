@@ -4,7 +4,6 @@ import { PBXService } from '@/modules/pbx';
 import type { IsoDate } from '../../shared/lib/month-segments.util';
 import { buildReportUsersKey, ReportResultCacheService } from '../../report';
 import type { PortalModel } from '@lib/portal-lib/portal/services/portal.model';
-import type { KpiTasksBitrix } from '../../report';
 import {
     KPI_DIGEST_CACHE_APP,
     KPI_DIGEST_CACHE_GROUPS,
@@ -21,11 +20,7 @@ import {
     buildDigestPresentationsKey,
     buildDigestResultKey,
 } from '../cache/digest-cache-key.util';
-import {
-    assembleDigest,
-    digestPortalUserIds,
-    requestedUsers,
-} from '../lib/digest-assemble.util';
+import { assembleDigest } from '../lib/digest-assemble.util';
 import {
     resolveDigestDealFields,
     type DigestDealFields,
@@ -40,11 +35,12 @@ import { assertIsoDate, ttlForDigestDay } from '../lib/digest-period.util';
 import type {
     DigestCallsPartition,
     DigestDayPartition,
-    DigestOverdueSnapshot,
     DigestPlannedPartition,
 } from '../types/digest-partition.type';
-import { DigestOverdueTasksLoader } from './digest-overdue-tasks.loader';
+import type { DigestTasksSettingsPort } from '../services/digest-tasks-settings.reader';
 import { DigestPartitionsBuilder } from './digest-partitions.builder';
+import type { DigestTasksBitrix } from './digest-tasks.loader';
+import { DigestTasksSection } from './digest-tasks.section';
 
 export interface DigestGenerateOptions {
     /** Обойти чтение партиций и конверта (запись — всегда, write-through). */
@@ -61,7 +57,8 @@ export interface DigestGenerateOptions {
  * Партиции не зависят от состава сотрудников: любой фильтр отчёта
  * собирается из тех же трёх записей кэша. Звонки — fail-open (warning,
  * calls: null): недоступная телефония не должна прятать события дня.
- * «Просрочено» — снимок задач (DigestOverdueTasksLoader), вне партиций.
+ * Задачи Битрикса («просрочено» и задачи дня рядом с «План CRM») —
+ * DigestTasksSection, вне партиций событий.
  *
  * НЕ Injectable: `new DigestUseCase()` + init(domain, pbx, …) per-domain
  * (правило CLAUDE.md про race condition инстансов битрикса).
@@ -70,18 +67,21 @@ export class DigestUseCase {
     private readonly logger = new Logger(DigestUseCase.name);
     private domain: string;
     private api: BitrixBaseApi;
-    private bitrix: KpiTasksBitrix;
+    private bitrix: DigestTasksBitrix;
     private portalModel: PortalModel;
     private fields: DigestListFields;
     private dealFields: DigestDealFields;
     private partitions: DigestPartitionCacheService;
     private results?: ReportResultCacheService;
+    private tasksSettings?: DigestTasksSettingsPort;
 
+    /** `tasksSettings` нет — задачи дня выключены (tasks: null). */
     async init(
         domain: string,
         pbx: PBXService,
         partitions: DigestPartitionCacheService,
         results?: ReportResultCacheService,
+        tasksSettings?: DigestTasksSettingsPort,
     ): Promise<void> {
         const { portal, PortalModel, bitrix } = await pbx.init(domain);
         if (!portal) throw new Error('Portal not found');
@@ -91,6 +91,7 @@ export class DigestUseCase {
         this.portalModel = PortalModel;
         this.partitions = partitions;
         this.results = results;
+        this.tasksSettings = tasksSettings;
         this.fields = resolveDigestListFields(PortalModel);
         this.dealFields = resolveDigestDealFields(PortalModel);
     }
@@ -128,13 +129,14 @@ export class DigestUseCase {
             warnings,
         );
 
-        const overdue = await this.loadOverdue(
-            date,
-            filters,
-            [day, planned],
-            { now, force },
-            warnings,
-        );
+        const { overdue, tasks, tasksMeta } = await new DigestTasksSection({
+            domain: this.domain,
+            bitrix: this.bitrix,
+            portalModel: this.portalModel,
+            partitions: this.partitions,
+            settings: this.tasksSettings,
+            logger: this.logger,
+        }).load(date, filters, [day, planned], { now, force }, warnings);
 
         const report = assembleDigest({
             date,
@@ -144,6 +146,8 @@ export class DigestUseCase {
             calls,
             presentations,
             overdue,
+            tasks,
+            tasksMeta,
             catalog: this.fields.catalog,
             listId: this.fields.listId,
             warnings,
@@ -251,32 +255,6 @@ export class DigestUseCase {
             this.domain,
             this.logger,
         );
-    }
-
-    /** «Просрочено сейчас» по запрошенным и всем ответственным дня. */
-    private async loadOverdue(
-        date: IsoDate,
-        filters: KpiDigestFiltersDto,
-        [day, planned]: [DigestDayPartition, DigestPlannedPartition],
-        { now, force }: { now: Date; force: boolean },
-        warnings: string[],
-    ): Promise<DigestOverdueSnapshot | null> {
-        const userIds = [
-            ...new Set([
-                ...requestedUsers(filters.departament).map(user => user.id),
-                ...digestPortalUserIds(day, planned).map(Number),
-            ]),
-        ];
-        return new DigestOverdueTasksLoader(
-            this.bitrix,
-            () => ({
-                domain: this.domain,
-                timezone: this.portalModel.getTimezone(),
-                taskGroupId: this.portalModel.getConfiguredSalesTaskGroupId(),
-            }),
-            this.partitions,
-            this.logger,
-        ).loadForDay(date, userIds, { now, force }, warnings);
     }
 
     /** Write-through конверта результата по выборке (воркер, снапшот). */

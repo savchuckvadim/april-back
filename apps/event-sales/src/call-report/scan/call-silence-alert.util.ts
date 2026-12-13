@@ -6,8 +6,8 @@ import type { VoximplantCallRow } from '../services/voximplant-calls.service';
 import {
     isWithinWorkingHours,
     type PortalWorkingHours,
-} from '../../shared/working-hours/working-hours.model';
-import { workingMinutesBefore } from '../../shared/working-hours/working-minutes.util';
+    workingMinutesBefore,
+} from '@lib/portal-working-hours';
 
 dayjs.extend(utc);
 dayjs.extend(timezone);

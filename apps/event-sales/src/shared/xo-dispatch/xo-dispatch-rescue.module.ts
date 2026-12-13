@@ -3,7 +3,7 @@ import { PBXModule } from '@/modules/pbx/pbx.module';
 import { RedisModule } from '@lib/core/redis/redis.module';
 import { PortalAppSettingsModule } from '@lib/portal-lib/store/app-settings/portal-app-settings.module';
 import { ColdHookV2Module } from '../../cold-hook-v2/hook.module';
-import { PortalWorkingHoursService } from '../working-hours/portal-working-hours.service';
+import { PortalWorkingHoursService } from '@lib/portal-working-hours';
 import { XoDispatchRescueService } from './xo-dispatch-rescue.service';
 import { XoDispatchRescueScheduler } from './xo-dispatch-rescue.scheduler';
 import { XoLaunchRegistryModule } from './launch/xo-launch-registry.module';

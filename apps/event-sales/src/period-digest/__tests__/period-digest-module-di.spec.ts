@@ -6,7 +6,7 @@ import {
 } from '../../shared/testing/module-di-graph.util';
 import { isWorkdayOf } from '../adapters/period-digest-calendar.adapter';
 import { PeriodDigestModule } from '../period-digest.module';
-import { fallbackWorkingHours } from '../../shared/working-hours/working-hours.model';
+import { fallbackWorkingHours } from '@lib/portal-working-hours';
 
 /**
  * Статическая проверка DI-графа модуля итогов периода: каждая зависимость

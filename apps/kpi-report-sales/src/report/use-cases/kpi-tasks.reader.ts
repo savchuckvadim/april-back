@@ -39,30 +39,71 @@ export interface KpiTasksBitrix {
     api: Pick<BitrixBaseApi, 'callBatchWithConcurrency'>;
 }
 
-/** Что читать: сотрудники, группа обзвона и границы срока задач. */
-export interface KpiTasksQuery {
-    domain: string;
-    departament: readonly BXUserDto[];
-    groupId: number;
-    /** Срок задачи `>=` (YYYY-MM-DD); не задан — без нижней границы. */
+/**
+ * Границы выборки задач сотрудника. Даты — то, что понимает фильтр
+ * `tasks.task.list`: YYYY-MM-DD либо ISO (момент).
+ */
+export interface KpiTasksRange {
+    /** Срок задачи `>=`; не задан — без нижней границы. */
     deadlineFrom?: string;
-    /** Срок задачи `<` (YYYY-MM-DD, эксклюзивно); не задан — без верхней границы. */
+    /** Срок задачи `<` (эксклюзивно); не задан — без верхней границы. */
     deadlineTo?: string;
+    /** Создана `<` (эксклюзивно). */
+    createdTo?: string;
+    /** Закрыта `>=`. */
+    closedFrom?: string;
+    /** Закрыта `<` (эксклюзивно). */
+    closedTo?: string;
+    /** Изменена `>=`. */
+    changedFrom?: string;
     /** Только открытые (не «ждёт контроля» и не «завершена»). */
     openOnly?: boolean;
 }
 
-const tasksKey = (userId: string | number, round: number): string =>
-    `tasks_user_${userId}_${round}`;
+/** Что читать: сотрудники, группа обзвона и границы выборки. */
+export interface KpiTasksQuery extends KpiTasksRange {
+    domain: string;
+    departament: readonly BXUserDto[];
+    groupId: number;
+}
+
+/** Сырые строки по сотрудникам и кого обрезал предохранитель страниц. */
+export interface KpiTasksRawResult {
+    /** userId → строки `tasks.task.list` без дублей по id (по всем выборкам). */
+    tasks: Map<string, Record<string, unknown>[]>;
+    /** Сотрудники, у которых какая-то выборка упёрлась в предохранитель. */
+    truncatedUserIds: string[];
+}
+
+/** Поток чтения: сотрудник × выборка, курсор `>ID`. */
+interface TasksStream {
+    userId: string;
+    range: number;
+    lastId: number;
+}
+
+/**
+ * Ключ команды: у первой выборки — прежний `tasks_user_{id}_{round}`, у
+ * следующих — с номером выборки (ключи одного батча обязаны различаться).
+ */
+const tasksKey = (stream: TasksStream, round: number): string =>
+    stream.range === 0
+        ? `tasks_user_${stream.userId}_${round}`
+        : `tasks_user_${stream.userId}_q${stream.range}_${round}`;
+
+const rowIdOf = (row: Readonly<Record<string, unknown>>): number => {
+    const id = Number(row['id'] ?? row['ID'] ?? 0);
+    return Number.isFinite(id) && id > 0 ? id : 0;
+};
 
 /**
  * Задачи группы обзвона по сотрудникам (ответственный), без подсчёта total
  * (start=-1): страницы по 50 идут по возрастанию ID (`>ID` последней), за
- * раунд — одна команда на сотрудника, у кого прошлая страница полная;
- * strict-батч + контроль полноты (пропавшая команда — исключение, тихо
- * неполной выборки нет). Раундов не больше предохранителя — дальше
- * предупреждение. По образцу DealAuditTasksReader (event-sales).
- * НЕ Injectable: инстанс Битрикса — параметр конструктора.
+ * раунд — одна команда на каждый поток «сотрудник × выборка», у которого
+ * прошлая страница полная; strict-батч + контроль полноты (пропавшая
+ * команда — исключение, тихо неполной выборки нет). Раундов не больше
+ * предохранителя — дальше предупреждение. По образцу DealAuditTasksReader
+ * (event-sales). НЕ Injectable: инстанс Битрикса — параметр конструктора.
  */
 export class KpiTasksReader {
     constructor(
@@ -71,25 +112,57 @@ export class KpiTasksReader {
         private readonly logger: Logger,
     ) {}
 
-    /** userId → задачи сотрудника. */
+    /** userId → задачи сотрудника (отчётный select). */
     async load(query: KpiTasksQuery): Promise<Map<string, ReportTaskRow[]>> {
-        const tasks = new Map<string, ReportTaskRow[]>(
+        const { tasks } = await this.loadRaw(
+            query,
+            [query],
+            REPORT_TASK_SELECT,
+        );
+        const rows = new Map<string, ReportTaskRow[]>();
+        for (const [userId, raw] of tasks) {
+            rows.set(
+                userId,
+                raw.flatMap(row => {
+                    const task = reportTaskRowOf(row, this.timezone);
+                    return task ? [task] : [];
+                }),
+            );
+        }
+        return rows;
+    }
+
+    /**
+     * Несколько выборок по тем же сотрудникам одним проходом раундов
+     * (команды всех потоков — в одних батчах), строки — сырые, со своим
+     * select, без дублей по id внутри сотрудника.
+     */
+    async loadRaw(
+        query: Pick<KpiTasksQuery, 'domain' | 'departament' | 'groupId'>,
+        ranges: readonly KpiTasksRange[],
+        select: readonly string[],
+    ): Promise<KpiTasksRawResult> {
+        const tasks = new Map<string, Record<string, unknown>[]>(
             query.departament.map(user => [String(user.ID), []]),
         );
-        let pending = query.departament.map(user => ({
-            userId: String(user.ID),
-            lastId: 0,
-        }));
+        const seen = new Map<string, Set<number>>();
+        let pending: TasksStream[] = query.departament.flatMap(user =>
+            ranges.map((_range, index) => ({
+                userId: String(user.ID),
+                range: index,
+                lastId: 0,
+            })),
+        );
         for (
             let round = 0;
             pending.length && round < KPI_REPORT_TASKS_PAGES_CAP;
             round += 1
         ) {
-            for (const entry of pending) {
+            for (const stream of pending) {
                 this.bitrix.batch.task.getList(
-                    tasksKey(entry.userId, round),
-                    this.filterOf(query, entry.userId, entry.lastId),
-                    REPORT_TASK_SELECT,
+                    tasksKey(stream, round),
+                    this.filterOf(query.groupId, ranges[stream.range], stream),
+                    [...select],
                     { id: 'asc' },
                     -1,
                 );
@@ -101,54 +174,68 @@ export class KpiTasksReader {
             );
             assertBatchComplete(
                 merged,
-                pending.map(entry => tasksKey(entry.userId, round)),
+                pending.map(stream => tasksKey(stream, round)),
                 KPI_REPORT_TASKS_BATCH_CONTEXT,
             );
-            const next: typeof pending = [];
-            for (const entry of pending) {
+            const next: TasksStream[] = [];
+            for (const stream of pending) {
                 const raw = reportTaskRowsOf(
-                    merged.result[tasksKey(entry.userId, round)],
+                    merged.result[tasksKey(stream, round)],
                 );
-                const rows = raw.flatMap(row => {
-                    const task = reportTaskRowOf(row, this.timezone);
-                    return task ? [task] : [];
-                });
-                tasks.get(entry.userId)?.push(...rows);
-                const lastId = Math.max(entry.lastId, ...rows.map(r => r.id));
+                const ids = seen.get(stream.userId) ?? new Set<number>();
+                seen.set(stream.userId, ids);
+                let lastId = stream.lastId;
+                for (const row of raw) {
+                    const id = rowIdOf(row);
+                    if (!id) continue;
+                    lastId = Math.max(lastId, id);
+                    if (ids.has(id)) continue;
+                    ids.add(id);
+                    tasks.get(stream.userId)?.push(row);
+                }
                 if (
                     raw.length >= BITRIX_LIST_PAGE_SIZE &&
-                    lastId > entry.lastId
+                    lastId > stream.lastId
                 ) {
-                    next.push({ userId: entry.userId, lastId });
+                    next.push({ ...stream, lastId });
                 }
             }
             pending = next;
         }
-        if (pending.length) {
+        const truncatedUserIds = [
+            ...new Set(pending.map(stream => stream.userId)),
+        ];
+        if (truncatedUserIds.length) {
             this.logger.warn(
                 `[${query.domain}] задачи группы обзвона: у сотрудников ` +
-                    `${pending.map(entry => entry.userId).join(', ')} больше ` +
+                    `${truncatedUserIds.join(', ')} больше ` +
                     `${KPI_REPORT_TASKS_PAGES_CAP * BITRIX_LIST_PAGE_SIZE} задач ` +
                     'за период — учтены первые, просрочки занижены',
             );
         }
-        return tasks;
+        return { tasks, truncatedUserIds };
     }
 
     private filterOf(
-        query: KpiTasksQuery,
-        userId: string,
-        lastId: number,
+        groupId: number,
+        range: KpiTasksRange,
+        stream: TasksStream,
     ): ITaskFilter {
         return {
-            RESPONSIBLE_ID: userId,
-            GROUP_ID: query.groupId,
-            ...(query.deadlineFrom ? { '>=DEADLINE': query.deadlineFrom } : {}),
-            ...(query.deadlineTo ? { '<DEADLINE': query.deadlineTo } : {}),
-            ...(query.openOnly
+            RESPONSIBLE_ID: stream.userId,
+            GROUP_ID: groupId,
+            ...(range.deadlineFrom ? { '>=DEADLINE': range.deadlineFrom } : {}),
+            ...(range.deadlineTo ? { '<DEADLINE': range.deadlineTo } : {}),
+            ...(range.createdTo ? { '<CREATED_DATE': range.createdTo } : {}),
+            ...(range.closedFrom ? { '>=CLOSED_DATE': range.closedFrom } : {}),
+            ...(range.closedTo ? { '<CLOSED_DATE': range.closedTo } : {}),
+            ...(range.changedFrom
+                ? { '>=CHANGED_DATE': range.changedFrom }
+                : {}),
+            ...(range.openOnly
                 ? { '!REAL_STATUS': [...REPORT_TASK_CLOSED_STATUSES] }
                 : {}),
-            '>ID': lastId,
+            '>ID': stream.lastId,
         };
     }
 }

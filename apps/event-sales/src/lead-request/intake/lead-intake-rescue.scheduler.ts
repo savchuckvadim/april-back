@@ -9,7 +9,7 @@ import {
     PortalAppSettingsService,
 } from '@lib/portal-lib/store/app-settings';
 import { LeadIntakeRescueService } from './lead-intake-rescue.service';
-import { PortalWorkingHoursService } from '../../shared/working-hours/portal-working-hours.service';
+import { PortalWorkingHoursService } from '@lib/portal-working-hours';
 
 const LOCK_KEY = 'lead-request:intake-rescue-lock';
 const LOCK_TTL_SEC = 25 * 60;

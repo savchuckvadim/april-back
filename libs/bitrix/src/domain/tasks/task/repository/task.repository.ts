@@ -8,6 +8,7 @@ import {
     IBXTask,
     ITaskCommentAddFields,
 } from '../interface/task.interface';
+import { IBXTaskHistoryListRequest } from '../interface/task-history.interface';
 
 export class BxTaskRepository {
     constructor(private readonly bxApi: BitrixBaseApi) {}
@@ -548,14 +549,29 @@ export class BxTaskRepository {
     }
 
     /**
-     * Получает историю задачи
+     * История изменений задачи (`tasks.task.history.list`): параметры —
+     * как в документации, ответ `{ list: [...] }`.
      */
-    async historyList(taskId: number | string, start?: number) {
+    async historyList(request: IBXTaskHistoryListRequest) {
         return this.bxApi.callType(
             EBxNamespace.TASKS,
             EBXEntity.TASK,
             EBxMethod.HISTORY_LIST,
-            { taskId, start },
+            request,
+        );
+    }
+
+    /**
+     * История изменений задачи (batch): одна задача на команду —
+     * `taskId` у метода единственный.
+     */
+    historyListBtch(cmdCode: string, request: IBXTaskHistoryListRequest) {
+        return this.bxApi.addCmdBatchType(
+            cmdCode,
+            EBxNamespace.TASKS,
+            EBXEntity.TASK,
+            EBxMethod.HISTORY_LIST,
+            request,
         );
     }
 

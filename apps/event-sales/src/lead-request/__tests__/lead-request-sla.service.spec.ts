@@ -1,5 +1,5 @@
 import { LeadRequestSlaService } from '../sla/lead-request-sla.service';
-import { PortalWorkingHours } from '../../shared/working-hours/working-hours.model';
+import { PortalWorkingHours } from '@lib/portal-working-hours';
 
 /** Круглосуточный график: рабочие минуты = календарные (прежние тесты). */
 const ROUND_THE_CLOCK: PortalWorkingHours = {

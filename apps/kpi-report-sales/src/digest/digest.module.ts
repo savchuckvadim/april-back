@@ -2,25 +2,47 @@ import { Module } from '@nestjs/common';
 import { PBXModule } from 'src/modules/pbx/pbx.module';
 import { QueueModule } from 'src/modules/queue/queue.module';
 import { WsModule } from '@/core/ws/ws.module';
+import { PortalSessionModule } from '@lib/auth';
+import { PortalAppSettingsModule } from '@lib/portal-lib/store/app-settings';
+import { PortalWorkingHoursModule } from '@lib/portal-working-hours';
 import { ReportModule } from '../report';
 import { KpiDigestController } from './controllers/digest.controller';
+import { KpiDigestTasksController } from './controllers/digest-tasks.controller';
 import { KpiDigestQueueProcessor } from './queue/digest.processor';
 import { DigestPartitionCacheService } from './cache/digest-partition-cache.service';
+import { DigestTasksListService } from './services/digest-tasks-list.service';
+import { DigestTasksSettingsReader } from './services/digest-tasks-settings.reader';
 
 /**
  * Дневной дайджест ОП (тег Swagger «Sales Report», ручки
- * kpi-report/digest/get и kpi-report/digest/cache/reset).
+ * kpi-report/digest/get, kpi-report/digest/cache/reset и
+ * kpi-report/digest/tasks — задачи за числом).
  *
  * Режим — только очередь: конверт результата в AppCache через
  * ReportResultCacheService (из ReportModule), партиции дня — свой
  * DigestPartitionCacheService, compute — в KpiDigestQueueProcessor.
  * DigestUseCase создаётся per-domain через `new` (правило CLAUDE.md про
  * race condition c this.bitrix); в providers — только @Injectable без
- * bitrix-состояния.
+ * bitrix-состояния. Задачи дня: настройка портала (PortalAppSettingsModule —
+ * только сервис), график портала (PortalWorkingHoursModule), сессия портала
+ * для ручки списка (PortalSessionModule — guard без контроллера).
  */
 @Module({
-    imports: [PBXModule, QueueModule, WsModule, ReportModule],
-    controllers: [KpiDigestController],
-    providers: [KpiDigestQueueProcessor, DigestPartitionCacheService],
+    imports: [
+        PBXModule,
+        QueueModule,
+        WsModule,
+        ReportModule,
+        PortalAppSettingsModule,
+        PortalWorkingHoursModule,
+        PortalSessionModule,
+    ],
+    controllers: [KpiDigestController, KpiDigestTasksController],
+    providers: [
+        KpiDigestQueueProcessor,
+        DigestPartitionCacheService,
+        DigestTasksSettingsReader,
+        DigestTasksListService,
+    ],
 })
 export class DigestModule {}

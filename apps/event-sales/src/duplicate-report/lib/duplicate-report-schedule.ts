@@ -3,10 +3,10 @@ import utc from 'dayjs/plugin/utc';
 import timezone from 'dayjs/plugin/timezone';
 import { ETimeZone } from '@lib/shared/lib/date';
 import {
+    addWorkingMinutes,
     nextWorkingMoment,
     PortalWorkingHours,
-} from '../../shared/working-hours/working-hours.model';
-import { addWorkingMinutes } from '../../shared/working-hours/working-minutes.util';
+} from '@lib/portal-working-hours';
 import {
     DuplicateReportPeriod,
     DuplicateReportSchedule,

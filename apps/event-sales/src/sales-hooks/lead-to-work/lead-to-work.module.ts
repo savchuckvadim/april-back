@@ -9,7 +9,7 @@ import { PortalAppSettingsModule } from '@lib/portal-lib/store/app-settings/port
 import { PortalFieldsModule } from '../../shared/portal-fields';
 import { UserNameResolver } from '../../shared/lead-request/user-name.resolver';
 import { LeadToWorkDuplicateCheckService } from './services/lead-to-work-duplicate-check.service';
-import { PortalWorkingHoursService } from '../../shared/working-hours/portal-working-hours.service';
+import { PortalWorkingHoursService } from '@lib/portal-working-hours';
 import { PBXModule } from '@/modules/pbx/pbx.module';
 import { ActiveStaffModule } from '../../shared/active-staff';
 import { PbxDuplicateModule } from '@lib/portal-lib/pbx-duplicate';

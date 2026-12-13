@@ -403,6 +403,15 @@
         "tsConfigPath": "libs/ru-work-calendar/tsconfig.lib.json"
       }
     },
+    "portal-working-hours": {
+      "type": "library",
+      "root": "libs/portal-working-hours",
+      "entryFile": "index",
+      "sourceRoot": "libs/portal-working-hours/src",
+      "compilerOptions": {
+        "tsConfigPath": "libs/portal-working-hours/tsconfig.lib.json"
+      }
+    },
     "rop-reports": {
       "type": "library",
       "root": "libs/rop-reports",
