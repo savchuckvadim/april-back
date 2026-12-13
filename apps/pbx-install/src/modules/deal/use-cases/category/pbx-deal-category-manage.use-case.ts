@@ -14,6 +14,7 @@ import {
 import { InstallCategorySyncService } from '@app/pbx-install/category/install-category-sync.service';
 import { InstallStageSyncService } from '@app/pbx-install/stage/install-stage-sync.service';
 import { DealCategoryStageStrategy } from '../../services/categories/deal-category-stage.strategy';
+import { PortalOnlineCacheService } from '@lib/portal-lib/store/portal-online-cache.service';
 import {
     PbxDealPortalResolverService,
     ResolvedPortalDeal,
@@ -69,6 +70,7 @@ export class PbxDealCategoryManageUseCase {
         private readonly categorySync: InstallCategorySyncService,
         private readonly stageSync: InstallStageSyncService,
         private readonly strategy: DealCategoryStageStrategy,
+        private readonly portalCache: PortalOnlineCacheService,
     ) {}
 
     async deleteCategories(
@@ -132,6 +134,7 @@ export class PbxDealCategoryManageUseCase {
                 notFoundCodes,
             });
         }
+        await this.forgetPortals(results);
         return results;
     }
 
@@ -207,6 +210,7 @@ export class PbxDealCategoryManageUseCase {
 
             results.push({ domain, portalId, bx: bxResult, db });
         }
+        await this.forgetPortals(results);
         return results;
     }
 
@@ -283,6 +287,7 @@ export class PbxDealCategoryManageUseCase {
 
             results.push({ domain, portalId, bx: bxResult, db });
         }
+        await this.forgetPortals(results);
         return results;
     }
 
@@ -333,6 +338,18 @@ export class PbxDealCategoryManageUseCase {
         const rows = normalizeStatusListResult(list.result);
         const row = rows.find(r => r.STATUS_ID === statusId) ?? null;
         return { statusId, row };
+    }
+
+    /**
+     * Сброс слепка портала (Redis, до 10 ч) у тронутых порталов: иначе
+     * приложения видят удалённые и переименованные воронки и стадии прежними.
+     */
+    private async forgetPortals(
+        results: readonly { domain: string }[],
+    ): Promise<void> {
+        for (const domain of new Set(results.map(result => result.domain))) {
+            await this.portalCache.invalidate(domain);
+        }
     }
 }
 

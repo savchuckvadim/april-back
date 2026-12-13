@@ -16,6 +16,7 @@ import {
     OnecMatchedInvoiceDto,
     OnecPaymentOperationDto,
 } from '../dto/onec-payment-response.dto';
+import { describeOnecRecord, onecTelegram } from '../lib/onec-trace';
 
 /** Повторы задания: Битрикс или база могли моргнуть. */
 export const ONEC_PAYMENT_JOB_OPTIONS = {
@@ -26,6 +27,8 @@ export const ONEC_PAYMENT_JOB_OPTIONS = {
 /** Задание очереди: строка операции, которую обработать. */
 export interface OnecPaymentJob {
     readonly operationId: string;
+    /** Домен портала — для журнала обмена в Telegram; в старых заданиях нет. */
+    readonly domain?: string;
 }
 
 const toIso = (value: Date | null): string | null =>
@@ -53,16 +56,26 @@ export class OnecPaymentService {
         portal: OnecPortal,
         input: OnecPaymentInput,
     ): Promise<OnecPaymentOperationDto> {
-        const { record, created } = await this.payments.accept(
+        const { record, created, reopened } = await this.payments.accept(
             portal.portalId,
             input,
         );
-        if (created || record.state === ONEC_PAYMENT_STATE.failed) {
-            await this.enqueue(record.id);
-            this.logger.log(
-                `${portal.domain}: оплата 1С ${record.paymentId} (${record.status}) принята, операция ${record.id}`,
-            );
+        const requeued = !created && record.state === ONEC_PAYMENT_STATE.failed;
+        if (created || reopened || requeued) {
+            await this.enqueue(record.id, portal.domain);
         }
+        this.logger.log(
+            `${portal.domain}: приём оплаты 1С — ${
+                created
+                    ? `новая операция ${record.id}, в очереди`
+                    : reopened
+                      ? `повторное проведение: по этому платежу после «${record.status}» был противоположный статус — операция ${record.id} открыта заново, счёт ищется с нуля, в очереди`
+                      : requeued
+                        ? `повтор упавшей операции ${record.id} (${record.error ?? 'без причины'}) — в очереди заново`
+                        : `повтор: прежняя операция ${record.id}, state ${record.state}, новой не создано`
+            }\n${describeOnecRecord(record)}`,
+            onecTelegram(portal.domain),
+        );
         return this.toOperation(record);
     }
 
@@ -94,8 +107,8 @@ export class OnecPaymentService {
         };
     }
 
-    private async enqueue(operationId: string): Promise<void> {
-        const job: OnecPaymentJob = { operationId };
+    private async enqueue(operationId: string, domain: string): Promise<void> {
+        const job: OnecPaymentJob = { operationId, domain };
         await this.dispatcher.dispatch(
             QueueNames.ONEC_PAYMENTS,
             JobNames.ONEC_PAYMENT_PROCESS,

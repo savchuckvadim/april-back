@@ -90,6 +90,21 @@ export class KonstructorInvoicePrismaRepository
         return row ? toIssuedInvoice(row) : null;
     }
 
+    async findIssued(
+        providerRqId: number,
+        number: string,
+    ): Promise<IssuedInvoice | null> {
+        const row = await this.prisma.konstructorInvoice.findUnique({
+            where: {
+                providerRqId_number: {
+                    providerRqId: convertToBigint(providerRqId),
+                    number,
+                },
+            },
+        });
+        return row ? toIssuedInvoice(row) : null;
+    }
+
     async findPortalId(domain: string): Promise<number | null> {
         const portal = await this.prisma.portal.findFirst({
             where: { domain },

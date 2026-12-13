@@ -1,4 +1,10 @@
-import { Controller, Get, Query, UseGuards } from '@nestjs/common';
+import {
+    Controller,
+    Get,
+    Query,
+    UseGuards,
+    UseInterceptors,
+} from '@nestjs/common';
 import {
     ApiBearerAuth,
     ApiForbiddenResponse,
@@ -10,6 +16,7 @@ import {
 import { pageResult, resolvePage } from '@lib/shared';
 import { KonstructorInvoiceService } from '@app/konstructor/modules/konstructor-invoice';
 import { OnecKeyGuard } from '../guards/onec-key.guard';
+import { OnecTraceInterceptor } from '../interceptors/onec-trace.interceptor';
 import { CurrentOnecPortal } from '../guards/onec-portal.decorator';
 import {
     OnecInvoiceListDto,
@@ -31,6 +38,8 @@ import { OnecPortal } from '../type/onec-payment.type';
     description: 'На портале не включены «Счета и оплаты из 1С»',
 })
 @UseGuards(OnecKeyGuard)
+// каждый запрос 1С и ответ на него — в Telegram
+@UseInterceptors(OnecTraceInterceptor)
 @Controller('onec')
 export class OnecInvoicesController {
     constructor(private readonly invoices: KonstructorInvoiceService) {}

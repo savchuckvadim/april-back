@@ -9,6 +9,7 @@ import {
     Post,
     Query,
     UseGuards,
+    UseInterceptors,
 } from '@nestjs/common';
 import {
     ApiAcceptedResponse,
@@ -21,6 +22,7 @@ import {
 } from '@nestjs/swagger';
 import { pageResult, resolvePage } from '@lib/shared';
 import { OnecKeyGuard } from '../guards/onec-key.guard';
+import { OnecTraceInterceptor } from '../interceptors/onec-trace.interceptor';
 import { CurrentOnecPortal } from '../guards/onec-portal.decorator';
 import { OnecPaymentService } from '../services/onec-payment.service';
 import { ONEC_LIST_PAGE } from '../lib/onec-list-page';
@@ -46,6 +48,8 @@ import { OnecPortal } from '../type/onec-payment.type';
     description: 'На портале не включены «Счета и оплаты из 1С»',
 })
 @UseGuards(OnecKeyGuard)
+// каждый запрос 1С и ответ на него — в Telegram
+@UseInterceptors(OnecTraceInterceptor)
 @Controller('onec')
 export class OnecPaymentsController {
     constructor(private readonly payments: OnecPaymentService) {}

@@ -15,6 +15,7 @@ import {
     KonstructorInvoiceService,
 } from '@app/konstructor/modules/konstructor-invoice';
 import { OnecPaymentRecord } from '../type/onec-payment.type';
+import { onecTelegram } from '../lib/onec-trace';
 
 const isoDay = (value: Date): string => value.toISOString().slice(0, 10);
 
@@ -49,7 +50,7 @@ export const dealPaidTotal = (
  */
 @Injectable()
 export class OnecInvoicePaymentPublisher {
-    private readonly logger = new Logger(OnecInvoicePaymentPublisher.name);
+    private readonly logger = new Logger('1С: обмен');
 
     constructor(
         private readonly invoices: KonstructorInvoiceService,
@@ -90,7 +91,11 @@ export class OnecInvoicePaymentPublisher {
             { attempts: 1 },
         );
         this.logger.log(
-            `${event.domain}: событие «${status === SALES_INVOICE_PAYMENT_STATUS.paid ? 'счёт оплачен' : 'оплата отменена'}» ${event.eventId} поставлено (сделка ${event.dealId}, счёт № ${event.invoiceNumber})`,
+            `${event.domain}: событие «${status === SALES_INVOICE_PAYMENT_STATUS.paid ? 'счёт оплачен' : 'оплата отменена'}» ${event.eventId} поставлено в поток продаж (event-sales)` +
+                `\nсделка ${event.dealId}, счёт № ${event.invoiceNumber}, ${event.invoiceDescription}` +
+                `\nсумма ${event.paymentSum}, дата ${event.paymentDate}` +
+                `\nоплачено по сделке: ${event.dealPaid ? `${event.dealPaid.sum} на ${event.dealPaid.date}` : 'ничего (поля оплаты очистятся)'}`,
+            onecTelegram(event.domain),
         );
     }
 }

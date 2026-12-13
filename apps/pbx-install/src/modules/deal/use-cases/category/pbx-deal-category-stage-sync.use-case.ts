@@ -10,6 +10,7 @@ import { ParseCategoryService } from '../../services/categories/parse-category.s
 import { PbxDealPortalResolverService } from '../../services/categories/pbx-deal-portal-resolver.service';
 import { DealCategoryStageStrategy } from '../../services/categories/deal-category-stage.strategy';
 import { SyncDealCategoryStageDto } from '../../dto/manage-deal-category.dto';
+import { PortalOnlineCacheService } from '@lib/portal-lib/store/portal-online-cache.service';
 
 /** Итог поштучной синхронизации стадии на одном портале. */
 export interface PerPortalStageSyncResult {
@@ -47,6 +48,7 @@ export class PbxDealCategoryStageSyncUseCase {
         private readonly resolver: PbxDealPortalResolverService,
         private readonly stageSync: InstallStageSyncService,
         private readonly strategy: DealCategoryStageStrategy,
+        private readonly portalCache: PortalOnlineCacheService,
     ) {}
 
     async syncStage(
@@ -144,6 +146,8 @@ export class PbxDealCategoryStageSyncUseCase {
                 strategy: this.strategy,
                 reorder: dto.reorder ?? true,
             });
+            // слепок портала в Redis живёт до 10 ч: без сброса стадию не увидят
+            await this.portalCache.invalidate(domain);
             return { domain, portalId, ok: true, result };
         } catch (e) {
             // Описание Битрикса из тела ответа, а не «status code 400».

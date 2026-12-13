@@ -14,13 +14,22 @@ import { composeStageId } from '../../../event-report/services/deal/deal-target-
 import { findSalesBaseStage } from '../../../sales-hooks/lead-to-work/lib/xo-takeover-notice';
 import { EventDocumentWriteError } from '../../lib/event-document-write.error';
 import { INVOICE_PAYMENT_CMD } from '../constants/invoice-payment.const';
-import { buildInvoicePaymentFields } from '../lib/invoice-payment-fields';
+import {
+    buildInvoicePaymentFields,
+    missingInvoicePaymentFields,
+} from '../lib/invoice-payment-fields';
 import { buildInvoicePaymentKpi } from '../lib/invoice-payment-kpi';
 import { resolvePaymentStageMove } from '../lib/invoice-payment-stage';
 import {
     buildInvoicePaymentComment,
     buildInvoicePaymentMessage,
 } from '../lib/invoice-payment-texts';
+
+/** Решение по стадии и пояснение для журнала. */
+interface StageDecision {
+    readonly fields: Record<string, string>;
+    readonly note: string;
+}
 
 const positiveOrNull = (value: unknown): number | null => {
     const parsed = Number(value);
@@ -59,10 +68,16 @@ export class InvoicePaymentUseCase {
         const responsibleId = positiveOrNull(deal.ASSIGNED_BY_ID) ?? 1;
         const isPaid = event.status === SALES_INVOICE_PAYMENT_STATUS.paid;
         const buffer = new SalesBatchGroupBuffer(bitrix, { strict: true });
+        // итог события — одним сообщением в журнал обмена (Telegram)
+        const report: string[] = [];
 
-        this.queueDeal(bitrix, portal, event, deal, buffer);
+        report.push(this.queueDeal(bitrix, portal, event, deal, buffer));
         if (companyId) {
-            this.queueCompany(bitrix, portal, event, companyId, buffer);
+            report.push(
+                this.queueCompany(bitrix, portal, event, companyId, buffer),
+            );
+        } else {
+            report.push('компании у сделки нет — поля компании не пишутся');
         }
         if (isPaid) {
             await new KpiListFlowService(bitrix, portal).flowDedup(
@@ -72,6 +87,9 @@ export class InvoicePaymentUseCase {
                     crmDateTime: new PBXDateTime(portal).nowCrmDateTime(),
                 }),
                 buffer,
+            );
+            report.push(
+                '«ОП KPI» и «ОП История»: строка «Счет оплачен» (повтор не дублирует)',
             );
         }
         buffer.queue(() =>
@@ -90,9 +108,18 @@ export class InvoicePaymentUseCase {
         try {
             await buffer.flush();
         } catch (error) {
+            this.logger.error(
+                `[invoice-payment] ${event.domain}: запись в Битрикс упала (сделка ${event.dealId}, счёт № ${event.invoiceNumber}) — часть команд могла пройти\n${report.join('\n')}`,
+                { telegram: true, domain: event.domain, onec: true },
+            );
             throw new EventDocumentWriteError(error);
         }
-        await this.notify(bitrix, event, responsibleId);
+        report.push('комментарий в ленту сделки: записан');
+        report.push(await this.notify(bitrix, event, responsibleId));
+        this.logger.log(
+            `[invoice-payment] ${event.domain}: «${isPaid ? 'счёт оплачен' : 'оплата отменена'}» записано в сделку ${event.dealId} (счёт № ${event.invoiceNumber}, событие ${event.eventId})\n${report.join('\n')}`,
+            { telegram: true, domain: event.domain, onec: true },
+        );
     }
 
     private queueDeal(
@@ -101,12 +128,18 @@ export class InvoicePaymentUseCase {
         event: SalesInvoicePaymentJobData,
         deal: IBXDeal,
         buffer: SalesBatchGroupBuffer,
-    ): void {
+    ): string {
+        const stage = this.stageFields(portal, event, deal);
         const fields = {
             ...buildInvoicePaymentFields(event, portal, 'deal'),
-            ...this.stageFields(portal, event, deal),
+            ...stage.fields,
         };
-        if (!Object.keys(fields).length) return;
+        const missing = missingInvoicePaymentFields(portal, 'deal');
+        const notes = [
+            `стадия: ${stage.note}`,
+            `поля сделки: ${this.describeFields(fields, stage.fields)}${missing.length ? `; нет на портале: ${missing.join(', ')}` : ''}`,
+        ];
+        if (!Object.keys(fields).length) return notes.join('\n');
         buffer.queue(() =>
             bitrix.batch.deal.update(
                 INVOICE_PAYMENT_CMD.deal,
@@ -114,6 +147,25 @@ export class InvoicePaymentUseCase {
                 fields,
             ),
         );
+        return notes.join('\n');
+    }
+
+    /** Что уходит в карточку: UF-поля и смена стадии. */
+    private describeFields(
+        fields: Record<string, string>,
+        stageFields: Record<string, string> = {},
+    ): string {
+        const entries = Object.entries(fields).filter(
+            ([key]) => !(key in stageFields),
+        );
+        return entries.length
+            ? entries
+                  .map(
+                      ([key, value]) =>
+                          `${key}=${value === '' ? 'пусто' : value}`,
+                  )
+                  .join(', ')
+            : 'нечего писать';
     }
 
     private queueCompany(
@@ -122,9 +174,11 @@ export class InvoicePaymentUseCase {
         event: SalesInvoicePaymentJobData,
         companyId: number,
         buffer: SalesBatchGroupBuffer,
-    ): void {
+    ): string {
         const fields = buildInvoicePaymentFields(event, portal, 'company');
-        if (!Object.keys(fields).length) return;
+        const missing = missingInvoicePaymentFields(portal, 'company');
+        const note = `поля компании ${companyId}: ${this.describeFields(fields)}${missing.length ? `; нет на портале: ${missing.join(', ')}` : ''}`;
+        if (!Object.keys(fields).length) return note;
         buffer.queue(() =>
             bitrix.batch.company.update(
                 INVOICE_PAYMENT_CMD.company,
@@ -132,39 +186,65 @@ export class InvoicePaymentUseCase {
                 fields,
             ),
         );
+        return note;
     }
 
-    /** Стадия «Оплачен»; только по оплате и только вперёд. */
+    /**
+     * Стадия «Оплачен»; только по оплате и только вперёд. Пояснение — почему
+     * сдвинули или нет: стадии берутся из модели портала, и только что
+     * установленная стадия видна не сразу (модель кэшируется).
+     */
     private stageFields(
         portal: PortalModel,
         event: SalesInvoicePaymentJobData,
         deal: IBXDeal,
-    ): Record<string, string> {
-        if (event.status !== SALES_INVOICE_PAYMENT_STATUS.paid) return {};
+    ): StageDecision {
+        const keep = (note: string): StageDecision => ({ fields: {}, note });
+        if (event.status !== SALES_INVOICE_PAYMENT_STATUS.paid) {
+            return keep(
+                `отмена оплаты стадию не двигает (сейчас ${deal.STAGE_ID})`,
+            );
+        }
         const category = portal.getDealCategoryByCode(
             PbxDealCategoryCodeEnum.sales_base,
         );
-        if (
-            !category ||
-            String(deal.CATEGORY_ID) !== String(category.bitrixId)
-        ) {
-            this.logger.warn(
-                `[invoice-payment] ${event.domain}: сделка ${event.dealId} не в воронке «ОП Основная» — стадия не меняется`,
+        if (!category) {
+            return keep(
+                'воронки «ОП Основная» нет в модели портала — не меняется',
             );
-            return {};
         }
-        const targetCode = resolvePaymentStageMove(
-            findSalesBaseStage(category.stages, deal.STAGE_ID)?.code ?? null,
-        );
-        if (!targetCode) return {};
+        if (String(deal.CATEGORY_ID) !== String(category.bitrixId)) {
+            return keep(
+                `сделка в воронке ${deal.CATEGORY_ID}, «ОП Основная» — ${category.bitrixId}: не меняется`,
+            );
+        }
+        const stageCodes = category.stages
+            .map(stage => `${stage.code}=${stage.bitrixId}`)
+            .join(', ');
+        const current = findSalesBaseStage(category.stages, deal.STAGE_ID);
+        if (!current) {
+            return keep(
+                `текущая ${deal.STAGE_ID} не найдена среди стадий модели портала — не меняется (в модели: ${stageCodes || 'пусто'})`,
+            );
+        }
+        const targetCode = resolvePaymentStageMove(current.code);
+        if (!targetCode) {
+            return keep(
+                `сделка уже на «${current.name ?? current.code}» (${current.code}) — назад не двигаем`,
+            );
+        }
         const target = category.stages.find(stage => stage.code === targetCode);
         if (!target) {
-            this.logger.warn(
-                `[invoice-payment] ${event.domain}: стадия ${targetCode} не установлена в воронке «ОП Основная» — сделка не передвинута`,
+            return keep(
+                `стадии ${targetCode} нет в модели портала — не передвинута (в модели: ${stageCodes || 'пусто'}). Если стадию только что установили, модель портала ещё старая`,
             );
-            return {};
         }
-        return { STAGE_ID: composeStageId(category.bitrixId, target.bitrixId) };
+        return {
+            fields: {
+                STAGE_ID: composeStageId(category.bitrixId, target.bitrixId),
+            },
+            note: `«${current.name ?? current.code}» → «${target.name ?? target.code}» (${composeStageId(category.bitrixId, target.bitrixId)})`,
+        };
     }
 
     /**
@@ -175,16 +255,20 @@ export class InvoicePaymentUseCase {
         bitrix: BitrixService,
         event: SalesInvoicePaymentJobData,
         responsibleId: number,
-    ): Promise<void> {
+    ): Promise<string> {
         try {
             await bitrix.message.add({
                 DIALOG_ID: String(responsibleId),
                 MESSAGE: buildInvoicePaymentMessage(event),
             });
+            return `сообщение ответственному ${responsibleId}: отправлено`;
         } catch (error) {
+            const reason =
+                error instanceof Error ? error.message : String(error);
             this.logger.warn(
-                `[invoice-payment] ${event.domain}: сообщение сотруднику ${responsibleId} не доставлено: ${error instanceof Error ? error.message : String(error)}`,
+                `[invoice-payment] ${event.domain}: сообщение сотруднику ${responsibleId} не доставлено: ${reason}`,
             );
+            return `сообщение ответственному ${responsibleId}: не доставлено (${reason})`;
         }
     }
 }

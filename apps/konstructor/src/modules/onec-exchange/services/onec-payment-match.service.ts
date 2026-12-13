@@ -14,6 +14,7 @@ import {
 } from '../type/onec-payment.type';
 import { extractInvoiceNumbers } from '../lib/extract-invoice-numbers';
 import { OnecInvoicePaymentPublisher } from './onec-invoice-payment-publisher.service';
+import { describeOnecRecord, onecTelegram } from '../lib/onec-trace';
 
 /** Найденные счета и способ, которым их нашли. */
 interface FoundInvoices {
@@ -38,6 +39,10 @@ const UNMATCHED: PaymentOutcome = {
     },
     invoices: [],
 };
+
+/** Счёт в журнале обработки: номер, сделка, сумма и оплата. */
+const describeInvoice = (invoice: IssuedInvoice): string =>
+    `№ ${invoice.number} (сделка ${invoice.dealId}, сумма ${invoice.sum}, статус ${invoice.status}${invoice.paidSum !== null ? `, оплачено ${invoice.paidSum}` : ''})`;
 
 /**
  * Обработка оплаты из 1С (воркер очереди `onec-payments`): найти счёт в
@@ -68,29 +73,50 @@ export class OnecPaymentMatchService {
      * задание. Найденный счёт при этом в строке сохраняется, и повтор берёт
      * его же, а не ищет заново (по ИНН и сумме оплаченный счёт уже не найти).
      */
-    async process(id: string): Promise<OnecPaymentRecord | null> {
+    async process(
+        id: string,
+        domain: string | null = null,
+    ): Promise<OnecPaymentRecord | null> {
         const record = await this.payments.findById(id);
         if (!record) {
-            this.logger.warn(`Оплата 1С ${id} не найдена: строки операции нет`);
+            this.logger.warn(
+                `Оплата 1С ${id} не найдена: строки операции нет`,
+                onecTelegram(null),
+            );
             return null;
         }
 
+        // шаги поиска: почему счёт нашёлся или нет — в журнал обработки
+        const trail: string[] = [];
         let outcome: PaymentOutcome | null = null;
         try {
             outcome =
                 record.status === ONEC_PAYMENT_STATUS.cancelled
-                    ? await this.cancel(record)
-                    : await this.pay(record);
+                    ? await this.cancel(record, trail)
+                    : await this.pay(record, trail);
             await this.payments.saveResult(id, outcome.result);
             for (const invoice of outcome.invoices) {
                 await this.publisher.publish(record, invoice, record.status);
             }
             this.logger.log(
-                `Оплата 1С ${record.paymentId} (${record.status}): ${outcome.result.state}${outcome.result.matchType ? `, ${outcome.result.matchType}` : ''}`,
+                `${domain ?? '?'}: оплата 1С, операция ${id}: ${outcome.result.state}${outcome.result.matchType ? ` по ${outcome.result.matchType}` : ''}` +
+                    `\n${describeOnecRecord(record)}` +
+                    `\nпоиск: ${trail.length ? trail.join('; ') : '—'}` +
+                    `\nсчета ${record.status === ONEC_PAYMENT_STATUS.cancelled ? '(оплата снята)' : '(оплата отмечена)'}: ${outcome.invoices.length ? outcome.invoices.map(describeInvoice).join(', ') : 'нет'}` +
+                    (outcome.invoices.length
+                        ? `\nсобытий в поток продаж: ${outcome.invoices.length}`
+                        : ''),
+                onecTelegram(domain),
             );
         } catch (error) {
             const message =
                 error instanceof Error ? error.message : String(error);
+            this.logger.error(
+                `${domain ?? '?'}: оплата 1С, операция ${id}: сбой обработки — ${message}` +
+                    `\n${describeOnecRecord(record)}` +
+                    `\nпоиск: ${trail.length ? trail.join('; ') : '—'}`,
+                onecTelegram(domain),
+            );
             await this.payments.saveResult(id, {
                 state: ONEC_PAYMENT_STATE.failed,
                 matchType: outcome?.result.matchType ?? record.matchType,
@@ -102,10 +128,13 @@ export class OnecPaymentMatchService {
         return this.payments.findById(id);
     }
 
-    private async pay(record: OnecPaymentRecord): Promise<PaymentOutcome> {
+    private async pay(
+        record: OnecPaymentRecord,
+        trail: string[],
+    ): Promise<PaymentOutcome> {
         const found = record.invoiceId
-            ? await this.reuseFound(record)
-            : await this.findInvoices(record);
+            ? await this.reuseFound(record, trail)
+            : await this.findInvoices(record, trail);
         if (!found.invoices.length) {
             return UNMATCHED;
         }
@@ -137,18 +166,27 @@ export class OnecPaymentMatchService {
      * Отмена поступления: снять отметку с тех счетов, которые закрыла оплата
      * того же платежа 1С. Оплаты не было или её не нашли — снимать нечего.
      */
-    private async cancel(record: OnecPaymentRecord): Promise<PaymentOutcome> {
+    private async cancel(
+        record: OnecPaymentRecord,
+        trail: string[],
+    ): Promise<PaymentOutcome> {
         const paid = await this.payments.findMatchedPayment(
             record.portalId,
             record.paymentId,
         );
         if (!paid?.invoiceId) {
+            trail.push(
+                'отмена: распознанной оплаты с этим paymentId в журнале нет — снимать нечего',
+            );
             return UNMATCHED;
         }
+        trail.push(
+            `отмена: оплата операции ${paid.id} (${paid.matchType ?? '—'})`,
+        );
 
         const ids = new Set<string>([paid.invoiceId]);
         if (paid.matchType === ONEC_MATCH_TYPE.number) {
-            const byNumber = await this.findByNumbers(paid);
+            const byNumber = await this.findByNumbers(paid, trail);
             byNumber.forEach(invoice => ids.add(invoice.id));
         }
         const unmarked: IssuedInvoice[] = [];
@@ -172,7 +210,9 @@ export class OnecPaymentMatchService {
     /** Повтор упавшей операции: счета, которые она уже нашла. */
     private async reuseFound(
         record: OnecPaymentRecord,
+        trail: string[],
     ): Promise<FoundInvoices> {
+        trail.push('повтор: счёт, найденный прошлой попыткой');
         const found = new Map<string, IssuedInvoice>();
         const first = record.invoiceId
             ? await this.invoices.findById(record.invoiceId)
@@ -181,7 +221,7 @@ export class OnecPaymentMatchService {
             found.set(first.id, first);
         }
         if (record.matchType === ONEC_MATCH_TYPE.number) {
-            const byNumber = await this.findByNumbers(record);
+            const byNumber = await this.findByNumbers(record, trail);
             byNumber.forEach(invoice => found.set(invoice.id, invoice));
         }
         return { invoices: [...found.values()], matchType: record.matchType };
@@ -189,19 +229,24 @@ export class OnecPaymentMatchService {
 
     private async findInvoices(
         record: OnecPaymentRecord,
+        trail: string[],
     ): Promise<FoundInvoices> {
-        const byNumber = await this.findByNumbers(record);
+        const byNumber = await this.findByNumbers(record, trail);
         if (byNumber.length) {
             return { invoices: byNumber, matchType: ONEC_MATCH_TYPE.number };
         }
 
         if (!record.inn) {
+            trail.push('ИНН плательщика нет — по ИНН и сумме не искали');
             return NOT_FOUND;
         }
         const candidates = await this.invoices.findCandidatesByInnAndSum(
             record.portalId,
             record.inn,
             record.sum,
+        );
+        trail.push(
+            `ИНН ${record.inn} и сумма ${record.sum}: неоплаченных счетов ${candidates.length}${candidates.length > 1 ? ' — гадать нельзя' : ''}`,
         );
         // несколько неоплаченных счетов на ту же сумму — гадать нельзя
         return candidates.length === 1
@@ -216,12 +261,18 @@ export class OnecPaymentMatchService {
      */
     private async findByNumbers(
         record: OnecPaymentRecord,
+        trail: string[],
     ): Promise<IssuedInvoice[]> {
         const found = new Map<string, IssuedInvoice>();
         const numbers = extractInvoiceNumbers({
             invoices: record.invoices,
             purpose: record.purpose,
         });
+        if (!numbers.length) {
+            trail.push(
+                'номера счёта нет ни в счетах 1С, ни в назначении после «№»',
+            );
+        }
         for (const number of numbers) {
             let candidates = record.orgInn
                 ? await this.invoices.findByNumber(
@@ -239,6 +290,9 @@ export class OnecPaymentMatchService {
             if (candidates.length === 1) {
                 found.set(candidates[0].id, candidates[0]);
             }
+            trail.push(
+                `№ ${number}: ${candidates.length === 1 ? 'найден' : candidates.length ? `подошло ${candidates.length} счетов — пропущен` : 'в журнале нет'}`,
+            );
         }
         return [...found.values()];
     }

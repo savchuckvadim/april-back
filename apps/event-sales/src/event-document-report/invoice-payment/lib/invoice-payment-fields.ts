@@ -55,3 +55,12 @@ export const buildInvoicePaymentFields = (
     );
     return out;
 };
+
+/** Коды полей оплаты, которых нет на портале у сделки или компании: для журнала. */
+export const missingInvoicePaymentFields = (
+    portal: PortalModel,
+    entityType: 'deal' | 'company',
+): string[] =>
+    [PAID_DATE, PAID_SUM, PBX_SALES_EVENT_FIELD_CODES.op_current_status].filter(
+        code => !portal.getEntityFieldByCode(entityType, code),
+    );

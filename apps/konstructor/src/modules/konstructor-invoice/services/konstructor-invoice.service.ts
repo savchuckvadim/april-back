@@ -14,7 +14,7 @@ import {
     IssuedInvoice,
     IssuedInvoiceInput,
 } from '../type/konstructor-invoice.type';
-import { describeIssuedInvoice } from '../lib/describe-issued-invoice';
+import { describeJournalWrite } from '../lib/describe-journal-write';
 import { groupInvoiceDeal } from '../lib/group-invoice-deal';
 import { InvoicesIssuedEvent } from '../events/invoice-issued.event';
 
@@ -74,9 +74,15 @@ export class KonstructorInvoiceService {
         }
 
         try {
+            // прежняя строка того же номера: менеджер пересобрал счёт
+            const previous = await this.repository.findIssued(
+                input.providerRqId,
+                input.number,
+            );
             const invoice = await this.repository.upsertIssued(input);
             this.logger.log(
-                `${input.domain}: счёт ${describeIssuedInvoice(invoice)} записан в журнал (${invoice.id})`,
+                `${input.domain}: журнал счетов — ${describeJournalWrite(previous, invoice)}`,
+                { telegram: true, domain: input.domain, onec: true },
             );
             return invoice;
         } catch (error) {

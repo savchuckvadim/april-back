@@ -23,6 +23,12 @@ export abstract class KonstructorInvoiceRepository {
 
     abstract findById(id: string): Promise<IssuedInvoice | null>;
 
+    /** Строка журнала с этим номером у этих реквизитов (ключ upsert). */
+    abstract findIssued(
+        providerRqId: number,
+        number: string,
+    ): Promise<IssuedInvoice | null>;
+
     /** Id портала по домену. null — такого портала нет. */
     abstract findPortalId(domain: string): Promise<number | null>;
 
