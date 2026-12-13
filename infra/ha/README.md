@@ -24,7 +24,8 @@ back/
 wireguard/
   wg0.conf.template, README   закрытая сеть узлов 10.10.0.0/24
 provision.sh                  разложить файлы на узел (ничего не запускает)
-lab/
+TESTING.md                    проверки на настоящих узлах и на проде
+lab/                          README — запуск на Windows и Linux, команды, показ нагрузки
   compose.yml                 три узла на одном компьютере + мониторинг, нагрузка, бэкап
   lab.sh                      поднять, сломать, проверить
   app/ k6/ monitoring/ backup/
@@ -32,42 +33,20 @@ lab/
 
 ## Локальная лаборатория
 
-Нужен Docker (Docker Desktop на Windows), около 3 ГБ свободной памяти. Наружу публикуется
-только Router на `127.0.0.1:16446`.
+Вся схема на одном компьютере: три узла MySQL, Router, Redis и Sentinel, мониторинг, нагрузка k6, бэкап.
+Как запускать на Windows, Linux и macOS, все команды, порядок показа нагрузки и разбор частых ошибок —
+в [lab/README.md](lab/README.md).
 
 ```bash
-infra/ha/lab/lab.sh up               # собрать кластер, подключить Router
-infra/ha/lab/lab.sh status
-infra/ha/lab/lab.sh test-failover    # убить главный под записью — потерь быть не должно
-infra/ha/lab/lab.sh test-partition   # отрезать главный сетью — он должен перестать писать
-infra/ha/lab/lab.sh down             # удалить всё вместе с данными
+infra/ha/lab/lab.sh up                      # собрать кластер, подключить Router
+infra/ha/lab/lab.sh obs-up                  # тестовое приложение, Prometheus, Grafana (http://127.0.0.1:13000)
+infra/ha/lab/lab.sh test-failover-load 50   # падение главного MySQL под нагрузкой
+infra/ha/lab/lab.sh down                    # удалить всё вместе с данными
 ```
 
-### Мониторинг и нагрузка
-
-```bash
-infra/ha/lab/lab.sh obs-up                  # тестовое приложение, сборщики метрик, Prometheus, Grafana
-infra/ha/lab/lab.sh load 50 2m              # k6: 50 запросов/с две минуты
-infra/ha/lab/lab.sh test-failover-load 50   # то же 3 минуты, на 60-й секунде падает главный MySQL
-infra/ha/lab/lab.sh stress 800              # ступенями до 800 запросов/с, k6 сам остановится на пороге
-infra/ha/lab/lab.sh test-router-down 50     # падение процесса Router под нагрузкой
-infra/ha/lab/lab.sh test-redis-load 50      # падение главного Redis под нагрузкой
-infra/ha/lab/lab.sh test-pitr               # бэкап: копия + архив binlog, откат на момент перед ошибкой
-```
-
-- Grafana — http://127.0.0.1:13000 (дашборд «Лаборатория кластера April»: что видит пользователь,
-  MySQL, Redis), Prometheus — http://127.0.0.1:19090, приложение — http://127.0.0.1:13001.
-- `app/` — тестовое приложение, ведёт себя как наш бэк: MySQL через Router (порт 6446, TLS),
-  Redis через Sentinel (ioredis). Отдаёт `/health/ready` по контракту ТЗ.
-- `k6/load.js` — постоянный поток, 30 % записей и 70 % чтений; метрики k6 — в Prometheus.
-- Сборщики: `mysqld-exporter` (с составом группы и очередью применения) и `redis_exporter` на каждом узле.
-- На настоящей схеме Prometheus и Grafana стоят **не на узлах кластера** — иначе мониторинг
-  умирает вместе с узлом; сборщики — на узлах.
-
-Особенности лаборатории:
-- узлы MySQL собираются из небольшого образа с `node.cnf` внутри: файл, смонтированный
-  с Windows, MySQL видит «доступным всем на запись» и игнорирует;
-- если Docker Hub отвечает медленно, базовый образ берётся из `mirror.gcr.io`.
+Проверки на настоящих серверах и на проде — что можно ломать, когда и как — в [TESTING.md](TESTING.md).
+На настоящей схеме Prometheus и Grafana стоят **не на узлах кластера**, иначе мониторинг умирает вместе
+с узлом; сборщики метрик — на узлах.
 
 ### Замеры 12.12.2026 (Docker Desktop, один компьютер)
 

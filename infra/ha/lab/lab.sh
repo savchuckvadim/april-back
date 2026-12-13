@@ -106,7 +106,11 @@ cmd_up() {
     # Router подключается к кластеру ОДИН раз, настройки — в томе router-state.
     # Дальше он стартует с этих настроек и не зависит от того, жив ли конкретный узел.
     # Проверяем том напрямую: временный контейнер compose получил бы тот же постоянный адрес,
-    # что у работающего Router, и упал бы с «адрес занят»
+    # что у работающего Router, и упал бы с «адрес занят».
+    # Том создаём заранее с метками compose — иначе compose предупреждает, что том «не его»
+    docker volume inspect "${P}_router-state" >/dev/null 2>&1 || docker volume create \
+        --label com.docker.compose.project="$P" --label com.docker.compose.volume=router-state \
+        "${P}_router-state" >/dev/null
     if ! docker run --rm --entrypoint sh -v "${P}_router-state:/router" container-registry.oracle.com/mysql/community-router:8.4 \
             -c 'test -f /router/mysqlrouter.conf'; then
         log "подключение Router к кластеру (bootstrap)"
@@ -498,5 +502,8 @@ case "${1:-}" in
     test-big-tx) cmd_test_big_tx ;;
     test-redis-load) cmd_test_redis_load "${2:-50}" ;;
     test-pitr) cmd_test_pitr ;;
-    *) sed -n '2,27p' "$0"; exit 1 ;;
+    *)  # после cd выше относительный "$0" уже не найти — читаем скрипт по имени из его папки
+        if [ -n "${1:-}" ]; then echo "незнакомая команда: $1" >&2; fi
+        sed -n '/^set -euo/q; 2,$ s/^# \{0,1\}//p' "$(basename "$0")" >&2
+        exit 1 ;;
 esac
