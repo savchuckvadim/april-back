@@ -4,7 +4,10 @@ import {
     SalesInvoicePaymentJobData,
 } from '@lib/queue';
 import { PortalModel } from '@lib/portal-lib/portal/services/portal.model';
-import { buildInvoicePaymentFields } from '../lib/invoice-payment-fields';
+import {
+    buildInvoicePaymentFields,
+    missingInvoicePaymentFields,
+} from '../lib/invoice-payment-fields';
 import { buildInvoicePaymentKpi } from '../lib/invoice-payment-kpi';
 import { resolvePaymentStageMove } from '../lib/invoice-payment-stage';
 import {
@@ -76,6 +79,32 @@ describe('поля оплаты в карточке', () => {
         expect(
             buildInvoicePaymentFields(event(), portalWith([]), 'company'),
         ).toEqual({});
+    });
+
+    it('компания получает только «ОП Текущий статус», даже если поля даты и суммы у неё есть', () => {
+        expect(
+            buildInvoicePaymentFields(event(), portalWith(ALL), 'company'),
+        ).toEqual({ UF_CRM_OP_CURRENT_STATUS: 'Счет оплачен' });
+    });
+});
+
+describe('журнал: каких полей оплаты нет на портале', () => {
+    it('у сделки ждём дату, сумму и статус', () => {
+        expect(missingInvoicePaymentFields(portalWith([]), 'deal')).toEqual(
+            ALL,
+        );
+    });
+
+    it('у компании ждём только статус', () => {
+        expect(missingInvoicePaymentFields(portalWith([]), 'company')).toEqual([
+            'op_current_status',
+        ]);
+        expect(
+            missingInvoicePaymentFields(
+                portalWith(['op_current_status']),
+                'company',
+            ),
+        ).toEqual([]);
     });
 });
 

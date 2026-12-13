@@ -18,9 +18,20 @@ const PAID_SUM = PBX_SALES_KONSTRUCTOR_FIELD_CODES.op_invoice_paid_sum;
 const noonOf = (day: string): Date => new Date(`${day}T12:00:00Z`);
 
 /**
- * Поля карточки (сделки или компании) по оплате: дата и сумма оплат сделки и
- * «ОП Текущий статус». Оплаченных счетов не осталось (отменили последний) —
- * дата и сумма очищаются. Поле, не установленное на портале, пропускается.
+ * Какие поля оплаты пишутся в карточку. Дата и сумма оплаты живут только в
+ * сделке (решение владельца 13.12, так же в шаблоне полей); компания получает
+ * один «ОП Текущий статус».
+ */
+const invoicePaymentFieldCodes = (entityType: 'deal' | 'company'): string[] =>
+    entityType === 'deal'
+        ? [PAID_DATE, PAID_SUM, PBX_SALES_EVENT_FIELD_CODES.op_current_status]
+        : [PBX_SALES_EVENT_FIELD_CODES.op_current_status];
+
+/**
+ * Поля карточки по оплате. Сделка: дата и сумма оплат сделки и «ОП Текущий
+ * статус»; оплаченных счетов не осталось (отменили последний) — дата и сумма
+ * очищаются. Компания: только «ОП Текущий статус». Поле, не установленное на
+ * портале, пропускается.
  */
 export const buildInvoicePaymentFields = (
     event: SalesInvoicePaymentJobData,
@@ -28,7 +39,9 @@ export const buildInvoicePaymentFields = (
     entityType: 'deal' | 'company',
 ): InvoicePaymentFields => {
     const out: InvoicePaymentFields = {};
+    const codes = invoicePaymentFieldCodes(entityType);
     const set = (code: string, value: string): void => {
+        if (!codes.includes(code)) return;
         const field: IField | undefined = portal.getEntityFieldByCode(
             entityType,
             code,
@@ -57,6 +70,6 @@ export const missingInvoicePaymentFields = (
     portal: PortalModel,
     entityType: 'deal' | 'company',
 ): string[] =>
-    [PAID_DATE, PAID_SUM, PBX_SALES_EVENT_FIELD_CODES.op_current_status].filter(
+    invoicePaymentFieldCodes(entityType).filter(
         code => !portal.getEntityFieldByCode(entityType, code),
     );
