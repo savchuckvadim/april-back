@@ -4,10 +4,26 @@
 //
 //   RATE      запросов в секунду (по умолчанию 50)
 //   DURATION  длительность (по умолчанию 2m)
+//   JOURNAL   1 — журнал запросов для итога lab.sh (--console-output): строка на запрос
+//             «тип успех время_мс длительность_мс номер_записи»
 import http from 'k6/http';
 import { check } from 'k6';
 
 const BASE = __ENV.BASE || 'http://app:3000';
+const JOURNAL = __ENV.JOURNAL === '1';
+
+function journal(kind, res, ok) {
+    if (!JOURNAL) return;
+    let id = '';
+    if (kind === 'write' && ok) {
+        try {
+            id = res.json('id');
+        } catch (e) {
+            id = '';
+        }
+    }
+    console.log(`${kind} ${ok ? 1 : 0} ${Date.now()} ${Math.round(res.timings.duration)} ${id}`);
+}
 
 export const options = {
     scenarios: {
@@ -31,9 +47,9 @@ export const options = {
 export default function () {
     if (Math.random() < 0.3) {
         const res = http.post(`${BASE}/orders`, null, { timeout: '5s', tags: { kind: 'write' } });
-        check(res, { 'запись принята': (r) => r.status === 201 });
+        journal('write', res, check(res, { 'запись принята': (r) => r.status === 201 }));
     } else {
         const res = http.get(`${BASE}/orders/latest`, { timeout: '5s', tags: { kind: 'read' } });
-        check(res, { 'чтение ок': (r) => r.status === 200 });
+        journal('read', res, check(res, { 'чтение ок': (r) => r.status === 200 }));
     }
 }

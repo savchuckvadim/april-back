@@ -33,7 +33,7 @@
       "description": "expected_response=false — отказ, который почувствовал пользователь",
       "datasource": {
         "type": "prometheus",
-        "uid": "prom"
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 0,
@@ -67,7 +67,7 @@
           "refId": "A",
           "datasource": {
             "type": "prometheus",
-            "uid": "prom"
+            "uid": "prometheus"
           },
           "expr": "sum by (expected_response) (rate(k6_http_reqs_total[10s]))",
           "legendFormat": "успешный ответ: {{expected_response}}"
@@ -81,7 +81,7 @@
       "description": "",
       "datasource": {
         "type": "prometheus",
-        "uid": "prom"
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 8,
@@ -117,7 +117,7 @@
           "refId": "A",
           "datasource": {
             "type": "prometheus",
-            "uid": "prom"
+            "uid": "prometheus"
           },
           "expr": "max(k6_http_req_failed_rate)",
           "legendFormat": "отказы"
@@ -131,7 +131,7 @@
       "description": "",
       "datasource": {
         "type": "prometheus",
-        "uid": "prom"
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 16,
@@ -165,7 +165,7 @@
           "refId": "A",
           "datasource": {
             "type": "prometheus",
-            "uid": "prom"
+            "uid": "prometheus"
           },
           "expr": "max by (kind) (k6_http_req_duration_p95)",
           "legendFormat": "p95 {{kind}}"
@@ -174,7 +174,7 @@
           "refId": "B",
           "datasource": {
             "type": "prometheus",
-            "uid": "prom"
+            "uid": "prometheus"
           },
           "expr": "max by (kind) (k6_http_req_duration_p99)",
           "legendFormat": "p99 {{kind}}"
@@ -201,7 +201,7 @@
       "description": "",
       "datasource": {
         "type": "prometheus",
-        "uid": "prom"
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 0,
@@ -237,7 +237,7 @@
           "refId": "A",
           "datasource": {
             "type": "prometheus",
-            "uid": "prom"
+            "uid": "prometheus"
           },
           "expr": "count by (member_host) (mysql_perf_schema_replication_group_member_info{member_role=\"PRIMARY\",member_state=\"ONLINE\"})",
           "legendFormat": "{{member_host}}"
@@ -251,7 +251,7 @@
       "description": "3 — всё хорошо; 1 у одного узла — он отрезан или остался без большинства",
       "datasource": {
         "type": "prometheus",
-        "uid": "prom"
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 8,
@@ -287,7 +287,7 @@
           "refId": "A",
           "datasource": {
             "type": "prometheus",
-            "uid": "prom"
+            "uid": "prometheus"
           },
           "expr": "sum by (node) (mysql_perf_schema_replication_group_member_info{member_state=\"ONLINE\"})",
           "legendFormat": "{{node}}"
@@ -301,7 +301,7 @@
       "description": "",
       "datasource": {
         "type": "prometheus",
-        "uid": "prom"
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 16,
@@ -335,7 +335,7 @@
           "refId": "A",
           "datasource": {
             "type": "prometheus",
-            "uid": "prom"
+            "uid": "prometheus"
           },
           "expr": "sum by (node) (rate(mysql_global_status_commands_total{command=\"insert\"}[10s]))",
           "legendFormat": "{{node}}"
@@ -349,7 +349,7 @@
       "description": "Транзакции, принятые группой, но ещё не разложенные по таблицам. Растёт — узел не успевает",
       "datasource": {
         "type": "prometheus",
-        "uid": "prom"
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 0,
@@ -383,7 +383,7 @@
           "refId": "A",
           "datasource": {
             "type": "prometheus",
-            "uid": "prom"
+            "uid": "prometheus"
           },
           "expr": "max by (node) (mysql_perf_schema_transactions_remote_in_applier_queue)",
           "legendFormat": "{{node}}"
@@ -397,7 +397,7 @@
       "description": "",
       "datasource": {
         "type": "prometheus",
-        "uid": "prom"
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 12,
@@ -433,7 +433,7 @@
           "refId": "A",
           "datasource": {
             "type": "prometheus",
-            "uid": "prom"
+            "uid": "prometheus"
           },
           "expr": "mysql_up",
           "legendFormat": "{{node}}"
@@ -460,7 +460,7 @@
       "description": "Несколько секунд после возврата старый главный тоже master — пока Sentinel не переведёт его в реплики",
       "datasource": {
         "type": "prometheus",
-        "uid": "prom"
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 0,
@@ -496,7 +496,7 @@
           "refId": "A",
           "datasource": {
             "type": "prometheus",
-            "uid": "prom"
+            "uid": "prometheus"
           },
           "expr": "sum by (node) (redis_instance_info{role=\"master\"})",
           "legendFormat": "{{node}}"
@@ -510,7 +510,7 @@
       "description": "",
       "datasource": {
         "type": "prometheus",
-        "uid": "prom"
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 8,
@@ -544,7 +544,7 @@
           "refId": "A",
           "datasource": {
             "type": "prometheus",
-            "uid": "prom"
+            "uid": "prometheus"
           },
           "expr": "sum by (node) (rate(redis_commands_processed_total[10s]))",
           "legendFormat": "{{node}}"
@@ -558,7 +558,7 @@
       "description": "",
       "datasource": {
         "type": "prometheus",
-        "uid": "prom"
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 16,
@@ -592,7 +592,7 @@
           "refId": "A",
           "datasource": {
             "type": "prometheus",
-            "uid": "prom"
+            "uid": "prometheus"
           },
           "expr": "redis_up",
           "legendFormat": "up {{node}}"
@@ -601,7 +601,7 @@
           "refId": "B",
           "datasource": {
             "type": "prometheus",
-            "uid": "prom"
+            "uid": "prometheus"
           },
           "expr": "redis_connected_slaves",
           "legendFormat": "реплик у {{node}}"

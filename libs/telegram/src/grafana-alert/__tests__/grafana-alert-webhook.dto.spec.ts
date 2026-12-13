@@ -31,6 +31,23 @@ describe('GrafanaAlertWebhookDto', () => {
         expect(Array.isArray(dto.alerts[0].labels)).toBe(false);
     });
 
+    it('сохраняет время начала и окончания — по ним считается длительность', async () => {
+        const body = {
+            ...grafanaBody,
+            status: 'resolved',
+            alerts: [
+                {
+                    ...grafanaBody.alerts[0],
+                    status: 'resolved',
+                    endsAt: '2026-12-08T08:12:30Z',
+                },
+            ],
+        };
+        const dto = (await validate(body)) as GrafanaAlertWebhookDto;
+        expect(dto.alerts[0].startsAt).toBe('2026-12-08T08:10:00Z');
+        expect(dto.alerts[0].endsAt).toBe('2026-12-08T08:12:30Z');
+    });
+
     it('отклоняет неизвестный статус', async () => {
         await expect(
             validate({ ...grafanaBody, status: 'pending' }),

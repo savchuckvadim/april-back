@@ -39,6 +39,8 @@ dc() { docker compose -p "$P" -f compose.yml "$@"; }
 c() { echo "${P}-mysql$1-1"; }
 ip() { echo "172.30.0.1$1"; }
 log() { echo "$(date +%T) $*"; }
+# итог тестов под нагрузкой словами: report_begin / ev / report_end
+. lib/report.sh
 
 # MySQL Shell внутри узла N от clusteradmin; JS-код вторым аргументом
 sh_js() { docker exec -e LC_ALL=C.UTF-8 "$(c "$1")" mysqlsh --js --quiet-start=2 --uri "$ADMIN:$ADMIN_PW@$(ip "$1"):3306" -e "$2"; }
@@ -118,7 +120,8 @@ cmd_up() {
         dc --profile router run --rm --no-deps -T --user root --entrypoint chown router 999:999 /router
         printf '%s\n%s\n' "$ADMIN_PW" "$ROUTER_PW" | dc --profile router run --rm --no-deps -T --entrypoint mysqlrouter router \
             --bootstrap "$ADMIN@$(ip 1):3306" --directory /router --force \
-            --account "$ROUTER_ACC" --account-create if-not-exists
+            --account "$ROUTER_ACC" --account-create if-not-exists \
+            --connect-timeout 1 --read-timeout 5 --conf-use-gr-notifications 0   # см. cluster/bootstrap-router.sh
     fi
     log "Router"
     dc --profile router up -d router
@@ -324,19 +327,20 @@ cmd_test_redis_failover() {
 # он не PID 1): так выглядит настоящее падение, и Docker поднимает контейнер по restart-политике.
 # docker kill для этого не годится — его Docker считает ручной остановкой и не перезапускает.
 cmd_test_router_down() {
-    local rc0; rc0=$(docker inspect -f '{{.RestartCount}}' ${P}-router-1)
-    log "нагрузка k6 ${1:-50} запросов/с 90 с; через 30 с роняю Router"
-    ( sleep 30; log "роняю процесс Router (SIGKILL)"
+    local rc0 rate=${1:-50}; rc0=$(docker inspect -f '{{.RestartCount}}' ${P}-router-1)
+    report_begin test-router-down "Падение MySQL Router под нагрузкой"
+    ev "поток k6: $rate запросов/с на 90 с (30 % записей); через 30 с роняю Router"
+    ( sleep 30; ev "роняю процесс Router (SIGKILL)"
       # pgrep в образе нет — ищем процесс по /proc
       docker exec ${P}-router-1 sh -c 'for p in /proc/[0-9]*; do [ "$(cat $p/comm 2>/dev/null)" = mysqlrouter ] && kill -9 ${p#/proc/}; done' >/dev/null 2>&1
       local t=0
       until [ "$(docker inspect -f '{{.RestartCount}}' ${P}-router-1)" -gt "$rc0" ] && [ "$(docker inspect -f '{{.State.Running}}' ${P}-router-1)" = true ]; do
           sleep 1; t=$((t + 1)); [ $t -lt 60 ] || { log "Docker не перезапустил Router за 60 с"; break; }
       done
-      log "Router перезапущен Docker'ом через ~$t с" ) &
-    dc --profile load run --rm k6 run -o experimental-prometheus-rw -e RATE="${1:-50}" -e DURATION=90s /scripts/load.js 2>&1 \
-        | grep -E "http_req_failed|запись принята|чтение ок|✓|✗" | head -8 || true
+      ev "Docker перезапустил Router через ~$t с" ) &
+    cmd_load "$rate" 90s || true
     wait
+    report_end
 }
 
 # Замена узла: узел «сгорел» вместе с диском. Под записью: убрать его из кластера, поставить
@@ -433,14 +437,21 @@ cmd_test_pitr() {
 
 # Падение главного Redis под нагрузкой k6: приложение на каждой записи увеличивает счётчик в Redis
 cmd_test_redis_load() {
-    local m; m=$(redis_master); [ -n "$m" ] || { log "Sentinel не знает главного Redis"; exit 1; }
-    log "главный Redis — redis$m. Нагрузка k6 ${1:-50} запросов/с 2 мин; через 30 с роняю его, через 60 с поднимаю"
-    ( sleep 30; log "роняю redis$m (SIGKILL)"; docker kill "$(rc "$m")" >/dev/null
-      sleep 30; log "поднимаю redis$m"; docker start "$(rc "$m")" >/dev/null ) &
-    dc --profile load run --rm k6 run -o experimental-prometheus-rw -e RATE="${1:-50}" -e DURATION=2m /scripts/load.js 2>&1 \
-        | grep -E "http_req_failed|запись принята|чтение ок|✓|✗" | head -8 || true
+    local m rate=${1:-50} t0; m=$(redis_master); [ -n "$m" ] || { log "Sentinel не знает главного Redis"; exit 1; }
+    report_begin test-redis-load "Падение главного Redis под нагрузкой"
+    ev "поток k6: $rate запросов/с на 2 минуты (30 % записей); главный Redis — redis$m"
+    t0=$(date +%s)
+    ( sleep 30; ev "гашу главный Redis — redis$m (SIGKILL)"; docker kill "$(rc "$m")" >/dev/null
+      ev_new_redis_master "$m"
+      sleep_until $(( t0 + 60 )); ev "поднимаю redis$m"; docker start "$(rc "$m")" >/dev/null
+      local t=0
+      until [ "$(redis_role "$m")" = slave ]; do sleep 1; t=$((t + 1)); [ $t -lt 60 ] || break; done
+      # первые секунды вернувшийся считает себя главным — клиенты к нему не ходят, они спрашивают Sentinel
+      if [ "$(redis_role "$m")" = slave ]; then ev "redis$m снова реплика (через ~$t с после запуска)"
+      else ev "redis$m за минуту так и не стал репликой"; fi ) &
+    cmd_load "$rate" 2m || true
     wait
-    log "главный Redis теперь — redis$(redis_master); роли: $(for n in 1 2 3; do printf "redis%s=%s " "$n" "$(redis_role "$n")"; done)"
+    report_end
 }
 
 # ---------- мониторинг и нагрузка ----------
@@ -457,8 +468,16 @@ cmd_obs_up() {
 
 # Нагрузка k6 на тестовое приложение: lab.sh load [запросов/с] [длительность]
 cmd_load() {
-    dc --profile load run --rm k6 run -o experimental-prometheus-rw \
-        -e RATE="${1:-50}" -e DURATION="${2:-2m}" /scripts/load.js
+    dc --profile load run --rm k6 run -o experimental-prometheus-rw --console-output=/out/journal.log \
+        -e JOURNAL=1 -e RATE="${1:-50}" -e DURATION="${2:-2m}" /scripts/load.js
+}
+
+# Ровный поток с итогом словами: lab.sh load [запросов/с] [длительность]
+cmd_load_report() {
+    report_begin load "Ровный поток ${1:-50} запросов/с, ${2:-2m}"
+    ev "поток k6: ${1:-50} запросов/с, ${2:-2m} (30 % записей), ничего не ломаю"
+    cmd_load "$@" || true
+    report_end
 }
 
 # Нагрузка до предела: lab.sh stress [верхняя ступень, запросов/с]
@@ -468,13 +487,18 @@ cmd_stress() {
 
 # Падение главного MySQL под нагрузкой k6: что почувствуют пользователи
 cmd_test_failover_load() {
-    local p; p=$(primary); [ -n "$p" ] || { log "нет главного"; exit 1; }
-    log "главный — узел $p. Нагрузка k6 ${1:-50} запросов/с на 3 минуты; через 60 с роняю главный"
-    ( sleep 60; cmd_kill "$p"; sleep 60; cmd_start "$p" ) &
-    cmd_load "${1:-50}" 3m || true
+    local p rate=${1:-50} t0; p=$(primary); [ -n "$p" ] || { log "нет главного"; exit 1; }
+    report_begin test-failover-load "Падение главного MySQL под нагрузкой"
+    ev "поток k6: $rate запросов/с на 3 минуты (30 % записей); главный — узел $p"
+    t0=$(date +%s)
+    ( sleep 60; ev "гашу главный — узел $p (SIGKILL, как авария сервера)"; cmd_kill "$p" >/dev/null
+      ev_new_primary "$p"
+      sleep_until $(( t0 + 120 )); ev "поднимаю узел $p"; cmd_start "$p" >/dev/null ) &
+    cmd_load "$rate" 3m || true
     wait
-    wait_online "$p" || true
-    cmd_status
+    if wait_online "$p" >/dev/null; then ev "узел $p снова в группе — реплика, данные догнал"
+    else ev "узел $p не вернулся в группу за 3 минуты"; fi
+    report_end
 }
 
 cmd_set_expel() {
@@ -494,7 +518,7 @@ case "${1:-}" in
     test-two-down) cmd_test_two_down ;;
     test-redis-failover) cmd_test_redis_failover ;;
     obs-up) cmd_obs_up ;;
-    load) cmd_load "${2:-50}" "${3:-2m}" ;;
+    load) cmd_load_report "${2:-50}" "${3:-2m}" ;;
     test-failover-load) cmd_test_failover_load "${2:-50}" ;;
     stress) cmd_stress "${2:-1600}" ;;
     test-router-down) cmd_test_router_down "${2:-50}" ;;

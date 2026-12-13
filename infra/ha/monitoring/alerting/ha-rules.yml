@@ -1,0 +1,216 @@
+# Тревоги отказоустойчивой схемы — общие для лаборатории и прода. Получатели и маршруты задаются
+# отдельно (лаборатория: lab/monitoring/grafana/alerting/lab-contact.yml; прод — в infra/grafana).
+# Построены на правилах записи Prometheus из ../ha.rules.yml.
+#
+# Метка kind:
+#   event — событие (смена главного): одно сообщение, без «прошло»; маршрут без сообщения о завершении
+#   down  — отказ: сообщение при начале и при завершении, с длительностью
+#   warn  — предупреждение, сообщения как у down
+#
+# Проверка раз в 10 с: короткий отказ (меньше 10 с) может не попасть в «down», но смена главного
+# видна всегда — событие смотрит на минуту назад и сообщает, сколько секунд не было главного.
+apiVersion: 1
+
+groups:
+  - orgId: 1
+    name: Отказоустойчивая схема
+    folder: HA
+    interval: 10s
+    rules:
+      - uid: ha-mysql-primary-changed
+        title: MySQL — сменился главный
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: {from: 600, to: 0}
+            datasourceUid: prometheus
+            model:
+              refId: A
+              # Узел стал главным за последнюю минуту. Значение — сколько секунд за 5 минут
+              # главного не было (запись в базу была невозможна)
+              expr: >-
+                (ha:mysql_primary == 1 and on (member_host) (min_over_time(ha:mysql_primary[1m]) == 0)) * 0
+                + scalar((count_over_time(ha:mysql_has_primary[5m]) - sum_over_time(ha:mysql_has_primary[5m])) * 5)
+              instant: true
+              range: false
+          - refId: B
+            relativeTimeRange: {from: 0, to: 0}
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [-1]}
+        noDataState: OK
+        execErrState: KeepLast
+        for: 0s
+        labels: {kind: event}
+        annotations:
+          summary: 'главный теперь {{ $labels.member_host }}; без главного было ~{{ printf "%.0f" $values.A.Value }} с'
+
+      - uid: ha-mysql-no-primary
+        title: MySQL — нет главного
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: {from: 600, to: 0}
+            datasourceUid: prometheus
+            model: {refId: A, expr: ha:mysql_has_primary, instant: true, range: false}
+          - refId: B
+            relativeTimeRange: {from: 0, to: 0}
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: lt, params: [1]}
+        noDataState: OK
+        execErrState: KeepLast
+        for: 0s
+        labels: {kind: down}
+        annotations:
+          description: >-
+            Запись в базу невозможна. Если не прошло само за минуту — проверить, сколько узлов живо. Два узла мертвы —
+            регламент forceQuorumUsingPartitionOf (infra/ha/README.md, «Регламенты»).
+
+      - uid: ha-mysql-node-out
+        title: MySQL — узел вне группы
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: {from: 600, to: 0}
+            datasourceUid: prometheus
+            model: {refId: A, expr: ha:mysql_online, instant: true, range: false}
+          - refId: B
+            relativeTimeRange: {from: 0, to: 0}
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: lt, params: [1]}
+        noDataState: OK
+        execErrState: KeepLast
+        for: 0s
+        labels: {kind: down}
+        annotations:
+          summary: '{{ $labels.member_host }}'
+          description: >-
+            Запаса нет: следующий отказ остановит запись. Узел обычно возвращается сам (autoRejoin). Не вернулся за 5 минут — rejoinInstance
+            или замена узла по регламенту.
+
+      - uid: ha-redis-primary-changed
+        title: Redis — сменился главный
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: {from: 600, to: 0}
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: >-
+                (ha:redis_primary == 1 and on (node) (min_over_time(ha:redis_primary[1m]) == 0)) * 0
+                + scalar((count_over_time(ha:redis_has_primary[5m]) - sum_over_time(ha:redis_has_primary[5m])) * 5)
+              instant: true
+              range: false
+          - refId: B
+            relativeTimeRange: {from: 0, to: 0}
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [-1]}
+        noDataState: OK
+        execErrState: KeepLast
+        for: 0s
+        labels: {kind: event}
+        annotations:
+          summary: 'главный теперь {{ $labels.node }}; без главного было ~{{ printf "%.0f" $values.A.Value }} с'
+
+      - uid: ha-redis-node-down
+        title: Redis — узел не в строю
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: {from: 600, to: 0}
+            datasourceUid: prometheus
+            model: {refId: A, expr: ha:redis_role, instant: true, range: false}
+          - refId: B
+            relativeTimeRange: {from: 0, to: 0}
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: lt, params: [1]}
+        noDataState: OK
+        execErrState: KeepLast
+        # Вернувшийся старый главный ~10 с считает себя главным без реплик — это не отказ
+        for: 20s
+        labels: {kind: down}
+        annotations:
+          summary: '{{ $labels.node }}'
+
+      - uid: ha-app-not-ready
+        title: Приложение не готово
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: {from: 600, to: 0}
+            datasourceUid: prometheus
+            model: {refId: A, expr: probe_success, instant: true, range: false}
+          - refId: B
+            relativeTimeRange: {from: 0, to: 0}
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: lt, params: [1]}
+        noDataState: OK
+        execErrState: KeepLast
+        for: 0s
+        labels: {kind: down}
+        annotations:
+          summary: '{{ $labels.target }}'
+          description: >-
+            Ответ «не готов» (503) или нет ответа. Проверка готовности смотрит базу (главный и состав группы) и Redis. Узел, который
+            не готов, DNS-сторож убирает из выдачи.
+
+      - uid: ha-mysql-apply-lag
+        title: MySQL — реплика отстаёт
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: {from: 600, to: 0}
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: max by (node) (mysql_perf_schema_transactions_remote_in_applier_queue)
+              instant: true
+              range: false
+          - refId: B
+            relativeTimeRange: {from: 0, to: 0}
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [1000]}
+        noDataState: OK
+        execErrState: KeepLast
+        for: 30s
+        labels: {kind: warn}
+        annotations:
+          summary: '{{ $labels.node }}: в очереди применения {{ printf "%.0f" $values.A.Value }} транзакций'
+          description: >-
+            При смене главного новый сначала применит весь хвост — переключение затянется.
+            Причина — тяжёлая запись (импорт, миграция) или слабый узел.
