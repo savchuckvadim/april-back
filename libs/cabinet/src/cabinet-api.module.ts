@@ -8,6 +8,12 @@ import { CabinetMembersController } from './controllers/cabinet-members.controll
 import { CabinetFrameController } from './controllers/cabinet-frame.controller';
 import { CabinetTelegramController } from './controllers/cabinet-telegram.controller';
 import { CabinetBitrixAppController } from './controllers/cabinet-bitrix-app.controller';
+import { CabinetPortalKeysController } from './controllers/cabinet-portal-keys.controller';
+import { CabinetPortalKeysService } from './portals/cabinet-portal-keys.service';
+import { BitrixWebhookProbe } from './portals/bitrix-webhook.probe';
+import { PortalWebhookCheckAdminController } from './admin/webhook-check/portal-webhook-check.admin.controller';
+import { PortalWebhookCheckService } from './admin/webhook-check/portal-webhook-check.service';
+import { PortalStoreModule } from '@lib/portal-lib/store/portal-store.module';
 import { CabinetAdminController } from './admin/cabinet-admin.controller';
 import { CabinetBitrixAppAdminController } from './admin/cabinet-bitrix-app.admin.controller';
 import { CabinetChecksAdminController } from './admin/cabinet-checks.admin.controller';
@@ -17,6 +23,10 @@ import { CabinetGuideAdminController } from './admin/cabinet-guide.admin.control
 import { CabinetOrganizationAdminController } from './admin/cabinet-organization.admin.controller';
 import { CabinetGuideService } from './guide/cabinet-guide.service';
 import { CabinetCorsProbe } from './guide/cabinet-cors.probe';
+import { PBXModule } from '@lib/pbx/pbx.module';
+import { PortalAppSettingsModule } from '@lib/portal-lib/store/app-settings/portal-app-settings.module';
+import { CabinetAuthModeAdminController } from './admin/auth-mode/cabinet-auth-mode.admin.controller';
+import { CabinetAuthModeService } from './admin/auth-mode/cabinet-auth-mode.service';
 import { ClientTelegramWebhookController } from './telegram/webhook/client-telegram-webhook.controller';
 import { ClientTelegramWebhookGuard } from './telegram/webhook/client-telegram-webhook.guard';
 import { ClientTelegramWebhookRegistrar } from './telegram/webhook/client-telegram-webhook.registrar';
@@ -27,7 +37,12 @@ import { ClientTelegramWebhookRegistrar } from './telegram/webhook/client-telegr
  * приложения и их проверка).
  */
 @Module({
-    imports: [CabinetModule, MarketplaceCoreModule],
+    imports: [
+        CabinetModule,
+        MarketplaceCoreModule,
+        PBXModule,
+        PortalStoreModule,
+    ],
     controllers: [
         CabinetAuthController,
         CabinetPortalsController,
@@ -35,7 +50,9 @@ import { ClientTelegramWebhookRegistrar } from './telegram/webhook/client-telegr
         CabinetFrameController,
         CabinetTelegramController,
         CabinetBitrixAppController,
+        CabinetPortalKeysController,
     ],
+    providers: [CabinetPortalKeysService, BitrixWebhookProbe],
 })
 export class CabinetApiModule {}
 
@@ -45,15 +62,27 @@ export class CabinetApiModule {}
  * ТОЛЬКО в apps/admin.
  */
 @Module({
-    imports: [CabinetModule, MarketplaceCoreModule, HttpModule],
+    imports: [
+        CabinetModule,
+        MarketplaceCoreModule,
+        HttpModule,
+        PBXModule,
+        PortalAppSettingsModule,
+        PortalStoreModule,
+    ],
     controllers: [
         CabinetAdminController,
         CabinetBitrixAppAdminController,
         CabinetChecksAdminController,
         CabinetGuideAdminController,
         CabinetOrganizationAdminController,
+        CabinetAuthModeAdminController,
+        PortalWebhookCheckAdminController,
     ],
     providers: [
+        CabinetAuthModeService,
+        PortalWebhookCheckService,
+        BitrixWebhookProbe,
         CabinetGuideService,
         CabinetCorsProbe,
         CabinetMailCheckService,

@@ -117,7 +117,7 @@ describe('PBXService.init (marketplace-ветка vs legacy)', () => {
         delete process.env.PBX_MARKETPLACE_AUTH_FIRST;
     });
 
-    it('режим app + активная установка: TOKEN-авторизация со свежим access, online-API не вызывается', async () => {
+    it('режим app + активная установка: TOKEN-авторизация со свежим access, модель портала — как на вебхуке', async () => {
         setAuthMode('app');
         token.hasActiveInstall.mockResolvedValue(true);
         const service = build();
@@ -134,12 +134,57 @@ describe('PBXService.init (marketplace-ветка vs legacy)', () => {
             }),
             BxAuthType.TOKEN,
         );
-        expect(portalService.getPortalByDomain).not.toHaveBeenCalled();
         expect(result.bitrix).toBe(bitrixInstance);
-        // портал синтезирован: id из локальной portals, вебхук-полей нет
-        expect(result.portal.id).toBe(7);
-        expect(result.portal.key).toBe('');
+        // действующий портал на OAuth видит те же данные, что на вебхуке
+        expect(portalService.getPortalByDomain).toHaveBeenCalledWith(
+            'mp.bitrix24.ru',
+        );
+        expect(result.portal.key).toBe('webhook-key');
         expect(modelFactory.create).toHaveBeenCalledWith(result.portal);
+    });
+
+    describe('OAuth-путь без внешнего слепка', () => {
+        beforeEach(() => {
+            setAuthMode('app');
+            token.hasActiveInstall.mockResolvedValue(true);
+            portalService.getPortalByDomain.mockRejectedValue(
+                new Error('portal not found'),
+            );
+        });
+
+        it('берёт локальную сборку из БД с id локальной таблицы', async () => {
+            builder.buildByDomain.mockResolvedValue({
+                domain: 'mp.bitrix24.ru',
+                key: 'rest/1/nestcode',
+                deals: [{ id: 1 }],
+                measures: [],
+            } as unknown as IPortal);
+
+            const result = await build().init('mp.bitrix24.ru');
+
+            expect(result.portal.id).toBe(7);
+            expect(result.portal.key).toBe('rest/1/nestcode');
+            expect(result.portal.deals).toHaveLength(1);
+        });
+
+        it('нет и локальной сборки → пустой портал с id, как раньше', async () => {
+            builder.buildByDomain.mockResolvedValue(undefined as never);
+
+            const result = await build().init('mp.bitrix24.ru');
+
+            expect(result.portal.id).toBe(7);
+            expect(result.portal.key).toBe('');
+            expect(result.portal.deals).toEqual([]);
+        });
+
+        it('отсутствие внешнего слепка запоминается: online-API не дёргается на каждый init', async () => {
+            const service = build();
+
+            await service.init('mp.bitrix24.ru');
+            await service.init('mp.bitrix24.ru');
+
+            expect(portalService.getPortalByDomain).toHaveBeenCalledTimes(1);
+        });
     });
 
     it('legacy-домен: прежний HOOK-путь через online-API', async () => {
