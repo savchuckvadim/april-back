@@ -1,0 +1,237 @@
+import {
+    KpiDaySyncRepository,
+    parseCheckResult,
+} from '../repositories/kpi-day-sync.repository';
+
+const dbDay = (day: string): Date => new Date(`${day}T00:00:00.000Z`);
+
+const syncRow = (
+    day: string,
+    status: string,
+    closedAt: Date | null = null,
+) => ({
+    id: `id-${day}`,
+    createdAt: null,
+    updatedAt: null,
+    portalId: 1n,
+    day: dbDay(day),
+    source: 'events',
+    status,
+    rowsCount: 10,
+    syncedAt: new Date('2026-12-15T02:30:00Z'),
+    closedAt,
+    error: status === 'error' ? 'обрыв' : null,
+    checkResult: null,
+});
+
+const setup = (rows: ReturnType<typeof syncRow>[] = []) => {
+    const kpiDaySync = {
+        upsert: jest.fn(() => Promise.resolve({})),
+        findUnique: jest.fn<Promise<unknown>, unknown[]>(() =>
+            Promise.resolve(rows[0] ?? null),
+        ),
+        findFirst: jest.fn(() =>
+            Promise.resolve({ syncedAt: new Date('2026-11-01T00:00:00Z') }),
+        ),
+        findMany: jest.fn(() => Promise.resolve(rows)),
+        update: jest.fn(() => Promise.resolve({})),
+        updateMany: jest.fn(() => Promise.resolve({ count: 1 })),
+    };
+    return {
+        repository: new KpiDaySyncRepository({ kpiDaySync } as never),
+        kpiDaySync,
+    };
+};
+
+describe('KpiDaySyncRepository', () => {
+    it('upsert дня: новая строка с uuid; closedAt не передан — не трогается', async () => {
+        const { repository, kpiDaySync } = setup();
+        const syncedAt = new Date('2026-12-15T02:30:00Z');
+        await repository.upsertDay(1n, '2026-12-14', 'events', {
+            status: 'ok',
+            rowsCount: 12,
+            syncedAt,
+            error: null,
+        });
+        expect(kpiDaySync.upsert).toHaveBeenCalledWith({
+            where: {
+                portalId_day_source: {
+                    portalId: 1n,
+                    day: dbDay('2026-12-14'),
+                    source: 'events',
+                },
+            },
+            create: expect.objectContaining({
+                id: expect.stringMatching(/^[0-9a-f-]{36}$/) as string,
+                status: 'ok',
+                rowsCount: 12,
+            }) as Record<string, unknown>,
+            update: { status: 'ok', rowsCount: 12, syncedAt, error: null },
+        });
+    });
+
+    it('дни без успешной загрузки: нет строки или ошибка', async () => {
+        const { repository } = setup([
+            syncRow('2026-12-01', 'ok'),
+            syncRow('2026-12-02', 'error'),
+        ]);
+        expect(
+            await repository.missingDays(
+                1n,
+                '2026-12-01',
+                '2026-12-03',
+                'events',
+            ),
+        ).toEqual(['2026-12-02', '2026-12-03']);
+        expect(
+            await repository.allDaysOk(
+                1n,
+                '2026-12-01',
+                '2026-12-01',
+                'events',
+            ),
+        ).toBe(true);
+    });
+
+    it('состояние дня читается в типы хранилища', async () => {
+        const closedAt = new Date('2026-12-16T02:30:00Z');
+        const { repository } = setup([syncRow('2026-12-14', 'ok', closedAt)]);
+        expect(await repository.findDay(1n, '2026-12-14', 'events')).toEqual(
+            expect.objectContaining({
+                day: '2026-12-14',
+                status: 'ok',
+                rowsCount: 10,
+                closedAt,
+                checkResult: null,
+            }),
+        );
+    });
+
+    it('итог сверки пишется в строку дня и читается обратно; чужая форма — null', async () => {
+        const { repository, kpiDaySync } = setup();
+        const result = {
+            checkedAt: '2026-12-15T06:00:00.000Z',
+            from: '2026-12-14',
+            to: '2026-12-14',
+            matched: 3,
+            matchedNonZero: 2,
+            mismatched: 0,
+            skipped: 1,
+            notes: ['неполная выборка старого отчёта: 1'],
+            sample: [],
+        };
+        kpiDaySync.findUnique.mockResolvedValueOnce({ checkResult: null });
+        await repository.setCheckResult(1n, '2026-12-14', 'events', result);
+        expect(kpiDaySync.update).toHaveBeenCalledWith({
+            where: {
+                portalId_day_source: {
+                    portalId: 1n,
+                    day: dbDay('2026-12-14'),
+                    source: 'events',
+                },
+            },
+            data: { checkResult: result },
+        });
+        expect(parseCheckResult(result)).toEqual(result);
+        expect(parseCheckResult({ matched: 'много' })).toBeNull();
+        // Итог прежнего формата (без новых полей) читается с нулями.
+        expect(
+            parseCheckResult({
+                checkedAt: 'x',
+                from: 'a',
+                to: 'b',
+                matched: 1,
+                mismatched: 0,
+                sample: [],
+            }),
+        ).toEqual(
+            expect.objectContaining({
+                matchedNonZero: 0,
+                skipped: 0,
+                notes: [],
+            }),
+        );
+        expect(parseCheckResult(null)).toBeNull();
+    });
+
+    it('итог сверки и отметка пустой выгрузки друг друга не затирают', async () => {
+        const { repository, kpiDaySync } = setup();
+        const mark = { stored: 40, read: 0, at: '2026-12-14T23:30:00.000Z' };
+        const check = {
+            checkedAt: '2026-12-15T06:00:00.000Z',
+            from: '2026-12-14',
+            to: '2026-12-14',
+            matched: 3,
+            matchedNonZero: 2,
+            mismatched: 0,
+            skipped: 0,
+            notes: [],
+            sample: [],
+        };
+        kpiDaySync.findUnique.mockResolvedValueOnce({ checkResult: check });
+        await repository.setEmptyReadMark(1n, '2026-12-14', 'events', mark);
+        expect(kpiDaySync.update).toHaveBeenLastCalledWith(
+            expect.objectContaining({
+                data: { checkResult: { ...check, emptyReadGuard: mark } },
+            }),
+        );
+        kpiDaySync.findUnique.mockResolvedValueOnce({
+            checkResult: { ...check, emptyReadGuard: mark },
+        });
+        await repository.setCheckResult(1n, '2026-12-14', 'events', {
+            ...check,
+            matched: 5,
+        });
+        expect(kpiDaySync.update).toHaveBeenLastCalledWith(
+            expect.objectContaining({
+                data: {
+                    checkResult: { ...check, matched: 5, emptyReadGuard: mark },
+                },
+            }),
+        );
+        kpiDaySync.findUnique.mockResolvedValueOnce({
+            checkResult: { ...check, emptyReadGuard: mark },
+        });
+        await repository.setEmptyReadMark(1n, '2026-12-14', 'events', null);
+        expect(kpiDaySync.update).toHaveBeenLastCalledWith(
+            expect.objectContaining({ data: { checkResult: check } }),
+        );
+    });
+
+    it('строки дня нет — отметка не пишется', async () => {
+        const { repository, kpiDaySync } = setup();
+        kpiDaySync.findUnique.mockResolvedValueOnce(null);
+        await repository.setEmptyReadMark(1n, '2026-12-14', 'events', null);
+        expect(kpiDaySync.update).not.toHaveBeenCalled();
+    });
+
+    it('отметка читается в состояние дня', async () => {
+        const mark = { stored: 40, read: 0, at: '2026-12-14T23:30:00.000Z' };
+        const { repository } = setup([
+            {
+                ...syncRow('2026-12-14', 'error'),
+                checkResult: { emptyReadGuard: mark },
+            } as never,
+        ]);
+        expect(
+            (await repository.findDay(1n, '2026-12-14', 'events'))
+                ?.emptyReadMark,
+        ).toEqual(mark);
+    });
+
+    it('первый курсор дочитки — самая ранняя удачная полная загрузка', async () => {
+        const { repository, kpiDaySync } = setup();
+        expect(await repository.earliestSyncedAt(1n, 'events')).toEqual(
+            new Date('2026-11-01T00:00:00Z'),
+        );
+        expect(kpiDaySync.findFirst).toHaveBeenCalledWith(
+            expect.objectContaining({
+                where: expect.objectContaining({
+                    source: 'events',
+                    status: 'ok',
+                }) as object,
+                orderBy: { syncedAt: 'asc' },
+            }),
+        );
+    });
+});

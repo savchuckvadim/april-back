@@ -18,6 +18,10 @@ import {
 } from '../constants/report-queue.const';
 import { CallingStatisticJob, ReportKpiJob } from '../dto/report-kpi.job.dto';
 import { resolveReportViewOptions } from '../lib/report-view-options';
+import {
+    DayStoreCheckDispatcher,
+    type DayStoreReportForCheck,
+} from '../../day-store/services/day-store-check-dispatcher.service';
 
 /**
  * Воркер KPI-отчёта и статистики звонков (очередь SALES_KPI_REPORT,
@@ -29,6 +33,10 @@ import { resolveReportViewOptions } from '../lib/report-view-options';
  * попытке — error-конверт в кэш (короткий TTL: поллинг получает status
  * error вместо вечного queued) + WS `*:error`; исключение всегда
  * пробрасывается — job честно failed.
+ *
+ * Сверка с хранилищем показателей по дням (режим портала не off, период
+ * целиком в закрытых днях) — после записи результата и WS ставится
+ * отдельной джобой в очередь хранилища; сбой постановки отчёт не роняет.
  */
 @Processor(QueueNames.SALES_KPI_REPORT)
 export class SalesKpiReportQueueProcessor {
@@ -38,6 +46,7 @@ export class SalesKpiReportQueueProcessor {
         private readonly ws: WsService,
         private readonly pbx: PBXService,
         private readonly resultCache: ReportResultCacheService,
+        private readonly dayStoreChecks: DayStoreCheckDispatcher,
     ) {}
 
     @Process(JobNames.SALES_KPI_REPORT_GENERATE)
@@ -48,12 +57,8 @@ export class SalesKpiReportQueueProcessor {
             const useCase = new ReportKpiUseCase();
             // Флаги вида отчёта — из задачи: контроллер прочитал настройки
             // и заложил их в resultKey, воркер считает ровно тот же вариант.
-            await useCase.init(
-                domain,
-                this.pbx,
-                this.resultCache,
-                resolveReportViewOptions(job.data),
-            );
+            const view = resolveReportViewOptions(job.data);
+            await useCase.init(domain, this.pbx, this.resultCache, view);
             const data = await useCase.generateKpiReport(filters);
             this.notify(
                 socketId,
@@ -68,6 +73,14 @@ export class SalesKpiReportQueueProcessor {
                     new Date(),
                 ),
             );
+            // Результат уже записан и отправлен — сверка отдельной джобой.
+            await this.enqueueDayStoreCheck(domain, () => ({
+                domain,
+                filters,
+                report: data,
+                view,
+                truncated: useCase.truncatedCells(),
+            }));
         } catch (error) {
             await this.handleFailure(
                 job,
@@ -108,6 +121,20 @@ export class SalesKpiReportQueueProcessor {
                 error,
             );
             throw error;
+        }
+    }
+
+    /** Постановка сверки с хранилищем; сбой — только в журнал. */
+    private async enqueueDayStoreCheck(
+        domain: string,
+        input: () => DayStoreReportForCheck,
+    ): Promise<void> {
+        try {
+            await this.dayStoreChecks.enqueueFromReport(input());
+        } catch (error) {
+            this.logger.warn(
+                `[${domain}] сверка с хранилищем не поставлена: ${(error as Error).message}`,
+            );
         }
     }
 

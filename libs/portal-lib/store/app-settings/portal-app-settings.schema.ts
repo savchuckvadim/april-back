@@ -41,6 +41,10 @@ import {
     REPORT_VIEW_PLAN_COLUMN_OPTIONS,
 } from './lib/report-view-labels.const';
 import { REPORT_VIEW_BREAKDOWN_LIMITS } from './lib/report-view-breakdowns.const';
+import {
+    REPORT_DAY_STORE_MODE,
+    REPORT_DAY_STORE_MODE_OPTIONS,
+} from './lib/report-day-store.const';
 import { TRANSCRIPTION_CHUNKING_DEFAULTS } from './lib/transcription-chunking.const';
 import { EVENT_TAG_LIMITS } from './lib/event-tags.const';
 
@@ -1099,6 +1103,30 @@ export const PORTAL_APP_SETTINGS_SCHEMA = {
                 '(ISO). Заполняется само.',
             type: 'string',
             default: '',
+        }),
+        // Хранилище показателей KPI по дням (решение владельца 14.12.2026):
+        // копия записей списка «ОП KPI» в нашей базе, закрытые дни не
+        // перечитываются. Этап 1а — наполнение и сверка; читают ночная задача
+        // и воркер отчёта kpi-report-sales (apps/kpi-report-sales/src/day-store).
+        reportDayStoreMode: setting({
+            code: 'report_day_store_mode',
+            name: 'KPI-отчёт: хранилище показателей по дням',
+            description:
+                'Выключено (по умолчанию) — хранилище не наполняется, отчёт ' +
+                'считается из Битрикса как раньше. «Сверка» — ночью по местному ' +
+                'времени портала: дочитка новых записей и правок, полная ' +
+                'перечитка трёх прошлых дней (дни старше вчерашнего ' +
+                'закрываются), догон пропущенных дней за 60 дней и самопроверка ' +
+                'отчёта за вчера, неделю и месяц; кроме того, отчёт за период из ' +
+                'закрытых дней после расчёта сверяется со счётом из хранилища ' +
+                'отдельной задачей, расхождения «сотрудник × колонка» пишутся в ' +
+                'журнал. Периоды, задевающие сегодня, не сверяются. «Отчёт из ' +
+                'хранилища» — на этапе 1а ведёт себя как «Сверка», пользователи ' +
+                'разницы не видят. Историю загружает админка (раздел хранилища ' +
+                'KPI по дням) или ночной догон по 10 дней.',
+            type: 'string',
+            default: REPORT_DAY_STORE_MODE.off,
+            options: REPORT_DAY_STORE_MODE_OPTIONS,
         }),
         // --- Дневной дайджест: задачи Битрикса рядом с «План CRM»
         // (12.12.2026, запрос garantservisvoronezh). Читает воркер дайджеста

@@ -98,6 +98,8 @@
       "@lib/pbx-user-fields/*": ["libs/pbx-user-fields/src/*"],
       "@lib/sales-ai-analytics": ["libs/sales-ai-analytics/src"],
       "@lib/sales-ai-analytics/*": ["libs/sales-ai-analytics/src/*"],
+      "@lib/kpi-day-store": ["libs/kpi-day-store/src"],
+      "@lib/kpi-day-store/*": ["libs/kpi-day-store/src/*"],
       "@lib/event-report-flow": ["libs/event-report-flow/src"],
       "@lib/event-report-flow/*": ["libs/event-report-flow/src/*"],
       "@lib/data-import": ["libs/data-import/src"],

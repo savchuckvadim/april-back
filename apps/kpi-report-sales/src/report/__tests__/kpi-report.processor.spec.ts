@@ -8,12 +8,14 @@ import type {
 
 const mockReportInit = jest.fn();
 const mockGenerateKpiReport = jest.fn();
+const mockTruncatedCells = jest.fn(() => ['1:call_due']);
 const mockCallingGet = jest.fn();
 
 jest.mock('../use-cases/kpi-report.use-case', () => ({
     ReportKpiUseCase: jest.fn().mockImplementation(() => ({
         init: mockReportInit,
         generateKpiReport: mockGenerateKpiReport,
+        truncatedCells: mockTruncatedCells,
     })),
 }));
 jest.mock('../use-cases/kpi-calling-statistic.use-case', () => ({
@@ -33,12 +35,16 @@ const createProcessor = () => {
         init: jest.fn(() => Promise.resolve({ bitrix: { api: {} } })),
     };
     const resultCache = { setError: jest.fn(() => Promise.resolve()) };
+    const dayStoreChecks = {
+        enqueueFromReport: jest.fn(() => Promise.resolve(null)),
+    };
     const processor = new SalesKpiReportQueueProcessor(
         ws as never,
         pbx as never,
         resultCache as never,
+        dayStoreChecks as never,
     );
-    return { processor, ws, pbx, resultCache };
+    return { processor, ws, pbx, resultCache, dayStoreChecks };
 };
 
 const reportJob = (
@@ -101,6 +107,42 @@ describe('SalesKpiReportQueueProcessor (WS-события готовности)'
                 closedPeriod: true,
             },
         });
+    });
+
+    it('после отправки результата ставит сверку с хранилищем с неполными ячейками отчёта', async () => {
+        const { processor, ws, dayStoreChecks } = createProcessor();
+        mockGenerateKpiReport.mockResolvedValue([{ id: 1 }]);
+
+        await processor.handleReport(reportJob('2026-10-01', '2026-10-31'));
+
+        expect(ws.sendToClient).toHaveBeenCalled();
+        expect(dayStoreChecks.enqueueFromReport).toHaveBeenCalledWith({
+            domain: DOMAIN,
+            filters: {
+                dateFrom: '2026-10-01',
+                dateTo: '2026-10-31',
+                departament: [],
+            },
+            report: [{ id: 1 }],
+            view: expect.objectContaining({ dueEnabled: false }) as Record<
+                string,
+                unknown
+            >,
+            truncated: ['1:call_due'],
+        });
+    });
+
+    it('сбой постановки сверки не роняет отчёт', async () => {
+        const { processor, ws, dayStoreChecks } = createProcessor();
+        mockGenerateKpiReport.mockResolvedValue([]);
+        dayStoreChecks.enqueueFromReport.mockRejectedValue(
+            new Error('Redis недоступен'),
+        );
+
+        await expect(
+            processor.handleReport(reportJob('2026-10-01', '2026-10-31')),
+        ).resolves.toBeUndefined();
+        expect(ws.sendToClient).toHaveBeenCalled();
     });
 
     it('kpi-report:done для периода в текущем месяце — closedPeriod=false', async () => {

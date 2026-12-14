@@ -100,6 +100,9 @@ export class QueueDispatcherService {
 
         @InjectQueue(QueueNames.KPI_DATA_IMPORT)
         private readonly kpiDataImportQueue: Queue,
+
+        @InjectQueue(QueueNames.KPI_DAY_STORE)
+        private readonly kpiDayStoreQueue: Queue,
     ) {
         this.logger.log('QueueDispatcherService initialized');
     }
@@ -218,6 +221,9 @@ export class QueueDispatcherService {
 
             case QueueNames.KPI_DATA_IMPORT:
                 return this.kpiDataImportQueue;
+
+            case QueueNames.KPI_DAY_STORE:
+                return this.kpiDayStoreQueue;
 
             default: {
                 const error = `Unknown queue name: ${name}`;

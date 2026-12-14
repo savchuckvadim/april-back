@@ -54,6 +54,7 @@ import { CallCatchUpAdminModule } from './call-catch-up/call-catch-up-admin.modu
 import { EventReportJournalAdminModule } from './event-report-journal/event-report-journal-admin.module';
 import { AiRagAdminModule } from '@lib/ai-rag';
 import { SalesAiAnalyticsAdminModule } from '@lib/sales-ai-analytics';
+import { KpiDayStoreAdminModule } from '@lib/kpi-day-store';
 import { AdminGarantPackageModule } from '@lib/garant/package';
 import { AdminGarantProfPriceModule } from '@lib/garant/price';
 // Легаси-контроллеры справочников Гаранта (`/region`, `/portal-region/*`,
@@ -167,6 +168,10 @@ import {
         // Расчёт остаётся в воркере kpi-report-sales — админка ставит
         // джобы (решение владельца В2 от 22.09.2026).
         SalesAiAnalyticsAdminModule,
+        // Хранилище показателей KPI по дням (этап 1а): состояние дней,
+        // загрузка истории и перечитка через общую очередь sales-kpi-report;
+        // только SUPER_USER, грузит воркер kpi-report-sales.
+        KpiDayStoreAdminModule,
         // Гарант/портал: админ-контроллеры, вынесенные из сервисных модулей
         // (чтобы не протекали в Swagger konstructor).
         AdminGarantPackageModule,

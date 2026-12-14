@@ -47,6 +47,11 @@ export enum JobNames {
     SALES_CALLING_STATISTIC = 'sales-calling-statistic',
     //дневной дайджест ОП (kpi-report-sales/digest): партиции дня по порталу
     SALES_DIGEST_GENERATE = 'sales-digest-generate',
+    //хранилище показателей KPI по дням (очередь KPI_DAY_STORE, воркер в
+    //kpi-report-sales/day-store): одно имя на все задачи — загрузка дней,
+    //история цепочкой, ночная задача, сверка; вид задачи — в data.kind,
+    //один обработчик — одна задача за раз на инстанс
+    KPI_DAY_STORE_TASK = 'kpi-day-store-task',
 
     //эфирное время (kpi-airtime): сбор месячной партиции по всему порталу
     //и дособор дневного диапазона текущего/краевого месяца

@@ -126,17 +126,26 @@ export interface ReportBreakdownRow {
     bucket: ReportClientTypeBucket;
 }
 
+/**
+ * Признаки (коды) и код типа клиента записи → строка подколонок. Общее для
+ * записи из Битрикса и строки хранилища показателей по дням.
+ */
+export function breakdownRowOfValues(
+    tags: readonly string[],
+    clientType: string | null,
+): ReportBreakdownRow {
+    return { tags, bucket: clientTypeBucketOf(clientType) };
+}
+
 /** Запись списка → признаки (коды) и корзина типа клиента. */
 export function breakdownRowOf(
     row: ListElementRow,
     fields: ReportBreakdownFields,
 ): ReportBreakdownRow {
-    return {
-        tags: scalarsOf(listElementValue(row, fields.tags)),
-        bucket: clientTypeBucketOf(
-            firstScalar(listElementValue(row, fields.clientType)),
-        ),
-    };
+    return breakdownRowOfValues(
+        scalarsOf(listElementValue(row, fields.tags)),
+        firstScalar(listElementValue(row, fields.clientType)),
+    );
 }
 
 /** Запись подходит подколонке: есть её признак и (если задана) её корзина. */

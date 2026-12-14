@@ -17,9 +17,14 @@ import {
     dueTypeCodesById,
     fieldItemIds,
     REPORT_DUE_ACTION_CODES,
+    REPORT_DUE_TOTAL_COLUMN,
     type ReportDueColumn,
     type ReportDueFields,
 } from '../lib/report-due.util';
+import {
+    reportCellKey,
+    type ReportTruncatedCells,
+} from '../lib/report-truncation.util';
 
 /** userId → innerCode колонки «К исполнению» → число дел. */
 export type KpiDueCounts = Map<string, Map<FilterInnerCode, number>>;
@@ -43,6 +48,11 @@ export interface KpiDueInput {
     /** Item'ы полей «действие» и «тип события» списка KPI. */
     actionItems: readonly IFieldItem[];
     typeItems: readonly IFieldItem[];
+    /**
+     * Сюда — ячейки, посчитанные по неполной выборке (все колонки «К
+     * исполнению» сотрудника); на счёт не влияет, нужно сверке хранилища.
+     */
+    truncated?: ReportTruncatedCells;
 }
 
 const dueQueryKey = (userId: string | number): string => `due_user_${userId}`;
@@ -114,6 +124,12 @@ export class KpiDueCalculator {
                         `${result.total} записей за период, учтены первые ` +
                         `${KPI_REPORT_DUE_ROWS_CAP} — показатель занижен`,
                 );
+                for (const innerCode of [
+                    REPORT_DUE_TOTAL_COLUMN.innerCode,
+                    ...input.columns.map(column => column.innerCode),
+                ]) {
+                    input.truncated?.add(reportCellKey(user.ID, innerCode));
+                }
             }
             counts.set(
                 String(user.ID),

@@ -8,17 +8,21 @@
  *    bitrixId) — читаем по обоим ключам.
  */
 import type { PortalModel } from '@lib/portal-lib/portal/services/portal.model';
-import type {
-    IField,
-    IFieldItem,
-    IPBXList,
-} from '@lib/portal-lib/portal/interfaces/portal.interface';
 import { EnumSalesKpiFieldCode } from '@lib/portal-lib/pbx/pbx-sales-kpi-list/type/pbx-sales-kpi-list.enum';
 import { SALES_LIST_CODES } from '@lib/portal-lib/pbx/pbx-sales-list-reader/type/sales-list-record.type';
 import type {
     KpiDigestCatalogDto,
     KpiDigestCatalogItemDto,
 } from '../dto/digest-response.dto';
+import {
+    byValue,
+    findField,
+    hasFieldKey,
+    toField,
+    toItems,
+    type KpiListEnumItem,
+    type KpiListField,
+} from '../../shared/lib/kpi-list-fields.util';
 import { typeGroupOf } from './digest-type-group.util';
 
 /** Список не настроен — считать нечего; ошибка громкая (как IncompleteBatch). */
@@ -29,20 +33,11 @@ export class DigestListConfigError extends Error {
     }
 }
 
-export interface DigestListField {
-    /** Короткий код без префикса списка (event_type, plan_date…). */
-    shortCode: string;
-    /** Ключ фильтра и select — PROPERTY_N. */
-    filterKey: string;
-    /** Ключи, под которыми значение может лежать в ответе. */
-    valueKeys: string[];
-}
+/** Поле списка дайджеста — общее с хранилищем показателей (shared). */
+export type DigestListField = KpiListField;
 
-export interface DigestEnumItem {
-    code: string;
-    name: string;
-    bitrixId: string;
-}
+/** Пункт выпадающего списка — общий с хранилищем показателей (shared). */
+export type DigestEnumItem = KpiListEnumItem;
 
 export interface DigestListFields {
     listId: string;
@@ -70,46 +65,6 @@ export interface DigestListFields {
 
 type PortalModelLike = Pick<PortalModel, 'getListByCode'>;
 
-const listPrefix = (list: IPBXList): string => `${list.group}_${list.type}_`;
-
-/** Код item'а без префикса списка (sales_kpi_presentation → presentation). */
-function stripPrefix(list: IPBXList, code: string): string {
-    const prefix = listPrefix(list);
-    return code.startsWith(prefix) ? code.slice(prefix.length) : code;
-}
-
-function toField(list: IPBXList, field: IField): DigestListField {
-    const camel = String(field.bitrixCamelId ?? '').trim();
-    const raw = String(field.bitrixId ?? '').trim();
-    const valueKeys = [...new Set([camel, raw].filter(Boolean))];
-    return {
-        shortCode: stripPrefix(list, String(field.code)),
-        filterKey: camel || raw,
-        valueKeys,
-    };
-}
-
-function findField(
-    list: IPBXList,
-    code: EnumSalesKpiFieldCode,
-): IField | undefined {
-    return list.bitrixfields?.find(field => String(field.code) === code);
-}
-
-function toItems(list: IPBXList, field: IField | undefined): DigestEnumItem[] {
-    const items: IFieldItem[] = field?.items ?? field?.bitrixfielditems ?? [];
-    return items
-        .filter(item => item.bitrixId !== undefined && item.bitrixId !== null)
-        .map(item => ({
-            code: stripPrefix(list, String(item.code ?? '')),
-            name: String(item.name || item.title || item.code || ''),
-            bitrixId: String(item.bitrixId),
-        }));
-}
-
-const byValue = (items: DigestEnumItem[]): Map<string, DigestEnumItem> =>
-    new Map(items.map(item => [item.bitrixId, item]));
-
 const toCatalog = (items: DigestEnumItem[]): KpiDigestCatalogItemDto[] =>
     items.map(item => ({ code: item.code, name: item.name }));
 
@@ -130,7 +85,7 @@ export function resolveDigestListFields(
 
     const required = (code: EnumSalesKpiFieldCode): DigestListField => {
         const field = findField(list, code);
-        if (!field || !(field.bitrixCamelId || field.bitrixId)) {
+        if (!hasFieldKey(field)) {
             throw new DigestListConfigError(
                 `В списке sales_kpi нет поля ${code} — дайджест недоступен.`,
             );
@@ -141,9 +96,7 @@ export function resolveDigestListFields(
         code: EnumSalesKpiFieldCode,
     ): DigestListField | undefined => {
         const field = findField(list, code);
-        return field && (field.bitrixCamelId || field.bitrixId)
-            ? toField(list, field)
-            : undefined;
+        return hasFieldKey(field) ? toField(list, field) : undefined;
     };
 
     const eventTypeField = findField(list, EnumSalesKpiFieldCode.event_type);

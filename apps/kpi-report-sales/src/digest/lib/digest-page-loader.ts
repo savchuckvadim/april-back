@@ -34,6 +34,24 @@ export class DigestPageDroppedError extends Error {
     }
 }
 
+/**
+ * Под фильтр подходит больше строк, чем допускает вызывающий
+ * (`maxTotal`): видно по первой странице, остальные не выкачиваются.
+ */
+export class ListTotalOverLimitError extends Error {
+    constructor(
+        readonly total: number,
+        readonly limit: number,
+        context: string,
+    ) {
+        super(
+            `${context}: под фильтр подходит ${total} записей — больше предела ` +
+                `${limit}; выгрузка не начата`,
+        );
+        this.name = 'ListTotalOverLimitError';
+    }
+}
+
 export type ListElementRow = Record<string, unknown>;
 
 export interface PagedQuery {
@@ -44,6 +62,11 @@ export interface PagedQuery {
     cap: number;
     /** Контекст для сообщений об ошибках. */
     context: string;
+    /**
+     * Строгий предел: `total` первой страницы больше — ошибка
+     * `ListTotalOverLimitError` сразу, без выкачки остальных страниц.
+     */
+    maxTotal?: number;
 }
 
 export interface PagedResult {
@@ -83,6 +106,9 @@ export async function loadPaged(
         Number.isFinite(reportedTotal) && reportedTotal >= rows.length
             ? reportedTotal
             : rows.length;
+    if (query.maxTotal !== undefined && total > query.maxTotal) {
+        throw new ListTotalOverLimitError(total, query.maxTotal, query.context);
+    }
     const limit = Math.min(total, query.cap);
 
     const starts: number[] = [];
@@ -132,6 +158,8 @@ export interface ListElementsQuery {
     select: string[];
     cap: number;
     context: string;
+    /** Строгий предел total (см. `PagedQuery.maxTotal`). */
+    maxTotal?: number;
 }
 
 /** Элементы списка (lists.element.get) по фильтру. */
@@ -150,6 +178,7 @@ export async function loadListElements(
         },
         cap: query.cap,
         context: query.context,
+        ...(query.maxTotal !== undefined ? { maxTotal: query.maxTotal } : {}),
     });
 }
 

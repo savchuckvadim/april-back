@@ -141,6 +141,12 @@ const CONTRACT: Record<
         type: 'boolean',
         default: false,
     },
+    // Хранилище показателей KPI по дням (14.12.2026) — выключено.
+    reportDayStoreMode: {
+        code: 'report_day_store_mode',
+        type: 'string',
+        default: 'off',
+    },
     reportViewUpdatedBy: {
         code: 'report_view_updated_by',
         type: 'string',

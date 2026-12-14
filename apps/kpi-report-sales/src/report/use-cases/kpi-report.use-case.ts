@@ -1,6 +1,5 @@
 import { Logger } from '@nestjs/common';
 import {
-    IField,
     IPBXList,
     IPortal,
 } from '@lib/portal-lib/portal/interfaces/portal.interface';
@@ -32,19 +31,14 @@ import {
     KPI_REPORT_BATCH_CONTEXT,
     KPI_REPORT_CACHE_APP,
 } from '../constants/report-queue.const';
-import {
-    buildReportActions,
-    findKpiListReportFields,
-    reportedActions,
-    type KpiListReportFields,
-} from '../lib/report-actions.util';
-import { reportDueColumns } from '../lib/report-due.util';
-import { withExtraColumns } from '../lib/report-extra-columns.util';
+import type { KpiListReportFields } from '../lib/report-actions.util';
+import { buildReportColumnsPlan } from '../lib/report-columns-plan.util';
 import {
     reportActionFilter,
     type ReportBatchFields,
 } from '../lib/report-main-filter.util';
-import { buildReportRow, reportRowColumns } from '../lib/report-row.util';
+import { buildReportRow } from '../lib/report-row.util';
+import type { ReportTruncatedCells } from '../lib/report-truncation.util';
 import {
     resolveReportViewOptions,
     type ReportViewOptions,
@@ -94,6 +88,8 @@ export class ReportKpiUseCase {
     private domain: string;
     private cache?: ReportResultCacheService;
     private view: ResolvedReportViewOptions = resolveReportViewOptions();
+    /** Ячейки последнего расчёта, посчитанные по неполной выборке. */
+    private truncated: ReportTruncatedCells = new Set<string>();
 
     async init(
         domain: string,
@@ -128,18 +124,18 @@ export class ReportKpiUseCase {
     ): Promise<ReportData[]> {
         const departament = dto.departament;
         const period = normalizeReportPeriod(dto.dateFrom, dto.dateTo);
+        this.truncated = new Set<string>();
 
-        const found = findKpiListReportFields(this.portalKPIList?.bitrixfields);
-        // Отсутствующее поле приходит пустым, как и раньше: на портале без
-        // полей действия и типа отчёт падает при сборке действий.
-        const eventAction = found.eventAction as IField;
-        const eventActionType = found.eventActionType as IField;
-        const actions = buildReportActions(
-            eventAction.items,
-            eventActionType.items,
-            this.view,
-        );
-        const reported = reportedActions(actions);
+        // Состав колонок общий со счётом из хранилища показателей по дням.
+        const {
+            found,
+            eventAction,
+            eventActionType,
+            actions,
+            reported,
+            dueColumns,
+            columns,
+        } = buildReportColumnsPlan(this.portalKPIList?.bitrixfields, this.view);
         const listKeys = this.batchFields(found);
 
         // Легаси-запрос шлёт в фильтры исходные строки (байт-в-байт как
@@ -156,18 +152,6 @@ export class ReportKpiUseCase {
         );
         assertBatchComplete(merged, expectedKeys, KPI_REPORT_BATCH_CONTEXT);
 
-        // Выключено на портале — ни колонок, ни запросов (решение владельца).
-        const dueColumns = this.view.dueEnabled
-            ? reportDueColumns(reported, found.due)
-            : [];
-        const columns = withExtraColumns(
-            reportRowColumns(reported, dueColumns),
-            {
-                breakdowns: this.view,
-                fields: found.breakdown,
-                tasksOverdue: this.view.tasksOverdueEnabled,
-            },
-        );
         const extras = this.extrasLoader();
         const dueCounts = await extras.due(
             departament,
@@ -179,6 +163,7 @@ export class ReportKpiUseCase {
                 actions: eventAction.items ?? [],
                 types: eventActionType.items ?? [],
             },
+            this.truncated,
         );
         const breakdownCounts = await extras.breakdowns(
             departament,
@@ -187,6 +172,7 @@ export class ReportKpiUseCase {
             found,
             listKeys,
             { all: actions, reported },
+            this.truncated,
         );
         const overdue = await extras.tasksOverdue(
             departament,
@@ -208,6 +194,15 @@ export class ReportKpiUseCase {
         );
         await this.writeCache(period, departament, report);
         return report;
+    }
+
+    /**
+     * Ячейки «сотрудник × колонка» последнего расчёта, посчитанные по
+     * неполной выборке (`<userId>:<innerCode>`) — сверка хранилища их не
+     * сравнивает. Отчёт от них не меняется.
+     */
+    truncatedCells(): string[] {
+        return [...this.truncated];
     }
 
     private extrasLoader(): KpiReportExtrasLoader {

@@ -1,0 +1,109 @@
+/**
+ * Константы загрузки хранилища показателей KPI по дням (этап 1а):
+ * предохранители выгрузки, троттлинг, замок, ночной слот, паузы, сверка.
+ * Коды полей и пунктов — только из реестров portal-lib.
+ */
+import type { AiLocalSlot } from '@lib/sales-ai-analytics';
+
+/**
+ * Предохранитель выгрузки: gsirk — ~850 записей в день, запас в 20 раз.
+ * Полная загрузка дня с большим total — ошибка сразу (по первой странице);
+ * дочитка читает порциями такого размера.
+ */
+export const DAY_STORE_ELEMENTS_CAP = 20_000;
+
+/** Сколько порций дочитка читает за запуск; остальное — в следующий. */
+export const DAY_STORE_TOP_UP_MAX_PORTIONS = 5;
+
+/**
+ * Попытка за сегодня (полная загрузка или дочитка, удачная или нет) — не
+ * чаще раза в 5 минут на портал.
+ */
+export const DAY_STORE_TODAY_THROTTLE_MS = 5 * 60 * 1000;
+
+/**
+ * Окно правок дочитки: от курсора минус 6 часов. TIMESTAMP_X Битрикс
+ * понимает в МЕСТНОМ времени портала (проверено 14.12 на alfacentr), запас
+ * покрывает личный пояс пользователя приложения; повтор безвреден.
+ */
+export const DAY_STORE_TOP_UP_MARGIN_MS = 6 * 60 * 60 * 1000;
+
+/**
+ * Один замок записи на портал для всех писателей: TTL 2 минуты, продление
+ * каждые 30 с, пока операция идёт (замок умершего воркера освобождается за
+ * 2 минуты). Джобы загрузки ждут занятый замок до 5 минут, опрос — 5 с.
+ */
+export const DAY_STORE_LOCK_PREFIX = 'kpi-day-store:write-lock' as const;
+export const DAY_STORE_LOCK_TTL_MS = 2 * 60 * 1000;
+export const DAY_STORE_LOCK_RENEW_MS = 30 * 1000;
+export const DAY_STORE_LOCK_WAIT_MS = 5 * 60 * 1000;
+export const DAY_STORE_LOCK_POLL_MS = 5 * 1000;
+
+/** Ожидание замка джобами загрузки. */
+export const DAY_STORE_LOCK_WAIT = {
+    waitMs: DAY_STORE_LOCK_WAIT_MS,
+    pollMs: DAY_STORE_LOCK_POLL_MS,
+} as const;
+
+/**
+ * Позиция части правок дочитки между запусками (начало окна и последний
+ * обработанный ID) — в Redis на 7 дней; потеря ключа = окно сначала.
+ */
+export const DAY_STORE_TOP_UP_PROGRESS_PREFIX =
+    'kpi-day-store:topup-progress' as const;
+export const DAY_STORE_TOP_UP_PROGRESS_TTL_SECONDS = 7 * 24 * 60 * 60;
+
+/** Дочитка пишет порцию транзакциями не больше стольких строк. */
+export const DAY_STORE_TOP_UP_WRITE_CHUNK = 1_000;
+
+/** Ночная задача по МЕСТНОМУ времени портала: 02:30. */
+export const DAY_STORE_NIGHTLY_SLOT: AiLocalSlot = { hour: 2, minute: 30 };
+
+/** Сколько прошлых дней ночная задача перечитывает целиком (до вчера). */
+export const DAY_STORE_NIGHTLY_DAYS_BACK = 3;
+
+/** Догон ночью: дни с ошибкой или без загрузки за столько последних дней… */
+export const DAY_STORE_CATCH_UP_DAYS_BACK = 60;
+/** …но не больше стольких за ночь. */
+export const DAY_STORE_CATCH_UP_MAX_DAYS = 10;
+
+/** Пауза между днями загрузки — бережём лимиты Битрикса. */
+export const DAY_STORE_DAY_PAUSE_MS = 2_000;
+
+/**
+ * Защита от пустой выгрузки полной загрузки дня: прочитано 0 при лежащих
+ * строках — ошибка; лежит не меньше MIN_STORED, а прочитано меньше доли
+ * MIN_SHARE — тоже. Обход — только ручная перечитка с force.
+ */
+export const DAY_STORE_EMPTY_READ_MIN_STORED = 20;
+export const DAY_STORE_EMPTY_READ_MIN_SHARE = 0.1;
+
+/** Дата события раньше этого года — мусор, запись не пишется. */
+export const DAY_STORE_MIN_EVENT_YEAR = 2000;
+
+/** Пределы колонок kpi_event_facts: коды VARCHAR(40), тип клиента (20). */
+export const DAY_STORE_CODE_LIMIT = 40;
+export const DAY_STORE_CLIENT_TYPE_LIMIT = 20;
+
+/** Код из строки записи (тип клиента): латиница, цифры, `_`; иное — не код. */
+export const DAY_STORE_RECORD_CODE_PATTERN = /^[A-Za-z0-9_]+$/;
+
+/** Префикс кода пункта, которого нет в слепке портала: `#<bitrixId>`. */
+export const DAY_STORE_UNKNOWN_ITEM_PREFIX = '#' as const;
+
+/**
+ * «К исполнению» сверяется, только если подряд загруженные полные дни
+ * начинаются не позже стольких дней до начала периода (записи плана
+ * делаются заранее).
+ */
+export const DAY_STORE_CHECK_DUE_HISTORY_DAYS = 90;
+
+/** Сколько расхождений сверки показывать в журнале. */
+export const DAY_STORE_CHECK_SAMPLE_SIZE = 10;
+
+/** Метки строк журнала. */
+export const DAY_STORE_LOG_TAG = '[day-store]' as const;
+export const DAY_STORE_CHECK_LOG_TAG = '[day-store check]' as const;
+
+/** Контекст сообщений об ошибках полноты батча. */
+export const DAY_STORE_BATCH_CONTEXT = 'хранилище KPI:' as const;
