@@ -12,6 +12,7 @@ import {
     SkapFileRepository,
     SkapRunRepository,
 } from '@lib/skap-lib';
+import { CronOncePerCluster } from '@lib/core/schedule';
 
 /** TTL лока тика: сам тик лёгкий (ростер + dispatch), работа — в Bull. */
 const LOCK_TTL_SEC = 10 * 60;
@@ -48,6 +49,7 @@ export class SkapImportScheduler implements OnModuleInit {
         );
     }
 
+    @CronOncePerCluster('skap-import-scan')
     @Cron(CronExpression.EVERY_30_MINUTES, {
         name: 'skap-import-scan',
         timeZone: 'Europe/Moscow',

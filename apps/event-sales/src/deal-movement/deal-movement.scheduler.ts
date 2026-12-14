@@ -12,6 +12,7 @@ import { isDealMovementDue } from './lib/deal-movement-schedule';
 import { DealMovementRunService } from './services/deal-movement-run.service';
 import { DealMovementRunState } from './services/deal-movement-run-state';
 import { DealMovementSettingsService } from './services/deal-movement-settings.service';
+import { CronOncePerCluster } from '@lib/core/schedule';
 
 /**
  * Планировщик движения сделок: тик каждый час в :27, порталы с
@@ -33,6 +34,7 @@ export class DealMovementScheduler {
         private readonly runs: DealMovementRunService,
     ) {}
 
+    @CronOncePerCluster(DEAL_MOVEMENT_CRON_NAME)
     @Cron(DEAL_MOVEMENT_CRON, { name: DEAL_MOVEMENT_CRON_NAME })
     @CallSource(`cron:${DEAL_MOVEMENT_CRON_NAME}`, 'Крон: движение сделок')
     async tick(now: Date = new Date()): Promise<void> {

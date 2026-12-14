@@ -13,6 +13,7 @@ import {
     SKAP_CONTACT_TASK_CHUNK,
     SKAP_CONTACT_TASK_LOCK_KEY,
 } from '@lib/skap-lib';
+import { CronOncePerCluster } from '@lib/core/schedule';
 
 const LOCK_TTL_SEC = 30 * 60;
 /** Первый прогон без метки смотрит на неделю назад. */
@@ -46,6 +47,7 @@ export class SkapContactTaskScheduler {
     ) {}
 
     /** Понедельник 09:00 МСК — к началу рабочей недели. */
+    @CronOncePerCluster('skap-contact-tasks')
     @Cron('0 9 * * 1', {
         name: 'skap-contact-tasks',
         timeZone: 'Europe/Moscow',

@@ -20,6 +20,7 @@ import {
     type AiOwnerReportDeliveryJobData,
 } from '../owner-report/owner-report-delivery.types';
 import { dueLocalClock } from './local-hour.util';
+import { CronOncePerCluster } from '@lib/core/schedule';
 
 /** Слот выпуска: 09:05 по TZ портала во второй рабочий день месяца. */
 export const OWNER_REPORT_RELEASE_SLOT: AiLocalSlot = { hour: 9, minute: 5 };
@@ -44,6 +45,7 @@ export class OwnerReportScheduler {
         @Optional() private readonly calendars?: AiAnalyticsCalendarLoader,
     ) {}
 
+    @CronOncePerCluster('owner-report')
     @Cron(hourlyTickCron(OWNER_REPORT_RELEASE_SLOT))
     async tick(): Promise<void> {
         await this.dispatchAll();

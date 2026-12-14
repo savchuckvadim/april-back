@@ -6,6 +6,7 @@ import { CallRefusalAuditService } from '../services/call-refusal-audit.service'
 import { PresentationAuditService } from '../services/presentation-audit.service';
 import { CallReportSettingsService } from '../services/call-report-settings.service';
 import { CallReportDomainRosterService } from './call-report-domain-roster.service';
+import { CronOncePerCluster } from '@lib/core/schedule';
 
 const LOCK_KEY = 'call-report:presentation-audit-lock';
 const LOCK_TTL_SEC = 55 * 60;
@@ -50,6 +51,7 @@ export class PresentationAuditScheduler implements OnModuleInit {
         );
     }
 
+    @CronOncePerCluster('presentation-audit')
     @Cron(DAILY_AT_MSK_0800, { name: 'presentation-audit' })
     @CallSource('cron:presentation-audit', 'Крон: аудит презентаций')
     async tick(): Promise<void> {

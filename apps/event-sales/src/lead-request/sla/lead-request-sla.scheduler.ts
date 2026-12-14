@@ -13,6 +13,7 @@ import {
     SLA_MIN_MINUTES,
     slaThresholdMinutes,
 } from '../../shared/lead-request/sla-threshold.util';
+import { CronOncePerCluster } from '@lib/core/schedule';
 
 const LOCK_KEY = 'lead-request:sla-lock';
 const LOCK_TTL_SEC = 9 * 60;
@@ -49,6 +50,7 @@ export class LeadRequestSlaScheduler implements OnModuleInit {
         );
     }
 
+    @CronOncePerCluster('lead-request-sla')
     @Cron(CronExpression.EVERY_10_MINUTES, { name: 'lead-request-sla' })
     @CallSource('cron:lead-request-sla', 'Крон: SLA заявок')
     async tick(): Promise<void> {

@@ -4,6 +4,7 @@ import { QueueDispatcherService } from '@/modules/queue';
 import { JobNames } from '@/modules/queue/constants/job-names.enum';
 import { QueueNames } from '@/modules/queue/constants/queue-names.enum';
 import { ShareLinkService } from './share-link.service';
+import { CronOncePerCluster } from '@lib/core/schedule';
 
 export interface ShareLinkRefreshJobData {
     token: string;
@@ -29,6 +30,7 @@ export class ShareLinkRefreshCron {
         private readonly dispatcher: QueueDispatcherService,
     ) {}
 
+    @CronOncePerCluster('share-link-refresh')
     @Cron('*/5 * * * *')
     async dispatchDue(): Promise<void> {
         const due = await this.shareLinks.findDue();

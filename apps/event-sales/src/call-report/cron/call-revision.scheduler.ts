@@ -5,6 +5,7 @@ import { RedisService } from '@lib/core/redis/redis.service';
 import { CallRevisionService } from '../services/call-revision.service';
 import { CallReportSettingsService } from '../services/call-report-settings.service';
 import { CallReportDomainRosterService } from './call-report-domain-roster.service';
+import { CronOncePerCluster } from '@lib/core/schedule';
 
 const LOCK_KEY = 'call-report:revision-lock';
 const LOCK_TTL_SEC = 55 * 60;
@@ -42,6 +43,7 @@ export class CallRevisionScheduler implements OnModuleInit {
         );
     }
 
+    @CronOncePerCluster('call-revision')
     @Cron(NIGHTLY_AT_MSK_2330, { name: 'call-revision' })
     @CallSource('cron:call-revision', 'Крон: ревизия разборов')
     async tick(): Promise<void> {

@@ -18,6 +18,7 @@ import { SettingsLoader } from '../domain/loaders/settings.loader';
 import { AiPushJobData } from '../dto/ai-push.dto';
 import { dueLocalClock } from './local-hour.util';
 import { pushSlotSkip } from './push-slot.rules';
+import { CronOncePerCluster } from '@lib/core/schedule';
 
 /** jobId push-джобы: дедуп по виду, домену и дню запуска. */
 export function buildPushJobId(
@@ -74,12 +75,14 @@ export class AiAnalyticsPushScheduler {
         private readonly dispatcher: QueueDispatcherService,
     ) {}
 
+    @CronOncePerCluster('ai-analytics-push-agenda')
     @Cron(AI_ANALYTICS_PUSH_CRON.AGENDA)
     async tickAgenda(): Promise<void> {
         await this.dispatchAll('agenda');
     }
 
     /** Утренний тик: личный дайджест и сводный — одним расписанием. */
+    @CronOncePerCluster('ai-analytics-push-digest')
     @Cron(AI_ANALYTICS_PUSH_CRON.DIGEST)
     async tickDigest(): Promise<void> {
         for (const kind of AI_ANALYTICS_MORNING_PUSH_KINDS) {

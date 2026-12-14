@@ -7,6 +7,7 @@ import {
     PERIOD_DIGEST_CRON_NAME,
 } from './constants/period-digest.const';
 import { PeriodDigestDefinition } from './period-digest.definition';
+import { CronOncePerCluster } from '@lib/core/schedule';
 
 /**
  * Планировщик итогов периода: тонкий `@Cron` над общим движком отчётов
@@ -25,6 +26,7 @@ export class PeriodDigestScheduler {
         private readonly definition: PeriodDigestDefinition,
     ) {}
 
+    @CronOncePerCluster(PERIOD_DIGEST_CRON_NAME)
     @Cron(PERIOD_DIGEST_CRON, { name: PERIOD_DIGEST_CRON_NAME })
     @CallSource(`cron:${PERIOD_DIGEST_CRON_NAME}`, 'Крон: итоги периода')
     async tick(now: Date = new Date()): Promise<void> {

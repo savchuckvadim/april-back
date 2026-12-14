@@ -17,6 +17,7 @@ import {
     AppCacheResetResponseDto,
     AppCacheSetResponseDto,
 } from '../dto/app-cache.dto';
+import { CronOncePerCluster } from '@lib/core/schedule';
 
 /** Адрес записи кэша (программный API, зеркалит AppCacheRefDto). */
 export interface AppCacheRef {
@@ -481,8 +482,17 @@ export class AppCacheService {
         return { deletedDb, deletedRedis };
     }
 
-    /** Чистит протухшие строки БД (Redis протухает сам по TTL). */
+    /**
+     * Чистка по расписанию — один раз на всю систему. Ручная чистка из админки
+     * зовёт purgeExpired напрямую: в ту же минуту замок запуска её бы пропустил.
+     */
+    @CronOncePerCluster('app-cache-purge')
     @Cron(CronExpression.EVERY_HOUR, { name: 'app-cache-purge' })
+    async purgeExpiredOnSchedule(): Promise<void> {
+        await this.purgeExpired();
+    }
+
+    /** Чистит протухшие строки БД (Redis протухает сам по TTL). */
     async purgeExpired(): Promise<number> {
         const { count } = await this.prisma.appCache.deleteMany({
             where: { expiredAt: { lte: new Date() } },

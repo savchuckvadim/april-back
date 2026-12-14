@@ -13,6 +13,7 @@ import {
 import { CallReportSettingsService } from '../services/call-report-settings.service';
 import { CallReportDomainRosterService } from './call-report-domain-roster.service';
 import { windowBounds } from '../use-cases/call-report-reanalyze.util';
+import { CronOncePerCluster } from '@lib/core/schedule';
 
 /** 19:30 UTC = 22:30 МСК: дневные разборы дописаны, ночной ревизор (23:30) ещё впереди. */
 const NIGHTLY_AT_MSK_2230 = '30 19 * * *';
@@ -46,6 +47,7 @@ export class CallReportSmartBackfillScheduler implements OnModuleInit {
         );
     }
 
+    @CronOncePerCluster('call-report-smart-backfill')
     @Cron(NIGHTLY_AT_MSK_2230, { name: 'call-report-smart-backfill' })
     @CallSource(
         'cron:call-report-smart-backfill',

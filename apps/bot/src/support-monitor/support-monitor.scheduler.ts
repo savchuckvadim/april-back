@@ -10,6 +10,7 @@ import {
     formatSupportRoster,
     SupportRosterEntry,
 } from './support-monitor-roster';
+import { CronOncePerCluster } from '@lib/core/schedule';
 
 /** Имя крона — в отчёте кронов и в режиме ожидания (standby). */
 export const SUPPORT_MONITOR_CRON_NAME = 'bot-support-monitor';
@@ -39,6 +40,7 @@ export class SupportMonitorScheduler implements OnApplicationBootstrap {
         void this.reportRoster();
     }
 
+    @CronOncePerCluster(SUPPORT_MONITOR_CRON_NAME)
     @Cron(CronExpression.EVERY_MINUTE, { name: SUPPORT_MONITOR_CRON_NAME })
     async tick(): Promise<void> {
         const domains = await this.enabledDomains();
