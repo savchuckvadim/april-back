@@ -12,46 +12,23 @@ export class RedisService implements OnModuleDestroy {
     constructor(private readonly configService: ConfigService) {
         this.logger.log('Создание Redis клиента...');
 
-        const {
-            url: redisUrl,
-            host,
-            port,
-            connectTimeout,
-            maxRetriesPerRequest,
-        } = createRedisOptions(this.configService);
-        this.logger.log(`Получены настройки Redis из конфига:`);
-        this.logger.log(`REDIS_HOST: ${host}`);
-        this.logger.log(`REDIS_PORT: ${port}`);
-        this.logger.log(`process.env.REDIS_HOST: ${process.env.REDIS_HOST}`);
-        this.logger.log(`process.env.REDIS_PORT: ${process.env.REDIS_PORT}`);
+        // Один Redis (REDIS_URL / REDIS_HOST) или через Sentinel (REDIS_SENTINELS) — см. redis.config
+        const settings = createRedisOptions(this.configService);
+        this.logger.log(`Подключение: ${settings.description}`);
 
-        if (redisUrl) {
-            this.logger.log(`Используем REDIS_URL`);
-
-            this.client = new Redis(redisUrl, {
-                retryStrategy: times => {
-                    const delay = Math.min(times * 50, 2000);
-                    this.logger.log(`Повторная попытка через ${delay}ms`);
-                    return delay;
-                },
-                maxRetriesPerRequest,
-                connectTimeout,
-            });
-        } else {
-            this.client = new Redis({
-                host,
-                port,
-                retryStrategy: times => {
-                    const delay = Math.min(times * 50, 2000);
-                    this.logger.log(
-                        `Повторная попытка подключения к Redis через ${delay}ms...`,
-                    );
-                    return delay;
-                },
-                maxRetriesPerRequest,
-                connectTimeout,
-            });
-        }
+        const options = {
+            ...settings.options,
+            retryStrategy: (times: number) => {
+                const delay = Math.min(times * 50, 2000);
+                this.logger.log(
+                    `Повторная попытка подключения к Redis через ${delay}ms...`,
+                );
+                return delay;
+            },
+        };
+        this.client = settings.url
+            ? new Redis(settings.url, options)
+            : new Redis(options);
         this.client.on('connect', () => {
             this.logger.log('Redis подключён ✅');
         });

@@ -7,21 +7,14 @@ import { QueueConcurrencyService } from './concurrency/queue-concurrency.service
 import { QueueLaneService } from './concurrency/queue-lane.service';
 import { QueueNames } from './constants/queue-names.enum';
 import { createRedisOptions } from '@lib/core/redis/redis.config';
-import { RedisOptions } from 'ioredis';
 
 @Module({
     imports: [
         BullModule.forRootAsync({
+            // Один Redis или через Sentinel — те же настройки, что у RedisService (redis.config)
             useFactory: (configService: ConfigService) => {
-                const redisOptions = createRedisOptions(configService);
-
-                return {
-                    redis: redisOptions.url
-                        ? redisOptions.url
-                        : ({
-                              ...redisOptions,
-                          } as RedisOptions),
-                };
+                const settings = createRedisOptions(configService);
+                return { redis: settings.url ?? settings.options };
             },
             inject: [ConfigService],
         }),
