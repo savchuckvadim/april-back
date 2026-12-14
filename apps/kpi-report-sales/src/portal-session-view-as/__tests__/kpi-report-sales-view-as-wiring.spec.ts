@@ -177,6 +177,7 @@ const VIEW_AS_OPEN_HANDLERS = [
     'DataImportWriteController.getPreflight',
     'DealMovementVitrinaController.getDeals',
     'DealMovementVitrinaController.getOverview',
+    'KpiDigestTasksController.tasks',
     'PortalViewController.getView',
 ];
 
