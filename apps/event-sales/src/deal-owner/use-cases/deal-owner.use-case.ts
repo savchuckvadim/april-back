@@ -1,5 +1,9 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PBXService } from '@lib/pbx';
+import {
+    EnumPortalAppCode,
+    PortalAppSettingsService,
+} from '@lib/portal-lib/store/app-settings';
 import { PortalModel } from '@lib/portal-lib/portal/services/portal.model';
 import { EnumLeadRequestFieldCode } from '@lib/portal-lib/pbx/pbx-lead-request/type/pbx-lead-request.enum';
 import {
@@ -25,6 +29,7 @@ export class DealOwnerUseCase {
     constructor(
         private readonly pbx: PBXService,
         private readonly once: OpenCardOnceGuard,
+        private readonly appSettings: PortalAppSettingsService,
     ) {}
 
     /**
@@ -52,11 +57,11 @@ export class DealOwnerUseCase {
             };
         }
         const { bitrix, PortalModel: portal } = await this.pbx.init(dto.domain);
-        const result = await new DealOwnerAlignService(
-            bitrix,
-            dto.domain,
-            this.fieldsOf(portal),
-        ).align(dealId, dto.userId);
+        const alignClient = await this.alignClientEnabled(dto.domain);
+        const result = await new DealOwnerAlignService(bitrix, dto.domain, {
+            ...this.fieldsOf(portal),
+            alignClient,
+        }).align(dealId, dto.userId);
         if (!result) {
             throw new NotFoundException(`Сделка ${dealId} не найдена`);
         }
@@ -64,8 +69,28 @@ export class DealOwnerUseCase {
         return result;
     }
 
+    /**
+     * Компания и контакты переходят к открывшему свою сделку — настройка
+     * report_takeover_align_on_open (вкл по умолчанию; выключают там, где у
+     * компании сделки разных отделов, alfacentr 14.12.2026). Настройки
+     * недоступны — компанию НЕ трогаем: лишний перевод хуже пропущенного.
+     */
+    private async alignClientEnabled(domain: string): Promise<boolean> {
+        try {
+            const settings = (await this.appSettings.resolve(
+                domain,
+                EnumPortalAppCode.eventSales,
+            )) as Record<string, unknown>;
+            return settings.reportTakeoverAlignOnOpen !== false;
+        } catch {
+            return false;
+        }
+    }
+
     /** UF-имена полей лидов и связей из слепка портала; нет поля — null. */
-    private fieldsOf(portal: PortalModel): IDealOwnerAlignFields {
+    private fieldsOf(
+        portal: PortalModel,
+    ): Omit<IDealOwnerAlignFields, 'alignClient'> {
         const assignedAt = portal.getEntityFieldByCode(
             'lead',
             EnumLeadRequestFieldCode.op_lead_assigned_at,

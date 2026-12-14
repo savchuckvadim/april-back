@@ -2194,6 +2194,22 @@ export const PORTAL_APP_SETTINGS_SCHEMA = {
             type: 'boolean',
             default: true,
         }),
+        // Решение владельца 14.12.2026: на alfacentr компания не должна
+        // переходить к тому, кто открыл свою сделку (у компании бывают
+        // сделки разных отделов). Читает DealOwnerUseCase (event-sales).
+        reportTakeoverAlignOnOpen: setting({
+            code: 'report_takeover_align_on_open',
+            name: 'Открыл свою сделку — компания и контакты переходят к нему',
+            description:
+                'Сотрудник открывает в «Звонках» свою открытую сделку — ' +
+                'компания сделки и контакты сделки и компании с другим ' +
+                'ответственным переводятся на него. Выключено — компанию и ' +
+                'контакты не трогаем: удобно, когда у компании есть сделки ' +
+                'разных отделов. Открытые лиды заявки следуют за сделкой в ' +
+                'любом случае.',
+            type: 'boolean',
+            default: true,
+        }),
         reportTakeoverProtectFromStage: setting({
             code: 'report_takeover_protect_from_stage',
             name: 'Перехват клиента: не забирать сделки начиная со стадии',

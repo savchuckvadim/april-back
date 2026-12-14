@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { PBXModule } from '@lib/pbx';
+import { PortalAppSettingsModule } from '@lib/portal-lib/store/app-settings/portal-app-settings.module';
 import { OpenCardOnceModule } from '../shared/open-card-once';
 import { DealOwnerController } from './controllers/deal-owner.controller';
 import { DealOwnerUseCase } from './use-cases/deal-owner.use-case';
@@ -10,7 +11,7 @@ import { DealOwnerUseCase } from './use-cases/deal-owner.use-case';
  * (ai/rules/app-api-surface.md).
  */
 @Module({
-    imports: [PBXModule, OpenCardOnceModule],
+    imports: [PBXModule, OpenCardOnceModule, PortalAppSettingsModule],
     controllers: [DealOwnerController],
     providers: [DealOwnerUseCase],
 })

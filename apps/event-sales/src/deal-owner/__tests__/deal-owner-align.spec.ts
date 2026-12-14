@@ -74,6 +74,7 @@ describe('DealOwnerAlignService', () => {
         leadManagerOp: 'UF_CRM_MANAGER_OP',
         leadAssignedAt: 'UF_CRM_OP_LEAD_ASSIGNED_AT',
         timezone: 'Europe/Moscow',
+        alignClient: true,
     };
     const setup = (rows: Record<string, unknown>, fields?: typeof FIELDS) => {
         const calls: { method: string; params: Row }[] = [];
@@ -94,6 +95,31 @@ describe('DealOwnerAlignService', () => {
             ),
         };
     };
+
+    it('настройка выключена — компанию и контакты не читаем и не трогаем', async () => {
+        const fx = setup(
+            {
+                'crm.deal.get': {
+                    ID: '100',
+                    ASSIGNED_BY_ID: '447',
+                    COMPANY_ID: '55',
+                },
+                'crm.company.get': { ID: '55', ASSIGNED_BY_ID: '331' },
+                'crm.contact.list': [{ ID: '1', ASSIGNED_BY_ID: '331' }],
+            },
+            { ...FIELDS, dealLeadLinks: [], alignClient: false },
+        );
+
+        const result = await fx.service.align(100, 447);
+
+        expect(result?.companyMoved ?? false).toBe(false);
+        expect(result?.contactsMoved ?? 0).toBe(0);
+        const methods = fx.calls.map(call => call.method);
+        expect(methods).not.toContain('crm.company.get');
+        expect(methods).not.toContain('crm.company.update');
+        expect(methods).not.toContain('crm.contact.list');
+        expect(methods).not.toContain('batch');
+    });
 
     it('переводит компанию и контакты сделки и компании одним batch', async () => {
         const fx = setup({

@@ -44,6 +44,12 @@ export interface IDealOwnerAlignFields {
     leadAssignedAt: string | null;
     /** Часовой пояс портала — таймер пишется локальным временем. */
     timezone: string;
+    /**
+     * Переводить ли компанию и контакты (настройка портала
+     * report_takeover_align_on_open). false — их не читаем и не трогаем;
+     * открытые лиды заявки следуют за сделкой всегда.
+     */
+    alignClient: boolean;
 }
 
 const NO_FIELDS: IDealOwnerAlignFields = {
@@ -51,6 +57,7 @@ const NO_FIELDS: IDealOwnerAlignFields = {
     leadManagerOp: null,
     leadAssignedAt: null,
     timezone: 'Europe/Moscow',
+    alignClient: true,
 };
 
 export interface IDealOwnerAlignResult {
@@ -122,14 +129,18 @@ export class DealOwnerAlignService {
             return this.skipped(early.skip);
         }
 
-        const company = companyId
-            ? innRow(
-                  await this.bitrix.api.call('crm.company.get', {
-                      id: companyId,
-                  }),
-              )
-            : null;
-        const contacts = await this.contacts(dealId, companyId);
+        const alignClient = this.fields.alignClient;
+        const company =
+            alignClient && companyId
+                ? innRow(
+                      await this.bitrix.api.call('crm.company.get', {
+                          id: companyId,
+                      }),
+                  )
+                : null;
+        const contacts = alignClient
+            ? await this.contacts(dealId, companyId)
+            : [];
         const leads = await this.openLeads(this.leadIdsOf(deal));
         const plan = planDealOwnerAlign({
             userId,
