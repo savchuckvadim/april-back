@@ -8,6 +8,7 @@ import type {
     MethodologyCapTarget,
 } from './methodology.types';
 import type { MethodologyNorms } from './methodology-condition';
+import type { CheckpointFactsResultFields } from './methodology-facts.types';
 import type { MethodologyGoalOutcome } from './methodology-goal.types';
 import type {
     CheckpointStabilityResultFields,
@@ -30,9 +31,12 @@ export type CheckpointSource = (typeof CHECKPOINT_SOURCES)[number];
 
 /**
  * Итог пункта методики в разборе; взаимоисключение, применимость и
- * голосование — methodology-stability.types.
+ * голосование — methodology-stability.types, статус по фактам разбора —
+ * methodology-facts.types.
  */
-export interface CheckpointResult extends CheckpointStabilityResultFields {
+export interface CheckpointResult
+    extends CheckpointStabilityResultFields,
+        CheckpointFactsResultFields {
     code: string;
     /** Формулировка пункта — менеджер видит её дословно. */
     title: string;

@@ -17,7 +17,8 @@ import { isRecord } from './methodology-validator.util';
  * Проверка поля `facts` пункта в конфиге методики (07.12.2026,
  * methodology-facts.types): объект хотя бы с одним списком `confirm` /
  * `deny`, в каждом списке от 1 до CHECKPOINT_FACTS_CONDITIONS_MAX условий
- * только по фактам разбора (без статусов пунктов и норм). Поле — только у
+ * только по фактам разбора (без статусов пунктов и норм), и необязательный
+ * флаг `decide` (спор с фактами решают факты). Поле — только у
  * модельной проверки: у пункта с правилом и у пункта-ошибки запрещено.
  * Ошибки — по-русски, с путём; лишние поля отбрасываются. Нет поля или
  * null — не задано.
@@ -90,7 +91,21 @@ function parseFactsObject(
         );
         if (conditions !== undefined) facts[list] = conditions;
     }
+    if (parseDecide(input.decide, path, errors)) facts.decide = true;
     return facts;
+}
+
+/**
+ * Флаг `decide` (14.12.2026): спор с фактами решают факты. Не задан, null
+ * или false — не включён (в итог не попадает); не boolean — ошибка.
+ */
+function parseDecide(input: unknown, path: string, errors: string[]): boolean {
+    if (input === undefined || input === null) return false;
+    if (typeof input !== 'boolean') {
+        errors.push(`${path}.decide: укажите true или false`);
+        return false;
+    }
+    return input;
 }
 
 /**
