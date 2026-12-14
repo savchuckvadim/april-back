@@ -20,9 +20,18 @@ export interface PortalKeysInput {
     vibeKey?: string;
 }
 
+export interface PortalWebhookState {
+    set: boolean;
+    masked: string | null;
+}
+
+export interface PortalVibeKeyState {
+    set: boolean;
+}
+
 export interface PortalKeysState {
-    webhook: { set: boolean; masked: string | null };
-    vibeKey: { set: boolean };
+    webhook: PortalWebhookState;
+    vibeKey: PortalVibeKeyState;
 }
 
 /**

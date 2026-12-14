@@ -1,7 +1,13 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsOptional, IsString, MaxLength } from 'class-validator';
+import type {
+    PortalKeysInput,
+    PortalKeysState,
+    PortalVibeKeyState,
+    PortalWebhookState,
+} from '../portals/cabinet-portal-keys.service';
 
-export class PortalWebhookStateDto {
+export class PortalWebhookStateDto implements PortalWebhookState {
     @ApiProperty({
         description: 'Вебхук портала задан.',
         type: Boolean,
@@ -19,7 +25,7 @@ export class PortalWebhookStateDto {
     masked!: string | null;
 }
 
-export class PortalVibeKeyStateDto {
+export class PortalVibeKeyStateDto implements PortalVibeKeyState {
     @ApiProperty({
         description: 'Ключ VibeCode задан (сам ключ не отдаётся).',
         type: Boolean,
@@ -28,7 +34,7 @@ export class PortalVibeKeyStateDto {
     set!: boolean;
 }
 
-export class PortalKeysStateDto {
+export class PortalKeysStateDto implements PortalKeysState {
     @ApiProperty({
         description: 'Входящий вебхук Битрикс24, которым ходит бэкенд.',
         type: PortalWebhookStateDto,
@@ -42,7 +48,7 @@ export class PortalKeysStateDto {
     vibeKey!: PortalVibeKeyStateDto;
 }
 
-export class SavePortalKeysDto {
+export class SavePortalKeysDto implements PortalKeysInput {
     @ApiPropertyOptional({
         description:
             'Адрес входящего вебхука из Битрикс24 (https://портал.bitrix24.ru/rest/1/код/). Проверяется пробным вызовом.',
@@ -55,7 +61,8 @@ export class SavePortalKeysDto {
     webhook?: string;
 
     @ApiPropertyOptional({
-        description: 'Ключ VibeCode портала.',
+        description:
+            'Ключ VibeCode портала для распознавания и разбора звонков. Без пробелов; если поле не передано, сохранённый ключ остаётся.',
         type: String,
         example: 'vibe_xxxxxxxxxxxxxxxx',
     })

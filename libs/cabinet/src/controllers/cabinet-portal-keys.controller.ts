@@ -48,7 +48,11 @@ export class CabinetPortalKeysController {
             'Заданы ли вебхук и ключ VibeCode (сами значения не отдаются).',
     })
     @ApiParam(PORTAL_PARAM)
-    @ApiOkResponse({ type: PortalKeysStateDto, description: 'Состояние.' })
+    @ApiOkResponse({
+        type: PortalKeysStateDto,
+        description:
+            'Заданы ли вебхук и ключ VibeCode, плюс вебхук со скрытым кодом.',
+    })
     state(@CabinetCtx() ctx: CabinetContext): Promise<PortalKeysStateDto> {
         return this.keys.state(targetOf(ctx));
     }

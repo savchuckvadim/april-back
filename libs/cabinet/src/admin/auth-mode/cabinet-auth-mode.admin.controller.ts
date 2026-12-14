@@ -22,6 +22,7 @@ import { CabinetAccessService } from '../../access/cabinet-access.service';
 import { portalRefOf } from '../../controllers/cabinet-portal-ref.util';
 import {
     AuthModeCheckDto,
+    AuthModeNotReadyDto,
     AuthModeStateDto,
     SwitchAuthModeDto,
 } from '../../dto/cabinet-auth-mode.dto';
@@ -94,6 +95,7 @@ export class CabinetAuthModeAdminController {
         description: 'Режим после переключения.',
     })
     @ApiBadRequestResponse({
+        type: AuthModeNotReadyDto,
         description: 'Портал не готов к OAuth — в ответе шаги проверки.',
     })
     async switch(
