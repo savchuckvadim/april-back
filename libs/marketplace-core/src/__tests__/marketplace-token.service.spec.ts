@@ -33,6 +33,7 @@ interface RedisClientMock {
     get: jest.Mock;
     set: jest.Mock;
     del: jest.Mock;
+    eval: jest.Mock;
 }
 
 const makeInstall = (expiresInMs: number): ActiveInstall =>
@@ -71,15 +72,25 @@ describe('MarketplaceTokenService (refresh токенов маркетплейс
                 accessToken: 'access-plain',
                 refreshToken: 'refresh-plain',
             }),
-            saveRefreshedTokens: jest.fn().mockResolvedValue(undefined),
+            saveRefreshedTokens: jest.fn().mockResolvedValue(true),
             // По умолчанию строки в bitrix_app_secrets нет → env-фолбэк
             findAppSecrets: jest.fn().mockResolvedValue(null),
             logTokenEvent: jest.fn().mockResolvedValue(undefined),
         };
+        // После взятия лока сервис перечитывает установку — по умолчанию в БД та же,
+        // что вернул findActiveInstall
+        repo.findInstallById.mockImplementation(() => {
+            const calls = repo.findActiveInstall.mock.results;
+            return calls.length > 0
+                ? (calls[calls.length - 1]
+                      .value as Promise<ActiveInstall | null>)
+                : Promise.resolve(null);
+        });
         redisClient = {
             get: jest.fn().mockResolvedValue(null),
             set: jest.fn().mockResolvedValue('OK'),
             del: jest.fn().mockResolvedValue(1),
+            eval: jest.fn().mockResolvedValue(1),
         };
         httpGet = jest.fn();
 
@@ -137,25 +148,136 @@ describe('MarketplaceTokenService (refresh токенов маркетплейс
         });
 
         expect(token).toBe('new-access');
+        // пара пишется только поверх того refresh_token, которым обновляли
         expect(repo.saveRefreshedTokens).toHaveBeenCalledWith(
             'install-uuid',
             expect.objectContaining({
                 accessToken: 'new-access',
                 refreshToken: 'new-refresh',
             }),
+            'enc-refresh',
         );
         expect(repo.logTokenEvent).toHaveBeenCalledWith(
             expect.objectContaining({ status: 'processed' }),
         );
-        // лок взят и снят
+        // лок взят со своим значением и снят только им (не чужой лок)
         expect(redisClient.set).toHaveBeenCalledWith(
             'mp:token:refresh:install-uuid',
-            '1',
+            expect.any(String),
             'PX',
             expect.any(Number),
             'NX',
         );
-        expect(redisClient.del).toHaveBeenCalled();
+        const [, lockValue] = redisClient.set.mock.calls[0] as [string, string];
+        expect(redisClient.eval).toHaveBeenCalledWith(
+            expect.stringContaining("redis.call('get', KEYS[1]) == ARGV[1]"),
+            1,
+            'mp:token:refresh:install-uuid',
+            lockValue,
+        );
+        expect(redisClient.del).not.toHaveBeenCalled();
+    });
+
+    describe('один refresh на установку для всех процессов и узлов', () => {
+        const okNewPair = (): void => {
+            httpGet.mockReturnValue(
+                of(
+                    axiosResponse({
+                        access_token: 'new-access',
+                        refresh_token: 'new-refresh',
+                        expires_in: 3600,
+                    }),
+                ),
+            );
+        };
+
+        it('лок взят, но токен уже обновил прежний владелец лока — второго refresh нет', async () => {
+            repo.findActiveInstall.mockResolvedValue(makeInstall(60 * 1000));
+            // пока брали лок, другой процесс обновил: в БД свежая запись
+            repo.findInstallById.mockResolvedValue(makeInstall(3600 * 1000));
+
+            const token = await service.getFreshAccessToken({
+                memberId: 'member-1',
+            });
+
+            expect(token).toBe('access-plain');
+            expect(httpGet).not.toHaveBeenCalled();
+            expect(redisClient.eval).toHaveBeenCalled(); // лок снят
+        });
+
+        it('Redis недоступен, токен ещё жив — отдаём его без refresh (смена главного Redis — секунды)', async () => {
+            repo.findActiveInstall.mockResolvedValue(
+                makeInstall(2 * 60 * 1000),
+            );
+            redisClient.set.mockRejectedValue(new Error('READONLY'));
+
+            const token = await service.getFreshAccessToken({
+                memberId: 'member-1',
+            });
+
+            expect(token).toBe('access-plain');
+            expect(httpGet).not.toHaveBeenCalled();
+        });
+
+        it('Redis недоступен и токен истёк — обновляем без лока', async () => {
+            repo.findActiveInstall.mockResolvedValue(makeInstall(-1000));
+            redisClient.set.mockRejectedValue(new Error('ECONNREFUSED'));
+            okNewPair();
+
+            const token = await service.getFreshAccessToken({
+                memberId: 'member-1',
+            });
+
+            expect(token).toBe('new-access');
+            expect(redisClient.eval).not.toHaveBeenCalled();
+        });
+
+        it('пару уже сменили во время refresh (открытие приложения) — не затираем, отдаём полученный токен', async () => {
+            repo.findActiveInstall.mockResolvedValue(makeInstall(60 * 1000));
+            repo.saveRefreshedTokens.mockResolvedValue(false);
+            okNewPair();
+
+            const token = await service.getFreshAccessToken({
+                memberId: 'member-1',
+            });
+
+            expect(token).toBe('new-access');
+            expect(repo.saveRefreshedTokens).toHaveBeenCalledTimes(1);
+        });
+
+        it('запрос к OAuth — с таймаутом меньше TTL лока, чтобы лок не истёк посреди refresh', async () => {
+            repo.findActiveInstall.mockResolvedValue(makeInstall(60 * 1000));
+            okNewPair();
+
+            await service.getFreshAccessToken({ memberId: 'member-1' });
+
+            const [, requestConfig] = httpGet.mock.calls[0] as [
+                string,
+                { timeout: number },
+            ];
+            const [, , , lockTtl] = redisClient.set.mock.calls[0] as [
+                string,
+                string,
+                string,
+                number,
+            ];
+            expect(requestConfig.timeout).toBeGreaterThan(0);
+            expect(requestConfig.timeout).toBeLessThan(lockTtl);
+        });
+
+        it('refresh упал — лок всё равно снимается', async () => {
+            repo.findActiveInstall.mockResolvedValue(makeInstall(0));
+            httpGet.mockReturnValue(
+                throwError(() => new AxiosError('ECONNREFUSED')),
+            );
+
+            await expect(
+                service.getFreshAccessToken({ memberId: 'member-1' }),
+            ).rejects.toMatchObject({
+                code: MarketplaceTokenErrorCode.OAUTH_UNAVAILABLE,
+            });
+            expect(redisClient.eval).toHaveBeenCalled();
+        });
     });
 
     it('нет активной установки → NO_INSTALL', async () => {
@@ -168,7 +290,7 @@ describe('MarketplaceTokenService (refresh токенов маркетплейс
         });
     });
 
-    it('invalid_grant (портал спал >28 дней) → REFRESH_INVALID + журнал', async () => {
+    it('invalid_grant (приложение давно не открывали) → REFRESH_INVALID + журнал', async () => {
         repo.findActiveInstall.mockResolvedValue(makeInstall(0));
         httpGet.mockReturnValue(
             of(
