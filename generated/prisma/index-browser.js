@@ -737,7 +737,6 @@ exports.Prisma.KpiEventFactScalarFieldEnum = {
   dealId: 'dealId',
   leadId: 'leadId',
   contactId: 'contactId',
-  title: 'title',
   syncedAt: 'syncedAt'
 };
 
@@ -2640,8 +2639,7 @@ exports.Prisma.KpiEventFactOrderByRelevanceFieldEnum = {
   noresultReason: 'noresultReason',
   failReason: 'failReason',
   clientType: 'clientType',
-  source: 'source',
-  title: 'title'
+  source: 'source'
 };
 
 exports.Prisma.KpiCallFactOrderByRelevanceFieldEnum = {

@@ -56552,7 +56552,6 @@ export namespace Prisma {
     dealId: number | null
     leadId: number | null
     contactId: number | null
-    title: string | null
     syncedAt: Date | null
   }
 
@@ -56578,7 +56577,6 @@ export namespace Prisma {
     dealId: number | null
     leadId: number | null
     contactId: number | null
-    title: string | null
     syncedAt: Date | null
   }
 
@@ -56605,7 +56603,6 @@ export namespace Prisma {
     dealId: number
     leadId: number
     contactId: number
-    title: number
     syncedAt: number
     _all: number
   }
@@ -56655,7 +56652,6 @@ export namespace Prisma {
     dealId?: true
     leadId?: true
     contactId?: true
-    title?: true
     syncedAt?: true
   }
 
@@ -56681,7 +56677,6 @@ export namespace Prisma {
     dealId?: true
     leadId?: true
     contactId?: true
-    title?: true
     syncedAt?: true
   }
 
@@ -56708,7 +56703,6 @@ export namespace Prisma {
     dealId?: true
     leadId?: true
     contactId?: true
-    title?: true
     syncedAt?: true
     _all?: true
   }
@@ -56822,7 +56816,6 @@ export namespace Prisma {
     dealId: number | null
     leadId: number | null
     contactId: number | null
-    title: string | null
     syncedAt: Date | null
     _count: KpiEventFactCountAggregateOutputType | null
     _avg: KpiEventFactAvgAggregateOutputType | null
@@ -56868,7 +56861,6 @@ export namespace Prisma {
     dealId?: boolean
     leadId?: boolean
     contactId?: boolean
-    title?: boolean
     syncedAt?: boolean
     portal?: boolean | PortalDefaultArgs<ExtArgs>
   }, ExtArgs["result"]["kpiEventFact"]>
@@ -56898,11 +56890,10 @@ export namespace Prisma {
     dealId?: boolean
     leadId?: boolean
     contactId?: boolean
-    title?: boolean
     syncedAt?: boolean
   }
 
-  export type KpiEventFactOmit<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetOmit<"id" | "portalId" | "elementId" | "eventAt" | "eventDay" | "eventHour" | "planAt" | "planDay" | "responsibleId" | "eventType" | "eventAction" | "workStatus" | "resultStatus" | "noresultReason" | "failReason" | "clientType" | "tags" | "source" | "companyId" | "dealId" | "leadId" | "contactId" | "title" | "syncedAt", ExtArgs["result"]["kpiEventFact"]>
+  export type KpiEventFactOmit<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetOmit<"id" | "portalId" | "elementId" | "eventAt" | "eventDay" | "eventHour" | "planAt" | "planDay" | "responsibleId" | "eventType" | "eventAction" | "workStatus" | "resultStatus" | "noresultReason" | "failReason" | "clientType" | "tags" | "source" | "companyId" | "dealId" | "leadId" | "contactId" | "syncedAt", ExtArgs["result"]["kpiEventFact"]>
   export type KpiEventFactInclude<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
     portal?: boolean | PortalDefaultArgs<ExtArgs>
   }
@@ -56947,7 +56938,6 @@ export namespace Prisma {
       dealId: number | null
       leadId: number | null
       contactId: number | null
-      title: string | null
       syncedAt: Date | null
     }, ExtArgs["result"]["kpiEventFact"]>
     composites: {}
@@ -57341,7 +57331,6 @@ export namespace Prisma {
     readonly dealId: FieldRef<"KpiEventFact", 'Int'>
     readonly leadId: FieldRef<"KpiEventFact", 'Int'>
     readonly contactId: FieldRef<"KpiEventFact", 'Int'>
-    readonly title: FieldRef<"KpiEventFact", 'String'>
     readonly syncedAt: FieldRef<"KpiEventFact", 'DateTime'>
   }
     
@@ -151710,7 +151699,6 @@ export namespace Prisma {
     dealId: 'dealId',
     leadId: 'leadId',
     contactId: 'contactId',
-    title: 'title',
     syncedAt: 'syncedAt'
   };
 
@@ -154003,8 +153991,7 @@ export namespace Prisma {
     noresultReason: 'noresultReason',
     failReason: 'failReason',
     clientType: 'clientType',
-    source: 'source',
-    title: 'title'
+    source: 'source'
   };
 
   export type KpiEventFactOrderByRelevanceFieldEnum = (typeof KpiEventFactOrderByRelevanceFieldEnum)[keyof typeof KpiEventFactOrderByRelevanceFieldEnum]
@@ -159178,7 +159165,6 @@ export namespace Prisma {
     dealId?: IntNullableFilter<"KpiEventFact"> | number | null
     leadId?: IntNullableFilter<"KpiEventFact"> | number | null
     contactId?: IntNullableFilter<"KpiEventFact"> | number | null
-    title?: StringNullableFilter<"KpiEventFact"> | string | null
     syncedAt?: DateTimeNullableFilter<"KpiEventFact"> | Date | string | null
     portal?: XOR<PortalScalarRelationFilter, PortalWhereInput>
   }
@@ -159206,7 +159192,6 @@ export namespace Prisma {
     dealId?: SortOrderInput | SortOrder
     leadId?: SortOrderInput | SortOrder
     contactId?: SortOrderInput | SortOrder
-    title?: SortOrderInput | SortOrder
     syncedAt?: SortOrderInput | SortOrder
     portal?: PortalOrderByWithRelationInput
     _relevance?: KpiEventFactOrderByRelevanceInput
@@ -159239,7 +159224,6 @@ export namespace Prisma {
     dealId?: IntNullableFilter<"KpiEventFact"> | number | null
     leadId?: IntNullableFilter<"KpiEventFact"> | number | null
     contactId?: IntNullableFilter<"KpiEventFact"> | number | null
-    title?: StringNullableFilter<"KpiEventFact"> | string | null
     syncedAt?: DateTimeNullableFilter<"KpiEventFact"> | Date | string | null
     portal?: XOR<PortalScalarRelationFilter, PortalWhereInput>
   }, "id" | "portalId_elementId">
@@ -159267,7 +159251,6 @@ export namespace Prisma {
     dealId?: SortOrderInput | SortOrder
     leadId?: SortOrderInput | SortOrder
     contactId?: SortOrderInput | SortOrder
-    title?: SortOrderInput | SortOrder
     syncedAt?: SortOrderInput | SortOrder
     _count?: KpiEventFactCountOrderByAggregateInput
     _avg?: KpiEventFactAvgOrderByAggregateInput
@@ -159302,7 +159285,6 @@ export namespace Prisma {
     dealId?: IntNullableWithAggregatesFilter<"KpiEventFact"> | number | null
     leadId?: IntNullableWithAggregatesFilter<"KpiEventFact"> | number | null
     contactId?: IntNullableWithAggregatesFilter<"KpiEventFact"> | number | null
-    title?: StringNullableWithAggregatesFilter<"KpiEventFact"> | string | null
     syncedAt?: DateTimeNullableWithAggregatesFilter<"KpiEventFact"> | Date | string | null
   }
 
@@ -172952,7 +172934,6 @@ export namespace Prisma {
     dealId?: number | null
     leadId?: number | null
     contactId?: number | null
-    title?: string | null
     syncedAt?: Date | string | null
     portal: PortalCreateNestedOneWithoutKpiEventFactsInput
   }
@@ -172980,7 +172961,6 @@ export namespace Prisma {
     dealId?: number | null
     leadId?: number | null
     contactId?: number | null
-    title?: string | null
     syncedAt?: Date | string | null
   }
 
@@ -173006,7 +172986,6 @@ export namespace Prisma {
     dealId?: NullableIntFieldUpdateOperationsInput | number | null
     leadId?: NullableIntFieldUpdateOperationsInput | number | null
     contactId?: NullableIntFieldUpdateOperationsInput | number | null
-    title?: NullableStringFieldUpdateOperationsInput | string | null
     syncedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     portal?: PortalUpdateOneRequiredWithoutKpiEventFactsNestedInput
   }
@@ -173034,7 +173013,6 @@ export namespace Prisma {
     dealId?: NullableIntFieldUpdateOperationsInput | number | null
     leadId?: NullableIntFieldUpdateOperationsInput | number | null
     contactId?: NullableIntFieldUpdateOperationsInput | number | null
-    title?: NullableStringFieldUpdateOperationsInput | string | null
     syncedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   }
 
@@ -173061,7 +173039,6 @@ export namespace Prisma {
     dealId?: number | null
     leadId?: number | null
     contactId?: number | null
-    title?: string | null
     syncedAt?: Date | string | null
   }
 
@@ -173087,7 +173064,6 @@ export namespace Prisma {
     dealId?: NullableIntFieldUpdateOperationsInput | number | null
     leadId?: NullableIntFieldUpdateOperationsInput | number | null
     contactId?: NullableIntFieldUpdateOperationsInput | number | null
-    title?: NullableStringFieldUpdateOperationsInput | string | null
     syncedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   }
 
@@ -173114,7 +173090,6 @@ export namespace Prisma {
     dealId?: NullableIntFieldUpdateOperationsInput | number | null
     leadId?: NullableIntFieldUpdateOperationsInput | number | null
     contactId?: NullableIntFieldUpdateOperationsInput | number | null
-    title?: NullableStringFieldUpdateOperationsInput | string | null
     syncedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   }
 
@@ -187331,7 +187306,6 @@ export namespace Prisma {
     dealId?: SortOrder
     leadId?: SortOrder
     contactId?: SortOrder
-    title?: SortOrder
     syncedAt?: SortOrder
   }
 
@@ -187368,7 +187342,6 @@ export namespace Prisma {
     dealId?: SortOrder
     leadId?: SortOrder
     contactId?: SortOrder
-    title?: SortOrder
     syncedAt?: SortOrder
   }
 
@@ -187394,7 +187367,6 @@ export namespace Prisma {
     dealId?: SortOrder
     leadId?: SortOrder
     contactId?: SortOrder
-    title?: SortOrder
     syncedAt?: SortOrder
   }
 
@@ -210691,7 +210663,6 @@ export namespace Prisma {
     dealId?: number | null
     leadId?: number | null
     contactId?: number | null
-    title?: string | null
     syncedAt?: Date | string | null
   }
 
@@ -210717,7 +210688,6 @@ export namespace Prisma {
     dealId?: number | null
     leadId?: number | null
     contactId?: number | null
-    title?: string | null
     syncedAt?: Date | string | null
   }
 
@@ -212667,7 +212637,6 @@ export namespace Prisma {
     dealId?: IntNullableFilter<"KpiEventFact"> | number | null
     leadId?: IntNullableFilter<"KpiEventFact"> | number | null
     contactId?: IntNullableFilter<"KpiEventFact"> | number | null
-    title?: StringNullableFilter<"KpiEventFact"> | string | null
     syncedAt?: DateTimeNullableFilter<"KpiEventFact"> | Date | string | null
   }
 
@@ -239556,7 +239525,6 @@ export namespace Prisma {
     dealId?: number | null
     leadId?: number | null
     contactId?: number | null
-    title?: string | null
     syncedAt?: Date | string | null
   }
 
@@ -241885,7 +241853,6 @@ export namespace Prisma {
     dealId?: NullableIntFieldUpdateOperationsInput | number | null
     leadId?: NullableIntFieldUpdateOperationsInput | number | null
     contactId?: NullableIntFieldUpdateOperationsInput | number | null
-    title?: NullableStringFieldUpdateOperationsInput | string | null
     syncedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   }
 
@@ -241911,7 +241878,6 @@ export namespace Prisma {
     dealId?: NullableIntFieldUpdateOperationsInput | number | null
     leadId?: NullableIntFieldUpdateOperationsInput | number | null
     contactId?: NullableIntFieldUpdateOperationsInput | number | null
-    title?: NullableStringFieldUpdateOperationsInput | string | null
     syncedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   }
 
@@ -241937,7 +241903,6 @@ export namespace Prisma {
     dealId?: NullableIntFieldUpdateOperationsInput | number | null
     leadId?: NullableIntFieldUpdateOperationsInput | number | null
     contactId?: NullableIntFieldUpdateOperationsInput | number | null
-    title?: NullableStringFieldUpdateOperationsInput | string | null
     syncedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   }
 

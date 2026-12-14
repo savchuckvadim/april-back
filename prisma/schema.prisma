@@ -973,7 +973,6 @@ model KpiEventFact {
   dealId         Int?      @map("deal_id") @db.UnsignedInt
   leadId         Int?      @map("lead_id") @db.UnsignedInt
   contactId      Int?      @map("contact_id") @db.UnsignedInt
-  title          String?   @db.VarChar(255)
   syncedAt       DateTime? @map("synced_at") @db.Timestamp(0)
 
   portal Portal @relation(fields: [portalId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "kpi_event_facts_portal_id_foreign")
