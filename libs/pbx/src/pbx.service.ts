@@ -135,6 +135,21 @@ export class PBXService {
         );
     }
 
+    /**
+     * Только токен установленного приложения, какой бы режим ни стоял у
+     * портала. Нужен проверке перед переводом портала на OAuth: пробные
+     * вызовы должны идти именно тем путём, на который переключаем.
+     * @throws без MarketplaceCoreModule, без установки или живого токена
+     */
+    async initApp(domain: string) {
+        if (!this.marketplaceToken) {
+            throw new Error('OAuth-путь недоступен: нет MarketplaceCoreModule');
+        }
+        countInit(domain);
+        const internalPortal = await this.getInternalPortal(domain);
+        return this.initMarketplace(domain, internalPortal);
+    }
+
     /** Шаги init — каждый со своим замером (см. pbx-init-metrics). */
     private async initSteps(
         domain: string,
