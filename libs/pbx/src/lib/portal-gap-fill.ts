@@ -1,4 +1,5 @@
 import type { IPortal } from '@lib/portal-lib/portal/interfaces/portal.interface';
+import { isBitrixWebhookKey } from '@lib/portal-lib/store/keys/portal-webhook-key.util';
 
 /** Портал после дозаполнения и что именно взято из локальной сборки. */
 export interface PortalGapFill {
@@ -16,8 +17,9 @@ export interface PortalGapFill {
  * «неустановленными» и МОЛЧА пропускает записи: ни ошибки, ни данных.
  *
  * Правило простое и безопасное: секция берётся из локальной сборки,
- * только если внешняя ПУСТА. Внешние данные никогда не перетираются —
- * пока Laravel остаётся источником истины, он же и приоритетный.
+ * только если внешняя ПУСТА. Внешние данные не перетираются — пока Laravel
+ * остаётся источником истины, он же и приоритетный. Исключение — вебхук
+ * (`key`): `nestKey`, если он задан, главнее Laravel-ключа.
  */
 export const fillPortalGapsFromInternal = (
     external: IPortal,
@@ -49,6 +51,14 @@ export const fillPortalGapsFromInternal = (
     if (!external.deals?.length && internal.deals?.length) {
         portal.deals = internal.deals;
         filled.push('deals');
+    }
+    // Исключение из правила «внешнее не перетираем» — вебхук: его источник
+    // `nestKey` (решение владельца 14.12.2026, уходим от Laravel). Берётся,
+    // только если похож на вебхук, иначе остаётся Laravel-ключ. В лог
+    // попадает только настоящий пробел: замена ключа идёт на каждый init.
+    if (isBitrixWebhookKey(internal.key)) {
+        if (!external.key) filled.push('key');
+        portal.key = internal.key.trim();
     }
 
     return { portal, filled };
