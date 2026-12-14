@@ -27,6 +27,8 @@ export class ColdCallBxEntityFlowService {
         private readonly portal: PortalModel,
         /** false — «ОП Текущая история работы» не трогаем (старый формат gsirk). */
         private readonly writeOpHistory: boolean = true,
+        /** false — ответственного компании не меняем (`xo_start_company_follows_responsible`). */
+        private readonly reassignOwner: boolean = true,
     ) {}
 
     flow(data: IColdCallBxEntityData, buffer: ColdHookBatchGroupBuffer) {
@@ -47,11 +49,13 @@ export class ColdCallBxEntityFlowService {
         /*
          * Адресный ХО переназначает и владельца (решение 17.09 «новый
          * ответственный везде»): до этого компания оставалась на прежнем
-         * сотруднике, хотя вся её работа уже уехала новому.
+         * сотруднике, хотя вся её работа уже уехала новому. Портал может
+         * это выключить (alfacentr: обзвон ставит ЦУП, компании — за
+         * менеджерами).
          */
         const nextValues = {
             ...eventEntity.getNextValues(),
-            ...(Number(responsibleId) > 0
+            ...(this.reassignOwner && Number(responsibleId) > 0
                 ? { ASSIGNED_BY_ID: String(responsibleId) }
                 : {}),
         };

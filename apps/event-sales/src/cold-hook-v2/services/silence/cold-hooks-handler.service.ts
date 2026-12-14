@@ -140,10 +140,12 @@ export class ColdHooksHandlerV2Service {
             );
             const timeline = new ColdStartTimelineV2Service(bitrix);
             const notify = new ColdStartNotifyV2Service(bitrix);
+            const companyFollows = await this.companyFollowsResponsible(domain);
             const useCase = new ColdCallV2UseCase(
                 PortalModel,
                 bitrix,
                 !(await this.opHistoryLegacy(domain)),
+                companyFollows,
             );
             // Адресный ХО: лиды и контакты — новому ответственному. План
             // принятия — чистый расчёт, его зависимости (PBXService,
@@ -152,6 +154,7 @@ export class ColdHooksHandlerV2Service {
                 PortalModel,
                 bitrix,
                 new LeadRequestAcceptService(this.pbx, this.userNames),
+                companyFollows,
             );
             // Резолв смартов — один на окно тишины, null = не установлен.
             const smarts: ColdSmartInfos = {
@@ -578,6 +581,27 @@ export class ColdHooksHandlerV2Service {
                 { domain },
             );
             return XO_START_BASE_DEAL_TITLE_MODE.default;
+        }
+    }
+
+    /**
+     * Компания и контакты переходят к ответственному обзвона
+     * (`xo_start_company_follows_responsible`, по умолчанию да). Настройки
+     * не прочитались — как по умолчанию.
+     */
+    private async companyFollowsResponsible(domain: string): Promise<boolean> {
+        try {
+            const settings = await this.appSettings.resolve(
+                domain,
+                EnumPortalAppCode.eventSales,
+            );
+            return settings.xoStartCompanyFollowsResponsible !== false;
+        } catch (error) {
+            this.logger.warn(
+                `[v2] настройки запуска ХО не прочитаны — компания и контакты переходят к ответственному обзвона, как по умолчанию (${getErrorDetails(error).message})`,
+                { domain },
+            );
+            return true;
         }
     }
 

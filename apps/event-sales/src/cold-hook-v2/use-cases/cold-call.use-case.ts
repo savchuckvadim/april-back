@@ -30,6 +30,8 @@ export class ColdCallV2UseCase {
         private readonly bitrix: BitrixService,
         /** false — «ОП Текущая история работы» не трогаем (старый формат gsirk). */
         private readonly writeOpHistory: boolean = true,
+        /** false — ответственного компании не меняем (`xo_start_company_follows_responsible`). */
+        private readonly companyFollowsResponsible: boolean = true,
     ) {}
 
     /**
@@ -75,6 +77,7 @@ export class ColdCallV2UseCase {
             this.bitrix,
             this.portal,
             this.writeOpHistory,
+            this.companyFollowsResponsible,
         );
         const taskFlowService = new ColdTaskFlowService(
             this.bitrix,

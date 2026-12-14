@@ -57,6 +57,11 @@ export class ColdAddressedXoV2Service {
         private readonly portal: PortalModel,
         bitrix: BitrixService,
         accept: LeadRequestAcceptService,
+        /**
+         * false — контакты остаются у прежних ответственных и даже не
+         * читаются (`xo_start_company_follows_responsible`); лиды — как всегда.
+         */
+        private readonly reassignContacts: boolean = true,
     ) {
         this.leadRequests = new ColdLeadRequestV2Service(
             portal,
@@ -80,14 +85,16 @@ export class ColdAddressedXoV2Service {
             ...dealLeadIds(this.portal, preservedBaseDeal),
         ]);
         const leads = await this.leadRequests.loadOpen(leadIds);
-        const contactIds = await this.relations.collectContactIds({
-            dealIds: uniqueIds([
-                Number(preservedBaseDeal?.ID),
-                Number(target.entryDeal?.ID),
-            ]),
-            leadIds: leads.map(lead => lead.leadId),
-            companyIds: target.companyId ? [target.companyId] : [],
-        });
+        const contactIds = this.reassignContacts
+            ? await this.relations.collectContactIds({
+                  dealIds: uniqueIds([
+                      Number(preservedBaseDeal?.ID),
+                      Number(target.entryDeal?.ID),
+                  ]),
+                  leadIds: leads.map(lead => lead.leadId),
+                  companyIds: target.companyId ? [target.companyId] : [],
+              })
+            : [];
         this.logger.log(
             `[addressed-xo] hook=${target.hookKey}: leads=${leads.length} ` +
                 `(ждут подтверждения ${leads.filter(lead => lead.waiting).length}) ` +

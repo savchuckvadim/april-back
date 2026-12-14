@@ -335,6 +335,23 @@ describe('ColdCallV2UseCase — адресный ХО везде', () => {
         );
     });
 
+    it('xo_start_company_follows_responsible выкл — компания остаётся у прежнего ответственного, основная уходит обзвону', async () => {
+        const fake = makeBitrix();
+        await new ColdCallV2UseCase(portal, fake.bitrix, true, false).flow(
+            companyTarget,
+            { ID: '500' } as never,
+            null,
+            makeBuffer(),
+        );
+        const [, , companyFields] = fake.companyUpdate.mock.calls[0];
+        expect(companyFields).not.toHaveProperty('ASSIGNED_BY_ID');
+        expect(fake.dealUpdate).toHaveBeenCalledWith(
+            expect.any(String),
+            expect.anything(),
+            expect.objectContaining({ ASSIGNED_BY_ID: '447' }),
+        );
+    });
+
     it('основная без таймера всё равно принимается: таймер снят, «Кто принял» записан', async () => {
         const fake = await runWith(acceptPortal(CATEGORIES), companyTarget, {
             ID: '500',

@@ -2278,6 +2278,19 @@ export const PORTAL_APP_SETTINGS_SCHEMA = {
             ],
             default: XO_START_BASE_DEAL_TITLE_MODE.default,
         }),
+        xoStartCompanyFollowsResponsible: setting({
+            code: 'xo_start_company_follows_responsible',
+            name: 'Запуск ХО: компания и контакты переходят к ответственному обзвона',
+            description:
+                'Холодный обзвон на сотрудника ставит его ответственным ' +
+                'компании и контактов клиента (компании, основной и входной ' +
+                'сделок, открытых лидов). Выключено — компания и контакты ' +
+                'остаются у прежних ответственных: удобно, когда обзвон ' +
+                'ставят сотрудники другого отдела. Сделки, задача и лиды ' +
+                'переходят к ответственному обзвона в любом случае.',
+            type: 'boolean',
+            default: true,
+        }),
         // --- Подстраховка ХО по компаниям и сделкам (крон досыла) --------
         xoRescueEnabled: setting({
             code: 'xo_rescue_enabled',

@@ -92,12 +92,13 @@ const relations = (leadIds: number[]): ColdRelations => ({
     zpr: { info: null, rows: [] },
 });
 
-const makeService = (leads: Row[] = []) => {
+const makeService = (leads: Row[] = [], reassignContacts = true) => {
     const fake = makeBitrix(leads);
     const service = new ColdAddressedXoV2Service(
         portal,
         fake.bitrix as unknown as BitrixService,
         new LeadRequestAcceptService(null as never, null as never),
+        reassignContacts,
     );
     return { service, ...fake };
 };
@@ -150,6 +151,19 @@ describe('ColdAddressedXoV2Service.load', () => {
             ['company.contacts', 'crm_rel_ct_company_7', 7],
         ]);
         expect(plan.contactIds).toEqual([70]);
+    });
+
+    it('xo_start_company_follows_responsible выкл — контакты не читаются, лиды как всегда', async () => {
+        const fake = makeService(
+            [{ ID: '12', ASSIGNED_BY_ID: '448', STATUS_SEMANTIC_ID: 'P' }],
+            false,
+        );
+
+        const plan = await fake.service.load(target, relations([12]), null);
+
+        expect(plan.leads.map(lead => lead.leadId)).toEqual([12]);
+        expect(plan.contactIds).toEqual([]);
+        expect(fake.calls.filter(([name]) => name !== 'lead.list')).toEqual([]);
     });
 
     it('без лидов и основной — лиды не читаются, контакты только компании', async () => {
