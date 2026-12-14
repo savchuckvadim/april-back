@@ -3,6 +3,7 @@ import { Injectable, OnModuleDestroy, Logger } from '@nestjs/common';
 import Redis from 'ioredis';
 import { ConfigService } from '@nestjs/config';
 import { createRedisOptions } from './redis.config';
+import { registerCronClaimRedis } from '../schedule/cron-run-claim';
 
 @Injectable()
 export class RedisService implements OnModuleDestroy {
@@ -40,6 +41,9 @@ export class RedisService implements OnModuleDestroy {
         this.client.on('end', () => {
             this.logger.warn('Redis отключён 🛑');
         });
+
+        // Кроны под @CronOncePerCluster берут запуск через этот клиент (DI им недоступен)
+        registerCronClaimRedis(() => this.client);
     }
 
     getClient(): Redis {

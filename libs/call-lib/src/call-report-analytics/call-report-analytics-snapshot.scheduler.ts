@@ -6,6 +6,7 @@ import {
     CALL_REPORT_ANALYTICS_KINDS,
     CallReportAnalyticsQueryDto,
 } from './dto/call-report-analytics-query.dto';
+import { CronOncePerCluster } from '@lib/core/schedule';
 
 /** Окно снапшота: прошедшая неделя. */
 const SNAPSHOT_WINDOW_DAYS = 7;
@@ -33,6 +34,7 @@ export class CallReportAnalyticsSnapshotScheduler {
     ) {}
 
     /** Понедельник 03:15 — после ночного прогона агента за воскресенье. */
+    @CronOncePerCluster('call-report-analytics-snapshot')
     @Cron('15 3 * * 1', { name: 'call-report-analytics-snapshot' })
     async tick(): Promise<void> {
         const domains = await this.portalAiSettings

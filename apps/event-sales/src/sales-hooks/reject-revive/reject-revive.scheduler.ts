@@ -10,6 +10,7 @@ import {
 import { RejectReviveService } from './reject-revive.service';
 import { PortalWorkingHoursService } from '@lib/portal-working-hours';
 import { RejectReviveOptions } from './dto/reject-revive.types';
+import { CronOncePerCluster } from '@lib/core/schedule';
 
 const LOCK_KEY = 'sales-hooks:reject-revive-lock';
 const LOCK_TTL_SEC = 55 * 60;
@@ -37,6 +38,7 @@ export class RejectReviveScheduler {
         private readonly workingHours: PortalWorkingHoursService,
     ) {}
 
+    @CronOncePerCluster('reject-revive')
     @Cron(REVIVE_CRON, { name: 'reject-revive' })
     @CallSource('cron:reject-revive', 'Крон: возврат отказников')
     async tick(): Promise<void> {

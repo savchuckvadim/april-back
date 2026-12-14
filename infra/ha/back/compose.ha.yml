@@ -11,10 +11,9 @@
 #      мониторинга (иначе мониторинг умирает вместе с узлом). Сборщики node-exporter и
 #      cadvisor остаются — их опрашивает внешний Prometheus.
 #   3. Приложения подключены к общей сети april: там mysql-router (база) и Sentinel.
-#   4. Переменные окружения кластерной схемы (ниже). REDIS_SENTINELS бэки читают
-#      (libs/core/src/redis/redis.config.ts: Redis и очереди Bull через Sentinel).
-#      CRON_LEADER_LOCK — ещё нет (правка «за флагом» из плана); до неё этот файл годится
-#      только для лаборатории и проверки конфигурации.
+#   4. Переменные окружения кластерной схемы (ниже). Обе правки «за флагами» в коде:
+#      REDIS_SENTINELS (libs/core/src/redis/redis.config.ts — Redis и очереди Bull через
+#      Sentinel) и CRON_ONCE_PER_CLUSTER (libs/core/src/schedule — крон один раз на систему).
 #
 # DATABASE_URL — в корневом .env узла: mysql://app:…@mysql-router:6446/online с TLS
 # (без TLS после смены главного приложения не подключаются — см. infra/ha/README.md).
@@ -26,8 +25,8 @@ x-ha-env: &ha-env
   REDIS_SENTINELS: ${HA_REDIS_SENTINELS:-10.10.0.1:26379,10.10.0.2:26379,10.10.0.3:26379}
   REDIS_SENTINEL_MASTER: april
   REDIS_PASSWORD: ${HA_REDIS_PASSWORD:?задай HA_REDIS_PASSWORD}
-  # Кроны выполняет только «ведущий» узел — тот, кто держит замок в Redis
-  CRON_LEADER_LOCK: 'on'
+  # Каждый запуск крона — на одном узле: первый, поставивший в Redis ключ «крон + минута»
+  CRON_ONCE_PER_CLUSTER: 'true'
   NODE_ID: ${NODE_ID:?задай NODE_ID}
   NODE_ENV: production
   PORT: 3000

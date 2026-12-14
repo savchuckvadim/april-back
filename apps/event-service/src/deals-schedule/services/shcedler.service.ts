@@ -10,6 +10,7 @@ import {
     ACTUALIZE_FIN_SERVICES_DOMAIN,
     CronJobName,
 } from '../deals-schedule.const';
+import { CronOncePerCluster } from '@lib/core/schedule';
 
 const MOSCOW_TZ = 'Europe/Moscow';
 
@@ -29,6 +30,7 @@ export class SchedulerService {
         private readonly telegramService: TelegramService,
     ) {}
 
+    @CronOncePerCluster(CronJobName.MOVE_DEALS)
     @Cron(CronExpression.EVERY_5_HOURS, {
         name: CronJobName.MOVE_DEALS,
         timeZone: MOSCOW_TZ,
@@ -49,6 +51,7 @@ export class SchedulerService {
     }
 
     // @Cron('0 0 10 * * 1', { timeZone: MOSCOW_TZ }) // Monday 10:00
+    @CronOncePerCluster(CronJobName.CHECK_DEALS_EVERY_WEEK)
     @Cron('0 0 15 * * 5', {
         name: CronJobName.CHECK_DEALS_EVERY_WEEK,
         timeZone: MOSCOW_TZ,
@@ -76,6 +79,7 @@ export class SchedulerService {
      * для gsr пересчитывает акты и ставит задачи менеджерам раз в неделю
      *
      */
+    @CronOncePerCluster(CronJobName.ACTUALIZE_FIN_SERVICES_WITH_TASKS)
     @Cron('0 25 20 * * 4', {
         name: CronJobName.ACTUALIZE_FIN_SERVICES_WITH_TASKS,
         timeZone: MOSCOW_TZ,

@@ -15,6 +15,7 @@ import { AiAnalyticsPortalsLoader } from '../domain/loaders/portals.loader';
 import { SettingsLoader } from '../domain/loaders/settings.loader';
 import { AiSnapshotJobData } from '../dto/ai-snapshot.dto';
 import { dueLocalClock } from './local-hour.util';
+import { CronOncePerCluster } from '@lib/core/schedule';
 
 /** jobId снапшот-джобы: дедуп по виду, домену и месяцу запуска. */
 export function buildSnapshotJobId(
@@ -47,6 +48,7 @@ export class AiAnalyticsAuditScheduler {
         private readonly dispatcher: QueueDispatcherService,
     ) {}
 
+    @CronOncePerCluster('ai-analytics-audit')
     @Cron(AI_ANALYTICS_AUDIT_CRON)
     async tick(): Promise<void> {
         await this.dispatchAll();

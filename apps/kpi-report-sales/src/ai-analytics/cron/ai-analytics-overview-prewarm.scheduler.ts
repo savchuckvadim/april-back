@@ -10,6 +10,7 @@ import { AiAnalyticsPortalsLoader } from '../domain/loaders/portals.loader';
 import { SettingsLoader } from '../domain/loaders/settings.loader';
 import { OverviewLookupUseCase } from '../domain/use-cases/overview-lookup.use-case';
 import { dueLocalClock } from './local-hour.util';
+import { CronOncePerCluster } from '@lib/core/schedule';
 
 /**
  * Прогрев обзора (план 5.3, Фаза 1b): ежедневно 05:30 по ЛОКАЛЬНОМУ
@@ -37,6 +38,7 @@ export class AiAnalyticsOverviewPrewarmScheduler {
         private readonly overview: OverviewLookupUseCase,
     ) {}
 
+    @CronOncePerCluster('ai-analytics-overview-prewarm')
     @Cron(AI_ANALYTICS_PREWARM_CRON)
     async tick(): Promise<void> {
         await this.dispatchAll();

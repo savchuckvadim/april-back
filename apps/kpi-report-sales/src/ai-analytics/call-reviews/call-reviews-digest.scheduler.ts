@@ -4,6 +4,7 @@ import { RedisService } from '@/core/redis/redis.service';
 import { TelegramService } from '@lib/telegram';
 import { previousMoscowDay } from './call-reviews-digest.window';
 import { CallReviewsDigestUseCase } from './call-reviews-digest.use-case';
+import { CronOncePerCluster } from '@lib/core/schedule';
 
 /** Каждый день в 09:00 по Москве — за прошлые сутки. */
 export const CALL_REVIEWS_DIGEST_CRON = '0 0 9 * * *';
@@ -33,6 +34,7 @@ export class CallReviewsDigestScheduler {
         private readonly telegram: TelegramService,
     ) {}
 
+    @CronOncePerCluster(CALL_REVIEWS_DIGEST_CRON_NAME)
     @Cron(CALL_REVIEWS_DIGEST_CRON, {
         name: CALL_REVIEWS_DIGEST_CRON_NAME,
         timeZone: CALL_REVIEWS_DIGEST_TIME_ZONE,

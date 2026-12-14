@@ -11,6 +11,7 @@ import {
     InitDealRescueOptions,
     InitDealRescueService,
 } from './init-deal-rescue.service';
+import { CronOncePerCluster } from '@lib/core/schedule';
 
 /** Имя крона — его ищут в логе и в каталоге хуков админки. */
 export const INIT_DEAL_RESCUE_CRON_NAME = 'konstructor-init-deal-rescue';
@@ -54,6 +55,7 @@ export class InitDealRescueScheduler {
         private readonly appSettings: PortalAppSettingsService,
     ) {}
 
+    @CronOncePerCluster(INIT_DEAL_RESCUE_CRON_NAME)
     @Cron(INIT_DEAL_RESCUE_CRON, { name: INIT_DEAL_RESCUE_CRON_NAME })
     @CallSource(
         'cron:init-deal-rescue',

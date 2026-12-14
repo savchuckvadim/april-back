@@ -12,6 +12,7 @@ import {
 } from '@lib/sales-ai-analytics';
 import { resolveTimezoneByDomain } from '@lib/shared/lib/date';
 import { CallReportDomainRosterService } from './call-report-domain-roster.service';
+import { CronOncePerCluster } from '@lib/core/schedule';
 
 /** 22:30 UTC = 01:30 МСК: до ночного пересчёта витрины (03:45) и после ревизора (23:30). */
 const NIGHTLY_AT_MSK_0130 = '30 22 * * *';
@@ -55,6 +56,7 @@ export class CallReportFactsCatchupScheduler implements OnModuleInit {
         );
     }
 
+    @CronOncePerCluster(FACTS_CATCHUP_NIGHTLY_CRON_NAME)
     @Cron(NIGHTLY_AT_MSK_0130, { name: FACTS_CATCHUP_NIGHTLY_CRON_NAME })
     @CallSource(
         `cron:${FACTS_CATCHUP_NIGHTLY_CRON_NAME}`,

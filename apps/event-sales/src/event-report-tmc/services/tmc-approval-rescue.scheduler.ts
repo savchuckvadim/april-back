@@ -13,6 +13,7 @@ import {
     TmcApprovalRescueService,
 } from './tmc-approval-rescue.service';
 import { RPA_PRESENTATION_APPROVED_STAGE_CODE } from '../lib/rpa-presentation-fields.const';
+import { CronOncePerCluster } from '@lib/core/schedule';
 
 const LOCK_KEY = 'event-sales:tmc-approval-rescue-lock';
 const LOCK_TTL_SEC = 25 * 60;
@@ -58,6 +59,7 @@ export class TmcApprovalRescueScheduler {
         private readonly appSettings: PortalAppSettingsService,
     ) {}
 
+    @CronOncePerCluster('tmc-approval-rescue')
     @Cron(RESCUE_CRON, { name: 'tmc-approval-rescue' })
     @CallSource(
         'cron:tmc-approval-rescue',

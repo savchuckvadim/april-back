@@ -22,6 +22,7 @@ import { DuplicateReportRunState } from './services/duplicate-report-run-state';
 import { DuplicateReportSettingsService } from './services/duplicate-report-settings.service';
 import { DuplicateReportService } from './services/duplicate-report.service';
 import { DuplicateReportRunResult } from './types/duplicate-report.types';
+import { CronOncePerCluster } from '@lib/core/schedule';
 
 /** Параметры прогона одного портала. */
 interface RunDomainParams {
@@ -63,6 +64,7 @@ export class DuplicateReportScheduler {
         private readonly report: DuplicateReportService,
     ) {}
 
+    @CronOncePerCluster('event-sales-duplicate-report')
     @Cron(CronExpression.EVERY_HOUR, { name: 'event-sales-duplicate-report' })
     @CallSource('cron:event-sales-duplicate-report', 'Крон: отчёт по дублям')
     async tick(): Promise<void> {
