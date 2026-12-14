@@ -30,6 +30,8 @@ const CATEGORIES = [
             stage('sales_success', 'WON'),
             stage('sales_fail', 'LOSE'),
             stage('sales_double', 'APOLOGY'),
+            stage('sales_not_ca', 'NOT_CA'),
+            stage('sales_duplicate', 'DUPLICATE'),
         ],
     },
     {
@@ -188,7 +190,10 @@ const collect = (
         smarts,
     );
 
-const OPEN_STAGES = ['C17:PREPARATION', 'C17:WARM', 'C32:PLAN'];
+/** Рабочие стадии: без success/fail/double/duplicate/noresult; «Не ЦА» — как было. */
+const OPEN_STAGES = ['C17:PREPARATION', 'C17:WARM', 'C17:NOT_CA', 'C32:PLAN'];
+const BY_STAGE = { '=STAGE_ID': OPEN_STAGES };
+const NOT_CLOSED = { CATEGORY_ID: ['17', '32'], CLOSED: 'N' };
 
 describe('ColdRelationsCollectorV2Service — корень компания', () => {
     const deals = [
@@ -217,11 +222,52 @@ describe('ColdRelationsCollectorV2Service — корень компания', ()
                 }
               : { tasks: [] };
 
-    it('сделки — открытые стадии четырёх воронок по COMPANY_ID (как v1)', async () => {
+    it('открыта ли — по стадии: рабочие и незакрытые вне модели да; наши финалы и «Дубль» нет; «Не ЦА» как было', async () => {
+        const rows = [
+            { ID: '1', CATEGORY_ID: '17', STAGE_ID: 'C17:WARM', CLOSED: 'N' },
+            // «Прозвон» автодозвона Манго (gsr): стадии нет в модели, не закрыта
+            {
+                ID: '2',
+                CATEGORY_ID: '17',
+                STAGE_ID: 'C17:UC_YJOC8K',
+                CLOSED: 'N',
+            },
+            {
+                ID: '3',
+                CATEGORY_ID: '17',
+                STAGE_ID: 'C17:UC_GONE',
+                CLOSED: 'Y',
+            },
+            { ID: '4', CATEGORY_ID: '17', STAGE_ID: 'C17:LOSE', CLOSED: 'Y' },
+            {
+                ID: '5',
+                CATEGORY_ID: '17',
+                STAGE_ID: 'C17:DUPLICATE',
+                CLOSED: 'Y',
+            },
+            { ID: '6', CATEGORY_ID: '17', STAGE_ID: 'C17:NOT_CA', CLOSED: 'Y' },
+            // наша нерабочая стадия — нет, даже если Битрикс её не закрыл
+            {
+                ID: '7',
+                CATEGORY_ID: '32',
+                STAGE_ID: 'C32:NORESULT',
+                CLOSED: 'N',
+            },
+        ];
+        const fake = makeBitrix(() => ({ tasks: [] }), {}, rows);
+        const relations = await collect(companyTarget(), fake, {
+            pres: null,
+            zpr: null,
+        });
+        expect(relations.deals.map(d => d.ID)).toEqual(['1', '2', '6']);
+        expect(relations.openBaseDeals.map(d => d.ID)).toEqual(['1', '2', '6']);
+    });
+
+    it('сделки — все сделки четырёх воронок по COMPANY_ID, постранично', async () => {
         const fake = makeBitrix(tasksByKey, {}, deals);
         const relations = await collect(companyTarget(), fake);
         expect(fake.dealAll).toHaveBeenCalledWith(
-            { '=STAGE_ID': OPEN_STAGES, '=COMPANY_ID': [7] },
+            { CATEGORY_ID: ['17', '32'], '=COMPANY_ID': [7] },
             expect.arrayContaining([
                 'ID',
                 'CATEGORY_ID',
@@ -340,9 +386,12 @@ describe('ColdRelationsCollectorV2Service — корень сделка без �
             filter,
         ]);
         expect(filters).toEqual([
-            ['by_id', { ID: [600, 77, 78], '=STAGE_ID': OPEN_STAGES }],
-            ['by_lead', { LEAD_ID: [12, 5, 13], '=STAGE_ID': OPEN_STAGES }],
-            ['by_root', { UF_CRM_TO_BASE_SALES: 77, '=STAGE_ID': OPEN_STAGES }],
+            ['by_id', { ID: [600, 77, 78], ...BY_STAGE }],
+            ['open_by_id', { ID: [600, 77, 78], ...NOT_CLOSED }],
+            ['by_lead', { LEAD_ID: [12, 5, 13], ...BY_STAGE }],
+            ['open_by_lead', { LEAD_ID: [12, 5, 13], ...NOT_CLOSED }],
+            ['by_root', { UF_CRM_TO_BASE_SALES: 77, ...BY_STAGE }],
+            ['open_by_root', { UF_CRM_TO_BASE_SALES: 77, ...NOT_CLOSED }],
         ]);
         expect(relations.deals.map(d => d.ID)).toEqual([
             '600',
@@ -394,17 +443,41 @@ describe('ColdRelationsCollectorV2Service — корень сделка без �
         expect(relations.zpr.rows.map(r => r.id)).toEqual([10]);
     });
 
-    it('без корня и лидов — один запрос по id, задачи только D_ входной', async () => {
+    it('стадия вне модели («Прозвон» Манго) приходит второй командой и попадает в связи', async () => {
+        const linked: Row = {
+            ID: '800',
+            CATEGORY_ID: '32',
+            COMPANY_ID: '',
+            UF_CRM_TO_BASE_SALES: 'D_801',
+        };
+        const prozvon = {
+            ID: '801',
+            CATEGORY_ID: '17',
+            STAGE_ID: 'C17:UC_YJOC8K',
+            CLOSED: 'N',
+        };
+        const fake = makeBitrix(key => {
+            if (key.endsWith('_open_by_id')) return [prozvon];
+            return key.endsWith('_by_id') ? [] : { tasks: [] };
+        });
+        const relations = await collect(dealTarget(linked, null), fake, {
+            pres: null,
+            zpr: null,
+        });
+        expect(relations.deals.map(d => d.ID)).toEqual(['801']);
+        expect(relations.openBaseDeals.map(d => d.ID)).toEqual(['801']);
+    });
+
+    it('без корня и лидов — поиск по id двумя командами, задачи только D_ входной', async () => {
         const bare: Row = { ID: '800', CATEGORY_ID: '48', COMPANY_ID: '' };
         const fake = makeBitrix(key =>
             key.endsWith('_by_id') ? [] : { tasks: [] },
         );
         const relations = await collect(dealTarget(bare, null), fake);
-        expect(fake.dealGetList).toHaveBeenCalledTimes(1);
-        expect(fake.dealGetList.mock.calls[0][1]).toEqual({
-            ID: [800],
-            '=STAGE_ID': OPEN_STAGES,
-        });
+        expect(fake.dealGetList.mock.calls.map(([, f]) => f)).toEqual([
+            { ID: [800], ...BY_STAGE },
+            { ID: [800], ...NOT_CLOSED },
+        ]);
         expect(relations.deals).toEqual([]);
         expect(relations.dealIds).toEqual([800]);
         expect(

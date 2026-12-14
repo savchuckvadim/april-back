@@ -42,8 +42,10 @@ const TASK_SELECT = ['ID', 'TITLE', 'RESPONSIBLE_ID', 'UF_CRM_TASK', 'STATUS'];
  *    основная, сделки по её лидам и сделки, которые ссылаются на корень
  *    через `to_base_sales`; задачи по `D_`/`L_`, элементы по сделкам/лидам.
  *
- * Открытые стадии сделок — те же четыре воронки без fail/noresult/double/
- * success, что закрывает v1. Элементы смартов читаются `listAll` по
+ * Открытые сделки — те же четыре воронки: рабочие стадии нашей модели (без
+ * fail/noresult/double/duplicate/success/not_call) и любые стадии, которых в
+ * модели нет, если сделка в Битриксе не закрыта (14.12.2026, «Прозвон» Манго
+ * на gsr). Элементы смартов читаются `listAll` по
  * открытым стадиям и матчатся по связи В JS — фильтр crm.item.list по
  * crm-полю ненадёжен (правило zpr/pres-lookup). Смарт не установлен —
  * его список пуст, ни одного вызова.
@@ -73,7 +75,13 @@ export class ColdRelationsCollectorV2Service {
             portal,
             EnumColdCallEntityType.DEAL,
         );
+        this.isOpenDeal = this.categories.openForColdStartMatcher();
     }
+
+    /** Открыта ли сделка для холодного старта — см. openForColdStartMatcher. */
+    private readonly isOpenDeal: ReturnType<
+        PortalDealColdCategoryService['openForColdStartMatcher']
+    >;
 
     async collect(
         target: ColdTarget,
@@ -122,60 +130,62 @@ export class ColdRelationsCollectorV2Service {
 
     // ---------- сделки ----------
 
-    /** Как v1: все открытые сделки четырёх воронок по компании, постранично. */
+    /**
+     * Все открытые сделки четырёх воронок по компании, постранично. Читаем
+     * по воронкам, а «открыта ли» решает {@link isOpenDeal}: стадии, которых
+     * нет в нашей модели («Прозвон» Манго на gsr), фильтром по списку стадий
+     * не найти.
+     */
     private async loadCompanyDeals(companyId: number): Promise<IBXDeal[]> {
-        const openStages = this.categories.getTargetDealStagesForClosePreCold();
-        if (!openStages.length) return [];
-        return this.bitrix.deal.all(
+        const categoryIds = this.categories.getTargetCategoryBitrixIds();
+        if (!categoryIds.length) return [];
+        const deals = await this.bitrix.deal.all(
             {
-                '=STAGE_ID': openStages,
+                CATEGORY_ID: categoryIds,
                 '=COMPANY_ID': [companyId],
             } as never,
             this.dealSelect(),
         );
+        return deals.filter(deal => this.isOpenDeal(deal));
     }
 
     /**
      * Граф от входной сделки без компании: её ссылки + корень + сделки по
-     * лидам + сделки, ссылающиеся на корень. Одним батчем; всё — только на
-     * открытых стадиях.
+     * лидам + сделки, ссылающиеся на корень. Одним батчем. Каждый поиск —
+     * двумя командами ({@link PortalDealColdCategoryService.openDealFilters}):
+     * команда батча отдаёт одну страницу (50), поэтому всю воронку вместе с
+     * закрытыми не читаем — только рабочие стадии и незакрытые.
      */
     private async loadDealGraph(
         target: ColdTarget,
         leadIds: number[],
     ): Promise<IBXDeal[]> {
-        const openStages = this.categories.getTargetDealStagesForClosePreCold();
-        if (!openStages.length) return [];
+        const filters = this.categories.openDealFilters();
+        if (!filters) return [];
         const entry = target.entryDeal as IBXDeal;
         const ids = this.uniqueIds([
             Number(entry.ID),
             target.rootDealId,
             ...this.collectLinkedDealIds(entry),
         ]);
-        const select = this.dealSelect();
-        const prefix = `xo2_rel_${target.hookKey}`;
-
-        this.bitrix.batch.deal.getList(
-            `${prefix}_by_id`,
-            { ID: ids, '=STAGE_ID': openStages } as never,
-            select,
-        );
-        if (leadIds.length) {
-            this.bitrix.batch.deal.getList(
-                `${prefix}_by_lead`,
-                { LEAD_ID: leadIds, '=STAGE_ID': openStages } as never,
-                select,
-            );
-        }
+        const lookups: Array<[string, Row]> = [['by_id', { ID: ids }]];
+        if (leadIds.length) lookups.push(['by_lead', { LEAD_ID: leadIds }]);
         if (target.rootDealId) {
             // Сделки, которые ссылаются НА корень (pres/xo/tmc через to_base_sales).
+            const rootLink = dealLinkKey(this.portal, 'to_base_sales');
+            lookups.push(['by_root', { [rootLink]: target.rootDealId }]);
+        }
+        const select = this.dealSelect();
+        const prefix = `xo2_rel_${target.hookKey}`;
+        for (const [name, where] of lookups) {
             this.bitrix.batch.deal.getList(
-                `${prefix}_by_root`,
-                {
-                    [dealLinkKey(this.portal, 'to_base_sales')]:
-                        target.rootDealId,
-                    '=STAGE_ID': openStages,
-                } as never,
+                `${prefix}_${name}`,
+                { ...where, ...filters.byStage } as never,
+                select,
+            );
+            this.bitrix.batch.deal.getList(
+                `${prefix}_open_${name}`,
+                { ...where, ...filters.notClosed } as never,
                 select,
             );
         }
@@ -188,7 +198,9 @@ export class ColdRelationsCollectorV2Service {
                 rows.push(...this.rowsOf(value));
             }
         }
-        return this.dedupeDeals(rows as unknown as IBXDeal[]);
+        return this.dedupeDeals(rows as unknown as IBXDeal[]).filter(deal =>
+            this.isOpenDeal(deal),
+        );
     }
 
     /**

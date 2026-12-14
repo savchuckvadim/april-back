@@ -6,6 +6,20 @@ import {
     IStage,
 } from '@lib/portal-lib/portal/interfaces/portal.interface';
 
+/** Поля сделки, по которым решается «открыта ли» для холодного старта. */
+export interface ColdOpenDealProbe {
+    STAGE_ID?: unknown;
+    CLOSED?: unknown;
+}
+
+/** Два фильтра чтения открытых сделок — см. openDealFilters. */
+export interface ColdOpenDealFilters {
+    /** Рабочие стадии нашей модели (прежний фильтр). */
+    byStage: Record<string, unknown>;
+    /** Все незакрытые сделки наших воронок — для стадий вне модели. */
+    notClosed: Record<string, unknown>;
+}
+
 /**
  * Работает с данными Portal Deal из db
  *
@@ -62,6 +76,11 @@ export class PortalDealColdCategoryService {
          * открытой работой — ХО закрыл бы её и завёл новую, то есть позвонил
          * бы тому, кто звонить запретил.
          *
+         * 'duplicate' («Дубль», sales_duplicate, добавлена 12.11.2026): финал
+         * лишней сделки, «холодный старт её в работу не возвращает» (описание
+         * стадии в pbx-deal-sales-base-stages.const). До 14.12.2026 код не
+         * попадал под 'double' — ХО считал «Дубль» открытой работой.
+         *
          * NB: 'not_ca' («Не ЦА») в список НЕ входит и сейчас — поведение
          * оставлено как было, менять его отдельным решением.
          */
@@ -70,6 +89,7 @@ export class PortalDealColdCategoryService {
                 code.includes('fail') ||
                 code.includes('noresult') ||
                 code.includes('double') ||
+                code.includes('duplicate') ||
                 code.includes('not_call') ||
                 code.includes('success')
             );
@@ -83,6 +103,60 @@ export class PortalDealColdCategoryService {
             });
         });
         return stages;
+    }
+
+    /** bitrixId воронок холодного старта (ОП Основная, ХО, Презентации, ТМЦ). */
+    public getTargetCategoryBitrixIds(): string[] {
+        return Object.values(this.getTargetPDealCategories()).map(category =>
+            String(category.bitrixId),
+        );
+    }
+
+    /**
+     * Фильтры чтения открытых сделок холодного старта: прежний — по рабочим
+     * стадиям нашей модели, и второй — все незакрытые сделки наших воронок,
+     * чтобы найти стадии, которых в модели нет. Что из прочитанного открыто,
+     * решает {@link openForColdStartMatcher}. Рабочих стадий нет — null.
+     */
+    public openDealFilters(): ColdOpenDealFilters | null {
+        const stages = this.getTargetDealStagesForClosePreCold();
+        if (!stages.length) return null;
+        return {
+            byStage: { '=STAGE_ID': stages },
+            notClosed: {
+                CATEGORY_ID: this.getTargetCategoryBitrixIds(),
+                CLOSED: 'N',
+            },
+        };
+    }
+
+    /**
+     * «Открыта ли сделка для холодного старта» — по одному списку рабочих
+     * стадий на окно. Стадия из списка — да (даже если Битрикс считает её
+     * закрытой: так «Не ЦА» остаётся как было); стадия нашей модели вне списка
+     * (успех, отказ, «Не состоялась», «Дубль», «Не беспокоить») — нет; стадия,
+     * которой в модели нет вовсе, — по признаку Битрикса CLOSED. Воронку
+     * проверяет фильтр чтения ({@link openDealFilters}).
+     *
+     * Зачем: на gsr 14.12.2026 ХО «с очищением» не видел «Прозвон»/«Дозвон»
+     * автодозвона Манго и оставил 174 открытые основные у 100 компаний
+     * (сопоставлять эти стадии мы не умеем и не будем — решение 12.11.2026).
+     */
+    public openForColdStartMatcher(): (deal: ColdOpenDealProbe) => boolean {
+        const open = new Set(this.getTargetDealStagesForClosePreCold());
+        const known = new Set<string>();
+        Object.values(this.getTargetPDealCategories()).forEach(category =>
+            category.stages.forEach(stage =>
+                known.add(`C${category.bitrixId}:${stage.bitrixId}`),
+            ),
+        );
+        return deal => {
+            const stageId =
+                typeof deal.STAGE_ID === 'string' ? deal.STAGE_ID : '';
+            if (open.has(stageId)) return true;
+            if (known.has(stageId)) return false;
+            return deal.CLOSED !== 'Y';
+        };
     }
 
     public getNoresultDealSageIdByCategoryBitrixId(categoryBitrixId: string) {
