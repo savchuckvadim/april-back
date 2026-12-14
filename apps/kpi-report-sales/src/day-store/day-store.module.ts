@@ -7,19 +7,17 @@ import { KpiDayStoreModule } from '@lib/kpi-day-store';
 import { ReportModule } from '../report/report.module';
 import { DayStoreNightlyScheduler } from './cron/day-store-nightly.scheduler';
 import { DayStoreCheckDispatchModule } from './day-store-check-dispatch.module';
+import { DayStoreLoadModule } from './day-store-load.module';
 import { DayStoreQueueProcessor } from './queue/day-store.processor';
 import { DayStoreCheckService } from './services/day-store-check.service';
-import { DayStoreLockService } from './services/day-store-lock.service';
 import { DayStoreNightlyService } from './services/day-store-nightly.service';
+import { DayStoreCallsCheckService } from './calls/services/day-store-calls-check.service';
 import { DayStoreSelfCheckService } from './services/day-store-self-check.service';
-import { DayStoreSyncService } from './services/day-store-sync.service';
-import { DayStoreTopUpService } from './services/day-store-top-up.service';
-import { DayStoreTopUpProgressStore } from './services/day-store-top-up-progress.store';
 
 /**
- * Хранилище показателей KPI по дням, этап 1а (решение владельца
- * 14.12.2026): полная загрузка дней (`DayStoreSyncService`), дочитка
- * (`DayStoreTopUpService`), ночная задача по местному часу портала
+ * Хранилище показателей KPI по дням (решение владельца 14.12.2026):
+ * наполнение — записи и телефония по часам, полная загрузка дней и
+ * дочитка (`DayStoreLoadModule`), ночная задача по местному часу портала
  * (дочитка → перечитка трёх дней → догон пропусков → самопроверка), воркер
  * своей очереди `KPI_DAY_STORE` (одна задача за раз) и сверка отчёта со
  * счётом из хранилища. Пользователи ничего не видят; контроллеров нет —
@@ -44,15 +42,13 @@ import { DayStoreTopUpProgressStore } from './services/day-store-top-up-progress
         RedisModule,
         BxDepartmentModule,
         KpiDayStoreModule,
+        DayStoreLoadModule,
         DayStoreCheckDispatchModule,
         ReportModule,
     ],
     providers: [
-        DayStoreLockService,
-        DayStoreTopUpProgressStore,
-        DayStoreSyncService,
-        DayStoreTopUpService,
         DayStoreCheckService,
+        DayStoreCallsCheckService,
         DayStoreSelfCheckService,
         DayStoreNightlyService,
         DayStoreQueueProcessor,

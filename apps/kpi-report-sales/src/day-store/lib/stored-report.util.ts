@@ -185,6 +185,29 @@ function storedRowCounts(
 const userOf = (id: string): BXUserDto => ({ ID: id, NAME: '', LAST_NAME: '' });
 
 /**
+ * Источник чисел строки сотрудника из строк хранилища — для отчёта
+ * (`buildReportRow` с живой колонкой «Просрочено (задачи)») и сверки.
+ */
+export function storedReportCounts(
+    plan: ReportColumnsPlan,
+    facts: StoredReportFacts,
+): (userId: string | number) => ReportRowCounts {
+    const matchers = new Map<Filter, ActionMatcher>(
+        plan.reported.map(action => [action, matcherOf(action, plan.actions)]),
+    );
+    const normalize = codeNormalizer(plan);
+    const events = groupByUser(facts.events.map(normalize));
+    const planned = groupByUser(facts.planned.map(normalize));
+    return userId =>
+        storedRowCounts(
+            plan,
+            matchers,
+            events.get(Number(userId)) ?? [],
+            planned.get(Number(userId)) ?? [],
+        );
+}
+
+/**
  * Отчёт из хранилища: строка на каждого сотрудника (без строк — нули),
  * колонки — ровно те, что у отчёта из Битрикса. Сотрудники — только id.
  */
@@ -193,22 +216,8 @@ export function buildStoredReport(
     plan: ReportColumnsPlan,
     facts: StoredReportFacts,
 ): ReportData[] {
-    const matchers = new Map<Filter, ActionMatcher>(
-        plan.reported.map(action => [action, matcherOf(action, plan.actions)]),
-    );
-    const normalize = codeNormalizer(plan);
-    const events = groupByUser(facts.events.map(normalize));
-    const planned = groupByUser(facts.planned.map(normalize));
+    const countsOf = storedReportCounts(plan, facts);
     return userIds.map(id =>
-        buildReportRow(
-            userOf(id),
-            plan.columns,
-            storedRowCounts(
-                plan,
-                matchers,
-                events.get(Number(id)) ?? [],
-                planned.get(Number(id)) ?? [],
-            ),
-        ),
+        buildReportRow(userOf(id), plan.columns, countsOf(id)),
     );
 }

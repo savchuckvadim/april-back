@@ -7,6 +7,7 @@ import {
     KpiDayStorePortalResolver,
     KpiEventFactRepository,
     type KpiDaySyncState,
+    type KpiDayWriteResult,
 } from '@lib/kpi-day-store';
 import type { IsoDate } from '../../shared/lib/month-segments.util';
 import {
@@ -183,6 +184,7 @@ export class DayStoreSyncService {
             };
         }
         const startedAt = now();
+        let written: KpiDayWriteResult | null = null;
         try {
             const { reader } = await openContext();
             const read = await reader.read(day as IsoDate);
@@ -190,7 +192,7 @@ export class DayStoreSyncService {
                 target,
                 read.facts.length,
             );
-            const written = await this.facts.replaceDay(
+            written = await this.facts.replaceDay(
                 portalId,
                 day,
                 read.facts,
@@ -241,6 +243,14 @@ export class DayStoreSyncService {
                     error: message,
                 })
                 .catch(() => undefined);
+            if (written) {
+                // День уже записан: число строк — его и дней, откуда уехали строки.
+                await refreshRowsCounts(
+                    { facts: this.facts, syncs: this.syncs },
+                    portalId,
+                    [...new Set([day, ...written.changedDays])],
+                ).catch(() => undefined);
+            }
             if (error instanceof DayStoreEmptyReadError) {
                 await this.syncs
                     .setEmptyReadMark(

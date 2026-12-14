@@ -175,6 +175,28 @@ describe('DayStoreSyncService', () => {
         expect(sources).not.toContain('topup');
     });
 
+    it('день записан, а строка состояния упала — число строк дня и дней, откуда уехали строки, всё равно пересчитано', async () => {
+        const { service, facts, syncs } = setup(4);
+        facts.replaceDay.mockResolvedValueOnce({
+            inserted: 1,
+            updated: 0,
+            deleted: 0,
+            unchanged: 3,
+            duplicates: 0,
+            changedDays: ['2026-12-09', '2026-12-10'],
+        });
+        syncs.upsertDay
+            .mockRejectedValueOnce(new Error('база недоступна'))
+            .mockResolvedValue(undefined);
+        mockRead.mockResolvedValue(read([fact(1, '2026-12-10')]));
+        const result = await service.syncDay(DOMAIN, '2026-12-10', options);
+        expect(result.outcome).toBe(DAY_STORE_SYNC_OUTCOME.error);
+        const days = syncs.setRowsCount.mock.calls.map(
+            call => (call as unknown[])[1],
+        );
+        expect(days).toEqual(['2026-12-10', '2026-12-09']);
+    });
+
     it('вчерашний день по местному времени портала не закрывается', async () => {
         const { service, syncs } = setup();
         mockRead.mockResolvedValue(read([]));

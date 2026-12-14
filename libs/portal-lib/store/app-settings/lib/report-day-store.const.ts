@@ -6,8 +6,8 @@ import type { PortalAppSettingOption } from '../portal-app-settings.schema';
  *  - off — хранилище не наполняется, отчёт считается из Битрикса;
  *  - shadow — ночная задача наполняет хранилище, отчёт считается как
  *    раньше и сверяется со счётом из хранилища (расхождения — в журнал);
- *  - on — отчёт берёт числа из хранилища (этап 2; на этапе 1а ведёт себя
- *    как shadow).
+ *  - on — наполнение как у shadow, а KPI-отчёт и статистика звонков берут
+ *    числа из хранилища, когда дни готовы (иначе — из Битрикса).
  */
 export const REPORT_DAY_STORE_MODE = {
     off: 'off',
@@ -29,7 +29,7 @@ export const REPORT_DAY_STORE_MODE_OPTIONS = [
     },
     {
         code: REPORT_DAY_STORE_MODE.on,
-        name: 'Отчёт из хранилища (пока как сверка)',
+        name: 'Отчёт из хранилища (когда дни готовы)',
     },
 ] as const satisfies readonly (PortalAppSettingOption & {
     code: ReportDayStoreMode;

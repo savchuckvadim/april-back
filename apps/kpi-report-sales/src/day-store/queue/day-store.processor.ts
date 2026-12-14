@@ -21,6 +21,7 @@ import {
     DAY_STORE_SYNC_OUTCOME,
     type DayStoreDayResult,
 } from '../lib/day-store-sync.types';
+import { DayStoreCallsSyncService } from '../calls/services/day-store-calls-sync.service';
 import { DayStoreCheckService } from '../services/day-store-check.service';
 import { DayStoreNightlyService } from '../services/day-store-nightly.service';
 import { DayStoreSyncService } from '../services/day-store-sync.service';
@@ -70,6 +71,7 @@ export class DayStoreQueueProcessor {
 
     constructor(
         private readonly sync: DayStoreSyncService,
+        private readonly callsSync: DayStoreCallsSyncService,
         private readonly nightly: DayStoreNightlyService,
         private readonly checks: DayStoreCheckService,
         private readonly topUps: DayStoreTopUpService,
@@ -109,9 +111,9 @@ export class DayStoreQueueProcessor {
     }
 
     /**
-     * Месяц цепочки: дни по очереди от свежего к старому, затем —
-     * следующий (более старый) месяц в очередь, и при ошибке месяца тоже:
-     * она уходит в итог и тревогу.
+     * Месяц цепочки: записи, затем телефония — дни по очереди от свежего к
+     * старому, затем — следующий (более старый) месяц в очередь, и при
+     * ошибке месяца тоже: она уходит в итог и тревогу.
      */
     async runRange(data: KpiDayStoreRangeJob): Promise<void> {
         const { domain, from, to, reason } = data;
@@ -125,22 +127,14 @@ export class DayStoreQueueProcessor {
                         ? `, впереди месяцев ${data.chain.length}`
                         : ''),
             );
-            const results = await this.sync.syncDays(domain, days, {
+            const options = {
                 skipClosed: reason === KPI_DAY_STORE_SYNC_REASON.backfill,
                 force: data.force === true,
-            });
-            const { text, failed } = summarizeDayResults(results);
-            if (failed.length) {
-                this.logger.error(
-                    `${head}: ${text}; сбои: ${failed.join('; ')}`,
-                    {
-                        telegram: true,
-                        domain,
-                    },
-                );
-            } else {
-                this.logger.log(`${head}: ${text}`);
-            }
+            };
+            const events = await this.sync.syncDays(domain, days, options);
+            this.report(domain, `${head} записи`, events);
+            const calls = await this.callsSync.syncDays(domain, days, options);
+            this.report(domain, `${head} звонки`, calls);
         } catch (error) {
             this.logger.error(
                 `${head}: месяц упал — ${(error as Error).message}`,
@@ -156,6 +150,23 @@ export class DayStoreQueueProcessor {
                     { telegram: true, domain },
                 ),
             );
+        }
+    }
+
+    /** Итог загрузки дней в журнал; сбои — ошибкой с тревогой. */
+    private report(
+        domain: string,
+        head: string,
+        results: readonly DayStoreDayResult[],
+    ): void {
+        const { text, failed } = summarizeDayResults(results);
+        if (failed.length) {
+            this.logger.error(`${head}: ${text}; сбои: ${failed.join('; ')}`, {
+                telegram: true,
+                domain,
+            });
+        } else {
+            this.logger.log(`${head}: ${text}`);
         }
     }
 

@@ -8,15 +8,11 @@ import { SALES_LIST_CODES } from '@lib/portal-lib/pbx/pbx-sales-list-reader/type
 import { PBXService } from '@/modules/pbx';
 import { BitrixBaseApi } from '@/modules/bitrix';
 import { BXUserDto, ReportGetFiltersDto } from '../dto/kpi-report-request.dto';
-import { Filter, ReportData } from '../../shared/dto/kpi.dto';
+import { ReportData } from '../../shared/dto/kpi.dto';
 import {
     assertBatchComplete,
     mergeBatchResults,
 } from '../../shared/lib/batch-completeness.util';
-import {
-    LISTS_ELEMENT_GET_METHOD,
-    LISTS_IBLOCK_TYPE_ID,
-} from '../../shared/constants/lists.const';
 import {
     normalizeReportPeriod,
     NormalizedReportPeriod,
@@ -26,17 +22,20 @@ import {
     buildKpiReportResultKey,
     buildReportUsersKey,
 } from '../cache/report-cache-key.util';
-import { reportResultTtlSeconds } from '../cache/report-cache-ttl.util';
+import {
+    reportResultTtlFor,
+    type ReportResultSource,
+} from '../cache/report-cache-ttl.util';
 import {
     KPI_REPORT_BATCH_CONTEXT,
     KPI_REPORT_CACHE_APP,
 } from '../constants/report-queue.const';
-import type { KpiListReportFields } from '../lib/report-actions.util';
-import { buildReportColumnsPlan } from '../lib/report-columns-plan.util';
 import {
-    reportActionFilter,
-    type ReportBatchFields,
-} from '../lib/report-main-filter.util';
+    addReportBatchCommands,
+    reportBatchFields,
+    reportCmdKey,
+} from '../lib/report-batch-commands.util';
+import { buildReportColumnsPlan } from '../lib/report-columns-plan.util';
 import { buildReportRow } from '../lib/report-row.util';
 import type { ReportTruncatedCells } from '../lib/report-truncation.util';
 import {
@@ -49,10 +48,10 @@ import {
     KpiReportExtrasLoader,
     type KpiReportExtrasBitrix,
 } from './kpi-report-extras.loader';
-
-/** Ключ команды основного батча: сотрудник × действие. */
-const reportCmdKey = (userId: string | number, code: string): string =>
-    `user_${userId}_action_${code}`;
+import {
+    KpiReportFromStore,
+    type KpiReportStorePort,
+} from './kpi-report-from-store';
 
 /** Что ещё считать (настройки вида отчёта портала, прочитаны вызывающим). */
 export type ReportKpiOptions = ReportViewOptions;
@@ -73,8 +72,9 @@ export type ReportKpiOptions = ReportViewOptions;
  * Даты нормализуются к ISO (легаси DD.MM.YYYY и канон YYYY-MM-DD дают
  * одинаковые фильтры и один ключ кэша).
  *
- * НЕ Injectable: `new ReportKpiUseCase()` + init(domain, pbx, cache?, options?)
- * per-domain (правило CLAUDE.md). cache — write-through конверта результата.
+ * Режим хранилища `on` (store передан): числа — из хранилища, если ему
+ * можно верить (`KpiReportFromStore`), иначе — как раньше. Самопроверка
+ * store не передаёт. НЕ Injectable: `new` + init(...) per-domain.
  */
 export class ReportKpiUseCase {
     private readonly logger = new Logger(ReportKpiUseCase.name);
@@ -87,15 +87,19 @@ export class ReportKpiUseCase {
     private bitrix: KpiReportExtrasBitrix;
     private domain: string;
     private cache?: ReportResultCacheService;
+    private store?: KpiReportStorePort;
     private view: ResolvedReportViewOptions = resolveReportViewOptions();
     /** Ячейки последнего расчёта, посчитанные по неполной выборке. */
     private truncated: ReportTruncatedCells = new Set<string>();
+    /** Последний расчёт взят из хранилища показателей по дням. */
+    private fromStore = false;
 
     async init(
         domain: string,
         pbx: PBXService,
         cache?: ReportResultCacheService,
         options?: ReportKpiOptions,
+        store?: KpiReportStorePort,
     ) {
         const { portal, PortalModel, bitrix } = await pbx.init(domain);
         this.portalModel = PortalModel;
@@ -107,6 +111,7 @@ export class ReportKpiUseCase {
         this.portal = portal;
         this.domain = domain;
         this.cache = cache;
+        this.store = store;
         this.view = resolveReportViewOptions(options);
         this.hook = this.portalModel.getHook();
 
@@ -121,12 +126,44 @@ export class ReportKpiUseCase {
     async generateKpiReport(
         dto: ReportGetFiltersDto,
         now: Date = new Date(),
+        request: { forceRefresh?: boolean } = {},
     ): Promise<ReportData[]> {
         const departament = dto.departament;
         const period = normalizeReportPeriod(dto.dateFrom, dto.dateTo);
         this.truncated = new Set<string>();
+        this.fromStore = false;
 
         // Состав колонок общий со счётом из хранилища показателей по дням.
+        const plan = buildReportColumnsPlan(
+            this.portalKPIList?.bitrixfields,
+            this.view,
+        );
+        const dayStore = (await this.store?.isOn(this.domain)) ?? false;
+        if (dayStore && this.store) {
+            const stored = await new KpiReportFromStore(this.store).build({
+                domain: this.domain,
+                departament,
+                period,
+                plan,
+                now,
+                forceRefresh: request.forceRefresh === true,
+                tasksOverdue: () =>
+                    this.extrasLoader().tasksOverdue(
+                        departament,
+                        period,
+                        plan.columns,
+                        now,
+                    ),
+            });
+            if (stored) {
+                this.fromStore = true;
+                await this.writeCache(period, departament, stored, {
+                    dayStore,
+                    fromStore: true,
+                });
+                return stored;
+            }
+        }
         const {
             found,
             eventAction,
@@ -135,12 +172,16 @@ export class ReportKpiUseCase {
             reported,
             dueColumns,
             columns,
-        } = buildReportColumnsPlan(this.portalKPIList?.bitrixfields, this.view);
-        const listKeys = this.batchFields(found);
+        } = plan;
+        const listKeys = reportBatchFields(
+            String(this.portalKPIList?.bitrixId ?? ''),
+            found,
+        );
 
         // Легаси-запрос шлёт в фильтры исходные строки (байт-в-байт как
         // прод), канон — ISO; см. NormalizedReportPeriod.bitrixFrom.
-        const expectedKeys = this.generateBatchCommands(
+        const expectedKeys = addReportBatchCommands(
+            this.bitrixApi,
             departament,
             actions,
             reported,
@@ -192,7 +233,10 @@ export class ReportKpiUseCase {
                 tasksOverdueCount: () => overdue.get(String(user.ID)) ?? 0,
             }),
         );
-        await this.writeCache(period, departament, report);
+        await this.writeCache(period, departament, report, {
+            dayStore,
+            fromStore: false,
+        });
         return report;
     }
 
@@ -203,6 +247,11 @@ export class ReportKpiUseCase {
      */
     truncatedCells(): string[] {
         return [...this.truncated];
+    }
+
+    /** Последний расчёт взят из хранилища (режим `on`, дни готовы). */
+    computedFromStore(): boolean {
+        return this.fromStore;
     }
 
     private extrasLoader(): KpiReportExtrasLoader {
@@ -225,6 +274,7 @@ export class ReportKpiUseCase {
         period: NormalizedReportPeriod,
         departament: BXUserDto[],
         report: ReportData[],
+        source: ReportResultSource,
     ): Promise<void> {
         if (!this.cache) return;
         const usersKey = buildReportUsersKey(departament.map(user => user.ID));
@@ -236,59 +286,12 @@ export class ReportKpiUseCase {
                 period.toIsoInclusive,
                 usersKey,
                 this.view,
+                source.dayStore,
             ),
             report,
-            // Закрытый период — долгий кэш (решение 2026-11-25), открытый —
-            // транспортный буфер доставки очереди, не кэш (2026-07-30).
-            reportResultTtlSeconds(period.toIsoInclusive, new Date()),
+            // Закрытый период — долгий кэш (решение 2026-11-25), открытый и
+            // из хранилища — транспортный буфер доставки очереди.
+            reportResultTtlFor(period.toIsoInclusive, new Date(), source),
         );
-    }
-
-    private batchFields(found: KpiListReportFields): ReportBatchFields {
-        return {
-            listId: String(this.portalKPIList?.bitrixId ?? ''),
-            actionId: found.actionId as string,
-            actionTypeId: found.actionTypeId as string,
-            eventResponsibleId: found.eventResponsibleId as string,
-            dateFieldForHookFrom: found.dateFieldForHookFrom as string,
-            dateFieldForHookTo: found.dateFieldForHookTo as string,
-        };
-    }
-
-    /**
-     * Генерирует батч-команды и возвращает СПИСОК ОЖИДАЕМЫХ cmdKey —
-     * единственный источник истины для контроля полноты результата и
-     * фиксированной кардинальности отчёта. Команда — на каждое запрошенное
-     * действие (`reportedActions`): группа «Звонок» одной командой со всеми
-     * её типами, остальные (и отдельные колонки звонка по решению) — своим
-     * типом.
-     */
-    private generateBatchCommands(
-        departament: BXUserDto[],
-        actions: readonly Filter[],
-        reported: readonly Filter[],
-        fields: ReportBatchFields,
-        period: NormalizedReportPeriod,
-    ): string[] {
-        const expectedKeys: string[] = [];
-        for (const user of departament) {
-            for (const action of reported) {
-                const cmdKey = reportCmdKey(user.ID, action.code);
-                this.bitrixApi.addCmdBatch(cmdKey, LISTS_ELEMENT_GET_METHOD, {
-                    IBLOCK_TYPE_ID: LISTS_IBLOCK_TYPE_ID,
-                    IBLOCK_ID: fields.listId,
-                    filter: reportActionFilter(
-                        user,
-                        action,
-                        actions,
-                        fields,
-                        period,
-                    ),
-                    select: ['ID'],
-                });
-                expectedKeys.push(cmdKey);
-            }
-        }
-        return expectedKeys;
     }
 }

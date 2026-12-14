@@ -46,6 +46,21 @@ export type VoximplantAirtimeFilter = {
     '>CALL_DURATION': number;
 };
 
+/**
+ * Окно выборки строк статистики БЕЗ порога длительности (все звонки, и
+ * с длительностью 0): хранилище показателей по дням считает и «наборы
+ * номера». Границы строгие, как у эфира; верхней может не быть.
+ */
+export type VoximplantWindowFilter = {
+    '>CALL_START_DATE': string;
+    '<CALL_START_DATE'?: string;
+};
+
+/** Любой фильтр пагинированной выгрузки строк. */
+export type VoximplantRowsFilter =
+    | VoximplantAirtimeFilter
+    | VoximplantWindowFilter;
+
 /** Счётчики одного направления (входящие или исходящие). */
 export interface IAirtimeDirectionStat {
     count: number;

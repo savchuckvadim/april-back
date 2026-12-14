@@ -43,6 +43,7 @@ const column = (innerCode: string, source: string): ReportBreakdownColumn => ({
     sourceInnerCodes: [source as ReportBreakdownColumn['innerCode']],
     tag: null,
     bucket: 'state',
+    commerceMerged: false,
 });
 
 const USERS = [{ ID: '1', NAME: 'Иван', LAST_NAME: 'Иванов' }] as BXUserDto[];

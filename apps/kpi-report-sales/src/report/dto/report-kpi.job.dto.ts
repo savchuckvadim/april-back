@@ -21,6 +21,8 @@ export interface ReportKpiJob extends ReportViewOptions {
     socketId?: string;
     requestKey: string;
     resultKey: string;
+    /** «Пересчитать»: в режиме хранилища `on` — перечитать дни периода. */
+    forceRefresh?: boolean;
 }
 
 export interface CallingStatisticJob {
@@ -29,4 +31,6 @@ export interface CallingStatisticJob {
     socketId?: string;
     requestKey: string;
     resultKey: string;
+    /** «Пересчитать»: в режиме хранилища `on` — перечитать дни периода. */
+    forceRefresh?: boolean;
 }

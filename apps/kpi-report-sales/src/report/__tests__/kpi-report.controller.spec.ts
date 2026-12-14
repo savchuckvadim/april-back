@@ -30,6 +30,8 @@ const createMocks = () => ({
             Promise.resolve({ dueEnabled: false, decisionCallsEnabled: false }),
         ),
     },
+    /** Режим хранилища показателей по дням: по умолчанию не `on`. */
+    dayStore: { isOn: jest.fn(() => Promise.resolve(false)) },
 });
 
 /** Порядок вызовов моков: удаление конверта должно идти до постановки задачи. */
@@ -42,6 +44,7 @@ const createController = (mocks: ReturnType<typeof createMocks>) =>
         mocks.queue as never,
         mocks.resultCache as never,
         mocks.viewSettings as never,
+        mocks.dayStore as never,
     );
 
 const callingDto = (
@@ -300,6 +303,45 @@ describe('KpiReportController (режим queue)', () => {
                 unknown
             >,
         );
+    });
+
+    it('kpi-report/get: режим хранилища on → хвост ds в ключе и jobId, «Пересчитать» уходит в задачу', async () => {
+        const mocks = createMocks();
+        mocks.dayStore.isOn.mockResolvedValue(true);
+        const controller = createController(mocks);
+
+        await controller.getReport(reportDto({ forceRefresh: true }));
+
+        expect(mocks.dayStore.isOn).toHaveBeenCalledWith(DOMAIN);
+        expect(mocks.queue.dispatch).toHaveBeenCalledWith(
+            QueueNames.SALES_KPI_REPORT,
+            JobNames.SALES_KPI_REPORT_GENERATE,
+            expect.objectContaining({
+                resultKey: 'v3:result:2026-07-01_2026-07-30:1:ds',
+                forceRefresh: true,
+            }) as Record<string, unknown>,
+            'kpi-report:v3:example.bitrix24.ru:2026-07-01_2026-07-30:1:ds',
+            expect.anything(),
+        );
+    });
+
+    it('calling-statistic: режим хранилища on → хвост ds в ключе и jobId', async () => {
+        const mocks = createMocks();
+        mocks.dayStore.isOn.mockResolvedValue(true);
+        const controller = createController(mocks);
+
+        await controller.getCallingStatistic(callingDto());
+
+        const [, , data, jobId] = mocks.queue.dispatch.mock
+            .calls[0] as unknown as [
+            string,
+            string,
+            { resultKey: string; forceRefresh: boolean },
+            string,
+        ];
+        expect(data.resultKey.endsWith(':ds')).toBe(true);
+        expect(data.forceRefresh).toBe(false);
+        expect(jobId.endsWith(':ds')).toBe(true);
     });
 
     it('kpi-report/get: «К исполнению» включены на портале → ключ и jobId с хвостом due, флаг в задаче', async () => {

@@ -46,6 +46,7 @@ import {
 } from '../constants/report-queue.const';
 import { CallingStatisticJob, ReportKpiJob } from '../dto/report-kpi.job.dto';
 import { ReportViewSettingsReader } from '../services/report-view-settings.reader';
+import { DayStoreReportSource } from '../../day-store/report-source/day-store-report.source';
 
 /**
  * KPI-отчёт и статистика звонков. Два режима (поле mode):
@@ -65,6 +66,7 @@ export class KpiReportController {
         private readonly queue: QueueDispatcherService,
         private readonly resultCache: ReportResultCacheService,
         private readonly viewSettings: ReportViewSettingsReader,
+        private readonly dayStore: DayStoreReportSource,
     ) {}
 
     @Post('get')
@@ -106,8 +108,13 @@ export class KpiReportController {
             this.pbx,
             this.resultCache,
             await this.viewSettings.read(dto.domain),
+            this.dayStore,
         );
-        return await reportKpiUseCase.generateKpiReport(dto.filters);
+        return await reportKpiUseCase.generateKpiReport(
+            dto.filters,
+            new Date(),
+            { forceRefresh: dto.forceRefresh === true },
+        );
     }
 
     @Post('calling-statistic')
@@ -148,8 +155,11 @@ export class KpiReportController {
         const callingStatisticUseCase = new CallingStatisticUseCase(
             bitrix.api,
             this.resultCache,
+            this.dayStore,
         );
-        return await callingStatisticUseCase.get(dto);
+        return await callingStatisticUseCase.get(dto, {
+            forceRefresh: dto.forceRefresh === true,
+        });
     }
 
     private async handleReportQueue(
@@ -166,11 +176,15 @@ export class KpiReportController {
         // звонки по решению отдельно) — они же в ключе кэша и jobId:
         // переключение не выдаёт прежний отчёт за новый.
         const variant = await this.viewSettings.read(dto.domain);
+        // Режим хранилища `on` — свой хвост ключа: числа могут быть из
+        // хранилища, переключение режима не выдаёт чужой результат.
+        const dayStore = await this.dayStore.isOn(dto.domain);
         const resultKey = buildKpiReportResultKey(
             period.fromIso,
             period.toIsoInclusive,
             usersKey,
             variant,
+            dayStore,
         );
         const requestKey = buildReportRequestKey(
             period.fromIso,
@@ -199,6 +213,7 @@ export class KpiReportController {
             socketId: dto.socketId,
             requestKey,
             resultKey,
+            forceRefresh: dto.forceRefresh === true,
             ...variant,
         };
         await this.queue.dispatch(
@@ -211,6 +226,7 @@ export class KpiReportController {
                 period.toIsoInclusive,
                 usersKey,
                 variant,
+                dayStore,
             ),
             this.jobOpts(),
         );
@@ -227,10 +243,12 @@ export class KpiReportController {
         const usersKey = buildReportUsersKey(
             dto.filters.departament.map(user => user.ID),
         );
+        const dayStore = await this.dayStore.isOn(dto.domain);
         const resultKey = buildCallingStatResultKey(
             period.fromIso,
             period.toIsoInclusive,
             usersKey,
+            dayStore,
         );
         const requestKey = buildReportRequestKey(
             period.fromIso,
@@ -253,6 +271,7 @@ export class KpiReportController {
             socketId: dto.socketId,
             requestKey,
             resultKey,
+            forceRefresh: dto.forceRefresh === true,
         };
         await this.queue.dispatch(
             QueueNames.SALES_KPI_REPORT,
@@ -263,6 +282,7 @@ export class KpiReportController {
                 period.fromIso,
                 period.toIsoInclusive,
                 usersKey,
+                dayStore,
             ),
             this.jobOpts(),
         );

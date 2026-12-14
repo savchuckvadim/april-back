@@ -5,6 +5,7 @@ import { RedisModule } from '@/core/redis/redis.module';
 import { DownloadModule } from '../download';
 import { PortalViewModule } from '../portal-view';
 import { ReportModule } from '../report';
+import { DayStoreReportSourceModule } from '../day-store/day-store-report-source.module';
 import { ShareLinkController } from './controllers/share-link.controller';
 import { ShareLinkPublicController } from './controllers/share-link-public.controller';
 import { ShareLinkService } from './services/share-link.service';
@@ -31,7 +32,9 @@ import { ShareLinkViewReader } from './services/share-link-view.reader';
  * свои названия показателей портала (модуль тоже уже смонтирован в
  * приложение, его ручки не дублируются). ReportModule — ради
  * `ReportViewSettingsReader`: снимок считает «К исполнению» и звонки по
- * решению отдельно по настройкам портала, как и сам отчёт.
+ * решению отдельно по настройкам портала, как и сам отчёт;
+ * DayStoreReportSourceModule — в режиме хранилища `on` снимок берёт числа
+ * из хранилища, как отчёт.
  */
 @Module({
     imports: [
@@ -41,6 +44,7 @@ import { ShareLinkViewReader } from './services/share-link-view.reader';
         DownloadModule,
         PortalViewModule,
         ReportModule,
+        DayStoreReportSourceModule,
     ],
     controllers: [ShareLinkController, ShareLinkPublicController],
     providers: [

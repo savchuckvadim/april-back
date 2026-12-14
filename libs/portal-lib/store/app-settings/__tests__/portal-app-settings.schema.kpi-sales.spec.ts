@@ -130,6 +130,11 @@ const CONTRACT: Record<
         type: 'string',
         default: '',
     },
+    reportViewClientTypeCommerceMerge: {
+        code: 'report_view_client_type_commerce_merge',
+        type: 'boolean',
+        default: false,
+    },
     reportViewTasksOverdue: {
         code: 'report_view_tasks_overdue',
         type: 'boolean',

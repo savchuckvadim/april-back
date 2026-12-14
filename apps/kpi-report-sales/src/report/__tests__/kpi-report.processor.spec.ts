@@ -9,6 +9,7 @@ import type {
 const mockReportInit = jest.fn();
 const mockGenerateKpiReport = jest.fn();
 const mockTruncatedCells = jest.fn(() => ['1:call_due']);
+const mockComputedFromStore = jest.fn(() => false);
 const mockCallingGet = jest.fn();
 
 jest.mock('../use-cases/kpi-report.use-case', () => ({
@@ -16,6 +17,7 @@ jest.mock('../use-cases/kpi-report.use-case', () => ({
         init: mockReportInit,
         generateKpiReport: mockGenerateKpiReport,
         truncatedCells: mockTruncatedCells,
+        computedFromStore: mockComputedFromStore,
     })),
 }));
 jest.mock('../use-cases/kpi-calling-statistic.use-case', () => ({
@@ -38,13 +40,15 @@ const createProcessor = () => {
     const dayStoreChecks = {
         enqueueFromReport: jest.fn(() => Promise.resolve(null)),
     };
+    const dayStore = { isOn: jest.fn(() => Promise.resolve(false)) };
     const processor = new SalesKpiReportQueueProcessor(
         ws as never,
         pbx as never,
         resultCache as never,
         dayStoreChecks as never,
+        dayStore as never,
     );
-    return { processor, ws, pbx, resultCache, dayStoreChecks };
+    return { processor, ws, pbx, resultCache, dayStoreChecks, dayStore };
 };
 
 const reportJob = (
@@ -183,7 +187,7 @@ describe('SalesKpiReportQueueProcessor (WS-события готовности)'
     });
 
     it('флаги вида отчёта из задачи уходят в use-case; без флагов — выключено', async () => {
-        const { processor, pbx, resultCache } = createProcessor();
+        const { processor, pbx, resultCache, dayStore } = createProcessor();
         mockGenerateKpiReport.mockResolvedValue([]);
 
         await processor.handleReport(reportJob('2026-10-01', '2026-10-31'));
@@ -197,7 +201,9 @@ describe('SalesKpiReportQueueProcessor (WS-события готовности)'
                 tasksOverdueEnabled: false,
                 tagColumns: [],
                 clientTypeSplit: [],
+                clientTypeCommerceMerge: false,
             },
+            dayStore,
         );
 
         const dueJob = reportJob('2026-10-01', '2026-10-31');
@@ -217,7 +223,9 @@ describe('SalesKpiReportQueueProcessor (WS-события готовности)'
                 tasksOverdueEnabled: false,
                 tagColumns: [],
                 clientTypeSplit: [],
+                clientTypeCommerceMerge: false,
             },
+            dayStore,
         );
     });
 
@@ -256,5 +264,38 @@ describe('SalesKpiReportQueueProcessor (WS-события готовности)'
                 message: 'сбой Битрикса',
             },
         });
+    });
+
+    it('режим хранилища: use-case получает источник и «Пересчитать» из задачи; отчёт из хранилища не сверяется', async () => {
+        const { processor, dayStore, dayStoreChecks } = createProcessor();
+        mockGenerateKpiReport.mockResolvedValue([{ id: 1 }]);
+        mockComputedFromStore.mockReturnValueOnce(true);
+        const job = reportJob('2026-10-01', '2026-10-31');
+        Object.assign(job.data, { forceRefresh: true });
+
+        await processor.handleReport(job);
+
+        const initArgs = mockReportInit.mock.calls[0] as unknown[];
+        expect(initArgs[4]).toBe(dayStore);
+        expect(mockGenerateKpiReport).toHaveBeenCalledWith(
+            expect.anything(),
+            expect.any(Date),
+            { forceRefresh: true },
+        );
+        expect(dayStoreChecks.enqueueFromReport).not.toHaveBeenCalled();
+    });
+
+    it('статистика звонков: источник хранилища и «Пересчитать» — в use-case', async () => {
+        const { processor } = createProcessor();
+        mockCallingGet.mockResolvedValue([]);
+        const job = callingJob('2026-10-01', '2026-10-31');
+        Object.assign(job.data, { forceRefresh: true });
+
+        await processor.handleCallingStatistic(job);
+
+        expect(mockCallingGet).toHaveBeenCalledWith(
+            { domain: DOMAIN, filters: job.data.filters },
+            { forceRefresh: true },
+        );
     });
 });

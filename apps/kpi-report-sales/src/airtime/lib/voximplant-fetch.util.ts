@@ -13,6 +13,7 @@ import { BitrixBaseApi } from '@lib/bitrix';
 import {
     VoximplantAirtimeFilter,
     VoximplantAirtimeRow,
+    VoximplantRowsFilter,
     VoximplantStatisticEnvelope,
 } from '../types/airtime-statistic.type';
 
@@ -51,10 +52,13 @@ export const buildAirtimeFilter = (
     '>CALL_DURATION': 0,
 });
 
-/** Пагинированная выгрузка строк статистики (Битрикс отдаёт по 50 строк). */
+/**
+ * Пагинированная выгрузка строк статистики (Битрикс отдаёт по 50 строк).
+ * Фильтр — эфира (с порогом длительности) или окно хранилища (все звонки).
+ */
 export async function fetchAirtimeRows(
     bitrixApi: BitrixBaseApi,
-    filter: VoximplantAirtimeFilter,
+    filter: VoximplantRowsFilter,
     maxRows: number,
     logger: Logger,
 ): Promise<AirtimeFetchResult> {

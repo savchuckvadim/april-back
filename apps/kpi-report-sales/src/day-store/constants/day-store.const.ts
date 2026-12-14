@@ -84,6 +84,28 @@ export const DAY_STORE_EMPTY_READ_MIN_SHARE = 0.1;
  */
 export const DAY_STORE_EMPTY_READ_REPEAT_AFTER_MS = 12 * 60 * 60 * 1000;
 
+/**
+ * Телефония: предел строк статистики на одну выгрузку (день или окно
+ * дочитки) — больше значит сбой фильтра или аномалию; выгрузка неполная —
+ * ошибка, ничего не пишется.
+ */
+export const DAY_STORE_CALLS_MAX_ROWS = 20_000;
+
+/**
+ * Дочитка телефонии перечитывает часы от `floor(курсор − 2 ч)`: звонок
+ * попадает в статистику после окончания, длинный — позже своего начала.
+ */
+export const DAY_STORE_CALLS_TOP_UP_MARGIN_MS = 2 * 60 * 60 * 1000;
+
+/**
+ * «Пересчитать» отчёта из хранилища перечитывает дни периода не длиннее
+ * этого (квартал); длиннее — отчёт считается из Битрикса, как раньше.
+ */
+export const DAY_STORE_REPORT_REREAD_MAX_DAYS = 93;
+
+/** Тег журнала счёта отчёта из хранилища. */
+export const DAY_STORE_REPORT_LOG_TAG = '[day-store report]' as const;
+
 /** Дата события раньше этого года — мусор, запись не пишется. */
 export const DAY_STORE_MIN_EVENT_YEAR = 2000;
 

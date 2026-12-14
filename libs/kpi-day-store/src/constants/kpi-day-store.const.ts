@@ -1,6 +1,6 @@
 /**
- * Константы хранилища показателей KPI по дням (таблицы kpi_event_facts и
- * kpi_day_sync): источники и статусы загрузки дня, пределы записи и
+ * Константы хранилища показателей KPI по дням (таблицы kpi_event_facts,
+ * kpi_call_facts и kpi_day_sync): источники и статусы загрузки дня, пределы записи и
  * админ-ручек. Никаких строк руками в остальном коде (правило pbx-typing):
  * runtime-массивы as const переиспользуются в @IsIn и Swagger enum.
  */
@@ -9,7 +9,7 @@
 export const KPI_DAY_SYNC_SOURCE = {
     /** Записи списка «ОП KPI» (kpi_event_facts). */
     events: 'events',
-    /** Телефония по часам (kpi_call_facts) — следующий этап. */
+    /** Телефония по часам (kpi_call_facts): полная загрузка дня. */
     calls: 'calls',
     /** Задачи (просрочки) — следующий этап. */
     tasks: 'tasks',
@@ -23,6 +23,13 @@ export const KPI_DAY_SYNC_SOURCE = {
      * удачную строку `topup` того же дня (курсор не откатывается).
      */
     topupError: 'topup_error',
+    /**
+     * Курсор дочитки телефонии: момент начала каждой удачной дочитки часов
+     * (строка на местный «сегодня»). Полные загрузки дней его не двигают.
+     */
+    callsTopup: 'calls_topup',
+    /** Неудачная дочитка телефонии — отдельной строкой (курсор не откатывается). */
+    callsTopupError: 'calls_topup_error',
 } as const;
 export type KpiDaySyncSource =
     (typeof KPI_DAY_SYNC_SOURCE)[keyof typeof KPI_DAY_SYNC_SOURCE];
@@ -45,6 +52,9 @@ export type KpiDayViewStatus =
 /** Runtime-массив статусов — для Swagger enum. */
 export const KPI_DAY_VIEW_STATUSES: readonly KpiDayViewStatus[] =
     Object.values(KPI_DAY_VIEW_STATUS);
+
+/** Сколько строк пишется одной командой (параметры запроса MySQL ограничены). */
+export const KPI_CALL_FACT_WRITE_CHUNK = 1_000;
 
 /** Сколько строк пишется одной командой (параметры запроса MySQL ограничены). */
 export const KPI_EVENT_FACT_WRITE_CHUNK = 1_000;

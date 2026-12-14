@@ -4,6 +4,7 @@ import { QueueModule } from 'src/modules/queue/queue.module';
 import { WsModule } from '@/core/ws/ws.module';
 import { PortalAppSettingsModule } from '@lib/portal-lib/store/app-settings';
 import { DayStoreCheckDispatchModule } from '../day-store/day-store-check-dispatch.module';
+import { DayStoreReportSourceModule } from '../day-store/day-store-report-source.module';
 import { KpiReportController } from './controllers/kpi-report.controller';
 import { SalesKpiReportQueueProcessor } from './queue/kpi-report.processor';
 
@@ -29,13 +30,16 @@ import { EventTagTitlesReader } from './services/event-tag-titles.reader';
  */
 @Module({
     // DayStoreCheckDispatchModule — постановка сверки отчёта с хранилищем
-    // показателей по дням из воркера (контроллеров нет).
+    // показателей по дням из воркера; DayStoreReportSourceModule — числа
+    // отчёта и статистики звонков из хранилища в режиме `on` (контроллеров
+    // у обоих нет).
     imports: [
         PBXModule,
         QueueModule,
         WsModule,
         PortalAppSettingsModule,
         DayStoreCheckDispatchModule,
+        DayStoreReportSourceModule,
     ],
     controllers: [KpiReportController],
     providers: [

@@ -59,6 +59,40 @@ export function portalDayOf(domain: string, moment: Date): string {
     return `${year}-${month}-${day}`;
 }
 
+/** Местный день и час портала в момент. */
+export function portalHourOf(
+    domain: string,
+    moment: Date,
+): { day: string; hour: number } {
+    const { year, month, day, hour } = localParts(domain, moment);
+    return { day: `${year}-${month}-${day}`, hour: Number(hour) };
+}
+
+/** Смещение местных часов портала от UTC в момент, мс. */
+function offsetMs(domain: string, moment: Date): number {
+    const { year, month, day, hour, minute, second } = localParts(
+        domain,
+        moment,
+    );
+    const local = Date.UTC(+year, +month - 1, +day, +hour, +minute, +second);
+    return local - (moment.getTime() - (moment.getTime() % 1000));
+}
+
+/**
+ * Начало местного часа портала (день `YYYY-MM-DD`, час 0–23) как момент.
+ * Смещение уточняется дважды — верно и около перевода стрелок.
+ */
+export function portalHourStart(
+    domain: string,
+    day: string,
+    hour: number,
+): Date {
+    const [year, month, date] = day.split('-').map(Number);
+    const naive = Date.UTC(year, month - 1, date, hour);
+    const first = naive - offsetMs(domain, new Date(naive));
+    return new Date(naive - offsetMs(domain, new Date(first)));
+}
+
 /** Сегодняшний день портала YYYY-MM-DD. */
 export function portalToday(domain: string, now: Date): string {
     return portalDayOf(domain, now);

@@ -22,6 +22,7 @@ import {
     DayStoreCheckDispatcher,
     type DayStoreReportForCheck,
 } from '../../day-store/services/day-store-check-dispatcher.service';
+import { DayStoreReportSource } from '../../day-store/report-source/day-store-report.source';
 
 /**
  * Воркер KPI-отчёта и статистики звонков (очередь SALES_KPI_REPORT,
@@ -37,6 +38,8 @@ import {
  * Сверка с хранилищем показателей по дням (режим портала не off, период
  * целиком в закрытых днях) — после записи результата и WS ставится
  * отдельной джобой в очередь хранилища; сбой постановки отчёт не роняет.
+ * Отчёт, посчитанный из хранилища (режим `on`), не сверяется — сравнивать
+ * его не с чем.
  */
 @Processor(QueueNames.SALES_KPI_REPORT)
 export class SalesKpiReportQueueProcessor {
@@ -47,6 +50,7 @@ export class SalesKpiReportQueueProcessor {
         private readonly pbx: PBXService,
         private readonly resultCache: ReportResultCacheService,
         private readonly dayStoreChecks: DayStoreCheckDispatcher,
+        private readonly dayStore: DayStoreReportSource,
     ) {}
 
     @Process(JobNames.SALES_KPI_REPORT_GENERATE)
@@ -58,8 +62,16 @@ export class SalesKpiReportQueueProcessor {
             // Флаги вида отчёта — из задачи: контроллер прочитал настройки
             // и заложил их в resultKey, воркер считает ровно тот же вариант.
             const view = resolveReportViewOptions(job.data);
-            await useCase.init(domain, this.pbx, this.resultCache, view);
-            const data = await useCase.generateKpiReport(filters);
+            await useCase.init(
+                domain,
+                this.pbx,
+                this.resultCache,
+                view,
+                this.dayStore,
+            );
+            const data = await useCase.generateKpiReport(filters, new Date(), {
+                forceRefresh: job.data.forceRefresh === true,
+            });
             this.notify(
                 socketId,
                 KPI_REPORT_WS_EVENTS.REPORT_DONE,
@@ -73,7 +85,9 @@ export class SalesKpiReportQueueProcessor {
                     new Date(),
                 ),
             );
-            // Результат уже записан и отправлен — сверка отдельной джобой.
+            // Результат уже записан и отправлен — сверка отдельной джобой
+            // (отчёт из хранилища сверять не с чем).
+            if (useCase.computedFromStore()) return;
             await this.enqueueDayStoreCheck(domain, () => ({
                 domain,
                 filters,
@@ -101,7 +115,11 @@ export class SalesKpiReportQueueProcessor {
             const data = await new CallingStatisticUseCase(
                 bitrix.api,
                 this.resultCache,
-            ).get({ domain, filters });
+                this.dayStore,
+            ).get(
+                { domain, filters },
+                { forceRefresh: job.data.forceRefresh === true },
+            );
             this.notify(
                 socketId,
                 KPI_REPORT_WS_EVENTS.CALLING_DONE,

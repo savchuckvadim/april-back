@@ -42,13 +42,17 @@ const setup = (users = [{ ID: '7', NAME: 'Анна', LAST_NAME: 'Тестов' }
         checkOrThrow: jest.fn(() => Promise.resolve(null)),
         unreadyDaysOf: jest.fn((): Promise<string[]> => Promise.resolve([])),
     };
+    const callsChecks = {
+        checkOrThrow: jest.fn(() => Promise.resolve(null)),
+    };
     const service = new DayStoreSelfCheckService(
         {} as never,
         structure as never,
         viewSettings as never,
         checks as never,
+        callsChecks as never,
     );
-    return { service, checks };
+    return { service, checks, callsChecks };
 };
 
 describe('selfCheckPeriods', () => {
@@ -142,6 +146,39 @@ describe('DayStoreSelfCheckService', () => {
         checks.checkOrThrow.mockRejectedValue(new Error('база недоступна'));
         await expect(service.run(DOMAIN, '2026-12-15')).rejects.toThrow(
             'упали все периоды самопроверки (3)',
+        );
+    });
+
+    it('пропущенные из-за неготовых дней не в счёт: упал единственный посчитанный период — сбой', async () => {
+        const { service, checks } = setup();
+        checks.unreadyDaysOf
+            .mockResolvedValueOnce([])
+            .mockResolvedValue(['2026-12-01']);
+        mockGenerate.mockRejectedValueOnce(new Error('batch упал'));
+        await expect(service.run(DOMAIN, '2026-12-15')).rejects.toThrow(
+            'упали все периоды самопроверки (1)',
+        );
+    });
+
+    it('все периоды пропущены (дни не готовы) — не сбой', async () => {
+        const { service, checks } = setup();
+        checks.unreadyDaysOf.mockResolvedValue(['2026-12-01']);
+        await expect(
+            service.run(DOMAIN, '2026-12-15'),
+        ).resolves.toBeUndefined();
+    });
+
+    it('телефония сверяется за те же периоды; её сбой ночь не роняет', async () => {
+        const { service, callsChecks } = setup();
+        callsChecks.checkOrThrow.mockRejectedValueOnce(new Error('батч упал'));
+        await expect(
+            service.run(DOMAIN, '2026-12-15'),
+        ).resolves.toBeUndefined();
+        expect(callsChecks.checkOrThrow).toHaveBeenCalledTimes(3);
+        expect(callsChecks.checkOrThrow).toHaveBeenCalledWith(
+            DOMAIN,
+            { from: '2026-12-14', to: '2026-12-14' },
+            [expect.objectContaining({ ID: '7' })],
         );
     });
 

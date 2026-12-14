@@ -418,6 +418,56 @@ describe('buildStoredReport: счёт из хранилища = счёт отч�
         );
     });
 
+    it('«ИП, физлица, адвокаты — в коммерцию»: хранилище и Битрикс считают одинаково, пустой тип — «тип не задан»', () => {
+        const merged = buildReportColumnsPlan(
+            DAY_STORE_LIST_FIELDS,
+            resolveReportViewOptions({
+                ...VIEW,
+                clientTypeCommerceMerge: true,
+            }),
+        );
+        const mergedRows = [
+            ...RECORDS,
+            {
+                id: 30,
+                type: 'call',
+                action: 'done',
+                user: 7,
+                date: at(4),
+                clientType: 'fiz',
+            },
+            {
+                id: 31,
+                type: 'call',
+                action: 'done',
+                user: 7,
+                date: at(4),
+                clientType: 'layer',
+            },
+        ].map(record => listRow(record as FixtureRecord));
+        const expected = bitrixReport(
+            mergedRows,
+            merged,
+            DAY_STORE_DEPARTAMENT,
+        );
+        const stored = buildStoredReport(
+            USER_IDS,
+            merged,
+            storedFacts(mergedRows),
+        );
+        const countsOf = (report: ReportData[]) =>
+            report.map(row => ({ id: row.id, kpi: row.kpi }));
+        expect(countsOf(stored)).toEqual(countsOf(expected));
+        const [anna] = stored;
+        const count = (code: string): number | undefined =>
+            anna.kpi.find(kpi => kpi.id === code)?.count;
+        expect(count('call_done')).toBe(6);
+        expect(count('call_done__ct__state')).toBe(1);
+        expect(count('call_done__ct__commerc')).toBe(4);
+        expect(count('call_done__ct__unset')).toBe(1);
+        expect(count('call_done__ct__other')).toBeUndefined();
+    });
+
     it('сотрудник без строк — нули по всем колонкам', () => {
         const [anna] = buildStoredReport(USER_IDS, plan, {
             events: [],

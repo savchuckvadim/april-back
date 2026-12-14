@@ -9,6 +9,7 @@ import { ReportKpiUseCase } from '../../report/use-cases/kpi-report.use-case';
 import type { BXUserDto } from '../../shared/dto/bx-user.dto';
 import { DAY_STORE_CHECK_LOG_TAG } from '../constants/day-store.const';
 import { toReportCounts } from '../lib/day-store-report-counts.util';
+import { DayStoreCallsCheckService } from '../calls/services/day-store-calls-check.service';
 import { DayStoreCheckService } from './day-store-check.service';
 
 /** Структура без привязки к пользователю: ростер от него не зависит. */
@@ -45,9 +46,11 @@ export function selfCheckPeriods(today: string): IsoDayRange[] {
  * в журнал; итог за вчера — ещё и в состояние вчерашнего дня. Готовность
  * дней проверяется ДО старого счёта (не считать отчёт впустую); старый
  * счёт — без «Просрочено (задачи)» (её не сверяют). Ошибка одного периода
- * не роняет остальные; упали ВСЕ периоды — бросает (сбой ночной задачи,
- * в итог и тревогу). В сверку уходят только id сотрудников. Битрикс —
- * через PBXService.init внутри вызова.
+ * не роняет остальные; упали ВСЕ посчитанные периоды (пропущенные из-за
+ * неготовых дней не в счёт) — бросает (сбой ночной задачи, в итог и
+ * тревогу). В сверку уходят только id сотрудников. Битрикс —
+ * через PBXService.init внутри вызова. Затем — сверка телефонии за те же
+ * периоды (`DayStoreCallsCheckService`).
  */
 @Injectable()
 export class DayStoreSelfCheckService {
@@ -58,6 +61,7 @@ export class DayStoreSelfCheckService {
         private readonly structure: BxDepartmentStructureService,
         private readonly viewSettings: ReportViewSettingsReader,
         private readonly checks: DayStoreCheckService,
+        private readonly callsChecks: DayStoreCallsCheckService,
     ) {}
 
     async run(
@@ -80,6 +84,7 @@ export class DayStoreSelfCheckService {
         await useCase.init(domain, this.pbx, undefined, view);
         const periods = selfCheckPeriods(today);
         const failures: string[] = [];
+        let skipped = 0;
         for (const period of periods) {
             try {
                 const unready = await this.checks.unreadyDaysOf(
@@ -92,6 +97,7 @@ export class DayStoreSelfCheckService {
                         `${DAY_STORE_CHECK_LOG_TAG} ${domain} ${period.from}…${period.to}: ` +
                             `не готово дней ${unready.length} — самопроверка пропущена`,
                     );
+                    skipped += 1;
                     continue;
                 }
                 const report = await useCase.generateKpiReport(
@@ -118,10 +124,39 @@ export class DayStoreSelfCheckService {
                 );
             }
         }
-        if (failures.length === periods.length) {
+        await this.checkCalls(domain, periods, departament);
+        // Сбой — упали все ПОСЧИТАННЫЕ периоды (пропущенные из-за неготовых
+        // дней не в счёт), если посчитанные были.
+        const computed = periods.length - skipped;
+        if (computed > 0 && failures.length === computed) {
             throw new Error(
                 `упали все периоды самопроверки (${failures.length}): ${failures.join('; ')}`,
             );
+        }
+    }
+
+    /**
+     * Сверка телефонии за те же периоды (свои готовые дни); сбой периода —
+     * в журнал, ночную задачу не роняет.
+     */
+    private async checkCalls(
+        domain: string,
+        periods: readonly IsoDayRange[],
+        departament: readonly BXUserDto[],
+    ): Promise<void> {
+        for (const period of periods) {
+            try {
+                await this.callsChecks.checkOrThrow(
+                    domain,
+                    period,
+                    departament,
+                );
+            } catch (error) {
+                this.logger.warn(
+                    `${DAY_STORE_CHECK_LOG_TAG} ${domain} ${period.from}…${period.to} звонки: ` +
+                        `сверка не выполнена — ${(error as Error).message}`,
+                );
+            }
         }
     }
 

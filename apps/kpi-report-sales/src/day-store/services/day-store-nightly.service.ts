@@ -5,7 +5,10 @@ import {
     KpiDaySyncRepository,
     KpiDayStorePortalResolver,
     shiftIsoDay,
+    type KpiDaySyncSource,
 } from '@lib/kpi-day-store';
+import { DayStoreCallsSyncService } from '../calls/services/day-store-calls-sync.service';
+import { DayStoreCallsTopUpService } from '../calls/services/day-store-calls-top-up.service';
 import {
     DAY_STORE_CATCH_UP_DAYS_BACK,
     DAY_STORE_CATCH_UP_MAX_DAYS,
@@ -27,6 +30,10 @@ export interface DayStoreNightlyResult {
     topUp: DayStoreDayResult | null;
     reread: DayStoreDayResult[];
     catchUp: DayStoreDayResult[];
+    /** Телефония: дочитка, перечитка трёх дней, догон. */
+    callsTopUp: DayStoreDayResult | null;
+    callsReread: DayStoreDayResult[];
+    callsCatchUp: DayStoreDayResult[];
     /** Сбои шагов и дней строками — в итог и тревогу. */
     failures: string[];
 }
@@ -62,8 +69,8 @@ export function catchUpDays(
 /**
  * Ночная задача портала (по местному часу): дочитка от курсора, полная
  * перечитка трёх прошлых дней (ловит удаления, закрывает дни старше
- * вчерашнего), догон не готовых дней за 60 дней (не больше 10 за ночь),
- * самопроверка. Каждый шаг — в своём try/catch; итоговая строка пишется
+ * вчерашнего), догон не готовых дней за 60 дней (не больше 10 за ночь) —
+ * для записей, затем то же для телефонии, — самопроверка. Каждый шаг — в своём try/catch; итоговая строка пишется
  * всегда, при сбоях — с тревогой.
  */
 @Injectable()
@@ -75,6 +82,8 @@ export class DayStoreNightlyService {
         private readonly syncs: KpiDaySyncRepository,
         private readonly topUps: DayStoreTopUpService,
         private readonly sync: DayStoreSyncService,
+        private readonly callsTopUps: DayStoreCallsTopUpService,
+        private readonly callsSync: DayStoreCallsSyncService,
         private readonly selfCheck: DayStoreSelfCheckService,
     ) {}
 
@@ -83,6 +92,9 @@ export class DayStoreNightlyService {
             topUp: null,
             reread: [],
             catchUp: [],
+            callsTopUp: null,
+            callsReread: [],
+            callsCatchUp: [],
             failures: [],
         };
         const step = async (
@@ -113,8 +125,38 @@ export class DayStoreNightlyService {
                 domain,
                 today,
                 new Set(rereadDays),
+                KPI_DAY_SYNC_SOURCE.events,
             );
             result.failures.push(...failuresOf(result.catchUp));
+        });
+        await step('дочитка звонков', async () => {
+            const topUp = await this.callsTopUps.topUp(domain);
+            result.callsTopUp = topUp;
+            result.failures.push(
+                ...failuresOf([topUp]).map(line => `дочитка звонков ${line}`),
+            );
+        });
+        await step('перечитка звонков', async () => {
+            result.callsReread = await this.callsSync.syncDays(
+                domain,
+                rereadDays,
+            );
+            result.failures.push(
+                ...failuresOf(result.callsReread).map(line => `звонки ${line}`),
+            );
+        });
+        await step('догон звонков', async () => {
+            result.callsCatchUp = await this.catchUp(
+                domain,
+                today,
+                new Set(rereadDays),
+                KPI_DAY_SYNC_SOURCE.calls,
+            );
+            result.failures.push(
+                ...failuresOf(result.callsCatchUp).map(
+                    line => `звонки ${line}`,
+                ),
+            );
         });
         await step('самопроверка', () => this.selfCheck.run(domain, today));
         this.report(domain, today, result);
@@ -130,7 +172,9 @@ export class DayStoreNightlyService {
         const line =
             `${DAY_STORE_LOG_TAG} ${domain} ночь ${today}: дочитка ` +
             `${result.topUp?.outcome ?? 'не выполнена'}, перечитано ` +
-            `${result.reread.length}, догнано ${result.catchUp.length}, ` +
+            `${result.reread.length}, догнано ${result.catchUp.length}; звонки: ` +
+            `дочитка ${result.callsTopUp?.outcome ?? 'не выполнена'}, перечитано ` +
+            `${result.callsReread.length}, догнано ${result.callsCatchUp.length}; ` +
             `сбоев ${result.failures.length}`;
         if (result.failures.length) {
             this.logger.error(`${line}: ${result.failures.join('; ')}`, {
@@ -142,22 +186,21 @@ export class DayStoreNightlyService {
         }
     }
 
-    /** Догон не готовых к сверке дней за последние 60 дней. */
+    /** Догон не готовых дней источника (записи или телефония) за 60 дней. */
     private async catchUp(
         domain: string,
         today: string,
         skip: ReadonlySet<string>,
+        source: KpiDaySyncSource,
     ): Promise<DayStoreDayResult[]> {
         const portalId = await this.portals.requirePortalId(domain);
         const from = shiftIsoDay(today, -DAY_STORE_CATCH_UP_DAYS_BACK);
         const to = shiftIsoDay(today, -1);
-        const states = await this.syncs.listRange(
-            portalId,
-            from,
-            to,
-            KPI_DAY_SYNC_SOURCE.events,
-        );
+        const states = await this.syncs.listRange(portalId, from, to, source);
         const days = catchUpDays(unreadyDays(domain, states, from, to), skip);
-        return days.length ? this.sync.syncDays(domain, days) : [];
+        if (!days.length) return [];
+        return source === KPI_DAY_SYNC_SOURCE.calls
+            ? this.callsSync.syncDays(domain, days)
+            : this.sync.syncDays(domain, days);
     }
 }

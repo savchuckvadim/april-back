@@ -45,28 +45,48 @@ const setup = () => {
             ]),
         ),
     };
+    const callsSync = {
+        syncDays: jest.fn(() =>
+            Promise.resolve([
+                {
+                    day: '2026-11-29',
+                    outcome: DAY_STORE_SYNC_OUTCOME.ok,
+                    rows: 40,
+                },
+            ]),
+        ),
+    };
     const nightly = { run: jest.fn(() => Promise.resolve({})) };
     const checks = { check: jest.fn(() => Promise.resolve(null)) };
     const topUps = { topUp: jest.fn(() => Promise.resolve({})) };
     const dispatcher = { dispatch: jest.fn(() => Promise.resolve({})) };
     const processor = new DayStoreQueueProcessor(
         sync as never,
+        callsSync as never,
         nightly as never,
         checks as never,
         topUps as never,
         dispatcher as never,
     );
-    return { processor, sync, nightly, checks, topUps, dispatcher };
+    return { processor, sync, callsSync, nightly, checks, topUps, dispatcher };
 };
 
 describe('DayStoreQueueProcessor', () => {
-    it('перечитка — каждый день заново, дни от свежего к старому, с force из джобы', async () => {
-        const { processor, sync } = setup();
+    it('перечитка — каждый день заново, дни от свежего к старому, с force из джобы; записи, затем телефония', async () => {
+        const { processor, sync, callsSync } = setup();
         await processor.handle(jobOf(rangeJob({ force: true })));
         expect(sync.syncDays).toHaveBeenCalledWith(
             DOMAIN,
             ['2026-11-30', '2026-11-29'],
             { skipClosed: false, force: true },
+        );
+        expect(callsSync.syncDays).toHaveBeenCalledWith(
+            DOMAIN,
+            ['2026-11-30', '2026-11-29'],
+            { skipClosed: false, force: true },
+        );
+        expect(sync.syncDays.mock.invocationCallOrder[0]).toBeLessThan(
+            callsSync.syncDays.mock.invocationCallOrder[0],
         );
     });
 

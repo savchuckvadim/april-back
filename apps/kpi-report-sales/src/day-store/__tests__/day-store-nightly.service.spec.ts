@@ -51,6 +51,30 @@ const setup = (states: KpiDaySyncState[] = []) => {
             );
         }),
     };
+    const callsTopUps = {
+        topUp: jest.fn((): Promise<DayStoreDayResult> => {
+            order.push('calls-topup');
+            return Promise.resolve({
+                day: TODAY,
+                outcome: DAY_STORE_SYNC_OUTCOME.ok,
+                rows: 5,
+            });
+        }),
+    };
+    const callsSync = {
+        syncDays: jest.fn(
+            (_domain: string, days: string[]): Promise<DayStoreDayResult[]> => {
+                order.push(`calls:${days.join(',')}`);
+                return Promise.resolve(
+                    days.map(day => ({
+                        day,
+                        outcome: DAY_STORE_SYNC_OUTCOME.ok,
+                        rows: 2,
+                    })),
+                );
+            },
+        ),
+    };
     const selfCheck = {
         run: jest.fn(() => {
             order.push('self-check');
@@ -62,19 +86,44 @@ const setup = (states: KpiDaySyncState[] = []) => {
         syncs as never,
         topUps as never,
         sync as never,
+        callsTopUps as never,
+        callsSync as never,
         selfCheck as never,
     );
-    return { service, order, sync, selfCheck, topUps };
+    return { service, order, sync, selfCheck, topUps, callsTopUps, callsSync };
 };
 
 describe('DayStoreNightlyService', () => {
-    it('порядок: дочитка → перечитка трёх прошлых дней → догон → самопроверка', async () => {
+    it('порядок: записи (дочитка → перечитка трёх дней → догон) → телефония (то же) → самопроверка', async () => {
         const { service, order } = setup();
         await service.run(DOMAIN, TODAY);
         expect(order[0]).toBe('topup');
         expect(order[1]).toBe('sync:2026-12-12,2026-12-13,2026-12-14');
         expect(order[2]).toMatch(/^sync:/);
-        expect(order[3]).toBe('self-check');
+        expect(order[3]).toBe('calls-topup');
+        expect(order[4]).toBe('calls:2026-12-12,2026-12-13,2026-12-14');
+        expect(order[5]).toMatch(/^calls:/);
+        expect(order[6]).toBe('self-check');
+    });
+
+    it('догон телефонии — по своим строкам состояния (source calls), сбой дня телефонии — в итог', async () => {
+        const { service, callsSync } = setup();
+        const error = jest
+            .spyOn(Logger.prototype, 'error')
+            .mockImplementation(() => undefined);
+        callsSync.syncDays.mockResolvedValueOnce([
+            {
+                day: '2026-12-12',
+                outcome: DAY_STORE_SYNC_OUTCOME.error,
+                rows: 0,
+                message: 'обрыв',
+            },
+        ]);
+        const result = await service.run(DOMAIN, TODAY);
+        expect(result.callsTopUp?.outcome).toBe(DAY_STORE_SYNC_OUTCOME.ok);
+        expect(result.failures).toEqual(['звонки 2026-12-12: error — обрыв']);
+        expect(result.callsCatchUp).toHaveLength(10);
+        error.mockRestore();
     });
 
     it('догон: дни, не готовые к сверке (нет загрузки, ошибка, загружен во время дня), свежие первыми, не больше 10', async () => {

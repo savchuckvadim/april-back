@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { PrismaModule } from '@lib/core/prisma/prisma.module';
 import { RedisModule } from '@lib/core/redis/redis.module';
 import { QueueModule } from '@lib/queue';
+import { KpiCallFactRepository } from './repositories/kpi-call-fact.repository';
 import { KpiDaySyncRepository } from './repositories/kpi-day-sync.repository';
 import { KpiEventFactRepository } from './repositories/kpi-event-fact.repository';
 import { KpiDayStoreJobsService } from './services/kpi-day-store-jobs.service';
@@ -10,7 +11,8 @@ import { KpiDayStoreStatusService } from './services/kpi-day-store-status.servic
 
 /**
  * Хранилище показателей KPI по дням — сервисы БЕЗ контроллеров
- * (ai/rules/app-api-surface.md): репозитории строк и состояния дней,
+ * (ai/rules/app-api-surface.md): репозитории записей, телефонии по часам
+ * и состояния дней,
  * домен → id портала, состояние для админки, постановка загрузки.
  * Подключают kpi-report-sales (загрузка, счёт, сверка) и
  * `KpiDayStoreAdminModule` (ручки только в apps/admin).
@@ -29,6 +31,7 @@ import { KpiDayStoreStatusService } from './services/kpi-day-store-status.servic
     imports: [PrismaModule, QueueModule, RedisModule],
     providers: [
         KpiEventFactRepository,
+        KpiCallFactRepository,
         KpiDaySyncRepository,
         KpiDayStorePortalResolver,
         KpiDayStoreStatusService,
@@ -36,6 +39,7 @@ import { KpiDayStoreStatusService } from './services/kpi-day-store-status.servic
     ],
     exports: [
         KpiEventFactRepository,
+        KpiCallFactRepository,
         KpiDaySyncRepository,
         KpiDayStorePortalResolver,
         KpiDayStoreStatusService,

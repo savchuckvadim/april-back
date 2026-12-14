@@ -229,20 +229,59 @@ describe('DayStoreTopUpService', () => {
         expect(result.outcome).toBe(DAY_STORE_SYNC_OUTCOME.fullLoad);
     });
 
-    it('первая инициализация упёрлась в замок или троттлинг — сбой, курсора нет', async () => {
-        const { service, sync, syncs } = setup({
-            cursor: null,
-            earliest: null,
+    it.each([
+        DAY_STORE_SYNC_OUTCOME.locked,
+        DAY_STORE_SYNC_OUTCOME.throttled,
+        DAY_STORE_SYNC_OUTCOME.error,
+    ])(
+        'первая инициализация не удалась (%s) — сбой: строка topup_error, курсора нет',
+        async outcome => {
+            const { service, sync, syncs } = setup({
+                cursor: null,
+                earliest: null,
+            });
+            sync.syncDay.mockResolvedValue({
+                day: '2026-12-14',
+                outcome,
+                rows: 0,
+            });
+            const result = await service.topUp(DOMAIN, { now });
+            expect(result.outcome).toBe(DAY_STORE_SYNC_OUTCOME.error);
+            expect(result.message).toContain('первый курсор');
+            expect(sources(syncs.upsertDay.mock.calls)).toEqual([
+                'topup_error',
+            ]);
+        },
+    );
+
+    it('курсор и последний id читаются ПОСЛЕ взятия замка', async () => {
+        const { service, syncs, facts, locks } = setup();
+        mockReadUpdates.mockResolvedValue(updatesRead());
+        await service.topUp(DOMAIN, { now });
+        const lockAt = locks.acquire.mock.invocationCallOrder[0];
+        expect(
+            syncs.latestSyncedAt.mock.invocationCallOrder[0],
+        ).toBeGreaterThan(lockAt);
+        expect(facts.maxElementId.mock.invocationCallOrder[0]).toBeGreaterThan(
+            lockAt,
+        );
+    });
+
+    it('момент попытки — после ожидания замка, а не до него', async () => {
+        const { service, locks, syncs } = setup();
+        let clock = NOW;
+        const later = new Date(NOW.getTime() + 5 * MINUTE);
+        locks.acquire.mockImplementation(() => {
+            clock = later;
+            return Promise.resolve(null as never);
         });
-        sync.syncDay.mockResolvedValue({
-            day: '2026-12-14',
-            outcome: DAY_STORE_SYNC_OUTCOME.locked,
-            rows: 0,
-        });
-        const result = await service.topUp(DOMAIN, { now });
-        expect(result.outcome).toBe(DAY_STORE_SYNC_OUTCOME.error);
-        expect(result.message).toContain('первый курсор');
-        expect(syncs.upsertDay).not.toHaveBeenCalled();
+        await service.topUp(DOMAIN, { now: () => clock });
+        expect(syncs.upsertDay).toHaveBeenCalledWith(
+            1n,
+            '2026-12-14',
+            'topup_error',
+            expect.objectContaining({ syncedAt: later }),
+        );
     });
 
     it('окно на несколько запусков: позиция прошлого запуска того же курсора; окно закрыто — topup с началом ПЕРВОГО запуска', async () => {

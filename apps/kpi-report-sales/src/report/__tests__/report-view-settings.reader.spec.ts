@@ -7,6 +7,7 @@ const EMPTY = {
     tasksOverdueEnabled: false,
     tagColumns: [],
     clientTypeSplit: [],
+    clientTypeCommerceMerge: false,
 };
 
 /** Настройки вида отчёта, меняющие состав колонок: только настоящее «да» включает. */
@@ -46,6 +47,23 @@ describe('ReportViewSettingsReader', () => {
         );
         // Без подколонок признаков каталог признаков не читается.
         expect(tagTitles.read).not.toHaveBeenCalled();
+    });
+
+    it('«ИП, физлица, адвокаты — в коммерцию»: только настоящее «да» включает', async () => {
+        const on = readerWith({
+            reportViewClientTypeSplit: 'call_done',
+            reportViewClientTypeCommerceMerge: true,
+        });
+        await expect(on.reader.read('a.bitrix24.ru')).resolves.toEqual(
+            expect.objectContaining({
+                clientTypeSplit: ['call_done'],
+                clientTypeCommerceMerge: true,
+            }),
+        );
+        const odd = readerWith({ reportViewClientTypeCommerceMerge: 'да' });
+        await expect(odd.reader.read('a.bitrix24.ru')).resolves.toEqual(
+            expect.objectContaining({ clientTypeCommerceMerge: false }),
+        );
     });
 
     it('незаданное и чужой тип — выключено и пусто', async () => {

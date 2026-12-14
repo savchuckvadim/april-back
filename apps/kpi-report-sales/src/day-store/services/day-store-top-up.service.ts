@@ -7,15 +7,8 @@ import {
     KpiDayStorePortalResolver,
     KpiEventFactRepository,
 } from '@lib/kpi-day-store';
-import {
-    DAY_STORE_LOCK_WAIT,
-    DAY_STORE_LOG_TAG,
-} from '../constants/day-store.const';
-import {
-    bitrixLocalDateTime,
-    isTodayThrottled,
-    portalToday,
-} from '../lib/day-store-clock.util';
+import { DAY_STORE_LOG_TAG } from '../constants/day-store.const';
+import { bitrixLocalDateTime } from '../lib/day-store-clock.util';
 import { resolveDayStoreListFields } from '../lib/day-store-list-fields.util';
 import { topUpNotes } from '../lib/day-store-log.util';
 import {
@@ -23,6 +16,11 @@ import {
     type DayStoreDayResult,
     type DayStoreSyncOptions,
 } from '../lib/day-store-sync.types';
+import {
+    DayStoreTopUpRunner,
+    type DayStoreTopUpRun,
+    type DayStoreTopUpStep,
+} from '../lib/day-store-top-up.runner';
 import {
     DayStoreDayReader,
     type DayStoreUpdatesRead,
@@ -34,17 +32,6 @@ import {
 import { DayStoreLockService } from './day-store-lock.service';
 import { DayStoreSyncService } from './day-store-sync.service';
 import { DayStoreTopUpProgressStore } from './day-store-top-up-progress.store';
-
-/** Один запуск дочитки: портал, сегодняшний день портала, момент начала. */
-interface TopUpRun {
-    domain: string;
-    portalId: bigint;
-    today: string;
-    startedAt: Date;
-}
-
-/** Уровень журнала неудачи: сбой — error, неполная дочитка — warn. */
-type TopUpFailLevel = 'error' | 'warn';
 
 /**
  * Дочитка хранилища (вместо перечитки сегодняшнего дня): новые записи
@@ -63,79 +50,53 @@ type TopUpFailLevel = 'error' | 'warn';
  * (даже если её дни были пустые — тогда без части новых элементов);
  * полных загрузок нет — полная загрузка сегодня, её начало — курсор.
  * Неудача и неполная дочитка пишутся в `topup_error`, удачную строку не
- * затирают; позиция не снялась — курсор не двигается. Попытка — не чаще
- * раза в 5 минут (по моменту попытки, не курсору); замок записи — на портал.
+ * затирают; позиция не снялась — курсор не двигается. Ход (троттлинг по
+ * моменту попытки, замок, курсор и последний id — после замка, первый
+ * курсор) — общий с телефонией (`DayStoreTopUpRunner`).
  */
 @Injectable()
 export class DayStoreTopUpService {
     private readonly logger = new Logger(DayStoreTopUpService.name);
+    private readonly runner: DayStoreTopUpRunner;
+    private readonly step: DayStoreTopUpStep;
 
     constructor(
         private readonly pbx: PBXService,
-        private readonly portals: KpiDayStorePortalResolver,
+        portals: KpiDayStorePortalResolver,
         private readonly facts: KpiEventFactRepository,
         private readonly syncs: KpiDaySyncRepository,
-        private readonly locks: DayStoreLockService,
-        private readonly sync: DayStoreSyncService,
+        locks: DayStoreLockService,
+        sync: DayStoreSyncService,
         private readonly progress: DayStoreTopUpProgressStore,
-    ) {}
+    ) {
+        this.runner = new DayStoreTopUpRunner({
+            portals,
+            syncs,
+            locks,
+            logger: this.logger,
+        });
+        this.step = {
+            title: 'дочитка',
+            sources: {
+                cursor: KPI_DAY_SYNC_SOURCE.topup,
+                first: KPI_DAY_SYNC_SOURCE.events,
+                error: KPI_DAY_SYNC_SOURCE.topupError,
+            },
+            fullLoadToday: (run, now) =>
+                sync.syncDay(run.domain, run.today, { now }),
+            readAndWrite: (run, cursor) => this.readAndWrite(run, cursor),
+        };
+    }
 
     /** Дочитать портал (сегодня и записи задним числом). */
-    async topUp(
+    topUp(
         domain: string,
         options: Pick<DayStoreSyncOptions, 'now'> = {},
     ): Promise<DayStoreDayResult> {
-        const now = options.now ?? (() => new Date());
-        const portalId = await this.portals.requirePortalId(domain);
-        const today = portalToday(domain, now());
-        if (await this.throttled(portalId, today, now())) {
-            return {
-                day: today,
-                outcome: DAY_STORE_SYNC_OUTCOME.throttled,
-                rows: 0,
-            };
-        }
-        const cursor =
-            (await this.syncs.latestSyncedAt(
-                portalId,
-                KPI_DAY_SYNC_SOURCE.topup,
-            )) ??
-            (await this.syncs.earliestSyncedAt(
-                portalId,
-                KPI_DAY_SYNC_SOURCE.events,
-            ));
-        if (cursor === null)
-            return this.initialize(domain, portalId, today, now);
-        // Записей портала нет (дни были пустые) — всё равно от курсора, без части новых.
-        const afterId = await this.facts.maxElementId(portalId);
-        const run: TopUpRun = { domain, portalId, today, startedAt: now() };
-        const lock = await this.locks.acquire(domain, DAY_STORE_LOCK_WAIT);
-        if (!lock)
-            return this.fail(run, 'замок записи портала занят дольше 5 минут');
-        try {
-            return await this.readAndWrite(run, afterId, cursor);
-        } catch (error) {
-            return await this.fail(
-                run,
-                error instanceof Error ? error.message : String(error),
-            );
-        } finally {
-            await this.locks.release(lock);
-        }
-    }
-
-    /** Попытка за сегодня (удачная или нет) была меньше 5 минут назад. */
-    private async throttled(
-        portalId: bigint,
-        today: string,
-        now: Date,
-    ): Promise<boolean> {
-        const attempts = await Promise.all([
-            this.syncs.findDay(portalId, today, KPI_DAY_SYNC_SOURCE.topup),
-            this.syncs.findDay(portalId, today, KPI_DAY_SYNC_SOURCE.topupError),
-        ]);
-        return attempts.some(state =>
-            isTodayThrottled(state?.attemptedAt ?? null, now),
+        return this.runner.run(
+            domain,
+            this.step,
+            options.now ?? (() => new Date()),
         );
     }
 
@@ -145,10 +106,11 @@ export class DayStoreTopUpService {
      * курсор (строка `topup`) сдвигается на начало ПЕРВОГО запуска окна.
      */
     private async readAndWrite(
-        run: TopUpRun,
-        afterId: number | null,
+        run: DayStoreTopUpRun,
         cursor: Date,
     ): Promise<DayStoreDayResult> {
+        // Записей портала нет (дни были пустые) — от курсора, без части новых.
+        const afterId = await this.facts.maxElementId(run.portalId);
         const saved = await this.progress.resume(run.domain, cursor);
         const window = topUpWindowOf(cursor, run.startedAt, saved);
         const { PortalModel, bitrix } = await this.pbx.init(run.domain);
@@ -220,74 +182,15 @@ export class DayStoreTopUpService {
 
     /** Неполная дочитка: warn и `topup_error`, курсор не двигается. */
     private async partial(
-        run: TopUpRun,
+        run: DayStoreTopUpRun,
         rows: number,
         message: string,
     ): Promise<DayStoreDayResult> {
-        await this.fail(run, message, 'warn');
+        await this.runner.fail(this.step, run, message, 'warn');
         return {
             day: run.today,
             outcome: DAY_STORE_SYNC_OUTCOME.partial,
             rows,
         };
-    }
-
-    /** Неудача или неполная дочитка: журнал и строка `topup_error` (удачную не трогаем). */
-    private async fail(
-        run: TopUpRun,
-        message: string,
-        level: TopUpFailLevel = 'error',
-    ): Promise<DayStoreDayResult> {
-        this.logger[level](
-            `${DAY_STORE_LOG_TAG} ${run.domain} дочитка: ${message}`,
-        );
-        await this.syncs
-            .upsertDay(
-                run.portalId,
-                run.today,
-                KPI_DAY_SYNC_SOURCE.topupError,
-                {
-                    status: KPI_DAY_SYNC_STATUS.error,
-                    rowsCount: 0,
-                    syncedAt: run.startedAt,
-                    error: message,
-                },
-            )
-            .catch(() => undefined);
-        return {
-            day: run.today,
-            outcome: DAY_STORE_SYNC_OUTCOME.error,
-            rows: 0,
-            message,
-        };
-    }
-
-    /**
-     * Полных загрузок нет: полная загрузка сегодня, её начало — первый
-     * курсор. Не удалось (в т. ч. занято или недавно пробовали) — сбой.
-     */
-    private async initialize(
-        domain: string,
-        portalId: bigint,
-        today: string,
-        now: () => Date,
-    ): Promise<DayStoreDayResult> {
-        const startedAt = now();
-        const result = await this.sync.syncDay(domain, today, { now });
-        if (result.outcome !== DAY_STORE_SYNC_OUTCOME.ok) {
-            const reason = result.message ? ` (${result.message})` : '';
-            return {
-                ...result,
-                outcome: DAY_STORE_SYNC_OUTCOME.error,
-                message: `первый курсор дочитки не заведён: полная загрузка дня — ${result.outcome}${reason}`,
-            };
-        }
-        await this.syncs.upsertDay(portalId, today, KPI_DAY_SYNC_SOURCE.topup, {
-            status: KPI_DAY_SYNC_STATUS.ok,
-            rowsCount: result.rows,
-            syncedAt: startedAt,
-            error: null,
-        });
-        return { ...result, outcome: DAY_STORE_SYNC_OUTCOME.fullLoad };
     }
 }
