@@ -1000,6 +1000,12 @@ model KpiCallFact {
   calls600   Int       @default(0) @map("calls_600") @db.UnsignedInt
   secondsIn  Int       @default(0) @map("seconds_in") @db.UnsignedInt
   secondsOut Int       @default(0) @map("seconds_out") @db.UnsignedInt
+  /// звонки длиннее 0 с любого типа (раздел «Эфирное время»)
+  callsAnswered Int      @default(0) @map("calls_answered") @db.UnsignedInt
+  callsIn    Int       @default(0) @map("calls_in") @db.UnsignedInt
+  callsOut   Int       @default(0) @map("calls_out") @db.UnsignedInt
+  /// секунды всех типов звонков
+  secondsAll Int       @default(0) @map("seconds_all") @db.UnsignedInt
   syncedAt   DateTime? @map("synced_at") @db.Timestamp(0)
 
   portal Portal @relation(fields: [portalId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "kpi_call_facts_portal_id_foreign")

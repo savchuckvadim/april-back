@@ -754,6 +754,10 @@ exports.Prisma.KpiCallFactScalarFieldEnum = {
   calls600: 'calls600',
   secondsIn: 'secondsIn',
   secondsOut: 'secondsOut',
+  callsAnswered: 'callsAnswered',
+  callsIn: 'callsIn',
+  callsOut: 'callsOut',
+  secondsAll: 'secondsAll',
   syncedAt: 'syncedAt'
 };
 

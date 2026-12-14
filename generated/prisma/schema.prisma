@@ -987,20 +987,26 @@ model KpiEventFact {
 /// Число звонков по порогам длительности (как бакеты статистики звонков
 /// отчёта) и секунды разговоров (эфирное время).
 model KpiCallFact {
-  id         String    @id @db.Char(36)
-  portalId   BigInt    @map("portal_id") @db.UnsignedBigInt
-  day        DateTime  @db.Date
-  hour       Int       @db.UnsignedTinyInt
-  userId     Int       @map("user_id") @db.UnsignedInt
-  callsAll   Int       @default(0) @map("calls_all") @db.UnsignedInt
-  calls30    Int       @default(0) @map("calls_30") @db.UnsignedInt
-  calls60    Int       @default(0) @map("calls_60") @db.UnsignedInt
-  calls180   Int       @default(0) @map("calls_180") @db.UnsignedInt
-  calls300   Int       @default(0) @map("calls_300") @db.UnsignedInt
-  calls600   Int       @default(0) @map("calls_600") @db.UnsignedInt
-  secondsIn  Int       @default(0) @map("seconds_in") @db.UnsignedInt
-  secondsOut Int       @default(0) @map("seconds_out") @db.UnsignedInt
-  syncedAt   DateTime? @map("synced_at") @db.Timestamp(0)
+  id            String    @id @db.Char(36)
+  portalId      BigInt    @map("portal_id") @db.UnsignedBigInt
+  day           DateTime  @db.Date
+  hour          Int       @db.UnsignedTinyInt
+  userId        Int       @map("user_id") @db.UnsignedInt
+  callsAll      Int       @default(0) @map("calls_all") @db.UnsignedInt
+  calls30       Int       @default(0) @map("calls_30") @db.UnsignedInt
+  calls60       Int       @default(0) @map("calls_60") @db.UnsignedInt
+  calls180      Int       @default(0) @map("calls_180") @db.UnsignedInt
+  calls300      Int       @default(0) @map("calls_300") @db.UnsignedInt
+  calls600      Int       @default(0) @map("calls_600") @db.UnsignedInt
+  secondsIn     Int       @default(0) @map("seconds_in") @db.UnsignedInt
+  secondsOut    Int       @default(0) @map("seconds_out") @db.UnsignedInt
+  /// звонки длиннее 0 с любого типа (раздел «Эфирное время»)
+  callsAnswered Int       @default(0) @map("calls_answered") @db.UnsignedInt
+  callsIn       Int       @default(0) @map("calls_in") @db.UnsignedInt
+  callsOut      Int       @default(0) @map("calls_out") @db.UnsignedInt
+  /// секунды всех типов звонков
+  secondsAll    Int       @default(0) @map("seconds_all") @db.UnsignedInt
+  syncedAt      DateTime? @map("synced_at") @db.Timestamp(0)
 
   portal Portal @relation(fields: [portalId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "kpi_call_facts_portal_id_foreign")
 

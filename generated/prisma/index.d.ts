@@ -57717,6 +57717,10 @@ export namespace Prisma {
     calls600: number | null
     secondsIn: number | null
     secondsOut: number | null
+    callsAnswered: number | null
+    callsIn: number | null
+    callsOut: number | null
+    secondsAll: number | null
   }
 
   export type KpiCallFactSumAggregateOutputType = {
@@ -57731,6 +57735,10 @@ export namespace Prisma {
     calls600: number | null
     secondsIn: number | null
     secondsOut: number | null
+    callsAnswered: number | null
+    callsIn: number | null
+    callsOut: number | null
+    secondsAll: number | null
   }
 
   export type KpiCallFactMinAggregateOutputType = {
@@ -57747,6 +57755,10 @@ export namespace Prisma {
     calls600: number | null
     secondsIn: number | null
     secondsOut: number | null
+    callsAnswered: number | null
+    callsIn: number | null
+    callsOut: number | null
+    secondsAll: number | null
     syncedAt: Date | null
   }
 
@@ -57764,6 +57776,10 @@ export namespace Prisma {
     calls600: number | null
     secondsIn: number | null
     secondsOut: number | null
+    callsAnswered: number | null
+    callsIn: number | null
+    callsOut: number | null
+    secondsAll: number | null
     syncedAt: Date | null
   }
 
@@ -57781,6 +57797,10 @@ export namespace Prisma {
     calls600: number
     secondsIn: number
     secondsOut: number
+    callsAnswered: number
+    callsIn: number
+    callsOut: number
+    secondsAll: number
     syncedAt: number
     _all: number
   }
@@ -57798,6 +57818,10 @@ export namespace Prisma {
     calls600?: true
     secondsIn?: true
     secondsOut?: true
+    callsAnswered?: true
+    callsIn?: true
+    callsOut?: true
+    secondsAll?: true
   }
 
   export type KpiCallFactSumAggregateInputType = {
@@ -57812,6 +57836,10 @@ export namespace Prisma {
     calls600?: true
     secondsIn?: true
     secondsOut?: true
+    callsAnswered?: true
+    callsIn?: true
+    callsOut?: true
+    secondsAll?: true
   }
 
   export type KpiCallFactMinAggregateInputType = {
@@ -57828,6 +57856,10 @@ export namespace Prisma {
     calls600?: true
     secondsIn?: true
     secondsOut?: true
+    callsAnswered?: true
+    callsIn?: true
+    callsOut?: true
+    secondsAll?: true
     syncedAt?: true
   }
 
@@ -57845,6 +57877,10 @@ export namespace Prisma {
     calls600?: true
     secondsIn?: true
     secondsOut?: true
+    callsAnswered?: true
+    callsIn?: true
+    callsOut?: true
+    secondsAll?: true
     syncedAt?: true
   }
 
@@ -57862,6 +57898,10 @@ export namespace Prisma {
     calls600?: true
     secondsIn?: true
     secondsOut?: true
+    callsAnswered?: true
+    callsIn?: true
+    callsOut?: true
+    secondsAll?: true
     syncedAt?: true
     _all?: true
   }
@@ -57966,6 +58006,10 @@ export namespace Prisma {
     calls600: number
     secondsIn: number
     secondsOut: number
+    callsAnswered: number
+    callsIn: number
+    callsOut: number
+    secondsAll: number
     syncedAt: Date | null
     _count: KpiCallFactCountAggregateOutputType | null
     _avg: KpiCallFactAvgAggregateOutputType | null
@@ -58002,6 +58046,10 @@ export namespace Prisma {
     calls600?: boolean
     secondsIn?: boolean
     secondsOut?: boolean
+    callsAnswered?: boolean
+    callsIn?: boolean
+    callsOut?: boolean
+    secondsAll?: boolean
     syncedAt?: boolean
     portal?: boolean | PortalDefaultArgs<ExtArgs>
   }, ExtArgs["result"]["kpiCallFact"]>
@@ -58022,10 +58070,14 @@ export namespace Prisma {
     calls600?: boolean
     secondsIn?: boolean
     secondsOut?: boolean
+    callsAnswered?: boolean
+    callsIn?: boolean
+    callsOut?: boolean
+    secondsAll?: boolean
     syncedAt?: boolean
   }
 
-  export type KpiCallFactOmit<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetOmit<"id" | "portalId" | "day" | "hour" | "userId" | "callsAll" | "calls30" | "calls60" | "calls180" | "calls300" | "calls600" | "secondsIn" | "secondsOut" | "syncedAt", ExtArgs["result"]["kpiCallFact"]>
+  export type KpiCallFactOmit<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetOmit<"id" | "portalId" | "day" | "hour" | "userId" | "callsAll" | "calls30" | "calls60" | "calls180" | "calls300" | "calls600" | "secondsIn" | "secondsOut" | "callsAnswered" | "callsIn" | "callsOut" | "secondsAll" | "syncedAt", ExtArgs["result"]["kpiCallFact"]>
   export type KpiCallFactInclude<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
     portal?: boolean | PortalDefaultArgs<ExtArgs>
   }
@@ -58049,6 +58101,16 @@ export namespace Prisma {
       calls600: number
       secondsIn: number
       secondsOut: number
+      /**
+       * звонки длиннее 0 с любого типа (раздел «Эфирное время»)
+       */
+      callsAnswered: number
+      callsIn: number
+      callsOut: number
+      /**
+       * секунды всех типов звонков
+       */
+      secondsAll: number
       syncedAt: Date | null
     }, ExtArgs["result"]["kpiCallFact"]>
     composites: {}
@@ -58433,6 +58495,10 @@ export namespace Prisma {
     readonly calls600: FieldRef<"KpiCallFact", 'Int'>
     readonly secondsIn: FieldRef<"KpiCallFact", 'Int'>
     readonly secondsOut: FieldRef<"KpiCallFact", 'Int'>
+    readonly callsAnswered: FieldRef<"KpiCallFact", 'Int'>
+    readonly callsIn: FieldRef<"KpiCallFact", 'Int'>
+    readonly callsOut: FieldRef<"KpiCallFact", 'Int'>
+    readonly secondsAll: FieldRef<"KpiCallFact", 'Int'>
     readonly syncedAt: FieldRef<"KpiCallFact", 'DateTime'>
   }
     
@@ -151719,6 +151785,10 @@ export namespace Prisma {
     calls600: 'calls600',
     secondsIn: 'secondsIn',
     secondsOut: 'secondsOut',
+    callsAnswered: 'callsAnswered',
+    callsIn: 'callsIn',
+    callsOut: 'callsOut',
+    secondsAll: 'secondsAll',
     syncedAt: 'syncedAt'
   };
 
@@ -159305,6 +159375,10 @@ export namespace Prisma {
     calls600?: IntFilter<"KpiCallFact"> | number
     secondsIn?: IntFilter<"KpiCallFact"> | number
     secondsOut?: IntFilter<"KpiCallFact"> | number
+    callsAnswered?: IntFilter<"KpiCallFact"> | number
+    callsIn?: IntFilter<"KpiCallFact"> | number
+    callsOut?: IntFilter<"KpiCallFact"> | number
+    secondsAll?: IntFilter<"KpiCallFact"> | number
     syncedAt?: DateTimeNullableFilter<"KpiCallFact"> | Date | string | null
     portal?: XOR<PortalScalarRelationFilter, PortalWhereInput>
   }
@@ -159323,6 +159397,10 @@ export namespace Prisma {
     calls600?: SortOrder
     secondsIn?: SortOrder
     secondsOut?: SortOrder
+    callsAnswered?: SortOrder
+    callsIn?: SortOrder
+    callsOut?: SortOrder
+    secondsAll?: SortOrder
     syncedAt?: SortOrderInput | SortOrder
     portal?: PortalOrderByWithRelationInput
     _relevance?: KpiCallFactOrderByRelevanceInput
@@ -159346,6 +159424,10 @@ export namespace Prisma {
     calls600?: IntFilter<"KpiCallFact"> | number
     secondsIn?: IntFilter<"KpiCallFact"> | number
     secondsOut?: IntFilter<"KpiCallFact"> | number
+    callsAnswered?: IntFilter<"KpiCallFact"> | number
+    callsIn?: IntFilter<"KpiCallFact"> | number
+    callsOut?: IntFilter<"KpiCallFact"> | number
+    secondsAll?: IntFilter<"KpiCallFact"> | number
     syncedAt?: DateTimeNullableFilter<"KpiCallFact"> | Date | string | null
     portal?: XOR<PortalScalarRelationFilter, PortalWhereInput>
   }, "id" | "portalId_day_hour_userId">
@@ -159364,6 +159446,10 @@ export namespace Prisma {
     calls600?: SortOrder
     secondsIn?: SortOrder
     secondsOut?: SortOrder
+    callsAnswered?: SortOrder
+    callsIn?: SortOrder
+    callsOut?: SortOrder
+    secondsAll?: SortOrder
     syncedAt?: SortOrderInput | SortOrder
     _count?: KpiCallFactCountOrderByAggregateInput
     _avg?: KpiCallFactAvgOrderByAggregateInput
@@ -159389,6 +159475,10 @@ export namespace Prisma {
     calls600?: IntWithAggregatesFilter<"KpiCallFact"> | number
     secondsIn?: IntWithAggregatesFilter<"KpiCallFact"> | number
     secondsOut?: IntWithAggregatesFilter<"KpiCallFact"> | number
+    callsAnswered?: IntWithAggregatesFilter<"KpiCallFact"> | number
+    callsIn?: IntWithAggregatesFilter<"KpiCallFact"> | number
+    callsOut?: IntWithAggregatesFilter<"KpiCallFact"> | number
+    secondsAll?: IntWithAggregatesFilter<"KpiCallFact"> | number
     syncedAt?: DateTimeNullableWithAggregatesFilter<"KpiCallFact"> | Date | string | null
   }
 
@@ -173106,6 +173196,10 @@ export namespace Prisma {
     calls600?: number
     secondsIn?: number
     secondsOut?: number
+    callsAnswered?: number
+    callsIn?: number
+    callsOut?: number
+    secondsAll?: number
     syncedAt?: Date | string | null
     portal: PortalCreateNestedOneWithoutKpiCallFactsInput
   }
@@ -173124,6 +173218,10 @@ export namespace Prisma {
     calls600?: number
     secondsIn?: number
     secondsOut?: number
+    callsAnswered?: number
+    callsIn?: number
+    callsOut?: number
+    secondsAll?: number
     syncedAt?: Date | string | null
   }
 
@@ -173140,6 +173238,10 @@ export namespace Prisma {
     calls600?: IntFieldUpdateOperationsInput | number
     secondsIn?: IntFieldUpdateOperationsInput | number
     secondsOut?: IntFieldUpdateOperationsInput | number
+    callsAnswered?: IntFieldUpdateOperationsInput | number
+    callsIn?: IntFieldUpdateOperationsInput | number
+    callsOut?: IntFieldUpdateOperationsInput | number
+    secondsAll?: IntFieldUpdateOperationsInput | number
     syncedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     portal?: PortalUpdateOneRequiredWithoutKpiCallFactsNestedInput
   }
@@ -173158,6 +173260,10 @@ export namespace Prisma {
     calls600?: IntFieldUpdateOperationsInput | number
     secondsIn?: IntFieldUpdateOperationsInput | number
     secondsOut?: IntFieldUpdateOperationsInput | number
+    callsAnswered?: IntFieldUpdateOperationsInput | number
+    callsIn?: IntFieldUpdateOperationsInput | number
+    callsOut?: IntFieldUpdateOperationsInput | number
+    secondsAll?: IntFieldUpdateOperationsInput | number
     syncedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   }
 
@@ -173175,6 +173281,10 @@ export namespace Prisma {
     calls600?: number
     secondsIn?: number
     secondsOut?: number
+    callsAnswered?: number
+    callsIn?: number
+    callsOut?: number
+    secondsAll?: number
     syncedAt?: Date | string | null
   }
 
@@ -173191,6 +173301,10 @@ export namespace Prisma {
     calls600?: IntFieldUpdateOperationsInput | number
     secondsIn?: IntFieldUpdateOperationsInput | number
     secondsOut?: IntFieldUpdateOperationsInput | number
+    callsAnswered?: IntFieldUpdateOperationsInput | number
+    callsIn?: IntFieldUpdateOperationsInput | number
+    callsOut?: IntFieldUpdateOperationsInput | number
+    secondsAll?: IntFieldUpdateOperationsInput | number
     syncedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   }
 
@@ -173208,6 +173322,10 @@ export namespace Prisma {
     calls600?: IntFieldUpdateOperationsInput | number
     secondsIn?: IntFieldUpdateOperationsInput | number
     secondsOut?: IntFieldUpdateOperationsInput | number
+    callsAnswered?: IntFieldUpdateOperationsInput | number
+    callsIn?: IntFieldUpdateOperationsInput | number
+    callsOut?: IntFieldUpdateOperationsInput | number
+    secondsAll?: IntFieldUpdateOperationsInput | number
     syncedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   }
 
@@ -187408,6 +187526,10 @@ export namespace Prisma {
     calls600?: SortOrder
     secondsIn?: SortOrder
     secondsOut?: SortOrder
+    callsAnswered?: SortOrder
+    callsIn?: SortOrder
+    callsOut?: SortOrder
+    secondsAll?: SortOrder
     syncedAt?: SortOrder
   }
 
@@ -187423,6 +187545,10 @@ export namespace Prisma {
     calls600?: SortOrder
     secondsIn?: SortOrder
     secondsOut?: SortOrder
+    callsAnswered?: SortOrder
+    callsIn?: SortOrder
+    callsOut?: SortOrder
+    secondsAll?: SortOrder
   }
 
   export type KpiCallFactMaxOrderByAggregateInput = {
@@ -187439,6 +187565,10 @@ export namespace Prisma {
     calls600?: SortOrder
     secondsIn?: SortOrder
     secondsOut?: SortOrder
+    callsAnswered?: SortOrder
+    callsIn?: SortOrder
+    callsOut?: SortOrder
+    secondsAll?: SortOrder
     syncedAt?: SortOrder
   }
 
@@ -187456,6 +187586,10 @@ export namespace Prisma {
     calls600?: SortOrder
     secondsIn?: SortOrder
     secondsOut?: SortOrder
+    callsAnswered?: SortOrder
+    callsIn?: SortOrder
+    callsOut?: SortOrder
+    secondsAll?: SortOrder
     syncedAt?: SortOrder
   }
 
@@ -187471,6 +187605,10 @@ export namespace Prisma {
     calls600?: SortOrder
     secondsIn?: SortOrder
     secondsOut?: SortOrder
+    callsAnswered?: SortOrder
+    callsIn?: SortOrder
+    callsOut?: SortOrder
+    secondsAll?: SortOrder
   }
 
   export type KpiDayValueOrderByRelevanceInput = {
@@ -210714,6 +210852,10 @@ export namespace Prisma {
     calls600?: number
     secondsIn?: number
     secondsOut?: number
+    callsAnswered?: number
+    callsIn?: number
+    callsOut?: number
+    secondsAll?: number
     syncedAt?: Date | string | null
   }
 
@@ -210730,6 +210872,10 @@ export namespace Prisma {
     calls600?: number
     secondsIn?: number
     secondsOut?: number
+    callsAnswered?: number
+    callsIn?: number
+    callsOut?: number
+    secondsAll?: number
     syncedAt?: Date | string | null
   }
 
@@ -212673,6 +212819,10 @@ export namespace Prisma {
     calls600?: IntFilter<"KpiCallFact"> | number
     secondsIn?: IntFilter<"KpiCallFact"> | number
     secondsOut?: IntFilter<"KpiCallFact"> | number
+    callsAnswered?: IntFilter<"KpiCallFact"> | number
+    callsIn?: IntFilter<"KpiCallFact"> | number
+    callsOut?: IntFilter<"KpiCallFact"> | number
+    secondsAll?: IntFilter<"KpiCallFact"> | number
     syncedAt?: DateTimeNullableFilter<"KpiCallFact"> | Date | string | null
   }
 
@@ -239541,6 +239691,10 @@ export namespace Prisma {
     calls600?: number
     secondsIn?: number
     secondsOut?: number
+    callsAnswered?: number
+    callsIn?: number
+    callsOut?: number
+    secondsAll?: number
     syncedAt?: Date | string | null
   }
 
@@ -241919,6 +242073,10 @@ export namespace Prisma {
     calls600?: IntFieldUpdateOperationsInput | number
     secondsIn?: IntFieldUpdateOperationsInput | number
     secondsOut?: IntFieldUpdateOperationsInput | number
+    callsAnswered?: IntFieldUpdateOperationsInput | number
+    callsIn?: IntFieldUpdateOperationsInput | number
+    callsOut?: IntFieldUpdateOperationsInput | number
+    secondsAll?: IntFieldUpdateOperationsInput | number
     syncedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   }
 
@@ -241935,6 +242093,10 @@ export namespace Prisma {
     calls600?: IntFieldUpdateOperationsInput | number
     secondsIn?: IntFieldUpdateOperationsInput | number
     secondsOut?: IntFieldUpdateOperationsInput | number
+    callsAnswered?: IntFieldUpdateOperationsInput | number
+    callsIn?: IntFieldUpdateOperationsInput | number
+    callsOut?: IntFieldUpdateOperationsInput | number
+    secondsAll?: IntFieldUpdateOperationsInput | number
     syncedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   }
 
@@ -241951,6 +242113,10 @@ export namespace Prisma {
     calls600?: IntFieldUpdateOperationsInput | number
     secondsIn?: IntFieldUpdateOperationsInput | number
     secondsOut?: IntFieldUpdateOperationsInput | number
+    callsAnswered?: IntFieldUpdateOperationsInput | number
+    callsIn?: IntFieldUpdateOperationsInput | number
+    callsOut?: IntFieldUpdateOperationsInput | number
+    secondsAll?: IntFieldUpdateOperationsInput | number
     syncedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   }
 
