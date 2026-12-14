@@ -15,8 +15,10 @@
 #      REDIS_SENTINELS (libs/core/src/redis/redis.config.ts — Redis и очереди Bull через
 #      Sentinel) и CRON_ONCE_PER_CLUSTER (libs/core/src/schedule — крон один раз на систему).
 #
-# DATABASE_URL — в корневом .env узла: mysql://app:…@mysql-router:6446/online с TLS
-# (без TLS после смены главного приложения не подключаются — см. infra/ha/README.md).
+# DATABASE_URL — в корневом .env узла: mysql://app:…@mysql-router:6446/online. Соединение
+# должно быть с TLS (без него после смены главного не подключиться — infra/ha/README.md);
+# Prisma шифрует сама, без параметров (проверено в лаборатории 14.12). Не ставить
+# sslaccept=strict без своего CA: у Router самоподписанный сертификат.
 
 x-ha-env: &ha-env
   # База — через MySQL Router своего узла (проект cluster, сеть april)
