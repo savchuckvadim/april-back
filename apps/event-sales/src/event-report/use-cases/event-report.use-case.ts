@@ -124,6 +124,9 @@ export class EventReportUseCase {
         ctx.setBaseDealTitleAssign(
             await this.settings.baseDealTitleAssign(dto.domain),
         );
+        ctx.setCompanyFollowsWork(
+            await this.settings.companyFollowsWork(dto.domain),
+        );
         // Признаки записей KPI/«ОП История»: каталог портала и тип клиента
         // из уже загруженных компании/сделки/лида.
         ctx.setKpiSigns(

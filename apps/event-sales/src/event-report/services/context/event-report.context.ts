@@ -268,6 +268,18 @@ export class EventReportContext {
     setBaseDealTitleAssign(assign: boolean): void {
         this.baseDealTitleAssignVo = assign;
     }
+
+    /**
+     * Ставить ли компании ответственного работы (настройка портала
+     * report_takeover_company_follows_work). Лида не касается.
+     */
+    get companyFollowsWork(): boolean {
+        return this.companyFollowsWorkVo;
+    }
+    setCompanyFollowsWork(follows: boolean): void {
+        this.companyFollowsWorkVo = follows;
+    }
+    private companyFollowsWorkVo = true;
     private baseDealTitleAssignVo = true;
 
     /**

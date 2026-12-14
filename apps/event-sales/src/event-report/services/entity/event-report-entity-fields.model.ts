@@ -456,11 +456,13 @@ export class EventReportEntityFieldsModel {
         // Ответственный переносится на сущность-владельца: и на компанию, и на
         // лид (раньше лид оставался без ASSIGNED_BY_ID — дыра lead-flow).
         // Для сделок не ставим — deal-сервисы делают это сами в base-полях.
-        if (
-            (this.entityType === EEventReportEntityType.COMPANY ||
-                this.entityType === EEventReportEntityType.LEAD) &&
-            this.ctx.workResponsibleId
-        ) {
+        // Компанию — только если портал этого хочет
+        // (report_takeover_company_follows_work, alfacentr 14.12.2026).
+        const ownerEntity =
+            (this.entityType === EEventReportEntityType.COMPANY &&
+                this.ctx.companyFollowsWork) ||
+            this.entityType === EEventReportEntityType.LEAD;
+        if (ownerEntity && this.ctx.workResponsibleId) {
             out['ASSIGNED_BY_ID'] = this.ctx.workResponsibleId;
         }
 

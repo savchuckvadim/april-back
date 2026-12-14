@@ -141,6 +141,20 @@ export class EventReportSettingsResolver {
     }
 
     /**
+     * Компания после отчёта переходит к ответственному работы
+     * (`report_takeover_company_follows_work`, по умолчанию ВКЛ; выключают,
+     * когда дела по клиенту ставят разные отделы — alfacentr 14.12.2026).
+     * Настройки недоступны — как по умолчанию.
+     */
+    async companyFollowsWork(domain: string): Promise<boolean> {
+        const settings = await this.read(
+            domain,
+            'компания к ответственному работы (по умолчанию)',
+        );
+        return settings?.reportTakeoverCompanyFollowsWork !== false;
+    }
+
+    /**
      * Закрытие лидов по итогу работы (`lead_closing_enabled`, решения
      * владельца 11–15.11.2026). Настройки недоступны — лиды не закрываются.
      */
