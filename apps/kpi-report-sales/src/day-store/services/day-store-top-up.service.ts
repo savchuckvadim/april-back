@@ -10,7 +10,6 @@ import {
 import {
     DAY_STORE_LOCK_WAIT,
     DAY_STORE_LOG_TAG,
-    DAY_STORE_TOP_UP_MARGIN_MS,
 } from '../constants/day-store.const';
 import {
     bitrixLocalDateTime,
@@ -18,15 +17,20 @@ import {
     portalToday,
 } from '../lib/day-store-clock.util';
 import { resolveDayStoreListFields } from '../lib/day-store-list-fields.util';
-import { issueNotes, writtenText } from '../lib/day-store-log.util';
+import { topUpNotes } from '../lib/day-store-log.util';
 import {
     DAY_STORE_SYNC_OUTCOME,
-    refreshRowsCounts,
     type DayStoreDayResult,
     type DayStoreSyncOptions,
 } from '../lib/day-store-sync.types';
-import { DayStoreDayReader } from '../use-cases/day-store-day.reader';
-import { DayStoreTopUpWriter } from '../use-cases/day-store-top-up.writer';
+import {
+    DayStoreDayReader,
+    type DayStoreUpdatesRead,
+} from '../use-cases/day-store-day.reader';
+import {
+    DayStoreTopUpWriter,
+    topUpWindowOf,
+} from '../use-cases/day-store-top-up.writer';
 import { DayStoreLockService } from './day-store-lock.service';
 import { DayStoreSyncService } from './day-store-sync.service';
 import { DayStoreTopUpProgressStore } from './day-store-top-up-progress.store';
@@ -46,17 +50,21 @@ type TopUpFailLevel = 'error' | 'warn';
  * Дочитка хранилища (вместо перечитки сегодняшнего дня): новые записи
  * портала `>ID` последнего элемента в хранилище — без фильтра по дате
  * события, каждая ложится в свой день, — и правки `>=TIMESTAMP_X` с начала
- * окна (курсор минус 6 часов, МЕСТНОЕ время портала). Позиция части правок
- * (начало окна, последний ID) живёт между запусками в Redis: неполный
- * запуск продолжается, а не перечитывает окно сначала. Запись — по
+ * окна (курсор минус 6 часов, МЕСТНОЕ время портала). Позиция окна правок
+ * (курсор, начало окна, начало первого запуска, последний ID) живёт между
+ * запусками в Redis: неполный запуск продолжается, а не перечитывает окно
+ * сначала; окно закрыто — курсор ставится на начало ПЕРВОГО запуска окна
+ * (правки между запусками попадут в следующее окно). Запись — по
  * разнице транзакциями до 1000 строк, без удаления строк дня; статус `ok`
  * дням дочитка не ставит, только их число строк.
  *
  * Курсор — строки kpi_day_sync `topup` (момент начала каждой удачной
- * дочитки); первый курсор — начало САМОЙ РАННЕЙ полной загрузки портала;
+ * дочитки); первый курсор — начало САМОЙ РАННЕЙ полной загрузки портала
+ * (даже если её дни были пустые — тогда без части новых элементов);
  * полных загрузок нет — полная загрузка сегодня, её начало — курсор.
  * Неудача и неполная дочитка пишутся в `topup_error`, удачную строку не
- * затирают. Попытка — не чаще раза в 5 минут; замок записи — на портал.
+ * затирают; позиция не снялась — курсор не двигается. Попытка — не чаще
+ * раза в 5 минут (по моменту попытки, не курсору); замок записи — на портал.
  */
 @Injectable()
 export class DayStoreTopUpService {
@@ -87,7 +95,6 @@ export class DayStoreTopUpService {
                 rows: 0,
             };
         }
-        const afterId = await this.facts.maxElementId(portalId);
         const cursor =
             (await this.syncs.latestSyncedAt(
                 portalId,
@@ -97,9 +104,10 @@ export class DayStoreTopUpService {
                 portalId,
                 KPI_DAY_SYNC_SOURCE.events,
             ));
-        if (cursor === null || afterId === null) {
+        if (cursor === null)
             return this.initialize(domain, portalId, today, now);
-        }
+        // Записей портала нет (дни были пустые) — всё равно от курсора, без части новых.
+        const afterId = await this.facts.maxElementId(portalId);
         const run: TopUpRun = { domain, portalId, today, startedAt: now() };
         const lock = await this.locks.acquire(domain, DAY_STORE_LOCK_WAIT);
         if (!lock)
@@ -127,63 +135,66 @@ export class DayStoreTopUpService {
             this.syncs.findDay(portalId, today, KPI_DAY_SYNC_SOURCE.topupError),
         ]);
         return attempts.some(state =>
-            isTodayThrottled(state?.syncedAt ?? null, now),
+            isTodayThrottled(state?.attemptedAt ?? null, now),
         );
     }
 
     /**
-     * Чтение порциями с записью каждой порции; позиция правок — из Redis.
-     * Дочитано целиком — позиция снята, курсор (строка `topup`) сдвинут.
+     * Чтение порциями с записью каждой порции; окно правок — продолжение
+     * позиции того же курсора или новое. Окно закрыто и позиция снята —
+     * курсор (строка `topup`) сдвигается на начало ПЕРВОГО запуска окна.
      */
     private async readAndWrite(
         run: TopUpRun,
-        afterId: number,
+        afterId: number | null,
         cursor: Date,
     ): Promise<DayStoreDayResult> {
-        const saved = await this.progress.get(run.domain);
-        const windowFrom = saved
-            ? new Date(saved.windowFrom)
-            : new Date(cursor.getTime() - DAY_STORE_TOP_UP_MARGIN_MS);
+        const saved = await this.progress.resume(run.domain, cursor);
+        const window = topUpWindowOf(cursor, run.startedAt, saved);
         const { PortalModel, bitrix } = await this.pbx.init(run.domain);
         const reader = new DayStoreDayReader(
             bitrix.api,
             resolveDayStoreListFields(PortalModel),
         );
-        const writer = new DayStoreTopUpWriter(this.facts, this.progress, {
-            ...run,
-            windowFrom,
-        });
-        const read = await reader.readUpdates(
-            {
-                afterId,
-                modifiedSinceLocal: bitrixLocalDateTime(run.domain, windowFrom),
-                modifiedStartAfter: saved?.lastId ?? 0,
-            },
-            writer.write,
+        const writer = new DayStoreTopUpWriter(
+            { facts: this.facts, syncs: this.syncs, progress: this.progress },
+            { ...run, window },
         );
-        const { totals } = writer;
-        const days = [...totals.changedDays].sort();
-        await refreshRowsCounts(
-            { facts: this.facts, syncs: this.syncs },
-            run.portalId,
-            days,
-        );
-        const notes = [
-            writtenText({ ...totals, deleted: 0 }),
-            ...issueNotes(read.issues),
-            ...(days.length ? [`дни ${days.join(', ')}`] : []),
-        ].join('; ');
-        const rows = totals.inserted + totals.updated;
-        if (!read.complete) {
-            const message = `неполная: порции кончились — продолжение в следующий запуск; ${notes}`;
-            await this.fail(run, message, 'warn');
-            return {
-                day: run.today,
-                outcome: DAY_STORE_SYNC_OUTCOME.partial,
-                rows,
-            };
+        let read: DayStoreUpdatesRead;
+        try {
+            read = await reader.readUpdates(
+                {
+                    afterId,
+                    modifiedSinceLocal: bitrixLocalDateTime(
+                        run.domain,
+                        window.windowFrom,
+                    ),
+                    modifiedStartAfter: window.startAfter,
+                },
+                writer.write,
+            );
+        } catch (error) {
+            // Сбой посреди порции: дни зафиксированных кусков всё равно пересчитать.
+            await writer.refreshRowsCounts().catch(() => undefined);
+            throw error;
         }
-        await this.progress.clear(run.domain);
+        const days = await writer.refreshRowsCounts();
+        const rows = writer.totals.inserted + writer.totals.updated;
+        const notes = topUpNotes(writer.totals, read.issues, days);
+        if (!read.complete) {
+            return this.partial(
+                run,
+                rows,
+                `неполная: порции кончились — продолжение в следующий запуск; ${notes}`,
+            );
+        }
+        if (!(await this.progress.clear(run.domain))) {
+            return this.partial(
+                run,
+                rows,
+                `позиция правок не снята — курсор не сдвинут; ${notes}`,
+            );
+        }
         await this.syncs.upsertDay(
             run.portalId,
             run.today,
@@ -191,15 +202,34 @@ export class DayStoreTopUpService {
             {
                 status: KPI_DAY_SYNC_STATUS.ok,
                 rowsCount: rows,
-                syncedAt: run.startedAt,
+                syncedAt: window.windowStartedAt,
+                attemptedAt: run.startedAt,
                 error: null,
             },
         );
+        const added =
+            afterId === null
+                ? 'записей в хранилище нет'
+                : `после id ${afterId}`;
         this.logger.log(
-            `${DAY_STORE_LOG_TAG} ${run.domain} дочитка: после id ${afterId}, правки с ` +
-                `${cursor.toISOString()} − 6 ч — ${notes}`,
+            `${DAY_STORE_LOG_TAG} ${run.domain} дочитка: ${added}, правки с ` +
+                `${window.windowFrom.toISOString()} — ${notes}`,
         );
         return { day: run.today, outcome: DAY_STORE_SYNC_OUTCOME.ok, rows };
+    }
+
+    /** Неполная дочитка: warn и `topup_error`, курсор не двигается. */
+    private async partial(
+        run: TopUpRun,
+        rows: number,
+        message: string,
+    ): Promise<DayStoreDayResult> {
+        await this.fail(run, message, 'warn');
+        return {
+            day: run.today,
+            outcome: DAY_STORE_SYNC_OUTCOME.partial,
+            rows,
+        };
     }
 
     /** Неудача или неполная дочитка: журнал и строка `topup_error` (удачную не трогаем). */

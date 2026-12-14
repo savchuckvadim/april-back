@@ -181,12 +181,15 @@ function storedRowCounts(
     };
 }
 
+/** Сотрудник строки по id: имён нет — из отчёта хранилища берутся только счётчики. */
+const userOf = (id: string): BXUserDto => ({ ID: id, NAME: '', LAST_NAME: '' });
+
 /**
- * Отчёт из хранилища: строка на каждого сотрудника отдела (без строк — нули),
- * колонки — ровно те, что у отчёта из Битрикса.
+ * Отчёт из хранилища: строка на каждого сотрудника (без строк — нули),
+ * колонки — ровно те, что у отчёта из Битрикса. Сотрудники — только id.
  */
 export function buildStoredReport(
-    departament: readonly BXUserDto[],
+    userIds: readonly string[],
     plan: ReportColumnsPlan,
     facts: StoredReportFacts,
 ): ReportData[] {
@@ -196,15 +199,15 @@ export function buildStoredReport(
     const normalize = codeNormalizer(plan);
     const events = groupByUser(facts.events.map(normalize));
     const planned = groupByUser(facts.planned.map(normalize));
-    return departament.map(user =>
+    return userIds.map(id =>
         buildReportRow(
-            user,
+            userOf(id),
             plan.columns,
             storedRowCounts(
                 plan,
                 matchers,
-                events.get(Number(user.ID)) ?? [],
-                planned.get(Number(user.ID)) ?? [],
+                events.get(Number(id)) ?? [],
+                planned.get(Number(id)) ?? [],
             ),
         ),
     );

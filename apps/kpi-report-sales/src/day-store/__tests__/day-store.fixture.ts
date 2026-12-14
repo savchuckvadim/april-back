@@ -11,14 +11,14 @@ import {
     listField,
 } from '../../report/__tests__/fixtures/kpi-list.fixture';
 
-const ACTION_IDS = {
+export const ACTION_IDS = {
     plan: 11,
     done: 12,
     act_send: 13,
     pound: 15,
 } as const;
 
-const TYPE_IDS = {
+export const TYPE_IDS = {
     xo: 21,
     call: 22,
     presentation: 23,
@@ -34,7 +34,8 @@ export type FixtureTypeCode = keyof typeof TYPE_IDS;
 
 /**
  * Поля списка: тип и действие — коды без префикса (их сравнивает отчёт),
- * пункт результата — с префиксом списка (хранилище его снимает).
+ * пункт результата — с префиксом списка (хранилище пишет его сырым, как
+ * пункт отчёта).
  */
 export const DAY_STORE_LIST_FIELDS: IField[] = [
     listField('sales_kpi_event_action', 'PROPERTY_100', [

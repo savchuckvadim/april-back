@@ -18,6 +18,7 @@ const okState = (day: string): KpiDaySyncState => ({
     status: 'ok',
     rowsCount: 1,
     syncedAt: new Date('2026-12-15T00:00:00Z'),
+    attemptedAt: null,
     closedAt: null,
     error: null,
     checkResult: null,

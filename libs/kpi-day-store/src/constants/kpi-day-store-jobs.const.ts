@@ -65,12 +65,13 @@ export const KPI_DAY_STORE_JOB_OPTIONS = {
 } as const;
 
 /**
- * Опции джобы сверки: завершённая удаляется сразу — иначе джоба с тем же
- * jobId (портал, период, состав) блокировала бы повторную сверку периода.
+ * Опции джобы сверки: завершённая и упавшая удаляются сразу — иначе джоба
+ * с тем же jobId (портал, период, состав) блокировала бы повторную сверку.
  */
 export const KPI_DAY_STORE_CHECK_JOB_OPTIONS = {
     ...KPI_DAY_STORE_JOB_OPTIONS,
     removeOnComplete: true,
+    removeOnFail: true,
 } as const;
 
 const JOB_ID_PREFIX = 'kpi-day-store';

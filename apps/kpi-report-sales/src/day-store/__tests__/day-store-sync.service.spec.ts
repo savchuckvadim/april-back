@@ -56,6 +56,7 @@ const state = (overrides: Partial<KpiDaySyncState>): KpiDaySyncState => ({
     status: 'ok',
     rowsCount: 3,
     syncedAt: null,
+    attemptedAt: null,
     closedAt: null,
     error: null,
     checkResult: null,
@@ -250,7 +251,7 @@ describe('DayStoreSyncService', () => {
         );
     });
 
-    it('то же падение второй раз в другую ночь — принимается, отметка снимается', async () => {
+    it('то же падение через 12 часов и позже после первой отметки — принимается, отметка снимается', async () => {
         const { service, facts, syncs } = setup(5);
         syncs.findDay.mockResolvedValue(
             state({
@@ -275,7 +276,7 @@ describe('DayStoreSyncService', () => {
         );
     });
 
-    it('другое падение или та же ночь — снова ошибка', async () => {
+    it('другое падение или раньше 12 часов после первой отметки — снова ошибка', async () => {
         const { service, facts, syncs } = setup(5);
         const markAt = (at: string, readCount: number) =>
             state({
@@ -284,9 +285,9 @@ describe('DayStoreSyncService', () => {
                 emptyReadMark: { stored: 5, read: readCount, at },
             });
         mockRead.mockResolvedValue(read([]));
-        // Та же ночь по Иркутску (14.12 местного).
+        // 11 ч 59 мин после первой отметки.
         syncs.findDay.mockResolvedValueOnce(
-            markAt('2026-12-14T01:00:00.000Z', 0),
+            markAt('2026-12-13T16:01:00.000Z', 0),
         );
         expect(
             (await service.syncDay(DOMAIN, '2026-12-10', options)).outcome,
@@ -299,6 +300,40 @@ describe('DayStoreSyncService', () => {
             (await service.syncDay(DOMAIN, '2026-12-10', options)).outcome,
         ).toBe(DAY_STORE_SYNC_OUTCOME.error);
         expect(facts.replaceDay).not.toHaveBeenCalled();
+    });
+
+    it('ровно 12 часов после первой отметки — принимается', async () => {
+        const { service, syncs } = setup(5);
+        syncs.findDay.mockResolvedValue(
+            state({
+                day: '2026-12-10',
+                status: 'error',
+                emptyReadMark: {
+                    stored: 5,
+                    read: 0,
+                    at: '2026-12-13T16:00:00.000Z',
+                },
+            }),
+        );
+        mockRead.mockResolvedValue(read([]));
+        const result = await service.syncDay(DOMAIN, '2026-12-10', options);
+        expect(result.outcome).toBe(DAY_STORE_SYNC_OUTCOME.ok);
+    });
+
+    it('повтор того же падения раньше 12 часов не отодвигает первую отметку', async () => {
+        const { service, syncs } = setup(5);
+        const first = { stored: 5, read: 0, at: '2026-12-14T01:00:00.000Z' };
+        syncs.findDay.mockResolvedValue(
+            state({ day: '2026-12-10', status: 'error', emptyReadMark: first }),
+        );
+        mockRead.mockResolvedValue(read([]));
+        await service.syncDay(DOMAIN, '2026-12-10', options);
+        expect(syncs.setEmptyReadMark).toHaveBeenCalledWith(
+            1n,
+            '2026-12-10',
+            'events',
+            first,
+        );
     });
 
     it('резкое падение (лежит 40, прочитано 3) — ошибка; с force — пишется', async () => {

@@ -40,6 +40,7 @@ function toState(row: KpiDaySync): KpiDaySyncState {
         status: isStatus(row.status) ? row.status : KPI_DAY_SYNC_STATUS.error,
         rowsCount: row.rowsCount,
         syncedAt: row.syncedAt,
+        attemptedAt: row.updatedAt ?? row.syncedAt,
         closedAt: row.closedAt,
         error: row.error,
         checkResult: parseCheckResult(row.checkResult),
@@ -69,6 +70,7 @@ export class KpiDaySyncRepository {
             status: state.status,
             rowsCount: state.rowsCount,
             syncedAt: state.syncedAt,
+            updatedAt: state.attemptedAt ?? state.syncedAt,
             error: trimError(state.error),
             ...(state.closedAt !== undefined
                 ? { closedAt: state.closedAt }

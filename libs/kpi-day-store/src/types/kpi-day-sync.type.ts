@@ -26,15 +26,16 @@ export interface KpiDayCheckResult {
 
 /**
  * Отметка срабатывания защиты от пустой выгрузки (хранится в JSON
- * check_result строки дня рядом с итогом сверки): второе такое же падение
- * в другую ночь принимается — записей действительно не стало.
+ * check_result строки дня рядом с итогом сверки): такое же падение не
+ * раньше чем через 12 часов после первой отметки принимается — записей
+ * действительно не стало. Повтор раньше срока момент отметки не меняет.
  */
 export interface KpiDayEmptyReadMark {
     /** Сколько строк лежало. */
     stored: number;
     /** Сколько прочитано. */
     read: number;
-    /** Когда сработала (ISO). */
+    /** Когда сработала ПЕРВЫЙ раз (ISO). */
     at: string;
 }
 
@@ -46,6 +47,8 @@ export interface KpiDaySyncState {
     status: KpiDaySyncStatus;
     rowsCount: number;
     syncedAt: Date | null;
+    /** Момент последней попытки (updated_at; нет — syncedAt): по нему троттлинг. */
+    attemptedAt: Date | null;
     closedAt: Date | null;
     error: string | null;
     checkResult: KpiDayCheckResult | null;
@@ -58,6 +61,12 @@ export interface KpiDaySyncWrite {
     status: KpiDaySyncStatus;
     rowsCount: number;
     syncedAt: Date;
+    /**
+     * Момент попытки (updated_at), если он не совпадает с syncedAt: строка
+     * `topup` окна на несколько запусков пишется с началом ПЕРВОГО запуска.
+     * Не передан — syncedAt.
+     */
+    attemptedAt?: Date;
     /** Не передано — не трогать; null — снять. */
     closedAt?: Date | null;
     error: string | null;

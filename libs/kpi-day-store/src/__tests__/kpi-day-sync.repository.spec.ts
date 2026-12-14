@@ -12,7 +12,7 @@ const syncRow = (
 ) => ({
     id: `id-${day}`,
     createdAt: null,
-    updatedAt: null,
+    updatedAt: null as Date | null,
     portalId: 1n,
     day: dbDay(day),
     source: 'events',
@@ -66,8 +66,48 @@ describe('KpiDaySyncRepository', () => {
                 status: 'ok',
                 rowsCount: 12,
             }) as Record<string, unknown>,
-            update: { status: 'ok', rowsCount: 12, syncedAt, error: null },
+            update: {
+                status: 'ok',
+                rowsCount: 12,
+                syncedAt,
+                updatedAt: syncedAt,
+                error: null,
+            },
         });
+    });
+
+    it('момент попытки (updated_at) пишется отдельно от syncedAt и читается обратно', async () => {
+        const { repository, kpiDaySync } = setup([
+            {
+                ...syncRow('2026-12-14', 'ok'),
+                updatedAt: new Date('2026-12-14T12:00:00Z'),
+            },
+        ]);
+        const syncedAt = new Date('2026-12-14T09:00:00Z');
+        const attemptedAt = new Date('2026-12-14T12:00:00Z');
+        await repository.upsertDay(1n, '2026-12-14', 'topup', {
+            status: 'ok',
+            rowsCount: 3,
+            syncedAt,
+            attemptedAt,
+            error: null,
+        });
+        expect(kpiDaySync.upsert).toHaveBeenCalledWith(
+            expect.objectContaining({
+                update: expect.objectContaining({
+                    syncedAt,
+                    updatedAt: attemptedAt,
+                }) as Record<string, unknown>,
+            }),
+        );
+        const state = await repository.findDay(1n, '2026-12-14', 'topup');
+        expect(state?.attemptedAt).toEqual(attemptedAt);
+    });
+
+    it('нет updated_at — момент попытки равен syncedAt', async () => {
+        const { repository } = setup([syncRow('2026-12-14', 'ok')]);
+        const state = await repository.findDay(1n, '2026-12-14', 'events');
+        expect(state?.attemptedAt).toEqual(new Date('2026-12-15T02:30:00Z'));
     });
 
     it('дни без успешной загрузки: нет строки или ошибка', async () => {

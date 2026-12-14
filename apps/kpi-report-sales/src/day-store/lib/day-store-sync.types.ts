@@ -12,8 +12,8 @@ import {
 import {
     DAY_STORE_EMPTY_READ_MIN_SHARE,
     DAY_STORE_EMPTY_READ_MIN_STORED,
+    DAY_STORE_EMPTY_READ_REPEAT_AFTER_MS,
 } from '../constants/day-store.const';
-import { portalDayOf } from './day-store-clock.util';
 
 /** Чем кончилась загрузка дня или дочитка. */
 export const DAY_STORE_SYNC_OUTCOME = {
@@ -29,7 +29,10 @@ export const DAY_STORE_SYNC_OUTCOME = {
     future: 'future',
     /** Дочитка: курсора нет — сделана полная загрузка сегодняшнего дня. */
     fullLoad: 'full-load',
-    /** Дочитка: порции кончились, остальное — в следующий запуск. */
+    /**
+     * Дочитка: порции кончились (остальное — в следующий запуск) или
+     * позиция правок не снята — курсор не сдвинут.
+     */
     partial: 'partial',
 } as const;
 export type DayStoreSyncOutcome =
@@ -66,37 +69,55 @@ export function isSuspiciousEmptyRead(stored: number, read: number): boolean {
     );
 }
 
+/** То же падение: те же числа лежащего и прочитанного. */
+const isSameEmptyRead = (
+    mark: KpiDayEmptyReadMark | null,
+    stored: number,
+    read: number,
+): mark is KpiDayEmptyReadMark =>
+    mark !== null && mark.stored === stored && mark.read === read;
+
+/**
+ * Отметка срабатывания: то же падение повторно — момент ПЕРВОЙ отметки
+ * сохраняется (повторы не отодвигают 12 часов), другое — новая отметка.
+ */
+export function nextEmptyReadMark(
+    mark: KpiDayEmptyReadMark | null,
+    stored: number,
+    read: number,
+    now: Date,
+): KpiDayEmptyReadMark {
+    return isSameEmptyRead(mark, stored, read)
+        ? mark
+        : { stored, read, at: now.toISOString() };
+}
+
 /** Подозрительно пустая выгрузка — ошибка дня (отметка пишется в строку дня). */
 export class DayStoreEmptyReadError extends Error {
-    constructor(
-        readonly stored: number,
-        readonly read: number,
-    ) {
+    constructor(readonly mark: KpiDayEmptyReadMark) {
         super(
-            `подозрительно пустая выгрузка: прочитано ${read}, лежит ${stored} — ` +
-                'строки не тронуты (повтор того же падения в другую ночь будет ' +
-                'принят; сразу — перечитка с force)',
+            `подозрительно пустая выгрузка: прочитано ${mark.read}, лежит ${mark.stored} — ` +
+                'строки не тронуты (то же падение не раньше чем через 12 часов ' +
+                'после первой отметки будет принято; сразу — перечитка с force)',
         );
         this.name = 'DayStoreEmptyReadError';
     }
 }
 
 /**
- * То же падение второй раз подряд в другую ночь — принять: записей
- * действительно не стало. «То же» — те же числа лежащего и прочитанного.
+ * То же падение не раньше чем через 12 часов после первой отметки —
+ * принять: записей действительно не стало.
  */
 export function isRepeatedEmptyRead(
     mark: KpiDayEmptyReadMark | null,
     stored: number,
     read: number,
-    domain: string,
     now: Date,
 ): boolean {
     return (
-        mark !== null &&
-        mark.stored === stored &&
-        mark.read === read &&
-        portalDayOf(domain, new Date(mark.at)) < portalDayOf(domain, now)
+        isSameEmptyRead(mark, stored, read) &&
+        now.getTime() - new Date(mark.at).getTime() >=
+            DAY_STORE_EMPTY_READ_REPEAT_AFTER_MS
     );
 }
 

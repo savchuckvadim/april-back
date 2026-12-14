@@ -170,6 +170,7 @@ describe('KpiDayStoreStatusService', () => {
         status: 'ok',
         rowsCount: 100,
         syncedAt: new Date('2026-12-15T02:30:00Z'),
+        attemptedAt: new Date('2026-12-15T02:30:00Z'),
         closedAt: null,
         error: null,
         checkResult: null,

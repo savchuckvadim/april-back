@@ -64,6 +64,7 @@ describe('DayStoreCheckDispatcher', () => {
                 domain: DOMAIN,
                 from: '2026-12-01',
                 to: '2026-12-19',
+                userIds: ['7', '8'],
                 baseline: {
                     users: { '7': { call_done: 3 } },
                 },
@@ -71,6 +72,25 @@ describe('DayStoreCheckDispatcher', () => {
             }) as Record<string, unknown>,
             expectedId,
             KPI_DAY_STORE_CHECK_JOB_OPTIONS,
+        );
+    });
+
+    it('в данных джобы (Redis) нет имён сотрудников — только id', async () => {
+        const { service, dispatcher } = setup();
+        await service.enqueueFromReport(input('2026-12-01', '2026-12-19'), NOW);
+        const calls = dispatcher.dispatch.mock.calls as unknown[][];
+        const data = JSON.stringify(calls[0][2]);
+        expect(data).not.toContain('Анна');
+        expect(data).not.toContain('Тестов');
+        expect(data).not.toContain('NAME');
+    });
+
+    it('упавшая джоба сверки удаляется сразу — повтор по тому же jobId не блокируется', () => {
+        expect(KPI_DAY_STORE_CHECK_JOB_OPTIONS).toEqual(
+            expect.objectContaining({
+                removeOnComplete: true,
+                removeOnFail: true,
+            }),
         );
     });
 

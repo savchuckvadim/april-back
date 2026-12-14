@@ -32,6 +32,8 @@ jest.mock('../use-cases/day-store-day.reader', () => ({
 const DOMAIN = 'april-garant.bitrix24.ru';
 const NOW = new Date('2026-12-14T12:00:00Z');
 const MINUTE = 60 * 1000;
+/** Курсор по умолчанию: строка topup 30 минут назад. */
+const CURSOR = new Date(NOW.getTime() - 30 * MINUTE);
 
 const fact = (elementId: number, eventDay: string): KpiEventFactInput => ({
     elementId,
@@ -65,12 +67,14 @@ const updatesRead = (complete = true): DayStoreUpdatesRead => ({
 const attemptState = (
     source: KpiDaySyncState['source'],
     syncedAt: Date,
+    attemptedAt: Date = syncedAt,
 ): KpiDaySyncState => ({
     day: '2026-12-14',
     source,
     status: source === 'topup' ? 'ok' : 'error',
     rowsCount: 0,
     syncedAt,
+    attemptedAt,
     closedAt: null,
     error: null,
     checkResult: null,
@@ -124,9 +128,7 @@ const setup = (options: SetupOptions = {}) => {
         ),
         latestSyncedAt: jest.fn(() =>
             Promise.resolve(
-                options.cursor === undefined
-                    ? new Date(NOW.getTime() - 30 * MINUTE)
-                    : options.cursor,
+                options.cursor === undefined ? CURSOR : options.cursor,
             ),
         ),
         earliestSyncedAt: jest.fn(() =>
@@ -154,9 +156,9 @@ const setup = (options: SetupOptions = {}) => {
         ),
     };
     const progress = {
-        get: jest.fn(() => Promise.resolve(options.progress ?? null)),
+        resume: jest.fn(() => Promise.resolve(options.progress ?? null)),
         set: jest.fn(() => Promise.resolve()),
-        clear: jest.fn(() => Promise.resolve()),
+        clear: jest.fn(() => Promise.resolve(true)),
     };
     const service = new DayStoreTopUpService(
         pbx as never,
@@ -243,10 +245,14 @@ describe('DayStoreTopUpService', () => {
         expect(syncs.upsertDay).not.toHaveBeenCalled();
     });
 
-    it('позиция правок из Redis: окно и последний ID прошлого запуска; порция правок двигает позицию', async () => {
-        const { service, progress } = setup({
-            progress: { windowFrom: '2026-12-13T21:00:00.000Z', lastId: 777 },
-        });
+    it('окно на несколько запусков: позиция прошлого запуска того же курсора; окно закрыто — topup с началом ПЕРВОГО запуска', async () => {
+        const saved = {
+            cursor: CURSOR.toISOString(),
+            windowFrom: '2026-12-13T21:00:00.000Z',
+            windowStartedAt: '2026-12-14T10:00:00.000Z',
+            lastId: 777,
+        };
+        const { service, progress, syncs } = setup({ progress: saved });
         mockReadUpdates.mockImplementation(async (_query, onPortion) => {
             await onPortion([fact(800, '2026-12-14')], {
                 part: 'modified',
@@ -255,6 +261,7 @@ describe('DayStoreTopUpService', () => {
             return updatesRead();
         });
         await service.topUp(DOMAIN, { now });
+        expect(progress.resume).toHaveBeenCalledWith(DOMAIN, CURSOR);
         expect(mockReadUpdates.mock.calls[0][0]).toEqual(
             expect.objectContaining({
                 modifiedSinceLocal: '14.12.2026 00:00:00',
@@ -262,11 +269,88 @@ describe('DayStoreTopUpService', () => {
             }),
         );
         expect(progress.set).toHaveBeenCalledWith(DOMAIN, {
-            windowFrom: '2026-12-13T21:00:00.000Z',
+            ...saved,
             lastId: 800,
         });
-        // Дочитано целиком — позиция снята.
+        // Дочитано целиком — позиция снята, курсор — начало первого запуска окна.
         expect(progress.clear).toHaveBeenCalledWith(DOMAIN);
+        expect(syncs.upsertDay).toHaveBeenCalledWith(
+            1n,
+            '2026-12-14',
+            'topup',
+            {
+                status: 'ok',
+                rowsCount: 2,
+                syncedAt: new Date('2026-12-14T10:00:00.000Z'),
+                attemptedAt: NOW,
+                error: null,
+            },
+        );
+    });
+
+    it('новое окно: в позиции курсор, начало окна и начало этого запуска', async () => {
+        const { service, progress } = setup();
+        mockReadUpdates.mockImplementation(async (_query, onPortion) => {
+            await onPortion([fact(900, '2026-12-14')], {
+                part: 'modified',
+                lastId: 900,
+            });
+            return updatesRead(false);
+        });
+        await service.topUp(DOMAIN, { now });
+        expect(progress.set).toHaveBeenCalledWith(DOMAIN, {
+            cursor: CURSOR.toISOString(),
+            windowFrom: new Date(
+                CURSOR.getTime() - 6 * 60 * MINUTE,
+            ).toISOString(),
+            windowStartedAt: NOW.toISOString(),
+            lastId: 900,
+        });
+    });
+
+    it('позиция не снялась — курсор не двигается: только topup_error, итог partial', async () => {
+        const { service, progress, syncs } = setup();
+        progress.clear.mockResolvedValue(false);
+        mockReadUpdates.mockResolvedValue(updatesRead());
+        const result = await service.topUp(DOMAIN, { now });
+        expect(result.outcome).toBe(DAY_STORE_SYNC_OUTCOME.partial);
+        expect(sources(syncs.upsertDay.mock.calls)).toEqual(['topup_error']);
+    });
+
+    it('полные загрузки есть, записей портала нет — от самой ранней загрузки, без части новых элементов', async () => {
+        const { service, sync } = setup({ cursor: null, maxId: null });
+        mockReadUpdates.mockResolvedValue(updatesRead());
+        const result = await service.topUp(DOMAIN, { now });
+        expect(sync.syncDay).not.toHaveBeenCalled();
+        expect(mockReadUpdates.mock.calls[0][0]).toEqual({
+            afterId: null,
+            modifiedSinceLocal: '31.10.2026 21:00:00',
+            modifiedStartAfter: 0,
+        });
+        expect(result.outcome).toBe(DAY_STORE_SYNC_OUTCOME.ok);
+    });
+
+    it('сбой посреди порции — число строк дней зафиксированных кусков всё равно пересчитано', async () => {
+        const { service, facts, syncs } = setup();
+        facts.upsertFacts
+            .mockResolvedValueOnce(written(['2026-12-10']))
+            .mockRejectedValueOnce(new Error('транзакция упала'));
+        const portion = Array.from({ length: 1_500 }, (_, index) =>
+            fact(1_000 + index, '2026-12-10'),
+        );
+        mockReadUpdates.mockImplementation(async (_query, onPortion) => {
+            await onPortion(portion, { part: 'added', lastId: 2_499 });
+            return updatesRead();
+        });
+        const result = await service.topUp(DOMAIN, { now });
+        expect(result.outcome).toBe(DAY_STORE_SYNC_OUTCOME.error);
+        expect(syncs.setRowsCount).toHaveBeenCalledWith(
+            1n,
+            '2026-12-10',
+            'events',
+            7,
+        );
+        expect(sources(syncs.upsertDay.mock.calls)).toEqual(['topup_error']);
     });
 
     it('порция пишется транзакциями до 1000 строк; новые записи позицию правок не двигают', async () => {
@@ -310,6 +394,7 @@ describe('DayStoreTopUpService', () => {
                 status: 'ok',
                 rowsCount: 2,
                 syncedAt: NOW,
+                attemptedAt: NOW,
                 error: null,
             },
         );
@@ -353,6 +438,21 @@ describe('DayStoreTopUpService', () => {
             attempts: [
                 attemptState(
                     'topup_error',
+                    new Date(NOW.getTime() - 2 * MINUTE),
+                ),
+            ],
+        });
+        const result = await service.topUp(DOMAIN, { now });
+        expect(result.outcome).toBe(DAY_STORE_SYNC_OUTCOME.throttled);
+        expect(facts.maxElementId).not.toHaveBeenCalled();
+    });
+
+    it('троттлинг — по моменту попытки, а не по курсору: окно закрыто 2 минуты назад с курсором часовой давности', async () => {
+        const { service, facts } = setup({
+            attempts: [
+                attemptState(
+                    'topup',
+                    new Date(NOW.getTime() - 60 * MINUTE),
                     new Date(NOW.getTime() - 2 * MINUTE),
                 ),
             ],

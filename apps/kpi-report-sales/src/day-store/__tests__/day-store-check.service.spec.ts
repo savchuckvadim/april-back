@@ -58,11 +58,14 @@ const readyState = (day: string): KpiDaySyncState => ({
     status: 'ok',
     rowsCount: 1,
     syncedAt: new Date(`${shiftIsoDay(day, 1)}T00:00:00Z`),
+    attemptedAt: null,
     closedAt: null,
     error: null,
     checkResult: null,
     emptyReadMark: null,
 });
+
+const USER_IDS = DAY_STORE_DEPARTAMENT.map(user => user.ID);
 
 const readyRange = (from: string, to: string): KpiDaySyncState[] =>
     enumerateIsoDays(from, to).map(readyState);
@@ -70,7 +73,7 @@ const readyRange = (from: string, to: string): KpiDaySyncState[] =>
 const baselineOf = (view: ReportViewOptions): DayStoreReportCounts =>
     toReportCounts(
         buildStoredReport(
-            DAY_STORE_DEPARTAMENT,
+            USER_IDS,
             buildReportColumnsPlan(
                 DAY_STORE_LIST_FIELDS,
                 resolveReportViewOptions(view),
@@ -85,7 +88,7 @@ const input = (
     domain: DOMAIN,
     from: DAY,
     to: DAY,
-    departament: DAY_STORE_DEPARTAMENT,
+    userIds: USER_IDS,
     view: {},
     baseline: baselineOf({}),
     truncated: [],

@@ -34,12 +34,14 @@ import { buildReportRow } from '../../report/lib/report-row.util';
 import { resolveReportViewOptions } from '../../report/lib/report-view-options';
 import { resolveDayStoreListFields } from '../lib/day-store-list-fields.util';
 import { mapListElementToFact } from '../lib/kpi-event-fact.mapper';
-import { buildStoredReport } from '../lib/stored-report.util';
+import { buildStoredReport, dueActionCodes } from '../lib/stored-report.util';
 import {
+    ACTION_IDS,
     DAY_STORE_DEPARTAMENT,
     DAY_STORE_LIST_FIELDS,
     dayStorePortalModel,
     listRow,
+    TYPE_IDS,
     type FixtureRecord,
 } from './day-store.fixture';
 
@@ -305,23 +307,24 @@ const RECORDS: FixtureRecord[] = [
     { id: 20, action: 'done', user: 7, date: at(4) },
 ];
 
+const USER_IDS = DAY_STORE_DEPARTAMENT.map(user => user.ID);
+
 describe('buildStoredReport: счёт из хранилища = счёт отчёта из Битрикса', () => {
     const plan = buildReportColumnsPlan(DAY_STORE_LIST_FIELDS, VIEW);
     const rows = RECORDS.map(listRow);
 
     it('все колонки сотрудников совпадают с отчётом по тем же записям', () => {
         const expected = bitrixReport(rows, plan, DAY_STORE_DEPARTAMENT);
-        const stored = buildStoredReport(
-            DAY_STORE_DEPARTAMENT,
-            plan,
-            storedFacts(rows),
-        );
-        expect(stored).toEqual(expected);
+        const stored = buildStoredReport(USER_IDS, plan, storedFacts(rows));
+        // Имён в отчёте хранилища нет — сравниваются id и колонки.
+        const countsOf = (report: ReportData[]) =>
+            report.map(row => ({ id: row.id, kpi: row.kpi }));
+        expect(countsOf(stored)).toEqual(countsOf(expected));
     });
 
     it('проверяемые колонки действительно непустые (фикстура не тривиальна)', () => {
         const [anna, boris] = buildStoredReport(
-            DAY_STORE_DEPARTAMENT,
+            USER_IDS,
             plan,
             storedFacts(rows),
         );
@@ -364,12 +367,12 @@ describe('buildStoredReport: счёт из хранилища = счёт отч�
             clientType: null,
             tags: [],
         });
-        const [byId] = buildStoredReport(DAY_STORE_DEPARTAMENT, plan, {
+        const [byId] = buildStoredReport(USER_IDS, plan, {
             // 22 — «Звонок», 12 — «Факт» в нынешнем слепке.
             events: [fact(1, '#22', '#12'), fact(2, 'call', 'done')],
             planned: [],
         });
-        const [unknown] = buildStoredReport(DAY_STORE_DEPARTAMENT, plan, {
+        const [unknown] = buildStoredReport(USER_IDS, plan, {
             events: [fact(1, '#999', '#12')],
             planned: [],
         });
@@ -379,8 +382,44 @@ describe('buildStoredReport: счёт из хранилища = счёт отч�
         expect(callDone(unknown)).toBe(0);
     });
 
+    it('строка «план» с типом #<id> (пункта не было в слепке) попадает в свою колонку «К исполнению»', () => {
+        const planned = (
+            elementId: number,
+            eventType: string,
+            eventAction: string,
+        ): KpiEventFactRecord => ({
+            elementId,
+            eventDay: '2026-11-28',
+            planDay: '2026-12-05',
+            responsibleId: 7,
+            eventType,
+            eventAction,
+            clientType: null,
+            tags: [],
+        });
+        const [anna] = buildStoredReport(USER_IDS, plan, {
+            events: [],
+            planned: [
+                planned(1, `#${TYPE_IDS.presentation}`, 'plan'),
+                planned(2, `#${TYPE_IDS.call}`, `#${ACTION_IDS.pound}`),
+                planned(3, '#999', 'plan'),
+            ],
+        });
+        const count = (code: string): number | undefined =>
+            anna.kpi.find(kpi => kpi.id === code)?.count;
+        expect(count('presentation_due')).toBe(1);
+        expect(count('call_due')).toBe(1);
+        // Выборка из базы берёт и #<id> пунктов «план»/«перенос».
+        expect(dueActionCodes(plan)).toEqual(
+            expect.arrayContaining([
+                `#${ACTION_IDS.plan}`,
+                `#${ACTION_IDS.pound}`,
+            ]),
+        );
+    });
+
     it('сотрудник без строк — нули по всем колонкам', () => {
-        const [anna] = buildStoredReport(DAY_STORE_DEPARTAMENT, plan, {
+        const [anna] = buildStoredReport(USER_IDS, plan, {
             events: [],
             planned: [],
         });

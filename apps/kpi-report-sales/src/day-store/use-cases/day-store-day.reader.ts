@@ -36,8 +36,12 @@ export interface DayStoreDayRead {
 
 /** Что дочитать: новые элементы после id и правки с момента. */
 export interface DayStoreUpdatesQuery {
-    /** Последний elementId портала в хранилище. */
-    afterId: number;
+    /**
+     * Последний elementId портала в хранилище; записей портала нет — null:
+     * часть новых элементов не читается (иначе — вся история списка), новые
+     * элементы ловит окно правок (TIMESTAMP_X нового элемента — его создание).
+     */
+    afterId: number | null;
     /** С какого момента правки: МЕСТНОЕ время портала `DD.MM.YYYY HH:mm:ss`. */
     modifiedSinceLocal: string;
     /** С какого ID продолжать правки окна (позиция прошлого запуска; 0 — сначала). */
@@ -142,12 +146,18 @@ export class DayStoreDayReader {
             portions: 0,
             complete: true,
         };
+        const added: UpdatesPart[] =
+            query.afterId === null
+                ? []
+                : [
+                      {
+                          part: DAY_STORE_UPDATES_PART.added,
+                          filter: {},
+                          startAfter: query.afterId,
+                      },
+                  ];
         const parts: UpdatesPart[] = [
-            {
-                part: DAY_STORE_UPDATES_PART.added,
-                filter: {},
-                startAfter: query.afterId,
-            },
+            ...added,
             {
                 part: DAY_STORE_UPDATES_PART.modified,
                 filter: {

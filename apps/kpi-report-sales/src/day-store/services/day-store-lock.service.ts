@@ -78,7 +78,11 @@ export class DayStoreLockService {
             .catch(() => undefined);
     }
 
-    /** Продлевать замок каждые 30 с, пока он не снят. */
+    /**
+     * Продлевать замок каждые 30 с, пока он не снят. Продление вернуло 0 —
+     * замок уже не наш (протух, взял другой воркер): warn и больше не
+     * продлевать.
+     */
     private renew(key: string, token: string): ReturnType<typeof setInterval> {
         const timer = setInterval(() => {
             this.redisService
@@ -90,6 +94,13 @@ export class DayStoreLockService {
                     token,
                     String(DAY_STORE_LOCK_TTL_MS),
                 )
+                .then(renewed => {
+                    if (Number(renewed) !== 0) return;
+                    clearInterval(timer);
+                    this.logger.warn(
+                        `замок ${key} уже не наш (продление вернуло 0) — запись может пересечься с другим воркером`,
+                    );
+                })
                 .catch((error: Error) =>
                     this.logger.warn(
                         `замок ${key} не продлён: ${error.message}`,

@@ -69,6 +69,18 @@ describe('DayStoreDayReader.readUpdates (дочитка порциями)', () =
         );
     });
 
+    it('записей портала в хранилище нет (afterId null) — только окно правок, без выкачки всей истории', async () => {
+        mockLoad.mockResolvedValueOnce(page([7], false));
+        const result = await reader.readUpdates(
+            { ...QUERY, afterId: null },
+            () => Promise.resolve(),
+        );
+        expect(mockLoad.mock.calls.map(call => call[1].filter)).toEqual([
+            { '>=TIMESTAMP_X': '14.12.2026 03:00:00', '>ID': 0 },
+        ]);
+        expect(result.complete).toBe(true);
+    });
+
     it('обрезанная порция — следующая с последнего id; каждая порция пишется сразу', async () => {
         mockLoad
             .mockResolvedValueOnce(page([101, 150], true))

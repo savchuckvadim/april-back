@@ -26,6 +26,7 @@ import {
     DayStoreEmptyReadError,
     isRepeatedEmptyRead,
     isSuspiciousEmptyRead,
+    nextEmptyReadMark,
     refreshRowsCounts,
     type DayStoreDayResult,
     type DayStoreSyncOptions,
@@ -246,11 +247,7 @@ export class DayStoreSyncService {
                         portalId,
                         day,
                         KPI_DAY_SYNC_SOURCE.events,
-                        {
-                            stored: error.stored,
-                            read: error.read,
-                            at: startedAt.toISOString(),
-                        },
+                        error.mark,
                     )
                     .catch(() => undefined);
             }
@@ -267,7 +264,8 @@ export class DayStoreSyncService {
 
     /**
      * Защита от пустой выгрузки: ошибка дня, строки не трогаются. Принять —
-     * force или то же падение второй раз подряд в другую ночь (true).
+     * force или то же падение не раньше чем через 12 часов после первой
+     * отметки (true).
      */
     private async guardEmptyRead(
         target: DayTarget,
@@ -277,11 +275,10 @@ export class DayStoreSyncService {
         const stored = await this.facts.countDay(target.portalId, target.day);
         if (!isSuspiciousEmptyRead(stored, read)) return false;
         const mark = target.state?.emptyReadMark ?? null;
-        if (
-            isRepeatedEmptyRead(mark, stored, read, target.domain, target.now())
-        ) {
-            return true;
-        }
-        throw new DayStoreEmptyReadError(stored, read);
+        const now = target.now();
+        if (isRepeatedEmptyRead(mark, stored, read, now)) return true;
+        throw new DayStoreEmptyReadError(
+            nextEmptyReadMark(mark, stored, read, now),
+        );
     }
 }

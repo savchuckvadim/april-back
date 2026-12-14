@@ -37,6 +37,19 @@ export function writtenText(
     );
 }
 
+/** Пояснение дочитки: что записано, беды записей, дни с изменениями. */
+export function topUpNotes(
+    written: Pick<KpiDayWriteResult, 'inserted' | 'updated' | 'unchanged'>,
+    issues: DayStoreIssueCounts,
+    days: readonly string[],
+): string {
+    return [
+        writtenText({ ...written, deleted: 0 }),
+        ...issueNotes(issues),
+        ...(days.length ? [`дни ${days.join(', ')}`] : []),
+    ].join('; ');
+}
+
 /** Строка журнала полной загрузки дня. */
 export function dayLoadLine(
     domain: string,
@@ -47,7 +60,7 @@ export function dayLoadLine(
 ): string {
     const notes = [
         ...(acceptedDrop
-            ? ['падение выгрузки принято: второе одинаковое подряд']
+            ? ['падение выгрузки принято: то же через 12 часов после первого']
             : []),
         ...issueNotes(read.issues, written.duplicates),
     ];

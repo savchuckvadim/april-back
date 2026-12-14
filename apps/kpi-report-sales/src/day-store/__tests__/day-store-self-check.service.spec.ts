@@ -39,7 +39,7 @@ const setup = (users = [{ ID: '7', NAME: 'Анна', LAST_NAME: 'Тестов' }
         read: jest.fn(() => Promise.resolve({ dueEnabled: true })),
     };
     const checks = {
-        check: jest.fn(() => Promise.resolve(null)),
+        checkOrThrow: jest.fn(() => Promise.resolve(null)),
         unreadyDaysOf: jest.fn((): Promise<string[]> => Promise.resolve([])),
     };
     const service = new DayStoreSelfCheckService(
@@ -100,11 +100,12 @@ describe('DayStoreSelfCheckService', () => {
         );
         // Повтор сотрудника в двух отделах — один раз.
         expect(filters.departament).toHaveLength(1);
-        expect(checks.check).toHaveBeenCalledWith(
+        expect(checks.checkOrThrow).toHaveBeenCalledWith(
             expect.objectContaining({
                 domain: DOMAIN,
                 from: '2026-12-14',
                 to: '2026-12-14',
+                userIds: ['7'],
                 view: { dueEnabled: true, tasksOverdueEnabled: false },
                 baseline: {
                     users: { '7': { call_done: 2 } },
@@ -123,20 +124,38 @@ describe('DayStoreSelfCheckService', () => {
         );
         await service.run(DOMAIN, '2026-12-15');
         expect(mockGenerate).not.toHaveBeenCalled();
-        expect(checks.check).not.toHaveBeenCalled();
+        expect(checks.checkOrThrow).not.toHaveBeenCalled();
     });
 
-    it('ошибка одного периода не останавливает остальные', async () => {
+    it('ошибка одного периода не останавливает остальные и не роняет самопроверку', async () => {
         const { service, checks } = setup();
         mockGenerate.mockRejectedValueOnce(new Error('batch упал'));
+        await expect(
+            service.run(DOMAIN, '2026-12-15'),
+        ).resolves.toBeUndefined();
+        expect(checks.checkOrThrow).toHaveBeenCalledTimes(2);
+    });
+
+    it('упали все периоды (в т. ч. сама сверка) — сбой самопроверки', async () => {
+        const { service, checks } = setup();
+        mockGenerate.mockRejectedValueOnce(new Error('batch упал'));
+        checks.checkOrThrow.mockRejectedValue(new Error('база недоступна'));
+        await expect(service.run(DOMAIN, '2026-12-15')).rejects.toThrow(
+            'упали все периоды самопроверки (3)',
+        );
+    });
+
+    it('в сверку уходят только id сотрудников, без имён', async () => {
+        const { service, checks } = setup();
         await service.run(DOMAIN, '2026-12-15');
-        expect(checks.check).toHaveBeenCalledTimes(2);
+        const calls = checks.checkOrThrow.mock.calls as unknown[][];
+        expect(JSON.stringify(calls[0][0])).not.toContain('Анна');
     });
 
     it('в отделах продаж нет сотрудников — ничего не считает', async () => {
         const { service, checks } = setup([]);
         await service.run(DOMAIN, '2026-12-15');
         expect(mockGenerate).not.toHaveBeenCalled();
-        expect(checks.check).not.toHaveBeenCalled();
+        expect(checks.checkOrThrow).not.toHaveBeenCalled();
     });
 });

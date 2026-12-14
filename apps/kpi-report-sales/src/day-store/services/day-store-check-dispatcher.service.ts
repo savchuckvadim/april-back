@@ -70,11 +70,7 @@ export class DayStoreCheckDispatcher {
             kind: KPI_DAY_STORE_JOB_KIND.check,
             domain,
             ...range,
-            departament: filters.departament.map(user => ({
-                ID: String(user.ID),
-                NAME: user.NAME,
-                LAST_NAME: user.LAST_NAME,
-            })),
+            userIds: filters.departament.map(user => String(user.ID)),
             view: input.view,
             baseline: toReportCounts(input.report),
             truncated: [...input.truncated],
@@ -82,7 +78,7 @@ export class DayStoreCheckDispatcher {
         const jobId = kpiDayStoreCheckJobId(
             domain,
             range,
-            usersKeyOf(job.departament.map(user => user.ID)),
+            usersKeyOf(job.userIds),
         );
         await this.dispatcher.dispatch<DayStoreCheckJob>(
             KPI_DAY_STORE_QUEUE,

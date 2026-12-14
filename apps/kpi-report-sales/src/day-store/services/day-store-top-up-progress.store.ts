@@ -5,24 +5,41 @@ import {
     DAY_STORE_TOP_UP_PROGRESS_TTL_SECONDS,
 } from '../constants/day-store.const';
 
-/** Позиция части правок дочитки: начало окна и последний обработанный ID. */
+/** Позиция окна правок дочитки между запусками. */
 export interface DayStoreTopUpProgress {
+    /** Курсор (ISO), от которого начато окно: другой курсор — позиция чужая. */
+    cursor: string;
     /** Начало окна правок (момент для TIMESTAMP_X, уже с запасом), ISO. */
     windowFrom: string;
+    /**
+     * Начало ПЕРВОГО запуска окна, ISO: окно закрыто — строка `topup`
+     * пишется с этим моментом, чтобы правки записей с ID до позиции,
+     * сделанные между запусками, попали в следующее окно.
+     */
+    windowStartedAt: string;
     /** Последний ID, до которого правки окна прочитаны и записаны. */
     lastId: number;
 }
 
 const isProgress = (value: unknown): value is DayStoreTopUpProgress => {
     if (typeof value !== 'object' || value === null) return false;
-    const { windowFrom, lastId } = value as Record<string, unknown>;
-    return typeof windowFrom === 'string' && typeof lastId === 'number';
+    const { cursor, windowFrom, windowStartedAt, lastId } = value as Record<
+        string,
+        unknown
+    >;
+    return (
+        typeof cursor === 'string' &&
+        typeof windowFrom === 'string' &&
+        typeof windowStartedAt === 'string' &&
+        typeof lastId === 'number'
+    );
 };
 
 /**
- * Позиция части правок дочитки между запусками (Redis, 7 дней): следующий
+ * Позиция окна правок дочитки между запусками (Redis, 7 дней): следующий
  * запуск продолжает окно с последнего ID, а не перечитывает с начала.
- * Ключ потерян или битый — окно сначала (безопасно: запись по разнице).
+ * Позиция привязана к курсору: курсор другой — окно сначала. Ключ потерян
+ * или битый — окно сначала (безопасно: запись по разнице).
  */
 @Injectable()
 export class DayStoreTopUpProgressStore {
@@ -42,6 +59,18 @@ export class DayStoreTopUpProgressStore {
         }
     }
 
+    /** Позиция окна этого курсора; начата от другого — снять и начать окно сначала. */
+    async resume(
+        domain: string,
+        cursor: Date,
+    ): Promise<DayStoreTopUpProgress | null> {
+        const saved = await this.get(domain);
+        if (!saved) return null;
+        if (saved.cursor === cursor.toISOString()) return saved;
+        await this.clear(domain);
+        return null;
+    }
+
     async set(domain: string, progress: DayStoreTopUpProgress): Promise<void> {
         await this.redisService
             .getClient()
@@ -53,11 +82,15 @@ export class DayStoreTopUpProgressStore {
             );
     }
 
-    async clear(domain: string): Promise<void> {
-        await this.redisService
+    /** Снять позицию; false — Redis не ответил (курсор тогда не двигают). */
+    async clear(domain: string): Promise<boolean> {
+        return this.redisService
             .getClient()
             .del(this.key(domain))
-            .catch(() => undefined);
+            .then(
+                () => true,
+                () => false,
+            );
     }
 
     private key(domain: string): string {

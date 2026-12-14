@@ -49,7 +49,7 @@ export interface DayStoreCheckOptions {
  * (записи плана делаются заранее), иначе эти колонки исключаются с
  * пояснением. Неполные ячейки старого отчёта не сравниваются. Итог —
  * строкой в журнал; у периода ровно в один день — ещё и в состояние дня,
- * но только у ночной самопроверки. Никогда не бросает.
+ * но только у ночной самопроверки. check никогда не бросает.
  */
 @Injectable()
 export class DayStoreCheckService {
@@ -68,7 +68,7 @@ export class DayStoreCheckService {
         options: DayStoreCheckOptions = { writeCheckResult: false },
     ): Promise<DayStoreComparison | null> {
         try {
-            return await this.run(input, now, options);
+            return await this.checkOrThrow(input, now, options);
         } catch (error) {
             const message =
                 error instanceof Error ? error.message : String(error);
@@ -95,7 +95,11 @@ export class DayStoreCheckService {
         return unreadyDays(domain, states, from, to);
     }
 
-    private async run(
+    /**
+     * То же, что check, но ошибка не глотается: ночная самопроверка
+     * считает упавшие периоды. Пропуск (не готово, сегодня) — null.
+     */
+    async checkOrThrow(
         input: DayStoreCheckInput,
         now: Date,
         options: DayStoreCheckOptions,
@@ -181,7 +185,7 @@ export class DayStoreCheckService {
             portalId,
             from: input.from,
             to: input.to,
-            responsibleIds: input.departament.map(user => Number(user.ID)),
+            responsibleIds: input.userIds.map(id => Number(id)),
         };
         const [events, planned] = await Promise.all([
             this.facts.findByEventDays(query),
@@ -190,7 +194,7 @@ export class DayStoreCheckService {
                 : Promise.resolve([]),
         ]);
         return toReportCounts(
-            buildStoredReport(input.departament, plan, { events, planned }),
+            buildStoredReport(input.userIds, plan, { events, planned }),
         );
     }
 }

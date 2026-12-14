@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import {
     DAY_STORE_LOCK_RELEASE_SCRIPT,
     DAY_STORE_LOCK_RENEW_SCRIPT,
@@ -47,6 +48,26 @@ describe('DayStoreLockService', () => {
         client.eval.mockClear();
         jest.advanceTimersByTime(60_000);
         expect(client.eval).not.toHaveBeenCalled();
+    });
+
+    it('продление вернуло 0 (замок уже не наш) — warn и больше не продлевает', async () => {
+        jest.useFakeTimers();
+        const warn = jest
+            .spyOn(Logger.prototype, 'warn')
+            .mockImplementation(() => undefined);
+        const { service, client } = setup();
+        client.eval.mockResolvedValue(0);
+        const lock = await service.acquire('gsirk.bitrix24.ru');
+        if (!lock) throw new Error('замок не взят');
+        await jest.advanceTimersByTimeAsync(30_000);
+        expect(warn).toHaveBeenCalledWith(
+            expect.stringContaining('уже не наш'),
+        );
+        client.eval.mockClear();
+        await jest.advanceTimersByTimeAsync(60_000);
+        expect(client.eval).not.toHaveBeenCalled();
+        warn.mockRestore();
+        await service.release(lock);
     });
 
     it('занят без ожидания — null', async () => {

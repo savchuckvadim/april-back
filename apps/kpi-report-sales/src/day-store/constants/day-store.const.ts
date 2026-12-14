@@ -78,6 +78,12 @@ export const DAY_STORE_DAY_PAUSE_MS = 2_000;
 export const DAY_STORE_EMPTY_READ_MIN_STORED = 20;
 export const DAY_STORE_EMPTY_READ_MIN_SHARE = 0.1;
 
+/**
+ * То же падение принимается не раньше чем через 12 часов после ПЕРВОЙ
+ * отметки (записей действительно не стало, а не мигнул Битрикс).
+ */
+export const DAY_STORE_EMPTY_READ_REPEAT_AFTER_MS = 12 * 60 * 60 * 1000;
+
 /** Дата события раньше этого года — мусор, запись не пишется. */
 export const DAY_STORE_MIN_EVENT_YEAR = 2000;
 

@@ -44,8 +44,10 @@ export function selfCheckPeriods(today: string): IsoDayRange[] {
  * Битрикс) и из хранилища, по сотрудникам отделов продаж портала. Итог —
  * в журнал; итог за вчера — ещё и в состояние вчерашнего дня. Готовность
  * дней проверяется ДО старого счёта (не считать отчёт впустую); старый
- * счёт — без «Просрочено (задачи)» (её не сверяют). Ошибка периода не
- * роняет ночную задачу. Битрикс — через PBXService.init внутри вызова.
+ * счёт — без «Просрочено (задачи)» (её не сверяют). Ошибка одного периода
+ * не роняет остальные; упали ВСЕ периоды — бросает (сбой ночной задачи,
+ * в итог и тревогу). В сверку уходят только id сотрудников. Битрикс —
+ * через PBXService.init внутри вызова.
  */
 @Injectable()
 export class DayStoreSelfCheckService {
@@ -76,7 +78,9 @@ export class DayStoreSelfCheckService {
         };
         const useCase = new ReportKpiUseCase();
         await useCase.init(domain, this.pbx, undefined, view);
-        for (const period of selfCheckPeriods(today)) {
+        const periods = selfCheckPeriods(today);
+        const failures: string[] = [];
+        for (const period of periods) {
             try {
                 const unready = await this.checks.unreadyDaysOf(
                     domain,
@@ -94,11 +98,11 @@ export class DayStoreSelfCheckService {
                     this.filtersOf(period, departament),
                     now,
                 );
-                await this.checks.check(
+                await this.checks.checkOrThrow(
                     {
                         domain,
                         ...period,
-                        departament,
+                        userIds: departament.map(user => user.ID),
                         view,
                         baseline: toReportCounts(report),
                         truncated: useCase.truncatedCells(),
@@ -107,11 +111,17 @@ export class DayStoreSelfCheckService {
                     { writeCheckResult: true },
                 );
             } catch (error) {
+                const line = `${period.from}…${period.to}: ${(error as Error).message}`;
+                failures.push(line);
                 this.logger.warn(
-                    `${DAY_STORE_CHECK_LOG_TAG} ${domain} ${period.from}…${period.to}: ` +
-                        `самопроверка не выполнена — ${(error as Error).message}`,
+                    `${DAY_STORE_CHECK_LOG_TAG} ${domain} ${line} — самопроверка периода не выполнена`,
                 );
             }
+        }
+        if (failures.length === periods.length) {
+            throw new Error(
+                `упали все периоды самопроверки (${failures.length}): ${failures.join('; ')}`,
+            );
         }
     }
 
