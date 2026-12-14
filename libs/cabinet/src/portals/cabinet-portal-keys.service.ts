@@ -1,10 +1,10 @@
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { PortalKeysService } from '@lib/portal-lib/store/keys/portal-keys.service';
-import { parseBitrixWebhook } from '@lib/portal-lib/store/keys/portal-webhook-key.util';
 import {
-    BitrixServiceFactory,
-    BxAuthType,
-} from '@/modules/bitrix/bitrix-service.factory';
+    maskBitrixWebhook,
+    parseBitrixWebhook,
+} from '@lib/portal-lib/store/keys/portal-webhook-key.util';
+import { BitrixWebhookProbe } from './bitrix-webhook.probe';
 
 /** Ключ VibeCode: без пробелов, разумной длины. */
 const VIBE_KEY_RE = /^\S{10,300}$/;
@@ -46,7 +46,7 @@ export class CabinetPortalKeysService {
 
     constructor(
         private readonly keys: PortalKeysService,
-        private readonly bitrixFactory: BitrixServiceFactory,
+        private readonly probe: BitrixWebhookProbe,
     ) {}
 
     async state(target: PortalKeysTarget): Promise<PortalKeysState> {
@@ -55,7 +55,10 @@ export class CabinetPortalKeysService {
             this.keys.get(target.portalId, 'vibeKey'),
         ]);
         return {
-            webhook: { set: Boolean(webhook), masked: maskWebhook(webhook) },
+            webhook: {
+                set: Boolean(webhook),
+                masked: maskBitrixWebhook(webhook),
+            },
             vibeKey: { set: Boolean(vibeKey) },
         };
     }
@@ -107,11 +110,7 @@ export class CabinetPortalKeysService {
         const parsed = parseBitrixWebhook(input, domain);
         if (!parsed.ok) throw new BadRequestException(parsed.reason);
         try {
-            const bitrix = await this.bitrixFactory.create(
-                { domain, key: parsed.key },
-                BxAuthType.HOOK,
-            );
-            await bitrix.api.call('profile', {});
+            await this.probe.probe(domain, parsed.key);
         } catch (error) {
             this.logger.warn(
                 `Portal ${domain}: вебхук не прошёл проверку — ${
@@ -124,12 +123,4 @@ export class CabinetPortalKeysService {
         }
         return parsed.key;
     }
-}
-
-/** `rest/1/abcdef123` → `rest/1/…f123`: видно, какой вебхук, но не сам ключ. */
-function maskWebhook(value: string | null): string | null {
-    if (!value) return null;
-    const match = /^rest\/(\d+)\/(.+)$/.exec(value);
-    if (!match) return '…';
-    return `rest/${match[1]}/…${match[2].slice(-4)}`;
 }

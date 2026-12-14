@@ -61,3 +61,11 @@ export function parseBitrixWebhook(
     }
     return { ok: true, key: `rest/${match[1]}/${match[2]}` };
 }
+
+/** `rest/1/abcdef123` → `rest/1/…f123`: видно, какой вебхук, но не сам код. */
+export function maskBitrixWebhook(value: string | null): string | null {
+    if (!value) return null;
+    const match = /^rest\/(\d+)\/(.+?)\/?$/.exec(value.trim());
+    if (!match) return '…';
+    return `rest/${match[1]}/…${match[2].slice(-4)}`;
+}

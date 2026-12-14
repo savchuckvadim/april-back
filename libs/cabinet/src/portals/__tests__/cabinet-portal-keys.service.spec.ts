@@ -6,6 +6,7 @@ import {
     BxAuthType,
 } from '@/modules/bitrix/bitrix-service.factory';
 import { CabinetPortalKeysService } from '../cabinet-portal-keys.service';
+import { BitrixWebhookProbe } from '../bitrix-webhook.probe';
 
 type KeysMock = jest.Mocked<Pick<PortalKeysService, 'get' | 'set'>>;
 type FactoryMock = jest.Mocked<Pick<BitrixServiceFactory, 'create'>>;
@@ -31,13 +32,15 @@ describe('CabinetPortalKeysService', () => {
                 return Promise.resolve();
             }),
         } as unknown as KeysMock;
-        call = jest.fn().mockResolvedValue({ result: { ID: '1' } });
+        call = jest
+            .fn()
+            .mockResolvedValue({ result: { ID: '1', ADMIN: true } });
         factory = {
             create: jest.fn().mockResolvedValue({ api: { call } } as never),
         };
         service = new CabinetPortalKeysService(
             keys as unknown as PortalKeysService,
-            factory as unknown as BitrixServiceFactory,
+            new BitrixWebhookProbe(factory as unknown as BitrixServiceFactory),
         );
     });
 

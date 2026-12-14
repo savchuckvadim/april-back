@@ -10,6 +10,9 @@ import { CabinetTelegramController } from './controllers/cabinet-telegram.contro
 import { CabinetBitrixAppController } from './controllers/cabinet-bitrix-app.controller';
 import { CabinetPortalKeysController } from './controllers/cabinet-portal-keys.controller';
 import { CabinetPortalKeysService } from './portals/cabinet-portal-keys.service';
+import { BitrixWebhookProbe } from './portals/bitrix-webhook.probe';
+import { PortalWebhookCheckAdminController } from './admin/webhook-check/portal-webhook-check.admin.controller';
+import { PortalWebhookCheckService } from './admin/webhook-check/portal-webhook-check.service';
 import { PortalStoreModule } from '@lib/portal-lib/store/portal-store.module';
 import { CabinetAdminController } from './admin/cabinet-admin.controller';
 import { CabinetBitrixAppAdminController } from './admin/cabinet-bitrix-app.admin.controller';
@@ -49,7 +52,7 @@ import { ClientTelegramWebhookRegistrar } from './telegram/webhook/client-telegr
         CabinetBitrixAppController,
         CabinetPortalKeysController,
     ],
-    providers: [CabinetPortalKeysService],
+    providers: [CabinetPortalKeysService, BitrixWebhookProbe],
 })
 export class CabinetApiModule {}
 
@@ -65,6 +68,7 @@ export class CabinetApiModule {}
         HttpModule,
         PBXModule,
         PortalAppSettingsModule,
+        PortalStoreModule,
     ],
     controllers: [
         CabinetAdminController,
@@ -73,9 +77,12 @@ export class CabinetApiModule {}
         CabinetGuideAdminController,
         CabinetOrganizationAdminController,
         CabinetAuthModeAdminController,
+        PortalWebhookCheckAdminController,
     ],
     providers: [
         CabinetAuthModeService,
+        PortalWebhookCheckService,
+        BitrixWebhookProbe,
         CabinetGuideService,
         CabinetCorsProbe,
         CabinetMailCheckService,

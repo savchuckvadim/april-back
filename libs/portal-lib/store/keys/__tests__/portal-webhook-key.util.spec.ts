@@ -1,5 +1,6 @@
 import {
     isBitrixWebhookKey,
+    maskBitrixWebhook,
     parseBitrixWebhook,
 } from '../portal-webhook-key.util';
 
@@ -53,6 +54,18 @@ describe('portal-webhook-key.util', () => {
         it.each(['', '   ', 'https://', 'abc', 'https://p.bitrix24.ru/crm/'])(
             'мусор отклоняется: %p',
             value => expect(parseBitrixWebhook(value).ok).toBe(false),
+        );
+    });
+
+    describe('maskBitrixWebhook', () => {
+        it.each([
+            ['rest/1/abcdef123456', 'rest/1/…3456'],
+            ['rest/15/abcdef123456/', 'rest/15/…3456'],
+            ['sk_live_123', '…'],
+            [null, null],
+            ['', null],
+        ])('%p → %p', (value, masked) =>
+            expect(maskBitrixWebhook(value)).toBe(masked),
         );
     });
 });
