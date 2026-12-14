@@ -56509,7 +56509,6 @@ export namespace Prisma {
   }
 
   export type KpiEventFactAvgAggregateOutputType = {
-    id: number | null
     portalId: number | null
     elementId: number | null
     eventHour: number | null
@@ -56521,7 +56520,6 @@ export namespace Prisma {
   }
 
   export type KpiEventFactSumAggregateOutputType = {
-    id: bigint | null
     portalId: bigint | null
     elementId: bigint | null
     eventHour: number | null
@@ -56533,7 +56531,7 @@ export namespace Prisma {
   }
 
   export type KpiEventFactMinAggregateOutputType = {
-    id: bigint | null
+    id: string | null
     portalId: bigint | null
     elementId: bigint | null
     eventAt: Date | null
@@ -56559,7 +56557,7 @@ export namespace Prisma {
   }
 
   export type KpiEventFactMaxAggregateOutputType = {
-    id: bigint | null
+    id: string | null
     portalId: bigint | null
     elementId: bigint | null
     eventAt: Date | null
@@ -56614,7 +56612,6 @@ export namespace Prisma {
 
 
   export type KpiEventFactAvgAggregateInputType = {
-    id?: true
     portalId?: true
     elementId?: true
     eventHour?: true
@@ -56626,7 +56623,6 @@ export namespace Prisma {
   }
 
   export type KpiEventFactSumAggregateInputType = {
-    id?: true
     portalId?: true
     elementId?: true
     eventHour?: true
@@ -56804,7 +56800,7 @@ export namespace Prisma {
   }
 
   export type KpiEventFactGroupByOutputType = {
-    id: bigint
+    id: string
     portalId: bigint
     elementId: bigint
     eventAt: Date
@@ -56917,7 +56913,7 @@ export namespace Prisma {
       portal: Prisma.$PortalPayload<ExtArgs>
     }
     scalars: $Extensions.GetPayloadResult<{
-      id: bigint
+      id: string
       portalId: bigint
       /**
        * id элемента списка «ОП KPI» в Битриксе
@@ -57323,7 +57319,7 @@ export namespace Prisma {
    * Fields of the KpiEventFact model
    */
   interface KpiEventFactFieldRefs {
-    readonly id: FieldRef<"KpiEventFact", 'BigInt'>
+    readonly id: FieldRef<"KpiEventFact", 'String'>
     readonly portalId: FieldRef<"KpiEventFact", 'BigInt'>
     readonly elementId: FieldRef<"KpiEventFact", 'BigInt'>
     readonly eventAt: FieldRef<"KpiEventFact", 'DateTime'>
@@ -57721,7 +57717,6 @@ export namespace Prisma {
   }
 
   export type KpiCallFactAvgAggregateOutputType = {
-    id: number | null
     portalId: number | null
     hour: number | null
     userId: number | null
@@ -57736,7 +57731,6 @@ export namespace Prisma {
   }
 
   export type KpiCallFactSumAggregateOutputType = {
-    id: bigint | null
     portalId: bigint | null
     hour: number | null
     userId: number | null
@@ -57751,7 +57745,7 @@ export namespace Prisma {
   }
 
   export type KpiCallFactMinAggregateOutputType = {
-    id: bigint | null
+    id: string | null
     portalId: bigint | null
     day: Date | null
     hour: number | null
@@ -57768,7 +57762,7 @@ export namespace Prisma {
   }
 
   export type KpiCallFactMaxAggregateOutputType = {
-    id: bigint | null
+    id: string | null
     portalId: bigint | null
     day: Date | null
     hour: number | null
@@ -57804,7 +57798,6 @@ export namespace Prisma {
 
 
   export type KpiCallFactAvgAggregateInputType = {
-    id?: true
     portalId?: true
     hour?: true
     userId?: true
@@ -57819,7 +57812,6 @@ export namespace Prisma {
   }
 
   export type KpiCallFactSumAggregateInputType = {
-    id?: true
     portalId?: true
     hour?: true
     userId?: true
@@ -57972,7 +57964,7 @@ export namespace Prisma {
   }
 
   export type KpiCallFactGroupByOutputType = {
-    id: bigint
+    id: string
     portalId: bigint
     day: Date
     hour: number
@@ -58055,7 +58047,7 @@ export namespace Prisma {
       portal: Prisma.$PortalPayload<ExtArgs>
     }
     scalars: $Extensions.GetPayloadResult<{
-      id: bigint
+      id: string
       portalId: bigint
       day: Date
       hour: number
@@ -58439,7 +58431,7 @@ export namespace Prisma {
    * Fields of the KpiCallFact model
    */
   interface KpiCallFactFieldRefs {
-    readonly id: FieldRef<"KpiCallFact", 'BigInt'>
+    readonly id: FieldRef<"KpiCallFact", 'String'>
     readonly portalId: FieldRef<"KpiCallFact", 'BigInt'>
     readonly day: FieldRef<"KpiCallFact", 'DateTime'>
     readonly hour: FieldRef<"KpiCallFact", 'Int'>
@@ -154003,6 +153995,7 @@ export namespace Prisma {
 
 
   export const KpiEventFactOrderByRelevanceFieldEnum: {
+    id: 'id',
     eventType: 'eventType',
     eventAction: 'eventAction',
     workStatus: 'workStatus',
@@ -154015,6 +154008,13 @@ export namespace Prisma {
   };
 
   export type KpiEventFactOrderByRelevanceFieldEnum = (typeof KpiEventFactOrderByRelevanceFieldEnum)[keyof typeof KpiEventFactOrderByRelevanceFieldEnum]
+
+
+  export const KpiCallFactOrderByRelevanceFieldEnum: {
+    id: 'id'
+  };
+
+  export type KpiCallFactOrderByRelevanceFieldEnum = (typeof KpiCallFactOrderByRelevanceFieldEnum)[keyof typeof KpiCallFactOrderByRelevanceFieldEnum]
 
 
   export const KpiDayValueOrderByRelevanceFieldEnum: {
@@ -159156,7 +159156,7 @@ export namespace Prisma {
     AND?: KpiEventFactWhereInput | KpiEventFactWhereInput[]
     OR?: KpiEventFactWhereInput[]
     NOT?: KpiEventFactWhereInput | KpiEventFactWhereInput[]
-    id?: BigIntFilter<"KpiEventFact"> | bigint | number
+    id?: StringFilter<"KpiEventFact"> | string
     portalId?: BigIntFilter<"KpiEventFact"> | bigint | number
     elementId?: BigIntFilter<"KpiEventFact"> | bigint | number
     eventAt?: DateTimeFilter<"KpiEventFact"> | Date | string
@@ -159213,7 +159213,7 @@ export namespace Prisma {
   }
 
   export type KpiEventFactWhereUniqueInput = Prisma.AtLeast<{
-    id?: bigint | number
+    id?: string
     portalId_elementId?: KpiEventFactPortalIdElementIdCompoundUniqueInput
     AND?: KpiEventFactWhereInput | KpiEventFactWhereInput[]
     OR?: KpiEventFactWhereInput[]
@@ -159280,7 +159280,7 @@ export namespace Prisma {
     AND?: KpiEventFactScalarWhereWithAggregatesInput | KpiEventFactScalarWhereWithAggregatesInput[]
     OR?: KpiEventFactScalarWhereWithAggregatesInput[]
     NOT?: KpiEventFactScalarWhereWithAggregatesInput | KpiEventFactScalarWhereWithAggregatesInput[]
-    id?: BigIntWithAggregatesFilter<"KpiEventFact"> | bigint | number
+    id?: StringWithAggregatesFilter<"KpiEventFact"> | string
     portalId?: BigIntWithAggregatesFilter<"KpiEventFact"> | bigint | number
     elementId?: BigIntWithAggregatesFilter<"KpiEventFact"> | bigint | number
     eventAt?: DateTimeWithAggregatesFilter<"KpiEventFact"> | Date | string
@@ -159310,7 +159310,7 @@ export namespace Prisma {
     AND?: KpiCallFactWhereInput | KpiCallFactWhereInput[]
     OR?: KpiCallFactWhereInput[]
     NOT?: KpiCallFactWhereInput | KpiCallFactWhereInput[]
-    id?: BigIntFilter<"KpiCallFact"> | bigint | number
+    id?: StringFilter<"KpiCallFact"> | string
     portalId?: BigIntFilter<"KpiCallFact"> | bigint | number
     day?: DateTimeFilter<"KpiCallFact"> | Date | string
     hour?: IntFilter<"KpiCallFact"> | number
@@ -159343,10 +159343,11 @@ export namespace Prisma {
     secondsOut?: SortOrder
     syncedAt?: SortOrderInput | SortOrder
     portal?: PortalOrderByWithRelationInput
+    _relevance?: KpiCallFactOrderByRelevanceInput
   }
 
   export type KpiCallFactWhereUniqueInput = Prisma.AtLeast<{
-    id?: bigint | number
+    id?: string
     portalId_day_hour_userId?: KpiCallFactPortalIdDayHourUserIdCompoundUniqueInput
     AND?: KpiCallFactWhereInput | KpiCallFactWhereInput[]
     OR?: KpiCallFactWhereInput[]
@@ -159393,7 +159394,7 @@ export namespace Prisma {
     AND?: KpiCallFactScalarWhereWithAggregatesInput | KpiCallFactScalarWhereWithAggregatesInput[]
     OR?: KpiCallFactScalarWhereWithAggregatesInput[]
     NOT?: KpiCallFactScalarWhereWithAggregatesInput | KpiCallFactScalarWhereWithAggregatesInput[]
-    id?: BigIntWithAggregatesFilter<"KpiCallFact"> | bigint | number
+    id?: StringWithAggregatesFilter<"KpiCallFact"> | string
     portalId?: BigIntWithAggregatesFilter<"KpiCallFact"> | bigint | number
     day?: DateTimeWithAggregatesFilter<"KpiCallFact"> | Date | string
     hour?: IntWithAggregatesFilter<"KpiCallFact"> | number
@@ -172930,7 +172931,7 @@ export namespace Prisma {
   }
 
   export type KpiEventFactCreateInput = {
-    id?: bigint | number
+    id: string
     elementId: bigint | number
     eventAt: Date | string
     eventDay: Date | string
@@ -172957,7 +172958,7 @@ export namespace Prisma {
   }
 
   export type KpiEventFactUncheckedCreateInput = {
-    id?: bigint | number
+    id: string
     portalId: bigint | number
     elementId: bigint | number
     eventAt: Date | string
@@ -172984,7 +172985,7 @@ export namespace Prisma {
   }
 
   export type KpiEventFactUpdateInput = {
-    id?: BigIntFieldUpdateOperationsInput | bigint | number
+    id?: StringFieldUpdateOperationsInput | string
     elementId?: BigIntFieldUpdateOperationsInput | bigint | number
     eventAt?: DateTimeFieldUpdateOperationsInput | Date | string
     eventDay?: DateTimeFieldUpdateOperationsInput | Date | string
@@ -173011,7 +173012,7 @@ export namespace Prisma {
   }
 
   export type KpiEventFactUncheckedUpdateInput = {
-    id?: BigIntFieldUpdateOperationsInput | bigint | number
+    id?: StringFieldUpdateOperationsInput | string
     portalId?: BigIntFieldUpdateOperationsInput | bigint | number
     elementId?: BigIntFieldUpdateOperationsInput | bigint | number
     eventAt?: DateTimeFieldUpdateOperationsInput | Date | string
@@ -173038,7 +173039,7 @@ export namespace Prisma {
   }
 
   export type KpiEventFactCreateManyInput = {
-    id?: bigint | number
+    id: string
     portalId: bigint | number
     elementId: bigint | number
     eventAt: Date | string
@@ -173065,7 +173066,7 @@ export namespace Prisma {
   }
 
   export type KpiEventFactUpdateManyMutationInput = {
-    id?: BigIntFieldUpdateOperationsInput | bigint | number
+    id?: StringFieldUpdateOperationsInput | string
     elementId?: BigIntFieldUpdateOperationsInput | bigint | number
     eventAt?: DateTimeFieldUpdateOperationsInput | Date | string
     eventDay?: DateTimeFieldUpdateOperationsInput | Date | string
@@ -173091,7 +173092,7 @@ export namespace Prisma {
   }
 
   export type KpiEventFactUncheckedUpdateManyInput = {
-    id?: BigIntFieldUpdateOperationsInput | bigint | number
+    id?: StringFieldUpdateOperationsInput | string
     portalId?: BigIntFieldUpdateOperationsInput | bigint | number
     elementId?: BigIntFieldUpdateOperationsInput | bigint | number
     eventAt?: DateTimeFieldUpdateOperationsInput | Date | string
@@ -173118,7 +173119,7 @@ export namespace Prisma {
   }
 
   export type KpiCallFactCreateInput = {
-    id?: bigint | number
+    id: string
     day: Date | string
     hour: number
     userId: number
@@ -173135,7 +173136,7 @@ export namespace Prisma {
   }
 
   export type KpiCallFactUncheckedCreateInput = {
-    id?: bigint | number
+    id: string
     portalId: bigint | number
     day: Date | string
     hour: number
@@ -173152,7 +173153,7 @@ export namespace Prisma {
   }
 
   export type KpiCallFactUpdateInput = {
-    id?: BigIntFieldUpdateOperationsInput | bigint | number
+    id?: StringFieldUpdateOperationsInput | string
     day?: DateTimeFieldUpdateOperationsInput | Date | string
     hour?: IntFieldUpdateOperationsInput | number
     userId?: IntFieldUpdateOperationsInput | number
@@ -173169,7 +173170,7 @@ export namespace Prisma {
   }
 
   export type KpiCallFactUncheckedUpdateInput = {
-    id?: BigIntFieldUpdateOperationsInput | bigint | number
+    id?: StringFieldUpdateOperationsInput | string
     portalId?: BigIntFieldUpdateOperationsInput | bigint | number
     day?: DateTimeFieldUpdateOperationsInput | Date | string
     hour?: IntFieldUpdateOperationsInput | number
@@ -173186,7 +173187,7 @@ export namespace Prisma {
   }
 
   export type KpiCallFactCreateManyInput = {
-    id?: bigint | number
+    id: string
     portalId: bigint | number
     day: Date | string
     hour: number
@@ -173203,7 +173204,7 @@ export namespace Prisma {
   }
 
   export type KpiCallFactUpdateManyMutationInput = {
-    id?: BigIntFieldUpdateOperationsInput | bigint | number
+    id?: StringFieldUpdateOperationsInput | string
     day?: DateTimeFieldUpdateOperationsInput | Date | string
     hour?: IntFieldUpdateOperationsInput | number
     userId?: IntFieldUpdateOperationsInput | number
@@ -173219,7 +173220,7 @@ export namespace Prisma {
   }
 
   export type KpiCallFactUncheckedUpdateManyInput = {
-    id?: BigIntFieldUpdateOperationsInput | bigint | number
+    id?: StringFieldUpdateOperationsInput | string
     portalId?: BigIntFieldUpdateOperationsInput | bigint | number
     day?: DateTimeFieldUpdateOperationsInput | Date | string
     hour?: IntFieldUpdateOperationsInput | number
@@ -187335,7 +187336,6 @@ export namespace Prisma {
   }
 
   export type KpiEventFactAvgOrderByAggregateInput = {
-    id?: SortOrder
     portalId?: SortOrder
     elementId?: SortOrder
     eventHour?: SortOrder
@@ -187399,7 +187399,6 @@ export namespace Prisma {
   }
 
   export type KpiEventFactSumOrderByAggregateInput = {
-    id?: SortOrder
     portalId?: SortOrder
     elementId?: SortOrder
     eventHour?: SortOrder
@@ -187408,6 +187407,12 @@ export namespace Prisma {
     dealId?: SortOrder
     leadId?: SortOrder
     contactId?: SortOrder
+  }
+
+  export type KpiCallFactOrderByRelevanceInput = {
+    fields: KpiCallFactOrderByRelevanceFieldEnum | KpiCallFactOrderByRelevanceFieldEnum[]
+    sort: SortOrder
+    search: string
   }
 
   export type KpiCallFactPortalIdDayHourUserIdCompoundUniqueInput = {
@@ -187435,7 +187440,6 @@ export namespace Prisma {
   }
 
   export type KpiCallFactAvgOrderByAggregateInput = {
-    id?: SortOrder
     portalId?: SortOrder
     hour?: SortOrder
     userId?: SortOrder
@@ -187484,7 +187488,6 @@ export namespace Prisma {
   }
 
   export type KpiCallFactSumOrderByAggregateInput = {
-    id?: SortOrder
     portalId?: SortOrder
     hour?: SortOrder
     userId?: SortOrder
@@ -210667,7 +210670,7 @@ export namespace Prisma {
   }
 
   export type KpiEventFactCreateWithoutPortalInput = {
-    id?: bigint | number
+    id: string
     elementId: bigint | number
     eventAt: Date | string
     eventDay: Date | string
@@ -210693,7 +210696,7 @@ export namespace Prisma {
   }
 
   export type KpiEventFactUncheckedCreateWithoutPortalInput = {
-    id?: bigint | number
+    id: string
     elementId: bigint | number
     eventAt: Date | string
     eventDay: Date | string
@@ -210729,7 +210732,7 @@ export namespace Prisma {
   }
 
   export type KpiCallFactCreateWithoutPortalInput = {
-    id?: bigint | number
+    id: string
     day: Date | string
     hour: number
     userId: number
@@ -210745,7 +210748,7 @@ export namespace Prisma {
   }
 
   export type KpiCallFactUncheckedCreateWithoutPortalInput = {
-    id?: bigint | number
+    id: string
     day: Date | string
     hour: number
     userId: number
@@ -212642,7 +212645,7 @@ export namespace Prisma {
     AND?: KpiEventFactScalarWhereInput | KpiEventFactScalarWhereInput[]
     OR?: KpiEventFactScalarWhereInput[]
     NOT?: KpiEventFactScalarWhereInput | KpiEventFactScalarWhereInput[]
-    id?: BigIntFilter<"KpiEventFact"> | bigint | number
+    id?: StringFilter<"KpiEventFact"> | string
     portalId?: BigIntFilter<"KpiEventFact"> | bigint | number
     elementId?: BigIntFilter<"KpiEventFact"> | bigint | number
     eventAt?: DateTimeFilter<"KpiEventFact"> | Date | string
@@ -212688,7 +212691,7 @@ export namespace Prisma {
     AND?: KpiCallFactScalarWhereInput | KpiCallFactScalarWhereInput[]
     OR?: KpiCallFactScalarWhereInput[]
     NOT?: KpiCallFactScalarWhereInput | KpiCallFactScalarWhereInput[]
-    id?: BigIntFilter<"KpiCallFact"> | bigint | number
+    id?: StringFilter<"KpiCallFact"> | string
     portalId?: BigIntFilter<"KpiCallFact"> | bigint | number
     day?: DateTimeFilter<"KpiCallFact"> | Date | string
     hour?: IntFilter<"KpiCallFact"> | number
@@ -239532,7 +239535,7 @@ export namespace Prisma {
   }
 
   export type KpiEventFactCreateManyPortalInput = {
-    id?: bigint | number
+    id: string
     elementId: bigint | number
     eventAt: Date | string
     eventDay: Date | string
@@ -239558,7 +239561,7 @@ export namespace Prisma {
   }
 
   export type KpiCallFactCreateManyPortalInput = {
-    id?: bigint | number
+    id: string
     day: Date | string
     hour: number
     userId: number
@@ -241861,7 +241864,7 @@ export namespace Prisma {
   }
 
   export type KpiEventFactUpdateWithoutPortalInput = {
-    id?: BigIntFieldUpdateOperationsInput | bigint | number
+    id?: StringFieldUpdateOperationsInput | string
     elementId?: BigIntFieldUpdateOperationsInput | bigint | number
     eventAt?: DateTimeFieldUpdateOperationsInput | Date | string
     eventDay?: DateTimeFieldUpdateOperationsInput | Date | string
@@ -241887,7 +241890,7 @@ export namespace Prisma {
   }
 
   export type KpiEventFactUncheckedUpdateWithoutPortalInput = {
-    id?: BigIntFieldUpdateOperationsInput | bigint | number
+    id?: StringFieldUpdateOperationsInput | string
     elementId?: BigIntFieldUpdateOperationsInput | bigint | number
     eventAt?: DateTimeFieldUpdateOperationsInput | Date | string
     eventDay?: DateTimeFieldUpdateOperationsInput | Date | string
@@ -241913,7 +241916,7 @@ export namespace Prisma {
   }
 
   export type KpiEventFactUncheckedUpdateManyWithoutPortalInput = {
-    id?: BigIntFieldUpdateOperationsInput | bigint | number
+    id?: StringFieldUpdateOperationsInput | string
     elementId?: BigIntFieldUpdateOperationsInput | bigint | number
     eventAt?: DateTimeFieldUpdateOperationsInput | Date | string
     eventDay?: DateTimeFieldUpdateOperationsInput | Date | string
@@ -241939,7 +241942,7 @@ export namespace Prisma {
   }
 
   export type KpiCallFactUpdateWithoutPortalInput = {
-    id?: BigIntFieldUpdateOperationsInput | bigint | number
+    id?: StringFieldUpdateOperationsInput | string
     day?: DateTimeFieldUpdateOperationsInput | Date | string
     hour?: IntFieldUpdateOperationsInput | number
     userId?: IntFieldUpdateOperationsInput | number
@@ -241955,7 +241958,7 @@ export namespace Prisma {
   }
 
   export type KpiCallFactUncheckedUpdateWithoutPortalInput = {
-    id?: BigIntFieldUpdateOperationsInput | bigint | number
+    id?: StringFieldUpdateOperationsInput | string
     day?: DateTimeFieldUpdateOperationsInput | Date | string
     hour?: IntFieldUpdateOperationsInput | number
     userId?: IntFieldUpdateOperationsInput | number
@@ -241971,7 +241974,7 @@ export namespace Prisma {
   }
 
   export type KpiCallFactUncheckedUpdateManyWithoutPortalInput = {
-    id?: BigIntFieldUpdateOperationsInput | bigint | number
+    id?: StringFieldUpdateOperationsInput | string
     day?: DateTimeFieldUpdateOperationsInput | Date | string
     hour?: IntFieldUpdateOperationsInput | number
     userId?: IntFieldUpdateOperationsInput | number

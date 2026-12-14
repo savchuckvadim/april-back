@@ -947,7 +947,7 @@ model OnecMapping {
 /// МЕСТНОЕ время портала, как оно записано в Битриксе; eventDay и eventHour —
 /// его части. Коды тип/действие/статусы — коды пунктов списка, не id Битрикса.
 model KpiEventFact {
-  id             BigInt    @id @default(autoincrement()) @db.UnsignedBigInt
+  id             String    @id @db.Char(36)
   portalId       BigInt    @map("portal_id") @db.UnsignedBigInt
   /// id элемента списка «ОП KPI» в Битриксе
   elementId      BigInt    @map("element_id") @db.UnsignedBigInt
@@ -988,7 +988,7 @@ model KpiEventFact {
 /// Число звонков по порогам длительности (как бакеты статистики звонков
 /// отчёта) и секунды разговоров (эфирное время).
 model KpiCallFact {
-  id         BigInt    @id @default(autoincrement()) @db.UnsignedBigInt
+  id         String    @id @db.Char(36)
   portalId   BigInt    @map("portal_id") @db.UnsignedBigInt
   day        DateTime  @db.Date
   hour       Int       @db.UnsignedTinyInt

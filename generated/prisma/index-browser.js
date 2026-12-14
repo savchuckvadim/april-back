@@ -2632,6 +2632,7 @@ exports.Prisma.OnecMappingOrderByRelevanceFieldEnum = {
 };
 
 exports.Prisma.KpiEventFactOrderByRelevanceFieldEnum = {
+  id: 'id',
   eventType: 'eventType',
   eventAction: 'eventAction',
   workStatus: 'workStatus',
@@ -2641,6 +2642,10 @@ exports.Prisma.KpiEventFactOrderByRelevanceFieldEnum = {
   clientType: 'clientType',
   source: 'source',
   title: 'title'
+};
+
+exports.Prisma.KpiCallFactOrderByRelevanceFieldEnum = {
+  id: 'id'
 };
 
 exports.Prisma.KpiDayValueOrderByRelevanceFieldEnum = {
