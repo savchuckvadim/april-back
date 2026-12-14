@@ -87,13 +87,18 @@ export class MarketplaceAuthRepository {
         };
     }
 
-    /** Сохранить обновлённую пару токенов (шифрованно) */
+    /**
+     * Сохранить обновлённую пару токенов (шифрованно) — только если в БД всё ещё
+     * тот refresh_token, которым обновляли (сравнение по сохранённому шифротексту).
+     * false — пару уже сменили (открытие приложения или другой процесс), не затираем.
+     */
     async saveRefreshedTokens(
         installId: string,
         tokens: RefreshedTokens,
-    ): Promise<void> {
-        await this.prisma.marketplace_installs.update({
-            where: { id: installId },
+        expectedRefreshToken: string | null,
+    ): Promise<boolean> {
+        const result = await this.prisma.marketplace_installs.updateMany({
+            where: { id: installId, refresh_token: expectedRefreshToken },
             data: {
                 access_token: encrypt(tokens.accessToken),
                 refresh_token: encrypt(tokens.refreshToken),
@@ -101,6 +106,7 @@ export class MarketplaceAuthRepository {
                 updated_at: new Date(),
             },
         });
+        return result.count > 0;
     }
 
     /** Свежая запись установки (poll конкурентного refresh) */
