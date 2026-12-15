@@ -106,6 +106,15 @@ export const DAY_STORE_CALLS_RECOUNT_ATTEMPTS = 3;
 export const DAY_STORE_CALLS_RECOUNT_PAUSE_MS = 5_000;
 
 /**
+ * Отказ телефонии порталу (нет прав или тарифа): отметка «звонки
+ * недоступны» на сутки — загрузки звонков в это время не идут, и тревога
+ * ядра Битрикса об отказе — не чаще раза в сутки на портал.
+ */
+export const DAY_STORE_CALLS_UNAVAILABLE_PREFIX =
+    'kpi-day-store:calls-unavailable' as const;
+export const DAY_STORE_CALLS_UNAVAILABLE_TTL_MS = 24 * 60 * 60 * 1000;
+
+/**
  * Дочитка телефонии перечитывает часы от `floor(курсор − 2 ч)`: звонок
  * попадает в статистику после окончания, длинный — позже своего начала.
  */

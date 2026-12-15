@@ -61,21 +61,28 @@ export const KPI_REPORT_KEY_VARIANT_BREAKDOWNS = 'bd' as const;
 export const REPORT_KEY_VARIANT_DAY_STORE = 'ds' as const;
 
 /**
- * «Пересчитать» (forceRefresh) ставится тем же jobId, что и обычная задача
- * (ждущая обычная удаляется — один расчёт на нажатие). Только если обычная
- * уже выполняется — пересчёт идёт своей задачей с этим хвостом, а на ключ
- * результата ставится отметка «идёт пересчёт» (`REPORT_RECOUNT_MARK_*`).
+ * Режим хранилища `on`: «Пересчитать» (forceRefresh) ставится тем же jobId,
+ * что и обычная задача (ждущая обычная удаляется — один расчёт на нажатие).
+ * Только если обычная уже выполняется — пересчёт идёт своей задачей с этим
+ * хвостом, а на ключ результата ставится отметка «идёт пересчёт»
+ * (`REPORT_RECOUNT_*`). Режим не `on` — постановка как раньше.
  */
 export const REPORT_JOB_ID_FORCE_SUFFIX = ':force' as const;
 
 /**
- * Отметка «идёт пересчёт» на ключ результата: пока она есть, опрос без
- * «Пересчитать» обычную задачу не ставит (ответ queued), а выполняющаяся
- * обычная задача не пишет кэш и не шлёт «готово» поверх. Снимает её
- * задача пересчёта; TTL — запас на умерший воркер.
+ * Отметка «идёт пересчёт» на ключ результата (значение — id задачи
+ * пересчёта): пока она есть, опрос без «Пересчитать» обычную задачу не
+ * ставит (ответ queued), а выполняющаяся обычная задача не пишет кэш и не
+ * шлёт «готово» поверх. Снимает её только своя задача пересчёта. Метка
+ * поколения — момент нажатия: обычная задача, начатая раньше, не пишет
+ * результат и после снятия отметки.
  */
 export const REPORT_RECOUNT_MARK_PREFIX = 'kpi-report:recount' as const;
-export const REPORT_RECOUNT_MARK_TTL_MS = 10 * 60 * 1000;
+export const REPORT_RECOUNT_GENERATION_PREFIX =
+    'kpi-report:recount-generation' as const;
+
+/** Самый долгий расчёт отчёта одной попытки — для TTL отметки пересчёта. */
+export const REPORT_RECOUNT_COMPUTE_MAX_MS = 15 * 60 * 1000;
 
 /**
  * Предохранитель выборки записей для подколонок: на одного сотрудника и
@@ -158,3 +165,14 @@ export type KpiRequestMode = (typeof KPI_REQUEST_MODES)[number];
 /** Ретраи job'ов отчёта: backoff больше окна восстановления лимитера. */
 export const KPI_JOB_ATTEMPTS = 2;
 export const KPI_JOB_BACKOFF_DELAY_MS = 30_000;
+
+/**
+ * TTL отметки «идёт пересчёт»: на все попытки задачи пересчёта (расчёт и
+ * пауза повтора); продлевается, когда задача берётся в работу и при
+ * повторе. Метка поколения живёт дольше — пока может идти обычная задача,
+ * начатая до нажатия.
+ */
+export const REPORT_RECOUNT_MARK_TTL_MS =
+    KPI_JOB_ATTEMPTS *
+    (REPORT_RECOUNT_COMPUTE_MAX_MS + KPI_JOB_BACKOFF_DELAY_MS);
+export const REPORT_RECOUNT_GENERATION_TTL_MS = 2 * REPORT_RECOUNT_MARK_TTL_MS;

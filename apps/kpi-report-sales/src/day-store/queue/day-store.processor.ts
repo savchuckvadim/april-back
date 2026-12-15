@@ -124,6 +124,7 @@ export class DayStoreQueueProcessor {
         const { domain, from, to, reason } = data;
         const head = `${DAY_STORE_LOG_TAG} ${domain} ${reason} ${from}…${to}`;
         try {
+            await this.rereadMark(data, head, 'renew');
             // Внутри месяца — тоже от свежего дня к старому.
             const days = enumerateIsoDays(from, to).reverse();
             this.logger.log(
@@ -171,25 +172,28 @@ export class DayStoreQueueProcessor {
                 },
             );
             if (!queued || !data.chain.length) {
-                await this.releaseRereadMark(data, head);
+                await this.rereadMark(data, head, 'release');
             }
         }
     }
 
-    /** Цепочка «Пересчитать» кончилась (или оборвалась) — снять отметку. */
-    private async releaseRereadMark(
+    /**
+     * Отметка «идёт перечитка» цепочки «Пересчитать» (только своя — по
+     * метке цепочки): каждый месяц продлевает, конец (или обрыв) — снимает.
+     */
+    private async rereadMark(
         data: KpiDayStoreRangeJob,
         head: string,
+        action: 'renew' | 'release',
     ): Promise<void> {
         const source = data.sources?.[0];
         if (!data.period || !source) return;
-        await this.rereadMarks
-            .release(data.domain, data.period, source)
-            .catch((error: Error) =>
-                this.logger.warn(
-                    `${head}: отметка «идёт перечитка» не снята — ${error.message}`,
-                ),
-            );
+        const at = { domain: data.domain, period: data.period, source };
+        await this.rereadMarks[action](at, data.stamp).catch((error: Error) =>
+            this.logger.warn(
+                `${head}: отметка «идёт перечитка» — ${action} не удался: ${error.message}`,
+            ),
+        );
     }
 
     /** Итог загрузки дней в журнал; сбои — ошибкой с тревогой. */

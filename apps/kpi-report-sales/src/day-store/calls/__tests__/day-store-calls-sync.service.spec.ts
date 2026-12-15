@@ -57,7 +57,7 @@ const state = (overrides: Partial<KpiDaySyncState>): KpiDaySyncState => ({
     ...overrides,
 });
 
-const setup = (stored = 0) => {
+const setup = (stored = 0, unavailable = false) => {
     const pbx = {
         init: jest.fn(() => Promise.resolve({ bitrix: { api: {} } })),
     };
@@ -78,14 +78,19 @@ const setup = (stored = 0) => {
         acquire: jest.fn(() => Promise.resolve({ key: 'k', token: 't' })),
         release: jest.fn(() => Promise.resolve()),
     };
+    const availability = {
+        skipped: jest.fn(() => Promise.resolve(unavailable)),
+        noteResults: jest.fn(() => Promise.resolve()),
+    };
     const service = new DayStoreCallsSyncService(
         pbx as never,
         portals as never,
         calls as never,
         syncs as never,
         locks as never,
+        availability as never,
     );
-    return { service, pbx, calls, syncs, locks };
+    return { service, pbx, calls, syncs, locks, availability };
 };
 
 describe('DayStoreCallsSyncService', () => {
@@ -335,5 +340,52 @@ describe('DayStoreCallsSyncService', () => {
         expect(result.outcome).toBe(DAY_STORE_SYNC_OUTCOME.busy);
         expect(mockReadDay).not.toHaveBeenCalled();
         expect(syncs.upsertDay).not.toHaveBeenCalled();
+    });
+
+    it('сбой записи курсора после удачной загрузки сегодня — warn, день загружен', async () => {
+        const warn = jest
+            .spyOn(Logger.prototype, 'warn')
+            .mockImplementation(() => undefined);
+        const { service, syncs } = setup();
+        syncs.upsertDay.mockImplementation((...args: unknown[]) =>
+            args[2] === 'calls_topup'
+                ? Promise.reject(new Error('база недоступна'))
+                : Promise.resolve(),
+        );
+        mockReadDay.mockResolvedValue(rollup([hour('2026-12-14', 9, 4)]));
+        const result = await service.syncDay(DOMAIN, '2026-12-14', options);
+        expect(result.outcome).toBe(DAY_STORE_SYNC_OUTCOME.ok);
+        expect(warn).toHaveBeenCalledWith(
+            expect.stringContaining(
+                'курсор дочитки не сдвинут — база недоступна',
+            ),
+        );
+        const sources = syncs.upsertDay.mock.calls.map(
+            (call: unknown[]) => call[2],
+        );
+        expect(sources).toEqual(['calls', 'calls_topup']);
+        warn.mockRestore();
+    });
+
+    it('телефония недоступна порталу (отметка на сутки) — дни «недоступно», Битрикс не читается', async () => {
+        const { service, pbx, locks } = setup(0, true);
+        const results = await service.syncDays(
+            DOMAIN,
+            ['2026-12-10', '2026-12-11'],
+            options,
+        );
+        expect(results.map(result => result.outcome)).toEqual([
+            DAY_STORE_SYNC_OUTCOME.unavailable,
+            DAY_STORE_SYNC_OUTCOME.unavailable,
+        ]);
+        expect(pbx.init).not.toHaveBeenCalled();
+        expect(locks.acquire).not.toHaveBeenCalled();
+    });
+
+    it('итоги загрузки уходят в отметку «звонки недоступны»', async () => {
+        const { service, availability } = setup();
+        mockReadDay.mockResolvedValue(rollup([hour('2026-12-10', 9, 3)]));
+        const results = await service.syncDays(DOMAIN, ['2026-12-10'], options);
+        expect(availability.noteResults).toHaveBeenCalledWith(DOMAIN, results);
     });
 });

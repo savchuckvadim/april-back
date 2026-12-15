@@ -40,7 +40,7 @@ import { ReportViewSettingsReader } from './report-view-settings.reader';
  * при промахе», ai/rules/heavy-endpoint-queue.md): конверт из кэша или
  * задача воркеру. Ключ кэша и jobId — по периоду, составу, виду отчёта и
  * режиму хранилища (флаг кладётся в задачу — воркер режим не перечитывает);
- * «Пересчитать» не удваивает расчёт (`ReportJobScheduler`). Без
+ * в режиме `on` «Пересчитать» не удваивает расчёт (`ReportJobScheduler`). Без
  * bitrix-состояния.
  */
 @Injectable()
@@ -117,6 +117,7 @@ export class KpiReportQueueService {
             ),
             data: jobData,
             forceRefresh,
+            dayStore,
         });
         return { status: 'queued', requestKey };
     }
@@ -176,6 +177,7 @@ export class KpiReportQueueService {
             ),
             data: jobData,
             forceRefresh,
+            dayStore,
         });
         return { status: 'queued', requestKey };
     }

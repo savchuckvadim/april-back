@@ -61,7 +61,10 @@ describe('DayStoreRereadScheduler: «Пересчитать» в режиме on
             'calls',
         );
         const period = { from: '2026-10-20', to: '2026-12-14' };
-        expect(marks.take).toHaveBeenCalledWith(DOMAIN, period, 'calls');
+        expect(marks.take).toHaveBeenCalledWith(
+            { domain: DOMAIN, period, source: 'calls' },
+            String(NOW.getTime()),
+        );
         expect(dispatcher.dispatch).toHaveBeenCalledTimes(1);
         const [queue, name, job, jobId, options] =
             dispatcher.dispatch.mock.calls[0];
@@ -133,9 +136,12 @@ describe('DayStoreRereadScheduler: «Пересчитать» в режиме on
             ),
         ).resolves.toBeUndefined();
         expect(marks.release).toHaveBeenCalledWith(
-            DOMAIN,
-            { from: '2026-12-10', to: '2026-12-12' },
-            'calls',
+            {
+                domain: DOMAIN,
+                period: { from: '2026-12-10', to: '2026-12-12' },
+                source: 'calls',
+            },
+            String(NOW.getTime()),
         );
         expect(warn).toHaveBeenCalledWith(
             expect.stringContaining(
@@ -156,11 +162,11 @@ describe('DayStoreRereadScheduler: «Пересчитать» в режиме on
             now: NOW,
         };
         await expect(scheduler.inProgress(query, 'calls')).resolves.toBe(false);
-        expect(marks.isTaken).toHaveBeenCalledWith(
-            DOMAIN,
-            { from: '2026-12-01', to: '2026-12-13' },
-            'calls',
-        );
+        expect(marks.isTaken).toHaveBeenCalledWith({
+            domain: DOMAIN,
+            period: { from: '2026-12-01', to: '2026-12-13' },
+            source: 'calls',
+        });
         marks.isTaken.mockRejectedValueOnce(new Error('Redis недоступен'));
         await expect(scheduler.inProgress(query, 'calls')).resolves.toBe(true);
     });

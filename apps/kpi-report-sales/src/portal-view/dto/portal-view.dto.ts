@@ -1,4 +1,4 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
     REPORT_VIEW_COMMON_TAB_NAMES,
     REPORT_VIEW_LABEL_LIMITS,
@@ -174,6 +174,16 @@ export class PortalViewStateDto implements PortalViewState {
         example: ['call_done__tag__taken_to_work'],
     })
     clientTypeSplit: string[];
+
+    @ApiPropertyOptional({
+        description:
+            '«ИП, физлица и адвокаты — коммерция»: в разрезе по типу клиента ' +
+            'эти записи — коммерция, вместо «прочих» — «тип не задан». Поле ' +
+            'есть только у включённого; нет — выключено.',
+        type: Boolean,
+        example: true,
+    })
+    clientTypeCommerceMerge?: boolean;
 
     @ApiProperty({
         description:

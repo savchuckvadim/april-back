@@ -27,7 +27,8 @@ const createMocks = () => ({
     /** Отметка «идёт пересчёт»: по умолчанию нет. */
     recounts: {
         isMarked: jest.fn(() => Promise.resolve(false)),
-        mark: jest.fn(() => Promise.resolve(undefined)),
+        begin: jest.fn(() => Promise.resolve(undefined)),
+        release: jest.fn(() => Promise.resolve(undefined)),
     },
     resultCache: {
         getEnvelope: jest.fn(() => Promise.resolve(null)),
@@ -537,20 +538,19 @@ describe('KpiReportController (режим queue)', () => {
         });
     });
 
-    it('режим off: «Пересчитать» при ждущей обычной задаче — она удаляется, один расчёт на нажатие', async () => {
+    it('режим off: «Пересчитать» при любой задаче в очереди — как на проде: тот же jobId, без удаления и отметок', async () => {
         const mocks = createMocks();
-        const waiting = {
-            getState: jest.fn(() => Promise.resolve('waiting')),
+        const active = {
+            data: {},
+            getState: jest.fn(() => Promise.resolve('active')),
             remove: jest.fn(() => Promise.resolve(undefined)),
         };
-        mocks.queue.getJob.mockResolvedValue(waiting as never);
+        mocks.queue.getJob.mockResolvedValue(active as never);
         const controller = createController(mocks);
 
         await controller.getReport(reportDto({ forceRefresh: true }));
-        // Опрос фронта без «Пересчитать» — тот же jobId, Bull схлопнет.
         await controller.getReport(reportDto());
 
-        expect(waiting.remove).toHaveBeenCalledTimes(1);
         const jobIds = (mocks.queue.dispatch.mock.calls as unknown[][]).map(
             call => call[3],
         );
@@ -558,12 +558,40 @@ describe('KpiReportController (режим queue)', () => {
             'kpi-report:v3:example.bitrix24.ru:2026-07-01_2026-07-30:1',
             'kpi-report:v3:example.bitrix24.ru:2026-07-01_2026-07-30:1',
         ]);
-        expect(mocks.recounts.mark).not.toHaveBeenCalled();
+        expect(mocks.queue.getJob).not.toHaveBeenCalled();
+        expect(active.remove).not.toHaveBeenCalled();
+        expect(mocks.recounts.isMarked).not.toHaveBeenCalled();
+        expect(mocks.recounts.begin).not.toHaveBeenCalled();
     });
 
-    it('режим off: «Пересчитать» при выполняющейся обычной — своя задача и отметка; опрос новую обычную не ставит', async () => {
+    it('режим on: «Пересчитать» при ждущей обычной — она удаляется, один расчёт на нажатие', async () => {
         const mocks = createMocks();
+        mocks.dayStore.isOn.mockResolvedValue(true);
+        const waiting = {
+            data: {},
+            getState: jest.fn(() => Promise.resolve('waiting')),
+            remove: jest.fn(() => Promise.resolve(undefined)),
+        };
+        mocks.queue.getJob.mockResolvedValue(waiting as never);
+        const controller = createController(mocks);
+
+        await controller.getReport(reportDto({ forceRefresh: true }));
+
+        expect(waiting.remove).toHaveBeenCalledTimes(1);
+        const jobIds = (mocks.queue.dispatch.mock.calls as unknown[][]).map(
+            call => call[3],
+        );
+        expect(jobIds).toEqual([
+            'kpi-report:v3:example.bitrix24.ru:2026-07-01_2026-07-30:1:ds',
+        ]);
+        expect(mocks.recounts.begin).not.toHaveBeenCalled();
+    });
+
+    it('режим on: «Пересчитать» при выполняющейся обычной — своя задача и отметка; опрос новую обычную не ставит', async () => {
+        const mocks = createMocks();
+        mocks.dayStore.isOn.mockResolvedValue(true);
         mocks.queue.getJob.mockResolvedValue({
+            data: {},
             getState: jest.fn(() => Promise.resolve('active')),
             remove: jest.fn(),
         } as never);
@@ -574,16 +602,20 @@ describe('KpiReportController (режим queue)', () => {
         const polled = asEnvelope(await controller.getReport(reportDto()));
 
         expect(polled.status).toBe('queued');
-        expect(mocks.recounts.mark).toHaveBeenCalledWith(
-            'kpi-report',
-            DOMAIN,
-            'v3:result:2026-07-01_2026-07-30:1',
+        const forceId =
+            'kpi-report:v3:example.bitrix24.ru:2026-07-01_2026-07-30:1:ds:force';
+        expect(mocks.recounts.begin).toHaveBeenCalledWith(
+            {
+                app: 'kpi-report',
+                domain: DOMAIN,
+                resultKey: 'v3:result:2026-07-01_2026-07-30:1:ds',
+            },
+            forceId,
+            expect.any(Date),
         );
         const jobIds = (mocks.queue.dispatch.mock.calls as unknown[][]).map(
             call => call[3],
         );
-        expect(jobIds).toEqual([
-            'kpi-report:v3:example.bitrix24.ru:2026-07-01_2026-07-30:1:force',
-        ]);
+        expect(jobIds).toEqual([forceId]);
     });
 });

@@ -53,6 +53,8 @@ const attempt = (
 });
 
 interface SetupOptions {
+    /** Отметка «звонки недоступны» стоит. */
+    unavailable?: boolean;
     cursor?: Date | null;
     earliest?: Date | null;
     attempts?: KpiDaySyncState[];
@@ -107,6 +109,10 @@ const setup = (options: SetupOptions = {}) => {
                 Promise.resolve({ day: '2026-12-14', outcome: 'ok', rows: 25 }),
         ),
     };
+    const availability = {
+        skipped: jest.fn(() => Promise.resolve(options.unavailable === true)),
+        noteResults: jest.fn(() => Promise.resolve()),
+    };
     const service = new DayStoreCallsTopUpService(
         pbx as never,
         portals as never,
@@ -114,8 +120,9 @@ const setup = (options: SetupOptions = {}) => {
         syncs as never,
         locks as never,
         daySync as never,
+        availability as never,
     );
-    return { service, calls, syncs, locks, daySync, order };
+    return { service, calls, syncs, locks, daySync, availability, order };
 };
 
 const sources = (calls: unknown[][]): unknown[] => calls.map(call => call[2]);
@@ -311,5 +318,24 @@ describe('DayStoreCallsTopUpService', () => {
             'calls_topup_error',
         ]);
         warn.mockRestore();
+    });
+
+    it('телефония недоступна порталу (отметка на сутки) — Битрикс и база не трогаются', async () => {
+        const { service, syncs, locks, daySync } = setup({ unavailable: true });
+        const result = await service.topUp(DOMAIN, { now });
+        expect(result).toEqual({
+            day: '2026-12-14',
+            outcome: 'unavailable',
+            rows: 0,
+        });
+        expect(locks.acquire).not.toHaveBeenCalled();
+        expect(syncs.findDay).not.toHaveBeenCalled();
+        expect(daySync.syncDay).not.toHaveBeenCalled();
+    });
+
+    it('итог дочитки уходит в отметку «звонки недоступны» (ставит её только отказ)', async () => {
+        const { service, availability } = setup();
+        const result = await service.topUp(DOMAIN, { now });
+        expect(availability.noteResults).toHaveBeenCalledWith(DOMAIN, [result]);
     });
 });

@@ -38,7 +38,10 @@ type BreakdownsState = Pick<
 
 type BreakdownsChanges = Pick<
     PortalViewChanges,
-    'tasksOverdueEnabled' | 'tagColumns' | 'clientTypeSplit'
+    | 'tasksOverdueEnabled'
+    | 'tagColumns'
+    | 'clientTypeSplit'
+    | 'clientTypeCommerceMerge'
 >;
 
 /** Сохранённые ключи → состав колонок; незаданное — выключено и пусто. */
@@ -71,8 +74,12 @@ export function breakdownsChanges(request: {
     [K in keyof BreakdownsChanges]?: BreakdownsChanges[K] | null;
 }): BreakdownsChanges {
     const { tasksOverdueEnabled, tagColumns, clientTypeSplit } = request;
+    const { clientTypeCommerceMerge } = request;
     return {
         ...(isGivenValue(tasksOverdueEnabled) ? { tasksOverdueEnabled } : {}),
+        ...(isGivenValue(clientTypeCommerceMerge)
+            ? { clientTypeCommerceMerge }
+            : {}),
         ...(isGivenValue(tagColumns)
             ? { tagColumns: normalizeReportViewTagColumns(tagColumns) }
             : {}),
@@ -99,6 +106,9 @@ export function breakdownsSwitches(
         ...(changes.clientTypeSplit === undefined
             ? {}
             : { clientTypeSplit: changes.clientTypeSplit }),
+        ...(changes.clientTypeCommerceMerge === undefined
+            ? {}
+            : { clientTypeCommerceMerge: changes.clientTypeCommerceMerge }),
     };
 }
 
@@ -114,6 +124,7 @@ export function breakdownsSettingsPatch(
     | 'reportViewTasksOverdue'
     | 'reportViewTagColumns'
     | 'reportViewClientTypeSplit'
+    | 'reportViewClientTypeCommerceMerge'
 > {
     return {
         ...(changes.tasksOverdueEnabled === undefined
@@ -132,6 +143,12 @@ export function breakdownsSettingsPatch(
                   reportViewClientTypeSplit: serializeReportViewClientTypeSplit(
                       changes.clientTypeSplit,
                   ),
+              }),
+        ...(changes.clientTypeCommerceMerge === undefined
+            ? {}
+            : {
+                  reportViewClientTypeCommerceMerge:
+                      changes.clientTypeCommerceMerge,
               }),
     };
 }

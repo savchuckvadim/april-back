@@ -100,8 +100,9 @@ export interface PortalViewState extends PortalViewLabelsState {
     /** Показатели (и подколонки признаков) с разрезом по типу клиента. */
     clientTypeSplit: string[];
     /**
-     * «ИП, физлица, адвокаты — в коммерцию» (меняется в админке): каталог
-     * показывает подколонки «тип не задан» вместо «прочих».
+     * «ИП, физлица и адвокаты — коммерция» (переключатель «Настроек
+     * отчёта»): каталог показывает подколонки «тип не задан» вместо
+     * «прочих». Поле есть только у включённого — иначе ответ прежний.
      */
     clientTypeCommerceMerge?: boolean;
     /** Вид разбора звонка: раскладка и что скрыто; не задано — прежний вид. */
@@ -122,6 +123,8 @@ export interface PortalViewChanges extends Partial<PortalViewLabelsState> {
     tasksOverdueEnabled?: boolean;
     tagColumns?: ReportViewTagColumn[];
     clientTypeSplit?: string[];
+    /** «ИП, физлица и адвокаты — коммерция» в разрезе по типу клиента. */
+    clientTypeCommerceMerge?: boolean;
     /** Только переданные поля вида разбора; пустой объект не передаётся. */
     callView?: Partial<CallViewSettings>;
 }

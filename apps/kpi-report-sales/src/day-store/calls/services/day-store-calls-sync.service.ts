@@ -15,6 +15,7 @@ import {
     type DayLoadTarget,
 } from '../../lib/day-store-day-load.runner';
 import {
+    DAY_STORE_SYNC_OUTCOME,
     guardEmptyRead,
     type DayStoreDayResult,
     type DayStoreSyncOptions,
@@ -22,6 +23,7 @@ import {
 import { DayStoreLockService } from '../../services/day-store-lock.service';
 import { totalCalls } from '../lib/call-hour-rollup.util';
 import { DayStoreCallsReader } from '../use-cases/day-store-calls.reader';
+import { DayStoreCallsAvailabilityService } from './day-store-calls-availability.service';
 
 const SOURCE = KPI_DAY_SYNC_SOURCE.calls;
 
@@ -46,6 +48,7 @@ export class DayStoreCallsSyncService {
         private readonly calls: KpiCallFactRepository,
         private readonly syncs: KpiDaySyncRepository,
         locks: DayStoreLockService,
+        private readonly availability: DayStoreCallsAvailabilityService,
     ) {
         this.runner = new DayStoreDayLoadRunner({
             portals,
@@ -64,12 +67,23 @@ export class DayStoreCallsSyncService {
         return result;
     }
 
-    /** Загрузить дни по очереди, с паузой между прочитанными днями. */
-    syncDays(
+    /**
+     * Загрузить дни по очереди, с паузой между прочитанными днями.
+     * Телефония недоступна порталу (отметка на сутки) — Битрикс не
+     * спрашиваем; новый отказ ставит отметку.
+     */
+    async syncDays(
         domain: string,
         days: readonly string[],
         options: DayStoreSyncOptions = {},
     ): Promise<DayStoreDayResult[]> {
+        if (await this.availability.skipped(domain, 'звонки')) {
+            return days.map(day => ({
+                day,
+                outcome: DAY_STORE_SYNC_OUTCOME.unavailable,
+                rows: 0,
+            }));
+        }
         const strategy: DayLoadStrategy<DayStoreCallsReader> = {
             source: SOURCE,
             title: ' звонки',
@@ -82,7 +96,9 @@ export class DayStoreCallsSyncService {
             load: (reader, target, written) =>
                 this.loadDay(reader, target, written),
         };
-        return this.runner.run(domain, days, options, strategy);
+        const results = await this.runner.run(domain, days, options, strategy);
+        await this.availability.noteResults(domain, results);
+        return results;
     }
 
     /** Чтение → защита → замена строк дня. */
@@ -124,21 +140,30 @@ export class DayStoreCallsSyncService {
         };
     }
 
-    /** Курсор дочитки звонков — на начало полной загрузки сегодня. */
+    /**
+     * Курсор дочитки звонков — на начало полной загрузки сегодня. Сбой —
+     * warn, не ошибка дня: день уже записан, дочитка просто начнёт раньше.
+     */
     private async moveTopUpCursor(
         target: DayLoadTarget,
         calls: number,
     ): Promise<void> {
-        await this.syncs.upsertDay(
-            target.portalId,
-            target.day,
-            KPI_DAY_SYNC_SOURCE.callsTopup,
-            {
-                status: KPI_DAY_SYNC_STATUS.ok,
-                rowsCount: calls,
-                syncedAt: target.startedAt,
-                error: null,
-            },
-        );
+        await this.syncs
+            .upsertDay(
+                target.portalId,
+                target.day,
+                KPI_DAY_SYNC_SOURCE.callsTopup,
+                {
+                    status: KPI_DAY_SYNC_STATUS.ok,
+                    rowsCount: calls,
+                    syncedAt: target.startedAt,
+                    error: null,
+                },
+            )
+            .catch((error: unknown) =>
+                this.logger.warn(
+                    `${DAY_STORE_LOG_TAG} ${target.domain} ${target.day} звонки: курсор дочитки не сдвинут — ${error instanceof Error ? error.message : String(error)}`,
+                ),
+            );
     }
 }

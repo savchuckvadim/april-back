@@ -61,7 +61,10 @@ const setup = () => {
     const checks = { check: jest.fn(() => Promise.resolve(null)) };
     const topUps = { topUp: jest.fn(() => Promise.resolve({})) };
     const dispatcher = { dispatch: jest.fn(() => Promise.resolve({})) };
-    const rereadMarks = { release: jest.fn(() => Promise.resolve()) };
+    const rereadMarks = {
+        renew: jest.fn(() => Promise.resolve()),
+        release: jest.fn(() => Promise.resolve()),
+    };
     const processor = new DayStoreQueueProcessor(
         sync as never,
         callsSync as never,
@@ -280,6 +283,11 @@ describe('DayStoreQueueProcessor', () => {
             KPI_DAY_STORE_REREAD_JOB_OPTIONS,
         );
         expect(rereadMarks.release).not.toHaveBeenCalled();
+        // Каждый месяц цепочки продлевает свою отметку (по метке цепочки).
+        expect(rereadMarks.renew).toHaveBeenCalledWith(
+            { domain: DOMAIN, period, source: 'calls' },
+            '1765700000000',
+        );
 
         // Последний месяц цепочки — отметка «идёт перечитка» снимается.
         await processor.handle(
@@ -294,9 +302,8 @@ describe('DayStoreQueueProcessor', () => {
             ),
         );
         expect(rereadMarks.release).toHaveBeenCalledWith(
-            DOMAIN,
-            period,
-            'calls',
+            { domain: DOMAIN, period, source: 'calls' },
+            '1765700000000',
         );
     });
 
@@ -320,9 +327,8 @@ describe('DayStoreQueueProcessor', () => {
             ),
         );
         expect(rereadMarks.release).toHaveBeenCalledWith(
-            DOMAIN,
-            period,
-            'events',
+            { domain: DOMAIN, period, source: 'events' },
+            '1765700000000',
         );
         error.mockRestore();
     });
@@ -331,5 +337,6 @@ describe('DayStoreQueueProcessor', () => {
         const { processor, rereadMarks } = setup();
         await processor.handle(jobOf(rangeJob()));
         expect(rereadMarks.release).not.toHaveBeenCalled();
+        expect(rereadMarks.renew).not.toHaveBeenCalled();
     });
 });

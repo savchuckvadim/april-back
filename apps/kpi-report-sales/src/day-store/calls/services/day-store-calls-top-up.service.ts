@@ -18,6 +18,7 @@ import {
     type DayStoreTopUpRun,
     type DayStoreTopUpStep,
 } from '../../lib/day-store-top-up.runner';
+import { portalToday } from '../../lib/day-store-clock.util';
 import { DayStoreLockService } from '../../services/day-store-lock.service';
 import { totalCalls } from '../lib/call-hour-rollup.util';
 import {
@@ -26,6 +27,7 @@ import {
     shrunkHours,
 } from '../lib/call-top-up-window.util';
 import { DayStoreCallsReader } from '../use-cases/day-store-calls.reader';
+import { DayStoreCallsAvailabilityService } from './day-store-calls-availability.service';
 import { DayStoreCallsSyncService } from './day-store-calls-sync.service';
 
 /**
@@ -54,6 +56,7 @@ export class DayStoreCallsTopUpService {
         private readonly syncs: KpiDaySyncRepository,
         locks: DayStoreLockService,
         daySync: DayStoreCallsSyncService,
+        private readonly availability: DayStoreCallsAvailabilityService,
     ) {
         this.runner = new DayStoreTopUpRunner({
             portals,
@@ -77,17 +80,30 @@ export class DayStoreCallsTopUpService {
         };
     }
 
-    /** Дочитать телефонию портала (часы от курсора минус 2 часа). */
-    topUp(
+    /**
+     * Дочитать телефонию портала (часы от курсора минус 2 часа). Телефония
+     * недоступна порталу (отметка на сутки) — Битрикс не спрашиваем.
+     */
+    async topUp(
         domain: string,
         options: Pick<DayStoreSyncOptions, 'now' | 'noLockWait'> = {},
     ): Promise<DayStoreDayResult> {
-        return this.runner.run(
+        const now = options.now ?? (() => new Date());
+        if (await this.availability.skipped(domain, this.step.title)) {
+            return {
+                day: portalToday(domain, now()),
+                outcome: DAY_STORE_SYNC_OUTCOME.unavailable,
+                rows: 0,
+            };
+        }
+        const result = await this.runner.run(
             domain,
             this.step,
-            options.now ?? (() => new Date()),
+            now,
             options.noLockWait === true,
         );
+        await this.availability.noteResults(domain, [result]);
+        return result;
     }
 
     /**

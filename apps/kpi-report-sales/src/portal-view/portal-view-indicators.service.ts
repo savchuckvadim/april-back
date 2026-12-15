@@ -143,7 +143,7 @@ export class PortalViewIndicatorsService {
                 switches.tasksOverdueEnabled ?? view.tasksOverdueEnabled,
             tagColumns: switches.tagColumns ?? withCodeTitles(view.tagColumns),
             clientTypeSplit: switches.clientTypeSplit ?? view.clientTypeSplit,
-            // «В коммерцию» меняется только в админке — из настроек портала.
+            // «Коммерция» не передана — из настроек портала.
             clientTypeCommerceMerge:
                 switches.clientTypeCommerceMerge ??
                 view.clientTypeCommerceMerge === true,

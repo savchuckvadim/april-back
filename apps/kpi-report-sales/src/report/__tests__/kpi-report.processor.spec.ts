@@ -45,8 +45,9 @@ const createProcessor = (recounting = false) => {
         ),
     };
     const recounts = {
-        isMarked: jest.fn(() => Promise.resolve(recounting)),
-        clear: jest.fn(() => Promise.resolve()),
+        renew: jest.fn(() => Promise.resolve()),
+        release: jest.fn(() => Promise.resolve()),
+        supersedes: jest.fn(() => Promise.resolve(recounting)),
     };
     const dayStoreChecks = {
         enqueueFromReport: jest.fn(() => Promise.resolve(null)),
@@ -208,14 +209,15 @@ describe('SalesKpiReportQueueProcessor (WS-события готовности)'
     });
 
     it('флаги вида отчёта из задачи уходят в use-case; без флагов — выключено', async () => {
-        const { processor, pbx, guardedCache, dayStore } = createProcessor();
+        const { processor, pbx, resultCache, dayStore } = createProcessor();
         mockGenerateKpiReport.mockResolvedValue([]);
 
         await processor.handleReport(reportJob('2026-10-01', '2026-10-31'));
         expect(mockReportInit).toHaveBeenLastCalledWith(
             DOMAIN,
             pbx,
-            guardedCache,
+            // Режим хранилища не on — кэш как раньше, без защиты пересчёта.
+            resultCache,
             {
                 dueEnabled: false,
                 decisionCallsEnabled: false,
@@ -237,7 +239,7 @@ describe('SalesKpiReportQueueProcessor (WS-события готовности)'
         expect(mockReportInit).toHaveBeenLastCalledWith(
             DOMAIN,
             pbx,
-            guardedCache,
+            resultCache,
             {
                 dueEnabled: true,
                 decisionCallsEnabled: true,
@@ -306,55 +308,79 @@ describe('SalesKpiReportQueueProcessor (WS-события готовности)'
         expect(dayStoreChecks.enqueueFromReport).not.toHaveBeenCalled();
     });
 
-    it('«Пересчитать»: кэш без защиты, по готовности отметка «идёт пересчёт» снимается', async () => {
+    it('режим on, «Пересчитать»: кэш без защиты, своя отметка продлевается при старте и снимается по готовности', async () => {
         const { processor, resultCache, recounts, ws } = createProcessor();
         mockGenerateKpiReport.mockResolvedValue([]);
         const job = reportJob('2026-10-01', '2026-10-31');
-        Object.assign(job.data, { forceRefresh: true });
+        Object.assign(job, { id: 'k:force' });
+        Object.assign(job.data, { forceRefresh: true, dayStore: true });
 
         await processor.handleReport(job);
 
         const initArgs = mockReportInit.mock.calls[0] as unknown[];
         expect(initArgs[2]).toBe(resultCache);
-        expect(recounts.clear).toHaveBeenCalledWith(
-            'kpi-report',
-            DOMAIN,
-            'v3:result:2026-10-01_2026-10-31:all',
-        );
+        const at = {
+            app: 'kpi-report',
+            domain: DOMAIN,
+            resultKey: 'v3:result:2026-10-01_2026-10-31:all',
+        };
+        expect(recounts.renew).toHaveBeenCalledWith(at, 'k:force');
+        expect(recounts.release).toHaveBeenCalledWith(at, 'k:force');
         expect(ws.sendToClient).toHaveBeenCalled();
     });
 
-    it('обычная задача при идущем пересчёте: кэш под защитой, «готово» и сверка не шлются — итог за пересчётом', async () => {
+    it('режим on, обычная задача при пересчёте: кэш под защитой, «готово» и сверка не шлются — итог за пересчётом', async () => {
         const { processor, resultCache, recounts, ws, dayStoreChecks } =
             createProcessor(true);
         mockGenerateKpiReport.mockResolvedValue([]);
+        const job = reportJob('2026-10-01', '2026-10-31');
+        Object.assign(job.data, { dayStore: true });
 
-        await processor.handleReport(reportJob('2026-10-01', '2026-10-31'));
+        await processor.handleReport(job);
 
         // Защита кэша спрашивает ту же отметку.
         const superseded = resultCache.guarded.mock.calls[0][0];
         await expect(superseded()).resolves.toBe(true);
-        expect(recounts.isMarked).toHaveBeenCalledWith(
-            'kpi-report',
-            DOMAIN,
-            'v3:result:2026-10-01_2026-10-31:all',
+        expect(recounts.supersedes).toHaveBeenCalledWith(
+            {
+                app: 'kpi-report',
+                domain: DOMAIN,
+                resultKey: 'v3:result:2026-10-01_2026-10-31:all',
+            },
+            expect.any(Number),
         );
         expect(ws.sendToClient).not.toHaveBeenCalled();
         expect(dayStoreChecks.enqueueFromReport).not.toHaveBeenCalled();
-        expect(recounts.clear).not.toHaveBeenCalled();
+        expect(recounts.release).not.toHaveBeenCalled();
     });
 
-    it('обычная задача упала окончательно при идущем пересчёте — error-конверт не пишется', async () => {
+    it('режим on, обычная задача упала окончательно при пересчёте — error-конверт не пишется', async () => {
         const { processor, resultCache, ws } = createProcessor(true);
         mockGenerateKpiReport.mockRejectedValue(new Error('сбой Битрикса'));
         const job = reportJob('2026-10-01', '2026-10-31');
         Object.assign(job, { attemptsMade: 1 });
+        Object.assign(job.data, { dayStore: true });
 
         await expect(processor.handleReport(job)).rejects.toThrow(
             'сбой Битрикса',
         );
         expect(resultCache.setError).not.toHaveBeenCalled();
         expect(ws.sendToClient).not.toHaveBeenCalled();
+    });
+
+    it('режим не on: отметки пересчёта не читаются и не трогаются — как раньше', async () => {
+        const { processor, recounts, ws } = createProcessor(true);
+        mockGenerateKpiReport.mockResolvedValue([]);
+        const job = reportJob('2026-10-01', '2026-10-31');
+        Object.assign(job.data, { forceRefresh: true });
+
+        await processor.handleReport(job);
+        await processor.handleReport(reportJob('2026-10-01', '2026-10-31'));
+
+        expect(recounts.supersedes).not.toHaveBeenCalled();
+        expect(recounts.renew).not.toHaveBeenCalled();
+        expect(recounts.release).not.toHaveBeenCalled();
+        expect(ws.sendToClient).toHaveBeenCalledTimes(2);
     });
 
     it('статистика звонков: источник хранилища и «Пересчитать» — в use-case', async () => {

@@ -1,6 +1,8 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { RedisService } from '@/core/redis/redis.service';
 import {
+    REPORT_RECOUNT_GENERATION_PREFIX,
+    REPORT_RECOUNT_GENERATION_TTL_MS,
     REPORT_RECOUNT_MARK_PREFIX,
     REPORT_RECOUNT_MARK_TTL_MS,
 } from '../constants/report-queue.const';
@@ -8,11 +10,30 @@ import {
 const messageOf = (error: unknown): string =>
     error instanceof Error ? error.message : String(error);
 
+/** Продлить отметку, только если она своя (значение — id задачи пересчёта). */
+export const REPORT_RECOUNT_RENEW_SCRIPT =
+    "if redis.call('get', KEYS[1]) == ARGV[1] then " +
+    "return redis.call('pexpire', KEYS[1], ARGV[2]) else return 0 end";
+
+/** Снять отметку, только если она своя. */
+export const REPORT_RECOUNT_RELEASE_SCRIPT =
+    "if redis.call('get', KEYS[1]) == ARGV[1] then " +
+    "return redis.call('del', KEYS[1]) else return 0 end";
+
+/** Адрес отметки: пространство кэша, портал, ключ результата. */
+export interface ReportRecountKey {
+    app: string;
+    domain: string;
+    resultKey: string;
+}
+
 /**
- * Отметка «идёт пересчёт» на ключ результата отчёта в Redis (TTL 10
- * минут): ставится, когда «Пересчитать» пришло при уже выполняющейся
- * обычной задаче; снимает её задача пересчёта. Сбой чтения — «отметки
- * нет» (как раньше: обычная задача ставится и пишет кэш).
+ * Отметка «идёт пересчёт» на ключ результата отчёта в Redis (режим
+ * хранилища `on`): ставится, когда «Пересчитать» пришло при уже
+ * выполняющейся обычной задаче; значение — id задачи пересчёта, продлить
+ * и снять её может только эта задача (Lua). Рядом — метка поколения
+ * (момент нажатия): обычная задача, начатая раньше, не пишет результат
+ * даже после снятия отметки. Сбой чтения — «отметки нет» (как раньше).
  */
 @Injectable()
 export class ReportRecountMarkService {
@@ -20,47 +41,86 @@ export class ReportRecountMarkService {
 
     constructor(private readonly redisService: RedisService) {}
 
-    async mark(app: string, domain: string, resultKey: string): Promise<void> {
+    /** Нажатие при идущей обычной задаче: отметка с токеном и поколение. */
+    async begin(at: ReportRecountKey, token: string, now: Date): Promise<void> {
         await this.redisService
             .getClient()
+            .multi()
+            .set(this.markKey(at), token, 'PX', REPORT_RECOUNT_MARK_TTL_MS)
             .set(
-                this.key(app, domain, resultKey),
-                '1',
+                this.generationKey(at),
+                String(now.getTime()),
                 'PX',
-                REPORT_RECOUNT_MARK_TTL_MS,
-            );
+                REPORT_RECOUNT_GENERATION_TTL_MS,
+            )
+            .exec();
     }
 
-    async isMarked(
-        app: string,
-        domain: string,
-        resultKey: string,
-    ): Promise<boolean> {
+    /** Задача пересчёта взялась в работу (и при повторе) — продлить свою. */
+    async renew(at: ReportRecountKey, token: string): Promise<void> {
+        await this.redisService
+            .getClient()
+            .eval(
+                REPORT_RECOUNT_RENEW_SCRIPT,
+                1,
+                this.markKey(at),
+                token,
+                String(REPORT_RECOUNT_MARK_TTL_MS),
+            )
+            .catch((error: unknown) => this.warn(at, 'не продлена', error));
+    }
+
+    /** Пересчёт закончен (или не поставлен) — снять только свою отметку. */
+    async release(at: ReportRecountKey, token: string): Promise<void> {
+        await this.redisService
+            .getClient()
+            .eval(REPORT_RECOUNT_RELEASE_SCRIPT, 1, this.markKey(at), token)
+            .catch((error: unknown) => this.warn(at, 'не снята', error));
+    }
+
+    async isMarked(at: ReportRecountKey): Promise<boolean> {
         try {
             const exists = await this.redisService
                 .getClient()
-                .exists(this.key(app, domain, resultKey));
+                .exists(this.markKey(at));
             return exists === 1;
         } catch (error) {
-            this.logger.warn(
-                `[${domain}] отметка пересчёта ${app} не прочитана — ${messageOf(error)}`,
-            );
+            this.warn(at, 'не прочитана', error);
             return false;
         }
     }
 
-    async clear(app: string, domain: string, resultKey: string): Promise<void> {
-        await this.redisService
-            .getClient()
-            .del(this.key(app, domain, resultKey))
-            .catch((error: unknown) =>
-                this.logger.warn(
-                    `[${domain}] отметка пересчёта ${app} не снята — ${messageOf(error)}`,
-                ),
-            );
+    /**
+     * Результат обычной задачи, начатой в `startedAt`, — уже не итоговый:
+     * идёт пересчёт или нажатие было позже её начала.
+     */
+    async supersedes(
+        at: ReportRecountKey,
+        startedAt: number,
+    ): Promise<boolean> {
+        if (await this.isMarked(at)) return true;
+        try {
+            const generation = await this.redisService
+                .getClient()
+                .get(this.generationKey(at));
+            return generation !== null && Number(generation) > startedAt;
+        } catch (error) {
+            this.warn(at, 'поколение не прочитано', error);
+            return false;
+        }
     }
 
-    private key(app: string, domain: string, resultKey: string): string {
-        return `${REPORT_RECOUNT_MARK_PREFIX}:${app}:${domain}:${resultKey}`;
+    private warn(at: ReportRecountKey, what: string, error: unknown): void {
+        this.logger.warn(
+            `[${at.domain}] отметка пересчёта ${at.app} ${what} — ${messageOf(error)}`,
+        );
+    }
+
+    private markKey(at: ReportRecountKey): string {
+        return `${REPORT_RECOUNT_MARK_PREFIX}:${at.app}:${at.domain}:${at.resultKey}`;
+    }
+
+    private generationKey(at: ReportRecountKey): string {
+        return `${REPORT_RECOUNT_GENERATION_PREFIX}:${at.app}:${at.domain}:${at.resultKey}`;
     }
 }

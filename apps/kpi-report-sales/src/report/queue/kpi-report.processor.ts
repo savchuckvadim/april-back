@@ -8,6 +8,7 @@ import { PBXService } from '@/modules/pbx';
 import { ReportKpiUseCase } from '../use-cases/kpi-report.use-case';
 import { CallingStatisticUseCase } from '../use-cases/kpi-calling-statistic.use-case';
 import { ReportRecountMarkService } from '../cache/report-recount-mark.service';
+import { ReportRecountGuard } from './report-recount.guard';
 import { ReportResultCacheService } from '../cache/report-result-cache.service';
 import { buildReportDonePayload } from '../cache/report-done-payload.util';
 import { normalizeReportPeriod } from '../../shared/lib/date-util';
@@ -42,9 +43,9 @@ import { DayStoreReportSource } from '../../day-store/report-source/day-store-re
  * Отчёт, посчитанный из хранилища (режим `on`), не сверяется — сравнивать
  * его не с чем.
  *
- * «Пересчитать» при выполняющейся обычной задаче (отметка «идёт пересчёт»,
- * `ReportJobScheduler`): обычная задача не пишет кэш, не шлёт «готово» и
- * error-конверт поверх; задача пересчёта, закончив, снимает отметку.
+ * «Пересчитать» в режиме хранилища `on` (`ReportRecountGuard`): обычная
+ * задача не пишет кэш, «готово» и error-конверт поверх пересчёта; задача
+ * пересчёта продлевает и снимает свою отметку. Режим не `on` — как раньше.
  */
 @Processor(QueueNames.SALES_KPI_REPORT)
 export class SalesKpiReportQueueProcessor {
@@ -63,7 +64,9 @@ export class SalesKpiReportQueueProcessor {
     async handleReport(job: Job<ReportKpiJob>): Promise<void> {
         const { domain, filters, socketId, requestKey } = job.data;
         this.logger.log(`SALES_KPI_REPORT_GENERATE: ${domain}`);
+        const recount = this.recountOf(job, KPI_REPORT_CACHE_APP);
         try {
+            await recount.start();
             const useCase = new ReportKpiUseCase();
             // Флаги вида отчёта — из задачи: контроллер прочитал настройки
             // и заложил их в resultKey, воркер считает ровно тот же вариант.
@@ -71,7 +74,7 @@ export class SalesKpiReportQueueProcessor {
             await useCase.init(
                 domain,
                 this.pbx,
-                this.cacheFor(job, KPI_REPORT_CACHE_APP),
+                recount.cache(this.resultCache),
                 view,
                 this.dayStore,
             );
@@ -79,8 +82,8 @@ export class SalesKpiReportQueueProcessor {
                 forceRefresh: job.data.forceRefresh === true,
                 dayStore: job.data.dayStore === true,
             });
-            if (await this.superseded(job, KPI_REPORT_CACHE_APP)) return;
-            await this.finishRecount(job, KPI_REPORT_CACHE_APP);
+            if (await recount.superseded()) return;
+            await recount.finish();
             this.notify(
                 socketId,
                 KPI_REPORT_WS_EVENTS.REPORT_DONE,
@@ -119,11 +122,13 @@ export class SalesKpiReportQueueProcessor {
     async handleCallingStatistic(job: Job<CallingStatisticJob>): Promise<void> {
         const { domain, filters, socketId, requestKey } = job.data;
         this.logger.log(`SALES_CALLING_STATISTIC: ${domain}`);
+        const recount = this.recountOf(job, CALLING_STAT_CACHE_APP);
         try {
+            await recount.start();
             const { bitrix } = await this.pbx.init(domain);
             const data = await new CallingStatisticUseCase(
                 bitrix.api,
-                this.cacheFor(job, CALLING_STAT_CACHE_APP),
+                recount.cache(this.resultCache),
                 this.dayStore,
             ).get(
                 { domain, filters },
@@ -132,8 +137,8 @@ export class SalesKpiReportQueueProcessor {
                     dayStore: job.data.dayStore === true,
                 },
             );
-            if (await this.superseded(job, CALLING_STAT_CACHE_APP)) return;
-            await this.finishRecount(job, CALLING_STAT_CACHE_APP);
+            if (await recount.superseded()) return;
+            await recount.finish();
             this.notify(
                 socketId,
                 KPI_REPORT_WS_EVENTS.CALLING_DONE,
@@ -170,40 +175,12 @@ export class SalesKpiReportQueueProcessor {
         }
     }
 
-    /** Кэш задачи: обычная не пишет ready, пока идёт «Пересчитать» по ключу. */
-    private cacheFor(
+    /** «Пересчитать» для этой задачи (только режим хранилища `on`). */
+    private recountOf(
         job: Job<ReportKpiJob | CallingStatisticJob>,
         app: string,
-    ): ReportResultCacheService {
-        if (job.data.forceRefresh === true) return this.resultCache;
-        return this.resultCache.guarded(() =>
-            this.recounts.isMarked(app, job.data.domain, job.data.resultKey),
-        );
-    }
-
-    /** Обычная задача, а по её ключу идёт «Пересчитать» — итог не её. */
-    private async superseded(
-        job: Job<ReportKpiJob | CallingStatisticJob>,
-        app: string,
-    ): Promise<boolean> {
-        if (job.data.forceRefresh === true) return false;
-        const { domain, resultKey } = job.data;
-        if (!(await this.recounts.isMarked(app, domain, resultKey))) {
-            return false;
-        }
-        this.logger.log(
-            `[${domain}] ${app}: идёт «Пересчитать» — результат обычной задачи не отдаём`,
-        );
-        return true;
-    }
-
-    /** Пересчёт закончен (готов или окончательно упал) — снять отметку. */
-    private async finishRecount(
-        job: Job<ReportKpiJob | CallingStatisticJob>,
-        app: string,
-    ): Promise<void> {
-        if (job.data.forceRefresh !== true) return;
-        await this.recounts.clear(app, job.data.domain, job.data.resultKey);
+    ): ReportRecountGuard {
+        return new ReportRecountGuard(this.recounts, this.logger, job, app);
     }
 
     private notify(
@@ -231,8 +208,9 @@ export class SalesKpiReportQueueProcessor {
                 `${attempts}): ${message}`,
         );
         if (!isFinalAttempt) return;
-        if (await this.superseded(job, cacheApp)) return;
-        await this.finishRecount(job, cacheApp);
+        const recount = this.recountOf(job, cacheApp);
+        if (await recount.superseded()) return;
+        await recount.finish();
 
         await this.resultCache.setError(
             cacheApp,
