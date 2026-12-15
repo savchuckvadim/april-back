@@ -17,6 +17,7 @@ import {
     CallReportDomainEntry,
     CallReportDomainRosterService,
 } from './call-report-domain-roster.service';
+import { CronOncePerCluster } from '@lib/core/schedule';
 
 const LOCK_KEY = 'call-report:scan-lock';
 const LOCK_TTL_SEC = 25 * 60;
@@ -64,6 +65,7 @@ export class CallReportScheduler implements OnModuleInit {
         );
     }
 
+    @CronOncePerCluster('call-report-scan')
     @Cron(STAGGERED_HALF_HOUR_CRON.callReportScan, { name: 'call-report-scan' })
     @CallSource('cron:call-report-scan', 'Крон: сбор звонков на разбор')
     async tick(): Promise<void> {

@@ -20,6 +20,7 @@ import {
     apiMock,
     cacheMock,
     managersMock,
+    PER_TYPE_TOTALS,
     pbxMock,
 } from './fixtures/kpi-loader.fixture';
 import {
@@ -265,8 +266,17 @@ describe('overview ↔ /kpi-report/get на одном PBX-моке (M18)', () =
                 item => item.managerId === managerId,
             );
             expect(legacyCounters).toBeDefined();
-            expect(new Map(Object.entries(month?.counters ?? {}))).toEqual(
-                legacyCounters,
+            // «Звонок по решению» AI берёт из per-type батча, а не из отчёта:
+            // отчёт для AI считается без настройки вида, отдельной колонки в
+            // нём нет, а факт плана «Звонки по решению» нужен всегда
+            // (COUNTERS_FROM_BATCH в kpi-month.assembler.ts, 10.12.2026).
+            // Остальные счётчики обязаны совпадать с kpi-report один в один.
+            const counters = new Map(Object.entries(month?.counters ?? {}));
+            const decisionDone = counters.get('call_in_progress_done');
+            counters.delete('call_in_progress_done');
+            expect(counters).toEqual(legacyCounters);
+            expect(decisionDone).toBe(
+                PER_TYPE_TOTALS.call_in_progress * managerId,
             );
             expect(rowOf(overview, String(managerId))?.discipline).toEqual({
                 callPlan: legacyCounters?.get('call_plan'),

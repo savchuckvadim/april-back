@@ -6,6 +6,7 @@ import { CallReportScanUseCase } from '../use-cases/call-report-scan.use-case';
 import { portalCardFlagsOf } from '../use-cases/call-card-setting.util';
 import { CallReportSettingsService } from '../services/call-report-settings.service';
 import { CallReportDomainRosterService } from './call-report-domain-roster.service';
+import { CronOncePerCluster } from '@lib/core/schedule';
 
 const LOCK_KEY = 'call-report:catch-up-lock';
 const LOCK_TTL_SEC = 110 * 60;
@@ -55,6 +56,7 @@ export class CallReportCatchUpScheduler implements OnModuleInit {
         );
     }
 
+    @CronOncePerCluster('call-report-catch-up')
     @Cron(DAILY_AT_MSK_2100, { name: 'call-report-catch-up' })
     @CallSource('cron:call-report-catch-up', 'Крон: догон разборов звонков')
     async tick(): Promise<void> {

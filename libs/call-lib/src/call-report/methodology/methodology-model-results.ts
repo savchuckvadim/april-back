@@ -4,6 +4,7 @@ import {
     withFactsConfirmation,
     withFactsConflict,
 } from './methodology-facts-conflict';
+import { withFactsDecision } from './methodology-facts-decision';
 import type {
     CheckpointResult,
     MethodologyPassRaw,
@@ -137,12 +138,13 @@ function withDispute(
  * Пункты типа звонка, которые оценивает модель (без правила кода), по
  * ответу прохода в порядке конфига: статус с поправкой на обрыв связи,
  * (`disputes`) пометка «спорно» проверки цитат, затем (`facts`) снятие
- * спора «цитата не доказывает пункт» выполненными `confirm` и сверка с
+ * спора «цитата не доказывает пункт» выполненными `confirm`, решение спора
+ * фактами у пункта с `facts.decide` (methodology-facts-decision) и сверка с
  * фактами разбора — поле `facts` пункта, причина facts_conflict
- * (methodology-facts-conflict). Без `facts` ни снятия, ни сверки нет: так
- * пункты берёт проверка цитат, ей нужны только «выполнен» (споров она
- * сюда не передаёт). Взаимоисключение, применимость и правила идут после —
- * в evaluateCheckpoints.
+ * (methodology-facts-conflict). Без `facts` ни снятия, ни решения, ни
+ * сверки нет: так пункты берёт проверка цитат, ей нужны только «выполнен»
+ * (споров она сюда не передаёт). Взаимоисключение, применимость и правила
+ * идут после — в evaluateCheckpoints.
  */
 export function modelCheckpointResults(
     methodology: Methodology,
@@ -156,13 +158,18 @@ export function modelCheckpointResults(
         .filter(checkpoint => checkpoint.rule === undefined)
         .map(checkpoint =>
             withFactsConflict(
-                withFactsConfirmation(
-                    withDispute(
-                        fromModel(checkpoint, pass, connectionLost),
-                        disputes,
+                withFactsDecision(
+                    withFactsConfirmation(
+                        withDispute(
+                            fromModel(checkpoint, pass, connectionLost),
+                            disputes,
+                        ),
+                        checkpoint,
+                        facts,
                     ),
                     checkpoint,
                     facts,
+                    { connectionLost },
                 ),
                 checkpoint,
                 facts,

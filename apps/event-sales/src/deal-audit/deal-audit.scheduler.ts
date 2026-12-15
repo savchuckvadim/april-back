@@ -28,6 +28,7 @@ import {
     DealAuditOptions,
     DealAuditService,
 } from './services/deal-audit.service';
+import { CronOncePerCluster } from '@lib/core/schedule';
 
 /**
  * Тик планировщика. Частота ТИКА фиксирована, а когда аудировать ПОРТАЛ —
@@ -83,6 +84,7 @@ export class DealAuditScheduler implements OnApplicationBootstrap {
         void this.reportRoster();
     }
 
+    @CronOncePerCluster('event-sales-deal-audit')
     @Cron(AUDIT_CRON, { name: 'event-sales-deal-audit' })
     @CallSource('cron:event-sales-deal-audit', 'Крон: аудит сделок')
     async tick(): Promise<void> {

@@ -3,6 +3,7 @@ import { Cron } from '@nestjs/schedule';
 import { CallSource } from '@lib/core/call-context';
 import { TranscriptionBudgetAlertUseCase } from '../use-cases/transcription-budget-alert.use-case';
 import { CallReportDomainRosterService } from './call-report-domain-roster.service';
+import { CronOncePerCluster } from '@lib/core/schedule';
 
 /**
  * Раз в час на 19-й минуте: не совпадает с получасовыми кронами event-sales
@@ -29,6 +30,7 @@ export class TranscriptionBudgetAlertScheduler {
         private readonly alert: TranscriptionBudgetAlertUseCase,
     ) {}
 
+    @CronOncePerCluster(TRANSCRIPTION_BUDGET_ALERT_CRON_NAME)
     @Cron(TRANSCRIPTION_BUDGET_ALERT_CRON, {
         name: TRANSCRIPTION_BUDGET_ALERT_CRON_NAME,
     })

@@ -23,6 +23,7 @@ import {
 } from '../model/local-clock';
 import { parseWorkCalendar } from '../model/workdays.util';
 import { AiAnalyticsRetentionService } from './services/ai-analytics-retention.service';
+import { CronOncePerCluster } from '@lib/core/schedule';
 
 /** Слот ретенции: ежедневно 04:30 по часам портала — после ночных конвейеров. */
 export const AI_ANALYTICS_RETENTION_LOCAL_HOUR: AiLocalSlot = {
@@ -56,6 +57,7 @@ export class AiAnalyticsRetentionScheduler {
         private readonly retention: AiAnalyticsRetentionService,
     ) {}
 
+    @CronOncePerCluster('ai-analytics-retention')
     @Cron(AI_ANALYTICS_RETENTION_CRON)
     async tick(): Promise<void> {
         await this.runDue();

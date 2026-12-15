@@ -49,6 +49,19 @@ export class MethodologyCheckpointFactsDto
         maxItems: CHECKPOINT_FACTS_CONDITIONS_MAX,
     })
     deny?: MethodologyConditionDto[];
+
+    @ApiPropertyOptional({
+        description:
+            'Спор ответа модели с итогами разговора решают итоги: сработал ' +
+            'deny — пункт «пропущен», сработал confirm — «выполнен» (и у ' +
+            'спорного или неустойчивого ответа модели). Не сработал ни один ' +
+            'список или сработали оба — остаётся ответ модели. Не задано — ' +
+            'пункт при споре «спорно», как раньше.',
+        type: Boolean,
+        enum: [true],
+        example: true,
+    })
+    decide?: true;
 }
 
 /** Формулировка «не сделано», устойчивость и сверка с фактами пункта. */

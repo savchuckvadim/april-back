@@ -3,6 +3,7 @@ import { Cron } from '@nestjs/schedule';
 import { CallSource } from '@lib/core/call-context';
 import { PortalAiSettingsService } from '@lib/portal-lib/store/ai-settings/portal-ai-settings.service';
 import { SendCallReportWeeklyUseCase } from '@lib/call-lib/call-report/weekly-report/send-call-report-weekly.use-case';
+import { CronOncePerCluster } from '@lib/core/schedule';
 
 /**
  * Недельный Excel-отчёт по звонкам: пятница, 19:00 МСК (16:00 UTC —
@@ -21,6 +22,7 @@ export class CallReportWeeklyScheduler {
         private readonly sendWeekly: SendCallReportWeeklyUseCase,
     ) {}
 
+    @CronOncePerCluster('call-report-weekly')
     @Cron('0 16 * * 5', { name: 'call-report-weekly' })
     @CallSource('cron:call-report-weekly', 'Крон: недельная сводка по звонкам')
     async tick(): Promise<void> {

@@ -10,6 +10,7 @@ import {
 } from '@lib/portal-lib/store/app-settings';
 import { LeadIntakeRescueService } from './lead-intake-rescue.service';
 import { PortalWorkingHoursService } from '@lib/portal-working-hours';
+import { CronOncePerCluster } from '@lib/core/schedule';
 
 const LOCK_KEY = 'lead-request:intake-rescue-lock';
 const LOCK_TTL_SEC = 25 * 60;
@@ -39,6 +40,7 @@ export class LeadIntakeRescueScheduler {
         private readonly workingHours: PortalWorkingHoursService,
     ) {}
 
+    @CronOncePerCluster('lead-intake-rescue')
     @Cron(RESCUE_CRON, { name: 'lead-intake-rescue' })
     @CallSource('cron:lead-intake-rescue', 'Крон: подстраховка приёма заявок')
     async tick(): Promise<void> {

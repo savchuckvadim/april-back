@@ -16,6 +16,7 @@ import { PortalAppSettingsService } from '@lib/portal-lib/store/app-settings';
 import { PortalRateLimitResolver } from './lib/portal-rate-limit.resolver';
 import { PortalBitrixAuthModeResolver } from './lib/portal-bitrix-auth-mode.resolver';
 import { fillPortalGapsFromInternal } from './lib/portal-gap-fill';
+import { MarketplacePortalResolver } from './lib/marketplace-portal.resolver';
 import { PBX_INIT_STEP, countInit, timeInitStep } from './lib/pbx-init-metrics';
 
 /**
@@ -30,9 +31,9 @@ const INTERNAL_PORTAL_TTL_MS = 60_000;
  *
  * 1. МАРКЕТПЛЕЙС (приоритетный, если у домена есть активная установка
  *    в marketplace_installs): OAuth access_token с авто-refresh через
- *    MarketplaceTokenService; портал синтезируется из локальной portals —
- *    legacy online-API и вебхук НЕ используются (у маркетплейс-порталов
- *    их нет). Отключается env PBX_MARKETPLACE_AUTH_FIRST=false.
+ *    MarketplaceTokenService; модель портала та же, что на вебхуке
+ *    (MarketplacePortalResolver), но запросы идут токеном. Отключается
+ *    env PBX_MARKETPLACE_AUTH_FIRST=false.
  *
  * 2. LEGACY: портал из online-API (кэш Redis) + вебхук (BxAuthType.HOOK) —
  *    без изменений.
@@ -74,7 +75,14 @@ export class PBXService {
             appSettings,
             this.logger,
         );
+        this.marketplacePortals = new MarketplacePortalResolver(
+            portal,
+            this.logger,
+        );
     }
+
+    /** Модель портала для OAuth-пути — та же, что на вебхуке. */
+    private readonly marketplacePortals: MarketplacePortalResolver;
 
     /** Лимит запросов портала к Битриксу — из его настроек. */
     private readonly rateLimits: PortalRateLimitResolver;
@@ -125,6 +133,21 @@ export class PBXService {
         return timeInitStep(PBX_INIT_STEP.total, () =>
             this.initSteps(domain, BxAuthType.HOOK, false),
         );
+    }
+
+    /**
+     * Только токен установленного приложения, какой бы режим ни стоял у
+     * портала. Нужен проверке перед переводом портала на OAuth: пробные
+     * вызовы должны идти именно тем путём, на который переключаем.
+     * @throws без MarketplaceCoreModule, без установки или живого токена
+     */
+    async initApp(domain: string) {
+        if (!this.marketplaceToken) {
+            throw new Error('OAuth-путь недоступен: нет MarketplaceCoreModule');
+        }
+        countInit(domain);
+        const internalPortal = await this.getInternalPortal(domain);
+        return this.initMarketplace(domain, internalPortal);
     }
 
     /** Шаги init — каждый со своим замером (см. pbx-init-metrics). */
@@ -287,7 +310,7 @@ export class PBXService {
         }
     }
 
-    /** OAuth-путь маркетплейса: без online-API и вебхука */
+    /** OAuth-путь: запросы токеном приложения, модель портала — как на вебхуке */
     private async initMarketplace(domain: string, internalPortal?: IPortal) {
         const accessToken = await this.marketplaceToken!.getFreshAccessToken({
             domain,
@@ -304,28 +327,15 @@ export class PBXService {
         const install = await this.marketplaceAuth?.findActiveInstall({
             domain,
         });
-        const portal = this.buildMarketplacePortal(domain, install?.portals.id);
+        const portal = await this.marketplacePortals.resolve(
+            domain,
+            internalPortal,
+            install?.portals.id !== undefined
+                ? Number(install.portals.id)
+                : undefined,
+        );
         const PortalModel = this.modelFactory.create(portal);
 
         return { bitrix, portal, PortalModel, internalPortal };
-    }
-
-    /**
-     * Синтезированный IPortal маркетплейс-портала: идентичность — локальная
-     * таблица portals (id нужен зеркалам PortalDB); вебхук-полей нет —
-     * потребители маркетплейс-пути работают только через bitrix (OAuth).
-     */
-    private buildMarketplacePortal(domain: string, portalId?: bigint): IPortal {
-        return {
-            domain,
-            id: portalId !== undefined ? Number(portalId) : undefined,
-            apiKey: '',
-            key: '',
-            C_REST_WEB_HOOK_URL: '',
-            C_REST_CLIENT_SECRET: '',
-            C_REST_CLIENT_ID: '',
-            deals: [],
-            measures: [],
-        };
     }
 }

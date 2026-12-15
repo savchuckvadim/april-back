@@ -13,6 +13,7 @@ import {
     XoDispatchRescueService,
     XoRescueOptions,
 } from './xo-dispatch-rescue.service';
+import { CronOncePerCluster } from '@lib/core/schedule';
 
 const LOCK_KEY = 'event-sales:xo-dispatch-rescue-lock';
 const LOCK_TTL_SEC = 25 * 60;
@@ -41,6 +42,7 @@ export class XoDispatchRescueScheduler {
         private readonly workingHours: PortalWorkingHoursService,
     ) {}
 
+    @CronOncePerCluster('xo-dispatch-rescue')
     @Cron(RESCUE_CRON, { name: 'xo-dispatch-rescue' })
     @CallSource('cron:xo-dispatch-rescue', 'Крон: подстраховка ХО')
     async tick(): Promise<void> {

@@ -9,6 +9,7 @@ import {
 import { CallPageLinksRepairUseCase } from '../use-cases/call-page-links-repair.use-case';
 import { linksRepairSummaryLine } from '../use-cases/call-page-links-repair.util';
 import { CallReportDomainRosterService } from './call-report-domain-roster.service';
+import { CronOncePerCluster } from '@lib/core/schedule';
 
 const LOCK_KEY = 'call-report:analysis-repair-lock';
 const LOCK_TTL_SEC = 55 * 60;
@@ -61,6 +62,7 @@ export class CallAnalysisRepairScheduler {
         private readonly linksRepair: CallPageLinksRepairUseCase,
     ) {}
 
+    @CronOncePerCluster(CALL_ANALYSIS_REPAIR_CRON_NAME)
     @Cron(CALL_ANALYSIS_REPAIR_CRON, { name: CALL_ANALYSIS_REPAIR_CRON_NAME })
     @CallSource(
         `cron:${CALL_ANALYSIS_REPAIR_CRON_NAME}`,
