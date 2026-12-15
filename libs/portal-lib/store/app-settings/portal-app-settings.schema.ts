@@ -42,6 +42,10 @@ import {
 } from './lib/report-view-labels.const';
 import { REPORT_VIEW_BREAKDOWN_LIMITS } from './lib/report-view-breakdowns.const';
 import {
+    REPORT_VIEW_TABLE_DEFAULTS,
+    REPORT_VIEW_TABLE_HEADER_OPTIONS,
+} from './lib/report-view-table.const';
+import {
     REPORT_DAY_STORE_MODE,
     REPORT_DAY_STORE_MODE_OPTIONS,
 } from './lib/report-day-store.const';
@@ -1101,6 +1105,34 @@ export const PORTAL_APP_SETTINGS_SCHEMA = {
                 'читает. Меняется на странице «Настройки отчёта».',
             type: 'boolean',
             default: false,
+        }),
+        // Вид таблиц отчёта по умолчанию (решение владельца 15.12.2026): для
+        // тех, кто не менял «Мою таблицу». Меняет только суперпользователь.
+        reportViewTableGroups: setting({
+            code: 'report_view_table_groups',
+            name: 'Вид отчёта: группы колонок в шапке таблиц',
+            description:
+                'Вид таблиц по умолчанию для сотрудников, которые не меняли ' +
+                'свою «Мою таблицу». Включено — над колонками строка групп ' +
+                '(«Звонки по длительности», «Документы», «Итоги сделки» и ' +
+                'т. п.). Выключено (по умолчанию) — шапка в одну строку, как ' +
+                'до 15.12. Личный выбор сотрудника главнее. Меняет ' +
+                'суперпользователь на странице «Настройки отчёта».',
+            type: 'boolean',
+            default: REPORT_VIEW_TABLE_DEFAULTS.groups,
+        }),
+        reportViewTableHeader: setting({
+            code: 'report_view_table_header',
+            name: 'Вид отчёта: шапка таблиц',
+            description:
+                'Вид шапки таблиц по умолчанию для сотрудников, которые не ' +
+                'меняли свою «Мою таблицу»: полные названия (по умолчанию, ' +
+                'как раньше), короткие названия или иконки. Личный выбор ' +
+                'сотрудника главнее. Меняет суперпользователь на странице ' +
+                '«Настройки отчёта».',
+            type: 'string',
+            default: REPORT_VIEW_TABLE_DEFAULTS.header,
+            options: REPORT_VIEW_TABLE_HEADER_OPTIONS,
         }),
         reportViewUpdatedBy: setting({
             code: 'report_view_updated_by',

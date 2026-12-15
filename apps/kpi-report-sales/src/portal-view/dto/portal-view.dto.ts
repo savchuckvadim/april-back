@@ -4,8 +4,10 @@ import {
     REPORT_VIEW_LABEL_LIMITS,
     REPORT_VIEW_PLAN_COLUMN_CODES,
     REPORT_VIEW_TAB_CODES,
+    REPORT_VIEW_TABLE_HEADERS,
     type ReportViewPlanColumnCode,
     type ReportViewTabCode,
+    type ReportViewTableHeader,
 } from '@lib/portal-lib/store/app-settings';
 import { CallViewSettingsDto } from '../../ai-analytics/call-view/dto/call-view.dto';
 import {
@@ -184,6 +186,28 @@ export class PortalViewStateDto implements PortalViewState {
         example: true,
     })
     clientTypeCommerceMerge?: boolean;
+
+    @ApiProperty({
+        description:
+            'Вид таблиц по умолчанию: группы колонок в шапке («Звонки по ' +
+            'длительности», «Документы», «Итоги сделки» над колонками). ' +
+            'Действует у сотрудников, которые не меняли свою «Мою таблицу». ' +
+            'Выключено (по умолчанию) — шапка в одну строку, как до 15.12.',
+        type: Boolean,
+        example: false,
+    })
+    tableGroups: boolean;
+
+    @ApiProperty({
+        description:
+            'Вид шапки таблиц по умолчанию: полные названия (по умолчанию), ' +
+            'короткие названия или иконки. Действует у сотрудников, которые ' +
+            'не меняли свою «Мою таблицу».',
+        type: String,
+        enum: [...REPORT_VIEW_TABLE_HEADERS],
+        example: 'full',
+    })
+    tableHeaderMode: ReportViewTableHeader;
 
     @ApiProperty({
         description:
@@ -433,6 +457,15 @@ export class PortalViewResponseDto {
         example: false,
     })
     canEdit: boolean;
+
+    @ApiProperty({
+        description:
+            'Может ли пользователь менять вид таблиц портала по умолчанию ' +
+            '(группы колонок, шапка): только суперпользователь.',
+        type: Boolean,
+        example: false,
+    })
+    canEditTableView: boolean;
 
     @ApiProperty({
         description:

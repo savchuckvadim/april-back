@@ -140,6 +140,18 @@ const CONTRACT: Record<
         type: 'boolean',
         default: false,
     },
+    // Вид таблиц по умолчанию (15.12.2026): групп нет, полные названия —
+    // как до 15.12.
+    reportViewTableGroups: {
+        code: 'report_view_table_groups',
+        type: 'boolean',
+        default: false,
+    },
+    reportViewTableHeader: {
+        code: 'report_view_table_header',
+        type: 'string',
+        default: 'full',
+    },
     // Дайджест: задачи Битрикса рядом с «План CRM» (12.12.2026) — выключено.
     digestTasksEnabled: {
         code: 'digest_tasks_enabled',

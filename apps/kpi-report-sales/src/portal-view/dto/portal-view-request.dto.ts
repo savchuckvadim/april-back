@@ -18,8 +18,10 @@ import {
     REPORT_VIEW_COMMON_TAB_NAMES,
     REPORT_VIEW_PLAN_COLUMN_CODES,
     REPORT_VIEW_TAB_CODES,
+    REPORT_VIEW_TABLE_HEADERS,
     type ReportViewPlanColumnCode,
     type ReportViewTabCode,
+    type ReportViewTableHeader,
 } from '@lib/portal-lib/store/app-settings';
 import { AiRequestBaseDto } from '../../ai-analytics/dto/ai-request-base.dto';
 import {
@@ -278,6 +280,33 @@ export class PortalViewSaveRequestDto
     @IsOptional()
     @IsBoolean()
     clientTypeCommerceMerge?: boolean;
+
+    @ApiPropertyOptional({
+        description:
+            'Вид таблиц по умолчанию у всех на портале, кто не менял свою ' +
+            '«Мою таблицу»: true — группы колонок в шапке, false — шапка в ' +
+            'одну строку. Меняет только суперпользователь.',
+        type: Boolean,
+        example: false,
+    })
+    @IsOptional()
+    @IsBoolean()
+    tableGroups?: boolean;
+
+    @ApiPropertyOptional({
+        description:
+            'Вид шапки таблиц по умолчанию у всех на портале, кто не менял ' +
+            'свою «Мою таблицу»: полные названия, короткие названия или ' +
+            'иконки. Меняет только суперпользователь.',
+        type: String,
+        enum: [...REPORT_VIEW_TABLE_HEADERS],
+        example: 'full',
+    })
+    @IsOptional()
+    @IsIn([...REPORT_VIEW_TABLE_HEADERS], {
+        message: PORTAL_VIEW_MESSAGES.tableHeaderMode,
+    })
+    tableHeaderMode?: ReportViewTableHeader;
 
     @ApiPropertyOptional({
         description:

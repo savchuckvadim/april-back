@@ -4,6 +4,7 @@ import type {
     PortalAppSettingsPatch,
     PortalAppSettingsValues,
     ReportViewLabels,
+    ReportViewTableHeader,
     ReportViewPlanColumnCode,
     ReportViewTabCode,
     ReportViewTagColumn,
@@ -33,6 +34,9 @@ export const PORTAL_VIEW_SETTING_KEYS = [
     'reportViewTagColumns',
     'reportViewClientTypeSplit',
     'reportViewClientTypeCommerceMerge',
+    // Вид таблиц по умолчанию (группы колонок, шапка): та же страница настроек.
+    'reportViewTableGroups',
+    'reportViewTableHeader',
     'reportViewUpdatedBy',
     'reportViewUpdatedAt',
     // Вид разбора звонка (CALL_VIEW_SETTING_KEYS): та же страница настроек.
@@ -105,6 +109,13 @@ export interface PortalViewState extends PortalViewLabelsState {
      * «прочих». Поле есть только у включённого — иначе ответ прежний.
      */
     clientTypeCommerceMerge?: boolean;
+    /**
+     * Вид таблиц по умолчанию: группы колонок в шапке. Для тех, кто не
+     * менял свою «Мою таблицу»; не задано — выключено (как до 15.12).
+     */
+    tableGroups: boolean;
+    /** Вид шапки таблиц по умолчанию; не задано — полные названия. */
+    tableHeaderMode: ReportViewTableHeader;
     /** Вид разбора звонка: раскладка и что скрыто; не задано — прежний вид. */
     callView: CallViewSettings;
     /** «Фамилия Имя» того, кто менял последним; null — не меняли. */
@@ -125,6 +136,10 @@ export interface PortalViewChanges extends Partial<PortalViewLabelsState> {
     clientTypeSplit?: string[];
     /** «ИП, физлица и адвокаты — коммерция» в разрезе по типу клиента. */
     clientTypeCommerceMerge?: boolean;
+    /** Группы колонок в шапке по умолчанию (только суперпользователь). */
+    tableGroups?: boolean;
+    /** Вид шапки таблиц по умолчанию (только суперпользователь). */
+    tableHeaderMode?: ReportViewTableHeader;
     /** Только переданные поля вида разбора; пустой объект не передаётся. */
     callView?: Partial<CallViewSettings>;
 }
