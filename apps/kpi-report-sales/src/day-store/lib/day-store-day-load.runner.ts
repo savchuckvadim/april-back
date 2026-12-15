@@ -1,17 +1,11 @@
-import type { Logger } from '@nestjs/common';
+import { KPI_DAY_SYNC_STATUS, type KpiDaySyncState } from '@lib/kpi-day-store';
 import {
-    KPI_DAY_SYNC_STATUS,
-    type KpiDaySyncRepository,
-    type KpiDaySyncSource,
-    type KpiDaySyncState,
-    type KpiDayStorePortalResolver,
-} from '@lib/kpi-day-store';
-import {
+    DAY_STORE_BUSY_REASON,
     DAY_STORE_DAY_PAUSE_MS,
+    DAY_STORE_LOCK_NO_WAIT,
     DAY_STORE_LOCK_WAIT,
     DAY_STORE_LOG_TAG,
 } from '../constants/day-store.const';
-import type { DayStoreLockService } from '../services/day-store-lock.service';
 import {
     DAY_STORE_BITRIX_FAILURE,
     classifyBitrixFailure,
@@ -28,54 +22,18 @@ import {
     type DayStoreSyncOptions,
     type DayStoreSyncOutcome,
 } from './day-store-sync.types';
+import type {
+    DayLoadRunnerDeps,
+    DayLoadStrategy,
+    DayLoadTarget,
+} from './day-store-day-load.types';
 
-/** Что грузим: портал, день, прежнее состояние, часы, флаги и момент начала. */
-export interface DayLoadTarget {
-    portalId: bigint;
-    domain: string;
-    day: string;
-    state: KpiDaySyncState | null;
-    now: () => Date;
-    force: boolean;
-    startedAt: Date;
-    /** День уже прошёл (по поясу портала). */
-    past: boolean;
-}
-
-/** Итог чтения и записи дня: строк, строка журнала, что сделать после «ok». */
-export interface DayLoadOutcome {
-    rows: number;
-    line: string;
-    after?: () => Promise<void>;
-}
-
-/** Источник дня (записи или телефония): чтение, защита, запись. */
-export interface DayLoadStrategy<C> {
-    source: KpiDaySyncSource;
-    /** Как называть в журнале: '' (записи) или ' звонки'. */
-    title: string;
-    /** Битрикс — один раз на вызов, лениво. */
-    openContext: () => Promise<C>;
-    /**
-     * Прочитать, проверить и записать день. `written` — запись уже
-     * зафиксирована: передаётся пересчёт числа строк на случай сбоя дальше.
-     */
-    load: (
-        context: C,
-        target: DayLoadTarget,
-        written: (recount: () => Promise<void>) => void,
-    ) => Promise<DayLoadOutcome>;
-}
-
-export interface DayLoadRunnerDeps {
-    portals: Pick<KpiDayStorePortalResolver, 'requirePortalId'>;
-    syncs: Pick<
-        KpiDaySyncRepository,
-        'findDay' | 'upsertDay' | 'setEmptyReadMark'
-    >;
-    locks: Pick<DayStoreLockService, 'acquire' | 'release'>;
-    logger: Pick<Logger, 'log' | 'warn' | 'error'>;
-}
+export type {
+    DayLoadOutcome,
+    DayLoadRunnerDeps,
+    DayLoadStrategy,
+    DayLoadTarget,
+} from './day-store-day-load.types';
 
 /** Исходы, после которых остальные дни вызова не читаются. */
 const STOPPERS: ReadonlySet<DayStoreSyncOutcome> = new Set([
@@ -143,6 +101,7 @@ export class DayStoreDayLoadRunner {
                     force: options.force === true,
                     startedAt: now(),
                     past: day < today,
+                    noLockWait: options.noLockWait === true,
                 },
                 strategy,
                 contextOf,
@@ -196,7 +155,16 @@ export class DayStoreDayLoadRunner {
     ): Promise<DayStoreDayResult> {
         const { portalId, domain, day, state, now } = target;
         const head = `${DAY_STORE_LOG_TAG} ${domain} ${day}${strategy.title}`;
-        const lock = await this.deps.locks.acquire(domain, DAY_STORE_LOCK_WAIT);
+        const lock = await this.deps.locks.acquire(
+            domain,
+            target.noLockWait ? DAY_STORE_LOCK_NO_WAIT : DAY_STORE_LOCK_WAIT,
+        );
+        if (!lock && target.noLockWait) {
+            this.deps.logger.log(
+                `${head}: не читаем — ${DAY_STORE_BUSY_REASON}`,
+            );
+            return { day, outcome: DAY_STORE_SYNC_OUTCOME.busy, rows: 0 };
+        }
         if (!lock) {
             const message = 'замок записи портала занят дольше 5 минут';
             this.deps.logger.error(`${head}: ${message}`);
@@ -266,7 +234,12 @@ export class DayStoreDayLoadRunner {
         const message = error instanceof Error ? error.message : String(error);
         const kind = classifyBitrixFailure(error);
         if (kind) {
-            this.deps.logger.warn(`${head}: не загружен, ${kind} — ${message}`);
+            // Нет доступа — обычное состояние портала: без warn на каждый день.
+            const level =
+                kind === DAY_STORE_BITRIX_FAILURE.retryLater ? 'warn' : 'log';
+            this.deps.logger[level](
+                `${head}: не загружен, ${kind} — ${message}`,
+            );
             return {
                 day,
                 outcome:

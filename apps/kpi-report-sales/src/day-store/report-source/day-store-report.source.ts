@@ -1,25 +1,14 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { QueueDispatcherService } from '@/modules/queue';
 import {
-    daysInRange,
-    KPI_DAY_STORE_JOB_KIND,
-    KPI_DAY_STORE_JOB_NAME,
-    KPI_DAY_STORE_QUEUE,
-    KPI_DAY_STORE_REREAD_JOB_OPTIONS,
-    KPI_DAY_STORE_SYNC_REASON,
-    kpiDayStoreRereadJobId,
     KpiCallFactRepository,
     KpiEventFactRepository,
     type KpiCallCounts,
-    type KpiDayStoreRangeJob,
 } from '@lib/kpi-day-store';
 import { REPORT_DAY_STORE_MODE } from '@lib/portal-lib/store/app-settings';
 import {
     DAY_STORE_CHECK_DUE_HISTORY_DAYS,
     DAY_STORE_REPORT_LOG_TAG,
-    DAY_STORE_REPORT_REREAD_MAX_DAYS,
 } from '../constants/day-store.const';
-import { portalToday } from '../lib/day-store-clock.util';
 import type { StoredReportFacts } from '../lib/stored-report.util';
 import { DayStoreModeReader } from '../services/day-store-mode.reader';
 import {
@@ -27,6 +16,10 @@ import {
     DayStoreReadinessGate,
     type DayStoreReportKind,
 } from './day-store-readiness.gate';
+import {
+    DayStoreRereadScheduler,
+    type DayStoreRereadQuery,
+} from './day-store-reread.scheduler';
 
 /** Что просит отчёт: портал, период (дни включительно), сотрудники. */
 export interface DayStoreReportQuery {
@@ -57,7 +50,8 @@ const numericIds = (
  * (`DayStoreReadinessGate`); иначе — null и строка в журнал «почему».
  * Любое исключение пути хранилища (дочитка, замок, Prisma) — тоже null с
  * причиной (warn): отчёт тогда считается из Битрикса, как раньше.
- * «Пересчитать» — джоба перечитки в очередь хранилища. Без bitrix-состояния.
+ * «Пересчитать» — перечитка цепочкой по месяцам в очереди хранилища (и
+ * отметка «идёт перечитка»). Без bitrix-состояния.
  */
 @Injectable()
 export class DayStoreReportSource {
@@ -68,7 +62,7 @@ export class DayStoreReportSource {
         private readonly gate: DayStoreReadinessGate,
         private readonly facts: KpiEventFactRepository,
         private readonly calls: KpiCallFactRepository,
-        private readonly dispatcher: QueueDispatcherService,
+        private readonly rereads: DayStoreRereadScheduler,
     ) {}
 
     /** Отчёт портала читает из хранилища (режим `on`); сбой чтения — нет. */
@@ -132,54 +126,22 @@ export class DayStoreReportSource {
     }
 
     /**
-     * «Пересчитать» в режиме `on`: перечитка дней периода (до сегодня, не
-     * длиннее 93 дней) джобой очереди хранилища — jobId по порталу,
-     * периоду и источнику, дубли схлопываются. Сбой постановки — warn.
+     * «Пересчитать» в режиме `on`: перечитка дней периода цепочкой по
+     * месяцам в очереди хранилища (`DayStoreRereadScheduler`).
      */
-    async requestReread(
-        query: Pick<DayStoreReportQuery, 'domain' | 'from' | 'to' | 'now'>,
+    requestReread(
+        query: DayStoreRereadQuery,
         kind: DayStoreReportKind,
     ): Promise<void> {
-        const today = portalToday(query.domain, query.now ?? new Date());
-        const to = query.to < today ? query.to : today;
-        if (query.from > to) return;
-        const head = `${DAY_STORE_REPORT_LOG_TAG} ${query.domain} ${kind} ${query.from}…${to}`;
-        if (daysInRange(query.from, to) > DAY_STORE_REPORT_REREAD_MAX_DAYS) {
-            this.logger.warn(
-                `${head}: «Пересчитать» длиннее ${DAY_STORE_REPORT_REREAD_MAX_DAYS} дней — перечитка не поставлена`,
-            );
-            return;
-        }
-        const job: KpiDayStoreRangeJob = {
-            kind: KPI_DAY_STORE_JOB_KIND.range,
-            domain: query.domain,
-            from: query.from,
-            to,
-            reason: KPI_DAY_STORE_SYNC_REASON.report,
-            stamp: KPI_DAY_STORE_SYNC_REASON.report,
-            chain: [],
-            sources: [kind],
-        };
-        try {
-            await this.dispatcher.dispatch<KpiDayStoreRangeJob>(
-                KPI_DAY_STORE_QUEUE,
-                KPI_DAY_STORE_JOB_NAME,
-                job,
-                kpiDayStoreRereadJobId(
-                    query.domain,
-                    { from: query.from, to },
-                    kind,
-                ),
-                KPI_DAY_STORE_REREAD_JOB_OPTIONS,
-            );
-            this.logger.log(
-                `${head}: перечитка поставлена в очередь хранилища`,
-            );
-        } catch (error) {
-            this.logger.warn(
-                `${head}: перечитка не поставлена — ${(error as Error).message}`,
-            );
-        }
+        return this.rereads.request(query, kind);
+    }
+
+    /** Перечитка периода по «Пересчитать» ещё идёт — хранилищу не верим. */
+    rereading(
+        query: DayStoreRereadQuery,
+        kind: DayStoreReportKind,
+    ): Promise<boolean> {
+        return this.rereads.inProgress(query, kind);
     }
 
     /** Любое исключение пути хранилища — warn с причиной и null (из Битрикса). */

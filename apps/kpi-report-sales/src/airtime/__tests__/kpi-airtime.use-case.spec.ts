@@ -92,10 +92,8 @@ describe('AirtimeStatisticUseCase', () => {
                 '>CALL_START_DATE': '2026-07-01T00:00:00+03:00',
                 '<CALL_START_DATE': '2026-07-31T23:59:59+03:00',
                 '>CALL_DURATION': 0,
-                // Постраничное чтение по ключу: строки после последнего ID.
-                '>ID': 0,
             },
-            SORT: 'ID',
+            SORT: 'CALL_START_DATE',
             ORDER: 'ASC',
             start: 0,
         });
@@ -169,7 +167,7 @@ describe('AirtimeStatisticUseCase', () => {
         expect(result.users).toHaveLength(2);
     });
 
-    it('проходит по страницам по ключу ID (>ID последней строки, start 0) и собирает все строки', async () => {
+    it('проходит по страницам пагинации через next и собирает все строки', async () => {
         const api = createApiMock([
             { result: [row('1', 10, 1, 'a', 101)], next: 50 },
             { result: [row('1', 20, 1, 'b', 205)], next: 100 },
@@ -187,18 +185,12 @@ describe('AirtimeStatisticUseCase', () => {
         expect(api.call).toHaveBeenNthCalledWith(
             2,
             'voximplant.statistic.get',
-            expect.objectContaining({
-                FILTER: expect.objectContaining({ '>ID': 101 }) as object,
-                start: 0,
-            }),
+            expect.objectContaining({ start: 50 }),
         );
         expect(api.call).toHaveBeenNthCalledWith(
             3,
             'voximplant.statistic.get',
-            expect.objectContaining({
-                FILTER: expect.objectContaining({ '>ID': 205 }) as object,
-                start: 0,
-            }),
+            expect.objectContaining({ start: 100 }),
         );
         expect(result.rowsFetched).toBe(3);
         expect(result.truncated).toBe(false);
@@ -244,7 +236,7 @@ describe('AirtimeStatisticUseCase', () => {
         expect(ivan?.airtimeSeconds).toBe(15);
     });
 
-    it('старый путь: на тех же строках числа не изменились — одна страница и те же строки по ключу дают один итог', async () => {
+    it('старый путь: одна страница и те же строки по страницам дают один итог', async () => {
         const rows = [
             row('1', 60, 1, 'p1', 11),
             row('1', 30, 2, 'p2', 12),
@@ -260,11 +252,11 @@ describe('AirtimeStatisticUseCase', () => {
             return (await useCase.get(createDto())).users;
         };
         const onePage = await run([{ result: rows, total: 4 }]);
-        const byKey = await run([
+        const paged = await run([
             { result: rows.slice(0, 2), next: 2, total: 4 },
-            { result: rows.slice(2), total: 2 },
+            { result: rows.slice(2), total: 4 },
         ]);
-        expect(byKey).toEqual(onePage);
+        expect(paged).toEqual(onePage);
         expect(onePage[0]).toEqual(
             expect.objectContaining({ callsCount: 3, airtimeSeconds: 100 }),
         );

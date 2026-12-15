@@ -21,9 +21,9 @@ export const VOXIMPLANT_STATISTIC_METHOD = 'voximplant.statistic.get';
 
 /** Страница статистики потеряна (дроп лимитера/обрыв) — отчёт был бы неполным. */
 export class AirtimePageDroppedError extends Error {
-    constructor(afterId: number) {
+    constructor(pageStart: number) {
         super(
-            `${VOXIMPLANT_STATISTIC_METHOD}: страница (после ID=${afterId}) ` +
+            `${VOXIMPLANT_STATISTIC_METHOD}: страница (start=${pageStart}) ` +
                 'потеряна — ответ Битрикс без поля result (дроп rate-limiter ' +
                 'или обрыв). Отчёт был бы неполным, расчёт остановлен.',
         );
@@ -32,8 +32,8 @@ export class AirtimePageDroppedError extends Error {
 }
 
 /**
- * Собрано меньше строк, чем Битрикс насчитал по фильтру на первой странице
- * (или больше там, где окно закрыто) — выгрузка недостоверна.
+ * Закрытое окно: уникальных строк собрано не столько, сколько Битрикс
+ * насчитал по фильтру на первой странице, — выгрузка недостоверна.
  */
 export class VoximplantTotalMismatchError extends Error {
     constructor(
@@ -75,15 +75,13 @@ export interface AirtimeFetchResult {
 export interface VoximplantFetchOptions {
     /** Портал — для предупреждений в журнале. */
     portal?: string;
-    /**
-     * Путь хранилища: недобор против total и ответ без растущего ID —
-     * ошибки. Без него (старый путь эфира и дайджеста) — предупреждение и
-     * итог по прочитанному, как раньше.
-     */
-    strict?: boolean;
     /** total первой страницы больше — сразу ошибка, без выкачки. */
     maxTotal?: number;
-    /** Окно закрыто: собрано должно ровно совпасть с total (иначе — не меньше). */
+    /**
+     * Окно закрыто (прошлый день хранилища): уникальных строк должно быть
+     * ровно `total` первой страницы, иначе ошибка. Без него недобор —
+     * предупреждение и итог по прочитанному, как раньше.
+     */
     exactTotal?: boolean;
     /** Пауза между страницами (фоновые загрузки), мс. */
     pageDelayMs?: number;
@@ -100,23 +98,15 @@ const rowKey = (row: VoximplantAirtimeRow): string =>
         ? `id:${String(row.ID)}`
         : `call:${row.CALL_ID}`;
 
-/** Наибольший числовой ID страницы; нет — null. */
-const maxIdOf = (page: readonly VoximplantAirtimeRow[]): number | null => {
-    const ids = page
-        .map(row => Number(row.ID))
-        .filter(id => Number.isFinite(id));
-    return ids.length ? Math.max(...ids) : null;
-};
-
 /** Где читали — для журнала: портал и окно выборки. */
 const whereOf = (filter: VoximplantRowsFilter, portal?: string): string =>
     `${portal ? `[${portal}] ` : ''}${VOXIMPLANT_STATISTIC_METHOD} ` +
     `${filter['>CALL_START_DATE']}..${filter['<CALL_START_DATE'] ?? 'сейчас'}`;
 
 /**
- * Сверка собранного с total первой страницы. Недобор — ошибка только при
- * `strict` (хранилище), иначе предупреждение; перебор — ошибка при
- * `exactTotal` (закрытое окно хранилища).
+ * Сверка уникальных строк с total первой страницы: у закрытого окна
+ * (`exactTotal`) любое расхождение — ошибка; иначе недобор —
+ * предупреждение (перебор у идущего окна — новые звонки).
  */
 function checkTotal(
     collected: number,
@@ -124,16 +114,30 @@ function checkTotal(
     options: VoximplantFetchOptions,
     warn: (message: string) => void,
 ): void {
-    const lost = collected < total;
-    const extra = options.exactTotal === true && collected > total;
-    if (!lost && !extra) return;
-    if (extra || options.strict) {
-        throw new VoximplantTotalMismatchError(collected, total);
+    if (options.exactTotal) {
+        if (collected !== total) {
+            throw new VoximplantTotalMismatchError(collected, total);
+        }
+        return;
     }
+    if (collected >= total) return;
     warn(
         `собрано ${collected} строк, а Битрикс насчитал ${total} — ` +
             'итог по прочитанному (как раньше)',
     );
+}
+
+/** total первой страницы (не отдал — null) против предела `maxTotal`. */
+function firstTotal(
+    response: VoximplantStatisticEnvelope,
+    options: VoximplantFetchOptions,
+): number | null {
+    const reported = Number(response.total);
+    if (!Number.isFinite(reported)) return null;
+    if (options.maxTotal !== undefined && reported > options.maxTotal) {
+        throw new VoximplantTotalOverLimitError(reported, options.maxTotal);
+    }
+    return reported;
 }
 
 /**
@@ -153,12 +157,13 @@ export const buildAirtimeFilter = (
 });
 
 /**
- * Пагинированная выгрузка строк статистики (Битрикс отдаёт по 50 строк) —
- * по ключу: `SORT ID ASC` и `>ID` последней строки (новые звонки не
- * сдвигают страницы, как при `start`), повторы по ID отбрасываются,
- * собранное сверяется с `total` первой страницы (см. `checkTotal`). Нет
- * растущего ID: у хранилища — ошибка, у старого пути — чтение со сдвигом.
- * Фильтр — эфира (с порогом длительности) или окно хранилища (все звонки).
+ * Пагинированная выгрузка строк статистики (Битрикс отдаёт по 50 строк):
+ * `SORT CALL_START_DATE ASC`, страницы по `start` — как раньше (сортировка
+ * по ID без близкой нижней границы заставляет Битрикс сканировать таблицу
+ * с начала: секунды на каждое чтение). Повторы по ID на стыке страниц
+ * отбрасываются, уникальные строки сверяются с `total` первой страницы
+ * (см. `checkTotal`). Фильтр — эфира (с порогом длительности) или окно
+ * хранилища (все звонки).
  */
 export async function fetchAirtimeRows(
     bitrixApi: BitrixBaseApi,
@@ -171,18 +176,13 @@ export async function fetchAirtimeRows(
     const seen = new Set<string>();
     let duplicates = 0;
     let total: number | null = null;
-    let afterId = 0;
-    // Запасное чтение старого пути: ID не растёт — дальше со сдвигом.
     let start = 0;
-    let byOffset = false;
     let complete = false;
-    const warn = (message: string): void =>
-        logger.warn(`${whereOf(filter, options.portal)}: ${message}`);
 
     while (!complete && rows.length < maxRows) {
         const response = (await bitrixApi.call(VOXIMPLANT_STATISTIC_METHOD, {
-            FILTER: { ...filter, '>ID': afterId },
-            SORT: 'ID',
+            FILTER: filter,
+            SORT: 'CALL_START_DATE',
             ORDER: 'ASC',
             start,
         })) as VoximplantStatisticEnvelope | null | undefined;
@@ -194,23 +194,10 @@ export async function fetchAirtimeRows(
             typeof response !== 'object' ||
             !('result' in response)
         ) {
-            throw new AirtimePageDroppedError(afterId);
+            throw new AirtimePageDroppedError(start);
         }
         await options.onPage?.(response);
-        if (total === null) {
-            const reported = Number(response.total);
-            total = Number.isFinite(reported) ? reported : null;
-            if (
-                total !== null &&
-                options.maxTotal !== undefined &&
-                total > options.maxTotal
-            ) {
-                throw new VoximplantTotalOverLimitError(
-                    total,
-                    options.maxTotal,
-                );
-            }
-        }
+        if (total === null) total = firstTotal(response, options);
 
         const page = response.result ?? [];
         for (const row of page) {
@@ -224,28 +211,16 @@ export async function fetchAirtimeRows(
         }
         if (!page.length || response.next === undefined) {
             complete = true;
-            break;
-        }
-        // Лимит строк исчерпан — дальше не читаем (truncated), как раньше.
-        if (rows.length >= maxRows) break;
-        const lastId = maxIdOf(page);
-        if (byOffset) {
-            start = response.next;
-        } else if (lastId !== null && lastId > afterId) {
-            afterId = lastId;
-        } else if (options.strict) {
-            // Без растущего ID следующая страница была бы той же самой.
-            throw new AirtimePageDroppedError(afterId);
         } else {
-            warn('в ответе нет растущего ID — дальше чтение со сдвигом');
-            byOffset = true;
             start = response.next;
+            if (options.pageDelayMs) await sleep(options.pageDelayMs);
         }
-        if (options.pageDelayMs) await sleep(options.pageDelayMs);
     }
 
     if (complete && total !== null) {
-        checkTotal(rows.length, total, options, warn);
+        checkTotal(rows.length, total, options, message =>
+            logger.warn(`${whereOf(filter, options.portal)}: ${message}`),
+        );
     }
 
     // Диагностика направлений: гистограмма CALL_TYPE в ответе Bitrix.

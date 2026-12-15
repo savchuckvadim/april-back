@@ -7,7 +7,10 @@ import {
     type KpiDaySyncSource,
 } from '@lib/kpi-day-store';
 import { DayStoreCallsTopUpService } from '../calls/services/day-store-calls-top-up.service';
-import { DAY_STORE_CALLS_READY_GRACE_MS } from '../constants/day-store.const';
+import {
+    DAY_STORE_BUSY_REASON,
+    DAY_STORE_CALLS_READY_GRACE_MS,
+} from '../constants/day-store.const';
 import { portalToday } from '../lib/day-store-clock.util';
 import { unreadyDays } from '../lib/day-store-readiness.util';
 import {
@@ -132,16 +135,24 @@ export class DayStoreReadinessGate {
         return { ready: true, portalId };
     }
 
-    /** Дочитка перед счётом; троттлинг — верим, только если последняя попытка удачна. */
+    /**
+     * Дочитка перед счётом — замок не ждём: занят, значит идёт загрузка,
+     * отчёт из Битрикса. Троттлинг — верим, только если последняя попытка
+     * удачна.
+     */
     private async topUp(
         input: DayStoreGateInput,
         portalId: bigint,
         today: string,
     ): Promise<string | null> {
+        const options = { noLockWait: true };
         const result =
             input.kind === DAY_STORE_REPORT_KIND.calls
-                ? await this.callsTopUp.topUp(input.domain)
-                : await this.eventsTopUp.topUp(input.domain);
+                ? await this.callsTopUp.topUp(input.domain, options)
+                : await this.eventsTopUp.topUp(input.domain, options);
+        if (result.outcome === DAY_STORE_SYNC_OUTCOME.busy) {
+            return DAY_STORE_BUSY_REASON;
+        }
         if (FAILED.has(result.outcome)) {
             return `дочитка не удалась: ${describe(result)}`;
         }

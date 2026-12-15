@@ -119,7 +119,9 @@ describe('DayStoreReadinessGate', () => {
             '2026-12-10',
             'events',
         );
-        expect(eventsTopUp.topUp).toHaveBeenCalledWith(DOMAIN);
+        expect(eventsTopUp.topUp).toHaveBeenCalledWith(DOMAIN, {
+            noLockWait: true,
+        });
     });
 
     it('день не готов (нет загрузки или загружен во время самого дня) — не верим, причина словами', async () => {
@@ -165,7 +167,9 @@ describe('DayStoreReadinessGate', () => {
             '2026-12-13',
             'events',
         );
-        expect(eventsTopUp.topUp).toHaveBeenCalledWith(DOMAIN);
+        expect(eventsTopUp.topUp).toHaveBeenCalledWith(DOMAIN, {
+            noLockWait: true,
+        });
         expect(result.ready).toBe(true);
     });
 
@@ -184,6 +188,22 @@ describe('DayStoreReadinessGate', () => {
         expect(result).toEqual({
             ready: false,
             reason: expect.stringContaining('дочитка не удалась') as string,
+        });
+    });
+
+    it('замок записи занят (идёт загрузка) — сразу из Битрикса, без ожидания', async () => {
+        const { gate, eventsTopUp } = setup(
+            allReady('2026-12-01', '2026-12-13'),
+        );
+        eventsTopUp.topUp.mockResolvedValue({
+            day: TODAY,
+            outcome: DAY_STORE_SYNC_OUTCOME.busy,
+            rows: 0,
+        });
+        const result = await gate.prepare(input({ to: TODAY }));
+        expect(result).toEqual({ ready: false, reason: 'идёт загрузка' });
+        expect(eventsTopUp.topUp).toHaveBeenCalledWith(DOMAIN, {
+            noLockWait: true,
         });
     });
 
@@ -255,7 +275,9 @@ describe('DayStoreReadinessGate', () => {
             '2026-12-13',
             'calls',
         );
-        expect(callsTopUp.topUp).toHaveBeenCalledWith(DOMAIN);
+        expect(callsTopUp.topUp).toHaveBeenCalledWith(DOMAIN, {
+            noLockWait: true,
+        });
         expect(eventsTopUp.topUp).not.toHaveBeenCalled();
     });
 });

@@ -3,6 +3,7 @@ import type { Job } from 'bull';
 import { JobNames, QueueNames } from '@/modules/queue';
 import {
     KPI_DAY_STORE_JOB_OPTIONS,
+    KPI_DAY_STORE_REREAD_JOB_OPTIONS,
     type KpiDayStoreRangeJob,
 } from '@lib/kpi-day-store';
 import type {
@@ -60,6 +61,7 @@ const setup = () => {
     const checks = { check: jest.fn(() => Promise.resolve(null)) };
     const topUps = { topUp: jest.fn(() => Promise.resolve({})) };
     const dispatcher = { dispatch: jest.fn(() => Promise.resolve({})) };
+    const rereadMarks = { release: jest.fn(() => Promise.resolve()) };
     const processor = new DayStoreQueueProcessor(
         sync as never,
         callsSync as never,
@@ -67,8 +69,18 @@ const setup = () => {
         checks as never,
         topUps as never,
         dispatcher as never,
+        rereadMarks as never,
     );
-    return { processor, sync, callsSync, nightly, checks, topUps, dispatcher };
+    return {
+        processor,
+        sync,
+        callsSync,
+        nightly,
+        checks,
+        topUps,
+        dispatcher,
+        rereadMarks,
+    };
 };
 
 describe('DayStoreQueueProcessor', () => {
@@ -240,5 +252,84 @@ describe('DayStoreQueueProcessor', () => {
             ['2026-11-30', '2026-11-29'],
             { skipClosed: false, force: false, waitForLimit: true },
         );
+    });
+
+    it('«Пересчитать» цепочкой: следующий месяц — с опциями перечитки, отметка остаётся до конца цепочки', async () => {
+        const { processor, dispatcher, rereadMarks } = setup();
+        const period = { from: '2026-10-15', to: '2026-11-30' };
+        await processor.handle(
+            jobOf(
+                rangeJob({
+                    reason: 'report',
+                    sources: ['calls'],
+                    period,
+                    chain: [{ from: '2026-10-15', to: '2026-10-31' }],
+                }),
+            ),
+        );
+        expect(dispatcher.dispatch).toHaveBeenCalledWith(
+            QueueNames.KPI_DAY_STORE,
+            JobNames.KPI_DAY_STORE_TASK,
+            expect.objectContaining({
+                from: '2026-10-15',
+                to: '2026-10-31',
+                chain: [],
+                period,
+            }) as Record<string, unknown>,
+            expect.any(String),
+            KPI_DAY_STORE_REREAD_JOB_OPTIONS,
+        );
+        expect(rereadMarks.release).not.toHaveBeenCalled();
+
+        // Последний месяц цепочки — отметка «идёт перечитка» снимается.
+        await processor.handle(
+            jobOf(
+                rangeJob({
+                    reason: 'report',
+                    sources: ['calls'],
+                    period,
+                    from: '2026-10-15',
+                    to: '2026-10-31',
+                }),
+            ),
+        );
+        expect(rereadMarks.release).toHaveBeenCalledWith(
+            DOMAIN,
+            period,
+            'calls',
+        );
+    });
+
+    it('«Пересчитать»: следующий месяц не поставился — отметка снимается сразу', async () => {
+        const { processor, dispatcher, rereadMarks } = setup();
+        const error = jest
+            .spyOn(Logger.prototype, 'error')
+            .mockImplementation(() => undefined);
+        dispatcher.dispatch.mockRejectedValueOnce(
+            new Error('Redis недоступен'),
+        );
+        const period = { from: '2026-10-15', to: '2026-11-30' };
+        await processor.handle(
+            jobOf(
+                rangeJob({
+                    reason: 'report',
+                    sources: ['events'],
+                    period,
+                    chain: [{ from: '2026-10-15', to: '2026-10-31' }],
+                }),
+            ),
+        );
+        expect(rereadMarks.release).toHaveBeenCalledWith(
+            DOMAIN,
+            period,
+            'events',
+        );
+        error.mockRestore();
+    });
+
+    it('история и перечитка из админки отметок не трогают', async () => {
+        const { processor, rereadMarks } = setup();
+        await processor.handle(jobOf(rangeJob()));
+        expect(rereadMarks.release).not.toHaveBeenCalled();
     });
 });

@@ -6,6 +6,8 @@ import {
     type KpiDayStorePortalResolver,
 } from '@lib/kpi-day-store';
 import {
+    DAY_STORE_BUSY_REASON,
+    DAY_STORE_LOCK_NO_WAIT,
     DAY_STORE_LOCK_WAIT,
     DAY_STORE_LOG_TAG,
 } from '../constants/day-store.const';
@@ -27,6 +29,8 @@ export interface DayStoreTopUpRun {
     today: string;
     /** Момент попытки — после взятия замка (не до ожидания). */
     startedAt: Date;
+    /** Путь отчёта: замок не ждать, занят — «идёт загрузка» без строки ошибки. */
+    noLockWait: boolean;
 }
 
 /** Строки состояния дочитки: курсор, первый курсор, неудача. */
@@ -46,7 +50,7 @@ export interface DayStoreTopUpStep {
     sources: DayStoreTopUpSources;
     /** Полная загрузка сегодняшнего дня — первый курсор (без нашего замка). */
     fullLoadToday: (
-        run: Pick<DayStoreTopUpRun, 'domain' | 'today'>,
+        run: Pick<DayStoreTopUpRun, 'domain' | 'today' | 'noLockWait'>,
         now: () => Date,
     ) => Promise<DayStoreDayResult>;
     /** Чтение и запись под замком от курсора. */
@@ -62,8 +66,25 @@ const SOFT_OUTCOMES: ReadonlySet<string> = new Set([
     DAY_STORE_SYNC_OUTCOME.unavailable,
 ]);
 
-/** Уровень журнала неудачи: сбой — error, неполная дочитка — warn. */
-export type DayStoreTopUpFailLevel = 'error' | 'warn';
+/** Уровень журнала неудачной первой загрузки по её исходу. */
+const levelOf = (outcome: string): DayStoreTopUpFailLevel => {
+    if (outcome === DAY_STORE_SYNC_OUTCOME.unavailable) return 'log';
+    return SOFT_OUTCOMES.has(outcome) ? 'warn' : 'error';
+};
+
+/** Замок занят, путь отчёта: идёт загрузка — без ожидания и строки ошибки. */
+const busy = (today: string): DayStoreDayResult => ({
+    day: today,
+    outcome: DAY_STORE_SYNC_OUTCOME.busy,
+    rows: 0,
+    message: DAY_STORE_BUSY_REASON,
+});
+
+/**
+ * Уровень журнала неудачи: сбой — error, неполная дочитка и лимит — warn,
+ * нет доступа к источнику (обычное состояние портала) — log.
+ */
+export type DayStoreTopUpFailLevel = 'error' | 'warn' | 'log';
 
 /** Зависимости хода дочитки (без Битрикса). */
 export interface DayStoreTopUpRunnerDeps {
@@ -73,7 +94,7 @@ export interface DayStoreTopUpRunnerDeps {
         'findDay' | 'latestSyncedAt' | 'earliestSyncedAt' | 'upsertDay'
     >;
     locks: Pick<DayStoreLockService, 'acquire' | 'release'>;
-    logger: Pick<Logger, 'error' | 'warn'>;
+    logger: Pick<Logger, 'error' | 'warn' | 'log'>;
 }
 
 /**
@@ -91,6 +112,7 @@ export class DayStoreTopUpRunner {
         domain: string,
         step: DayStoreTopUpStep,
         now: () => Date,
+        noLockWait = false,
     ): Promise<DayStoreDayResult> {
         const { portals, syncs, locks } = this.deps;
         const portalId = await portals.requirePortalId(domain);
@@ -102,13 +124,18 @@ export class DayStoreTopUpRunner {
                 rows: 0,
             };
         }
-        const lock = await locks.acquire(domain, DAY_STORE_LOCK_WAIT);
+        const lock = await locks.acquire(
+            domain,
+            noLockWait ? DAY_STORE_LOCK_NO_WAIT : DAY_STORE_LOCK_WAIT,
+        );
         const run: DayStoreTopUpRun = {
             domain,
             portalId,
             today,
             startedAt: now(),
+            noLockWait,
         };
+        if (!lock && noLockWait) return busy(today);
         if (!lock)
             return this.fail(
                 step,
@@ -130,7 +157,7 @@ export class DayStoreTopUpRunner {
                 step,
                 run,
                 `${kind} — ${message}`,
-                'warn',
+                kind === DAY_STORE_BITRIX_FAILURE.retryLater ? 'warn' : 'log',
             );
             return {
                 ...failed,
@@ -198,6 +225,8 @@ export class DayStoreTopUpRunner {
     ): Promise<DayStoreDayResult> {
         const startedAt = now();
         const result = await step.fullLoadToday(run, now);
+        // Замок занят (путь отчёта) — идёт загрузка, не сбой.
+        if (result.outcome === DAY_STORE_SYNC_OUTCOME.busy) return result;
         if (result.outcome !== DAY_STORE_SYNC_OUTCOME.ok) {
             const reason = result.message ? ` (${result.message})` : '';
             // Лимит Битрикса и «нет доступа» — не сбой: свой исход, warn.
@@ -206,7 +235,7 @@ export class DayStoreTopUpRunner {
                 step,
                 { ...run, startedAt },
                 `первый курсор не заведён: полная загрузка дня — ${result.outcome}${reason}`,
-                soft ? 'warn' : 'error',
+                levelOf(result.outcome),
             );
             return soft
                 ? { ...failed, outcome: result.outcome }

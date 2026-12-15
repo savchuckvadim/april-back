@@ -23,6 +23,14 @@ export const airtimeCellOf = (counts: KpiCallCounts): AirtimeMonthCell => ({
     outgoing: { count: counts.callsOut, seconds: counts.secondsOut },
 });
 
+/** Хранилище для эфира: как у статистики звонков плюс «идёт перечитка». */
+export interface AirtimeStorePort extends CallingStatisticStorePort {
+    rereading(
+        query: { domain: string; from: string; to: string; now?: Date },
+        kind: 'calls',
+    ): Promise<boolean>;
+}
+
 /** Что просит эфир: портал, период, отдел, «Пересчитать». */
 export interface StoredAirtimeQuery {
     domain: string;
@@ -37,10 +45,11 @@ export interface StoredAirtimeQuery {
  * Эфир из хранилища или null (считаем как раньше). Только период целиком
  * в прошлом и без времени на краях: эфир отвечает из HTTP-запроса, а
  * сегодняшний день требует дочитки из Битрикса. «Пересчитать» — свежие
- * числа старым путём, телефония перечитывается джобой очереди хранилища.
+ * числа старым путём, телефония перечитывается в очереди хранилища; пока
+ * эта перечитка идёт, эфир за период тоже считается из Битрикса.
  */
 export async function storedAirtime(
-    store: CallingStatisticStorePort | undefined,
+    store: AirtimeStorePort | undefined,
     query: StoredAirtimeQuery,
 ): Promise<IAirtimeStatisticResult | null> {
     const { domain, dateFrom, dateTo } = query;
@@ -56,6 +65,8 @@ export async function storedAirtime(
         );
         return null;
     }
+    const period = { domain, from: dateFrom, to: dateTo, now };
+    if (await store.rereading(period, 'calls')) return null;
     const counts = await store.callCounts({
         domain,
         from: dateFrom,

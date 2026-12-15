@@ -1,6 +1,4 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import { QueueDispatcherService } from '@/modules/queue/dispatch/queue-dispatcher.service';
-import { QueueNames } from '@/modules/queue/constants/queue-names.enum';
 import { JobNames } from '@/modules/queue/constants/job-names.enum';
 import { DayStoreReportSource } from '../../day-store/report-source/day-store-report.source';
 import type { ReportData } from '../../shared/dto/kpi.dto';
@@ -24,10 +22,7 @@ import {
 import { ReportResultCacheService } from '../cache/report-result-cache.service';
 import {
     CALLING_STAT_CACHE_APP,
-    KPI_JOB_ATTEMPTS,
-    KPI_JOB_BACKOFF_DELAY_MS,
     KPI_REPORT_CACHE_APP,
-    REPORT_JOB_ID_FORCE_SUFFIX,
 } from '../constants/report-queue.const';
 import type { GetCallingStatisticDto } from '../dto/calling-statistic.dto';
 import type { CallingStatisticResponseDto } from '../dto/calling-statistic-response.dto';
@@ -37,31 +32,21 @@ import type {
     CallingStatisticJob,
     ReportKpiJob,
 } from '../dto/report-kpi.job.dto';
+import { ReportJobScheduler } from './report-job.scheduler';
 import { ReportViewSettingsReader } from './report-view-settings.reader';
-
-/** Опции задач отчёта: ретраи с паузой, задача удаляется сразу после конца. */
-const JOB_OPTIONS = {
-    attempts: KPI_JOB_ATTEMPTS,
-    backoff: { type: 'fixed' as const, delay: KPI_JOB_BACKOFF_DELAY_MS },
-    removeOnComplete: true,
-    removeOnFail: true,
-};
-
-/** «Пересчитать» — свой jobId: Bull молча отбросил бы его при обычной задаче. */
-const forceSuffix = (forceRefresh: boolean): string =>
-    forceRefresh ? REPORT_JOB_ID_FORCE_SUFFIX : '';
 
 /**
  * Режим queue KPI-отчёта и статистики звонков («кэш-синхронно + очередь
  * при промахе», ai/rules/heavy-endpoint-queue.md): конверт из кэша или
  * задача воркеру. Ключ кэша и jobId — по периоду, составу, виду отчёта и
  * режиму хранилища (флаг кладётся в задачу — воркер режим не перечитывает);
- * у «Пересчитать» — свой jobId. Без bitrix-состояния.
+ * «Пересчитать» не удваивает расчёт (`ReportJobScheduler`). Без
+ * bitrix-состояния.
  */
 @Injectable()
 export class KpiReportQueueService {
     constructor(
-        private readonly queue: QueueDispatcherService,
+        private readonly jobs: ReportJobScheduler,
         private readonly resultCache: ReportResultCacheService,
         private readonly viewSettings: ReportViewSettingsReader,
         private readonly dayStore: DayStoreReportSource,
@@ -117,20 +102,22 @@ export class KpiReportQueueService {
             dayStore,
             ...variant,
         };
-        await this.queue.dispatch(
-            QueueNames.SALES_KPI_REPORT,
-            JobNames.SALES_KPI_REPORT_GENERATE,
-            jobData,
-            buildKpiReportJobId(
+        await this.jobs.schedule({
+            name: JobNames.SALES_KPI_REPORT_GENERATE,
+            app: KPI_REPORT_CACHE_APP,
+            domain: dto.domain,
+            resultKey,
+            jobId: buildKpiReportJobId(
                 dto.domain,
                 fromIso,
                 toIsoInclusive,
                 usersKey,
                 variant,
                 dayStore,
-            ) + forceSuffix(forceRefresh),
-            JOB_OPTIONS,
-        );
+            ),
+            data: jobData,
+            forceRefresh,
+        });
         return { status: 'queued', requestKey };
     }
 
@@ -175,19 +162,21 @@ export class KpiReportQueueService {
             forceRefresh,
             dayStore,
         };
-        await this.queue.dispatch(
-            QueueNames.SALES_KPI_REPORT,
-            JobNames.SALES_CALLING_STATISTIC,
-            jobData,
-            buildCallingStatJobId(
+        await this.jobs.schedule({
+            name: JobNames.SALES_CALLING_STATISTIC,
+            app: CALLING_STAT_CACHE_APP,
+            domain: dto.domain,
+            resultKey,
+            jobId: buildCallingStatJobId(
                 dto.domain,
                 fromIso,
                 toIsoInclusive,
                 usersKey,
                 dayStore,
-            ) + forceSuffix(forceRefresh),
-            JOB_OPTIONS,
-        );
+            ),
+            data: jobData,
+            forceRefresh,
+        });
         return { status: 'queued', requestKey };
     }
 

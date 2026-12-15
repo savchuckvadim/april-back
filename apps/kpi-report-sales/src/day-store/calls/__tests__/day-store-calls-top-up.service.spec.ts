@@ -197,6 +197,7 @@ describe('DayStoreCallsTopUpService', () => {
         const result = await service.topUp(DOMAIN, { now });
         expect(daySync.syncDay).toHaveBeenCalledWith(DOMAIN, '2026-12-14', {
             now,
+            noLockWait: false,
         });
         expect(syncs.upsertDay).toHaveBeenCalledWith(
             1n,

@@ -5,11 +5,12 @@ import { DayStoreCheckDispatchModule } from './day-store-check-dispatch.module';
 import { DayStoreLoadModule } from './day-store-load.module';
 import { DayStoreReadinessGate } from './report-source/day-store-readiness.gate';
 import { DayStoreReportSource } from './report-source/day-store-report.source';
+import { DayStoreRereadScheduler } from './report-source/day-store-reread.scheduler';
 
 /**
  * Числа отчёта из хранилища показателей по дням (этап 2, режим `on`):
- * готовность дней, дочитка перед счётом, «Пересчитать» (джоба перечитки в
- * очередь хранилища — QueueModule). Берут отчёт, статистика звонков, эфир
+ * готовность дней, дочитка перед счётом, «Пересчитать» (перечитка цепочкой
+ * по месяцам в очереди хранилища — QueueModule, отметка «идёт перечитка»). Берут отчёт, статистика звонков, эфир
  * и публичная ссылка — модуль не зависит от отчёта (цикла нет).
  * Контроллеров нет.
  */
@@ -20,7 +21,11 @@ import { DayStoreReportSource } from './report-source/day-store-report.source';
         DayStoreLoadModule,
         DayStoreCheckDispatchModule,
     ],
-    providers: [DayStoreReadinessGate, DayStoreReportSource],
+    providers: [
+        DayStoreReadinessGate,
+        DayStoreRereadScheduler,
+        DayStoreReportSource,
+    ],
     exports: [DayStoreReportSource],
 })
 export class DayStoreReportSourceModule {}

@@ -61,10 +61,21 @@ export const KPI_REPORT_KEY_VARIANT_BREAKDOWNS = 'bd' as const;
 export const REPORT_KEY_VARIANT_DAY_STORE = 'ds' as const;
 
 /**
- * Хвост jobId задачи «Пересчитать» (forceRefresh): при уже стоящей
- * обычной задаче с тем же jobId Bull молча отбросил бы пересчёт.
+ * «Пересчитать» (forceRefresh) ставится тем же jobId, что и обычная задача
+ * (ждущая обычная удаляется — один расчёт на нажатие). Только если обычная
+ * уже выполняется — пересчёт идёт своей задачей с этим хвостом, а на ключ
+ * результата ставится отметка «идёт пересчёт» (`REPORT_RECOUNT_MARK_*`).
  */
 export const REPORT_JOB_ID_FORCE_SUFFIX = ':force' as const;
+
+/**
+ * Отметка «идёт пересчёт» на ключ результата: пока она есть, опрос без
+ * «Пересчитать» обычную задачу не ставит (ответ queued), а выполняющаяся
+ * обычная задача не пишет кэш и не шлёт «готово» поверх. Снимает её
+ * задача пересчёта; TTL — запас на умерший воркер.
+ */
+export const REPORT_RECOUNT_MARK_PREFIX = 'kpi-report:recount' as const;
+export const REPORT_RECOUNT_MARK_TTL_MS = 10 * 60 * 1000;
 
 /**
  * Предохранитель выборки записей для подколонок: на одного сотрудника и

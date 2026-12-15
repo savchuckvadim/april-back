@@ -86,6 +86,8 @@ const createMocks = () => ({
         isOn: jest.fn(() => Promise.resolve(false)),
         callCounts: jest.fn(() => Promise.resolve(null)),
         requestReread: jest.fn(() => Promise.resolve()),
+        /** Перечитки по «Пересчитать» не идёт. */
+        rereading: jest.fn(() => Promise.resolve(false)),
     },
 });
 

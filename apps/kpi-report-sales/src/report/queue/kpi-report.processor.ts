@@ -7,6 +7,7 @@ import { WsService } from '@/core/ws';
 import { PBXService } from '@/modules/pbx';
 import { ReportKpiUseCase } from '../use-cases/kpi-report.use-case';
 import { CallingStatisticUseCase } from '../use-cases/kpi-calling-statistic.use-case';
+import { ReportRecountMarkService } from '../cache/report-recount-mark.service';
 import { ReportResultCacheService } from '../cache/report-result-cache.service';
 import { buildReportDonePayload } from '../cache/report-done-payload.util';
 import { normalizeReportPeriod } from '../../shared/lib/date-util';
@@ -40,6 +41,10 @@ import { DayStoreReportSource } from '../../day-store/report-source/day-store-re
  * отдельной джобой в очередь хранилища; сбой постановки отчёт не роняет.
  * Отчёт, посчитанный из хранилища (режим `on`), не сверяется — сравнивать
  * его не с чем.
+ *
+ * «Пересчитать» при выполняющейся обычной задаче (отметка «идёт пересчёт»,
+ * `ReportJobScheduler`): обычная задача не пишет кэш, не шлёт «готово» и
+ * error-конверт поверх; задача пересчёта, закончив, снимает отметку.
  */
 @Processor(QueueNames.SALES_KPI_REPORT)
 export class SalesKpiReportQueueProcessor {
@@ -51,6 +56,7 @@ export class SalesKpiReportQueueProcessor {
         private readonly resultCache: ReportResultCacheService,
         private readonly dayStoreChecks: DayStoreCheckDispatcher,
         private readonly dayStore: DayStoreReportSource,
+        private readonly recounts: ReportRecountMarkService,
     ) {}
 
     @Process(JobNames.SALES_KPI_REPORT_GENERATE)
@@ -65,7 +71,7 @@ export class SalesKpiReportQueueProcessor {
             await useCase.init(
                 domain,
                 this.pbx,
-                this.resultCache,
+                this.cacheFor(job, KPI_REPORT_CACHE_APP),
                 view,
                 this.dayStore,
             );
@@ -73,6 +79,8 @@ export class SalesKpiReportQueueProcessor {
                 forceRefresh: job.data.forceRefresh === true,
                 dayStore: job.data.dayStore === true,
             });
+            if (await this.superseded(job, KPI_REPORT_CACHE_APP)) return;
+            await this.finishRecount(job, KPI_REPORT_CACHE_APP);
             this.notify(
                 socketId,
                 KPI_REPORT_WS_EVENTS.REPORT_DONE,
@@ -115,7 +123,7 @@ export class SalesKpiReportQueueProcessor {
             const { bitrix } = await this.pbx.init(domain);
             const data = await new CallingStatisticUseCase(
                 bitrix.api,
-                this.resultCache,
+                this.cacheFor(job, CALLING_STAT_CACHE_APP),
                 this.dayStore,
             ).get(
                 { domain, filters },
@@ -124,6 +132,8 @@ export class SalesKpiReportQueueProcessor {
                     dayStore: job.data.dayStore === true,
                 },
             );
+            if (await this.superseded(job, CALLING_STAT_CACHE_APP)) return;
+            await this.finishRecount(job, CALLING_STAT_CACHE_APP);
             this.notify(
                 socketId,
                 KPI_REPORT_WS_EVENTS.CALLING_DONE,
@@ -160,6 +170,42 @@ export class SalesKpiReportQueueProcessor {
         }
     }
 
+    /** Кэш задачи: обычная не пишет ready, пока идёт «Пересчитать» по ключу. */
+    private cacheFor(
+        job: Job<ReportKpiJob | CallingStatisticJob>,
+        app: string,
+    ): ReportResultCacheService {
+        if (job.data.forceRefresh === true) return this.resultCache;
+        return this.resultCache.guarded(() =>
+            this.recounts.isMarked(app, job.data.domain, job.data.resultKey),
+        );
+    }
+
+    /** Обычная задача, а по её ключу идёт «Пересчитать» — итог не её. */
+    private async superseded(
+        job: Job<ReportKpiJob | CallingStatisticJob>,
+        app: string,
+    ): Promise<boolean> {
+        if (job.data.forceRefresh === true) return false;
+        const { domain, resultKey } = job.data;
+        if (!(await this.recounts.isMarked(app, domain, resultKey))) {
+            return false;
+        }
+        this.logger.log(
+            `[${domain}] ${app}: идёт «Пересчитать» — результат обычной задачи не отдаём`,
+        );
+        return true;
+    }
+
+    /** Пересчёт закончен (готов или окончательно упал) — снять отметку. */
+    private async finishRecount(
+        job: Job<ReportKpiJob | CallingStatisticJob>,
+        app: string,
+    ): Promise<void> {
+        if (job.data.forceRefresh !== true) return;
+        await this.recounts.clear(app, job.data.domain, job.data.resultKey);
+    }
+
     private notify(
         socketId: string | undefined,
         event: string,
@@ -185,6 +231,8 @@ export class SalesKpiReportQueueProcessor {
                 `${attempts}): ${message}`,
         );
         if (!isFinalAttempt) return;
+        if (await this.superseded(job, cacheApp)) return;
+        await this.finishRecount(job, cacheApp);
 
         await this.resultCache.setError(
             cacheApp,

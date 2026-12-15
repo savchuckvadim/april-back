@@ -45,6 +45,12 @@ export const DAY_STORE_LOCK_WAIT = {
     pollMs: DAY_STORE_LOCK_POLL_MS,
 } as const;
 
+/** Путь отчёта замок не ждёт: занят — отчёт из Битрикса («идёт загрузка»). */
+export const DAY_STORE_LOCK_NO_WAIT = { waitMs: 0, pollMs: 0 } as const;
+
+/** Причина отчёта из Битрикса, когда замок записи портала занят. */
+export const DAY_STORE_BUSY_REASON = 'идёт загрузка' as const;
+
 /**
  * Позиция части правок дочитки между запусками (начало окна и последний
  * обработанный ID) — в Redis на 7 дней; потеря ключа = окно сначала.
@@ -92,6 +98,14 @@ export const DAY_STORE_EMPTY_READ_REPEAT_AFTER_MS = 12 * 60 * 60 * 1000;
 export const DAY_STORE_CALLS_MAX_ROWS = 20_000;
 
 /**
+ * Закрытый день телефонии: уникальных строк не столько, сколько Битрикс
+ * насчитал в total, — день перечитывается (всего до стольких попыток с
+ * паузой), затем ошибка дня.
+ */
+export const DAY_STORE_CALLS_RECOUNT_ATTEMPTS = 3;
+export const DAY_STORE_CALLS_RECOUNT_PAUSE_MS = 5_000;
+
+/**
  * Дочитка телефонии перечитывает часы от `floor(курсор − 2 ч)`: звонок
  * попадает в статистику после окончания, длинный — позже своего начала.
  */
@@ -108,6 +122,15 @@ export const DAY_STORE_CALLS_READY_GRACE_MS = DAY_STORE_CALLS_TOP_UP_MARGIN_MS;
  * этого (квартал); длиннее — отчёт считается из Битрикса, как раньше.
  */
 export const DAY_STORE_REPORT_REREAD_MAX_DAYS = 93;
+
+/**
+ * Отметка «идёт перечитка» по «Пересчитать» (портал, период, источник):
+ * вторая перечитка того же периода не ставится, эфир за период не берётся
+ * из хранилища. Снимает последний месяц цепочки; TTL — запас на умерший
+ * воркер (до четырёх месяцев по 30 минут и очередь).
+ */
+export const DAY_STORE_REREAD_MARK_PREFIX = 'kpi-day-store:reread' as const;
+export const DAY_STORE_REREAD_MARK_TTL_MS = 3 * 60 * 60 * 1000;
 
 /** Тег журнала счёта отчёта из хранилища. */
 export const DAY_STORE_REPORT_LOG_TAG = '[day-store report]' as const;

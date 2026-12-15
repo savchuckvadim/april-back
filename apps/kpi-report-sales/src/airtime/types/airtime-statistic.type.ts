@@ -19,7 +19,7 @@ export interface IAirtimeUser {
 
 /** Строка ответа voximplant.statistic.get (минимально необходимые поля). */
 export interface VoximplantAirtimeRow {
-    /** Ключ строки статистики (сортировка и постраничное чтение по ID). */
+    /** Ключ строки статистики: повторы на стыке страниц отбрасываются по нему. */
     ID?: string | number;
     CALL_ID: string;
     PORTAL_USER_ID?: string | number;

@@ -4,7 +4,10 @@ import {
     type KpiCallHourInput,
     type KpiDaySyncState,
 } from '@lib/kpi-day-store';
-import { DAY_STORE_LOCK_WAIT } from '../../constants/day-store.const';
+import {
+    DAY_STORE_LOCK_NO_WAIT,
+    DAY_STORE_LOCK_WAIT,
+} from '../../constants/day-store.const';
 import { DAY_STORE_SYNC_OUTCOME } from '../../lib/day-store-sync.types';
 import type { CallRollup } from '../lib/call-hour-rollup.util';
 import { DayStoreCallsSyncService } from '../services/day-store-calls-sync.service';
@@ -294,5 +297,43 @@ describe('DayStoreCallsSyncService', () => {
             expect.stringContaining('вне дня (отброшено) 2'),
         );
         log.mockRestore();
+    });
+
+    it('сегодня загружен целиком — курсор дочитки звонков (calls_topup) на начало загрузки', async () => {
+        const { service, syncs } = setup();
+        mockReadDay.mockResolvedValue(rollup([hour('2026-12-14', 9, 4)]));
+        await service.syncDay(DOMAIN, '2026-12-14', options);
+        expect(syncs.upsertDay).toHaveBeenCalledWith(
+            1n,
+            '2026-12-14',
+            'calls_topup',
+            { status: 'ok', rowsCount: 4, syncedAt: NOW, error: null },
+        );
+    });
+
+    it('прошлый день курсор дочитки не трогает', async () => {
+        const { service, syncs } = setup();
+        mockReadDay.mockResolvedValue(rollup([hour('2026-12-10', 9, 3)]));
+        await service.syncDay(DOMAIN, '2026-12-10', options);
+        const sources = syncs.upsertDay.mock.calls.map(
+            (call: unknown[]) => call[2],
+        );
+        expect(sources).toEqual(['calls']);
+    });
+
+    it('путь отчёта: замок занят — «идёт загрузка» без ожидания, строк не пишем', async () => {
+        const { service, syncs, locks } = setup();
+        locks.acquire.mockResolvedValue(null as never);
+        const result = await service.syncDay(DOMAIN, '2026-12-14', {
+            ...options,
+            noLockWait: true,
+        });
+        expect(locks.acquire).toHaveBeenCalledWith(
+            DOMAIN,
+            DAY_STORE_LOCK_NO_WAIT,
+        );
+        expect(result.outcome).toBe(DAY_STORE_SYNC_OUTCOME.busy);
+        expect(mockReadDay).not.toHaveBeenCalled();
+        expect(syncs.upsertDay).not.toHaveBeenCalled();
     });
 });

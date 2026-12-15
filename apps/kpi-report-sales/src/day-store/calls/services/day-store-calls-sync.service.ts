@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { PBXService } from '@/modules/pbx';
 import {
     KPI_DAY_SYNC_SOURCE,
+    KPI_DAY_SYNC_STATUS,
     KpiCallFactRepository,
     KpiDaySyncRepository,
     KpiDayStorePortalResolver,
@@ -31,7 +32,8 @@ const SOURCE = KPI_DAY_SYNC_SOURCE.calls;
  * Звонки пропали при лежащих — ошибка без замены (то же через 12 часов
  * принимается, сразу — force). Общий с записями ход — `DayStoreDayLoadRunner`
  * (нет прав на телефонию — «недоступно», остальные дни не читаются).
- * Курсор дочитки не двигает. Битрикс — через `PBXService.init(domain)`.
+ * Сегодняшний день загружен целиком — курсор дочитки звонков (`calls_topup`)
+ * ставится на начало загрузки. Битрикс — через `PBXService.init(domain)`.
  */
 @Injectable()
 export class DayStoreCallsSyncService {
@@ -108,6 +110,10 @@ export class DayStoreCallsSyncService {
         );
         return {
             rows: calls,
+            // Сегодня прочитан целиком — дочитке хватит часов от его начала.
+            ...(target.past
+                ? {}
+                : { after: () => this.moveTopUpCursor(target, calls) }),
             line:
                 `${DAY_STORE_LOG_TAG} ${domain} ${day} звонки: ${calls}, строк часов ${rows.length}` +
                 (outside ? `; вне дня (отброшено) ${outside}` : '') +
@@ -116,5 +122,23 @@ export class DayStoreCallsSyncService {
                     : '') +
                 (read.withoutDate ? `; без времени ${read.withoutDate}` : ''),
         };
+    }
+
+    /** Курсор дочитки звонков — на начало полной загрузки сегодня. */
+    private async moveTopUpCursor(
+        target: DayLoadTarget,
+        calls: number,
+    ): Promise<void> {
+        await this.syncs.upsertDay(
+            target.portalId,
+            target.day,
+            KPI_DAY_SYNC_SOURCE.callsTopup,
+            {
+                status: KPI_DAY_SYNC_STATUS.ok,
+                rowsCount: calls,
+                syncedAt: target.startedAt,
+                error: null,
+            },
+        );
     }
 }

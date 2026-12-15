@@ -4,7 +4,10 @@ import type {
     KpiDayWriteResult,
     KpiEventFactInput,
 } from '@lib/kpi-day-store';
-import { DAY_STORE_LOCK_WAIT } from '../constants/day-store.const';
+import {
+    DAY_STORE_LOCK_NO_WAIT,
+    DAY_STORE_LOCK_WAIT,
+} from '../constants/day-store.const';
 import {
     DAY_STORE_SYNC_OUTCOME,
     type DayStoreDayResult,
@@ -214,6 +217,7 @@ describe('DayStoreTopUpService', () => {
         const result = await service.topUp(DOMAIN, { now });
         expect(sync.syncDay).toHaveBeenCalledWith(DOMAIN, '2026-12-14', {
             now,
+            noLockWait: false,
         });
         expect(mockReadUpdates).not.toHaveBeenCalled();
         expect(syncs.upsertDay).toHaveBeenCalledWith(
@@ -463,6 +467,42 @@ describe('DayStoreTopUpService', () => {
         );
         expect(sources(syncs.upsertDay.mock.calls)).not.toContain('topup');
         expect(locks.release).toHaveBeenCalled();
+    });
+
+    it('путь отчёта: замок занят — сразу «идёт загрузка», без ожидания и строки ошибки', async () => {
+        const { service, locks, syncs } = setup();
+        locks.acquire.mockResolvedValue(null as never);
+        const result = await service.topUp(DOMAIN, { now, noLockWait: true });
+        expect(locks.acquire).toHaveBeenCalledWith(
+            DOMAIN,
+            DAY_STORE_LOCK_NO_WAIT,
+        );
+        expect(result).toEqual({
+            day: '2026-12-14',
+            outcome: DAY_STORE_SYNC_OUTCOME.busy,
+            rows: 0,
+            message: 'идёт загрузка',
+        });
+        expect(syncs.upsertDay).not.toHaveBeenCalled();
+    });
+
+    it('путь отчёта: первая загрузка дня упёрлась в занятый замок — «идёт загрузка», без строки ошибки', async () => {
+        const { service, sync, syncs } = setup({
+            cursor: null,
+            earliest: null,
+        });
+        sync.syncDay.mockResolvedValue({
+            day: '2026-12-14',
+            outcome: DAY_STORE_SYNC_OUTCOME.busy,
+            rows: 0,
+        });
+        const result = await service.topUp(DOMAIN, { now, noLockWait: true });
+        expect(sync.syncDay).toHaveBeenCalledWith(DOMAIN, '2026-12-14', {
+            now,
+            noLockWait: true,
+        });
+        expect(result.outcome).toBe(DAY_STORE_SYNC_OUTCOME.busy);
+        expect(syncs.upsertDay).not.toHaveBeenCalled();
     });
 
     it('замок занят дольше ожидания — ошибка в topup_error', async () => {

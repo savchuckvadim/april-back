@@ -2,6 +2,7 @@ import {
     BITRIX_ACCESS_DENIED_MARKER,
     BITRIX_NOT_FOUND_MARKER,
     BITRIX_OPAQUE_400_MARKER,
+    BITRIX_TELEPHONY_UNAVAILABLE_MARKER,
     BITRIX_USER_FIELD_LIMIT_CODE,
     BITRIX_USER_FIELD_LIMIT_MARKER,
     benignBitrixErrorMarker,
@@ -141,6 +142,37 @@ describe('безликий 400 записи смарта (03.11.2026)', () => {
                     error: '400',
                     error_description: 'Bad value',
                 }),
+            ),
+        ).toBeNull();
+    });
+});
+
+describe('телефония недоступна порталу (хранилище KPI, 15.12.2026)', () => {
+    it.each([
+        'ACCESS_DENIED',
+        'FEATURE_NOT_AVAILABLE_ON_CURRENT_PLAN',
+        'insufficient_scope',
+        'ERROR_METHOD_NOT_FOUND',
+    ])('voximplant.statistic.get с %s — без алерта', code => {
+        expect(
+            benignBitrixErrorMarker(
+                'voximplant.statistic.get',
+                JSON.stringify({ error: code, error_description: '' }),
+            ),
+        ).toBe(BITRIX_TELEPHONY_UNAVAILABLE_MARKER);
+    });
+
+    it('другая ошибка статистики и отказ у другого метода — алерт нужен', () => {
+        expect(
+            benignBitrixErrorMarker(
+                'voximplant.statistic.get',
+                JSON.stringify({ error: 'OPERATION_TIME_LIMIT' }),
+            ),
+        ).toBeNull();
+        expect(
+            benignBitrixErrorMarker(
+                'voximplant.user.get',
+                JSON.stringify({ error: 'ACCESS_DENIED' }),
             ),
         ).toBeNull();
     });

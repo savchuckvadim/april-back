@@ -20,10 +20,11 @@ const COUNTS = {
     secondsAll: 430,
 };
 
-const storeOf = (on = true) => ({
+const storeOf = (on = true, rereading = false) => ({
     isOn: jest.fn(() => Promise.resolve(on)),
     callCounts: jest.fn(() => Promise.resolve(new Map([[7, COUNTS]]))),
     requestReread: jest.fn(() => Promise.resolve()),
+    rereading: jest.fn(() => Promise.resolve(rereading)),
 });
 
 const query = (
@@ -83,5 +84,15 @@ describe('storedAirtime: эфир из хранилища', () => {
             'calls',
         );
         expect(on.callCounts).not.toHaveBeenCalled();
+    });
+
+    it('перечитка по «Пересчитать» за этот период ещё идёт — эфир из Битрикса', async () => {
+        const store = storeOf(true, true);
+        expect(await storedAirtime(store, query())).toBeNull();
+        expect(store.rereading).toHaveBeenCalledWith(
+            { domain: DOMAIN, from: '2026-12-01', to: '2026-12-13', now: NOW },
+            'calls',
+        );
+        expect(store.callCounts).not.toHaveBeenCalled();
     });
 });

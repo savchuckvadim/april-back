@@ -66,11 +66,11 @@ describe('buildAirtimeFilter', () => {
     });
 });
 
-describe('fetchAirtimeRows: по ключу ID', () => {
-    it('страницы по ID ASC: следующая — с >ID последней строки, start всегда 0', async () => {
+describe('fetchAirtimeRows: по дате начала со сдвигом (как раньше)', () => {
+    it('страницы — SORT CALL_START_DATE ASC и start из next; фильтр без >ID', async () => {
         const api = apiMock([
             { result: [row(5), row(7)], next: 2, total: 3 },
-            { result: [row(9)], total: 1 },
+            { result: [row(9)], total: 3 },
         ] satisfies VoximplantStatisticEnvelope[]);
 
         const { rows, truncated, total } = await fetchAirtimeRows(
@@ -83,21 +83,20 @@ describe('fetchAirtimeRows: по ключу ID', () => {
         expect(rows.map(r => r.ID)).toEqual(['5', '7', '9']);
         expect(truncated).toBe(false);
         expect(total).toBe(3);
-        expect(callParams(api, 0)).toEqual(
-            expect.objectContaining({
-                FILTER: { ...FILTER, '>ID': 0 },
-                SORT: 'ID',
-                ORDER: 'ASC',
-                start: 0,
-            }),
-        );
-        expect(callParams(api, 1).FILTER['>ID']).toBe(7);
+        expect(callParams(api, 0)).toEqual({
+            FILTER,
+            SORT: 'CALL_START_DATE',
+            ORDER: 'ASC',
+            start: 0,
+        });
+        expect(callParams(api, 1).start).toBe(2);
+        expect(callParams(api, 1).FILTER).not.toHaveProperty('>ID');
     });
 
-    it('повторы по ID отбрасываются', async () => {
+    it('повтор по ID на стыке страниц (сдвиг из-за нового звонка) считается один раз', async () => {
         const api = apiMock([
             { result: [row(5), row(7)], next: 2, total: 3 },
-            { result: [row(7), row(9)], total: 2 },
+            { result: [row(7), row(9)], total: 4 },
         ]);
         const { rows, duplicates } = await fetchAirtimeRows(
             api as never,
@@ -107,15 +106,6 @@ describe('fetchAirtimeRows: по ключу ID', () => {
         );
         expect(rows.map(r => r.ID)).toEqual(['5', '7', '9']);
         expect(duplicates).toBe(1);
-    });
-
-    it('хранилище (strict): собрано меньше total первой страницы — ошибка (строки потеряны)', async () => {
-        const api = apiMock([{ result: [row(5)], total: 2 }]);
-        await expect(
-            fetchAirtimeRows(api as never, FILTER, 100, loggerMock as never, {
-                strict: true,
-            }),
-        ).rejects.toBeInstanceOf(VoximplantTotalMismatchError);
     });
 
     it('старый путь: недобор против total — предупреждение с порталом и окном, итог по прочитанному', async () => {
@@ -136,29 +126,49 @@ describe('fetchAirtimeRows: по ключу ID', () => {
         );
     });
 
-    it('больше total — ошибка только у закрытого окна (exactTotal); у открытого — новые звонки, не ошибка', async () => {
-        const pages = () => [
-            { result: [row(5), row(6)], next: 2, total: 2 },
-            { result: [row(8)], total: 1 },
-        ];
+    it('закрытое окно (exactTotal): уникальных строк не столько, сколько total, — ошибка', async () => {
+        const short = apiMock([{ result: [row(5)], total: 2 }]);
+        await expect(
+            fetchAirtimeRows(short as never, FILTER, 100, loggerMock as never, {
+                exactTotal: true,
+            }),
+        ).rejects.toBeInstanceOf(VoximplantTotalMismatchError);
+
+        const withRepeat = apiMock([
+            { result: [row(5), row(6)], next: 2, total: 3 },
+            { result: [row(6)], total: 3 },
+        ]);
         await expect(
             fetchAirtimeRows(
-                apiMock(pages()) as never,
+                withRepeat as never,
                 FILTER,
                 100,
                 loggerMock as never,
-                {
-                    exactTotal: true,
-                },
+                { exactTotal: true },
             ),
         ).rejects.toBeInstanceOf(VoximplantTotalMismatchError);
+
+        const extra = apiMock([{ result: [row(5), row(6)], total: 1 }]);
+        await expect(
+            fetchAirtimeRows(extra as never, FILTER, 100, loggerMock as never, {
+                exactTotal: true,
+            }),
+        ).rejects.toBeInstanceOf(VoximplantTotalMismatchError);
+    });
+
+    it('идущее окно: строк больше total (новые звонки) — не ошибка и не предупреждение', async () => {
+        loggerMock.warn.mockClear();
         const open = await fetchAirtimeRows(
-            apiMock(pages()) as never,
+            apiMock([
+                { result: [row(5), row(6)], next: 2, total: 2 },
+                { result: [row(8)], total: 3 },
+            ]) as never,
             FILTER,
             100,
             loggerMock as never,
         );
         expect(open.rows).toHaveLength(3);
+        expect(loggerMock.warn).not.toHaveBeenCalled();
     });
 
     it('total первой страницы больше предела — ошибка сразу, без выкачки', async () => {
@@ -197,7 +207,7 @@ describe('fetchAirtimeRows: по ключу ID', () => {
     it('останавливается по лимиту строк и помечает truncated', async () => {
         const api = apiMock([
             { result: [row(1), row(2)], next: 2, total: 4 },
-            { result: [row(3), row(4)], next: 2, total: 2 },
+            { result: [row(3), row(4)], next: 4, total: 4 },
         ]);
         const { rows, truncated } = await fetchAirtimeRows(
             api as never,
@@ -227,42 +237,6 @@ describe('fetchAirtimeRows: по ключу ID', () => {
                 loggerMock as never,
             ),
         ).rejects.toBeInstanceOf(AirtimePageDroppedError);
-    });
-
-    it('хранилище (strict): страница без растущего ID — ошибка, а не вечный цикл', async () => {
-        const api = apiMock([
-            { result: [{ CALL_ID: 'x' }], next: 1, total: 5 },
-        ]);
-        await expect(
-            fetchAirtimeRows(api as never, FILTER, 100, loggerMock as never, {
-                strict: true,
-            }),
-        ).rejects.toBeInstanceOf(AirtimePageDroppedError);
-    });
-
-    it('старый путь: нет растущего ID — предупреждение и дальше чтение со сдвигом, как раньше', async () => {
-        loggerMock.warn.mockClear();
-        const api = apiMock([
-            { result: [{ CALL_ID: 'x' }], next: 1, total: 3 },
-            { result: [{ CALL_ID: 'y' }], next: 2, total: 3 },
-            { result: [{ CALL_ID: 'x' }, { CALL_ID: 'z' }], total: 3 },
-        ]);
-        const { rows, duplicates } = await fetchAirtimeRows(
-            api as never,
-            FILTER,
-            100,
-            loggerMock as never,
-        );
-        expect(rows.map(r => r.CALL_ID)).toEqual(['x', 'y', 'z']);
-        expect(duplicates).toBe(1);
-        expect(
-            api.call.mock.calls.map((_, n) => callParams(api, n).start),
-        ).toEqual([0, 1, 2]);
-        expect(callParams(api, 2).FILTER['>ID']).toBe(0);
-        expect(loggerMock.warn).toHaveBeenCalledTimes(1);
-        expect(loggerMock.warn).toHaveBeenCalledWith(
-            expect.stringContaining('нет растущего ID'),
-        );
     });
 
     it('легитимный пустой ответ { result: [] } — не ошибка', async () => {

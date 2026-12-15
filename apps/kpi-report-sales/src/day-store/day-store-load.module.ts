@@ -5,6 +5,7 @@ import { KpiDayStoreModule } from '@lib/kpi-day-store';
 import { DayStoreCallsSyncService } from './calls/services/day-store-calls-sync.service';
 import { DayStoreCallsTopUpService } from './calls/services/day-store-calls-top-up.service';
 import { DayStoreLockService } from './services/day-store-lock.service';
+import { DayStoreRereadMarkService } from './services/day-store-reread-mark.service';
 import { DayStoreSyncService } from './services/day-store-sync.service';
 import { DayStoreTopUpService } from './services/day-store-top-up.service';
 import { DayStoreTopUpProgressStore } from './services/day-store-top-up-progress.store';
@@ -21,6 +22,7 @@ import { DayStoreTopUpProgressStore } from './services/day-store-top-up-progress
     imports: [PBXModule, RedisModule, KpiDayStoreModule],
     providers: [
         DayStoreLockService,
+        DayStoreRereadMarkService,
         DayStoreTopUpProgressStore,
         DayStoreSyncService,
         DayStoreTopUpService,
@@ -29,6 +31,7 @@ import { DayStoreTopUpProgressStore } from './services/day-store-top-up-progress
     ],
     exports: [
         DayStoreLockService,
+        DayStoreRereadMarkService,
         DayStoreSyncService,
         DayStoreTopUpService,
         DayStoreCallsSyncService,

@@ -83,7 +83,10 @@ export class DayStoreTopUpService {
                 error: KPI_DAY_SYNC_SOURCE.topupError,
             },
             fullLoadToday: (run, now) =>
-                sync.syncDay(run.domain, run.today, { now }),
+                sync.syncDay(run.domain, run.today, {
+                    now,
+                    noLockWait: run.noLockWait,
+                }),
             readAndWrite: (run, cursor) => this.readAndWrite(run, cursor),
         };
     }
@@ -91,12 +94,13 @@ export class DayStoreTopUpService {
     /** Дочитать портал (сегодня и записи задним числом). */
     topUp(
         domain: string,
-        options: Pick<DayStoreSyncOptions, 'now'> = {},
+        options: Pick<DayStoreSyncOptions, 'now' | 'noLockWait'> = {},
     ): Promise<DayStoreDayResult> {
         return this.runner.run(
             domain,
             this.step,
             options.now ?? (() => new Date()),
+            options.noLockWait === true,
         );
     }
 

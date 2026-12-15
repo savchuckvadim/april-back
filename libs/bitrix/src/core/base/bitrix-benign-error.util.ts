@@ -28,6 +28,10 @@
  *   разбора сам ужимает поля до четырёх вариантов и сам алертит ТОЛЬКО
  *   итоговый отказ с порталом и элементом (03.11.2026: около ста алертов за
  *   ночь по одной попытке на каждый вариант).
+ * - Отказ voximplant.statistic.get (нет прав, тарифа или scope телефонии) —
+ *   эфир и хранилище KPI по дням сами считают телефонию недоступной
+ *   (хранилище — одна строка warn за ночь на портал); раньше каждая попытка
+ *   ночной загрузки слала тревогу (круг 5 хранилища, 15.12.2026).
  */
 
 export const BITRIX_BENIGN_MARKERS = [
@@ -69,6 +73,15 @@ export const BITRIX_OPAQUE_400_TEXT = /internal server error/i;
 
 export const BITRIX_OPAQUE_400_MARKER = 'Opaque 400 (row size)';
 
+/** Статистика телефонии: недоступность обрабатывают эфир и хранилище KPI. */
+const TELEPHONY_STATISTIC_METHOD = /^voximplant\.statistic\.get$/;
+
+/** Нет прав, тарифа, scope или метода телефонии на портале. */
+export const BITRIX_TELEPHONY_UNAVAILABLE_TEXT =
+    /ACCESS_DENIED|access denied|недостаточно прав|FEATURE_NOT_AVAILABLE_ON_CURRENT_PLAN|insufficient_scope|ERROR_METHOD_NOT_FOUND/i;
+
+export const BITRIX_TELEPHONY_UNAVAILABLE_MARKER = 'Telephony unavailable';
+
 /**
  * Маркер ожидаемой ошибки либо null, если ошибка настоящая и заслуживает
  * алерта.
@@ -101,6 +114,12 @@ export function benignBitrixErrorMarker(
         responseJson.includes(BITRIX_USER_FIELD_LIMIT_CODE)
     ) {
         return BITRIX_USER_FIELD_LIMIT_MARKER;
+    }
+    if (
+        TELEPHONY_STATISTIC_METHOD.test(method) &&
+        BITRIX_TELEPHONY_UNAVAILABLE_TEXT.test(responseJson)
+    ) {
+        return BITRIX_TELEPHONY_UNAVAILABLE_MARKER;
     }
     if (
         CRM_ITEM_WRITE_METHOD.test(method) &&

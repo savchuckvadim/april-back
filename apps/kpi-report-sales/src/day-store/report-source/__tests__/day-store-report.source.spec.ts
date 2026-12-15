@@ -1,6 +1,4 @@
 import { Logger } from '@nestjs/common';
-import { JobNames, QueueNames } from '@/modules/queue';
-import { KPI_DAY_STORE_REREAD_JOB_OPTIONS } from '@lib/kpi-day-store';
 import { DayStoreReportSource } from '../day-store-report.source';
 
 const DOMAIN = 'april-garant.bitrix24.ru';
@@ -30,15 +28,18 @@ const setup = (mode = 'on', ready = true) => {
             Promise.resolve(new Map([[7, { callsAll: 3 }]])),
         ),
     };
-    const dispatcher = { dispatch: jest.fn(() => Promise.resolve({})) };
+    const rereads = {
+        request: jest.fn(() => Promise.resolve()),
+        inProgress: jest.fn(() => Promise.resolve(true)),
+    };
     const source = new DayStoreReportSource(
         modes as never,
         gate as never,
         facts as never,
         calls as never,
-        dispatcher as never,
+        rereads as never,
     );
-    return { source, modes, gate, facts, calls, dispatcher };
+    return { source, modes, gate, facts, calls, rereads };
 };
 
 describe('DayStoreReportSource', () => {
@@ -158,62 +159,17 @@ describe('DayStoreReportSource', () => {
         expect(result?.get(7)).toEqual({ callsAll: 3 });
     });
 
-    it('«Пересчитать»: перечитка джобой очереди хранилища — до сегодня, jobId по порталу, периоду и источнику', async () => {
-        const { source, dispatcher } = setup();
-        await source.requestReread(
-            { domain: DOMAIN, from: '2026-12-10', to: '2026-12-31', now: NOW },
-            'events',
-        );
-        expect(dispatcher.dispatch).toHaveBeenCalledWith(
-            QueueNames.KPI_DAY_STORE,
-            JobNames.KPI_DAY_STORE_TASK,
-            expect.objectContaining({
-                kind: 'range',
-                domain: DOMAIN,
-                from: '2026-12-10',
-                to: '2026-12-14',
-                reason: 'report',
-                chain: [],
-                sources: ['events'],
-            }) as Record<string, unknown>,
-            `kpi-day-store:report:${DOMAIN}:2026-12-10:2026-12-14:events`,
-            KPI_DAY_STORE_REREAD_JOB_OPTIONS,
-        );
-    });
-
-    it('«Пересчитать» длиннее 93 дней или целиком в будущем — перечитка не ставится; сбой постановки — warn', async () => {
-        const warn = jest
-            .spyOn(Logger.prototype, 'warn')
-            .mockImplementation(() => undefined);
-        const { source, dispatcher } = setup();
-        await source.requestReread(
-            { domain: DOMAIN, from: '2026-01-01', to: '2026-12-10', now: NOW },
-            'calls',
-        );
-        await source.requestReread(
-            { domain: DOMAIN, from: '2026-12-20', to: '2026-12-31', now: NOW },
-            'calls',
-        );
-        expect(dispatcher.dispatch).not.toHaveBeenCalled();
-        dispatcher.dispatch.mockRejectedValueOnce(
-            new Error('Redis недоступен'),
-        );
-        await expect(
-            source.requestReread(
-                {
-                    domain: DOMAIN,
-                    from: '2026-12-10',
-                    to: '2026-12-12',
-                    now: NOW,
-                },
-                'calls',
-            ),
-        ).resolves.toBeUndefined();
-        expect(warn).toHaveBeenCalledWith(
-            expect.stringContaining(
-                'перечитка не поставлена — Redis недоступен',
-            ),
-        );
-        warn.mockRestore();
+    it('«Пересчитать» и «идёт перечитка» — планировщику перечитки', async () => {
+        const { source, rereads } = setup();
+        const query = {
+            domain: DOMAIN,
+            from: '2026-12-10',
+            to: '2026-12-31',
+            now: NOW,
+        };
+        await source.requestReread(query, 'events');
+        expect(rereads.request).toHaveBeenCalledWith(query, 'events');
+        await expect(source.rereading(query, 'calls')).resolves.toBe(true);
+        expect(rereads.inProgress).toHaveBeenCalledWith(query, 'calls');
     });
 });

@@ -9,6 +9,7 @@ import {
     KPI_DAY_STORE_JOB_OPTIONS,
     KPI_DAY_STORE_QUEUE,
     KPI_DAY_STORE_RANGE_SOURCES,
+    KPI_DAY_STORE_REREAD_JOB_OPTIONS,
     KPI_DAY_STORE_SYNC_REASON,
     KPI_DAY_SYNC_SOURCE,
     kpiDayStoreRangeJobId,
@@ -26,6 +27,7 @@ import {
 import { DayStoreCallsSyncService } from '../calls/services/day-store-calls-sync.service';
 import { DayStoreCheckService } from '../services/day-store-check.service';
 import { DayStoreNightlyService } from '../services/day-store-nightly.service';
+import { DayStoreRereadMarkService } from '../services/day-store-reread-mark.service';
 import { DayStoreSyncService } from '../services/day-store-sync.service';
 import { DayStoreTopUpService } from '../services/day-store-top-up.service';
 
@@ -78,6 +80,7 @@ export class DayStoreQueueProcessor {
         private readonly checks: DayStoreCheckService,
         private readonly topUps: DayStoreTopUpService,
         private readonly dispatcher: QueueDispatcherService,
+        private readonly rereadMarks: DayStoreRereadMarkService,
     ) {}
 
     @Process(KPI_DAY_STORE_JOB_NAME)
@@ -157,13 +160,36 @@ export class DayStoreQueueProcessor {
                 },
             );
         } finally {
-            await this.dispatchNext(data).catch((error: Error) =>
-                this.logger.error(
-                    `${head}: следующий месяц цепочки не поставлен — ${error.message}`,
-                    { telegram: true, domain },
+            const queued = await this.dispatchNext(data).then(
+                () => true,
+                (error: Error) => {
+                    this.logger.error(
+                        `${head}: следующий месяц цепочки не поставлен — ${error.message}`,
+                        { telegram: true, domain },
+                    );
+                    return false;
+                },
+            );
+            if (!queued || !data.chain.length) {
+                await this.releaseRereadMark(data, head);
+            }
+        }
+    }
+
+    /** Цепочка «Пересчитать» кончилась (или оборвалась) — снять отметку. */
+    private async releaseRereadMark(
+        data: KpiDayStoreRangeJob,
+        head: string,
+    ): Promise<void> {
+        const source = data.sources?.[0];
+        if (!data.period || !source) return;
+        await this.rereadMarks
+            .release(data.domain, data.period, source)
+            .catch((error: Error) =>
+                this.logger.warn(
+                    `${head}: отметка «идёт перечитка» не снята — ${error.message}`,
                 ),
             );
-        }
     }
 
     /** Итог загрузки дней в журнал; сбои — ошибкой с тревогой. */
@@ -193,7 +219,10 @@ export class DayStoreQueueProcessor {
             KPI_DAY_STORE_JOB_NAME,
             job,
             kpiDayStoreRangeJobId(job),
-            KPI_DAY_STORE_JOB_OPTIONS,
+            // «Пересчитать» — месяцы удаляются сразу (их много, не копить).
+            data.reason === KPI_DAY_STORE_SYNC_REASON.report
+                ? KPI_DAY_STORE_REREAD_JOB_OPTIONS
+                : KPI_DAY_STORE_JOB_OPTIONS,
         );
     }
 }

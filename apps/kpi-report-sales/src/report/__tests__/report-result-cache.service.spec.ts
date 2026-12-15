@@ -82,4 +82,31 @@ describe('ReportResultCacheService', () => {
             }),
         );
     });
+
+    it('guarded: ready не пишется, пока идёт «Пересчитать» по ключу; потом — пишется', async () => {
+        const appCache = createAppCache();
+        let recounting = true;
+        const guarded = createService(appCache).guarded(() =>
+            Promise.resolve(recounting),
+        );
+
+        await guarded.setReady(
+            'kpi-report',
+            'example.bitrix24.ru',
+            'k',
+            [],
+            180,
+        );
+        expect(appCache.set).not.toHaveBeenCalled();
+
+        recounting = false;
+        await guarded.setReady(
+            'kpi-report',
+            'example.bitrix24.ru',
+            'k',
+            [],
+            180,
+        );
+        expect(appCache.set).toHaveBeenCalledTimes(1);
+    });
 });

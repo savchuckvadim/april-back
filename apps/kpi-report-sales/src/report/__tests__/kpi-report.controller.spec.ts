@@ -1,6 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import { KpiReportController } from '../controllers/kpi-report.controller';
 import { KpiReportQueueService } from '../services/kpi-report-queue.service';
+import { ReportJobScheduler } from '../services/report-job.scheduler';
 import type { GetCallingStatisticDto } from '../dto/calling-statistic.dto';
 import type { ReportGetRequestDto } from '../dto/kpi-report-request.dto';
 import { QueueNames } from '@/modules/queue/constants/queue-names.enum';
@@ -18,7 +19,16 @@ const asEnvelope = <T>(result: T | unknown[]): T => {
 
 const createMocks = () => ({
     pbx: { init: jest.fn() },
-    queue: { dispatch: jest.fn(() => Promise.resolve(undefined)) },
+    queue: {
+        dispatch: jest.fn(() => Promise.resolve(undefined)),
+        /** Задачи с этим jobId в очереди нет. */
+        getJob: jest.fn(() => Promise.resolve(null)),
+    },
+    /** Отметка «идёт пересчёт»: по умолчанию нет. */
+    recounts: {
+        isMarked: jest.fn(() => Promise.resolve(false)),
+        mark: jest.fn(() => Promise.resolve(undefined)),
+    },
     resultCache: {
         getEnvelope: jest.fn(() => Promise.resolve(null)),
         drop: jest.fn(() => Promise.resolve(undefined)),
@@ -46,7 +56,10 @@ const createController = (mocks: ReturnType<typeof createMocks>) =>
         mocks.viewSettings as never,
         mocks.dayStore as never,
         new KpiReportQueueService(
-            mocks.queue as never,
+            new ReportJobScheduler(
+                mocks.queue as never,
+                mocks.recounts as never,
+            ),
             mocks.resultCache as never,
             mocks.viewSettings as never,
             mocks.dayStore as never,
@@ -327,8 +340,8 @@ describe('KpiReportController (режим queue)', () => {
                 forceRefresh: true,
                 dayStore: true,
             }) as Record<string, unknown>,
-            // «Пересчитать» — свой jobId: Bull не отбросит его при обычной задаче.
-            'kpi-report:v3:example.bitrix24.ru:2026-07-01_2026-07-30:1:ds:force',
+            // Обычной задачи нет — «Пересчитать» тем же jobId (один расчёт).
+            'kpi-report:v3:example.bitrix24.ru:2026-07-01_2026-07-30:1:ds',
             expect.anything(),
         );
     });
@@ -514,14 +527,63 @@ describe('KpiReportController (режим queue)', () => {
             expect.objectContaining({
                 resultKey: 'v3:result:2026-07-01_2026-07-30:1',
             }) as Record<string, unknown>,
-            // Своя задача у «Пересчитать»: иначе Bull отбросит её при
-            // уже стоящей обычной с тем же jobId.
-            'kpi-report:v3:example.bitrix24.ru:2026-07-01_2026-07-30:1:force',
+            // Обычной задачи нет — «Пересчитать» тем же jobId (один расчёт).
+            'kpi-report:v3:example.bitrix24.ru:2026-07-01_2026-07-30:1',
             expect.anything(),
         );
         expect(result).toEqual({
             status: 'queued',
             requestKey: '2026-07-01|2026-07-30|1',
         });
+    });
+
+    it('режим off: «Пересчитать» при ждущей обычной задаче — она удаляется, один расчёт на нажатие', async () => {
+        const mocks = createMocks();
+        const waiting = {
+            getState: jest.fn(() => Promise.resolve('waiting')),
+            remove: jest.fn(() => Promise.resolve(undefined)),
+        };
+        mocks.queue.getJob.mockResolvedValue(waiting as never);
+        const controller = createController(mocks);
+
+        await controller.getReport(reportDto({ forceRefresh: true }));
+        // Опрос фронта без «Пересчитать» — тот же jobId, Bull схлопнет.
+        await controller.getReport(reportDto());
+
+        expect(waiting.remove).toHaveBeenCalledTimes(1);
+        const jobIds = (mocks.queue.dispatch.mock.calls as unknown[][]).map(
+            call => call[3],
+        );
+        expect(jobIds).toEqual([
+            'kpi-report:v3:example.bitrix24.ru:2026-07-01_2026-07-30:1',
+            'kpi-report:v3:example.bitrix24.ru:2026-07-01_2026-07-30:1',
+        ]);
+        expect(mocks.recounts.mark).not.toHaveBeenCalled();
+    });
+
+    it('режим off: «Пересчитать» при выполняющейся обычной — своя задача и отметка; опрос новую обычную не ставит', async () => {
+        const mocks = createMocks();
+        mocks.queue.getJob.mockResolvedValue({
+            getState: jest.fn(() => Promise.resolve('active')),
+            remove: jest.fn(),
+        } as never);
+        const controller = createController(mocks);
+
+        await controller.getReport(reportDto({ forceRefresh: true }));
+        mocks.recounts.isMarked.mockResolvedValue(true);
+        const polled = asEnvelope(await controller.getReport(reportDto()));
+
+        expect(polled.status).toBe('queued');
+        expect(mocks.recounts.mark).toHaveBeenCalledWith(
+            'kpi-report',
+            DOMAIN,
+            'v3:result:2026-07-01_2026-07-30:1',
+        );
+        const jobIds = (mocks.queue.dispatch.mock.calls as unknown[][]).map(
+            call => call[3],
+        );
+        expect(jobIds).toEqual([
+            'kpi-report:v3:example.bitrix24.ru:2026-07-01_2026-07-30:1:force',
+        ]);
     });
 });
