@@ -301,7 +301,9 @@ export class AirtimeStatisticUseCase {
      * неполный отчёт (инцидент 2026-07-27).
      */
     private async fetchRows(filter: VoximplantAirtimeFilter, maxRows: number) {
-        return fetchAirtimeRows(this.bitrixApi, filter, maxRows, this.logger);
+        return fetchAirtimeRows(this.bitrixApi, filter, maxRows, this.logger, {
+            portal: this.domain,
+        });
     }
 }
 

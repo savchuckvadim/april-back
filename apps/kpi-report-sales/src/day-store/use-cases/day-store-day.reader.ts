@@ -6,6 +6,7 @@ import {
     type PagedResult,
 } from '../../digest/lib/digest-page-loader';
 import { dayBounds } from '../../digest/lib/digest-period.util';
+import { LISTS_ELEMENT_GET_METHOD } from '../../shared/constants/lists.const';
 import type { IsoDate } from '../../shared/lib/month-segments.util';
 import { firstScalar } from '../../shared/lib/list-element-value.util';
 import {
@@ -22,6 +23,7 @@ import {
     mapListElementToFact,
     type DayStoreRowIssue,
 } from '../lib/kpi-event-fact.mapper';
+import { bitrixOperatingGuard } from '../lib/day-store-bitrix-limit.util';
 
 /** Сколько записей с каждой бедой (для журнала). */
 export type DayStoreIssueCounts = Record<DayStoreRowIssue, number>;
@@ -108,12 +110,15 @@ interface UpdatesPart {
  * запись ровно в одном дне); total больше предела — ошибка по первой
  * странице, без выкачки. Дочитка: новые элементы `>ID` и правки
  * `>=TIMESTAMP_X` порциями по ID по возрастанию. Батчи — на ТОМ ЖЕ
- * инстансе api. НЕ Injectable: инстанс api портала — параметр.
+ * инстансе api. `time.operating` первой страницы — под контролем (лимит
+ * времени метода). НЕ Injectable: инстанс api портала — параметр.
  */
 export class DayStoreDayReader {
     constructor(
         private readonly api: ListElementsApi,
         private readonly fields: DayStoreListFields,
+        /** Фоновая загрузка: ждать сброса окна лимита Битрикса. */
+        private readonly waitForLimit = false,
     ) {}
 
     async read(day: IsoDate): Promise<DayStoreDayRead> {
@@ -215,6 +220,10 @@ export class DayStoreDayReader {
             cap: DAY_STORE_ELEMENTS_CAP,
             context: `${DAY_STORE_BATCH_CONTEXT} ${what}`,
             ...(maxTotal !== undefined ? { maxTotal } : {}),
+            onFirstPage: bitrixOperatingGuard(
+                LISTS_ELEMENT_GET_METHOD,
+                this.waitForLimit,
+            ),
         });
     }
 

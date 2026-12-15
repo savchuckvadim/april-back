@@ -34,6 +34,10 @@ export const DAY_STORE_SYNC_OUTCOME = {
      * позиция правок не снята — курсор не сдвинут.
      */
     partial: 'partial',
+    /** Лимит времени Битрикса (OPERATION_TIME_LIMIT) — повторить позже, не сбой. */
+    deferred: 'deferred',
+    /** Источник недоступен порталу (нет прав или тарифа на телефонию) — не сбой. */
+    unavailable: 'unavailable',
 } as const;
 export type DayStoreSyncOutcome =
     (typeof DAY_STORE_SYNC_OUTCOME)[keyof typeof DAY_STORE_SYNC_OUTCOME];
@@ -52,6 +56,8 @@ export interface DayStoreSyncOptions {
     force?: boolean;
     /** Пауза между прочитанными днями, мс. */
     pauseMs?: number;
+    /** Фоновая загрузка: ждать сброса окна лимита Битрикса (до 10 минут). */
+    waitForLimit?: boolean;
     /** Часы (тесты). */
     now?: () => Date;
 }
@@ -118,6 +124,29 @@ export function isRepeatedEmptyRead(
         isSameEmptyRead(mark, stored, read) &&
         now.getTime() - new Date(mark.at).getTime() >=
             DAY_STORE_EMPTY_READ_REPEAT_AFTER_MS
+    );
+}
+
+/**
+ * Защита полной загрузки от пустой выгрузки: подозрительно мало при
+ * лежащих строках — ошибка дня (с отметкой первого раза); то же падение
+ * через 12 часов — принять (true). force или ничего подозрительного — false.
+ */
+export function guardEmptyRead(
+    target: {
+        force: boolean;
+        state: { emptyReadMark: KpiDayEmptyReadMark | null } | null;
+        now: () => Date;
+    },
+    stored: number,
+    read: number,
+): boolean {
+    if (target.force || !isSuspiciousEmptyRead(stored, read)) return false;
+    const mark = target.state?.emptyReadMark ?? null;
+    const now = target.now();
+    if (isRepeatedEmptyRead(mark, stored, read, now)) return true;
+    throw new DayStoreEmptyReadError(
+        nextEmptyReadMark(mark, stored, read, now),
     );
 }
 

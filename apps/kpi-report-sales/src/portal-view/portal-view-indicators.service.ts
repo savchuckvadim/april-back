@@ -24,6 +24,14 @@ export type PortalViewBreakdownOptions = Pick<
 const BREAKDOWN_BASE_KINDS: ReadonlySet<string> = new Set(['action', 'sum']);
 
 /**
+ * «В коммерцию» известно: передано явно или разреза по типу клиента нет
+ * (без разреза флаг на состав колонок не влияет — читать настройки незачем).
+ */
+const commerceMergeKnown = (switches: ReportViewOptions): boolean =>
+    switches.clientTypeCommerceMerge !== undefined ||
+    switches.clientTypeSplit?.length === 0;
+
+/**
  * Каталог показателей портала: колонки событий из списка «KPI» (тот же
  * расчёт колонок, что у отчёта), бакеты звонков и колонки планов. Нужен
  * странице «Настройки отчёта» (что можно переименовать) и проверке ключей
@@ -121,7 +129,8 @@ export class PortalViewIndicatorsService {
             switches.decisionCallsEnabled !== undefined &&
             switches.tasksOverdueEnabled !== undefined &&
             switches.tagColumns !== undefined &&
-            switches.clientTypeSplit !== undefined
+            switches.clientTypeSplit !== undefined &&
+            commerceMergeKnown(switches)
         ) {
             return switches;
         }
@@ -134,6 +143,10 @@ export class PortalViewIndicatorsService {
                 switches.tasksOverdueEnabled ?? view.tasksOverdueEnabled,
             tagColumns: switches.tagColumns ?? withCodeTitles(view.tagColumns),
             clientTypeSplit: switches.clientTypeSplit ?? view.clientTypeSplit,
+            // «В коммерцию» меняется только в админке — из настроек портала.
+            clientTypeCommerceMerge:
+                switches.clientTypeCommerceMerge ??
+                view.clientTypeCommerceMerge === true,
         };
     }
 }

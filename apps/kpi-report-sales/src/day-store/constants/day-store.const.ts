@@ -98,6 +98,12 @@ export const DAY_STORE_CALLS_MAX_ROWS = 20_000;
 export const DAY_STORE_CALLS_TOP_UP_MARGIN_MS = 2 * 60 * 60 * 1000;
 
 /**
+ * День телефонии «готов», только если полная загрузка начата не раньше
+ * конца дня плюс этот запас (длинный звонок попадает в статистику позже).
+ */
+export const DAY_STORE_CALLS_READY_GRACE_MS = DAY_STORE_CALLS_TOP_UP_MARGIN_MS;
+
+/**
  * «Пересчитать» отчёта из хранилища перечитывает дни периода не длиннее
  * этого (квартал); длиннее — отчёт считается из Битрикса, как раньше.
  */
@@ -105,6 +111,18 @@ export const DAY_STORE_REPORT_REREAD_MAX_DAYS = 93;
 
 /** Тег журнала счёта отчёта из хранилища. */
 export const DAY_STORE_REPORT_LOG_TAG = '[day-store report]' as const;
+
+/**
+ * Лимит времени методов Битрикса (`time.operating` — сколько метод
+ * отработал в 10-минутном окне, отказ — с 480 с): выше порога фоновая
+ * загрузка ждёт сброса окна (`operating_reset_at`, не дольше 10 минут),
+ * а загрузка для отчёта останавливается с исходом «повторить позже».
+ */
+export const DAY_STORE_BITRIX_OPERATING_LIMIT_SEC = 300;
+export const DAY_STORE_BITRIX_RESET_WAIT_MAX_MS = 10 * 60 * 1000;
+
+/** Пауза между страницами фоновых выгрузок телефонии, мс. */
+export const DAY_STORE_BITRIX_PAGE_PAUSE_MS = 300;
 
 /** Дата события раньше этого года — мусор, запись не пишется. */
 export const DAY_STORE_MIN_EVENT_YEAR = 2000;

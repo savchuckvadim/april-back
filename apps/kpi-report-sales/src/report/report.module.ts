@@ -11,6 +11,7 @@ import { SalesKpiReportQueueProcessor } from './queue/kpi-report.processor';
 import { ReportResultCacheService } from './cache/report-result-cache.service';
 import { ReportViewSettingsReader } from './services/report-view-settings.reader';
 import { EventTagTitlesReader } from './services/event-tag-titles.reader';
+import { KpiReportQueueService } from './services/kpi-report-queue.service';
 
 /**
  * KPI-отчёт отдела продаж (тег Swagger «Sales Report»): расчёт показателей
@@ -44,6 +45,7 @@ import { EventTagTitlesReader } from './services/event-tag-titles.reader';
     controllers: [KpiReportController],
     providers: [
         SalesKpiReportQueueProcessor,
+        KpiReportQueueService,
         ReportResultCacheService,
         EventTagTitlesReader,
         ReportViewSettingsReader,

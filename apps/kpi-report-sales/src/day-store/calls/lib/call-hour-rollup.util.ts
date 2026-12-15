@@ -5,9 +5,10 @@
  *  - бакеты статистики звонков (`CallingStatisticUseCase`, CALLING_TYPES):
  *    «все» — любая строка сотрудника (любой CALL_TYPE и итог, длительность
  *    от 0); «> N с» — CALL_DURATION строго больше N (фильтр `>CALL_DURATION`);
- *  - эфир (`airtime-cell.util`): секунды — CALL_DURATION (`Number() || 0`),
- *    входящие — CALL_TYPE 2 и 3, исходящие — 1 и 4 (VOX_*_CALL_TYPES);
- *    строки с длительностью 0 секунд не добавляют.
+ *  - эфир (`airtime-cell.util`, выборка `>CALL_DURATION: 0`): звонок —
+ *    строка длиннее 0 с, секунды — CALL_DURATION (`Number() || 0`),
+ *    входящие — CALL_TYPE 2 и 3, исходящие — 1 и 4 (VOX_*_CALL_TYPES),
+ *    прочие типы — только в общих звонках и секундах эфира.
  *
  * Сотрудник — PORTAL_USER_ID (у старых ручек это фильтр по сотруднику);
  * строки без сотрудника не считаются нигде. Час и день — МЕСТНОЕ время
@@ -57,9 +58,17 @@ export function applyCallRow(
     for (const threshold of THRESHOLDS) {
         if (seconds > threshold) counts[CALL_BUCKET_FIELDS[threshold]] += 1;
     }
+    if (seconds <= 0) return;
+    counts.callsAnswered += 1;
+    counts.secondsAll += seconds;
     const type = Number(row.CALL_TYPE);
-    if (isIn(VOX_INCOMING_CALL_TYPES, type)) counts.secondsIn += seconds;
-    else if (isIn(VOX_OUTGOING_CALL_TYPES, type)) counts.secondsOut += seconds;
+    if (isIn(VOX_INCOMING_CALL_TYPES, type)) {
+        counts.callsIn += 1;
+        counts.secondsIn += seconds;
+    } else if (isIn(VOX_OUTGOING_CALL_TYPES, type)) {
+        counts.callsOut += 1;
+        counts.secondsOut += seconds;
+    }
 }
 
 /** Итог свёртки: строки часов и сколько строк статистики не попало никуда. */

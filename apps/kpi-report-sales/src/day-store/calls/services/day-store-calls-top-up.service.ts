@@ -7,11 +7,7 @@ import {
     KpiDaySyncRepository,
     KpiDayStorePortalResolver,
 } from '@lib/kpi-day-store';
-import {
-    DAY_STORE_CALLS_TOP_UP_MARGIN_MS,
-    DAY_STORE_LOG_TAG,
-} from '../../constants/day-store.const';
-import { portalHourOf } from '../../lib/day-store-clock.util';
+import { DAY_STORE_LOG_TAG } from '../../constants/day-store.const';
 import {
     DAY_STORE_SYNC_OUTCOME,
     type DayStoreDayResult,
@@ -24,13 +20,19 @@ import {
 } from '../../lib/day-store-top-up.runner';
 import { DayStoreLockService } from '../../services/day-store-lock.service';
 import { totalCalls } from '../lib/call-hour-rollup.util';
+import {
+    callsByHour,
+    callsTopUpMark,
+    shrunkHours,
+} from '../lib/call-top-up-window.util';
 import { DayStoreCallsReader } from '../use-cases/day-store-calls.reader';
 import { DayStoreCallsSyncService } from './day-store-calls-sync.service';
 
 /**
  * Дочитка телефонии (вместо перечитки сегодняшнего дня): часы от
- * `floor(курсор − 2 ч)` (МЕСТНОЕ время портала) и до сейчас читаются
- * заново и заменяются целиком — звонок попадает в статистику после
+ * `floor(курсор − 2 ч)`, но не раньше начала сегодняшнего местного дня
+ * (прошлые дни перечитывает ночь), и до сейчас читаются заново и
+ * заменяются целиком; прошедший час не может уменьшиться — звонок попадает в статистику после
  * окончания, запас ловит закончившиеся позже. Курсор — строки kpi_day_sync
  * `calls_topup` (момент начала каждой удачной дочитки); первый курсор —
  * начало самой ранней полной загрузки телефонии; их нет — полная загрузка
@@ -84,20 +86,32 @@ export class DayStoreCallsTopUpService {
         );
     }
 
-    /** Часы от отметки — заново из Битрикса, замена, курсор на начало запуска. */
+    /**
+     * Часы от отметки (не раньше начала сегодняшнего дня) — заново из
+     * Битрикса; прошедший час не может уменьшиться (иначе ничего не
+     * пишем); замена, курсор на начало запуска.
+     */
     private async readAndReplace(
         run: DayStoreTopUpRun,
         cursor: Date,
     ): Promise<DayStoreDayResult> {
-        const mark = portalHourOf(
-            run.domain,
-            new Date(cursor.getTime() - DAY_STORE_CALLS_TOP_UP_MARGIN_MS),
-        );
+        const mark = callsTopUpMark(run.domain, cursor, run.today);
         const { bitrix } = await this.pbx.init(run.domain);
         const read = await new DayStoreCallsReader(
             bitrix.api,
             run.domain,
         ).readFromHour(mark.day, mark.hour);
+        const shrunk = shrunkHours(
+            run.domain,
+            await this.calls.hourCallTotals(run.portalId, mark),
+            callsByHour(read.rows),
+            run.startedAt,
+        );
+        if (shrunk.length) {
+            throw new Error(
+                `звонков за прошедший час стало меньше — ничего не записано: ${shrunk.join('; ')}`,
+            );
+        }
         const days = await this.calls.replaceFromHour(
             run.portalId,
             mark,

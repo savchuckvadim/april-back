@@ -10,6 +10,7 @@ import {
 } from '../../constants/kpi-day-store.const';
 import type {
     KpiDayStoreDayStatus,
+    KpiDayStoreSourceStatus,
     KpiDayStoreStatus,
     KpiDayStoreStatusSummary,
 } from '../../types/kpi-day-store-admin.type';
@@ -194,6 +195,22 @@ export class KpiDayStoreStatusSummaryDto implements KpiDayStoreStatusSummary {
     rows: number;
 }
 
+/** Дни одного источника: сводка и каждый день диапазона. */
+export class KpiDayStoreSourceStatusDto implements KpiDayStoreSourceStatus {
+    @ApiProperty({
+        description: 'Сводка по дням диапазона.',
+        type: KpiDayStoreStatusSummaryDto,
+    })
+    summary: KpiDayStoreStatusSummaryDto;
+
+    @ApiProperty({
+        description:
+            'Каждый день диапазона по порядку, в т. ч. не загружавшиеся.',
+        type: [KpiDayStoreDayStatusDto],
+    })
+    days: KpiDayStoreDayStatusDto[];
+}
+
 /** Ответ GET admin/kpi-day-store/status. */
 export class KpiDayStoreStatusResponseDto implements KpiDayStoreStatus {
     @ApiProperty({
@@ -229,4 +246,11 @@ export class KpiDayStoreStatusResponseDto implements KpiDayStoreStatus {
         type: [KpiDayStoreDayStatusDto],
     })
     days: KpiDayStoreDayStatusDto[];
+
+    @ApiProperty({
+        description:
+            'Телефония по часам (звонки): те же дни, число строк дня — звонков за день; итога сверки у телефонии нет.',
+        type: KpiDayStoreSourceStatusDto,
+    })
+    calls: KpiDayStoreSourceStatusDto;
 }

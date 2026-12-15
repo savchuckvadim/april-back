@@ -271,7 +271,7 @@ describe('SalesKpiReportQueueProcessor (WS-события готовности)'
         mockGenerateKpiReport.mockResolvedValue([{ id: 1 }]);
         mockComputedFromStore.mockReturnValueOnce(true);
         const job = reportJob('2026-10-01', '2026-10-31');
-        Object.assign(job.data, { forceRefresh: true });
+        Object.assign(job.data, { forceRefresh: true, dayStore: true });
 
         await processor.handleReport(job);
 
@@ -280,7 +280,7 @@ describe('SalesKpiReportQueueProcessor (WS-события готовности)'
         expect(mockGenerateKpiReport).toHaveBeenCalledWith(
             expect.anything(),
             expect.any(Date),
-            { forceRefresh: true },
+            { forceRefresh: true, dayStore: true },
         );
         expect(dayStoreChecks.enqueueFromReport).not.toHaveBeenCalled();
     });
@@ -295,7 +295,7 @@ describe('SalesKpiReportQueueProcessor (WS-события готовности)'
 
         expect(mockCallingGet).toHaveBeenCalledWith(
             { domain: DOMAIN, filters: job.data.filters },
-            { forceRefresh: true },
+            { forceRefresh: true, dayStore: false },
         );
     });
 });

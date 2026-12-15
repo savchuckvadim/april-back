@@ -181,17 +181,29 @@ describe('KpiDayStoreStatusService', () => {
     it('каждый день диапазона: загруженные, с ошибкой, не загружавшиеся; сводка', async () => {
         const portals = { requirePortalId: jest.fn(() => Promise.resolve(1n)) };
         const syncs = {
-            listRange: jest.fn(() =>
-                Promise.resolve([
-                    state('2026-12-01', {
-                        closedAt: new Date('2026-12-03T02:30:00Z'),
-                    }),
-                    state('2026-12-02', {
-                        status: 'error',
-                        rowsCount: 0,
-                        error: 'обрыв',
-                    }),
-                ]),
+            listRange: jest.fn(
+                (_portal: bigint, _from: string, _to: string, source: string) =>
+                    Promise.resolve(
+                        source === 'calls'
+                            ? [
+                                  state('2026-12-02', {
+                                      source: 'calls',
+                                      rowsCount: 240,
+                                  }),
+                              ]
+                            : [
+                                  state('2026-12-01', {
+                                      closedAt: new Date(
+                                          '2026-12-03T02:30:00Z',
+                                      ),
+                                  }),
+                                  state('2026-12-02', {
+                                      status: 'error',
+                                      rowsCount: 0,
+                                      error: 'обрыв',
+                                  }),
+                              ],
+                    ),
             ),
         };
         const service = new KpiDayStoreStatusService(
@@ -215,6 +227,19 @@ describe('KpiDayStoreStatusService', () => {
         ]);
         expect(result.days[0].closedAt).toBe('2026-12-03T02:30:00.000Z');
         expect(result.days[1].error).toBe('обрыв');
+        // Телефония — рядом: свои дни и сводка (строк — звонков).
+        expect(result.calls.summary).toEqual({
+            ok: 1,
+            error: 0,
+            missing: 2,
+            closed: 0,
+            rows: 240,
+        });
+        expect(result.calls.days.map(day => day.status)).toEqual([
+            'missing',
+            'ok',
+            'missing',
+        ]);
     });
 
     it('слишком длинный период — 400 до чтения базы', async () => {

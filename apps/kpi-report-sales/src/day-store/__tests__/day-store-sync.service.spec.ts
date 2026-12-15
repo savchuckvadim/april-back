@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import type {
     KpiDaySyncState,
     KpiDayWriteResult,
@@ -413,5 +414,32 @@ describe('DayStoreSyncService', () => {
         ]);
         expect(results[0].message).toBe('Битрикс недоступен');
         expect(pbx.init).toHaveBeenCalledTimes(1);
+    });
+
+    it('лимит времени Битрикса — «повторить позже»: строка дня не трогается, остальные дни не читаются', async () => {
+        const warn = jest
+            .spyOn(Logger.prototype, 'warn')
+            .mockImplementation(() => undefined);
+        const { service, syncs } = setup();
+        mockRead.mockRejectedValueOnce(
+            Object.assign(new Error('Request failed'), {
+                response: {
+                    status: 503,
+                    data: { error: 'OPERATION_TIME_LIMIT' },
+                },
+            }),
+        );
+        const results = await service.syncDays(
+            DOMAIN,
+            ['2026-12-10', '2026-12-11'],
+            options,
+        );
+        expect(results.map(item => item.outcome)).toEqual([
+            'deferred',
+            'deferred',
+        ]);
+        expect(syncs.upsertDay).not.toHaveBeenCalled();
+        expect(mockRead).toHaveBeenCalledTimes(1);
+        warn.mockRestore();
     });
 });

@@ -33,6 +33,7 @@ type BreakdownsState = Pick<
     | 'tasksOverdueEnabled'
     | 'tagColumns'
     | 'clientTypeSplit'
+    | 'clientTypeCommerceMerge'
 >;
 
 type BreakdownsChanges = Pick<
@@ -55,6 +56,10 @@ export function breakdownsViewFromSettings(
             indicators,
         })),
         clientTypeSplit: options.clientTypeSplit,
+        // Только включённое — вид «как раньше» не меняется.
+        ...(options.clientTypeCommerceMerge
+            ? { clientTypeCommerceMerge: true }
+            : {}),
     };
 }
 

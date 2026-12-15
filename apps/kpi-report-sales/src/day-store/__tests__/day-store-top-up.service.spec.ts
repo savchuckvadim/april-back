@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import type {
     KpiDaySyncState,
     KpiDayWriteResult,
@@ -521,5 +522,29 @@ describe('DayStoreTopUpService', () => {
         const result = await service.topUp(DOMAIN, { now });
         expect(result.rows).toBe(0);
         expect(syncs.setRowsCount).not.toHaveBeenCalled();
+    });
+
+    it('лимит времени Битрикса (OPERATION_TIME_LIMIT) — «повторить позже»: topup_error с warn, без тревоги', async () => {
+        const warn = jest
+            .spyOn(Logger.prototype, 'warn')
+            .mockImplementation(() => undefined);
+        const error = jest
+            .spyOn(Logger.prototype, 'error')
+            .mockImplementation(() => undefined);
+        const { service, syncs } = setup();
+        mockReadUpdates.mockRejectedValue(
+            Object.assign(new Error('Request failed'), {
+                response: {
+                    status: 503,
+                    data: { error: 'OPERATION_TIME_LIMIT' },
+                },
+            }),
+        );
+        const result = await service.topUp(DOMAIN, { now });
+        expect(result.outcome).toBe(DAY_STORE_SYNC_OUTCOME.deferred);
+        expect(sources(syncs.upsertDay.mock.calls)).toEqual(['topup_error']);
+        expect(error).not.toHaveBeenCalled();
+        warn.mockRestore();
+        error.mockRestore();
     });
 });

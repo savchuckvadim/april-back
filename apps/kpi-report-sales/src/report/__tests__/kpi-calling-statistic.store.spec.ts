@@ -55,6 +55,7 @@ const setup = (on: boolean, counts: Map<number, typeof COUNTS> | null) => {
     const store = {
         isOn: jest.fn(() => Promise.resolve(on)),
         callCounts: jest.fn(() => Promise.resolve(counts)),
+        requestReread: jest.fn(() => Promise.resolve()),
     };
     return { api, cache, store };
 };
@@ -66,7 +67,7 @@ describe('CallingStatisticUseCase: режим хранилища показат�
             api as never,
             cache as never,
             store,
-        ).get(dto(), { forceRefresh: true });
+        ).get(dto());
 
         expect(api.addCmdBatch).not.toHaveBeenCalled();
         expect(store.callCounts).toHaveBeenCalledWith(
@@ -74,7 +75,6 @@ describe('CallingStatisticUseCase: режим хранилища показат�
                 from: '2026-06-01',
                 to: '2026-06-30',
                 userIds: ['1', '2', ''],
-                forceRefresh: true,
             }),
         );
         expect(result[0].callings.map(item => [item.id, item.count])).toEqual([
@@ -116,5 +116,30 @@ describe('CallingStatisticUseCase: режим хранилища показат�
             count: 12,
             duration: 0,
         });
+    });
+
+    it('«Пересчитать» при on — перечитка телефонии джобой, этот раз батчем из Битрикса', async () => {
+        const { api, store } = setup(true, new Map([[1, COUNTS]]));
+        const result = await new CallingStatisticUseCase(
+            api as never,
+            undefined,
+            store,
+        ).get(dto(), { forceRefresh: true });
+        expect(store.requestReread).toHaveBeenCalledWith(
+            expect.objectContaining({ from: '2026-06-01', to: '2026-06-30' }),
+            'calls',
+        );
+        expect(store.callCounts).not.toHaveBeenCalled();
+        expect(result[0].callings[0].count).toBe(50);
+    });
+
+    it('режим из задачи воркера: dayStore false — хранилище не спрашивается', async () => {
+        const { api, store } = setup(true, new Map([[1, COUNTS]]));
+        await new CallingStatisticUseCase(api as never, undefined, store).get(
+            dto(),
+            { dayStore: false },
+        );
+        expect(store.isOn).not.toHaveBeenCalled();
+        expect(store.callCounts).not.toHaveBeenCalled();
     });
 });

@@ -71,6 +71,7 @@ export class SalesKpiReportQueueProcessor {
             );
             const data = await useCase.generateKpiReport(filters, new Date(), {
                 forceRefresh: job.data.forceRefresh === true,
+                dayStore: job.data.dayStore === true,
             });
             this.notify(
                 socketId,
@@ -118,7 +119,10 @@ export class SalesKpiReportQueueProcessor {
                 this.dayStore,
             ).get(
                 { domain, filters },
-                { forceRefresh: job.data.forceRefresh === true },
+                {
+                    forceRefresh: job.data.forceRefresh === true,
+                    dayStore: job.data.dayStore === true,
+                },
             );
             this.notify(
                 socketId,

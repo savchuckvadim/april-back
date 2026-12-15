@@ -19,6 +19,8 @@ export interface IAirtimeUser {
 
 /** Строка ответа voximplant.statistic.get (минимально необходимые поля). */
 export interface VoximplantAirtimeRow {
+    /** Ключ строки статистики (сортировка и постраничное чтение по ID). */
+    ID?: string | number;
     CALL_ID: string;
     PORTAL_USER_ID?: string | number;
     CALL_DURATION?: string | number;
@@ -31,6 +33,8 @@ export interface VoximplantStatisticEnvelope {
     result?: VoximplantAirtimeRow[];
     next?: number;
     total?: number;
+    /** Время выполнения: `operating` — сколько метод отработал в окне лимита. */
+    time?: { operating?: number; operating_reset_at?: number };
 }
 
 /**

@@ -19,6 +19,42 @@ export interface CallingStatisticStorePort {
     callCounts(
         query: DayStoreReportQuery,
     ): Promise<Map<number, KpiCallCounts> | null>;
+    requestReread(
+        query: Pick<DayStoreReportQuery, 'domain' | 'from' | 'to' | 'now'>,
+        kind: 'calls',
+    ): Promise<void>;
+}
+
+/** Запрос расчёта: «Пересчитать» и режим хранилища из задачи воркера. */
+export interface CallsStoreRequest {
+    forceRefresh?: boolean;
+    /** Режим `on` (из задачи); не задан — читается из настройки портала. */
+    dayStore?: boolean;
+    now?: Date;
+}
+
+/**
+ * Суммы телефонии для статистики звонков и эфира: режим `on` и хранилищу
+ * можно верить — суммы, иначе null (считаем из Битрикса). «Пересчитать» —
+ * свежие числа из Битрикса сразу, телефония перечитывается джобой очереди
+ * хранилища. `dayStore` — для хвоста ключа кэша.
+ */
+export async function storedCallCounts(
+    store: CallingStatisticStorePort | undefined,
+    request: CallsStoreRequest,
+    query: DayStoreReportQuery,
+): Promise<{
+    dayStore: boolean;
+    counts: Map<number, KpiCallCounts> | null;
+}> {
+    const dayStore =
+        request.dayStore ?? (await store?.isOn(query.domain)) ?? false;
+    if (!dayStore || !store) return { dayStore, counts: null };
+    if (request.forceRefresh === true) {
+        await store.requestReread(query, 'calls');
+        return { dayStore, counts: null };
+    }
+    return { dayStore, counts: await store.callCounts(query) };
 }
 
 /** Суммы по сотрудникам → результат статистики звонков (порядок отдела). */

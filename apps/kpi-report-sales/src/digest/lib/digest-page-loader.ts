@@ -67,6 +67,11 @@ export interface PagedQuery {
      * `ListTotalOverLimitError` сразу, без выкачки остальных страниц.
      */
     maxTotal?: number;
+    /**
+     * Проверка ответа первой страницы (например, `time.operating` — лимит
+     * времени метода Битрикса); бросает — выгрузка не продолжается.
+     */
+    onFirstPage?: (envelope: unknown) => Promise<void> | void;
 }
 
 export interface PagedResult {
@@ -99,6 +104,7 @@ export async function loadPaged(
     if (!first || typeof first !== 'object' || !Array.isArray(first.result)) {
         throw new DigestPageDroppedError(query.method, 0, query.context);
     }
+    await query.onFirstPage?.(first);
 
     const rows: ListElementRow[] = [...(first.result as ListElementRow[])];
     const reportedTotal = Number(first.total);
@@ -160,6 +166,8 @@ export interface ListElementsQuery {
     context: string;
     /** Строгий предел total (см. `PagedQuery.maxTotal`). */
     maxTotal?: number;
+    /** Проверка ответа первой страницы (см. `PagedQuery.onFirstPage`). */
+    onFirstPage?: PagedQuery['onFirstPage'];
 }
 
 /** Элементы списка (lists.element.get) по фильтру. */
@@ -179,6 +187,7 @@ export async function loadListElements(
         cap: query.cap,
         context: query.context,
         ...(query.maxTotal !== undefined ? { maxTotal: query.maxTotal } : {}),
+        ...(query.onFirstPage ? { onFirstPage: query.onFirstPage } : {}),
     });
 }
 

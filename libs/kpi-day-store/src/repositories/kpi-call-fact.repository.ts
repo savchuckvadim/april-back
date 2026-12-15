@@ -45,6 +45,10 @@ function toCreateRow(
         calls600: row.calls600,
         secondsIn: row.secondsIn,
         secondsOut: row.secondsOut,
+        callsAnswered: row.callsAnswered,
+        callsIn: row.callsIn,
+        callsOut: row.callsOut,
+        secondsAll: row.secondsAll,
         syncedAt,
     };
 }
@@ -110,6 +114,34 @@ export class KpiCallFactRepository {
             return stored.map(row => dbToIsoDay(row.day));
         });
         return [...new Set([...days, ...own.map(row => row.day)])].sort();
+    }
+
+    /**
+     * Звонков по часам с отметки (день и час включительно) и дальше —
+     * ключ `YYYY-MM-DD|час`; защита дочитки от уменьшения прошедших часов.
+     */
+    async hourCallTotals(
+        portalId: bigint,
+        mark: KpiCallHourMark,
+    ): Promise<Map<string, number>> {
+        const markDay = isoDayToDb(mark.day);
+        const groups = await this.prisma.kpiCallFact.groupBy({
+            by: ['day', 'hour'],
+            where: {
+                portalId,
+                OR: [
+                    { day: markDay, hour: { gte: mark.hour } },
+                    { day: { gt: markDay } },
+                ],
+            },
+            _sum: { callsAll: true },
+        });
+        return new Map(
+            groups.map(group => [
+                `${dbToIsoDay(group.day)}|${group.hour}`,
+                group._sum.callsAll ?? 0,
+            ]),
+        );
     }
 
     /** Суммы счётчиков периода по сотрудникам (нет строк — нет ключа). */

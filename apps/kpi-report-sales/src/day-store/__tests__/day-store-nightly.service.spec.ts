@@ -3,6 +3,7 @@ import type { KpiDaySyncState } from '@lib/kpi-day-store';
 import {
     DAY_STORE_SYNC_OUTCOME,
     type DayStoreDayResult,
+    type DayStoreSyncOptions,
 } from '../lib/day-store-sync.types';
 import {
     catchUpDays,
@@ -40,7 +41,10 @@ const setup = (states: KpiDaySyncState[] = []) => {
         }),
     };
     const sync = {
-        syncDays: jest.fn((_domain: string, days: string[]) => {
+        syncDays: jest.fn<
+            Promise<DayStoreDayResult[]>,
+            [string, string[], DayStoreSyncOptions?]
+        >((_domain, days) => {
             order.push(`sync:${days.join(',')}`);
             return Promise.resolve(
                 days.map(day => ({
@@ -62,18 +66,19 @@ const setup = (states: KpiDaySyncState[] = []) => {
         }),
     };
     const callsSync = {
-        syncDays: jest.fn(
-            (_domain: string, days: string[]): Promise<DayStoreDayResult[]> => {
-                order.push(`calls:${days.join(',')}`);
-                return Promise.resolve(
-                    days.map(day => ({
-                        day,
-                        outcome: DAY_STORE_SYNC_OUTCOME.ok,
-                        rows: 2,
-                    })),
-                );
-            },
-        ),
+        syncDays: jest.fn<
+            Promise<DayStoreDayResult[]>,
+            [string, string[], DayStoreSyncOptions?]
+        >((_domain, days) => {
+            order.push(`calls:${days.join(',')}`);
+            return Promise.resolve(
+                days.map(day => ({
+                    day,
+                    outcome: DAY_STORE_SYNC_OUTCOME.ok,
+                    rows: 2,
+                })),
+            );
+        }),
     };
     const selfCheck = {
         run: jest.fn(() => {
@@ -199,5 +204,34 @@ describe('DayStoreNightlyService', () => {
                 new Set(['2026-12-03']),
             ),
         ).toEqual(['2026-12-02', '2026-12-01']);
+    });
+
+    it('нет прав на телефонию — звонки до конца ночи пропускаются одной строкой warn, без сбоев', async () => {
+        const { service, callsTopUps, callsSync } = setup();
+        const warn = jest
+            .spyOn(Logger.prototype, 'warn')
+            .mockImplementation(() => undefined);
+        callsTopUps.topUp.mockResolvedValue({
+            day: TODAY,
+            outcome: DAY_STORE_SYNC_OUTCOME.unavailable,
+            rows: 0,
+            message: 'ACCESS_DENIED',
+        });
+        const result = await service.run(DOMAIN, TODAY);
+        expect(callsSync.syncDays).not.toHaveBeenCalled();
+        expect(result.failures).toEqual([]);
+        expect(warn).toHaveBeenCalledWith(
+            expect.stringContaining('телефония недоступна порталу'),
+        );
+        warn.mockRestore();
+    });
+
+    it('фоновые загрузки ночи ждут сброса окна лимита Битрикса', async () => {
+        const { service, sync, callsSync } = setup();
+        await service.run(DOMAIN, TODAY);
+        expect(sync.syncDays.mock.calls[0][2]).toEqual({ waitForLimit: true });
+        expect(callsSync.syncDays.mock.calls[0][2]).toEqual({
+            waitForLimit: true,
+        });
     });
 });

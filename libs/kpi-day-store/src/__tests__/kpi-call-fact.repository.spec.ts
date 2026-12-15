@@ -155,4 +155,56 @@ describe('KpiCallFactRepository', () => {
         const { repository } = setup();
         expect(await repository.countDayCalls(1n, '2026-12-14')).toBe(42);
     });
+
+    it('звонков по часам с отметки — ключ «день|час» (защита дочитки)', async () => {
+        const { repository, kpiCallFact } = setup();
+        kpiCallFact.groupBy.mockResolvedValueOnce([
+            { day: dbDay('2026-12-14'), hour: 12, _sum: { callsAll: 5 } },
+            { day: dbDay('2026-12-14'), hour: 13, _sum: { callsAll: null } },
+        ] as never);
+        const totals = await repository.hourCallTotals(1n, {
+            day: '2026-12-14',
+            hour: 12,
+        });
+        expect(kpiCallFact.groupBy).toHaveBeenCalledWith(
+            expect.objectContaining({
+                by: ['day', 'hour'],
+                where: {
+                    portalId: 1n,
+                    OR: [
+                        { day: dbDay('2026-12-14'), hour: { gte: 12 } },
+                        { day: { gt: dbDay('2026-12-14') } },
+                    ],
+                },
+            }),
+        );
+        expect([...totals]).toEqual([
+            ['2026-12-14|12', 5],
+            ['2026-12-14|13', 0],
+        ]);
+    });
+
+    it('строка часа пишет и колонки эфира', async () => {
+        const { repository, kpiCallFact } = setup();
+        await repository.replaceDay(1n, '2026-12-14', [
+            {
+                ...hour('2026-12-14', 9),
+                callsAnswered: 3,
+                callsIn: 1,
+                callsOut: 2,
+                secondsAll: 99,
+            },
+        ]);
+        const calls = kpiCallFact.createMany.mock.calls as unknown as [
+            { data: Record<string, unknown>[] },
+        ][];
+        expect(calls[0][0].data[0]).toEqual(
+            expect.objectContaining({
+                callsAnswered: 3,
+                callsIn: 1,
+                callsOut: 2,
+                secondsAll: 99,
+            }),
+        );
+    });
 });

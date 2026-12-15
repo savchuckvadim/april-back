@@ -28,13 +28,19 @@ export interface KpiDayStoreStatusSummary {
     rows: number;
 }
 
-/** Ответ GET admin/kpi-day-store/status. */
-export interface KpiDayStoreStatus {
+/** Дни одного источника: сводка и каждый день диапазона. */
+export interface KpiDayStoreSourceStatus {
+    summary: KpiDayStoreStatusSummary;
+    days: KpiDayStoreDayStatus[];
+}
+
+/** Ответ GET admin/kpi-day-store/status: записи (как раньше) и телефония. */
+export interface KpiDayStoreStatus extends KpiDayStoreSourceStatus {
     domain: string;
     from: string;
     to: string;
-    summary: KpiDayStoreStatusSummary;
-    days: KpiDayStoreDayStatus[];
+    /** Телефония по часам (source calls): число строк дня — звонков за день. */
+    calls: KpiDayStoreSourceStatus;
 }
 
 /** Чем кончилась постановка загрузки из админки. */

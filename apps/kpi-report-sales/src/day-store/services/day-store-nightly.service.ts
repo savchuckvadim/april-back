@@ -10,6 +10,7 @@ import {
 import { DayStoreCallsSyncService } from '../calls/services/day-store-calls-sync.service';
 import { DayStoreCallsTopUpService } from '../calls/services/day-store-calls-top-up.service';
 import {
+    DAY_STORE_CALLS_READY_GRACE_MS,
     DAY_STORE_CATCH_UP_DAYS_BACK,
     DAY_STORE_CATCH_UP_MAX_DAYS,
     DAY_STORE_LOG_TAG,
@@ -37,6 +38,9 @@ export interface DayStoreNightlyResult {
     /** Сбои шагов и дней строками — в итог и тревогу. */
     failures: string[];
 }
+
+/** Фоновая загрузка: лимит Битрикса — ждать сброса окна. */
+const BACKGROUND = { waitForLimit: true } as const;
 
 /** Исходы загрузки, которые считаются сбоем. */
 const FAILED: ReadonlySet<string> = new Set([
@@ -117,7 +121,11 @@ export class DayStoreNightlyService {
         const range = nightlyRange(today, DAY_STORE_NIGHTLY_DAYS_BACK);
         const rereadDays = enumerateIsoDays(range.from, range.to);
         await step('перечитка', async () => {
-            result.reread = await this.sync.syncDays(domain, rereadDays);
+            result.reread = await this.sync.syncDays(
+                domain,
+                rereadDays,
+                BACKGROUND,
+            );
             result.failures.push(...failuresOf(result.reread));
         });
         await step('догон', async () => {
@@ -129,6 +137,28 @@ export class DayStoreNightlyService {
             );
             result.failures.push(...failuresOf(result.catchUp));
         });
+        await this.runCalls(domain, today, rereadDays, result, step);
+        await step('самопроверка', () => this.selfCheck.run(domain, today));
+        this.report(domain, today, result);
+        return result;
+    }
+
+    /**
+     * Телефония: дочитка → перечитка трёх дней → догон. Нет прав или тарифа
+     * на телефонию — одна строка warn, звонки этой ночью пропускаются (без
+     * сбоев и тревог).
+     */
+    private async runCalls(
+        domain: string,
+        today: string,
+        rereadDays: readonly string[],
+        result: DayStoreNightlyResult,
+        step: (name: string, work: () => Promise<void>) => Promise<void>,
+    ): Promise<void> {
+        const unavailable = (): boolean =>
+            [result.callsTopUp, ...result.callsReread].some(
+                item => item?.outcome === DAY_STORE_SYNC_OUTCOME.unavailable,
+            );
         await step('дочитка звонков', async () => {
             const topUp = await this.callsTopUps.topUp(domain);
             result.callsTopUp = topUp;
@@ -136,31 +166,40 @@ export class DayStoreNightlyService {
                 ...failuresOf([topUp]).map(line => `дочитка звонков ${line}`),
             );
         });
-        await step('перечитка звонков', async () => {
-            result.callsReread = await this.callsSync.syncDays(
-                domain,
-                rereadDays,
-            );
-            result.failures.push(
-                ...failuresOf(result.callsReread).map(line => `звонки ${line}`),
-            );
-        });
-        await step('догон звонков', async () => {
-            result.callsCatchUp = await this.catchUp(
-                domain,
-                today,
-                new Set(rereadDays),
-                KPI_DAY_SYNC_SOURCE.calls,
-            );
-            result.failures.push(
-                ...failuresOf(result.callsCatchUp).map(
-                    line => `звонки ${line}`,
-                ),
-            );
-        });
-        await step('самопроверка', () => this.selfCheck.run(domain, today));
-        this.report(domain, today, result);
-        return result;
+        if (!unavailable()) {
+            await step('перечитка звонков', async () => {
+                result.callsReread = await this.callsSync.syncDays(
+                    domain,
+                    rereadDays,
+                    BACKGROUND,
+                );
+                result.failures.push(
+                    ...failuresOf(result.callsReread).map(
+                        line => `звонки ${line}`,
+                    ),
+                );
+            });
+        }
+        if (!unavailable()) {
+            await step('догон звонков', async () => {
+                result.callsCatchUp = await this.catchUp(
+                    domain,
+                    today,
+                    new Set(rereadDays),
+                    KPI_DAY_SYNC_SOURCE.calls,
+                );
+                result.failures.push(
+                    ...failuresOf(result.callsCatchUp).map(
+                        line => `звонки ${line}`,
+                    ),
+                );
+            });
+            return;
+        }
+        this.logger.warn(
+            `${DAY_STORE_LOG_TAG} ${domain} ночь ${today}: телефония недоступна порталу ` +
+                '(нет прав или тарифа) — звонки этой ночью пропущены',
+        );
     }
 
     /** Итоговая строка ночи: всегда; при сбоях — ошибкой с тревогой. */
@@ -197,10 +236,17 @@ export class DayStoreNightlyService {
         const from = shiftIsoDay(today, -DAY_STORE_CATCH_UP_DAYS_BACK);
         const to = shiftIsoDay(today, -1);
         const states = await this.syncs.listRange(portalId, from, to, source);
-        const days = catchUpDays(unreadyDays(domain, states, from, to), skip);
+        const grace =
+            source === KPI_DAY_SYNC_SOURCE.calls
+                ? DAY_STORE_CALLS_READY_GRACE_MS
+                : 0;
+        const days = catchUpDays(
+            unreadyDays(domain, states, from, to, grace),
+            skip,
+        );
         if (!days.length) return [];
         return source === KPI_DAY_SYNC_SOURCE.calls
-            ? this.callsSync.syncDays(domain, days)
-            : this.sync.syncDays(domain, days);
+            ? this.callsSync.syncDays(domain, days, BACKGROUND)
+            : this.sync.syncDays(domain, days, BACKGROUND);
     }
 }

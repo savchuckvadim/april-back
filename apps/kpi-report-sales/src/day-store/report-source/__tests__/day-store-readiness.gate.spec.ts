@@ -18,9 +18,12 @@ const NOW = new Date('2026-12-14T12:00:00Z');
 const TODAY = '2026-12-14';
 
 /** Полная загрузка после конца дня (06:00 МСК следующего дня). */
-const readyState = (day: string): KpiDaySyncState => ({
+const readyState = (
+    day: string,
+    source: KpiDaySyncState['source'] = 'events',
+): KpiDaySyncState => ({
     day,
-    source: 'events',
+    source,
     status: 'ok',
     rowsCount: 1,
     syncedAt: new Date(`${shiftIsoDay(day, 1)}T03:00:00Z`),
@@ -40,11 +43,12 @@ const attempt = (
     attemptedAt: new Date(NOW.getTime() - minutesAgo * 60_000),
 });
 
-const ok = (day: string): DayStoreDayResult => ({
-    day,
-    outcome: DAY_STORE_SYNC_OUTCOME.ok,
-    rows: 1,
-});
+const allReady = (
+    from: string,
+    to: string,
+    source: KpiDaySyncState['source'] = 'events',
+): KpiDaySyncState[] =>
+    enumerateIsoDays(from, to).map(day => readyState(day, source));
 
 const setup = (
     states: KpiDaySyncState[] = [],
@@ -68,25 +72,24 @@ const setup = (
             ),
         ),
     };
-    const syncDays = () =>
-        jest.fn((_domain: string, days: string[]) =>
-            Promise.resolve(days.map(ok)),
-        );
     const topUp = () =>
-        jest.fn((): Promise<DayStoreDayResult> => Promise.resolve(ok(TODAY)));
-    const eventsSync = { syncDays: syncDays() };
+        jest.fn(
+            (): Promise<DayStoreDayResult> =>
+                Promise.resolve({
+                    day: TODAY,
+                    outcome: DAY_STORE_SYNC_OUTCOME.ok,
+                    rows: 1,
+                }),
+        );
     const eventsTopUp = { topUp: topUp() };
-    const callsSync = { syncDays: syncDays() };
     const callsTopUp = { topUp: topUp() };
     const gate = new DayStoreReadinessGate(
         portals as never,
         syncs as never,
-        eventsSync as never,
         eventsTopUp as never,
-        callsSync as never,
         callsTopUp as never,
     );
-    return { gate, syncs, eventsSync, eventsTopUp, callsSync, callsTopUp };
+    return { gate, syncs, eventsTopUp, callsTopUp };
 };
 
 const input = (
@@ -97,16 +100,12 @@ const input = (
     from: '2026-12-01',
     to: '2026-12-10',
     historyDays: 0,
-    forceRefresh: false,
     now: NOW,
     ...overrides,
 });
 
-const allReady = (from: string, to: string): KpiDaySyncState[] =>
-    enumerateIsoDays(from, to).map(readyState);
-
 describe('DayStoreReadinessGate', () => {
-    it('закрытый период, все дни готовы — верим, дочитки нет', async () => {
+    it('закрытый период, все дни готовы — записи: дочитка и для прошлого периода (правки прошлых записей)', async () => {
         const { gate, syncs, eventsTopUp } = setup(
             allReady('2026-12-01', '2026-12-10'),
         );
@@ -120,7 +119,7 @@ describe('DayStoreReadinessGate', () => {
             '2026-12-10',
             'events',
         );
-        expect(eventsTopUp.topUp).not.toHaveBeenCalled();
+        expect(eventsTopUp.topUp).toHaveBeenCalledWith(DOMAIN);
     });
 
     it('день не готов (нет загрузки или загружен во время самого дня) — не верим, причина словами', async () => {
@@ -131,12 +130,12 @@ describe('DayStoreReadinessGate', () => {
             ...readyState('2026-12-06'),
             syncedAt: new Date('2026-12-06T09:00:00Z'),
         });
-        const { gate } = setup(states);
-        const result = await gate.prepare(input());
-        expect(result).toEqual({
+        const { gate, eventsTopUp } = setup(states);
+        expect(await gate.prepare(input())).toEqual({
             ready: false,
             reason: 'не готово дней 2 (2026-12-05, 2026-12-06)',
         });
+        expect(eventsTopUp.topUp).not.toHaveBeenCalled();
     });
 
     it('«К исполнению»: готовы и 90 дней до начала периода', async () => {
@@ -174,6 +173,8 @@ describe('DayStoreReadinessGate', () => {
         DAY_STORE_SYNC_OUTCOME.error,
         DAY_STORE_SYNC_OUTCOME.partial,
         DAY_STORE_SYNC_OUTCOME.locked,
+        DAY_STORE_SYNC_OUTCOME.deferred,
+        DAY_STORE_SYNC_OUTCOME.unavailable,
     ])('дочитка %s — не верим', async outcome => {
         const { gate, eventsTopUp } = setup(
             allReady('2026-12-01', '2026-12-13'),
@@ -219,70 +220,42 @@ describe('DayStoreReadinessGate', () => {
         );
     });
 
-    it('«Пересчитать»: дни периода до сегодня перечитываются, потом проверка; сбой перечитки — не верим', async () => {
-        const { gate, eventsSync } = setup(
-            allReady('2026-12-01', '2026-12-13'),
+    it('телефония за прошлый период — без дочитки (её окно — только сегодня)', async () => {
+        const { gate, callsTopUp } = setup(
+            allReady('2026-12-01', '2026-12-10', 'calls'),
         );
-        const result = await gate.prepare(
-            input({ from: '2026-12-12', to: '2026-12-20', forceRefresh: true }),
-        );
-        expect(eventsSync.syncDays).toHaveBeenCalledWith(DOMAIN, [
-            '2026-12-12',
-            '2026-12-13',
-            '2026-12-14',
-        ]);
-        expect(result.ready).toBe(true);
+        expect((await gate.prepare(input({ kind: 'calls' }))).ready).toBe(true);
+        expect(callsTopUp.topUp).not.toHaveBeenCalled();
+    });
 
-        eventsSync.syncDays.mockResolvedValueOnce([
-            {
-                day: '2026-12-12',
-                outcome: DAY_STORE_SYNC_OUTCOME.error,
-                rows: 0,
-                message: 'обрыв',
-            },
-        ]);
-        const failed = await gate.prepare(
-            input({ from: '2026-12-12', to: '2026-12-13', forceRefresh: true }),
+    it('телефония: полная загрузка раньше «конец дня + 2 часа» — день не готов', async () => {
+        // 01:00 МСК следующего дня — длинный звонок мог ещё не попасть в статистику.
+        const early: KpiDaySyncState = {
+            ...readyState('2026-12-10', 'calls'),
+            syncedAt: new Date('2026-12-10T22:00:00Z'),
+        };
+        const { gate } = setup([early]);
+        const result = await gate.prepare(
+            input({ kind: 'calls', from: '2026-12-10', to: '2026-12-10' }),
         );
-        expect(failed).toEqual({
+        expect(result).toEqual({
             ready: false,
-            reason: 'перечитка не удалась: 2026-12-12 error (обрыв)',
+            reason: 'не готово дней 1 (2026-12-10)',
         });
     });
 
-    it('«Пересчитать» за период длиннее 93 дней — считаем из Битрикса, без перечитки', async () => {
-        const { gate, eventsSync } = setup();
-        const result = await gate.prepare(
-            input({ from: '2026-01-01', to: '2026-12-10', forceRefresh: true }),
+    it('телефония — свои строки состояния (calls) и дочитка, если период задевает сегодня', async () => {
+        const { gate, syncs, callsTopUp, eventsTopUp } = setup(
+            allReady('2026-12-01', '2026-12-13', 'calls'),
         );
-        expect(result.ready).toBe(false);
-        expect(eventsSync.syncDays).not.toHaveBeenCalled();
-    });
-
-    it('телефония — свои загрузки, дочитка и строки состояния (calls)', async () => {
-        const { gate, syncs, callsSync, callsTopUp, eventsTopUp } = setup(
-            allReady('2026-12-01', '2026-12-13').map(item => ({
-                ...item,
-                source: 'calls' as const,
-            })),
-        );
-        await gate.prepare(
-            input({
-                kind: 'calls',
-                to: TODAY,
-                forceRefresh: true,
-                from: TODAY,
-            }),
-        );
-        expect(callsSync.syncDays).toHaveBeenCalledWith(DOMAIN, [TODAY]);
-        expect(callsTopUp.topUp).toHaveBeenCalledWith(DOMAIN);
-        expect(eventsTopUp.topUp).not.toHaveBeenCalled();
-        await gate.prepare(input({ kind: 'calls' }));
-        expect(syncs.listRange).toHaveBeenLastCalledWith(
+        await gate.prepare(input({ kind: 'calls', to: TODAY }));
+        expect(syncs.listRange).toHaveBeenCalledWith(
             1n,
             '2026-12-01',
-            '2026-12-10',
+            '2026-12-13',
             'calls',
         );
+        expect(callsTopUp.topUp).toHaveBeenCalledWith(DOMAIN);
+        expect(eventsTopUp.topUp).not.toHaveBeenCalled();
     });
 });

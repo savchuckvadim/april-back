@@ -28,7 +28,9 @@ import {
 import { CALLING_STAT_CACHE_APP } from '../constants/report-queue.const';
 import {
     callingResultsFromStore,
+    storedCallCounts,
     type CallingStatisticStorePort,
+    type CallsStoreRequest,
 } from '../lib/calling-statistic-from-store.util';
 
 const VOXIMPLANT_METHOD = 'voximplant.statistic.get';
@@ -62,31 +64,31 @@ export class CallingStatisticUseCase {
 
     async get(
         dto: GetCallingStatisticDto,
-        request: { forceRefresh?: boolean; now?: Date } = {},
+        request: CallsStoreRequest = {},
     ): Promise<ICallingStatisticResult[]> {
         const departament = dto.filters.departament;
         const period = normalizeReportPeriod(
             dto.filters.dateFrom,
             dto.filters.dateTo,
         );
-        const dayStore = (await this.store?.isOn(dto.domain)) ?? false;
-        if (dayStore && this.store) {
-            const counts = await this.store.callCounts({
+        const { dayStore, counts } = await storedCallCounts(
+            this.store,
+            request,
+            {
                 domain: dto.domain,
                 from: period.fromIso,
                 to: period.toIsoInclusive,
                 userIds: departament.map(user => user.ID),
-                forceRefresh: request.forceRefresh === true,
                 now: request.now,
+            },
+        );
+        if (counts) {
+            const stored = callingResultsFromStore(departament, counts);
+            await this.writeCache(dto.domain, period, departament, stored, {
+                dayStore,
+                fromStore: true,
             });
-            if (counts) {
-                const stored = callingResultsFromStore(departament, counts);
-                await this.writeCache(dto.domain, period, departament, stored, {
-                    dayStore,
-                    fromStore: true,
-                });
-                return stored;
-            }
+            return stored;
         }
 
         const expectedKeys: string[] = [];

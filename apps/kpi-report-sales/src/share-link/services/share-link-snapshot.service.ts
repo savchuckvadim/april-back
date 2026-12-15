@@ -13,6 +13,7 @@ import { SalesFinanceCacheService } from '../../sales-finance/cache/sales-financ
 import { SALES_HOT_THRESHOLDS } from '../../sales-finance/constants/sales-finance.const';
 import { AirtimeStatisticUseCase } from '../../airtime/use-cases/kpi-airtime.use-case';
 import { AirtimeCacheService } from '../../airtime/cache/airtime-cache.service';
+import { storedAirtime } from '../../airtime/lib/airtime-from-store.util';
 import { ReportData } from '../../shared/dto/kpi.dto';
 import { ShareLinkFilterSnapshotDto } from '../dto/share-link.dto';
 
@@ -177,6 +178,19 @@ export class ShareLinkSnapshotService {
         if (!filters?.departament?.length) return null;
 
         try {
+            const departament = filters.departament.map(user => ({
+                ID: String(user.ID ?? ''),
+                NAME: user.NAME ?? '',
+                LAST_NAME: user.LAST_NAME ?? '',
+            }));
+            // Режим хранилища `on` и закрытый период — эфир из хранилища.
+            const stored = await storedAirtime(this.dayStore, {
+                domain: link.domain,
+                dateFrom: filters.dateFrom,
+                dateTo: filters.dateTo,
+                departament,
+            });
+            if (stored) return stored;
             const { bitrix } = await this.pbx.init(link.domain);
             // Кэш месячных ячеек ускоряет и генерацию, и 15-минутный refresh
             // снимков (прецедент ручного new — SalesFinanceCacheService выше).
@@ -191,11 +205,7 @@ export class ShareLinkSnapshotService {
                 filters: {
                     dateFrom: filters.dateFrom,
                     dateTo: filters.dateTo,
-                    departament: filters.departament.map(user => ({
-                        ID: String(user.ID ?? ''),
-                        NAME: user.NAME ?? '',
-                        LAST_NAME: user.LAST_NAME ?? '',
-                    })),
+                    departament,
                 },
             });
         } catch (error) {

@@ -12,6 +12,12 @@ import {
 import { DayStoreCallsCheckService } from '../services/day-store-calls-check.service';
 
 const mockCallingGet = jest.fn<Promise<ICallingStatisticResult[]>, unknown[]>();
+const mockAirtimeGet = jest.fn();
+jest.mock('../../../airtime/use-cases/kpi-airtime.use-case', () => ({
+    AirtimeStatisticUseCase: jest.fn().mockImplementation(() => ({
+        get: mockAirtimeGet,
+    })),
+}));
 jest.mock('../../../report/use-cases/kpi-calling-statistic.use-case', () => ({
     CallingStatisticUseCase: jest.fn().mockImplementation(() => ({
         get: mockCallingGet,
@@ -43,6 +49,12 @@ const STORED = new Map([
             calls180: 2,
             calls300: 1,
             calls600: 0,
+            callsAnswered: 6,
+            callsIn: 2,
+            callsOut: 4,
+            secondsIn: 120,
+            secondsOut: 300,
+            secondsAll: 430,
         },
     ],
 ]);
@@ -72,12 +84,30 @@ const setup = (states: KpiDaySyncState[]) => {
         portals as never,
         syncs as never,
         calls as never,
+        {} as never,
     );
     return { service, pbx, syncs, calls };
 };
 
 describe('сверка телефонии хранилища со старой статистикой звонков', () => {
-    beforeEach(() => mockCallingGet.mockReset());
+    beforeEach(() => {
+        mockCallingGet.mockReset();
+        mockAirtimeGet.mockReset();
+        mockAirtimeGet.mockResolvedValue({
+            users: [
+                {
+                    user: USERS[0],
+                    userName: 'Анна Тестова',
+                    callsCount: 6,
+                    airtimeSeconds: 430,
+                    incoming: { count: 2, seconds: 120 },
+                    outgoing: { count: 4, seconds: 300 },
+                },
+            ],
+            rowsFetched: 6,
+            truncated: false,
+        });
+    });
 
     it('пары «сотрудник × бакет»: совпадения, ненулевые и расхождения — только с id', () => {
         const comparison = compareCallingCounts(
@@ -151,6 +181,76 @@ describe('сверка телефонии хранилища со старой �
         );
         expect(result).toBeNull();
         expect(pbx.init).not.toHaveBeenCalled();
+        log.mockRestore();
+    });
+
+    it('за один день — ещё и эфир старой ручкой против колонок эфира хранилища', async () => {
+        const log = jest
+            .spyOn(Logger.prototype, 'log')
+            .mockImplementation(() => undefined);
+        const warn = jest
+            .spyOn(Logger.prototype, 'warn')
+            .mockImplementation(() => undefined);
+        const { service } = setup([readyState('2026-12-14')]);
+        mockCallingGet.mockResolvedValue([legacyRow([10, 6, 4, 2, 1, 0])]);
+        await service.checkOrThrow(
+            DOMAIN,
+            { from: '2026-12-14', to: '2026-12-14' },
+            USERS,
+        );
+        expect(mockAirtimeGet).toHaveBeenCalledWith({
+            domain: DOMAIN,
+            filters: {
+                departament: USERS,
+                dateFrom: '2026-12-14',
+                dateTo: '2026-12-14',
+            },
+        });
+        expect(log).toHaveBeenCalledWith(
+            expect.stringContaining('эфир: совпало 6'),
+        );
+
+        mockAirtimeGet.mockResolvedValueOnce({
+            users: [
+                {
+                    user: USERS[0],
+                    userName: '',
+                    callsCount: 6,
+                    airtimeSeconds: 500,
+                    incoming: { count: 2, seconds: 120 },
+                    outgoing: { count: 4, seconds: 300 },
+                },
+            ],
+            rowsFetched: 6,
+            truncated: false,
+        });
+        await service.checkOrThrow(
+            DOMAIN,
+            { from: '2026-12-14', to: '2026-12-14' },
+            USERS,
+        );
+        expect(warn).toHaveBeenCalledWith(
+            expect.stringContaining('сотрудник 7 секунд: 500 → 430'),
+        );
+        log.mockRestore();
+        warn.mockRestore();
+    });
+
+    it('период длиннее дня — эфир не сверяется (только статистика звонков)', async () => {
+        const log = jest
+            .spyOn(Logger.prototype, 'log')
+            .mockImplementation(() => undefined);
+        const { service } = setup([
+            readyState('2026-12-13'),
+            readyState('2026-12-14'),
+        ]);
+        mockCallingGet.mockResolvedValue([legacyRow([10, 6, 4, 2, 1, 0])]);
+        await service.checkOrThrow(
+            DOMAIN,
+            { from: '2026-12-13', to: '2026-12-14' },
+            USERS,
+        );
+        expect(mockAirtimeGet).not.toHaveBeenCalled();
         log.mockRestore();
     });
 });

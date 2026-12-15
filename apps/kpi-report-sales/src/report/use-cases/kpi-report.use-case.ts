@@ -18,18 +18,9 @@ import {
     NormalizedReportPeriod,
 } from '../../shared/lib/date-util';
 import { ReportResultCacheService } from '../cache/report-result-cache.service';
-import {
-    buildKpiReportResultKey,
-    buildReportUsersKey,
-} from '../cache/report-cache-key.util';
-import {
-    reportResultTtlFor,
-    type ReportResultSource,
-} from '../cache/report-cache-ttl.util';
-import {
-    KPI_REPORT_BATCH_CONTEXT,
-    KPI_REPORT_CACHE_APP,
-} from '../constants/report-queue.const';
+import { writeKpiReportResult } from '../cache/kpi-report-result.writer';
+import type { ReportResultSource } from '../cache/report-cache-ttl.util';
+import { KPI_REPORT_BATCH_CONTEXT } from '../constants/report-queue.const';
 import {
     addReportBatchCommands,
     reportBatchFields,
@@ -55,6 +46,13 @@ import {
 
 /** Что ещё считать (настройки вида отчёта портала, прочитаны вызывающим). */
 export type ReportKpiOptions = ReportViewOptions;
+
+/** Запрос расчёта: «Пересчитать» и режим хранилища из задачи воркера. */
+export interface KpiReportRequest {
+    forceRefresh?: boolean;
+    /** Режим `on` (из задачи); не задан — читается из настройки портала. */
+    dayStore?: boolean;
+}
 
 /**
  * KPI-отчёт отдела продаж: батч lists.element.get (сотрудник × действие),
@@ -92,7 +90,7 @@ export class ReportKpiUseCase {
     /** Ячейки последнего расчёта, посчитанные по неполной выборке. */
     private truncated: ReportTruncatedCells = new Set<string>();
     /** Последний расчёт взят из хранилища показателей по дням. */
-    private fromStore = false;
+    private computedByStore = false;
 
     async init(
         domain: string,
@@ -126,43 +124,46 @@ export class ReportKpiUseCase {
     async generateKpiReport(
         dto: ReportGetFiltersDto,
         now: Date = new Date(),
-        request: { forceRefresh?: boolean } = {},
+        request: KpiReportRequest = {},
     ): Promise<ReportData[]> {
         const departament = dto.departament;
         const period = normalizeReportPeriod(dto.dateFrom, dto.dateTo);
         this.truncated = new Set<string>();
-        this.fromStore = false;
+        this.computedByStore = false;
 
         // Состав колонок общий со счётом из хранилища показателей по дням.
         const plan = buildReportColumnsPlan(
             this.portalKPIList?.bitrixfields,
             this.view,
         );
-        const dayStore = (await this.store?.isOn(this.domain)) ?? false;
-        if (dayStore && this.store) {
-            const stored = await new KpiReportFromStore(this.store).build({
-                domain: this.domain,
-                departament,
-                period,
-                plan,
-                now,
-                forceRefresh: request.forceRefresh === true,
-                tasksOverdue: () =>
-                    this.extrasLoader().tasksOverdue(
-                        departament,
-                        period,
-                        plan.columns,
-                        now,
-                    ),
+        // Режим хранилища — из задачи (воркер), иначе — из настройки портала.
+        const dayStore =
+            request.dayStore ?? (await this.store?.isOn(this.domain)) ?? false;
+        const stored =
+            dayStore && this.store
+                ? await new KpiReportFromStore(this.store).build({
+                      domain: this.domain,
+                      departament,
+                      period,
+                      plan,
+                      now,
+                      forceRefresh: request.forceRefresh === true,
+                      tasksOverdue: () =>
+                          this.extrasLoader().tasksOverdue(
+                              departament,
+                              period,
+                              plan.columns,
+                              now,
+                          ),
+                  })
+                : null;
+        if (stored) {
+            this.computedByStore = true;
+            await this.writeCache(period, departament, stored, {
+                dayStore,
+                fromStore: true,
             });
-            if (stored) {
-                this.fromStore = true;
-                await this.writeCache(period, departament, stored, {
-                    dayStore,
-                    fromStore: true,
-                });
-                return stored;
-            }
+            return stored;
         }
         const {
             found,
@@ -251,7 +252,7 @@ export class ReportKpiUseCase {
 
     /** Последний расчёт взят из хранилища (режим `on`, дни готовы). */
     computedFromStore(): boolean {
-        return this.fromStore;
+        return this.computedByStore;
     }
 
     private extrasLoader(): KpiReportExtrasLoader {
@@ -277,21 +278,11 @@ export class ReportKpiUseCase {
         source: ReportResultSource,
     ): Promise<void> {
         if (!this.cache) return;
-        const usersKey = buildReportUsersKey(departament.map(user => user.ID));
-        await this.cache.setReady(
-            KPI_REPORT_CACHE_APP,
-            this.domain,
-            buildKpiReportResultKey(
-                period.fromIso,
-                period.toIsoInclusive,
-                usersKey,
-                this.view,
-                source.dayStore,
-            ),
+        const { domain, view } = this;
+        await writeKpiReportResult(
+            this.cache,
+            { domain, view, period, departament, source },
             report,
-            // Закрытый период — долгий кэш (решение 2026-11-25), открытый и
-            // из хранилища — транспортный буфер доставки очереди.
-            reportResultTtlFor(period.toIsoInclusive, new Date(), source),
         );
     }
 }

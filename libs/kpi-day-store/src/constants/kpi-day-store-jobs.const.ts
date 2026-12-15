@@ -6,6 +6,7 @@
  */
 import { JobNames, QueueNames } from '@lib/queue';
 import type { IsoDayRange } from '../lib/kpi-day.util';
+import { KPI_DAY_SYNC_SOURCE } from './kpi-day-store.const';
 
 export const KPI_DAY_STORE_QUEUE = QueueNames.KPI_DAY_STORE;
 export const KPI_DAY_STORE_JOB_NAME = JobNames.KPI_DAY_STORE_TASK;
@@ -28,9 +29,19 @@ export const KPI_DAY_STORE_SYNC_REASON = {
     resync: 'resync',
     /** Загрузка истории из админки — закрытые загруженные дни мимо. */
     backfill: 'backfill',
+    /** «Пересчитать» отчёта в режиме хранилища `on` — дни периода заново. */
+    report: 'report',
 } as const;
 export type KpiDayStoreSyncReason =
     (typeof KPI_DAY_STORE_SYNC_REASON)[keyof typeof KPI_DAY_STORE_SYNC_REASON];
+
+/** Что грузит джоба диапазона: записи и/или телефонию. */
+export const KPI_DAY_STORE_RANGE_SOURCES = [
+    KPI_DAY_SYNC_SOURCE.events,
+    KPI_DAY_SYNC_SOURCE.calls,
+] as const;
+export type KpiDayStoreRangeSource =
+    (typeof KPI_DAY_STORE_RANGE_SOURCES)[number];
 
 /** Джоба загрузки диапазона дней портала: один месяц, остальные — цепочкой. */
 export interface KpiDayStoreRangeJob extends IsoDayRange {
@@ -43,6 +54,8 @@ export interface KpiDayStoreRangeJob extends IsoDayRange {
     stamp: string;
     /** Следующие месяцы: воркер ставит первый из них после этого. */
     chain: IsoDayRange[];
+    /** Что грузить; не задано — записи и телефонию. */
+    sources?: KpiDayStoreRangeSource[];
 }
 
 /** Ночная задача портала: дочитка, три прошлых дня, догон, самопроверка. */
@@ -74,6 +87,13 @@ export const KPI_DAY_STORE_CHECK_JOB_OPTIONS = {
     removeOnFail: true,
 } as const;
 
+/**
+ * Опции перечитки по «Пересчитать» отчёта: завершённая и упавшая
+ * удаляются сразу — jobId детерминирован (портал, период, источник), и
+ * следующая перечитка того же периода не должна молча отбрасываться.
+ */
+export const KPI_DAY_STORE_REREAD_JOB_OPTIONS = KPI_DAY_STORE_CHECK_JOB_OPTIONS;
+
 const JOB_ID_PREFIX = 'kpi-day-store';
 
 /** jobId месяца цепочки: причина, домен, диапазон, метка запуска. */
@@ -84,6 +104,15 @@ export function kpiDayStoreRangeJobId(
     >,
 ): string {
     return `${JOB_ID_PREFIX}:${job.reason}:${job.domain}:${job.from}:${job.to}:${job.stamp}`;
+}
+
+/** jobId перечитки по «Пересчитать»: портал, период, источник — дубли схлопываются. */
+export function kpiDayStoreRereadJobId(
+    domain: string,
+    period: IsoDayRange,
+    source: KpiDayStoreRangeSource,
+): string {
+    return `${JOB_ID_PREFIX}:${KPI_DAY_STORE_SYNC_REASON.report}:${domain}:${period.from}:${period.to}:${source}`;
 }
 
 /** jobId ночной задачи: дата портала — повторный тик дубля не даёт. */

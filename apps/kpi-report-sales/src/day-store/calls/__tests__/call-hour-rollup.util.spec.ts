@@ -174,4 +174,39 @@ describe('rollupCallRows: свёртка телефонии по местным 
             [11, 8],
         ]);
     });
+
+    it('эфир: звонок — длительность > 0 любого типа, секунды всех типов, входящие/исходящие — счёт и секунды; = старый эфир на тех же строках', () => {
+        const rows = [
+            row('2026-12-14T10:00:00+03:00', 0, 1, '7'),
+            row('2026-12-14T10:05:00+03:00', 40, 1, '7'),
+            row('2026-12-14T10:10:00+03:00', 70, 2, '7'),
+            row('2026-12-14T10:15:00+03:00', 5, 3, '7'),
+            row('2026-12-14T10:20:00+03:00', 30, 4, '7'),
+            row('2026-12-14T10:25:00+03:00', 900, 5, '7'),
+            row('2026-12-14T10:30:00+03:00', 0, 2, '7'),
+        ];
+        const [cell] = rollupCallRows(rows, MOSCOW).rows;
+        expect(cell).toEqual(
+            expect.objectContaining({
+                callsAll: 7,
+                callsAnswered: 5,
+                secondsAll: 1045,
+                callsIn: 2,
+                secondsIn: 75,
+                callsOut: 2,
+                secondsOut: 70,
+            }),
+        );
+        // Старый эфир берёт строки с длительностью > 0 (фильтр Битрикса).
+        const legacy = aggregateRowsToCells(
+            rows.filter(item => Number(item.CALL_DURATION) > 0),
+            [7],
+        ).get(7);
+        expect(legacy).toEqual({
+            callsCount: cell.callsAnswered,
+            airtimeSeconds: cell.secondsAll,
+            incoming: { count: cell.callsIn, seconds: cell.secondsIn },
+            outgoing: { count: cell.callsOut, seconds: cell.secondsOut },
+        });
+    });
 });

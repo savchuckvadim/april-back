@@ -61,6 +61,12 @@ export const KPI_REPORT_KEY_VARIANT_BREAKDOWNS = 'bd' as const;
 export const REPORT_KEY_VARIANT_DAY_STORE = 'ds' as const;
 
 /**
+ * Хвост jobId задачи «Пересчитать» (forceRefresh): при уже стоящей
+ * обычной задаче с тем же jobId Bull молча отбросил бы пересчёт.
+ */
+export const REPORT_JOB_ID_FORCE_SUFFIX = ':force' as const;
+
+/**
  * Предохранитель выборки записей для подколонок: на одного сотрудника и
  * одну колонку-источник за период. Больше — учитываются первые строки,
  * в журнал — предупреждение (подколонка занижена, отчёт не падает).

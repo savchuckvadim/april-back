@@ -51,7 +51,11 @@ describe('AirtimeMonthCollectorUseCase', () => {
                     '>CALL_START_DATE': '2026-06-01',
                     '<CALL_START_DATE': '2026-07-01',
                     '>CALL_DURATION': 0,
+                    // Чтение по ключу ID: первая страница — от нуля.
+                    '>ID': 0,
                 },
+                SORT: 'ID',
+                ORDER: 'ASC',
             }),
         );
     });

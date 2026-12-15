@@ -8,7 +8,9 @@ import {
     KPI_DAY_STORE_JOB_NAME,
     KPI_DAY_STORE_JOB_OPTIONS,
     KPI_DAY_STORE_QUEUE,
+    KPI_DAY_STORE_RANGE_SOURCES,
     KPI_DAY_STORE_SYNC_REASON,
+    KPI_DAY_SYNC_SOURCE,
     kpiDayStoreRangeJobId,
     type KpiDayStoreRangeJob,
 } from '@lib/kpi-day-store';
@@ -130,11 +132,22 @@ export class DayStoreQueueProcessor {
             const options = {
                 skipClosed: reason === KPI_DAY_STORE_SYNC_REASON.backfill,
                 force: data.force === true,
+                // Фоновая загрузка: лимит Битрикса — ждать сброса окна.
+                waitForLimit: true,
             };
-            const events = await this.sync.syncDays(domain, days, options);
-            this.report(domain, `${head} записи`, events);
-            const calls = await this.callsSync.syncDays(domain, days, options);
-            this.report(domain, `${head} звонки`, calls);
+            const sources = data.sources ?? KPI_DAY_STORE_RANGE_SOURCES;
+            if (sources.includes(KPI_DAY_SYNC_SOURCE.events)) {
+                const events = await this.sync.syncDays(domain, days, options);
+                this.report(domain, `${head} записи`, events);
+            }
+            if (sources.includes(KPI_DAY_SYNC_SOURCE.calls)) {
+                const calls = await this.callsSync.syncDays(
+                    domain,
+                    days,
+                    options,
+                );
+                this.report(domain, `${head} звонки`, calls);
+            }
         } catch (error) {
             this.logger.error(
                 `${head}: месяц упал — ${(error as Error).message}`,

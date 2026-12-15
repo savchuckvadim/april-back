@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import type { KpiEventFactRecord } from '@lib/kpi-day-store';
 import type { IBitrixBatchResponseResult } from '@/modules/bitrix/core/interface/bitrix-api-http.intterface';
 import type { StoredReportFacts } from '../../day-store/lib/stored-report.util';
@@ -109,6 +110,7 @@ const setup = (on: boolean, facts: StoredReportFacts | null) => {
     const store = {
         isOn: jest.fn(() => Promise.resolve(on)),
         eventFacts: jest.fn(() => Promise.resolve(facts)),
+        requestReread: jest.fn(() => Promise.resolve()),
     };
     return { api, pbx, cache, store };
 };
@@ -128,9 +130,7 @@ describe('ReportKpiUseCase: режим хранилища показателей
             store,
         );
 
-        const report = await useCase.generateKpiReport(filters(), new Date(), {
-            forceRefresh: true,
-        });
+        const report = await useCase.generateKpiReport(filters());
 
         expect(api.addCmdBatch).not.toHaveBeenCalled();
         expect(api.callBatchWithConcurrency).not.toHaveBeenCalled();
@@ -146,7 +146,6 @@ describe('ReportKpiUseCase: режим хранилища показателей
                 to: '2026-06-30',
                 userIds: ['1'],
                 dueActionCodes: null,
-                forceRefresh: true,
             }),
         );
         expect(cache.setReady).toHaveBeenCalledWith(
@@ -212,5 +211,64 @@ describe('ReportKpiUseCase: режим хранилища показателей
         await useCase.init(DOMAIN, pbx as never);
         await useCase.generateKpiReport(filters());
         expect(api.callBatchWithConcurrency).toHaveBeenCalled();
+    });
+
+    it('«Пересчитать» при on — перечитка джобой очереди хранилища, этот раз из Битрикса', async () => {
+        const { api, pbx, cache, store } = setup(true, FACTS);
+        const useCase = new ReportKpiUseCase();
+        await useCase.init(
+            DOMAIN,
+            pbx as never,
+            cache as never,
+            undefined,
+            store,
+        );
+
+        const report = await useCase.generateKpiReport(filters(), new Date(), {
+            forceRefresh: true,
+        });
+
+        expect(store.requestReread).toHaveBeenCalledWith(
+            expect.objectContaining({
+                domain: DOMAIN,
+                from: '2026-06-01',
+                to: '2026-06-30',
+            }),
+            'events',
+        );
+        expect(store.eventFacts).not.toHaveBeenCalled();
+        expect(api.callBatchWithConcurrency).toHaveBeenCalled();
+        expect(countsOf(report).get('call_done')).toBe(9);
+        expect(useCase.computedFromStore()).toBe(false);
+    });
+
+    it('режим из задачи воркера: флаг dayStore — настройка не перечитывается', async () => {
+        const { api, pbx, store } = setup(false, FACTS);
+        const useCase = new ReportKpiUseCase();
+        await useCase.init(DOMAIN, pbx as never, undefined, undefined, store);
+
+        await useCase.generateKpiReport(filters(), new Date(), {
+            dayStore: true,
+        });
+
+        expect(store.isOn).not.toHaveBeenCalled();
+        expect(store.eventFacts).toHaveBeenCalled();
+        expect(api.callBatchWithConcurrency).not.toHaveBeenCalled();
+    });
+
+    it('любой сбой пути хранилища — отчёт из Битрикса, а не ошибка', async () => {
+        const { api, pbx, store } = setup(true, FACTS);
+        store.eventFacts.mockRejectedValue(new Error('Prisma: таймаут'));
+        const warn = jest
+            .spyOn(Logger.prototype, 'warn')
+            .mockImplementation(() => undefined);
+        const useCase = new ReportKpiUseCase();
+        await useCase.init(DOMAIN, pbx as never, undefined, undefined, store);
+
+        const report = await useCase.generateKpiReport(filters());
+
+        expect(api.callBatchWithConcurrency).toHaveBeenCalled();
+        expect(countsOf(report).get('call_done')).toBe(9);
+        warn.mockRestore();
     });
 });

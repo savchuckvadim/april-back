@@ -18,6 +18,14 @@ export interface KpiCallCounts {
     secondsIn: number;
     /** Секунды исходящих (CALL_TYPE 1, 4). */
     secondsOut: number;
+    /** Эфир: звонки длиннее 0 с любого типа. */
+    callsAnswered: number;
+    /** Эфир: входящие длиннее 0 с (CALL_TYPE 2, 3). */
+    callsIn: number;
+    /** Эфир: исходящие длиннее 0 с (CALL_TYPE 1, 4). */
+    callsOut: number;
+    /** Эфир: секунды звонков всех типов. */
+    secondsAll: number;
 }
 
 /** Строка часа: местный день `YYYY-MM-DD`, час 0–23, сотрудник. */
@@ -51,6 +59,10 @@ export const emptyKpiCallCounts = (): KpiCallCounts => ({
     calls600: 0,
     secondsIn: 0,
     secondsOut: 0,
+    callsAnswered: 0,
+    callsIn: 0,
+    callsOut: 0,
+    secondsAll: 0,
 });
 
 /** Поля счётчиков в постоянном порядке (суммы, запись, сравнение). */
@@ -63,4 +75,8 @@ export const KPI_CALL_COUNT_FIELDS = [
     'calls600',
     'secondsIn',
     'secondsOut',
+    'callsAnswered',
+    'callsIn',
+    'callsOut',
+    'secondsAll',
 ] as const satisfies readonly (keyof KpiCallCounts)[];

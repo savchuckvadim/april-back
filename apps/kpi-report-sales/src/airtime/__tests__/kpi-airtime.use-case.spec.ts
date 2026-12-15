@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { AirtimeStatisticUseCase } from '../use-cases/kpi-airtime.use-case';
 import { GetAirtimeStatisticDto } from '../dto/airtime-statistic.dto';
 import {
@@ -33,12 +34,15 @@ const createDto = (
         },
     }) as GetAirtimeStatisticDto;
 
+let nextId = 0;
 const row = (
     userId: string,
     duration: number,
     callType: number,
     callId = `${userId}-${duration}-${callType}`,
+    id: number = (nextId += 1),
 ): VoximplantAirtimeRow => ({
+    ID: String(id),
     CALL_ID: callId,
     PORTAL_USER_ID: userId,
     CALL_DURATION: String(duration),
@@ -88,8 +92,10 @@ describe('AirtimeStatisticUseCase', () => {
                 '>CALL_START_DATE': '2026-07-01T00:00:00+03:00',
                 '<CALL_START_DATE': '2026-07-31T23:59:59+03:00',
                 '>CALL_DURATION': 0,
+                // Постраничное чтение по ключу: строки после последнего ID.
+                '>ID': 0,
             },
-            SORT: 'CALL_START_DATE',
+            SORT: 'ID',
             ORDER: 'ASC',
             start: 0,
         });
@@ -163,11 +169,11 @@ describe('AirtimeStatisticUseCase', () => {
         expect(result.users).toHaveLength(2);
     });
 
-    it('проходит по страницам пагинации через next и собирает все строки', async () => {
+    it('проходит по страницам по ключу ID (>ID последней строки, start 0) и собирает все строки', async () => {
         const api = createApiMock([
-            { result: [row('1', 10, 1, 'a')], next: 50 },
-            { result: [row('1', 20, 1, 'b')], next: 100 },
-            { result: [row('2', 30, 2, 'c')] },
+            { result: [row('1', 10, 1, 'a', 101)], next: 50 },
+            { result: [row('1', 20, 1, 'b', 205)], next: 100 },
+            { result: [row('2', 30, 2, 'c', 310)] },
         ]);
         const useCase = new AirtimeStatisticUseCase(
             api as never,
@@ -181,12 +187,18 @@ describe('AirtimeStatisticUseCase', () => {
         expect(api.call).toHaveBeenNthCalledWith(
             2,
             'voximplant.statistic.get',
-            expect.objectContaining({ start: 50 }),
+            expect.objectContaining({
+                FILTER: expect.objectContaining({ '>ID': 101 }) as object,
+                start: 0,
+            }),
         );
         expect(api.call).toHaveBeenNthCalledWith(
             3,
             'voximplant.statistic.get',
-            expect.objectContaining({ start: 100 }),
+            expect.objectContaining({
+                FILTER: expect.objectContaining({ '>ID': 205 }) as object,
+                start: 0,
+            }),
         );
         expect(result.rowsFetched).toBe(3);
         expect(result.truncated).toBe(false);
@@ -230,5 +242,77 @@ describe('AirtimeStatisticUseCase', () => {
         const ivan = result.users.find(user => user.user.ID === '1');
         expect(ivan?.callsCount).toBe(2);
         expect(ivan?.airtimeSeconds).toBe(15);
+    });
+
+    it('старый путь: на тех же строках числа не изменились — одна страница и те же строки по ключу дают один итог', async () => {
+        const rows = [
+            row('1', 60, 1, 'p1', 11),
+            row('1', 30, 2, 'p2', 12),
+            row('2', 120, 3, 'p3', 13),
+            row('1', 10, 4, 'p4', 14),
+        ];
+        const run = async (pages: VoximplantStatisticEnvelope[]) => {
+            const useCase = new AirtimeStatisticUseCase(
+                createApiMock(pages) as never,
+                createCacheMock() as never,
+                'example.bitrix24.ru',
+            );
+            return (await useCase.get(createDto())).users;
+        };
+        const onePage = await run([{ result: rows, total: 4 }]);
+        const byKey = await run([
+            { result: rows.slice(0, 2), next: 2, total: 4 },
+            { result: rows.slice(2), total: 2 },
+        ]);
+        expect(byKey).toEqual(onePage);
+        expect(onePage[0]).toEqual(
+            expect.objectContaining({ callsCount: 3, airtimeSeconds: 100 }),
+        );
+    });
+
+    it('старый путь: повтор строки на стыке страниц больше не считается дважды', async () => {
+        const first = row('1', 60, 1, 'dup', 21);
+        const api = createApiMock([
+            { result: [first, row('1', 30, 2, 'x', 22)], next: 2, total: 3 },
+            {
+                result: [row('1', 30, 2, 'x', 22), row('2', 5, 1, 'y', 23)],
+                total: 1,
+            },
+        ]);
+        const useCase = new AirtimeStatisticUseCase(
+            api as never,
+            createCacheMock() as never,
+            'example.bitrix24.ru',
+        );
+        const result = await useCase.get(createDto());
+        expect(result.rowsFetched).toBe(3);
+        const ivan = result.users.find(user => user.user.ID === '1');
+        expect(ivan?.airtimeSeconds).toBe(90);
+    });
+
+    it('старый путь: собрано меньше total Битрикса — предупреждение и эфир по прочитанному, как раньше', async () => {
+        const warn = jest
+            .spyOn(Logger.prototype, 'warn')
+            .mockImplementation(() => undefined);
+        const api = createApiMock([{ result: [row('1', 60, 1)], total: 2 }]);
+        const useCase = new AirtimeStatisticUseCase(
+            api as never,
+            createCacheMock() as never,
+            'example.bitrix24.ru',
+        );
+        const result = await useCase.get(createDto());
+
+        const ivan = result.users.find(user => user.user.ID === '1');
+        expect(ivan?.callsCount).toBe(1);
+        expect(ivan?.airtimeSeconds).toBe(60);
+        expect(warn).toHaveBeenCalledWith(
+            expect.stringContaining(
+                '[example.bitrix24.ru] voximplant.statistic.get',
+            ),
+        );
+        expect(warn).toHaveBeenCalledWith(
+            expect.stringContaining('собрано 1 строк, а Битрикс насчитал 2'),
+        );
+        warn.mockRestore();
     });
 });

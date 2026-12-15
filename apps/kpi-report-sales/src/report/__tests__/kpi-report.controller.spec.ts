@@ -1,5 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { KpiReportController } from '../controllers/kpi-report.controller';
+import { KpiReportQueueService } from '../services/kpi-report-queue.service';
 import type { GetCallingStatisticDto } from '../dto/calling-statistic.dto';
 import type { ReportGetRequestDto } from '../dto/kpi-report-request.dto';
 import { QueueNames } from '@/modules/queue/constants/queue-names.enum';
@@ -41,10 +42,15 @@ const callOrder = (mock: jest.Mock): number =>
 const createController = (mocks: ReturnType<typeof createMocks>) =>
     new KpiReportController(
         mocks.pbx as never,
-        mocks.queue as never,
         mocks.resultCache as never,
         mocks.viewSettings as never,
         mocks.dayStore as never,
+        new KpiReportQueueService(
+            mocks.queue as never,
+            mocks.resultCache as never,
+            mocks.viewSettings as never,
+            mocks.dayStore as never,
+        ),
     );
 
 const callingDto = (
@@ -319,8 +325,10 @@ describe('KpiReportController (режим queue)', () => {
             expect.objectContaining({
                 resultKey: 'v3:result:2026-07-01_2026-07-30:1:ds',
                 forceRefresh: true,
+                dayStore: true,
             }) as Record<string, unknown>,
-            'kpi-report:v3:example.bitrix24.ru:2026-07-01_2026-07-30:1:ds',
+            // «Пересчитать» — свой jobId: Bull не отбросит его при обычной задаче.
+            'kpi-report:v3:example.bitrix24.ru:2026-07-01_2026-07-30:1:ds:force',
             expect.anything(),
         );
     });
@@ -506,7 +514,9 @@ describe('KpiReportController (режим queue)', () => {
             expect.objectContaining({
                 resultKey: 'v3:result:2026-07-01_2026-07-30:1',
             }) as Record<string, unknown>,
-            'kpi-report:v3:example.bitrix24.ru:2026-07-01_2026-07-30:1',
+            // Своя задача у «Пересчитать»: иначе Bull отбросит её при
+            // уже стоящей обычной с тем же jobId.
+            'kpi-report:v3:example.bitrix24.ru:2026-07-01_2026-07-30:1:force',
             expect.anything(),
         );
         expect(result).toEqual({

@@ -135,6 +135,7 @@ export class DigestPartitionsBuilder {
             buildAirtimeFilter(undefined, date, bounds.nextDate),
             KPI_DIGEST_CALL_ROWS_CAP,
             this.logger,
+            { portal: this.domain },
         );
         this.warnIfTruncated('звонки', date, rows.length, truncated);
         return reduceCallRows(date, rows, {

@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import {
     emptyKpiCallCounts,
     type KpiCallHourInput,
@@ -66,6 +67,9 @@ const setup = (options: SetupOptions = {}) => {
     const calls = {
         replaceFromHour: jest.fn(() => Promise.resolve(['2026-12-14'])),
         countDayCalls: jest.fn(() => Promise.resolve(30)),
+        hourCallTotals: jest.fn(() =>
+            Promise.resolve(new Map<string, number>()),
+        ),
     };
     const syncs = {
         findDay: jest.fn((_portal: bigint, _day: string, source: string) =>
@@ -156,7 +160,7 @@ describe('DayStoreCallsTopUpService', () => {
         expect(order).toEqual(['lock', 'cursor']);
     });
 
-    it('окно через полночь: курсор 01:30 — часы с 23:00 прошлого дня', async () => {
+    it('окно не раньше начала сегодняшнего дня: курсор 01:30 — часы с 00:00 (прошлый день перечитывает ночь)', async () => {
         const { service } = setup({ cursor: new Date('2026-12-14T22:30:00Z') });
         mockReadFromHour.mockResolvedValue({
             rows: [],
@@ -166,7 +170,7 @@ describe('DayStoreCallsTopUpService', () => {
         await service.topUp(DOMAIN, {
             now: () => new Date('2026-12-14T23:00:00Z'),
         });
-        expect(mockReadFromHour).toHaveBeenCalledWith('2026-12-14', 23);
+        expect(mockReadFromHour).toHaveBeenCalledWith('2026-12-15', 0);
     });
 
     it('курсора нет — первый курсор от самой ранней полной загрузки телефонии', async () => {
@@ -248,5 +252,63 @@ describe('DayStoreCallsTopUpService', () => {
         const result = await service.topUp(DOMAIN, { now });
         expect(result.outcome).toBe(DAY_STORE_SYNC_OUTCOME.throttled);
         expect(locks.acquire).not.toHaveBeenCalled();
+    });
+
+    it('прошедший час не может уменьшиться: прочитано меньше, чем лежит, — ошибка, ничего не пишется', async () => {
+        const { service, calls, syncs } = setup();
+        // Лежит: 12:00 — 5 звонков (час прошёл), 15:00 — 4 (час идёт, сейчас 15:00 МСК).
+        calls.hourCallTotals.mockResolvedValue(
+            new Map([
+                ['2026-12-14|12', 5],
+                ['2026-12-14|15', 4],
+            ]),
+        );
+        mockReadFromHour.mockResolvedValue({
+            rows: [hour('2026-12-14', 12, 3), hour('2026-12-14', 15, 1)],
+            withoutUser: 0,
+            withoutDate: 0,
+        });
+        const result = await service.topUp(DOMAIN, { now });
+        expect(result.outcome).toBe(DAY_STORE_SYNC_OUTCOME.error);
+        expect(result.message).toContain('2026-12-14 12:00: 5 → 3');
+        expect(result.message).not.toContain('15:00');
+        expect(calls.replaceFromHour).not.toHaveBeenCalled();
+        expect(sources(syncs.upsertDay.mock.calls)).toEqual([
+            'calls_topup_error',
+        ]);
+    });
+
+    it('текущий (ещё идущий) час не проверяется — запись идёт', async () => {
+        const { service, calls } = setup();
+        calls.hourCallTotals.mockResolvedValue(new Map([['2026-12-14|15', 4]]));
+        mockReadFromHour.mockResolvedValue({
+            rows: [hour('2026-12-14', 15, 1)],
+            withoutUser: 0,
+            withoutDate: 0,
+        });
+        const result = await service.topUp(DOMAIN, { now });
+        expect(result.outcome).toBe(DAY_STORE_SYNC_OUTCOME.ok);
+        expect(calls.replaceFromHour).toHaveBeenCalled();
+    });
+
+    it('лимит времени Битрикса — «повторить позже», строка calls_topup_error, без тревоги', async () => {
+        const warn = jest
+            .spyOn(Logger.prototype, 'warn')
+            .mockImplementation(() => undefined);
+        const { service, syncs } = setup();
+        mockReadFromHour.mockRejectedValue(
+            Object.assign(new Error('Request failed'), {
+                response: {
+                    status: 503,
+                    data: { error: 'OPERATION_TIME_LIMIT' },
+                },
+            }),
+        );
+        const result = await service.topUp(DOMAIN, { now });
+        expect(result.outcome).toBe(DAY_STORE_SYNC_OUTCOME.deferred);
+        expect(sources(syncs.upsertDay.mock.calls)).toEqual([
+            'calls_topup_error',
+        ]);
+        warn.mockRestore();
     });
 });

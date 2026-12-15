@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import {
     emptyKpiCallCounts,
     type KpiCallHourInput,
@@ -213,5 +214,85 @@ describe('DayStoreCallsSyncService', () => {
         );
         expect(pbx.init).toHaveBeenCalledTimes(1);
         expect(locks.release).toHaveBeenCalledTimes(2);
+    });
+
+    it('закрытый день читается со строгой сверкой total, сегодняшний — нет', async () => {
+        const { service } = setup();
+        mockReadDay.mockResolvedValue(rollup([]));
+        await service.syncDays(DOMAIN, ['2026-12-10', '2026-12-14'], options);
+        expect(mockReadDay.mock.calls).toEqual([
+            ['2026-12-10', true],
+            ['2026-12-14', false],
+        ]);
+    });
+
+    it('лимит времени Битрикса (OPERATION_TIME_LIMIT) — «повторить позже»: строку дня не трогаем, остальные дни не читаем, без тревоги', async () => {
+        const warn = jest
+            .spyOn(Logger.prototype, 'warn')
+            .mockImplementation(() => undefined);
+        const { service, syncs } = setup();
+        mockReadDay.mockRejectedValueOnce(
+            Object.assign(new Error('Request failed with status code 503'), {
+                response: {
+                    status: 503,
+                    data: { error: 'OPERATION_TIME_LIMIT' },
+                },
+            }),
+        );
+        const results = await service.syncDays(
+            DOMAIN,
+            ['2026-12-10', '2026-12-11'],
+            options,
+        );
+        expect(results.map(item => item.outcome)).toEqual([
+            'deferred',
+            'deferred',
+        ]);
+        expect(syncs.upsertDay).not.toHaveBeenCalled();
+        expect(mockReadDay).toHaveBeenCalledTimes(1);
+        warn.mockRestore();
+    });
+
+    it('нет прав на телефонию (ACCESS_DENIED) — «недоступно», остальные дни не читаются', async () => {
+        const warn = jest
+            .spyOn(Logger.prototype, 'warn')
+            .mockImplementation(() => undefined);
+        const { service, syncs } = setup();
+        mockReadDay.mockRejectedValueOnce(
+            Object.assign(new Error('Request failed with status code 403'), {
+                response: { status: 403, data: { error: 'ACCESS_DENIED' } },
+            }),
+        );
+        const results = await service.syncDays(
+            DOMAIN,
+            ['2026-12-10', '2026-12-11'],
+            options,
+        );
+        expect(results.map(item => item.outcome)).toEqual([
+            'unavailable',
+            'unavailable',
+        ]);
+        expect(syncs.upsertDay).not.toHaveBeenCalled();
+        warn.mockRestore();
+    });
+
+    it('звонки вне дня (граница пояса) отбрасываются и пишутся в журнал', async () => {
+        const log = jest
+            .spyOn(Logger.prototype, 'log')
+            .mockImplementation(() => undefined);
+        const { service, calls } = setup();
+        mockReadDay.mockResolvedValue(
+            rollup([hour('2026-12-10', 9, 3), hour('2026-12-11', 0, 2)]),
+        );
+        const result = await service.syncDay(DOMAIN, '2026-12-10', options);
+        expect(result.rows).toBe(3);
+        const replaced = calls.replaceDay.mock.calls[0] as unknown[];
+        expect((replaced[2] as KpiCallHourInput[]).map(row => row.day)).toEqual(
+            ['2026-12-10'],
+        );
+        expect(log).toHaveBeenCalledWith(
+            expect.stringContaining('вне дня (отброшено) 2'),
+        );
+        log.mockRestore();
     });
 });

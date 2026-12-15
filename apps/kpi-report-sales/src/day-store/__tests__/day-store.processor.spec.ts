@@ -78,12 +78,12 @@ describe('DayStoreQueueProcessor', () => {
         expect(sync.syncDays).toHaveBeenCalledWith(
             DOMAIN,
             ['2026-11-30', '2026-11-29'],
-            { skipClosed: false, force: true },
+            { skipClosed: false, force: true, waitForLimit: true },
         );
         expect(callsSync.syncDays).toHaveBeenCalledWith(
             DOMAIN,
             ['2026-11-30', '2026-11-29'],
-            { skipClosed: false, force: true },
+            { skipClosed: false, force: true, waitForLimit: true },
         );
         expect(sync.syncDays.mock.invocationCallOrder[0]).toBeLessThan(
             callsSync.syncDays.mock.invocationCallOrder[0],
@@ -96,7 +96,7 @@ describe('DayStoreQueueProcessor', () => {
         expect(sync.syncDays).toHaveBeenCalledWith(
             DOMAIN,
             ['2026-11-30', '2026-11-29'],
-            { skipClosed: true, force: false },
+            { skipClosed: true, force: false, waitForLimit: true },
         );
     });
 
@@ -227,5 +227,18 @@ describe('DayStoreQueueProcessor', () => {
             text: 'дней 4 (ok 1, error 1, skipped-closed 1, locked 1), строк 12',
             failed: ['2026-12-02: error — обрыв', '2026-12-04: locked'],
         });
+    });
+
+    it('перечитка по «Пересчитать» отчёта — только свой источник', async () => {
+        const { processor, sync, callsSync } = setup();
+        await processor.handle(
+            jobOf(rangeJob({ reason: 'report', sources: ['calls'] })),
+        );
+        expect(sync.syncDays).not.toHaveBeenCalled();
+        expect(callsSync.syncDays).toHaveBeenCalledWith(
+            DOMAIN,
+            ['2026-11-30', '2026-11-29'],
+            { skipClosed: false, force: false, waitForLimit: true },
+        );
     });
 });

@@ -15,6 +15,7 @@
  * названия (`ev:<код>`) остаётся по шаблону.
  */
 
+import { PBX_CLIENT_TYPE_CODE } from '@lib/portal-lib/pbx-domain/field/type/sales/event/pbx-client-type.const';
 import { isEventTagCode } from './event-tags.const';
 
 /** Разделители кода подколонки. */
@@ -25,8 +26,8 @@ export const REPORT_BREAKDOWN_SEPARATORS = {
 
 /** Корзины (подколонки) типа клиента — коды в коде подколонки после `__ct__`. */
 export const REPORT_CLIENT_TYPE_BUCKET = {
-    state: 'state',
-    commerc: 'commerc',
+    state: PBX_CLIENT_TYPE_CODE.state,
+    commerc: PBX_CLIENT_TYPE_CODE.commerc,
     /** Остальные типы и не заданный (разрез по умолчанию). */
     other: 'other',
     /** Тип не задан или неизвестен (настройка «ИП, физлица, адвокаты — в коммерцию»). */
@@ -63,10 +64,10 @@ export const reportClientTypeBuckets = (
  * `layer`). Бюджетники — `state`.
  */
 export const REPORT_CLIENT_TYPE_COMMERCE_CODES: readonly string[] = [
-    REPORT_CLIENT_TYPE_BUCKET.commerc,
-    'ip',
-    'fiz',
-    'layer',
+    PBX_CLIENT_TYPE_CODE.commerc,
+    PBX_CLIENT_TYPE_CODE.ip,
+    PBX_CLIENT_TYPE_CODE.fiz,
+    PBX_CLIENT_TYPE_CODE.layer,
 ];
 
 /** Подписи корзин в названиях подколонок. */

@@ -10,6 +10,7 @@ import {
     type Ctor,
 } from '../../ai-analytics/__tests__/fixtures/module-di.util';
 import { ReportModule } from '../../report/report.module';
+import { AirtimeModule } from '../../airtime/airtime.module';
 import { ShareLinkModule } from '../../share-link/share-link.module';
 import { DayStoreCheckDispatchModule } from '../day-store-check-dispatch.module';
 import { DayStoreLoadModule } from '../day-store-load.module';
@@ -47,6 +48,7 @@ describe('DI хранилища показателей по дням', () => {
         ],
         ['ReportModule (воркер отчёта со сверкой и хранилищем)', ReportModule],
         ['ShareLinkModule (снимок ссылки из хранилища)', ShareLinkModule],
+        ['AirtimeModule (эфир из хранилища)', AirtimeModule],
     ])('%s: все зависимости закрыты', (_name, module) => {
         expect(missingDependencies(module as Ctor, GLOBALS)).toEqual([]);
     });

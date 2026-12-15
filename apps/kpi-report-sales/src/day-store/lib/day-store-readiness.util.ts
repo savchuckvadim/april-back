@@ -1,24 +1,31 @@
 /**
- * «День готов к сверке» — у дня есть ПОЛНАЯ загрузка без ошибки, начатая
- * после конца этого дня по местному времени портала (строка kpi_day_sync
- * с source events: её пишут только полные загрузки, syncedAt — момент
+ * «День готов к сверке и отчёту» — у дня есть ПОЛНАЯ загрузка без ошибки,
+ * начатая не раньше конца этого дня по местному времени портала (строку
+ * состояния источника пишут только полные загрузки, syncedAt — момент
  * начала). Так отсекается и «вчера до ночной перечитки», и день, который
- * пока видела только дочитка. Чистые функции.
+ * пока видела только дочитка. У телефонии — ещё запас на длину звонка
+ * (звонок попадает в статистику после окончания): `graceMs`. Чистые
+ * функции.
  */
 import {
     enumerateIsoDays,
     KPI_DAY_SYNC_STATUS,
+    shiftIsoDay,
     type KpiDaySyncState,
 } from '@lib/kpi-day-store';
-import { portalDayOf } from './day-store-clock.util';
+import { portalHourStart } from './day-store-clock.util';
 
-/** Состояние дня — готовая полная загрузка после конца дня. */
-export function isDayReady(domain: string, state: KpiDaySyncState): boolean {
-    return (
-        state.status === KPI_DAY_SYNC_STATUS.ok &&
-        state.syncedAt !== null &&
-        portalDayOf(domain, state.syncedAt) > state.day
-    );
+/** Состояние дня — готовая полная загрузка после конца дня (+ запас). */
+export function isDayReady(
+    domain: string,
+    state: KpiDaySyncState,
+    graceMs = 0,
+): boolean {
+    if (state.status !== KPI_DAY_SYNC_STATUS.ok || state.syncedAt === null) {
+        return false;
+    }
+    const dayEnd = portalHourStart(domain, shiftIsoDay(state.day, 1), 0);
+    return state.syncedAt.getTime() >= dayEnd.getTime() + graceMs;
 }
 
 /** Дни [from..to] без готовой полной загрузки (по возрастанию). */
@@ -27,10 +34,11 @@ export function unreadyDays(
     states: readonly KpiDaySyncState[],
     from: string,
     to: string,
+    graceMs = 0,
 ): string[] {
     const ready = new Set(
         states
-            .filter(state => isDayReady(domain, state))
+            .filter(state => isDayReady(domain, state, graceMs))
             .map(state => state.day),
     );
     return enumerateIsoDays(from, to).filter(day => !ready.has(day));

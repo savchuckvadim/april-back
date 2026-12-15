@@ -23,6 +23,8 @@ export interface ReportKpiJob extends ReportViewOptions {
     resultKey: string;
     /** «Пересчитать»: в режиме хранилища `on` — перечитать дни периода. */
     forceRefresh?: boolean;
+    /** Режим хранилища `on` на момент постановки (ключ кэша — по нему). */
+    dayStore?: boolean;
 }
 
 export interface CallingStatisticJob {
@@ -33,4 +35,6 @@ export interface CallingStatisticJob {
     resultKey: string;
     /** «Пересчитать»: в режиме хранилища `on` — перечитать дни периода. */
     forceRefresh?: boolean;
+    /** Режим хранилища `on` на момент постановки (ключ кэша — по нему). */
+    dayStore?: boolean;
 }

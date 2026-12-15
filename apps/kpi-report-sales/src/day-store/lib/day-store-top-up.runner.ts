@@ -10,6 +10,10 @@ import {
     DAY_STORE_LOG_TAG,
 } from '../constants/day-store.const';
 import type { DayStoreLockService } from '../services/day-store-lock.service';
+import {
+    DAY_STORE_BITRIX_FAILURE,
+    classifyBitrixFailure,
+} from './day-store-bitrix-limit.util';
 import { isTodayThrottled, portalToday } from './day-store-clock.util';
 import {
     DAY_STORE_SYNC_OUTCOME,
@@ -51,6 +55,12 @@ export interface DayStoreTopUpStep {
         cursor: Date,
     ) => Promise<DayStoreDayResult>;
 }
+
+/** Исходы первой загрузки, которые не сбой (лимит Битрикса, нет доступа). */
+const SOFT_OUTCOMES: ReadonlySet<string> = new Set([
+    DAY_STORE_SYNC_OUTCOME.deferred,
+    DAY_STORE_SYNC_OUTCOME.unavailable,
+]);
 
 /** Уровень журнала неудачи: сбой — error, неполная дочитка — warn. */
 export type DayStoreTopUpFailLevel = 'error' | 'warn';
@@ -111,11 +121,24 @@ export class DayStoreTopUpRunner {
                 (await syncs.earliestSyncedAt(portalId, step.sources.first));
             if (cursor !== null) return await step.readAndWrite(run, cursor);
         } catch (error) {
-            return await this.fail(
+            const message =
+                error instanceof Error ? error.message : String(error);
+            // Лимит Битрикса и «нет доступа» — не сбой: warn, без тревоги.
+            const kind = classifyBitrixFailure(error);
+            if (!kind) return await this.fail(step, run, message);
+            const failed = await this.fail(
                 step,
                 run,
-                error instanceof Error ? error.message : String(error),
+                `${kind} — ${message}`,
+                'warn',
             );
+            return {
+                ...failed,
+                outcome:
+                    kind === DAY_STORE_BITRIX_FAILURE.retryLater
+                        ? DAY_STORE_SYNC_OUTCOME.deferred
+                        : DAY_STORE_SYNC_OUTCOME.unavailable,
+            };
         } finally {
             await locks.release(lock);
         }
@@ -177,12 +200,17 @@ export class DayStoreTopUpRunner {
         const result = await step.fullLoadToday(run, now);
         if (result.outcome !== DAY_STORE_SYNC_OUTCOME.ok) {
             const reason = result.message ? ` (${result.message})` : '';
+            // Лимит Битрикса и «нет доступа» — не сбой: свой исход, warn.
+            const soft = SOFT_OUTCOMES.has(result.outcome);
             const failed = await this.fail(
                 step,
                 { ...run, startedAt },
                 `первый курсор не заведён: полная загрузка дня — ${result.outcome}${reason}`,
+                soft ? 'warn' : 'error',
             );
-            return { ...result, ...failed };
+            return soft
+                ? { ...failed, outcome: result.outcome }
+                : { ...result, ...failed };
         }
         await this.deps.syncs.upsertDay(
             run.portalId,

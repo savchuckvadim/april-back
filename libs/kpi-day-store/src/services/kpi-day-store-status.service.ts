@@ -3,6 +3,7 @@ import {
     KPI_DAY_STORE_STATUS_MAX_DAYS,
     KPI_DAY_SYNC_SOURCE,
     KPI_DAY_VIEW_STATUS,
+    type KpiDaySyncSource,
     type KpiDayViewStatus,
 } from '../constants/kpi-day-store.const';
 import { assertDayRange } from '../lib/kpi-day-range.util';
@@ -10,6 +11,7 @@ import { enumerateIsoDays } from '../lib/kpi-day.util';
 import { KpiDaySyncRepository } from '../repositories/kpi-day-sync.repository';
 import type {
     KpiDayStoreDayStatus,
+    KpiDayStoreSourceStatus,
     KpiDayStoreStatus,
 } from '../types/kpi-day-store-admin.type';
 import type { KpiDaySyncState } from '../types/kpi-day-sync.type';
@@ -45,8 +47,9 @@ function dayStatusOf(
 }
 
 /**
- * Состояние хранилища по дням для админки: статус, строки, когда загружен,
- * закрыт ли, ошибка, итог сверки. Только чтение БД.
+ * Состояние хранилища по дням для админки: записи и телефония — статус,
+ * строки (у телефонии — звонков), когда загружен, закрыт ли, ошибка, итог
+ * сверки. Только чтение БД.
  */
 @Injectable()
 export class KpiDayStoreStatusService {
@@ -62,15 +65,24 @@ export class KpiDayStoreStatusService {
     ): Promise<KpiDayStoreStatus> {
         assertDayRange(from, to, { days: KPI_DAY_STORE_STATUS_MAX_DAYS });
         const portalId = await this.portals.requirePortalId(domain);
+        const [events, calls] = await Promise.all([
+            this.sourceStatus(portalId, from, to, KPI_DAY_SYNC_SOURCE.events),
+            this.sourceStatus(portalId, from, to, KPI_DAY_SYNC_SOURCE.calls),
+        ]);
+        return { domain, from, to, ...events, calls };
+    }
+
+    /** Дни источника диапазона и сводка. */
+    private async sourceStatus(
+        portalId: bigint,
+        from: string,
+        to: string,
+        source: KpiDaySyncSource,
+    ): Promise<KpiDayStoreSourceStatus> {
         const states = new Map(
-            (
-                await this.syncs.listRange(
-                    portalId,
-                    from,
-                    to,
-                    KPI_DAY_SYNC_SOURCE.events,
-                )
-            ).map(state => [state.day, state]),
+            (await this.syncs.listRange(portalId, from, to, source)).map(
+                state => [state.day, state],
+            ),
         );
         const days = enumerateIsoDays(from, to).map(day =>
             dayStatusOf(day, states.get(day)),
@@ -78,9 +90,6 @@ export class KpiDayStoreStatusService {
         const countOf = (status: KpiDayViewStatus): number =>
             days.filter(day => day.status === status).length;
         return {
-            domain,
-            from,
-            to,
             summary: {
                 ok: countOf(KPI_DAY_VIEW_STATUS.ok),
                 error: countOf(KPI_DAY_VIEW_STATUS.error),
