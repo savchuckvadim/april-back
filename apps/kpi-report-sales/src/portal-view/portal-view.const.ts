@@ -62,6 +62,10 @@ export const PORTAL_VIEW_BADGE_ID_PATTERN =
 
 export const PORTAL_VIEW_MESSAGES = {
     forbidden: 'Настройки отчёта меняет руководитель группы и выше',
+    tableViewForbidden:
+        'Вид отчёта портала по умолчанию (таблицы, быстрые периоды) меняет только суперпользователь',
+    tableHeaderMode:
+        'Неизвестный вид шапки таблиц: можно полные названия, короткие названия или иконки',
     unknownBadge: 'Неизвестный бейдж в списке основных',
     badgePattern:
         'Бейдж — строчная латиница, цифры и знаки «.», «_», «-»; пункт методики — с приставкой «m:»',
@@ -105,5 +109,8 @@ export const PORTAL_VIEW_FIELD_LABELS = {
     tagColumns: 'подколонки признаков',
     clientTypeSplit: 'разрез по типу клиента',
     clientTypeCommerceMerge: 'ИП, физлица и адвокаты — коммерция',
+    tableGroups: 'группы колонок по умолчанию',
+    tableHeaderMode: 'шапка таблиц по умолчанию',
+    quickPeriods: 'быстрые периоды в шапке',
     callView: 'вид разбора звонка',
 } as const;

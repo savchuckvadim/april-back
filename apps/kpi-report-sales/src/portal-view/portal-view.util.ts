@@ -30,6 +30,10 @@ import {
     labelsSettingsPatch,
     labelsViewFromSettings,
 } from './portal-view-labels.util';
+import {
+    tableViewFromSettings,
+    tableViewSettingsPatch,
+} from './portal-view-table.util';
 
 // Списки через запятую живут в portal-view-csv.util; отсюда — прежний
 // публичный путь для соседей и тестов.
@@ -124,6 +128,8 @@ export function viewFromSettings(
         // задачам, подколонки): только настоящее «да» включает, списки
         // очищены; незаданное и чужой тип — выключено и пусто.
         ...breakdownsViewFromSettings(values),
+        // Вид таблиц по умолчанию: незаданное — как до 15.12.
+        ...tableViewFromSettings(values),
         callView: resolveCallViewSettings(values),
         updatedBy: textOrNull(values.reportViewUpdatedBy),
         updatedAt: isoOrNull(values.reportViewUpdatedAt),
@@ -171,6 +177,7 @@ export function toSettingsPatch(
             ? { reportViewDecisionCalls: changes.decisionCallsEnabled }
             : {}),
         ...breakdownsSettingsPatch(changes),
+        ...tableViewSettingsPatch(changes),
         ...callViewSettingsPatch(changes.callView),
         reportViewUpdatedBy: stamp.updatedBy,
         reportViewUpdatedAt: stamp.updatedAt,
