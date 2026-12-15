@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
+import { CronOncePerCluster } from '@lib/core/schedule';
 import { dueLocalClock, hourlyTickCron } from '@lib/sales-ai-analytics';
 import { resolveTimezoneByDomain } from '@lib/shared/lib/date';
 import { QueueDispatcherService } from '@/modules/queue';
@@ -20,6 +21,9 @@ import { DayStoreModeReader } from '../services/day-store-mode.reader';
 /** Ежечасный тик на минуте слота; местный час проверяется по порталу. */
 export const DAY_STORE_NIGHTLY_CRON = hourlyTickCron(DAY_STORE_NIGHTLY_SLOT);
 
+/** Имя ночного крона хранилища: по нему крон выполняется один раз на кластер. */
+export const DAY_STORE_NIGHTLY_CRON_NAME = 'kpi-day-store-nightly';
+
 /**
  * Ночная перечитка хранилища по МЕСТНОМУ часу портала (образец —
  * планировщик конвейера AI-аналитики): контейнер в UTC, тик ежечасный, и
@@ -38,7 +42,8 @@ export class DayStoreNightlyScheduler {
         private readonly dispatcher: QueueDispatcherService,
     ) {}
 
-    @Cron(DAY_STORE_NIGHTLY_CRON)
+    @CronOncePerCluster(DAY_STORE_NIGHTLY_CRON_NAME)
+    @Cron(DAY_STORE_NIGHTLY_CRON, { name: DAY_STORE_NIGHTLY_CRON_NAME })
     async tick(): Promise<void> {
         await this.dispatchAll();
     }
