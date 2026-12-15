@@ -1,15 +1,12 @@
-import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import {
-    envOnlyReader,
-    VENDOR_SETTINGS_READER,
-    VendorSettingsReader,
-    widgetUrlSettingKey,
-} from '@lib/vendor-settings';
 import { BITRIX_APP_CODES } from '@lib/bitrix-setup/app/enums/bitrix-app.enum';
 import {
+    isKnownWidgetCode,
     MarketplaceComponentStateRepository,
     MarketplaceComponentType,
+    WidgetCatalogItem,
+    WidgetCatalogService,
 } from '@lib/marketplace-core';
 import {
     BitrixInstallRequestSource,
@@ -21,24 +18,19 @@ import { MarketplaceInstallService } from './marketplace-install.service';
 import { MarketplaceSessionService } from './marketplace-session.service';
 import { MarketplaceInstallRepository } from '../persistence/marketplace-install.repository';
 import { MarketplaceRouteResultDto } from '../dto/marketplace-router.dto';
-import {
-    findWidgetByCode,
-    isKnownWidgetCode,
-    WidgetManifestItem,
-} from '../config/marketplace-manifest';
 
 /**
- * Маршрутизация открытий маркетплейс-приложения «Менеджер Гарант».
+ * Маршрутизация открытий приложения «April».
  *
  * Битрикс открывает и основное приложение, и все виджеты POST-ом
  * (в теле — AUTH_ID/REFRESH_ID/member_id/DOMAIN/PLACEMENT). Сервис:
  *  1) сохраняет/обновляет токены из каждого открытия (бесплатный refresh);
- *  2) строит redirect на фронт. Фронты виджетов живут на РАЗНЫХ доменах:
- *     цель — настройка вендора MARKETPLACE_WIDGET_URL_<КОД> (админка →
- *     «Настройки приложения» → «Виджеты»; запасной путь — env с тем же
- *     именем), иначе frontUrl из эталона-манифеста. В Битриксе
- *     зарегистрированы только стабильные URL бэка — смена фронта не требует
- *     перерегистрации привязок и действует в течение минуты (кэш настроек).
+ *  2) строит redirect на фронт виджета из ДЕЙСТВУЮЩЕГО каталога
+ *     (WidgetCatalogService: настройка вендора MARKETPLACE_WIDGET_URL_<КОД>
+ *     из админки или env, иначе адрес по умолчанию из кода; сбой чтения
+ *     настроек — адрес по умолчанию). В Битриксе зарегистрированы только
+ *     стабильные URL бэка — смена фронта не требует перерегистрации
+ *     привязок и действует в течение минуты (кэш настроек).
  */
 @Injectable()
 export class MarketplaceRouterService {
@@ -47,51 +39,17 @@ export class MarketplaceRouterService {
     /** Фронт основного приложения (кабинет в левом меню Битрикса) */
     readonly appRedirectUrl: string;
 
-    /** Настройки вендора: значение из админки, иначе env; null — не задано. */
-    private readonly settings: VendorSettingsReader;
-
     constructor(
         private readonly installService: MarketplaceInstallService,
         private readonly sessionService: MarketplaceSessionService,
         private readonly configService: ConfigService,
         private readonly repository: MarketplaceInstallRepository,
         private readonly componentState: MarketplaceComponentStateRepository,
-        @Optional()
-        @Inject(VENDOR_SETTINGS_READER)
-        settings?: VendorSettingsReader,
+        private readonly widgets: WidgetCatalogService,
     ) {
         this.appRedirectUrl =
             this.configService.get<string>('MARKETPLACE_APP_REDIRECT_URL') ??
             'https://bitrix.april-app.ru/cabinet';
-        this.settings =
-            settings ??
-            envOnlyReader(key => this.configService.get<string>(key));
-    }
-
-    /**
-     * Целевой URL фронта виджета: настройка вендора (админка → env)
-     * приоритетнее манифеста. Сбой чтения настроек — адрес из манифеста:
-     * открытие виджета не должно падать из-за настроек.
-     */
-    async resolveWidgetFrontUrl(
-        code: string,
-        manifestUrl: string,
-    ): Promise<string> {
-        const key = widgetUrlSettingKey(code);
-        try {
-            const override = await this.settings.get(key);
-            if (override) {
-                this.logger.log(`Widget "${code}": frontUrl из ${key}`);
-                return override;
-            }
-        } catch (error) {
-            this.logger.warn(
-                `Widget "${code}": настройка ${key} не прочитана — адрес из манифеста: ${
-                    error instanceof Error ? error.message : String(error)
-                }`,
-            );
-        }
-        return manifestUrl;
     }
 
     /**
@@ -164,7 +122,7 @@ export class MarketplaceRouterService {
                 placement: payload.placement ?? code,
             };
         }
-        const widget = findWidgetByCode(code);
+        const widget = await this.widgets.find(code);
         const stored = await this.installService.storeFromPayload(payload);
 
         // Readiness-гейт: пока pbx-сущности продукта не установлены
@@ -184,10 +142,7 @@ export class MarketplaceRouterService {
             };
         }
 
-        const target = await this.resolveWidgetFrontUrl(
-            code,
-            widget?.frontUrl ?? this.appRedirectUrl,
-        );
+        const target = widget?.frontUrl ?? this.appRedirectUrl;
         return {
             status: stored.status,
             redirectUrl: this.buildRedirectUrl(target, payload, {
@@ -211,7 +166,7 @@ export class MarketplaceRouterService {
      * в старом мире, marketplace-компонентов у них нет.
      */
     private async buildReadinessStub(
-        widget: WidgetManifestItem,
+        widget: WidgetCatalogItem,
         payload: BitrixOpenPayload,
     ): Promise<string | undefined> {
         const appCode = BITRIX_APP_CODES.GARANT as string;
@@ -256,7 +211,7 @@ export class MarketplaceRouterService {
             return renderWidgetStubPage({
                 title: 'Приложение удалено',
                 message:
-                    'Приложение «Менеджер Гарант» удалено с портала. Установите его заново из Маркета.',
+                    'Приложение April удалено с портала. Чтобы вернуть его, напишите в поддержку April или переустановите приложение.',
             });
         }
 
@@ -275,7 +230,7 @@ export class MarketplaceRouterService {
         return renderWidgetStubPage({
             title: 'Портал не подключён к сервису April',
             message: awaitingApproval
-                ? '«Менеджер Гарант» — клиентский интерфейс внешнего сервиса April. Обмен данными начнётся после подключения портала к серверной инфраструктуре April в рамках договора на настройку и сопровождение. Заявку можно оставить в кабинете приложения или написать на april-app@mail.ru.'
+                ? 'Приложение April — клиентский интерфейс внешнего сервиса April. Обмен данными начнётся после подключения портала к серверной инфраструктуре April в рамках договора на настройку и сопровождение. Заявку можно оставить в кабинете приложения или написать на april-app@mail.ru.'
                 : 'Идёт подключение портала к внешнему сервису April: на портале создаются необходимые поля, смарт-процессы и справочники. Обычно это занимает несколько минут.',
             showRetry: true,
         });

@@ -4,6 +4,8 @@ import { MarketplacePlacementReader } from '../services/marketplace-placement.re
 import { MarketplaceBxClient } from '../clients/marketplace-bx.client';
 import { MarketplaceInstallRepository } from '../persistence/marketplace-install.repository';
 import { getDesiredBindingsForWidgets } from '../config/marketplace-manifest';
+import { WidgetCatalogService } from '@lib/marketplace-core';
+import { envOnlyReader } from '@lib/vendor-settings';
 
 type BxMock = jest.Mocked<
     Pick<
@@ -19,13 +21,20 @@ const API = 'https://api.pbx.april-app.ru';
 /** Виджеты отдела продаж — список из настройки портала app_widgets */
 const SALES_WIDGETS = ['event-sales', 'konstructor', 'report-sales'];
 const DESIRED = getDesiredBindingsForWidgets(SALES_WIDGETS);
+/** Места event-sales по умолчанию (каталог в коде). */
+const EVENT_SALES_PLACES = DESIRED.filter(
+    item => item.widget.code === 'event-sales',
+).length;
 
-describe('MarketplacePlacementSyncService (diff эталон ↔ портал)', () => {
+describe('MarketplacePlacementSyncService (diff каталог ↔ портал)', () => {
     let service: MarketplacePlacementSyncService;
     let bx: BxMock;
     let repo: RepoMock;
+    /** Настройки вендора «из админки» для каталога виджетов. */
+    let settings: Record<string, string>;
 
     beforeEach(() => {
+        settings = {};
         bx = {
             listPlacements: jest
                 .fn()
@@ -46,6 +55,10 @@ describe('MarketplacePlacementSyncService (diff эталон ↔ портал)',
             new MarketplacePlacementReader(
                 bx as unknown as MarketplaceBxClient,
                 configService,
+            ),
+            new WidgetCatalogService(
+                configService,
+                envOnlyReader(key => settings[key]),
             ),
         );
     });
@@ -69,7 +82,7 @@ describe('MarketplacePlacementSyncService (diff эталон ↔ портал)',
             'at',
             'CRM_DEAL_DETAIL_TAB',
             `${API}/api/bitrix-marketplace/placement/event-sales`,
-            'Гарант: Звонки',
+            'ОП Звонки',
             expect.any(String),
         );
         expect(bx.bindPlacement).toHaveBeenCalledWith(
@@ -77,7 +90,7 @@ describe('MarketplacePlacementSyncService (diff эталон ↔ портал)',
             'at',
             'CRM_COMPANY_DETAIL_TAB',
             `${API}/api/bitrix-marketplace/placement/event-sales`,
-            'Гарант: Звонки',
+            'ОП Звонки',
             expect.any(String),
         );
     });
@@ -260,9 +273,9 @@ describe('MarketplacePlacementSyncService (diff эталон ↔ портал)',
             ['event-sales'],
         );
 
-        // event-sales: два места → два bind
-        expect(result.bound).toBe(2);
-        expect(bx.bindPlacement).toHaveBeenCalledTimes(2);
+        // event-sales: все его места по умолчанию → столько же bind
+        expect(result.bound).toBe(EVENT_SALES_PLACES);
+        expect(bx.bindPlacement).toHaveBeenCalledTimes(EVENT_SALES_PLACES);
         // konstructor не в списке → наша привязка снимается
         expect(result.unbound).toBe(1);
         expect(bx.unbindPlacement).toHaveBeenCalledWith(
@@ -305,10 +318,10 @@ describe('MarketplacePlacementSyncService (diff эталон ↔ портал)',
             'CRM_DEAL_DETAIL_TAB',
             `${API}/api/bitrix-marketplace/placement/event-sales`,
         );
-        // обе пары event-sales поставлены заново, включая ту, что была
+        // все пары event-sales поставлены заново, включая ту, что была
         expect(result.unbound).toBe(1);
-        expect(result.bound).toBe(2);
-        expect(bx.bindPlacement).toHaveBeenCalledTimes(2);
+        expect(result.bound).toBe(EVENT_SALES_PLACES);
+        expect(bx.bindPlacement).toHaveBeenCalledTimes(EVENT_SALES_PLACES);
     });
 
     it('переустановка с пустым списком — тоже no-op (действующие порталы)', async () => {
@@ -336,5 +349,113 @@ describe('MarketplacePlacementSyncService (diff эталон ↔ портал)',
 
         expect(result.total).toBe(1);
         expect(bx.bindPlacement).toHaveBeenCalledTimes(1);
+    });
+
+    /*
+     * Места и название из админки (15.12.2026): сменили места виджета —
+     * «Обновить виджеты» ставит новую пару и снимает убранную.
+     */
+    describe('каталог из админки', () => {
+        const reportHandler = `${API}/api/bitrix-marketplace/placement/report-sales`;
+
+        it('места из настройки: новая пара привязывается, убранная снимается; название — из настройки', async () => {
+            settings.MARKETPLACE_WIDGET_PLACES_REPORT_SALES =
+                'CRM_DEAL_DETAIL_TAB';
+            settings.MARKETPLACE_WIDGET_TITLE_REPORT_SALES = 'Отчёт продаж';
+            bx.listPlacements.mockResolvedValue({
+                ok: true,
+                result: [{ placement: 'LEFT_MENU', handler: reportHandler }],
+            });
+
+            const result = await service.syncPlacements(
+                'portal.bitrix24.ru',
+                'at',
+                'install-uuid',
+                BigInt(1),
+                ['report-sales'],
+            );
+
+            expect(result).toEqual({
+                bound: 1,
+                unbound: 1,
+                errors: 0,
+                total: 1,
+            });
+            expect(bx.bindPlacement).toHaveBeenCalledWith(
+                'portal.bitrix24.ru',
+                'at',
+                'CRM_DEAL_DETAIL_TAB',
+                reportHandler,
+                'Отчёт продаж',
+                expect.any(String),
+            );
+            expect(bx.unbindPlacement).toHaveBeenCalledWith(
+                'portal.bitrix24.ru',
+                'at',
+                'LEFT_MENU',
+                reportHandler,
+            );
+            expect(repo.upsertComponents).toHaveBeenCalledWith(
+                'install-uuid',
+                BigInt(1),
+                [
+                    expect.objectContaining({
+                        componentCode: 'LEFT_MENU:report-sales',
+                        status: 'skipped',
+                        reasonCode: 'unbound',
+                    }),
+                ],
+            );
+        });
+
+        it('повторный запуск с теми же настройками ничего не меняет', async () => {
+            settings.MARKETPLACE_WIDGET_PLACES_REPORT_SALES =
+                'CRM_DEAL_DETAIL_TAB';
+            bx.listPlacements.mockResolvedValue({
+                ok: true,
+                result: [
+                    {
+                        placement: 'CRM_DEAL_DETAIL_TAB',
+                        handler: reportHandler,
+                    },
+                ],
+            });
+
+            const result = await service.syncPlacements(
+                'portal.bitrix24.ru',
+                'at',
+                'install-uuid',
+                BigInt(1),
+                ['report-sales'],
+            );
+
+            expect(result.bound + result.unbound).toBe(0);
+            expect(bx.bindPlacement).not.toHaveBeenCalled();
+            expect(bx.unbindPlacement).not.toHaveBeenCalled();
+        });
+
+        it('неверное значение в настройке игнорируется — места и название по умолчанию', async () => {
+            settings.MARKETPLACE_WIDGET_PLACES_REPORT_SALES =
+                'left_menu, LEFT_MENU';
+            settings.MARKETPLACE_WIDGET_TITLE_REPORT_SALES = 'я'.repeat(101);
+
+            const result = await service.syncPlacements(
+                'portal.bitrix24.ru',
+                'at',
+                'install-uuid',
+                BigInt(1),
+                ['report-sales'],
+            );
+
+            expect(result.bound).toBe(1);
+            expect(bx.bindPlacement).toHaveBeenCalledWith(
+                'portal.bitrix24.ru',
+                'at',
+                'LEFT_MENU',
+                reportHandler,
+                'ОП KPI Отчёт',
+                expect.any(String),
+            );
+        });
     });
 });

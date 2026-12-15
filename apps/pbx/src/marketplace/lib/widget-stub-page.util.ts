@@ -34,7 +34,7 @@ export function renderWidgetStubPage(params: WidgetStubPageParams): string {
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Менеджер Гарант</title>
+    <title>April</title>
     <style>
         body { font-family: -apple-system, 'Segoe UI', Roboto, sans-serif;
                display: flex; align-items: center; justify-content: center;
