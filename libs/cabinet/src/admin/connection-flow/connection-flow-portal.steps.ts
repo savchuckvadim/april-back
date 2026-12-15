@@ -7,7 +7,8 @@ import { flowStep, moscowDateTime } from './connection-flow.format';
  * приложения — вебхук, ключи, установка, организация.
  */
 
-const CONNECTION_PAGE = 'в блоке «Подключение Битрикс24» (шаг «Ключи локального приложения»)';
+const CONNECTION_PAGE =
+    'в блоке «Подключение Битрикс24» (шаг «Ключи локального приложения»)';
 
 export function webhookStep(
     facts: ConnectionFlowFacts['webhook'],
