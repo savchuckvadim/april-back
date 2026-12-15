@@ -13,7 +13,7 @@ const REFRESH_WIDGETS =
 const INSTALL_FIRST =
     'Сначала установите приложение April на портал (шаг «Приложение April установлено на портале»).';
 
-const AUTH_MODE_PAGE = 'в блоке «Режим авторизации» портала';
+const AUTH_MODE_PAGE = 'кнопкой «Вернуть вебхук» на последнем шаге';
 
 export function widgetsStep(
     facts: ConnectionFlowFacts['widgets'],
@@ -24,7 +24,7 @@ export function widgetsStep(
             'widgets',
             'todo',
             'Виджеты для портала не выбраны.',
-            'В настройках портала («Приложение April: виджеты, которые должны стоять») отметьте нужные виджеты, затем во вкладке «Кабинет» нажмите «Обновить виджеты».',
+            'Во вкладке портала «Settings» → «Приложение April на портале» отметьте нужные виджеты, затем нажмите «Обновить виджеты».',
         );
     }
     if (!installActive) {
@@ -78,7 +78,7 @@ export function entitiesStep(
                 'entities',
                 'blocked',
                 'Портал отключён от сервиса April.',
-                'Снимите блокировку портала в модерации порталов админки.',
+                'Снимите блокировку портала в разделе «Marketplace» (модерация порталов).',
             );
         case 'component':
             return entitiesComponentStep(facts.status, facts.reasonCode);
@@ -102,7 +102,7 @@ function entitiesComponentStep(
             'entities',
             'blocked',
             'Установка полей и смарт-процессов начнётся после одобрения подключения портала.',
-            'Одобрите подключение портала в модерации порталов админки.',
+            'Одобрите портал в разделе «Marketplace» (модерация порталов).',
         );
     }
     if (status === 'pending' || status === 'installing') {
@@ -131,7 +131,7 @@ export function authModeStep(
                   'auth_mode',
                   'done',
                   'Бэкенд работает через приложение April (OAuth).',
-                  `Вернуть вебхук можно ${AUTH_MODE_PAGE}.`,
+                  `Откат — ${AUTH_MODE_PAGE}.`,
               )
             : flowStep(
                   'auth_mode',
@@ -145,7 +145,7 @@ export function authModeStep(
             'auth_mode',
             'todo',
             'Бэкенд работает через вебхук портала.',
-            `Когда приложение установлено и ключи проверены, нажмите проверку готовности и переведите портал на OAuth ${AUTH_MODE_PAGE}.`,
+            `Когда приложение установлено и ключи проверены, нажмите «Проверить готовность к OAuth», затем «Перевести на OAuth».`,
         );
     }
     return installActive
@@ -153,7 +153,7 @@ export function authModeStep(
               'auth_mode',
               'done',
               'Режим «авто»: приложение установлено, бэкенд работает через него.',
-              `Чтобы закрепить работу через приложение, переведите портал на OAuth ${AUTH_MODE_PAGE}.`,
+              `Чтобы закрепить работу через приложение, нажмите «Перевести на OAuth».`,
           )
         : flowStep(
               'auth_mode',

@@ -1,4 +1,4 @@
-import { KNOWN_WIDGET_PLACES } from '@lib/marketplace-core/widgets/widget-places.const';
+import { KNOWN_WIDGET_PLACES } from './vendor-settings.widget-places';
 import type { VendorSettingDefinition } from './vendor-settings.registry';
 import { validateUrl } from './vendor-settings.validators';
 
