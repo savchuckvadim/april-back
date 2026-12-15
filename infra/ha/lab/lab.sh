@@ -121,7 +121,8 @@ cmd_up() {
         printf '%s\n%s\n' "$ADMIN_PW" "$ROUTER_PW" | dc --profile router run --rm --no-deps -T --entrypoint mysqlrouter router \
             --bootstrap "$ADMIN@$(ip 1):3306" --directory /router --force \
             --account "$ROUTER_ACC" --account-create if-not-exists \
-            --connect-timeout 1 --read-timeout 5 --conf-use-gr-notifications 0   # см. cluster/bootstrap-router.sh
+            --connect-timeout 1 --read-timeout 5 --conf-use-gr-notifications 0 \
+            --conf-set-option "routing:bootstrap_rw.destinations=metadata-cache://april/?role=PRIMARY&disconnect_on_metadata_unavailable=yes"   # см. cluster/bootstrap-router.sh
     fi
     log "Router"
     dc --profile router up -d router

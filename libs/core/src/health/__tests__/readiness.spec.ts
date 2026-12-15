@@ -8,7 +8,7 @@ import {
     READINESS_MODE_ENV,
     resolveReadinessMode,
 } from '../readiness/readiness.types';
-import { PrismaService } from '../../prisma';
+import { isDbRetryBypassed, PrismaService } from '../../prisma';
 import { RedisService } from '../../redis/redis.service';
 
 interface Fakes {
@@ -121,6 +121,26 @@ describe('ReadinessService', () => {
             expect.objectContaining({ ok: false, reason: 'error' }),
         );
         expect(JSON.stringify(result)).not.toContain('10.10.0.2');
+    });
+
+    it('запрос к базе идёт без повторов: готовность не ждёт базу', async () => {
+        for (const mode of ['single', 'cluster']) {
+            process.env[READINESS_MODE_ENV] = mode;
+            const { service, fakes } = makeService();
+            const bypassed: boolean[] = [];
+            fakes.queryRaw.mockImplementation(() => {
+                bypassed.push(isDbRetryBypassed());
+                return Promise.resolve([
+                    { role: 'PRIMARY', online: 3, unreachable: 0 },
+                ]);
+            });
+
+            const result = await service.check(0);
+
+            expect(result.checks.db.ok).toBe(true);
+            expect(bypassed).toEqual([true]);
+        }
+        expect(isDbRetryBypassed()).toBe(false);
     });
 
     it('Redis не ответил за 2 с — timeout', async () => {

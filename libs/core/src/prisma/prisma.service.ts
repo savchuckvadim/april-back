@@ -5,6 +5,7 @@ import {
     Global,
 } from '@nestjs/common';
 import { PrismaClient } from 'generated/prisma';
+import { dbRetryExtension, isDbRetryEnabled } from './db-retry';
 import { laravelTimestampsExtension } from './laravel-timestamps.extension';
 
 /** Привязывает функции к нужному `this`, оставляя остальные значения как есть. */
@@ -22,6 +23,9 @@ function bindIfFunction(value: unknown, thisArg: object): unknown {
  * Laravel/Eloquent), потому что в общей с Laravel БД у этих колонок нет
  * DB-дефолта.
  *
+ * За флагом DB_RETRY подключается второе расширение — {@link dbRetryExtension}:
+ * запросы пережидают обрыв связи с базой (смену главного узла) вместо ошибки.
+ *
  * Технически `$extends` возвращает новый (иммутабельный) клиент, поэтому
  * конструктор возвращает Proxy: обращения к моделям и query-методам идут в
  * расширенный клиент, а хуки жизненного цикла NestJS остаются на самом сервисе.
@@ -35,10 +39,13 @@ export class PrismaService
     constructor() {
         super();
 
-        const extended = this.$extends(laravelTimestampsExtension) as Record<
-            string | symbol,
-            unknown
-        >;
+        const withTimestamps = this.$extends(laravelTimestampsExtension);
+        // Повтор при обрыве связи с базой — за флагом DB_RETRY (db-retry/)
+        const extended = (
+            isDbRetryEnabled()
+                ? withTimestamps.$extends(dbRetryExtension)
+                : withTimestamps
+        ) as Record<string | symbol, unknown>;
 
         return new Proxy(this, {
             get: (target, property) => {
