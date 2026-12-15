@@ -1,35 +1,41 @@
 import { PLAN_INDICATOR_CODES } from '../../constants/plan-indicators.const';
+import { PlanCalcService } from '../services/plan-calc.service';
 import { PlanPeriodService } from '../services/plan-period.service';
 
 const DOMAIN = 'alfacentr.bitrix24.ru';
 const CALLS = PLAN_INDICATOR_CODES.calls_done;
 
-function makeService(options: { enabled?: boolean; cached?: unknown } = {}) {
-    const settings = {
-        enabled: jest.fn().mockResolvedValue(options.enabled ?? true),
-    };
+const NORM = {
+    id: 'n1',
+    userId: null,
+    code: CALLS,
+    unit: 'month',
+    value: 230,
+    validFrom: '2000-01-01',
+    createdAt: 1,
+    createdBy: null,
+};
+
+function makeCalc(options: { cached?: unknown } = {}) {
     const order: string[] = [];
-    const data = {
-        norms: [
-            {
-                id: 'n1',
-                userId: null,
-                code: CALLS,
-                unit: 'month',
-                value: 230,
-                validFrom: '2000-01-01',
-                createdAt: 1,
-                createdBy: null,
-            },
-        ],
-        days: [],
-        overrides: [],
-    };
     const repository = {
-        requirePortalId: jest.fn().mockResolvedValue(7n),
         loadPeriod: jest.fn(() => {
             order.push('db');
-            return Promise.resolve(data);
+            return Promise.resolve({
+                norms: [NORM],
+                days: [
+                    {
+                        userId: 25,
+                        day: '2026-12-07',
+                        share: 0,
+                        reason: null,
+                        comment: null,
+                        updatedBy: null,
+                        updatedAt: null,
+                    },
+                ],
+                overrides: [],
+            });
         }),
     };
     const cache = {
@@ -40,92 +46,138 @@ function makeService(options: { enabled?: boolean; cached?: unknown } = {}) {
         get: jest.fn().mockResolvedValue(options.cached ?? null),
         set: jest.fn().mockResolvedValue(undefined),
     };
-    const workingHours = {
+    const calendars = {
         resolve: jest.fn().mockResolvedValue({
-            hours: { weekHolidays: [0, 6], yearHolidays: new Set<string>() },
-            timezone: 'Asia/Novosibirsk',
+            weekHolidays: [0, 6],
+            yearHolidays: new Set<string>(),
         }),
     };
-    const legacyImport = { ensureImported: jest.fn().mockResolvedValue(null) };
-    const service = new PlanPeriodService(
-        settings as never,
+    const calc = new PlanCalcService(
         repository as never,
         cache as never,
-        workingHours as never,
-        legacyImport as never,
+        calendars as never,
     );
-    return {
-        service,
-        settings,
-        repository,
-        cache,
-        workingHours,
-        legacyImport,
-        order,
-    };
+    return { calc, repository, cache, calendars, order };
 }
 
-describe('PlanPeriodService', () => {
-    it('выключено — null после чтения настройки: ни базы, ни графика, ни переноса', async () => {
-        const mocks = makeService({ enabled: false });
+describe('PlanCalcService — расчёт с кэшем', () => {
+    it('ключ кэша берётся до чтения базы; результат кладётся в кэш', async () => {
+        const mocks = makeCalc();
 
-        const result = await mocks.service.calculateIfEnabled(DOMAIN, {
-            userIds: [25],
-            from: '2026-12-01',
-            to: '2026-12-31',
-        });
-
-        expect(result).toBeNull();
-        expect(mocks.repository.requirePortalId).not.toHaveBeenCalled();
-        expect(mocks.repository.loadPeriod).not.toHaveBeenCalled();
-        expect(mocks.workingHours.resolve).not.toHaveBeenCalled();
-        expect(mocks.legacyImport.ensureImported).not.toHaveBeenCalled();
-    });
-
-    it('включено — перенос полей проверен, план посчитан и положен в кэш; ключ взят до чтения базы', async () => {
-        const mocks = makeService();
-
-        const result = await mocks.service.calculateIfEnabled(DOMAIN, {
+        const result = await mocks.calc.calculate(DOMAIN, 7n, {
             userIds: [25, 25],
             codes: [CALLS],
             from: '2026-12-01',
             to: '2026-12-31',
         });
 
-        expect(mocks.legacyImport.ensureImported).toHaveBeenCalledWith(
-            DOMAIN,
-            7n,
-        );
-        expect(result?.users).toEqual([
-            { userId: 25, values: [{ code: CALLS, plan: 230 }] },
-        ]);
         expect(mocks.order).toEqual(['key', 'db']);
+        expect(result.users).toEqual([
+            { userId: 25, values: [{ code: CALLS, plan: 220 }] },
+        ]);
         expect(mocks.cache.set).toHaveBeenCalledWith('kpi-plans:key', result);
-        expect(mocks.repository.loadPeriod).toHaveBeenCalledWith(7n, {
+    });
+
+    it('только по нормам: доли дня и правки не учитываются (план зеркала)', async () => {
+        const mocks = makeCalc();
+
+        const result = await mocks.calc.calculate(DOMAIN, 7n, {
             userIds: [25],
             codes: [CALLS],
             from: '2026-12-01',
             to: '2026-12-31',
+            normsOnly: true,
         });
+
+        expect(result.users[0].values[0].plan).toBe(230);
     });
 
-    it('кэш — без базы и графика', async () => {
+    it('кэш — без базы и календаря', async () => {
         const cached = { from: '2026-12-01', to: '2026-12-31', users: [] };
-        const mocks = makeService({ cached });
+        const mocks = makeCalc({ cached });
 
-        const result = await mocks.service.calculate(DOMAIN, {
+        await expect(
+            mocks.calc.calculate(DOMAIN, 7n, {
+                userIds: [25],
+                from: '2026-12-01',
+                to: '2026-12-31',
+            }),
+        ).resolves.toBe(cached);
+        expect(mocks.repository.loadPeriod).not.toHaveBeenCalled();
+        expect(mocks.calendars.resolve).not.toHaveBeenCalled();
+    });
+
+    it('большой ответ с разбивкой по дням (больше 20 тыс. ячеек) не кэшируется', async () => {
+        const mocks = makeCalc();
+        const userIds = Array.from({ length: 70 }, (_, index) => index + 1);
+
+        await mocks.calc.calculate(DOMAIN, 7n, {
+            userIds,
+            from: '2026-01-01',
+            to: '2026-01-31',
+            byDay: true,
+        });
+
+        expect(mocks.cache.keyFor).not.toHaveBeenCalled();
+        expect(mocks.cache.set).toHaveBeenCalledWith(null, expect.anything());
+    });
+});
+
+describe('PlanPeriodService — точка входа плана', () => {
+    function makeService(enabled: boolean) {
+        const settings = { enabled: jest.fn().mockResolvedValue(enabled) };
+        const repository = { requirePortalId: jest.fn().mockResolvedValue(7n) };
+        const sync = { ensureSynced: jest.fn().mockResolvedValue(undefined) };
+        const calc = {
+            calculate: jest.fn().mockResolvedValue({
+                from: '2026-12-01',
+                to: '2026-12-31',
+                users: [],
+            }),
+        };
+        const service = new PlanPeriodService(
+            settings as never,
+            repository as never,
+            sync as never,
+            calc as never,
+        );
+        return { service, settings, repository, sync, calc };
+    }
+
+    it('выключено — null после чтения настройки: ни базы, ни сверки, ни расчёта', async () => {
+        const mocks = makeService(false);
+
+        await expect(
+            mocks.service.calculateIfEnabled(DOMAIN, {
+                userIds: [25],
+                from: '2026-12-01',
+                to: '2026-12-31',
+            }),
+        ).resolves.toBeNull();
+        expect(mocks.repository.requirePortalId).not.toHaveBeenCalled();
+        expect(mocks.sync.ensureSynced).not.toHaveBeenCalled();
+        expect(mocks.calc.calculate).not.toHaveBeenCalled();
+    });
+
+    it('включено — сначала перенос или сверка полей, потом расчёт', async () => {
+        const mocks = makeService(true);
+
+        await mocks.service.calculateIfEnabled(DOMAIN, {
             userIds: [25],
             from: '2026-12-01',
             to: '2026-12-31',
         });
 
-        expect(result).toBe(cached);
-        expect(mocks.repository.loadPeriod).not.toHaveBeenCalled();
-        expect(mocks.workingHours.resolve).not.toHaveBeenCalled();
+        expect(mocks.sync.ensureSynced).toHaveBeenCalledWith(DOMAIN, 7n);
+        expect(mocks.calc.calculate).toHaveBeenCalledWith(DOMAIN, 7n, {
+            userIds: [25],
+            from: '2026-12-01',
+            to: '2026-12-31',
+        });
     });
 
-    it('пустой запрос (нет сотрудников, перевёрнутый период) — пусто без запросов', async () => {
-        const mocks = makeService();
+    it('пустой запрос — пусто без запросов', async () => {
+        const mocks = makeService(true);
 
         const result = await mocks.service.calculate(DOMAIN, {
             userIds: [],

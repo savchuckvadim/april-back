@@ -1,54 +1,75 @@
 import { Module } from '@nestjs/common';
 import { PBXModule } from 'src/modules/pbx/pbx.module';
+import { QueueModule } from 'src/modules/queue/queue.module';
 import { RedisModule } from '@/core/redis/redis.module';
 import { BxDepartmentModule } from '@lib/bx-department';
 import { PortalAppSettingsModule } from '@lib/portal-lib/store/app-settings';
 import { PortalWorkingHoursModule } from '@lib/portal-working-hours';
+import { RuWorkCalendarModule } from '@lib/ru-work-calendar';
 import { PlansConfigService } from '../services/plans-config.service';
+import { PlanCalcService } from './services/plan-calc.service';
 import { PlanDaysCacheService } from './services/plan-days-cache.service';
 import { PlanDaysEditService } from './services/plan-days-edit.service';
 import { PlanDaysQueryService } from './services/plan-days-query.service';
 import { PlanDaysRepository } from './services/plan-days.repository';
-import { PlanLegacyImportService } from './services/plan-legacy-import.service';
+import { PlanFieldsSyncService } from './services/plan-fields-sync.service';
+import { PlanFieldsReconciler } from './services/plan-fields.reconciler';
+import { PlanLockService } from './services/plan-lock.service';
+import { PlanMirrorQueue } from './services/plan-mirror.queue';
 import { PlanMirrorService } from './services/plan-mirror.service';
 import { PlanPeriodService } from './services/plan-period.service';
+import { PlanStateRepository } from './services/plan-state.repository';
+import { PlanWorkCalendarService } from './services/plan-work-calendar.service';
 import { PlansByDayReader } from './services/plans-by-day.reader';
 
 /**
  * Планы по дням (настройка kpi-sales `report_plans_by_day`) — сервисы БЕЗ
- * контроллеров (ai/rules/app-api-surface.md): ручки живут в PlansModule,
- * а отчёт, AI-аналитика и прочие потребители импортируют этот модуль ради
- * `PlanPeriodService` — единственного расчёта плана.
+ * контроллеров (ai/rules/app-api-surface.md): ручки, воркер и крон зеркала
+ * живут в PlansModule, а отчёт, AI-аналитика и прочие потребители
+ * импортируют этот модуль ради `PlanPeriodService` — единственной точки
+ * плана.
  *
  * Не импортирует ReportModule (тот сам берёт отсюда план для ответа —
  * цикла модулей нет). BxDepartmentModule — ростер отделов продаж для
- * зеркала нормы «для всех» в поля пользователя (его роуты в приложении
- * уже есть — подключён в корне). Prisma — @Global в корне приложения.
+ * зеркала (его роуты в приложении уже есть — подключён в корне);
+ * QueueModule — постановка зеркала в очередь; RuWorkCalendarModule —
+ * переносы рабочих дней РФ. Prisma — @Global в корне приложения.
  */
 @Module({
     imports: [
         PBXModule,
+        QueueModule,
         RedisModule,
         PortalAppSettingsModule,
         PortalWorkingHoursModule,
+        RuWorkCalendarModule,
         BxDepartmentModule,
     ],
     providers: [
         PlansByDayReader,
         PlansConfigService,
         PlanDaysRepository,
+        PlanStateRepository,
         PlanDaysCacheService,
-        PlanLegacyImportService,
+        PlanLockService,
+        PlanWorkCalendarService,
+        PlanCalcService,
+        PlanFieldsReconciler,
+        PlanFieldsSyncService,
         PlanPeriodService,
         PlanMirrorService,
+        PlanMirrorQueue,
         PlanDaysEditService,
         PlanDaysQueryService,
     ],
     exports: [
         PlansByDayReader,
         PlansConfigService,
+        PlanDaysRepository,
+        PlanStateRepository,
         PlanPeriodService,
         PlanMirrorService,
+        PlanMirrorQueue,
         PlanDaysEditService,
         PlanDaysQueryService,
     ],

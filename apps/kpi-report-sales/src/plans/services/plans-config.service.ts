@@ -11,25 +11,11 @@ import {
     PlansConfigDto,
 } from '../dto/plans-config.dto';
 
-/**
- * Отметка разового переноса полей пользователя в нормы планов по дням
- * (настройка report_plans_by_day): есть — перенос уже был, повторно поля
- * не читаются и нормы не дублируются.
- */
-export interface PlansByDayImportMark {
-    importedAt: string;
-    /** Сколько норм создано переносом. */
-    norms: number;
-    /** У скольких сотрудников были значения в полях. */
-    users: number;
-}
-
 /** Envelope конфига в свободной колонке report_settings.other. */
 interface PlansConfigEnvelope {
     version: number;
     updatedAt: string;
     config: PlansConfigDto;
-    byDayImport?: PlansByDayImportMark;
 }
 
 /**
@@ -37,9 +23,7 @@ interface PlansConfigEnvelope {
  * (portalId, bxUserId=0) — реальные Bitrix id ≥ 1, коллизий с user-строками
  * ui-settings нет. Versioned envelope в LongText `other` (без миграций,
  * durable — паттерн ui-settings). Таблица без unique-индекса —
- * find-then-update, как в report-settings.service. В том же envelope —
- * отметка переноса полей в нормы планов по дням (сохранение конфига её
- * не стирает).
+ * find-then-update, как в report-settings.service.
  */
 @Injectable()
 export class PlansConfigService {
@@ -50,7 +34,12 @@ export class PlansConfigService {
     /** Конфиг портала; отсутствует/битый — дефолт (все выключены). */
     async getConfig(domain: string): Promise<PlansConfigDto> {
         const portal = await this.findPortal(domain);
-        const row = await this.findRow(portal.id);
+        const row = await this.prisma.report_settings.findFirst({
+            where: {
+                portalId: Number(portal.id),
+                bxUserId: PLAN_CONFIG_SENTINEL_BX_USER_ID,
+            },
+        });
         const stored = this.parseEnvelope(row?.other ?? null);
         return this.normalize(stored?.config ?? null);
     }
@@ -65,45 +54,43 @@ export class PlansConfigService {
         config: PlansConfigDto,
     ): Promise<PlansConfigDto> {
         const portal = await this.findPortal(domain);
-        const existing = await this.findRow(portal.id);
-        const stored = this.parseEnvelope(existing?.other ?? null);
-        const normalized = this.normalize(config, stored?.config ?? null);
-        // Отметка переноса в нормы переживает сохранение конфига: иначе
-        // следующее чтение планов по дням перенесло бы поля повторно.
-        await this.writeEnvelope(domain, portal.id, existing?.id ?? null, {
+        const existing = await this.prisma.report_settings.findFirst({
+            where: {
+                portalId: Number(portal.id),
+                bxUserId: PLAN_CONFIG_SENTINEL_BX_USER_ID,
+            },
+        });
+        const previous = this.parseEnvelope(existing?.other ?? null)?.config;
+        const normalized = this.normalize(config, previous ?? null);
+        const envelope: PlansConfigEnvelope = {
             version: PLANS_CONFIG_VERSION,
             updatedAt: new Date().toISOString(),
             config: normalized,
-            ...(stored?.byDayImport ? { byDayImport: stored.byDayImport } : {}),
-        });
+        };
+        const other = JSON.stringify(envelope);
+
+        if (existing) {
+            await this.prisma.report_settings.update({
+                where: { id: existing.id },
+                data: { other, updated_at: new Date() },
+            });
+        } else {
+            await this.prisma.report_settings.create({
+                data: {
+                    domain,
+                    portalId: Number(portal.id),
+                    bxUserId: PLAN_CONFIG_SENTINEL_BX_USER_ID,
+                    other,
+                    created_at: new Date(),
+                    updated_at: new Date(),
+                },
+            });
+        }
         this.logger.log(
             `Конфиг планов сохранён (${domain}): ` +
                 `${normalized.indicators.filter(i => i.enabled).length} включено`,
         );
         return normalized;
-    }
-
-    /** Отметка переноса полей в нормы планов по дням; не было — null. */
-    async getByDayImport(domain: string): Promise<PlansByDayImportMark | null> {
-        const portal = await this.findPortal(domain);
-        const row = await this.findRow(portal.id);
-        return this.parseEnvelope(row?.other ?? null)?.byDayImport ?? null;
-    }
-
-    /** Записать отметку переноса; конфиг портала не меняется. */
-    async markByDayImport(
-        domain: string,
-        mark: PlansByDayImportMark,
-    ): Promise<void> {
-        const portal = await this.findPortal(domain);
-        const row = await this.findRow(portal.id);
-        const stored = this.parseEnvelope(row?.other ?? null);
-        await this.writeEnvelope(domain, portal.id, row?.id ?? null, {
-            version: PLANS_CONFIG_VERSION,
-            updatedAt: stored?.updatedAt ?? new Date().toISOString(),
-            config: this.normalize(stored?.config ?? null),
-            byDayImport: mark,
-        });
     }
 
     /**
@@ -145,41 +132,6 @@ export class PlansConfigService {
             this.logger.warn('Битый envelope конфига планов — дефолт');
             return null;
         }
-    }
-
-    private findRow(portalId: bigint) {
-        return this.prisma.report_settings.findFirst({
-            where: {
-                portalId: Number(portalId),
-                bxUserId: PLAN_CONFIG_SENTINEL_BX_USER_ID,
-            },
-        });
-    }
-
-    private async writeEnvelope(
-        domain: string,
-        portalId: bigint,
-        rowId: bigint | null,
-        envelope: PlansConfigEnvelope,
-    ): Promise<void> {
-        const other = JSON.stringify(envelope);
-        if (rowId !== null) {
-            await this.prisma.report_settings.update({
-                where: { id: rowId },
-                data: { other, updated_at: new Date() },
-            });
-            return;
-        }
-        await this.prisma.report_settings.create({
-            data: {
-                domain,
-                portalId: Number(portalId),
-                bxUserId: PLAN_CONFIG_SENTINEL_BX_USER_ID,
-                other,
-                created_at: new Date(),
-                updated_at: new Date(),
-            },
-        });
     }
 
     private async findPortal(domain: string) {

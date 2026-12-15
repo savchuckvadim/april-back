@@ -9,6 +9,10 @@ import {
 import { buildOwnerReportCrmFacts } from '../owner-report/owner-report-crm.util';
 import { toDayPlanTargets } from '../domain/loaders/plans.loader';
 import type { AiPlansResult } from '../domain/loaders/plans.types';
+import {
+    comparablePlanTarget,
+    isMonthlyPlanSnapshot,
+} from '../domain/use-cases/plans-snapshot-monthly.util';
 
 const PERIOD = { from: '2026-12-01', to: '2026-12-14' };
 const CONFIG = [
@@ -133,5 +137,31 @@ describe('AI-аналитика и планы по дням', () => {
         });
 
         expect(facts?.byManager['25'].plan).toBe(450000);
+    });
+});
+
+describe('санити «план = пожелание» и планы по дням', () => {
+    it('месячные цели (планы по дням) — старые снимки приводятся к месячной ставке, свои — как есть', () => {
+        expect(
+            comparablePlanTarget(30, false, true, PLAN_PERIOD_TYPE.quarter),
+        ).toBe(10);
+        expect(
+            comparablePlanTarget(10, true, true, PLAN_PERIOD_TYPE.quarter),
+        ).toBe(10);
+        expect(
+            comparablePlanTarget(null, false, true, PLAN_PERIOD_TYPE.quarter),
+        ).toBeNull();
+    });
+
+    it('планы по дням выключены — всё как раньше (без пересчёта)', () => {
+        expect(
+            comparablePlanTarget(30, false, false, PLAN_PERIOD_TYPE.quarter),
+        ).toBe(30);
+    });
+
+    it('снимок с месячными целями распознаётся по отметке', () => {
+        expect(isMonthlyPlanSnapshot({ targetsMonthly: true })).toBe(true);
+        expect(isMonthlyPlanSnapshot({ managers: [] })).toBe(false);
+        expect(isMonthlyPlanSnapshot(null)).toBe(false);
     });
 });

@@ -160,12 +160,12 @@ export class PlanDaySaveResponseDto {
 
     @ApiProperty({
         description:
-            'Скольким сотрудникам записан месячный план в поля пользователя ' +
-            '(зеркало): день в текущем месяце — 1, иначе 0.',
-        type: Number,
-        example: 1,
+            'Зеркало в поля пользователя пишет месячный план только по ' +
+            'нормам — отметки дней и правки числа его не меняют: всегда false.',
+        type: Boolean,
+        example: false,
     })
-    mirroredUsers: number;
+    mirrorQueued: boolean;
 }
 
 /** Правка плана одного показателя на дату (строка kpi_plan_overrides). */
@@ -267,11 +267,12 @@ export class PlanOverrideSaveResponseDto {
 
     @ApiProperty({
         description:
-            'Скольким сотрудникам записано зеркало в поля пользователя.',
-        type: Number,
-        example: 1,
+            'Зеркало в поля пользователя пишет месячный план только по ' +
+            'нормам — отметки дней и правки числа его не меняют: всегда false.',
+        type: Boolean,
+        example: false,
     })
-    mirroredUsers: number;
+    mirrorQueued: boolean;
 }
 
 export class PlanOverrideDeleteResponseDto {
@@ -284,9 +285,10 @@ export class PlanOverrideDeleteResponseDto {
 
     @ApiProperty({
         description:
-            'Скольким сотрудникам записано зеркало в поля пользователя.',
-        type: Number,
-        example: 1,
+            'Зеркало в поля пользователя пишет месячный план только по ' +
+            'нормам — отметки дней и правки числа его не меняют: всегда false.',
+        type: Boolean,
+        example: false,
     })
-    mirroredUsers: number;
+    mirrorQueued: boolean;
 }

@@ -5,13 +5,27 @@ import {
     HttpCode,
     Post,
 } from '@nestjs/common';
-import { ApiBody, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
+import {
+    ApiBody,
+    ApiForbiddenResponse,
+    ApiOkResponse,
+    ApiOperation,
+    ApiTags,
+} from '@nestjs/swagger';
+import { PortalSessionProtected } from '@lib/auth';
 import { PBXService } from '@/modules/pbx';
 import { PlansConfigService } from './services/plans-config.service';
 import { PlanUserFieldsService } from './domain/plan-user-fields.service';
 import { PlanTargetsService } from './domain/plan-targets.service';
 import { ReportViewSettingsReader } from '../report';
 import { PlansByDayReader } from './by-day/services/plans-by-day.reader';
+import { PlanMirrorQueue } from './by-day/services/plan-mirror.queue';
+import { PLAN_MIRROR_JOB_KIND } from './by-day/constants/plan-mirror.const';
+import { changedPeriodCodes } from './by-day/domain/plan-mirror.util';
+import {
+    PLAN_EDIT_FORBIDDEN_MESSAGE,
+    PlanEditAccessService,
+} from './services/plan-edit-access.service';
 import {
     visiblePlanCatalog,
     visiblePlansConfig,
@@ -36,8 +50,11 @@ import {
  * (доустанавливаются находу перед сохранением); портальный конфиг
  * (включённые показатели, свои имена, период-типы) — строка-сентинел
  * report_settings (bxUserId=0). Достижение (факт/план) считает фронт
- * из уже загруженных отчётов. Доступ к настройке гейтится фронтом
- * (руководители); ручки лёгкие и синхронные.
+ * из уже загруженных отчётов. Все ручки — под сессией портала; сохранение
+ * полей пользователя — только руководителю ОП или ЦУП и суперпользователю
+ * (двойник фронтового права PLANS_CONFIGURE). При планах по дням смена
+ * периода задания плана в конфиге ставит зеркало полей по изменённым
+ * показателям.
  */
 @ApiTags('Sales Plans')
 @Controller('kpi-report/plans')
@@ -47,8 +64,11 @@ export class PlansController {
         private readonly config: PlansConfigService,
         private readonly viewSettings: ReportViewSettingsReader,
         private readonly plansByDay: PlansByDayReader,
+        private readonly access: PlanEditAccessService,
+        private readonly mirrors: PlanMirrorQueue,
     ) {}
 
+    @PortalSessionProtected()
     @Post('config/get')
     @HttpCode(200)
     @ApiOperation({
@@ -79,6 +99,7 @@ export class PlansController {
         };
     }
 
+    @PortalSessionProtected({ viewAs: false })
     @Post('config/save')
     @HttpCode(200)
     @ApiOperation({
@@ -87,21 +108,39 @@ export class PlansController {
             'Настройка руководителя: какие показатели включены, свои ' +
             'названия, период задания плана. Показатели, скрытые у портала ' +
             'настройкой вида отчёта, из запроса не принимаются и сохраняют ' +
-            'прежние значения.',
+            'прежние значения. При планах по дням смена периода задания ' +
+            'плана ставит в очередь зеркало полей пользователя по этим ' +
+            'показателям (значение поля зависит от периода).',
     })
     @ApiBody({ type: PlansConfigSaveRequestDto })
     @ApiOkResponse({ type: PlansConfigSaveResponseDto })
     async saveConfig(
         @Body() dto: PlansConfigSaveRequestDto,
     ): Promise<PlansConfigSaveResponseDto> {
-        const view = await this.viewSettings.read(dto.domain);
+        const [view, before] = await Promise.all([
+            this.viewSettings.read(dto.domain),
+            this.config.getConfig(dto.domain),
+        ]);
         const config = await this.config.saveConfig(
             dto.domain,
             visiblePlansConfig(dto.config, view),
         );
+        const changed = changedPeriodCodes(
+            before.indicators,
+            config.indicators,
+        );
+        if (changed.length && (await this.plansByDay.enabled(dto.domain))) {
+            await this.mirrors.enqueue(
+                dto.domain,
+                PLAN_MIRROR_JOB_KIND.config,
+                null,
+                changed,
+            );
+        }
         return { config: visiblePlansConfig(config, view) };
     }
 
+    @PortalSessionProtected()
     @Post('targets/get')
     @HttpCode(200)
     @ApiOperation({
@@ -122,6 +161,7 @@ export class PlansController {
         return { targets };
     }
 
+    @PortalSessionProtected({ viewAs: false })
     @Post('targets/save')
     @HttpCode(200)
     @ApiOperation({
@@ -129,14 +169,17 @@ export class PlansController {
         description:
             'Перед записью доустанавливает недостающие плановые user-поля ' +
             '(идемпотентно); изменения пишутся батчем — один user.update ' +
-            'на сотрудника. При включённых планах по дням — 409: план ' +
+            'на сотрудника. Только руководителю ОП или ЦУП и ' +
+            'суперпользователю. При включённых планах по дням — 409: план ' +
             'меняется нормами, а поля пишет зеркало.',
     })
     @ApiBody({ type: PlanTargetsSaveRequestDto })
     @ApiOkResponse({ type: PlanTargetsSaveResponseDto })
+    @ApiForbiddenResponse({ description: PLAN_EDIT_FORBIDDEN_MESSAGE })
     async saveTargets(
         @Body() dto: PlanTargetsSaveRequestDto,
     ): Promise<PlanTargetsSaveResponseDto> {
+        await this.access.assertCanEdit(dto.domain, dto.requesterUserId);
         if (await this.plansByDay.enabled(dto.domain)) {
             throw new ConflictException(
                 'На портале планы ведутся по дням — меняйте нормы в разделе ' +

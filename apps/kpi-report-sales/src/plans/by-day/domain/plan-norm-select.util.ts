@@ -1,8 +1,9 @@
 /**
- * Выбор нормы на день: последняя версия с `valid_from ≤ день` — сначала
- * личная сотрудника, если её нет — «для всех». Версии с одной датой
- * начала упорядочены по моменту создания (затем по id): действует
- * созданная позже. Чистые функции.
+ * Выбор нормы на день: из последних версий с `valid_from ≤ день` — личной
+ * сотрудника и «для всех» — действует начавшая действовать позже, при
+ * равной дате — личная (решение координатора 15.12). Версии одного
+ * адресата с одной датой начала упорядочены по моменту создания (затем по
+ * id): действует созданная позже. Чистые функции.
  */
 import type { PlanIndicatorCode } from '../../constants/plan-indicators.const';
 import type { PlanNormRecord } from './plan-days.types';
@@ -35,14 +36,21 @@ function latestUpTo(
     return found;
 }
 
-/** Норма на день: личная важнее «для всех»; нет ни одной — null. */
+/**
+ * Норма на день: из последней личной и последней «для всех» (каждая — с
+ * началом не позже дня) действует та, что начала действовать позже; при
+ * одной дате начала — личная. Так общая норма с 01.01 перекрывает
+ * перенесённые личные «действует всегда», а личная с 10.01 — общую.
+ * Нет ни одной — null.
+ */
 export function pickNorm(
     timeline: PlanNormTimeline,
     day: string,
 ): PlanNormRecord | null {
-    return (
-        latestUpTo(timeline.personal, day) ?? latestUpTo(timeline.common, day)
-    );
+    const personal = latestUpTo(timeline.personal, day);
+    const common = latestUpTo(timeline.common, day);
+    if (!personal || !common) return personal ?? common;
+    return personal.validFrom >= common.validFrom ? personal : common;
 }
 
 /**

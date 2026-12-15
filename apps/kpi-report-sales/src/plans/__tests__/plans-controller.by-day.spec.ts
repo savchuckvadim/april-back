@@ -1,10 +1,23 @@
-import { ConflictException } from '@nestjs/common';
+import { ConflictException, ForbiddenException } from '@nestjs/common';
 import { PlansController } from '../plans.controller';
-import { PLAN_INDICATOR_CODES } from '../constants/plan-indicators.const';
+import {
+    PLAN_INDICATOR_CODES,
+    PLAN_PERIOD_TYPE,
+    type PlanPeriodType,
+} from '../constants/plan-indicators.const';
+import type { PlansConfigDto } from '../dto/plans-config.dto';
 
 const DOMAIN = 'alfacentr.bitrix24.ru';
+const CALLS = PLAN_INDICATOR_CODES.calls_done;
 
-function makeController(plansByDay: boolean) {
+const configOf = (periodType: PlanPeriodType): PlansConfigDto => ({
+    version: 1,
+    indicators: [{ code: CALLS, enabled: true, customName: null, periodType }],
+});
+
+function makeController(
+    options: { plansByDay?: boolean; canEdit?: boolean } = {},
+) {
     const userGet = jest.fn().mockResolvedValue({ result: [] });
     const bitrix = {
         user: {
@@ -14,7 +27,12 @@ function makeController(plansByDay: boolean) {
     };
     const pbx = { init: jest.fn().mockResolvedValue({ bitrix }) };
     const config = {
-        getConfig: jest.fn().mockResolvedValue({ version: 1, indicators: [] }),
+        getConfig: jest
+            .fn()
+            .mockResolvedValue(configOf(PLAN_PERIOD_TYPE.month)),
+        saveConfig: jest.fn((_domain: string, saved: PlansConfigDto) =>
+            Promise.resolve(saved),
+        ),
     };
     const viewSettings = {
         read: jest.fn().mockResolvedValue({
@@ -22,20 +40,38 @@ function makeController(plansByDay: boolean) {
             decisionCallsEnabled: false,
         }),
     };
-    const reader = { enabled: jest.fn().mockResolvedValue(plansByDay) };
+    const reader = {
+        enabled: jest.fn().mockResolvedValue(options.plansByDay ?? false),
+    };
+    const access = {
+        assertCanEdit: jest.fn(() =>
+            options.canEdit === false
+                ? Promise.reject(new ForbiddenException('нет права'))
+                : Promise.resolve(),
+        ),
+    };
+    const mirrors = { enqueue: jest.fn().mockResolvedValue(true) };
     const controller = new PlansController(
         pbx as never,
         config as never,
         viewSettings as never,
         reader as never,
+        access as never,
+        mirrors as never,
     );
-    return { controller, pbx };
+    return { controller, pbx, access, mirrors };
 }
+
+const saveTargets = {
+    domain: DOMAIN,
+    requesterUserId: '447',
+    targets: [{ userId: 25, code: CALLS, value: 10 }],
+};
 
 describe('PlansController и планы по дням', () => {
     it('config/get отдаёт признак планов по дням', async () => {
-        const off = makeController(false);
-        const on = makeController(true);
+        const off = makeController();
+        const on = makeController({ plansByDay: true });
 
         expect(
             (await off.controller.getConfig({ domain: DOMAIN })).plansByDay,
@@ -45,31 +81,60 @@ describe('PlansController и планы по дням', () => {
         ).toBe(true);
     });
 
-    it('включены планы по дням — сохранение полей 409, Битрикс не трогается', async () => {
-        const { controller, pbx } = makeController(true);
+    it('сохранение полей: нет права (не ОП/ЦУП) — 403, Битрикс не трогается', async () => {
+        const { controller, pbx, access } = makeController({ canEdit: false });
 
         await expect(
-            controller.saveTargets({
-                domain: DOMAIN,
-                targets: [
-                    {
-                        userId: 25,
-                        code: PLAN_INDICATOR_CODES.calls_done,
-                        value: 10,
-                    },
-                ],
-            }),
+            controller.saveTargets(saveTargets),
+        ).rejects.toBeInstanceOf(ForbiddenException);
+        expect(access.assertCanEdit).toHaveBeenCalledWith(DOMAIN, '447');
+        expect(pbx.init).not.toHaveBeenCalled();
+    });
+
+    it('включены планы по дням — сохранение полей 409', async () => {
+        const { controller, pbx } = makeController({ plansByDay: true });
+
+        await expect(
+            controller.saveTargets(saveTargets),
         ).rejects.toBeInstanceOf(ConflictException);
         expect(pbx.init).not.toHaveBeenCalled();
     });
 
-    it('выключены — сохранение полей как раньше (идёт в Битрикс)', async () => {
-        const { controller, pbx } = makeController(false);
+    it('выключены и право есть — сохранение полей как раньше (идёт в Битрикс)', async () => {
+        const { controller, pbx } = makeController();
 
         await controller
-            .saveTargets({ domain: DOMAIN, targets: [] })
+            .saveTargets({ ...saveTargets, targets: [] })
             .catch(() => undefined);
 
         expect(pbx.init).toHaveBeenCalledWith(DOMAIN);
+    });
+
+    it('смена периода в конфиге при планах по дням — зеркало ростера по показателю; при выключенных — нет', async () => {
+        const on = makeController({ plansByDay: true });
+        await on.controller.saveConfig({
+            domain: DOMAIN,
+            config: configOf(PLAN_PERIOD_TYPE.quarter),
+        });
+        expect(on.mirrors.enqueue).toHaveBeenCalledWith(
+            DOMAIN,
+            'config',
+            null,
+            [CALLS],
+        );
+
+        const off = makeController();
+        await off.controller.saveConfig({
+            domain: DOMAIN,
+            config: configOf(PLAN_PERIOD_TYPE.quarter),
+        });
+        expect(off.mirrors.enqueue).not.toHaveBeenCalled();
+
+        const same = makeController({ plansByDay: true });
+        await same.controller.saveConfig({
+            domain: DOMAIN,
+            config: configOf(PLAN_PERIOD_TYPE.month),
+        });
+        expect(same.mirrors.enqueue).not.toHaveBeenCalled();
     });
 });

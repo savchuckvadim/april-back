@@ -409,6 +409,61 @@ describe('Санити цели: план или пожелание', () => {
             planIsWish: false,
         });
     });
+    it('планы по дням: снимок с месячными целями, старые квартальные цели — к месячной ставке', async () => {
+        const managers = [10, 11, 12].map(id => ({
+            ...targets(id, 5),
+            planPeriod: { from: '2026-09-01', to: '2026-09-30' },
+        }));
+        const { step, plans } = makeUseCase({
+            managers,
+            records: [
+                ...[10, 11, 12].flatMap(id =>
+                    FACT_MONTHS.map(monthKey =>
+                        monthFact(String(id), monthKey, 6),
+                    ),
+                ),
+                ...FACT_MONTHS.map(monthKey => ({
+                    type: AI_ANALYTICS_SNAPSHOT_TYPE.plan,
+                    periodKey: monthKey,
+                    managerId: null,
+                    payload: {
+                        managers: [10, 11, 12].map(id => ({
+                            managerId: String(id),
+                            sales: 15,
+                            calls: null,
+                            presentations: null,
+                            targets: {},
+                        })),
+                    },
+                })),
+            ],
+        });
+        plans.loadPlans.mockResolvedValue({
+            managerIds: [10, 11, 12],
+            fromCache: false,
+            ok: true,
+            error: null,
+            config: [
+                {
+                    code: PLAN_INDICATOR_CODES.sales_count,
+                    enabled: true,
+                    customName: null,
+                    periodType: 'quarter',
+                },
+            ],
+            managers,
+        });
+        const bus = createStepBus();
+
+        await step.run(makeContext({ managerIds: [10, 11, 12] }), bus);
+
+        // Старая цель 15 на квартал = 5 в месяц — выполнена всеми (факт 6).
+        expect(snapshotOf(bus)).toMatchObject({
+            achieversShare: 1,
+            planIsWish: false,
+            targetsMonthly: true,
+        });
+    });
 });
 
 describe('Чистые помощники снимка планов', () => {

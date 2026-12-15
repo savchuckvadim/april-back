@@ -18,121 +18,40 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { AI_ANALYTICS_SNAPSHOT_TYPE } from '@lib/sales-ai-analytics';
 import type { ManagerPlanTarget, PlanSnapshot } from '@lib/sales-ai-analytics';
-import { previousMonthKey } from '../../constants/ai-snapshot.const';
 import {
     AI_PLANS_SKIP_REASONS,
     AI_PLANS_WISH,
-    AI_PLANS_WISH_REASONS,
 } from '../../constants/ai-passport.const';
 import { PlansLoader } from '../loaders/plans.loader';
-import { PLAN_NORM_PERIOD_UNIT, planNormPeriodOf } from '../../../plans';
-import type { AiPlanManagerTargets } from '../loaders/plans.types';
+import {
+    PLAN_INDICATOR_CODES,
+    PLAN_NORM_PERIOD_UNIT,
+    planNormPeriodOf,
+    type PlanPeriodType,
+} from '../../../plans';
+import { periodTypeOf } from '../../../plans/by-day/domain/plan-legacy.util';
+import {
+    comparablePlanTarget,
+    isMonthlyPlanSnapshot,
+} from './plans-snapshot-monthly.util';
+import {
+    factMonthKeys,
+    monthSalesOf,
+    planTargetsOf,
+    planWish,
+    toPlanTarget,
+    type PlanWishResult,
+} from './plans-snapshot.util';
 import { AiAnalyticsSnapshotStore } from '../../store/ai-analytics-snapshot.store';
 
-/** Месяц менеджера в окне санити: план месяца и факт продаж. */
-export interface PlanCheckRow {
-    managerId: string;
-    monthKey: string;
-    /** Факт продаж месяца. */
-    sales: number;
-    /** План месяца; null — плана не было (месяц в санити не участвует). */
-    target: number | null;
-}
-
-/** Итог санити цели: доля выполняющих и флаг «пожелание». */
-export interface PlanWishResult {
-    achieversShare: number | null;
-    factManagers: number;
-    planIsWish: boolean;
-    reason: string | null;
-}
-
-const asRecord = (value: unknown): Record<string, unknown> | null =>
-    value !== null && typeof value === 'object'
-        ? (value as Record<string, unknown>)
-        : null;
-
-/** Факт продаж менеджер-месяца из нагрузки снапшота; чужая форма → null. */
-export function monthSalesOf(payload: unknown): number | null {
-    const finance = asRecord(asRecord(payload)?.finance);
-    const sales = finance?.salesCount;
-
-    return typeof sales === 'number' && Number.isFinite(sales) ? sales : null;
-}
-
-/** Цели менеджеров из нагрузки прошлого снимка планов. */
-export function planTargetsOf(payload: unknown): ManagerPlanTarget[] {
-    const managers = asRecord(payload)?.managers;
-    if (!Array.isArray(managers)) return [];
-
-    return managers.flatMap((item: unknown) => {
-        const row = asRecord(item);
-        return row && typeof row.managerId === 'string'
-            ? [row as unknown as ManagerPlanTarget]
-            : [];
-    });
-}
-
-/** Ключи трёх месяцев, предшествующих месяцу снимка. */
-export function factMonthKeys(monthKey: string, count: number): string[] {
-    const keys: string[] = [];
-    let cursor = monthKey;
-    for (let index = 0; index < count; index += 1) {
-        cursor = previousMonthKey(`${cursor}-01`);
-        keys.push(cursor);
-    }
-
-    return keys.reverse();
-}
-
-/**
- * Доля выполняющих план: менеджер засчитан, если закрыл план не меньше чем
- * в половине своих месяцев окна. Меньше трёх менеджеров с планом и фактом —
- * доля не считается: на двух наблюдениях «треть» ничего не значит.
- */
-export function planWish(rows: readonly PlanCheckRow[]): PlanWishResult {
-    const byManager = new Map<string, { months: number; achieved: number }>();
-    for (const row of rows) {
-        if (row.target === null || row.target <= 0) continue;
-        const stat = byManager.get(row.managerId) ?? { months: 0, achieved: 0 };
-        stat.months += 1;
-        if (row.sales >= row.target) stat.achieved += 1;
-        byManager.set(row.managerId, stat);
-    }
-    const managers = [...byManager.values()];
-    if (managers.length < AI_PLANS_WISH.minManagers) {
-        return {
-            achieversShare: null,
-            factManagers: managers.length,
-            planIsWish: false,
-            reason: rows.length
-                ? AI_PLANS_WISH_REASONS.noTargets
-                : AI_PLANS_WISH_REASONS.noFacts,
-        };
-    }
-    const achievers = managers.filter(
-        stat => stat.achieved / stat.months >= AI_PLANS_WISH.monthsShare,
-    ).length;
-    const achieversShare = achievers / managers.length;
-
-    return {
-        achieversShare,
-        factManagers: managers.length,
-        planIsWish: achieversShare < AI_PLANS_WISH.share,
-        reason: null,
-    };
-}
-
-/** Цели загрузчика → запись снимка (каталог показателей целиком). */
-export function toPlanTarget(row: AiPlanManagerTargets): ManagerPlanTarget {
-    return {
-        managerId: String(row.managerId),
-        sales: row.sales,
-        calls: row.calls,
-        presentations: row.presentations,
-        targets: { ...row.targets },
-    };
-}
+export {
+    factMonthKeys,
+    monthSalesOf,
+    planTargetsOf,
+    planWish,
+    toPlanTarget,
+} from './plans-snapshot.util';
+export type { PlanCheckRow, PlanWishResult } from './plans-snapshot.util';
 
 /** Что нужно снимку планов от прогона конвейера. */
 export interface PlansSnapshotInput {
@@ -203,12 +122,20 @@ export class PlansSnapshotUseCase {
             return skip(AI_PLANS_SKIP_REASONS.notRead);
         }
         const managers = loaded.managers.map(toPlanTarget);
+        // Планы по дням: цели — месячные планы; старые снимки санити
+        // приводит к месячной ставке по периоду показателя «Продажи».
+        const monthly = loaded.managers.some(row => row.planPeriod);
+        const salesPeriod = periodTypeOf(
+            loaded.config ?? [],
+            PLAN_INDICATOR_CODES.sales_count,
+        );
         const snapshot: PlanSnapshot = {
             monthKey: input.monthKey,
             takenOn: input.day,
             managers,
             factMonths: factMonthKeys(input.monthKey, AI_PLANS_WISH.factMonths),
-            ...(await this.wish(input, managers)),
+            ...(await this.wish(input, managers, monthly, salesPeriod)),
+            ...(monthly ? { targetsMonthly: true } : {}),
         };
         await this.snapshots.upsert<PlanSnapshot>({
             domain: input.domain,
@@ -243,6 +170,8 @@ export class PlansSnapshotUseCase {
     private async wish(
         input: PlansSnapshotInput,
         managers: readonly ManagerPlanTarget[],
+        monthly: boolean,
+        salesPeriod: PlanPeriodType,
     ): Promise<PlanWishResult> {
         const monthKeys = factMonthKeys(
             input.monthKey,
@@ -267,10 +196,16 @@ export class PlansSnapshotUseCase {
             }
         }
         for (const record of plans) {
+            const recordMonthly = isMonthlyPlanSnapshot(record.payload);
             for (const target of planTargetsOf(record.payload)) {
                 targets.set(
                     `${target.managerId}|${record.periodKey}`,
-                    target.sales,
+                    comparablePlanTarget(
+                        target.sales,
+                        recordMonthly,
+                        monthly,
+                        salesPeriod,
+                    ),
                 );
             }
         }

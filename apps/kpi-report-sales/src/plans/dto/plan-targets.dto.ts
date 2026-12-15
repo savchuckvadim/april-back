@@ -9,6 +9,7 @@ import {
     IsOptional,
     IsPositive,
     IsString,
+    Matches,
     Min,
     ValidateNested,
 } from 'class-validator';
@@ -120,6 +121,20 @@ export class PlanTargetsSaveRequestDto {
     @IsString()
     @IsNotEmpty()
     domain: string;
+
+    @ApiProperty({
+        description:
+            'Bitrix ID пользователя, который сохраняет (сверяется с сессией ' +
+            'портала). Сохранять планы может руководитель ОП или ЦУП и ' +
+            'суперпользователь.',
+        type: String,
+        example: '447',
+    })
+    @IsString()
+    @Matches(/^\d{1,32}$/, {
+        message: 'requesterUserId: ожидается Bitrix ID цифрами',
+    })
+    requesterUserId: string;
 
     @ApiProperty({
         description: 'Изменения планов (батчем, группируются по сотруднику).',

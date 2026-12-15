@@ -1,5 +1,16 @@
 import { Body, Controller, HttpCode, Post } from '@nestjs/common';
-import { ApiBody, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
+import {
+    ApiBody,
+    ApiForbiddenResponse,
+    ApiOkResponse,
+    ApiOperation,
+    ApiTags,
+} from '@nestjs/swagger';
+import { PortalSessionProtected } from '@lib/auth';
+import {
+    PLAN_EDIT_FORBIDDEN_MESSAGE,
+    PlanEditAccessService,
+} from '../../services/plan-edit-access.service';
 import { toDayMarkDto, toOverrideDto } from '../domain/plan-days.presenter';
 import {
     PlanCalendarRequestDto,
@@ -24,10 +35,11 @@ import { PlanDaysQueryService } from '../services/plan-days-query.service';
  * Дни сотрудников и правки планов на дату (настройка портала
  * `report_plans_by_day`): календарь месяца «сотрудник × дни», отметка дня
  * («не был», «полдня»), правка числа показателя на дату и план периода
- * для потребителей (дайджест — план на день, отчёт сотрудника). Права —
- * те же, что у сохранения планов в полях (`PlansController`): доступ
- * гейтит фронт. Выключенная настройка: чтения — enabled = false, правки —
- * 409.
+ * для потребителей (дайджест — план на день, отчёт сотрудника). Под
+ * сессией портала: читает тот, кто видит отчёт; правит — руководитель ОП
+ * или ЦУП и суперпользователь (двойник фронтового права PLANS_CONFIGURE),
+ * автор — пользователь сессии. Выключенная настройка: чтения —
+ * enabled = false, правки — 409.
  */
 @ApiTags('Sales Plans')
 @Controller('kpi-report/plans')
@@ -35,8 +47,10 @@ export class PlanDaysController {
     constructor(
         private readonly queries: PlanDaysQueryService,
         private readonly edits: PlanDaysEditService,
+        private readonly access: PlanEditAccessService,
     ) {}
 
+    @PortalSessionProtected()
     @Post('days/calendar')
     @HttpCode(200)
     @ApiOperation({
@@ -55,6 +69,7 @@ export class PlanDaysController {
         return this.queries.calendar(dto);
     }
 
+    @PortalSessionProtected({ viewAs: false })
     @Post('days/save')
     @HttpCode(200)
     @ApiOperation({
@@ -68,20 +83,23 @@ export class PlanDaysController {
     })
     @ApiBody({ type: PlanDaySaveRequestDto })
     @ApiOkResponse({ type: PlanDaySaveResponseDto })
+    @ApiForbiddenResponse({ description: PLAN_EDIT_FORBIDDEN_MESSAGE })
     async saveDay(
         @Body() dto: PlanDaySaveRequestDto,
     ): Promise<PlanDaySaveResponseDto> {
-        const { record, mirroredUsers } = await this.edits.saveDay(dto.domain, {
+        await this.access.assertCanEdit(dto.domain, dto.requesterUserId);
+        const { record, mirrorQueued } = await this.edits.saveDay(dto.domain, {
             userId: dto.userId,
             day: dto.day,
             share: dto.share,
             reason: dto.reason ?? null,
             comment: dto.comment?.trim() || null,
-            editorUserId: dto.editorUserId ?? null,
+            editorUserId: Number(dto.requesterUserId),
         });
-        return { day: toDayMarkDto(record), mirroredUsers };
+        return { day: toDayMarkDto(record), mirrorQueued };
     }
 
+    @PortalSessionProtected({ viewAs: false })
     @Post('overrides/save')
     @HttpCode(200)
     @ApiOperation({
@@ -93,10 +111,12 @@ export class PlanDaysController {
     })
     @ApiBody({ type: PlanOverrideSaveRequestDto })
     @ApiOkResponse({ type: PlanOverrideSaveResponseDto })
+    @ApiForbiddenResponse({ description: PLAN_EDIT_FORBIDDEN_MESSAGE })
     async saveOverride(
         @Body() dto: PlanOverrideSaveRequestDto,
     ): Promise<PlanOverrideSaveResponseDto> {
-        const { record, mirroredUsers } = await this.edits.saveOverride(
+        await this.access.assertCanEdit(dto.domain, dto.requesterUserId);
+        const { record, mirrorQueued } = await this.edits.saveOverride(
             dto.domain,
             {
                 userId: dto.userId,
@@ -104,12 +124,13 @@ export class PlanDaysController {
                 code: dto.code,
                 value: dto.value,
                 comment: dto.comment?.trim() || null,
-                editorUserId: dto.editorUserId ?? null,
+                editorUserId: Number(dto.requesterUserId),
             },
         );
-        return { override: toOverrideDto(record), mirroredUsers };
+        return { override: toOverrideDto(record), mirrorQueued };
     }
 
+    @PortalSessionProtected({ viewAs: false })
     @Post('overrides/delete')
     @HttpCode(200)
     @ApiOperation({
@@ -120,21 +141,23 @@ export class PlanDaysController {
     })
     @ApiBody({ type: PlanOverrideDeleteRequestDto })
     @ApiOkResponse({ type: PlanOverrideDeleteResponseDto })
+    @ApiForbiddenResponse({ description: PLAN_EDIT_FORBIDDEN_MESSAGE })
     async deleteOverride(
         @Body() dto: PlanOverrideDeleteRequestDto,
     ): Promise<PlanOverrideDeleteResponseDto> {
-        const { record, mirroredUsers } = await this.edits.deleteOverride(
+        await this.access.assertCanEdit(dto.domain, dto.requesterUserId);
+        const { record, mirrorQueued } = await this.edits.deleteOverride(
             dto.domain,
             {
                 userId: dto.userId,
                 day: dto.day,
                 code: dto.code,
-                editorUserId: dto.editorUserId ?? null,
             },
         );
-        return { removed: record, mirroredUsers };
+        return { removed: record, mirrorQueued };
     }
 
+    @PortalSessionProtected()
     @Post('period')
     @HttpCode(200)
     @ApiOperation({

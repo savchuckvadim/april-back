@@ -71,6 +71,10 @@ export const PLAN_DAY_TEXT_LIMITS = {
 export const PLAN_PERIOD_MAX_DAYS = 1100;
 /** Самый длинный период с разбивкой по дням (дней включительно). */
 export const PLAN_PERIOD_BY_DAY_MAX_DAYS = 400;
+/** Предел ячеек «сотрудник × день × показатель» ответа с разбивкой по дням. */
+export const PLAN_PERIOD_BY_DAY_MAX_CELLS = 150_000;
+/** Ответы больше стольких ячеек не кэшируются (тяжёлые и редкие). */
+export const PLAN_CACHE_MAX_CELLS = 20_000;
 /** Сотрудников в одном запросе плана. */
 export const PLAN_PERIOD_MAX_USERS = 500;
 
@@ -81,8 +85,27 @@ export const PLAN_RESULT_PRECISION = 1e6;
 export const PLAN_DAYS_CACHE_PREFIX = 'kpi-plans';
 export const PLAN_DAYS_CACHE_TTL_SECONDS = 120;
 
-/** Замок разового переноса полей пользователя в нормы. */
+/**
+ * Строки-сентинели состояния планов по дням в report_settings (bxUserId):
+ * конфиг планов — 0, перенос и сверка полей — -1, зеркало — -2. Реальные
+ * Bitrix id ≥ 1; у каждого писателя своя строка — без read-modify-write
+ * чужого JSON.
+ */
+export const PLAN_STATE_SENTINEL_BX_USER_ID = {
+    sync: -1,
+    mirror: -2,
+} as const;
+export const PLAN_STATE_VERSION = 1;
+
+/** Ключи Redis планов по дням (префиксы; домен и прочее — через двоеточие). */
+export const PLAN_LEGACY_IMPORT_LOCK_PREFIX = 'kpi-plans:legacy-import';
+export const PLAN_MIRROR_LOCK_PREFIX = 'kpi-plans:mirror-lock';
+export const PLAN_MIRROR_MONTH_MARK_PREFIX = 'kpi-plans:mirror-month';
+
+/** Замок разового переноса и сверки полей; продлевается на каждой странице. */
 export const PLAN_LEGACY_IMPORT_LOCK_TTL_MS = 5 * 60 * 1000;
+/** Сколько процесс помнит, что поля сверены (дальше — снова смотрит настройки). */
+export const PLAN_SYNC_MEMO_TTL_MS = 5 * 60 * 1000;
 /** Сколько ждать чужой перенос, прежде чем ответить ошибкой. */
 export const PLAN_LEGACY_IMPORT_WAIT_MS = 30 * 1000;
 export const PLAN_LEGACY_IMPORT_POLL_MS = 1000;
@@ -94,6 +117,19 @@ export const PLAN_LEGACY_IMPORT_POLL_MS = 1000;
  */
 export const PLAN_MIRROR_REFRESH_CRON = '0 40 2 * * *';
 export const PLAN_MIRROR_MONTH_MARK_TTL_SECONDS = 40 * 24 * 60 * 60;
+/** Имя крона зеркала (один запуск на кластер). */
+export const PLAN_MIRROR_CRON_NAME = 'kpi-plans-mirror-month';
+/** Замок зеркала портала: расчёт и запись не перетирают друг друга. */
+export const PLAN_MIRROR_LOCK_TTL_MS = 5 * 60 * 1000;
+/** Задача зеркала в очереди: повторы при занятом замке и сбое Битрикса. */
+export const PLAN_MIRROR_JOB_OPTIONS = {
+    attempts: 5,
+    backoff: { type: 'exponential' as const, delay: 30_000 },
+    removeOnComplete: true,
+    removeOnFail: true,
+};
+/** Сотрудников в одном чтении полей `user.get` по ID (страница Битрикса). */
+export const PLAN_FIELDS_READ_CHUNK = 50;
 
 /** Тег журнала планов по дням. */
 export const PLAN_DAYS_LOG_TAG = '[plans-by-day]';

@@ -4,10 +4,11 @@ import {
     Injectable,
 } from '@nestjs/common';
 import { daysInRange } from '@lib/kpi-day-store';
-import { PlansConfigService } from '../../services/plans-config.service';
+import { PLAN_INDICATOR_CODE_LIST } from '../../constants/plan-indicators.const';
 import {
     PLAN_DAYS_DISABLED_MESSAGE,
     PLAN_NORM_PERIOD_UNIT,
+    PLAN_PERIOD_BY_DAY_MAX_CELLS,
     PLAN_PERIOD_BY_DAY_MAX_DAYS,
     PLAN_PERIOD_MAX_DAYS,
 } from '../constants/plan-days.const';
@@ -37,22 +38,21 @@ import type {
     PlanPeriodResponseDto,
 } from '../dto/plan-period.dto';
 import { PlanDaysRepository } from './plan-days.repository';
-import { PlanLegacyImportService } from './plan-legacy-import.service';
+import { PlanFieldsSyncService } from './plan-fields-sync.service';
 import { PlanPeriodService } from './plan-period.service';
 
 /**
  * Чтения планов по дням для ручек: нормы с историей, календарь месяца,
- * план периода для потребителей, перенос полей по кнопке. Выключенная
- * настройка — пустой ответ с enabled = false (перенос — 409). Без
- * bitrix-состояния.
+ * план периода для потребителей, перенос или сверка полей по кнопке.
+ * Выключенная настройка — пустой ответ с enabled = false (сверка — 409).
+ * Без bitrix-состояния.
  */
 @Injectable()
 export class PlanDaysQueryService {
     constructor(
         private readonly periods: PlanPeriodService,
         private readonly repository: PlanDaysRepository,
-        private readonly legacyImport: PlanLegacyImportService,
-        private readonly config: PlansConfigService,
+        private readonly sync: PlanFieldsSyncService,
     ) {}
 
     async listNorms(domain: string): Promise<PlanNormsListResponseDto> {
@@ -61,8 +61,7 @@ export class PlanDaysQueryService {
         if (!(await this.periods.enabled(domain))) {
             return { enabled: false, today, norms: [], catalog };
         }
-        const portalId = await this.repository.requirePortalId(domain);
-        await this.legacyImport.ensureImported(domain, portalId);
+        const portalId = await this.periods.portalReady(domain);
         const norms = await this.repository.listNorms(portalId);
         const statuses = normStatuses(norms, today);
         return {
@@ -107,7 +106,10 @@ export class PlanDaysQueryService {
     }
 
     async period(dto: PlanPeriodRequestDto): Promise<PlanPeriodResponseDto> {
-        assertPeriod(dto.from, dto.to, dto.byDay === true);
+        assertPeriod(dto.from, dto.to, dto.byDay === true, {
+            users: new Set(dto.userIds).size,
+            codes: new Set(dto.codes ?? PLAN_INDICATOR_CODE_LIST).size,
+        });
         const plans = await this.periods.calculateIfEnabled(dto.domain, {
             userIds: dto.userIds,
             codes: dto.codes,
@@ -118,25 +120,41 @@ export class PlanDaysQueryService {
         return plans ? { enabled: true, plans } : { enabled: false };
     }
 
-    /** Перенос полей в нормы по кнопке (если ещё не было) и его отметка. */
+    /** Перенос (если не было) или принудительная сверка полей по кнопке. */
     async importLegacy(
         domain: string,
-        editorUserId: number | null,
+        editorUserId: number,
     ): Promise<PlanLegacyImportResponseDto> {
         if (!(await this.periods.enabled(domain))) {
             throw new ConflictException(PLAN_DAYS_DISABLED_MESSAGE);
         }
         const portalId = await this.repository.requirePortalId(domain);
-        await this.legacyImport.ensureImported(domain, portalId, editorUserId);
-        const mark = await this.config.getByDayImport(domain);
-        return (
-            mark ?? { importedAt: new Date().toISOString(), norms: 0, users: 0 }
-        );
+        const state = await this.sync.forceSync(domain, portalId, editorUserId);
+        return {
+            importedAt: state.importedAt ?? '',
+            norms: state.importNorms,
+            users: state.importUsers,
+            reconciledAt: state.reconciledAt,
+        };
     }
 }
 
-/** Период запроса: from ≤ to и не длиннее предела. */
-export function assertPeriod(from: string, to: string, byDay: boolean): void {
+/** Размер запроса с разбивкой по дням: сотрудники и показатели. */
+export interface PlanPeriodSize {
+    users: number;
+    codes: number;
+}
+
+/**
+ * Период запроса: from ≤ to, не длиннее предела; с разбивкой по дням —
+ * не больше 150 тыс. ячеек «сотрудник × день × показатель».
+ */
+export function assertPeriod(
+    from: string,
+    to: string,
+    byDay: boolean,
+    size: PlanPeriodSize = { users: 1, codes: 1 },
+): void {
     if (from > to) {
         throw new BadRequestException(
             `Период: первый день ${from} позже последнего ${to}.`,
@@ -146,6 +164,14 @@ export function assertPeriod(from: string, to: string, byDay: boolean): void {
     if (daysInRange(from, to) > limit) {
         throw new BadRequestException(
             `Период ${from}..${to} длиннее ${limit} дней${byDay ? ' (с разбивкой по дням)' : ''}.`,
+        );
+    }
+    const cells = size.users * size.codes * daysInRange(from, to);
+    if (byDay && cells > PLAN_PERIOD_BY_DAY_MAX_CELLS) {
+        throw new BadRequestException(
+            `Разбивка по дням слишком велика: ${cells} ячеек «сотрудник × день × ` +
+                `показатель», предел ${PLAN_PERIOD_BY_DAY_MAX_CELLS}. Сократите ` +
+                'период, сотрудников или показатели.',
         );
     }
 }

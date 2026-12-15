@@ -1,7 +1,9 @@
 /**
  * Рабочие дни плана по графику портала (`@lib/portal-working-hours`:
  * выходные дни недели и праздники года «день.месяц» из календаря
- * Битрикса, без него — пн–пт и праздники РФ) и границы периода нормы
+ * Битрикса, без него — пн–пт и праздники РФ) с переносами рабочих дней РФ
+ * (`@lib/ru-work-calendar`: рабочая суббота — рабочая, перенесённый
+ * выходной и праздник на будний день — выходной) и границы периода нормы
  * (неделя пн–вс, календарный месяц, квартал, год). Даты — строки
  * `YYYY-MM-DD` в местном времени портала, разбор через Date.UTC: пояс
  * сервера на день не влияет. Чистые функции.
@@ -13,11 +15,16 @@ import {
     type PlanNormPeriodUnit,
 } from '../constants/plan-days.const';
 
-/** То, что расчёту нужно от графика портала. */
+/** То, что расчёту нужно от графика портала и календаря РФ. */
 export type PlanWorkCalendar = Pick<
     PortalWorkingHours,
     'weekHolidays' | 'yearHolidays'
->;
+> & {
+    /** Нерабочие будни РФ `YYYY-MM-DD`: праздники и перенесённые выходные. */
+    extraHolidays?: ReadonlySet<string>;
+    /** Рабочие субботы и воскресенья РФ `YYYY-MM-DD` (перенос). */
+    extraWorkdays?: ReadonlySet<string>;
+};
 
 /** Период нормы, в который попал день: ключ и границы включительно. */
 export interface PlanNormPeriod {
@@ -34,11 +41,17 @@ const partsOf = (day: string): [number, number, number] => {
 const utcDate = (yyyy: number, mm: number, dd: number): Date =>
     new Date(Date.UTC(yyyy, mm - 1, dd));
 
-/** Рабочий ли день по графику портала (выходной недели или праздник — нет). */
+/**
+ * Рабочий ли день: перенос РФ важнее всего (рабочая суббота — рабочая,
+ * перенесённый выходной — нет), затем выходные дни недели и праздники
+ * графика портала.
+ */
 export function isPlanWorkingDay(
     calendar: PlanWorkCalendar,
     day: string,
 ): boolean {
+    if (calendar.extraWorkdays?.has(day)) return true;
+    if (calendar.extraHolidays?.has(day)) return false;
     const [yyyy, mm, dd] = partsOf(day);
     const weekDay = utcDate(yyyy, mm, dd).getUTCDay();
     if (calendar.weekHolidays.includes(weekDay)) return false;

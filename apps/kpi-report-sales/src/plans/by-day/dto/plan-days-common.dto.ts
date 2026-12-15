@@ -1,12 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
-import {
-    IsInt,
-    IsNotEmpty,
-    IsOptional,
-    IsPositive,
-    IsString,
-} from 'class-validator';
+import { IsNotEmpty, IsOptional, IsString, Matches } from 'class-validator';
 
 /**
  * День планов: годы 2000–2100 (2000-01-01 — «начало времён» перенесённых
@@ -27,7 +21,10 @@ export const trimValue = ({ value }: { value: unknown }): unknown =>
 const trimLower = ({ value }: { value: unknown }): unknown =>
     typeof value === 'string' ? value.trim().toLowerCase() : value;
 
-/** Портал запроса. */
+/** requesterUserId: Bitrix ID цифрами, как сверяет guard сессии портала. */
+export const REQUESTER_USER_ID_PATTERN = /^\d{1,32}$/;
+
+/** Портал запроса и (по желанию) пользователь — для чтений. */
 export class PlanDomainRequestDto {
     @ApiProperty({
         description: 'Домен портала Bitrix24, чьи планы читаются или правятся.',
@@ -38,20 +35,46 @@ export class PlanDomainRequestDto {
     @IsString()
     @IsNotEmpty()
     domain: string;
-}
 
-/** Портал и автор правки (аудит created_by / updated_by). */
-export class PlanEditorRequestDto extends PlanDomainRequestDto {
     @ApiPropertyOptional({
         description:
-            'Bitrix ID сотрудника, который правит (руководитель во фрейме). ' +
-            'Пишется в created_by / updated_by для аудита; не передан — ' +
-            'автор не записывается.',
-        type: Number,
-        example: 1,
+            'Bitrix ID пользователя, открывшего отчёт; передан — guard ' +
+            'сессии портала сверяет его с сессией.',
+        type: String,
+        example: '447',
     })
     @IsOptional()
-    @IsInt()
-    @IsPositive()
-    editorUserId?: number;
+    @IsString()
+    @Matches(REQUESTER_USER_ID_PATTERN, {
+        message: 'requesterUserId: ожидается Bitrix ID цифрами',
+    })
+    requesterUserId?: string;
+}
+
+/** Портал и автор правки — пользователь сессии (аудит created_by / updated_by). */
+export class PlanEditorRequestDto {
+    @ApiProperty({
+        description: 'Домен портала Bitrix24, чьи планы правятся.',
+        type: String,
+        example: 'alfacentr.bitrix24.ru',
+    })
+    @Transform(trimLower)
+    @IsString()
+    @IsNotEmpty()
+    domain: string;
+
+    @ApiProperty({
+        description:
+            'Bitrix ID пользователя, который правит: guard сессии портала ' +
+            'сверяет его с сессией («Смотреть как…» на правках закрыт). ' +
+            'Право — руководитель ОП или ЦУП и суперпользователь; пишется в ' +
+            'created_by / updated_by.',
+        type: String,
+        example: '447',
+    })
+    @IsString()
+    @Matches(REQUESTER_USER_ID_PATTERN, {
+        message: 'requesterUserId: ожидается Bitrix ID цифрами',
+    })
+    requesterUserId: string;
 }

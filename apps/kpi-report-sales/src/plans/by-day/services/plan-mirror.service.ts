@@ -5,42 +5,57 @@ import { EDepartamentGroup } from '@lib/portal-lib/portal/interfaces/portal.inte
 import type { PlanIndicatorCode } from '../../constants/plan-indicators.const';
 import { PlanTargetsService } from '../../domain/plan-targets.service';
 import { PlanUserFieldsService } from '../../domain/plan-user-fields.service';
-import type { PlanTargetSaveItemDto } from '../../dto/plan-targets.dto';
 import { PlansConfigService } from '../../services/plans-config.service';
 import {
     PLAN_DAYS_LOG_TAG,
+    PLAN_MIRROR_LOCK_PREFIX,
+    PLAN_MIRROR_LOCK_TTL_MS,
     PLAN_NORM_PERIOD_UNIT,
 } from '../constants/plan-days.const';
-import { planNormPeriodOf } from '../domain/plan-calendar.util';
-import { mirrorFieldValue, periodTypeOf } from '../domain/plan-legacy.util';
+import {
+    planNormPeriodOf,
+    type PlanNormPeriod,
+} from '../domain/plan-calendar.util';
+import { mirrorWrites } from '../domain/plan-mirror.util';
+import { PlanCalcService } from './plan-calc.service';
 import { PlanDaysRepository } from './plan-days.repository';
+import { PlanFieldsReader } from './plan-fields.reader';
+import { PlanLockService } from './plan-lock.service';
 import { PlanPeriodService } from './plan-period.service';
-
-/** Кого зеркалить: перечисленных сотрудников или ростер портала. */
-export type PlanMirrorTarget =
-    | { userIds: readonly number[] }
-    | { roster: true };
 
 /** userId структуры «не важен» — нужен только состав отдела продаж. */
 const ROSTER_PROBE_USER_ID = 0;
 
-const messageOf = (error: unknown): string =>
-    error instanceof Error ? error.message : String(error);
+/** Замок зеркала портала занят — задача повторится (Bull). */
+export class PlanMirrorBusyError extends Error {
+    constructor(domain: string) {
+        super(`Зеркало планов ${domain} уже пишется — повтор позже`);
+        this.name = 'PlanMirrorBusyError';
+    }
+}
+
+/** Итог записи зеркала. */
+export interface PlanMirrorOutcome {
+    month: string;
+    /** Сотрудников, которым записаны отличающиеся поля. */
+    updated: number;
+}
 
 /**
  * Зеркало планов по дням в поля пользователя `UF_USR_A_SALES_PLAN_*`
- * (обратная совместимость, решение владельца 15.12.2026): после правки,
- * задевающей текущий месяц, действующий месячный план сотрудника по
- * показателю пишется в его поле в периоде задания плана из конфига
- * (`mirrorFieldValue`: месяц × 1 / 3 / 12), — всё, что читает поля
- * напрямую (старые места кода, сам Битрикс), видит актуальный план, а
- * выключение настройки планов не теряет.
+ * (обратная совместимость): месячный план текущего месяца портала ПО
+ * НОРМАМ (без долей дня и правок — отсутствия и правки живут только в
+ * новом расчёте) целым числом в периоде задания плана из конфига
+ * (× 1 / 3 / 12). Перед записью поля читаются; пишутся только отличия,
+ * только активным сотрудникам, только показатели с нормой.
  *
- * Ростер для нормы «для всех» — сотрудники отделов продаж (структура
- * портала) и все, у кого есть личные нормы. Запись — тем же путём, что
- * у прежнего окна планов: доустановка полей + один user.update на
- * сотрудника батчем. Ошибка зеркала НЕ ломает сохранение в базе: только
- * warn в журнал. Без bitrix-состояния: инстанс — на вызов.
+ * Ростер нормы «для всех» — сотрудники отделов продаж (структура) и все
+ * с личными нормами. Один портал — одна запись за раз (замок в Redis вокруг
+ * расчёта и записи: крон и правки не перетирают друг друга); занят —
+ * `PlanMirrorBusyError`, задача повторится. Перед расчётом — перенос или
+ * сверка полей, если нужны: зеркало не затирает поля, изменённые при
+ * выключенной настройке. Запись — строгим батчем (ошибка команды — сбой).
+ * Работает только в воркере очереди. Без bitrix-состояния.
  */
 @Injectable()
 export class PlanMirrorService {
@@ -49,77 +64,97 @@ export class PlanMirrorService {
     constructor(
         private readonly pbx: PBXService,
         private readonly periods: PlanPeriodService,
+        private readonly calc: PlanCalcService,
         private readonly repository: PlanDaysRepository,
         private readonly config: PlansConfigService,
         private readonly structure: BxDepartmentStructureService,
+        private readonly locks: PlanLockService,
     ) {}
 
     /** Границы текущего месяца портала. */
-    currentMonth(domain: string, now: Date = new Date()) {
+    currentMonth(domain: string, now: Date = new Date()): PlanNormPeriod {
         return planNormPeriodOf(
             PLAN_NORM_PERIOD_UNIT.month,
             this.periods.today(domain, now),
         );
     }
 
-    /** Записать месячные планы в поля; возвращает число сотрудников. */
+    /** Записать отличия; сбой Битрикса — исключение (повтор задачи). */
     async mirror(
         domain: string,
-        target: PlanMirrorTarget,
+        userIds: readonly number[] | null,
         codes: readonly PlanIndicatorCode[],
         now: Date = new Date(),
-    ): Promise<number> {
+    ): Promise<PlanMirrorOutcome> {
+        const month = this.currentMonth(domain, now);
+        const lock = await this.locks.acquire(
+            `${PLAN_MIRROR_LOCK_PREFIX}:${domain}`,
+            PLAN_MIRROR_LOCK_TTL_MS,
+        );
+        if (!lock) throw new PlanMirrorBusyError(domain);
         try {
-            const userIds = await this.userIdsOf(domain, target);
-            if (!userIds.length || !codes.length) return 0;
-            const month = this.currentMonth(domain, now);
-            const [result, config] = await Promise.all([
-                this.periods.calculate(domain, {
-                    userIds,
-                    codes,
-                    from: month.from,
-                    to: month.to,
-                }),
-                this.config.getConfig(domain),
-            ]);
-            const items: PlanTargetSaveItemDto[] = result.users.flatMap(user =>
-                user.values.map(value => ({
-                    userId: user.userId,
-                    code: value.code,
-                    value: mirrorFieldValue(
-                        value.plan,
-                        periodTypeOf(config.indicators, value.code),
-                    ),
-                })),
-            );
-            const { bitrix } = await this.pbx.init(domain);
-            await new PlanUserFieldsService(
+            const portalId = await this.periods.portalReady(domain);
+            const ids = userIds
+                ? [...new Set(userIds)]
+                : await this.rosterOf(domain, portalId);
+            const updated = await this.write(
                 domain,
-                this.pbx,
-                bitrix,
-            ).ensureInstalled();
-            const updated = await new PlanTargetsService(bitrix).saveTargets(
-                items,
+                portalId,
+                ids,
+                codes,
+                month,
             );
-            this.logger.log(
-                `${PLAN_DAYS_LOG_TAG} ${domain}: зеркало ${month.from}..${month.to} в поля — ` +
-                    `сотрудников ${updated}, показатели ${codes.join(', ')}`,
-            );
-            return updated;
-        } catch (error) {
-            this.logger.warn(
-                `${PLAN_DAYS_LOG_TAG} ${domain}: зеркало планов в поля пользователя не записано — ${messageOf(error)}`,
-            );
-            return 0;
+            return { month: month.from.slice(0, 7), updated };
+        } finally {
+            await this.locks.release(lock);
         }
     }
 
-    private async userIdsOf(
+    private async write(
         domain: string,
-        target: PlanMirrorTarget,
+        portalId: bigint,
+        userIds: number[],
+        codes: readonly PlanIndicatorCode[],
+        month: PlanNormPeriod,
+    ): Promise<number> {
+        if (!userIds.length || !codes.length) return 0;
+        const [plans, config, { bitrix }] = await Promise.all([
+            this.calc.calculate(domain, portalId, {
+                userIds,
+                codes,
+                from: month.from,
+                to: month.to,
+                normsOnly: true,
+            }),
+            this.config.getConfig(domain),
+            this.pbx.init(domain),
+        ]);
+        const fields = await new PlanFieldsReader(bitrix).readByIds(userIds);
+        const items = mirrorWrites(plans, fields, config.indicators);
+        if (!items.length) return 0;
+        await new PlanUserFieldsService(
+            domain,
+            this.pbx,
+            bitrix,
+        ).ensureInstalled();
+        const updated = await new PlanTargetsService(bitrix).saveTargets(
+            items,
+            {
+                strict: true,
+            },
+        );
+        this.logger.log(
+            `${PLAN_DAYS_LOG_TAG} ${domain}: зеркало ${month.from}..${month.to} в поля — ` +
+                `сотрудников ${updated}, полей ${items.length}`,
+        );
+        return updated;
+    }
+
+    /** Ростер: отделы продаж и все с личными нормами. */
+    private async rosterOf(
+        domain: string,
+        portalId: bigint,
     ): Promise<number[]> {
-        if ('userIds' in target) return [...new Set(target.userIds)];
-        const portalId = await this.repository.requirePortalId(domain);
         const [sales, personal] = await Promise.all([
             this.salesUserIds(domain),
             this.repository.personalNormUserIds(portalId),
@@ -127,24 +162,16 @@ export class PlanMirrorService {
         return [...new Set([...sales, ...personal])].sort((a, b) => a - b);
     }
 
-    /** Сотрудники отделов продаж; структура не прочиталась — пусто + warn. */
     private async salesUserIds(domain: string): Promise<number[]> {
-        try {
-            const { salesDepartments } = await this.structure.getStructure(
-                domain,
-                EDepartamentGroup.sales,
-                ROSTER_PROBE_USER_ID,
-            );
-            return (salesDepartments ?? [])
-                .flatMap(sales =>
-                    (sales.allUsers ?? []).map(user => Number(user.ID)),
-                )
-                .filter(id => Number.isInteger(id) && id > 0);
-        } catch (error) {
-            this.logger.warn(
-                `${PLAN_DAYS_LOG_TAG} ${domain}: структура отделов продаж не прочитана — зеркало только по личным нормам: ${messageOf(error)}`,
-            );
-            return [];
-        }
+        const { salesDepartments } = await this.structure.getStructure(
+            domain,
+            EDepartamentGroup.sales,
+            ROSTER_PROBE_USER_ID,
+        );
+        return (salesDepartments ?? [])
+            .flatMap(sales =>
+                (sales.allUsers ?? []).map(user => Number(user.ID)),
+            )
+            .filter(id => Number.isInteger(id) && id > 0);
     }
 }

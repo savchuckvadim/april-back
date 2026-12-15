@@ -1,6 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 
-/** Отметка разового переноса полей пользователя в нормы. */
+/** Состояние переноса и сверки полей пользователя с нормами. */
 export class PlanLegacyImportResponseDto {
     @ApiProperty({
         description:
@@ -24,4 +24,15 @@ export class PlanLegacyImportResponseDto {
         example: 9,
     })
     users: number;
+
+    @ApiProperty({
+        description:
+            'Когда последний раз сверяли поля пользователя с нормами (ISO ' +
+            '8601): поля, изменённые в обход норм (при выключенной ' +
+            'настройке), становятся личными нормами с начала текущего месяца.',
+        type: String,
+        nullable: true,
+        example: '2026-12-15T09:30:00.000Z',
+    })
+    reconciledAt: string | null;
 }

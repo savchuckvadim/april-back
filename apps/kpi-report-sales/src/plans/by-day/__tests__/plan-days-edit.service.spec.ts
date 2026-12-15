@@ -4,9 +4,7 @@ import { PlanDaysEditService } from '../services/plan-days-edit.service';
 
 const DOMAIN = 'alfacentr.bitrix24.ru';
 const CALLS = PLAN_INDICATOR_CODES.calls_done;
-const SALES = PLAN_INDICATOR_CODES.sales_count;
 const TODAY = '2026-12-15';
-const MONTH = { key: 'm:2026-12', from: '2026-12-01', to: '2026-12-31' };
 
 const normRecord = (overrides: Record<string, unknown> = {}) => ({
     id: 'n1',
@@ -23,10 +21,10 @@ const normRecord = (overrides: Record<string, unknown> = {}) => ({
 function makeService(options: { enabled?: boolean; norm?: unknown } = {}) {
     const periods = {
         enabled: jest.fn().mockResolvedValue(options.enabled ?? true),
+        portalReady: jest.fn().mockResolvedValue(7n),
         today: jest.fn().mockReturnValue(TODAY),
     };
     const repository = {
-        requirePortalId: jest.fn().mockResolvedValue(7n),
         createNorm: jest.fn((_p: bigint, draft: Record<string, unknown>) =>
             Promise.resolve(normRecord({ ...draft, id: 'new' })),
         ),
@@ -45,24 +43,22 @@ function makeService(options: { enabled?: boolean; norm?: unknown } = {}) {
         deleteOverride: jest.fn().mockResolvedValue(true),
     };
     const cache = { invalidate: jest.fn().mockResolvedValue(undefined) };
-    const legacyImport = { ensureImported: jest.fn().mockResolvedValue(null) };
     const mirrors = {
-        currentMonth: jest.fn().mockReturnValue(MONTH),
-        mirror: jest
-            .fn<Promise<number>, [string, unknown, readonly string[]]>()
-            .mockResolvedValue(1),
+        enqueue: jest
+            .fn<
+                Promise<boolean>,
+                [string, string, readonly number[] | null, readonly string[]]
+            >()
+            .mockResolvedValue(true),
     };
     const service = new PlanDaysEditService(
         periods as never,
         repository as never,
         cache as never,
-        legacyImport as never,
         mirrors as never,
     );
-    return { service, periods, repository, cache, legacyImport, mirrors };
+    return { service, periods, repository, cache, mirrors };
 }
-
-const editor = { editorUserId: 1 };
 
 describe('PlanDaysEditService', () => {
     it('выключено — 409, в базу и поля ничего не пишется', async () => {
@@ -70,7 +66,7 @@ describe('PlanDaysEditService', () => {
 
         await expect(
             mocks.service.addNorm(DOMAIN, {
-                ...editor,
+                editorUserId: 447,
                 userId: 25,
                 code: CALLS,
                 unit: 'month',
@@ -80,7 +76,7 @@ describe('PlanDaysEditService', () => {
         ).rejects.toBeInstanceOf(ConflictException);
         await expect(
             mocks.service.saveDay(DOMAIN, {
-                ...editor,
+                editorUserId: 447,
                 userId: 25,
                 day: '2026-12-11',
                 share: 0,
@@ -89,17 +85,17 @@ describe('PlanDaysEditService', () => {
             }),
         ).rejects.toBeInstanceOf(ConflictException);
 
+        expect(mocks.periods.portalReady).not.toHaveBeenCalled();
         expect(mocks.repository.createNorm).not.toHaveBeenCalled();
         expect(mocks.repository.upsertDay).not.toHaveBeenCalled();
-        expect(mocks.legacyImport.ensureImported).not.toHaveBeenCalled();
-        expect(mocks.mirrors.mirror).not.toHaveBeenCalled();
+        expect(mocks.mirrors.enqueue).not.toHaveBeenCalled();
     });
 
-    it('личная норма с датой в текущем месяце: перенос, запись, сброс кэша, зеркало сотрудника', async () => {
+    it('личная норма в текущем месяце: перенос/сверка, запись с автором сессии, сброс кэша, зеркало сотрудника в очередь', async () => {
         const mocks = makeService();
 
         const result = await mocks.service.addNorm(DOMAIN, {
-            ...editor,
+            editorUserId: 447,
             userId: 25,
             code: CALLS,
             unit: 'week',
@@ -107,68 +103,65 @@ describe('PlanDaysEditService', () => {
             validFrom: '2026-12-01',
         });
 
-        expect(mocks.legacyImport.ensureImported).toHaveBeenCalledWith(
-            DOMAIN,
-            7n,
-            1,
-        );
+        expect(mocks.periods.portalReady).toHaveBeenCalledWith(DOMAIN);
         expect(mocks.repository.createNorm.mock.calls[0][1]).toEqual({
             userId: 25,
             code: CALLS,
             unit: 'week',
             value: 50,
             validFrom: '2026-12-01',
-            createdBy: 1,
+            createdBy: 447,
         });
         expect(mocks.cache.invalidate).toHaveBeenCalledWith(DOMAIN);
-        expect(mocks.mirrors.mirror).toHaveBeenCalledWith(
+        expect(mocks.mirrors.enqueue).toHaveBeenCalledWith(
             DOMAIN,
-            { userIds: [25] },
+            'edit',
+            [25],
             [CALLS],
         );
-        expect(result.mirroredUsers).toBe(1);
+        expect(result.mirrorQueued).toBe(true);
     });
 
-    it('норма «для всех» — зеркало по ростеру; норма со следующего месяца — без зеркала', async () => {
+    it('норма «для всех» — зеркало ростера; норма со следующего месяца — без зеркала', async () => {
         const mocks = makeService();
 
         await mocks.service.addNorm(DOMAIN, {
-            ...editor,
+            editorUserId: 447,
             userId: null,
             code: CALLS,
             unit: 'day',
             value: 5,
             validFrom: '2026-12-10',
         });
-        expect(mocks.mirrors.mirror).toHaveBeenLastCalledWith(
+        expect(mocks.mirrors.enqueue).toHaveBeenLastCalledWith(
             DOMAIN,
-            { roster: true },
+            'edit',
+            null,
             [CALLS],
         );
 
-        mocks.mirrors.mirror.mockClear();
+        mocks.mirrors.enqueue.mockClear();
         const later = await mocks.service.addNorm(DOMAIN, {
-            ...editor,
+            editorUserId: 447,
             userId: null,
             code: CALLS,
             unit: 'day',
             value: 5,
             validFrom: '2027-01-01',
         });
-        expect(mocks.mirrors.mirror).not.toHaveBeenCalled();
-        expect(later.mirroredUsers).toBe(0);
-        expect(mocks.cache.invalidate).toHaveBeenCalledTimes(2);
+        expect(mocks.mirrors.enqueue).not.toHaveBeenCalled();
+        expect(later.mirrorQueued).toBe(false);
     });
 
     it('удаление: только будущая версия; действующая и прошлая — 409, нет — 404', async () => {
         const future = makeService();
-        await future.service.deleteNorm(DOMAIN, 'n1', 1);
+        await future.service.deleteNorm(DOMAIN, 'n1');
         expect(future.repository.deleteNorm).toHaveBeenCalledWith(7n, 'n1');
-        expect(future.mirrors.mirror).toHaveBeenCalled();
+        expect(future.mirrors.enqueue).toHaveBeenCalled();
 
         const today = makeService({ norm: normRecord({ validFrom: TODAY }) });
         await expect(
-            today.service.deleteNorm(DOMAIN, 'n1', 1),
+            today.service.deleteNorm(DOMAIN, 'n1'),
         ).rejects.toBeInstanceOf(ConflictException);
         expect(today.repository.deleteNorm).not.toHaveBeenCalled();
 
@@ -176,20 +169,20 @@ describe('PlanDaysEditService', () => {
             norm: normRecord({ validFrom: '2000-01-01' }),
         });
         await expect(
-            past.service.deleteNorm(DOMAIN, 'n1', 1),
+            past.service.deleteNorm(DOMAIN, 'n1'),
         ).rejects.toBeInstanceOf(ConflictException);
 
         const missing = makeService({ norm: null });
         await expect(
-            missing.service.deleteNorm(DOMAIN, 'x', 1),
+            missing.service.deleteNorm(DOMAIN, 'x'),
         ).rejects.toBeInstanceOf(NotFoundException);
     });
 
-    it('день прошлого (задним числом) в текущем месяце — запись и зеркало показателей, зависящих от доли', async () => {
+    it('отметка дня задним числом — запись с автором и сброс кэша; в поля не уходит (зеркало только по нормам)', async () => {
         const mocks = makeService();
 
-        await mocks.service.saveDay(DOMAIN, {
-            ...editor,
+        const result = await mocks.service.saveDay(DOMAIN, {
+            editorUserId: 447,
             userId: 25,
             day: '2026-12-11',
             share: 0.5,
@@ -203,36 +196,18 @@ describe('PlanDaysEditService', () => {
             share: 0.5,
             reason: 'training',
             comment: 'Полдня обучения',
-            updatedBy: 1,
+            updatedBy: 447,
         });
-        const codes = mocks.mirrors.mirror.mock.calls[0][2];
-        expect(codes).toContain(CALLS);
-        expect(codes).not.toContain(SALES);
+        expect(mocks.cache.invalidate).toHaveBeenCalledWith(DOMAIN);
+        expect(mocks.mirrors.enqueue).not.toHaveBeenCalled();
+        expect(result.mirrorQueued).toBe(false);
     });
 
-    it('день прошлого месяца — запись без зеркала', async () => {
-        const mocks = makeService();
-
-        const result = await mocks.service.saveDay(DOMAIN, {
-            ...editor,
-            userId: 25,
-            day: '2026-11-11',
-            share: 0,
-            reason: 'sick',
-            comment: null,
-        });
-
-        expect(mocks.repository.upsertDay).toHaveBeenCalled();
-        expect(mocks.cache.invalidate).toHaveBeenCalled();
-        expect(mocks.mirrors.mirror).not.toHaveBeenCalled();
-        expect(result.mirroredUsers).toBe(0);
-    });
-
-    it('правка и её снятие — зеркало только этого показателя', async () => {
+    it('правка числа и её снятие — запись и сброс кэша, без зеркала', async () => {
         const mocks = makeService();
 
         await mocks.service.saveOverride(DOMAIN, {
-            ...editor,
+            editorUserId: 447,
             userId: 25,
             day: '2026-12-16',
             code: CALLS,
@@ -240,19 +215,16 @@ describe('PlanDaysEditService', () => {
             comment: null,
         });
         const removed = await mocks.service.deleteOverride(DOMAIN, {
-            ...editor,
             userId: 25,
             day: '2026-12-16',
             code: CALLS,
         });
 
         expect(removed.record).toBe(true);
-        expect(mocks.mirrors.mirror).toHaveBeenNthCalledWith(
-            1,
-            DOMAIN,
-            { userIds: [25] },
-            [CALLS],
+        expect(mocks.repository.upsertOverride.mock.calls[0][1]).toEqual(
+            expect.objectContaining({ updatedBy: 447, value: 3 }),
         );
-        expect(mocks.mirrors.mirror).toHaveBeenCalledTimes(2);
+        expect(mocks.cache.invalidate).toHaveBeenCalledTimes(2);
+        expect(mocks.mirrors.enqueue).not.toHaveBeenCalled();
     });
 });

@@ -1,7 +1,13 @@
 import 'reflect-metadata';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
+import { ForbiddenException } from '@nestjs/common';
 import { GUARDS_METADATA } from '@nestjs/common/constants';
+import { PORTAL_SESSION_VIEW_AS_KEY, PortalSessionGuard } from '@lib/auth';
+import {
+    mayConfigurePlans,
+    PlanEditAccessService,
+} from '../../services/plan-edit-access.service';
 import { PlansController } from '../../plans.controller';
 import { PlanDaysController } from '../controllers/plan-days.controller';
 import { PlanNormsController } from '../controllers/plan-norms.controller';
@@ -27,12 +33,14 @@ async function errorsOf<T extends object>(
 }
 
 const DOMAIN = { domain: 'alfacentr.bitrix24.ru' };
+/** Правки: портал и пользователь сессии (автор). */
+const EDITOR = { ...DOMAIN, requesterUserId: '447' };
 
 describe('ручки планов по дням — валидация', () => {
     it.each([0, 0.5, 1])('доля дня %s — принимается', async share => {
         expect(
             await errorsOf(PlanDaySaveRequestDto, {
-                ...DOMAIN,
+                ...EDITOR,
                 userId: 25,
                 day: '2026-12-11',
                 share,
@@ -44,7 +52,7 @@ describe('ручки планов по дням — валидация', () => {
     it.each([0.25, 2, -1, '1'])('доля дня %s — отклоняется', async share => {
         expect(
             await errorsOf(PlanDaySaveRequestDto, {
-                ...DOMAIN,
+                ...EDITOR,
                 userId: 25,
                 day: '2026-12-11',
                 share,
@@ -55,7 +63,7 @@ describe('ручки планов по дням — валидация', () => {
     it('причина — только из справочника', async () => {
         expect(
             await errorsOf(PlanDaySaveRequestDto, {
-                ...DOMAIN,
+                ...EDITOR,
                 userId: 25,
                 day: '2026-12-11',
                 share: 0,
@@ -73,7 +81,7 @@ describe('ручки планов по дням — валидация', () => {
     ])('дата %s — отклоняется', async day => {
         expect(
             await errorsOf(PlanDaySaveRequestDto, {
-                ...DOMAIN,
+                ...EDITOR,
                 userId: 25,
                 day,
                 share: 1,
@@ -83,7 +91,7 @@ describe('ручки планов по дням — валидация', () => {
 
     it('значение нормы и правки — не меньше нуля, срок и код — из справочников', async () => {
         const norm = {
-            ...DOMAIN,
+            ...EDITOR,
             code: 'calls_done',
             periodUnit: 'week',
             value: 50,
@@ -110,7 +118,7 @@ describe('ручки планов по дням — валидация', () => {
         ).toEqual([]);
         expect(
             await errorsOf(PlanOverrideSaveRequestDto, {
-                ...DOMAIN,
+                ...EDITOR,
                 userId: 25,
                 day: '2026-12-11',
                 code: 'calls_done',
@@ -119,7 +127,7 @@ describe('ручки планов по дням — валидация', () => {
         ).toContain('value');
         expect(
             await errorsOf(PlanOverrideSaveRequestDto, {
-                ...DOMAIN,
+                ...EDITOR,
                 userId: 25,
                 day: '2026-12-11',
                 code: 'calls_done',
@@ -164,21 +172,100 @@ describe('ручки планов по дням — валидация', () => {
         expect(() =>
             assertPeriod('2026-01-01', '2026-12-31', false),
         ).not.toThrow();
+        // 500 сотрудников × 11 показателей × 31 день = 170 500 ячеек > 150 000.
+        expect(() =>
+            assertPeriod('2026-12-01', '2026-12-31', true, {
+                users: 500,
+                codes: 11,
+            }),
+        ).toThrow('ячеек');
+        expect(() =>
+            assertPeriod('2026-12-01', '2026-12-31', false, {
+                users: 500,
+                codes: 11,
+            }),
+        ).not.toThrow();
     });
 });
 
 describe('ручки планов по дням — права', () => {
-    it('те же, что у сохранения планов в полях: guard-ов нет ни там, ни здесь (доступ гейтит фронт)', () => {
-        const guardsOf = (target: object): unknown =>
-            Reflect.getMetadata(GUARDS_METADATA, target) ?? null;
-        const reference = guardsOf(PlansController);
-        expect(guardsOf(PlanNormsController)).toEqual(reference);
-        expect(guardsOf(PlanDaysController)).toEqual(reference);
-        const methodOf = (proto: object, name: string): object =>
-            (Object.getOwnPropertyDescriptor(proto, name)?.value as object) ??
-            {};
+    const guardsOf = (target: object): unknown[] =>
+        (Reflect.getMetadata(GUARDS_METADATA, target) as unknown[]) ?? [];
+    const viewAsOf = (target: object): unknown =>
+        Reflect.getMetadata(PORTAL_SESSION_VIEW_AS_KEY, target);
+    const methodOf = (proto: object, name: string): object =>
+        (Object.getOwnPropertyDescriptor(proto, name)?.value as object) ?? {};
+
+    it('все ручки планов — под сессией портала; правки — с закрытым «Смотреть как…»', () => {
+        const reads: [object, string][] = [
+            [PlanNormsController.prototype, 'list'],
+            [PlanDaysController.prototype, 'calendar'],
+            [PlanDaysController.prototype, 'period'],
+            [PlansController.prototype, 'getConfig'],
+            [PlansController.prototype, 'getTargets'],
+        ];
+        const writes: [object, string][] = [
+            [PlanNormsController.prototype, 'add'],
+            [PlanNormsController.prototype, 'delete'],
+            [PlanNormsController.prototype, 'importLegacy'],
+            [PlanDaysController.prototype, 'saveDay'],
+            [PlanDaysController.prototype, 'saveOverride'],
+            [PlanDaysController.prototype, 'deleteOverride'],
+            [PlansController.prototype, 'saveTargets'],
+            [PlansController.prototype, 'saveConfig'],
+        ];
+        for (const [proto, name] of [...reads, ...writes]) {
+            expect(guardsOf(methodOf(proto, name))).toContain(
+                PortalSessionGuard,
+            );
+        }
+        for (const [proto, name] of writes) {
+            expect(viewAsOf(methodOf(proto, name))).toBe(false);
+        }
+        for (const [proto, name] of reads) {
+            expect(viewAsOf(methodOf(proto, name))).toBeUndefined();
+        }
+    });
+
+    it('менять планы — как фронтовое PLANS_CONFIGURE: ОП, ЦУП и суперпользователь (роль cup); группа и рядовой — нет', () => {
+        expect(mayConfigurePlans({ role: 'cup' })).toBe(true);
+        expect(mayConfigurePlans({ role: 'op' })).toBe(true);
+        expect(mayConfigurePlans({ role: 'group' })).toBe(false);
+        expect(mayConfigurePlans({ role: 'manager' })).toBe(false);
+    });
+
+    it('PlanEditAccessService: роль из структуры отделов продаж; нет права — 403', async () => {
+        const resolve = jest
+            .fn()
+            .mockResolvedValueOnce({ role: 'op', visibleManagerIds: null })
+            .mockResolvedValueOnce({ role: 'group', visibleManagerIds: ['1'] })
+            .mockResolvedValueOnce({
+                role: 'cup',
+                visibleManagerIds: null,
+                isSuperUser: true,
+            });
+        const service = new PlanEditAccessService({ resolve } as never);
+
+        await expect(
+            service.assertCanEdit('a.bitrix24.ru', '1'),
+        ).resolves.toBeUndefined();
+        await expect(
+            service.assertCanEdit('a.bitrix24.ru', '2'),
+        ).rejects.toBeInstanceOf(ForbiddenException);
+        await expect(
+            service.assertCanEdit('a.bitrix24.ru', '3'),
+        ).resolves.toBeUndefined();
+        expect(resolve).toHaveBeenCalledWith('a.bitrix24.ru', '2');
+    });
+
+    it('правка без requesterUserId — 400 (автор — пользователь сессии)', async () => {
         expect(
-            guardsOf(methodOf(PlansController.prototype, 'saveTargets')),
-        ).toEqual(guardsOf(methodOf(PlanNormsController.prototype, 'add')));
+            await errorsOf(PlanDaySaveRequestDto, {
+                ...DOMAIN,
+                userId: 25,
+                day: '2026-12-11',
+                share: 1,
+            }),
+        ).toContain('requesterUserId');
     });
 });

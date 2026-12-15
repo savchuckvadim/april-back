@@ -48,7 +48,8 @@ export class PlanNormDto {
     @ApiProperty({
         description:
             'Bitrix ID сотрудника, чья это норма; null — норма «для всех» ' +
-            '(действует у тех, у кого нет своей).',
+            '(действует, если начала действовать позже личной или личной ' +
+            'нет; при одной дате начала важнее личная).',
         type: Number,
         nullable: true,
         example: 25,
@@ -248,13 +249,13 @@ export class PlanNormAddResponseDto {
 
     @ApiProperty({
         description:
-            'Скольким сотрудникам записан действующий месячный план в поля ' +
-            'пользователя (зеркало); 0 — правка не задевает текущий месяц ' +
-            'или запись не удалась (причина в журнале).',
-        type: Number,
-        example: 1,
+            'Поставлено ли в очередь зеркало месячного плана по нормам в ' +
+            'поля пользователя (норма задевает текущий месяц); false — не ' +
+            'нужно или постановка не удалась (причина в журнале).',
+        type: Boolean,
+        example: true,
     })
-    mirroredUsers: number;
+    mirrorQueued: boolean;
 }
 
 export class PlanNormDeleteRequestDto extends PlanEditorRequestDto {
@@ -273,9 +274,11 @@ export class PlanNormDeleteResponseDto {
 
     @ApiProperty({
         description:
-            'Скольким сотрудникам записано зеркало в поля пользователя.',
-        type: Number,
-        example: 0,
+            'Поставлено ли в очередь зеркало месячного плана по нормам в ' +
+            'поля пользователя (норма задевает текущий месяц); false — не ' +
+            'нужно или постановка не удалась (причина в журнале).',
+        type: Boolean,
+        example: true,
     })
-    mirroredUsers: number;
+    mirrorQueued: boolean;
 }

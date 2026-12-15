@@ -47,6 +47,9 @@ export enum JobNames {
     SALES_CALLING_STATISTIC = 'sales-calling-statistic',
     //дневной дайджест ОП (kpi-report-sales/digest): партиции дня по порталу
     SALES_DIGEST_GENERATE = 'sales-digest-generate',
+    //планы по дням (kpi-report-sales/plans/by-day): зеркало месячного плана
+    //в поля пользователя UF_USR_A_SALES_PLAN_* — после правки и на смене месяца
+    SALES_KPI_PLAN_MIRROR = 'sales-kpi-plan-mirror',
     //хранилище показателей KPI по дням (очередь KPI_DAY_STORE, воркер в
     //kpi-report-sales/day-store): одно имя на все задачи — загрузка дней,
     //история цепочкой, ночная задача, сверка; вид задачи — в data.kind,

@@ -29,6 +29,17 @@ describe('рабочие дни и периоды норм', () => {
         ).toBe(true);
     });
 
+    it('переносы РФ: рабочая суббота — рабочая, перенесённый выходной в будни — выходной', () => {
+        const withTransfers = {
+            ...calendar,
+            extraWorkdays: new Set(['2026-12-05']),
+            extraHolidays: new Set(['2026-12-07']),
+        };
+        expect(isPlanWorkingDay(withTransfers, '2026-12-05')).toBe(true);
+        expect(isPlanWorkingDay(withTransfers, '2026-12-07')).toBe(false);
+        expect(isPlanWorkingDay(withTransfers, '2026-12-08')).toBe(true);
+    });
+
     it('неделя — пн–вс, в том числе для воскресенья и через границу месяца', () => {
         expect(planNormPeriodOf('week', '2026-12-13')).toMatchObject({
             from: '2026-12-07',

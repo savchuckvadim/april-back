@@ -6,6 +6,10 @@
  * из pbx.init(domain) — см. правило про race condition в CLAUDE.md.
  */
 import { BitrixService } from '@/modules/bitrix';
+import {
+    assertBatchComplete,
+    mergeBatchResults,
+} from '../../shared/lib/batch-completeness.util';
 import { IBXUser } from 'src/modules/bitrix/domain/interfaces/bitrix.interface';
 import {
     PLAN_INDICATORS,
@@ -54,8 +58,13 @@ export class PlanTargetsService {
     /**
      * Запись планов: изменения группируются по сотруднику — один
      * user.update на сотрудника (batch). Возвращает число обновлённых.
+     * `strict` (зеркало планов по дням): упавший чанк или ошибка команды
+     * (result_error) — исключение, а не тихо недописанные поля.
      */
-    async saveTargets(items: PlanTargetSaveItemDto[]): Promise<number> {
+    async saveTargets(
+        items: PlanTargetSaveItemDto[],
+        options: { strict?: boolean } = {},
+    ): Promise<number> {
         const byUser = new Map<number, Map<PlanIndicatorCode, number | null>>();
         for (const item of items) {
             const fields =
@@ -78,7 +87,18 @@ export class PlanTargetsService {
                 data as Partial<IBXUser>,
             );
         }
-        await this.bitrix.api.callBatchWithConcurrency(1);
+        if (!options.strict) {
+            await this.bitrix.api.callBatchWithConcurrency(1);
+            return byUser.size;
+        }
+        const results = await this.bitrix.api.callBatchWithConcurrency(1, {
+            strict: true,
+        });
+        assertBatchComplete(
+            mergeBatchResults(results),
+            [...byUser.keys()].map(userId => `plan_targets_${userId}`),
+            'запись планов в поля пользователя',
+        );
         return byUser.size;
     }
 
