@@ -15,6 +15,8 @@ import { ReportJobScheduler } from './services/report-job.scheduler';
 import { ReportViewSettingsReader } from './services/report-view-settings.reader';
 import { EventTagTitlesReader } from './services/event-tag-titles.reader';
 import { KpiReportQueueService } from './services/kpi-report-queue.service';
+import { ReportPlansAttacher } from './services/report-plans.attacher';
+import { PlanDaysModule } from '../plans/by-day/plan-days.module';
 
 /**
  * KPI-отчёт отдела продаж (тег Swagger «Sales Report»): расчёт показателей
@@ -46,6 +48,9 @@ import { KpiReportQueueService } from './services/kpi-report-queue.service';
         PortalAppSettingsModule,
         DayStoreCheckDispatchModule,
         DayStoreReportSourceModule,
+        // Планы по дням: готовые планы периода в ответе отчёта (сервисы без
+        // контроллеров; ReportModule не импортирует — цикла нет).
+        PlanDaysModule,
     ],
     controllers: [KpiReportController],
     providers: [
@@ -56,6 +61,7 @@ import { KpiReportQueueService } from './services/kpi-report-queue.service';
         ReportResultCacheService,
         EventTagTitlesReader,
         ReportViewSettingsReader,
+        ReportPlansAttacher,
     ],
     exports: [
         ReportResultCacheService,

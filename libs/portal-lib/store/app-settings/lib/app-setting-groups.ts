@@ -154,6 +154,15 @@ export const PORTAL_APP_SETTING_GROUPS = {
             'бейджи видны в списке «Разборы звонков».',
         links: [],
     },
+    kpi_plans: {
+        title: 'KPI-отчёт: планы по дням',
+        description:
+            'Планы сотрудников из норм в базе April: норма на день, неделю, ' +
+            'месяц, квартал или год, рабочие дни графика портала, доля дня ' +
+            'сотрудника и правки на дату вместо одного числа в поле ' +
+            'пользователя Битрикса.',
+        links: [LINK.departments],
+    },
     kpi_day_store: {
         title: 'KPI-отчёт: хранилище показателей по дням',
         description:
@@ -494,6 +503,7 @@ const GROUP_RULES: Record<EnumPortalAppCode, readonly GroupRule[]> = {
     [EnumPortalAppCode.kpiSales]: [
         { group: 'kpi_sales_visibility', prefixes: ['visibility_'] },
         { group: 'kpi_report_view', prefixes: ['report_view_'] },
+        { group: 'kpi_plans', prefixes: ['report_plans_'] },
         { group: 'kpi_day_store', prefixes: ['report_day_store_'] },
         { group: 'kpi_digest', prefixes: ['digest_'] },
         { group: 'kpi_call_view', prefixes: ['call_view_'] },

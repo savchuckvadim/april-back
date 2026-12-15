@@ -1,0 +1,156 @@
+import { Body, Controller, HttpCode, Post } from '@nestjs/common';
+import { ApiBody, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { toDayMarkDto, toOverrideDto } from '../domain/plan-days.presenter';
+import {
+    PlanCalendarRequestDto,
+    PlanCalendarResponseDto,
+} from '../dto/plan-calendar.dto';
+import {
+    PlanDaySaveRequestDto,
+    PlanDaySaveResponseDto,
+    PlanOverrideDeleteRequestDto,
+    PlanOverrideDeleteResponseDto,
+    PlanOverrideSaveRequestDto,
+    PlanOverrideSaveResponseDto,
+} from '../dto/plan-day-marks.dto';
+import {
+    PlanPeriodRequestDto,
+    PlanPeriodResponseDto,
+} from '../dto/plan-period.dto';
+import { PlanDaysEditService } from '../services/plan-days-edit.service';
+import { PlanDaysQueryService } from '../services/plan-days-query.service';
+
+/**
+ * Дни сотрудников и правки планов на дату (настройка портала
+ * `report_plans_by_day`): календарь месяца «сотрудник × дни», отметка дня
+ * («не был», «полдня»), правка числа показателя на дату и план периода
+ * для потребителей (дайджест — план на день, отчёт сотрудника). Права —
+ * те же, что у сохранения планов в полях (`PlansController`): доступ
+ * гейтит фронт. Выключенная настройка: чтения — enabled = false, правки —
+ * 409.
+ */
+@ApiTags('Sales Plans')
+@Controller('kpi-report/plans')
+export class PlanDaysController {
+    constructor(
+        private readonly queries: PlanDaysQueryService,
+        private readonly edits: PlanDaysEditService,
+    ) {}
+
+    @Post('days/calendar')
+    @HttpCode(200)
+    @ApiOperation({
+        summary: 'Календарь планов месяца',
+        description:
+            'Сотрудники × дни месяца: рабочий ли день по графику портала, ' +
+            'отметки дня (доля, причина, комментарий, кто и когда поправил), ' +
+            'правки чисел на даты и рассчитанный план каждого дня по ' +
+            'показателям — той же формулой, что у отчёта.',
+    })
+    @ApiBody({ type: PlanCalendarRequestDto })
+    @ApiOkResponse({ type: PlanCalendarResponseDto })
+    async calendar(
+        @Body() dto: PlanCalendarRequestDto,
+    ): Promise<PlanCalendarResponseDto> {
+        return this.queries.calendar(dto);
+    }
+
+    @Post('days/save')
+    @HttpCode(200)
+    @ApiOperation({
+        summary: 'Сохранить день сотрудника',
+        description:
+            'Доля рабочего дня (1 — был, 0.5 — полдня, 0 — не было), причина ' +
+            'и комментарий. Прошлый день править можно — план дня, недели и ' +
+            'месяца пересчитается; продажи, суммы и аванс долю не учитывают. ' +
+            'День текущего месяца — месячный план пишется в поля ' +
+            'пользователя (зеркало). 409 — планы по дням выключены.',
+    })
+    @ApiBody({ type: PlanDaySaveRequestDto })
+    @ApiOkResponse({ type: PlanDaySaveResponseDto })
+    async saveDay(
+        @Body() dto: PlanDaySaveRequestDto,
+    ): Promise<PlanDaySaveResponseDto> {
+        const { record, mirroredUsers } = await this.edits.saveDay(dto.domain, {
+            userId: dto.userId,
+            day: dto.day,
+            share: dto.share,
+            reason: dto.reason ?? null,
+            comment: dto.comment?.trim() || null,
+            editorUserId: dto.editorUserId ?? null,
+        });
+        return { day: toDayMarkDto(record), mirroredUsers };
+    }
+
+    @Post('overrides/save')
+    @HttpCode(200)
+    @ApiOperation({
+        summary: 'Сохранить правку плана на дату',
+        description:
+            'Число плана одного показателя у сотрудника на день — важнее ' +
+            'нормы, графика и доли дня. Повторное сохранение переписывает ' +
+            'правку. 409 — планы по дням выключены.',
+    })
+    @ApiBody({ type: PlanOverrideSaveRequestDto })
+    @ApiOkResponse({ type: PlanOverrideSaveResponseDto })
+    async saveOverride(
+        @Body() dto: PlanOverrideSaveRequestDto,
+    ): Promise<PlanOverrideSaveResponseDto> {
+        const { record, mirroredUsers } = await this.edits.saveOverride(
+            dto.domain,
+            {
+                userId: dto.userId,
+                day: dto.day,
+                code: dto.code,
+                value: dto.value,
+                comment: dto.comment?.trim() || null,
+                editorUserId: dto.editorUserId ?? null,
+            },
+        );
+        return { override: toOverrideDto(record), mirroredUsers };
+    }
+
+    @Post('overrides/delete')
+    @HttpCode(200)
+    @ApiOperation({
+        summary: 'Снять правку плана на дату',
+        description:
+            'План дня снова считается по норме и доле дня. Правки не было — ' +
+            'removed = false. 409 — планы по дням выключены.',
+    })
+    @ApiBody({ type: PlanOverrideDeleteRequestDto })
+    @ApiOkResponse({ type: PlanOverrideDeleteResponseDto })
+    async deleteOverride(
+        @Body() dto: PlanOverrideDeleteRequestDto,
+    ): Promise<PlanOverrideDeleteResponseDto> {
+        const { record, mirroredUsers } = await this.edits.deleteOverride(
+            dto.domain,
+            {
+                userId: dto.userId,
+                day: dto.day,
+                code: dto.code,
+                editorUserId: dto.editorUserId ?? null,
+            },
+        );
+        return { removed: record, mirroredUsers };
+    }
+
+    @Post('period')
+    @HttpCode(200)
+    @ApiOperation({
+        summary: 'План за период для потребителей',
+        description:
+            'Сотрудник × показатель: план периода (сумма планов дней, без ' +
+            'округления) и по флагу byDay — план каждого дня. Для дайджеста ' +
+            '(план на день), отчёта сотрудника и других экранов, которые ' +
+            'раньше считали план сами по полям пользователя. Выключенная ' +
+            'настройка — enabled = false без планов.',
+    })
+    @ApiBody({ type: PlanPeriodRequestDto })
+    @ApiOkResponse({ type: PlanPeriodResponseDto })
+    async period(
+        @Body() dto: PlanPeriodRequestDto,
+    ): Promise<PlanPeriodResponseDto> {
+        return this.queries.period(dto);
+    }
+}

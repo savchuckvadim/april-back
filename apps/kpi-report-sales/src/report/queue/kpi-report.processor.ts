@@ -25,6 +25,7 @@ import {
     type DayStoreReportForCheck,
 } from '../../day-store/services/day-store-check-dispatcher.service';
 import { DayStoreReportSource } from '../../day-store/report-source/day-store-report.source';
+import { ReportPlansAttacher } from '../services/report-plans.attacher';
 
 /**
  * Воркер KPI-отчёта и статистики звонков (очередь SALES_KPI_REPORT,
@@ -46,6 +47,9 @@ import { DayStoreReportSource } from '../../day-store/report-source/day-store-re
  * «Пересчитать» в режиме хранилища `on` (`ReportRecountGuard`): обычная
  * задача не пишет кэш, «готово» и error-конверт поверх пересчёта; задача
  * пересчёта продлевает и снимает свою отметку. Режим не `on` — как раньше.
+ *
+ * Планы по дням (флаг задачи `plansByDay`): в событие «готово» — готовые
+ * планы периода (поле `plans`), в кэш результата они не пишутся.
  */
 @Processor(QueueNames.SALES_KPI_REPORT)
 export class SalesKpiReportQueueProcessor {
@@ -58,6 +62,7 @@ export class SalesKpiReportQueueProcessor {
         private readonly dayStoreChecks: DayStoreCheckDispatcher,
         private readonly dayStore: DayStoreReportSource,
         private readonly recounts: ReportRecountMarkService,
+        private readonly plans: ReportPlansAttacher,
     ) {}
 
     @Process(JobNames.SALES_KPI_REPORT_GENERATE)
@@ -84,19 +89,30 @@ export class SalesKpiReportQueueProcessor {
             });
             if (await recount.superseded()) return;
             await recount.finish();
-            this.notify(
-                socketId,
-                KPI_REPORT_WS_EVENTS.REPORT_DONE,
-                buildReportDonePayload(
+            // filters уже нормализованы контроллером (dateTo — ISO
+            // включительно); повторная нормализация идемпотентна.
+            const period = normalizeReportPeriod(
+                filters.dateFrom,
+                filters.dateTo,
+            );
+            const planFields =
+                job.data.plansByDay === true
+                    ? await this.plans.attach(
+                          domain,
+                          filters.departament.map(user => user.ID),
+                          period.fromIso,
+                          period.toIsoInclusive,
+                      )
+                    : {};
+            this.notify(socketId, KPI_REPORT_WS_EVENTS.REPORT_DONE, {
+                ...buildReportDonePayload(
                     requestKey,
                     data,
-                    // filters уже нормализованы контроллером (dateTo — ISO
-                    // включительно); повторная нормализация идемпотентна.
-                    normalizeReportPeriod(filters.dateFrom, filters.dateTo)
-                        .toIsoInclusive,
+                    period.toIsoInclusive,
                     new Date(),
                 ),
-            );
+                ...planFields,
+            });
             // Результат уже записан и отправлен — сверка отдельной джобой
             // (отчёт из хранилища сверять не с чем).
             if (useCase.computedFromStore()) return;

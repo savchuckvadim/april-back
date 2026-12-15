@@ -1,0 +1,100 @@
+import {
+    isPlanWorkingDay,
+    planNormPeriodOf,
+    PlanWorkingDaysCounter,
+} from '../domain/plan-calendar.util';
+import { normStatuses } from '../domain/plan-norm-status.util';
+import type { PlanNormRecord } from '../domain/plan-days.types';
+import { PLAN_INDICATOR_CODES } from '../../constants/plan-indicators.const';
+
+const calendar = {
+    weekHolidays: [0, 6],
+    yearHolidays: new Set(['1.1', '4.11']),
+};
+
+describe('рабочие дни и периоды норм', () => {
+    it('выходной недели и праздник «день.месяц» — нерабочие', () => {
+        expect(isPlanWorkingDay(calendar, '2026-12-07')).toBe(true);
+        expect(isPlanWorkingDay(calendar, '2026-12-06')).toBe(false);
+        expect(isPlanWorkingDay(calendar, '2026-11-04')).toBe(false);
+        expect(isPlanWorkingDay(calendar, '2027-01-01')).toBe(false);
+    });
+
+    it('портал 7/7 (выходных нет) — суббота рабочая', () => {
+        expect(
+            isPlanWorkingDay(
+                { weekHolidays: [], yearHolidays: new Set() },
+                '2026-12-05',
+            ),
+        ).toBe(true);
+    });
+
+    it('неделя — пн–вс, в том числе для воскресенья и через границу месяца', () => {
+        expect(planNormPeriodOf('week', '2026-12-13')).toMatchObject({
+            from: '2026-12-07',
+            to: '2026-12-13',
+        });
+        expect(planNormPeriodOf('week', '2026-12-31')).toMatchObject({
+            from: '2026-12-28',
+            to: '2027-01-03',
+        });
+    });
+
+    it('месяц, квартал, год, день — календарные границы', () => {
+        expect(planNormPeriodOf('month', '2026-02-10')).toMatchObject({
+            from: '2026-02-01',
+            to: '2026-02-28',
+        });
+        expect(planNormPeriodOf('quarter', '2026-11-15')).toMatchObject({
+            from: '2026-10-01',
+            to: '2026-12-31',
+        });
+        expect(planNormPeriodOf('year', '2026-11-15')).toMatchObject({
+            from: '2026-01-01',
+            to: '2026-12-31',
+        });
+        expect(planNormPeriodOf('day', '2026-11-15')).toMatchObject({
+            from: '2026-11-15',
+            to: '2026-11-15',
+        });
+    });
+
+    it('рабочие дни периода считаются с праздниками и запоминаются', () => {
+        const counter = new PlanWorkingDaysCounter(calendar);
+        const november = planNormPeriodOf('month', '2026-11-10');
+        expect(counter.count(november)).toBe(20);
+        expect(counter.count(november)).toBe(20);
+    });
+});
+
+describe('состояние версий норм', () => {
+    const base = {
+        userId: null,
+        code: PLAN_INDICATOR_CODES.calls_done,
+        unit: 'month' as const,
+        value: 1,
+        createdBy: null,
+    };
+    const norms: PlanNormRecord[] = [
+        { ...base, id: 'old', validFrom: '2000-01-01', createdAt: 1 },
+        { ...base, id: 'current', validFrom: '2026-12-01', createdAt: 2 },
+        { ...base, id: 'next', validFrom: '2027-01-01', createdAt: 3 },
+        {
+            ...base,
+            id: 'mine',
+            userId: 25,
+            validFrom: '2026-01-01',
+            createdAt: 4,
+        },
+    ];
+
+    it('действует последняя начавшаяся, старые — история, будущая — future; адресаты раздельно', () => {
+        const statuses = normStatuses(norms, '2026-12-15');
+        expect(Object.fromEntries(statuses)).toEqual({
+            old: 'superseded',
+            current: 'active',
+            next: 'future',
+            mine: 'active',
+        });
+    });
+});

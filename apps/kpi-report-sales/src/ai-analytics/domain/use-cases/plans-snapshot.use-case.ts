@@ -25,6 +25,7 @@ import {
     AI_PLANS_WISH_REASONS,
 } from '../../constants/ai-passport.const';
 import { PlansLoader } from '../loaders/plans.loader';
+import { PLAN_NORM_PERIOD_UNIT, planNormPeriodOf } from '../../../plans';
 import type { AiPlanManagerTargets } from '../loaders/plans.types';
 import { AiAnalyticsSnapshotStore } from '../../store/ai-analytics-snapshot.store';
 
@@ -185,7 +186,14 @@ export class PlansSnapshotUseCase {
         const loaded = await this.plans.loadPlans(
             input.domain,
             input.managerIds,
-            { forceRefresh: true },
+            {
+                forceRefresh: true,
+                // Планы по дням: цель месяца снимка — план этого месяца.
+                period: planNormPeriodOf(
+                    PLAN_NORM_PERIOD_UNIT.month,
+                    `${input.monthKey}-01`,
+                ),
+            },
         );
         if (!loaded.ok) {
             this.logger.warn(

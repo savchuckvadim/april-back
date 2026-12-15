@@ -63,6 +63,12 @@ export interface PlanIndicatorDef {
      * отчёта (без неё нет колонки факта); не задано — есть всегда.
      */
     requiresView?: keyof ReportViewFlags;
+    /**
+     * План показателя не зависит от отсутствий сотрудника (продажи,
+     * суммы, аванс): в планах по дням доля дня («не был», «полдня») его
+     * не уменьшает. Не задано — зависит.
+     */
+    absenceIndependent?: boolean;
 }
 
 /** Настройка показателя на портале (конфиг планов, строка-сентинел). */
@@ -118,6 +124,7 @@ export const PLAN_INDICATORS: readonly PlanIndicatorDef[] = [
         factSource: PLAN_FACT_SOURCE.kpi,
         factKey: kpiKey('ev_success_done'),
         defaultName: 'Продажи (шт)',
+        absenceIndependent: true,
     },
     {
         code: PLAN_INDICATOR_CODES.sales_monthly_amount,
@@ -125,6 +132,7 @@ export const PLAN_INDICATORS: readonly PlanIndicatorDef[] = [
         factSource: PLAN_FACT_SOURCE.finance,
         factKey: financeKey('monthlyAmount'),
         defaultName: 'Месячная сумма продаж',
+        absenceIndependent: true,
     },
     {
         code: PLAN_INDICATOR_CODES.advance_amount,
@@ -132,6 +140,7 @@ export const PLAN_INDICATORS: readonly PlanIndicatorDef[] = [
         factSource: PLAN_FACT_SOURCE.finance,
         factKey: financeKey('advanceAmount'),
         defaultName: 'Аванс',
+        absenceIndependent: true,
     },
     {
         code: PLAN_INDICATOR_CODES.airtime_minutes,

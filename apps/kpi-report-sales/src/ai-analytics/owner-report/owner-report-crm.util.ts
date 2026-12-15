@@ -2,11 +2,8 @@ import type {
     OwnerReportCrmFacts,
     OwnerReportCrmManagerFacts,
 } from '@lib/sales-ai-analytics';
-import {
-    enabledPlanIndicators,
-    PLAN_INDICATOR_CODES,
-    planForRange,
-} from '../../plans';
+import { enabledPlanIndicators, PLAN_INDICATOR_CODES } from '../../plans';
+import { planForPeriod } from '../domain/assembler/plan-targets.assembler';
 import type { AiFinanceResult } from '../domain/loaders/finance.types';
 import type { AiKpiMonthsResult } from '../domain/loaders/kpi.types';
 import type { AiPlansResult } from '../domain/loaders/plans.types';
@@ -20,7 +17,8 @@ import type { AiPlansResult } from '../domain/loaders/plans.types';
  * - счета и показы — KPI-отчёт по месяцам периода (счета `act_send`,
  *   уникальные презентации — канон витрины);
  * - план — показатель «Месячная сумма продаж» блока «Планы», если он
- *   включён на портале, пересчитанный на даты периода (planForRange);
+ *   включён на портале, пересчитанный на даты периода (planForRange), а
+ *   при планах по дням — готовый план периода из сервиса планов;
  * - средний чек — сумма договоров / число закрытых сделок по отделу.
  * Любой источник может отсутствовать (fail-open загрузчика): без
  * финансов деньги и сделки — null/0, без обоих источников — null целиком.
@@ -51,8 +49,14 @@ export function buildOwnerReportCrmFacts(
         const monthly =
             target?.targets[PLAN_INDICATOR_CODES.sales_monthly_amount];
         const plan =
-            planPeriod && typeof monthly === 'number' && monthly > 0
-                ? planForRange(monthly, planPeriod, input.from, input.to)
+            planPeriod && typeof monthly === 'number'
+                ? planForPeriod(
+                      monthly,
+                      planPeriod,
+                      input.from,
+                      input.to,
+                      target?.planPeriod,
+                  )
                 : null;
         byManager[managerId] = {
             deals: summary?.salesCount ?? 0,

@@ -1,10 +1,17 @@
-import { Body, Controller, HttpCode, Post } from '@nestjs/common';
+import {
+    Body,
+    ConflictException,
+    Controller,
+    HttpCode,
+    Post,
+} from '@nestjs/common';
 import { ApiBody, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { PBXService } from '@/modules/pbx';
 import { PlansConfigService } from './services/plans-config.service';
 import { PlanUserFieldsService } from './domain/plan-user-fields.service';
 import { PlanTargetsService } from './domain/plan-targets.service';
 import { ReportViewSettingsReader } from '../report';
+import { PlansByDayReader } from './by-day/services/plans-by-day.reader';
 import {
     visiblePlanCatalog,
     visiblePlansConfig,
@@ -39,6 +46,7 @@ export class PlansController {
         private readonly pbx: PBXService,
         private readonly config: PlansConfigService,
         private readonly viewSettings: ReportViewSettingsReader,
+        private readonly plansByDay: PlansByDayReader,
     ) {}
 
     @Post('config/get')
@@ -50,20 +58,24 @@ export class PlansController {
             'показатели, свои имена, период-типы. Дефолт — всё выключено. ' +
             'Показатели, чья колонка факта есть только при настройке вида ' +
             'отчёта (например, «Звонки по решению»), отдаются лишь порталам с ' +
-            'этой настройкой.',
+            'этой настройкой. plansByDay — включены ли планы по дням: тогда ' +
+            'план берётся из норм (ручки kpi-report/plans/norms, days, ' +
+            'period и поле plans ответа отчёта), а не из полей пользователя.',
     })
     @ApiBody({ type: PlansConfigGetRequestDto })
     @ApiOkResponse({ type: PlansConfigGetResponseDto })
     async getConfig(
         @Body() dto: PlansConfigGetRequestDto,
     ): Promise<PlansConfigGetResponseDto> {
-        const [config, view] = await Promise.all([
+        const [config, view, plansByDay] = await Promise.all([
             this.config.getConfig(dto.domain),
             this.viewSettings.read(dto.domain),
+            this.plansByDay.enabled(dto.domain),
         ]);
         return {
             catalog: visiblePlanCatalog(view),
             config: visiblePlansConfig(config, view),
+            plansByDay,
         };
     }
 
@@ -117,13 +129,20 @@ export class PlansController {
         description:
             'Перед записью доустанавливает недостающие плановые user-поля ' +
             '(идемпотентно); изменения пишутся батчем — один user.update ' +
-            'на сотрудника.',
+            'на сотрудника. При включённых планах по дням — 409: план ' +
+            'меняется нормами, а поля пишет зеркало.',
     })
     @ApiBody({ type: PlanTargetsSaveRequestDto })
     @ApiOkResponse({ type: PlanTargetsSaveResponseDto })
     async saveTargets(
         @Body() dto: PlanTargetsSaveRequestDto,
     ): Promise<PlanTargetsSaveResponseDto> {
+        if (await this.plansByDay.enabled(dto.domain)) {
+            throw new ConflictException(
+                'На портале планы ведутся по дням — меняйте нормы в разделе ' +
+                    '«Планы»; поля пользователя обновляются сами.',
+            );
+        }
         const { bitrix } = await this.pbx.init(dto.domain);
         await new PlanUserFieldsService(
             dto.domain,

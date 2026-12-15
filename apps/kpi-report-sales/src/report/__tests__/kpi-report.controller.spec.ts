@@ -17,34 +17,57 @@ const asEnvelope = <T>(result: T | unknown[]): T => {
     return result;
 };
 
-const createMocks = () => ({
-    pbx: { init: jest.fn() },
-    queue: {
-        dispatch: jest.fn(() => Promise.resolve(undefined)),
-        /** Задачи с этим jobId в очереди нет. */
-        getJob: jest.fn(() => Promise.resolve(null)),
-    },
-    /** Отметка «идёт пересчёт»: по умолчанию нет. */
-    recounts: {
-        isMarked: jest.fn(() => Promise.resolve(false)),
-        begin: jest.fn(() => Promise.resolve(undefined)),
-        release: jest.fn(() => Promise.resolve(undefined)),
-    },
-    resultCache: {
-        getEnvelope: jest.fn(() => Promise.resolve(null)),
-        drop: jest.fn(() => Promise.resolve(undefined)),
-        setReady: jest.fn(),
-        setError: jest.fn(),
-    },
-    /** Настройка портала «К исполнению»: по умолчанию выключена. */
-    viewSettings: {
-        read: jest.fn(() =>
-            Promise.resolve({ dueEnabled: false, decisionCallsEnabled: false }),
-        ),
-    },
-    /** Режим хранилища показателей по дням: по умолчанию не `on`. */
-    dayStore: { isOn: jest.fn(() => Promise.resolve(false)) },
-});
+const createMocks = () => {
+    /** Флаги вида отчёта (аргумент — домен портала). */
+    const read = jest.fn<
+        Promise<{ dueEnabled: boolean; decisionCallsEnabled: boolean }>,
+        [string]
+    >(() =>
+        Promise.resolve({ dueEnabled: false, decisionCallsEnabled: false }),
+    );
+    /** Планы по дням: по умолчанию выключены. */
+    const plansByDay = { value: false };
+    return {
+        pbx: { init: jest.fn() },
+        queue: {
+            dispatch: jest.fn(() => Promise.resolve(undefined)),
+            /** Задачи с этим jobId в очереди нет. */
+            getJob: jest.fn(() => Promise.resolve(null)),
+        },
+        /** Отметка «идёт пересчёт»: по умолчанию нет. */
+        recounts: {
+            isMarked: jest.fn(() => Promise.resolve(false)),
+            begin: jest.fn(() => Promise.resolve(undefined)),
+            release: jest.fn(() => Promise.resolve(undefined)),
+        },
+        resultCache: {
+            getEnvelope: jest.fn(() => Promise.resolve(null)),
+            drop: jest.fn(() => Promise.resolve(undefined)),
+            setReady: jest.fn(),
+            setError: jest.fn(),
+        },
+        /** Настройка портала «К исполнению»: по умолчанию выключена. */
+        viewSettings: {
+            read,
+            /** Вид отчёта и планы по дням одним чтением — вид тот же, что у read. */
+            readForReport: jest.fn(async (domain: string) => ({
+                view: await read(domain),
+                plansByDay: plansByDay.value,
+            })),
+        },
+        plansByDay,
+        /** Готовые планы периода (только при планах по дням). */
+        plans: {
+            attach: jest.fn(() =>
+                Promise.resolve({
+                    plans: { from: '2026-07-01', to: '2026-07-30', users: [] },
+                }),
+            ),
+        },
+        /** Режим хранилища показателей по дням: по умолчанию не `on`. */
+        dayStore: { isOn: jest.fn(() => Promise.resolve(false)) },
+    };
+};
 
 /** Порядок вызовов моков: удаление конверта должно идти до постановки задачи. */
 const callOrder = (mock: jest.Mock): number =>
@@ -64,6 +87,7 @@ const createController = (mocks: ReturnType<typeof createMocks>) =>
             mocks.resultCache as never,
             mocks.viewSettings as never,
             mocks.dayStore as never,
+            mocks.plans as never,
         ),
     );
 
@@ -617,5 +641,67 @@ describe('KpiReportController (режим queue)', () => {
             call => call[3],
         );
         expect(jobIds).toEqual([forceId]);
+    });
+
+    it('kpi-report/get: планы по дням выключены — ни поля plans, ни флага в задаче, сервис планов не вызывается', async () => {
+        const mocks = createMocks();
+        mocks.resultCache.getEnvelope.mockResolvedValueOnce({
+            status: 'ready',
+            data: [],
+            generatedAt: GENERATED_AT,
+        } as never);
+        const controller = createController(mocks);
+
+        const ready = asEnvelope(await controller.getReport(reportDto()));
+        await controller.getReport(reportDto());
+
+        expect(ready).not.toHaveProperty('plans');
+        expect(mocks.plans.attach).not.toHaveBeenCalled();
+        const [, , data] = mocks.queue.dispatch.mock.calls[0] as unknown as [
+            string,
+            string,
+            Record<string, unknown>,
+        ];
+        expect(data).not.toHaveProperty('plansByDay');
+        // Настройки читаются одним вызовом, как и раньше.
+        expect(mocks.viewSettings.readForReport).toHaveBeenCalledTimes(2);
+    });
+
+    it('kpi-report/get: планы по дням включены — готовый ответ с plans, задача с флагом; ключи те же', async () => {
+        const mocks = createMocks();
+        mocks.plansByDay.value = true;
+        mocks.resultCache.getEnvelope.mockResolvedValueOnce({
+            status: 'ready',
+            data: [],
+            generatedAt: GENERATED_AT,
+        } as never);
+        const controller = createController(mocks);
+
+        const ready = asEnvelope(await controller.getReport(reportDto()));
+        await controller.getReport(reportDto());
+
+        expect(ready.plans).toEqual({
+            from: '2026-07-01',
+            to: '2026-07-30',
+            users: [],
+        });
+        expect(mocks.plans.attach).toHaveBeenCalledWith(
+            DOMAIN,
+            ['1'],
+            '2026-07-01',
+            '2026-07-30',
+        );
+        const [, , data, jobId] = mocks.queue.dispatch.mock
+            .calls[0] as unknown as [
+            string,
+            string,
+            Record<string, unknown>,
+            string,
+        ];
+        expect(data.plansByDay).toBe(true);
+        expect(data.resultKey).toBe('v3:result:2026-07-01_2026-07-30:1');
+        expect(jobId).toBe(
+            'kpi-report:v3:example.bitrix24.ru:2026-07-01_2026-07-30:1',
+        );
     });
 });

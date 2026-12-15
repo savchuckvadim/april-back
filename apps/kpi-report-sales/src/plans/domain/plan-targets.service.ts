@@ -84,8 +84,13 @@ export class PlanTargetsService {
 
     /** UF-значение Bitrix → число плана; пусто/не число → null. */
     private parseValue(raw: unknown): number | null {
-        if (raw === null || raw === undefined || raw === '') return null;
-        const value = Number(raw);
-        return Number.isFinite(value) ? value : null;
+        return parsePlanFieldValue(raw);
     }
+}
+
+/** UF-значение Bitrix → число плана; пусто/не число → null. */
+export function parsePlanFieldValue(raw: unknown): number | null {
+    if (raw === null || raw === undefined || raw === '') return null;
+    const value = Number(raw);
+    return Number.isFinite(value) ? value : null;
 }

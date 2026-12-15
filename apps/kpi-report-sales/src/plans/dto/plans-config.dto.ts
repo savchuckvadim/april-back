@@ -146,6 +146,19 @@ export class PlansConfigGetResponseDto {
         type: PlansConfigDto,
     })
     config: PlansConfigDto;
+
+    @ApiProperty({
+        description:
+            'Включены ли на портале планы по дням (настройка ' +
+            'report_plans_by_day). true — план считает бэк из норм, дней и ' +
+            'правок: фронт берёт готовые числа (поле plans ответа отчёта, ' +
+            'ручка kpi-report/plans/period) и не считает план сам; правка ' +
+            'полей пользователя (targets/save) отвечает 409. false — как ' +
+            'раньше.',
+        type: Boolean,
+        example: false,
+    })
+    plansByDay: boolean;
 }
 
 export class PlansConfigSaveRequestDto {

@@ -146,6 +146,12 @@ const CONTRACT: Record<
         type: 'boolean',
         default: false,
     },
+    // Планы по дням (15.12.2026) — выключено: план из полей, как раньше.
+    reportPlansByDay: {
+        code: 'report_plans_by_day',
+        type: 'boolean',
+        default: false,
+    },
     // Хранилище показателей KPI по дням (14.12.2026) — выключено.
     reportDayStoreMode: {
         code: 'report_day_store_mode',
