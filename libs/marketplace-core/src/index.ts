@@ -10,3 +10,6 @@ export * from './local-app/local-app.constants';
 export * from './local-app/local-app-connection.service';
 export * from './persistence/local-app-keys.repository';
 export * from './invite/invite-code.util';
+export * from './widgets/widget-places.const';
+export * from './widgets/widget-catalog.defaults';
+export * from './widgets/widget-catalog.service';

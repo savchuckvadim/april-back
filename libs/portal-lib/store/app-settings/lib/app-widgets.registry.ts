@@ -3,10 +3,11 @@
  * сервиса) и ВИДЖЕТЫ (встраиваемые мини-приложения) с привязкой к части.
  *
  * Единственный источник кодов для настроек портала `enabled_parts` и
- * `app_widgets` (реестр настроек) и для манифеста маркетплейс-модуля
- * (apps/pbx — там к коду добавляются места встройки и адрес фронта).
- * Новый виджет заводится ЗДЕСЬ (код + название + часть), иначе манифест
- * его не примет на уровне типов.
+ * `app_widgets` (реестр настроек) и для каталога виджетов (marketplace-core
+ * `DEFAULT_WIDGET_CATALOG` — там к коду добавляются места встройки, название
+ * в Битриксе и адрес фронта). Новый виджет заводится ЗДЕСЬ (код + название +
+ * часть), иначе каталог его не примет на уровне типов; ключи настроек
+ * вендора виджета — в libs/vendor-settings (vendor-settings.widgets.ts).
  *
  * Коды стабильны навсегда: `app_widgets` хранит их CSV в JSON портала,
  * а HANDLER-URL привязок в Битриксе заканчивается кодом виджета.
@@ -27,16 +28,16 @@ export const APP_PART_CODES: readonly AppPartCode[] = APP_PARTS.map(
 
 /** Виджеты приложения: код = хвост HANDLER-URL привязки в Битриксе. */
 export const APP_WIDGETS = [
-    { code: 'event-sales', part: 'sales', name: 'Звонки (отдел продаж)' },
-    { code: 'konstructor', part: 'sales', name: 'Конструктор КП' },
-    { code: 'report-sales', part: 'sales', name: 'Отчёт ОП KPI' },
-    { code: 'event-service', part: 'service', name: 'Звонки (сервис)' },
+    { code: 'event-sales', part: 'sales', name: 'ОП Звонки' },
+    { code: 'konstructor', part: 'sales', name: 'Гарант КП' },
+    { code: 'report-sales', part: 'sales', name: 'ОП KPI Отчёт' },
+    { code: 'event-service', part: 'service', name: 'ОС Звонки' },
     {
         code: 'konstructor-service',
         part: 'service',
-        name: 'Конструктор КП (сервис)',
+        name: 'Гарант КП (сервис)',
     },
-    { code: 'report-service', part: 'service', name: 'Отчёт КЦ KPI' },
+    { code: 'report-service', part: 'service', name: 'Отчёт ОС' },
 ] as const satisfies readonly {
     code: string;
     part: AppPartCode;

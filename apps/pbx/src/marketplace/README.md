@@ -32,7 +32,7 @@
 ## 2. Структура
 
 ```
-config/marketplace-manifest.ts     ЭТАЛОН: виджеты × места встройки × frontUrl,
+config/marketplace-manifest.ts     Ре-экспорт каталога виджетов (@lib/marketplace-core),
                                    lifecycle-события; регламент изменения — в шапке файла
 lib/parse-install-params.util.ts   Парсер запросов Битрикса (body+query, оба канала)
 lib/bitrix-request-logger.middleware.ts  Сквозной лог BitrixInbound (вход/выход)
@@ -85,7 +85,7 @@ controllers/  install | router | session | onboarding | cabinet | event | admin
 |---|---|
 | `POST/GET /install` | Установка (ONAPPINSTALL callback + iframe мастера). Пайплайн: [1] портал (member_id-first, fallback domain, дозаполнение legacy) + `marketplace_installs` (токены шифруются crypt.util/APP_KEY) + правила локального приложения (закрепить `bitrix_auth_mode`: новому порталу `app`, действующему `webhook`, если админ не выбирал; секрет `garant_local:<домен>` → `garant_local:mid:<member_id>`) → [2] event.bind-синхронизация → **виджеты НЕ ставятся** (с 07.11.2026: только кнопкой «Обновить виджеты» по списку `app_widgets` портала) → [3] умные сценарии (ставит сам Битрикс из архива карточки; компоненты skipped/bitrix_archive) → [4] агрегат pbx-сущностей pending/awaiting_approval (при переустановке на портале с активным sales — НЕ сбрасывается) → `installed`. Iframe получает **HTML-финал с этого же origin** (redirect на чужой origin ломает installFinish — родитель Битрикса отвечает только зарегистрированному origin; доказано живым тестом 2026-07-14). Пустой GET/HEAD → 200 (валидатор кабинета) |
 | `POST/GET /app` | Основное приложение: свежие токены сохраняются (бесплатный refresh) → верификация (member_id + application_token + REST `profile`) → 302 на кабинет `?domain&lang&status&state&code` (state: onboarding/pending/active/blocked/unauthorized; сырой member_id НЕ передаётся). На state=onboarding в сессию кладётся email из `user.current` (префилл формы) |
-| `POST/GET /placement/:code` | Виджеты (коды — закрытый enum из эталона): токены → **readiness-гейт** (агрегат pbx_entities продукта installed? легаси-порталы пропускаются) → 302 на `frontUrl` виджета (адрес — админка → «Настройки приложения» → «Виджеты», ключ `MARKETPLACE_WIDGET_URL_<КОД>`; запасной путь — env с тем же именем; без деплоя и перепривязки) + `placement_options`; не готов/blocked/удалён → same-origin HTML-заглушка (200) |
+| `POST/GET /placement/:code` | Виджеты (коды — закрытый enum из эталона): токены → **readiness-гейт** (агрегат pbx_entities продукта installed? легаси-порталы пропускаются) → 302 на `frontUrl` виджета (адрес — админка → «Настройки приложения» → «Виджеты», ключ `MARKETPLACE_WIDGET_URL_<КОД>`, там же название и места встройки — `MARKETPLACE_WIDGET_TITLE_/PLACES_<КОД>`; запасной путь — env с тем же именем; без деплоя и перепривязки) + `placement_options`; не готов/blocked/удалён → same-origin HTML-заглушка (200) |
 | `POST /session/exchange` | Обмен одноразового кода (Redis, TTL 60с, сжигается) на `{token, state, domain, memberId, user}`; token = portal-context JWT |
 | `GET /onboarding/state`, `POST /onboarding` | Состояние допуска / подача заявки (организация+email). ТОЛЬКО под PortalSessionGuard (Bearer). Заявка идемпотентна, уведомляет вендора (Telegram + журнал) |
 | `GET /cabinet/summary` | Сводка кабинета: продукты portal_products + статусы компонентов (PortalSessionGuard) |

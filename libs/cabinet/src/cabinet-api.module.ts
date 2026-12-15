@@ -27,6 +27,9 @@ import { PBXModule } from '@lib/pbx/pbx.module';
 import { PortalAppSettingsModule } from '@lib/portal-lib/store/app-settings/portal-app-settings.module';
 import { CabinetAuthModeAdminController } from './admin/auth-mode/cabinet-auth-mode.admin.controller';
 import { CabinetAuthModeService } from './admin/auth-mode/cabinet-auth-mode.service';
+import { CabinetConnectionFlowAdminController } from './admin/connection-flow/cabinet-connection-flow.admin.controller';
+import { CabinetConnectionFlowService } from './admin/connection-flow/cabinet-connection-flow.service';
+import { ConnectionFlowFactsReader } from './admin/connection-flow/connection-flow-facts.reader';
 import { ClientTelegramWebhookController } from './telegram/webhook/client-telegram-webhook.controller';
 import { ClientTelegramWebhookGuard } from './telegram/webhook/client-telegram-webhook.guard';
 import { ClientTelegramWebhookRegistrar } from './telegram/webhook/client-telegram-webhook.registrar';
@@ -77,10 +80,13 @@ export class CabinetApiModule {}
         CabinetGuideAdminController,
         CabinetOrganizationAdminController,
         CabinetAuthModeAdminController,
+        CabinetConnectionFlowAdminController,
         PortalWebhookCheckAdminController,
     ],
     providers: [
         CabinetAuthModeService,
+        CabinetConnectionFlowService,
+        ConnectionFlowFactsReader,
         PortalWebhookCheckService,
         BitrixWebhookProbe,
         CabinetGuideService,

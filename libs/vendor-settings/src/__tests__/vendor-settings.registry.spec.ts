@@ -14,6 +14,7 @@ import {
     VENDOR_SETTING_GROUPS,
     VENDOR_SETTING_GROUP_INFO,
     VENDOR_SETTING_KEYS,
+    type VendorSettingKey,
     isVendorSettingKey,
     vendorSettingOf,
 } from '../vendor-settings.registry';
@@ -21,6 +22,14 @@ import {
     decimalSettingValue,
     integerSettingValue,
 } from '../vendor-settings.validators';
+import {
+    parseWidgetPlaces,
+    WIDGET_SETTING_KEYS,
+    widgetPlacesSettingKey,
+    widgetTitleSettingKey,
+    widgetUrlSettingKey,
+} from '../vendor-settings.widgets';
+import { APP_WIDGET_CODES } from '@lib/portal-lib/store/app-settings/lib/app-widgets.registry';
 
 describe('реестр настроек вендора', () => {
     it('каждый ключ описан ровно один раз, с группой из справочника и текстами для админки', () => {
@@ -94,9 +103,75 @@ describe('реестр: сайт «Отчёта» для страниц по с�
         expect(setting.secret).toBe(false);
         expect(setting.validate?.('https://next.april-app.ru')).toBeNull();
         expect(setting.validate?.('next.april-app.ru')).toContain('https://');
+        // Виджет «Отчёта» — страница внутри Битрикс24, а не корень сайта.
         expect(
             vendorSettingOf('MARKETPLACE_WIDGET_URL_REPORT_SALES').example,
-        ).not.toContain('next.april-app.ru');
+        ).not.toBe(setting.defaultValue);
+    });
+});
+
+/**
+ * Виджеты из админки (15.12.2026): название и места встройки меняются без
+ * выкладки, коды виджетов — только в коде.
+ */
+describe('реестр: виджеты приложения', () => {
+    it('у каждого виджета реестра есть ключи адреса, названия и мест встройки в группе «Виджеты»', () => {
+        for (const code of APP_WIDGET_CODES) {
+            for (const key of [
+                widgetUrlSettingKey(code),
+                widgetTitleSettingKey(code),
+                widgetPlacesSettingKey(code),
+            ]) {
+                expect(isVendorSettingKey(key)).toBe(true);
+                const setting = vendorSettingOf(key as VendorSettingKey);
+                expect(setting.group).toBe('widgets');
+                expect(setting.secret).toBe(false);
+            }
+        }
+        expect(WIDGET_SETTING_KEYS).toHaveLength(APP_WIDGET_CODES.length * 3);
+    });
+
+    it('название: от 1 до 100 знаков', () => {
+        const validate = vendorSettingOf(
+            'MARKETPLACE_WIDGET_TITLE_EVENT_SALES',
+        ).validate!;
+        expect(validate('ОП Звонки')).toBeNull();
+        expect(validate('я'.repeat(100))).toBeNull();
+        expect(validate('я'.repeat(101))).toContain('не длиннее 100');
+        expect(validate('   ')).toContain('не может быть пустым');
+    });
+
+    it('места: коды через запятую, хотя бы один, без повторов', () => {
+        const validate = vendorSettingOf(
+            'MARKETPLACE_WIDGET_PLACES_EVENT_SALES',
+        ).validate!;
+        expect(validate('CRM_DEAL_DETAIL_TAB, LEFT_MENU')).toBeNull();
+        expect(validate('CRM_DEAL_DETAIL_TAB,')).toBeNull();
+        expect(validate(' , ')).toContain('хотя бы одно место');
+        expect(validate('crm_deal_detail_tab')).toContain(
+            'не похоже на код места',
+        );
+        expect(validate('1_TAB')).toContain('не похоже на код места');
+        expect(validate('LEFT_MENU, LEFT_MENU')).toBe(
+            'Место «LEFT_MENU» указано дважды',
+        );
+        expect(parseWidgetPlaces('A_B ,C')).toEqual({
+            ok: true,
+            places: ['A_B', 'C'],
+        });
+    });
+
+    it('подсказка мест: частые места с русскими названиями и что нажать после смены', () => {
+        const places = vendorSettingOf('MARKETPLACE_WIDGET_PLACES_KONSTRUCTOR');
+        expect(places.howTo).toContain(
+            'CRM_DEAL_DETAIL_TAB — вкладка в карточке сделки',
+        );
+        expect(places.howTo).toContain('LEFT_MENU — пункт в левом меню');
+        expect(places.howTo).toContain('«Обновить виджеты»');
+        expect(places.howTo).toContain('«Переустановить виджеты»');
+        expect(
+            vendorSettingOf('MARKETPLACE_WIDGET_TITLE_KONSTRUCTOR').howTo,
+        ).toContain('«Переустановить виджеты»');
     });
 });
 
