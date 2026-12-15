@@ -42,6 +42,7 @@ import {
 } from './lib/report-view-labels.const';
 import { REPORT_VIEW_BREAKDOWN_LIMITS } from './lib/report-view-breakdowns.const';
 import {
+    REPORT_VIEW_QUICK_PERIODS_DEFAULT,
     REPORT_VIEW_TABLE_DEFAULTS,
     REPORT_VIEW_TABLE_HEADER_OPTIONS,
 } from './lib/report-view-table.const';
@@ -1120,6 +1121,20 @@ export const PORTAL_APP_SETTINGS_SCHEMA = {
                 'суперпользователь на странице «Настройки отчёта».',
             type: 'boolean',
             default: REPORT_VIEW_TABLE_DEFAULTS.groups,
+        }),
+        // Быстрые периоды в шапке отчёта (15.12.2026): только вид, кэш отчёта
+        // не меняется. Меняет только суперпользователь.
+        reportViewQuickPeriods: setting({
+            code: 'report_view_quick_periods',
+            name: 'Вид отчёта: быстрые периоды в шапке',
+            description:
+                'Включено — в шапке отчёта KPI кнопки «День / Неделя / Месяц» ' +
+                'и стрелки листания периода. Выключено (по умолчанию) — шапка ' +
+                'как до 15.12, период задаётся фильтром. Данные и кэш отчёта ' +
+                'не меняются — только вид. Меняет суперпользователь на ' +
+                'странице «Настройки отчёта».',
+            type: 'boolean',
+            default: REPORT_VIEW_QUICK_PERIODS_DEFAULT,
         }),
         reportViewTableHeader: setting({
             code: 'report_view_table_header',

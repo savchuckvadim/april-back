@@ -37,6 +37,7 @@ export const PORTAL_VIEW_SETTING_KEYS = [
     // Вид таблиц по умолчанию (группы колонок, шапка): та же страница настроек.
     'reportViewTableGroups',
     'reportViewTableHeader',
+    'reportViewQuickPeriods',
     'reportViewUpdatedBy',
     'reportViewUpdatedAt',
     // Вид разбора звонка (CALL_VIEW_SETTING_KEYS): та же страница настроек.
@@ -116,6 +117,11 @@ export interface PortalViewState extends PortalViewLabelsState {
     tableGroups: boolean;
     /** Вид шапки таблиц по умолчанию; не задано — полные названия. */
     tableHeaderMode: ReportViewTableHeader;
+    /**
+     * Быстрые периоды в шапке отчёта («День / Неделя / Месяц», стрелки);
+     * не задано — выключено (как до 15.12).
+     */
+    quickPeriods: boolean;
     /** Вид разбора звонка: раскладка и что скрыто; не задано — прежний вид. */
     callView: CallViewSettings;
     /** «Фамилия Имя» того, кто менял последним; null — не меняли. */
@@ -140,6 +146,8 @@ export interface PortalViewChanges extends Partial<PortalViewLabelsState> {
     tableGroups?: boolean;
     /** Вид шапки таблиц по умолчанию (только суперпользователь). */
     tableHeaderMode?: ReportViewTableHeader;
+    /** Быстрые периоды в шапке отчёта (только суперпользователь). */
+    quickPeriods?: boolean;
     /** Только переданные поля вида разбора; пустой объект не передаётся. */
     callView?: Partial<CallViewSettings>;
 }

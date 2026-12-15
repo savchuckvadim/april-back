@@ -4,6 +4,7 @@ import {
 } from '../portal-app-settings.schema';
 import {
     isReportViewTableHeader,
+    REPORT_VIEW_QUICK_PERIODS_DEFAULT,
     REPORT_VIEW_TABLE_DEFAULTS,
     REPORT_VIEW_TABLE_HEADER_OPTIONS,
     REPORT_VIEW_TABLE_HEADERS,
@@ -42,5 +43,11 @@ describe('вид таблиц отчёта по умолчанию', () => {
         expect(resolveReportViewTableHeader('')).toBe('full');
         expect(resolveReportViewTableHeader(null)).toBe('full');
         expect(resolveReportViewTableHeader(1)).toBe('full');
+    });
+
+    it('быстрые периоды: по умолчанию выключены — и в схеме kpi-sales', () => {
+        expect(REPORT_VIEW_QUICK_PERIODS_DEFAULT).toBe(false);
+        const defaults = getPortalAppDefaults(EnumPortalAppCode.kpiSales);
+        expect(defaults.reportViewQuickPeriods).toBe(false);
     });
 });

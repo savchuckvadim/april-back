@@ -236,6 +236,7 @@ describe('категории настроек приложений', () => {
             'report_view_client_type_split',
             'report_view_tasks_overdue',
             'report_view_table_groups',
+            'report_view_quick_periods',
             'report_view_table_header',
             'report_view_updated_by',
             'report_view_updated_at',

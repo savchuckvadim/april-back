@@ -147,6 +147,12 @@ const CONTRACT: Record<
         type: 'boolean',
         default: false,
     },
+    // Быстрые периоды в шапке (15.12.2026): по умолчанию выключено.
+    reportViewQuickPeriods: {
+        code: 'report_view_quick_periods',
+        type: 'boolean',
+        default: false,
+    },
     reportViewTableHeader: {
         code: 'report_view_table_header',
         type: 'string',

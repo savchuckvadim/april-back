@@ -54,3 +54,10 @@ export const resolveReportViewTableHeader = (
     value: unknown,
 ): ReportViewTableHeader =>
     isReportViewTableHeader(value) ? value : REPORT_VIEW_TABLE_DEFAULTS.header;
+
+/**
+ * Быстрые периоды в шапке отчёта (ключ `report_view_quick_periods`, 15.12.2026):
+ * включено — кнопки «День / Неделя / Месяц» и стрелки листания; выключено —
+ * шапка как до 15.12, период задаётся фильтром. Только вид, кэш отчёта не меняет.
+ */
+export const REPORT_VIEW_QUICK_PERIODS_DEFAULT = false;

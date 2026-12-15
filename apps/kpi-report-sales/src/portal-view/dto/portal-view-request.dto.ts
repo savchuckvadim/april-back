@@ -310,6 +310,19 @@ export class PortalViewSaveRequestDto
 
     @ApiPropertyOptional({
         description:
+            'Быстрые периоды в шапке отчёта KPI у всех на портале: true — ' +
+            'кнопки «День / Неделя / Месяц» и стрелки листания, false — ' +
+            'шапка как до 15.12 (период задаётся фильтром). Меняет только ' +
+            'суперпользователь.',
+        type: Boolean,
+        example: false,
+    })
+    @IsOptional()
+    @IsBoolean()
+    quickPeriods?: boolean;
+
+    @ApiPropertyOptional({
+        description:
             'Вид разбора звонка у всех на портале: раскладка страницы звонка, ' +
             'скрыть оценки, общий разбор по разделам, чек-листы, кому ' +
             'отдавать рекомендации, число в сводке методики. Меняются только ' +

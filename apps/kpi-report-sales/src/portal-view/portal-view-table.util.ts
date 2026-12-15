@@ -15,18 +15,23 @@ import type {
  * чтобы тот не рос.
  */
 
-type TableViewState = Pick<PortalViewState, 'tableGroups' | 'tableHeaderMode'>;
+type TableViewState = Pick<
+    PortalViewState,
+    'tableGroups' | 'tableHeaderMode' | 'quickPeriods'
+>;
 
 type TableViewChanges = Pick<
     PortalViewChanges,
-    'tableGroups' | 'tableHeaderMode'
+    'tableGroups' | 'tableHeaderMode' | 'quickPeriods'
 >;
 
 /** Сохранённые ключи → вид таблиц; незаданное и чужой тип — как до 15.12. */
 export function tableViewFromSettings(
     values: Pick<
         PortalViewSettingValues,
-        'reportViewTableGroups' | 'reportViewTableHeader'
+        | 'reportViewTableGroups'
+        | 'reportViewTableHeader'
+        | 'reportViewQuickPeriods'
     >,
 ): TableViewState {
     return {
@@ -34,6 +39,7 @@ export function tableViewFromSettings(
         tableHeaderMode: resolveReportViewTableHeader(
             values.reportViewTableHeader,
         ),
+        quickPeriods: values.reportViewQuickPeriods === true,
     };
 }
 
@@ -41,12 +47,13 @@ export function tableViewFromSettings(
 export function tableViewChanges(request: {
     [K in keyof TableViewChanges]?: TableViewChanges[K] | null;
 }): TableViewChanges {
-    const { tableGroups, tableHeaderMode } = request;
+    const { tableGroups, tableHeaderMode, quickPeriods } = request;
     return {
         ...(typeof tableGroups === 'boolean' ? { tableGroups } : {}),
         ...(tableHeaderMode === undefined || tableHeaderMode === null
             ? {}
             : { tableHeaderMode }),
+        ...(typeof quickPeriods === 'boolean' ? { quickPeriods } : {}),
     };
 }
 
@@ -54,7 +61,8 @@ export function tableViewChanges(request: {
 export function touchesTableView(changes: TableViewChanges): boolean {
     return (
         changes.tableGroups !== undefined ||
-        changes.tableHeaderMode !== undefined
+        changes.tableHeaderMode !== undefined ||
+        changes.quickPeriods !== undefined
     );
 }
 
@@ -63,7 +71,7 @@ export function tableViewSettingsPatch(
     changes: TableViewChanges,
 ): Pick<
     PortalViewSettingsPatch,
-    'reportViewTableGroups' | 'reportViewTableHeader'
+    'reportViewTableGroups' | 'reportViewTableHeader' | 'reportViewQuickPeriods'
 > {
     return {
         ...(changes.tableGroups === undefined
@@ -72,6 +80,9 @@ export function tableViewSettingsPatch(
         ...(changes.tableHeaderMode === undefined
             ? {}
             : { reportViewTableHeader: changes.tableHeaderMode }),
+        ...(changes.quickPeriods === undefined
+            ? {}
+            : { reportViewQuickPeriods: changes.quickPeriods }),
     };
 }
 

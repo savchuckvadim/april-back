@@ -47,6 +47,7 @@ describe('вид таблиц портала: из настроек и в нас
         expect(tableViewFromSettings(settingValues())).toEqual({
             tableGroups: false,
             tableHeaderMode: 'full',
+            quickPeriods: false,
         });
         expect(viewFromSettings(settingValues())).toEqual(DEFAULT_VIEW);
     });
@@ -68,8 +69,13 @@ describe('вид таблиц портала: из настроек и в нас
             tableViewFromSettings({
                 reportViewTableGroups: 'да' as unknown as boolean,
                 reportViewTableHeader: 'tiny',
+                reportViewQuickPeriods: 0 as unknown as boolean,
             }),
-        ).toEqual({ tableGroups: false, tableHeaderMode: 'full' });
+        ).toEqual({
+            tableGroups: false,
+            tableHeaderMode: 'full',
+            quickPeriods: false,
+        });
     });
 
     it('изменения — только переданные поля; null — «не менять»', () => {
