@@ -149,4 +149,13 @@ export enum QueueNames {
      * отчётов SALES_KPI_REPORT. Воркер — ТОЛЬКО в kpi-report-sales.
      */
     KPI_DATA_IMPORT = 'kpi-data-import',
+
+    /**
+     * Хранилище показателей KPI по дням (libs/kpi-day-store): загрузка дней,
+     * история цепочкой месяцев, ночная задача, сверка отчёта — своя очередь,
+     * чтобы не занимать воркеры отчётов SALES_KPI_REPORT; одна задача за раз
+     * на инстанс. Ставят kpi-report-sales и admin, воркер — ТОЛЬКО в
+     * kpi-report-sales.
+     */
+    KPI_DAY_STORE = 'kpi-day-store',
 }

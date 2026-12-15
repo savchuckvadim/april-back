@@ -43,6 +43,7 @@ describe('PortalViewUseCase.get: свои названия и колонки п�
             tasksOverdueEnabled: false,
             tagColumns: [],
             clientTypeSplit: [],
+            clientTypeCommerceMerge: false,
         });
         expect(response.options.indicators).toEqual(INDICATORS);
     });

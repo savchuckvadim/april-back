@@ -39,6 +39,11 @@ export interface ReportViewBreakdowns {
     tagColumns?: readonly ReportViewTagColumnOption[];
     /** Ключ портала report_view_client_type_split. */
     clientTypeSplit?: readonly string[];
+    /**
+     * Ключ портала report_view_client_type_commerce_merge: ИП, физлица и
+     * адвокаты — в «коммерсы», вместо «прочих» — «тип не задан».
+     */
+    clientTypeCommerceMerge?: boolean;
 }
 
 export interface ReportViewOptions
@@ -49,6 +54,7 @@ export interface ReportViewOptions
 export type ResolvedReportViewOptions = Required<ReportViewFlags> & {
     tagColumns: ReportViewTagColumnOption[];
     clientTypeSplit: string[];
+    clientTypeCommerceMerge: boolean;
 };
 
 /** Код признака → название; нет названия — показывается код. */
@@ -81,6 +87,7 @@ export const resolveReportViewOptions = (
         clientTypeSplit: normalizeReportViewClientTypeSplit(
             options?.clientTypeSplit ?? [],
         ),
+        clientTypeCommerceMerge: options?.clientTypeCommerceMerge === true,
     };
 };
 
@@ -95,7 +102,11 @@ type KpiSalesSettings = PortalAppSettingsValues<
     typeof EnumPortalAppCode.kpiSales
 >;
 
-/** Ключи kpiSales, из которых собираются опции вида отчёта. */
+/**
+ * Ключи kpiSales, из которых собираются опции вида отчёта. «В коммерцию»
+ * необязателен: страница «Настроек отчёта» (portal-view) его пока не
+ * читает — меняется в админке.
+ */
 export type ReportViewSettingValues = Pick<
     KpiSalesSettings,
     | 'reportViewDueEnabled'
@@ -103,7 +114,8 @@ export type ReportViewSettingValues = Pick<
     | 'reportViewTasksOverdue'
     | 'reportViewTagColumns'
     | 'reportViewClientTypeSplit'
->;
+> &
+    Partial<Pick<KpiSalesSettings, 'reportViewClientTypeCommerceMerge'>>;
 
 /**
  * Сохранённые настройки kpiSales → опции состава колонок. Названия
@@ -123,4 +135,5 @@ export const reportViewOptionsFromSettings = (
     clientTypeSplit: parseReportViewClientTypeSplit(
         values.reportViewClientTypeSplit,
     ),
+    clientTypeCommerceMerge: values.reportViewClientTypeCommerceMerge === true,
 });

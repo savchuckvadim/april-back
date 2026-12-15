@@ -15,6 +15,7 @@
  * названия (`ev:<код>`) остаётся по шаблону.
  */
 
+import { PBX_CLIENT_TYPE_CODE } from '@lib/portal-lib/pbx-domain/field/type/sales/event/pbx-client-type.const';
 import { isEventTagCode } from './event-tags.const';
 
 /** Разделители кода подколонки. */
@@ -23,14 +24,51 @@ export const REPORT_BREAKDOWN_SEPARATORS = {
     clientType: '__ct__',
 } as const;
 
-/** Корзины типа клиента: бюджет, коммерсы, остальное (включая пусто). */
-export const REPORT_CLIENT_TYPE_BUCKETS = [
-    'state',
-    'commerc',
-    'other',
-] as const;
+/** Корзины (подколонки) типа клиента — коды в коде подколонки после `__ct__`. */
+export const REPORT_CLIENT_TYPE_BUCKET = {
+    state: PBX_CLIENT_TYPE_CODE.state,
+    commerc: PBX_CLIENT_TYPE_CODE.commerc,
+    /** Остальные типы и не заданный (разрез по умолчанию). */
+    other: 'other',
+    /** Тип не задан или неизвестен (настройка «ИП, физлица, адвокаты — в коммерцию»). */
+    unset: 'unset',
+} as const;
 export type ReportClientTypeBucket =
-    (typeof REPORT_CLIENT_TYPE_BUCKETS)[number];
+    (typeof REPORT_CLIENT_TYPE_BUCKET)[keyof typeof REPORT_CLIENT_TYPE_BUCKET];
+
+/** Корзины разреза по умолчанию: бюджет, коммерсы, остальное (включая пусто). */
+export const REPORT_CLIENT_TYPE_BUCKETS = [
+    REPORT_CLIENT_TYPE_BUCKET.state,
+    REPORT_CLIENT_TYPE_BUCKET.commerc,
+    REPORT_CLIENT_TYPE_BUCKET.other,
+] as const;
+
+/** Корзины при «ИП, физлица, адвокаты — в коммерцию»: бюджет, коммерсы, тип не задан. */
+export const REPORT_CLIENT_TYPE_BUCKETS_COMMERCE_MERGED = [
+    REPORT_CLIENT_TYPE_BUCKET.state,
+    REPORT_CLIENT_TYPE_BUCKET.commerc,
+    REPORT_CLIENT_TYPE_BUCKET.unset,
+] as const;
+
+/** Корзины разреза по настройке портала. */
+export const reportClientTypeBuckets = (
+    commerceMerged: boolean,
+): readonly ReportClientTypeBucket[] =>
+    commerceMerged
+        ? REPORT_CLIENT_TYPE_BUCKETS_COMMERCE_MERGED
+        : REPORT_CLIENT_TYPE_BUCKETS;
+
+/**
+ * Коды «Тип Клиента», которые при настройке «в коммерцию» идут в
+ * «коммерсы»: Коммерческие, ИП, физлица, адвокаты (`commerc`, `ip`, `fiz`,
+ * `layer`). Бюджетники — `state`.
+ */
+export const REPORT_CLIENT_TYPE_COMMERCE_CODES: readonly string[] = [
+    PBX_CLIENT_TYPE_CODE.commerc,
+    PBX_CLIENT_TYPE_CODE.ip,
+    PBX_CLIENT_TYPE_CODE.fiz,
+    PBX_CLIENT_TYPE_CODE.layer,
+];
 
 /** Подписи корзин в названиях подколонок. */
 export const REPORT_CLIENT_TYPE_BUCKET_NAMES: Readonly<
@@ -39,17 +77,28 @@ export const REPORT_CLIENT_TYPE_BUCKET_NAMES: Readonly<
     state: 'бюджет',
     commerc: 'коммерсы',
     other: 'прочие',
+    unset: 'тип не задан',
 };
 
 /**
- * Корзина по коду «Тип Клиента» записи: `state` и `commerc` — свои,
- * остальные коды (ИП, физлицо, адвокаты) и пусто — «прочие».
+ * Корзина по коду «Тип Клиента» записи. По умолчанию: `state` и `commerc`
+ * — свои, остальные коды (ИП, физлицо, адвокаты) и пусто — «прочие». С
+ * настройкой «в коммерцию»: `commerc`, `ip`, `fiz`, `layer` — «коммерсы»,
+ * пусто и неизвестный код — «тип не задан».
  */
 export function clientTypeBucketOf(
     code: string | null | undefined,
+    commerceMerged = false,
 ): ReportClientTypeBucket {
-    if (code === 'state' || code === 'commerc') return code;
-    return 'other';
+    if (code === REPORT_CLIENT_TYPE_BUCKET.state) return code;
+    if (commerceMerged) {
+        return code && REPORT_CLIENT_TYPE_COMMERCE_CODES.includes(code)
+            ? REPORT_CLIENT_TYPE_BUCKET.commerc
+            : REPORT_CLIENT_TYPE_BUCKET.unset;
+    }
+    return code === REPORT_CLIENT_TYPE_BUCKET.commerc
+        ? code
+        : REPORT_CLIENT_TYPE_BUCKET.other;
 }
 
 /**

@@ -1,16 +1,6 @@
-import {
-    BadRequestException,
-    Body,
-    Controller,
-    HttpCode,
-    Logger,
-    Post,
-} from '@nestjs/common';
+import { Body, Controller, HttpCode, Logger, Post } from '@nestjs/common';
 import { ApiBody, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { PBXService } from '@/modules/pbx';
-import { QueueDispatcherService } from '@/modules/queue/dispatch/queue-dispatcher.service';
-import { QueueNames } from '@/modules/queue/constants/queue-names.enum';
-import { JobNames } from '@/modules/queue/constants/job-names.enum';
 import { ReportGetRequestDto } from '../dto/kpi-report-request.dto';
 import { KpiReportGetResponseDto } from '../dto/kpi-report-response.dto';
 import { ReportKpiUseCase } from '../use-cases/kpi-report.use-case';
@@ -19,39 +9,17 @@ import { CallingStatisticResponseDto } from '../dto/calling-statistic-response.d
 import { CallingStatisticUseCase } from '../use-cases/kpi-calling-statistic.use-case';
 import { ReportData } from '../../shared/dto/kpi.dto';
 import { ICallingStatisticResult } from '../types/calling-statistic.type';
-import {
-    normalizeReportPeriod,
-    NormalizedReportPeriod,
-    ReportPeriodError,
-} from '../../shared/lib/date-util';
 import { ReportResultCacheService } from '../cache/report-result-cache.service';
-import {
-    CachedReportResponse,
-    toCachedReportResponse,
-} from '../cache/report-cached-response.util';
-import {
-    buildCallingStatJobId,
-    buildCallingStatResultKey,
-    buildKpiReportJobId,
-    buildKpiReportResultKey,
-    buildReportRequestKey,
-    buildReportUsersKey,
-} from '../cache/report-cache-key.util';
-import {
-    CALLING_STAT_CACHE_APP,
-    KPI_JOB_ATTEMPTS,
-    KPI_JOB_BACKOFF_DELAY_MS,
-    KPI_REPORT_CACHE_APP,
-    KPI_REPORT_WS_EVENTS,
-} from '../constants/report-queue.const';
-import { CallingStatisticJob, ReportKpiJob } from '../dto/report-kpi.job.dto';
+import { KPI_REPORT_WS_EVENTS } from '../constants/report-queue.const';
+import { KpiReportQueueService } from '../services/kpi-report-queue.service';
 import { ReportViewSettingsReader } from '../services/report-view-settings.reader';
+import { DayStoreReportSource } from '../../day-store/report-source/day-store-report.source';
 
 /**
  * KPI-отчёт и статистика звонков. Два режима (поле mode):
  *  - queue — «кэш-синхронно + очередь при промахе» (ai/rules/
- *    heavy-endpoint-queue.md): контроллер читает конверт из кэша и ставит
- *    Bull-job; compute только в SalesKpiReportQueueProcessor;
+ *    heavy-endpoint-queue.md): конверт из кэша или Bull-job —
+ *    `KpiReportQueueService`; compute только в SalesKpiReportQueueProcessor;
  *  - sync (default) — легаси-путь старого фронта: расчёт в HTTP-запросе,
  *    сырой массив в ответе. После перевода фронта будет удалён.
  */
@@ -62,9 +30,10 @@ export class KpiReportController {
 
     constructor(
         private readonly pbx: PBXService,
-        private readonly queue: QueueDispatcherService,
         private readonly resultCache: ReportResultCacheService,
         private readonly viewSettings: ReportViewSettingsReader,
+        private readonly dayStore: DayStoreReportSource,
+        private readonly queueMode: KpiReportQueueService,
     ) {}
 
     @Post('get')
@@ -94,7 +63,7 @@ export class KpiReportController {
         @Body() dto: ReportGetRequestDto,
     ): Promise<KpiReportGetResponseDto | ReportData[]> {
         if (dto.mode === 'queue') {
-            return this.handleReportQueue(dto);
+            return this.queueMode.report(dto);
         }
         this.logger.warn(
             `[${dto.domain}] deprecated sync-режим kpi-report/get — ` +
@@ -106,8 +75,13 @@ export class KpiReportController {
             this.pbx,
             this.resultCache,
             await this.viewSettings.read(dto.domain),
+            this.dayStore,
         );
-        return await reportKpiUseCase.generateKpiReport(dto.filters);
+        return await reportKpiUseCase.generateKpiReport(
+            dto.filters,
+            new Date(),
+            { forceRefresh: dto.forceRefresh === true },
+        );
     }
 
     @Post('calling-statistic')
@@ -138,7 +112,7 @@ export class KpiReportController {
         @Body() dto: GetCallingStatisticDto,
     ): Promise<CallingStatisticResponseDto | ICallingStatisticResult[]> {
         if (dto.mode === 'queue') {
-            return this.handleCallingQueue(dto);
+            return this.queueMode.calling(dto);
         }
         this.logger.warn(
             `[${dto.domain}] deprecated sync-режим calling-statistic — ` +
@@ -148,175 +122,10 @@ export class KpiReportController {
         const callingStatisticUseCase = new CallingStatisticUseCase(
             bitrix.api,
             this.resultCache,
+            this.dayStore,
         );
-        return await callingStatisticUseCase.get(dto);
-    }
-
-    private async handleReportQueue(
-        dto: ReportGetRequestDto,
-    ): Promise<KpiReportGetResponseDto> {
-        const period = this.normalizePeriodOr400(
-            dto.filters.dateFrom,
-            dto.filters.dateTo,
-        );
-        const usersKey = buildReportUsersKey(
-            dto.filters.departament.map(user => user.ID),
-        );
-        // Состав колонок зависит от настроек вида отчёта («К исполнению»,
-        // звонки по решению отдельно) — они же в ключе кэша и jobId:
-        // переключение не выдаёт прежний отчёт за новый.
-        const variant = await this.viewSettings.read(dto.domain);
-        const resultKey = buildKpiReportResultKey(
-            period.fromIso,
-            period.toIsoInclusive,
-            usersKey,
-            variant,
-        );
-        const requestKey = buildReportRequestKey(
-            period.fromIso,
-            period.toIsoInclusive,
-            usersKey,
-        );
-
-        const cached = await this.cachedOrDrop<ReportData[]>(
-            KPI_REPORT_CACHE_APP,
-            dto,
-            resultKey,
-            requestKey,
-            period,
-        );
-        if (cached) return cached;
-
-        const jobData: ReportKpiJob = {
-            domain: dto.domain,
-            // Нормализованные даты: воркер детерминирован между ретраями,
-            // легаси- и канон-запросы дают один и тот же job.
-            filters: {
-                ...dto.filters,
-                dateFrom: period.fromIso,
-                dateTo: period.toIsoInclusive,
-            },
-            socketId: dto.socketId,
-            requestKey,
-            resultKey,
-            ...variant,
-        };
-        await this.queue.dispatch(
-            QueueNames.SALES_KPI_REPORT,
-            JobNames.SALES_KPI_REPORT_GENERATE,
-            jobData,
-            buildKpiReportJobId(
-                dto.domain,
-                period.fromIso,
-                period.toIsoInclusive,
-                usersKey,
-                variant,
-            ),
-            this.jobOpts(),
-        );
-        return { status: 'queued', requestKey };
-    }
-
-    private async handleCallingQueue(
-        dto: GetCallingStatisticDto,
-    ): Promise<CallingStatisticResponseDto> {
-        const period = this.normalizePeriodOr400(
-            dto.filters.dateFrom,
-            dto.filters.dateTo,
-        );
-        const usersKey = buildReportUsersKey(
-            dto.filters.departament.map(user => user.ID),
-        );
-        const resultKey = buildCallingStatResultKey(
-            period.fromIso,
-            period.toIsoInclusive,
-            usersKey,
-        );
-        const requestKey = buildReportRequestKey(
-            period.fromIso,
-            period.toIsoInclusive,
-            usersKey,
-        );
-
-        const cached = await this.cachedOrDrop<
-            CallingStatisticResponseDto['data']
-        >(CALLING_STAT_CACHE_APP, dto, resultKey, requestKey, period);
-        if (cached) return cached;
-
-        const jobData: CallingStatisticJob = {
-            domain: dto.domain,
-            filters: {
-                ...dto.filters,
-                dateFrom: period.fromIso,
-                dateTo: period.toIsoInclusive,
-            },
-            socketId: dto.socketId,
-            requestKey,
-            resultKey,
-        };
-        await this.queue.dispatch(
-            QueueNames.SALES_KPI_REPORT,
-            JobNames.SALES_CALLING_STATISTIC,
-            jobData,
-            buildCallingStatJobId(
-                dto.domain,
-                period.fromIso,
-                period.toIsoInclusive,
-                usersKey,
-            ),
-            this.jobOpts(),
-        );
-        return { status: 'queued', requestKey };
-    }
-
-    /**
-     * Готовый ответ из кэша либо null — тогда ставим задачу. forceRefresh
-     * («Пересчитать») кэш не читает и сразу удаляет прежний конверт: повторный
-     * POST поллинга идёт уже без флага и иначе выдал бы старый результат
-     * из долгого кэша за свежий.
-     */
-    private async cachedOrDrop<T>(
-        app: string,
-        dto: { domain: string; forceRefresh?: boolean },
-        resultKey: string,
-        requestKey: string,
-        period: NormalizedReportPeriod,
-    ): Promise<CachedReportResponse<T> | null> {
-        if (dto.forceRefresh === true) {
-            await this.resultCache.drop(app, dto.domain, resultKey);
-            return null;
-        }
-        return toCachedReportResponse(
-            await this.resultCache.getEnvelope<T>(app, dto.domain, resultKey),
-            requestKey,
-            period.toIsoInclusive,
-            new Date(),
-        );
-    }
-
-    private normalizePeriodOr400(
-        dateFrom: string,
-        dateTo: string,
-    ): NormalizedReportPeriod {
-        try {
-            return normalizeReportPeriod(dateFrom, dateTo);
-        } catch (error) {
-            if (error instanceof ReportPeriodError) {
-                throw new BadRequestException(error.message);
-            }
-            throw error;
-        }
-    }
-
-    private jobOpts() {
-        return {
-            attempts: KPI_JOB_ATTEMPTS,
-            backoff: {
-                type: 'fixed' as const,
-                delay: KPI_JOB_BACKOFF_DELAY_MS,
-            },
-            removeOnComplete: true,
-            removeOnFail: true,
-        };
+        return await callingStatisticUseCase.get(dto, {
+            forceRefresh: dto.forceRefresh === true,
+        });
     }
 }

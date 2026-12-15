@@ -257,6 +257,7 @@ describe('PortalViewUseCase: звонки по решению отдельно',
             tasksOverdueEnabled: false,
             tagColumns: [],
             clientTypeSplit: [],
+            clientTypeCommerceMerge: false,
         };
         expect(indicators.forDomain).toHaveBeenLastCalledWith(DOMAIN, switches);
         expect(indicators.breakdownOptions).toHaveBeenLastCalledWith(

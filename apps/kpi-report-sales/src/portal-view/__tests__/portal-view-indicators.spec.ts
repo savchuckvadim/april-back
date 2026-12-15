@@ -317,4 +317,24 @@ describe('PortalViewIndicatorsService', () => {
         expect(view.read).not.toHaveBeenCalled();
         expect(keys).toEqual(expect.arrayContaining(DUE_KEYS));
     });
+
+    it('разрез по типу клиента без флага «в коммерцию» — флаг читается из настроек портала', async () => {
+        const { service, view } = buildService(FIELDS_WITH_PLAN_DATE, false);
+        const full = {
+            dueEnabled: false,
+            decisionCallsEnabled: false,
+            tasksOverdueEnabled: false,
+            tagColumns: [],
+            clientTypeSplit: ['xo'],
+        };
+
+        await service.forDomain(DOMAIN, full);
+        expect(view.read).toHaveBeenCalledTimes(1);
+
+        await service.forDomain(DOMAIN, {
+            ...full,
+            clientTypeCommerceMerge: true,
+        });
+        expect(view.read).toHaveBeenCalledTimes(1);
+    });
 });

@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { PBXModule } from 'src/modules/pbx/pbx.module';
 import { QueueModule } from 'src/modules/queue/queue.module';
 import { WsModule } from '@/core/ws/ws.module';
+import { DayStoreReportSourceModule } from '../day-store/day-store-report-source.module';
 import { KpiAirtimeController } from './controllers/kpi-airtime.controller';
 import { AirtimeCacheController } from './controllers/airtime-cache.controller';
 import { AirtimeCacheService } from './cache/airtime-cache.service';
@@ -25,7 +26,9 @@ import { AirtimeQueueProcessor } from './queue/airtime-queue.processor';
  * AppCacheService приходит из глобального AppCacheModule root-модуля.
  */
 @Module({
-    imports: [PBXModule, QueueModule, WsModule],
+    // DayStoreReportSourceModule — эфир из хранилища показателей по дням
+    // (режим `on`, период целиком в прошлом).
+    imports: [PBXModule, QueueModule, WsModule, DayStoreReportSourceModule],
     controllers: [KpiAirtimeController, AirtimeCacheController],
     providers: [
         AirtimeCacheService,

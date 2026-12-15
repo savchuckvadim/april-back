@@ -714,6 +714,13 @@ model Portal {
   onecPaymentAllocations         OnecPaymentAllocation[]
   onecCatalogItems               OnecCatalogItem[]
   onecMappings                   OnecMapping[]
+  kpiEventFacts                  KpiEventFact[]
+  kpiCallFacts                   KpiCallFact[]
+  kpiDayValues                   KpiDayValue[]
+  kpiDaySyncs                    KpiDaySync[]
+  kpiPlanNorms                   KpiPlanNorm[]
+  kpiPlanDays                    KpiPlanDay[]
+  kpiPlanOverrides               KpiPlanOverride[]
 
   @@index([client_id], map: "portals_client_id_foreign")
   @@map("portals")
@@ -932,6 +939,187 @@ model OnecMapping {
   @@unique([portalId, entityType, entityCode, catalog], map: "onec_mappings_portal_entity_catalog_unique")
   @@index([portalId, catalog, itemKey], map: "onec_mappings_portal_catalog_item_index")
   @@map("onec_mappings")
+}
+
+/// Копия записей списка «ОП KPI» портала (миграция online
+/// 2026_12_14_150000_create_kpi_day_store_and_plans). Одна строка на элемент
+/// списка; день перечитывается целиком (удалить и вставить заново). eventAt —
+/// МЕСТНОЕ время портала, как оно записано в Битриксе; eventDay и eventHour —
+/// его части. Коды тип/действие/статусы — коды пунктов списка, не id Битрикса.
+model KpiEventFact {
+  id             String    @id @db.Char(36)
+  portalId       BigInt    @map("portal_id") @db.UnsignedBigInt
+  /// id элемента списка «ОП KPI» в Битриксе
+  elementId      BigInt    @map("element_id") @db.UnsignedBigInt
+  eventAt        DateTime  @map("event_at") @db.DateTime(0)
+  eventDay       DateTime  @map("event_day") @db.Date
+  eventHour      Int       @map("event_hour") @db.UnsignedTinyInt
+  /// «дата следующей коммуникации»
+  planAt         DateTime? @map("plan_at") @db.DateTime(0)
+  planDay        DateTime? @map("plan_day") @db.Date
+  responsibleId  Int?      @map("responsible_id") @db.UnsignedInt
+  eventType      String    @map("event_type") @db.VarChar(40)
+  eventAction    String    @map("event_action") @db.VarChar(40)
+  workStatus     String?   @map("work_status") @db.VarChar(40)
+  resultStatus   String?   @map("result_status") @db.VarChar(40)
+  noresultReason String?   @map("noresult_reason") @db.VarChar(40)
+  failReason     String?   @map("fail_reason") @db.VarChar(40)
+  clientType     String?   @map("client_type") @db.VarChar(20)
+  /// коды признаков события (поле «Признаки события»)
+  tags           Json?
+  /// откуда клиент пришёл (заполняется после решений по источникам)
+  source         String?   @db.VarChar(40)
+  companyId      Int?      @map("company_id") @db.UnsignedInt
+  dealId         Int?      @map("deal_id") @db.UnsignedInt
+  leadId         Int?      @map("lead_id") @db.UnsignedInt
+  contactId      Int?      @map("contact_id") @db.UnsignedInt
+  syncedAt       DateTime? @map("synced_at") @db.Timestamp(0)
+
+  portal Portal @relation(fields: [portalId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "kpi_event_facts_portal_id_foreign")
+
+  @@unique([portalId, elementId], map: "kpi_event_facts_portal_element_unique")
+  @@index([portalId, eventDay, responsibleId], map: "kpi_event_facts_portal_day_user_index")
+  @@index([portalId, planDay], map: "kpi_event_facts_portal_plan_day_index")
+  @@map("kpi_event_facts")
+}
+
+/// Телефония по часам (миграция 2026_12_14_150000): день × час × сотрудник.
+/// Число звонков по порогам длительности (как бакеты статистики звонков
+/// отчёта) и секунды разговоров (эфирное время).
+model KpiCallFact {
+  id            String    @id @db.Char(36)
+  portalId      BigInt    @map("portal_id") @db.UnsignedBigInt
+  day           DateTime  @db.Date
+  hour          Int       @db.UnsignedTinyInt
+  userId        Int       @map("user_id") @db.UnsignedInt
+  callsAll      Int       @default(0) @map("calls_all") @db.UnsignedInt
+  calls30       Int       @default(0) @map("calls_30") @db.UnsignedInt
+  calls60       Int       @default(0) @map("calls_60") @db.UnsignedInt
+  calls180      Int       @default(0) @map("calls_180") @db.UnsignedInt
+  calls300      Int       @default(0) @map("calls_300") @db.UnsignedInt
+  calls600      Int       @default(0) @map("calls_600") @db.UnsignedInt
+  secondsIn     Int       @default(0) @map("seconds_in") @db.UnsignedInt
+  secondsOut    Int       @default(0) @map("seconds_out") @db.UnsignedInt
+  /// звонки длиннее 0 с любого типа (раздел «Эфирное время»)
+  callsAnswered Int       @default(0) @map("calls_answered") @db.UnsignedInt
+  callsIn       Int       @default(0) @map("calls_in") @db.UnsignedInt
+  callsOut      Int       @default(0) @map("calls_out") @db.UnsignedInt
+  /// секунды всех типов звонков
+  secondsAll    Int       @default(0) @map("seconds_all") @db.UnsignedInt
+  syncedAt      DateTime? @map("synced_at") @db.Timestamp(0)
+
+  portal Portal @relation(fields: [portalId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "kpi_call_facts_portal_id_foreign")
+
+  @@unique([portalId, day, hour, userId], map: "kpi_call_facts_portal_day_hour_user_unique")
+  @@map("kpi_call_facts")
+}
+
+/// Прочие дневные числа сотрудника (миграция 2026_12_14_150000): просрочки
+/// по задачам, зафиксированный план закрытого дня и т. п.
+model KpiDayValue {
+  id        String    @id @db.Char(36)
+  createdAt DateTime? @map("created_at") @db.Timestamp(0)
+  updatedAt DateTime? @map("updated_at") @db.Timestamp(0)
+
+  portalId BigInt   @map("portal_id") @db.UnsignedBigInt
+  day      DateTime @db.Date
+  userId   Int      @map("user_id") @db.UnsignedInt
+  code     String   @db.VarChar(64)
+  value    Decimal  @db.Decimal(14, 2)
+
+  portal Portal @relation(fields: [portalId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "kpi_day_values_portal_id_foreign")
+
+  @@unique([portalId, day, userId, code], map: "kpi_day_values_portal_day_user_code_unique")
+  @@map("kpi_day_values")
+}
+
+/// Состояние загрузки дня по источнику (миграция 2026_12_14_150000).
+model KpiDaySync {
+  id        String    @id @db.Char(36)
+  createdAt DateTime? @map("created_at") @db.Timestamp(0)
+  updatedAt DateTime? @map("updated_at") @db.Timestamp(0)
+
+  portalId    BigInt    @map("portal_id") @db.UnsignedBigInt
+  day         DateTime  @db.Date
+  /// events | calls | tasks
+  source      String    @db.VarChar(20)
+  /// ok | error
+  status      String    @db.VarChar(20)
+  rowsCount   Int       @default(0) @map("rows_count") @db.UnsignedInt
+  syncedAt    DateTime? @map("synced_at") @db.Timestamp(0)
+  /// день закрыт: ночная перечитка прошла, дальше только «Пересчитать»
+  closedAt    DateTime? @map("closed_at") @db.Timestamp(0)
+  error       String?   @db.Text
+  /// итог сверки старого и нового счёта отчёта
+  checkResult Json?     @map("check_result")
+
+  portal Portal @relation(fields: [portalId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "kpi_day_sync_portal_id_foreign")
+
+  @@unique([portalId, day, source], map: "kpi_day_sync_portal_day_source_unique")
+  @@map("kpi_day_sync")
+}
+
+/// Норма планового показателя (миграция 2026_12_14_150000). Новая норма —
+/// новая строка с validFrom, старые остаются. userId = null — для всех.
+model KpiPlanNorm {
+  id        String    @id @db.Char(36)
+  createdAt DateTime? @map("created_at") @db.Timestamp(0)
+  updatedAt DateTime? @map("updated_at") @db.Timestamp(0)
+
+  portalId      BigInt   @map("portal_id") @db.UnsignedBigInt
+  userId        Int?     @map("user_id") @db.UnsignedInt
+  indicatorCode String   @map("indicator_code") @db.VarChar(64)
+  /// day | week | month | quarter | year
+  periodUnit    String   @map("period_unit") @db.VarChar(10)
+  value         Decimal  @db.Decimal(14, 2)
+  validFrom     DateTime @map("valid_from") @db.Date
+  createdBy     Int?     @map("created_by") @db.UnsignedInt
+
+  portal Portal @relation(fields: [portalId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "kpi_plan_norms_portal_id_foreign")
+
+  @@index([portalId, indicatorCode, userId, validFrom], map: "kpi_plan_norms_lookup_index")
+  @@map("kpi_plan_norms")
+}
+
+/// День сотрудника для планов (миграция 2026_12_14_150000): доля рабочего
+/// дня (1 — был, 0.5 — полдня, 0 — не было), причина и комментарий.
+model KpiPlanDay {
+  id        String    @id @db.Char(36)
+  createdAt DateTime? @map("created_at") @db.Timestamp(0)
+  updatedAt DateTime? @map("updated_at") @db.Timestamp(0)
+
+  portalId  BigInt   @map("portal_id") @db.UnsignedBigInt
+  userId    Int      @map("user_id") @db.UnsignedInt
+  day       DateTime @db.Date
+  share     Decimal  @default(1.00) @db.Decimal(3, 2)
+  reason    String?  @db.VarChar(32)
+  comment   String?  @db.Text
+  updatedBy Int?     @map("updated_by") @db.UnsignedInt
+
+  portal Portal @relation(fields: [portalId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "kpi_plan_days_portal_id_foreign")
+
+  @@unique([portalId, userId, day], map: "kpi_plan_days_portal_user_day_unique")
+  @@map("kpi_plan_days")
+}
+
+/// Точечная правка плана одного показателя на дату (миграция 2026_12_14_150000).
+model KpiPlanOverride {
+  id        String    @id @db.Char(36)
+  createdAt DateTime? @map("created_at") @db.Timestamp(0)
+  updatedAt DateTime? @map("updated_at") @db.Timestamp(0)
+
+  portalId      BigInt   @map("portal_id") @db.UnsignedBigInt
+  userId        Int      @map("user_id") @db.UnsignedInt
+  day           DateTime @db.Date
+  indicatorCode String   @map("indicator_code") @db.VarChar(64)
+  value         Decimal  @db.Decimal(14, 2)
+  comment       String?  @db.VarChar(255)
+  updatedBy     Int?     @map("updated_by") @db.UnsignedInt
+
+  portal Portal @relation(fields: [portalId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "kpi_plan_overrides_portal_id_foreign")
+
+  @@unique([portalId, userId, day, indicatorCode], map: "kpi_plan_overrides_portal_user_day_code_unique")
+  @@map("kpi_plan_overrides")
 }
 
 /// Членство учётной записи кабинета клиента (`users`) в портале (libs/cabinet):

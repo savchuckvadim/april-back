@@ -7,6 +7,8 @@ import { WsService } from '@/core/ws';
 import { PBXService } from '@/modules/pbx';
 import { ReportKpiUseCase } from '../use-cases/kpi-report.use-case';
 import { CallingStatisticUseCase } from '../use-cases/kpi-calling-statistic.use-case';
+import { ReportRecountMarkService } from '../cache/report-recount-mark.service';
+import { ReportRecountGuard } from './report-recount.guard';
 import { ReportResultCacheService } from '../cache/report-result-cache.service';
 import { buildReportDonePayload } from '../cache/report-done-payload.util';
 import { normalizeReportPeriod } from '../../shared/lib/date-util';
@@ -18,6 +20,11 @@ import {
 } from '../constants/report-queue.const';
 import { CallingStatisticJob, ReportKpiJob } from '../dto/report-kpi.job.dto';
 import { resolveReportViewOptions } from '../lib/report-view-options';
+import {
+    DayStoreCheckDispatcher,
+    type DayStoreReportForCheck,
+} from '../../day-store/services/day-store-check-dispatcher.service';
+import { DayStoreReportSource } from '../../day-store/report-source/day-store-report.source';
 
 /**
  * Воркер KPI-отчёта и статистики звонков (очередь SALES_KPI_REPORT,
@@ -29,6 +36,16 @@ import { resolveReportViewOptions } from '../lib/report-view-options';
  * попытке — error-конверт в кэш (короткий TTL: поллинг получает status
  * error вместо вечного queued) + WS `*:error`; исключение всегда
  * пробрасывается — job честно failed.
+ *
+ * Сверка с хранилищем показателей по дням (режим портала не off, период
+ * целиком в закрытых днях) — после записи результата и WS ставится
+ * отдельной джобой в очередь хранилища; сбой постановки отчёт не роняет.
+ * Отчёт, посчитанный из хранилища (режим `on`), не сверяется — сравнивать
+ * его не с чем.
+ *
+ * «Пересчитать» в режиме хранилища `on` (`ReportRecountGuard`): обычная
+ * задача не пишет кэш, «готово» и error-конверт поверх пересчёта; задача
+ * пересчёта продлевает и снимает свою отметку. Режим не `on` — как раньше.
  */
 @Processor(QueueNames.SALES_KPI_REPORT)
 export class SalesKpiReportQueueProcessor {
@@ -38,23 +55,35 @@ export class SalesKpiReportQueueProcessor {
         private readonly ws: WsService,
         private readonly pbx: PBXService,
         private readonly resultCache: ReportResultCacheService,
+        private readonly dayStoreChecks: DayStoreCheckDispatcher,
+        private readonly dayStore: DayStoreReportSource,
+        private readonly recounts: ReportRecountMarkService,
     ) {}
 
     @Process(JobNames.SALES_KPI_REPORT_GENERATE)
     async handleReport(job: Job<ReportKpiJob>): Promise<void> {
         const { domain, filters, socketId, requestKey } = job.data;
         this.logger.log(`SALES_KPI_REPORT_GENERATE: ${domain}`);
+        const recount = this.recountOf(job, KPI_REPORT_CACHE_APP);
         try {
+            await recount.start();
             const useCase = new ReportKpiUseCase();
             // Флаги вида отчёта — из задачи: контроллер прочитал настройки
             // и заложил их в resultKey, воркер считает ровно тот же вариант.
+            const view = resolveReportViewOptions(job.data);
             await useCase.init(
                 domain,
                 this.pbx,
-                this.resultCache,
-                resolveReportViewOptions(job.data),
+                recount.cache(this.resultCache),
+                view,
+                this.dayStore,
             );
-            const data = await useCase.generateKpiReport(filters);
+            const data = await useCase.generateKpiReport(filters, new Date(), {
+                forceRefresh: job.data.forceRefresh === true,
+                dayStore: job.data.dayStore === true,
+            });
+            if (await recount.superseded()) return;
+            await recount.finish();
             this.notify(
                 socketId,
                 KPI_REPORT_WS_EVENTS.REPORT_DONE,
@@ -68,6 +97,16 @@ export class SalesKpiReportQueueProcessor {
                     new Date(),
                 ),
             );
+            // Результат уже записан и отправлен — сверка отдельной джобой
+            // (отчёт из хранилища сверять не с чем).
+            if (useCase.computedFromStore()) return;
+            await this.enqueueDayStoreCheck(domain, () => ({
+                domain,
+                filters,
+                report: data,
+                view,
+                truncated: useCase.truncatedCells(),
+            }));
         } catch (error) {
             await this.handleFailure(
                 job,
@@ -83,12 +122,23 @@ export class SalesKpiReportQueueProcessor {
     async handleCallingStatistic(job: Job<CallingStatisticJob>): Promise<void> {
         const { domain, filters, socketId, requestKey } = job.data;
         this.logger.log(`SALES_CALLING_STATISTIC: ${domain}`);
+        const recount = this.recountOf(job, CALLING_STAT_CACHE_APP);
         try {
+            await recount.start();
             const { bitrix } = await this.pbx.init(domain);
             const data = await new CallingStatisticUseCase(
                 bitrix.api,
-                this.resultCache,
-            ).get({ domain, filters });
+                recount.cache(this.resultCache),
+                this.dayStore,
+            ).get(
+                { domain, filters },
+                {
+                    forceRefresh: job.data.forceRefresh === true,
+                    dayStore: job.data.dayStore === true,
+                },
+            );
+            if (await recount.superseded()) return;
+            await recount.finish();
             this.notify(
                 socketId,
                 KPI_REPORT_WS_EVENTS.CALLING_DONE,
@@ -109,6 +159,28 @@ export class SalesKpiReportQueueProcessor {
             );
             throw error;
         }
+    }
+
+    /** Постановка сверки с хранилищем; сбой — только в журнал. */
+    private async enqueueDayStoreCheck(
+        domain: string,
+        input: () => DayStoreReportForCheck,
+    ): Promise<void> {
+        try {
+            await this.dayStoreChecks.enqueueFromReport(input());
+        } catch (error) {
+            this.logger.warn(
+                `[${domain}] сверка с хранилищем не поставлена: ${(error as Error).message}`,
+            );
+        }
+    }
+
+    /** «Пересчитать» для этой задачи (только режим хранилища `on`). */
+    private recountOf(
+        job: Job<ReportKpiJob | CallingStatisticJob>,
+        app: string,
+    ): ReportRecountGuard {
+        return new ReportRecountGuard(this.recounts, this.logger, job, app);
     }
 
     private notify(
@@ -136,6 +208,9 @@ export class SalesKpiReportQueueProcessor {
                 `${attempts}): ${message}`,
         );
         if (!isFinalAttempt) return;
+        const recount = this.recountOf(job, cacheApp);
+        if (await recount.superseded()) return;
+        await recount.finish();
 
         await this.resultCache.setError(
             cacheApp,

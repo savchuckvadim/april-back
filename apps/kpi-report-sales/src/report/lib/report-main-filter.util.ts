@@ -17,6 +17,34 @@ export interface ReportBatchFields {
 }
 
 /**
+ * Команда считает ГРУППУ «Звонок» — все её типы на портале (холодный,
+ * входящий, звонок, в работе, в деньгах), а не один тип. Отдельные колонки
+ * звонка по решению считаются своим типом.
+ */
+export function isGroupedCallAction(action: Filter): boolean {
+    return (
+        isCallEventType(String(action.actionTypeItem.code)) &&
+        !isDecisionCallInnerCode(action.innerCode)
+    );
+}
+
+/**
+ * Пункты типа события, которые считает команда действия: у группы
+ * «Звонок» — все типы этой колонки (`innerCode`) среди действий портала,
+ * иначе — свой тип. Общее для фильтра Битрикса (по bitrixId) и счёта из
+ * хранилища показателей (по кодам).
+ */
+export function actionTypeItemsOf(
+    action: Filter,
+    actions: readonly Filter[],
+): FieldItem[] {
+    if (!isGroupedCallAction(action)) return [action.actionTypeItem];
+    return actions
+        .filter(entry => entry.innerCode === action.innerCode)
+        .map(entry => entry.actionTypeItem);
+}
+
+/**
  * Фильтр по типу события команды: для группы «Звонок» — все её типы на
  * портале (холодный, входящий, звонок, в работе, в деньгах) одним
  * IN-списком, иначе часть записей выпадала бы из отчёта; для остальных (и
@@ -26,15 +54,10 @@ export function actionTypeFilter(
     action: Filter,
     actions: readonly Filter[],
 ): FieldItem['bitrixId'] | FieldItem['bitrixId'][] {
-    if (
-        !isCallEventType(String(action.actionTypeItem.code)) ||
-        isDecisionCallInnerCode(action.innerCode)
-    ) {
+    if (!isGroupedCallAction(action)) {
         return action.actionTypeItem.bitrixId;
     }
-    return actions
-        .filter(entry => entry.innerCode === action.innerCode)
-        .map(entry => entry.actionTypeItem.bitrixId);
+    return actionTypeItemsOf(action, actions).map(item => item.bitrixId);
 }
 
 /**

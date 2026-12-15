@@ -6,12 +6,14 @@ import { ReportKpiUseCase } from '../../report/use-cases/kpi-report.use-case';
 import { CallingStatisticUseCase } from '../../report/use-cases/kpi-calling-statistic.use-case';
 import { ReportResultCacheService } from '../../report/cache/report-result-cache.service';
 import { ReportViewSettingsReader } from '../../report';
+import { DayStoreReportSource } from '../../day-store/report-source/day-store-report.source';
 import { ClosedSalesUseCase } from '../../sales-finance/domain/use-cases/closed-sales.use-case';
 import { HotClientsUseCase } from '../../sales-finance/domain/use-cases/hot-clients.use-case';
 import { SalesFinanceCacheService } from '../../sales-finance/cache/sales-finance-cache.service';
 import { SALES_HOT_THRESHOLDS } from '../../sales-finance/constants/sales-finance.const';
 import { AirtimeStatisticUseCase } from '../../airtime/use-cases/kpi-airtime.use-case';
 import { AirtimeCacheService } from '../../airtime/cache/airtime-cache.service';
+import { storedAirtime } from '../../airtime/lib/airtime-from-store.util';
 import { ReportData } from '../../shared/dto/kpi.dto';
 import { ShareLinkFilterSnapshotDto } from '../dto/share-link.dto';
 
@@ -53,6 +55,7 @@ export class ShareLinkSnapshotService {
         private readonly pbx: PBXService,
         private readonly appCache: AppCacheService,
         private readonly viewSettings: ReportViewSettingsReader,
+        private readonly dayStore: DayStoreReportSource,
     ) {}
 
     /** Полная регенерация снимка + запись в кэш. */
@@ -66,14 +69,16 @@ export class ShareLinkSnapshotService {
         // (прецедент — ручные new SalesFinanceCacheService/AirtimeCacheService ниже).
         const resultCache = new ReportResultCacheService(this.appCache);
 
-        // Те же колонки, что видит портал: «К исполнению» и звонки по
-        // решению отдельно — по его настройкам.
+        // Те же колонки и тот же источник, что видит портал: «К исполнению»
+        // и звонки по решению отдельно — по его настройкам, в режиме
+        // хранилища `on` — числа из хранилища (как в отчёте).
         const reportUseCase = new ReportKpiUseCase();
         await reportUseCase.init(
             link.domain,
             this.pbx,
             resultCache,
             await this.viewSettings.read(link.domain),
+            this.dayStore,
         );
         const report = await reportUseCase.generateKpiReport(
             snapshot.reportFilters,
@@ -87,6 +92,7 @@ export class ShareLinkSnapshotService {
             const callingUseCase = new CallingStatisticUseCase(
                 bitrix.api,
                 resultCache,
+                this.dayStore,
             );
             callings = (await callingUseCase.get({
                 domain: link.domain,
@@ -172,6 +178,19 @@ export class ShareLinkSnapshotService {
         if (!filters?.departament?.length) return null;
 
         try {
+            const departament = filters.departament.map(user => ({
+                ID: String(user.ID ?? ''),
+                NAME: user.NAME ?? '',
+                LAST_NAME: user.LAST_NAME ?? '',
+            }));
+            // Режим хранилища `on` и закрытый период — эфир из хранилища.
+            const stored = await storedAirtime(this.dayStore, {
+                domain: link.domain,
+                dateFrom: filters.dateFrom,
+                dateTo: filters.dateTo,
+                departament,
+            });
+            if (stored) return stored;
             const { bitrix } = await this.pbx.init(link.domain);
             // Кэш месячных ячеек ускоряет и генерацию, и 15-минутный refresh
             // снимков (прецедент ручного new — SalesFinanceCacheService выше).
@@ -186,11 +205,7 @@ export class ShareLinkSnapshotService {
                 filters: {
                     dateFrom: filters.dateFrom,
                     dateTo: filters.dateTo,
-                    departament: filters.departament.map(user => ({
-                        ID: String(user.ID ?? ''),
-                        NAME: user.NAME ?? '',
-                        LAST_NAME: user.LAST_NAME ?? '',
-                    })),
+                    departament,
                 },
             });
         } catch (error) {

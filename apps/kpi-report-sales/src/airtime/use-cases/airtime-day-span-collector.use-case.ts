@@ -106,6 +106,7 @@ export class AirtimeDaySpanCollectorUseCase {
             buildAirtimeFilter(undefined, fetchFrom, nextDay(fetchTo)),
             AIRTIME_JOB_MAX_ROWS,
             this.logger,
+            { portal: this.domain },
         );
 
         const fetchedDays = enumerateDates(fetchFrom, fetchTo);
@@ -127,6 +128,7 @@ export class AirtimeDaySpanCollectorUseCase {
             buildAirtimeFilter(undefined, today, nextDay(today)),
             AIRTIME_JOB_MAX_ROWS,
             this.logger,
+            { portal: this.domain },
         );
 
         const cells = aggregateRowsToDayCellsAllUsers(rows, [today]);

@@ -19,6 +19,8 @@ export interface IAirtimeUser {
 
 /** Строка ответа voximplant.statistic.get (минимально необходимые поля). */
 export interface VoximplantAirtimeRow {
+    /** Ключ строки статистики: повторы на стыке страниц отбрасываются по нему. */
+    ID?: string | number;
     CALL_ID: string;
     PORTAL_USER_ID?: string | number;
     CALL_DURATION?: string | number;
@@ -31,6 +33,8 @@ export interface VoximplantStatisticEnvelope {
     result?: VoximplantAirtimeRow[];
     next?: number;
     total?: number;
+    /** Время выполнения: `operating` — сколько метод отработал в окне лимита. */
+    time?: { operating?: number; operating_reset_at?: number };
 }
 
 /**
@@ -45,6 +49,21 @@ export type VoximplantAirtimeFilter = {
     '<CALL_START_DATE': string;
     '>CALL_DURATION': number;
 };
+
+/**
+ * Окно выборки строк статистики БЕЗ порога длительности (все звонки, и
+ * с длительностью 0): хранилище показателей по дням считает и «наборы
+ * номера». Границы строгие, как у эфира; верхней может не быть.
+ */
+export type VoximplantWindowFilter = {
+    '>CALL_START_DATE': string;
+    '<CALL_START_DATE'?: string;
+};
+
+/** Любой фильтр пагинированной выгрузки строк. */
+export type VoximplantRowsFilter =
+    | VoximplantAirtimeFilter
+    | VoximplantWindowFilter;
 
 /** Счётчики одного направления (входящие или исходящие). */
 export interface IAirtimeDirectionStat {

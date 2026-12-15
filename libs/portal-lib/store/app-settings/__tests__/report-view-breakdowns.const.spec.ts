@@ -30,6 +30,16 @@ describe('подколонки отчёта: коды', () => {
         expect(clientTypeBucketOf('')).toBe('other');
         expect(clientTypeBucketOf(null)).toBe('other');
     });
+
+    it('«ИП, физлица, адвокаты — в коммерцию»: они — коммерсы, пусто и неизвестный код — «тип не задан»', () => {
+        expect(clientTypeBucketOf('state', true)).toBe('state');
+        for (const code of ['commerc', 'ip', 'fiz', 'layer']) {
+            expect(clientTypeBucketOf(code, true)).toBe('commerc');
+        }
+        expect(clientTypeBucketOf('', true)).toBe('unset');
+        expect(clientTypeBucketOf(null, true)).toBe('unset');
+        expect(clientTypeBucketOf('unknown', true)).toBe('unset');
+    });
 });
 
 describe('report_view_tag_columns', () => {

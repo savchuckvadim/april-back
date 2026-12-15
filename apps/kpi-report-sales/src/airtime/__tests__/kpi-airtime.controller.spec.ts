@@ -81,6 +81,14 @@ const createMocks = () => ({
         ),
     },
     dispatch: { dispatchMissing: jest.fn(() => Promise.resolve(1)) },
+    /** Хранилище показателей по дням: по умолчанию режим не `on`. */
+    dayStore: {
+        isOn: jest.fn(() => Promise.resolve(false)),
+        callCounts: jest.fn(() => Promise.resolve(null)),
+        requestReread: jest.fn(() => Promise.resolve()),
+        /** Перечитки по «Пересчитать» не идёт. */
+        rereading: jest.fn(() => Promise.resolve(false)),
+    },
 });
 
 const createController = (mocks: ReturnType<typeof createMocks>) =>
@@ -89,6 +97,7 @@ const createController = (mocks: ReturnType<typeof createMocks>) =>
         mocks.airtimeCache as never,
         mocks.assembly as never,
         mocks.dispatch as never,
+        mocks.dayStore as never,
     );
 
 describe('KpiAirtimeController', () => {
@@ -241,5 +250,49 @@ describe('KpiAirtimeController', () => {
             ),
         ).rejects.toBeInstanceOf(BadRequestException);
         expect(mocks.dispatch.dispatchMissing).not.toHaveBeenCalled();
+    });
+
+    it('режим хранилища on, период в прошлом — эфир из хранилища (только база), без партиций и Битрикса', async () => {
+        const mocks = createMocks();
+        mocks.dayStore.isOn.mockResolvedValue(true);
+        mocks.dayStore.callCounts.mockResolvedValue(
+            new Map([
+                [
+                    1,
+                    {
+                        callsAll: 9,
+                        calls30: 0,
+                        calls60: 0,
+                        calls180: 0,
+                        calls300: 0,
+                        calls600: 0,
+                        secondsIn: 40,
+                        secondsOut: 100,
+                        callsAnswered: 5,
+                        callsIn: 2,
+                        callsOut: 3,
+                        secondsAll: 150,
+                    },
+                ],
+            ]) as never,
+        );
+        const controller = createController(mocks);
+
+        const result = await controller.getAirtimeStatistic(
+            createDto({ mode: 'queue' }),
+        );
+
+        expect(result.status).toBe('ready');
+        expect(mocks.assembly.checkReadiness).not.toHaveBeenCalled();
+        expect(mocks.pbx.init).not.toHaveBeenCalled();
+        const ivan = result.users.find(user => user.user.ID === '1');
+        expect(ivan).toEqual(
+            expect.objectContaining({
+                callsCount: 5,
+                airtimeSeconds: 150,
+                incoming: { count: 2, seconds: 40 },
+                outgoing: { count: 3, seconds: 100 },
+            }),
+        );
     });
 });

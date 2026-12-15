@@ -104,5 +104,6 @@ export const PORTAL_VIEW_FIELD_LABELS = {
     tasksOverdueEnabled: 'просрочки по задачам',
     tagColumns: 'подколонки признаков',
     clientTypeSplit: 'разрез по типу клиента',
+    clientTypeCommerceMerge: 'ИП, физлица и адвокаты — коммерция',
     callView: 'вид разбора звонка',
 } as const;

@@ -1,3 +1,4 @@
+import { ForbiddenException } from '@nestjs/common';
 import type { PortalViewSaveRequestDto } from '../dto/portal-view-request.dto';
 import {
     breakdownsViewFromSettings,
@@ -8,6 +9,7 @@ import {
     DEFAULT_VIEW,
     DOMAIN,
     GROUP_ACCESS,
+    MANAGER_ACCESS,
     settingValues,
     USER_ID,
 } from './portal-view.fixtures';
@@ -111,6 +113,45 @@ describe('PortalViewUseCase: подколонки и просрочки', () => 
             ],
             clientTypeSplit: ['call_done__tag__taken_to_work'],
         });
+    });
+
+    it('save: «ИП, физлица и адвокаты — коммерция» пишется в свой ключ, каталог — с флагом из запроса', async () => {
+        const { useCase, writer, indicators } = buildUseCase(GROUP_ACCESS);
+
+        await useCase.save(
+            saveRequest({
+                clientTypeSplit: ['call_done'],
+                clientTypeCommerceMerge: true,
+            }),
+        );
+
+        expect(writer.write).toHaveBeenCalledWith(
+            DOMAIN,
+            expect.objectContaining({
+                reportViewClientTypeSplit: 'call_done',
+                reportViewClientTypeCommerceMerge: true,
+            }),
+        );
+        expect(indicators.forDomain).toHaveBeenCalledWith(DOMAIN, {
+            clientTypeSplit: ['call_done'],
+            clientTypeCommerceMerge: true,
+        });
+
+        await useCase.save(saveRequest({ clientTypeCommerceMerge: false }));
+        expect(writer.write).toHaveBeenLastCalledWith(
+            DOMAIN,
+            expect.objectContaining({
+                reportViewClientTypeCommerceMerge: false,
+            }),
+        );
+    });
+
+    it('save: «коммерция» — то же право, что у разреза: менеджеру нельзя', async () => {
+        const { useCase, writer } = buildUseCase(MANAGER_ACCESS);
+        await expect(
+            useCase.save(saveRequest({ clientTypeCommerceMerge: true })),
+        ).rejects.toBeInstanceOf(ForbiddenException);
+        expect(writer.write).not.toHaveBeenCalled();
     });
 
     it('get: признаки и показатели для подколонок — в вариантах', async () => {

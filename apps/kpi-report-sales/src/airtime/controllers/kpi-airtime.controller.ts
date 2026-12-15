@@ -21,6 +21,8 @@ import { AirtimeDispatchService } from '../services/airtime-dispatch.service';
 import { parseDepartamentUserIds } from '../lib/airtime-cell.util';
 import { buildAirtimeRequestKey } from '../queue/airtime-job-id.util';
 import type { AirtimeReadiness } from '../services/airtime-assembly.service';
+import { storedAirtime } from '../lib/airtime-from-store.util';
+import { DayStoreReportSource } from '../../day-store/report-source/day-store-report.source';
 
 /**
  * Отчёт «эфирное время» — альтернатива счётной статистике
@@ -43,6 +45,7 @@ export class KpiAirtimeController {
         private readonly airtimeCache: AirtimeCacheService,
         private readonly assembly: AirtimeAssemblyService,
         private readonly dispatch: AirtimeDispatchService,
+        private readonly dayStore: DayStoreReportSource,
     ) {}
 
     @Post('get')
@@ -88,6 +91,12 @@ export class KpiAirtimeController {
     private async handleLegacySync(
         dto: GetAirtimeStatisticDto,
     ): Promise<AirtimeStatisticResponseDto> {
+        const stored = await this.fromStore(
+            dto,
+            dto.filters.dateFrom,
+            dto.filters.dateTo,
+        );
+        if (stored) return stored;
         const { dateFrom, dateTo } = dto.filters;
         if (dateFrom.slice(0, 7) !== dateTo.slice(0, 7)) {
             this.logger.warn(
@@ -125,6 +134,9 @@ export class KpiAirtimeController {
             toIso,
             parseDepartamentUserIds(dto.filters.departament),
         );
+
+        const stored = await this.fromStore(dto, fromIso, toIso);
+        if (stored) return { ...stored, status: 'ready', requestKey };
 
         const readiness = await this.assembly.checkReadiness(
             domain,
@@ -180,6 +192,24 @@ export class KpiAirtimeController {
                   }
                 : {}),
         };
+    }
+
+    /**
+     * Режим хранилища `on`, период целиком в прошлом и дни готовы — эфир из
+     * хранилища (только база, без Битрикса); иначе null — как раньше.
+     */
+    private fromStore(
+        dto: GetAirtimeStatisticDto,
+        dateFrom: string,
+        dateTo: string,
+    ) {
+        return storedAirtime(this.dayStore, {
+            domain: dto.domain,
+            dateFrom,
+            dateTo,
+            departament: dto.filters.departament,
+            forceRefresh: dto.forceRefresh === true,
+        });
     }
 
     /**

@@ -32,6 +32,7 @@ export const PORTAL_VIEW_SETTING_KEYS = [
     'reportViewTasksOverdue',
     'reportViewTagColumns',
     'reportViewClientTypeSplit',
+    'reportViewClientTypeCommerceMerge',
     'reportViewUpdatedBy',
     'reportViewUpdatedAt',
     // Вид разбора звонка (CALL_VIEW_SETTING_KEYS): та же страница настроек.
@@ -98,6 +99,12 @@ export interface PortalViewState extends PortalViewLabelsState {
     tagColumns: ReportViewTagColumn[];
     /** Показатели (и подколонки признаков) с разрезом по типу клиента. */
     clientTypeSplit: string[];
+    /**
+     * «ИП, физлица и адвокаты — коммерция» (переключатель «Настроек
+     * отчёта»): каталог показывает подколонки «тип не задан» вместо
+     * «прочих». Поле есть только у включённого — иначе ответ прежний.
+     */
+    clientTypeCommerceMerge?: boolean;
     /** Вид разбора звонка: раскладка и что скрыто; не задано — прежний вид. */
     callView: CallViewSettings;
     /** «Фамилия Имя» того, кто менял последним; null — не меняли. */
@@ -116,6 +123,8 @@ export interface PortalViewChanges extends Partial<PortalViewLabelsState> {
     tasksOverdueEnabled?: boolean;
     tagColumns?: ReportViewTagColumn[];
     clientTypeSplit?: string[];
+    /** «ИП, физлица и адвокаты — коммерция» в разрезе по типу клиента. */
+    clientTypeCommerceMerge?: boolean;
     /** Только переданные поля вида разбора; пустой объект не передаётся. */
     callView?: Partial<CallViewSettings>;
 }

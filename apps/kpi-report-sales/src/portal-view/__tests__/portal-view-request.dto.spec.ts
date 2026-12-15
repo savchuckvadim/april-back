@@ -98,6 +98,20 @@ describe('PortalViewSaveRequestDto', () => {
         ).rejects.toBeInstanceOf(BadRequestException);
     });
 
+    it('«ИП, физлица и адвокаты — коммерция»: только «да»/«нет», не отбрасывается', async () => {
+        expect(
+            (await validateSave({ clientTypeCommerceMerge: true }))
+                .clientTypeCommerceMerge,
+        ).toBe(true);
+        expect(
+            (await validateSave({ clientTypeCommerceMerge: false }))
+                .clientTypeCommerceMerge,
+        ).toBe(false);
+        await expect(
+            validateSave({ clientTypeCommerceMerge: 'да' }),
+        ).rejects.toBeInstanceOf(BadRequestException);
+    });
+
     it('вкладки: только коды из справочника, мусор отклоняется; «all» — допустимый код', async () => {
         const dto = await validateSave({ tabsHidden: ['all', 'ai'] });
         expect(dto.tabsHidden).toEqual(['all', 'ai']);

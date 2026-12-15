@@ -14,7 +14,9 @@
  * `:due` — отчёт с показателями «К исполнению» (состав колонок другой —
  * ключ другой). Хвост `:dc` — с отдельными колонками звонков по решению,
  * `:to` — с колонкой «Просрочено (задачи)», `:bd<хэш>` — с подколонками
- * признаков и типа клиента (хэш набора: другой набор — другой ключ).
+ * признаков и типа клиента (хэш набора: другой набор — другой ключ),
+ * `:ds` — портал в режиме хранилища показателей по дням `on` (и у
+ * статистики звонков): числа могут быть из хранилища.
  */
 import { createHash } from 'node:crypto';
 import type { IsoDate } from '../../shared/lib/month-segments.util';
@@ -25,6 +27,7 @@ import {
     KPI_REPORT_KEY_VARIANT_DECISION_CALLS,
     KPI_REPORT_KEY_VARIANT_DUE,
     KPI_REPORT_KEY_VARIANT_TASKS_OVERDUE,
+    REPORT_KEY_VARIANT_DAY_STORE,
 } from '../constants/report-queue.const';
 import {
     hasReportBreakdowns,
@@ -54,13 +57,22 @@ const BREAKDOWNS_HASH_LENGTH = 12;
 
 /**
  * Хвост подколонок: `:bd` и хэш очищенного набора (признаки с названиями —
- * название входит в заголовок колонки — и разрез); набора нет — пусто.
+ * название входит в заголовок колонки — и разрез, с флагом «ИП, физлица,
+ * адвокаты — в коммерцию» только когда он включён: прежние ключи не
+ * меняются); набора нет — пусто.
  */
 const breakdownsSuffix = (variant: KpiReportKeyVariant): string => {
     if (!hasReportBreakdowns(variant)) return '';
-    const { tagColumns, clientTypeSplit } = resolveReportViewOptions(variant);
+    const { tagColumns, clientTypeSplit, clientTypeCommerceMerge } =
+        resolveReportViewOptions(variant);
     const hash = createHash('sha1')
-        .update(JSON.stringify({ tagColumns, clientTypeSplit }))
+        .update(
+            JSON.stringify({
+                tagColumns,
+                clientTypeSplit,
+                ...(clientTypeCommerceMerge ? { clientTypeCommerceMerge } : {}),
+            }),
+        )
         .digest('hex')
         .slice(0, BREAKDOWNS_HASH_LENGTH);
     return `:${KPI_REPORT_KEY_VARIANT_BREAKDOWNS}${hash}`;
@@ -77,6 +89,10 @@ const variantSuffix = (variant?: KpiReportKeyVariant): string =>
         : '') +
     (variant ? breakdownsSuffix(variant) : '');
 
+/** Хвост режима хранилища `on`; иначе пусто (ключи прежние). */
+const dayStoreSuffix = (dayStore: boolean): string =>
+    dayStore ? `:${REPORT_KEY_VARIANT_DAY_STORE}` : '';
+
 const buildResultKey = (
     version: string,
     fromIso: IsoDate,
@@ -89,25 +105,29 @@ export const buildKpiReportResultKey = (
     toIsoInclusive: IsoDate,
     usersKey: string,
     variant?: KpiReportKeyVariant,
+    dayStore = false,
 ): string =>
     buildResultKey(
         KPI_REPORT_CACHE_VERSION,
         fromIso,
         toIsoInclusive,
         usersKey,
-    ) + variantSuffix(variant);
+    ) +
+    variantSuffix(variant) +
+    dayStoreSuffix(dayStore);
 
 export const buildCallingStatResultKey = (
     fromIso: IsoDate,
     toIsoInclusive: IsoDate,
     usersKey: string,
+    dayStore = false,
 ): string =>
     buildResultKey(
         CALLING_STAT_CACHE_VERSION,
         fromIso,
         toIsoInclusive,
         usersKey,
-    );
+    ) + dayStoreSuffix(dayStore);
 
 export const buildKpiReportJobId = (
     domain: string,
@@ -115,17 +135,21 @@ export const buildKpiReportJobId = (
     toIsoInclusive: IsoDate,
     usersKey: string,
     variant?: KpiReportKeyVariant,
+    dayStore = false,
 ): string =>
     `kpi-report:${KPI_REPORT_CACHE_VERSION}:${domain}:${fromIso}_${toIsoInclusive}:${usersKey}` +
-    variantSuffix(variant);
+    variantSuffix(variant) +
+    dayStoreSuffix(dayStore);
 
 export const buildCallingStatJobId = (
     domain: string,
     fromIso: IsoDate,
     toIsoInclusive: IsoDate,
     usersKey: string,
+    dayStore = false,
 ): string =>
-    `calling-stat:${CALLING_STAT_CACHE_VERSION}:${domain}:${fromIso}_${toIsoInclusive}:${usersKey}`;
+    `calling-stat:${CALLING_STAT_CACHE_VERSION}:${domain}:${fromIso}_${toIsoInclusive}:${usersKey}` +
+    dayStoreSuffix(dayStore);
 
 /**
  * Эхо-ключ запроса для фронта: `${from}|${to}|${usersKey}` — формат

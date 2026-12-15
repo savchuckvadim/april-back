@@ -350,4 +350,36 @@ describe('ReportKpiUseCase: «К исполнению»', () => {
         );
         warn.mockRestore();
     });
+
+    it('выборка больше предохранителя — все колонки «К исполнению» сотрудника в неполных ячейках; иначе их нет', async () => {
+        const warn = jest
+            .spyOn(Logger.prototype, 'warn')
+            .mockImplementation(() => undefined);
+        const truncatedOf = async (total?: number): Promise<string[]> => {
+            const mocks = createMocks({
+                due_user_1: { rows: DUE_ROWS, ...(total ? { total } : {}) },
+            });
+            const useCase = new ReportKpiUseCase();
+            await useCase.init(
+                'example.bitrix24.ru',
+                mocks.pbx as never,
+                mocks.cache as never,
+                { dueEnabled: true },
+            );
+            await useCase.generateKpiReport(filters());
+            return useCase.truncatedCells();
+        };
+
+        const cells = await truncatedOf(6_000);
+        expect(cells).toEqual(
+            expect.arrayContaining([
+                '1:result_communication_due',
+                '1:call_due',
+                '1:presentation_due',
+            ]),
+        );
+        expect(cells.every(cell => cell.endsWith('_due'))).toBe(true);
+        expect(await truncatedOf()).toEqual([]);
+        warn.mockRestore();
+    });
 });

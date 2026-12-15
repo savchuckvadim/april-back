@@ -174,4 +174,53 @@ describe('ключи результата и jobId', () => {
             '2026-07-01|2026-07-30|12_34',
         );
     });
+
+    it('режим хранилища on — хвост ds у ключа и jobId отчёта и статистики звонков; иначе ключи прежние', () => {
+        expect(
+            buildKpiReportResultKey(
+                '2026-07-01',
+                '2026-07-30',
+                '12',
+                { dueEnabled: true },
+                true,
+            ),
+        ).toBe('v3:result:2026-07-01_2026-07-30:12:due:ds');
+        expect(
+            buildKpiReportJobId(
+                'a.bitrix24.ru',
+                '2026-07-01',
+                '2026-07-30',
+                '12',
+                {},
+                true,
+            ),
+        ).toBe('kpi-report:v3:a.bitrix24.ru:2026-07-01_2026-07-30:12:ds');
+        expect(
+            buildCallingStatResultKey('2026-07-01', '2026-07-30', '12', true),
+        ).toBe('v1:result:2026-07-01_2026-07-30:12:ds');
+        expect(
+            buildCallingStatJobId(
+                'a.bitrix24.ru',
+                '2026-07-01',
+                '2026-07-30',
+                '12',
+                true,
+            ),
+        ).toBe('calling-stat:v1:a.bitrix24.ru:2026-07-01_2026-07-30:12:ds');
+        expect(
+            buildCallingStatResultKey('2026-07-01', '2026-07-30', '12'),
+        ).toBe('v1:result:2026-07-01_2026-07-30:12');
+    });
+
+    it('«ИП, физлица, адвокаты — в коммерцию» меняет хэш подколонок, выключенная — ключ прежний', () => {
+        const key = (merge?: boolean) =>
+            buildKpiReportResultKey('2026-07-01', '2026-07-30', '12', {
+                clientTypeSplit: ['call_done'],
+                ...(merge === undefined
+                    ? {}
+                    : { clientTypeCommerceMerge: merge }),
+            });
+        expect(key(false)).toBe(key());
+        expect(key(true)).not.toBe(key());
+    });
 });

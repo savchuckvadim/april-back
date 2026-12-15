@@ -1,0 +1,187 @@
+import { JobNames } from '@/modules/queue/constants/job-names.enum';
+import { QueueNames } from '@/modules/queue/constants/queue-names.enum';
+import {
+    REPORT_JOB_OPTIONS,
+    ReportJobScheduler,
+    type ReportJobRequest,
+} from '../services/report-job.scheduler';
+
+const JOB_ID = 'kpi-report:v3:example.bitrix24.ru:2026-07-01_2026-07-30:1:ds';
+const AT = {
+    app: 'kpi-report',
+    domain: 'example.bitrix24.ru',
+    resultKey: 'v3:result:2026-07-01_2026-07-30:1:ds',
+};
+
+const request = (
+    forceRefresh: boolean,
+    dayStore = true,
+): ReportJobRequest<{ n: number }> => ({
+    name: JobNames.SALES_KPI_REPORT_GENERATE,
+    ...AT,
+    jobId: JOB_ID,
+    data: { n: 1 },
+    forceRefresh,
+    dayStore,
+});
+
+/** Задача в очереди с этим jobId: состояние, данные и удаление. */
+const queuedJob = (
+    state: string,
+    options: { recount?: boolean; removeError?: Error } = {},
+) => ({
+    data: { forceRefresh: options.recount === true },
+    getState: jest.fn(() => Promise.resolve(state)),
+    remove: jest.fn(() =>
+        options.removeError
+            ? Promise.reject(options.removeError)
+            : Promise.resolve(undefined),
+    ),
+});
+
+type QueuedJob = ReturnType<typeof queuedJob>;
+
+const setup = (existing: QueuedJob | null = null, marked = false) => {
+    const queue = {
+        dispatch: jest.fn<
+            Promise<undefined>,
+            [QueueNames, JobNames, unknown, string, unknown]
+        >(() => Promise.resolve(undefined)),
+        getJob: jest.fn<Promise<QueuedJob | null>, [QueueNames, string]>(() =>
+            Promise.resolve(existing),
+        ),
+    };
+    const recounts = {
+        isMarked: jest.fn(() => Promise.resolve(marked)),
+        begin: jest.fn(() => Promise.resolve()),
+        release: jest.fn(() => Promise.resolve()),
+    };
+    const scheduler = new ReportJobScheduler(queue as never, recounts as never);
+    const jobIds = (): string[] => queue.dispatch.mock.calls.map(c => c[3]);
+    return { scheduler, queue, recounts, jobIds };
+};
+
+describe('ReportJobScheduler: режим хранилища не on — как на проде', () => {
+    it.each([null, 'waiting', 'active'])(
+        '«Пересчитать» при задаче %s — тот же jobId, ничего не удаляется, отметок нет',
+        async state => {
+            const existing = state ? queuedJob(state) : null;
+            const { scheduler, queue, recounts, jobIds } = setup(existing);
+            await scheduler.schedule(request(true, false));
+            await scheduler.schedule(request(false, false));
+            expect(jobIds()).toEqual([JOB_ID, JOB_ID]);
+            expect(queue.getJob).not.toHaveBeenCalled();
+            if (existing) expect(existing.remove).not.toHaveBeenCalled();
+            expect(recounts.isMarked).not.toHaveBeenCalled();
+            expect(recounts.begin).not.toHaveBeenCalled();
+        },
+    );
+});
+
+describe('ReportJobScheduler: режим on — «Пересчитать» без двойного расчёта', () => {
+    it('обычная задача — по jobId с опциями ретраев', async () => {
+        const { scheduler, queue } = setup();
+        await scheduler.schedule(request(false));
+        expect(queue.dispatch).toHaveBeenCalledWith(
+            QueueNames.SALES_KPI_REPORT,
+            JobNames.SALES_KPI_REPORT_GENERATE,
+            { n: 1 },
+            JOB_ID,
+            REPORT_JOB_OPTIONS,
+        );
+    });
+
+    it('идёт пересчёт по ключу — опрос обычную задачу не ставит', async () => {
+        const { scheduler, queue, recounts } = setup(null, true);
+        await scheduler.schedule(request(false));
+        expect(recounts.isMarked).toHaveBeenCalledWith(AT);
+        expect(queue.dispatch).not.toHaveBeenCalled();
+    });
+
+    it('«Пересчитать» без задачи в очереди — тот же jobId, без отметки', async () => {
+        const { scheduler, recounts, jobIds } = setup();
+        await scheduler.schedule(request(true));
+        expect(jobIds()).toEqual([JOB_ID]);
+        expect(recounts.begin).not.toHaveBeenCalled();
+    });
+
+    it.each(['waiting', 'delayed'])(
+        '«Пересчитать» при ждущей (%s) обычной — она удаляется, пересчёт тем же jobId: один расчёт',
+        async state => {
+            const existing = queuedJob(state);
+            const { scheduler, recounts, jobIds } = setup(existing);
+            await scheduler.schedule(request(true));
+            expect(existing.remove).toHaveBeenCalled();
+            expect(jobIds()).toEqual([JOB_ID]);
+            expect(recounts.begin).not.toHaveBeenCalled();
+        },
+    );
+
+    it('«Пересчитать» при выполняющейся обычной — своя задача :force, отметка с её id и поколение', async () => {
+        const existing = queuedJob('active');
+        const { scheduler, recounts, jobIds } = setup(existing);
+        await scheduler.schedule(request(true));
+        expect(existing.remove).not.toHaveBeenCalled();
+        expect(recounts.begin).toHaveBeenCalledWith(
+            AT,
+            `${JOB_ID}:force`,
+            expect.any(Date),
+        );
+        expect(jobIds()).toEqual([`${JOB_ID}:force`]);
+    });
+
+    it('выполняется сам пересчёт — второй :force не ставится', async () => {
+        const { scheduler, queue, recounts } = setup(
+            queuedJob('active', { recount: true }),
+        );
+        await scheduler.schedule(request(true));
+        expect(queue.dispatch).not.toHaveBeenCalled();
+        expect(recounts.begin).not.toHaveBeenCalled();
+    });
+
+    it('постановка :force упала — отметка снимается (своя), ошибка наружу', async () => {
+        const { scheduler, queue, recounts } = setup(queuedJob('active'));
+        queue.dispatch.mockRejectedValueOnce(new Error('Redis недоступен'));
+        await expect(scheduler.schedule(request(true))).rejects.toThrow(
+            'Redis недоступен',
+        );
+        expect(recounts.release).toHaveBeenCalledWith(AT, `${JOB_ID}:force`);
+    });
+
+    it('удаление не удалось, а задачи уже нет — jobId свободен', async () => {
+        const existing = queuedJob('waiting', {
+            removeError: new Error('Could not remove job'),
+        });
+        const { scheduler, queue, recounts, jobIds } = setup(existing);
+        queue.getJob
+            .mockResolvedValueOnce(existing)
+            .mockResolvedValueOnce(null);
+        await scheduler.schedule(request(true));
+        expect(jobIds()).toEqual([JOB_ID]);
+        expect(recounts.begin).not.toHaveBeenCalled();
+    });
+
+    it('удаление не удалось — задача взялась в работу: как выполняющаяся обычная', async () => {
+        const waiting = queuedJob('waiting', {
+            removeError: new Error('Could not remove job'),
+        });
+        const { scheduler, queue, recounts, jobIds } = setup(waiting);
+        queue.getJob
+            .mockResolvedValueOnce(waiting)
+            .mockResolvedValueOnce(queuedJob('active'));
+        await scheduler.schedule(request(true));
+        expect(recounts.begin).toHaveBeenCalled();
+        expect(jobIds()).toEqual([`${JOB_ID}:force`]);
+    });
+
+    it('удаление не удалось, задача ещё ждёт — ошибка как есть', async () => {
+        const waiting = queuedJob('waiting', {
+            removeError: new Error('Could not remove job'),
+        });
+        const { scheduler, queue } = setup(waiting);
+        await expect(scheduler.schedule(request(true))).rejects.toThrow(
+            'Could not remove job',
+        );
+        expect(queue.dispatch).not.toHaveBeenCalled();
+    });
+});

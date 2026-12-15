@@ -21,8 +21,17 @@ import {
     buildCallingStatResultKey,
     buildReportUsersKey,
 } from '../cache/report-cache-key.util';
-import { reportResultTtlSeconds } from '../cache/report-cache-ttl.util';
+import {
+    reportResultTtlFor,
+    type ReportResultSource,
+} from '../cache/report-cache-ttl.util';
 import { CALLING_STAT_CACHE_APP } from '../constants/report-queue.const';
+import {
+    callingResultsFromStore,
+    storedCallCounts,
+    type CallingStatisticStorePort,
+    type CallsStoreRequest,
+} from '../lib/calling-statistic-from-store.util';
 
 const VOXIMPLANT_METHOD = 'voximplant.statistic.get';
 
@@ -39,21 +48,48 @@ const VOXIMPLANT_METHOD = 'voximplant.statistic.get';
  * старого фронта и каноничный YYYY-MM-DD дают одинаковые границы фильтра
  * и один ключ кэша.
  *
- * НЕ Injectable: `new CallingStatisticUseCase(bitrix.api, cache?)` per-domain
- * (правило CLAUDE.md). cache опционален — write-through конверта результата.
+ * Режим хранилища показателей по дням `on` (store передан, этап 2): если
+ * хранилищу можно верить, счётчики — суммы часов kpi_call_facts, без
+ * батча в Битрикс; иначе — как раньше.
+ *
+ * НЕ Injectable: `new CallingStatisticUseCase(bitrix.api, cache?, store?)`
+ * per-domain (правило CLAUDE.md). cache — write-through конверта результата.
  */
 export class CallingStatisticUseCase {
     constructor(
         private readonly bitrixApi: BitrixBaseApi,
         private readonly cache?: ReportResultCacheService,
+        private readonly store?: CallingStatisticStorePort,
     ) {}
 
-    async get(dto: GetCallingStatisticDto): Promise<ICallingStatisticResult[]> {
+    async get(
+        dto: GetCallingStatisticDto,
+        request: CallsStoreRequest = {},
+    ): Promise<ICallingStatisticResult[]> {
         const departament = dto.filters.departament;
         const period = normalizeReportPeriod(
             dto.filters.dateFrom,
             dto.filters.dateTo,
         );
+        const { dayStore, counts } = await storedCallCounts(
+            this.store,
+            request,
+            {
+                domain: dto.domain,
+                from: period.fromIso,
+                to: period.toIsoInclusive,
+                userIds: departament.map(user => user.ID),
+                now: request.now,
+            },
+        );
+        if (counts) {
+            const stored = callingResultsFromStore(departament, counts);
+            await this.writeCache(dto.domain, period, departament, stored, {
+                dayStore,
+                fromStore: true,
+            });
+            return stored;
+        }
 
         const expectedKeys: string[] = [];
         for (const user of departament) {
@@ -82,7 +118,10 @@ export class CallingStatisticUseCase {
         assertBatchComplete(merged, expectedKeys, 'статистика звонков');
 
         const result = this.getFormedResults(merged, departament);
-        await this.writeCache(dto.domain, period, departament, result);
+        await this.writeCache(dto.domain, period, departament, result, {
+            dayStore,
+            fromStore: false,
+        });
         return result;
     }
 
@@ -136,6 +175,7 @@ export class CallingStatisticUseCase {
         period: NormalizedReportPeriod,
         departament: IBXUser[],
         result: ICallingStatisticResult[],
+        source: ReportResultSource,
     ): Promise<void> {
         if (!this.cache) return;
         const usersKey = buildReportUsersKey(departament.map(user => user.ID));
@@ -146,11 +186,12 @@ export class CallingStatisticUseCase {
                 period.fromIso,
                 period.toIsoInclusive,
                 usersKey,
+                source.dayStore,
             ),
             result,
-            // Закрытый период — долгий кэш (решение 2026-11-25), открытый —
-            // транспортный буфер доставки очереди, не кэш (2026-07-30).
-            reportResultTtlSeconds(period.toIsoInclusive, new Date()),
+            // Закрытый период — долгий кэш (решение 2026-11-25), открытый и
+            // из хранилища — транспортный буфер доставки очереди.
+            reportResultTtlFor(period.toIsoInclusive, new Date(), source),
         );
     }
 }

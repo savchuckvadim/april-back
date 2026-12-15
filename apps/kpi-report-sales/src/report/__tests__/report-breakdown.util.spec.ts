@@ -152,7 +152,8 @@ describe('счёт подколонок по записям', () => {
     ]);
     const column = (
         tag: string | null,
-        bucket: 'state' | 'commerc' | 'other' | null,
+        bucket: 'state' | 'commerc' | 'other' | 'unset' | null,
+        commerceMerged = false,
     ) => ({
         innerCode: 'call_done__x' as FilterInnerCode,
         name: '',
@@ -160,14 +161,15 @@ describe('счёт подколонок по записям', () => {
         sourceInnerCodes: ['call_done', 'site_done'] as FilterInnerCode[],
         tag,
         bucket,
+        commerceMerged,
     });
 
     it('многозначные признаки и тип клиента из ответа Битрикса', () => {
         expect(rows[0]).toEqual({
             tags: ['taken_to_work', 'law_forum'],
-            bucket: 'state',
+            clientType: 'state',
         });
-        expect(rows[3]).toEqual({ tags: [], bucket: 'other' });
+        expect(rows[3]).toEqual({ tags: [], clientType: null });
     });
 
     it('признак, корзина и их сочетание; нет записей источника — 0', () => {
@@ -179,5 +181,41 @@ describe('счёт подколонок по записям', () => {
             countBreakdownColumn(column('taken_to_work', 'commerc'), bySource),
         ).toBe(1);
         expect(countBreakdownColumn(column('absent', null), bySource)).toBe(0);
+    });
+
+    it('«ИП, физлица, адвокаты — в коммерцию»: ИП — в коммерсах, пустой тип — «тип не задан»; сумма корзин = показатель', () => {
+        const count = (bucket: 'state' | 'commerc' | 'unset') =>
+            countBreakdownColumn(column(null, bucket, true), bySource);
+        expect(count('state')).toBe(1);
+        expect(count('commerc')).toBe(2);
+        expect(count('unset')).toBe(1);
+        expect(count('state') + count('commerc') + count('unset')).toBe(
+            rows.length,
+        );
+        // Выключено — как раньше: ИП и пусто — «прочие».
+        expect(countBreakdownColumn(column(null, 'commerc'), bySource)).toBe(1);
+    });
+});
+
+describe('разрез по типу клиента с настройкой «в коммерцию»', () => {
+    it('подколонки: бюджет, коммерсы, тип не задан (вместо «прочих»)', () => {
+        const columns = withExtraColumns(reportRowColumns(REPORTED, []), {
+            breakdowns: {
+                clientTypeSplit: ['call_done'],
+                clientTypeCommerceMerge: true,
+            },
+            fields: FIELDS,
+            tasksOverdue: false,
+        });
+        const at = columns.findIndex(item => item.innerCode === 'call_done');
+        expect(
+            columns
+                .slice(at + 1, at + 4)
+                .map(item => [item.innerCode, item.name]),
+        ).toEqual([
+            ['call_done__ct__state', 'Звонок: бюджет'],
+            ['call_done__ct__commerc', 'Звонок: коммерсы'],
+            ['call_done__ct__unset', 'Звонок: тип не задан'],
+        ]);
     });
 });

@@ -145,36 +145,35 @@ export function dueTypeCodesById(
     );
 }
 
-/** Колонка «К исполнению» записи по её типу события; неизвестный тип — undefined. */
-function dueColumnOf(
+/** Код типа события записи (только типы групп «К исполнению»); нет — undefined. */
+function dueTypeCodeOf(
     row: ListElementRow,
-    columns: readonly ReportDueColumn[],
     fields: ReportDueFields,
     typeCodesById: ReadonlyMap<string, string>,
-): ReportDueColumn | undefined {
+): string | undefined {
     const typeId = firstScalar(listElementValue(row, fields.eventType));
-    const typeCode = typeId === null ? undefined : typeCodesById.get(typeId);
-    return typeCode === undefined
-        ? undefined
-        : columns.find(column => column.typeCodes.includes(typeCode));
+    return typeId === null ? undefined : typeCodesById.get(typeId);
 }
 
 /**
- * Счётчики «К исполнению» по записям одного сотрудника: число записей на
- * группу типов плюс сводный (сумма групп). Каждая запись — отдельное дело;
- * запись с неизвестным типом не считается ни в одну группу.
+ * Счётчики «К исполнению» по кодам типов событий записей одного
+ * сотрудника: число записей на группу типов плюс сводный (сумма групп).
+ * Каждая запись — отдельное дело; тип вне групп (или неизвестный) не
+ * считается ни в одну. Общее для выборки из Битрикса и хранилища
+ * показателей по дням (там тип записи уже кодом).
  */
-export function countDueRows(
-    rows: readonly ListElementRow[],
+export function countDueTypeCodes(
+    typeCodes: Iterable<string | undefined>,
     columns: readonly ReportDueColumn[],
-    fields: ReportDueFields,
-    typeCodesById: ReadonlyMap<string, string>,
 ): Map<FilterInnerCode, number> {
     const counts = new Map<FilterInnerCode, number>(
         columns.map(column => [column.innerCode, 0]),
     );
-    for (const row of rows) {
-        const column = dueColumnOf(row, columns, fields, typeCodesById);
+    for (const typeCode of typeCodes) {
+        if (typeCode === undefined) continue;
+        const column = columns.find(entry =>
+            entry.typeCodes.includes(typeCode),
+        );
         if (!column) continue;
         counts.set(column.innerCode, (counts.get(column.innerCode) ?? 0) + 1);
     }
@@ -182,4 +181,21 @@ export function countDueRows(
     for (const count of counts.values()) total += count;
     counts.set(REPORT_DUE_TOTAL_COLUMN.innerCode, total);
     return counts;
+}
+
+/**
+ * Счётчики «К исполнению» по записям одного сотрудника из Битрикса: тип
+ * записи — bitrixId пункта, переводится в код (`dueTypeCodesById`), дальше
+ * общий счёт по кодам.
+ */
+export function countDueRows(
+    rows: readonly ListElementRow[],
+    columns: readonly ReportDueColumn[],
+    fields: ReportDueFields,
+    typeCodesById: ReadonlyMap<string, string>,
+): Map<FilterInnerCode, number> {
+    return countDueTypeCodes(
+        rows.map(row => dueTypeCodeOf(row, fields, typeCodesById)),
+        columns,
+    );
 }

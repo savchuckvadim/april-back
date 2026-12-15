@@ -1,7 +1,7 @@
 import {
     clientTypeBucketOf,
     REPORT_CLIENT_TYPE_BUCKET_NAMES,
-    REPORT_CLIENT_TYPE_BUCKETS,
+    reportClientTypeBuckets,
     reportClientTypeColumnCode,
     reportTagColumnCode,
     type ReportClientTypeBucket,
@@ -26,7 +26,9 @@ import type { ReportViewBreakdowns } from './report-view-options';
  * коммерсы / прочие». Считаются по записям списка KPI тех же колонок-
  * действий, что и базовый показатель (у сводных «План»/«Результативные» —
  * их состав): признак — поле записи `tags` (многозначное, коды), тип
- * клиента — поле `client_type` (код на момент события). Чистые функции.
+ * клиента — поле `client_type` (код на момент события). Корзины типа
+ * клиента — по настройке портала (`clientTypeCommerceMerge`): запись
+ * несёт сырой код, корзину решает подколонка. Чистые функции.
  */
 
 /** Поля списка KPI для подколонок; нет поля в слепке — undefined. */
@@ -52,6 +54,8 @@ export interface ReportBreakdownColumn {
     sourceInnerCodes: readonly FilterInnerCode[];
     tag: string | null;
     bucket: ReportClientTypeBucket | null;
+    /** Корзины «ИП, физлица, адвокаты — в коммерцию» (иначе — по умолчанию). */
+    commerceMerged: boolean;
 }
 
 const tagCodeOf = (base: FilterInnerCode, tag: string): FilterInnerCode =>
@@ -69,14 +73,16 @@ function bucketColumns(
     name: string,
     base: ReportBreakdownBase,
     tag: string | null,
+    commerceMerged: boolean,
 ): ReportBreakdownColumn[] {
-    return REPORT_CLIENT_TYPE_BUCKETS.map(bucket => ({
+    return reportClientTypeBuckets(commerceMerged).map(bucket => ({
         innerCode: bucketCodeOf(innerCode, bucket),
         name: `${name}: ${REPORT_CLIENT_TYPE_BUCKET_NAMES[bucket]}`,
         template: base.template,
         sourceInnerCodes: base.sourceInnerCodes,
         tag,
         bucket,
+        commerceMerged,
     }));
 }
 
@@ -93,10 +99,13 @@ export function breakdownColumnsOf(
     fields: ReportBreakdownFields,
 ): ReportBreakdownColumn[] {
     const split = new Set(options.clientTypeSplit ?? []);
+    const merged = options.clientTypeCommerceMerge === true;
     const baseName = base.name.trim();
     const columns: ReportBreakdownColumn[] = [];
     if (fields.clientType && split.has(base.innerCode)) {
-        columns.push(...bucketColumns(base.innerCode, baseName, base, null));
+        columns.push(
+            ...bucketColumns(base.innerCode, baseName, base, null, merged),
+        );
     }
     if (!fields.tags) return columns;
     for (const tagColumn of options.tagColumns ?? []) {
@@ -110,33 +119,43 @@ export function breakdownColumnsOf(
             sourceInnerCodes: base.sourceInnerCodes,
             tag: tagColumn.tag,
             bucket: null,
+            commerceMerged: merged,
         });
         if (fields.clientType && split.has(innerCode)) {
             columns.push(
-                ...bucketColumns(innerCode, name, base, tagColumn.tag),
+                ...bucketColumns(innerCode, name, base, tagColumn.tag, merged),
             );
         }
     }
     return columns;
 }
 
-/** Признаки и корзина типа клиента одной записи. */
+/** Признаки и код типа клиента одной записи (корзину решает подколонка). */
 export interface ReportBreakdownRow {
     tags: readonly string[];
-    bucket: ReportClientTypeBucket;
+    clientType: string | null;
 }
 
-/** Запись списка → признаки (коды) и корзина типа клиента. */
+/**
+ * Признаки (коды) и код типа клиента записи → строка подколонок. Общее для
+ * записи из Битрикса и строки хранилища показателей по дням.
+ */
+export function breakdownRowOfValues(
+    tags: readonly string[],
+    clientType: string | null,
+): ReportBreakdownRow {
+    return { tags, clientType };
+}
+
+/** Запись списка → признаки (коды) и код типа клиента. */
 export function breakdownRowOf(
     row: ListElementRow,
     fields: ReportBreakdownFields,
 ): ReportBreakdownRow {
-    return {
-        tags: scalarsOf(listElementValue(row, fields.tags)),
-        bucket: clientTypeBucketOf(
-            firstScalar(listElementValue(row, fields.clientType)),
-        ),
-    };
+    return breakdownRowOfValues(
+        scalarsOf(listElementValue(row, fields.tags)),
+        firstScalar(listElementValue(row, fields.clientType)),
+    );
 }
 
 /** Запись подходит подколонке: есть её признак и (если задана) её корзина. */
@@ -145,7 +164,9 @@ const matches = (
     column: ReportBreakdownColumn,
 ): boolean =>
     (column.tag === null || row.tags.includes(column.tag)) &&
-    (column.bucket === null || row.bucket === column.bucket);
+    (column.bucket === null ||
+        clientTypeBucketOf(row.clientType, column.commerceMerged) ===
+            column.bucket);
 
 /**
  * Значение подколонки у сотрудника: число записей колонок-источников,

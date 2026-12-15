@@ -8,12 +8,16 @@ import type {
 
 const mockReportInit = jest.fn();
 const mockGenerateKpiReport = jest.fn();
+const mockTruncatedCells = jest.fn(() => ['1:call_due']);
+const mockComputedFromStore = jest.fn(() => false);
 const mockCallingGet = jest.fn();
 
 jest.mock('../use-cases/kpi-report.use-case', () => ({
     ReportKpiUseCase: jest.fn().mockImplementation(() => ({
         init: mockReportInit,
         generateKpiReport: mockGenerateKpiReport,
+        truncatedCells: mockTruncatedCells,
+        computedFromStore: mockComputedFromStore,
     })),
 }));
 jest.mock('../use-cases/kpi-calling-statistic.use-case', () => ({
@@ -27,18 +31,46 @@ const SOCKET_ID = 'socket-1';
 /** «Сейчас» воркера: 25.11.2026 (часы сервера). */
 const FIXED_NOW = new Date(2026, 10, 25, 12, 0);
 
-const createProcessor = () => {
+const createProcessor = (recounting = false) => {
     const ws = { sendToClient: jest.fn() };
     const pbx = {
         init: jest.fn(() => Promise.resolve({ bitrix: { api: {} } })),
     };
-    const resultCache = { setError: jest.fn(() => Promise.resolve()) };
+    /** Кэш обычной задачи — с защитой от записи поверх пересчёта. */
+    const guardedCache = { guardedFor: 'обычная задача' };
+    const resultCache = {
+        setError: jest.fn(() => Promise.resolve()),
+        guarded: jest.fn<typeof guardedCache, [() => Promise<boolean>]>(
+            () => guardedCache,
+        ),
+    };
+    const recounts = {
+        renew: jest.fn(() => Promise.resolve()),
+        release: jest.fn(() => Promise.resolve()),
+        supersedes: jest.fn(() => Promise.resolve(recounting)),
+    };
+    const dayStoreChecks = {
+        enqueueFromReport: jest.fn(() => Promise.resolve(null)),
+    };
+    const dayStore = { isOn: jest.fn(() => Promise.resolve(false)) };
     const processor = new SalesKpiReportQueueProcessor(
         ws as never,
         pbx as never,
         resultCache as never,
+        dayStoreChecks as never,
+        dayStore as never,
+        recounts as never,
     );
-    return { processor, ws, pbx, resultCache };
+    return {
+        processor,
+        ws,
+        pbx,
+        resultCache,
+        guardedCache,
+        recounts,
+        dayStoreChecks,
+        dayStore,
+    };
 };
 
 const reportJob = (
@@ -103,6 +135,42 @@ describe('SalesKpiReportQueueProcessor (WS-события готовности)'
         });
     });
 
+    it('после отправки результата ставит сверку с хранилищем с неполными ячейками отчёта', async () => {
+        const { processor, ws, dayStoreChecks } = createProcessor();
+        mockGenerateKpiReport.mockResolvedValue([{ id: 1 }]);
+
+        await processor.handleReport(reportJob('2026-10-01', '2026-10-31'));
+
+        expect(ws.sendToClient).toHaveBeenCalled();
+        expect(dayStoreChecks.enqueueFromReport).toHaveBeenCalledWith({
+            domain: DOMAIN,
+            filters: {
+                dateFrom: '2026-10-01',
+                dateTo: '2026-10-31',
+                departament: [],
+            },
+            report: [{ id: 1 }],
+            view: expect.objectContaining({ dueEnabled: false }) as Record<
+                string,
+                unknown
+            >,
+            truncated: ['1:call_due'],
+        });
+    });
+
+    it('сбой постановки сверки не роняет отчёт', async () => {
+        const { processor, ws, dayStoreChecks } = createProcessor();
+        mockGenerateKpiReport.mockResolvedValue([]);
+        dayStoreChecks.enqueueFromReport.mockRejectedValue(
+            new Error('Redis недоступен'),
+        );
+
+        await expect(
+            processor.handleReport(reportJob('2026-10-01', '2026-10-31')),
+        ).resolves.toBeUndefined();
+        expect(ws.sendToClient).toHaveBeenCalled();
+    });
+
     it('kpi-report:done для периода в текущем месяце — closedPeriod=false', async () => {
         const { processor, ws } = createProcessor();
         mockGenerateKpiReport.mockResolvedValue([]);
@@ -141,13 +209,14 @@ describe('SalesKpiReportQueueProcessor (WS-события готовности)'
     });
 
     it('флаги вида отчёта из задачи уходят в use-case; без флагов — выключено', async () => {
-        const { processor, pbx, resultCache } = createProcessor();
+        const { processor, pbx, resultCache, dayStore } = createProcessor();
         mockGenerateKpiReport.mockResolvedValue([]);
 
         await processor.handleReport(reportJob('2026-10-01', '2026-10-31'));
         expect(mockReportInit).toHaveBeenLastCalledWith(
             DOMAIN,
             pbx,
+            // Режим хранилища не on — кэш как раньше, без защиты пересчёта.
             resultCache,
             {
                 dueEnabled: false,
@@ -155,7 +224,9 @@ describe('SalesKpiReportQueueProcessor (WS-события готовности)'
                 tasksOverdueEnabled: false,
                 tagColumns: [],
                 clientTypeSplit: [],
+                clientTypeCommerceMerge: false,
             },
+            dayStore,
         );
 
         const dueJob = reportJob('2026-10-01', '2026-10-31');
@@ -175,7 +246,9 @@ describe('SalesKpiReportQueueProcessor (WS-события готовности)'
                 tasksOverdueEnabled: false,
                 tagColumns: [],
                 clientTypeSplit: [],
+                clientTypeCommerceMerge: false,
             },
+            dayStore,
         );
     });
 
@@ -214,5 +287,113 @@ describe('SalesKpiReportQueueProcessor (WS-события готовности)'
                 message: 'сбой Битрикса',
             },
         });
+    });
+
+    it('режим хранилища: use-case получает источник и «Пересчитать» из задачи; отчёт из хранилища не сверяется', async () => {
+        const { processor, dayStore, dayStoreChecks } = createProcessor();
+        mockGenerateKpiReport.mockResolvedValue([{ id: 1 }]);
+        mockComputedFromStore.mockReturnValueOnce(true);
+        const job = reportJob('2026-10-01', '2026-10-31');
+        Object.assign(job.data, { forceRefresh: true, dayStore: true });
+
+        await processor.handleReport(job);
+
+        const initArgs = mockReportInit.mock.calls[0] as unknown[];
+        expect(initArgs[4]).toBe(dayStore);
+        expect(mockGenerateKpiReport).toHaveBeenCalledWith(
+            expect.anything(),
+            expect.any(Date),
+            { forceRefresh: true, dayStore: true },
+        );
+        expect(dayStoreChecks.enqueueFromReport).not.toHaveBeenCalled();
+    });
+
+    it('режим on, «Пересчитать»: кэш без защиты, своя отметка продлевается при старте и снимается по готовности', async () => {
+        const { processor, resultCache, recounts, ws } = createProcessor();
+        mockGenerateKpiReport.mockResolvedValue([]);
+        const job = reportJob('2026-10-01', '2026-10-31');
+        Object.assign(job, { id: 'k:force' });
+        Object.assign(job.data, { forceRefresh: true, dayStore: true });
+
+        await processor.handleReport(job);
+
+        const initArgs = mockReportInit.mock.calls[0] as unknown[];
+        expect(initArgs[2]).toBe(resultCache);
+        const at = {
+            app: 'kpi-report',
+            domain: DOMAIN,
+            resultKey: 'v3:result:2026-10-01_2026-10-31:all',
+        };
+        expect(recounts.renew).toHaveBeenCalledWith(at, 'k:force');
+        expect(recounts.release).toHaveBeenCalledWith(at, 'k:force');
+        expect(ws.sendToClient).toHaveBeenCalled();
+    });
+
+    it('режим on, обычная задача при пересчёте: кэш под защитой, «готово» и сверка не шлются — итог за пересчётом', async () => {
+        const { processor, resultCache, recounts, ws, dayStoreChecks } =
+            createProcessor(true);
+        mockGenerateKpiReport.mockResolvedValue([]);
+        const job = reportJob('2026-10-01', '2026-10-31');
+        Object.assign(job.data, { dayStore: true });
+
+        await processor.handleReport(job);
+
+        // Защита кэша спрашивает ту же отметку.
+        const superseded = resultCache.guarded.mock.calls[0][0];
+        await expect(superseded()).resolves.toBe(true);
+        expect(recounts.supersedes).toHaveBeenCalledWith(
+            {
+                app: 'kpi-report',
+                domain: DOMAIN,
+                resultKey: 'v3:result:2026-10-01_2026-10-31:all',
+            },
+            expect.any(Number),
+        );
+        expect(ws.sendToClient).not.toHaveBeenCalled();
+        expect(dayStoreChecks.enqueueFromReport).not.toHaveBeenCalled();
+        expect(recounts.release).not.toHaveBeenCalled();
+    });
+
+    it('режим on, обычная задача упала окончательно при пересчёте — error-конверт не пишется', async () => {
+        const { processor, resultCache, ws } = createProcessor(true);
+        mockGenerateKpiReport.mockRejectedValue(new Error('сбой Битрикса'));
+        const job = reportJob('2026-10-01', '2026-10-31');
+        Object.assign(job, { attemptsMade: 1 });
+        Object.assign(job.data, { dayStore: true });
+
+        await expect(processor.handleReport(job)).rejects.toThrow(
+            'сбой Битрикса',
+        );
+        expect(resultCache.setError).not.toHaveBeenCalled();
+        expect(ws.sendToClient).not.toHaveBeenCalled();
+    });
+
+    it('режим не on: отметки пересчёта не читаются и не трогаются — как раньше', async () => {
+        const { processor, recounts, ws } = createProcessor(true);
+        mockGenerateKpiReport.mockResolvedValue([]);
+        const job = reportJob('2026-10-01', '2026-10-31');
+        Object.assign(job.data, { forceRefresh: true });
+
+        await processor.handleReport(job);
+        await processor.handleReport(reportJob('2026-10-01', '2026-10-31'));
+
+        expect(recounts.supersedes).not.toHaveBeenCalled();
+        expect(recounts.renew).not.toHaveBeenCalled();
+        expect(recounts.release).not.toHaveBeenCalled();
+        expect(ws.sendToClient).toHaveBeenCalledTimes(2);
+    });
+
+    it('статистика звонков: источник хранилища и «Пересчитать» — в use-case', async () => {
+        const { processor } = createProcessor();
+        mockCallingGet.mockResolvedValue([]);
+        const job = callingJob('2026-10-01', '2026-10-31');
+        Object.assign(job.data, { forceRefresh: true });
+
+        await processor.handleCallingStatistic(job);
+
+        expect(mockCallingGet).toHaveBeenCalledWith(
+            { domain: DOMAIN, filters: job.data.filters },
+            { forceRefresh: true, dayStore: false },
+        );
     });
 });

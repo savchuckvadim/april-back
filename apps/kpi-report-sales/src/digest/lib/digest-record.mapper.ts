@@ -16,39 +16,15 @@ import type {
 import type { ListElementRow } from './digest-page-loader';
 import {
     firstScalar,
+    normalizeBitrixDateTime,
+    resolveCompanyId,
     scalarsOf,
 } from '../../shared/lib/list-element-value.util';
 
-// Разбор значений свойств общий с «К исполнению» KPI-отчёта (shared);
-// отсюда — прежний публичный путь для соседей дайджеста.
-export { firstScalar, scalarsOf };
-
-const LEGACY_DT_RE =
-    /^(\d{2})\.(\d{2})\.(\d{4})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?$/;
-const ISO_DT_RE =
-    /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?/;
-
-/**
- * `DD.MM.YYYY HH:mm:ss` | `DD.MM.YYYY` | ISO (с зоной или без) →
- * `YYYY-MM-DD HH:mm:ss` (без времени → 00:00:00). Невалидно → null.
- */
-export function normalizeBitrixDateTime(
-    value: string | null | undefined,
-): string | null {
-    const text = String(value ?? '').trim();
-    if (!text) return null;
-    const legacy = LEGACY_DT_RE.exec(text);
-    if (legacy) {
-        const [, dd, mm, yyyy, hh = '00', mi = '00', ss = '00'] = legacy;
-        return `${yyyy}-${mm}-${dd} ${hh}:${mi}:${ss}`;
-    }
-    const iso = ISO_DT_RE.exec(text);
-    if (iso) {
-        const [, yyyy, mm, dd, hh = '00', mi = '00', ss = '00'] = iso;
-        return `${yyyy}-${mm}-${dd} ${hh}:${mi}:${ss}`;
-    }
-    return null;
-}
+// Разбор значений свойств и дат общий с «К исполнению» KPI-отчёта и
+// хранилищем показателей по дням (shared); отсюда — прежний публичный путь
+// для соседей дайджеста.
+export { firstScalar, normalizeBitrixDateTime, scalarsOf };
 
 /** Значение свойства из элемента по любому из известных ключей поля. */
 export function rawOf(
@@ -60,24 +36,6 @@ export function rawOf(
         if (item[key] !== undefined) return item[key];
     }
     return undefined;
-}
-
-const COMPANY_REF_RE = /^CO_(\d+)$/;
-
-function resolveCompanyId(
-    companyRaw: unknown,
-    crmRefs: readonly string[],
-): number | null {
-    const direct = firstScalar(companyRaw);
-    if (direct) {
-        const digits = Number(direct.replace(/\D/g, ''));
-        if (Number.isFinite(digits) && digits > 0) return digits;
-    }
-    for (const ref of crmRefs) {
-        const match = COMPANY_REF_RE.exec(ref);
-        if (match) return Number(match[1]);
-    }
-    return null;
 }
 
 export function mapListElementToRecord(

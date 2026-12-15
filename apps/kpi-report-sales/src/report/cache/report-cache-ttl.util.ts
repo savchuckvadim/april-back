@@ -26,6 +26,28 @@ export const isClosedReportPeriod = (
     now: Date,
 ): boolean => toIsoInclusive < `${monthOf(now)}-01`;
 
+/** Откуда числа результата: режим хранилища портала и источник. */
+export interface ReportResultSource {
+    /** Портал в режиме хранилища показателей по дням `on` (хвост ключа). */
+    dayStore: boolean;
+    /** Числа взяты из хранилища. */
+    fromStore: boolean;
+}
+
+/**
+ * TTL результата по источнику: из хранилища — всегда буфер (хранилище и
+ * есть долгий источник, отчёт из него считается быстро), иначе — как
+ * `reportResultTtlSeconds`.
+ */
+export const reportResultTtlFor = (
+    toIsoInclusive: IsoDate,
+    now: Date,
+    source: ReportResultSource,
+): number =>
+    source.fromStore
+        ? KPI_RESULT_TTL_SECONDS
+        : reportResultTtlSeconds(toIsoInclusive, now);
+
 /** TTL результата в секундах: долгий для закрытого периода, иначе буфер. */
 export const reportResultTtlSeconds = (
     toIsoInclusive: IsoDate,

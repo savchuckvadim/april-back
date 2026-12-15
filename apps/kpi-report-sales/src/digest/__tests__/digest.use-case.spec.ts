@@ -30,7 +30,7 @@ const createMocks = (
     const api = {
         // Порядок вызовов: события дня, затем план на день.
         call: jest
-            .fn()
+            .fn<Promise<unknown>, [string, Record<string, unknown>]>()
             .mockResolvedValueOnce(listPage(options.dayRows ?? []))
             .mockResolvedValueOnce(listPage(options.plannedRows ?? [])),
         addCmdBatch: jest.fn(),
@@ -66,9 +66,12 @@ const filters = (ids: string[]) => ({
 });
 
 const voxRows = (rows: unknown[], truncated = false) =>
-    jest
-        .spyOn(voximplant, 'fetchAirtimeRows')
-        .mockResolvedValue({ rows: rows as never, truncated });
+    jest.spyOn(voximplant, 'fetchAirtimeRows').mockResolvedValue({
+        rows: rows as never,
+        truncated,
+        total: rows.length,
+        duplicates: 0,
+    });
 
 afterEach(() => jest.restoreAllMocks());
 
@@ -161,6 +164,8 @@ describe('DigestUseCase', () => {
             }),
             expect.any(Number),
             expect.anything(),
+            // Старый путь: портал — для предупреждений, без строгой сверки.
+            { portal: 'example.bitrix24.ru' },
         );
 
         expect(report.employees).toHaveLength(1);

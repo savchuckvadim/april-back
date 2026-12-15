@@ -79,6 +79,7 @@ const viewSwitchesOfState = (view: PortalViewState): ReportViewOptions => ({
     tasksOverdueEnabled: view.tasksOverdueEnabled,
     tagColumns: withCodeTitles(view.tagColumns),
     clientTypeSplit: view.clientTypeSplit,
+    clientTypeCommerceMerge: view.clientTypeCommerceMerge === true,
 });
 
 const NO_BREAKDOWN_OPTIONS: PortalViewBreakdownOptions = {

@@ -714,6 +714,118 @@ exports.Prisma.OnecMappingScalarFieldEnum = {
   source: 'source'
 };
 
+exports.Prisma.KpiEventFactScalarFieldEnum = {
+  id: 'id',
+  portalId: 'portalId',
+  elementId: 'elementId',
+  eventAt: 'eventAt',
+  eventDay: 'eventDay',
+  eventHour: 'eventHour',
+  planAt: 'planAt',
+  planDay: 'planDay',
+  responsibleId: 'responsibleId',
+  eventType: 'eventType',
+  eventAction: 'eventAction',
+  workStatus: 'workStatus',
+  resultStatus: 'resultStatus',
+  noresultReason: 'noresultReason',
+  failReason: 'failReason',
+  clientType: 'clientType',
+  tags: 'tags',
+  source: 'source',
+  companyId: 'companyId',
+  dealId: 'dealId',
+  leadId: 'leadId',
+  contactId: 'contactId',
+  syncedAt: 'syncedAt'
+};
+
+exports.Prisma.KpiCallFactScalarFieldEnum = {
+  id: 'id',
+  portalId: 'portalId',
+  day: 'day',
+  hour: 'hour',
+  userId: 'userId',
+  callsAll: 'callsAll',
+  calls30: 'calls30',
+  calls60: 'calls60',
+  calls180: 'calls180',
+  calls300: 'calls300',
+  calls600: 'calls600',
+  secondsIn: 'secondsIn',
+  secondsOut: 'secondsOut',
+  callsAnswered: 'callsAnswered',
+  callsIn: 'callsIn',
+  callsOut: 'callsOut',
+  secondsAll: 'secondsAll',
+  syncedAt: 'syncedAt'
+};
+
+exports.Prisma.KpiDayValueScalarFieldEnum = {
+  id: 'id',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt',
+  portalId: 'portalId',
+  day: 'day',
+  userId: 'userId',
+  code: 'code',
+  value: 'value'
+};
+
+exports.Prisma.KpiDaySyncScalarFieldEnum = {
+  id: 'id',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt',
+  portalId: 'portalId',
+  day: 'day',
+  source: 'source',
+  status: 'status',
+  rowsCount: 'rowsCount',
+  syncedAt: 'syncedAt',
+  closedAt: 'closedAt',
+  error: 'error',
+  checkResult: 'checkResult'
+};
+
+exports.Prisma.KpiPlanNormScalarFieldEnum = {
+  id: 'id',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt',
+  portalId: 'portalId',
+  userId: 'userId',
+  indicatorCode: 'indicatorCode',
+  periodUnit: 'periodUnit',
+  value: 'value',
+  validFrom: 'validFrom',
+  createdBy: 'createdBy'
+};
+
+exports.Prisma.KpiPlanDayScalarFieldEnum = {
+  id: 'id',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt',
+  portalId: 'portalId',
+  userId: 'userId',
+  day: 'day',
+  share: 'share',
+  reason: 'reason',
+  comment: 'comment',
+  updatedBy: 'updatedBy'
+};
+
+exports.Prisma.KpiPlanOverrideScalarFieldEnum = {
+  id: 'id',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt',
+  portalId: 'portalId',
+  userId: 'userId',
+  day: 'day',
+  indicatorCode: 'indicatorCode',
+  value: 'value',
+  comment: 'comment',
+  updatedBy: 'updatedBy'
+};
+
 exports.Prisma.PortalUserScalarFieldEnum = {
   id: 'id',
   portalId: 'portalId',
@@ -2522,6 +2634,52 @@ exports.Prisma.OnecMappingOrderByRelevanceFieldEnum = {
   source: 'source'
 };
 
+exports.Prisma.KpiEventFactOrderByRelevanceFieldEnum = {
+  id: 'id',
+  eventType: 'eventType',
+  eventAction: 'eventAction',
+  workStatus: 'workStatus',
+  resultStatus: 'resultStatus',
+  noresultReason: 'noresultReason',
+  failReason: 'failReason',
+  clientType: 'clientType',
+  source: 'source'
+};
+
+exports.Prisma.KpiCallFactOrderByRelevanceFieldEnum = {
+  id: 'id'
+};
+
+exports.Prisma.KpiDayValueOrderByRelevanceFieldEnum = {
+  id: 'id',
+  code: 'code'
+};
+
+exports.Prisma.KpiDaySyncOrderByRelevanceFieldEnum = {
+  id: 'id',
+  source: 'source',
+  status: 'status',
+  error: 'error'
+};
+
+exports.Prisma.KpiPlanNormOrderByRelevanceFieldEnum = {
+  id: 'id',
+  indicatorCode: 'indicatorCode',
+  periodUnit: 'periodUnit'
+};
+
+exports.Prisma.KpiPlanDayOrderByRelevanceFieldEnum = {
+  id: 'id',
+  reason: 'reason',
+  comment: 'comment'
+};
+
+exports.Prisma.KpiPlanOverrideOrderByRelevanceFieldEnum = {
+  id: 'id',
+  indicatorCode: 'indicatorCode',
+  comment: 'comment'
+};
+
 exports.Prisma.PortalUserOrderByRelevanceFieldEnum = {
   id: 'id',
   bitrixUserId: 'bitrixUserId',
@@ -3466,6 +3624,13 @@ exports.Prisma.ModelName = {
   OnecPaymentAllocation: 'OnecPaymentAllocation',
   OnecCatalogItem: 'OnecCatalogItem',
   OnecMapping: 'OnecMapping',
+  KpiEventFact: 'KpiEventFact',
+  KpiCallFact: 'KpiCallFact',
+  KpiDayValue: 'KpiDayValue',
+  KpiDaySync: 'KpiDaySync',
+  KpiPlanNorm: 'KpiPlanNorm',
+  KpiPlanDay: 'KpiPlanDay',
+  KpiPlanOverride: 'KpiPlanOverride',
   PortalUser: 'PortalUser',
   TelegramBinding: 'TelegramBinding',
   SupportDialog: 'SupportDialog',

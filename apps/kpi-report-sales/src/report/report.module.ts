@@ -2,13 +2,19 @@ import { Module } from '@nestjs/common';
 import { PBXModule } from 'src/modules/pbx/pbx.module';
 import { QueueModule } from 'src/modules/queue/queue.module';
 import { WsModule } from '@/core/ws/ws.module';
+import { RedisModule } from '@/core/redis/redis.module';
 import { PortalAppSettingsModule } from '@lib/portal-lib/store/app-settings';
+import { DayStoreCheckDispatchModule } from '../day-store/day-store-check-dispatch.module';
+import { DayStoreReportSourceModule } from '../day-store/day-store-report-source.module';
 import { KpiReportController } from './controllers/kpi-report.controller';
 import { SalesKpiReportQueueProcessor } from './queue/kpi-report.processor';
 
+import { ReportRecountMarkService } from './cache/report-recount-mark.service';
 import { ReportResultCacheService } from './cache/report-result-cache.service';
+import { ReportJobScheduler } from './services/report-job.scheduler';
 import { ReportViewSettingsReader } from './services/report-view-settings.reader';
 import { EventTagTitlesReader } from './services/event-tag-titles.reader';
+import { KpiReportQueueService } from './services/kpi-report-queue.service';
 
 /**
  * KPI-отчёт отдела продаж (тег Swagger «Sales Report»): расчёт показателей
@@ -27,10 +33,26 @@ import { EventTagTitlesReader } from './services/event-tag-titles.reader';
  * отдельно); PortalAppSettingsModule — только сервис, без роутов.
  */
 @Module({
-    imports: [PBXModule, QueueModule, WsModule, PortalAppSettingsModule],
+    // DayStoreCheckDispatchModule — постановка сверки отчёта с хранилищем
+    // показателей по дням из воркера; DayStoreReportSourceModule — числа
+    // отчёта и статистики звонков из хранилища в режиме `on` (контроллеров
+    // у обоих нет).
+    imports: [
+        PBXModule,
+        QueueModule,
+        WsModule,
+        // Отметка «идёт пересчёт» (Redis) — «Пересчитать» без двойного расчёта.
+        RedisModule,
+        PortalAppSettingsModule,
+        DayStoreCheckDispatchModule,
+        DayStoreReportSourceModule,
+    ],
     controllers: [KpiReportController],
     providers: [
         SalesKpiReportQueueProcessor,
+        KpiReportQueueService,
+        ReportJobScheduler,
+        ReportRecountMarkService,
         ReportResultCacheService,
         EventTagTitlesReader,
         ReportViewSettingsReader,

@@ -68,6 +68,15 @@ export class ReportResultCacheService {
         });
     }
 
+    /**
+     * Тот же кэш для обычной задачи отчёта: ready-конверт не пишется, пока
+     * `superseded()` — true (идёт «Пересчитать» по этому ключу — итоговым
+     * будет его результат, обычная задача не пишет поверх).
+     */
+    guarded(superseded: () => Promise<boolean>): ReportResultCacheService {
+        return new GuardedReportResultCache(this.appCache, superseded);
+    }
+
     async setError(
         app: string,
         domain: string,
@@ -88,5 +97,26 @@ export class ReportResultCacheService {
             data: envelope,
             ttlSeconds,
         });
+    }
+}
+
+/** Кэш обычной задачи: ready не пишется, пока идёт «Пересчитать» по ключу. */
+class GuardedReportResultCache extends ReportResultCacheService {
+    constructor(
+        appCache: AppCacheService,
+        private readonly superseded: () => Promise<boolean>,
+    ) {
+        super(appCache);
+    }
+
+    override async setReady<T>(
+        app: string,
+        domain: string,
+        key: string,
+        data: T,
+        ttlSeconds: number,
+    ): Promise<void> {
+        if (await this.superseded()) return;
+        await super.setReady(app, domain, key, data, ttlSeconds);
     }
 }

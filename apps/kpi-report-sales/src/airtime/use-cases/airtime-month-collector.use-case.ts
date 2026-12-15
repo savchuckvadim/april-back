@@ -48,6 +48,7 @@ export class AirtimeMonthCollectorUseCase {
             ),
             AIRTIME_JOB_MAX_ROWS,
             this.logger,
+            { portal: this.domain },
         );
 
         const cells = aggregateRowsToCellsAllUsers(rows);

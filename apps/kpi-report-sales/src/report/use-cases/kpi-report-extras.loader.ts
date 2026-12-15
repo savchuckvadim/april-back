@@ -13,6 +13,7 @@ import {
 } from '../lib/report-main-filter.util';
 import type { ReportRowColumn } from '../lib/report-row.util';
 import { isReportTaskOverdue } from '../lib/report-tasks-overdue.util';
+import type { ReportTruncatedCells } from '../lib/report-truncation.util';
 import {
     KpiBreakdownCalculator,
     type KpiBreakdownCounts,
@@ -60,6 +61,7 @@ export class KpiReportExtrasLoader {
         found: KpiListReportFields,
         listKeys: ReportBatchFields,
         items: { actions: IFieldItem[]; types: IFieldItem[] },
+        truncated?: ReportTruncatedCells,
     ): Promise<KpiDueCounts> {
         if (!columns.length) return new Map();
         return new KpiDueCalculator(this.bitrix.api, this.logger).compute({
@@ -76,6 +78,7 @@ export class KpiReportExtrasLoader {
             fields: found.due,
             actionItems: items.actions,
             typeItems: items.types,
+            ...(truncated ? { truncated } : {}),
         });
     }
 
@@ -87,6 +90,7 @@ export class KpiReportExtrasLoader {
         found: KpiListReportFields,
         listKeys: ReportBatchFields,
         actions: { all: readonly Filter[]; reported: readonly Filter[] },
+        truncated?: ReportTruncatedCells,
     ): Promise<KpiBreakdownCounts> {
         const breakdowns = columns.flatMap(column =>
             column.kind === 'breakdown' ? [column.breakdown] : [],
@@ -108,6 +112,7 @@ export class KpiReportExtrasLoader {
                         listKeys,
                         period,
                     ),
+                ...(truncated ? { truncated } : {}),
             },
         );
     }

@@ -130,6 +130,11 @@ const CONTRACT: Record<
         type: 'string',
         default: '',
     },
+    reportViewClientTypeCommerceMerge: {
+        code: 'report_view_client_type_commerce_merge',
+        type: 'boolean',
+        default: false,
+    },
     reportViewTasksOverdue: {
         code: 'report_view_tasks_overdue',
         type: 'boolean',
@@ -140,6 +145,12 @@ const CONTRACT: Record<
         code: 'digest_tasks_enabled',
         type: 'boolean',
         default: false,
+    },
+    // Хранилище показателей KPI по дням (14.12.2026) — выключено.
+    reportDayStoreMode: {
+        code: 'report_day_store_mode',
+        type: 'string',
+        default: 'off',
     },
     reportViewUpdatedBy: {
         code: 'report_view_updated_by',

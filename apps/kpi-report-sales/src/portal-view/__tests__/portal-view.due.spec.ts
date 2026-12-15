@@ -82,6 +82,7 @@ describe('PortalViewUseCase: «К исполнению»', () => {
             tasksOverdueEnabled: false,
             tagColumns: [],
             clientTypeSplit: [],
+            clientTypeCommerceMerge: false,
         });
 
         reader.read.mockResolvedValue({ ...DEFAULT_VIEW, dueEnabled: true });
@@ -93,6 +94,7 @@ describe('PortalViewUseCase: «К исполнению»', () => {
             tasksOverdueEnabled: false,
             tagColumns: [],
             clientTypeSplit: [],
+            clientTypeCommerceMerge: false,
         });
     });
 

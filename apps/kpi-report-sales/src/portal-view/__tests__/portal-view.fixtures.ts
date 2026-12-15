@@ -73,6 +73,7 @@ export function settingValues(
         reportViewTasksOverdue: false,
         reportViewTagColumns: '',
         reportViewClientTypeSplit: '',
+        reportViewClientTypeCommerceMerge: false,
         reportViewUpdatedBy: '',
         reportViewUpdatedAt: '',
         callViewMode: 'full',

@@ -11,6 +11,10 @@ import {
     KPI_REPORT_BREAKDOWN_ROWS_CAP,
 } from '../constants/report-queue.const';
 import {
+    reportCellKey,
+    type ReportTruncatedCells,
+} from '../lib/report-truncation.util';
+import {
     breakdownRowOf,
     countBreakdownColumn,
     type ReportBreakdownColumn,
@@ -32,6 +36,11 @@ export interface KpiBreakdownInput {
     fields: ReportBreakdownFields;
     /** Фильтр основной команды «сотрудник × действие» (тот же, что у result_total). */
     filterOf(user: BXUserDto, action: Filter): Record<string, unknown>;
+    /**
+     * Сюда — подколонки, посчитанные по неполной выборке источника; на счёт
+     * не влияет, нужно сверке хранилища.
+     */
+    truncated?: ReportTruncatedCells;
 }
 
 const breakdownQueryKey = (
@@ -97,6 +106,7 @@ export class KpiBreakdownCalculator {
                             `период, учтены первые ${KPI_REPORT_BREAKDOWN_ROWS_CAP}` +
                             ' — подколонки занижены',
                     );
+                    this.markTruncated(input, user, action.innerCode);
                 }
                 rowsBySource.set(
                     action.innerCode,
@@ -114,6 +124,19 @@ export class KpiBreakdownCalculator {
             );
         }
         return counts;
+    }
+
+    /** Подколонки с этим источником — в неполные ячейки сотрудника. */
+    private markTruncated(
+        input: KpiBreakdownInput,
+        user: BXUserDto,
+        source: FilterInnerCode,
+    ): void {
+        for (const column of input.columns) {
+            if (column.sourceInnerCodes.includes(source)) {
+                input.truncated?.add(reportCellKey(user.ID, column.innerCode));
+            }
+        }
     }
 
     /** Действия-источники подколонок: по одному на innerCode, в порядке отчёта. */

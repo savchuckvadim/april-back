@@ -5,6 +5,7 @@ import {
     FieldItemCodesMap,
     FieldWithItems,
 } from '../../pbx-field-type.util';
+import { PBX_CLIENT_TYPE_CODE } from './pbx-client-type.const';
 export const PBX_SALES_EVENT_FIELDS = [
     {
         name: 'ОП Название ХО',
@@ -742,11 +743,11 @@ export const PBX_SALES_EVENT_FIELDS = [
         appType: 'general',
         type: 'enumeration',
         items: [
-            { code: 'state', name: 'Бюджетники' },
-            { code: 'commerc', name: 'Коммерческие' },
-            { code: 'ip', name: 'ИП' },
-            { code: 'fiz', name: 'Физ лицо' },
-            { code: 'layer', name: 'Адвокаты' },
+            { code: PBX_CLIENT_TYPE_CODE.state, name: 'Бюджетники' },
+            { code: PBX_CLIENT_TYPE_CODE.commerc, name: 'Коммерческие' },
+            { code: PBX_CLIENT_TYPE_CODE.ip, name: 'ИП' },
+            { code: PBX_CLIENT_TYPE_CODE.fiz, name: 'Физ лицо' },
+            { code: PBX_CLIENT_TYPE_CODE.layer, name: 'Адвокаты' },
         ],
         code: 'op_client_type',
         lead: 'OP_CLIENT_TYPE',
