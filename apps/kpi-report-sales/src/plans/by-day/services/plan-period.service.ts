@@ -74,6 +74,25 @@ export class PlanPeriodService {
         return this.calc.calculate(domain, portalId, request);
     }
 
+    /**
+     * Несколько периодов за одну подготовку портала (настройку проверяет
+     * вызывающий): первый перенос и журнал — один раз, до всех расчётов.
+     * Параллельные `calculate` брали бы замок журнала каждый сам — те, кому
+     * он не достался, считали бы без журнала.
+     */
+    async calculateEach(
+        domain: string,
+        requests: readonly PlanPeriodRequest[],
+    ): Promise<PlanPeriodResult[]> {
+        if (!requests.length) return [];
+        const portalId = await this.portalReady(domain);
+        return Promise.all(
+            requests.map(request =>
+                this.calc.calculate(domain, portalId, request),
+            ),
+        );
+    }
+
     /** План периода с исходными данными, без кэша (календарь месяца). */
     async calculateDetailed(
         domain: string,

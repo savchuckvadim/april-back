@@ -66,16 +66,15 @@ export class PlanTargetsReadService {
             PLAN_INDICATOR_CODE_LIST,
             this.periods.today(domain),
         );
-        const plans = await Promise.all(
-            periods.map(period =>
-                this.periods.calculate(domain, {
-                    userIds: ids,
-                    codes: period.codes,
-                    from: period.from,
-                    to: period.to,
-                    normsOnly: true,
-                }),
-            ),
+        const plans = await this.periods.calculateEach(
+            domain,
+            periods.map(period => ({
+                userIds: ids,
+                codes: period.codes,
+                from: period.from,
+                to: period.to,
+                normsOnly: true,
+            })),
         );
         return normTargetsOf(ids, PLAN_INDICATOR_CODE_LIST, plans);
     }

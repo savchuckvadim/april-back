@@ -217,6 +217,40 @@ describe('PlanPeriodService — точка входа плана', () => {
         });
     });
 
+    it('несколько периодов (старое окно планов) — перенос и журнал один раз до всех расчётов', async () => {
+        const mocks = makeService(true);
+        const month = {
+            userIds: [25],
+            from: '2026-12-01',
+            to: '2026-12-31',
+            normsOnly: true,
+        };
+        const quarter = { ...month, from: '2026-10-01' };
+
+        const results = await mocks.service.calculateEach(DOMAIN, [
+            month,
+            quarter,
+        ]);
+
+        expect(results).toHaveLength(2);
+        expect(mocks.sync.ensureSynced).toHaveBeenCalledTimes(1);
+        expect(mocks.journal.applyPending).toHaveBeenCalledTimes(1);
+        expect(mocks.calc.calculate.mock.calls).toEqual([
+            [DOMAIN, 7n, month],
+            [DOMAIN, 7n, quarter],
+        ]);
+        expect(
+            mocks.calc.calculate.mock.invocationCallOrder[0],
+        ).toBeGreaterThan(
+            mocks.journal.applyPending.mock.invocationCallOrder[0],
+        );
+
+        await expect(mocks.service.calculateEach(DOMAIN, [])).resolves.toEqual(
+            [],
+        );
+        expect(mocks.repository.requirePortalId).toHaveBeenCalledTimes(1);
+    });
+
     it('пустой запрос — пусто без запросов', async () => {
         const mocks = makeService(true);
 

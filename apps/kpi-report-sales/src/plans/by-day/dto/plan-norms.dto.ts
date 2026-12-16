@@ -20,6 +20,7 @@ import {
     type PlanUnit,
 } from '../../constants/plan-indicators.const';
 import {
+    PLAN_INT_MAX,
     PLAN_NORM_PERIOD_UNITS,
     PLAN_VALUE_MAX,
     type PlanNormPeriodUnit,
@@ -187,15 +188,17 @@ export class PlanNormsListResponseDto {
 export class PlanNormAddRequestDto extends PlanEditorRequestDto {
     @ApiPropertyOptional({
         description:
-            'Bitrix ID сотрудника для личной нормы; не передан или null — ' +
-            'норма «для всех».',
+            'Bitrix ID сотрудника для личной нормы (до 2 147 483 647); не ' +
+            'передан или null — норма «для всех».',
         type: Number,
         nullable: true,
+        maximum: PLAN_INT_MAX,
         example: 25,
     })
     @IsOptional()
     @IsInt()
     @IsPositive()
+    @Max(PLAN_INT_MAX)
     userId?: number | null;
 
     @ApiProperty({

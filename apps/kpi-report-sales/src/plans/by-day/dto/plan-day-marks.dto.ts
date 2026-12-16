@@ -21,6 +21,7 @@ import {
     PLAN_DAY_REASONS,
     PLAN_DAY_SHARES,
     PLAN_DAY_TEXT_LIMITS,
+    PLAN_INT_MAX,
     PLAN_VALUE_MAX,
     type PlanDayReason,
     type PlanDayShare,
@@ -35,12 +36,14 @@ import {
 /** Сотрудник и день правки. */
 class PlanUserDayRequestDto extends PlanEditorRequestDto {
     @ApiProperty({
-        description: 'Bitrix ID сотрудника.',
+        description: 'Bitrix ID сотрудника (до 2 147 483 647).',
         type: Number,
+        maximum: PLAN_INT_MAX,
         example: 25,
     })
     @IsInt()
     @IsPositive()
+    @Max(PLAN_INT_MAX)
     userId: number;
 
     @ApiProperty({

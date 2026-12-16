@@ -37,10 +37,11 @@ function makeService(options: { enabled: boolean; calcError?: Error }) {
     const periods = {
         enabled: jest.fn().mockResolvedValue(options.enabled),
         today: jest.fn().mockReturnValue('2026-12-15'),
-        calculate: jest.fn((_domain: string, request: PlanPeriodRequest) =>
-            options.calcError
-                ? Promise.reject(options.calcError)
-                : Promise.resolve(planFor(request)),
+        calculateEach: jest.fn(
+            (_domain: string, requests: readonly PlanPeriodRequest[]) =>
+                options.calcError
+                    ? Promise.reject(options.calcError)
+                    : Promise.resolve(requests.map(planFor)),
         ),
     };
     const config = {
@@ -85,7 +86,7 @@ describe('PlanTargetsReadService — targets/get старого окна', () =>
         const targets = await mocks.service.get(DOMAIN, [25]);
 
         expect(valueOf(targets, 25, CALLS)).toBe(33);
-        expect(mocks.periods.calculate).not.toHaveBeenCalled();
+        expect(mocks.periods.calculateEach).not.toHaveBeenCalled();
     });
 
     it('включено — план текущего периода задания плана по нормам (как пишет зеркало): квартал целым, без норм — null; полей не читает', async () => {
@@ -100,7 +101,10 @@ describe('PlanTargetsReadService — targets/get старого окна', () =>
         expect(valueOf(targets, 25, CALLS)).toBe(100);
         expect(valueOf(targets, 31, CALLS)).toBe(100);
         expect(valueOf(targets, 25, SALES)).toBeNull();
-        expect(mocks.periods.calculate).toHaveBeenCalledWith(DOMAIN, {
+        // Все периоды — одним вызовом: перенос и журнал один раз до расчётов.
+        expect(mocks.periods.calculateEach).toHaveBeenCalledTimes(1);
+        const [, requests] = mocks.periods.calculateEach.mock.calls[0];
+        expect(requests).toContainEqual({
             userIds: [25, 31],
             codes: [CALLS],
             from: '2026-10-01',

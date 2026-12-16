@@ -165,6 +165,63 @@ describe('ручки планов по дням — валидация', () => {
         );
     });
 
+    it('сотрудник — до 2 147 483 647 (Int в Prisma): больше — 400, а не сбой базы', async () => {
+        const INT_MAX = 2_147_483_647;
+        const day = { ...EDITOR, day: '2026-12-11', share: 1 };
+        const norm = {
+            ...EDITOR,
+            code: 'calls_done',
+            periodUnit: 'month',
+            value: 50,
+            validFrom: '2026-12-01',
+        };
+        const period = { ...DOMAIN, from: '2026-12-01', to: '2026-12-31' };
+        const calendar = { ...EDITOR, month: '2026-12' };
+
+        expect(
+            await errorsOf(PlanDaySaveRequestDto, { ...day, userId: INT_MAX }),
+        ).toEqual([]);
+        expect(
+            await errorsOf(PlanDaySaveRequestDto, {
+                ...day,
+                userId: INT_MAX + 1,
+            }),
+        ).toContain('userId');
+        expect(
+            await errorsOf(PlanOverrideSaveRequestDto, {
+                ...EDITOR,
+                day: '2026-12-11',
+                code: 'calls_done',
+                value: 1,
+                userId: INT_MAX + 1,
+            }),
+        ).toContain('userId');
+        expect(
+            await errorsOf(PlanNormAddRequestDto, {
+                ...norm,
+                userId: INT_MAX + 1,
+            }),
+        ).toContain('userId');
+        expect(
+            await errorsOf(PlanPeriodRequestDto, {
+                ...period,
+                userIds: [25, INT_MAX + 1],
+            }),
+        ).toContain('userIds');
+        expect(
+            await errorsOf(PlanCalendarRequestDto, {
+                ...calendar,
+                userIds: [INT_MAX + 1],
+            }),
+        ).toContain('userIds');
+        expect(
+            await errorsOf(PlanCalendarRequestDto, {
+                ...calendar,
+                userIds: [25, INT_MAX],
+            }),
+        ).toEqual([]);
+    });
+
     it('календарь: не больше одного месяца за запрос и не больше 150 тыс. ячеек — иначе 400', () => {
         expect(() =>
             assertPeriod(

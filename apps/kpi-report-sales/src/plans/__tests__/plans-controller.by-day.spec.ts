@@ -372,6 +372,40 @@ describe('PlansController — старые ручки как на проде, п
         expect(alert?.[1]).toEqual({ telegram: true, domain: DOMAIN });
     });
 
+    it('выключено: сбой записи журнала или снятия отметки переноса — сохранение проходит как на проде, warn и тревога', async () => {
+        const journalDown = makeController({ norms: 4 });
+        journalDown.journal.record.mockImplementation(() =>
+            Promise.reject(new Error('insert failed')),
+        );
+        await expect(
+            journalDown.controller.saveTargets(
+                await parse(PlanTargetsSaveRequestDto, PROD_BODY),
+                requestOf(),
+            ),
+        ).resolves.toEqual({ updatedUsers: 1 });
+        expect(journalDown.batchUpdate).toHaveBeenCalled();
+        expect(
+            journalDown.warn.mock.calls.find(call =>
+                String(call[0]).includes('insert failed'),
+            )?.[1],
+        ).toEqual({ telegram: true, domain: DOMAIN });
+        jest.restoreAllMocks();
+
+        const markDown = makeController({ norms: 0 });
+        markDown.sync.resetImportMark.mockRejectedValue(new Error('db down'));
+        await expect(
+            markDown.controller.saveTargets(
+                await parse(PlanTargetsSaveRequestDto, PROD_BODY),
+                requestOf(),
+            ),
+        ).resolves.toEqual({ updatedUsers: 1 });
+        expect(
+            markDown.warn.mock.calls.find(call =>
+                String(call[0]).includes('db down'),
+            )?.[1],
+        ).toEqual({ telegram: true, domain: DOMAIN });
+    });
+
     it('выключено, норм нет — журнала нет; отметка прошлого переноса снимается (следующее включение перенесёт поля)', async () => {
         const mocks = makeController({ norms: 0 });
 

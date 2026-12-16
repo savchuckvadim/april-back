@@ -12,12 +12,16 @@ import {
     IsPositive,
     IsString,
     Matches,
+    Max,
 } from 'class-validator';
 import {
     PLAN_INDICATOR_CODE_LIST,
     type PlanIndicatorCode,
 } from '../../constants/plan-indicators.const';
-import { PLAN_PERIOD_MAX_USERS } from '../constants/plan-days.const';
+import {
+    PLAN_INT_MAX,
+    PLAN_PERIOD_MAX_USERS,
+} from '../constants/plan-days.const';
 import type {
     PlanCodeValue,
     PlanDayValue,
@@ -124,7 +128,7 @@ export class PlanPeriodDto implements PlanPeriodResult {
 
 export class PlanPeriodRequestDto extends PlanDomainRequestDto {
     @ApiProperty({
-        description: 'Bitrix ID сотрудников.',
+        description: 'Bitrix ID сотрудников, каждый до 2 147 483 647.',
         type: [Number],
         example: [25, 31],
     })
@@ -133,6 +137,7 @@ export class PlanPeriodRequestDto extends PlanDomainRequestDto {
     @ArrayMaxSize(PLAN_PERIOD_MAX_USERS)
     @IsInt({ each: true })
     @IsPositive({ each: true })
+    @Max(PLAN_INT_MAX, { each: true })
     userIds: number[];
 
     @ApiProperty({
