@@ -188,3 +188,18 @@ describe('XoIntentModel — op_xo_busy_mode', () => {
         expect(intent.busyModeByCanonical).toBe(false);
     });
 });
+
+/** Ключ поля «ОП ХО: клиент в работе» для сброса `take` — по слепку, иначе канон из строки. */
+describe('XoIntentModel.busyModeFieldKey', () => {
+    it('поле в слепке — его UF-имя', () => {
+        expect(makeModel().busyModeFieldKey({})).toBe('UF_CRM_OP_XO_BUSY_MODE');
+    });
+
+    it('поля нет в слепке — канонное имя, если оно есть в строке; иначе null', () => {
+        const model = makeModel(['op_xo_is_force']);
+        expect(model.busyModeFieldKey({ UF_CRM_OP_XO_BUSY_MODE: 'take' })).toBe(
+            'UF_CRM_OP_XO_BUSY_MODE',
+        );
+        expect(model.busyModeFieldKey({})).toBeNull();
+    });
+});

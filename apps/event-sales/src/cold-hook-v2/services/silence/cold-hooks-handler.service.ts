@@ -26,7 +26,11 @@ import {
 } from '../../lib/cold-call-intent';
 import { BitrixEntityType } from '@lib/bitrix/domain/enums/bitrix-constants.enum';
 import { XoDispatchMarkerModel } from '../../../shared/xo-dispatch/xo-dispatch-marker.model';
-import { XO_INTENT_FIELD_CODES } from '@lib/portal-lib/pbx/pbx-lead-request/type/pbx-xo-event.enum';
+import {
+    toXoBusyMode,
+    XO_INTENT_FIELD_CODES,
+} from '@lib/portal-lib/pbx/pbx-lead-request/type/pbx-xo-event.enum';
+import { bxFieldText } from '@lib/shared/lib/utils';
 import { EnumColdCallEntityType } from '../../dto/cold.dto';
 import { ActiveStaffService } from '../../../shared/active-staff/active-staff.service';
 import { XoIntentModel } from '../../../lead-request/intake/xo-intent.model';
@@ -268,18 +272,7 @@ export class ColdHooksHandlerV2Service {
              * таймлайн — перевзводит подстраховку робот, записывая свежий
              * `queued_at`.
              */
-            /**
-             * `resetBusy` — сбросить «ОП ХО: клиент в работе». Только для
-             * `take`, отработавшего как force=Y: как и «ОП ХО с очищением?»,
-             * забирать клиента — разовый выбор. `skip` и `assign` в карточке
-             * остаются: их читают подстраховка и реанимация, а стирать их при
-             * flush опасно — повторный запуск, принятый пока шло окно, читал
-             * бы уже пустое поле и шёл бы по force из адреса (ревью 16.12).
-             */
-            const queueSentMark = (
-                target: ColdTarget,
-                resetBusy = false,
-            ): void => {
+            const queueSentMark = (target: ColdTarget): void => {
                 const entityType =
                     target.hook.entityType === EnumColdCallEntityType.COMPANY
                         ? 'company'
@@ -313,14 +306,30 @@ export class ColdHooksHandlerV2Service {
                 if (forceField) {
                     fields[PortalModel.getFieldBitrixId(forceField)] = '0';
                 }
-                const busyField = resetBusy
-                    ? PortalModel.getEntityFieldByCode(
+                /*
+                 * «ОП ХО: клиент в работе»: `take` в карточке — разовый выбор,
+                 * как «ОП ХО с очищением?», и сбрасывается на ЛЮБОМ исходе
+                 * (старт, уступка, обход, нехватка данных, повтор): иначе через
+                 * месяцы реанимация отказников прочитала бы его и забрала
+                 * клиента у коллеги. `skip` / `assign` остаются — их читают
+                 * подстраховка и реанимация, а стирать их при flush опасно
+                 * (гонка с повторным запуском). Ключ — по слепку, без него —
+                 * канонное имя из строки карточки (поле поставили руками).
+                 */
+                const row = (
+                    entityType === 'company' ? target.company : target.entryDeal
+                ) as Record<string, unknown> | null;
+                const busyKey = row
+                    ? new XoIntentModel(
+                          PortalModel,
                           entityType,
-                          XO_INTENT_FIELD_CODES.busyMode,
-                      )
-                    : undefined;
-                if (busyField) {
-                    fields[PortalModel.getFieldBitrixId(busyField)] = '';
+                      ).busyModeFieldKey(row)
+                    : null;
+                if (
+                    busyKey &&
+                    toXoBusyMode(bxFieldText(row?.[busyKey])) === 'take'
+                ) {
+                    fields[busyKey] = '';
                 }
                 if (!Object.keys(fields).length) return;
                 buffer.queue(() =>
@@ -436,10 +445,7 @@ export class ColdHooksHandlerV2Service {
                         item.noteInput.names,
                         buffer,
                     );
-                    queueSentMark(
-                        item.target,
-                        item.target.hook.busyMode === 'take',
-                    );
+                    queueSentMark(item.target);
                     await buffer.endGroup();
                     if (item.decision.mode === 'assign') assigned += 1;
                     else created += 1;

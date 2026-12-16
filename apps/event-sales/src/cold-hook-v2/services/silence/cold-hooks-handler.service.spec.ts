@@ -1890,8 +1890,15 @@ describe('ColdHooksHandlerV2Service — клиент в работе, поста
         expect(baseUpdate(journal)).toBeUndefined();
     });
 
-    it('busy=take — как force=Y: чужая работа закрывается, основная переходит ответственному хука', async () => {
-        const { handler, journal } = makeHandler(assignWorld('448'));
+    it('take из карточки — как force=Y: чужая работа закрывается, основная переходит ответственному хука, take сбрасывается', async () => {
+        const { handler, journal } = makeHandler(
+            assignWorld('448', undefined, {
+                ID: '7',
+                TITLE: 'ООО Ромашка',
+                UF_CRM_OP_XO_BUSY_MODE: 'take',
+            }),
+        );
+        // force в запросе не передан — иначе явный force=N перебил бы take из поля.
         await handler.handleHooks('d.b24.ru', {
             h1: {
                 ...hook(
@@ -1899,7 +1906,7 @@ describe('ColdHooksHandlerV2Service — клиент в работе, поста
                     '7',
                     EnumColdCallForce.N,
                 ),
-                busy: 'take',
+                force: undefined,
             },
         });
 
@@ -1975,6 +1982,60 @@ describe('ColdHooksHandlerV2Service — клиент в работе: грани
             'уступлен',
         );
         expect(bitrix.imNotify.systemAdd).not.toHaveBeenCalled();
+    });
+
+    it('take в карточке залипать не должен: сбрасывается и при нехватке данных (хук не отработал)', async () => {
+        const w = world();
+        w.companies[0] = {
+            ID: '7',
+            TITLE: 'ООО Ромашка',
+            UF_CRM_OP_XO_BUSY_MODE: 'take',
+        };
+        const { handler, journal } = makeHandler(w);
+        await handler.handleHooks('d.b24.ru', {
+            h1: {
+                ...hook(
+                    EnumColdCallEntityType.COMPANY,
+                    '7',
+                    EnumColdCallForce.N,
+                ),
+                deadline: undefined,
+            },
+        });
+
+        expect(of(journal, 'task.add')).toEqual([]);
+        const sent = of(journal, 'company.update').find(
+            ([, key]) => key === 'xo2_sent_h1',
+        )?.[3];
+        expect(sent).toMatchObject({
+            UF_CRM_OP_XO_IS_FORCE: '0',
+            UF_CRM_OP_XO_BUSY_MODE: '',
+        });
+    });
+
+    it('skip в карточке остаётся и при нехватке данных — его читают подстраховка и реанимация', async () => {
+        const w = world();
+        w.companies[0] = {
+            ID: '7',
+            TITLE: 'ООО Ромашка',
+            UF_CRM_OP_XO_BUSY_MODE: 'skip',
+        };
+        const { handler, journal } = makeHandler(w);
+        await handler.handleHooks('d.b24.ru', {
+            h1: {
+                ...hook(
+                    EnumColdCallEntityType.COMPANY,
+                    '7',
+                    EnumColdCallForce.N,
+                ),
+                deadline: undefined,
+            },
+        });
+
+        const sent = of(journal, 'company.update').find(
+            ([, key]) => key === 'xo2_sent_h1',
+        )?.[3];
+        expect(sent).not.toHaveProperty('UF_CRM_OP_XO_BUSY_MODE');
     });
 
     it('свежая основная на уволенном, старая — на работающем: обзвон работающему, ничего не закрыто', async () => {

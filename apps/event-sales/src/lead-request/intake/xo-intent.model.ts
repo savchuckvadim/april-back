@@ -116,13 +116,33 @@ export class XoIntentModel {
      * тогда молча терялся бы, и хук шёл бы по force из адреса.
      */
     private canonicalValue(row: BxRow, code: string): unknown {
+        const key = this.canonicalKey(code);
+        return key ? row[key] : undefined;
+    }
+
+    /** Канонное UF-имя поля для сущности по реестру; null — у сущности поля нет. */
+    private canonicalKey(code: string): string | null {
         const field = findPbxSalesEventField(
             code as Parameters<typeof findPbxSalesEventField>[0],
         ) as Record<string, unknown> | undefined;
         const bitrixId = field?.[this.entityType];
         return typeof bitrixId === 'string' && bitrixId
-            ? row[`UF_CRM_${bitrixId}`]
-            : undefined;
+            ? `UF_CRM_${bitrixId}`
+            : null;
+    }
+
+    /**
+     * Ключ поля «ОП ХО: клиент в работе» в строке Битрикса: по слепку, а без
+     * него — канонное имя, если оно есть в строке; null — поля нет нигде.
+     * Нужен, чтобы сбросить `take` после отработки и при устаревшем слепке —
+     * иначе он залипал бы в карточке и через месяцы реанимация отказников
+     * забрала бы клиента у коллеги.
+     */
+    busyModeFieldKey(row: BxRow): string | null {
+        const fromSnapshot = this.fieldName(XO_INTENT_FIELD_CODES.busyMode);
+        if (fromSnapshot) return fromSnapshot;
+        const canonical = this.canonicalKey(XO_INTENT_FIELD_CODES.busyMode);
+        return canonical && canonical in row ? canonical : null;
     }
 
     /** UF-имя поля портала по коду; null — поле не установлено. */
