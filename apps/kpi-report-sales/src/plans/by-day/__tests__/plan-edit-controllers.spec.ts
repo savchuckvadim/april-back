@@ -63,6 +63,12 @@ function makeMocks(options: {
                 ? Promise.resolve(options.perimeter ?? PLAN_PORTAL_PERIMETER)
                 : Promise.reject(new ForbiddenException('нет права'));
         }),
+        assertCanEditWithoutPerimeter: jest.fn(() => {
+            order.push('access');
+            return options.canEdit
+                ? Promise.resolve()
+                : Promise.reject(new ForbiddenException('нет права'));
+        }),
     };
     const enabled = jest.fn().mockResolvedValue(options.enabled);
     if (options.enabledAfterRead) {
@@ -75,6 +81,12 @@ function makeMocks(options: {
         listNorms: jest.fn().mockResolvedValue({ enabled: true }),
         calendar: jest.fn().mockResolvedValue({ enabled: true }),
         normDto: jest.fn().mockResolvedValue({ id: 'n' }),
+        importLegacy: jest.fn().mockResolvedValue({
+            alreadyImported: false,
+            importedAt: null,
+            norms: 0,
+            users: 0,
+        }),
     };
     const mirrors = { enqueue: jest.fn().mockResolvedValue(true) };
     return {
@@ -125,10 +137,17 @@ describe('ручки правки планов — сначала «выключ
         await expect(mocks.mirror.run(EDITOR)).rejects.toBeInstanceOf(
             ConflictException,
         );
+        await expect(mocks.norms.importLegacy(EDITOR)).rejects.toBeInstanceOf(
+            ConflictException,
+        );
 
         expect(mocks.access.assertCanEdit).not.toHaveBeenCalled();
+        expect(
+            mocks.access.assertCanEditWithoutPerimeter,
+        ).not.toHaveBeenCalled();
         expect(mocks.edits.addNorm).not.toHaveBeenCalled();
         expect(mocks.mirrors.enqueue).not.toHaveBeenCalled();
+        expect(mocks.queries.importLegacy).not.toHaveBeenCalled();
     });
 
     it('включено, права нет — 403 после проверки настройки', async () => {
@@ -148,6 +167,30 @@ describe('ручки правки планов — сначала «выключ
             queued: true,
         });
         expect(mocks.mirrors.enqueue).toHaveBeenCalledWith(DOMAIN, 'manual');
+    });
+
+    it('mirror/run и import-legacy — действия на весь портал: проверка права без периметра (сбой настроек видимости руководителю ОП не мешает)', async () => {
+        const mocks = makeMocks({ enabled: true, canEdit: true });
+
+        await mocks.mirror.run(EDITOR);
+        await mocks.norms.importLegacy(EDITOR);
+
+        expect(
+            mocks.access.assertCanEditWithoutPerimeter,
+        ).toHaveBeenCalledTimes(2);
+        expect(mocks.access.assertCanEditWithoutPerimeter).toHaveBeenCalledWith(
+            DOMAIN,
+            '447',
+        );
+        expect(mocks.access.assertCanEdit).not.toHaveBeenCalled();
+        expect(mocks.queries.importLegacy).toHaveBeenCalledWith(DOMAIN, 447);
+
+        const denied = makeMocks({ enabled: true, canEdit: false });
+        await expect(denied.norms.importLegacy(EDITOR)).rejects.toBeInstanceOf(
+            ForbiddenException,
+        );
+        expect(denied.order).toEqual(['enabled', 'access']);
+        expect(denied.queries.importLegacy).not.toHaveBeenCalled();
     });
 });
 

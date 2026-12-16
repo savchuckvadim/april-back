@@ -42,7 +42,8 @@ export class PlanMirrorController {
             '(месяц, квартал или год из конфига) в поля ' +
             'UF_USR_A_SALES_PLAN_* сотрудников отделов продаж и всех с ' +
             'личными нормами — только отличия. Такая задача уже ждёт — новая ' +
-            'не ставится. 409 — планы по дням выключены (до проверки права).',
+            'не ставится. Действие на весь портал: периметр не проверяется — ' +
+            'только право. 409 — планы по дням выключены (до проверки права).',
     })
     @ApiBody({ type: PlanEditorRequestDto })
     @ApiOkResponse({ type: PlanMirrorRunResponseDto })
@@ -51,7 +52,10 @@ export class PlanMirrorController {
         @Body() dto: PlanEditorRequestDto,
     ): Promise<PlanMirrorRunResponseDto> {
         await this.edits.assertEnabled(dto.domain);
-        await this.access.assertCanEdit(dto.domain, dto.requesterUserId);
+        await this.access.assertCanEditWithoutPerimeter(
+            dto.domain,
+            dto.requesterUserId,
+        );
         return {
             queued: await this.mirrors.enqueue(
                 dto.domain,

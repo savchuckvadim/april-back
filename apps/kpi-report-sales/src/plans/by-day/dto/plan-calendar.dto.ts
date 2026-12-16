@@ -22,6 +22,7 @@ import {
     PLAN_PERIOD_MAX_USERS,
     type PlanDayReason,
 } from '../constants/plan-days.const';
+import { PLAN_VALIDATION_MESSAGES as MESSAGES } from '../constants/plan-validation-messages.const';
 import { PlanDayMarkDto, PlanOverrideDto } from './plan-day-marks.dto';
 import {
     PLAN_MONTH_PATTERN,
@@ -40,9 +41,7 @@ export class PlanCalendarRequestDto extends PlanEditorRequestDto {
     })
     @Transform(trimValue)
     @IsString()
-    @Matches(PLAN_MONTH_PATTERN, {
-        message: 'month: ожидается месяц YYYY-MM в 2000–2100 годах',
-    })
+    @Matches(PLAN_MONTH_PATTERN, { message: MESSAGES.monthFormat })
     month: string;
 
     @ApiProperty({

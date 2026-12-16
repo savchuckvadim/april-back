@@ -60,6 +60,8 @@ export const PLAN_NORMS_BEGINNING = '2000-01-01';
 
 /** Значение нормы и правки — DECIMAL(14,2): не больше 12 знаков до точки. */
 export const PLAN_VALUE_MAX = 999_999_999_999.99;
+/** Знаков после точки у значения нормы и правки (DECIMAL(14,2)). */
+export const PLAN_VALUE_DECIMALS = 2;
 
 /**
  * Потолок Bitrix ID сотрудника и значения поля плана: integer-поле Битрикса

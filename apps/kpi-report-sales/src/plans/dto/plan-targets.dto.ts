@@ -18,6 +18,7 @@ import {
     PlanIndicatorCode,
 } from '../constants/plan-indicators.const';
 import { PLAN_INT_MAX } from '../by-day/constants/plan-days.const';
+import { PLAN_VALIDATION_MESSAGES } from '../by-day/constants/plan-validation-messages.const';
 import { trimLower } from '../by-day/dto/plan-days-common.dto';
 import { OptionalPlanRequesterUserId } from './plan-requester.decorator';
 
@@ -118,8 +119,8 @@ export class PlanTargetSaveItemDto {
     })
     @IsOptional()
     @IsNumber()
-    @Min(0)
-    @Max(PLAN_INT_MAX)
+    @Min(0, { message: PLAN_VALIDATION_MESSAGES.targetValueMin })
+    @Max(PLAN_INT_MAX, { message: PLAN_VALIDATION_MESSAGES.targetValueMax })
     value?: number | null;
 }
 

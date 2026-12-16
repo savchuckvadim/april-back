@@ -236,7 +236,7 @@ describe('ручки планов по дням — права', () => {
     };
     const UNAVAILABLE = 'Не удалось проверить права, повторите позже';
 
-    it('настройки «Отдел продаж» не прочитались — 403 «повторите позже» и рядовому, и руководителю ОП (периметр молча не сужается)', async () => {
+    it('настройки «Отдел продаж» не прочитались — на новых ручках 403 «повторите позже» и рядовому, и руководителю ОП (периметр молча не сужается)', async () => {
         const member = makeAccess({ headOf: null, visibility: 'own' }, false, {
             settingsDown: true,
         });
@@ -248,13 +248,68 @@ describe('ручки планов по дням — права', () => {
         await expect(
             op.service.assertCanEdit('a.bitrix24.ru', '1'),
         ).rejects.toThrow(UNAVAILABLE);
+    });
+
+    it('старые targets/save и config/save (и перенос, «зеркало сейчас»): у руководителя ОП не прочиталась видимость «Отдел продаж», уровень рядовых или обе — проходит (периметра нет, право от настроек не зависит); ручка с периметром — 403 «повторите позже»', async () => {
+        const failures = [
+            { settingsDown: true },
+            { defaultDown: true },
+            { settingsDown: true, defaultDown: true },
+        ];
+
+        for (const down of failures) {
+            const op = makeAccess(OP_USER, false, down);
+
+            for (const route of ['targets/save', 'config/save']) {
+                await expect(
+                    op.service.assertCanEditIfKnown(
+                        route,
+                        'a.bitrix24.ru',
+                        '1',
+                    ),
+                ).resolves.toBeUndefined();
+            }
+            await expect(
+                op.service.assertCanEditWithoutPerimeter('a.bitrix24.ru', '1'),
+            ).resolves.toBeUndefined();
+            await expect(
+                op.service.assertCanEdit('a.bitrix24.ru', '1'),
+            ).rejects.toThrow(UNAVAILABLE);
+        }
+    });
+
+    it('ручки без периметра: рядовой при сбое принудительной видимости — 403 «повторите позже» (настройка могла дать ему право); при сбое только уровня рядовых — обычное «нет права»', async () => {
+        const forcedDown = makeAccess(
+            { headOf: null, visibility: 'own' },
+            false,
+            { settingsDown: true },
+        );
         await expect(
-            op.service.assertCanEditIfKnown(
+            forcedDown.service.assertCanEditIfKnown(
                 'targets/save',
                 'a.bitrix24.ru',
-                '1',
+                '5',
             ),
         ).rejects.toThrow(UNAVAILABLE);
+        await expect(
+            forcedDown.service.assertCanEditWithoutPerimeter(
+                'a.bitrix24.ru',
+                '5',
+            ),
+        ).rejects.toThrow(UNAVAILABLE);
+
+        const defaultDown = makeAccess(
+            { headOf: null, visibility: 'own' },
+            false,
+            { defaultDown: true },
+        );
+        await expect(
+            defaultDown.service.assertCanEditIfKnown(
+                'config/save',
+                'a.bitrix24.ru',
+                '5',
+            ),
+        ).rejects.toThrow('Менять планы может');
     });
 
     it('уровень рядовых kpi-sales не прочитался — руководителю ОП 403 «повторите позже»; рядовому — обычное «нет права» (роль он не поднимает)', async () => {

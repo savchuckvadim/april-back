@@ -22,12 +22,13 @@ import {
     PLAN_DAY_SHARES,
     PLAN_DAY_TEXT_LIMITS,
     PLAN_INT_MAX,
+    PLAN_VALUE_DECIMALS,
     PLAN_VALUE_MAX,
     type PlanDayReason,
     type PlanDayShare,
 } from '../constants/plan-days.const';
+import { PLAN_VALIDATION_MESSAGES as MESSAGES } from '../constants/plan-validation-messages.const';
 import {
-    PLAN_DAY_MESSAGE,
     PLAN_DAY_PATTERN,
     PlanEditorRequestDto,
     trimValue,
@@ -55,8 +56,8 @@ class PlanUserDayRequestDto extends PlanEditorRequestDto {
     })
     @Transform(trimValue)
     @IsString()
-    @Matches(PLAN_DAY_PATTERN, { message: `day: ${PLAN_DAY_MESSAGE}` })
-    @IsISO8601({ strict: true }, { message: 'day: такой даты нет' })
+    @Matches(PLAN_DAY_PATTERN, { message: MESSAGES.dayFormat })
+    @IsISO8601({ strict: true }, { message: MESSAGES.dayMissing })
     day: string;
 }
 
@@ -127,8 +128,8 @@ export class PlanDaySaveRequestDto extends PlanUserDayRequestDto {
         enum: PLAN_DAY_SHARES,
         example: 0.5,
     })
-    @IsNumber()
-    @IsIn(PLAN_DAY_SHARES)
+    @IsNumber({}, { message: MESSAGES.dayShare })
+    @IsIn(PLAN_DAY_SHARES, { message: MESSAGES.dayShare })
     share: PlanDayShare;
 
     @ApiPropertyOptional({
@@ -150,7 +151,9 @@ export class PlanDaySaveRequestDto extends PlanUserDayRequestDto {
     })
     @IsOptional()
     @IsString()
-    @MaxLength(PLAN_DAY_TEXT_LIMITS.dayComment)
+    @MaxLength(PLAN_DAY_TEXT_LIMITS.dayComment, {
+        message: MESSAGES.dayComment,
+    })
     comment?: string | null;
 }
 
@@ -248,9 +251,16 @@ export class PlanOverrideSaveRequestDto extends PlanOverrideDeleteRequestDto {
         maximum: PLAN_VALUE_MAX,
         example: 10,
     })
-    @IsNumber({ allowNaN: false, allowInfinity: false, maxDecimalPlaces: 2 })
-    @Min(0)
-    @Max(PLAN_VALUE_MAX)
+    @IsNumber(
+        {
+            allowNaN: false,
+            allowInfinity: false,
+            maxDecimalPlaces: PLAN_VALUE_DECIMALS,
+        },
+        { message: MESSAGES.overrideValueNumber },
+    )
+    @Min(0, { message: MESSAGES.overrideValueMin })
+    @Max(PLAN_VALUE_MAX, { message: MESSAGES.overrideValueMax })
     value: number;
 
     @ApiPropertyOptional({
@@ -261,7 +271,9 @@ export class PlanOverrideSaveRequestDto extends PlanOverrideDeleteRequestDto {
     })
     @IsOptional()
     @IsString()
-    @MaxLength(PLAN_DAY_TEXT_LIMITS.overrideComment)
+    @MaxLength(PLAN_DAY_TEXT_LIMITS.overrideComment, {
+        message: MESSAGES.overrideComment,
+    })
     comment?: string | null;
 }
 

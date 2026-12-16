@@ -50,6 +50,8 @@ function makeController(
         headOf?: string | null;
         norms?: number | Error;
         fieldsError?: Error;
+        /** Настройки видимости («Отдел продаж», уровень рядовых) не прочитались. */
+        visibilityDown?: boolean;
     } = {},
 ) {
     const order: string[] = [];
@@ -99,10 +101,30 @@ function makeController(
         enabled: jest.fn().mockResolvedValue(options.plansByDay ?? false),
     };
     const structure = {
-        getStructure: jest.fn().mockResolvedValue({
-            salesDepartments: [],
-            currentUser: { headOf: options.headOf ?? 'op', userId: 447 },
-        }),
+        getStructure: jest.fn(
+            (
+                _domain: string,
+                _group: string,
+                _userId: number,
+                _reset: boolean,
+                opts: {
+                    onForcedVisibilityUnavailable?: (error: unknown) => void;
+                    onEmployeeDefaultUnavailable?: (error: unknown) => void;
+                },
+            ) => {
+                if (options.visibilityDown) {
+                    opts.onForcedVisibilityUnavailable?.(new Error('db down'));
+                    opts.onEmployeeDefaultUnavailable?.(new Error('db down'));
+                }
+                return Promise.resolve({
+                    salesDepartments: [],
+                    currentUser: {
+                        headOf: options.headOf ?? 'op',
+                        userId: 447,
+                    },
+                });
+            },
+        ),
     };
     const superUsers = { isSuperUser: jest.fn().mockResolvedValue(false) };
     const access = new PlanEditAccessService(
@@ -282,6 +304,30 @@ describe('PlansController — старые ручки как на проде, п
         }
     });
 
+    it('targets/save: значение вне пределов — 400 с русским текстом (предел — из константы), а не английским class-validator', async () => {
+        const cases: [number, string][] = [
+            [INT_MAX + 1, 'План не больше 2 147 483 647'],
+            [-1, 'План не может быть отрицательным'],
+        ];
+
+        for (const [value, text] of cases) {
+            const error = await parse(PlanTargetsSaveRequestDto, {
+                domain: DOMAIN,
+                targets: [{ userId: 25, code: CALLS, value }],
+            }).then(
+                () => null,
+                (rejected: unknown) => rejected,
+            );
+
+            expect(error).toBeInstanceOf(BadRequestException);
+            expect((error as BadRequestException).getResponse()).toEqual(
+                expect.objectContaining({
+                    message: [expect.stringContaining(text) as unknown],
+                }),
+            );
+        }
+    });
+
     it('config/save телом прода (без requesterUserId) — как раньше', async () => {
         const mocks = makeController({ headOf: null });
         const dto = await parse(PlansConfigSaveRequestDto, {
@@ -318,6 +364,33 @@ describe('PlansController — старые ручки как на проде, п
         ).rejects.toBeInstanceOf(ForbiddenException);
         expect(mocks.pbx.init).not.toHaveBeenCalled();
         expect(mocks.config.saveConfig).not.toHaveBeenCalled();
+    });
+
+    it('requesterUserId прислан, у руководителя ОП не прочитались настройки видимости — targets/save и config/save проходят (периметр не применяется, право от настроек не зависит)', async () => {
+        const mocks = makeController({ headOf: 'op', visibilityDown: true });
+        const targets = await parse(PlanTargetsSaveRequestDto, {
+            ...PROD_BODY,
+            requesterUserId: '447',
+        });
+        const config = await parse(PlansConfigSaveRequestDto, {
+            domain: DOMAIN,
+            requesterUserId: '447',
+            config: configOf(PLAN_PERIOD_TYPE.month),
+        });
+
+        await expect(
+            mocks.controller.saveTargets(targets, requestOf('447')),
+        ).resolves.toEqual({ updatedUsers: 1 });
+        const saved = await mocks.controller.saveConfig(
+            config,
+            requestOf('447'),
+        );
+        expect(saved.config.indicators).toEqual([
+            expect.objectContaining({ code: CALLS }),
+        ]);
+        expect(mocks.structure.getStructure).toHaveBeenCalledTimes(2);
+        expect(mocks.batchUpdate).toHaveBeenCalled();
+        expect(mocks.config.saveConfig).toHaveBeenCalled();
     });
 
     it('выключено, нормы уже есть — сначала поля как на проде, ПОСЛЕ удачной записи — журнал', async () => {

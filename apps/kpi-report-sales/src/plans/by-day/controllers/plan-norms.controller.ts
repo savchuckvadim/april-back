@@ -181,7 +181,10 @@ export class PlanNormsController {
         @Body() dto: PlanEditorRequestDto,
     ): Promise<PlanLegacyImportResponseDto> {
         await this.edits.assertEnabled(dto.domain);
-        await this.access.assertCanEdit(dto.domain, dto.requesterUserId);
+        await this.access.assertCanEditWithoutPerimeter(
+            dto.domain,
+            dto.requesterUserId,
+        );
         return this.queries.importLegacy(
             dto.domain,
             Number(dto.requesterUserId),

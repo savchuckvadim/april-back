@@ -23,14 +23,15 @@ import {
     PLAN_INT_MAX,
     PLAN_NORM_PERIOD_UNITS,
     PLAN_NORM_VALUE_MAX,
+    PLAN_VALUE_DECIMALS,
     type PlanNormPeriodUnit,
 } from '../constants/plan-days.const';
+import { PLAN_VALIDATION_MESSAGES as MESSAGES } from '../constants/plan-validation-messages.const';
 import {
     PLAN_NORM_STATUSES,
     type PlanNormStatus,
 } from '../domain/plan-norm-status.util';
 import {
-    PLAN_DAY_MESSAGE,
     PLAN_DAY_PATTERN,
     PlanEditorRequestDto,
     trimValue,
@@ -228,9 +229,16 @@ export class PlanNormAddRequestDto extends PlanEditorRequestDto {
         maximum: PLAN_NORM_VALUE_MAX,
         example: 120,
     })
-    @IsNumber({ allowNaN: false, allowInfinity: false, maxDecimalPlaces: 2 })
-    @Min(0)
-    @Max(PLAN_NORM_VALUE_MAX)
+    @IsNumber(
+        {
+            allowNaN: false,
+            allowInfinity: false,
+            maxDecimalPlaces: PLAN_VALUE_DECIMALS,
+        },
+        { message: MESSAGES.normValueNumber },
+    )
+    @Min(0, { message: MESSAGES.normValueMin })
+    @Max(PLAN_NORM_VALUE_MAX, { message: MESSAGES.normValueMax })
     value: number;
 
     @ApiProperty({
@@ -243,8 +251,8 @@ export class PlanNormAddRequestDto extends PlanEditorRequestDto {
     })
     @Transform(trimValue)
     @IsString()
-    @Matches(PLAN_DAY_PATTERN, { message: `validFrom: ${PLAN_DAY_MESSAGE}` })
-    @IsISO8601({ strict: true }, { message: 'validFrom: такой даты нет' })
+    @Matches(PLAN_DAY_PATTERN, { message: MESSAGES.normValidFromFormat })
+    @IsISO8601({ strict: true }, { message: MESSAGES.normValidFromMissing })
     validFrom: string;
 }
 

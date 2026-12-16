@@ -22,6 +22,7 @@ import {
     PLAN_INT_MAX,
     PLAN_PERIOD_MAX_USERS,
 } from '../constants/plan-days.const';
+import { PLAN_VALIDATION_MESSAGES as MESSAGES } from '../constants/plan-validation-messages.const';
 import type {
     PlanCodeValue,
     PlanDayValue,
@@ -29,7 +30,6 @@ import type {
     PlanUserValues,
 } from '../domain/plan-days.types';
 import {
-    PLAN_DAY_MESSAGE,
     PLAN_DAY_PATTERN,
     PlanDomainRequestDto,
     trimValue,
@@ -147,8 +147,8 @@ export class PlanPeriodRequestDto extends PlanDomainRequestDto {
     })
     @Transform(trimValue)
     @IsString()
-    @Matches(PLAN_DAY_PATTERN, { message: `from: ${PLAN_DAY_MESSAGE}` })
-    @IsISO8601({ strict: true }, { message: 'from: такой даты нет' })
+    @Matches(PLAN_DAY_PATTERN, { message: MESSAGES.periodFromFormat })
+    @IsISO8601({ strict: true }, { message: MESSAGES.periodFromMissing })
     from: string;
 
     @ApiProperty({
@@ -158,8 +158,8 @@ export class PlanPeriodRequestDto extends PlanDomainRequestDto {
     })
     @Transform(trimValue)
     @IsString()
-    @Matches(PLAN_DAY_PATTERN, { message: `to: ${PLAN_DAY_MESSAGE}` })
-    @IsISO8601({ strict: true }, { message: 'to: такой даты нет' })
+    @Matches(PLAN_DAY_PATTERN, { message: MESSAGES.periodToFormat })
+    @IsISO8601({ strict: true }, { message: MESSAGES.periodToMissing })
     to: string;
 
     @ApiPropertyOptional({

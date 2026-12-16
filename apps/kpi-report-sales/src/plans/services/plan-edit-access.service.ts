@@ -37,18 +37,37 @@ const PLAN_UNREAD_SETTINGS = {
 type PlanUnreadSetting = keyof typeof PLAN_UNREAD_SETTINGS;
 
 /**
- * Какие из непрочитанных настроек мешают ответить: принудительная
- * видимость могла бы поднять роль и расширить периметр — всегда;
- * уровень рядовых роль не меняет, а периметр расширяет — только тому, у
- * кого право есть (руководителю ОП).
+ * Что проверяется: только право (ручки без периметра — старые
+ * `targets/save`, `config/save`, как на проде, и действия на весь портал:
+ * перенос полей, «записать зеркало сейчас») или право и периметр (ручки
+ * норм, дней, правок, календаря). Значения — для журнала.
+ */
+const PLAN_ACCESS_SCOPES = {
+    right: 'право',
+    perimeter: 'право и периметр',
+} as const;
+type PlanAccessScope = keyof typeof PLAN_ACCESS_SCOPES;
+
+/**
+ * Какие из непрочитанных настроек мешают ответить. Настройки видимости
+ * только повышают уровень, поэтому мешают лишь там, где могли бы изменить
+ * ответ:
+ *  - принудительная видимость могла бы дать право тому, у кого его нет по
+ *    структуре, — всегда, когда права нет; руководителю ОП — только там,
+ *    где считается периметр (могла бы расширить его до ЦУП);
+ *  - уровень рядовых роль не меняет, а периметр расширяет — только там,
+ *    где считается периметр, и только тому, у кого право есть.
+ * Право руководителя ОП на ручках без периметра от настроек не зависит.
  */
 const blockingSettings = (
     unread: ReadonlySet<PlanUnreadSetting>,
     mayEdit: boolean,
+    scope: PlanAccessScope,
 ): PlanUnreadSetting[] =>
-    [...unread].filter(
-        setting =>
-            setting === 'forced' || (setting === 'employeeDefault' && mayEdit),
+    [...unread].filter(setting =>
+        setting === 'forced'
+            ? !mayEdit || scope === 'perimeter'
+            : mayEdit && scope === 'perimeter',
     );
 
 const messageOf = (error: unknown): string =>
@@ -83,13 +102,16 @@ export function mayConfigurePlans(
  *
  * 403 «Не удалось проверить права, повторите позже» (а не молчаливое «нет
  * права» и не молча суженный периметр): сбой структуры или проверки
- * суперпользователя; не прочиталась настройка, которая могла бы поднять
- * роль или расширить периметр, — принудительная видимость («Отдел
- * продаж»: роль и периметр) или уровень рядовых kpi-sales
- * `visibility_employee_default` (периметр руководителя ОП; рядовому
- * права не даёт — ему обычное «нет права»). Только ЦУП при таком сбое
- * проходит: его периметр — весь портал, шире настройки не сделают. Без
- * bitrix-состояния.
+ * суперпользователя; не прочиталась настройка, которая могла бы изменить
+ * ответ (`blockingSettings`), — принудительная видимость («Отдел продаж»:
+ * право того, у кого его нет по структуре, и периметр руководителя ОП)
+ * или уровень рядовых kpi-sales `visibility_employee_default` (периметр
+ * руководителя ОП; рядовому права не даёт — ему обычное «нет права»).
+ * ЦУП при таком сбое проходит: его периметр — весь портал, шире настройки
+ * не сделают. Ручки без периметра (`assertCanEditWithoutPerimeter`,
+ * старые — `assertCanEditIfKnown`) его не считают: руководитель ОП
+ * проходит и при сбое настроек — настройки только повышают уровень, его
+ * право от них не зависит. Без bitrix-состояния.
  */
 @Injectable()
 export class PlanEditAccessService {
@@ -101,12 +123,55 @@ export class PlanEditAccessService {
     ) {}
 
     /**
-     * Нет права — 403; проверить не удалось — 403 «повторите позже». Есть —
-     * периметр пользователя.
+     * Ручки с периметром (нормы, дни, правки, календарь): нет права — 403;
+     * проверить право или периметр не удалось — 403 «повторите позже».
+     * Есть — периметр пользователя.
      */
     async assertCanEdit(
         domain: string,
         requesterUserId: string,
+    ): Promise<PlanPerimeter> {
+        return this.check(domain, requesterUserId, 'perimeter');
+    }
+
+    /**
+     * Ручки без периметра — действия на весь портал (первый перенос полей,
+     * «записать зеркало сейчас»): только право. Сбой настроек видимости
+     * руководителю ОП не мешает — настройки лишь повышают уровень.
+     */
+    async assertCanEditWithoutPerimeter(
+        domain: string,
+        requesterUserId: string,
+    ): Promise<void> {
+        await this.check(domain, requesterUserId, 'right');
+    }
+
+    /**
+     * Старые ручки (`targets/save`, `config/save`): requesterUserId пришёл —
+     * проверка только права (периметр не применяется — как на проде,
+     * поэтому сбой настроек видимости руководителю ОП не мешает); нет
+     * (фронт на проде его не шлёт; null — то же) — без проверки, одна
+     * строка в журнал.
+     */
+    async assertCanEditIfKnown(
+        route: string,
+        domain: string,
+        requesterUserId: string | null | undefined,
+    ): Promise<void> {
+        if (requesterUserId !== undefined && requesterUserId !== null) {
+            await this.assertCanEditWithoutPerimeter(domain, requesterUserId);
+            return;
+        }
+        this.logger.warn(
+            `${PLAN_DAYS_LOG_TAG} ${domain}: ${route} без requesterUserId — право не проверено (как на проде, старый фронт)`,
+        );
+    }
+
+    /** Право (и периметр — для scope `perimeter`) пользователя. */
+    private async check(
+        domain: string,
+        requesterUserId: string,
+        scope: PlanAccessScope,
     ): Promise<PlanPerimeter> {
         const userId = Number(requesterUserId);
         if (await this.isSuperUser(domain, userId)) {
@@ -118,36 +183,16 @@ export class PlanEditAccessService {
             return planPerimeterOf(structure);
         }
         const mayEdit = mayConfigurePlans(headOf, false);
-        const blocking = blockingSettings(unread, mayEdit);
+        const blocking = blockingSettings(unread, mayEdit, scope);
         if (blocking.length) {
             this.logger.warn(
-                `${PLAN_DAYS_LOG_TAG} ${domain}: право и периметр планов пользователя ${userId} не проверены — ` +
+                `${PLAN_DAYS_LOG_TAG} ${domain}: планы пользователя ${userId} — не проверено ${PLAN_ACCESS_SCOPES[scope]}: ` +
                     `не прочитались настройки: ${blocking.map(item => PLAN_UNREAD_SETTINGS[item]).join(', ')}`,
             );
             throw new ForbiddenException(PLAN_ACCESS_UNAVAILABLE_MESSAGE);
         }
         if (mayEdit) return planPerimeterOf(structure);
         throw new ForbiddenException(PLAN_EDIT_FORBIDDEN_MESSAGE);
-    }
-
-    /**
-     * Старые ручки (`targets/save`, `config/save`): requesterUserId пришёл —
-     * проверка права (периметр не применяется — как на проде); нет (фронт
-     * на проде его не шлёт; null — то же) — без проверки, одна строка в
-     * журнал.
-     */
-    async assertCanEditIfKnown(
-        route: string,
-        domain: string,
-        requesterUserId: string | null | undefined,
-    ): Promise<void> {
-        if (requesterUserId !== undefined && requesterUserId !== null) {
-            await this.assertCanEdit(domain, requesterUserId);
-            return;
-        }
-        this.logger.warn(
-            `${PLAN_DAYS_LOG_TAG} ${domain}: ${route} без requesterUserId — право не проверено (как на проде, старый фронт)`,
-        );
     }
 
     private async isSuperUser(
