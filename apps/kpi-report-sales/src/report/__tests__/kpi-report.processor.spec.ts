@@ -58,6 +58,13 @@ const createProcessor = (recounting = false) => {
         enqueueFromReport: jest.fn(() => Promise.resolve(null)),
     };
     const dayStore = { isOn: jest.fn(() => Promise.resolve(false)) };
+    const plans = {
+        attach: jest.fn(() =>
+            Promise.resolve({
+                plans: { from: '2026-10-01', to: '2026-10-31', users: [] },
+            }),
+        ),
+    };
     const processor = new SalesKpiReportQueueProcessor(
         ws as never,
         pbx as never,
@@ -65,9 +72,11 @@ const createProcessor = (recounting = false) => {
         dayStoreChecks as never,
         dayStore as never,
         recounts as never,
+        plans as never,
     );
     return {
         processor,
+        plans,
         ws,
         pbx,
         resultCache,
@@ -137,6 +146,40 @@ describe('SalesKpiReportQueueProcessor (WS-события готовности)'
                 generatedAt: FIXED_NOW.toISOString(),
                 closedPeriod: true,
             },
+        });
+    });
+
+    it('планы по дням выключены (нет флага в задаче) — событие без plans, сервис планов не вызывается', async () => {
+        const { processor, plans } = createProcessor();
+        mockGenerateKpiReport.mockResolvedValue([{ id: 1 }]);
+
+        await processor.handleReport(reportJob('2026-10-01', '2026-10-31'));
+
+        expect(plans.attach).not.toHaveBeenCalled();
+    });
+
+    it('планы по дням включены (флаг задачи) — в событии «готово» готовые планы периода', async () => {
+        const { processor, ws, plans } = createProcessor();
+        mockGenerateKpiReport.mockResolvedValue([{ id: 1 }]);
+        const job = reportJob('2026-10-01', '2026-10-31');
+        job.data.plansByDay = true;
+        job.data.filters.departament = [
+            { ID: '7', NAME: 'И', LAST_NAME: 'И' },
+        ] as never;
+
+        await processor.handleReport(job);
+
+        expect(plans.attach).toHaveBeenCalledWith(
+            DOMAIN,
+            ['7'],
+            '2026-10-01',
+            '2026-10-31',
+        );
+        expect(ws.sendToClient).toHaveBeenCalledWith(SOCKET_ID, {
+            event: KPI_REPORT_WS_EVENTS.REPORT_DONE,
+            data: expect.objectContaining({
+                plans: { from: '2026-10-01', to: '2026-10-31', users: [] },
+            }) as Record<string, unknown>,
         });
     });
 

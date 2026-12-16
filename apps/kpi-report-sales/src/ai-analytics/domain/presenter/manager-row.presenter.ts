@@ -86,6 +86,7 @@ export function buildRowPlanTargets(
         finance: input.finance,
         from: period.from,
         to: period.to,
+        planPeriod: input.plans?.planPeriod,
     });
 }
 

@@ -116,4 +116,10 @@ export interface PlanSnapshot {
     planIsWish: boolean;
     /** Почему доля не посчитана ('no-facts', 'no-targets'); иначе null. */
     reason: string | null;
+    /**
+     * Цели — месячные планы (планы по дням kpi-sales report_plans_by_day).
+     * Нет — значения полей «План: …» на период задания плана (месяц,
+     * квартал, год): санити приводит их к месячной ставке.
+     */
+    targetsMonthly?: boolean;
 }

@@ -1,5 +1,9 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsInt, IsString } from 'class-validator';
+import { IsInt, IsPositive, IsString, Max } from 'class-validator';
+import {
+    REPORT_SETTINGS_USER_ID_MAX,
+    REPORT_SETTINGS_USER_ID_MIN,
+} from '../constants/report-settings.const';
 
 /**
  * UI-настройки KPI-отчёта (конверсии, видимость блоков, локальные фильтры
@@ -7,12 +11,27 @@ import { IsInt, IsString } from 'class-validator';
  * бэк только хранит строку per portal+user (изоляция domain+userId).
  */
 export class UiSettingsGetRequestDto {
-    @ApiProperty({ example: 'portal.bitrix24.ru' })
+    @ApiProperty({
+        description: 'Домен портала Bitrix24.',
+        type: String,
+        example: 'portal.bitrix24.ru',
+    })
     @IsString()
     domain: string;
 
-    @ApiProperty({ example: 447, description: 'BX user id' })
+    @ApiProperty({
+        description:
+            'Bitrix ID пользователя — ключ его строки настроек. Только ' +
+            'положительное целое: ноль и отрицательные заняты строками ' +
+            'портала (конфиг и состояние планов) — 400.',
+        type: Number,
+        example: 447,
+        minimum: REPORT_SETTINGS_USER_ID_MIN,
+        maximum: REPORT_SETTINGS_USER_ID_MAX,
+    })
     @IsInt()
+    @IsPositive()
+    @Max(REPORT_SETTINGS_USER_ID_MAX)
     userId: number;
 }
 
@@ -32,16 +51,8 @@ export class UiSettingsGetResponseDto {
     updatedAt: string | null;
 }
 
-export class UiSettingsSaveRequestDto {
-    @ApiProperty({ example: 'portal.bitrix24.ru' })
-    @IsString()
-    domain: string;
-
-    @ApiProperty({ example: 447, description: 'BX user id' })
-    @IsInt()
-    userId: number;
-
-    @ApiProperty({ description: 'JSON-блоб UI-настроек' })
+export class UiSettingsSaveRequestDto extends UiSettingsGetRequestDto {
+    @ApiProperty({ description: 'JSON-блоб UI-настроек', type: String })
     @IsString()
     settings: string;
 }

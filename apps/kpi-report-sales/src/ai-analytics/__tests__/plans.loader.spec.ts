@@ -63,10 +63,20 @@ function prismaMock(options: { fail?: boolean } = {}) {
     };
 }
 
+/** Сервис планов по дням: по умолчанию настройка выключена. */
+function periodsMock(enabled = false) {
+    return {
+        enabled: jest.fn().mockResolvedValue(enabled),
+        calculate: jest.fn(),
+        today: jest.fn().mockReturnValue('2026-12-15'),
+    };
+}
+
 function makeLoader(
     userGet: jest.Mock,
     preset: Record<string, unknown> = {},
     prisma = prismaMock(),
+    periods = periodsMock(),
 ) {
     const init = jest
         .fn()
@@ -78,8 +88,9 @@ function makeLoader(
         cache.service,
         managers.loader,
         prisma as never,
+        periods as never,
     );
-    return { loader, init, cache, managers };
+    return { loader, init, cache, managers, periods };
 }
 
 describe('PlansLoader', () => {
@@ -227,5 +238,88 @@ describe('PlansLoader', () => {
             toManagerTargets(3, undefined),
         );
         expect(cache.setJson).not.toHaveBeenCalled();
+    });
+
+    it('планы по дням выключены — прежний путь: поля пользователя, сервис планов не считает', async () => {
+        const userGet = jest.fn().mockResolvedValue({ result: [] });
+        const { loader, periods } = makeLoader(userGet);
+
+        await loader.loadPlans(DOMAIN, [1], {
+            period: { from: '2026-12-01', to: '2026-12-31' },
+        });
+
+        expect(userGet).toHaveBeenCalledTimes(1);
+        expect(periods.calculate).not.toHaveBeenCalled();
+    });
+
+    it('планы по дням включены — поля не читаются, targets = план периода до копеек, planPeriod', async () => {
+        const userGet = jest.fn();
+        const periods = periodsMock(true);
+        periods.calculate.mockResolvedValue({
+            from: '2026-12-01',
+            to: '2026-12-31',
+            users: [
+                {
+                    userId: 1,
+                    values: [
+                        {
+                            code: PLAN_INDICATOR_CODES.sales_count,
+                            plan: 4.333333,
+                        },
+                        { code: PLAN_INDICATOR_CODES.calls_done, plan: null },
+                    ],
+                },
+            ],
+        });
+        const { loader, cache } = makeLoader(
+            userGet,
+            {},
+            prismaMock(),
+            periods,
+        );
+
+        const result = await loader.loadPlans(DOMAIN, [1], {
+            period: { from: '2026-12-01', to: '2026-12-31' },
+        });
+
+        expect(userGet).not.toHaveBeenCalled();
+        expect(periods.calculate).toHaveBeenCalledWith(DOMAIN, {
+            userIds: [1],
+            from: '2026-12-01',
+            to: '2026-12-31',
+        });
+        expect(result.ok).toBe(true);
+        expect(result.managers[0].sales).toBe(4.33);
+        expect(result.managers[0].calls).toBeNull();
+        expect(result.managers[0].planPeriod).toEqual({
+            from: '2026-12-01',
+            to: '2026-12-31',
+        });
+        expect(cache.setJson).not.toHaveBeenCalled();
+    });
+
+    it('планы по дням без периода — текущий месяц портала', async () => {
+        const periods = periodsMock(true);
+        periods.calculate.mockResolvedValue({ from: '', to: '', users: [] });
+        const { loader } = makeLoader(jest.fn(), {}, prismaMock(), periods);
+
+        await loader.loadPlans(DOMAIN, [1]);
+
+        expect(periods.calculate).toHaveBeenCalledWith(DOMAIN, {
+            userIds: [1],
+            from: '2026-12-01',
+            to: '2026-12-31',
+        });
+    });
+
+    it('планы по дням: сбой расчёта — fail-open, ok=false', async () => {
+        const periods = periodsMock(true);
+        periods.calculate.mockRejectedValue(new Error('DB down'));
+        const { loader } = makeLoader(jest.fn(), {}, prismaMock(), periods);
+
+        const result = await loader.loadPlans(DOMAIN, [1]);
+
+        expect(result).toMatchObject({ ok: false, error: 'DB down' });
+        expect(result.managers[0].planPeriod).toBeUndefined();
     });
 });

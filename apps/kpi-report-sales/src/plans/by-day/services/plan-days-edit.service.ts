@@ -1,0 +1,227 @@
+import {
+    ConflictException,
+    Injectable,
+    NotFoundException,
+} from '@nestjs/common';
+import type { PlanIndicatorCode } from '../../constants/plan-indicators.const';
+import {
+    assertPlanPerimeter,
+    type PlanPerimeter,
+} from '../../domain/plan-perimeter.util';
+import {
+    PLAN_DAYS_DISABLED_MESSAGE,
+    PLAN_NORM_PERIOD_UNIT,
+    type PlanDayShare,
+    type PlanNormPeriodUnit,
+} from '../constants/plan-days.const';
+import { PLAN_MIRROR_JOB_KIND } from '../constants/plan-mirror.const';
+import { planNormPeriodOf } from '../domain/plan-calendar.util';
+import type {
+    PlanDayRecord,
+    PlanNormRecord,
+    PlanOverrideRecord,
+} from '../domain/plan-days.types';
+import { PlanDaysCacheService } from './plan-days-cache.service';
+import { PlanDaysRepository } from './plan-days.repository';
+import { PlanMirrorQueue } from './plan-mirror.queue';
+import { PlanPeriodService } from './plan-period.service';
+
+/** Кто правит (Bitrix ID из сессии; аудит created_by / updated_by). */
+interface EditorRef {
+    editorUserId: number;
+}
+
+export interface PlanNormAddInput extends EditorRef {
+    userId: number | null;
+    code: PlanIndicatorCode;
+    unit: PlanNormPeriodUnit;
+    value: number;
+    validFrom: string;
+}
+
+export interface PlanDaySaveInput extends EditorRef {
+    userId: number;
+    day: string;
+    share: PlanDayShare;
+    reason: string | null;
+    comment: string | null;
+}
+
+export interface PlanOverrideSaveInput extends EditorRef {
+    userId: number;
+    day: string;
+    code: PlanIndicatorCode;
+    value: number;
+    comment: string | null;
+}
+
+/** Итог правки: запись и поставлено ли зеркало в поля пользователя. */
+export interface PlanEditResult<T> {
+    record: T;
+    mirrorQueued: boolean;
+}
+
+/**
+ * Правки планов по дням: версии норм, день сотрудника, правка числа на
+ * дату. Каждая правка: настройка включена (иначе 409 «выключено») →
+ * первый перенос полей и журнал старых сохранений, если нужны → запись в
+ * базу → сброс кэша расчёта. Зеркало в поля пишет план текущего периода
+ * ТОЛЬКО ПО НОРМАМ — поэтому в очередь его ставит только правка нормы,
+ * начинающей действовать не позже конца текущего года (самого длинного
+ * периода задания плана); отметки дней и правки числа в поля не утекают.
+ * Прошлое не замораживается: прошлый день правится обычной записью с
+ * updated_by / updated_at; у норм удаляется только будущая версия
+ * (действующую меняет новая). Право на правку проверяет контроллер —
+ * после `assertEnabled` (сначала «выключено» 409, потом 403).
+ */
+@Injectable()
+export class PlanDaysEditService {
+    constructor(
+        private readonly periods: PlanPeriodService,
+        private readonly repository: PlanDaysRepository,
+        private readonly cache: PlanDaysCacheService,
+        private readonly mirrors: PlanMirrorQueue,
+    ) {}
+
+    async addNorm(
+        domain: string,
+        input: PlanNormAddInput,
+    ): Promise<PlanEditResult<PlanNormRecord>> {
+        const portalId = await this.prepare(domain);
+        const record = await this.repository.createNorm(
+            portalId,
+            {
+                userId: input.userId,
+                code: input.code,
+                unit: input.unit,
+                value: input.value,
+                validFrom: input.validFrom,
+                createdBy: input.editorUserId,
+            },
+            new Date(),
+        );
+        return this.finishNorm(domain, record);
+    }
+
+    /**
+     * Удалить версию нормы — только будущую (ещё не действует) и только в
+     * периметре того, кто правит (личную — своего сотрудника, «для всех» —
+     * при периметре на всех сотрудников продаж; иначе 403).
+     */
+    async deleteNorm(
+        domain: string,
+        id: string,
+        perimeter: PlanPerimeter,
+    ): Promise<PlanEditResult<PlanNormRecord>> {
+        const portalId = await this.prepare(domain);
+        const norm = await this.repository.findNorm(portalId, id);
+        if (!norm) {
+            throw new NotFoundException(`Версия нормы ${id} не найдена`);
+        }
+        assertPlanPerimeter(perimeter, norm.userId);
+        const today = this.periods.today(domain);
+        if (norm.validFrom <= today) {
+            throw new ConflictException(
+                `Версия нормы действует с ${norm.validFrom} — удалить можно ` +
+                    'только будущую. Чтобы изменить план, добавьте новую ' +
+                    'версию с нужной даты.',
+            );
+        }
+        await this.repository.deleteNorm(portalId, id);
+        return this.finishNorm(domain, norm);
+    }
+
+    async saveDay(
+        domain: string,
+        input: PlanDaySaveInput,
+    ): Promise<PlanEditResult<PlanDayRecord>> {
+        const portalId = await this.prepare(domain);
+        const record = await this.repository.upsertDay(
+            portalId,
+            {
+                userId: input.userId,
+                day: input.day,
+                share: input.share,
+                reason: input.reason,
+                comment: input.comment,
+                updatedBy: input.editorUserId,
+            },
+            new Date(),
+        );
+        await this.cache.invalidate(domain);
+        return { record, mirrorQueued: false };
+    }
+
+    async saveOverride(
+        domain: string,
+        input: PlanOverrideSaveInput,
+    ): Promise<PlanEditResult<PlanOverrideRecord>> {
+        const portalId = await this.prepare(domain);
+        const record = await this.repository.upsertOverride(
+            portalId,
+            {
+                userId: input.userId,
+                day: input.day,
+                code: input.code,
+                value: input.value,
+                comment: input.comment,
+                updatedBy: input.editorUserId,
+            },
+            new Date(),
+        );
+        await this.cache.invalidate(domain);
+        return { record, mirrorQueued: false };
+    }
+
+    /** Снять правку; возвращает, была ли она. */
+    async deleteOverride(
+        domain: string,
+        input: { userId: number; day: string; code: PlanIndicatorCode },
+    ): Promise<PlanEditResult<boolean>> {
+        const portalId = await this.prepare(domain);
+        const removed = await this.repository.deleteOverride(
+            portalId,
+            input.userId,
+            input.day,
+            input.code,
+        );
+        await this.cache.invalidate(domain);
+        return { record: removed, mirrorQueued: false };
+    }
+
+    /** Планы по дням выключены — 409 (до проверки права). */
+    async assertEnabled(domain: string): Promise<void> {
+        if (!(await this.periods.enabled(domain))) {
+            throw new ConflictException(PLAN_DAYS_DISABLED_MESSAGE);
+        }
+    }
+
+    /** Настройка включена, портал есть, перенос и журнал применены. */
+    private async prepare(domain: string): Promise<bigint> {
+        await this.assertEnabled(domain);
+        return this.periods.portalReady(domain);
+    }
+
+    /**
+     * Сброс кэша и зеркало портала, если норма начинается не позже конца
+     * текущего года (может задеть текущий месяц, квартал или год).
+     */
+    private async finishNorm(
+        domain: string,
+        norm: PlanNormRecord,
+    ): Promise<PlanEditResult<PlanNormRecord>> {
+        await this.cache.invalidate(domain);
+        const year = planNormPeriodOf(
+            PLAN_NORM_PERIOD_UNIT.year,
+            this.periods.today(domain),
+        );
+        if (norm.validFrom > year.to) {
+            return { record: norm, mirrorQueued: false };
+        }
+        const mirrorQueued = await this.mirrors.enqueue(
+            domain,
+            PLAN_MIRROR_JOB_KIND.edit,
+        );
+        return { record: norm, mirrorQueued };
+    }
+}

@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
     IsArray,
     IsIn,
@@ -9,6 +9,7 @@ import {
     IsOptional,
     IsPositive,
     IsString,
+    Max,
     Min,
     ValidateNested,
 } from 'class-validator';
@@ -16,6 +17,10 @@ import {
     PLAN_INDICATOR_CODE_LIST,
     PlanIndicatorCode,
 } from '../constants/plan-indicators.const';
+import { PLAN_INT_MAX } from '../by-day/constants/plan-days.const';
+import { PLAN_VALIDATION_MESSAGES } from '../by-day/constants/plan-validation-messages.const';
+import { trimLower } from '../by-day/dto/plan-days-common.dto';
+import { OptionalPlanRequesterUserId } from './plan-requester.decorator';
 
 /** Значение плана по одному показателю. */
 export class PlanTargetValueDto {
@@ -58,6 +63,7 @@ export class PlanTargetsGetRequestDto {
         type: String,
         example: 'april.bitrix24.ru',
     })
+    @Transform(trimLower)
     @IsString()
     @IsNotEmpty()
     domain: string;
@@ -83,12 +89,14 @@ export class PlanTargetsGetResponseDto {
 /** Одно изменение плана: сотрудник × показатель → значение. */
 export class PlanTargetSaveItemDto {
     @ApiProperty({
-        description: 'Bitrix ID сотрудника.',
+        description: 'Bitrix ID сотрудника (до 2 147 483 647).',
         type: Number,
+        maximum: PLAN_INT_MAX,
         example: 123,
     })
     @IsInt()
     @IsPositive()
+    @Max(PLAN_INT_MAX)
     userId: number;
 
     @ApiProperty({
@@ -100,14 +108,19 @@ export class PlanTargetSaveItemDto {
     code: PlanIndicatorCode;
 
     @ApiProperty({
-        description: 'Новое значение плана (≥0); null — снять план.',
+        description:
+            'Новое значение плана: от 0 до 2 147 483 647 (потолок ' +
+            'integer-поля Битрикса); null — снять план.',
         type: Number,
         nullable: true,
+        minimum: 0,
+        maximum: PLAN_INT_MAX,
         example: 500,
     })
     @IsOptional()
     @IsNumber()
-    @Min(0)
+    @Min(0, { message: PLAN_VALIDATION_MESSAGES.targetValueMin })
+    @Max(PLAN_INT_MAX, { message: PLAN_VALIDATION_MESSAGES.targetValueMax })
     value?: number | null;
 }
 
@@ -117,9 +130,13 @@ export class PlanTargetsSaveRequestDto {
         type: String,
         example: 'april.bitrix24.ru',
     })
+    @Transform(trimLower)
     @IsString()
     @IsNotEmpty()
     domain: string;
+
+    @OptionalPlanRequesterUserId()
+    requesterUserId?: string;
 
     @ApiProperty({
         description: 'Изменения планов (батчем, группируются по сотруднику).',

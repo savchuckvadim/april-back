@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
     IsArray,
     IsBoolean,
@@ -20,6 +20,8 @@ import {
     PlanPeriodType,
     PlanUnit,
 } from '../constants/plan-indicators.const';
+import { trimLower } from '../by-day/dto/plan-days-common.dto';
+import { OptionalPlanRequesterUserId } from './plan-requester.decorator';
 
 /** Описание показателя из каталога (read-only справочник для фронта). */
 export class PlanIndicatorMetaDto {
@@ -128,6 +130,7 @@ export class PlansConfigGetRequestDto {
         type: String,
         example: 'april.bitrix24.ru',
     })
+    @Transform(trimLower)
     @IsString()
     @IsNotEmpty()
     domain: string;
@@ -146,6 +149,20 @@ export class PlansConfigGetResponseDto {
         type: PlansConfigDto,
     })
     config: PlansConfigDto;
+
+    @ApiProperty({
+        description:
+            'Включены ли на портале планы по дням (настройка ' +
+            'report_plans_by_day). true — план считает бэк из норм, дней и ' +
+            'правок: фронт берёт готовые числа (поле plans ответа отчёта, ' +
+            'ручка kpi-report/plans/period) и не считает план сам; старое ' +
+            'окно планов работает: targets/get отдаёт план текущего периода ' +
+            'по нормам, targets/save становится личными нормами (журнал), ' +
+            'поля пользователя пишет зеркало. false — как раньше.',
+        type: Boolean,
+        example: false,
+    })
+    plansByDay: boolean;
 }
 
 export class PlansConfigSaveRequestDto {
@@ -154,9 +171,13 @@ export class PlansConfigSaveRequestDto {
         type: String,
         example: 'april.bitrix24.ru',
     })
+    @Transform(trimLower)
     @IsString()
     @IsNotEmpty()
     domain: string;
+
+    @OptionalPlanRequesterUserId()
+    requesterUserId?: string;
 
     @ApiProperty({
         description: 'Новый конфиг планов портала.',

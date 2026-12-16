@@ -137,7 +137,10 @@ describe('OverviewUseCase', () => {
         expect(plans.loadPlans).toHaveBeenCalledWith(
             OVERVIEW_DOMAIN,
             [10, 20],
-            { forceRefresh: true },
+            {
+                forceRefresh: true,
+                period: { from: OVERVIEW_FROM, to: OVERVIEW_TO },
+            },
         );
         // 10.08 00:00 МСК = 09.08 21:00Z; 06.09 23:59:59.999 МСК = 06.09 20:59:59.999Z
         expect(calls.loadLite).toHaveBeenCalledWith(

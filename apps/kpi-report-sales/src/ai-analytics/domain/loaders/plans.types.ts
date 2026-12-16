@@ -21,6 +21,18 @@ export interface AiPlanManagerTargets {
      * прочитан (ошибка БД), и планов руководителя в строке нет.
      */
     config?: readonly PlanIndicatorSetting[];
+    /**
+     * Планы по дням (report_plans_by_day): targets — уже готовый план за
+     * этот период (сумма планов дней, до копеек), а не значение поля на
+     * periodType; пересчитывать его не нужно. Нет — значения полей.
+     */
+    planPeriod?: AiPlanPeriod;
+}
+
+/** Период (yyyy-MM-dd включительно), за который посчитан план по дням. */
+export interface AiPlanPeriod {
+    from: string;
+    to: string;
 }
 
 export interface AiPlansResult {
@@ -40,4 +52,10 @@ export interface AiPlansResult {
 export interface AiPlansLoadOptions {
     /** Обойти чтение кэша (запись — всегда). */
     forceRefresh?: boolean;
+    /**
+     * Период потребителя (обзор, отчёт собственнику, месяц снимка): при
+     * планах по дням targets считаются сервисом планов ровно за него; не
+     * задан — за текущий месяц портала. При выключенных — не влияет.
+     */
+    period?: AiPlanPeriod;
 }

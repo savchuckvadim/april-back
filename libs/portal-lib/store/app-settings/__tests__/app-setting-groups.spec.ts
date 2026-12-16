@@ -50,7 +50,7 @@ describe('внутренняя документация категорий на�
      * отправила бы сотрудника искать несуществующую настройку.
      */
     const SETTING_ONLY_PREFIX =
-        /^(lead_intake_|lead_work_|lead_client_|xo_rescue_|tmc_approval_rescue_|init_deal_rescue_|reject_revive_|deal_audit_|deal_movement_|duplicate_report_|period_digest_|with_|checklist_|ai_analytics_|bitrix_|visibility_|report_view_|report_day_store_|digest_|call_view_|support_monitor_|call_transcription_|data_import_)[a-z0-9_]*[a-z0-9]$/;
+        /^(lead_intake_|lead_work_|lead_client_|xo_rescue_|tmc_approval_rescue_|init_deal_rescue_|reject_revive_|deal_audit_|deal_movement_|duplicate_report_|period_digest_|with_|checklist_|ai_analytics_|bitrix_|visibility_|report_view_|report_plans_|report_day_store_|digest_|call_view_|support_monitor_|call_transcription_|data_import_)[a-z0-9_]*[a-z0-9]$/;
 
     it.each(Object.entries(APP_SETTING_GROUP_DOCS))(
         '%s: упомянутые коды настроек существуют, клиентских оборотов нет',
@@ -114,6 +114,18 @@ describe('категории настроек приложений', () => {
                 'ai_analytics_digest_enabled',
             ),
         ).toBe('ai_analytics_main');
+    });
+
+    it('планы по дням kpi-sales — своя группа рядом с видом отчёта', () => {
+        expect(
+            resolveAppSettingGroup(
+                EnumPortalAppCode.kpiSales,
+                'report_plans_by_day',
+            ),
+        ).toBe('kpi_plans');
+        expect(APP_SETTING_GROUP_DOCS.kpi_plans).toContain(
+            'report_plans_by_day',
+        );
     });
 
     it('ключи раскладываются по смыслу', () => {

@@ -30,6 +30,16 @@ export type RuCalendarFetch = (
     init: RequestInit,
 ) => Promise<Response>;
 
+/** Как читать календарь года. */
+export interface RuWorkCalendarReadOptions {
+    /**
+     * Запасной список из кэша не принимать: перечитать источники в обход
+     * кэша (строгие потребители — зеркало планов в поля пользователя).
+     * Живой календарь из кэша берётся как обычно.
+     */
+    refreshFallback?: boolean;
+}
+
 /**
  * Производственный календарь РФ по годам с переносами: кэш Redis →
  * xmlcalendar.ru → isdayoff.ru → фиксированный список ТК РФ. Наружу
@@ -49,10 +59,22 @@ export class RuWorkCalendarService {
         this.fetcher = fetcher;
     }
 
-    /** Календарь года: кэш → источник → запасной список. Никогда не бросает. */
-    async year(year: number): Promise<RuWorkCalendarYear> {
+    /**
+     * Календарь года: кэш → источник → запасной список. Никогда не бросает.
+     * `refreshFallback` — запасной список из кэша не в счёт, источники
+     * читаются заново.
+     */
+    async year(
+        year: number,
+        options: RuWorkCalendarReadOptions = {},
+    ): Promise<RuWorkCalendarYear> {
         const cached = await this.readCache(year);
-        if (cached) return cached;
+        if (
+            cached &&
+            !(options.refreshFallback && cached.source === 'fallback')
+        ) {
+            return cached;
+        }
         const live =
             (await this.fromXmlCalendar(year)) ??
             (await this.fromIsDayOff(year));
@@ -67,8 +89,11 @@ export class RuWorkCalendarService {
     }
 
     /** Несколько лет одним вызовом; ошибка одного не роняет остальные. */
-    years(years: readonly number[]): Promise<RuWorkCalendarYear[]> {
-        return Promise.all(years.map(year => this.year(year)));
+    years(
+        years: readonly number[],
+        options: RuWorkCalendarReadOptions = {},
+    ): Promise<RuWorkCalendarYear[]> {
+        return Promise.all(years.map(year => this.year(year, options)));
     }
 
     private async fromXmlCalendar(

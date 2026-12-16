@@ -14,6 +14,7 @@ import {
     KPI_QUEUE_RESPONSE_STATUSES,
     KpiQueueResponseStatus,
 } from '../constants/report-queue.const';
+import { PlanPeriodDto } from '../../plans/by-day/dto/plan-period.dto';
 
 /**
  * Ответ POST /kpi-report/get в режиме queue.
@@ -78,6 +79,25 @@ export class KpiReportGetResponseDto {
     @IsOptional()
     @IsBoolean()
     closedPeriod?: boolean;
+
+    @ApiPropertyOptional({
+        description:
+            'Готовые планы сотрудников за период отчёта — только когда на ' +
+            'портале включены планы по дням (report_plans_by_day) и статус ' +
+            'ready; то же поле приходит в WS-событии kpi-report:done. Для ' +
+            'каждого сотрудника отчёта и каждого показателя каталога планов — ' +
+            'план периода: сумма планов дней (норма на рабочие дни графика ' +
+            'портала × доля дня, правки на дату), без округления — округлять ' +
+            'при показе; null — план не задан. По этим числам фронт строит ' +
+            'колонки планов, «план · %» и строки планов Excel вместо своего ' +
+            'пересчёта по полям пользователя. Нет поля — настройка выключена ' +
+            '(считать по-старому) или планы не посчитались (журнал).',
+        type: PlanPeriodDto,
+    })
+    @IsOptional()
+    @ValidateNested()
+    @Type(() => PlanPeriodDto)
+    plans?: PlanPeriodDto;
 
     @ApiPropertyOptional({
         description: 'Текст ошибки расчёта (status error).',

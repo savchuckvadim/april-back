@@ -161,7 +161,10 @@ export class OverviewUseCase {
                     forceRefresh,
                     now,
                 }),
-                this.plans.loadPlans(domain, managerIds, { forceRefresh }),
+                this.plans.loadPlans(domain, managerIds, {
+                    forceRefresh,
+                    period: { from, to },
+                }),
                 this.org.load(domain),
                 this.levels.loadLevels(domain),
                 this.loadFeedbackFacts(domain, range.from, range.to, now),

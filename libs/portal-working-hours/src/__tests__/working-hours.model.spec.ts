@@ -3,6 +3,7 @@ import { IBXCalendarSettings } from '@lib/bitrix/domain/calendar/interface/bx-ca
 import {
     fallbackWorkingHours,
     isWithinWorkingHours,
+    normalizeYearHoliday,
     toPortalWorkingHours,
     workingHoursAgo,
 } from '../working-hours.model';
@@ -66,6 +67,32 @@ describe('toPortalWorkingHours — разбор настроек портала'
         });
 
         expect([...hours.yearHolidays].sort()).toEqual(['1.1', '7.1', '8.3']);
+    });
+
+    it('праздники в кронах — как на проде: «01.01» не приводится к «1.1»', () => {
+        const hours = toPortalWorkingHours({
+            ...base,
+            year_holidays: '01.01,1.1,04.11',
+        });
+
+        expect([...hours.yearHolidays].sort()).toEqual([
+            '01.01',
+            '04.11',
+            '1.1',
+        ]);
+        // Сравнение графика строит ключ «4.11» — «04.11» не совпадает, крон
+        // работает, как работал (нормализация — только в расчёте планов).
+        expect(
+            isWithinWorkingHours(hours, mskAt('2026-11-04T12:00:00'), MSK),
+        ).toBe(true);
+    });
+
+    it('normalizeYearHoliday: «01.01» и «1.1» — один ключ; не дата — null', () => {
+        expect(
+            ['01.01', '1.1', ' 07.1', '23.02', '32.1', '1.13', 'abc'].map(
+                normalizeYearHoliday,
+            ),
+        ).toEqual(['1.1', '1.1', '7.1', '23.2', null, null, null]);
     });
 
     it('неизвестный код дня недели игнорируется, остальные остаются', () => {

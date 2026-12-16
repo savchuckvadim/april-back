@@ -37,6 +37,7 @@ import { SalesFinanceUseCaseFactory } from '../domain/loaders/sales-finance-use-
 import { StyleCrmLoader } from '../domain/loaders/style-crm.loader';
 import { AiAnalyticsSettingsStore } from '../store/ai-analytics-settings.store';
 import { AiAnalyticsCoreModule } from './ai-analytics-core.module';
+import { PlanDaysModule } from '../../plans/by-day/plan-days.module';
 
 /** Состав PBX-половины ядра (экспортируется целиком, как и у ядра). */
 export const AI_ANALYTICS_CORE_PBX_PROVIDERS: Type<unknown>[] = [
@@ -68,6 +69,9 @@ export const AI_ANALYTICS_CORE_PBX_PROVIDERS: Type<unknown>[] = [
         PbxAicallSmartModule,
         AiAnalyticsCoreModule,
         RuWorkCalendarModule,
+        // Планы по дням (report_plans_by_day): PlansLoader берёт план
+        // периода из сервиса планов (модуль без контроллеров).
+        PlanDaysModule,
     ],
     providers: AI_ANALYTICS_CORE_PBX_PROVIDERS,
     exports: AI_ANALYTICS_CORE_PBX_PROVIDERS,

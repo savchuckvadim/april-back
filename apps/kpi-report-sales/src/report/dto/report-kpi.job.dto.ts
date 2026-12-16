@@ -25,6 +25,11 @@ export interface ReportKpiJob extends ReportViewOptions {
     forceRefresh?: boolean;
     /** Режим хранилища `on` на момент постановки (ключ кэша — по нему). */
     dayStore?: boolean;
+    /**
+     * Планы по дням включены (report_plans_by_day) на момент постановки:
+     * воркер кладёт готовые планы периода в WS-событие. Нет — выключены.
+     */
+    plansByDay?: boolean;
 }
 
 export interface CallingStatisticJob {

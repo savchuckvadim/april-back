@@ -106,6 +106,19 @@ describe('ReportViewSettingsReader', () => {
             'call_done__tag__law_forum',
         ]);
     });
+
+    it('вид отчёта и планы по дням — одним чтением настроек; только настоящее «да» включает планы', async () => {
+        const on = readerWith({ reportPlansByDay: true });
+        const off = readerWith({ reportPlansByDay: 'true' });
+
+        await expect(on.reader.readForReport('a.bitrix24.ru')).resolves.toEqual(
+            expect.objectContaining({ plansByDay: true }),
+        );
+        await expect(
+            off.reader.readForReport('a.bitrix24.ru'),
+        ).resolves.toEqual(expect.objectContaining({ plansByDay: false }));
+        expect(on.appSettings.resolve).toHaveBeenCalledTimes(1);
+    });
 });
 
 describe('EventTagTitlesReader', () => {

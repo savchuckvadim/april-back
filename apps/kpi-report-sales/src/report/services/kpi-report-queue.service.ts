@@ -34,13 +34,18 @@ import type {
 } from '../dto/report-kpi.job.dto';
 import { ReportJobScheduler } from './report-job.scheduler';
 import { ReportViewSettingsReader } from './report-view-settings.reader';
+import { ReportPlansAttacher } from './report-plans.attacher';
 
 /**
  * Режим queue KPI-отчёта и статистики звонков («кэш-синхронно + очередь
  * при промахе», ai/rules/heavy-endpoint-queue.md): конверт из кэша или
  * задача воркеру. Ключ кэша и jobId — по периоду, составу, виду отчёта и
  * режиму хранилища (флаг кладётся в задачу — воркер режим не перечитывает);
- * в режиме `on` «Пересчитать» не удваивает расчёт (`ReportJobScheduler`). Без
+ * в режиме `on` «Пересчитать» не удваивает расчёт (`ReportJobScheduler`).
+ * Планы по дням (`report_plans_by_day`, прочитано тем же чтением настроек,
+ * что вид отчёта): готовый ответ из кэша получает поле `plans`, задача
+ * воркера — флаг `plansByDay` (воркер кладёт планы в WS-событие); в кэш
+ * результата планы не попадают. Выключено — как раньше. Без
  * bitrix-состояния.
  */
 @Injectable()
@@ -50,6 +55,7 @@ export class KpiReportQueueService {
         private readonly resultCache: ReportResultCacheService,
         private readonly viewSettings: ReportViewSettingsReader,
         private readonly dayStore: DayStoreReportSource,
+        private readonly plans: ReportPlansAttacher,
     ) {}
 
     async report(dto: ReportGetRequestDto): Promise<KpiReportGetResponseDto> {
@@ -62,7 +68,8 @@ export class KpiReportQueueService {
         );
         // Состав колонок — по настройкам вида отчёта, режим хранилища `on` —
         // свой хвост: переключение не выдаёт прежний отчёт за новый.
-        const variant = await this.viewSettings.read(dto.domain);
+        const { view: variant, plansByDay } =
+            await this.viewSettings.readForReport(dto.domain);
         const dayStore = await this.dayStore.isOn(dto.domain);
         const { fromIso, toIsoInclusive } = period;
         const resultKey = buildKpiReportResultKey(
@@ -84,7 +91,18 @@ export class KpiReportQueueService {
             requestKey,
             period,
         );
-        if (cached) return cached;
+        if (cached) {
+            if (!plansByDay || cached.status !== 'ready') return cached;
+            return {
+                ...cached,
+                ...(await this.plans.attach(
+                    dto.domain,
+                    dto.filters.departament.map(user => user.ID),
+                    fromIso,
+                    toIsoInclusive,
+                )),
+            };
+        }
         const forceRefresh = dto.forceRefresh === true;
         const jobData: ReportKpiJob = {
             domain: dto.domain,
@@ -100,6 +118,7 @@ export class KpiReportQueueService {
             resultKey,
             forceRefresh,
             dayStore,
+            ...(plansByDay ? { plansByDay: true } : {}),
             ...variant,
         };
         await this.jobs.schedule({
