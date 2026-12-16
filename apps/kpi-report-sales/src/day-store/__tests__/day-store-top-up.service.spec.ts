@@ -419,19 +419,19 @@ describe('DayStoreTopUpService', () => {
             warn.mockRestore();
         });
 
-        it('пустой TIME_ZONE (пояс не задан) — прежние 6 часов, «пояс: не задан»', async () => {
+        it('пустой TIME_ZONE (пояс не задан) — пояс портала, 15 минут', async () => {
             const { service, zones, users } = setup({
                 zone: { zone: 'unset' },
             });
             mockReadUpdates.mockResolvedValue(updatesRead());
             await service.topUp(DOMAIN, { now });
             expect(zones.zoneOf).toHaveBeenCalledWith(DOMAIN, users);
-            // 11:30Z − 6 ч = 05:30Z = 08:30 по Москве.
+            // 11:30Z − 15 мин = 11:15Z = 14:15 по Москве.
             expect(mockReadUpdates.mock.calls[0][0].modifiedSinceLocal).toBe(
-                '14.12.2026 08:30:00',
+                '14.12.2026 14:15:00',
             );
             expect(logLine(log)).toContain(
-                'запас окна 360 мин (пояс: не задан)',
+                'запас окна 15 мин (пояс: не задан — пояс портала)',
             );
         });
 
@@ -556,7 +556,7 @@ describe('DayStoreTopUpService', () => {
             ).toEqual(['14.12.2026 14:15:00', '14.12.2026 14:45:00']);
         });
 
-        it('настоящий кэш: пустой TIME_ZONE — 6 часов оба раза, user.current один раз', async () => {
+        it('настоящий кэш: пустой TIME_ZONE — 15 минут оба раза, user.current один раз', async () => {
             const { service, users, syncs } = setup({ realZones: true });
             mockReadUpdates.mockResolvedValue(updatesRead());
             await service.topUp(DOMAIN, { now });
@@ -568,7 +568,7 @@ describe('DayStoreTopUpService', () => {
                 mockReadUpdates.mock.calls.map(
                     call => call[0].modifiedSinceLocal,
                 ),
-            ).toEqual(['14.12.2026 08:30:00', '14.12.2026 09:00:00']);
+            ).toEqual(['14.12.2026 14:15:00', '14.12.2026 14:45:00']);
         });
 
         it('продолжение окна — пояс не спрашиваем; позиция до 16.12 — 360 мин, «не известен»', async () => {

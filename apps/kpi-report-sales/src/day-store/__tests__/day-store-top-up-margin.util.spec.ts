@@ -95,9 +95,9 @@ describe('пояс пользователя приложения (appUserZoneOf,
 });
 
 describe('запас окна правок (topUpMarginOf)', () => {
-    it('пустой TIME_ZONE (пояс не задан) — 6 часов, а не пояс портала', () => {
+    it('пустой TIME_ZONE (пояс не задан) — пояс портала, 15 минут (решение владельца 16.12)', () => {
         expect(topUpMarginOf(UNSET, MOSCOW, MOMENT)).toEqual({
-            ms: DAY_STORE_TOP_UP_MARGIN_MS,
+            ms: DAY_STORE_TOP_UP_SAFE_MARGIN_MS,
             zone: DAY_STORE_TOP_UP_ZONE.unset,
         });
         expect(DAY_STORE_TOP_UP_MARGIN_MS).toBe(6 * HOUR);
@@ -186,10 +186,10 @@ describe('запас окна правок (topUpMarginOf)', () => {
         ).toBe('запас окна 15 мин (пояс: пользователь)');
         expect(
             topUpMarginText({
-                ms: 6 * HOUR,
+                ms: 15 * MINUTE,
                 zone: DAY_STORE_TOP_UP_ZONE.unset,
             }),
-        ).toBe('запас окна 360 мин (пояс: не задан)');
+        ).toBe('запас окна 15 мин (пояс: не задан — пояс портала)');
         expect(
             topUpMarginText({
                 ms: 6 * HOUR,

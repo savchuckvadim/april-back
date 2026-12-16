@@ -51,7 +51,7 @@ export type DayStoreTopUpZone =
 /** Как называть пояс запаса в журнале дочитки. */
 export const DAY_STORE_TOP_UP_ZONE_TITLES: Record<DayStoreTopUpZone, string> = {
     [DAY_STORE_TOP_UP_ZONE.user]: 'пользователь',
-    [DAY_STORE_TOP_UP_ZONE.unset]: 'не задан',
+    [DAY_STORE_TOP_UP_ZONE.unset]: 'не задан — пояс портала',
     [DAY_STORE_TOP_UP_ZONE.unknown]: 'не известен',
 };
 
