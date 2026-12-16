@@ -162,6 +162,21 @@ export type KpiQueueResponseStatus =
 export const KPI_REQUEST_MODES = ['sync', 'queue'] as const;
 export type KpiRequestMode = (typeof KPI_REQUEST_MODES)[number];
 
+/**
+ * Сколько чтение «Просрочено (задачи)» на пути хранилища ждёт ответа
+ * Битрикса на ОДНО обращение, мс. Только это чтение — интерактив (16.12):
+ * на пути хранилища человек ждёт только задачи; без пауз фона после
+ * тяжёлого ответа и с приоритетом в ограничителе. Остальная работа отчёта
+ * и дочитка — фон с паузами (лимит времени методов Битрикса — 480 с за 10
+ * минут). Таймаут интерактива по умолчанию (30 с) короток для раунда задач
+ * на загруженном портале (garantservisvoronezh: ~20 с), поэтому свой — как
+ * у отчёта менеджера в event-sales (90 с), с запасом.
+ */
+export const KPI_REPORT_BITRIX_TIMEOUT_MS = 120_000;
+
+/** Источник вызовов чтения задач на пути хранилища (журнал и тревоги). */
+export const KPI_REPORT_TASKS_CALL_SOURCE = 'kpi-report:tasks-overdue' as const;
+
 /** Ретраи job'ов отчёта: backoff больше окна восстановления лимитера. */
 export const KPI_JOB_ATTEMPTS = 2;
 export const KPI_JOB_BACKOFF_DELAY_MS = 30_000;

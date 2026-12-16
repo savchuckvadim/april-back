@@ -69,6 +69,23 @@ describe('DayStoreDayReader.readUpdates (дочитка порциями)', () =
         );
     });
 
+    it('время запросов — по частям («после id» и «правки с»), запись порций в него не входит', async () => {
+        jest.useFakeTimers({ now: new Date('2026-12-16T06:44:33Z') });
+        const slow =
+            (ms: number, result: PagedResult) => (): Promise<PagedResult> =>
+                new Promise(resolve => setTimeout(() => resolve(result), ms));
+        mockLoad
+            .mockImplementationOnce(slow(300, page([101], false)))
+            .mockImplementationOnce(slow(4_000, page([50], false)));
+        const pending = reader.readUpdates(QUERY, async () => {
+            await new Promise(resolve => setTimeout(resolve, 1_000));
+        });
+        await jest.advanceTimersByTimeAsync(10_000);
+        const result = await pending;
+        jest.useRealTimers();
+        expect(result.readMs).toEqual({ added: 300, modified: 4_000 });
+    });
+
     it('записей портала в хранилище нет (afterId null) — только окно правок, без выкачки всей истории', async () => {
         mockLoad.mockResolvedValueOnce(page([7], false));
         const result = await reader.readUpdates(

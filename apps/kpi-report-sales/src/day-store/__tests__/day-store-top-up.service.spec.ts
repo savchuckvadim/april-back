@@ -5,13 +5,15 @@ import type {
     KpiEventFactInput,
 } from '@lib/kpi-day-store';
 import {
-    DAY_STORE_LOCK_NO_WAIT,
+    DAY_STORE_LOCK_KIND,
+    DAY_STORE_LOCK_REPORT_WAIT,
     DAY_STORE_LOCK_WAIT,
 } from '../constants/day-store.const';
 import {
     DAY_STORE_SYNC_OUTCOME,
     type DayStoreDayResult,
 } from '../lib/day-store-sync.types';
+import type { DayStoreLockHolder } from '../lib/day-store-lock-value.util';
 import type { DayStoreTopUpProgress } from '../services/day-store-top-up-progress.store';
 import { DayStoreTopUpService } from '../services/day-store-top-up.service';
 import type {
@@ -66,6 +68,7 @@ const updatesRead = (complete = true): DayStoreUpdatesRead => ({
     issues: { noType: 0, noAction: 0, noDate: 1, noId: 0 },
     portions: 1,
     complete,
+    readMs: { added: 1200, modified: 45000 },
 });
 
 const attemptState = (
@@ -148,6 +151,9 @@ const setup = (options: SetupOptions = {}) => {
     const locks = {
         acquire: jest.fn(() => Promise.resolve({ key: 'k', token: 't' })),
         release: jest.fn(() => Promise.resolve()),
+        holder: jest.fn(
+            (): Promise<DayStoreLockHolder | null> => Promise.resolve(null),
+        ),
     };
     const sync = {
         syncDay: jest.fn(
@@ -188,7 +194,11 @@ describe('DayStoreTopUpService', () => {
         await service.topUp(DOMAIN, { now });
 
         expect(syncs.latestSyncedAt).toHaveBeenCalledWith(1n, 'topup');
-        expect(locks.acquire).toHaveBeenCalledWith(DOMAIN, DAY_STORE_LOCK_WAIT);
+        expect(locks.acquire).toHaveBeenCalledWith(
+            DOMAIN,
+            DAY_STORE_LOCK_KIND.topUp,
+            DAY_STORE_LOCK_WAIT,
+        );
         // Курсор 11:30Z − 6 ч = 05:30Z = 08:30 по Москве.
         expect(mockReadUpdates.mock.calls[0][0]).toEqual({
             afterId: 500,
@@ -445,6 +455,28 @@ describe('DayStoreTopUpService', () => {
         expect(result.outcome).toBe(DAY_STORE_SYNC_OUTCOME.ok);
     });
 
+    it('строка дочитки — с временем шагов: подготовка, «после id», «правки с», запись (мс)', async () => {
+        const log = jest
+            .spyOn(Logger.prototype, 'log')
+            .mockImplementation(() => undefined);
+        const { service } = setup();
+        mockReadUpdates.mockImplementation(async (_query, onPortion) => {
+            await onPortion([fact(101, '2026-12-14')], {
+                part: 'added',
+                lastId: 101,
+            });
+            return updatesRead();
+        });
+        await service.topUp(DOMAIN, { now });
+        const line = log.mock.calls
+            .map(call => String(call[0]))
+            .find(text => text.includes('дочитка: после id 500'));
+        expect(line).toMatch(
+            /время: подготовка \d+ мс, после id 1200 мс, правки с 45000 мс, запись \d+ мс$/,
+        );
+        log.mockRestore();
+    });
+
     it('порции кончились — позиция остаётся, курсор не двигается: только topup_error, итог partial', async () => {
         const { service, syncs, progress } = setup();
         mockReadUpdates.mockResolvedValue(updatesRead(false));
@@ -469,14 +501,20 @@ describe('DayStoreTopUpService', () => {
         expect(locks.release).toHaveBeenCalled();
     });
 
-    it('путь отчёта: замок занят — сразу «идёт загрузка», без ожидания и строки ошибки', async () => {
+    it('путь отчёта: замок занят — «идёт загрузка», без строки ошибки; ждём только соседнюю дочитку', async () => {
         const { service, locks, syncs } = setup();
         locks.acquire.mockResolvedValue(null as never);
         const result = await service.topUp(DOMAIN, { now, noLockWait: true });
         expect(locks.acquire).toHaveBeenCalledWith(
             DOMAIN,
-            DAY_STORE_LOCK_NO_WAIT,
+            DAY_STORE_LOCK_KIND.topUp,
+            DAY_STORE_LOCK_REPORT_WAIT,
         );
+        expect(DAY_STORE_LOCK_REPORT_WAIT).toEqual({
+            waitMs: 15_000,
+            pollMs: 500,
+            whileHeldBy: ['topup', 'calls_topup'],
+        });
         expect(result).toEqual({
             day: '2026-12-14',
             outcome: DAY_STORE_SYNC_OUTCOME.busy,
@@ -484,6 +522,43 @@ describe('DayStoreTopUpService', () => {
             message: 'идёт загрузка',
         });
         expect(syncs.upsertDay).not.toHaveBeenCalled();
+    });
+
+    it('путь отчёта: замок держит долгая работа — в причине кто и сколько уже идёт', async () => {
+        const { service, locks } = setup();
+        locks.acquire.mockResolvedValue(null as never);
+        locks.holder.mockResolvedValue({
+            kind: DAY_STORE_LOCK_KIND.backfill,
+            startedAt: new Date(NOW.getTime() - 42_000),
+        });
+        const result = await service.topUp(DOMAIN, { now, noLockWait: true });
+        expect(result.outcome).toBe(DAY_STORE_SYNC_OUTCOME.busy);
+        expect(result.message).toBe(
+            'идёт загрузка (загрузка истории, идёт 42 с)',
+        );
+    });
+
+    it('путь отчёта: пока ждали замок, соседняя дочитка того же источника уже прошла — второй раз не читаем', async () => {
+        const { service, syncs, facts, locks } = setup();
+        const neighbour = attemptState('topup', NOW);
+        // До замка попытки не было, после ожидания — есть (соседка записала).
+        syncs.findDay
+            .mockResolvedValueOnce(null)
+            .mockResolvedValueOnce(null)
+            .mockResolvedValue(neighbour);
+        const result = await service.topUp(DOMAIN, { now, noLockWait: true });
+        expect(result.outcome).toBe(DAY_STORE_SYNC_OUTCOME.throttled);
+        expect(facts.maxElementId).not.toHaveBeenCalled();
+        expect(mockReadUpdates).not.toHaveBeenCalled();
+        expect(locks.release).toHaveBeenCalled();
+        expect(syncs.upsertDay).not.toHaveBeenCalled();
+    });
+
+    it('фоновая дочитка после замка попытку повторно не проверяет (как раньше)', async () => {
+        const { service, syncs } = setup();
+        mockReadUpdates.mockResolvedValue(updatesRead());
+        await service.topUp(DOMAIN, { now });
+        expect(syncs.findDay).toHaveBeenCalledTimes(2);
     });
 
     it('путь отчёта: первая загрузка дня упёрлась в занятый замок — «идёт загрузка», без строки ошибки', async () => {

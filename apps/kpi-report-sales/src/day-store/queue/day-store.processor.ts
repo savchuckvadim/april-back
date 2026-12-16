@@ -14,8 +14,13 @@ import {
     KPI_DAY_SYNC_SOURCE,
     kpiDayStoreRangeJobId,
     type KpiDayStoreRangeJob,
+    type KpiDayStoreSyncReason,
 } from '@lib/kpi-day-store';
-import { DAY_STORE_LOG_TAG } from '../constants/day-store.const';
+import {
+    DAY_STORE_LOCK_KIND,
+    DAY_STORE_LOG_TAG,
+    type DayStoreLockKind,
+} from '../constants/day-store.const';
 import type {
     DayStoreCheckJob,
     DayStoreQueueJob,
@@ -30,6 +35,13 @@ import { DayStoreNightlyService } from '../services/day-store-nightly.service';
 import { DayStoreRereadMarkService } from '../services/day-store-reread-mark.service';
 import { DayStoreSyncService } from '../services/day-store-sync.service';
 import { DayStoreTopUpService } from '../services/day-store-top-up.service';
+
+/** Вид работы в значении замка записи по причине загрузки диапазона. */
+const RANGE_LOCK_KIND: Record<KpiDayStoreSyncReason, DayStoreLockKind> = {
+    [KPI_DAY_STORE_SYNC_REASON.backfill]: DAY_STORE_LOCK_KIND.backfill,
+    [KPI_DAY_STORE_SYNC_REASON.resync]: DAY_STORE_LOCK_KIND.resync,
+    [KPI_DAY_STORE_SYNC_REASON.report]: DAY_STORE_LOCK_KIND.report,
+};
 
 /** Исходы, которые считаются сбоем (в итог и тревогу). */
 const FAILED_OUTCOMES: ReadonlySet<string> = new Set([
@@ -138,6 +150,7 @@ export class DayStoreQueueProcessor {
                 force: data.force === true,
                 // Фоновая загрузка: лимит Битрикса — ждать сброса окна.
                 waitForLimit: true,
+                lockKind: RANGE_LOCK_KIND[reason],
             };
             const sources = data.sources ?? KPI_DAY_STORE_RANGE_SOURCES;
             if (sources.includes(KPI_DAY_SYNC_SOURCE.events)) {

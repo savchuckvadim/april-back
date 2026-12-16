@@ -26,7 +26,10 @@ import {
     reportBatchFields,
     reportCmdKey,
 } from '../lib/report-batch-commands.util';
-import { buildReportColumnsPlan } from '../lib/report-columns-plan.util';
+import {
+    buildReportColumnsPlan,
+    type ReportColumnsPlan,
+} from '../lib/report-columns-plan.util';
 import { buildReportRow } from '../lib/report-row.util';
 import type { ReportTruncatedCells } from '../lib/report-truncation.util';
 import {
@@ -36,9 +39,11 @@ import {
 } from '../lib/report-view-options';
 import {
     countOf,
+    hasTasksOverdueColumn,
     KpiReportExtrasLoader,
     type KpiReportExtrasBitrix,
 } from './kpi-report-extras.loader';
+import { KpiTasksOverdueFlight } from './kpi-tasks-overdue.flight';
 import {
     KpiReportFromStore,
     type KpiReportStorePort,
@@ -81,6 +86,7 @@ export class ReportKpiUseCase {
     protected portalHistoryList?: IPBXList;
     protected hook: string;
     private portalModel: PortalModel;
+    private pbx: PBXService;
     private bitrixApi: BitrixBaseApi;
     private bitrix: KpiReportExtrasBitrix;
     private domain: string;
@@ -101,6 +107,7 @@ export class ReportKpiUseCase {
     ) {
         const { portal, PortalModel, bitrix } = await pbx.init(domain);
         this.portalModel = PortalModel;
+        this.pbx = pbx;
 
         if (!portal) throw new Error('Portal not found');
 
@@ -136,6 +143,7 @@ export class ReportKpiUseCase {
             this.portalKPIList?.bitrixfields,
             this.view,
         );
+        const overdue = this.tasksOverdue(departament, period, plan, now);
         // Режим хранилища — из задачи (воркер), иначе — из настройки портала.
         const dayStore =
             request.dayStore ?? (await this.store?.isOn(this.domain)) ?? false;
@@ -148,13 +156,7 @@ export class ReportKpiUseCase {
                       plan,
                       now,
                       forceRefresh: request.forceRefresh === true,
-                      tasksOverdue: () =>
-                          this.extrasLoader().tasksOverdue(
-                              departament,
-                              period,
-                              plan.columns,
-                              now,
-                          ),
+                      tasksOverdue: () => overdue.start(),
                   })
                 : null;
         if (stored) {
@@ -194,7 +196,7 @@ export class ReportKpiUseCase {
         );
         assertBatchComplete(merged, expectedKeys, KPI_REPORT_BATCH_CONTEXT);
 
-        const extras = this.extrasLoader();
+        const extras = this.extrasLoader(this.bitrix);
         const dueCounts = await extras.due(
             departament,
             period,
@@ -216,12 +218,7 @@ export class ReportKpiUseCase {
             { all: actions, reported },
             this.truncated,
         );
-        const overdue = await extras.tasksOverdue(
-            departament,
-            period,
-            columns,
-            now,
-        );
+        const overdueCounts = await overdue.get();
 
         const report = departament.map(user =>
             buildReportRow(user, columns, {
@@ -231,7 +228,8 @@ export class ReportKpiUseCase {
                 dueCount: innerCode => countOf(dueCounts, user.ID, innerCode),
                 breakdownCount: innerCode =>
                     countOf(breakdownCounts, user.ID, innerCode),
-                tasksOverdueCount: () => overdue.get(String(user.ID)) ?? 0,
+                tasksOverdueCount: () =>
+                    overdueCounts.get(String(user.ID)) ?? 0,
             }),
         );
         await this.writeCache(period, departament, report, {
@@ -255,9 +253,38 @@ export class ReportKpiUseCase {
         return this.computedByStore;
     }
 
-    private extrasLoader(): KpiReportExtrasLoader {
+    /**
+     * «Просрочено (задачи)» расчёта (`KpiTasksOverdueFlight`). Параллельно
+     * с путём хранилища — СВОИМ экземпляром: путь Битрикса может начаться,
+     * пока чтение идёт, и пачки батча одного экземпляра смешались бы
+     * (колонки нет — без init). Путь Битрикса — как на проде: основной
+     * экземпляр, после батча.
+     */
+    private tasksOverdue(
+        departament: readonly BXUserDto[],
+        period: NormalizedReportPeriod,
+        plan: ReportColumnsPlan,
+        now: Date,
+    ): KpiTasksOverdueFlight {
+        const read = (bitrix: KpiReportExtrasBitrix) =>
+            this.extrasLoader(bitrix).tasksOverdue(
+                departament,
+                period,
+                plan.columns,
+                now,
+            );
+        return new KpiTasksOverdueFlight({
+            parallel: async () =>
+                hasTasksOverdueColumn(plan.columns)
+                    ? read((await this.pbx.init(this.domain)).bitrix)
+                    : new Map(),
+            inline: () => read(this.bitrix),
+        });
+    }
+
+    private extrasLoader(bitrix: KpiReportExtrasBitrix): KpiReportExtrasLoader {
         return new KpiReportExtrasLoader(
-            this.bitrix,
+            bitrix,
             {
                 domain: this.domain,
                 timezone: () => this.portalModel.getTimezone(),

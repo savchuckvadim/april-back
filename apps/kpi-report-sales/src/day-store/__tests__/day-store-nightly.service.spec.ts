@@ -226,12 +226,16 @@ describe('DayStoreNightlyService', () => {
         warn.mockRestore();
     });
 
-    it('фоновые загрузки ночи ждут сброса окна лимита Битрикса', async () => {
+    it('фоновые загрузки ночи ждут сброса окна лимита Битрикса; в замке — «ночная задача»', async () => {
         const { service, sync, callsSync } = setup();
         await service.run(DOMAIN, TODAY);
-        expect(sync.syncDays.mock.calls[0][2]).toEqual({ waitForLimit: true });
+        expect(sync.syncDays.mock.calls[0][2]).toEqual({
+            waitForLimit: true,
+            lockKind: 'nightly',
+        });
         expect(callsSync.syncDays.mock.calls[0][2]).toEqual({
             waitForLimit: true,
+            lockKind: 'nightly',
         });
     });
 });

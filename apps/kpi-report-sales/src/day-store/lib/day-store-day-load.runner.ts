@@ -2,7 +2,8 @@ import { KPI_DAY_SYNC_STATUS, type KpiDaySyncState } from '@lib/kpi-day-store';
 import {
     DAY_STORE_BUSY_REASON,
     DAY_STORE_DAY_PAUSE_MS,
-    DAY_STORE_LOCK_NO_WAIT,
+    DAY_STORE_LOCK_KIND,
+    DAY_STORE_LOCK_REPORT_WAIT,
     DAY_STORE_LOCK_WAIT,
     DAY_STORE_LOG_TAG,
 } from '../constants/day-store.const';
@@ -102,6 +103,7 @@ export class DayStoreDayLoadRunner {
                     startedAt: now(),
                     past: day < today,
                     noLockWait: options.noLockWait === true,
+                    lockKind: options.lockKind ?? DAY_STORE_LOCK_KIND.dayLoad,
                 },
                 strategy,
                 contextOf,
@@ -157,7 +159,10 @@ export class DayStoreDayLoadRunner {
         const head = `${DAY_STORE_LOG_TAG} ${domain} ${day}${strategy.title}`;
         const lock = await this.deps.locks.acquire(
             domain,
-            target.noLockWait ? DAY_STORE_LOCK_NO_WAIT : DAY_STORE_LOCK_WAIT,
+            target.lockKind,
+            target.noLockWait
+                ? DAY_STORE_LOCK_REPORT_WAIT
+                : DAY_STORE_LOCK_WAIT,
         );
         if (!lock && target.noLockWait) {
             this.deps.logger.log(

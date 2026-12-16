@@ -7,7 +7,10 @@ import {
     KpiDaySyncRepository,
     KpiDayStorePortalResolver,
 } from '@lib/kpi-day-store';
-import { DAY_STORE_LOG_TAG } from '../../constants/day-store.const';
+import {
+    DAY_STORE_LOCK_KIND,
+    DAY_STORE_LOG_TAG,
+} from '../../constants/day-store.const';
 import {
     DAY_STORE_SYNC_OUTCOME,
     type DayStoreDayResult,
@@ -66,6 +69,7 @@ export class DayStoreCallsTopUpService {
         });
         this.step = {
             title: 'дочитка звонков',
+            lockKind: DAY_STORE_LOCK_KIND.callsTopUp,
             sources: {
                 cursor: KPI_DAY_SYNC_SOURCE.callsTopup,
                 first: KPI_DAY_SYNC_SOURCE.calls,

@@ -1,4 +1,9 @@
 import type { Job } from 'bull';
+import {
+    CALL_CLASS,
+    getCallContext,
+    type CallContext,
+} from '@lib/core/call-context';
 import { SalesKpiReportQueueProcessor } from '../queue/kpi-report.processor';
 import { KPI_REPORT_WS_EVENTS } from '../constants/report-queue.const';
 import type {
@@ -438,5 +443,35 @@ describe('SalesKpiReportQueueProcessor (WS-события готовности)'
             { domain: DOMAIN, filters: job.data.filters },
             { forceRefresh: true, dayStore: false },
         );
+    });
+});
+
+describe('SalesKpiReportQueueProcessor: класс вызовов Битрикса', () => {
+    beforeEach(() => {
+        mockReportInit.mockReset();
+        mockGenerateKpiReport.mockReset();
+        mockCallingGet.mockReset();
+    });
+
+    it('отчёт и звонки — фон, как на проде (интерактив — только чтение задач на пути хранилища)', async () => {
+        const { processor } = createProcessor();
+        const seen: CallContext[] = [];
+        const record = () => {
+            seen.push({ ...getCallContext() });
+            return Promise.resolve([]);
+        };
+        mockGenerateKpiReport.mockImplementation(record);
+        mockCallingGet.mockImplementation(record);
+
+        await processor.handleReport(reportJob('2026-10-01', '2026-10-31'));
+        await processor.handleCallingStatistic(
+            callingJob('2026-10-01', '2026-10-31'),
+        );
+
+        expect(seen).toHaveLength(2);
+        for (const context of seen) {
+            expect(context.callClass).toBe(CALL_CLASS.background);
+            expect(context.requestTimeoutMs).toBeUndefined();
+        }
     });
 });

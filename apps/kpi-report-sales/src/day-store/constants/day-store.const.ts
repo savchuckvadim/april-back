@@ -45,8 +45,95 @@ export const DAY_STORE_LOCK_WAIT = {
     pollMs: DAY_STORE_LOCK_POLL_MS,
 } as const;
 
-/** Путь отчёта замок не ждёт: занят — отчёт из Битрикса («идёт загрузка»). */
+/** Без ожидания: занят — сразу null. */
 export const DAY_STORE_LOCK_NO_WAIT = { waitMs: 0, pollMs: 0 } as const;
+
+/**
+ * Вид работы под замком записи портала — в значении замка вместе с
+ * моментом начала. Дочитки (записей и звонков) короткие, остальное —
+ * загрузка дней: история, «Перечитать» админки, «Пересчитать» отчёта,
+ * ночная задача, полная загрузка дня без вида (первый курсор дочитки).
+ */
+export const DAY_STORE_LOCK_KIND = {
+    topUp: 'topup',
+    callsTopUp: 'calls_topup',
+    backfill: 'backfill',
+    resync: 'resync',
+    report: 'report',
+    nightly: 'nightly',
+    dayLoad: 'day_load',
+} as const;
+export type DayStoreLockKind =
+    (typeof DAY_STORE_LOCK_KIND)[keyof typeof DAY_STORE_LOCK_KIND];
+
+/** Как называть вид работы под замком в журнале. */
+export const DAY_STORE_LOCK_KIND_TITLES: Record<DayStoreLockKind, string> = {
+    [DAY_STORE_LOCK_KIND.topUp]: 'дочитка',
+    [DAY_STORE_LOCK_KIND.callsTopUp]: 'дочитка звонков',
+    [DAY_STORE_LOCK_KIND.backfill]: 'загрузка истории',
+    [DAY_STORE_LOCK_KIND.resync]: 'перечитка из админки',
+    [DAY_STORE_LOCK_KIND.report]: 'перечитка по «Пересчитать»',
+    [DAY_STORE_LOCK_KIND.nightly]: 'ночная задача',
+    [DAY_STORE_LOCK_KIND.dayLoad]: 'загрузка дня',
+};
+
+/** Короткая работа: её путь отчёта ждёт, а не уходит сразу в Битрикс. */
+export const DAY_STORE_LOCK_SHORT_KINDS: readonly DayStoreLockKind[] = [
+    DAY_STORE_LOCK_KIND.topUp,
+    DAY_STORE_LOCK_KIND.callsTopUp,
+];
+
+/**
+ * Перечитка дней по просьбе человека: «Пересчитать» отчёта и «Перечитать»
+ * админки. Пока она держит замок, свежей удачной дочитке не верят — в
+ * хранилище ещё не перечитанные числа (отчёт из Битрикса, как до df8290f9).
+ */
+export const DAY_STORE_LOCK_REREAD_KINDS: readonly DayStoreLockKind[] = [
+    DAY_STORE_LOCK_KIND.report,
+    DAY_STORE_LOCK_KIND.resync,
+];
+
+/**
+ * Путь отчёта: замок держит соседняя дочитка — ждём её не дольше 15 с
+ * (опрос 0,5 с); держит долгая работа или старое значение без вида — не
+ * ждём, отчёт из Битрикса («идёт загрузка»).
+ */
+export const DAY_STORE_LOCK_REPORT_WAIT_MS = 15 * 1000;
+export const DAY_STORE_LOCK_REPORT_POLL_MS = 500;
+export const DAY_STORE_LOCK_REPORT_WAIT = {
+    waitMs: DAY_STORE_LOCK_REPORT_WAIT_MS,
+    pollMs: DAY_STORE_LOCK_REPORT_POLL_MS,
+    whileHeldBy: DAY_STORE_LOCK_SHORT_KINDS,
+} as const;
+
+/**
+ * Отчёт и дочитка (записи; звонки — если период задевает сегодня).
+ * Последняя удачная дочитка за сегодня не старше 15 минут — отчёт верит
+ * хранилищу сразу (старше 5 минут — ещё и дочитка в фоне для следующего
+ * отчёта). Свежей нет — отчёт ждёт дочитку не дольше 20 с, не успела —
+ * отчёт из Битрикса, а дочитка доходит в фоне. Соседнюю дочитку под
+ * замком путь отчёта ждёт 15 с — внутри этих 20 с.
+ */
+export const DAY_STORE_REPORT_FRESH_TOP_UP_MS = 15 * 60 * 1000;
+export const DAY_STORE_REPORT_TOP_UP_WAIT_MS = 20 * 1000;
+
+/**
+ * Закрытый период (конец раньше сегодня по поясу портала): дочитка не
+ * успела за 20 с — отчёт ждёт её дальше, всего до 90 с, а не считает
+ * весь период из Битрикса параллельно с ней (16.12, garantservisvoronezh:
+ * полный счёт закрытого периода дольше минуты). Не успела и за 90 с или
+ * упала — из Битрикса. Ожидание держит слот очереди отчёта; запросов в
+ * Битрикс от имени отчёта в это время нет (дочитка — фоном).
+ */
+export const DAY_STORE_REPORT_CLOSED_TOP_UP_MAX_WAIT_MS = 90 * 1000;
+
+/**
+ * Источник вызовов дочитки, запущенной отчётом: она фоновая, даже если
+ * отчёт идёт интерактивом (класс из асинхронного контекста иначе
+ * унаследовался бы — с его приоритетом и коротким таймаутом).
+ */
+export const DAY_STORE_REPORT_TOP_UP_CALL_SOURCE =
+    'kpi-day-store:report-top-up' as const;
 
 /** Причина отчёта из Битрикса, когда замок записи портала занят. */
 export const DAY_STORE_BUSY_REASON = 'идёт загрузка' as const;
@@ -143,6 +230,18 @@ export const DAY_STORE_REREAD_MARK_TTL_MS = 3 * 60 * 60 * 1000;
 
 /** Тег журнала счёта отчёта из хранилища. */
 export const DAY_STORE_REPORT_LOG_TAG = '[day-store report]' as const;
+
+/**
+ * Чей счёт в строках журнала отчёта: записи (отчёт KPI), звонки
+ * (статистика звонков) или эфир (эфир читает те же суммы телефонии).
+ */
+export const DAY_STORE_REPORT_LABEL = {
+    events: 'events',
+    calls: 'calls',
+    airtime: 'airtime',
+} as const;
+export type DayStoreReportLabel =
+    (typeof DAY_STORE_REPORT_LABEL)[keyof typeof DAY_STORE_REPORT_LABEL];
 
 /**
  * Лимит времени методов Битрикса (`time.operating` — сколько метод

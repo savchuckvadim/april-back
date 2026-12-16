@@ -1,10 +1,8 @@
 import 'reflect-metadata';
-import {
-    BadRequestException,
-    ForbiddenException,
-    ValidationPipe,
-} from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
+import { createGlobalValidationPipe } from '@lib/core/bootstrap/global-validation-pipe';
 import { PortalViewSaveRequestDto } from '../dto/portal-view-request.dto';
+import { PORTAL_VIEW_MESSAGES } from '../portal-view.const';
 import {
     tableViewChanges,
     tableViewFromSettings,
@@ -32,7 +30,8 @@ const saveRequest = (
     fields: Partial<PortalViewSaveRequestDto>,
 ): PortalViewSaveRequestDto => ({ ...base, ...fields });
 
-const pipe = new ValidationPipe({ whitelist: true, transform: true });
+/** Пайп как на проде: whitelist и неявное приведение типов. */
+const pipe = createGlobalValidationPipe();
 const validateSave = (
     body: Record<string, unknown>,
 ): Promise<PortalViewSaveRequestDto> =>
@@ -83,6 +82,31 @@ describe('PortalViewSaveRequestDto: быстрые периоды', () => {
         await expect(
             validateSave({ quickPeriods: 'да' }),
         ).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it.each([
+        ['false', false],
+        ['0', false],
+        ['true', true],
+        ['1', true],
+        [false, false],
+    ])(
+        'флаг строкой или числом (%p) под глобальным пайпом — %p, а не «непустая строка = да»',
+        async (value, expected) => {
+            const dto = await validateSave({ quickPeriods: value });
+            expect(dto.quickPeriods).toBe(expected);
+        },
+    );
+
+    it('нераспознанный флаг («да») — 400 с понятным текстом, а не true', async () => {
+        const error = await validateSave({ quickPeriods: 'да' }).then(
+            () => null,
+            (reason: BadRequestException) => reason,
+        );
+        expect(error).toBeInstanceOf(BadRequestException);
+        expect(JSON.stringify(error?.getResponse())).toContain(
+            PORTAL_VIEW_MESSAGES.tableViewFlag,
+        );
     });
 });
 

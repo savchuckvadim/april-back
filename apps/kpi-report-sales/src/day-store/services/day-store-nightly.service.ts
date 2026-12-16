@@ -13,6 +13,7 @@ import {
     DAY_STORE_CALLS_READY_GRACE_MS,
     DAY_STORE_CATCH_UP_DAYS_BACK,
     DAY_STORE_CATCH_UP_MAX_DAYS,
+    DAY_STORE_LOCK_KIND,
     DAY_STORE_LOG_TAG,
     DAY_STORE_NIGHTLY_DAYS_BACK,
 } from '../constants/day-store.const';
@@ -39,8 +40,14 @@ export interface DayStoreNightlyResult {
     failures: string[];
 }
 
-/** Фоновая загрузка: лимит Битрикса — ждать сброса окна. */
-const BACKGROUND = { waitForLimit: true } as const;
+/**
+ * Фоновая загрузка: лимит Битрикса — ждать сброса окна; в значении замка —
+ * «ночная задача».
+ */
+const BACKGROUND = {
+    waitForLimit: true,
+    lockKind: DAY_STORE_LOCK_KIND.nightly,
+} as const;
 
 /** Исходы загрузки, которые считаются сбоем. */
 const FAILED: ReadonlySet<string> = new Set([

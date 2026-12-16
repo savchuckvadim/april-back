@@ -5,6 +5,7 @@ import type {
     KpiDaySyncState,
     KpiDayStorePortalResolver,
 } from '@lib/kpi-day-store';
+import type { DayStoreLockKind } from '../constants/day-store.const';
 import type { DayStoreLockService } from '../services/day-store-lock.service';
 
 /**
@@ -25,6 +26,8 @@ export interface DayLoadTarget {
     past: boolean;
     /** Путь отчёта: замок не ждать (см. `DayStoreSyncOptions.noLockWait`). */
     noLockWait: boolean;
+    /** Вид работы в значении замка (см. `DayStoreSyncOptions.lockKind`). */
+    lockKind: DayStoreLockKind;
 }
 
 /** Итог чтения и записи дня: строк, строка журнала, что сделать после «ok». */

@@ -7,10 +7,13 @@ import {
     KpiDayStorePortalResolver,
     KpiEventFactRepository,
 } from '@lib/kpi-day-store';
-import { DAY_STORE_LOG_TAG } from '../constants/day-store.const';
+import {
+    DAY_STORE_LOCK_KIND,
+    DAY_STORE_LOG_TAG,
+} from '../constants/day-store.const';
 import { bitrixLocalDateTime } from '../lib/day-store-clock.util';
 import { resolveDayStoreListFields } from '../lib/day-store-list-fields.util';
-import { topUpNotes } from '../lib/day-store-log.util';
+import { topUpNotes, topUpTimingText } from '../lib/day-store-log.util';
 import {
     DAY_STORE_SYNC_OUTCOME,
     type DayStoreDayResult,
@@ -77,6 +80,7 @@ export class DayStoreTopUpService {
         });
         this.step = {
             title: 'дочитка',
+            lockKind: DAY_STORE_LOCK_KIND.topUp,
             sources: {
                 cursor: KPI_DAY_SYNC_SOURCE.topup,
                 first: KPI_DAY_SYNC_SOURCE.events,
@@ -113,6 +117,7 @@ export class DayStoreTopUpService {
         run: DayStoreTopUpRun,
         cursor: Date,
     ): Promise<DayStoreDayResult> {
+        const preparedFrom = Date.now();
         // Записей портала нет (дни были пустые) — от курсора, без части новых.
         const afterId = await this.facts.maxElementId(run.portalId);
         const saved = await this.progress.resume(run.domain, cursor);
@@ -126,6 +131,7 @@ export class DayStoreTopUpService {
             { facts: this.facts, syncs: this.syncs, progress: this.progress },
             { ...run, window },
         );
+        const prepareMs = Date.now() - preparedFrom;
         let read: DayStoreUpdatesRead;
         try {
             read = await reader.readUpdates(
@@ -146,7 +152,14 @@ export class DayStoreTopUpService {
         }
         const days = await writer.refreshRowsCounts();
         const rows = writer.totals.inserted + writer.totals.updated;
-        const notes = topUpNotes(writer.totals, read.issues, days);
+        const notes =
+            `${topUpNotes(writer.totals, read.issues, days)}; ` +
+            topUpTimingText({
+                prepareMs,
+                addedMs: read.readMs.added,
+                modifiedMs: read.readMs.modified,
+                writeMs: writer.totals.writeMs,
+            });
         if (!read.complete) {
             return this.partial(
                 run,

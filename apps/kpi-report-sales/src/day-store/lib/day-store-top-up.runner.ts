@@ -1,64 +1,34 @@
-import type { Logger } from '@nestjs/common';
-import {
-    KPI_DAY_SYNC_STATUS,
-    type KpiDaySyncRepository,
-    type KpiDaySyncSource,
-    type KpiDayStorePortalResolver,
-} from '@lib/kpi-day-store';
+import { KPI_DAY_SYNC_STATUS } from '@lib/kpi-day-store';
 import {
     DAY_STORE_BUSY_REASON,
-    DAY_STORE_LOCK_NO_WAIT,
+    DAY_STORE_LOCK_REPORT_WAIT,
     DAY_STORE_LOCK_WAIT,
     DAY_STORE_LOG_TAG,
 } from '../constants/day-store.const';
-import type { DayStoreLockService } from '../services/day-store-lock.service';
 import {
     DAY_STORE_BITRIX_FAILURE,
     classifyBitrixFailure,
 } from './day-store-bitrix-limit.util';
 import { isTodayThrottled, portalToday } from './day-store-clock.util';
+import { describeLockHolder } from './day-store-lock-value.util';
 import {
     DAY_STORE_SYNC_OUTCOME,
     type DayStoreDayResult,
 } from './day-store-sync.types';
+import type {
+    DayStoreTopUpFailLevel,
+    DayStoreTopUpRun,
+    DayStoreTopUpRunnerDeps,
+    DayStoreTopUpStep,
+} from './day-store-top-up.types';
 
-/** Один запуск дочитки: портал, сегодняшний день портала, момент попытки. */
-export interface DayStoreTopUpRun {
-    domain: string;
-    portalId: bigint;
-    today: string;
-    /** Момент попытки — после взятия замка (не до ожидания). */
-    startedAt: Date;
-    /** Путь отчёта: замок не ждать, занят — «идёт загрузка» без строки ошибки. */
-    noLockWait: boolean;
-}
-
-/** Строки состояния дочитки: курсор, первый курсор, неудача. */
-export interface DayStoreTopUpSources {
-    /** Курсор — строки удачных дочиток (момент начала каждой). */
-    cursor: KpiDaySyncSource;
-    /** Первый курсор — самая ранняя удачная полная загрузка этого источника. */
-    first: KpiDaySyncSource;
-    /** Неудача и неполная дочитка — отдельной строкой, удачную не затирает. */
-    error: KpiDaySyncSource;
-}
-
-/** Что делает конкретная дочитка (записи или телефония). */
-export interface DayStoreTopUpStep {
-    /** Как называть в журнале: «дочитка», «дочитка звонков». */
-    title: string;
-    sources: DayStoreTopUpSources;
-    /** Полная загрузка сегодняшнего дня — первый курсор (без нашего замка). */
-    fullLoadToday: (
-        run: Pick<DayStoreTopUpRun, 'domain' | 'today' | 'noLockWait'>,
-        now: () => Date,
-    ) => Promise<DayStoreDayResult>;
-    /** Чтение и запись под замком от курсора. */
-    readAndWrite: (
-        run: DayStoreTopUpRun,
-        cursor: Date,
-    ) => Promise<DayStoreDayResult>;
-}
+export type {
+    DayStoreTopUpFailLevel,
+    DayStoreTopUpRun,
+    DayStoreTopUpRunnerDeps,
+    DayStoreTopUpSources,
+    DayStoreTopUpStep,
+} from './day-store-top-up.types';
 
 /** Исходы первой загрузки, которые не сбой (лимит Битрикса, нет доступа). */
 const SOFT_OUTCOMES: ReadonlySet<string> = new Set([
@@ -72,30 +42,12 @@ const levelOf = (outcome: string): DayStoreTopUpFailLevel => {
     return SOFT_OUTCOMES.has(outcome) ? 'warn' : 'error';
 };
 
-/** Замок занят, путь отчёта: идёт загрузка — без ожидания и строки ошибки. */
-const busy = (today: string): DayStoreDayResult => ({
+/** Попытка за сегодня была меньше 5 минут назад — Битрикс не трогаем. */
+const throttledResult = (today: string): DayStoreDayResult => ({
     day: today,
-    outcome: DAY_STORE_SYNC_OUTCOME.busy,
+    outcome: DAY_STORE_SYNC_OUTCOME.throttled,
     rows: 0,
-    message: DAY_STORE_BUSY_REASON,
 });
-
-/**
- * Уровень журнала неудачи: сбой — error, неполная дочитка и лимит — warn,
- * нет доступа к источнику (обычное состояние портала) — log.
- */
-export type DayStoreTopUpFailLevel = 'error' | 'warn' | 'log';
-
-/** Зависимости хода дочитки (без Битрикса). */
-export interface DayStoreTopUpRunnerDeps {
-    portals: Pick<KpiDayStorePortalResolver, 'requirePortalId'>;
-    syncs: Pick<
-        KpiDaySyncRepository,
-        'findDay' | 'latestSyncedAt' | 'earliestSyncedAt' | 'upsertDay'
-    >;
-    locks: Pick<DayStoreLockService, 'acquire' | 'release'>;
-    logger: Pick<Logger, 'error' | 'warn' | 'log'>;
-}
 
 /**
  * Общий ход дочитки записей и телефонии: попытка — не чаще раза в 5 минут
@@ -103,7 +55,10 @@ export interface DayStoreTopUpRunnerDeps {
  * (его не сдвинет другой писатель между чтением и записью), первый курсор —
  * полная загрузка сегодня (вне замка: она берёт его сама). Неудача, в том
  * числе неудачной первой загрузки, — строка ошибки, удачная не затирается.
- * Не @Injectable: живёт внутри сервиса дочитки.
+ * Путь отчёта ждёт соседнюю дочитку под замком не дольше 15 с и после
+ * ожидания ещё раз проверяет попытку: соседка того же источника уже
+ * дочитала — второй раз не читаем. Не @Injectable: живёт внутри сервиса
+ * дочитки.
  */
 export class DayStoreTopUpRunner {
     constructor(private readonly deps: DayStoreTopUpRunnerDeps) {}
@@ -118,15 +73,12 @@ export class DayStoreTopUpRunner {
         const portalId = await portals.requirePortalId(domain);
         const today = portalToday(domain, now());
         if (await this.throttled(step, portalId, today, now())) {
-            return {
-                day: today,
-                outcome: DAY_STORE_SYNC_OUTCOME.throttled,
-                rows: 0,
-            };
+            return throttledResult(today);
         }
         const lock = await locks.acquire(
             domain,
-            noLockWait ? DAY_STORE_LOCK_NO_WAIT : DAY_STORE_LOCK_WAIT,
+            step.lockKind,
+            noLockWait ? DAY_STORE_LOCK_REPORT_WAIT : DAY_STORE_LOCK_WAIT,
         );
         const run: DayStoreTopUpRun = {
             domain,
@@ -135,7 +87,7 @@ export class DayStoreTopUpRunner {
             startedAt: now(),
             noLockWait,
         };
-        if (!lock && noLockWait) return busy(today);
+        if (!lock && noLockWait) return this.busy(domain, today, run.startedAt);
         if (!lock)
             return this.fail(
                 step,
@@ -143,6 +95,14 @@ export class DayStoreTopUpRunner {
                 'замок записи портала занят дольше 5 минут',
             );
         try {
+            // Путь отчёта мог ждать соседнюю дочитку того же источника: её
+            // попытка уже записана — второй раз не читаем.
+            if (
+                noLockWait &&
+                (await this.throttled(step, portalId, today, run.startedAt))
+            ) {
+                return throttledResult(today);
+            }
             const cursor =
                 (await syncs.latestSyncedAt(portalId, step.sources.cursor)) ??
                 (await syncs.earliestSyncedAt(portalId, step.sources.first));
@@ -195,6 +155,26 @@ export class DayStoreTopUpRunner {
             outcome: DAY_STORE_SYNC_OUTCOME.error,
             rows: 0,
             message,
+        };
+    }
+
+    /**
+     * Замок занят, путь отчёта: идёт загрузка — без строки ошибки; кто
+     * держит замок и сколько уже — в сообщение (оно уходит в журнал отчёта).
+     */
+    private async busy(
+        domain: string,
+        today: string,
+        now: Date,
+    ): Promise<DayStoreDayResult> {
+        const holder = await this.deps.locks.holder(domain).catch(() => null);
+        return {
+            day: today,
+            outcome: DAY_STORE_SYNC_OUTCOME.busy,
+            rows: 0,
+            message: holder
+                ? `${DAY_STORE_BUSY_REASON} (${describeLockHolder(holder, now)})`
+                : DAY_STORE_BUSY_REASON,
         };
     }
 

@@ -30,7 +30,7 @@ const setup = (mode = 'on', ready = true) => {
     };
     const rereads = {
         request: jest.fn(() => Promise.resolve()),
-        inProgress: jest.fn(() => Promise.resolve(true)),
+        inProgress: jest.fn(() => Promise.resolve(false)),
     };
     const source = new DayStoreReportSource(
         modes as never,
@@ -159,8 +159,73 @@ describe('DayStoreReportSource', () => {
         expect(result?.get(7)).toEqual({ callsAll: 3 });
     });
 
+    it('посчитано из хранилища — одна строка info с тем же тегом: портал, кто спрашивает, период, мс', async () => {
+        const log = jest
+            .spyOn(Logger.prototype, 'log')
+            .mockImplementation(() => undefined);
+        const { source } = setup();
+        const query = {
+            domain: DOMAIN,
+            from: '2026-12-01',
+            to: '2026-12-10',
+            userIds: ['7'],
+            now: NOW,
+        };
+        await source.eventFacts({ ...query, dueActionCodes: null });
+        await source.callCounts(query);
+        await source.callCounts({ ...query, label: 'airtime' });
+        const lines = log.mock.calls.map(call => String(call[0]));
+        const pattern = (label: string): RegExp =>
+            new RegExp(
+                `^\\[day-store report\\] ${DOMAIN} ${label} 2026-12-01…2026-12-10: из хранилища за \\d+ мс$`,
+            );
+        expect(lines).toHaveLength(3);
+        expect(lines[0]).toMatch(pattern('events'));
+        expect(lines[1]).toMatch(pattern('calls'));
+        expect(lines[2]).toMatch(pattern('airtime'));
+        log.mockRestore();
+    });
+
+    it('строка «из хранилища» не пишется, когда считаем из Битрикса', async () => {
+        const log = jest
+            .spyOn(Logger.prototype, 'log')
+            .mockImplementation(() => undefined);
+        const warn = jest
+            .spyOn(Logger.prototype, 'warn')
+            .mockImplementation(() => undefined);
+        const notReady = setup('on', false);
+        const query = {
+            domain: DOMAIN,
+            from: '2026-12-01',
+            to: '2026-12-10',
+            userIds: ['7'],
+            label: 'airtime' as const,
+        };
+        await notReady.source.callCounts(query);
+        const broken = setup();
+        broken.calls.sumByUsers.mockRejectedValueOnce(new Error('таймаут'));
+        await broken.source.callCounts(query);
+        const lines = [...log.mock.calls, ...warn.mock.calls].map(call =>
+            String(call[0]),
+        );
+        expect(lines.some(line => line.includes('из хранилища за'))).toBe(
+            false,
+        );
+        // Метка вызывающего — и в строках «считаем из Битрикса».
+        expect(lines).toHaveLength(2);
+        expect(lines[0]).toContain(
+            `${DOMAIN} airtime 2026-12-01…2026-12-10: считаем из Битрикса — не готово`,
+        );
+        expect(lines[1]).toContain(
+            `${DOMAIN} airtime 2026-12-01…2026-12-10: считаем из Битрикса — сбой хранилища: таймаут`,
+        );
+        log.mockRestore();
+        warn.mockRestore();
+    });
+
     it('«Пересчитать» и «идёт перечитка» — планировщику перечитки', async () => {
         const { source, rereads } = setup();
+        rereads.inProgress.mockResolvedValue(true);
         const query = {
             domain: DOMAIN,
             from: '2026-12-10',
@@ -171,5 +236,39 @@ describe('DayStoreReportSource', () => {
         expect(rereads.request).toHaveBeenCalledWith(query, 'events');
         await expect(source.rereading(query, 'calls')).resolves.toBe(true);
         expect(rereads.inProgress).toHaveBeenCalledWith(query, 'calls');
+    });
+
+    it('идёт перечитка по «Пересчитать» — записи и звонки из Битрикса, ворота не спрашиваются', async () => {
+        const log = jest
+            .spyOn(Logger.prototype, 'log')
+            .mockImplementation(() => undefined);
+        const { source, gate, rereads } = setup();
+        rereads.inProgress.mockResolvedValue(true);
+        const query = {
+            domain: DOMAIN,
+            from: '2026-12-01',
+            to: '2026-12-10',
+            userIds: [7],
+            now: NOW,
+        };
+
+        expect(
+            await source.eventFacts({ ...query, dueActionCodes: null }),
+        ).toBeNull();
+        expect(await source.callCounts(query)).toBeNull();
+
+        expect(gate.prepare).not.toHaveBeenCalled();
+        expect(rereads.inProgress).toHaveBeenCalledWith(
+            expect.objectContaining({ domain: DOMAIN, from: '2026-12-01' }),
+            'events',
+        );
+        expect(rereads.inProgress).toHaveBeenCalledWith(
+            expect.objectContaining({ domain: DOMAIN, from: '2026-12-01' }),
+            'calls',
+        );
+        expect(log).toHaveBeenCalledWith(
+            `[day-store report] ${DOMAIN} calls 2026-12-01…2026-12-10: считаем из Битрикса — идёт перечитка по «Пересчитать»`,
+        );
+        log.mockRestore();
     });
 });
