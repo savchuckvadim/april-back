@@ -1,22 +1,24 @@
 import { Injectable, Logger } from '@nestjs/common';
+import {
+    DesiredBinding,
+    MarketplaceComponentType,
+    MarketplaceProduct,
+    placementComponentCode,
+    WidgetCatalogService,
+} from '@lib/marketplace-core';
 import { MarketplaceBxClient } from '../clients/marketplace-bx.client';
 import { MarketplaceInstallRepository } from '../persistence/marketplace-install.repository';
 import { MarketplacePlacementReader } from './marketplace-placement.reader';
-import {
-    DesiredBinding,
-    getDesiredBindingsForWidgets,
-    MarketplaceComponentType,
-    MarketplaceProduct,
-} from '../config/marketplace-manifest';
 
 /**
  * Diff-синхронизация привязок виджетов: желаемое ↔ факт (Битрикс).
  *
- * Желаемое — getDesiredBindingsForWidgets(кодов из настройки портала
- * `app_widgets`): пары «виджет × место встройки» из манифеста. Факт —
+ * Желаемое — пары «виджет × место встройки» для кодов из настройки портала
+ * `app_widgets` по ДЕЙСТВУЮЩЕМУ каталогу (WidgetCatalogService: места и
+ * названия из админки, иначе умолчания из кода). Факт —
  * placement.get на портале (MarketplacePlacementReader — привязки нашего
  * приложения). Синхронизация: bind недостающих пар, unbind лишних НАШИХ
- * (виджет убрали из списка / из манифеста). Идемпотентна — повторный
+ * (виджет убрали из списка, место — из каталога). Идемпотентна — повторный
  * запуск ничего не меняет. Пустой список — полный no-op: ничего не
  * ставим и не снимаем (действующие порталы живут старыми привязками).
  *
@@ -54,6 +56,7 @@ export class MarketplacePlacementSyncService {
         private readonly bxClient: MarketplaceBxClient,
         private readonly repository: MarketplaceInstallRepository,
         private readonly reader: MarketplacePlacementReader,
+        private readonly widgets: WidgetCatalogService,
     ) {}
 
     handlerFor(code: string): string {
@@ -80,7 +83,8 @@ export class MarketplacePlacementSyncService {
             );
             return { bound: 0, unbound: 0, errors: 0, total: 0 };
         }
-        const desired = getDesiredBindingsForWidgets(widgetCodes);
+        const desired =
+            await this.widgets.desiredBindingsForWidgets(widgetCodes);
         const fetched = await this.fetchActualBindings(domain, accessToken);
 
         const desiredKeys = new Set(
@@ -165,11 +169,14 @@ export class MarketplacePlacementSyncService {
                     {
                         productCode: this.productFromHandler(item.handler),
                         componentType: MarketplaceComponentType.PLACEMENT,
-                        componentCode: `${item.placement}:${this.codeFromHandler(item.handler)}`,
+                        componentCode: placementComponentCode(
+                            item.placement,
+                            this.codeFromHandler(item.handler),
+                        ),
                         status: 'skipped',
                         reasonCode: 'unbound',
                         errorDetail:
-                            'Привязка снята синхронизацией (убрана из эталона)',
+                            'Привязка снята синхронизацией (убрана из каталога)',
                     },
                 ]);
             } else {
@@ -244,7 +251,7 @@ export class MarketplacePlacementSyncService {
     }
 
     private componentCode(item: DesiredBinding): string {
-        return `${item.place}:${item.widget.code}`;
+        return placementComponentCode(item.place, item.widget.code);
     }
 
     private isOurHandler(handler: string): boolean {
@@ -256,7 +263,7 @@ export class MarketplacePlacementSyncService {
     }
 
     private productFromHandler(handler: string): string {
-        // виджет мог быть удалён из манифеста — продукт восстановить не всегда
+        // виджет мог быть удалён из каталога — продукт восстановить не всегда
         // возможно; для снятых привязок фиксируем sales (текущий продукт v1)
         void handler;
         return MarketplaceProduct.SALES;

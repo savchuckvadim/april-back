@@ -36,6 +36,10 @@ import {
     TRANSCRIPTION_WHISPER_SETTINGS,
 } from './vendor-settings.transcription';
 import { validateHosts, validateUrl } from './vendor-settings.validators';
+import {
+    WIDGET_SETTING_KEYS,
+    WIDGET_SETTINGS,
+} from './vendor-settings.widgets';
 
 export const VENDOR_SETTING_GROUPS = [
     'egress-proxy',
@@ -51,30 +55,9 @@ export const VENDOR_SETTING_GROUPS = [
 export type VendorSettingGroup = (typeof VENDOR_SETTING_GROUPS)[number];
 
 /**
- * Адреса фронтов виджетов приложения «April» — `MARKETPLACE_WIDGET_URL_<КОД>`
- * (код виджета в верхнем регистре, дефисы → «_»). Те же имена, что у прежней
- * env-подмены роутера apps/pbx, — env продолжает работать как запасной путь.
- * Каждый код из реестра виджетов (portal-lib `APP_WIDGETS`) обязан иметь
- * ключ — это проверяет тест роутера.
- */
-export const WIDGET_URL_SETTING_KEYS = [
-    'MARKETPLACE_WIDGET_URL_EVENT_SALES',
-    'MARKETPLACE_WIDGET_URL_KONSTRUCTOR',
-    'MARKETPLACE_WIDGET_URL_REPORT_SALES',
-    'MARKETPLACE_WIDGET_URL_EVENT_SERVICE',
-    'MARKETPLACE_WIDGET_URL_KONSTRUCTOR_SERVICE',
-    'MARKETPLACE_WIDGET_URL_REPORT_SERVICE',
-] as const;
-
-/** Ключ настройки адреса фронта виджета по его коду (`event-sales` → …_EVENT_SALES). */
-export function widgetUrlSettingKey(widgetCode: string): string {
-    return `MARKETPLACE_WIDGET_URL_${widgetCode.toUpperCase().replace(/-/g, '_')}`;
-}
-
-/**
- * Где «Отчёт» открывается в браузере напрямую. Все клиентские фронты стоят
- * на одном домене, «Отчёт» — в его корне; адреса виджетов выше — это будущие
- * отдельные домены, на них страницы по ссылке не открываются.
+ * Где «Отчёт» открывается в браузере напрямую: корень сайта клиентских
+ * фронтов. Адрес виджета «Отчёта» (группа «Виджеты») — страница внутри
+ * Битрикс24, от него ссылки на страницы по ссылке не строятся.
  */
 export const REPORT_SALES_PUBLIC_URL_DEFAULT = 'https://next.april-app.ru';
 
@@ -92,7 +75,7 @@ export const VENDOR_SETTING_KEYS = [
     ...TRANSCRIPTION_SPEND_SETTING_KEYS,
     ...TRANSCRIPTION_WHISPER_SETTING_KEYS,
     ...TELEGRAM_BOT_SETTING_KEYS,
-    ...WIDGET_URL_SETTING_KEYS,
+    ...WIDGET_SETTING_KEYS,
     ...KONSTRUKTOR_SETTING_KEYS,
     ...DADATA_SETTING_KEYS,
     ...APRIL_CONNECT_SETTING_KEYS,
@@ -159,9 +142,9 @@ export const VENDOR_SETTING_GROUP_INFO: Readonly<
             'У April три бота, у каждого своя задача — не путайте токены. Поддержка — для сотрудников April (сигналы линии, ИИ-помощник). Клиентский — для клиентов (отчёты и уведомления; чат привязывается кодом из кабинета). Бот тревог разработчика задаётся только в окружении сервера (TELEGRAM_BOT_TOKEN): он должен работать, даже когда недоступна база с этими настройками. Сверху показано, какой бот сейчас стоит в каждом поле.',
     },
     widgets: {
-        title: 'Виджеты приложения April: адреса фронтов',
+        title: 'Виджеты приложения April: названия, места встройки и адреса фронтов',
         description:
-            'Куда открывается каждый виджет (вкладка в карточке, пункт меню). В Битриксе привязан постоянный адрес нашего сервера, а он уже перенаправляет на фронт отсюда — смена адреса действует на всех порталах в течение минуты, переустанавливать виджеты не нужно. Пусто — адрес по умолчанию.',
+            'Как называется каждый виджет, где он стоит в Битрикс24 (вкладка в карточке, пункт меню) и куда открывается. Адрес фронта действует на всех порталах в течение минуты: в Битриксе привязан постоянный адрес нашего сервера, он перенаправляет на фронт отсюда. Новые места встройки ставит «Обновить виджеты» на портале, новое название — «Переустановить виджеты». Пусто — значение по умолчанию.',
     },
     konstructor: {
         title: 'Конструктор КП: цены',
@@ -274,36 +257,7 @@ export const VENDOR_SETTINGS: readonly VendorSettingDefinition[] = [
     ...KONSTRUKTOR_SETTINGS,
     ...DADATA_SETTINGS,
     ...APRIL_CONNECT_SETTINGS,
-    widgetUrl(
-        'MARKETPLACE_WIDGET_URL_EVENT_SALES',
-        'Звонки (отдел продаж)',
-        'https://event-sales.april-app.ru/',
-    ),
-    widgetUrl(
-        'MARKETPLACE_WIDGET_URL_KONSTRUCTOR',
-        'Конструктор КП',
-        'https://konstructor.april-app.ru/',
-    ),
-    widgetUrl(
-        'MARKETPLACE_WIDGET_URL_REPORT_SALES',
-        'Отчёт ОП KPI',
-        'https://kpi-sales.april-app.ru/',
-    ),
-    widgetUrl(
-        'MARKETPLACE_WIDGET_URL_EVENT_SERVICE',
-        'Звонки (сервис)',
-        'https://event-service.april-app.ru/',
-    ),
-    widgetUrl(
-        'MARKETPLACE_WIDGET_URL_KONSTRUCTOR_SERVICE',
-        'Конструктор КП (сервис)',
-        'https://konstructor.april-app.ru/',
-    ),
-    widgetUrl(
-        'MARKETPLACE_WIDGET_URL_REPORT_SERVICE',
-        'Отчёт КЦ KPI',
-        'https://kpi-service.april-app.ru/',
-    ),
+    ...WIDGET_SETTINGS,
     {
         key: 'REPORT_SALES_PUBLIC_URL',
         group: 'widgets',
@@ -316,27 +270,6 @@ export const VENDOR_SETTINGS: readonly VendorSettingDefinition[] = [
         validate: validateUrl,
     },
 ];
-
-/**
- * Описание адреса фронта виджета. Значение по умолчанию живёт в манифесте
- * роутера apps/pbx (`MARKETPLACE_WIDGETS[].frontUrl`) — здесь только пример.
- */
-function widgetUrl(
-    key: (typeof WIDGET_URL_SETTING_KEYS)[number],
-    title: string,
-    defaultUrl: string,
-): VendorSettingDefinition {
-    return {
-        key,
-        group: 'widgets',
-        label: `Виджет «${title}»: адрес фронта`,
-        description: `Куда роутер April перенаправляет открытие виджета «${title}» на всех порталах. Пусто — адрес по умолчанию ${defaultUrl}. Действует в течение минуты, переустанавливать виджеты не нужно.`,
-        howTo: 'Полный адрес страницы виджета, которая работает внутри Битрикс24 (в iframe). Перед заменой проверьте новый фронт на тестовом портале.',
-        secret: false,
-        example: defaultUrl,
-        validate: validateUrl,
-    };
-}
 
 export const isVendorSettingKey = (value: string): value is VendorSettingKey =>
     (VENDOR_SETTING_KEYS as readonly string[]).includes(value);

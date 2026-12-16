@@ -1,7 +1,7 @@
 import { Injectable, Logger, OnModuleInit, Type } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
 import { existsSync } from 'node:fs';
-import { PrismaService } from '../../prisma';
+import { PrismaService, withoutDbRetry } from '../../prisma';
 import { RedisService } from '../../redis/redis.service';
 import {
     CheckResult,
@@ -93,28 +93,33 @@ export class ReadinessService implements OnModuleInit {
     private async checkDb(): Promise<CheckResult> {
         const prisma = this.prisma;
         if (!prisma) return { ok: null, ms: 0 };
-        return this.timed(async () => {
-            if (this.mode === ReadinessMode.SINGLE) {
-                await prisma.$queryRaw`SELECT 1`;
-                return null;
-            }
-            const rows = await prisma.$queryRaw<GroupRow[]>`
-                SELECT
-                  (SELECT MEMBER_ROLE FROM performance_schema.replication_group_members
-                    WHERE MEMBER_ID = @@server_uuid) AS role,
-                  (SELECT COUNT(*) FROM performance_schema.replication_group_members
-                    WHERE MEMBER_STATE = 'ONLINE') AS online,
-                  (SELECT COUNT(*) FROM performance_schema.replication_group_members
-                    WHERE MEMBER_STATE = 'UNREACHABLE') AS unreachable`;
-            const row = rows[0];
-            if (!row) return 'unexpected_reply';
-            const view: GroupView = {
-                role: row.role,
-                online: Number(row.online),
-                unreachable: Number(row.unreachable),
-            };
-            return evaluateGroupView(view);
-        });
+        // Без повторов: готовность — это «что с базой сейчас», а не ожидание базы
+        return this.timed(() => withoutDbRetry(() => this.queryDb(prisma)));
+    }
+
+    private async queryDb(
+        prisma: PrismaService,
+    ): Promise<ReadinessReason | null> {
+        if (this.mode === ReadinessMode.SINGLE) {
+            await prisma.$queryRaw`SELECT 1`;
+            return null;
+        }
+        const rows = await prisma.$queryRaw<GroupRow[]>`
+            SELECT
+              (SELECT MEMBER_ROLE FROM performance_schema.replication_group_members
+                WHERE MEMBER_ID = @@server_uuid) AS role,
+              (SELECT COUNT(*) FROM performance_schema.replication_group_members
+                WHERE MEMBER_STATE = 'ONLINE') AS online,
+              (SELECT COUNT(*) FROM performance_schema.replication_group_members
+                WHERE MEMBER_STATE = 'UNREACHABLE') AS unreachable`;
+        const row = rows[0];
+        if (!row) return 'unexpected_reply';
+        const view: GroupView = {
+            role: row.role,
+            online: Number(row.online),
+            unreachable: Number(row.unreachable),
+        };
+        return evaluateGroupView(view);
     }
 
     private async checkRedis(): Promise<CheckResult> {

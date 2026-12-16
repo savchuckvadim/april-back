@@ -11,6 +11,7 @@ export * from './lib/period-digest-kinds.const';
 export * from './lib/report-view.const';
 export * from './lib/report-view-labels.const';
 export * from './lib/report-view-breakdowns.const';
+export * from './lib/report-view-table.const';
 export * from './lib/report-day-store.const';
 export * from './lib/transcription-chunking.const';
 export * from './portal-app-settings.repository';

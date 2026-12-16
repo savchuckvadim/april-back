@@ -16,6 +16,7 @@ import { DEFAULT_VIEW } from './portal-view.fixtures';
 const response: PortalViewResponseDto = {
     view: DEFAULT_VIEW,
     canEdit: true,
+    canEditTableView: false,
     supportUrl: null,
     options: {
         tabs: [],

@@ -6,7 +6,10 @@ import {
 } from '@nestjs/common';
 import { hidesEveryCommonReportTab } from '@lib/portal-lib/store/app-settings';
 import { CallListPointsProvider } from '../ai-analytics/calls/calls-list-points.provider';
-import { RequesterAccessService } from '../ai-analytics/domain/access/requester-access.service';
+import {
+    RequesterAccessService,
+    type RequesterAccess,
+} from '../ai-analytics/domain/access/requester-access.service';
 import type { AiRequestBaseDto } from '../ai-analytics/dto/ai-request-base.dto';
 import type { ReportViewOptions } from '../report';
 import type { PortalViewSaveRequestDto } from './dto/portal-view-request.dto';
@@ -32,6 +35,11 @@ import {
     withoutSwitchedOffLabels,
 } from './portal-view-labels.util';
 import { buildViewOptions } from './portal-view.options.util';
+import {
+    mayEditTableView,
+    tableViewChanges,
+    touchesTableView,
+} from './portal-view-table.util';
 import { PortalViewReader } from './portal-view.reader';
 import { PortalViewSupportUrlReader } from './portal-view.support-url.reader';
 import type {
@@ -149,15 +157,28 @@ function toChanges(
             ? { decisionCallsEnabled: request.decisionCallsEnabled }
             : {}),
         ...breakdownsChanges(request),
+        ...tableViewChanges(request),
         ...(callView === undefined ? {} : { callView }),
     };
 }
 
+/** Права пользователя на «Настройки отчёта» — в ответе обеих ручек. */
+interface PortalViewRights {
+    canEdit: boolean;
+    canEditTableView: boolean;
+}
+
+const rightsOf = (access: RequesterAccess): PortalViewRights => ({
+    canEdit: mayEditView(access),
+    canEditTableView: mayEditTableView(access),
+});
+
 /**
  * «Настройки отчёта» портала: чтение (любой пользователь) и сохранение
- * (руководитель группы и выше, суперпользователь). Настройки общие на
- * портал и управляют всем отчётом KPI, не только вкладкой AI, поэтому
- * права берутся из структуры продаж, а не из включённости AI-аналитики.
+ * (руководитель группы и выше, суперпользователь; вид таблиц портала по
+ * умолчанию — только суперпользователь). Настройки общие на портал и
+ * управляют всем отчётом KPI, не только вкладкой AI, поэтому права
+ * берутся из структуры продаж, а не из включённости AI-аналитики.
  */
 @Injectable()
 export class PortalViewUseCase {
@@ -178,7 +199,7 @@ export class PortalViewUseCase {
             this.access.resolve(request.domain, request.requesterUserId),
             this.reader.read(request.domain),
         ]);
-        return this.present(request.domain, view, mayEditView(access));
+        return this.present(request.domain, view, rightsOf(access));
     }
 
     /**
@@ -205,6 +226,16 @@ export class PortalViewUseCase {
         if (!mayEditView(access)) {
             throw new ForbiddenException(PORTAL_VIEW_MESSAGES.forbidden);
         }
+        // Вид таблиц портала по умолчанию — строже: только суперпользователь.
+        if (
+            touchesTableView(tableViewChanges(request)) &&
+            !mayEditTableView(access)
+        ) {
+            throw new ForbiddenException(
+                PORTAL_VIEW_MESSAGES.tableViewForbidden,
+            );
+        }
+        const rights = rightsOf(access);
         // Каталог нужен для проверки своих названий и для ответа — читается
         // один раз на запрос.
         const indicators = await this.indicatorsForSave(request);
@@ -212,7 +243,7 @@ export class PortalViewUseCase {
         // Пустой запрос ничего не меняет и не должен ставить подпись «менял».
         if (!hasChanges(changes)) {
             const view = await this.reader.read(domain);
-            return this.present(domain, view, true, indicators);
+            return this.present(domain, view, rights, indicators);
         }
 
         const updatedBy = await this.author.nameOf(domain, requesterUserId);
@@ -227,13 +258,13 @@ export class PortalViewUseCase {
             `Вид отчёта портала ${domain} изменён: ${updatedBy} (id ${requesterUserId}), ` +
                 `поля: ${changeFields(changes).join(', ')}`,
         );
-        return this.present(domain, view, true, indicators);
+        return this.present(domain, view, rights, indicators);
     }
 
     private async present(
         domain: string,
         view: PortalViewState,
-        canEdit: boolean,
+        rights: PortalViewRights,
         knownIndicators?: readonly PortalViewIndicator[],
     ): Promise<PortalViewResponseDto> {
         const [supportUrl, points, indicators, breakdowns] = await Promise.all([
@@ -245,7 +276,7 @@ export class PortalViewUseCase {
         ]);
         return {
             view,
-            canEdit,
+            ...rights,
             supportUrl,
             options: buildViewOptions(points, indicators, breakdowns),
         };

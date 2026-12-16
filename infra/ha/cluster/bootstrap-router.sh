@@ -26,12 +26,21 @@ docker compose -p cluster run --rm --no-deps -T --user root --entrypoint chown m
 # сведения о кластере, снова и снова ждёт его, держа порт записи закрытым. Уведомлениям группы
 # (порт 33060) короткий connect_timeout не помогает: подписка на мёртвый узел ждёт ~10 с.
 #
+# disconnect_on_metadata_unavailable=yes — Router рвёт открытые соединения порта записи, когда теряет
+# сведения о кластере (узел отрезан от соседей), а не держит их. Замер 15.12.2026, приложение на
+# отрезанном узле:
+#   без опции — запросы висят (10 с в очереди за соединением, часть дольше 30 с), работа
+#               возвращается через 14–22 с после возврата сети, зависшие записи выполняются уже после него
+#   с опцией  — отказ сразу, работа возвращается через 1–3 с после возврата сети
+# april в адресе — имя кластера из dba.createCluster.
+#
 # Пароли — через stdin: сначала clusteradmin, затем пароль учётной записи Router.
 printf '%s\n%s\n' "$CLUSTER_ADMIN_PASSWORD" "$ROUTER_ACCOUNT_PASSWORD" | \
 docker compose -p cluster run --rm --no-deps -T --entrypoint mysqlrouter mysql-router \
     --bootstrap "clusteradmin@${SEED}:3306" --directory /router --force \
     --account routeradmin --account-create if-not-exists \
-    --connect-timeout 1 --read-timeout 5 --conf-use-gr-notifications 0
+    --connect-timeout 1 --read-timeout 5 --conf-use-gr-notifications 0 \
+    --conf-set-option "routing:bootstrap_rw.destinations=metadata-cache://april/?role=PRIMARY&disconnect_on_metadata_unavailable=yes"
 
 docker compose -p cluster up -d mysql-router
 echo "Router подключён к кластеру через $SEED и запущен"
