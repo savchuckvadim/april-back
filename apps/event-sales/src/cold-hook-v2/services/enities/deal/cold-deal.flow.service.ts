@@ -7,6 +7,7 @@ import { SalesBatchGroupBuffer as ColdHookBatchGroupBuffer } from '../../../../s
 import { IColdCallEventData } from '../entity/cold-call-bx-entity.flow.service';
 import { EventEntityModel } from '../entity/event-entity.model';
 import { KEEP_WORK_ENTITY_CODES } from '../entity/cold-entity.type';
+import { queueKeepWorkBase } from '../../../lib/cold-keep-work-base';
 import { EnumColdCallEntityType } from '../../../dto/cold.dto';
 import { dealLinkKey } from '../../../lib/deal-link-fields';
 import {
@@ -146,7 +147,14 @@ export class ColdDealFlowService {
                 ...(options.resetBaseStage ? stageFields : {}),
                 ...baseDealEntity.getNextValues(KEEP_WORK_ENTITY_CODES),
             };
-            return this.queueKeepWorkBase(baseDeal, keepFields, key, buffer);
+            return queueKeepWorkBase({
+                bitrix: this.bitrix,
+                logger: this.logger,
+                buffer,
+                baseDeal,
+                fields: keepFields,
+                key,
+            });
         }
         const fields: Partial<IBXDeal> = {
             ...stageFields,
@@ -190,35 +198,6 @@ export class ColdDealFlowService {
         );
         buffer.queue(() => this.bitrix.batch.deal.set(setBaseDealKey, fields));
         return this.getDealIdByBatchCommandKey(setBaseDealKey);
-    }
-
-    /**
-     * Основная работающего (`keepWork`): обновление только если есть что
-     * писать (строка истории, стадия по настройке); иначе сделка не
-     * трогается вовсе. Новой основной в этом режиме не бывает: он включается
-     * только при открытой основной.
-     */
-    private queueKeepWorkBase(
-        baseDeal: IBXDeal | null,
-        fields: Partial<IBXDeal>,
-        key: string,
-        buffer: ColdHookBatchGroupBuffer,
-    ): string | null {
-        if (!baseDeal) return null;
-        if (!Object.keys(fields).length) {
-            this.logger.log(
-                `[deal] owner=${key}: основная #${baseDeal.ID} работающего не меняется (keepWork)`,
-            );
-            return String(baseDeal.ID);
-        }
-        const cmd = `update_base_deal_${baseDeal.ID}`;
-        this.logger.log(
-            `[deal][SEND] keepWork base deal.update owner=${key} cmdKey=${cmd} dealId=${baseDeal.ID} payload=${JSON.stringify(fields)}`,
-        );
-        buffer.queue(() =>
-            this.bitrix.batch.deal.update(cmd, Number(baseDeal.ID), fields),
-        );
-        return String(baseDeal.ID);
     }
 
     private createXoDeal(

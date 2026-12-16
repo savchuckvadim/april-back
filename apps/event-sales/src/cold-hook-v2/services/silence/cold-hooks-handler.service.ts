@@ -25,15 +25,11 @@ import {
     resolveColdCallData,
 } from '../../lib/cold-call-intent';
 import { BitrixEntityType } from '@lib/bitrix/domain/enums/bitrix-constants.enum';
-import { XoDispatchMarkerModel } from '../../../shared/xo-dispatch/xo-dispatch-marker.model';
-import {
-    toXoBusyMode,
-    XO_INTENT_FIELD_CODES,
-} from '@lib/portal-lib/pbx/pbx-lead-request/type/pbx-xo-event.enum';
-import { bxFieldText } from '@lib/shared/lib/utils';
 import { EnumColdCallEntityType } from '../../dto/cold.dto';
 import { ActiveStaffService } from '../../../shared/active-staff/active-staff.service';
-import { XoIntentModel } from '../../../lead-request/intake/xo-intent.model';
+import { buildColdSentMark } from '../../lib/cold-sent-mark';
+import { ColdBusyWarnings } from './cold-busy-warnings';
+import { ColdStartSettingsReader } from './cold-start-settings.reader';
 import dayjs from 'dayjs';
 import {
     buildColdStartPushes,
@@ -45,12 +41,7 @@ import { ColdStartTimelineV2Service } from '../timeline/cold-start-timeline.serv
 import { UserNameResolver } from '../../../shared/lead-request/user-name.resolver';
 import { SalesBatchGroupBuffer as ColdHookBatchGroupBuffer } from '../../../shared/batch';
 import { LeadRequestAcceptService } from '../../../lead-request/services/lead-request-accept.service';
-import {
-    EnumPortalAppCode,
-    PortalAppSettingsService,
-    toXoStartBusyDuplicateTask,
-    XO_START_BASE_DEAL_TITLE_MODE,
-} from '@lib/portal-lib/store/app-settings';
+import { PortalAppSettingsService } from '@lib/portal-lib/store/app-settings';
 import { buildColdNewDealClient } from '../../lib/cold-new-deal-client';
 import {
     ColdAddressedXoPlan,
@@ -65,7 +56,6 @@ import {
     ColdFlowOptions,
 } from '../../lib/cold-flow-options';
 import {
-    COLD_BUSY_CLIENT_DEFAULT_OPTIONS,
     ColdBusyClientOptions,
     ColdBusyClientStep,
 } from './cold-busy-client.step';
@@ -105,6 +95,8 @@ interface PreparedTarget {
 @Injectable()
 export class ColdHooksHandlerV2Service {
     private readonly logger = new Logger(ColdHooksHandlerV2Service.name);
+    /** Настройки запуска ХО (группа xo_start) с дефолтами на сбой чтения. */
+    private readonly settingsReader: ColdStartSettingsReader;
 
     constructor(
         private readonly pbx: PBXService,
@@ -115,6 +107,7 @@ export class ColdHooksHandlerV2Service {
         private readonly launches: XoLaunchRegistryService,
         private readonly activeStaff: ActiveStaffService,
     ) {
+        this.settingsReader = new ColdStartSettingsReader(appSettings);
         this.logger.log('Cold Hooks Silence Handler initialized');
     }
 
@@ -157,19 +150,20 @@ export class ColdHooksHandlerV2Service {
             );
             const timeline = new ColdStartTimelineV2Service(bitrix);
             const notify = new ColdStartNotifyV2Service(bitrix);
-            const companyFollows = await this.companyFollowsResponsible(domain);
+            const companyFollows =
+                await this.settingsReader.companyFollowsResponsible(domain);
             // Клиент уже в работе (`busy=skip` / `assign`) — один шаг на окно.
             const busyStep = new ColdBusyClientStep(
                 domain,
                 bitrix,
                 this.userNames,
                 this.activeStaff,
-                await this.busyClientOptions(domain),
+                await this.settingsReader.busyClientOptions(domain),
             );
             const useCase = new ColdCallV2UseCase(
                 PortalModel,
                 bitrix,
-                !(await this.opHistoryLegacy(domain)),
+                !(await this.settingsReader.opHistoryLegacy(domain)),
                 companyFollows,
             );
             // Адресный ХО: лиды и контакты — новому ответственному. План
@@ -187,7 +181,8 @@ export class ColdHooksHandlerV2Service {
                 zpr: await this.zprSmart.resolveInfo(domain),
             };
 
-            const baseDealTitleMode = await this.baseDealTitleMode(domain);
+            const baseDealTitleMode =
+                await this.settingsReader.baseDealTitleMode(domain);
 
             // ===== Фаза 1: чтение, решение, закрытие — по всем хукам =====
             const resolved = await targetResolver.resolve(hooks);
@@ -196,7 +191,8 @@ export class ColdHooksHandlerV2Service {
                 repeated,
                 redelivered,
             } = await gate.split(resolved);
-            this.warnBusyFieldMissing(domain, PortalModel, targets);
+            const warnings = new ColdBusyWarnings(domain);
+            warnings.missingField(PortalModel, targets);
             const prepared: PreparedTarget[] = [];
             /**
              * Цели, которые не выполняются, но хук ОТРАБОТАЛ: не хватило
@@ -216,8 +212,6 @@ export class ColdHooksHandlerV2Service {
              * пошёл бы следующим окном уже по стёртому полю режима.
              */
             const skippedBusy: ColdTarget[] = [];
-            /** Предупреждения окна, уже отправленные в Telegram. */
-            const warned = new Set<string>();
             /** Создали работу или уступили чужой — запуск завершён. */
             const completed: ColdTarget[] = [];
             /**
@@ -242,7 +236,7 @@ export class ColdHooksHandlerV2Service {
                         incomplete,
                         skippedBusy,
                         busyStep,
-                        warned,
+                        warnings,
                     });
                 } catch (error) {
                     const { message } = getErrorDetails(error);
@@ -273,76 +267,25 @@ export class ColdHooksHandlerV2Service {
              * `queued_at`.
              */
             const queueSentMark = (target: ColdTarget): void => {
-                const entityType =
-                    target.hook.entityType === EnumColdCallEntityType.COMPANY
-                        ? 'company'
-                        : 'deal';
-                const markers = new XoDispatchMarkerModel(
+                const mark = buildColdSentMark({
                     PortalModel,
-                    entityType,
-                );
-                const fieldName = markers.fieldName('sentAt');
-                const entityId = Number(target.hook.entityId);
-                if (!Number.isFinite(entityId) || entityId <= 0) return;
-                const cmd = `xo2_sent_${target.hookKey}`;
-                const fields: Record<string, string> = {};
-                // Метки подстраховки на портале может не быть — разовые
-                // признаки запуска ниже сбрасываются всё равно.
-                if (fieldName) {
-                    fields[fieldName] = dayjs()
+                    target,
+                    stamp: dayjs()
                         .tz(PortalModel.getTimezone())
-                        .format('DD.MM.YYYY HH:mm:ss');
-                }
-                /*
-                 * «ОП ХО с очищением?» — разовый выбор отправившего: после
-                 * отработки сбрасываем, иначе следующий ХО по карточке
-                 * (подстраховка берёт признак оттуда) снова забрал бы клиента
-                 * у коллеги (решение владельца 19.10.2026).
-                 */
-                const forceField = PortalModel.getEntityFieldByCode(
-                    entityType,
-                    XO_INTENT_FIELD_CODES.isForce,
-                );
-                if (forceField) {
-                    fields[PortalModel.getFieldBitrixId(forceField)] = '0';
-                }
-                /*
-                 * «ОП ХО: клиент в работе»: `take` в карточке — разовый выбор,
-                 * как «ОП ХО с очищением?», и сбрасывается на ЛЮБОМ исходе
-                 * (старт, уступка, обход, нехватка данных, повтор): иначе через
-                 * месяцы реанимация отказников прочитала бы его и забрала
-                 * клиента у коллеги. `skip` / `assign` остаются — их читают
-                 * подстраховка и реанимация, а стирать их при flush опасно
-                 * (гонка с повторным запуском). Ключ — по слепку, без него —
-                 * канонное имя из строки карточки (поле поставили руками).
-                 */
-                const row = (
-                    entityType === 'company' ? target.company : target.entryDeal
-                ) as Record<string, unknown> | null;
-                const busyKey = row
-                    ? new XoIntentModel(
-                          PortalModel,
-                          entityType,
-                      ).busyModeFieldKey(row)
-                    : null;
-                if (
-                    busyKey &&
-                    toXoBusyMode(bxFieldText(row?.[busyKey])) === 'take'
-                ) {
-                    fields[busyKey] = '';
-                }
-                if (!Object.keys(fields).length) return;
+                        .format('DD.MM.YYYY HH:mm:ss'),
+                });
+                if (!mark) return;
                 buffer.queue(() =>
-                    entityType === 'company'
+                    mark.entityType === 'company'
                         ? bitrix.batch.company.update(
-                              cmd,
-                              entityId,
-                              fields as never,
+                              mark.cmd,
+                              mark.entityId,
+                              mark.fields as never,
                           )
                         : bitrix.batch.deal.update(
-                              cmd,
-                              entityId,
-                              fields as never,
+                              mark.cmd,
+                              mark.entityId,
+                              mark.fields as never,
                           ),
                 );
             };
@@ -544,8 +487,8 @@ export class ColdHooksHandlerV2Service {
             incomplete: { target: ColdTarget; note: string }[];
             skippedBusy: ColdTarget[];
             busyStep: ColdBusyClientStep;
-            /** Что уже сказали в Telegram за это окно (без повторов). */
-            warned: Set<string>;
+            /** Предупреждения окна в Telegram (по одному на окно и сущность). */
+            warnings: ColdBusyWarnings;
         },
     ): Promise<void> {
         /*
@@ -602,7 +545,7 @@ export class ColdHooksHandlerV2Service {
                 `[v2] hook=${resolved.hookKey} ${this.describe(resolved)}: ` +
                     `busy=${resolved.hook.busyMode} | ${resolution.signals.join('; ')}`,
             );
-            this.warnBusyFieldStale(ctx, hookEntityType, resolution.signals);
+            ctx.warnings.fromSignals(hookEntityType, resolution.signals);
         }
         const relations = await ctx.collector.collect(resolved, ctx.smarts);
         /*
@@ -698,157 +641,6 @@ export class ColdHooksHandlerV2Service {
         });
     }
 
-    /**
-     * Как назвать новую основную сделку (`xo_start_base_deal_title`).
-     * Портал выключил названия совсем (`base_deal_title_assign`) — Битрикс,
-     * что бы ни стояло в настройке запуска ХО. Настройки не прочитались —
-     * работа важнее названия: как раньше, сделку назовёт Битрикс.
-     */
-    private async baseDealTitleMode(domain: string): Promise<string> {
-        try {
-            const settings = await this.appSettings.resolve(
-                domain,
-                EnumPortalAppCode.eventSales,
-            );
-            if (settings.baseDealTitleAssign === false) {
-                return XO_START_BASE_DEAL_TITLE_MODE.default;
-            }
-            return settings.xoStartBaseDealTitle;
-        } catch (error) {
-            this.logger.warn(
-                `[v2] настройки запуска ХО не прочитаны — название новой основной ставит Битрикс (${getErrorDetails(error).message})`,
-                { domain },
-            );
-            return XO_START_BASE_DEAL_TITLE_MODE.default;
-        }
-    }
-
-    /**
-     * Компания и контакты переходят к ответственному обзвона
-     * (`xo_start_company_follows_responsible`, по умолчанию да). Настройки
-     * не прочитались — как по умолчанию.
-     */
-    private async companyFollowsResponsible(domain: string): Promise<boolean> {
-        try {
-            const settings = await this.appSettings.resolve(
-                domain,
-                EnumPortalAppCode.eventSales,
-            );
-            return settings.xoStartCompanyFollowsResponsible !== false;
-        } catch (error) {
-            this.logger.warn(
-                `[v2] настройки запуска ХО не прочитаны — компания и контакты переходят к ответственному обзвона, как по умолчанию (${getErrorDetails(error).message})`,
-                { domain },
-            );
-            return true;
-        }
-    }
-
-    /**
-     * Настройки режима «клиент в работе → поставить работающему»
-     * (`xo_start_busy_*`). Не прочитались — дефолты схемы: вторую задачу
-     * ХО не ставить, основную в «Холодные» не возвращать.
-     */
-    private async busyClientOptions(
-        domain: string,
-    ): Promise<ColdBusyClientOptions> {
-        try {
-            const settings = await this.appSettings.resolve(
-                domain,
-                EnumPortalAppCode.eventSales,
-            );
-            return {
-                duplicateTask: toXoStartBusyDuplicateTask(
-                    settings.xoStartBusyDuplicateTask,
-                ),
-                resetBaseStage: settings.xoStartBusyResetBaseStage === true,
-            };
-        } catch (error) {
-            this.logger.warn(
-                `[v2] настройки запуска ХО не прочитаны — режим «клиент в работе» по умолчанию (${getErrorDetails(error).message})`,
-                { domain },
-            );
-            return COLD_BUSY_CLIENT_DEFAULT_OPTIONS;
-        }
-    }
-
-    /**
-     * Режим «клиент в работе» задан в запросе, а поля «ОП ХО: клиент в
-     * работе» на портале нет: из карточки режим не прочитать, и досылка
-     * подстраховкой пойдёт по force (alfacentr: force=Y — забирать). Один
-     * раз на окно, в Telegram.
-     */
-    private warnBusyFieldMissing(
-        domain: string,
-        PortalModel: PortalModel,
-        targets: readonly ColdTarget[],
-    ): void {
-        const usesBusy = targets.some(
-            target => target.hook.busy || String(target.hook.skipBusy) === 'Y',
-        );
-        if (!usesBusy) return;
-        // Только сущности, с которых в этом окне запускали: БП alfacentr идёт
-        // по компании, и отсутствие поля на сделке его не касается.
-        const entities = [
-            ...new Set(
-                targets.map(target =>
-                    target.hook.entityType === EnumColdCallEntityType.COMPANY
-                        ? ('company' as const)
-                        : ('deal' as const),
-                ),
-            ),
-        ];
-        const missing = entities.filter(entity =>
-            new XoIntentModel(PortalModel, entity)
-                .missingIntentFields()
-                .includes(XO_INTENT_FIELD_CODES.busyMode),
-        );
-        if (!missing.length) return;
-        this.logger.warn(
-            `[v2] поле «ОП ХО: клиент в работе» (op_xo_busy_mode) не установлено на ${missing.join(', ')}: ` +
-                'режим из карточки не читается — подстраховка и реанимация дошлют обзвон по force. ' +
-                'Установите поле кнопкой полей ХО.',
-            { telegram: true, domain },
-        );
-    }
-
-    /**
-     * Режим прочитан из поля по канонному имени, а в слепке портала поля
-     * нет (поставили руками, слепок не обновлён): работает, но хрупко —
-     * сброс и диагностика идут по слепку. Один раз на окно и сущность.
-     */
-    private warnBusyFieldStale(
-        ctx: { domain: string; warned: Set<string> },
-        entity: 'company' | 'deal',
-        signals: readonly string[],
-    ): void {
-        const checks: Array<{ match: string; key: string; text: string }> = [
-            {
-                match: 'по канону',
-                key: `busy-canon:${entity}`,
-                text:
-                    `поле «ОП ХО: клиент в работе» (op_xo_busy_mode) есть на ${entity}, но его нет в слепке портала — ` +
-                    'режим прочитан по канонному имени поля. Обновите поля портала в админке (синхронизация).',
-            },
-            {
-                match: 'неизвестное значение',
-                key: `busy-unknown:${entity}`,
-                text:
-                    `в поле «ОП ХО: клиент в работе» на ${entity} нераспознанное значение — прочитано как обход (skip). ` +
-                    'Допустимые значения: take / skip / assign; проверьте БП.',
-            },
-        ];
-        for (const check of checks) {
-            if (!signals.some(signal => signal.includes(check.match))) continue;
-            if (ctx.warned.has(check.key)) continue;
-            ctx.warned.add(check.key);
-            this.logger.warn(`[v2] ${check.text}`, {
-                telegram: true,
-                domain: ctx.domain,
-            });
-        }
-    }
-
     /** `assign` — работу клиента не трогаем; иначе обычный старт. */
     private flowOptions(
         decision: ColdStartDecision,
@@ -857,23 +649,6 @@ export class ColdHooksHandlerV2Service {
         return decision.mode === 'assign'
             ? { keepWork: true, resetBaseStage: busy.resetBaseStage }
             : COLD_FLOW_DEFAULT_OPTIONS;
-    }
-
-    /**
-     * «ОП Текущая история работы» в формате старого приложения
-     * (`with_op_history_legacy`): там холодный обзвон поле не трогал.
-     * Настройки не прочитались — пишем, как в новом формате.
-     */
-    private async opHistoryLegacy(domain: string): Promise<boolean> {
-        try {
-            const settings = await this.appSettings.resolve(
-                domain,
-                EnumPortalAppCode.eventSales,
-            );
-            return Boolean(settings.withOpHistoryLegacy);
-        } catch {
-            return false;
-        }
     }
 
     private describe(target: ColdTarget): string {
