@@ -20,6 +20,28 @@ export const validateUrl = (value: string): string | null => {
     return null;
 };
 
+/** Хосты, на которых допустим http: только локальная разработка. */
+const LOCAL_HOSTS = ['localhost', '127.0.0.1', '[::1]'];
+
+/**
+ * Адрес сервера, которому уходит секретный ключ: только https; http допустим
+ * для localhost / 127.0.0.1 (разработка). Пусто — нормально (настройка
+ * снимается). Для остальных ключей остаётся validateUrl.
+ */
+export const validateHttpsUrl = (value: string): string | null => {
+    let parsed: URL;
+    try {
+        parsed = new URL(value);
+    } catch {
+        return 'Адрес должен начинаться с https:// и быть полным, например https://april-garant.ru';
+    }
+    if (parsed.protocol === 'https:') return null;
+    if (parsed.protocol === 'http:' && LOCAL_HOSTS.includes(parsed.hostname)) {
+        return null;
+    }
+    return 'Адрес должен начинаться с https:// (http допустим только для localhost и 127.0.0.1): ключ нельзя отправлять по открытому каналу';
+};
+
 export const validateHosts = (value: string): string | null => {
     const hosts = value
         .split(',')

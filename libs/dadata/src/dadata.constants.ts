@@ -1,4 +1,8 @@
 /** Адреса и ограничения API DaData (suggestions API 4_1). */
+import {
+    DADATA_API_KEY_KEY,
+    DADATA_SECRET_KEY_KEY,
+} from '@lib/vendor-settings';
 
 export const DADATA_BASE_URL =
     'https://suggestions.dadata.ru/suggestions/api/4_1/rs';
@@ -12,10 +16,13 @@ export const DADATA_ENDPOINTS = {
 export type DadataEndpoint =
     (typeof DADATA_ENDPOINTS)[keyof typeof DADATA_ENDPOINTS];
 
-/** Ключи настроек вендора (админка → настройки, либо env с тем же именем). */
-export const DADATA_SETTING_KEYS = {
-    apiKey: 'DADATA_API_KEY',
-    secretKey: 'DADATA_SECRET_KEY',
+/**
+ * Ключи настроек вендора (админка → настройки, либо env с тем же именем).
+ * Значения живут в @lib/vendor-settings: единственный источник правды.
+ */
+export const DADATA_CREDENTIAL_KEYS = {
+    apiKey: DADATA_API_KEY_KEY,
+    secretKey: DADATA_SECRET_KEY_KEY,
 } as const;
 
 /** Тип организации в DaData: юрлицо или индивидуальный предприниматель. */

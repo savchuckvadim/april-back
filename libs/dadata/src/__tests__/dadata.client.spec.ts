@@ -1,5 +1,8 @@
 import { DadataClient } from '../dadata.client';
-import { DadataValidationError } from '../dadata.errors';
+import {
+    DadataBadResponseError,
+    DadataValidationError,
+} from '../dadata.errors';
 import { DadataHttpTransport } from '../dadata-http.transport';
 import { BANK, INDIVIDUAL_PARTY, LEGAL_PARTY } from './dadata.fixtures';
 
@@ -44,6 +47,80 @@ describe('DadataClient', () => {
     it('ничего не найдено — пустой массив', async () => {
         respond();
         await expect(client.findPartyByInn('7707083893')).resolves.toEqual([]);
+    });
+
+    it('ИНН с неверной контрольной суммой не доходит до сети', async () => {
+        await expect(client.findPartyByInn('7707083892')).rejects.toThrow(
+            /контрольной суммы/,
+        );
+        expect(post).not.toHaveBeenCalled();
+    });
+
+    it('КПП с буквами уходит в запрос', async () => {
+        respond(LEGAL_PARTY);
+        await client.findPartyByInn('7707083893', { kpp: '7736ab001' });
+        expect((post.mock.calls[0] as unknown[])[1]).toMatchObject({
+            kpp: '7736AB001',
+        });
+    });
+
+    it.each([
+        [NaN, 10],
+        [Infinity, 10],
+        [-Infinity, 10],
+        [2.5, 2],
+        [1000, 300],
+        [-5, 1],
+        ['5' as unknown as number, 10],
+        [0, 1],
+        [-4, 1],
+        [301, 300],
+        [7, 7],
+    ])('count %p уходит в запрос как %p', async (count, expected) => {
+        respond(LEGAL_PARTY);
+        await client.findPartyByInn('7707083893', { count });
+        expect((post.mock.calls[0] as unknown[])[1]).toMatchObject({
+            count: expected,
+        });
+    });
+
+    it('записи без ИНН или с неизвестным типом пропускаются', async () => {
+        respond(
+            { type: 'LEGAL' },
+            { inn: '', type: 'LEGAL' },
+            { inn: '7719402047', type: 'WHAT' },
+            LEGAL_PARTY,
+        );
+        const result = await client.findPartyByInn('7707083893');
+        expect(result).toHaveLength(1);
+        expect(result[0].inn).toBe('7719402047');
+    });
+
+    it('непустой ответ без единой годной записи — DadataBadResponseError, пустой — «не найдено»', async () => {
+        respond({ foo: 1 });
+        await expect(
+            client.findPartyByInn('7707083893'),
+        ).rejects.toBeInstanceOf(DadataBadResponseError);
+        await expect(client.suggestParty('x')).rejects.toBeInstanceOf(
+            DadataBadResponseError,
+        );
+        await expect(client.findBankByBic('044525225')).rejects.toBeInstanceOf(
+            DadataBadResponseError,
+        );
+        respond();
+        await expect(client.findPartyByInn('7707083893')).resolves.toEqual([]);
+        await expect(client.findBankByBic('044525225')).resolves.toBeNull();
+    });
+
+    it('банк: пропускает записи без БИК, берёт первую годную', async () => {
+        respond({ name: { payment: 'x' } }, BANK);
+        const bank = await client.findBankByBic('044525225');
+        expect(bank?.bic).toBe('044525225');
+        expect(bank?.registrationNumber).toBe('1481');
+        respond({ name: { payment: 'x' } });
+        await expect(client.findBankByBic('044525225')).rejects.toBeInstanceOf(
+            DadataBadResponseError,
+        );
     });
 
     it('плохой ИНН/КПП не доходит до сети', async () => {
