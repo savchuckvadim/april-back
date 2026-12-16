@@ -53,6 +53,10 @@ import {
 import { XoLaunchRegistryService } from '../../../shared/xo-dispatch/launch/xo-launch-registry.service';
 import { XO_LAUNCH_REPEAT_NOTE } from '../../../shared/xo-dispatch/launch/xo-launch.rule';
 import { ColdLaunchGate } from './cold-launch-gate';
+import {
+    buildColdSkipBusyNote,
+    findBusyBaseDeals,
+} from '../../lib/cold-skip-busy';
 
 /** Что решено по хуку в фазе чтения — вход фазы записи. */
 interface PreparedTarget {
@@ -174,14 +178,17 @@ export class ColdHooksHandlerV2Service {
             const prepared: PreparedTarget[] = [];
             /**
              * Цели, которые не выполняются, но хук ОТРАБОТАЛ: не хватило
-             * данных либо повторный запуск. Объясняем в таймлайне карточки
-             * запуска и ставим метку «хук отправлен» — иначе крон дослал бы.
+             * данных, повторный запуск либо обход занятого клиента
+             * (`skipBusy`). Объясняем в таймлайне карточки запуска и ставим
+             * метку «хук отправлен» — иначе крон дослал бы.
              */
             const incomplete: { target: ColdTarget; note: string }[] =
                 repeated.map(target => ({
                     target,
                     note: XO_LAUNCH_REPEAT_NOTE,
                 }));
+            /** Ключи хуков, пропущенных обходом, — для итога окна. */
+            const skippedBusy: string[] = [];
             /** Создали работу или уступили чужой — запуск завершён. */
             const completed: ColdTarget[] = [];
             /**
@@ -204,6 +211,7 @@ export class ColdHooksHandlerV2Service {
                         addressedXo,
                         prepared,
                         incomplete,
+                        skippedBusy,
                     });
                 } catch (error) {
                     const { message } = getErrorDetails(error);
@@ -415,6 +423,7 @@ export class ColdHooksHandlerV2Service {
                 targetsCount: targets.length,
                 created,
                 yielded,
+                skippedBusy: skippedBusy.length,
                 failed: failed.length,
                 repeated: repeated.length,
                 redelivered: redelivered.length,
@@ -459,6 +468,7 @@ export class ColdHooksHandlerV2Service {
             addressedXo: ColdAddressedXoV2Service;
             prepared: PreparedTarget[];
             incomplete: { target: ColdTarget; note: string }[];
+            skippedBusy: string[];
         },
     ): Promise<void> {
         /*
@@ -510,6 +520,39 @@ export class ColdHooksHandlerV2Service {
             hook: resolution.data,
         };
         const relations = await ctx.collector.collect(resolved, ctx.smarts);
+        /*
+         * Обход занятого клиента (`skipBusy=Y`): у него есть открытая
+         * основная — выходим ДО решения по `force` и до закрытия. Дальше по
+         * этой цели не уходит ни одной записи, кроме пояснения в карточке
+         * запуска и метки «хук отправлен» (обе — общим путём `incomplete`).
+         */
+        const busyDeals = findBusyBaseDeals(
+            resolved.hook,
+            relations.openBaseDeals,
+        );
+        if (busyDeals.length) {
+            const busyNames = await this.userNames.resolve(
+                ctx.domain,
+                ctx.bitrix,
+                busyDeals.map(deal => deal.responsibleId),
+            );
+            this.logger.log(
+                `[v2] hook=${resolved.hookKey} ${this.describe(resolved)}: ` +
+                    `skipBusy=Y: у клиента открыта основная сделка ` +
+                    `${busyDeals.map(deal => `#${deal.dealId} (сотрудник #${deal.responsibleId})`).join(', ')} — ` +
+                    'обход: работа не тронута, обзвон не поставлен',
+            );
+            ctx.incomplete.push({
+                target,
+                note: buildColdSkipBusyNote({
+                    domain: ctx.domain,
+                    deals: busyDeals,
+                    names: busyNames,
+                }),
+            });
+            ctx.skippedBusy.push(target.hookKey);
+            return;
+        }
         const responsibleId = Number(resolved.hook.responsible);
         const decision = decideColdStart({
             force: resolved.hook.force,

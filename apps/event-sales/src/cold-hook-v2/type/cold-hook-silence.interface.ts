@@ -2,6 +2,7 @@ import {
     EnumColdCallEntityType,
     EnumColdCallForce,
     EnumColdCallIsTmc,
+    EnumColdCallSkipBusy,
 } from '../dto/cold.dto';
 import { XoLaunch } from '../../shared/xo-dispatch/launch/xo-launch.rule';
 
@@ -48,6 +49,12 @@ export interface IColdCallData {
     name?: string;
     isTmc: EnumColdCallIsTmc;
     force?: EnumColdCallForce;
+    /**
+     * Обход занятых клиентов (`cold-skip-busy`). Приходит только в запросе:
+     * поля карточки под него нет, поэтому досылка подстраховкой и
+     * реанимация отказников идут без него — как до появления режима.
+     */
+    skipBusy?: EnumColdCallSkipBusy;
     /**
      * Отметка запуска — ставит приём хука (`createColdCallHook`). По ней
      * обработчик опознаёт повторный запуск и повторную доставку окна

@@ -6,8 +6,10 @@ import {
     EnumColdCallEntityType,
     EnumColdCallForce,
     EnumColdCallIsTmc,
+    EnumColdCallSkipBusy,
 } from './cold.dto';
 import { isForcedColdCall, toColdCallData } from '../lib/cold-call-data';
+import { isSkipBusyColdCall } from '../lib/cold-skip-busy';
 
 /**
  * Флаг `force` хука v2: необязателен, принимает только Y/N, дефолт — N
@@ -93,5 +95,50 @@ describe('toColdCallData', () => {
             // force не подставляется — см. комментарий выше.
             force: undefined,
         });
+    });
+});
+
+/**
+ * Флаг `skipBusy` (обход занятых клиентов, 16.12.2026): необязателен, только
+ * Y/N, без него хук идёт как раньше.
+ */
+describe('ColdCallQueryDto.skipBusy', () => {
+    it.each([EnumColdCallSkipBusy.Y, EnumColdCallSkipBusy.N])(
+        'skipBusy=%s валиден',
+        async skipBusy => {
+            const dto = plainToInstance(ColdCallQueryDto, {
+                ...base,
+                skipBusy,
+            });
+            expect(await validate(dto)).toHaveLength(0);
+        },
+    );
+
+    it('skipBusy вне Y/N — ошибка валидации', async () => {
+        const dto = plainToInstance(ColdCallQueryDto, {
+            ...base,
+            skipBusy: '1',
+        });
+        const errors = await validate(dto);
+        expect(errors.map(e => e.property)).toEqual(['skipBusy']);
+    });
+
+    it('не передан — в данных хука пусто, режим выключен', () => {
+        const data = toColdCallData(plainToInstance(ColdCallQueryDto, base));
+        expect(data.skipBusy).toBeUndefined();
+        expect(isSkipBusyColdCall(data)).toBe(false);
+    });
+
+    it('skipBusy=Y доезжает до данных хука вместе с force', () => {
+        const data = toColdCallData(
+            plainToInstance(ColdCallQueryDto, {
+                ...base,
+                force: EnumColdCallForce.Y,
+                skipBusy: EnumColdCallSkipBusy.Y,
+            }),
+        );
+        expect(data.skipBusy).toBe(EnumColdCallSkipBusy.Y);
+        expect(data.force).toBe(EnumColdCallForce.Y);
+        expect(isSkipBusyColdCall(data)).toBe(true);
     });
 });

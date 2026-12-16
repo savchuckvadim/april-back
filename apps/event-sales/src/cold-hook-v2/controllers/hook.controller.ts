@@ -61,6 +61,7 @@ export class EventSalesHookV2Controller {
                 `entityType=${dto.entityType} entityId=${dto.entityId} ` +
                 `responsible=${dto.responsible} created=${dto.created} ` +
                 `isTmc=${dto.isTmc} force=${dto.force ?? 'N(default)'} ` +
+                `skipBusy=${dto.skipBusy ?? 'N(default)'} ` +
                 `rawDeadline="${dto.deadline}" ` +
                 `(сырой ввод, локальное время портала, БЕЗ таймзоны)`,
         );

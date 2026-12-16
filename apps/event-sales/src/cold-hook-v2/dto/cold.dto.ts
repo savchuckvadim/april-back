@@ -34,6 +34,24 @@ export enum EnumColdCallForce {
 /** Дефолт режима: не отбирать чужую работу. */
 export const COLD_CALL_FORCE_DEFAULT = EnumColdCallForce.N;
 
+/**
+ * Режим обхода занятых клиентов (16.12.2026, alfacentr).
+ *
+ * Холодный обзвон ставят списком, и в список попадают клиенты, с которыми
+ * уже работают. С флагом `Y` такой клиент пропускается ЦЕЛИКОМ: если у него
+ * есть открытая сделка «ОП Основная» — чья угодно, в том числе самого
+ * `responsible` и входная сделка хука, — ничего не закрывается, не создаётся
+ * и не переназначается, задача не ставится; в карточку запуска уходит
+ * пояснение. `force` при этом не играет роли. Открытой основной нет —
+ * обычный старт по `force`.
+ *
+ * Флага нет или `N` — поведение прежнее, без изменений (решение владельца).
+ */
+export enum EnumColdCallSkipBusy {
+    Y = 'Y',
+    N = 'N',
+}
+
 export class ColdCallQueryDto {
     @ApiProperty({
         description:
@@ -134,4 +152,23 @@ export class ColdCallQueryDto {
     @IsOptional()
     @IsEnum(EnumColdCallForce)
     force?: EnumColdCallForce;
+
+    @ApiProperty({
+        description:
+            'Режим обхода занятых клиентов. ' +
+            'Y — если у клиента есть открытая сделка «ОП Основная» (чья ' +
+            'угодно), холодный обзвон по нему не выполняется вовсе: сделки и ' +
+            'задачи не закрываются и не создаются, ответственные не ' +
+            'меняются, в карточку запуска уходит пояснение; force при этом ' +
+            'не учитывается. Открытой основной нет — обычный старт по force. ' +
+            'N или не передан — режим выключен, поведение прежнее.',
+        example: EnumColdCallSkipBusy.N,
+        enum: EnumColdCallSkipBusy,
+        type: String,
+        required: false,
+        default: EnumColdCallSkipBusy.N,
+    })
+    @IsOptional()
+    @IsEnum(EnumColdCallSkipBusy)
+    skipBusy?: EnumColdCallSkipBusy;
 }
