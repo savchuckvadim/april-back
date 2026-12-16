@@ -71,6 +71,8 @@ export interface DayStoreUpdatesRead {
     portions: number;
     /** false — порции кончились, остальное — в следующий запуск. */
     complete: boolean;
+    /** Сколько мс шли запросы части в Битрикс (без записи порций). */
+    readMs: Record<DayStoreUpdatesPart, number>;
 }
 
 /** Порция дочитки (строки по возрастанию ID) — пишется сразу. */
@@ -150,6 +152,10 @@ export class DayStoreDayReader {
             issues: emptyDayStoreIssues(),
             portions: 0,
             complete: true,
+            readMs: {
+                [DAY_STORE_UPDATES_PART.added]: 0,
+                [DAY_STORE_UPDATES_PART.modified]: 0,
+            },
         };
         const added: UpdatesPart[] =
             query.afterId === null
@@ -190,10 +196,12 @@ export class DayStoreDayReader {
         let lastId = part.startAfter;
         for (;;) {
             if (result.portions >= DAY_STORE_TOP_UP_MAX_PORTIONS) return false;
+            const startedAt = Date.now();
             const page = await this.load(
                 { ...part.filter, [`>${ELEMENT_ID_FIELD}`]: lastId },
                 `дочитка после id ${lastId}`,
             );
+            result.readMs[part.part] += Date.now() - startedAt;
             result.portions += 1;
             result.total += page.rows.length;
             const { facts, issues } = this.collect(page.rows);

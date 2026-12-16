@@ -5,7 +5,10 @@ import type {
     KpiEventFactInput,
 } from '@lib/kpi-day-store';
 import { ListTotalOverLimitError } from '../../digest/lib/digest-page-loader';
-import { DAY_STORE_LOCK_WAIT } from '../constants/day-store.const';
+import {
+    DAY_STORE_LOCK_KIND,
+    DAY_STORE_LOCK_WAIT,
+} from '../constants/day-store.const';
 import { DAY_STORE_SYNC_OUTCOME } from '../lib/day-store-sync.types';
 import { DayStoreSyncService } from '../services/day-store-sync.service';
 import type { DayStoreDayRead } from '../use-cases/day-store-day.reader';
@@ -130,7 +133,11 @@ describe('DayStoreSyncService', () => {
             rows: 1,
         });
         // Джоба загрузки ждёт занятый замок до 5 минут.
-        expect(locks.acquire).toHaveBeenCalledWith(DOMAIN, DAY_STORE_LOCK_WAIT);
+        expect(locks.acquire).toHaveBeenCalledWith(
+            DOMAIN,
+            DAY_STORE_LOCK_KIND.dayLoad,
+            DAY_STORE_LOCK_WAIT,
+        );
         expect(facts.replaceDay).toHaveBeenCalledWith(
             1n,
             '2026-12-10',

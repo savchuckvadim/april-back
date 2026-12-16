@@ -5,7 +5,8 @@ import {
     type KpiDaySyncState,
 } from '@lib/kpi-day-store';
 import {
-    DAY_STORE_LOCK_NO_WAIT,
+    DAY_STORE_LOCK_KIND,
+    DAY_STORE_LOCK_REPORT_WAIT,
     DAY_STORE_LOCK_WAIT,
 } from '../../constants/day-store.const';
 import { DAY_STORE_SYNC_OUTCOME } from '../../lib/day-store-sync.types';
@@ -102,7 +103,11 @@ describe('DayStoreCallsSyncService', () => {
             rollup([hour('2026-12-10', 9, 3), hour('2026-12-10', 10, 2)]),
         );
         const result = await service.syncDay(DOMAIN, '2026-12-10', options);
-        expect(locks.acquire).toHaveBeenCalledWith(DOMAIN, DAY_STORE_LOCK_WAIT);
+        expect(locks.acquire).toHaveBeenCalledWith(
+            DOMAIN,
+            DAY_STORE_LOCK_KIND.dayLoad,
+            DAY_STORE_LOCK_WAIT,
+        );
         expect(calls.replaceDay).toHaveBeenCalledWith(
             1n,
             '2026-12-10',
@@ -335,7 +340,8 @@ describe('DayStoreCallsSyncService', () => {
         });
         expect(locks.acquire).toHaveBeenCalledWith(
             DOMAIN,
-            DAY_STORE_LOCK_NO_WAIT,
+            DAY_STORE_LOCK_KIND.dayLoad,
+            DAY_STORE_LOCK_REPORT_WAIT,
         );
         expect(result.outcome).toBe(DAY_STORE_SYNC_OUTCOME.busy);
         expect(mockReadDay).not.toHaveBeenCalled();

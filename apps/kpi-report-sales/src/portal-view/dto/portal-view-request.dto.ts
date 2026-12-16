@@ -12,6 +12,7 @@ import {
     MaxLength,
     ValidateNested,
 } from 'class-validator';
+import { IsBooleanFlag } from '@lib/core/decorators/dto/boolean-flag.decorator';
 import {
     REPORT_VIEW_BREAKDOWN_LIMITS,
     REPORT_VIEW_COLUMN_CODE_PATTERN,
@@ -33,6 +34,15 @@ import type { PortalViewChanges } from '../portal-view.types';
 import { PortalViewCallViewChangesDto } from './portal-view-call-view.dto';
 import { PortalViewTagColumnDto } from './portal-view-breakdowns.dto';
 import { IsReportViewLabels } from './report-view-labels.validator';
+
+/**
+ * Флаги вида отчёта портала (группы колонок, быстрые периоды) — через
+ * `@IsBooleanFlag`: под глобальным пайпом с неявным приведением голый
+ * `@IsBoolean` пропускал строку `"false"` как `true`.
+ */
+const TABLE_VIEW_FLAG_MESSAGE = {
+    message: PORTAL_VIEW_MESSAGES.tableViewFlag,
+} as const;
 
 /** Запрос вида отчёта портала: домен и пользователь, от имени которого читают. */
 export class PortalViewGetRequestDto extends AiRequestBaseDto {}
@@ -290,7 +300,7 @@ export class PortalViewSaveRequestDto
         example: false,
     })
     @IsOptional()
-    @IsBoolean()
+    @IsBooleanFlag(TABLE_VIEW_FLAG_MESSAGE)
     tableGroups?: boolean;
 
     @ApiPropertyOptional({
@@ -318,7 +328,7 @@ export class PortalViewSaveRequestDto
         example: false,
     })
     @IsOptional()
-    @IsBoolean()
+    @IsBooleanFlag(TABLE_VIEW_FLAG_MESSAGE)
     quickPeriods?: boolean;
 
     @ApiPropertyOptional({

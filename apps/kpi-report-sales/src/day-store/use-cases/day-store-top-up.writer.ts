@@ -24,6 +24,8 @@ export interface DayStoreTopUpTotals {
     updated: number;
     unchanged: number;
     changedDays: Set<string>;
+    /** Сколько мс шла запись: порции, позиция окна, число строк дней. */
+    writeMs: number;
 }
 
 /** Окно правок запуска: от какого курсора, с какого момента и ID, когда начато. */
@@ -90,6 +92,7 @@ export class DayStoreTopUpWriter {
         updated: 0,
         unchanged: 0,
         changedDays: new Set<string>(),
+        writeMs: 0,
     };
 
     constructor(
@@ -102,8 +105,13 @@ export class DayStoreTopUpWriter {
      * зафиксированным кускам — и после сбоя посреди порции); дни по порядку.
      */
     async refreshRowsCounts(): Promise<string[]> {
+        const startedAt = Date.now();
         const days = [...this.totals.changedDays].sort();
-        await refreshRowsCounts(this.stores, this.target.portalId, days);
+        try {
+            await refreshRowsCounts(this.stores, this.target.portalId, days);
+        } finally {
+            this.totals.writeMs += Date.now() - startedAt;
+        }
         return days;
     }
 
@@ -112,6 +120,18 @@ export class DayStoreTopUpWriter {
         portion: KpiEventFactInput[],
         meta: DayStorePortionMeta,
     ): Promise<void> => {
+        const writeStartedAt = Date.now();
+        try {
+            await this.writePortion(portion, meta);
+        } finally {
+            this.totals.writeMs += Date.now() - writeStartedAt;
+        }
+    };
+
+    private async writePortion(
+        portion: KpiEventFactInput[],
+        meta: DayStorePortionMeta,
+    ): Promise<void> {
         const { domain, portalId, startedAt, window } = this.target;
         for (const chunk of chunked(portion, DAY_STORE_TOP_UP_WRITE_CHUNK)) {
             const written = await this.stores.facts.upsertFacts(
@@ -134,5 +154,5 @@ export class DayStoreTopUpWriter {
                 lastId: meta.lastId,
             });
         }
-    };
+    }
 }

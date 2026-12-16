@@ -58,6 +58,19 @@ describe('storedAirtime: эфир из хранилища', () => {
         expect(result?.rowsFetched).toBe(0);
     });
 
+    it('в журнале хранилища эфир — отдельной меткой airtime, не calls', async () => {
+        const store = storeOf();
+        await storedAirtime(store, query());
+        expect(store.callCounts).toHaveBeenCalledWith({
+            domain: DOMAIN,
+            from: '2026-12-01',
+            to: '2026-12-13',
+            userIds: ['7', '8'],
+            now: NOW,
+            label: 'airtime',
+        });
+    });
+
     it('период задевает сегодня или границы с временем — как раньше (без хранилища)', async () => {
         const store = storeOf();
         expect(

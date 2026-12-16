@@ -93,12 +93,22 @@ describe('DayStoreQueueProcessor', () => {
         expect(sync.syncDays).toHaveBeenCalledWith(
             DOMAIN,
             ['2026-11-30', '2026-11-29'],
-            { skipClosed: false, force: true, waitForLimit: true },
+            {
+                skipClosed: false,
+                force: true,
+                waitForLimit: true,
+                lockKind: 'resync',
+            },
         );
         expect(callsSync.syncDays).toHaveBeenCalledWith(
             DOMAIN,
             ['2026-11-30', '2026-11-29'],
-            { skipClosed: false, force: true, waitForLimit: true },
+            {
+                skipClosed: false,
+                force: true,
+                waitForLimit: true,
+                lockKind: 'resync',
+            },
         );
         expect(sync.syncDays.mock.invocationCallOrder[0]).toBeLessThan(
             callsSync.syncDays.mock.invocationCallOrder[0],
@@ -111,7 +121,12 @@ describe('DayStoreQueueProcessor', () => {
         expect(sync.syncDays).toHaveBeenCalledWith(
             DOMAIN,
             ['2026-11-30', '2026-11-29'],
-            { skipClosed: true, force: false, waitForLimit: true },
+            {
+                skipClosed: true,
+                force: false,
+                waitForLimit: true,
+                lockKind: 'backfill',
+            },
         );
     });
 
@@ -253,7 +268,12 @@ describe('DayStoreQueueProcessor', () => {
         expect(callsSync.syncDays).toHaveBeenCalledWith(
             DOMAIN,
             ['2026-11-30', '2026-11-29'],
-            { skipClosed: false, force: false, waitForLimit: true },
+            {
+                skipClosed: false,
+                force: false,
+                waitForLimit: true,
+                lockKind: 'report',
+            },
         );
     });
 

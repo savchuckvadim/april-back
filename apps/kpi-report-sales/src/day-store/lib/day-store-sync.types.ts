@@ -13,6 +13,7 @@ import {
     DAY_STORE_EMPTY_READ_MIN_SHARE,
     DAY_STORE_EMPTY_READ_MIN_STORED,
     DAY_STORE_EMPTY_READ_REPEAT_AFTER_MS,
+    type DayStoreLockKind,
 } from '../constants/day-store.const';
 
 /** Чем кончилась загрузка дня или дочитка. */
@@ -63,8 +64,14 @@ export interface DayStoreSyncOptions {
     /**
      * Путь отчёта: замок записи портала не ждать — занят, значит идёт
      * загрузка: исход «занято» без строки ошибки (ждут только фоновые).
+     * Исключение — соседняя дочитка: её ждём не дольше 15 с.
      */
     noLockWait?: boolean;
+    /**
+     * Вид работы в значении замка (история, перечитка, ночь); не задан —
+     * «загрузка дня».
+     */
+    lockKind?: DayStoreLockKind;
     /** Часы (тесты). */
     now?: () => Date;
 }

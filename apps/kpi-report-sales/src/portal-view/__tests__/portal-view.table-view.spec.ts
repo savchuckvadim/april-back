@@ -1,10 +1,8 @@
 import 'reflect-metadata';
-import {
-    BadRequestException,
-    ForbiddenException,
-    ValidationPipe,
-} from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
+import { createGlobalValidationPipe } from '@lib/core/bootstrap/global-validation-pipe';
 import { PortalViewSaveRequestDto } from '../dto/portal-view-request.dto';
+import { PORTAL_VIEW_MESSAGES } from '../portal-view.const';
 import {
     tableViewChanges,
     tableViewFromSettings,
@@ -33,7 +31,8 @@ const saveRequest = (
     fields: Partial<PortalViewSaveRequestDto>,
 ): PortalViewSaveRequestDto => ({ ...base, ...fields });
 
-const pipe = new ValidationPipe({ whitelist: true, transform: true });
+/** Пайп как на проде: whitelist и неявное приведение типов. */
+const pipe = createGlobalValidationPipe();
 const validateSave = (
     body: Record<string, unknown>,
 ): Promise<PortalViewSaveRequestDto> =>
@@ -114,6 +113,31 @@ describe('PortalViewSaveRequestDto: вид таблиц', () => {
         await expect(
             validateSave({ tableHeaderMode: 'tiny' }),
         ).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it.each([
+        ['false', false],
+        ['0', false],
+        ['true', true],
+        ['1', true],
+        [false, false],
+    ])(
+        'флаг групп строкой или числом (%p) под глобальным пайпом — %p, а не «непустая строка = да»',
+        async (value, expected) => {
+            const dto = await validateSave({ tableGroups: value });
+            expect(dto.tableGroups).toBe(expected);
+        },
+    );
+
+    it('нераспознанный флаг групп («да») — 400 с понятным текстом, а не true', async () => {
+        const error = await validateSave({ tableGroups: 'да' }).then(
+            () => null,
+            (reason: BadRequestException) => reason,
+        );
+        expect(error).toBeInstanceOf(BadRequestException);
+        expect(JSON.stringify(error?.getResponse())).toContain(
+            PORTAL_VIEW_MESSAGES.tableViewFlag,
+        );
     });
 });
 

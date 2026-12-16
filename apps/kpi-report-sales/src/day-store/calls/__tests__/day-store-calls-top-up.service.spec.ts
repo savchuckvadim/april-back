@@ -8,6 +8,7 @@ import {
     DAY_STORE_SYNC_OUTCOME,
     type DayStoreDayResult,
 } from '../../lib/day-store-sync.types';
+import type { DayStoreLockHolder } from '../../lib/day-store-lock-value.util';
 import type { CallRollup } from '../lib/call-hour-rollup.util';
 import { DayStoreCallsTopUpService } from '../services/day-store-calls-top-up.service';
 
@@ -102,6 +103,9 @@ const setup = (options: SetupOptions = {}) => {
             return Promise.resolve({ key: 'k', token: 't' });
         }),
         release: jest.fn(() => Promise.resolve()),
+        holder: jest.fn(
+            (): Promise<DayStoreLockHolder | null> => Promise.resolve(null),
+        ),
     };
     const daySync = {
         syncDay: jest.fn(

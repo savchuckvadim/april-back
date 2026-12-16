@@ -8,6 +8,7 @@ import { REPORT_DAY_STORE_MODE } from '@lib/portal-lib/store/app-settings';
 import {
     DAY_STORE_CHECK_DUE_HISTORY_DAYS,
     DAY_STORE_REPORT_LOG_TAG,
+    type DayStoreReportLabel,
 } from '../constants/day-store.const';
 import type { StoredReportFacts } from '../lib/stored-report.util';
 import { DayStoreModeReader } from '../services/day-store-mode.reader';
@@ -29,6 +30,8 @@ export interface DayStoreReportQuery {
     /** id сотрудников Битрикса (пустые и мусор отбрасываются). */
     userIds: readonly (string | number | null | undefined)[];
     now?: Date;
+    /** Кто спрашивает — в строках журнала; не задано — вид источника. */
+    label?: DayStoreReportLabel;
 }
 
 /** Записи для отчёта: плюс коды действий «К исполнению» (нет колонок — null). */
@@ -48,6 +51,7 @@ const numericIds = (
  * Источник чисел отчёта из хранилища (режим портала `on`). Отдаёт строки
  * записей и суммы телефонии, только когда хранилищу можно верить
  * (`DayStoreReadinessGate`); иначе — null и строка в журнал «почему».
+ * Посчитано из хранилища — строка «из хранилища за N мс» с тем же тегом.
  * Любое исключение пути хранилища (дочитка, замок, Prisma) — тоже null с
  * причиной (warn): отчёт тогда считается из Битрикса, как раньше.
  * «Пересчитать» — перечитка цепочкой по месяцам в очереди хранилища (и
@@ -144,18 +148,28 @@ export class DayStoreReportSource {
         return this.rereads.inProgress(query, kind);
     }
 
-    /** Любое исключение пути хранилища — warn с причиной и null (из Битрикса). */
+    /**
+     * Любое исключение пути хранилища — warn с причиной и null (из
+     * Битрикса). Посчитано из хранилища — одна строка info со временем
+     * (доля «из хранилища» видна рядом со строками «считаем из Битрикса»).
+     */
     private async safely<T>(
         query: DayStoreReportQuery,
         kind: DayStoreReportKind,
         work: () => Promise<T | null>,
     ): Promise<T | null> {
+        const startedAt = Date.now();
         try {
-            return await work();
+            const result = await work();
+            if (result !== null) {
+                this.logger.log(
+                    `${head(query, kind)}: из хранилища за ${Date.now() - startedAt} мс`,
+                );
+            }
+            return result;
         } catch (error) {
             this.logger.warn(
-                `${DAY_STORE_REPORT_LOG_TAG} ${query.domain} ${kind} ${query.from}…${query.to}: ` +
-                    `считаем из Битрикса — сбой хранилища: ${(error as Error).message}`,
+                `${head(query, kind)}: считаем из Битрикса — сбой хранилища: ${(error as Error).message}`,
             );
             return null;
         }
@@ -176,9 +190,12 @@ export class DayStoreReportSource {
         });
         if (result.ready) return result.portalId;
         this.logger.log(
-            `${DAY_STORE_REPORT_LOG_TAG} ${query.domain} ${kind} ${query.from}…${query.to}: ` +
-                `считаем из Битрикса — ${result.reason}`,
+            `${head(query, kind)}: считаем из Битрикса — ${result.reason}`,
         );
         return null;
     }
 }
+
+/** Начало строки журнала отчёта: тег, портал, кто спрашивает, период. */
+const head = (query: DayStoreReportQuery, kind: DayStoreReportKind): string =>
+    `${DAY_STORE_REPORT_LOG_TAG} ${query.domain} ${query.label ?? kind} ${query.from}…${query.to}`;

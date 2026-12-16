@@ -6,6 +6,7 @@
  * CALL_TYPE 2 и 3, исходящие — 1 и 4. День — по поясу портала.
  */
 import { isIsoDay, type KpiCallCounts } from '@lib/kpi-day-store';
+import { DAY_STORE_REPORT_LABEL } from '../../day-store/constants/day-store.const';
 import { portalToday } from '../../day-store/lib/day-store-clock.util';
 import type { CallingStatisticStorePort } from '../../report/lib/calling-statistic-from-store.util';
 import type {
@@ -73,6 +74,7 @@ export async function storedAirtime(
         to: dateTo,
         userIds: query.departament.map(user => user.ID),
         now,
+        label: DAY_STORE_REPORT_LABEL.airtime,
     });
     if (!counts) return null;
     const cells = new Map(

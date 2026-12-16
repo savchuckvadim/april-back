@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import {
     enumerateIsoDays,
     shiftIsoDay,
@@ -207,37 +208,162 @@ describe('DayStoreReadinessGate', () => {
         });
     });
 
-    it('дочитка недавно была: верим, только если последняя попытка удачна', async () => {
-        const states = allReady('2026-12-01', '2026-12-13');
-        const throttled = {
+    it('замок занят: кто держит — из исхода дочитки в причину (журнал отчёта)', async () => {
+        const { gate, callsTopUp } = setup();
+        callsTopUp.topUp.mockResolvedValue({
             day: TODAY,
-            outcome: DAY_STORE_SYNC_OUTCOME.throttled,
+            outcome: DAY_STORE_SYNC_OUTCOME.busy,
             rows: 0,
-        };
-        const fresh = setup(states, [
-            attempt('topup', 1),
-            attempt('topup_error', 3),
-        ]);
-        fresh.eventsTopUp.topUp.mockResolvedValue(throttled);
-        expect((await fresh.gate.prepare(input({ to: TODAY }))).ready).toBe(
-            true,
+            message: 'идёт загрузка (ночная задача, идёт 12 с)',
+        });
+        const result = await gate.prepare(
+            input({ kind: 'calls', from: TODAY, to: TODAY }),
         );
-
-        const failed = setup(states, [
-            attempt('topup', 4),
-            attempt('topup_error', 2),
-        ]);
-        failed.eventsTopUp.topUp.mockResolvedValue(throttled);
-        expect(await failed.gate.prepare(input({ to: TODAY }))).toEqual({
+        expect(result).toEqual({
             ready: false,
-            reason: 'последняя дочитка за сегодня неудачна',
+            reason: 'идёт загрузка (ночная задача, идёт 12 с)',
+        });
+    });
+
+    describe('отчёт не стоит за долгой дочиткой', () => {
+        const states = allReady('2026-12-01', '2026-12-13');
+        const never = (): Promise<DayStoreDayResult> =>
+            new Promise<DayStoreDayResult>(() => undefined);
+
+        afterEach(() => jest.useRealTimers());
+
+        it('удачная дочитка меньше 5 минут назад — верим сразу, дочитку не запускаем', async () => {
+            const { gate, eventsTopUp } = setup(states, [
+                attempt('topup', 1),
+                attempt('topup_error', 3),
+            ]);
+            expect(await gate.prepare(input({ to: TODAY }))).toEqual({
+                ready: true,
+                portalId: 1n,
+            });
+            expect(eventsTopUp.topUp).not.toHaveBeenCalled();
         });
 
-        const never = setup(states, [attempt('topup_error', 2)]);
-        never.eventsTopUp.topUp.mockResolvedValue(throttled);
-        expect((await never.gate.prepare(input({ to: TODAY }))).ready).toBe(
-            false,
-        );
+        it('удачная 5–15 минут назад — верим сразу, дочитка в фоне (отчёт её не ждёт)', async () => {
+            const { gate, eventsTopUp } = setup(states, [attempt('topup', 10)]);
+            eventsTopUp.topUp.mockImplementation(never);
+            expect(await gate.prepare(input({ to: TODAY }))).toEqual({
+                ready: true,
+                portalId: 1n,
+            });
+            expect(eventsTopUp.topUp).toHaveBeenCalledWith(DOMAIN, {
+                noLockWait: true,
+            });
+        });
+
+        it('фоновая дочитка уже идёт — второй отчёт не ставит вторую', async () => {
+            const { gate, eventsTopUp } = setup(states, [attempt('topup', 10)]);
+            eventsTopUp.topUp.mockImplementation(never);
+            await gate.prepare(input({ to: TODAY }));
+            await gate.prepare(input({ from: '2026-12-02', to: TODAY }));
+            expect(eventsTopUp.topUp).toHaveBeenCalledTimes(1);
+        });
+
+        it('удачная старше 15 минут — ждём дочитку; успела за 20 с — верим', async () => {
+            const { gate, eventsTopUp } = setup(states, [attempt('topup', 16)]);
+            expect((await gate.prepare(input({ to: TODAY }))).ready).toBe(true);
+            expect(eventsTopUp.topUp).toHaveBeenCalledTimes(1);
+        });
+
+        it('удачной сегодня не было, дочитка идёт дольше 20 с — из Битрикса, без ожидания сверх 20 с', async () => {
+            jest.useFakeTimers({ now: NOW });
+            const { gate, eventsTopUp } = setup(states);
+            eventsTopUp.topUp.mockImplementation(never);
+            let settled = false;
+            const pending = gate.prepare(input({ to: TODAY })).then(result => {
+                settled = true;
+                return result;
+            });
+            await jest.advanceTimersByTimeAsync(19_000);
+            expect(settled).toBe(false);
+            await jest.advanceTimersByTimeAsync(1_000);
+            expect(await pending).toEqual({
+                ready: false,
+                reason: 'дочитка идёт дольше 20 с — досчитает в фоне',
+            });
+        });
+
+        it('пока ждём, дочитку сделала соседка — верим, только если последняя попытка удачна', async () => {
+            const throttled = {
+                day: TODAY,
+                outcome: DAY_STORE_SYNC_OUTCOME.throttled,
+                rows: 0,
+            };
+            const ok = setup(states);
+            ok.eventsTopUp.topUp.mockResolvedValue(throttled);
+            ok.syncs.findDay
+                .mockResolvedValueOnce(null)
+                .mockResolvedValueOnce(null)
+                .mockResolvedValueOnce(attempt('topup', 0))
+                .mockResolvedValueOnce(null);
+            expect((await ok.gate.prepare(input({ to: TODAY }))).ready).toBe(
+                true,
+            );
+
+            const nothing = setup(states);
+            nothing.eventsTopUp.topUp.mockResolvedValue(throttled);
+            expect(await nothing.gate.prepare(input({ to: TODAY }))).toEqual({
+                ready: false,
+                reason: 'дочитки за сегодня ещё не было',
+            });
+        });
+
+        it('последняя попытка неудачна меньше 5 минут назад — из Битрикса, новую дочитку не запускаем', async () => {
+            const failed = setup(states, [
+                attempt('topup', 4),
+                attempt('topup_error', 2),
+            ]);
+            expect(await failed.gate.prepare(input({ to: TODAY }))).toEqual({
+                ready: false,
+                reason: 'последняя дочитка за сегодня неудачна',
+            });
+            expect(failed.eventsTopUp.topUp).not.toHaveBeenCalled();
+
+            const onlyError = setup(states, [attempt('topup_error', 2)]);
+            expect(
+                (await onlyError.gate.prepare(input({ to: TODAY }))).ready,
+            ).toBe(false);
+        });
+
+        it('последняя неудачна давно — свежей удачной нет: новая дочитка с ожиданием; снова неудача — из Битрикса', async () => {
+            const { gate, eventsTopUp } = setup(states, [
+                attempt('topup', 12),
+                attempt('topup_error', 8),
+            ]);
+            eventsTopUp.topUp.mockResolvedValue({
+                day: TODAY,
+                outcome: DAY_STORE_SYNC_OUTCOME.error,
+                rows: 0,
+                message: 'обрыв',
+            });
+            expect(await gate.prepare(input({ to: TODAY }))).toEqual({
+                ready: false,
+                reason: 'дочитка не удалась: 2026-12-14 error (обрыв)',
+            });
+            expect(eventsTopUp.topUp).toHaveBeenCalledTimes(1);
+        });
+
+        it('дочитка упала исключением — warn и из Битрикса, не исключение наружу', async () => {
+            const warn = jest
+                .spyOn(Logger.prototype, 'warn')
+                .mockImplementation(() => undefined);
+            const { gate, eventsTopUp } = setup(states);
+            eventsTopUp.topUp.mockRejectedValue(new Error('Redis недоступен'));
+            const result = await gate.prepare(input({ to: TODAY }));
+            expect(result).toEqual({
+                ready: false,
+                reason: expect.stringContaining('Redis недоступен') as string,
+            });
+            expect(warn).toHaveBeenCalledWith(
+                expect.stringContaining('дочитка: упала — Redis недоступен'),
+            );
+            warn.mockRestore();
+        });
     });
 
     it('телефония за прошлый период — без дочитки (её окно — только сегодня)', async () => {
