@@ -47,8 +47,16 @@ export class KpiTasksOverdueFlight {
         return pending;
     }
 
-    /** Путь Битрикса: идущее чтение пути хранилища или своё, как на проде. */
+    /**
+     * Путь Битрикса: идущее чтение пути хранилища или своё, как на проде.
+     * Идущее чтение может упасть уже после того, как путь Битрикса его взял,
+     * — тогда задачи читаются заново на основном экземпляре (как на проде),
+     * а не роняют весь расчёт.
+     */
     get(): Promise<KpiTasksOverdueCounts> {
-        return this.pending ?? this.reads.inline();
+        const pending = this.pending;
+        return pending
+            ? pending.catch(() => this.reads.inline())
+            : this.reads.inline();
     }
 }
