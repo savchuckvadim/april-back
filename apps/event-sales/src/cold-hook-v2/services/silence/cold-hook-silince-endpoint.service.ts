@@ -90,9 +90,13 @@ export class ColdHookSilinceEndpointV2Service {
         const busy =
             coldCallData.busy ??
             (String(coldCallData.skipBusy) === 'Y' ? 'skip' : null);
-        if (busy) {
-            await this.launches.rememberBusy(domain, entityKey, busy);
-        }
+        // Режима в адресе нет — прежняя запись стирается: иначе режим прошлого
+        // запуска (например, take) пережил бы новый запуск без режима.
+        await this.launches.rememberBusy(
+            domain,
+            entityKey,
+            busy ? { busy, acceptedAt: launch.acceptedAt } : null,
+        );
         this.logger.log(
             `[DEADLINE][silent] createColdCallHook exit keyPrefix=${keyPrefix} ` +
                 `rawDeadline="${coldCallData.deadline}" (буфер; реальная обработка асинхронна)`,

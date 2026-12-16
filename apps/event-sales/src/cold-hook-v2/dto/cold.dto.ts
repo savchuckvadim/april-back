@@ -1,5 +1,6 @@
 import { IsBxHookUserId } from '@/core/decorators/dto/bx-hook-user-id.decorator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Transform } from 'class-transformer';
 import { IsEnum, IsIn, IsOptional, IsString } from 'class-validator';
 import {
     XO_BUSY_MODES,
@@ -197,6 +198,14 @@ export class ColdCallQueryDto {
         type: String,
         required: false,
     })
+    // Терпимо к роботу Битрикса: `busy=Skip ` и пустой `busy=` из
+    // незаполненной переменной БП не должны ронять весь хук в 400 —
+    // регистр и пробелы снимаем, пусто = не передан.
+    @Transform(({ value }: { value: unknown }) =>
+        typeof value === 'string'
+            ? value.trim().toLowerCase() || undefined
+            : value,
+    )
     @IsOptional()
     @IsIn(XO_BUSY_MODES)
     busy?: XoBusyMode;

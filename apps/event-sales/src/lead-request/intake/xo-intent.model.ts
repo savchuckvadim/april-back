@@ -45,6 +45,13 @@ export interface XoIntent {
      * обновлён. Режим работает, но сброс и диагностика идут по слепку.
      */
     busyModeByCanonical: boolean;
+    /**
+     * В поле непустое, но нераспознанное значение (свободный ввод, опечатка:
+     * «обойти», «skip,»). Режим тогда — `skip`: не трогать работу безопаснее,
+     * чем молча забрать клиента по force из адреса. Здесь — что было в поле,
+     * для предупреждения.
+     */
+    busyModeUnknownValue: string | null;
 }
 
 /**
@@ -66,6 +73,11 @@ export class XoIntentModel {
 
     /** Намерение из строки Битрикса; незаполненные поля → null. */
     read(row: BxRow): XoIntent {
+        const busyRaw = bxFieldText(
+            this.valueOf(row, XO_INTENT_FIELD_CODES.busyMode) ??
+                this.canonicalValue(row, XO_INTENT_FIELD_CODES.busyMode),
+        );
+        const busyParsed = toXoBusyMode(busyRaw);
         return {
             stageMode: toXoStageMode(
                 bxFieldText(this.valueOf(row, XO_INTENT_FIELD_CODES.stageMode)),
@@ -74,15 +86,8 @@ export class XoIntentModel {
             isForce: bxFieldBool(
                 this.valueOf(row, XO_INTENT_FIELD_CODES.isForce),
             ),
-            busyMode: toXoBusyMode(
-                bxFieldText(
-                    this.valueOf(row, XO_INTENT_FIELD_CODES.busyMode) ??
-                        this.canonicalValue(
-                            row,
-                            XO_INTENT_FIELD_CODES.busyMode,
-                        ),
-                ),
-            ),
+            busyMode: busyParsed ?? (busyRaw ? 'skip' : null),
+            busyModeUnknownValue: busyRaw && !busyParsed ? busyRaw : null,
             busyModeByCanonical:
                 this.fieldName(XO_INTENT_FIELD_CODES.busyMode) === null &&
                 this.canonicalValue(row, XO_INTENT_FIELD_CODES.busyMode) !==

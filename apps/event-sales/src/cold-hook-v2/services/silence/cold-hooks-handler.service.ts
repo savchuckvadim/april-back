@@ -822,15 +822,31 @@ export class ColdHooksHandlerV2Service {
         entity: 'company' | 'deal',
         signals: readonly string[],
     ): void {
-        if (!signals.some(signal => signal.includes('по канону'))) return;
-        const key = `busy-canon:${entity}`;
-        if (ctx.warned.has(key)) return;
-        ctx.warned.add(key);
-        this.logger.warn(
-            `[v2] поле «ОП ХО: клиент в работе» (op_xo_busy_mode) есть на ${entity}, но его нет в слепке портала — ` +
-                'режим прочитан по канонному имени поля. Обновите поля портала в админке (синхронизация).',
-            { telegram: true, domain: ctx.domain },
-        );
+        const checks: Array<{ match: string; key: string; text: string }> = [
+            {
+                match: 'по канону',
+                key: `busy-canon:${entity}`,
+                text:
+                    `поле «ОП ХО: клиент в работе» (op_xo_busy_mode) есть на ${entity}, но его нет в слепке портала — ` +
+                    'режим прочитан по канонному имени поля. Обновите поля портала в админке (синхронизация).',
+            },
+            {
+                match: 'неизвестное значение',
+                key: `busy-unknown:${entity}`,
+                text:
+                    `в поле «ОП ХО: клиент в работе» на ${entity} нераспознанное значение — прочитано как обход (skip). ` +
+                    'Допустимые значения: take / skip / assign; проверьте БП.',
+            },
+        ];
+        for (const check of checks) {
+            if (!signals.some(signal => signal.includes(check.match))) continue;
+            if (ctx.warned.has(check.key)) continue;
+            ctx.warned.add(check.key);
+            this.logger.warn(`[v2] ${check.text}`, {
+                telegram: true,
+                domain: ctx.domain,
+            });
+        }
     }
 
     /** `assign` — работу клиента не трогаем; иначе обычный старт. */

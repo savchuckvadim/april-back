@@ -270,12 +270,12 @@ describe('resolveColdCallData — busy', () => {
         expect(signals).toContain('busy=assign из поля op_xo_busy_mode');
     });
 
-    it('мусор в поле — как пусто', () => {
+    it('мусор в поле — не пусто: для безопасности обход (skip)', () => {
         const { data } = resolve(
             {},
             { ...CARD, UF_CRM_OP_XO_BUSY_MODE: 'yes' },
         );
-        expect(data?.busyMode).toBeNull();
+        expect(data?.busyMode).toBe('skip');
     });
 
     it('устаревший skipBusy=Y — это busy=skip; busy в запросе главнее', () => {
@@ -328,5 +328,16 @@ describe('resolveColdCallData — busy', () => {
         expect(resolve({ busy: 'assign' }).data?.force).toBe(
             EnumColdCallForce.N,
         );
+    });
+});
+
+describe('resolveColdCallData — нераспознанное значение поля «клиент в работе»', () => {
+    it('читается как skip, в сигналах — что было в поле', () => {
+        const { data, signals } = resolve(
+            {},
+            { ...CARD, UF_CRM_OP_XO_BUSY_MODE: 'обойти' },
+        );
+        expect(data?.busyMode).toBe('skip');
+        expect(signals.join('; ')).toContain('неизвестное значение «обойти»');
     });
 });

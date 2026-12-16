@@ -174,3 +174,21 @@ describe('ColdCallQueryDto.busy', () => {
         expect(data.skipBusy).toBe(EnumColdCallSkipBusy.Y);
     });
 });
+
+/** Робот Битрикса: регистр, пробелы и пустая переменная не должны ронять хук. */
+describe('ColdCallQueryDto.busy — терпимость к роботу', () => {
+    it('«Skip » читается как skip', async () => {
+        const dto = plainToInstance(ColdCallQueryDto, {
+            ...base,
+            busy: ' Skip ',
+        });
+        expect(await validate(dto)).toHaveLength(0);
+        expect(toColdCallData(dto).busy).toBe('skip');
+    });
+
+    it('пустой busy= — как не передан', async () => {
+        const dto = plainToInstance(ColdCallQueryDto, { ...base, busy: '' });
+        expect(await validate(dto)).toHaveLength(0);
+        expect(toColdCallData(dto).busy).toBeUndefined();
+    });
+});

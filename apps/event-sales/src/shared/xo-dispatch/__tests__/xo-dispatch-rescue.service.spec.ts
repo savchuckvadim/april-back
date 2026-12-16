@@ -579,9 +579,13 @@ describe('XoDispatchRescueService — поля не установлены', () 
  * по force из карточки (ревью 16.12.2026).
  */
 describe('XoDispatchRescueService — режим «клиент в работе» исходного запуска', () => {
-    it('запомненный при приёме режим доезжает в досылку', async () => {
+    it('режим, запомненный при приёме этого запуска, доезжает в досылку', async () => {
         const launches = new InMemoryLaunchRegistry();
-        await launches.rememberBusy(DOMAIN, 'company:77', 'skip');
+        // Метка «взято в очередь» у stuckCompany — 5 часов назад; приём позже неё.
+        await launches.rememberBusy(DOMAIN, 'company:77', {
+            busy: 'skip',
+            acceptedAt: Date.now() - 4 * 3_600_000,
+        });
         const { service, coldHook } = makeDeps({
             companies: [stuckCompany('77'), stuckCompany('78')],
             launches,
@@ -600,6 +604,25 @@ describe('XoDispatchRescueService — режим «клиент в работе�
         expect(coldHook.createColdCallHook).toHaveBeenCalledWith(
             DOMAIN,
             expect.objectContaining({ entityId: '78', busyMode: null }),
+        );
+    });
+
+    it('запись старше метки «взято в очередь» — режим прошлого запуска, не используется', async () => {
+        const launches = new InMemoryLaunchRegistry();
+        await launches.rememberBusy(DOMAIN, 'company:77', {
+            busy: 'take',
+            acceptedAt: Date.now() - 10 * 24 * 3_600_000,
+        });
+        const { service, coldHook } = makeDeps({
+            companies: [stuckCompany('77')],
+            launches,
+        });
+
+        await service.runForDomain(DOMAIN, options());
+
+        expect(coldHook.createColdCallHook).toHaveBeenCalledWith(
+            DOMAIN,
+            expect.objectContaining({ entityId: '77', busyMode: null }),
         );
     });
 });

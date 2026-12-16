@@ -42,6 +42,7 @@ describe('XoIntentModel', () => {
             isForce: false,
             busyMode: 'assign',
             busyModeByCanonical: false,
+            busyModeUnknownValue: null,
         });
     });
 
@@ -144,7 +145,7 @@ describe('XoIntentModel', () => {
 
 /**
  * «ОП ХО: клиент в работе» (`op_xo_busy_mode`, 16.12.2026): take / skip /
- * assign; пусто или мусор — null, и при открытой основной решает force.
+ * assign; пусто — null (решает force), непустое нераспознанное — skip.
  */
 describe('XoIntentModel — op_xo_busy_mode', () => {
     it.each([
@@ -160,7 +161,6 @@ describe('XoIntentModel — op_xo_busy_mode', () => {
 
     it.each([
         ['пусто', ''],
-        ['мусор', 'yes'],
         ['нет поля', undefined],
     ])('%s → null («робот не сказал»)', (_case, raw) => {
         expect(
@@ -201,5 +201,28 @@ describe('XoIntentModel.busyModeFieldKey', () => {
             'UF_CRM_OP_XO_BUSY_MODE',
         );
         expect(model.busyModeFieldKey({})).toBeNull();
+    });
+});
+
+/** Нераспознанное непустое значение поля — обход, а не молчаливый force. */
+describe('XoIntentModel — неизвестное значение «ОП ХО: клиент в работе»', () => {
+    it.each(['обойти', 'skip,', 'skip_busy'])('«%s» → skip с пометкой', raw => {
+        const intent = makeModel().read({ UF_CRM_OP_XO_BUSY_MODE: raw });
+        expect(intent.busyMode).toBe('skip');
+        expect(intent.busyModeUnknownValue).toBe(raw);
+    });
+
+    it('распознанное значение и пусто — без пометки', () => {
+        expect(
+            makeModel().read({ UF_CRM_OP_XO_BUSY_MODE: 'take' })
+                .busyModeUnknownValue,
+        ).toBeNull();
+        expect(
+            makeModel().read({ UF_CRM_OP_XO_BUSY_MODE: '' })
+                .busyModeUnknownValue,
+        ).toBeNull();
+        expect(
+            makeModel().read({ UF_CRM_OP_XO_BUSY_MODE: '' }).busyMode,
+        ).toBeNull();
     });
 });

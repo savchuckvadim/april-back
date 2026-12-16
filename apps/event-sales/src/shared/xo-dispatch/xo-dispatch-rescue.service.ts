@@ -26,7 +26,8 @@ import {
     workingHoursAgo,
 } from '@lib/portal-working-hours';
 import { XoLaunchRegistryService } from './launch/xo-launch-registry.service';
-import { xoLaunchEntityKey } from './launch/xo-launch.rule';
+import { XoBusyRecord, xoLaunchEntityKey } from './launch/xo-launch.rule';
+import { XoBusyMode } from '@lib/portal-lib/pbx/pbx-lead-request/type/pbx-xo-event.enum';
 
 /** Настройки прогона (из админки, на домен). */
 export interface XoRescueOptions {
@@ -70,6 +71,27 @@ export interface XoRescueRunResult {
     skipped: Partial<Record<XoRescueReason, number>>;
     warnings: string[];
 }
+
+/**
+ * Разница часов портала и сервера: метка «взято в очередь» пишется БП по
+ * времени портала, приём — нашим сервером.
+ */
+const BUSY_RECORD_CLOCK_SKEW_MS = 10 * 60_000;
+
+/**
+ * Режим из реестра — только если запись принята не раньше метки «взято в
+ * очередь» этого запуска. Без метки (досылка по дате звонка) запись не
+ * используется: сопоставить её с запуском не с чем.
+ */
+export const busyOfThisLaunch = (
+    record: XoBusyRecord | null,
+    queuedAt: Dayjs | null,
+): XoBusyMode | null => {
+    if (!record || !queuedAt) return null;
+    return record.acceptedAt >= queuedAt.valueOf() - BUSY_RECORD_CLOCK_SKEW_MS
+        ? record.busy
+        : null;
+};
 
 /** Пустой результат — он же основа для накопления. */
 const emptyResult = (): XoRescueRunResult => ({
@@ -267,12 +289,17 @@ export class XoDispatchRescueService {
         /*
          * Режим «клиент в работе» исходного запуска (адрес вебхука) — из
          * реестра запусков: карточка его не хранит, а досылать надо в том же
-         * режиме, в каком пришёл запуск. Записи нет — режим из поля
-         * карточки, иначе force (ревью 16.12.2026).
+         * режиме, в каком пришёл запуск. Запись годится, только если принята
+         * не раньше метки «взято в очередь» досылаемого запуска: иначе это
+         * режим прошлого запуска (хук нового до нас не дошёл). Записи нет или
+         * она старая — режим из поля карточки, иначе force (ревью 16.12.2026).
          */
-        const busy = await this.launches.recallBusy(
-            domain,
-            xoLaunchEntityKey(entityType, item.entityId),
+        const busy = busyOfThisLaunch(
+            await this.launches.recallBusy(
+                domain,
+                xoLaunchEntityKey(entityType, item.entityId),
+            ),
+            item.candidate.markers.queuedAt,
         );
         const resolution = resolveColdCallData({
             hook: {

@@ -176,6 +176,9 @@ export function resolveColdCallData(params: {
             `busy=${busyMode} из поля op_xo_busy_mode` +
                 (intent.busyModeByCanonical
                     ? ' (по канону: поля нет в слепке портала)'
+                    : '') +
+                (intent.busyModeUnknownValue
+                    ? ` (в поле неизвестное значение «${intent.busyModeUnknownValue}» — для безопасности обход)`
                     : ''),
         );
     }
