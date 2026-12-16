@@ -23,6 +23,7 @@ export const toColdCallData = (dto: ColdCallQueryDto): IColdCallData => ({
     name: dto.name,
     isTmc: dto.isTmc,
     force: dto.force,
+    busy: dto.busy,
     skipBusy: dto.skipBusy,
 });
 

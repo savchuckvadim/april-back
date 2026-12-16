@@ -1,4 +1,5 @@
 import {
+    XoBusyRecord,
     XoLaunch,
     XoLaunchDone,
     XoLaunchRef,
@@ -12,6 +13,24 @@ import {
 export class InMemoryLaunchRegistry implements XoLaunchRegistry {
     readonly pendingByEntity = new Map<string, Map<string, number>>();
     readonly doneByClient = new Map<string, XoLaunchDone>();
+    readonly busyByEntity = new Map<string, XoBusyRecord>();
+
+    rememberBusy(
+        domain: string,
+        entityKey: string,
+        record: XoBusyRecord | null,
+    ) {
+        const key = `${domain}|${entityKey}`;
+        if (record) this.busyByEntity.set(key, record);
+        else this.busyByEntity.delete(key);
+        return Promise.resolve();
+    }
+
+    recallBusy(domain: string, entityKey: string) {
+        return Promise.resolve(
+            this.busyByEntity.get(`${domain}|${entityKey}`) ?? null,
+        );
+    }
 
     markPending(domain: string, entityKey: string, launch: XoLaunch) {
         const key = `${domain}|${entityKey}`;

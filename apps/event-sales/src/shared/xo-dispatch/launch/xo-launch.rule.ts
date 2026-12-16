@@ -14,6 +14,8 @@
  * Чистые функции и типы, без Redis и Битрикса.
  */
 
+import { XoBusyMode } from '@lib/portal-lib/pbx/pbx-lead-request/type/pbx-xo-event.enum';
+
 /** Отметка запуска: ставится при приёме хука и едет в его данных. */
 export interface XoLaunch {
     /** Номер запуска: опознать повторную доставку того же окна. */
@@ -58,8 +60,8 @@ export const decideXoLaunch = (
 /** Запись в карточку о пропущенном повторе — для менеджера, без кодов. */
 export const XO_LAUNCH_REPEAT_NOTE =
     'Повторный запуск холодного обзвона пропущен: предыдущий запуск по ' +
-    'этому клиенту ещё выполнялся, работа уже создана им. Если нужен новый ' +
-    'обзвон — запустите его ещё раз.';
+    'этому клиенту ещё выполнялся, его итог записан в карточку выше. Если ' +
+    'нужен новый обзвон — запустите его ещё раз.';
 
 /** Ключ сущности в реестре запусков. */
 export const xoLaunchEntityKey = (
@@ -96,4 +98,28 @@ export interface XoLaunchRegistry {
         items: readonly { clientKey: string; launch: XoLaunch }[],
         finishedAt: number,
     ): Promise<void>;
+    /**
+     * Запомнить режим «клиент в работе» ПОСЛЕДНЕГО принятого запроса по
+     * карточке: подстраховка читает только карточку, а досылать обязана в
+     * режиме исходного запуска. `null` — в запросе режима не было: прежняя
+     * запись стирается, иначе режим прошлого запуска пережил бы новый.
+     */
+    rememberBusy(
+        domain: string,
+        entityKey: string,
+        record: XoBusyRecord | null,
+    ): Promise<void>;
+    /** Режим последнего принятого запроса по карточке; null — нет или не знаем. */
+    recallBusy(domain: string, entityKey: string): Promise<XoBusyRecord | null>;
+}
+
+/**
+ * Режим «клиент в работе» принятого запроса. `acceptedAt` нужен подстраховке:
+ * запись годится, только если она не старше метки «взято в очередь»
+ * досылаемого запуска — иначе это режим прошлого запуска.
+ */
+export interface XoBusyRecord {
+    busy: XoBusyMode;
+    /** Когда хук принят нашим бэкендом, мс (Date.now). */
+    acceptedAt: number;
 }

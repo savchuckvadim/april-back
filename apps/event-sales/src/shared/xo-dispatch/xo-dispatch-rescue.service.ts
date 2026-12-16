@@ -26,7 +26,9 @@ import {
     workingHoursAgo,
 } from '@lib/portal-working-hours';
 import { XoLaunchRegistryService } from './launch/xo-launch-registry.service';
-import { xoLaunchEntityKey } from './launch/xo-launch.rule';
+import { XoBusyRecord, xoLaunchEntityKey } from './launch/xo-launch.rule';
+import { XoDispatchMarkers } from './xo-dispatch-marker.model';
+import { XoBusyMode } from '@lib/portal-lib/pbx/pbx-lead-request/type/pbx-xo-event.enum';
 
 /** Настройки прогона (из админки, на домен). */
 export interface XoRescueOptions {
@@ -70,6 +72,34 @@ export interface XoRescueRunResult {
     skipped: Partial<Record<XoRescueReason, number>>;
     warnings: string[];
 }
+
+/**
+ * Разница часов портала и сервера: метка «взято в очередь» пишется БП по
+ * времени портала, приём — нашим сервером. Запас только для `skip` и
+ * `assign` — они захвата не дают; `take` сопоставляется без запаса.
+ */
+const BUSY_RECORD_CLOCK_SKEW_MS = 10 * 60_000;
+
+/**
+ * Режим из реестра — только если запись от ЭТОГО запуска:
+ *  - принята не раньше метки «взято в очередь» (для `take` — строго, без
+ *    запаса на часы: запуск A с take в 10:00, перезапуск B с skip в 10:05,
+ *    вебхук B потерян — запись A не должна сойти за B);
+ *  - новее отметки «отправлен», если та есть: запись старше неё — от уже
+ *    отработавшего запуска.
+ * Без метки «взято в очередь» (досылка по дате звонка) запись не
+ * используется: сопоставить её с запуском не с чем.
+ */
+export const busyOfThisLaunch = (
+    record: XoBusyRecord | null,
+    markers: Pick<XoDispatchMarkers, 'queuedAt' | 'sentAt'>,
+): XoBusyMode | null => {
+    const { queuedAt, sentAt } = markers;
+    if (!record || !queuedAt) return null;
+    if (sentAt && record.acceptedAt < sentAt.valueOf()) return null;
+    const skew = record.busy === 'take' ? 0 : BUSY_RECORD_CLOCK_SKEW_MS;
+    return record.acceptedAt >= queuedAt.valueOf() - skew ? record.busy : null;
+};
 
 /** Пустой результат — он же основа для накопления. */
 const emptyResult = (): XoRescueRunResult => ({
@@ -264,6 +294,21 @@ export class XoDispatchRescueService {
         item: XoRescueRow,
         warnings: string[],
     ): Promise<boolean> {
+        /*
+         * Режим «клиент в работе» исходного запуска (адрес вебхука) — из
+         * реестра запусков: карточка его не хранит, а досылать надо в том же
+         * режиме, в каком пришёл запуск. Запись годится, только если принята
+         * не раньше метки «взято в очередь» досылаемого запуска: иначе это
+         * режим прошлого запуска (хук нового до нас не дошёл). Записи нет или
+         * она старая — режим из поля карточки, иначе force (ревью 16.12.2026).
+         */
+        const busy = busyOfThisLaunch(
+            await this.launches.recallBusy(
+                domain,
+                xoLaunchEntityKey(entityType, item.entityId),
+            ),
+            item.candidate.markers,
+        );
         const resolution = resolveColdCallData({
             hook: {
                 entityType:
@@ -271,6 +316,7 @@ export class XoDispatchRescueService {
                         ? EnumColdCallEntityType.COMPANY
                         : EnumColdCallEntityType.DEAL,
                 entityId: String(item.entityId),
+                busy: busy ?? undefined,
                 // force НЕ задаём: резолвер возьмёт «ОП ХО с очищением?» из
                 // карточки — крон повторяет то, что выбрал отправивший, а
                 // пустое поле даёт дефолт хука (N). Решение владельца

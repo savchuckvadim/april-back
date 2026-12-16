@@ -132,6 +132,35 @@ export const XO_START_BASE_DEAL_TITLE_MODE = {
 } as const;
 
 /**
+ * Запуск ХО в режиме «клиент в работе → поставить работающему»
+ * (`busy=assign`): ставить ли сотруднику вторую задачу, если по клиенту у
+ * него уже есть открытая.
+ */
+export const XO_START_BUSY_DUPLICATE_TASK = {
+    /** Ставить всегда. */
+    always: 'always',
+    /** Не ставить, если у него уже есть открытая задача «Холодный обзвон …» по клиенту. */
+    skipXo: 'skip_xo',
+    /** Не ставить, если у него есть любая открытая задача группы ОП по клиенту. */
+    skipAny: 'skip_any',
+} as const;
+export type XoStartBusyDuplicateTask =
+    (typeof XO_START_BUSY_DUPLICATE_TASK)[keyof typeof XO_START_BUSY_DUPLICATE_TASK];
+
+/** Значение из хранилища → допустимый вариант; пусто или мусор — дефолт `skip_xo`. */
+export const toXoStartBusyDuplicateTask = (
+    raw: unknown,
+): XoStartBusyDuplicateTask => {
+    const values = Object.values(
+        XO_START_BUSY_DUPLICATE_TASK,
+    ) as readonly string[];
+    const text = typeof raw === 'string' ? raw.trim() : '';
+    return values.includes(text)
+        ? (text as XoStartBusyDuplicateTask)
+        : XO_START_BUSY_DUPLICATE_TASK.skipXo;
+};
+
+/**
  * Чем заполняется значение в админке вместо свободного ввода:
  * `bitrix-users` — Bitrix-id сотрудников портала через запятую (тип string),
  * `bitrix-user` — один Bitrix-id (тип number, 0 — никто),
@@ -2411,6 +2440,57 @@ export const PORTAL_APP_SETTINGS_SCHEMA = {
                 'переходят к ответственному обзвона в любом случае.',
             type: 'boolean',
             default: true,
+        }),
+        xoStartBusyDuplicateTask: setting({
+            code: 'xo_start_busy_duplicate_task',
+            name: 'Запуск ХО, клиент в работе: вторая задача сотруднику',
+            description:
+                'Действует только в режиме «поставить работающему» (в ' +
+                'запросе хука busy=assign или в поле «ОП ХО: клиент в ' +
+                'работе» = assign): клиент уже в работе, и задачу ХО ' +
+                'получает сотрудник, который ведёт его основную сделку. ' +
+                'Настройка решает, что делать, если у этого сотрудника по ' +
+                'клиенту уже есть открытая задача. «Ставить всегда» — ' +
+                'вторая задача появится рядом с первой. «Не ставить при ' +
+                'открытой задаче ХО» — обзвон уже запланирован, второй не ' +
+                'нужен; задачи презентаций и обратных звонков не мешают. «Не ' +
+                'ставить при любой открытой задаче ОП» — сотрудник и так ' +
+                'идёт к клиенту, звонок лишний. Когда задача не ставится, в ' +
+                'карточку запуска уходит пояснение со ссылкой на ' +
+                'существующую задачу. На режимы «забрать» и «обойти» не ' +
+                'влияет.',
+            type: 'string',
+            options: [
+                {
+                    code: XO_START_BUSY_DUPLICATE_TASK.always,
+                    name: 'Ставить всегда',
+                },
+                {
+                    code: XO_START_BUSY_DUPLICATE_TASK.skipXo,
+                    name: 'Не ставить при открытой задаче ХО по клиенту',
+                },
+                {
+                    code: XO_START_BUSY_DUPLICATE_TASK.skipAny,
+                    name: 'Не ставить при любой открытой задаче ОП по клиенту',
+                },
+            ],
+            default: XO_START_BUSY_DUPLICATE_TASK.skipXo,
+        }),
+        xoStartBusyResetBaseStage: setting({
+            code: 'xo_start_busy_reset_base_stage',
+            name: 'Запуск ХО, клиент в работе: возвращать основную в «Холодные»',
+            description:
+                'Действует только в режиме «поставить работающему» ' +
+                '(busy=assign). Выключено — основная сделка клиента ' +
+                'остаётся на своей стадии («Переговоры», «Презентация», ' +
+                '«Документы» …): звонок добавляется к текущей работе и не ' +
+                'стирает её прогресс; стадию дальше двигает отчёт по звонку, ' +
+                'назад он её не откатывает. Включено — основная возвращается ' +
+                'в «Холодные», как при обычном запуске обзвона, но остаётся ' +
+                'на своём ответственном. Включать, если на портале обзвон по ' +
+                'клиенту в работе означает «начать продажу заново».',
+            type: 'boolean',
+            default: false,
         }),
         // --- Подстраховка ХО по компаниям и сделкам (крон досыла) --------
         xoRescueEnabled: setting({

@@ -1,6 +1,8 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { RedisService } from '@lib/core/redis/redis.service';
+import { toXoBusyMode } from '@lib/portal-lib/pbx/pbx-lead-request/type/pbx-xo-event.enum';
 import {
+    XoBusyRecord,
     XoLaunch,
     XoLaunchDone,
     XoLaunchRef,
@@ -15,6 +17,33 @@ export const XO_LAUNCH_PENDING_TTL_MS = 3_600_000;
 
 /** Сколько помним завершённый запуск по клиенту. */
 export const XO_LAUNCH_DONE_TTL_MS = 6 * 3_600_000;
+
+/**
+ * Сколько помним режим «клиент в работе» из запроса по карточке — для
+ * досылки подстраховкой. Метки старше 72 часов она не досылает; неделя —
+ * с запасом.
+ */
+export const XO_LAUNCH_BUSY_TTL_MS = 7 * 24 * 3_600_000;
+
+/** Запись из Redis → режим; мусор или неполная запись — null («не знаем»). */
+export const parseBusyRecord = (raw: unknown): XoBusyRecord | null => {
+    if (typeof raw !== 'string' || !raw) return null;
+    try {
+        const parsed = JSON.parse(raw) as {
+            busy?: unknown;
+            acceptedAt?: unknown;
+        };
+        const busy = toXoBusyMode(
+            typeof parsed.busy === 'string' ? parsed.busy : null,
+        );
+        const acceptedAt = Number(parsed.acceptedAt);
+        return busy && Number.isFinite(acceptedAt) && acceptedAt > 0
+            ? { busy, acceptedAt }
+            : null;
+    } catch {
+        return null;
+    }
+};
 
 /**
  * Реестр запусков холодного обзвона в Redis (правило — `xo-launch.rule`).
@@ -142,10 +171,48 @@ export class XoLaunchRegistryService implements XoLaunchRegistry {
         }
     }
 
+    async rememberBusy(
+        domain: string,
+        entityKey: string,
+        record: XoBusyRecord | null,
+    ): Promise<void> {
+        const key = this.key(domain, entityKey, 'busy');
+        try {
+            const client = this.redisService.getClient();
+            if (!record) {
+                await client.del(key);
+                return;
+            }
+            await client.set(
+                key,
+                JSON.stringify(record),
+                'PX',
+                XO_LAUNCH_BUSY_TTL_MS,
+            );
+        } catch (error) {
+            this.warn('режим «клиент в работе» не записан', domain, error);
+        }
+    }
+
+    async recallBusy(
+        domain: string,
+        entityKey: string,
+    ): Promise<XoBusyRecord | null> {
+        try {
+            const raw = await this.redisService
+                .getClient()
+                .get(this.key(domain, entityKey, 'busy'));
+            return parseBusyRecord(raw);
+        } catch (error) {
+            this.warn('режим «клиент в работе» не прочитан', domain, error);
+            return null;
+        }
+    }
+
     private key(
         domain: string,
         entityKey: string,
-        kind: 'pending' | 'done',
+        kind: 'pending' | 'done' | 'busy',
     ): string {
         return `xo2:launch:${domain}:${entityKey}:${kind}`;
     }

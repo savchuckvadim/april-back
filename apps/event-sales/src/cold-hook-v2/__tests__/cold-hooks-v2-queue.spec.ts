@@ -142,6 +142,40 @@ describe('приём холодного звонка: отметка запус�
         );
     });
 
+    it('режим «клиент в работе» из запроса запоминается на карточку — для досылки подстраховкой', async () => {
+        const registry = new InMemoryLaunchRegistry();
+        const endpoint = new ColdHookSilinceEndpointV2Service(
+            { handle: jest.fn().mockResolvedValue(undefined) } as never,
+            { dispatch: jest.fn() } as never,
+            registry as never,
+        );
+
+        await endpoint.createColdCallHook(DOMAIN, {
+            ...hook('117743'),
+            busy: 'assign',
+        });
+        expect(await registry.recallBusy(DOMAIN, 'company:117743')).toEqual({
+            busy: 'assign',
+            acceptedAt: expect.any(Number) as number,
+        });
+
+        // Устаревший skipBusy=Y — это skip.
+        await endpoint.createColdCallHook(DOMAIN, {
+            ...hook('117744'),
+            skipBusy: 'Y' as never,
+        });
+        expect(
+            (await registry.recallBusy(DOMAIN, 'company:117744'))?.busy,
+        ).toBe('skip');
+
+        // Режима в запросе нет — ничего не запоминаем; а прежняя запись по
+        // карточке стирается: режим прошлого запуска не переживает новый.
+        await endpoint.createColdCallHook(DOMAIN, hook('117745'));
+        await endpoint.createColdCallHook(DOMAIN, hook('117743'));
+        expect(await registry.recallBusy(DOMAIN, 'company:117743')).toBeNull();
+        expect(await registry.recallBusy(DOMAIN, 'company:117745')).toBeNull();
+    });
+
     it('хук не лёг в окно — карточка не помечается (крон её дошлёт)', async () => {
         const registry = new InMemoryLaunchRegistry();
         const endpoint = new ColdHookSilinceEndpointV2Service(

@@ -13,6 +13,7 @@ import { QueueModule } from '@/modules/queue/queue.module';
 import { ColdHooksV2Processor } from './queue/cold-hooks-v2.processor';
 import { PortalAppSettingsModule } from '@lib/portal-lib/store/app-settings';
 import { XoLaunchRegistryModule } from '../shared/xo-dispatch/launch/xo-launch-registry.module';
+import { ActiveStaffModule } from '../shared/active-staff/active-staff.module';
 
 @Module({
     imports: [
@@ -30,6 +31,8 @@ import { XoLaunchRegistryModule } from '../shared/xo-dispatch/launch/xo-launch-r
         PortalAppSettingsModule,
         // Запуски ХО: «выигрывает первый» и отметка для подстраховки.
         XoLaunchRegistryModule,
+        // «Клиент в работе → поставить работающему»: работает ли он.
+        ActiveStaffModule,
     ],
     controllers: [EventSalesHookV2Controller],
     providers: [

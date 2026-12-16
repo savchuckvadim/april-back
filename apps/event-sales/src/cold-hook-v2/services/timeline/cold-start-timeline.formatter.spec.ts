@@ -315,3 +315,102 @@ describe('buildColdStartTimeline — yield', () => {
         expect(entries.map(e => e.entityId)).toEqual([600, 700, 800]);
     });
 });
+
+/**
+ * Режим `assign` («клиент в работе → поставить работающему», 16.12.2026):
+ * карточке запуска — кому поставлено, основной работающего — что поставлено,
+ * push — только ему. Коллегам и ответственному из хука ничего не пишется.
+ */
+describe('buildColdStartTimeline / buildColdStartPushes — assign', () => {
+    const ASSIGN: ColdStartDecision = {
+        mode: 'assign',
+        foreign: [],
+        takenEntry: null,
+        assigned: { dealId: 500, responsibleId: 448 },
+        reason: '',
+    };
+    const assignInput = (
+        over: Partial<ColdStartTimelineInput> = {},
+    ): ColdStartTimelineInput => ({
+        domain: 'd.b24.ru',
+        target: {
+            ...companyTarget,
+            hook: { ...hook, responsible: '448' },
+        },
+        decision: ASSIGN,
+        closed: closed({
+            closedDealIds: [],
+            completedTaskIds: [],
+            closedPresIds: [],
+            preservedBaseDeal: { ID: '500' } as never,
+        }),
+        responsibleId: 448,
+        names: { 1: 'Постановщик Иванов', 448: 'Иван Петров' },
+        ...over,
+    });
+
+    it('карточка запуска (компания и входная сделка) — кому и что поставлено; основная работающего — что ему поставили', () => {
+        const entries = buildColdStartTimeline(assignInput());
+        expect(entries.map(e => [e.entityType, e.entityId])).toEqual([
+            [BitrixEntityType.COMPANY, 7],
+            [BitrixEntityType.DEAL, 600],
+            [BitrixEntityType.DEAL, 500],
+        ]);
+        const launch = entries[0].comment;
+        expect(launch).toContain(
+            '<b>Холодный обзвон поставлен работающему сотруднику</b>: Иван Петров (<a href="https://d.b24.ru/crm/deal/details/500/" target="_blank">сделка #500</a>).',
+        );
+        expect(launch).toContain('Звонок: ХО, срок 05.09.2026 11:00.');
+        expect(launch).toContain('Сделки и задачи клиента не изменены.');
+        expect(launch).not.toContain('Закрыто');
+        expect(entries[1].comment).toBe(launch);
+
+        const worker = entries[2].comment.split('\n');
+        expect(worker).toEqual([
+            '<b>Вам поставлен холодный обзвон</b>: ХО, срок 05.09.2026 11:00.',
+            'Постановщик: Постановщик Иванов.',
+            'Входная сделка: <a href="https://d.b24.ru/crm/deal/details/600/" target="_blank">#600</a>; компания: <a href="https://d.b24.ru/crm/company/details/7/" target="_blank">#7</a>.',
+            'Клиент у вас в работе, ваша работа не тронута.',
+        ]);
+    });
+
+    it('запуск из самой основной работающего — одна запись, без дубля', () => {
+        const entries = buildColdStartTimeline(
+            assignInput({
+                target: {
+                    ...dealTarget,
+                    hook: { ...hook, responsible: '448' },
+                    entryDeal: { ID: '500' } as never,
+                    rootDealId: 500,
+                },
+            }),
+        );
+        expect(entries.map(e => e.entityId)).toEqual([500]);
+        expect(entries[0].comment).toContain(
+            'поставлен работающему сотруднику</b>: Иван Петров',
+        );
+    });
+
+    it('push — один, работающему, BB-кодом, с тегом клиента', () => {
+        const pushes = buildColdStartPushes(assignInput());
+        expect(pushes).toHaveLength(1);
+        expect(pushes[0]).toMatchObject({
+            userId: 448,
+            tag: 'xo2_cold_start_co_7_448',
+        });
+        expect(pushes[0].message.split('\n')).toEqual([
+            '[B]Вам поставлен холодный обзвон[/B]: ХО, срок 05.09.2026 11:00.',
+            'Постановщик: Постановщик Иванов.',
+            'Входная сделка: [URL=https://d.b24.ru/crm/deal/details/600/]#600[/URL]; компания: [URL=https://d.b24.ru/crm/company/details/7/]#7[/URL].',
+            'Клиент у вас в работе, ваша работа не тронута.',
+        ]);
+    });
+
+    it('имени постановщика нет — честный id; срок без секунд', () => {
+        const entries = buildColdStartTimeline(
+            assignInput({ names: { 448: 'Иван Петров' } }),
+        );
+        expect(entries[2].comment).toContain('Постановщик: сотрудник #1.');
+        expect(entries[2].comment).not.toContain('11:00:00');
+    });
+});

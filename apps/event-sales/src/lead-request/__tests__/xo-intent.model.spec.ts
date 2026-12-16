@@ -11,6 +11,7 @@ const FIELD_BY_CODE: Record<string, string> = {
     op_xo_lead_stage_mode: 'OP_XO_LEAD_STAGE_MODE',
     op_xo_is_xo: 'OP_XO_IS_XO',
     op_xo_is_force: 'OP_XO_IS_FORCE',
+    op_xo_busy_mode: 'OP_XO_BUSY_MODE',
 };
 
 const makeModel = (installed: string[] = Object.keys(FIELD_BY_CODE)) => {
@@ -32,12 +33,16 @@ describe('XoIntentModel', () => {
             UF_CRM_OP_XO_LEAD_STAGE_MODE: 'new',
             UF_CRM_OP_XO_IS_XO: '1',
             UF_CRM_OP_XO_IS_FORCE: '0',
+            UF_CRM_OP_XO_BUSY_MODE: 'assign',
         });
 
         expect(intent).toEqual({
             stageMode: 'new',
             isXo: true,
             isForce: false,
+            busyMode: 'assign',
+            busyModeByCanonical: false,
+            busyModeUnknownValue: null,
         });
     });
 
@@ -124,6 +129,7 @@ describe('XoIntentModel', () => {
                 'op_xo_lead_stage_mode',
                 'op_xo_is_xo',
                 'op_xo_is_force',
+                'op_xo_busy_mode',
             ]);
         });
 
@@ -131,7 +137,92 @@ describe('XoIntentModel', () => {
             expect(makeModel(['op_xo_is_xo']).missingIntentFields()).toEqual([
                 'op_xo_lead_stage_mode',
                 'op_xo_is_force',
+                'op_xo_busy_mode',
             ]);
         });
+    });
+});
+
+/**
+ * «ОП ХО: клиент в работе» (`op_xo_busy_mode`, 16.12.2026): take / skip /
+ * assign; пусто — null (решает force), непустое нераспознанное — skip.
+ */
+describe('XoIntentModel — op_xo_busy_mode', () => {
+    it.each([
+        ['take', 'take'],
+        ['skip', 'skip'],
+        ['assign', 'assign'],
+        [' ASSIGN ', 'assign'],
+    ])('%s → %s', (raw, expected) => {
+        expect(makeModel().read({ UF_CRM_OP_XO_BUSY_MODE: raw }).busyMode).toBe(
+            expected,
+        );
+    });
+
+    it.each([
+        ['пусто', ''],
+        ['нет поля', undefined],
+    ])('%s → null («робот не сказал»)', (_case, raw) => {
+        expect(
+            makeModel().read({ UF_CRM_OP_XO_BUSY_MODE: raw }).busyMode,
+        ).toBeNull();
+    });
+
+    it('поля нет в слепке — читается по канонному имени UF_CRM_OP_XO_BUSY_MODE и помечается; без значения → null', () => {
+        const model = makeModel([
+            'op_xo_lead_stage_mode',
+            'op_xo_is_xo',
+            'op_xo_is_force',
+        ]);
+        const byCanonical = model.read({ UF_CRM_OP_XO_BUSY_MODE: 'skip' });
+        expect(byCanonical.busyMode).toBe('skip');
+        expect(byCanonical.busyModeByCanonical).toBe(true);
+        expect(model.read({}).busyMode).toBeNull();
+        expect(model.read({}).busyModeByCanonical).toBe(false);
+        expect(model.missingIntentFields()).toEqual(['op_xo_busy_mode']);
+    });
+
+    it('поле в слепке — канон не используется и признак снят', () => {
+        const intent = makeModel().read({ UF_CRM_OP_XO_BUSY_MODE: 'assign' });
+        expect(intent.busyMode).toBe('assign');
+        expect(intent.busyModeByCanonical).toBe(false);
+    });
+});
+
+/** Ключ поля «ОП ХО: клиент в работе» для сброса `take` — по слепку, иначе канон из строки. */
+describe('XoIntentModel.busyModeFieldKey', () => {
+    it('поле в слепке — его UF-имя', () => {
+        expect(makeModel().busyModeFieldKey({})).toBe('UF_CRM_OP_XO_BUSY_MODE');
+    });
+
+    it('поля нет в слепке — канонное имя, если оно есть в строке; иначе null', () => {
+        const model = makeModel(['op_xo_is_force']);
+        expect(model.busyModeFieldKey({ UF_CRM_OP_XO_BUSY_MODE: 'take' })).toBe(
+            'UF_CRM_OP_XO_BUSY_MODE',
+        );
+        expect(model.busyModeFieldKey({})).toBeNull();
+    });
+});
+
+/** Нераспознанное непустое значение поля — обход, а не молчаливый force. */
+describe('XoIntentModel — неизвестное значение «ОП ХО: клиент в работе»', () => {
+    it.each(['обойти', 'skip,', 'skip_busy'])('«%s» → skip с пометкой', raw => {
+        const intent = makeModel().read({ UF_CRM_OP_XO_BUSY_MODE: raw });
+        expect(intent.busyMode).toBe('skip');
+        expect(intent.busyModeUnknownValue).toBe(raw);
+    });
+
+    it('распознанное значение и пусто — без пометки', () => {
+        expect(
+            makeModel().read({ UF_CRM_OP_XO_BUSY_MODE: 'take' })
+                .busyModeUnknownValue,
+        ).toBeNull();
+        expect(
+            makeModel().read({ UF_CRM_OP_XO_BUSY_MODE: '' })
+                .busyModeUnknownValue,
+        ).toBeNull();
+        expect(
+            makeModel().read({ UF_CRM_OP_XO_BUSY_MODE: '' }).busyMode,
+        ).toBeNull();
     });
 });

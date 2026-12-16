@@ -20,6 +20,16 @@ export enum ColdEntityCodesEnum {
     op_prospects_type = 'op_prospects_type',
 }
 
+/**
+ * «Клиент в работе → поставить работающему» (`busy=assign`): в основную и
+ * компанию работающего пишется только строка истории — его ось планов,
+ * статусы, ответственные и «Менеджер ОП» не трогаются.
+ */
+export const KEEP_WORK_ENTITY_CODES = [
+    ColdEntityCodesEnum.op_history,
+    ColdEntityCodesEnum.op_mhistory,
+] as const satisfies readonly ColdEntityCodesEnum[];
+
 // 'xo_name',
 // 'xo_date',
 // 'xo_responsible',

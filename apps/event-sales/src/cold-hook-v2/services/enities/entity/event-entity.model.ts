@@ -41,11 +41,15 @@ export class EventEntityModel {
         );
     }
 
-    public getNextValues(): Record<string, number | string | string[]> {
+    /** `only` — писать лишь эти поля (режим «клиент в работе»: только история). */
+    public getNextValues(
+        only?: readonly ColdEntityCodesEnum[],
+    ): Record<string, number | string | string[]> {
         const result = {} as Record<string, number | string | string[]>; //'UF_CRM_999999' : 'value'
 
         Object.values(ColdEntityCodesEnum).forEach(
             (code: ColdEntityCodesEnum) => {
+                if (only && !only.includes(code)) return;
                 const value = this.getCurrentValueByCode(code);
                 const field = this.getPortalFieldByCode(code);
                 if (!field) return;
