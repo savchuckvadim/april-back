@@ -36,15 +36,21 @@ export interface KpiReportFromStoreInput {
      * перечитывается джобой своей очереди.
      */
     forceRefresh: boolean;
-    /** «Просрочено (задачи)» — по-прежнему живой запрос в Битрикс. */
+    /**
+     * «Просрочено (задачи)» — по-прежнему живой запрос в Битрикс; идёт
+     * параллельно с воротами и строками хранилища (`KpiTasksOverdueFlight`).
+     */
     tasksOverdue: () => Promise<ReadonlyMap<string, number>>;
 }
 
 /**
  * KPI-отчёт из хранилища (режим `on`): та же строка `buildReportRow` по
  * тем же колонкам, числа — из строк хранилища (`storedReportCounts`),
- * «Просрочено (задачи)» — живьём. Хранилищу нельзя верить или любой сбой
- * пути хранилища — null с причиной в журнал: отчёт считается из Битрикса.
+ * «Просрочено (задачи)» — живьём, ПАРАЛЛЕЛЬНО с воротами и строками
+ * (16.12: раунды задач на garantservisvoronezh ~20 с шли после ворот).
+ * Хранилищу нельзя верить — null сразу, не дожидаясь задач: их идущее
+ * чтение берёт путь Битрикса. Любой сбой пути хранилища (и чтения задач)
+ * — null с причиной в журнал: отчёт считается из Битрикса, как раньше.
  * Не @Injectable.
  */
 export class KpiReportFromStore {
@@ -80,6 +86,9 @@ export class KpiReportFromStore {
         input: KpiReportFromStoreInput,
     ): Promise<ReportData[] | null> {
         const { plan, period } = input;
+        const overdueRead = input.tasksOverdue();
+        // Сбой задач до конца ворот — не «необработанный»: его бросит await ниже.
+        void overdueRead.catch(() => undefined);
         const facts = await this.store.eventFacts({
             domain: input.domain,
             from: period.fromIso,
@@ -91,7 +100,7 @@ export class KpiReportFromStore {
             now: input.now,
         });
         if (!facts) return null;
-        const overdue = await input.tasksOverdue();
+        const overdue = await overdueRead;
         const countsOf = storedReportCounts(plan, facts);
         return input.departament.map(user =>
             buildReportRow(user, plan.columns, {

@@ -10,14 +10,18 @@ import { DayStoreCallsTopUpService } from '../calls/services/day-store-calls-top
 import {
     DAY_STORE_BUSY_REASON,
     DAY_STORE_CALLS_READY_GRACE_MS,
+    DAY_STORE_LOCK_REREAD_KINDS,
+    DAY_STORE_REPORT_CLOSED_TOP_UP_MAX_WAIT_MS,
     DAY_STORE_REPORT_TOP_UP_WAIT_MS,
 } from '../constants/day-store.const';
 import { portalToday } from '../lib/day-store-clock.util';
+import { describeLockHolder } from '../lib/day-store-lock-value.util';
 import { unreadyDays } from '../lib/day-store-readiness.util';
 import {
     DAY_STORE_SYNC_OUTCOME,
     type DayStoreDayResult,
 } from '../lib/day-store-sync.types';
+import { DayStoreLockService } from '../services/day-store-lock.service';
 import { DayStoreTopUpService } from '../services/day-store-top-up.service';
 import { DayStoreTopUpFlights } from './day-store-top-up-flights';
 import {
@@ -108,6 +112,7 @@ export class DayStoreReadinessGate {
         private readonly syncs: KpiDaySyncRepository,
         eventsTopUp: DayStoreTopUpService,
         callsTopUp: DayStoreCallsTopUpService,
+        private readonly locks: DayStoreLockService,
     ) {
         const options = { noLockWait: true };
         this.flights = {
@@ -164,10 +169,12 @@ export class DayStoreReadinessGate {
 
     /**
      * Дочитка перед счётом — отчёт не стоит за долгой дочиткой: удачная за
-     * сегодня не старше 15 минут — верим сразу (старше 5 — дочитка в фоне
-     * для следующего отчёта); свежей нет — ждём дочитку (свою или идущую)
-     * не дольше 20 с, не успела — из Битрикса, она доходит в фоне. Неудача
-     * последней попытки меньше 5 минут назад — не верим. Замок занят долгой
+     * сегодня не старше 15 минут — верим сразу (старше 5 или после неё
+     * недавняя неудача — дочитка в фоне для следующего отчёта); свежей нет
+     * — ждём дочитку (свою или идущую) не дольше 20 с (закрытый период —
+     * до 90 с: его полный счёт из Битрикса дольше), не успела — из
+     * Битрикса, она доходит в фоне. Неудача последней попытки меньше 5
+     * минут назад без удачной за 15 минут — не верим. Замок занят долгой
      * работой — «идёт загрузка» (в причине — кто держит).
      */
     private async topUp(
@@ -179,21 +186,24 @@ export class DayStoreReadinessGate {
         const attempts = await this.attempts(input.kind, portalId, today);
         switch (topUpPlan(attempts, input.now)) {
             case DAY_STORE_TOP_UP_PLAN.trust:
-                return null;
-            case DAY_STORE_TOP_UP_PLAN.trustAndRefresh:
-                void flights.start(input.domain);
-                return null;
+                return this.rereadRunning(input);
+            case DAY_STORE_TOP_UP_PLAN.trustAndRefresh: {
+                const rereading = await this.rereadRunning(input);
+                if (!rereading) void flights.start(input.domain);
+                return rereading;
+            }
             case DAY_STORE_TOP_UP_PLAN.failed:
                 return LAST_FAILED_REASON;
             case DAY_STORE_TOP_UP_PLAN.wait:
                 break;
         }
-        const result = await flights.within(
-            input.domain,
-            DAY_STORE_REPORT_TOP_UP_WAIT_MS,
-        );
+        const waitMs =
+            input.to < today
+                ? DAY_STORE_REPORT_CLOSED_TOP_UP_MAX_WAIT_MS
+                : DAY_STORE_REPORT_TOP_UP_WAIT_MS;
+        const result = await flights.within(input.domain, waitMs);
         if (result === null) {
-            return `дочитка идёт дольше ${DAY_STORE_REPORT_TOP_UP_WAIT_MS / 1000} с — досчитает в фоне`;
+            return `дочитка идёт дольше ${waitMs / 1000} с — досчитает в фоне`;
         }
         if (result.outcome === DAY_STORE_SYNC_OUTCOME.busy) {
             return result.message ?? DAY_STORE_BUSY_REASON;
@@ -206,6 +216,21 @@ export class DayStoreReadinessGate {
         const after = await this.attempts(input.kind, portalId, today);
         if (after.success === null) return 'дочитки за сегодня ещё не было';
         return lastAttemptFailed(after) ? LAST_FAILED_REASON : null;
+    }
+
+    /**
+     * Свежей удачной дочитке не верим, пока замок держит перечитка дней по
+     * просьбе человека (`DAY_STORE_LOCK_REREAD_KINDS`): числа в хранилище
+     * ещё старые. Ожидание дочитки это видит само (исход «занято»).
+     */
+    private async rereadRunning(
+        input: DayStoreGateInput,
+    ): Promise<string | null> {
+        const holder = await this.locks.holder(input.domain);
+        if (!holder || !DAY_STORE_LOCK_REREAD_KINDS.includes(holder.kind)) {
+            return null;
+        }
+        return `${DAY_STORE_BUSY_REASON} (${describeLockHolder(holder, input.now)})`;
     }
 
     /** Моменты последней удачной и неудачной дочитки за сегодня. */

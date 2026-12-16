@@ -1,6 +1,15 @@
 import type { Job } from 'bull';
+import {
+    CALL_CLASS,
+    getCallContext,
+    type CallContext,
+} from '@lib/core/call-context';
+import { QueueNames } from 'src/modules/queue/constants/queue-names.enum';
 import { SalesKpiReportQueueProcessor } from '../queue/kpi-report.processor';
-import { KPI_REPORT_WS_EVENTS } from '../constants/report-queue.const';
+import {
+    KPI_REPORT_BITRIX_TIMEOUT_MS,
+    KPI_REPORT_WS_EVENTS,
+} from '../constants/report-queue.const';
 import type {
     CallingStatisticJob,
     ReportKpiJob,
@@ -395,5 +404,85 @@ describe('SalesKpiReportQueueProcessor (WS-события готовности)'
             { domain: DOMAIN, filters: job.data.filters },
             { forceRefresh: true, dayStore: false },
         );
+    });
+});
+
+describe('SalesKpiReportQueueProcessor: класс вызовов Битрикса', () => {
+    /** Процессор портала с хранилищем в режиме `on`. */
+    const onPortal = () => {
+        const created = createProcessor();
+        created.dayStore.isOn.mockResolvedValue(true);
+        return created;
+    };
+    const INTERACTIVE: CallContext = {
+        callClass: CALL_CLASS.interactive,
+        source: `queue:${QueueNames.SALES_KPI_REPORT}`,
+        requestTimeoutMs: KPI_REPORT_BITRIX_TIMEOUT_MS,
+    };
+
+    beforeEach(() => {
+        mockReportInit.mockReset();
+        mockGenerateKpiReport.mockReset();
+        mockCallingGet.mockReset();
+    });
+
+    it('хранилище on: отчёт KPI (с чтением задач внутри расчёта) — интерактив со своим таймаутом обращения', async () => {
+        const { processor, dayStore } = onPortal();
+        const seen: CallContext[] = [];
+        mockReportInit.mockImplementation(() => {
+            seen.push({ ...getCallContext() });
+            return Promise.resolve();
+        });
+        mockGenerateKpiReport.mockImplementation(() => {
+            seen.push({ ...getCallContext() });
+            return Promise.resolve([]);
+        });
+
+        await processor.handleReport(reportJob('2026-10-01', '2026-10-31'));
+
+        expect(seen).toEqual([
+            expect.objectContaining(INTERACTIVE),
+            expect.objectContaining(INTERACTIVE),
+        ]);
+        expect(getCallContext().callClass).toBe(CALL_CLASS.background);
+        expect(dayStore.isOn).toHaveBeenCalledWith(DOMAIN);
+    });
+
+    it('хранилище on: статистика звонков — интерактив со своим таймаутом обращения', async () => {
+        const { processor } = onPortal();
+        let seen: CallContext | null = null;
+        mockCallingGet.mockImplementation(() => {
+            seen = { ...getCallContext() };
+            return Promise.resolve([]);
+        });
+
+        await processor.handleCallingStatistic(
+            callingJob('2026-10-01', '2026-10-31'),
+        );
+
+        expect(seen).toEqual(expect.objectContaining(INTERACTIVE));
+    });
+
+    it('хранилище off или shadow (isOn — нет): отчёт и звонки — фон, как раньше', async () => {
+        const { processor, dayStore } = createProcessor();
+        const seen: CallContext[] = [];
+        const record = () => {
+            seen.push({ ...getCallContext() });
+            return Promise.resolve([]);
+        };
+        mockGenerateKpiReport.mockImplementation(record);
+        mockCallingGet.mockImplementation(record);
+
+        await processor.handleReport(reportJob('2026-10-01', '2026-10-31'));
+        await processor.handleCallingStatistic(
+            callingJob('2026-10-01', '2026-10-31'),
+        );
+
+        expect(dayStore.isOn).toHaveBeenCalledTimes(2);
+        expect(seen).toHaveLength(2);
+        for (const context of seen) {
+            expect(context.callClass).toBe(CALL_CLASS.background);
+            expect(context.requestTimeoutMs).toBeUndefined();
+        }
     });
 });

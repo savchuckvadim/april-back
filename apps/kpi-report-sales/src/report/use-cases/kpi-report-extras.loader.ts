@@ -24,6 +24,11 @@ import { KpiTasksReader, type KpiTasksBitrix } from './kpi-tasks.reader';
 /** userId → число просроченных задач. */
 export type KpiTasksOverdueCounts = Map<string, number>;
 
+/** В отчёте есть колонка «Просрочено (задачи)». */
+export const hasTasksOverdueColumn = (
+    columns: readonly ReportRowColumn[],
+): boolean => columns.some(column => column.kind === 'tasks');
+
 /** Инстанс Битрикса расчёта: батч списков и задач — один и тот же. */
 export type KpiReportExtrasBitrix = KpiTasksBitrix & {
     api: ListElementsBatchApi;
@@ -43,9 +48,10 @@ export interface KpiReportExtrasPortal {
 /**
  * Показатели отчёта сверх основного батча — каждый своим батчем на ТОМ ЖЕ
  * инстансе Битрикса, строго после основного и по очереди: «К исполнению»,
- * подколонки признаков и типа клиента, просрочки по задачам. Нечего
- * считать — ни одной команды. НЕ Injectable: создаётся use-case'ом на
- * расчёт.
+ * подколонки признаков и типа клиента. Просрочки по задачам use-case
+ * читает отдельным загрузчиком на СВОЁМ инстансе (параллельно с путём
+ * хранилища — `KpiTasksOverdueFlight`). Нечего считать — ни одной
+ * команды. НЕ Injectable: создаётся use-case'ом на расчёт.
  */
 export class KpiReportExtrasLoader {
     constructor(
@@ -129,7 +135,7 @@ export class KpiReportExtrasLoader {
         now: Date,
     ): Promise<KpiTasksOverdueCounts> {
         const counts: KpiTasksOverdueCounts = new Map();
-        if (!columns.some(column => column.kind === 'tasks')) return counts;
+        if (!hasTasksOverdueColumn(columns)) return counts;
         const groupId = this.portal.taskGroupId();
         if (groupId === undefined) {
             this.logger.warn(

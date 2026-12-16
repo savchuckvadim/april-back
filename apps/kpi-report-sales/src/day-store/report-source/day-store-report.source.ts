@@ -39,6 +39,9 @@ export interface DayStoreEventsQuery extends DayStoreReportQuery {
     dueActionCodes: readonly string[] | null;
 }
 
+/** Причина отчёта из Битрикса: перечитка периода по «Пересчитать» ещё идёт. */
+const REREADING_REASON = 'идёт перечитка по «Пересчитать»' as const;
+
 /** Числовые id сотрудников без мусора. */
 const numericIds = (
     ids: readonly (string | number | null | undefined)[],
@@ -52,6 +55,8 @@ const numericIds = (
  * записей и суммы телефонии, только когда хранилищу можно верить
  * (`DayStoreReadinessGate`); иначе — null и строка в журнал «почему».
  * Посчитано из хранилища — строка «из хранилища за N мс» с тем же тегом.
+ * Перечитка периода по «Пересчитать» ещё идёт (отметка) — хранилищу не
+ * верят: в нём ещё старые числа (записи и звонки, как у эфира).
  * Любое исключение пути хранилища (дочитка, замок, Prisma) — тоже null с
  * причиной (warn): отчёт тогда считается из Битрикса, как раньше.
  * «Пересчитать» — перечитка цепочкой по месяцам в очереди хранилища (и
@@ -180,6 +185,12 @@ export class DayStoreReportSource {
         kind: DayStoreReportKind,
         historyDays: number,
     ): Promise<bigint | null> {
+        if (await this.rereads.inProgress(query, kind)) {
+            this.logger.log(
+                `${head(query, kind)}: считаем из Битрикса — ${REREADING_REASON}`,
+            );
+            return null;
+        }
         const result = await this.gate.prepare({
             domain: query.domain,
             kind,

@@ -5,6 +5,7 @@ import { QueueNames } from 'src/modules/queue/constants/queue-names.enum';
 import { JobNames } from 'src/modules/queue/constants/job-names.enum';
 import { WsService } from '@/core/ws';
 import { PBXService } from '@/modules/pbx';
+import { runAsInteractive } from '@lib/core/call-context';
 import { ReportKpiUseCase } from '../use-cases/kpi-report.use-case';
 import { CallingStatisticUseCase } from '../use-cases/kpi-calling-statistic.use-case';
 import { ReportRecountMarkService } from '../cache/report-recount-mark.service';
@@ -14,6 +15,7 @@ import { buildReportDonePayload } from '../cache/report-done-payload.util';
 import { normalizeReportPeriod } from '../../shared/lib/date-util';
 import {
     CALLING_STAT_CACHE_APP,
+    KPI_REPORT_BITRIX_TIMEOUT_MS,
     KPI_REPORT_CACHE_APP,
     KPI_REPORT_WS_EVENTS,
     KPI_RESULT_ERROR_TTL_SECONDS,
@@ -46,6 +48,16 @@ import { DayStoreReportSource } from '../../day-store/report-source/day-store-re
  * «Пересчитать» в режиме хранилища `on` (`ReportRecountGuard`): обычная
  * задача не пишет кэш, «готово» и error-конверт поверх пересчёта; задача
  * пересчёта продлевает и снимает свою отметку. Режим не `on` — как раньше.
+ *
+ * Портал с хранилищем в режиме `on` — обе задачи интерактив
+ * (`runAsInteractive`, 16.12): человек ждёт отчёт у экрана, а очередь вне
+ * HTTP-запроса по умолчанию считалась бы фоном — паузы до 10 с после
+ * каждого тяжёлого ответа Битрикса и место за кронами в ограничителе.
+ * Таймаут одного обращения — свой (`KPI_REPORT_BITRIX_TIMEOUT_MS`).
+ * Остальные порталы (off, shadow) — фон, как раньше: там весь отчёт идёт
+ * через Битрикс, и паузы фона берегут лимит времени его методов (480 с за
+ * 10 минут). Дочитка хранилища, запущенная отчётом, сама понижает класс до
+ * фона (`DayStoreTopUpFlights`).
  */
 @Processor(QueueNames.SALES_KPI_REPORT)
 export class SalesKpiReportQueueProcessor {
@@ -61,7 +73,32 @@ export class SalesKpiReportQueueProcessor {
     ) {}
 
     @Process(JobNames.SALES_KPI_REPORT_GENERATE)
-    async handleReport(job: Job<ReportKpiJob>): Promise<void> {
+    handleReport(job: Job<ReportKpiJob>): Promise<void> {
+        return this.classed(job.data.domain, () => this.generateReport(job));
+    }
+
+    @Process(JobNames.SALES_CALLING_STATISTIC)
+    handleCallingStatistic(job: Job<CallingStatisticJob>): Promise<void> {
+        return this.classed(job.data.domain, () =>
+            this.generateCallingStatistic(job),
+        );
+    }
+
+    /**
+     * Класс вызовов задачи: хранилище портала `on` — интерактив со своим
+     * таймаутом обращения; иначе (и если режим не прочитан) — фон, как раньше.
+     */
+    private async classed(
+        domain: string,
+        work: () => Promise<void>,
+    ): Promise<void> {
+        if (!(await this.dayStore.isOn(domain))) return work();
+        return runAsInteractive(`queue:${QueueNames.SALES_KPI_REPORT}`, work, {
+            requestTimeoutMs: KPI_REPORT_BITRIX_TIMEOUT_MS,
+        });
+    }
+
+    private async generateReport(job: Job<ReportKpiJob>): Promise<void> {
         const { domain, filters, socketId, requestKey } = job.data;
         this.logger.log(`SALES_KPI_REPORT_GENERATE: ${domain}`);
         const recount = this.recountOf(job, KPI_REPORT_CACHE_APP);
@@ -118,8 +155,9 @@ export class SalesKpiReportQueueProcessor {
         }
     }
 
-    @Process(JobNames.SALES_CALLING_STATISTIC)
-    async handleCallingStatistic(job: Job<CallingStatisticJob>): Promise<void> {
+    private async generateCallingStatistic(
+        job: Job<CallingStatisticJob>,
+    ): Promise<void> {
         const { domain, filters, socketId, requestKey } = job.data;
         this.logger.log(`SALES_CALLING_STATISTIC: ${domain}`);
         const recount = this.recountOf(job, CALLING_STAT_CACHE_APP);

@@ -207,6 +207,7 @@ const setup = () => {
                 syncs as never,
                 topUpOf('events') as never,
                 topUpOf('calls') as never,
+                locks,
             ),
     );
     const today = portalToday(DOMAIN, new Date());
@@ -324,5 +325,30 @@ describe('отчёт и соседняя дочитка под одним зам
             ) as string,
         });
         expect(reads).toEqual([]);
+    });
+
+    it('свежая удачная дочитка (2 и 10 минут назад), но замок держит «Пересчитать» — записи и звонки из Битрикса', async () => {
+        for (const minutesAgo of [2, 10]) {
+            const { redis, syncs, prepare, reads, today } = setup();
+            await seedCursors(syncs, today, minutesAgo);
+            redis.values.set(
+                `${DAY_STORE_LOCK_PREFIX}:${DOMAIN}`,
+                formatLockValue(
+                    { kind: DAY_STORE_LOCK_KIND.report, startedAt: new Date() },
+                    'reread-worker',
+                ),
+            );
+            const [events, calls] = await Promise.all([
+                prepare(DAY_STORE_REPORT_KIND.events),
+                prepare(DAY_STORE_REPORT_KIND.calls),
+            ]);
+            const reason = expect.stringMatching(
+                /^идёт загрузка \(перечитка по «Пересчитать», идёт \d+ с\)$/,
+            ) as string;
+            expect(events).toEqual({ ready: false, reason });
+            expect(calls).toEqual({ ready: false, reason });
+            await sleep(HOLD_MS * 2);
+            expect(reads).toEqual([]);
+        }
     });
 });

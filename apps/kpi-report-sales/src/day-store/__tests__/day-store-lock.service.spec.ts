@@ -1,11 +1,15 @@
 import { Logger } from '@nestjs/common';
 import {
     DAY_STORE_LOCK_KIND,
+    DAY_STORE_LOCK_REPORT_POLL_MS,
     DAY_STORE_LOCK_REPORT_WAIT,
     DAY_STORE_LOCK_REPORT_WAIT_MS,
     type DayStoreLockKind,
 } from '../constants/day-store.const';
-import { formatLockValue } from '../lib/day-store-lock-value.util';
+import {
+    formatLockValue,
+    parseLockValue,
+} from '../lib/day-store-lock-value.util';
 import {
     DAY_STORE_LOCK_RELEASE_SCRIPT,
     DAY_STORE_LOCK_RENEW_SCRIPT,
@@ -216,6 +220,25 @@ describe('DayStoreLockService', () => {
         );
         // Опрос раз в 0,5 с: ~30 попыток, а не сотни.
         expect(client.set.mock.calls.length).toBeLessThanOrEqual(31);
+    });
+
+    it('момент начала в значении — удачной попытки: ожидание соседа в «идёт N с» не входит', async () => {
+        const start = Date.parse('2026-12-16T07:00:00Z');
+        jest.useFakeTimers({ now: start });
+        const { service, client } = setup([null, 'OK'], [heldBy(TOP_UP)]);
+        const pending = service.acquire(
+            DOMAIN,
+            DAY_STORE_LOCK_KIND.callsTopUp,
+            DAY_STORE_LOCK_REPORT_WAIT,
+        );
+        await jest.advanceTimersByTimeAsync(DAY_STORE_LOCK_REPORT_POLL_MS);
+        const lock = await pending;
+        if (!lock) throw new Error('замок не взят');
+        expect(client.set).toHaveBeenCalledTimes(2);
+        expect(parseLockValue(lock.token)?.startedAt.getTime()).toBe(
+            start + DAY_STORE_LOCK_REPORT_POLL_MS,
+        );
+        await service.release(lock);
     });
 
     it('holder: кто держит замок портала; свободен или чужой формат — null', async () => {

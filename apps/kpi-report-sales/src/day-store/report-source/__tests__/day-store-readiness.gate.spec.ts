@@ -4,6 +4,8 @@ import {
     shiftIsoDay,
     type KpiDaySyncState,
 } from '@lib/kpi-day-store';
+import { DAY_STORE_LOCK_KIND } from '../../constants/day-store.const';
+import type { DayStoreLockHolder } from '../../lib/day-store-lock-value.util';
 import {
     DAY_STORE_SYNC_OUTCOME,
     type DayStoreDayResult,
@@ -84,13 +86,19 @@ const setup = (
         );
     const eventsTopUp = { topUp: topUp() };
     const callsTopUp = { topUp: topUp() };
+    const locks = {
+        holder: jest.fn(
+            (): Promise<DayStoreLockHolder | null> => Promise.resolve(null),
+        ),
+    };
     const gate = new DayStoreReadinessGate(
         portals as never,
         syncs as never,
         eventsTopUp as never,
         callsTopUp as never,
+        locks as never,
     );
-    return { gate, syncs, eventsTopUp, callsTopUp };
+    return { gate, syncs, eventsTopUp, callsTopUp, locks };
 };
 
 const input = (
@@ -313,9 +321,9 @@ describe('DayStoreReadinessGate', () => {
             });
         });
 
-        it('последняя попытка неудачна меньше 5 минут назад — из Битрикса, новую дочитку не запускаем', async () => {
+        it('последняя попытка неудачна меньше 5 минут назад, удачной за 15 минут нет — из Битрикса, новую дочитку не запускаем', async () => {
             const failed = setup(states, [
-                attempt('topup', 4),
+                attempt('topup', 20),
                 attempt('topup_error', 2),
             ]);
             expect(await failed.gate.prepare(input({ to: TODAY }))).toEqual({
@@ -330,9 +338,28 @@ describe('DayStoreReadinessGate', () => {
             ).toBe(false);
         });
 
+        it.each([
+            ['меньше 5 минут', 2],
+            ['5–15 минут', 8],
+        ])(
+            'неудача %s назад, но удачная не старше 15 минут — верим сразу, повтор дочитки в фоне',
+            async (_title, failedAgo) => {
+                const { gate, eventsTopUp } = setup(states, [
+                    attempt('topup', 10),
+                    attempt('topup_error', failedAgo),
+                ]);
+                eventsTopUp.topUp.mockImplementation(never);
+                expect(await gate.prepare(input({ to: TODAY }))).toEqual({
+                    ready: true,
+                    portalId: 1n,
+                });
+                expect(eventsTopUp.topUp).toHaveBeenCalledTimes(1);
+            },
+        );
+
         it('последняя неудачна давно — свежей удачной нет: новая дочитка с ожиданием; снова неудача — из Битрикса', async () => {
             const { gate, eventsTopUp } = setup(states, [
-                attempt('topup', 12),
+                attempt('topup', 20),
                 attempt('topup_error', 8),
             ]);
             eventsTopUp.topUp.mockResolvedValue({
@@ -346,6 +373,162 @@ describe('DayStoreReadinessGate', () => {
                 reason: 'дочитка не удалась: 2026-12-14 error (обрыв)',
             });
             expect(eventsTopUp.topUp).toHaveBeenCalledTimes(1);
+        });
+
+        describe('свежая удачная дочитка, но замок держит перечитка по просьбе человека', () => {
+            const held = (kind: DayStoreLockHolder['kind']) => ({
+                kind,
+                startedAt: new Date(NOW.getTime() - 42_000),
+            });
+
+            it.each([
+                [
+                    '«Пересчитать» отчёта, удачная 1 мин назад',
+                    DAY_STORE_LOCK_KIND.report,
+                    1,
+                    'перечитка по «Пересчитать»',
+                ],
+                [
+                    '«Перечитать» админки, удачная 10 мин назад',
+                    DAY_STORE_LOCK_KIND.resync,
+                    10,
+                    'перечитка из админки',
+                ],
+            ])(
+                '%s — из Битрикса, дочитку не запускаем',
+                async (_title, kind, minutesAgo, title) => {
+                    const { gate, eventsTopUp, locks } = setup(states, [
+                        attempt('topup', minutesAgo),
+                    ]);
+                    locks.holder.mockResolvedValue(held(kind));
+                    expect(await gate.prepare(input({ to: TODAY }))).toEqual({
+                        ready: false,
+                        reason: `идёт загрузка (${title}, идёт 42 с)`,
+                    });
+                    expect(eventsTopUp.topUp).not.toHaveBeenCalled();
+                    expect(locks.holder).toHaveBeenCalledWith(DOMAIN);
+                },
+            );
+
+            it('звонки за сегодня — тоже из Битрикса', async () => {
+                const { gate, callsTopUp, locks } = setup(
+                    [],
+                    [attempt('calls_topup', 1)],
+                );
+                locks.holder.mockResolvedValue(
+                    held(DAY_STORE_LOCK_KIND.report),
+                );
+                const result = await gate.prepare(
+                    input({ kind: 'calls', from: TODAY, to: TODAY }),
+                );
+                expect(result.ready).toBe(false);
+                expect(callsTopUp.topUp).not.toHaveBeenCalled();
+            });
+
+            it('загрузка истории или ночная задача — свежей дочитке верим, как раньше', async () => {
+                const { gate, locks } = setup(states, [attempt('topup', 1)]);
+                locks.holder.mockResolvedValue(
+                    held(DAY_STORE_LOCK_KIND.backfill),
+                );
+                expect((await gate.prepare(input({ to: TODAY }))).ready).toBe(
+                    true,
+                );
+                locks.holder.mockResolvedValue(
+                    held(DAY_STORE_LOCK_KIND.nightly),
+                );
+                expect((await gate.prepare(input({ to: TODAY }))).ready).toBe(
+                    true,
+                );
+            });
+        });
+
+        describe('закрытый период (конец раньше сегодня): ждём дочитку до 90 с, а не считаем из Битрикса', () => {
+            /** Дочитка закончится через `ms` с исходом `outcome`. */
+            const after =
+                (ms: number, outcome: DayStoreDayResult['outcome']) =>
+                (): Promise<DayStoreDayResult> =>
+                    new Promise(resolve =>
+                        setTimeout(
+                            () =>
+                                resolve({
+                                    day: TODAY,
+                                    outcome,
+                                    rows: 0,
+                                    ...(outcome === DAY_STORE_SYNC_OUTCOME.error
+                                        ? { message: 'обрыв' }
+                                        : {}),
+                                }),
+                            ms,
+                        ),
+                    );
+
+            /** Ворота за закрытый период и признак «уже ответили». */
+            const run = (gate: DayStoreReadinessGate) => {
+                const state = { settled: false };
+                const pending = gate
+                    .prepare(input({ to: '2026-12-10' }))
+                    .then(result => {
+                        state.settled = true;
+                        return result;
+                    });
+                return { state, pending };
+            };
+
+            it('дочитка дольше 20 с, но успела за 90 с — берём хранилище', async () => {
+                jest.useFakeTimers({ now: NOW });
+                const { gate, eventsTopUp } = setup(states);
+                eventsTopUp.topUp.mockImplementation(
+                    after(60_000, DAY_STORE_SYNC_OUTCOME.ok),
+                );
+                const { state, pending } = run(gate);
+                await jest.advanceTimersByTimeAsync(20_000);
+                expect(state.settled).toBe(false);
+                await jest.advanceTimersByTimeAsync(40_000);
+                expect(await pending).toEqual({ ready: true, portalId: 1n });
+                expect(eventsTopUp.topUp).toHaveBeenCalledTimes(1);
+            });
+
+            it('не успела и за 90 с — из Битрикса, сверх 90 с не ждём', async () => {
+                jest.useFakeTimers({ now: NOW });
+                const { gate, eventsTopUp } = setup(states);
+                eventsTopUp.topUp.mockImplementation(never);
+                const { state, pending } = run(gate);
+                await jest.advanceTimersByTimeAsync(89_000);
+                expect(state.settled).toBe(false);
+                await jest.advanceTimersByTimeAsync(1_000);
+                expect(await pending).toEqual({
+                    ready: false,
+                    reason: 'дочитка идёт дольше 90 с — досчитает в фоне',
+                });
+            });
+
+            it('дочитка упала после 20 с — из Битрикса, как раньше', async () => {
+                jest.useFakeTimers({ now: NOW });
+                const { gate, eventsTopUp } = setup(states);
+                eventsTopUp.topUp.mockImplementation(
+                    after(30_000, DAY_STORE_SYNC_OUTCOME.error),
+                );
+                const { pending } = run(gate);
+                await jest.advanceTimersByTimeAsync(30_000);
+                expect(await pending).toEqual({
+                    ready: false,
+                    reason: 'дочитка не удалась: 2026-12-14 error (обрыв)',
+                });
+            });
+
+            it('период с сегодня — по-прежнему 20 с, затем из Битрикса', async () => {
+                jest.useFakeTimers({ now: NOW });
+                const { gate, eventsTopUp } = setup(states);
+                eventsTopUp.topUp.mockImplementation(
+                    after(60_000, DAY_STORE_SYNC_OUTCOME.ok),
+                );
+                const pending = gate.prepare(input({ to: TODAY }));
+                await jest.advanceTimersByTimeAsync(20_000);
+                expect(await pending).toEqual({
+                    ready: false,
+                    reason: 'дочитка идёт дольше 20 с — досчитает в фоне',
+                });
+            });
         });
 
         it('дочитка упала исключением — warn и из Битрикса, не исключение наружу', async () => {

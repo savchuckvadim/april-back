@@ -77,12 +77,11 @@ export class DayStoreLockService {
         wait: DayStoreLockWait = DAY_STORE_LOCK_NO_WAIT,
     ): Promise<DayStoreLock | null> {
         const key = lockKey(domain);
-        const token = formatLockValue(
-            { kind, startedAt: new Date() },
-            randomUUID(),
-        );
+        const id = randomUUID();
         const deadline = Date.now() + wait.waitMs;
         for (;;) {
+            // Момент начала — этой попытки: ожидание соседа в «идёт N с» не входит.
+            const token = formatLockValue({ kind, startedAt: new Date() }, id);
             const locked = await this.redisService
                 .getClient()
                 .set(key, token, 'PX', DAY_STORE_LOCK_TTL_MS, 'NX');

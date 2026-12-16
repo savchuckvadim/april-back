@@ -11,11 +11,17 @@ import { isTodayThrottled } from '../lib/day-store-clock.util';
 export const DAY_STORE_TOP_UP_PLAN = {
     /** Удачная дочитка не старше 5 минут — верим, дочитка не нужна. */
     trust: 'trust',
-    /** Удачная дочитка 5–15 минут назад — верим сразу, дочитка — в фоне. */
+    /**
+     * Удачная дочитка 5–15 минут назад (или не старше 15 минут, но после
+     * неё неудача любой давности) — верим сразу, дочитка — в фоне.
+     */
     trustAndRefresh: 'trust-and-refresh',
-    /** Свежей удачной нет — ждём дочитку не дольше 20 с. */
+    /** Свежей удачной нет — ждём дочитку (сегодня 20 с, закрытый период 90 с). */
     wait: 'wait',
-    /** Последняя попытка неудачна и была меньше 5 минут назад — не верим. */
+    /**
+     * Удачной не старше 15 минут нет, последняя попытка неудачна и была
+     * меньше 5 минут назад — не верим.
+     */
     failed: 'failed',
 } as const;
 export type DayStoreTopUpPlan =
@@ -36,29 +42,30 @@ export function lastAttemptFailed(attempts: DayStoreTopUpAttempts): boolean {
     );
 }
 
+/** Удачная дочитка за сегодня была и не старше 15 минут. */
+const freshSuccess = (success: Date | null, now: Date): success is Date =>
+    success !== null &&
+    now.getTime() - success.getTime() <= DAY_STORE_REPORT_FRESH_TOP_UP_MS;
+
 /**
- * Неудача последней попытки — без свежей удачной верить нельзя: недавняя
- * (меньше 5 минут) — сразу из Битрикса, давняя — новая дочитка с
- * ожиданием. Удачная не старше 15 минут — верим (старше 5 — и дочитка в
- * фоне). Иначе — ждём дочитку.
+ * Удачная дочитка за сегодня не старше 15 минут — верим сразу при любой
+ * давности неудачи после неё (решение 16.12: неудача не отправляет отчёт
+ * в Битрикс); дочитка в фоне, если удачная старше 5 минут или после неё
+ * была неудача. Свежей удачной нет: неудача меньше 5 минут назад — сразу
+ * из Битрикса, иначе — ждём дочитку.
  */
 export function topUpPlan(
     attempts: DayStoreTopUpAttempts,
     now: Date,
 ): DayStoreTopUpPlan {
-    if (lastAttemptFailed(attempts)) {
-        return isTodayThrottled(attempts.failure, now)
-            ? DAY_STORE_TOP_UP_PLAN.failed
-            : DAY_STORE_TOP_UP_PLAN.wait;
-    }
     const { success } = attempts;
-    if (
-        success === null ||
-        now.getTime() - success.getTime() > DAY_STORE_REPORT_FRESH_TOP_UP_MS
-    ) {
-        return DAY_STORE_TOP_UP_PLAN.wait;
+    const failed = lastAttemptFailed(attempts);
+    if (freshSuccess(success, now)) {
+        return !failed && isTodayThrottled(success, now)
+            ? DAY_STORE_TOP_UP_PLAN.trust
+            : DAY_STORE_TOP_UP_PLAN.trustAndRefresh;
     }
-    return isTodayThrottled(success, now)
-        ? DAY_STORE_TOP_UP_PLAN.trust
-        : DAY_STORE_TOP_UP_PLAN.trustAndRefresh;
+    return failed && isTodayThrottled(attempts.failure, now)
+        ? DAY_STORE_TOP_UP_PLAN.failed
+        : DAY_STORE_TOP_UP_PLAN.wait;
 }

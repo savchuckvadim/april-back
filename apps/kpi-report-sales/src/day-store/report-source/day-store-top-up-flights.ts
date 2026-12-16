@@ -1,5 +1,9 @@
 import type { Logger } from '@nestjs/common';
-import { DAY_STORE_REPORT_LOG_TAG } from '../constants/day-store.const';
+import { runAsBackground } from '@lib/core/call-context';
+import {
+    DAY_STORE_REPORT_LOG_TAG,
+    DAY_STORE_REPORT_TOP_UP_CALL_SOURCE,
+} from '../constants/day-store.const';
 import {
     DAY_STORE_SYNC_OUTCOME,
     type DayStoreDayResult,
@@ -15,8 +19,11 @@ export type DayStoreTopUpLaunch = (
  * второй отчёт берёт ту же, а не ставит вторую. Отчёт ждёт её не дольше
  * заданного и уходит; дочитка доходит в фоне под своим замком, её итог
  * возьмёт следующий отчёт. Сбой дочитки — warn и исход «ошибка», не
- * исключение (фоновый промис не роняет процесс). Не @Injectable: живёт в
- * воротах готовности; состояние — только промисы по ключу, без Битрикса.
+ * исключение (фоновый промис не роняет процесс). Дочитка всегда фоновая
+ * (`runAsBackground`): отчёт идёт интерактивом, и без явного понижения
+ * класс с его таймаутом перешёл бы к дочитке через асинхронный контекст.
+ * Не @Injectable: живёт в воротах готовности; состояние — только промисы
+ * по ключу, без Битрикса.
  */
 export class DayStoreTopUpFlights {
     private readonly flights = new Map<string, Promise<DayStoreDayResult>>();
@@ -31,7 +38,10 @@ export class DayStoreTopUpFlights {
     start(domain: string): Promise<DayStoreDayResult> {
         const running = this.flights.get(domain);
         if (running) return running;
-        const flight = this.launch(domain)
+        const flight = runAsBackground(
+            DAY_STORE_REPORT_TOP_UP_CALL_SOURCE,
+            () => this.launch(domain),
+        )
             .catch((error: unknown): DayStoreDayResult => {
                 const message =
                     error instanceof Error ? error.message : String(error);
