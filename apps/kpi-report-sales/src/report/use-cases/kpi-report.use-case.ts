@@ -156,7 +156,7 @@ export class ReportKpiUseCase {
                       plan,
                       now,
                       forceRefresh: request.forceRefresh === true,
-                      tasksOverdue: () => overdue.get(),
+                      tasksOverdue: () => overdue.start(),
                   })
                 : null;
         if (stored) {
@@ -196,7 +196,7 @@ export class ReportKpiUseCase {
         );
         assertBatchComplete(merged, expectedKeys, KPI_REPORT_BATCH_CONTEXT);
 
-        const extras = this.extrasLoader();
+        const extras = this.extrasLoader(this.bitrix);
         const dueCounts = await extras.due(
             departament,
             period,
@@ -254,10 +254,11 @@ export class ReportKpiUseCase {
     }
 
     /**
-     * «Просрочено (задачи)» расчёта — одно чтение на оба пути, на СВОЁМ
-     * инстансе Битрикса: путь хранилища запускает его параллельно с
-     * воротами, и путь Битрикса может начаться, пока оно идёт, — пачки
-     * батча одного инстанса смешались бы. Колонки нет — без init.
+     * «Просрочено (задачи)» расчёта (`KpiTasksOverdueFlight`). Параллельно
+     * с путём хранилища — СВОИМ экземпляром: путь Битрикса может начаться,
+     * пока чтение идёт, и пачки батча одного экземпляра смешались бы
+     * (колонки нет — без init). Путь Битрикса — как на проде: основной
+     * экземпляр, после батча.
      */
     private tasksOverdue(
         departament: readonly BXUserDto[],
@@ -265,21 +266,23 @@ export class ReportKpiUseCase {
         plan: ReportColumnsPlan,
         now: Date,
     ): KpiTasksOverdueFlight {
-        return new KpiTasksOverdueFlight(async () => {
-            if (!hasTasksOverdueColumn(plan.columns)) return new Map();
-            const { bitrix } = await this.pbx.init(this.domain);
-            return this.extrasLoader(bitrix).tasksOverdue(
+        const read = (bitrix: KpiReportExtrasBitrix) =>
+            this.extrasLoader(bitrix).tasksOverdue(
                 departament,
                 period,
                 plan.columns,
                 now,
             );
+        return new KpiTasksOverdueFlight({
+            parallel: async () =>
+                hasTasksOverdueColumn(plan.columns)
+                    ? read((await this.pbx.init(this.domain)).bitrix)
+                    : new Map(),
+            inline: () => read(this.bitrix),
         });
     }
 
-    private extrasLoader(
-        bitrix: KpiReportExtrasBitrix = this.bitrix,
-    ): KpiReportExtrasLoader {
+    private extrasLoader(bitrix: KpiReportExtrasBitrix): KpiReportExtrasLoader {
         return new KpiReportExtrasLoader(
             bitrix,
             {

@@ -2,12 +2,15 @@ import { Logger } from '@nestjs/common';
 import {
     CALL_CLASS,
     getCallContext,
-    runAsInteractive,
     type CallContext,
 } from '@lib/core/call-context';
 import type { KpiEventFactRecord } from '@lib/kpi-day-store';
 import type { IBitrixBatchResponseResult } from '@/modules/bitrix/core/interface/bitrix-api-http.intterface';
 import type { StoredReportFacts } from '../../day-store/lib/stored-report.util';
+import {
+    KPI_REPORT_BITRIX_TIMEOUT_MS,
+    KPI_REPORT_TASKS_CALL_SOURCE,
+} from '../constants/report-queue.const';
 import type { ReportGetFiltersDto } from '../dto/kpi-report-request.dto';
 import {
     KpiReportExtrasLoader,
@@ -104,18 +107,23 @@ const overdueOf = (count: number): KpiTasksOverdueCounts =>
 const flush = (): Promise<void> =>
     new Promise(resolve => setImmediate(resolve));
 
-const setup = (tasksOverdueEnabled = true) => {
+const setup = (tasksOverdueEnabled = true, on = true) => {
+    /** Класс вызова основного батча пути Битрикса. */
+    const batchClasses: string[] = [];
     const api = {
         addCmdBatch: jest.fn(),
-        callBatchWithConcurrency: jest.fn(() =>
-            Promise.resolve([batchChunk()]),
-        ),
+        callBatchWithConcurrency: jest.fn(() => {
+            batchClasses.push(getCallContext().callClass);
+            return Promise.resolve([batchChunk()]);
+        }),
     };
+    /** Номер экземпляра Битрикса: 1 — основной (init отчёта), дальше — свои. */
+    let instances = 0;
     const pbx = {
         init: jest.fn(() =>
             Promise.resolve({
                 portal: { id: 1 },
-                bitrix: { api },
+                bitrix: { api, instance: ++instances },
                 PortalModel: {
                     getHook: () => 'https://hook',
                     getListByCode: (code: string) =>
@@ -126,7 +134,7 @@ const setup = (tasksOverdueEnabled = true) => {
     };
     const facts = deferred<StoredReportFacts | null>();
     const store = {
-        isOn: jest.fn(() => Promise.resolve(true)),
+        isOn: jest.fn(() => Promise.resolve(on)),
         eventFacts: jest.fn(() => facts.promise),
         requestReread: jest.fn(() => Promise.resolve()),
     };
@@ -139,7 +147,19 @@ const setup = (tasksOverdueEnabled = true) => {
         { tasksOverdueEnabled },
         store,
     );
-    return { api, pbx, store, facts, tasks, useCase, ready };
+    return { api, pbx, store, facts, tasks, useCase, ready, batchClasses };
+};
+
+/** Номер экземпляра Битрикса, на котором шло n-е чтение задач. */
+const instanceOf = (tasks: jest.SpyInstance, call: number): unknown => {
+    const loader: unknown = tasks.mock.contexts[call];
+    const bitrix: unknown =
+        typeof loader === 'object' && loader !== null
+            ? Reflect.get(loader, 'bitrix')
+            : undefined;
+    return typeof bitrix === 'object' && bitrix !== null
+        ? Reflect.get(bitrix, 'instance')
+        : undefined;
 };
 
 const countsOf = (report: { kpi: { id: string; count: number }[] }[]) =>
@@ -211,13 +231,27 @@ describe('ReportKpiUseCase: «Просрочено (задачи)» на пут�
         );
     });
 
-    it('чтение задач — своим экземпляром Битрикса; колонки нет — лишнего init нет', async () => {
+    it('путь хранилища: задачи — своим экземпляром и интерактивом с таймаутом отчёта; колонки нет — лишнего init нет', async () => {
         const withTasks = setup();
-        withTasks.tasks.mockResolvedValue(overdueOf(1));
+        const seen: CallContext[] = [];
+        withTasks.tasks.mockImplementation(() => {
+            seen.push({ ...getCallContext() });
+            return Promise.resolve(overdueOf(1));
+        });
         await withTasks.ready;
         withTasks.facts.resolve(FACTS);
         await withTasks.useCase.generateKpiReport(filters());
         expect(withTasks.pbx.init).toHaveBeenCalledTimes(2);
+        expect(instanceOf(withTasks.tasks, 0)).toBe(2);
+        expect(seen).toEqual([
+            {
+                callClass: CALL_CLASS.interactive,
+                source: KPI_REPORT_TASKS_CALL_SOURCE,
+                requestTimeoutMs: KPI_REPORT_BITRIX_TIMEOUT_MS,
+            },
+        ]);
+        // Сам отчёт после чтения задач — фон, как был.
+        expect(getCallContext().callClass).toBe(CALL_CLASS.background);
         jest.restoreAllMocks();
 
         const without = setup(false);
@@ -227,28 +261,55 @@ describe('ReportKpiUseCase: «Просрочено (задачи)» на пут�
         expect(without.pbx.init).toHaveBeenCalledTimes(1);
     });
 
-    it('чтение задач идёт в классе вызова отчёта (интерактив и его таймаут)', async () => {
-        const { facts, tasks, useCase, ready } = setup();
+    it('хранилищу нельзя верить — путь Битрикса фоном, даже пока идёт интерактивное чтение задач', async () => {
+        const { facts, tasks, useCase, ready, batchClasses } = setup();
+        tasks.mockResolvedValue(overdueOf(2));
+        await ready;
+        facts.resolve(null);
+
+        await useCase.generateKpiReport(filters());
+
+        expect(batchClasses).toEqual([CALL_CLASS.background]);
+    });
+
+    it('портал off — как на проде: один pbx.init, задачи на основном экземпляре после батча, фоном', async () => {
+        const { api, pbx, tasks, useCase, ready } = setup(true, false);
         const seen: CallContext[] = [];
         tasks.mockImplementation(() => {
             seen.push({ ...getCallContext() });
-            return Promise.resolve(overdueOf(1));
+            return Promise.resolve(overdueOf(6));
         });
+        await ready;
+
+        const report = await useCase.generateKpiReport(filters());
+
+        expect(pbx.init).toHaveBeenCalledTimes(1);
+        expect(tasks).toHaveBeenCalledTimes(1);
+        expect(instanceOf(tasks, 0)).toBe(1);
+        expect(
+            api.callBatchWithConcurrency.mock.invocationCallOrder[0],
+        ).toBeLessThan(tasks.mock.invocationCallOrder[0]);
+        expect(seen.map(context => context.callClass)).toEqual([
+            CALL_CLASS.background,
+        ]);
+        expect(countsOf(report).get(TASKS)).toBe(6);
+    });
+
+    it('сбой задач на пути хранилища — повтор на пути Битрикса на основном экземпляре', async () => {
+        const warn = jest
+            .spyOn(Logger.prototype, 'warn')
+            .mockImplementation(() => undefined);
+        const { facts, tasks, useCase, ready } = setup();
+        tasks
+            .mockRejectedValueOnce(new Error('обрыв'))
+            .mockResolvedValueOnce(overdueOf(5));
         await ready;
         facts.resolve(FACTS);
 
-        await runAsInteractive(
-            'queue:sales-kpi-report',
-            () => useCase.generateKpiReport(filters()),
-            { requestTimeoutMs: 120_000 },
-        );
+        await useCase.generateKpiReport(filters());
 
-        expect(seen).toEqual([
-            {
-                callClass: CALL_CLASS.interactive,
-                source: 'queue:sales-kpi-report',
-                requestTimeoutMs: 120_000,
-            },
-        ]);
+        expect(instanceOf(tasks, 0)).toBe(2);
+        expect(instanceOf(tasks, 1)).toBe(1);
+        warn.mockRestore();
     });
 });

@@ -1,29 +1,54 @@
+import { runAsInteractive } from '@lib/core/call-context';
+import {
+    KPI_REPORT_BITRIX_TIMEOUT_MS,
+    KPI_REPORT_TASKS_CALL_SOURCE,
+} from '../constants/report-queue.const';
 import type { KpiTasksOverdueCounts } from './kpi-report-extras.loader';
 
 /** Чтение «Просрочено (задачи)» расчёта. */
 export type KpiTasksOverdueRead = () => Promise<KpiTasksOverdueCounts>;
 
+/** Как читать задачи: параллельно с путём хранилища или на пути Битрикса. */
+export interface KpiTasksOverdueReads {
+    /** Путь хранилища: параллельно с воротами — своим экземпляром Битрикса. */
+    parallel: KpiTasksOverdueRead;
+    /** Путь Битрикса: как на проде — основной экземпляр, после батча. */
+    inline: KpiTasksOverdueRead;
+}
+
 /**
- * «Просрочено (задачи)» одного расчёта отчёта — одно чтение на расчёт
- * (16.12). Путь хранилища запускает его сразу, параллельно с воротами и
- * строками; хранилищу нельзя верить — путь Битрикса берёт то же идущее
- * чтение, а не читает задачи второй раз. Упавшее чтение забывается раньше,
- * чем сбой увидит ждущий: путь Битрикса после сбоя пути хранилища читает
- * задачи заново — как до 16.12. Не @Injectable: живёт в одном вызове
- * `generateKpiReport`, без Битрикса в состоянии.
+ * «Просрочено (задачи)» одного расчёта отчёта (16.12). Путь хранилища
+ * запускает чтение сразу (`start`), параллельно с воротами и строками, —
+ * интерактивом со своим таймаутом обращения: на пути хранилища человек
+ * ждёт только задачи. Остальная работа отчёта и дочитка — фон с паузами
+ * (лимит времени методов Битрикса — 480 с за 10 минут). Путь Битрикса
+ * (`get`) берёт уже идущее чтение, а не читает задачи второй раз; не было
+ * — читает как на проде. Упавшее чтение забывается раньше, чем сбой
+ * увидит ждущий: путь Битрикса после сбоя пути хранилища читает заново.
+ * Не @Injectable: живёт в одном вызове `generateKpiReport`.
  */
 export class KpiTasksOverdueFlight {
     private pending: Promise<KpiTasksOverdueCounts> | null = null;
 
-    constructor(private readonly read: KpiTasksOverdueRead) {}
+    constructor(private readonly reads: KpiTasksOverdueReads) {}
 
-    get(): Promise<KpiTasksOverdueCounts> {
+    /** Путь хранилища: запустить чтение параллельно (или взять идущее). */
+    start(): Promise<KpiTasksOverdueCounts> {
         if (this.pending) return this.pending;
-        const pending = this.read();
+        const pending = runAsInteractive(
+            KPI_REPORT_TASKS_CALL_SOURCE,
+            this.reads.parallel,
+            { requestTimeoutMs: KPI_REPORT_BITRIX_TIMEOUT_MS },
+        );
         this.pending = pending;
         void pending.catch(() => {
             if (this.pending === pending) this.pending = null;
         });
         return pending;
+    }
+
+    /** Путь Битрикса: идущее чтение пути хранилища или своё, как на проде. */
+    get(): Promise<KpiTasksOverdueCounts> {
+        return this.pending ?? this.reads.inline();
     }
 }
