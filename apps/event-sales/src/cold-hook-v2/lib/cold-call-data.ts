@@ -23,6 +23,7 @@ export const toColdCallData = (dto: ColdCallQueryDto): IColdCallData => ({
     name: dto.name,
     isTmc: dto.isTmc,
     force: dto.force,
+    skipBusy: dto.skipBusy,
 });
 
 /** Режим «забрать клиента» — закрываем чужую работу и создаём новую. */

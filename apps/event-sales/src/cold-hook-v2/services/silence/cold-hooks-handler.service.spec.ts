@@ -10,6 +10,7 @@ import {
     EnumColdCallEntityType,
     EnumColdCallForce,
     EnumColdCallIsTmc,
+    EnumColdCallSkipBusy,
 } from '../../dto/cold.dto';
 import { IColdCallData } from '../../type/cold-hook-silence.interface';
 import { ColdHooksHandlerV2Service } from './cold-hooks-handler.service';
@@ -1377,5 +1378,238 @@ describe('ColdHooksHandlerV2Service — клиент новых сделок: к
         expect(update).not.toHaveProperty('CONTACT_ID');
         // Новая ХО-сделка контакты клиента получает и при живой основной.
         expect(xo).toMatchObject({ CONTACT_IDS: [91, 92] });
+    });
+});
+
+/**
+ * Обход занятых клиентов (`skipBusy=Y`, владелец 16.12.2026). alfacentr:
+ * обзвон поставили списком, у половины клиентов уже была открытая основная —
+ * её забрали, рабочие задачи коллег закрыли. С флагом такой клиент
+ * пропускается целиком; без флага всё как раньше.
+ */
+describe('ColdHooksHandlerV2Service — обход занятых клиентов (skipBusy)', () => {
+    const busyWorld = (owner: string): World => ({
+        companies: [{ ID: '7', TITLE: 'ООО Ромашка' }],
+        deals: [
+            {
+                ID: '500',
+                CATEGORY_ID: '17',
+                STAGE_ID: 'C17:WARM',
+                COMPANY_ID: '7',
+                ASSIGNED_BY_ID: owner,
+            },
+            {
+                ID: '510',
+                CATEGORY_ID: '48',
+                STAGE_ID: 'C48:PLAN',
+                COMPANY_ID: '7',
+                ASSIGNED_BY_ID: owner,
+                UF_CRM_TO_BASE_SALES: '500',
+            },
+        ],
+        tasks: [{ id: '31', ufCrmTask: ['CO_7', 'D_500'] }],
+        items: {
+            '1040': [{ id: 11, stageId: 'DT1040_9:PLAN', ufCrm7BaseDeal: 500 }],
+            '1038': [
+                { id: 21, stageId: 'DT1038_9:PLAN', ufCrm8Company: 'CO_7' },
+            ],
+        },
+        contacts: { deal_500: [91], company_7: [91, 92] },
+    });
+    const skipHook = (
+        entityType: EnumColdCallEntityType,
+        entityId: string,
+        force: EnumColdCallForce,
+        skipBusy: EnumColdCallSkipBusy = EnumColdCallSkipBusy.Y,
+    ): IColdCallData => ({ ...hook(entityType, entityId, force), skipBusy });
+    /** Всё, чем холодный старт меняет работу клиента. */
+    const workWrites = (journal: Array<[string, ...unknown[]]>) =>
+        [
+            'deal.set',
+            'task.add',
+            'task.complete',
+            'item.update',
+            'listItem.add',
+            'lead.update',
+            'contact.update',
+        ].flatMap(name => of(journal, name));
+
+    it('чужая открытая основная, force=Y: ничего не закрыто, не создано и не переназначено', async () => {
+        const { handler, journal, bitrix } = makeHandler(busyWorld('448'));
+        await handler.handleHooks('d.b24.ru', {
+            h1: skipHook(
+                EnumColdCallEntityType.COMPANY,
+                '7',
+                EnumColdCallForce.Y,
+            ),
+        });
+
+        expect(workWrites(journal)).toEqual([]);
+        expect(of(journal, 'deal.update')).toEqual([]);
+        // Компании — только метка «хук отработал», ответственный не меняется.
+        const companyUpdates = of(journal, 'company.update');
+        expect(companyUpdates.map(([, key]) => key)).toEqual(['xo2_sent_h1']);
+        expect(companyUpdates[0][3]).not.toHaveProperty('ASSIGNED_BY_ID');
+        expect(
+            typeof (companyUpdates[0][3] as Row).UF_CRM_OP_XO_REVIVE_SENT_AT,
+        ).toBe('string');
+        // Владельцу сделки ничего не шлём — его работа не тронута.
+        expect(bitrix.imNotify.systemAdd).not.toHaveBeenCalled();
+    });
+
+    it('пояснение ложится в карточку запуска: чья сделка мешает', async () => {
+        const { handler, journal } = makeHandler(busyWorld('448'));
+        await handler.handleHooks('d.b24.ru', {
+            h1: skipHook(
+                EnumColdCallEntityType.COMPANY,
+                '7',
+                EnumColdCallForce.Y,
+            ),
+        });
+
+        const notes = of(journal, 'timeline.add');
+        expect(notes).toHaveLength(1);
+        const payload = notes[0][2] as {
+            ENTITY_TYPE: string;
+            ENTITY_ID: number;
+            COMMENT: string;
+        };
+        expect(payload.ENTITY_TYPE).toBe('company');
+        expect(payload.ENTITY_ID).toBe(7);
+        // Запись уходит batch-командой: «#» и переносы экранированы транспортом.
+        const comment = decodeURIComponent(payload.COMMENT);
+        expect(comment).toContain(
+            '<b>Холодный обзвон не поставлен</b>: клиент уже в работе.',
+        );
+        expect(comment).toContain('#500</a> — Иван Петров');
+    });
+
+    it('основная самого ответственного обзвона — тоже работа: обход', async () => {
+        const { handler, journal } = makeHandler(busyWorld('447'));
+        await handler.handleHooks('d.b24.ru', {
+            h1: skipHook(
+                EnumColdCallEntityType.COMPANY,
+                '7',
+                EnumColdCallForce.N,
+            ),
+        });
+
+        expect(workWrites(journal)).toEqual([]);
+        expect(of(journal, 'deal.update')).toEqual([]);
+        expect(JSON.stringify(of(journal, 'timeline.add'))).toContain(
+            'Холодный обзвон не поставлен',
+        );
+    });
+
+    it('запуск из самой открытой основной — она и есть работа: обход, запись в сделке', async () => {
+        const { handler, journal } = makeHandler({
+            companies: [],
+            deals: [
+                {
+                    ID: '600',
+                    CATEGORY_ID: '17',
+                    STAGE_ID: 'C17:WARM',
+                    COMPANY_ID: '',
+                    ASSIGNED_BY_ID: '448',
+                },
+            ],
+            tasks: [{ id: '41', ufCrmTask: ['D_600'] }],
+            items: {},
+        });
+        await handler.handleHooks('d.b24.ru', {
+            h2: skipHook(
+                EnumColdCallEntityType.DEAL,
+                '600',
+                EnumColdCallForce.Y,
+            ),
+        });
+
+        expect(workWrites(journal)).toEqual([]);
+        // Сделке — только метка «хук отработал».
+        expect(of(journal, 'deal.update').map(([, key]) => key)).toEqual([
+            'xo2_sent_h2',
+        ]);
+        const [note] = of(journal, 'timeline.add');
+        expect((note[2] as Row).ENTITY_TYPE).toBe('deal');
+        expect((note[2] as Row).ENTITY_ID).toBe(600);
+    });
+
+    it('открытой основной нет — обычный старт', async () => {
+        const { handler, journal } = makeHandler({
+            companies: [{ ID: '7', TITLE: 'ООО Ромашка' }],
+            deals: [
+                {
+                    ID: '490',
+                    CATEGORY_ID: '17',
+                    STAGE_ID: 'C17:WON',
+                    COMPANY_ID: '7',
+                    ASSIGNED_BY_ID: '448',
+                },
+            ],
+            tasks: [],
+            items: {},
+        });
+        await handler.handleHooks('d.b24.ru', {
+            h1: skipHook(
+                EnumColdCallEntityType.COMPANY,
+                '7',
+                EnumColdCallForce.N,
+            ),
+        });
+
+        expect(of(journal, 'deal.set').length).toBeGreaterThan(0);
+        expect(of(journal, 'task.add')).toHaveLength(1);
+        expect(JSON.stringify(of(journal, 'timeline.add'))).not.toContain(
+            'Холодный обзвон не поставлен',
+        );
+    });
+
+    it('skipBusy=N — как без флага: force=Y забирает клиента', async () => {
+        const { handler, journal } = makeHandler(busyWorld('448'));
+        await handler.handleHooks('d.b24.ru', {
+            h1: skipHook(
+                EnumColdCallEntityType.COMPANY,
+                '7',
+                EnumColdCallForce.Y,
+                EnumColdCallSkipBusy.N,
+            ),
+        });
+
+        expect(of(journal, 'deal.update').map(([, key]) => key)).toEqual(
+            expect.arrayContaining([
+                'xo2_close_deal_h1_510',
+                'update_base_deal_500',
+            ]),
+        );
+        expect(of(journal, 'task.complete').map(([, , id]) => id)).toEqual([
+            31,
+        ]);
+        expect(of(journal, 'task.add')).toHaveLength(1);
+    });
+
+    it('в одном окне: занятый клиент пропущен, свободный получает обзвон', async () => {
+        const world = busyWorld('448');
+        world.companies.push({ ID: '8', TITLE: 'ООО Лютик' });
+        const { handler, journal } = makeHandler(world);
+        await handler.handleHooks('d.b24.ru', {
+            h1: skipHook(
+                EnumColdCallEntityType.COMPANY,
+                '7',
+                EnumColdCallForce.Y,
+            ),
+            h2: skipHook(
+                EnumColdCallEntityType.COMPANY,
+                '8',
+                EnumColdCallForce.Y,
+            ),
+        });
+
+        expect(of(journal, 'task.complete')).toEqual([]);
+        expect(of(journal, 'task.add')).toHaveLength(1);
+        expect(
+            of(journal, 'company.update')
+                .map(([, key]) => key)
+                .filter(key => String(key).startsWith('xo2_sent_')),
+        ).toEqual(expect.arrayContaining(['xo2_sent_h1', 'xo2_sent_h2']));
     });
 });
