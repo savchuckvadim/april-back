@@ -1,6 +1,10 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { RedisService } from '@lib/core/redis/redis.service';
 import {
+    toXoBusyMode,
+    XoBusyMode,
+} from '@lib/portal-lib/pbx/pbx-lead-request/type/pbx-xo-event.enum';
+import {
     XoLaunch,
     XoLaunchDone,
     XoLaunchRef,
@@ -15,6 +19,13 @@ export const XO_LAUNCH_PENDING_TTL_MS = 3_600_000;
 
 /** Сколько помним завершённый запуск по клиенту. */
 export const XO_LAUNCH_DONE_TTL_MS = 6 * 3_600_000;
+
+/**
+ * Сколько помним режим «клиент в работе» из запроса по карточке — для
+ * досылки подстраховкой. Метки старше 72 часов она не досылает; неделя —
+ * с запасом.
+ */
+export const XO_LAUNCH_BUSY_TTL_MS = 7 * 24 * 3_600_000;
 
 /**
  * Реестр запусков холодного обзвона в Redis (правило — `xo-launch.rule`).
@@ -142,10 +153,44 @@ export class XoLaunchRegistryService implements XoLaunchRegistry {
         }
     }
 
+    async rememberBusy(
+        domain: string,
+        entityKey: string,
+        busy: XoBusyMode,
+    ): Promise<void> {
+        try {
+            await this.redisService
+                .getClient()
+                .set(
+                    this.key(domain, entityKey, 'busy'),
+                    busy,
+                    'PX',
+                    XO_LAUNCH_BUSY_TTL_MS,
+                );
+        } catch (error) {
+            this.warn('режим «клиент в работе» не записан', domain, error);
+        }
+    }
+
+    async recallBusy(
+        domain: string,
+        entityKey: string,
+    ): Promise<XoBusyMode | null> {
+        try {
+            const raw = await this.redisService
+                .getClient()
+                .get(this.key(domain, entityKey, 'busy'));
+            return toXoBusyMode(raw);
+        } catch (error) {
+            this.warn('режим «клиент в работе» не прочитан', domain, error);
+            return null;
+        }
+    }
+
     private key(
         domain: string,
         entityKey: string,
-        kind: 'pending' | 'done',
+        kind: 'pending' | 'done' | 'busy',
     ): string {
         return `xo2:launch:${domain}:${entityKey}:${kind}`;
     }

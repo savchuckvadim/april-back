@@ -572,3 +572,34 @@ describe('XoDispatchRescueService — поля не установлены', () 
         expect(warnings).toContain('xo_date');
     });
 });
+
+/**
+ * Режим «клиент в работе» исходного запуска (адрес вебхука) карточка не
+ * хранит — подстраховка берёт его из реестра запусков, иначе досылка шла бы
+ * по force из карточки (ревью 16.12.2026).
+ */
+describe('XoDispatchRescueService — режим «клиент в работе» исходного запуска', () => {
+    it('запомненный при приёме режим доезжает в досылку', async () => {
+        const launches = new InMemoryLaunchRegistry();
+        await launches.rememberBusy(DOMAIN, 'company:77', 'skip');
+        const { service, coldHook } = makeDeps({
+            companies: [stuckCompany('77'), stuckCompany('78')],
+            launches,
+        });
+
+        await service.runForDomain(DOMAIN, options());
+
+        expect(coldHook.createColdCallHook).toHaveBeenCalledWith(
+            DOMAIN,
+            expect.objectContaining({
+                entityId: '77',
+                busy: 'skip',
+                busyMode: 'skip',
+            }),
+        );
+        expect(coldHook.createColdCallHook).toHaveBeenCalledWith(
+            DOMAIN,
+            expect.objectContaining({ entityId: '78', busyMode: null }),
+        );
+    });
+});

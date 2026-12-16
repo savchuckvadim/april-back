@@ -14,6 +14,8 @@
  * Чистые функции и типы, без Redis и Битрикса.
  */
 
+import { XoBusyMode } from '@lib/portal-lib/pbx/pbx-lead-request/type/pbx-xo-event.enum';
+
 /** Отметка запуска: ставится при приёме хука и едет в его данных. */
 export interface XoLaunch {
     /** Номер запуска: опознать повторную доставку того же окна. */
@@ -96,4 +98,16 @@ export interface XoLaunchRegistry {
         items: readonly { clientKey: string; launch: XoLaunch }[],
         finishedAt: number,
     ): Promise<void>;
+    /**
+     * Запомнить режим «клиент в работе» из запроса по карточке: подстраховка
+     * читает только карточку, а досылать обязана в режиме исходного запуска
+     * (иначе режим из адреса терялся бы, и досылка шла бы по force).
+     */
+    rememberBusy(
+        domain: string,
+        entityKey: string,
+        busy: XoBusyMode,
+    ): Promise<void>;
+    /** Режим из последнего принятого запроса по карточке; null — нет или не знаем. */
+    recallBusy(domain: string, entityKey: string): Promise<XoBusyMode | null>;
 }

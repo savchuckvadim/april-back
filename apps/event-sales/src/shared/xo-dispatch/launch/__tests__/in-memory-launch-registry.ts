@@ -1,3 +1,4 @@
+import { XoBusyMode } from '@lib/portal-lib/pbx/pbx-lead-request/type/pbx-xo-event.enum';
 import {
     XoLaunch,
     XoLaunchDone,
@@ -12,6 +13,18 @@ import {
 export class InMemoryLaunchRegistry implements XoLaunchRegistry {
     readonly pendingByEntity = new Map<string, Map<string, number>>();
     readonly doneByClient = new Map<string, XoLaunchDone>();
+    readonly busyByEntity = new Map<string, XoBusyMode>();
+
+    rememberBusy(domain: string, entityKey: string, busy: XoBusyMode) {
+        this.busyByEntity.set(`${domain}|${entityKey}`, busy);
+        return Promise.resolve();
+    }
+
+    recallBusy(domain: string, entityKey: string) {
+        return Promise.resolve(
+            this.busyByEntity.get(`${domain}|${entityKey}`) ?? null,
+        );
+    }
 
     markPending(domain: string, entityKey: string, launch: XoLaunch) {
         const key = `${domain}|${entityKey}`;

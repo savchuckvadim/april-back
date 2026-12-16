@@ -70,6 +70,9 @@ const makeRedis = () => {
             pipeline: batch,
             mget: (...keys: string[]) =>
                 Promise.resolve(keys.map(key => strings.get(key) ?? null)),
+            get: (key: string) => Promise.resolve(strings.get(key) ?? null),
+            set: (key: string, value: string, px: 'PX', ms: number) =>
+                Promise.resolve(commands.set(key, value, px, ms)),
         },
     };
 };
@@ -165,5 +168,44 @@ describe('реестр запусков ХО (Redis)', () => {
         ).resolves.toBeUndefined();
         expect(await broken.pending(DOMAIN, ['company:1'])).toBeNull();
         expect((await broken.lastDone(DOMAIN, ['company:1'])).size).toBe(0);
+    });
+});
+
+/**
+ * Режим «клиент в работе» из запроса — для досылки подстраховкой (она читает
+ * только карточку): помнится неделю, читается по карточке, сбой Redis — null.
+ */
+describe('реестр запусков ХО — режим «клиент в работе»', () => {
+    it('запомненный режим читается по карточке и живёт неделю', async () => {
+        const redis = makeRedis();
+        const service = makeService(redis);
+
+        await service.rememberBusy(DOMAIN, 'company:117743', 'skip');
+
+        expect(await service.recallBusy(DOMAIN, 'company:117743')).toBe('skip');
+        expect(await service.recallBusy(DOMAIN, 'company:1')).toBeNull();
+        expect(redis.ttl.get(`xo2:launch:${DOMAIN}:company:117743:busy`)).toBe(
+            7 * 24 * 3_600_000,
+        );
+    });
+
+    it('мусор в Redis — null, как «не знаем»', async () => {
+        const redis = makeRedis();
+        redis.strings.set(`xo2:launch:${DOMAIN}:company:5:busy`, 'yes');
+        expect(
+            await makeService(redis).recallBusy(DOMAIN, 'company:5'),
+        ).toBeNull();
+    });
+
+    it('Redis не ответил — запись молча пропущена, чтение даёт null', async () => {
+        const broken = new XoLaunchRegistryService({
+            getClient: () => {
+                throw new Error('ECONNREFUSED');
+            },
+        } as never);
+        await expect(
+            broken.rememberBusy(DOMAIN, 'company:1', 'assign'),
+        ).resolves.toBeUndefined();
+        expect(await broken.recallBusy(DOMAIN, 'company:1')).toBeNull();
     });
 });

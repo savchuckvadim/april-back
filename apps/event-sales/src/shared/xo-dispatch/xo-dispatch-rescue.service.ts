@@ -264,6 +264,16 @@ export class XoDispatchRescueService {
         item: XoRescueRow,
         warnings: string[],
     ): Promise<boolean> {
+        /*
+         * Режим «клиент в работе» исходного запуска (адрес вебхука) — из
+         * реестра запусков: карточка его не хранит, а досылать надо в том же
+         * режиме, в каком пришёл запуск. Записи нет — режим из поля
+         * карточки, иначе force (ревью 16.12.2026).
+         */
+        const busy = await this.launches.recallBusy(
+            domain,
+            xoLaunchEntityKey(entityType, item.entityId),
+        );
         const resolution = resolveColdCallData({
             hook: {
                 entityType:
@@ -271,6 +281,7 @@ export class XoDispatchRescueService {
                         ? EnumColdCallEntityType.COMPANY
                         : EnumColdCallEntityType.DEAL,
                 entityId: String(item.entityId),
+                busy: busy ?? undefined,
                 // force НЕ задаём: резолвер возьмёт «ОП ХО с очищением?» из
                 // карточки — крон повторяет то, что выбрал отправивший, а
                 // пустое поле даёт дефолт хука (N). Решение владельца
