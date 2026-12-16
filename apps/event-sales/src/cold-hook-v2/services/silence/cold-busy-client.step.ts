@@ -4,6 +4,8 @@ import {
     XO_START_BUSY_DUPLICATE_TASK,
     XoStartBusyDuplicateTask,
 } from '@lib/portal-lib/store/app-settings/portal-app-settings.schema';
+import { getErrorDetails } from '@/shared';
+import { ActiveStaffService } from '../../../shared/active-staff/active-staff.service';
 import { UserNameResolver } from '../../../shared/lead-request/user-name.resolver';
 import {
     buildColdBusyDuplicateNote,
@@ -65,6 +67,7 @@ export class ColdBusyClientStep {
         private readonly domain: string,
         private readonly bitrix: BitrixService,
         private readonly userNames: UserNameResolver,
+        private readonly staff: Pick<ActiveStaffService, 'activeUserIds'>,
         readonly options: ColdBusyClientOptions,
     ) {}
 
@@ -106,6 +109,13 @@ export class ColdBusyClientStep {
         if (!worker || !baseDeal) {
             this.logger.log(
                 `[v2] hook=${target.hookKey}: busy=assign: открытые основные без ответственного — клиент свободен, обычный старт`,
+            );
+            return { kind: 'free' };
+        }
+        if (!(await this.isActive(worker.responsibleId))) {
+            this.logger.log(
+                `[v2] hook=${target.hookKey}: busy=assign: ответственный основной #${worker.responsibleId} ` +
+                    'не работает (аккаунт выключен или отдел неработающих) — клиент свободен, обычный старт по force',
             );
             return { kind: 'free' };
         }
@@ -152,5 +162,27 @@ export class ColdBusyClientStep {
                 },
             },
         };
+    }
+
+    /**
+     * Работает ли сотрудник (`ActiveStaffService`: аккаунт включён и не в
+     * отделе неработающих). Уволенному звонок не ставим — его клиент
+     * свободен. Портал не ответил — считаем работающим: ошибиться в сторону
+     * «ничего не трогать» дешевле, чем забрать клиента у работающего.
+     */
+    private async isActive(userId: number): Promise<boolean> {
+        try {
+            const active = await this.staff.activeUserIds(
+                this.domain,
+                this.bitrix,
+                [userId],
+            );
+            return active.has(userId);
+        } catch (error) {
+            this.logger.warn(
+                `[v2] проверка активности сотрудника #${userId} не удалась — считаем работающим (${getErrorDetails(error).message})`,
+            );
+            return true;
+        }
     }
 }

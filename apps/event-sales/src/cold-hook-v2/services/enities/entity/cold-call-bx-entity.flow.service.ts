@@ -5,6 +5,7 @@ import { EnumColdCallEntityType } from '../../../dto/cold.dto';
 import { Logger } from '@nestjs/common';
 import { SalesBatchGroupBuffer as ColdHookBatchGroupBuffer } from '../../../../shared/batch';
 import { BitrixDateTime } from '@lib/shared/lib/date';
+import { ColdEntityCodesEnum } from './cold-entity.type';
 
 /** Данные события холодного старта, общие для всех писателей. */
 export interface IColdCallEventData {
@@ -31,7 +32,12 @@ export class ColdCallBxEntityFlowService {
         private readonly reassignOwner: boolean = true,
     ) {}
 
-    flow(data: IColdCallBxEntityData, buffer: ColdHookBatchGroupBuffer) {
+    /** `only` — писать лишь эти поля (режим «клиент в работе»: только история). */
+    flow(
+        data: IColdCallBxEntityData,
+        buffer: ColdHookBatchGroupBuffer,
+        only?: readonly ColdEntityCodesEnum[],
+    ) {
         const { name, deadline, responsibleId, xoCreated, entity, entityType } =
             data;
         if (!entity) return;
@@ -54,12 +60,20 @@ export class ColdCallBxEntityFlowService {
          * менеджерами).
          */
         const nextValues = {
-            ...eventEntity.getNextValues(),
+            ...eventEntity.getNextValues(only),
             ...(this.reassignOwner && Number(responsibleId) > 0
                 ? { ASSIGNED_BY_ID: String(responsibleId) }
                 : {}),
         };
 
+        // Режим «только история»: писать нечего — обновления нет. Обычный
+        // старт шлёт update как и раньше, даже пустой (поведение не меняем).
+        if (only && !Object.keys(nextValues).length) {
+            this.logger.log(
+                `[entity] ${entityType}.update id=${entity.ID}: писать нечего — пропуск`,
+            );
+            return;
+        }
         this.logger.log(
             `[DEADLINE][entity][SEND] ${entityType}.update id=${entity.ID} ` +
                 `cmdKey=${eventPrefix}${entityType}_${entity.ID} ` +

@@ -2,6 +2,7 @@ import { PBXService } from '@/modules/pbx/pbx.service';
 import { PbxPresentationSmartService } from '@lib/portal-lib/pbx/pbx-presentation-smart';
 import { PbxZprSmartService } from '@lib/portal-lib/pbx/pbx-zpr-smart';
 import { UserNameResolver } from '../../../shared/lead-request/user-name.resolver';
+import { ActiveStaffService } from '../../../shared/active-staff/active-staff.service';
 import {
     PortalAppSettingsService,
     XO_START_BASE_DEAL_TITLE_MODE,
@@ -309,6 +310,8 @@ const makeHandler = (
         xoStartBaseDealTitle: XO_START_BASE_DEAL_TITLE_MODE.default,
     },
     launches: InMemoryLaunchRegistry = new InMemoryLaunchRegistry(),
+    /** Сотрудники, которые не работают (аккаунт выключен, отдел неработающих). */
+    inactiveStaff: number[] = [],
 ) => {
     const { bitrix, journal } = makeBitrix(world);
     const pbx = {
@@ -341,6 +344,14 @@ const makeHandler = (
                 : Promise.reject(new Error('redis down')),
         ),
     } as unknown as PortalAppSettingsService;
+    const activeStaff = {
+        activeUserIds: jest.fn(
+            (_domain: string, _bitrix: unknown, ids: number[]) =>
+                Promise.resolve(
+                    new Set(ids.filter(id => !inactiveStaff.includes(id))),
+                ),
+        ),
+    } as unknown as ActiveStaffService;
     const handler = new ColdHooksHandlerV2Service(
         pbx,
         presSmart,
@@ -348,6 +359,7 @@ const makeHandler = (
         names,
         appSettings,
         launches as unknown as XoLaunchRegistryService,
+        activeStaff,
     );
     return { handler, journal, bitrix, launches };
 };
@@ -1695,18 +1707,12 @@ describe('ColdHooksHandlerV2Service — клиент в работе, поста
         expect(of(journal, 'task.complete')).toEqual([]);
         expect(of(journal, 'item.update')).toEqual([]);
         expect(of(journal, 'contact.update')).toEqual([]);
-        const base = baseUpdate(journal);
-        expect(base).toBeDefined();
-        expect(base).not.toHaveProperty('ASSIGNED_BY_ID');
-        expect(base).not.toHaveProperty('STAGE_ID');
-        expect(base).not.toHaveProperty('CATEGORY_ID');
-        // Поля события на основной пишутся: звонок добавляется к работе.
-        expect(base).toHaveProperty('UF_CRM_XO_DATE');
-        const companyEvent = of(journal, 'company.update').find(
-            ([, key]) => key === 'xo_hook_update_event_entity_company_7',
-        )?.[3] as Row;
-        expect(companyEvent).toBeDefined();
-        expect(companyEvent).not.toHaveProperty('ASSIGNED_BY_ID');
+        // Основная и компания работающего не трогаются: в слепке нет полей
+        // истории, а больше в этом режиме писать нечего.
+        expect(baseUpdate(journal)).toBeUndefined();
+        expect(of(journal, 'company.update').map(([, key]) => key)).toEqual([
+            'xo2_sent_h1',
+        ]);
 
         // Новая работа — на работающего (448), а не на ответственного из хука (447).
         expect(journal).toContainEqual([
@@ -1860,7 +1866,8 @@ describe('ColdHooksHandlerV2Service — клиент в работе, поста
         expect(of(journal, 'task.add')[0][2]).toMatchObject({
             RESPONSIBLE_ID: 448,
         });
-        expect(baseUpdate(journal)).not.toHaveProperty('ASSIGNED_BY_ID');
+        // Основная работающего не тронута (полей истории в слепке нет).
+        expect(baseUpdate(journal)).toBeUndefined();
     });
 
     it('основная без ответственного — клиент свободен: обычный старт на ответственного из хука', async () => {
@@ -1881,7 +1888,7 @@ describe('ColdHooksHandlerV2Service — клиент в работе, поста
         expect(of(journal, 'task.add')[0][2]).toMatchObject({
             RESPONSIBLE_ID: 447,
         });
-        expect(baseUpdate(journal)).not.toHaveProperty('STAGE_ID');
+        expect(baseUpdate(journal)).toBeUndefined();
     });
 
     it('busy=take — как force=Y: чужая работа закрывается, основная переходит ответственному хука', async () => {
@@ -1907,5 +1914,111 @@ describe('ColdHooksHandlerV2Service — клиент в работе, поста
             ASSIGNED_BY_ID: '447',
             STAGE_ID: 'C17:PREPARATION',
         });
+    });
+});
+
+/**
+ * Границы режима assign: уволенный «работающий» и повтор запуска после
+ * обхода (ревью 16.12.2026).
+ */
+describe('ColdHooksHandlerV2Service — клиент в работе: границы режима', () => {
+    const world = (): World => ({
+        companies: [{ ID: '7', TITLE: 'ООО Ромашка' }],
+        deals: [
+            {
+                ID: '500',
+                CATEGORY_ID: '17',
+                STAGE_ID: 'C17:WARM',
+                COMPANY_ID: '7',
+                ASSIGNED_BY_ID: '448',
+            },
+        ],
+        tasks: [
+            { id: '31', ufCrmTask: ['CO_7', 'D_500'], responsibleId: '448' },
+        ],
+        items: {},
+    });
+
+    it('ответственный основной не работает — клиент свободен: обычный старт по force (N — уступка)', async () => {
+        const { handler, journal } = makeHandler(
+            world(),
+            undefined,
+            undefined,
+            [448],
+        );
+        await handler.handleHooks('d.b24.ru', {
+            h1: {
+                ...hook(
+                    EnumColdCallEntityType.COMPANY,
+                    '7',
+                    EnumColdCallForce.N,
+                ),
+                busy: 'assign',
+            },
+        });
+
+        expect(of(journal, 'task.add')).toEqual([]);
+        expect(JSON.stringify(of(journal, 'timeline.add'))).toContain(
+            'Холодный старт уступлен',
+        );
+    });
+
+    it('ответственный основной не работает, force=Y — клиента забирают, как у уволенного', async () => {
+        const { handler, journal } = makeHandler(
+            world(),
+            undefined,
+            undefined,
+            [448],
+        );
+        await handler.handleHooks('d.b24.ru', {
+            h1: {
+                ...hook(
+                    EnumColdCallEntityType.COMPANY,
+                    '7',
+                    EnumColdCallForce.Y,
+                ),
+                busy: 'assign',
+            },
+        });
+
+        expect(of(journal, 'task.add')[0][2]).toMatchObject({
+            RESPONSIBLE_ID: 447,
+        });
+        expect(of(journal, 'task.complete').map(([, , id]) => id)).toEqual([
+            31,
+        ]);
+    });
+
+    it('обход завершает запуск: повтор, принятый пока шёл первый, не выполняется и не забирает клиента', async () => {
+        const { handler, journal } = makeHandler(world());
+        const now = Date.now();
+        const launched = (id: string, acceptedAt: number): IColdCallData => ({
+            ...hook(EnumColdCallEntityType.COMPANY, '7', EnumColdCallForce.Y),
+            busy: 'skip',
+            launch: { id, acceptedAt },
+        });
+
+        await handler.handleHooks('d.b24.ru', {
+            h1: launched('L1', now - 60_000),
+        });
+        const from = journal.length;
+        // Повтор без busy в запросе — поле карточки уже очищено первым окном.
+        await handler.handleHooks('d.b24.ru', {
+            h2: {
+                ...hook(
+                    EnumColdCallEntityType.COMPANY,
+                    '7',
+                    EnumColdCallForce.Y,
+                ),
+                launch: { id: 'L2', acceptedAt: now - 30_000 },
+            },
+        });
+        const second = journal.slice(from);
+
+        expect(of(second, 'task.add')).toEqual([]);
+        expect(of(second, 'task.complete')).toEqual([]);
+        expect(JSON.stringify(of(second, 'timeline.add'))).toContain(
+            XO_LAUNCH_REPEAT_NOTE,
+        );
     });
 });

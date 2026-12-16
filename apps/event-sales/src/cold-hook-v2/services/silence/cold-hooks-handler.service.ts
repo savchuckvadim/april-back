@@ -28,6 +28,8 @@ import { BitrixEntityType } from '@lib/bitrix/domain/enums/bitrix-constants.enum
 import { XoDispatchMarkerModel } from '../../../shared/xo-dispatch/xo-dispatch-marker.model';
 import { XO_INTENT_FIELD_CODES } from '@lib/portal-lib/pbx/pbx-lead-request/type/pbx-xo-event.enum';
 import { EnumColdCallEntityType } from '../../dto/cold.dto';
+import { ActiveStaffService } from '../../../shared/active-staff/active-staff.service';
+import { XoIntentModel } from '../../../lead-request/intake/xo-intent.model';
 import dayjs from 'dayjs';
 import {
     buildColdStartPushes,
@@ -107,6 +109,7 @@ export class ColdHooksHandlerV2Service {
         private readonly userNames: UserNameResolver,
         private readonly appSettings: PortalAppSettingsService,
         private readonly launches: XoLaunchRegistryService,
+        private readonly activeStaff: ActiveStaffService,
     ) {
         this.logger.log('Cold Hooks Silence Handler initialized');
     }
@@ -156,6 +159,7 @@ export class ColdHooksHandlerV2Service {
                 domain,
                 bitrix,
                 this.userNames,
+                this.activeStaff,
                 await this.busyClientOptions(domain),
             );
             const useCase = new ColdCallV2UseCase(
@@ -188,6 +192,7 @@ export class ColdHooksHandlerV2Service {
                 repeated,
                 redelivered,
             } = await gate.split(resolved);
+            this.warnBusyFieldMissing(domain, PortalModel, targets);
             const prepared: PreparedTarget[] = [];
             /**
              * Цели, которые не выполняются, но хук ОТРАБОТАЛ: не хватило
@@ -200,8 +205,13 @@ export class ColdHooksHandlerV2Service {
                     target,
                     note: XO_LAUNCH_REPEAT_NOTE,
                 }));
-            /** Хуки, по которым обзвон не поставлен из-за занятости клиента (обход либо задача уже есть). */
-            const skippedBusy: string[] = [];
+            /**
+             * Хуки, по которым обзвон не поставлен из-за занятости клиента
+             * (обход либо задача уже есть). Хук отработал и сказал результат:
+             * запуск завершён (markDone), иначе повтор, принятый в этом окне,
+             * пошёл бы следующим окном уже по стёртому полю режима.
+             */
+            const skippedBusy: ColdTarget[] = [];
             /** Создали работу или уступили чужой — запуск завершён. */
             const completed: ColdTarget[] = [];
             /**
@@ -266,14 +276,16 @@ export class ColdHooksHandlerV2Service {
                 );
                 const fieldName = markers.fieldName('sentAt');
                 const entityId = Number(target.hook.entityId);
-                if (!fieldName || !Number.isFinite(entityId) || entityId <= 0) {
-                    return;
-                }
-                const stamp = dayjs()
-                    .tz(PortalModel.getTimezone())
-                    .format('DD.MM.YYYY HH:mm:ss');
+                if (!Number.isFinite(entityId) || entityId <= 0) return;
                 const cmd = `xo2_sent_${target.hookKey}`;
-                const fields: Record<string, string> = { [fieldName]: stamp };
+                const fields: Record<string, string> = {};
+                // Метки подстраховки на портале может не быть — разовые
+                // признаки запуска ниже сбрасываются всё равно.
+                if (fieldName) {
+                    fields[fieldName] = dayjs()
+                        .tz(PortalModel.getTimezone())
+                        .format('DD.MM.YYYY HH:mm:ss');
+                }
                 /*
                  * «ОП ХО с очищением?» — разовый выбор отправившего: после
                  * отработки сбрасываем, иначе следующий ХО по карточке
@@ -297,6 +309,7 @@ export class ColdHooksHandlerV2Service {
                 if (busyField) {
                     fields[PortalModel.getFieldBitrixId(busyField)] = '';
                 }
+                if (!Object.keys(fields).length) return;
                 buffer.queue(() =>
                     entityType === 'company'
                         ? bitrix.batch.company.update(
@@ -437,10 +450,14 @@ export class ColdHooksHandlerV2Service {
             );
             // Только после записи: упавший flush — не завершение, следующий
             // запуск по этим клиентам должен отработать как обычно.
-            await gate.markDone(completed);
+            await gate.markDone([...completed, ...skippedBusy]);
 
             // ===== Фаза 3: push — напрямую, когда всё уже записано =====
+            // Сбой записи — push не шлём: «вам поставлен обзвон» без обзвона
+            // (и «у вас забрали» без закрытия) ввёл бы людей в заблуждение.
+            const failedKeys = new Set(failed.map(item => item.hookKey));
             for (const item of prepared) {
+                if (failedKeys.has(item.target.hookKey)) continue;
                 await notify.send(buildColdStartPushes(item.noteInput));
             }
 
@@ -497,7 +514,7 @@ export class ColdHooksHandlerV2Service {
             addressedXo: ColdAddressedXoV2Service;
             prepared: PreparedTarget[];
             incomplete: { target: ColdTarget; note: string }[];
-            skippedBusy: string[];
+            skippedBusy: ColdTarget[];
             busyStep: ColdBusyClientStep;
         },
     ): Promise<void> {
@@ -549,6 +566,13 @@ export class ColdHooksHandlerV2Service {
             ...target,
             hook: resolution.data,
         };
+        if (resolved.hook.busyMode) {
+            // Откуда режим (запрос или поле) — видно в журнале до решения.
+            this.logger.log(
+                `[v2] hook=${resolved.hookKey} ${this.describe(resolved)}: ` +
+                    `busy=${resolved.hook.busyMode} | ${resolution.signals.join('; ')}`,
+            );
+        }
         const relations = await ctx.collector.collect(resolved, ctx.smarts);
         /*
          * Клиент в работе (`busy=skip` / `assign`): решаем ДО `force` и до
@@ -560,7 +584,7 @@ export class ColdHooksHandlerV2Service {
         const verdict = await ctx.busyStep.decide(resolved, relations);
         if (verdict.kind === 'skipped') {
             ctx.incomplete.push({ target, note: verdict.note });
-            ctx.skippedBusy.push(target.hookKey);
+            ctx.skippedBusy.push(target);
             return;
         }
         if (verdict.kind === 'assign') {
@@ -713,6 +737,35 @@ export class ColdHooksHandlerV2Service {
             );
             return COLD_BUSY_CLIENT_DEFAULT_OPTIONS;
         }
+    }
+
+    /**
+     * Режим «клиент в работе» задан в запросе, а поля «ОП ХО: клиент в
+     * работе» на портале нет: из карточки режим не прочитать, и досылка
+     * подстраховкой пойдёт по force (alfacentr: force=Y — забирать). Один
+     * раз на окно, в Telegram.
+     */
+    private warnBusyFieldMissing(
+        domain: string,
+        PortalModel: PortalModel,
+        targets: readonly ColdTarget[],
+    ): void {
+        const usesBusy = targets.some(
+            target => target.hook.busy || String(target.hook.skipBusy) === 'Y',
+        );
+        if (!usesBusy) return;
+        const missing = (['company', 'deal'] as const).filter(entity =>
+            new XoIntentModel(PortalModel, entity)
+                .missingIntentFields()
+                .includes(XO_INTENT_FIELD_CODES.busyMode),
+        );
+        if (!missing.length) return;
+        this.logger.warn(
+            `[v2] поле «ОП ХО: клиент в работе» (op_xo_busy_mode) не установлено на ${missing.join(', ')}: ` +
+                'режим из карточки не читается — подстраховка и реанимация дошлют обзвон по force. ' +
+                'Установите поле кнопкой полей ХО.',
+            { telegram: true, domain },
+        );
     }
 
     /** `assign` — работу клиента не трогаем; иначе обычный старт. */

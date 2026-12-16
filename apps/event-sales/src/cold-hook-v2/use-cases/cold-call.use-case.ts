@@ -26,6 +26,7 @@ import {
     COLD_FLOW_DEFAULT_OPTIONS,
     ColdFlowOptions,
 } from '../lib/cold-flow-options';
+import { KEEP_WORK_ENTITY_CODES } from '../services/enities/entity/cold-entity.type';
 
 export class ColdCallV2UseCase {
     // private readonly logger = new Logger(ColdCallV2UseCase.name);
@@ -113,7 +114,12 @@ export class ColdCallV2UseCase {
                 // с id компании.
                 entityType: EnumColdCallEntityType.COMPANY,
             };
-            entityFlowService.flow(entityFlowData, buffer);
+            // Работающему ставим звонок: в его компанию — только история.
+            entityFlowService.flow(
+                entityFlowData,
+                buffer,
+                options.keepWork ? KEEP_WORK_ENTITY_CODES : undefined,
+            );
         }
         const { baseDealId, xoDealId } = dealsFlowService.flow(
             eventData,

@@ -291,10 +291,14 @@ describe('resolveColdCallData — busy', () => {
         ).toBe('assign');
     });
 
-    it('take выставляет force=Y даже при force=N в запросе и в поле', () => {
-        const fromQuery = resolve({ busy: 'take', force: EnumColdCallForce.N });
-        expect(fromQuery.data?.force).toBe(EnumColdCallForce.Y);
-        expect(fromQuery.signals).toContain('force=Y — из busy=take');
+    it('take: из запроса — force=Y, даже рядом с force=N; из поля — только если запрос про force молчит', () => {
+        const bothInQuery = resolve({
+            busy: 'take',
+            force: EnumColdCallForce.N,
+        });
+        expect(bothInQuery.data?.force).toBe(EnumColdCallForce.Y);
+        expect(bothInQuery.signals).toContain('force=Y — из busy=take');
+
         const fromCard = resolve(
             {},
             {
@@ -304,6 +308,17 @@ describe('resolveColdCallData — busy', () => {
             },
         );
         expect(fromCard.data?.force).toBe(EnumColdCallForce.Y);
+
+        // Поле говорит take, запрос явно force=N — запрос главнее поля.
+        const cardVsQuery = resolve(
+            { force: EnumColdCallForce.N },
+            { ...CARD, UF_CRM_OP_XO_BUSY_MODE: 'take' },
+        );
+        expect(cardVsQuery.data?.force).toBe(EnumColdCallForce.N);
+        expect(cardVsQuery.data?.busyMode).toBe('take');
+        expect(cardVsQuery.signals).toContain(
+            'busy=take из поля не перебивает явный force=N из запроса',
+        );
     });
 
     it('skip и assign force не меняют — его решает прежняя цепочка', () => {

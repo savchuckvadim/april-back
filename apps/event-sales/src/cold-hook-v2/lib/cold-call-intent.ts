@@ -175,8 +175,16 @@ export function resolveColdCallData(params: {
         signals.push(`busy=${busyMode} из поля op_xo_busy_mode`);
     }
     if (busyMode === 'take' && force !== EnumColdCallForce.Y) {
-        force = EnumColdCallForce.Y;
-        signals.push('force=Y — из busy=take');
+        if (hook.force && !hook.busy) {
+            // `take` из карточки против явного force=N из запроса: запрос
+            // главнее поля, как и у остальных данных хука.
+            signals.push(
+                'busy=take из поля не перебивает явный force=N из запроса',
+            );
+        } else {
+            force = EnumColdCallForce.Y;
+            signals.push('force=Y — из busy=take');
+        }
     }
 
     const missing: ColdCallMissingField[] = [];
