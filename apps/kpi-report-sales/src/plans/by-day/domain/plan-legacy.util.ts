@@ -19,7 +19,7 @@ import {
 } from '../../constants/plan-indicators.const';
 import type { PlanUserTargetsDto } from '../../dto/plan-targets.dto';
 import {
-    isPlanFieldValue,
+    isPlannedFieldValue,
     isPlanUserId,
     PLAN_NORM_PERIOD_UNIT,
     PLAN_NORMS_BEGINNING,
@@ -81,8 +81,7 @@ const isPlanned = (value: number | null | undefined): value is number =>
 const isTransferable = (
     userId: number,
     value: number | null | undefined,
-): value is number =>
-    isPlanned(value) && isPlanFieldValue(value) && isPlanUserId(userId);
+): value is number => isPlannedFieldValue(value) && isPlanUserId(userId);
 
 /**
  * Значения полей → личные нормы первого переноса. Пустое, не число или

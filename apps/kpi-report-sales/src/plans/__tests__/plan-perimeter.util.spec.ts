@@ -1,7 +1,6 @@
 import { ForbiddenException } from '@nestjs/common';
 import {
     assertPlanPerimeter,
-    PLAN_NO_PERIMETER,
     PLAN_PORTAL_PERIMETER,
     planPerimeterNorms,
     planPerimeterOf,
@@ -117,6 +116,8 @@ describe('периметр планов — как фронтовой списо
         expect(planPerimeterNorms(PLAN_PORTAL_PERIMETER, norms)).toHaveLength(
             3,
         );
-        expect(planPerimeterUserIds(PLAN_NO_PERIMETER, [25])).toEqual([]);
+        expect(
+            planPerimeterUserIds({ userIds: new Set(), allSales: false }, [25]),
+        ).toEqual([]);
     });
 });

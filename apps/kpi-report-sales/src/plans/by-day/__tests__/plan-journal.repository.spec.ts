@@ -9,7 +9,10 @@ import {
 } from '../constants/plan-days.const';
 import type { PlanJournalRecord } from '../domain/plan-journal.util';
 import type { PlanNormDraft } from '../domain/plan-legacy.util';
-import { PlanJournalRepository } from '../services/plan-journal.repository';
+import {
+    PlanJournalRepository,
+    PlanJournalRowGoneError,
+} from '../services/plan-journal.repository';
 
 const DOMAIN = 'alfacentr.bitrix24.ru';
 const PORTAL_ID = 7n;
@@ -29,24 +32,89 @@ const entry = (userId: number, value: number | null) => ({
 
 const row = (id: bigint, other: string | null) => ({ id, other });
 
-/** Prisma: строки журнала и нормы; транзакция — все операции вместе. */
-function makeRepository(rows: { id: bigint; other: string | null }[] = []) {
+const draft30 = (): PlanNormDraft => ({
+    userId: 25,
+    code: CALLS,
+    unit: 'month',
+    value: 30,
+    validFrom: '2026-12-01',
+    createdBy: 447,
+    createdAt: Date.parse('2026-12-10T09:00:00.000Z'),
+});
+
+interface MemoryState {
+    rows: Set<bigint>;
+    norms: unknown[];
+}
+
+/**
+ * База в памяти с настоящей транзакцией: изменения колбэка видны только
+ * после его успеха, исключение — откат.
+ */
+function memoryDb(rowIds: bigint[]) {
+    const state: MemoryState = { rows: new Set(rowIds), norms: [] };
+    const txOf = (staged: MemoryState) => ({
+        report_settings: {
+            deleteMany: jest.fn(
+                ({ where }: { where: { id: { in: bigint[] } } }) => {
+                    const hit = where.id.in.filter(id => staged.rows.has(id));
+                    hit.forEach(id => staged.rows.delete(id));
+                    return Promise.resolve({ count: hit.length });
+                },
+            ),
+        },
+        kpiPlanNorm: {
+            createMany: jest.fn(({ data }: { data: unknown[] }) => {
+                staged.norms.push(...data);
+                return Promise.resolve({ count: data.length });
+            }),
+        },
+    });
     const prisma = {
+        $transaction: async <T>(
+            work: (tx: ReturnType<typeof txOf>) => Promise<T>,
+        ): Promise<T> => {
+            const staged: MemoryState = {
+                rows: new Set(state.rows),
+                norms: [...state.norms],
+            };
+            const result = await work(txOf(staged));
+            state.rows = staged.rows;
+            state.norms = staged.norms;
+            return result;
+        },
+    };
+    return { state, prisma };
+}
+
+/**
+ * Prisma: строки журнала и нормы; интерактивная транзакция — колбэк
+ * получает тот же клиент (tx).
+ */
+function makeRepository(
+    rows: { id: bigint; other: string | null }[] = [],
+    deleted = rows.length,
+) {
+    const client = {
         report_settings: {
             create: jest.fn().mockResolvedValue({}),
             findFirst: jest
                 .fn()
                 .mockResolvedValue(rows.length ? { id: rows[0].id } : null),
             findMany: jest.fn().mockResolvedValue(rows),
-            deleteMany: jest.fn().mockResolvedValue({ count: rows.length }),
+            deleteMany: jest.fn().mockResolvedValue({ count: deleted }),
         },
         kpiPlanNorm: {
             createMany: jest.fn(({ data }: { data: unknown[] }) =>
                 Promise.resolve({ count: data.length }),
             ),
         },
-        $transaction: jest.fn((operations: Promise<unknown>[]) =>
-            Promise.all(operations),
+    };
+    const prisma = {
+        ...client,
+        $transaction: jest.fn(
+            (work: (tx: typeof client) => Promise<unknown>): Promise<unknown> =>
+                work(client),
         ),
     };
     const repository = new PlanJournalRepository(prisma as never);
@@ -126,8 +194,8 @@ describe('PlanJournalRepository — строки журнала старых с�
         ).toHaveLength(3);
     });
 
-    it('применение строки: её нормы и удаление — одной транзакцией; момент создания нормы — момент сохранения', async () => {
-        const { repository, prisma } = makeRepository();
+    it('применение строки: удаление строки и её нормы — одной интерактивной транзакцией (сначала удаление); момент создания нормы — момент сохранения', async () => {
+        const { repository, prisma } = makeRepository([row(1n, '{}')]);
         const savedAt = Date.parse('2026-12-10T09:00:00.000Z');
         const drafts: PlanNormDraft[] = [
             {
@@ -147,11 +215,14 @@ describe('PlanJournalRepository — строки журнала старых с�
         ).resolves.toBe(1);
 
         expect(prisma.$transaction).toHaveBeenCalledTimes(1);
-        const [operations] = prisma.$transaction.mock.calls[0];
-        expect(operations).toHaveLength(2);
         expect(prisma.report_settings.deleteMany).toHaveBeenCalledWith({
             where: { ...JOURNAL_WHERE, id: { in: [1n] } },
         });
+        expect(
+            prisma.report_settings.deleteMany.mock.invocationCallOrder[0],
+        ).toBeLessThan(
+            prisma.kpiPlanNorm.createMany.mock.invocationCallOrder[0],
+        );
         const [{ data }] = prisma.kpiPlanNorm.createMany.mock.calls[0] as [
             { data: { createdAt: Date; updatedAt: Date; portalId: bigint }[] },
         ];
@@ -160,18 +231,42 @@ describe('PlanJournalRepository — строки журнала старых с�
         expect(data[0].portalId).toBe(PORTAL_ID);
     });
 
-    it('строка без новых норм (повтор, битая) — только удаление, без транзакции', async () => {
-        const { repository, prisma } = makeRepository();
+    it('строка без новых норм (повтор, битая) — только удаление', async () => {
+        const { repository, prisma } = makeRepository([row(2n, '{}')]);
 
         await expect(
             repository.apply(PORTAL_ID, [], [2n], new Date()),
         ).resolves.toBe(0);
 
-        expect(prisma.$transaction).not.toHaveBeenCalled();
         expect(prisma.kpiPlanNorm.createMany).not.toHaveBeenCalled();
         expect(prisma.report_settings.deleteMany).toHaveBeenCalledWith({
             where: { ...JOURNAL_WHERE, id: { in: [2n] } },
         });
+    });
+
+    it('строку уже удалил другой процесс (удалено 0) — откат: PlanJournalRowGoneError, нормы не создаются', async () => {
+        const { repository, prisma } = makeRepository([], 0);
+
+        await expect(
+            repository.apply(PORTAL_ID, [draft30()], [1n], new Date()),
+        ).rejects.toBeInstanceOf(PlanJournalRowGoneError);
+        expect(prisma.kpiPlanNorm.createMany).not.toHaveBeenCalled();
+    });
+
+    it('два процесса с истёкшим замком применяют одну строку — нормы создаются один раз (транзакция второго откатывается)', async () => {
+        const db = memoryDb([1n]);
+        const first = new PlanJournalRepository(db.prisma as never);
+        const second = new PlanJournalRepository(db.prisma as never);
+
+        await expect(
+            first.apply(PORTAL_ID, [draft30()], [1n], new Date()),
+        ).resolves.toBe(1);
+        await expect(
+            second.apply(PORTAL_ID, [draft30()], [1n], new Date()),
+        ).rejects.toBeInstanceOf(PlanJournalRowGoneError);
+
+        expect(db.state.norms).toHaveLength(1);
+        expect([...db.state.rows]).toEqual([]);
     });
 
     it('есть ли ждущие строки и очистка (сброс отметки переноса) — только журнал этого портала', async () => {

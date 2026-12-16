@@ -22,8 +22,6 @@ const messageOf = (error: unknown): string =>
 export interface PlanMirrorEnqueueOptions {
     /** Отложить на столько (замок портала занят, календарь не готов). */
     delayMs?: number;
-    /** С какого момента задача откладывается из-за календаря (ISO 8601). */
-    calendarSince?: string;
 }
 
 /**
@@ -33,7 +31,15 @@ export interface PlanMirrorEnqueueOptions {
  * достаточно одной ждущей: jobId — портал и номер круга, повторная
  * постановка в том же круге — та же задача. Воркер, начиная запись,
  * открывает новый круг (`beginRound`): правка во время записи ставит новую
- * задачу (она дождётся замка), а не сливается с идущей. Сбой постановки
+ * задачу (она дождётся замка), а не сливается с идущей.
+ *
+ * Отсрочка воркером (замок занят, календарь не готов) ставится так же —
+ * jobId текущего круга: он больше круга идущей задачи воркера (с ней не
+ * совпадёт), а с ждущей задачей того же круга (правка, отсрочка другого
+ * воркера) сливается. Слилась с неотложенной задачей правки — та
+ * выполнится сразу и при сбое отложится сама; момент первого отказа
+ * календаря не в данных задачи (Redis по порталу,
+ * PlanMirrorCalendarWaitService) — слияние его не теряет. Сбой постановки
  * правку не отменяет — warn, ночное зеркало догонит.
  */
 @Injectable()
@@ -56,9 +62,7 @@ export class PlanMirrorQueue {
             await this.dispatcher.dispatch<PlanMirrorJob>(
                 QueueNames.SALES_KPI_REPORT,
                 JobNames.SALES_KPI_PLAN_MIRROR,
-                options.calendarSince
-                    ? { domain, kind, calendarSince: options.calendarSince }
-                    : { domain, kind },
+                { domain, kind },
                 planMirrorJobId(domain, round),
                 options.delayMs
                     ? { ...PLAN_MIRROR_JOB_OPTIONS, delay: options.delayMs }

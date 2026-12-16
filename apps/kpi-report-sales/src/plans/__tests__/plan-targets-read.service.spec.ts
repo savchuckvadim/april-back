@@ -12,20 +12,24 @@ const DOMAIN = 'alfacentr.bitrix24.ru';
 const CALLS = PLAN_INDICATOR_CODES.calls_done;
 const SALES = PLAN_INDICATOR_CODES.sales_count;
 
-/** План по нормам: звонки за квартал 99.6, продажи за месяц — нормы нет. */
-const planFor = (request: PlanPeriodRequest) => ({
+/** План по нормам: звонки за квартал (по умолчанию 99.6), продажи — нормы нет. */
+const planFor = (callsPlan: number) => (request: PlanPeriodRequest) => ({
     from: request.from,
     to: request.to,
     users: request.userIds.map(userId => ({
         userId,
         values: (request.codes ?? []).map(code => ({
             code,
-            plan: code === CALLS ? 99.6 : null,
+            plan: code === CALLS ? callsPlan : null,
         })),
     })),
 });
 
-function makeService(options: { enabled: boolean; calcError?: Error }) {
+function makeService(options: {
+    enabled: boolean;
+    calcError?: Error;
+    callsPlan?: number;
+}) {
     const getUsers = jest.fn().mockResolvedValue({
         result: [{ ID: '25', [planIndicatorUfName(CALLS)]: '33' }],
     });
@@ -41,7 +45,9 @@ function makeService(options: { enabled: boolean; calcError?: Error }) {
             (_domain: string, requests: readonly PlanPeriodRequest[]) =>
                 options.calcError
                     ? Promise.reject(options.calcError)
-                    : Promise.resolve(requests.map(planFor)),
+                    : Promise.resolve(
+                          requests.map(planFor(options.callsPlan ?? 99.6)),
+                      ),
         ),
     };
     const config = {
@@ -127,5 +133,19 @@ describe('PlanTargetsReadService — targets/get старого окна', () =>
         expect(String(mocks.warn.mock.calls[0][0])).toContain(
             'отдаются поля пользователя',
         );
+    });
+
+    it('включено, план по нормам больше потолка поля (2³¹ − 1) — пусто, warn и тревога; полей не читает', async () => {
+        const mocks = makeService({ enabled: true, callsPlan: 3_000_000_000 });
+
+        const targets = await mocks.service.get(DOMAIN, [25]);
+
+        expect(valueOf(targets, 25, CALLS)).toBeNull();
+        expect(mocks.getUsers).not.toHaveBeenCalled();
+        expect(mocks.warn).toHaveBeenCalledTimes(1);
+        const [text, meta] = mocks.warn.mock.calls[0] as [string, unknown];
+        expect(text).toContain('больше потолка поля плана пользователя');
+        expect(text).toContain(`сотрудник 25, ${CALLS} = 3000000000`);
+        expect(meta).toEqual({ telegram: true, domain: DOMAIN });
     });
 });

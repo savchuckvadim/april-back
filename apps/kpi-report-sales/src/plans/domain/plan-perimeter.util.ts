@@ -37,15 +37,6 @@ export const PLAN_PORTAL_PERIMETER: PlanPerimeter = Object.freeze({
     allSales: true,
 });
 
-/**
- * Пустой периметр — ничего не видно (планы по дням выключены: право не
- * проверялось, ответ «выключено» без данных).
- */
-export const PLAN_NO_PERIMETER: PlanPerimeter = Object.freeze({
-    userIds: new Set<number>(),
-    allSales: false,
-});
-
 /** Структура отделов продаж, нужная периметру. */
 export type PlanPerimeterStructure = Pick<
     BxDepartmentStructureResponseDto,

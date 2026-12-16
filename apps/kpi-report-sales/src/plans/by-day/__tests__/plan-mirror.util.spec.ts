@@ -11,6 +11,7 @@ import {
     changedPeriodCodes,
     mirrorPeriods,
     mirrorFieldValue,
+    mirrorOverflows,
     mirrorWrites,
     normTargetsOf,
     sameFieldValue,
@@ -229,6 +230,58 @@ describe('targets/get при включённых планах — то же ч�
                     { code: CALLS, value: 90 },
                     { code: SALES, value: 4 },
                     { code: OFFERS, value: null },
+                ],
+            },
+        ]);
+    });
+});
+
+describe('потолок integer-поля плана (2³¹ − 1)', () => {
+    const INT_MAX = 2_147_483_647;
+    const SUM = PLAN_INDICATOR_CODES.sales_monthly_amount;
+    /** Дневная норма денег за год — больше потолка поля. */
+    const year: PlanPeriodResult = {
+        from: '2026-01-01',
+        to: '2026-12-31',
+        users: [
+            {
+                userId: 25,
+                values: [
+                    { code: SUM, plan: 3_000_000_000.4 },
+                    { code: CALLS, plan: INT_MAX },
+                ],
+            },
+            { userId: 31, values: [{ code: SUM, plan: INT_MAX + 0.6 }] },
+        ],
+    };
+    const fields = [
+        { userId: 25, active: true, values: [] },
+        { userId: 31, active: false, values: [] },
+    ];
+
+    it('зеркало: значение больше потолка не пишется, остальное пишется (ровно потолок — пишется)', () => {
+        expect(mirrorWrites([year], fields)).toEqual([
+            { userId: 25, code: CALLS, value: INT_MAX },
+        ]);
+    });
+
+    it('что не записано — для тревоги: с полями — только активным (как запись), без полей — все', () => {
+        expect(mirrorOverflows([year], fields)).toEqual([
+            { userId: 25, code: SUM, value: 3_000_000_000 },
+        ]);
+        expect(mirrorOverflows([year])).toEqual([
+            { userId: 25, code: SUM, value: 3_000_000_000 },
+            { userId: 31, code: SUM, value: INT_MAX + 1 },
+        ]);
+    });
+
+    it('старое окно: больше потолка — пусто (такое значение окно не сохранит), остальное — по нормам', () => {
+        expect(normTargetsOf([25], [SUM, CALLS], [year])).toEqual([
+            {
+                userId: 25,
+                values: [
+                    { code: SUM, value: null },
+                    { code: CALLS, value: INT_MAX },
                 ],
             },
         ]);

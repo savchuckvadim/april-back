@@ -35,6 +35,15 @@ export interface BxDepartmentStructureOptions {
      * на планы kpi-report-sales), узнаёт о сбое отсюда.
      */
     onForcedVisibilityUnavailable?: (error: unknown) => void;
+    /**
+     * Портальный уровень для рядовых (kpi-sales
+     * `visibility_employee_default`) не прочитался при
+     * `applyEmployeeDefault` — видимость посчитана без него (дефолт мог бы
+     * её расширить, в том числе руководителю ОП). Структура отдаётся как
+     * обычно; вызывающий, которому это важно (периметр планов
+     * kpi-report-sales), узнаёт о сбое отсюда.
+     */
+    onEmployeeDefaultUnavailable?: (error: unknown) => void;
 }
 
 /**
@@ -163,6 +172,7 @@ export class BxDepartmentStructureService {
                     error instanceof Error ? error.message : String(error)
                 }`,
             );
+            options.onEmployeeDefaultUnavailable?.(error);
             return null;
         }
     }

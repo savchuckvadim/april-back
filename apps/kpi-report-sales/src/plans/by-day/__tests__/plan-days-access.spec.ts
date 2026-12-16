@@ -115,7 +115,11 @@ describe('ручки планов по дням — права', () => {
     function makeAccess(
         currentUser: Record<string, unknown> | Error,
         superUser = false,
-        options: { settingsDown?: boolean; salesIds?: number[] } = {},
+        options: {
+            settingsDown?: boolean;
+            defaultDown?: boolean;
+            salesIds?: number[];
+        } = {},
     ) {
         const structure = {
             getStructure: jest.fn(
@@ -126,6 +130,7 @@ describe('ручки планов по дням — права', () => {
                     _reset: boolean,
                     opts: {
                         onForcedVisibilityUnavailable?: (e: unknown) => void;
+                        onEmployeeDefaultUnavailable?: (e: unknown) => void;
                     },
                 ) => {
                     if (currentUser instanceof Error) {
@@ -133,6 +138,11 @@ describe('ручки планов по дням — права', () => {
                     }
                     if (options.settingsDown) {
                         opts.onForcedVisibilityUnavailable?.(
+                            new Error('db down'),
+                        );
+                    }
+                    if (options.defaultDown) {
+                        opts.onEmployeeDefaultUnavailable?.(
                             new Error('db down'),
                         );
                     }
@@ -217,28 +227,70 @@ describe('ручки планов по дням — права', () => {
         ).rejects.toThrow('Не удалось проверить права, повторите позже');
     });
 
-    it('настройки «Отдел продаж» не прочитались и по структуре права нет — 403 «повторите позже»; право по структуре есть — как обычно', async () => {
+    const OP_USER = {
+        userId: 1,
+        headOf: 'op',
+        visibility: 'department',
+        headOfDepartmentIds: [41],
+        subordinateIds: [25],
+    };
+    const UNAVAILABLE = 'Не удалось проверить права, повторите позже';
+
+    it('настройки «Отдел продаж» не прочитались — 403 «повторите позже» и рядовому, и руководителю ОП (периметр молча не сужается)', async () => {
         const member = makeAccess({ headOf: null, visibility: 'own' }, false, {
             settingsDown: true,
         });
         await expect(
             member.service.assertCanEdit('a.bitrix24.ru', '5'),
-        ).rejects.toThrow('Не удалось проверить права, повторите позже');
+        ).rejects.toThrow(UNAVAILABLE);
 
-        const op = makeAccess(
-            {
-                userId: 1,
-                headOf: 'op',
-                visibility: 'department',
-                headOfDepartmentIds: [41],
-                subordinateIds: [25],
-            },
-            false,
-            { settingsDown: true },
-        );
+        const op = makeAccess(OP_USER, false, { settingsDown: true });
         await expect(
             op.service.assertCanEdit('a.bitrix24.ru', '1'),
-        ).resolves.toBeDefined();
+        ).rejects.toThrow(UNAVAILABLE);
+        await expect(
+            op.service.assertCanEditIfKnown(
+                'targets/save',
+                'a.bitrix24.ru',
+                '1',
+            ),
+        ).rejects.toThrow(UNAVAILABLE);
+    });
+
+    it('уровень рядовых kpi-sales не прочитался — руководителю ОП 403 «повторите позже»; рядовому — обычное «нет права» (роль он не поднимает)', async () => {
+        const op = makeAccess(OP_USER, false, { defaultDown: true });
+        await expect(
+            op.service.assertCanEdit('a.bitrix24.ru', '1'),
+        ).rejects.toThrow(UNAVAILABLE);
+
+        const member = makeAccess({ headOf: null, visibility: 'own' }, false, {
+            defaultDown: true,
+        });
+        await expect(
+            member.service.assertCanEdit('a.bitrix24.ru', '5'),
+        ).rejects.toThrow('Менять планы может');
+    });
+
+    it('ЦУП при сбое настроек — как обычно: его периметр весь портал, настройки его не расширят', async () => {
+        const cup = makeAccess(
+            { userId: 3, headOf: 'cup', visibility: 'all' },
+            false,
+            { settingsDown: true, defaultDown: true },
+        );
+
+        await expect(
+            cup.service.assertCanEdit('a.bitrix24.ru', '3'),
+        ).resolves.toEqual({ userIds: null, allSales: true });
+    });
+
+    it('настройки прочитались — руководитель ОП получает свой периметр', async () => {
+        const op = makeAccess(OP_USER);
+
+        const perimeter = await op.service.assertCanEdit('a.bitrix24.ru', '1');
+
+        expect([...(perimeter.userIds ?? [])].sort((a, b) => a - b)).toEqual([
+            1, 25,
+        ]);
     });
 
     it('старые ручки: нет requesterUserId (или null) — без проверки (как на проде); есть — проверка', async () => {

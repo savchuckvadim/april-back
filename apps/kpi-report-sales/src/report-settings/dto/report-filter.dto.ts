@@ -8,10 +8,15 @@ import {
     IsNumber,
     IsOptional,
     IsString,
+    Max,
     Min,
     ValidateIf,
     ValidateNested,
 } from 'class-validator';
+import {
+    REPORT_SETTINGS_USER_ID_MAX,
+    REPORT_SETTINGS_USER_ID_MIN,
+} from '../constants/report-settings.const';
 
 /** Актуальная версия структурного формата сохранённого фильтра. */
 export const REPORT_FILTER_VERSION = 2;
@@ -189,12 +194,18 @@ export class ReportFilterGetRequestDto {
     domain: string;
 
     @ApiProperty({
-        description: 'ID пользователя Bitrix24.',
+        description:
+            'ID пользователя Bitrix24 — ключ его строки настроек. Только ' +
+            'положительное целое: ноль и отрицательные заняты строками ' +
+            'портала (конфиг и состояние планов) — 400.',
         type: Number,
         example: 447,
+        minimum: REPORT_SETTINGS_USER_ID_MIN,
+        maximum: REPORT_SETTINGS_USER_ID_MAX,
     })
     @IsInt()
-    @Min(1)
+    @Min(REPORT_SETTINGS_USER_ID_MIN)
+    @Max(REPORT_SETTINGS_USER_ID_MAX)
     userId: number;
 }
 

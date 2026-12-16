@@ -7,6 +7,7 @@ import { daysInRange } from '@lib/kpi-day-store';
 import { PLAN_INDICATOR_CODE_LIST } from '../../constants/plan-indicators.const';
 import {
     planPerimeterNorms,
+    planPerimeterUserIds,
     type PlanPerimeter,
 } from '../../domain/plan-perimeter.util';
 import {
@@ -50,6 +51,10 @@ import { PlanPeriodService } from './plan-period.service';
  * Чтения планов по дням для ручек: нормы с историей, календарь месяца,
  * план периода для потребителей, первый перенос полей по кнопке.
  * Выключенная настройка — пустой ответ с enabled = false (перенос — 409).
+ * Нормы и календарь настройку сами НЕ читают: её один раз читает ручка
+ * (`enabled`) и по ней зовёт либо пустой ответ (`disabledNorms`,
+ * `disabledCalendar`), либо чтение с проверенным периметром — включение
+ * настройки между двумя чтениями не отдаст данных без периметра.
  * Без bitrix-состояния.
  */
 @Injectable()
@@ -65,9 +70,19 @@ export class PlanDaysQueryService {
         return this.periods.enabled(domain);
     }
 
+    /** Нормы при выключенной настройке: пусто, без права и периметра. */
+    disabledNorms(domain: string): PlanNormsListResponseDto {
+        return {
+            enabled: false,
+            today: this.periods.today(domain),
+            norms: [],
+            catalog: planNormCatalog(),
+        };
+    }
+
     /**
-     * Версии норм в периметре того, кто спрашивает: личные — сотрудников
-     * периметра, «для всех» — все.
+     * Версии норм в периметре того, кто спрашивает (настройка включена —
+     * проверила ручка): личные — сотрудников периметра, «для всех» — все.
      */
     async listNorms(
         domain: string,
@@ -75,9 +90,6 @@ export class PlanDaysQueryService {
     ): Promise<PlanNormsListResponseDto> {
         const today = this.periods.today(domain);
         const catalog = planNormCatalog();
-        if (!(await this.periods.enabled(domain))) {
-            return { enabled: false, today, norms: [], catalog };
-        }
         const portalId = await this.periods.portalReady(domain);
         const norms = planPerimeterNorms(
             perimeter,
@@ -105,12 +117,20 @@ export class PlanDaysQueryService {
         return toNormDto(norm, status);
     }
 
+    /** Календарь при выключенной настройке: пусто, без права и периметра. */
+    disabledCalendar(month: string): PlanCalendarResponseDto {
+        return disabledPlanCalendar(month);
+    }
+
+    /**
+     * Календарь месяца (настройка включена — проверила ручка): только
+     * сотрудники периметра, чужие молча отброшены.
+     */
     async calendar(
         dto: PlanCalendarRequestDto,
+        perimeter: PlanPerimeter,
     ): Promise<PlanCalendarResponseDto> {
-        if (!(await this.periods.enabled(dto.domain))) {
-            return disabledPlanCalendar(dto.month);
-        }
+        const userIds = planPerimeterUserIds(perimeter, dto.userIds);
         const { from, to } = planNormPeriodOf(
             PLAN_NORM_PERIOD_UNIT.month,
             `${dto.month}-01`,
@@ -120,13 +140,13 @@ export class PlanDaysQueryService {
             to,
             true,
             {
-                users: new Set(dto.userIds).size,
+                users: new Set(userIds).size,
                 codes: new Set(dto.codes ?? PLAN_INDICATOR_CODE_LIST).size,
             },
             PLAN_CALENDAR_MAX_DAYS,
         );
         const detailed = await this.periods.calculateDetailed(dto.domain, {
-            userIds: dto.userIds,
+            userIds,
             codes: dto.codes,
             from,
             to,

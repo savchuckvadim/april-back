@@ -16,6 +16,7 @@ import { PlanFieldsSyncService } from './services/plan-fields-sync.service';
 import { PlanJournalRepository } from './services/plan-journal.repository';
 import { PlanJournalService } from './services/plan-journal.service';
 import { PlanLockService } from './services/plan-lock.service';
+import { PlanMirrorCalendarWaitService } from './services/plan-mirror-calendar-wait.service';
 import { PlanMirrorQueue } from './services/plan-mirror.queue';
 import { PlanMirrorService } from './services/plan-mirror.service';
 import { PlanPeriodService } from './services/plan-period.service';
@@ -35,8 +36,9 @@ import { PlansByDayReader } from './services/plans-by-day.reader';
  * цикла модулей нет). BxDepartmentModule — ростер отделов продаж для
  * зеркала (его роуты в приложении уже есть — подключён в корне);
  * QueueModule — постановка зеркала в очередь; RedisModule — замки, кэш
- * расчёта и круги задач зеркала; RuWorkCalendarModule — переносы рабочих
- * дней РФ. Prisma — @Global в корне приложения.
+ * расчёта, круги задач зеркала и момент первого отказа календаря
+ * зеркала; RuWorkCalendarModule — переносы рабочих дней РФ. Prisma —
+ * @Global в корне приложения.
  */
 @Module({
     imports: [
@@ -64,6 +66,7 @@ import { PlansByDayReader } from './services/plans-by-day.reader';
         PlanRosterService,
         PlanMirrorService,
         PlanMirrorQueue,
+        PlanMirrorCalendarWaitService,
         PlanDaysEditService,
         PlanDaysQueryService,
     ],
@@ -78,6 +81,7 @@ import { PlansByDayReader } from './services/plans-by-day.reader';
         PlanRosterService,
         PlanMirrorService,
         PlanMirrorQueue,
+        PlanMirrorCalendarWaitService,
         PlanDaysEditService,
         PlanDaysQueryService,
     ],

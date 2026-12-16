@@ -10,10 +10,13 @@ import {
     PLAN_MIRROR_LOCK_TTL_MS,
     planMirrorLockKey,
 } from '../constants/plan-days.const';
+import { planFieldOverflowAlert } from '../constants/plan-mirror.const';
 import type { PlanPeriodResult } from '../domain/plan-days.types';
 import {
+    mirrorOverflows,
     mirrorPeriods,
     mirrorWrites,
+    type PlanFieldValue,
     type PlanMirrorPeriod,
 } from '../domain/plan-mirror.util';
 import { PlanCalcService } from './plan-calc.service';
@@ -96,8 +99,9 @@ function failureOf(failures: readonly PlanMirrorFailure[]): Error {
  * Периоды (месяц, квартал, год) считаются отдельно со строгим календарём:
  * посчитанные пишутся, упавшие — ошибкой после записи (календарь —
  * `PlanCalendarUnavailableError`, задача отложится; иное — повтор).
- * Запись — строгим батчем (ошибка команды — сбой). Работает только в
- * воркере очереди. Без bitrix-состояния.
+ * Запись — строгим батчем (ошибка команды — сбой). План больше потолка
+ * integer-поля (2³¹ − 1) не пишется — warn и тревога, остальное пишется.
+ * Работает только в воркере очереди. Без bitrix-состояния.
  */
 @Injectable()
 export class PlanMirrorService {
@@ -190,6 +194,7 @@ export class PlanMirrorService {
     ): Promise<PlanMirrorOutcome> {
         const { bitrix } = await this.pbx.init(domain);
         const fields = await new PlanFieldsReader(bitrix).readByIds(userIds);
+        this.warnOverflows(domain, mirrorOverflows(plans, fields));
         const items = mirrorWrites(plans, fields);
         if (!items.length) return NOTHING_WRITTEN;
         await this.locks.extendOrFail(lock, PLAN_MIRROR_LOCK_TTL_MS);
@@ -203,5 +208,17 @@ export class PlanMirrorService {
             { strict: true },
         );
         return { updated, fields: items.length };
+    }
+
+    /** План больше потолка integer-поля: не пишется — warn и тревога. */
+    private warnOverflows(
+        domain: string,
+        overflows: readonly PlanFieldValue[],
+    ): void {
+        if (!overflows.length) return;
+        this.logger.warn(
+            `${PLAN_DAYS_LOG_TAG} ${planFieldOverflowAlert(domain, 'mirror', overflows)}`,
+            { telegram: true, domain },
+        );
     }
 }

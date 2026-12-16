@@ -18,6 +18,7 @@ import {
     PlanMirrorBusyError,
     PlanMirrorService,
 } from '../services/plan-mirror.service';
+import { PlanMirrorCalendarWaitService } from '../services/plan-mirror-calendar-wait.service';
 import { PlanMirrorQueue } from '../services/plan-mirror.queue';
 import { PlanCalendarUnavailableError } from '../services/plan-work-calendar.service';
 import { PlansByDayReader } from '../services/plans-by-day.reader';
@@ -46,13 +47,24 @@ export const PLAN_MIRROR_PROCESS_CONCURRENCY = 0;
  * портала могут взяться одновременно — порядок держит замок портала, а
  * jobId по порталу и кругу не даёт копиться ждущим.
  *
- * Откладывание без счёта попыток и без отметки сбоя (новой задачей):
+ * Откладывание без счёта попыток и без отметки сбоя — постановкой, как
+ * правка (jobId текущего круга): с идущей задачей воркера не совпадёт, с
+ * ждущей задачей того же круга сольётся — у портала одна ждущая:
  *  - замок портала занят — через 30 секунд, без тревоги;
  *  - календарь РФ только запасной или график портала временно не читается
- *    — через 15 минут; так — не дольше 6 часов с первого отказа, затем одна
- *    тревога (поля догонит ночное зеркало, записать сейчас — mirror/run).
+ *    — через 15 минут; так — не дольше 6 часов с первого отказа на портале
+ *    (момент — в Redis, общий для задач портала:
+ *    PlanMirrorCalendarWaitService), затем одна тревога, окно закрывается
+ *    и задача завершается (поля догонит ночное зеркало, записать сейчас —
+ *    mirror/run); следующий отказ открывает новое окно — снова 15-минутные
+ *    отсрочки до 6 часов.
+ * Запись удалась — момент первого отказа календаря стирается.
  * Иная ошибка — Bull повторяет; на последней попытке — тревога: поля не
  * обновлены, зеркало повторится ночью, записать сейчас — ручка mirror/run.
+ * Цепочка задач портала кончилась без записи (последняя попытка упала,
+ * настройку выключили) — момент первого отказа календаря тоже стирается:
+ * иначе следующий отказ через несколько часов застал бы старый момент и
+ * сразу дал тревогу без единой отсрочки.
  */
 @Processor(QueueNames.SALES_KPI_REPORT)
 export class PlanMirrorProcessor {
@@ -62,6 +74,7 @@ export class PlanMirrorProcessor {
         private readonly mirrors: PlanMirrorService,
         private readonly settings: PlansByDayReader,
         private readonly queue: PlanMirrorQueue,
+        private readonly calendarWait: PlanMirrorCalendarWaitService,
     ) {}
 
     @Process({
@@ -74,6 +87,7 @@ export class PlanMirrorProcessor {
             this.logger.log(
                 `${PLAN_DAYS_LOG_TAG} ${domain}: планы по дням выключены — зеркало (${kind}) не пишется`,
             );
+            await this.calendarWait.clear(domain);
             return;
         }
         await this.queue.beginRound(domain);
@@ -88,20 +102,25 @@ export class PlanMirrorProcessor {
                 await this.waitCalendar(job.data, error);
                 return;
             }
-            this.alertIfLast(job, error);
+            if (this.isLastAttempt(job)) {
+                await this.calendarWait.clear(domain);
+                this.alertFailed(job, error);
+            }
             throw error;
         }
+        await this.calendarWait.clear(domain);
     }
 
-    /** Та же задача позже, попытки не тратятся. */
+    /**
+     * Та же задача позже, попытки не тратятся: постановка в текущий круг —
+     * сливается с ждущей задачей портала, если она уже есть.
+     */
     private async postpone(
         data: PlanMirrorJob,
         delayMs: number,
-        calendarSince: string | undefined = data.calendarSince,
     ): Promise<void> {
         const queued = await this.queue.enqueue(data.domain, data.kind, {
             delayMs,
-            calendarSince,
         });
         this.logger.log(
             `${PLAN_DAYS_LOG_TAG} ${data.domain}: зеркало (${data.kind}) — ` +
@@ -112,34 +131,41 @@ export class PlanMirrorProcessor {
     }
 
     /**
-     * Календарь не готов: отложить на 15 минут, пока с первого отказа не
-     * прошло 6 часов; прошло — одна тревога, задача завершается.
+     * Календарь не готов: отложить на 15 минут, пока с первого отказа на
+     * портале не прошло 6 часов; прошло — одна тревога, окно закрывается,
+     * задача завершается (следующий отказ откроет новое окно). Окно уже
+     * закрыл другой воркер (он и поднял тревогу), зеркало записано (ключ
+     * стёрт) или Redis недоступен — без тревоги, отложить.
      */
     private async waitCalendar(
         data: PlanMirrorJob,
         error: PlanCalendarUnavailableError,
     ): Promise<void> {
-        const now = Date.now();
-        const parsed = Date.parse(data.calendarSince ?? '');
-        const since = Number.isFinite(parsed) ? parsed : now;
-        if (now - since < PLAN_MIRROR_CALENDAR_MAX_WAIT_MS) {
-            await this.postpone(
-                data,
-                PLAN_MIRROR_CALENDAR_DELAY_MS,
-                new Date(since).toISOString(),
-            );
+        const now = new Date();
+        const since = await this.calendarWait.since(data.domain, now);
+        const overdue =
+            now.getTime() - since.getTime() >= PLAN_MIRROR_CALENDAR_MAX_WAIT_MS;
+        if (
+            !overdue ||
+            !(await this.calendarWait.closeAfterAlert(data.domain, since))
+        ) {
+            await this.postpone(data, PLAN_MIRROR_CALENDAR_DELAY_MS);
             return;
         }
         this.logger.warn(
-            `${PLAN_DAYS_LOG_TAG} ${planMirrorCalendarAlert(data.domain, data.kind, new Date(since).toISOString(), error.message)}`,
+            `${PLAN_DAYS_LOG_TAG} ${planMirrorCalendarAlert(data.domain, data.kind, since.toISOString(), error.message)}`,
             { telegram: true, domain: data.domain },
         );
     }
 
-    /** Последняя попытка — тревога в журнал и Telegram. */
-    private alertIfLast(job: Job<PlanMirrorJob>, error: unknown): void {
+    /** Эта попытка — последняя: Bull больше не повторит задачу. */
+    private isLastAttempt(job: Job<PlanMirrorJob>): boolean {
+        return job.attemptsMade + 1 >= (job.opts.attempts ?? 1);
+    }
+
+    /** Последняя попытка упала — тревога в журнал и Telegram. */
+    private alertFailed(job: Job<PlanMirrorJob>, error: unknown): void {
         const attempts = job.opts.attempts ?? 1;
-        if (job.attemptsMade + 1 < attempts) return;
         const { domain, kind } = job.data;
         this.logger.warn(
             `${PLAN_DAYS_LOG_TAG} ${planMirrorFailedAlert(domain, kind, attempts, messageOf(error))}`,

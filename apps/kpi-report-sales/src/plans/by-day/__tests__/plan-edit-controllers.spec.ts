@@ -1,7 +1,6 @@
 import { ConflictException, ForbiddenException } from '@nestjs/common';
 import { PLAN_INDICATOR_CODES } from '../../constants/plan-indicators.const';
 import {
-    PLAN_NO_PERIMETER,
     PLAN_PORTAL_PERIMETER,
     type PlanPerimeter,
 } from '../../domain/plan-perimeter.util';
@@ -23,6 +22,8 @@ function makeMocks(options: {
     enabled: boolean;
     canEdit: boolean;
     perimeter?: PlanPerimeter;
+    /** Настройку включили сразу после первого чтения. */
+    enabledAfterRead?: boolean;
 }) {
     const order: string[] = [];
     const edits = {
@@ -63,10 +64,16 @@ function makeMocks(options: {
                 : Promise.reject(new ForbiddenException('нет права'));
         }),
     };
+    const enabled = jest.fn().mockResolvedValue(options.enabled);
+    if (options.enabledAfterRead) {
+        enabled.mockResolvedValueOnce(false).mockResolvedValue(true);
+    }
     const queries = {
-        enabled: jest.fn().mockResolvedValue(options.enabled),
-        listNorms: jest.fn().mockResolvedValue({ enabled: options.enabled }),
-        calendar: jest.fn().mockResolvedValue({ enabled: options.enabled }),
+        enabled,
+        disabledNorms: jest.fn(() => ({ enabled: false, norms: [] })),
+        disabledCalendar: jest.fn(() => ({ enabled: false, users: [] })),
+        listNorms: jest.fn().mockResolvedValue({ enabled: true }),
+        calendar: jest.fn().mockResolvedValue({ enabled: true }),
         normDto: jest.fn().mockResolvedValue({ id: 'n' }),
     };
     const mirrors = { enqueue: jest.fn().mockResolvedValue(true) };
@@ -245,22 +252,20 @@ describe('чтения с причинами отсутствий — тольк
         expect(mocks.queries.calendar).not.toHaveBeenCalled();
     });
 
-    it('календарь: чужие сотрудники молча отбрасываются; нормы — в периметре спрашивающего', async () => {
+    it('календарь и нормы — с периметром спрашивающего (чужих отбрасывает сервис чтения)', async () => {
         const mocks = makeMocks({
             enabled: true,
             canEdit: true,
             perimeter: OP_PERIMETER,
         });
+        const calendar = { ...EDITOR, month: '2026-12', userIds: [77, 25, 31] };
 
-        await mocks.days.calendar({
-            ...EDITOR,
-            month: '2026-12',
-            userIds: [77, 25, 31],
-        });
+        await mocks.days.calendar(calendar);
         await mocks.norms.list(EDITOR);
 
         expect(mocks.queries.calendar).toHaveBeenCalledWith(
-            expect.objectContaining({ userIds: [25, 31] }),
+            calendar,
+            OP_PERIMETER,
         );
         expect(mocks.queries.listNorms).toHaveBeenCalledWith(
             DOMAIN,
@@ -268,16 +273,46 @@ describe('чтения с причинами отсутствий — тольк
         );
     });
 
-    it('выключено — ответ «выключено» без проверки права', async () => {
+    it('выключено — ответ «выключено» без проверки права и без чтения данных', async () => {
         const mocks = makeMocks({ enabled: false, canEdit: false });
 
         await expect(mocks.norms.list(EDITOR)).resolves.toEqual({
             enabled: false,
+            norms: [],
         });
-        expect(mocks.queries.listNorms).toHaveBeenCalledWith(
-            DOMAIN,
-            PLAN_NO_PERIMETER,
-        );
+        await expect(
+            mocks.days.calendar({ ...EDITOR, month: '2026-12', userIds: [25] }),
+        ).resolves.toEqual({ enabled: false, users: [] });
+
+        expect(mocks.queries.disabledNorms).toHaveBeenCalledWith(DOMAIN);
+        expect(mocks.queries.disabledCalendar).toHaveBeenCalledWith('2026-12');
+        expect(mocks.queries.listNorms).not.toHaveBeenCalled();
+        expect(mocks.queries.calendar).not.toHaveBeenCalled();
         expect(mocks.access.assertCanEdit).not.toHaveBeenCalled();
+    });
+
+    it('настройку включили сразу после чтения — настройка читается один раз, данных без права и периметра нет', async () => {
+        const norms = makeMocks({
+            enabled: false,
+            canEdit: false,
+            enabledAfterRead: true,
+        });
+        await expect(norms.norms.list(EDITOR)).resolves.toEqual({
+            enabled: false,
+            norms: [],
+        });
+        expect(norms.queries.enabled).toHaveBeenCalledTimes(1);
+        expect(norms.queries.listNorms).not.toHaveBeenCalled();
+
+        const days = makeMocks({
+            enabled: false,
+            canEdit: false,
+            enabledAfterRead: true,
+        });
+        await expect(
+            days.days.calendar({ ...EDITOR, month: '2026-12', userIds: [77] }),
+        ).resolves.toEqual({ enabled: false, users: [] });
+        expect(days.queries.enabled).toHaveBeenCalledTimes(1);
+        expect(days.queries.calendar).not.toHaveBeenCalled();
     });
 });

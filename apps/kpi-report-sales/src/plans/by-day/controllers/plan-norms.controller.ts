@@ -11,10 +11,7 @@ import {
     PLAN_EDIT_FORBIDDEN_MESSAGE,
     PlanEditAccessService,
 } from '../../services/plan-edit-access.service';
-import {
-    assertPlanPerimeter,
-    PLAN_NO_PERIMETER,
-} from '../../domain/plan-perimeter.util';
+import { assertPlanPerimeter } from '../../domain/plan-perimeter.util';
 import { toNormDto } from '../domain/plan-days.presenter';
 import { PLAN_NORM_STATUS } from '../domain/plan-norm-status.util';
 import { PlanEditorRequestDto } from '../dto/plan-days-common.dto';
@@ -73,9 +70,15 @@ export class PlanNormsController {
     async list(
         @Body() dto: PlanEditorRequestDto,
     ): Promise<PlanNormsListResponseDto> {
-        const perimeter = (await this.queries.enabled(dto.domain))
-            ? await this.access.assertCanEdit(dto.domain, dto.requesterUserId)
-            : PLAN_NO_PERIMETER;
+        // Настройка читается ОДИН раз: включение между чтениями не отдаст
+        // нормы без права и периметра.
+        if (!(await this.queries.enabled(dto.domain))) {
+            return this.queries.disabledNorms(dto.domain);
+        }
+        const perimeter = await this.access.assertCanEdit(
+            dto.domain,
+            dto.requesterUserId,
+        );
         return this.queries.listNorms(dto.domain, perimeter);
     }
 

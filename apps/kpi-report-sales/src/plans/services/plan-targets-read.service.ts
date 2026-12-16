@@ -4,7 +4,9 @@ import { PLAN_INDICATOR_CODE_LIST } from '../constants/plan-indicators.const';
 import { PlanTargetsService } from '../domain/plan-targets.service';
 import type { PlanUserTargetsDto } from '../dto/plan-targets.dto';
 import { PLAN_DAYS_LOG_TAG } from '../by-day/constants/plan-days.const';
+import { planFieldOverflowAlert } from '../by-day/constants/plan-mirror.const';
 import {
+    mirrorOverflows,
     mirrorPeriods,
     normTargetsOf,
 } from '../by-day/domain/plan-mirror.util';
@@ -22,6 +24,8 @@ const messageOf = (error: unknown): string =>
  *    задания плана (месяц, квартал или год из конфига) по нормам, без
  *    долей дня и правок, целым (после «Сохранить» старое окно сразу видит
  *    новое значение — журнал применяется до расчёта); нормы нет — null.
+ *    Значение больше потолка integer-поля (2³¹ − 1) — null с warn и
+ *    тревогой (старое окно такое не сохранит, зеркало не запишет).
  *    Сбой расчёта — поля пользователя с warn.
  * Без bitrix-состояния: инстанс Битрикса — на вызов.
  */
@@ -76,6 +80,13 @@ export class PlanTargetsReadService {
                 normsOnly: true,
             })),
         );
+        const overflows = mirrorOverflows(plans);
+        if (overflows.length) {
+            this.logger.warn(
+                `${PLAN_DAYS_LOG_TAG} ${planFieldOverflowAlert(domain, 'targets', overflows)}`,
+                { telegram: true, domain },
+            );
+        }
         return normTargetsOf(ids, PLAN_INDICATOR_CODE_LIST, plans);
     }
 }

@@ -632,6 +632,46 @@ describe('BxDepartmentStructureService', () => {
             );
         });
 
+        it('недоступные настройки kpi-sales: вызывающий, который просил сигнал, узнаёт о сбое; структура отдаётся как обычно', async () => {
+            const failure = new Error('db down');
+            settingsResolve.mockImplementation(
+                (_domain: string, app: string) =>
+                    app === KPI ? Promise.reject(failure) : Promise.resolve({}),
+            );
+            const onEmployeeDefaultUnavailable = jest.fn();
+            const onForcedVisibilityUnavailable = jest.fn();
+
+            const { currentUser } = await service.getStructure(
+                DOMAIN,
+                EDepartamentGroup.sales,
+                202,
+                false,
+                {
+                    applyEmployeeDefault: true,
+                    onEmployeeDefaultUnavailable,
+                    onForcedVisibilityUnavailable,
+                },
+            );
+
+            expect(onEmployeeDefaultUnavailable).toHaveBeenCalledWith(failure);
+            expect(onForcedVisibilityUnavailable).not.toHaveBeenCalled();
+            expect(currentUser.headOf).toBe(EBxDepartmentHeadType.op);
+
+            kpiSettings('all');
+            onEmployeeDefaultUnavailable.mockClear();
+            await service.getStructure(
+                DOMAIN,
+                EDepartamentGroup.sales,
+                202,
+                false,
+                {
+                    applyEmployeeDefault: true,
+                    onEmployeeDefaultUnavailable,
+                },
+            );
+            expect(onEmployeeDefaultUnavailable).not.toHaveBeenCalled();
+        });
+
         it('список «Отдел продаж» и дефолт: берётся высший, роль списка сохраняется', async () => {
             settingsResolve.mockImplementation((_domain: string, app: string) =>
                 Promise.resolve(

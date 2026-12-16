@@ -29,6 +29,28 @@ export const PLAN_EDITOR_HEAD_TYPES: readonly EBxDepartmentHeadType[] = [
     EBxDepartmentHeadType.cup,
 ];
 
+/** Настройки видимости, сбой чтения которых не даёт проверить право. */
+const PLAN_UNREAD_SETTINGS = {
+    forced: 'видимость «Отдел продаж»',
+    employeeDefault: 'уровень рядовых kpi-sales (visibility_employee_default)',
+} as const;
+type PlanUnreadSetting = keyof typeof PLAN_UNREAD_SETTINGS;
+
+/**
+ * Какие из непрочитанных настроек мешают ответить: принудительная
+ * видимость могла бы поднять роль и расширить периметр — всегда;
+ * уровень рядовых роль не меняет, а периметр расширяет — только тому, у
+ * кого право есть (руководителю ОП).
+ */
+const blockingSettings = (
+    unread: ReadonlySet<PlanUnreadSetting>,
+    mayEdit: boolean,
+): PlanUnreadSetting[] =>
+    [...unread].filter(
+        setting =>
+            setting === 'forced' || (setting === 'employeeDefault' && mayEdit),
+    );
+
 const messageOf = (error: unknown): string =>
     error instanceof Error ? error.message : String(error);
 
@@ -60,9 +82,14 @@ export function mayConfigurePlans(
  * видимости роль не поднимает), периметр — `planPerimeterOf`.
  *
  * 403 «Не удалось проверить права, повторите позже» (а не молчаливое «нет
- * права»): сбой структуры или проверки суперпользователя; настройки
- * принудительной видимости («Отдел продаж») не прочитались, а без них
- * права нет (настройка могла бы его дать). Без bitrix-состояния.
+ * права» и не молча суженный периметр): сбой структуры или проверки
+ * суперпользователя; не прочиталась настройка, которая могла бы поднять
+ * роль или расширить периметр, — принудительная видимость («Отдел
+ * продаж»: роль и периметр) или уровень рядовых kpi-sales
+ * `visibility_employee_default` (периметр руководителя ОП; рядовому
+ * права не даёт — ему обычное «нет права»). Только ЦУП при таком сбое
+ * проходит: его периметр — весь портал, шире настройки не сделают. Без
+ * bitrix-состояния.
  */
 @Injectable()
 export class PlanEditAccessService {
@@ -85,20 +112,21 @@ export class PlanEditAccessService {
         if (await this.isSuperUser(domain, userId)) {
             return PLAN_PORTAL_PERIMETER;
         }
-        const { structure, settingsFailed } = await this.structureOf(
-            domain,
-            userId,
-        );
-        if (mayConfigurePlans(structure.currentUser.headOf, false)) {
+        const { structure, unread } = await this.structureOf(domain, userId);
+        const { headOf } = structure.currentUser;
+        if (headOf === EBxDepartmentHeadType.cup) {
             return planPerimeterOf(structure);
         }
-        if (settingsFailed) {
+        const mayEdit = mayConfigurePlans(headOf, false);
+        const blocking = blockingSettings(unread, mayEdit);
+        if (blocking.length) {
             this.logger.warn(
-                `${PLAN_DAYS_LOG_TAG} ${domain}: право на планы пользователя ${userId} не проверено — ` +
-                    'настройки видимости «Отдел продаж» не прочитались',
+                `${PLAN_DAYS_LOG_TAG} ${domain}: право и периметр планов пользователя ${userId} не проверены — ` +
+                    `не прочитались настройки: ${blocking.map(item => PLAN_UNREAD_SETTINGS[item]).join(', ')}`,
             );
             throw new ForbiddenException(PLAN_ACCESS_UNAVAILABLE_MESSAGE);
         }
+        if (mayEdit) return planPerimeterOf(structure);
         throw new ForbiddenException(PLAN_EDIT_FORBIDDEN_MESSAGE);
     }
 
@@ -133,15 +161,15 @@ export class PlanEditAccessService {
         }
     }
 
-    /** Структура продаж как у фронта и признак «настройки не прочитались». */
+    /** Структура продаж как у фронта и какие настройки видимости не прочитались. */
     private async structureOf(
         domain: string,
         userId: number,
     ): Promise<{
         structure: BxDepartmentStructureResponseDto;
-        settingsFailed: boolean;
+        unread: ReadonlySet<PlanUnreadSetting>;
     }> {
-        let settingsFailed = false;
+        const unread = new Set<PlanUnreadSetting>();
         try {
             const structure = await this.structure.getStructure(
                 domain,
@@ -151,11 +179,14 @@ export class PlanEditAccessService {
                 {
                     applyEmployeeDefault: true,
                     onForcedVisibilityUnavailable: () => {
-                        settingsFailed = true;
+                        unread.add('forced');
+                    },
+                    onEmployeeDefaultUnavailable: () => {
+                        unread.add('employeeDefault');
                     },
                 },
             );
-            return { structure, settingsFailed };
+            return { structure, unread };
         } catch (error) {
             throw this.unavailable(domain, userId, error);
         }

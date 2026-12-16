@@ -295,4 +295,46 @@ describe('PlanMirrorService — зеркало в поля пользовате�
         expect(mocks.journal.applyHeld).not.toHaveBeenCalled();
         expect(mocks.calc.calculateStrict).not.toHaveBeenCalled();
     });
+
+    it('план по нормам больше потолка integer-поля — не пишется, warn и тревога; остальное записано', async () => {
+        const warn = jest
+            .spyOn(Logger.prototype, 'warn')
+            .mockImplementation(() => undefined);
+        const mocks = makeMirror();
+        mocks.calc.calculateStrict.mockImplementation(
+            (_d: string, _p: bigint, request: PlanPeriodRequest) => {
+                const plan = planFor(request);
+                return Promise.resolve({
+                    ...plan,
+                    users: plan.users.map(user => ({
+                        ...user,
+                        values: user.values.map(item =>
+                            item.code === SALES
+                                ? { ...item, plan: 3_000_000_000 }
+                                : item,
+                        ),
+                    })),
+                });
+            },
+        );
+
+        await expect(mocks.service.mirror(DOMAIN, NOW)).resolves.toEqual({
+            updated: 1,
+            fields: 1,
+        });
+
+        expect(mocks.batchUpdate).toHaveBeenCalledWith('plan_targets_25', 25, {
+            [planIndicatorUfName(CALLS)]: 100,
+        });
+        const alerts = warn.mock.calls.filter(
+            call => (call[1] as { telegram?: boolean })?.telegram === true,
+        );
+        expect(alerts).toHaveLength(1);
+        expect(String(alerts[0][0])).toContain(
+            `сотрудник 25, ${SALES} = 3000000000`,
+        );
+        // Уволенный (40) в тревогу не попадает — ему зеркало и не пишет.
+        expect(String(alerts[0][0])).not.toContain('сотрудник 40');
+        warn.mockRestore();
+    });
 });

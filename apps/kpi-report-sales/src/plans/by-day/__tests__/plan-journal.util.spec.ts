@@ -366,6 +366,49 @@ describe('сохранение старым окном — «последнее 
         expect(planOf(norms, '2026-12-01', '2026-12-31')).toBe(30);
     });
 
+    it('строка ждала замок, за это время руководитель добавил норму — итог как при немедленном применении (дата начала и дубль — только по нормам до сохранения)', () => {
+        const immediate = journalNormDrafts([save30()], [legacy]);
+        // Новая дата начала внутри окна, созданная после сохранения.
+        const laterStart = norm({
+            id: 'manager-later',
+            value: 50,
+            validFrom: '2026-12-05',
+            createdAt: Date.parse('2026-12-12T08:00:00.000Z'),
+        });
+        // То же значение и срок с начала месяца, созданная после сохранения.
+        const laterSame = norm({
+            id: 'manager-same',
+            value: 30,
+            validFrom: '2026-12-01',
+            createdAt: Date.parse('2026-12-12T08:00:00.000Z'),
+        });
+
+        expect(immediate).toEqual([
+            expect.objectContaining({ validFrom: '2026-12-01', value: 30 }),
+        ]);
+        expect(journalNormDrafts([save30()], [legacy, laterStart])).toEqual(
+            immediate,
+        );
+        expect(journalNormDrafts([save30()], [legacy, laterSame])).toEqual(
+            immediate,
+        );
+        // План после применения — тот же, что при немедленном применении.
+        const delayed = journalNormDrafts([save30()], [legacy, laterStart]);
+        expect(
+            planOf(
+                [legacy, laterStart, ...asRecords(delayed)],
+                '2026-12-01',
+                '2026-12-31',
+            ),
+        ).toBe(
+            planOf(
+                [legacy, laterStart, ...asRecords(immediate)],
+                '2026-12-01',
+                '2026-12-31',
+            ),
+        );
+    });
+
     it('норма позже дня сохранения в том же месяце в окно не попадает: с неё действует она', () => {
         const later = norm({
             id: 'later',
@@ -440,11 +483,12 @@ describe('смена периода задания плана при выклю�
         expect(Math.abs((december ?? 0) - 10)).toBeLessThan(1);
     });
 
-    it('значения вне integer-поля и пустые — не в журнал', () => {
+    it('пусто и 0 — одно и то же (как у первого переноса): не в журнал, личной нормы 0 не появится; вне integer-поля — тоже нет', () => {
         expect(
             periodChangeJournalItems(
                 [
                     { userId: 25, values: [{ code: CALLS, value: 0 }] },
+                    { userId: 28, values: [{ code: CALLS, value: null }] },
                     {
                         userId: 26,
                         values: [{ code: CALLS, value: INT_MAX + 1 }],
@@ -454,9 +498,10 @@ describe('смена периода задания плана при выклю�
                         values: [{ code: CALLS, value: 5 }],
                     },
                     { userId: 27, values: [] },
+                    { userId: 29, values: [{ code: CALLS, value: INT_MAX }] },
                 ],
                 [CALLS],
             ),
-        ).toEqual([{ userId: 25, code: CALLS, value: 0 }]);
+        ).toEqual([{ userId: 29, code: CALLS, value: INT_MAX }]);
     });
 });

@@ -22,7 +22,7 @@ import {
 import {
     PLAN_INT_MAX,
     PLAN_NORM_PERIOD_UNITS,
-    PLAN_VALUE_MAX,
+    PLAN_NORM_VALUE_MAX,
     type PlanNormPeriodUnit,
 } from '../constants/plan-days.const';
 import {
@@ -220,15 +220,17 @@ export class PlanNormAddRequestDto extends PlanEditorRequestDto {
 
     @ApiProperty({
         description:
-            'Значение нормы на срок: от 0, не больше 12 знаков до точки.',
+            'Значение нормы на срок: от 0 до 2 147 483 647 (потолок ' +
+            'integer-поля плана пользователя, куда норму пишет зеркало), ' +
+            'до двух знаков после точки.',
         type: Number,
         minimum: 0,
-        maximum: PLAN_VALUE_MAX,
+        maximum: PLAN_NORM_VALUE_MAX,
         example: 120,
     })
     @IsNumber({ allowNaN: false, allowInfinity: false, maxDecimalPlaces: 2 })
     @Min(0)
-    @Max(PLAN_VALUE_MAX)
+    @Max(PLAN_NORM_VALUE_MAX)
     value: number;
 
     @ApiProperty({

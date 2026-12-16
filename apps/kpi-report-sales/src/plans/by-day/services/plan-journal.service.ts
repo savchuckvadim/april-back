@@ -17,6 +17,7 @@ import { PlanDaysCacheService } from './plan-days-cache.service';
 import { PlanDaysRepository } from './plan-days.repository';
 import {
     PlanJournalRepository,
+    PlanJournalRowGoneError,
     type PlanJournalRow,
 } from './plan-journal.repository';
 import { PlanLockService } from './plan-lock.service';
@@ -100,6 +101,9 @@ export class PlanJournalService {
     /**
      * Применить журнал под УЖЕ взятым замком зеркала (задача зеркала):
      * строка за строкой, каждая видит нормы базы и предыдущих строк.
+     * Строку уже применил другой процесс (у этого истёк замок) — её
+     * транзакция откатилась; дальше не идём: остальное применяет он, а
+     * нормы, которые он создал, этот процесс не видит. Без тревоги.
      */
     async applyHeld(domain: string, portalId: bigint): Promise<number> {
         const rows = await this.journal.list(portalId);
@@ -107,6 +111,7 @@ export class PlanJournalService {
         const known: PlanNormRecord[] = await this.norms.listNorms(portalId);
         const now = new Date();
         let created = 0;
+        let applied = 0;
         const failed: string[] = [];
         for (const row of rows) {
             try {
@@ -117,14 +122,21 @@ export class PlanJournalService {
                     known,
                     now,
                 );
+                applied += 1;
             } catch (error) {
+                if (error instanceof PlanJournalRowGoneError) {
+                    this.logger.warn(
+                        `${PLAN_DAYS_LOG_TAG} ${domain}: ${error.message}; остальной журнал применяет он`,
+                    );
+                    break;
+                }
                 failed.push(`${row.id}: ${messageOf(error)}`);
             }
         }
         await this.cache.invalidate(domain);
         this.logger.log(
             `${PLAN_DAYS_LOG_TAG} ${domain}: журнал сохранений применён — ` +
-                `строк ${rows.length - failed.length} из ${rows.length}, новых личных норм ${created}`,
+                `строк ${applied} из ${rows.length}, новых личных норм ${created}`,
         );
         if (failed.length) {
             this.logger.warn(

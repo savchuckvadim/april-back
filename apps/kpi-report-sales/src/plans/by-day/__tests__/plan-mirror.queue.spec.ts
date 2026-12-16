@@ -19,24 +19,10 @@ import {
     PLAN_MIRROR_JOB_OPTIONS,
 } from '../constants/plan-days.const';
 import type { PlanMirrorJob } from '../constants/plan-mirror.const';
+import { memoryRedis } from './plan-mirror-redis.fixture';
 
 const DOMAIN = 'alfacentr.bitrix24.ru';
 const OTHER = 'gsirk.bitrix24.ru';
-
-/** Redis в памяти: get / incr / expire. */
-function memoryRedis() {
-    const store = new Map<string, string>();
-    const client = {
-        get: jest.fn((key: string) => Promise.resolve(store.get(key) ?? null)),
-        incr: jest.fn((key: string) => {
-            const next = Number(store.get(key) ?? 0) + 1;
-            store.set(key, String(next));
-            return Promise.resolve(next);
-        }),
-        expire: jest.fn().mockResolvedValue(1),
-    };
-    return { client, service: { getClient: () => client } };
-}
 
 function makeQueue() {
     const dispatcher = {
@@ -92,13 +78,12 @@ describe('PlanMirrorQueue — постановка', () => {
         await expect(queue.enqueue(DOMAIN, 'edit')).resolves.toBe(false);
     });
 
-    it('jobId и круг — от нормализованного домена; момент начала ожидания календаря — в данных задачи', async () => {
+    it('jobId и круг — от нормализованного домена; в данных задачи только портал и откуда задача', async () => {
         const { queue, dispatcher, redis } = makeQueue();
 
         await queue.beginRound(' AlfaCentr.Bitrix24.RU ');
         await queue.enqueue('AlfaCentr.bitrix24.ru', 'edit', {
             delayMs: 1000,
-            calendarSince: '2026-12-15T00:00:00.000Z',
         });
 
         expect(redis.client.incr).toHaveBeenCalledWith(
@@ -110,8 +95,22 @@ describe('PlanMirrorQueue — постановка', () => {
         expect(dispatcher.dispatch.mock.calls[0][2]).toEqual({
             domain: 'AlfaCentr.bitrix24.ru',
             kind: 'edit',
-            calendarSince: '2026-12-15T00:00:00.000Z',
         });
+    });
+
+    it('отсрочка ставится тем же jobId текущего круга, что и правка (сливается с ждущей задачей)', async () => {
+        const { queue, dispatcher } = makeQueue();
+
+        await queue.beginRound(DOMAIN);
+        await queue.enqueue(DOMAIN, 'edit');
+        await queue.enqueue(DOMAIN, 'nightly', {
+            delayMs: PLAN_MIRROR_CALENDAR_DELAY_MS,
+        });
+
+        expect(dispatcher.dispatch.mock.calls.map(call => call[3])).toEqual([
+            `kpi-plan-mirror:${DOMAIN}:1`,
+            `kpi-plan-mirror:${DOMAIN}:1`,
+        ]);
     });
 });
 
@@ -138,7 +137,20 @@ describe('PlanMirrorScheduler — ночное зеркало', () => {
 });
 
 describe('PlanMirrorProcessor — воркер зеркала', () => {
-    function makeProcessor(options: { enabled?: boolean; error?: Error } = {}) {
+    const HOUR = 60 * 60 * 1000;
+    const hoursAgo = (hours: number): Date =>
+        new Date(Date.now() - hours * HOUR);
+
+    function makeProcessor(
+        options: {
+            enabled?: boolean;
+            error?: Error;
+            /** Момент первого отказа календаря на портале (Redis). */
+            since?: Date;
+            /** Окно закрыл этот воркер (нет — другой или сбой Redis). */
+            closed?: boolean;
+        } = {},
+    ) {
         const mirrors = {
             mirror: options.error
                 ? jest.fn().mockRejectedValue(options.error)
@@ -151,53 +163,64 @@ describe('PlanMirrorProcessor — воркер зеркала', () => {
             beginRound: jest.fn().mockResolvedValue(undefined),
             enqueue: jest.fn().mockResolvedValue(true),
         };
+        const calendarWait = {
+            since: jest.fn((_domain: string, now: Date) =>
+                Promise.resolve(options.since ?? now),
+            ),
+            closeAfterAlert: jest
+                .fn()
+                .mockResolvedValue(options.closed ?? true),
+            clear: jest.fn().mockResolvedValue(undefined),
+        };
         const processor = new PlanMirrorProcessor(
             mirrors as never,
             settings as never,
             queue as never,
+            calendarWait as never,
         );
         const warn = jest
             .spyOn(Logger.prototype, 'warn')
             .mockImplementation(() => undefined);
         jest.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
-        return { processor, mirrors, queue, warn };
+        return { processor, mirrors, queue, calendarWait, warn };
     }
 
-    const job = (
-        attemptsMade = 0,
-        calendarSince?: string,
-    ): Job<PlanMirrorJob> =>
+    const job = (attemptsMade = 0): Job<PlanMirrorJob> =>
         ({
-            data: calendarSince
-                ? { domain: DOMAIN, kind: 'nightly', calendarSince }
-                : { domain: DOMAIN, kind: 'nightly' },
+            data: { domain: DOMAIN, kind: 'nightly' },
             opts: { attempts: 5 },
             attemptsMade,
         }) as unknown as Job<PlanMirrorJob>;
-    const hoursAgo = (hours: number): string =>
-        new Date(Date.now() - hours * 60 * 60 * 1000).toISOString();
 
     afterEach(() => jest.restoreAllMocks());
 
-    it('настройку выключили, пока задача ждала, — ничего не пишет', async () => {
+    it('настройку выключили, пока задача ждала, — ничего не пишет; цепочка кончилась — момент первого отказа календаря стёрт', async () => {
         const mocks = makeProcessor({ enabled: false });
 
         await mocks.processor.handle(job());
 
         expect(mocks.mirrors.mirror).not.toHaveBeenCalled();
         expect(mocks.queue.beginRound).not.toHaveBeenCalled();
+        expect(mocks.calendarWait.clear).toHaveBeenCalledWith(DOMAIN);
     });
 
-    it('запись: сначала новый круг задач портала, затем зеркало', async () => {
+    it('запись: сначала новый круг задач портала, затем зеркало; удалась — момент первого отказа календаря стёрт', async () => {
         const mocks = makeProcessor();
 
         await mocks.processor.handle(job());
 
         expect(mocks.queue.beginRound).toHaveBeenCalledWith(DOMAIN);
         expect(mocks.mirrors.mirror).toHaveBeenCalledWith(DOMAIN);
+        expect(mocks.calendarWait.clear).toHaveBeenCalledWith(DOMAIN);
+        const order = [
+            mocks.queue.beginRound,
+            mocks.mirrors.mirror,
+            mocks.calendarWait.clear,
+        ].map(mock => mock.mock.invocationCallOrder[0]);
+        expect(order).toEqual([...order].sort((a, b) => a - b));
     });
 
-    it('замок занят — задача отложена новой задачей: без исключения (попытка не тратится), без тревоги', async () => {
+    it('замок занят — задача отложена постановкой в текущий круг: без исключения (попытка не тратится), без тревоги, окно календаря не трогается', async () => {
         const mocks = makeProcessor({
             error: new PlanMirrorBusyError(DOMAIN),
         });
@@ -208,12 +231,15 @@ describe('PlanMirrorProcessor — воркер зеркала', () => {
             delayMs: PLAN_MIRROR_BUSY_DELAY_MS,
         });
         expect(mocks.warn).not.toHaveBeenCalled();
+        expect(mocks.calendarWait.since).not.toHaveBeenCalled();
+        expect(mocks.calendarWait.clear).not.toHaveBeenCalled();
     });
 
-    it('сбой: не последняя попытка — только повтор; последняя — тревога «поля не обновлены, повторится ночью, mirror/run»', async () => {
+    it('сбой: не последняя попытка — только повтор, окно календаря не трогается; последняя — тревога «поля не обновлены, повторится ночью, mirror/run», цепочка кончилась — окно календаря стёрто', async () => {
         const early = makeProcessor({ error: new Error('Битрикс недоступен') });
         await expect(early.processor.handle(job(0))).rejects.toThrow();
         expect(early.warn).not.toHaveBeenCalled();
+        expect(early.calendarWait.clear).not.toHaveBeenCalled();
         jest.restoreAllMocks();
 
         const last = makeProcessor({ error: new Error('Битрикс недоступен') });
@@ -226,65 +252,76 @@ describe('PlanMirrorProcessor — воркер зеркала', () => {
         expect(text).not.toMatch(/сверить|import-legacy/);
         expect(meta).toEqual({ telegram: true, domain: DOMAIN });
         expect(last.queue.enqueue).not.toHaveBeenCalled();
+        expect(last.calendarWait.clear).toHaveBeenCalledWith(DOMAIN);
     });
 
-    it('календарь РФ запасной или график портала временно не читается — отложено на 15 минут без счёта попыток и без тревоги, момент первого отказа сохраняется', async () => {
+    it('календарь РФ запасной или график портала временно не читается — момент первого отказа из окна портала, отложено на 15 минут без счёта попыток и без тревоги', async () => {
         const mocks = makeProcessor({
             error: new PlanCalendarUnavailableError('календарь РФ 2026'),
         });
 
         await expect(mocks.processor.handle(job(4))).resolves.toBeUndefined();
-        const [, , options] = mocks.queue.enqueue.mock.calls[0] as [
-            string,
-            string,
-            { delayMs: number; calendarSince: string },
-        ];
-        expect(options.delayMs).toBe(PLAN_MIRROR_CALENDAR_DELAY_MS);
-        expect(Date.now() - Date.parse(options.calendarSince)).toBeLessThan(
-            60_000,
-        );
+
+        const [domain, now] = mocks.calendarWait.since.mock.calls[0];
+        expect(domain).toBe(DOMAIN);
+        expect(Math.abs(Date.now() - now.getTime())).toBeLessThan(60_000);
+        expect(mocks.queue.enqueue).toHaveBeenCalledWith(DOMAIN, 'nightly', {
+            delayMs: PLAN_MIRROR_CALENDAR_DELAY_MS,
+        });
+        expect(mocks.calendarWait.closeAfterAlert).not.toHaveBeenCalled();
+        expect(mocks.calendarWait.clear).not.toHaveBeenCalled();
         expect(mocks.warn).not.toHaveBeenCalled();
         jest.restoreAllMocks();
 
         const again = makeProcessor({
             error: new PlanCalendarUnavailableError('календарь РФ 2026'),
+            since: hoursAgo(5),
         });
-        const since = hoursAgo(5);
-        await again.processor.handle(job(0, since));
+        await again.processor.handle(job(0));
         expect(again.queue.enqueue).toHaveBeenCalledWith(DOMAIN, 'nightly', {
             delayMs: PLAN_MIRROR_CALENDAR_DELAY_MS,
-            calendarSince: since,
         });
+        expect(again.calendarWait.closeAfterAlert).not.toHaveBeenCalled();
+        expect(again.warn).not.toHaveBeenCalled();
     });
 
-    it('календарь не появился за 6 часов — одна тревога, задача больше не откладывается (догонит ночное зеркало)', async () => {
+    it('календарь не появился за 6 часов — окно закрыто и одна тревога (с момента первого отказа), задача больше не откладывается (догонит ночное зеркало)', async () => {
+        const since = hoursAgo(6.5);
         const mocks = makeProcessor({
             error: new PlanCalendarUnavailableError('календарь РФ 2026'),
+            since,
         });
 
-        await expect(
-            mocks.processor.handle(job(0, hoursAgo(6.5))),
-        ).resolves.toBeUndefined();
+        await expect(mocks.processor.handle(job(0))).resolves.toBeUndefined();
 
+        expect(mocks.calendarWait.closeAfterAlert).toHaveBeenCalledWith(
+            DOMAIN,
+            since,
+        );
         expect(mocks.queue.enqueue).not.toHaveBeenCalled();
         expect(mocks.warn).toHaveBeenCalledTimes(1);
         const [text, meta] = mocks.warn.mock.calls[0] as [string, unknown];
         expect(text).toContain('поля планов пользователя не обновлены');
+        expect(text).toContain(`откладывалось с ${since.toISOString()}`);
         expect(text).toContain('календарь РФ 2026');
         expect(text).toContain('kpi-report/plans/mirror/run');
         expect(meta).toEqual({ telegram: true, domain: DOMAIN });
     });
 
-    it('замок занят во время ожидания календаря — откладывание на 30 секунд сохраняет момент первого отказа', async () => {
-        const mocks = makeProcessor({ error: new PlanMirrorBusyError(DOMAIN) });
-        const since = hoursAgo(1);
-
-        await mocks.processor.handle(job(0, since));
-
-        expect(mocks.queue.enqueue).toHaveBeenCalledWith(DOMAIN, 'nightly', {
-            delayMs: PLAN_MIRROR_BUSY_DELAY_MS,
-            calendarSince: since,
+    it('6 часов прошло, но окно уже закрыл другой воркер (или Redis недоступен) — без тревоги, задача отложена', async () => {
+        const mocks = makeProcessor({
+            error: new PlanCalendarUnavailableError('календарь РФ 2026'),
+            since: hoursAgo(6.5),
+            closed: false,
         });
+
+        await expect(mocks.processor.handle(job(0))).resolves.toBeUndefined();
+
+        expect(mocks.calendarWait.closeAfterAlert).toHaveBeenCalledTimes(1);
+        expect(mocks.queue.enqueue).toHaveBeenCalledWith(DOMAIN, 'nightly', {
+            delayMs: PLAN_MIRROR_CALENDAR_DELAY_MS,
+        });
+        expect(mocks.warn).not.toHaveBeenCalled();
     });
 });
 

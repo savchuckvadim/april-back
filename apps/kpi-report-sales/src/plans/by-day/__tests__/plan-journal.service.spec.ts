@@ -7,7 +7,10 @@ import { PLAN_MIRROR_LOCK_TTL_MS } from '../constants/plan-days.const';
 import type { PlanJournalRecord } from '../domain/plan-journal.util';
 import type { PlanNormDraft } from '../domain/plan-legacy.util';
 import type { PlanNormRecord } from '../domain/plan-days.types';
-import type { PlanJournalRow } from '../services/plan-journal.repository';
+import {
+    PlanJournalRowGoneError,
+    type PlanJournalRow,
+} from '../services/plan-journal.repository';
 import { PlanJournalService } from '../services/plan-journal.service';
 
 const DOMAIN = 'alfacentr.bitrix24.ru';
@@ -33,6 +36,7 @@ function memoryStore(
     rows: PlanJournalRow[],
     existing: PlanNormRecord[] = [],
     failRow?: bigint,
+    goneRow?: bigint,
 ) {
     const state = { rows: [...rows], norms: [...existing] };
     const journal = {
@@ -55,6 +59,12 @@ function memoryStore(
             ) => {
                 if (failRow !== undefined && rowIds.includes(failRow)) {
                     return Promise.reject(new Error('deadlock'));
+                }
+                if (goneRow !== undefined && rowIds.includes(goneRow)) {
+                    state.rows = state.rows.filter(
+                        row => !rowIds.includes(row.id),
+                    );
+                    return Promise.reject(new PlanJournalRowGoneError(rowIds));
                 }
                 state.norms.push(
                     ...drafts.map((draft, index) => ({
@@ -80,9 +90,15 @@ function makeService(
         lock?: boolean;
         norms?: PlanNormRecord[];
         failRow?: bigint;
+        goneRow?: bigint;
     } = {},
 ) {
-    const store = memoryStore(rows, options.norms, options.failRow);
+    const store = memoryStore(
+        rows,
+        options.norms,
+        options.failRow,
+        options.goneRow,
+    );
     const config = {
         getConfig: jest.fn().mockResolvedValue({
             version: 1,
@@ -295,6 +311,77 @@ describe('PlanJournalService — журнал старых сохранений'
         expect(alerts).toHaveLength(1);
         expect(String(alerts[0][0])).toContain('2: deadlock');
         expect(mocks.cache.invalidate).toHaveBeenCalledWith(DOMAIN);
+    });
+
+    it('строку уже применил другой процесс (истёк замок) — дальше не идём, без тревоги: остальное применяет он', async () => {
+        const mocks = makeService(
+            [
+                { id: 1n, record: record(30, 25) },
+                { id: 2n, record: record(40, 31) },
+                { id: 3n, record: record(50, 40) },
+            ],
+            { goneRow: 2n },
+        );
+
+        await expect(mocks.service.applyHeld(DOMAIN, 7n)).resolves.toBe(1);
+
+        expect(mocks.store.journal.apply).toHaveBeenCalledTimes(2);
+        expect(mocks.store.state.rows.map(row => row.id)).toEqual([3n]);
+        expect(mocks.store.state.norms.map(norm => norm.userId)).toEqual([25]);
+        const alerts = mocks.warn.mock.calls.filter(
+            call => (call[1] as { telegram?: boolean })?.telegram === true,
+        );
+        expect(alerts).toHaveLength(0);
+        expect(mocks.cache.invalidate).toHaveBeenCalledWith(DOMAIN);
+    });
+
+    it('строка ждала замок, а руководитель тем временем добавил норму — итог как при немедленном применении', async () => {
+        const manager: PlanNormRecord = {
+            id: 'manager',
+            userId: 25,
+            code: CALLS,
+            unit: 'month',
+            value: 30,
+            validFrom: '2026-12-05',
+            createdAt: Date.parse('2026-12-12T10:00:00.000Z'),
+            createdBy: 9,
+        };
+        // Немедленно: сохранение 10.12 применено до нормы руководителя.
+        const now = makeService([{ id: 1n, record: record(30) }]);
+        await now.service.applyPending(DOMAIN, 7n);
+        jest.restoreAllMocks();
+
+        // С задержкой: замок был занят, норма руководителя уже в базе.
+        const later = makeService([{ id: 1n, record: record(30) }], {
+            lock: false,
+        });
+        await expect(
+            later.service.applyPending(DOMAIN, 7n),
+        ).resolves.toBeNull();
+        later.store.state.norms.push(manager);
+        later.locks.acquire.mockResolvedValue({ key: 'k', token: 't' });
+        await later.service.applyPending(DOMAIN, 7n);
+
+        const fromJournal = (norms: PlanNormRecord[]) =>
+            norms
+                .filter(norm => norm.id !== 'manager')
+                .map(norm => ({
+                    userId: norm.userId,
+                    unit: norm.unit,
+                    value: norm.value,
+                    validFrom: norm.validFrom,
+                    createdAt: norm.createdAt,
+                }));
+        expect(fromJournal(later.store.state.norms)).toEqual(
+            fromJournal(now.store.state.norms),
+        );
+        expect(fromJournal(later.store.state.norms)).toEqual([
+            expect.objectContaining({
+                validFrom: '2026-12-01',
+                value: 30,
+                createdAt: Date.parse('2026-12-10T09:00:00.000Z'),
+            }),
+        ]);
     });
 
     it('следующие строки видят нормы, созданные предыдущими (дубль подряд — одна норма)', async () => {

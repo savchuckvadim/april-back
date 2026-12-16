@@ -11,10 +11,7 @@ import {
     PLAN_EDIT_FORBIDDEN_MESSAGE,
     PlanEditAccessService,
 } from '../../services/plan-edit-access.service';
-import {
-    assertPlanPerimeter,
-    planPerimeterUserIds,
-} from '../../domain/plan-perimeter.util';
+import { assertPlanPerimeter } from '../../domain/plan-perimeter.util';
 import { toDayMarkDto, toOverrideDto } from '../domain/plan-days.presenter';
 import {
     PlanCalendarRequestDto,
@@ -78,17 +75,16 @@ export class PlanDaysController {
     async calendar(
         @Body() dto: PlanCalendarRequestDto,
     ): Promise<PlanCalendarResponseDto> {
+        // Настройка читается ОДИН раз: включение между чтениями не отдаст
+        // календарь без права и периметра.
         if (!(await this.queries.enabled(dto.domain))) {
-            return this.queries.calendar(dto);
+            return this.queries.disabledCalendar(dto.month);
         }
         const perimeter = await this.access.assertCanEdit(
             dto.domain,
             dto.requesterUserId,
         );
-        return this.queries.calendar({
-            ...dto,
-            userIds: planPerimeterUserIds(perimeter, dto.userIds),
-        });
+        return this.queries.calendar(dto, perimeter);
     }
 
     @PortalSessionProtected({ viewAs: false, enforce: true })

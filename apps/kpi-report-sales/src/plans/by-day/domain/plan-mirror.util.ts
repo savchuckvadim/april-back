@@ -5,7 +5,9 @@
  * дней, округлённая до целого один раз в конце (квартальная норма 100 при
  * квартале — ровно 100, месячная 30 при квартале — 90). Только активным
  * сотрудникам, только показатели с нормой и только там, где поле
- * отличается; пусто и 0 в поле — одно и то же. Чистые функции.
+ * отличается; пусто и 0 в поле — одно и то же. Значение больше потолка
+ * integer-поля (2³¹ − 1) не пишется и не отдаётся старому окну — его
+ * вызывающий сообщает тревогой (`mirrorOverflows`). Чистые функции.
  */
 import type {
     PlanIndicatorCode,
@@ -16,7 +18,10 @@ import type {
     PlanTargetSaveItemDto,
     PlanUserTargetsDto,
 } from '../../dto/plan-targets.dto';
-import { PLAN_PERIOD_TYPE_NORM_UNIT } from '../constants/plan-days.const';
+import {
+    isPlanFieldValue,
+    PLAN_PERIOD_TYPE_NORM_UNIT,
+} from '../constants/plan-days.const';
 import { planNormPeriodOf } from './plan-calendar.util';
 import type { PlanPeriodResult } from './plan-days.types';
 import { periodTypeOf, type PlanPeriodConfig } from './plan-legacy.util';
@@ -34,6 +39,13 @@ export interface PlanMirrorPeriod {
     from: string;
     to: string;
     codes: PlanIndicatorCode[];
+}
+
+/** Значение поля из плана по нормам: сотрудник × показатель → целое. */
+export interface PlanFieldValue {
+    userId: number;
+    code: PlanIndicatorCode;
+    value: number;
 }
 
 /**
@@ -70,31 +82,63 @@ export const sameFieldValue = (current: number | null, next: number): boolean =>
 export const mirrorFieldValue = (plan: number | null): number | null =>
     plan === null ? null : Math.round(plan);
 
+/** Все значения полей из планов по нормам; нормы нет — пропуск. */
+function fieldValuesOf(plans: readonly PlanPeriodResult[]): PlanFieldValue[] {
+    return plans.flatMap(result =>
+        result.users.flatMap(user =>
+            user.values.flatMap(item => {
+                const value = mirrorFieldValue(item.plan);
+                return value === null
+                    ? []
+                    : [{ userId: user.userId, code: item.code, value }];
+            }),
+        ),
+    );
+}
+
+/** Активные сотрудники среди прочитанных полей. */
+const activeFields = (
+    fields: readonly PlanMirrorFields[],
+): Map<number, PlanMirrorFields> =>
+    new Map(
+        fields.filter(user => user.active).map(user => [user.userId, user]),
+    );
+
 /**
  * Отличия для записи: план периода по нормам → целое число; уволенный или
  * не найденный в Битриксе — не трогать; нормы нет (план null) — не
- * трогать; совпадает с полем — не писать.
+ * трогать; больше потолка integer-поля — не писать (`mirrorOverflows`);
+ * совпадает с полем — не писать.
  */
 export function mirrorWrites(
     plans: readonly PlanPeriodResult[],
     fields: readonly PlanMirrorFields[],
 ): PlanTargetSaveItemDto[] {
-    const byUser = new Map(fields.map(user => [user.userId, user]));
-    return plans.flatMap(result =>
-        result.users.flatMap(user => {
-            const current = byUser.get(user.userId);
-            if (!current?.active) return [];
-            return user.values.flatMap(item => {
-                const value = mirrorFieldValue(item.plan);
-                if (value === null) return [];
-                const now =
-                    current.values.find(field => field.code === item.code)
-                        ?.value ?? null;
-                return sameFieldValue(now, value)
-                    ? []
-                    : [{ userId: user.userId, code: item.code, value }];
-            });
-        }),
+    const byUser = activeFields(fields);
+    return fieldValuesOf(plans).flatMap(item => {
+        const current = byUser.get(item.userId);
+        if (!current || !isPlanFieldValue(item.value)) return [];
+        const now =
+            current.values.find(field => field.code === item.code)?.value ??
+            null;
+        return sameFieldValue(now, item.value) ? [] : [item];
+    });
+}
+
+/**
+ * Значения больше потолка integer-поля (2³¹ − 1): в поле не пишутся, в
+ * старое окно не отдаются. С прочитанными полями — только активным
+ * сотрудникам (как запись зеркала); без них — все.
+ */
+export function mirrorOverflows(
+    plans: readonly PlanPeriodResult[],
+    fields?: readonly PlanMirrorFields[],
+): PlanFieldValue[] {
+    const byUser = fields ? activeFields(fields) : null;
+    return fieldValuesOf(plans).filter(
+        item =>
+            !isPlanFieldValue(item.value) &&
+            (byUser === null || byUser.has(item.userId)),
     );
 }
 
@@ -102,22 +146,18 @@ export function mirrorWrites(
  * Планы сотрудников для старого окна (`targets/get`) при включённой
  * настройке: то же число, что зеркало пишет в поле (план текущего периода
  * задания плана по нормам, целым), по всем показателям каталога; нормы
- * нет — null. Порядок сотрудников — как в запросе, без повторов.
+ * нет или значение больше потолка поля — null. Порядок сотрудников — как
+ * в запросе, без повторов.
  */
 export function normTargetsOf(
     userIds: readonly number[],
     codes: readonly PlanIndicatorCode[],
     plans: readonly PlanPeriodResult[],
 ): PlanUserTargetsDto[] {
-    const values = new Map<string, number | null>();
-    for (const result of plans) {
-        for (const user of result.users) {
-            for (const item of user.values) {
-                values.set(
-                    `${user.userId}|${item.code}`,
-                    mirrorFieldValue(item.plan),
-                );
-            }
+    const values = new Map<string, number>();
+    for (const item of fieldValuesOf(plans)) {
+        if (isPlanFieldValue(item.value)) {
+            values.set(`${item.userId}|${item.code}`, item.value);
         }
     }
     return [...new Set(userIds)].map(userId => ({

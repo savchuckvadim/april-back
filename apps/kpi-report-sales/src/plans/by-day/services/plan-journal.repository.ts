@@ -19,10 +19,27 @@ export interface PlanJournalRow {
 }
 
 /**
+ * Строку журнала уже применил (удалил) кто-то другой — транзакция
+ * откатилась, нормы этой строки не созданы. Так бывает, если у
+ * применявшего истёк замок зеркала и строку взял другой процесс.
+ */
+export class PlanJournalRowGoneError extends Error {
+    constructor(rowIds: readonly bigint[]) {
+        super(
+            `Строки журнала планов ${rowIds.join(', ')} уже применены другим процессом — нормы не созданы`,
+        );
+        this.name = 'PlanJournalRowGoneError';
+    }
+}
+
+/**
  * Журнал сохранений старым окном планов — строки-сентинели report_settings
  * (bxUserId -3), КАЖДОЕ сохранение — своя строка: запись — одна вставка,
- * без read-modify-write и гонок между процессами. Применение строки
- * создаёт её нормы и удаляет её ОДНОЙ транзакцией: повтор после сбоя не
+ * без read-modify-write и гонок между процессами. Применение строки —
+ * ОДНА интерактивная транзакция: сначала удаление строки (берёт блокировку
+ * строки), и только если удалена именно она — создание её норм; строку
+ * уже удалил другой процесс (истёк замок зеркала) — откат и
+ * `PlanJournalRowGoneError`, дублей норм нет. Повтор после сбоя тоже не
  * создаёт дублей (строка либо осталась вместе с отсутствием норм, либо
  * удалена вместе с созданием). Битые записи строки (чужой код, сотрудник
  * или значение вне integer-поля) отбрасываются с warn, битая строка
@@ -75,8 +92,10 @@ export class PlanJournalRepository {
     }
 
     /**
-     * Нормы строки (строк) журнала и удаление этих строк — одной
-     * транзакцией. Возвращает число созданных норм.
+     * Удаление строки (строк) журнала и её нормы — одной интерактивной
+     * транзакцией: удалено меньше строк, чем просили (их уже применил
+     * другой процесс), — откат без норм и `PlanJournalRowGoneError`.
+     * Возвращает число созданных норм.
      */
     async apply(
         portalId: bigint,
@@ -84,22 +103,22 @@ export class PlanJournalRepository {
         rowIds: readonly bigint[],
         now: Date,
     ): Promise<number> {
-        const clear = this.prisma.report_settings.deleteMany({
-            where: { ...this.where(portalId), id: { in: [...rowIds] } },
-        });
-        if (!drafts.length) {
-            await clear;
-            return 0;
-        }
-        const [created] = await this.prisma.$transaction([
-            this.prisma.kpiPlanNorm.createMany({
+        const ids = [...new Set(rowIds)];
+        return this.prisma.$transaction(async tx => {
+            const { count: cleared } = await tx.report_settings.deleteMany({
+                where: { ...this.where(portalId), id: { in: ids } },
+            });
+            if (cleared !== ids.length) {
+                throw new PlanJournalRowGoneError(ids);
+            }
+            if (!drafts.length) return 0;
+            const { count } = await tx.kpiPlanNorm.createMany({
                 data: drafts.map(draft =>
                     toNormCreateData(portalId, draft, now),
                 ),
-            }),
-            clear,
-        ]);
-        return created.count;
+            });
+            return count;
+        });
     }
 
     /** Все ждущие строки журнала портала (сброс отметки переноса). */

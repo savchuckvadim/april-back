@@ -15,7 +15,11 @@
  *    действует созданная позже (норма руководителя, заведённая после
  *    сохранения, остаётся действующей);
  *  - на эту дату у сотрудника уже действует норма с тем же сроком и
- *    значением — новая не создаётся (повтор не плодит дублей).
+ *    значением — новая не создаётся (повтор не плодит дублей);
+ *  - дата начала и проверка дубля видят только нормы, созданные не позже
+ *    момента сохранения: итог не зависит от того, когда журнал применён
+ *    (строка ждала замок, а руководитель тем временем добавил норму —
+ *    результат как при немедленном применении).
  * Записи вне пределов integer-поля (сотрудник или значение больше 2³¹ − 1)
  * — битые: при разборе отбрасываются. Чистые функции.
  */
@@ -28,6 +32,7 @@ import {
 import type { PlanTargetSaveItemDto } from '../../dto/plan-targets.dto';
 import {
     isPlanFieldValue,
+    isPlannedFieldValue,
     isPlanUserId,
     PLAN_PERIOD_TYPE_NORM_UNIT,
     type PlanNormPeriodUnit,
@@ -113,8 +118,9 @@ export function journalEntriesOf(
 /**
  * Смена периода задания плана при выключенной настройке: текущие значения
  * полей сменивших период показателей у ростера → изменения для журнала
- * (период — новый, из конфига на момент записи). Пустое поле — пропуск
- * (плана нет — нормы 0 не появится), значение вне integer-поля — пропуск.
+ * (период — новый, из конфига на момент записи). Пусто и 0 — одно и то же,
+ * как у первого переноса: плана нет — пропуск (личной нормы 0 не
+ * появится); значение вне integer-поля — пропуск.
  */
 export function periodChangeJournalItems(
     users: readonly PlanJournalFieldUser[],
@@ -126,7 +132,7 @@ export function periodChangeJournalItems(
                   const value =
                       user.values.find(item => item.code === code)?.value ??
                       null;
-                  return isPlanFieldValue(value)
+                  return isPlannedFieldValue(value)
                       ? [{ userId: user.userId, code, value }]
                       : [];
               })
@@ -204,22 +210,33 @@ export function journalValidFrom(
 }
 
 /**
+ * Нормы, известные к моменту сохранения (созданы не позже него): нормы,
+ * заведённые, пока строка журнала ждала применения, на её итог не влияют.
+ */
+export const normsKnownAt = (
+    known: readonly PlanNormRecord[],
+    savedAtMs: number,
+): PlanNormRecord[] => known.filter(norm => norm.createdAt <= savedAtMs);
+
+/**
  * Одно сохранение → личные нормы при уже известных нормах (`known` — из
- * базы и применённых раньше строк журнала; не меняется). Повтор той же
- * записи внутри сохранения не бывает — записи уникальны по сотруднику и
- * показателю.
+ * базы и применённых раньше строк журнала; не меняется). Дата начала и
+ * проверка дубля — только по нормам, созданным не позже сохранения
+ * (`normsKnownAt`). Повтор той же записи внутри сохранения не бывает —
+ * записи уникальны по сотруднику и показателю.
  */
 export function journalRowDrafts(
     { record, savedDay }: PlanJournalDated,
     known: readonly PlanNormRecord[],
 ): PlanNormDraft[] {
     const createdAt = Date.parse(record.savedAt);
+    const seen = normsKnownAt(known, createdAt);
     return record.entries.flatMap(entry => {
         const unit = PLAN_PERIOD_TYPE_NORM_UNIT[entry.periodType];
-        const validFrom = journalValidFrom(known, entry, unit, savedDay);
+        const validFrom = journalValidFrom(seen, entry, unit, savedDay);
         const value = roundToCents(entry.value ?? 0);
         const acting = pickNorm(
-            normTimeline(known, entry.userId, entry.code),
+            normTimeline(seen, entry.userId, entry.code),
             validFrom,
         );
         if (acting && acting.unit === unit && acting.value === value) {

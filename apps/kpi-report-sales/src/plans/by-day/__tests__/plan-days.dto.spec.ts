@@ -93,6 +93,19 @@ describe('ручки планов по дням — валидация', () => {
         expect(
             await errorsOf(PlanNormAddRequestDto, { ...norm, value: -1 }),
         ).toContain('value');
+        // Потолок нормы — integer-поле плана, куда её пишет зеркало.
+        expect(
+            await errorsOf(PlanNormAddRequestDto, {
+                ...norm,
+                value: 2_147_483_647,
+            }),
+        ).toEqual([]);
+        expect(
+            await errorsOf(PlanNormAddRequestDto, {
+                ...norm,
+                value: 2_147_483_647.01,
+            }),
+        ).toContain('value');
         expect(
             await errorsOf(PlanNormAddRequestDto, {
                 ...norm,

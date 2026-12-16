@@ -83,6 +83,23 @@ export const isPlanFieldValue = (value: unknown): value is number =>
     value >= 0 &&
     value <= PLAN_INT_MAX;
 
+/**
+ * Значение поля задаёт план: больше нуля и в пределах integer-поля. Пусто
+ * и 0 — плана нет (первый перенос и журнал смены периода нормы не
+ * заводят).
+ */
+export const isPlannedFieldValue = (value: unknown): value is number =>
+    isPlanFieldValue(value) && value > 0;
+
+/**
+ * Значение нормы на срок — не больше потолка integer-поля плана (2³¹ − 1):
+ * норма срока «месяц / квартал / год» помещается в поле, куда её пишет
+ * зеркало (прежние поля больше и не держали). Дневная и недельная норма
+ * за год всё же может перерасти поле — такое значение зеркало не пишет
+ * (warn и тревога), остальное пишет.
+ */
+export const PLAN_NORM_VALUE_MAX = PLAN_INT_MAX;
+
 /** Длина причины дня и комментариев (колонки kpi_plan_days / overrides). */
 export const PLAN_DAY_TEXT_LIMITS = {
     reason: 32,
@@ -128,6 +145,9 @@ export const PLAN_LEGACY_IMPORT_LOCK_PREFIX = 'kpi-plans:legacy-import';
 export const PLAN_MIRROR_LOCK_PREFIX = 'kpi-plans:mirror-lock';
 /** Номер круга задач зеркала портала (jobId задачи — по порталу и кругу). */
 export const PLAN_MIRROR_ROUND_PREFIX = 'kpi-plans:mirror-round';
+/** Момент первого отказа календаря зеркала портала (окно до тревоги). */
+export const PLAN_MIRROR_CALENDAR_SINCE_PREFIX =
+    'kpi-plans:mirror-calendar-since';
 
 /**
  * Домен в ключах Redis и jobId: без пробелов по краям и в нижнем регистре —
@@ -146,6 +166,12 @@ export const planMirrorLockKey = (domain: string): string =>
 /** Номер круга задач зеркала портала. */
 export const planMirrorRoundKey = (domain: string): string =>
     `${PLAN_MIRROR_ROUND_PREFIX}:${planDomainKey(domain)}`;
+/**
+ * Момент первого отказа календаря зеркала портала (ISO 8601) — общий для
+ * всех задач зеркала портала.
+ */
+export const planMirrorCalendarSinceKey = (domain: string): string =>
+    `${PLAN_MIRROR_CALENDAR_SINCE_PREFIX}:${planDomainKey(domain)}`;
 
 /** Замок разового переноса полей; продлевается на каждой странице. */
 export const PLAN_LEGACY_IMPORT_LOCK_TTL_MS = 5 * 60 * 1000;
@@ -168,11 +194,20 @@ export const PLAN_MIRROR_BUSY_DELAY_MS = 30 * 1000;
 /**
  * Календарь РФ только запасной или график портала временно не читается —
  * задача откладывается на 15 минут (без счёта попыток), но не дольше 6
- * часов с первого такого отказа: дальше одна тревога, поля догонит ночное
- * зеркало.
+ * часов с первого такого отказа на портале (момент — в Redis, общий для
+ * задач портала): дальше одна тревога и окно закрывается (следующий отказ
+ * откроет новое), поля догонит ночное зеркало.
  */
 export const PLAN_MIRROR_CALENDAR_DELAY_MS = 15 * 60 * 1000;
 export const PLAN_MIRROR_CALENDAR_MAX_WAIT_MS = 6 * 60 * 60 * 1000;
+/**
+ * Момент первого отказа календаря живёт два окна ожидания: идущее окно он
+ * держит (тревога — на первой отсрочке после 6 часов, и окно закрывается:
+ * ключ удаляется), а брошенный (задачу удалили, сервис остановлен) истечёт
+ * сам — следующий сбой не начнётся с давней даты.
+ */
+export const PLAN_MIRROR_CALENDAR_SINCE_TTL_SECONDS =
+    (2 * PLAN_MIRROR_CALENDAR_MAX_WAIT_MS) / 1000;
 /** Номер круга живёт дольше любой задачи зеркала. */
 export const PLAN_MIRROR_ROUND_TTL_SECONDS = 40 * 24 * 60 * 60;
 /** Задача зеркала в очереди: повторы при сбое Битрикса или базы (календарь — откладывание). */
