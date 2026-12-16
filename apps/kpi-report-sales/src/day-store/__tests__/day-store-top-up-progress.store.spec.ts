@@ -47,6 +47,15 @@ describe('DayStoreTopUpProgressStore', () => {
         expect(await setup('{').store.get(DOMAIN)).toBeNull();
     });
 
+    it('пояс запаса окна в позиции: известный — читается; чужое значение — окна нет', async () => {
+        const withZone = { ...SAVED, zone: 'unset' };
+        expect(await setup(JSON.stringify(withZone)).store.get(DOMAIN)).toEqual(
+            withZone,
+        );
+        const broken = JSON.stringify({ ...SAVED, zone: 'portal' });
+        expect(await setup(broken).store.get(DOMAIN)).toBeNull();
+    });
+
     it('позиция пишется с TTL 7 дней', async () => {
         const { store, client } = setup();
         await store.set(DOMAIN, SAVED);

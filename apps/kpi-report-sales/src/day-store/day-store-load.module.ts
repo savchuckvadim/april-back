@@ -5,6 +5,7 @@ import { KpiDayStoreModule } from '@lib/kpi-day-store';
 import { DayStoreCallsAvailabilityService } from './calls/services/day-store-calls-availability.service';
 import { DayStoreCallsSyncService } from './calls/services/day-store-calls-sync.service';
 import { DayStoreCallsTopUpService } from './calls/services/day-store-calls-top-up.service';
+import { DayStoreAppUserZoneStore } from './services/day-store-app-user-zone.store';
 import { DayStoreLockService } from './services/day-store-lock.service';
 import { DayStoreRereadMarkService } from './services/day-store-reread-mark.service';
 import { DayStoreSyncService } from './services/day-store-sync.service';
@@ -26,6 +27,7 @@ import { DayStoreTopUpProgressStore } from './services/day-store-top-up-progress
         DayStoreCallsAvailabilityService,
         DayStoreRereadMarkService,
         DayStoreTopUpProgressStore,
+        DayStoreAppUserZoneStore,
         DayStoreSyncService,
         DayStoreTopUpService,
         DayStoreCallsSyncService,

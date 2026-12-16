@@ -2,14 +2,15 @@
  * Время хранилища — МЕСТНОЕ время портала (пояс по домену, как у
  * PortalModel.getTimezone), а не сервера: запись события несёт местное
  * время, день события совпадает с днём портала, и фильтр TIMESTAMP_X
- * Битрикс понимает в местном времени портала. Чистые функции.
+ * пишется в местном времени портала (как его понимает Битрикс — по поясу
+ * пользователя приложения, см. запас окна правок дочитки). Чистые функции.
  */
 import { resolveTimeZone } from '@lib/sales-ai-analytics';
 import { resolveTimezoneByDomain } from '@lib/shared/lib/date';
 import { shiftIsoDay } from '@lib/kpi-day-store';
 import { DAY_STORE_TODAY_THROTTLE_MS } from '../constants/day-store.const';
 
-/** Местные часы портала в момент: части даты и времени. */
+/** Местные часы пояса в момент: части даты и времени. */
 interface LocalParts {
     year: string;
     month: string;
@@ -21,8 +22,13 @@ interface LocalParts {
 
 const formatters = new Map<string, Intl.DateTimeFormat>();
 
-function formatterFor(domain: string): Intl.DateTimeFormat {
-    const timeZone = resolveTimeZone(resolveTimezoneByDomain(domain));
+/** IANA-пояс портала по домену (как у PortalModel); неизвестный ICU — Москва. */
+export function portalTimeZone(domain: string): string {
+    return resolveTimeZone(resolveTimezoneByDomain(domain));
+}
+
+/** Форматтер пояса (кэш по имени); неизвестный ICU пояс — RangeError. */
+function formatterFor(timeZone: string): Intl.DateTimeFormat {
     const cached = formatters.get(timeZone);
     if (cached) return cached;
     const formatter = new Intl.DateTimeFormat('en-US', {
@@ -39,8 +45,8 @@ function formatterFor(domain: string): Intl.DateTimeFormat {
     return formatter;
 }
 
-function localParts(domain: string, moment: Date): LocalParts {
-    const parts = formatterFor(domain).formatToParts(moment);
+function zoneParts(timeZone: string, moment: Date): LocalParts {
+    const parts = formatterFor(timeZone).formatToParts(moment);
     const pick = (type: Intl.DateTimeFormatPartTypes): string =>
         parts.find(part => part.type === type)?.value ?? '';
     return {
@@ -51,6 +57,30 @@ function localParts(domain: string, moment: Date): LocalParts {
         minute: pick('minute'),
         second: pick('second'),
     };
+}
+
+function localParts(domain: string, moment: Date): LocalParts {
+    return zoneParts(portalTimeZone(domain), moment);
+}
+
+/** Пояс с таким именем известен ICU (IANA, например `Europe/Samara`). */
+export function isKnownTimeZone(timeZone: string): boolean {
+    try {
+        formatterFor(timeZone);
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+/** Смещение часов пояса от UTC в момент, мс; неизвестный ICU пояс — RangeError. */
+export function zoneOffsetMs(timeZone: string, moment: Date): number {
+    const { year, month, day, hour, minute, second } = zoneParts(
+        timeZone,
+        moment,
+    );
+    const local = Date.UTC(+year, +month - 1, +day, +hour, +minute, +second);
+    return local - (moment.getTime() - (moment.getTime() % 1000));
 }
 
 /** Местный день портала в момент (YYYY-MM-DD). */
@@ -70,12 +100,7 @@ export function portalHourOf(
 
 /** Смещение местных часов портала от UTC в момент, мс. */
 function offsetMs(domain: string, moment: Date): number {
-    const { year, month, day, hour, minute, second } = localParts(
-        domain,
-        moment,
-    );
-    const local = Date.UTC(+year, +month - 1, +day, +hour, +minute, +second);
-    return local - (moment.getTime() - (moment.getTime() % 1000));
+    return zoneOffsetMs(portalTimeZone(domain), moment);
 }
 
 /**

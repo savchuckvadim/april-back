@@ -14,6 +14,11 @@ import {
     type DayStoreDayResult,
 } from '../lib/day-store-sync.types';
 import type { DayStoreLockHolder } from '../lib/day-store-lock-value.util';
+import {
+    UNKNOWN_APP_USER_ZONE,
+    type DayStoreAppUserZone,
+} from '../lib/day-store-top-up-margin.util';
+import { DayStoreAppUserZoneStore } from '../services/day-store-app-user-zone.store';
 import type { DayStoreTopUpProgress } from '../services/day-store-top-up-progress.store';
 import { DayStoreTopUpService } from '../services/day-store-top-up.service';
 import type {
@@ -103,14 +108,36 @@ interface SetupOptions {
     cursor?: Date | null;
     earliest?: Date | null;
     progress?: DayStoreTopUpProgress | null;
+    /** Пояс пользователя приложения; по умолчанию не известен (запас 6 ч). */
+    zone?: DayStoreAppUserZone;
+    /** Настоящее хранилище пояса (Redis в памяти) вместо заглушки. */
+    realZones?: boolean;
 }
 
+/** Хранилище пояса пользователя приложения на Redis в памяти. */
+const memoryZoneStore = (): DayStoreAppUserZoneStore => {
+    const memory = new Map<string, string>();
+    const client = {
+        get: (key: string) => Promise.resolve(memory.get(key) ?? null),
+        set: (key: string, value: string) => {
+            memory.set(key, value);
+            return Promise.resolve('OK');
+        },
+    };
+    return new DayStoreAppUserZoneStore({ getClient: () => client } as never);
+};
+
 const setup = (options: SetupOptions = {}) => {
+    const users = {
+        getCurrent: jest.fn(() =>
+            Promise.resolve({ result: { ID: '1', TIME_ZONE: '' } }),
+        ),
+    };
     const pbx = {
         init: jest.fn(() =>
             Promise.resolve({
                 PortalModel: dayStorePortalModel(),
-                bitrix: { api: {} },
+                bitrix: { api: {}, user: users },
             }),
         ),
     };
@@ -170,6 +197,11 @@ const setup = (options: SetupOptions = {}) => {
         set: jest.fn(() => Promise.resolve()),
         clear: jest.fn(() => Promise.resolve(true)),
     };
+    const zones = {
+        zoneOf: jest.fn(() =>
+            Promise.resolve(options.zone ?? UNKNOWN_APP_USER_ZONE),
+        ),
+    };
     const service = new DayStoreTopUpService(
         pbx as never,
         portals as never,
@@ -178,8 +210,9 @@ const setup = (options: SetupOptions = {}) => {
         locks as never,
         sync as never,
         progress as never,
+        (options.realZones ? memoryZoneStore() : zones) as never,
     );
-    return { service, facts, syncs, locks, sync, progress };
+    return { service, facts, syncs, locks, sync, progress, zones, users };
 };
 
 const now = (): Date => NOW;
@@ -325,6 +358,7 @@ describe('DayStoreTopUpService', () => {
         expect(progress.set).toHaveBeenCalledWith(DOMAIN, {
             ...saved,
             lastId: 800,
+            zone: 'unknown',
         });
         // Дочитано целиком — позиция снята, курсор — начало первого запуска окна.
         expect(progress.clear).toHaveBeenCalledWith(DOMAIN);
@@ -359,6 +393,224 @@ describe('DayStoreTopUpService', () => {
             ).toISOString(),
             windowStartedAt: NOW.toISOString(),
             lastId: 900,
+            zone: 'unknown',
+        });
+    });
+
+    describe('запас окна правок по поясу пользователя приложения', () => {
+        const spyLogger = (level: 'log' | 'warn') =>
+            jest
+                .spyOn(Logger.prototype, level)
+                .mockImplementation(() => undefined);
+        type LoggerSpy = ReturnType<typeof spyLogger>;
+        const logLine = (log: LoggerSpy): string =>
+            log.mock.calls
+                .map(call => String(call[0]))
+                .find(text => text.includes('дочитка: после id 500')) ?? '';
+
+        let log: LoggerSpy;
+        let warn: LoggerSpy;
+        beforeEach(() => {
+            log = spyLogger('log');
+            warn = spyLogger('warn');
+        });
+        afterEach(() => {
+            log.mockRestore();
+            warn.mockRestore();
+        });
+
+        it('пустой TIME_ZONE (пояс не задан) — прежние 6 часов, «пояс: не задан»', async () => {
+            const { service, zones, users } = setup({
+                zone: { zone: 'unset' },
+            });
+            mockReadUpdates.mockResolvedValue(updatesRead());
+            await service.topUp(DOMAIN, { now });
+            expect(zones.zoneOf).toHaveBeenCalledWith(DOMAIN, users);
+            // 11:30Z − 6 ч = 05:30Z = 08:30 по Москве.
+            expect(mockReadUpdates.mock.calls[0][0].modifiedSinceLocal).toBe(
+                '14.12.2026 08:30:00',
+            );
+            expect(logLine(log)).toContain(
+                'запас окна 360 мин (пояс: не задан)',
+            );
+        });
+
+        it('личный пояс, равный поясу портала, — 15 минут: курсор 11:30Z − 15 мин = 14:15 по Москве', async () => {
+            const { service } = setup({
+                zone: { zone: 'user', timeZone: 'Europe/Moscow' },
+            });
+            mockReadUpdates.mockResolvedValue(updatesRead());
+            await service.topUp(DOMAIN, { now });
+            expect(mockReadUpdates.mock.calls[0][0].modifiedSinceLocal).toBe(
+                '14.12.2026 14:15:00',
+            );
+            expect(logLine(log)).toContain(
+                'правки с 2026-12-14T11:15:00.000Z — ',
+            );
+            expect(logLine(log)).toContain(
+                'запас окна 15 мин (пояс: пользователь)',
+            );
+        });
+
+        it('личный пояс +2 ч к поясу портала — 2 ч 15 мин; пояс — в позиции окна', async () => {
+            const { service, progress } = setup({
+                zone: { zone: 'user', timeZone: 'Asia/Yekaterinburg' },
+            });
+            mockReadUpdates.mockImplementation(async (_query, onPortion) => {
+                await onPortion([fact(900, '2026-12-14')], {
+                    part: 'modified',
+                    lastId: 900,
+                });
+                return updatesRead();
+            });
+            await service.topUp(DOMAIN, { now });
+            // 11:30Z − 2 ч 15 мин = 09:15Z = 12:15 по Москве.
+            expect(mockReadUpdates.mock.calls[0][0].modifiedSinceLocal).toBe(
+                '14.12.2026 12:15:00',
+            );
+            expect(progress.set).toHaveBeenCalledWith(
+                DOMAIN,
+                expect.objectContaining({
+                    windowFrom: '2026-12-14T09:15:00.000Z',
+                    zone: 'user',
+                }),
+            );
+            expect(logLine(log)).toContain(
+                'запас окна 135 мин (пояс: пользователь)',
+            );
+        });
+
+        it('разница поясов — на момент запроса, а не курсора: Берлин летом −1 ч, сейчас −2 ч', async () => {
+            // Курсор 20.10 (Берлин +2 ч), запрос 14.12 (Берлин +1 ч), портал — Москва +3 ч.
+            const { service } = setup({
+                cursor: new Date('2026-10-20T00:00:00Z'),
+                zone: { zone: 'user', timeZone: 'Europe/Berlin' },
+            });
+            mockReadUpdates.mockResolvedValue(updatesRead());
+            await service.topUp(DOMAIN, { now });
+            // 20.10 00:00Z − 2 ч 15 мин = 19.10 21:45Z = 20.10 00:45 по Москве.
+            expect(mockReadUpdates.mock.calls[0][0].modifiedSinceLocal).toBe(
+                '20.10.2026 00:45:00',
+            );
+            expect(logLine(log)).toContain(
+                'запас окна 135 мин (пояс: пользователь)',
+            );
+        });
+
+        it('неизвестное имя пояса — 6 часов, «пояс: не известен»', async () => {
+            const { service, users } = setup({ realZones: true });
+            users.getCurrent.mockResolvedValue({
+                result: { ID: '1', TIME_ZONE: 'Mars/Olympus' },
+            });
+            mockReadUpdates.mockResolvedValue(updatesRead());
+            await service.topUp(DOMAIN, { now });
+            expect(mockReadUpdates.mock.calls[0][0].modifiedSinceLocal).toBe(
+                '14.12.2026 08:30:00',
+            );
+            expect(logLine(log)).toContain(
+                'запас окна 360 мин (пояс: не известен)',
+            );
+        });
+
+        it('сбой user.current — прежние 6 часов, «пояс: не известен»', async () => {
+            const { service, users } = setup({ realZones: true });
+            users.getCurrent.mockRejectedValue(new Error('insufficient_scope'));
+            mockReadUpdates.mockResolvedValue(updatesRead());
+            await service.topUp(DOMAIN, { now });
+            expect(users.getCurrent).toHaveBeenCalledTimes(1);
+            expect(mockReadUpdates.mock.calls[0][0].modifiedSinceLocal).toBe(
+                '14.12.2026 08:30:00',
+            );
+            expect(logLine(log)).toContain(
+                'запас окна 360 мин (пояс: не известен)',
+            );
+        });
+
+        it('хранилище пояса упало целиком — тоже 6 часов, дочитка идёт', async () => {
+            const { service, zones } = setup();
+            zones.zoneOf.mockRejectedValue(new Error('redis'));
+            mockReadUpdates.mockResolvedValue(updatesRead());
+            const result = await service.topUp(DOMAIN, { now });
+            expect(result.outcome).toBe(DAY_STORE_SYNC_OUTCOME.ok);
+            expect(mockReadUpdates.mock.calls[0][0].modifiedSinceLocal).toBe(
+                '14.12.2026 08:30:00',
+            );
+        });
+
+        it('настоящий кэш: личный пояс портала — 15 минут, user.current один раз на два окна', async () => {
+            const { service, users, syncs } = setup({ realZones: true });
+            users.getCurrent.mockResolvedValue({
+                result: { ID: '1', TIME_ZONE: 'Europe/Moscow' },
+            });
+            mockReadUpdates.mockResolvedValue(updatesRead());
+            await service.topUp(DOMAIN, { now });
+            // Следующий запуск — через 10 минут, курсор — начало первого.
+            syncs.latestSyncedAt.mockResolvedValue(NOW);
+            const later = new Date(NOW.getTime() + 10 * MINUTE);
+            await service.topUp(DOMAIN, { now: () => later });
+            expect(users.getCurrent).toHaveBeenCalledTimes(1);
+            expect(
+                mockReadUpdates.mock.calls.map(
+                    call => call[0].modifiedSinceLocal,
+                ),
+            ).toEqual(['14.12.2026 14:15:00', '14.12.2026 14:45:00']);
+        });
+
+        it('настоящий кэш: пустой TIME_ZONE — 6 часов оба раза, user.current один раз', async () => {
+            const { service, users, syncs } = setup({ realZones: true });
+            mockReadUpdates.mockResolvedValue(updatesRead());
+            await service.topUp(DOMAIN, { now });
+            syncs.latestSyncedAt.mockResolvedValue(NOW);
+            const later = new Date(NOW.getTime() + 10 * MINUTE);
+            await service.topUp(DOMAIN, { now: () => later });
+            expect(users.getCurrent).toHaveBeenCalledTimes(1);
+            expect(
+                mockReadUpdates.mock.calls.map(
+                    call => call[0].modifiedSinceLocal,
+                ),
+            ).toEqual(['14.12.2026 08:30:00', '14.12.2026 09:00:00']);
+        });
+
+        it('продолжение окна — пояс не спрашиваем; позиция до 16.12 — 360 мин, «не известен»', async () => {
+            const saved = {
+                cursor: CURSOR.toISOString(),
+                windowFrom: new Date(
+                    CURSOR.getTime() - 6 * 60 * MINUTE,
+                ).toISOString(),
+                windowStartedAt: '2026-12-14T11:40:00.000Z',
+                lastId: 777,
+            };
+            const { service, zones } = setup({
+                progress: saved,
+                zone: { zone: 'user', timeZone: 'Europe/Moscow' },
+            });
+            mockReadUpdates.mockResolvedValue(updatesRead());
+            await service.topUp(DOMAIN, { now });
+            expect(zones.zoneOf).not.toHaveBeenCalled();
+            expect(mockReadUpdates.mock.calls[0][0].modifiedSinceLocal).toBe(
+                '14.12.2026 08:30:00',
+            );
+            expect(logLine(log)).toContain(
+                'запас окна 360 мин (пояс: не известен)',
+            );
+        });
+
+        it('продолжение окна с поясом в позиции — тот же запас и пояс в строке', async () => {
+            const saved: DayStoreTopUpProgress = {
+                cursor: CURSOR.toISOString(),
+                windowFrom: new Date(
+                    CURSOR.getTime() - 15 * MINUTE,
+                ).toISOString(),
+                windowStartedAt: '2026-12-14T11:40:00.000Z',
+                lastId: 777,
+                zone: 'user',
+            };
+            const { service } = setup({ progress: saved });
+            mockReadUpdates.mockResolvedValue(updatesRead());
+            await service.topUp(DOMAIN, { now });
+            expect(logLine(log)).toContain(
+                'запас окна 15 мин (пояс: пользователь)',
+            );
         });
     });
 

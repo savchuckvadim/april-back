@@ -5,10 +5,12 @@ import {
     type KpiEventFactRepository,
 } from '@lib/kpi-day-store';
 import {
-    DAY_STORE_TOP_UP_MARGIN_MS,
     DAY_STORE_TOP_UP_WRITE_CHUNK,
+    DAY_STORE_TOP_UP_ZONE,
+    type DayStoreTopUpZone,
 } from '../constants/day-store.const';
 import { refreshRowsCounts } from '../lib/day-store-sync.types';
+import type { DayStoreTopUpMargin } from '../lib/day-store-top-up-margin.util';
 import type {
     DayStoreTopUpProgress,
     DayStoreTopUpProgressStore,
@@ -32,12 +34,14 @@ export interface DayStoreTopUpTotals {
 export interface DayStoreTopUpWindow {
     /** Курсор окна, ISO. */
     cursor: string;
-    /** С какого момента правки (TIMESTAMP_X): курсор минус 6 часов. */
+    /** С какого момента правки (TIMESTAMP_X): курсор минус запас по поясу. */
     windowFrom: Date;
     /** Начало первого запуска окна — момент для строки `topup`. */
     windowStartedAt: Date;
     /** С какого ID продолжать правки (0 — окно сначала). */
     startAfter: number;
+    /** Чей пояс задал запас окна (для журнала). */
+    zone: DayStoreTopUpZone;
 }
 
 /** Чем пишет дочитка: строки, состояние дней, позиция окна. */
@@ -56,27 +60,43 @@ export interface DayStoreTopUpTarget {
 }
 
 /**
- * Окно запуска: продолжение сохранённой позиции того же курсора или новое
- * окно от курсора (минус 6 часов), начатое этим запуском.
+ * Продолжение окна по сохранённой позиции того же курсора: начало окна и
+ * запас — как были (позиция до 16.12 — запас 6 часов, пояс «не известен»).
  */
-export function topUpWindowOf(
+export function resumedTopUpWindow(
+    saved: DayStoreTopUpProgress,
+): DayStoreTopUpWindow {
+    return {
+        cursor: saved.cursor,
+        windowFrom: new Date(saved.windowFrom),
+        windowStartedAt: new Date(saved.windowStartedAt),
+        startAfter: saved.lastId,
+        zone: saved.zone ?? DAY_STORE_TOP_UP_ZONE.unknown,
+    };
+}
+
+/** Новое окно от курсора минус запас по поясу, начатое этим запуском. */
+export function newTopUpWindow(
     cursor: Date,
     startedAt: Date,
-    saved: DayStoreTopUpProgress | null,
+    margin: DayStoreTopUpMargin,
 ): DayStoreTopUpWindow {
-    if (saved) {
-        return {
-            cursor: saved.cursor,
-            windowFrom: new Date(saved.windowFrom),
-            windowStartedAt: new Date(saved.windowStartedAt),
-            startAfter: saved.lastId,
-        };
-    }
     return {
         cursor: cursor.toISOString(),
-        windowFrom: new Date(cursor.getTime() - DAY_STORE_TOP_UP_MARGIN_MS),
+        windowFrom: new Date(cursor.getTime() - margin.ms),
         windowStartedAt: startedAt,
         startAfter: 0,
+        zone: margin.zone,
+    };
+}
+
+/** Запас окна (курсор минус начало окна) и чей пояс его задал — для журнала. */
+export function topUpWindowMargin(
+    window: DayStoreTopUpWindow,
+): DayStoreTopUpMargin {
+    return {
+        ms: Date.parse(window.cursor) - window.windowFrom.getTime(),
+        zone: window.zone,
     };
 }
 
@@ -152,6 +172,7 @@ export class DayStoreTopUpWriter {
                 windowFrom: window.windowFrom.toISOString(),
                 windowStartedAt: window.windowStartedAt.toISOString(),
                 lastId: meta.lastId,
+                zone: window.zone,
             });
         }
     }

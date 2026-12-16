@@ -22,11 +22,48 @@ export const DAY_STORE_TOP_UP_MAX_PORTIONS = 5;
 export const DAY_STORE_TODAY_THROTTLE_MS = 5 * 60 * 1000;
 
 /**
- * Окно правок дочитки: от курсора минус 6 часов. TIMESTAMP_X Битрикс
- * понимает в МЕСТНОМ времени портала (проверено 14.12 на alfacentr), запас
- * покрывает личный пояс пользователя приложения; повтор безвреден.
+ * Окно правок дочитки: от курсора минус запас. Фильтр TIMESTAMP_X пишется
+ * в МЕСТНОМ времени портала, а Битрикс понимает его в поясе пользователя
+ * приложения, если у того в профиле задан личный пояс. Запас — по поясу
+ * пользователя приложения (`user.current`, поле TIME_ZONE):
+ * - личный пояс задан (известное имя IANA) — |смещение пользователя −
+ *   смещение портала| на момент запроса + SAFE (15 минут: неточность часов
+ *   и TIMESTAMP_X);
+ * - пояс не задан (пусто, null) — прежние 6 часов: документация молчит, а
+ *   Битрикс умеет брать пояс браузера (TIME_ZONE_OFFSET), узкий запас
+ *   молча терял бы правки до ночной перечитки;
+ * - пояс не известен (сбой, нет поля, имя не знакомо) — тоже 6 часов,
+ *   худший сдвиг по стране.
+ * Повтор правок безвреден: запись по разнице.
  */
 export const DAY_STORE_TOP_UP_MARGIN_MS = 6 * 60 * 60 * 1000;
+export const DAY_STORE_TOP_UP_SAFE_MARGIN_MS = 15 * 60 * 1000;
+
+/** Пояс пользователя приложения для запаса окна: личный, не задан, не известен. */
+export const DAY_STORE_TOP_UP_ZONE = {
+    user: 'user',
+    unset: 'unset',
+    unknown: 'unknown',
+} as const;
+export type DayStoreTopUpZone =
+    (typeof DAY_STORE_TOP_UP_ZONE)[keyof typeof DAY_STORE_TOP_UP_ZONE];
+
+/** Как называть пояс запаса в журнале дочитки. */
+export const DAY_STORE_TOP_UP_ZONE_TITLES: Record<DayStoreTopUpZone, string> = {
+    [DAY_STORE_TOP_UP_ZONE.user]: 'пользователь',
+    [DAY_STORE_TOP_UP_ZONE.unset]: 'не задан',
+    [DAY_STORE_TOP_UP_ZONE.unknown]: 'не известен',
+};
+
+/**
+ * Пояс пользователя приложения (`user.current`) — в Redis на час на
+ * портал, значение `{ ID, TIME_ZONE }`: ID узнаётся тем же вызовом, так что
+ * смену учётки приложения ловит истечение часа (новый ID — новое значение).
+ * «Не известен» (сбой, нет данных, нет ID) не кэшируется.
+ */
+export const DAY_STORE_APP_USER_ZONE_PREFIX =
+    'kpi-day-store:app-user-zone' as const;
+export const DAY_STORE_APP_USER_ZONE_TTL_SECONDS = 60 * 60;
 
 /**
  * Один замок записи на портал для всех писателей: TTL 2 минуты, продление

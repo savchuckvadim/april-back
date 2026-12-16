@@ -11,9 +11,17 @@ import {
     DAY_STORE_LOCK_KIND,
     DAY_STORE_LOG_TAG,
 } from '../constants/day-store.const';
-import { bitrixLocalDateTime } from '../lib/day-store-clock.util';
+import {
+    bitrixLocalDateTime,
+    portalTimeZone,
+} from '../lib/day-store-clock.util';
 import { resolveDayStoreListFields } from '../lib/day-store-list-fields.util';
 import { topUpNotes, topUpTimingText } from '../lib/day-store-log.util';
+import {
+    UNKNOWN_APP_USER_ZONE,
+    topUpMarginOf,
+    topUpMarginText,
+} from '../lib/day-store-top-up-margin.util';
 import {
     DAY_STORE_SYNC_OUTCOME,
     type DayStoreDayResult,
@@ -30,8 +38,15 @@ import {
 } from '../use-cases/day-store-day.reader';
 import {
     DayStoreTopUpWriter,
-    topUpWindowOf,
+    newTopUpWindow,
+    resumedTopUpWindow,
+    topUpWindowMargin,
+    type DayStoreTopUpWindow,
 } from '../use-cases/day-store-top-up.writer';
+import {
+    DayStoreAppUserZoneStore,
+    type DayStoreCurrentUserApi,
+} from './day-store-app-user-zone.store';
 import { DayStoreLockService } from './day-store-lock.service';
 import { DayStoreSyncService } from './day-store-sync.service';
 import { DayStoreTopUpProgressStore } from './day-store-top-up-progress.store';
@@ -40,7 +55,9 @@ import { DayStoreTopUpProgressStore } from './day-store-top-up-progress.store';
  * Дочитка хранилища (вместо перечитки сегодняшнего дня): новые записи
  * портала `>ID` последнего элемента в хранилище — без фильтра по дате
  * события, каждая ложится в свой день, — и правки `>=TIMESTAMP_X` с начала
- * окна (курсор минус 6 часов, МЕСТНОЕ время портала). Позиция окна правок
+ * окна (МЕСТНОЕ время портала; курсор минус запас по поясу пользователя
+ * приложения: личный пояс задан — разница поясов плюс 15 минут, пояс не
+ * задан или не известен — 6 часов). Позиция окна правок
  * (курсор, начало окна, начало первого запуска, последний ID) живёт между
  * запусками в Redis: неполный запуск продолжается, а не перечитывает окно
  * сначала; окно закрыто — курсор ставится на начало ПЕРВОГО запуска окна
@@ -71,6 +88,7 @@ export class DayStoreTopUpService {
         locks: DayStoreLockService,
         sync: DayStoreSyncService,
         private readonly progress: DayStoreTopUpProgressStore,
+        private readonly userZones: DayStoreAppUserZoneStore,
     ) {
         this.runner = new DayStoreTopUpRunner({
             portals,
@@ -121,8 +139,10 @@ export class DayStoreTopUpService {
         // Записей портала нет (дни были пустые) — от курсора, без части новых.
         const afterId = await this.facts.maxElementId(run.portalId);
         const saved = await this.progress.resume(run.domain, cursor);
-        const window = topUpWindowOf(cursor, run.startedAt, saved);
         const { PortalModel, bitrix } = await this.pbx.init(run.domain);
+        const window = saved
+            ? resumedTopUpWindow(saved)
+            : await this.newWindow(run, cursor, bitrix.user);
         const reader = new DayStoreDayReader(
             bitrix.api,
             resolveDayStoreListFields(PortalModel),
@@ -154,6 +174,7 @@ export class DayStoreTopUpService {
         const rows = writer.totals.inserted + writer.totals.updated;
         const notes =
             `${topUpNotes(writer.totals, read.issues, days)}; ` +
+            `${topUpMarginText(topUpWindowMargin(window))}; ` +
             topUpTimingText({
                 prepareMs,
                 addedMs: read.readMs.added,
@@ -195,6 +216,27 @@ export class DayStoreTopUpService {
                 `${window.windowFrom.toISOString()} — ${notes}`,
         );
         return { day: run.today, outcome: DAY_STORE_SYNC_OUTCOME.ok, rows };
+    }
+
+    /**
+     * Новое окно: запас по поясу пользователя приложения (кэш на час или
+     * один `user.current`); разница поясов — на момент запроса (начало
+     * запуска), а не курсора. Пояс не задан или не известен — 6 часов.
+     */
+    private async newWindow(
+        run: DayStoreTopUpRun,
+        cursor: Date,
+        users: DayStoreCurrentUserApi,
+    ): Promise<DayStoreTopUpWindow> {
+        const zone = await this.userZones
+            .zoneOf(run.domain, users)
+            .catch(() => UNKNOWN_APP_USER_ZONE);
+        const margin = topUpMarginOf(
+            zone,
+            portalTimeZone(run.domain),
+            run.startedAt,
+        );
+        return newTopUpWindow(cursor, run.startedAt, margin);
     }
 
     /** Неполная дочитка: warn и `topup_error`, курсор не двигается. */
