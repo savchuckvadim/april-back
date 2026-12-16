@@ -11,12 +11,13 @@ import {
     PLAN_EDIT_FORBIDDEN_MESSAGE,
     PlanEditAccessService,
 } from '../../services/plan-edit-access.service';
+import {
+    assertPlanPerimeter,
+    PLAN_NO_PERIMETER,
+} from '../../domain/plan-perimeter.util';
 import { toNormDto } from '../domain/plan-days.presenter';
 import { PLAN_NORM_STATUS } from '../domain/plan-norm-status.util';
-import {
-    PlanDomainRequestDto,
-    PlanEditorRequestDto,
-} from '../dto/plan-days-common.dto';
+import { PlanEditorRequestDto } from '../dto/plan-days-common.dto';
 import { PlanLegacyImportResponseDto } from '../dto/plan-legacy-import.dto';
 import {
     PlanNormAddRequestDto,
@@ -30,12 +31,16 @@ import { PlanDaysQueryService } from '../services/plan-days-query.service';
 
 /**
  * Нормы планов по дням (настройка портала `report_plans_by_day`): список
- * версий с историей, новая версия с даты, удаление будущей версии, перенос
- * или сверка полей пользователя по кнопке. Под сессией портала: читает
- * тот, кто видит отчёт; правит — руководитель ОП или ЦУП и
- * суперпользователь (серверный двойник фронтового права PLANS_CONFIGURE),
- * автор — пользователь сессии. Выключенная настройка: список пуст
- * (enabled = false), правки — 409.
+ * версий с историей, новая версия с даты, удаление будущей версии, первый
+ * перенос полей пользователя по кнопке. Сессия портала проверяется всегда
+ * (enforce: фронт kpi-sales шлёт ключ на каждый запрос); читать и править
+ * — только с правом PLANS_CONFIGURE (суперпользователь или руководитель
+ * ОП / ЦУП) и только в своём периметре: личные нормы — сотрудников своих
+ * отделов (ЦУП и суперпользователь — всего портала), «для всех» — видны
+ * всем с правом, менять — только при периметре на всех сотрудников продаж
+ * (иначе 403). Автор — пользователь сессии. Выключенная настройка: список
+ * пуст (enabled = false) без проверки права, правки — 409 до проверки
+ * права.
  */
 @ApiTags('Sales Plans')
 @Controller('kpi-report/plans/norms')
@@ -46,7 +51,7 @@ export class PlanNormsController {
         private readonly access: PlanEditAccessService,
     ) {}
 
-    @PortalSessionProtected()
+    @PortalSessionProtected({ enforce: true })
     @Post('list')
     @HttpCode(200)
     @ApiOperation({
@@ -55,18 +60,26 @@ export class PlanNormsController {
             'Все версии норм портала: личные и «для всех», по показателю и ' +
             'дате начала, с состоянием на сегодня портала (действует, ' +
             'заменена, будущая). Первое обращение после включения настройки ' +
-            'переносит планы из полей пользователя в нормы «действует ' +
-            'всегда», после повторного включения — сверяет поля с нормами.',
+            'переносит планы из полей пользователя в личные нормы «действует ' +
+            'всегда» и применяет журнал сохранений старым окном планов. ' +
+            'Только с правом настраивать планы (403) и только своего ' +
+            'периметра: личные нормы — сотрудников своих отделов продаж ' +
+            '(ЦУП и суперпользователь — всего портала), нормы «для всех» — ' +
+            'все.',
     })
-    @ApiBody({ type: PlanDomainRequestDto })
+    @ApiBody({ type: PlanEditorRequestDto })
     @ApiOkResponse({ type: PlanNormsListResponseDto })
+    @ApiForbiddenResponse({ description: PLAN_EDIT_FORBIDDEN_MESSAGE })
     async list(
-        @Body() dto: PlanDomainRequestDto,
+        @Body() dto: PlanEditorRequestDto,
     ): Promise<PlanNormsListResponseDto> {
-        return this.queries.listNorms(dto.domain);
+        const perimeter = (await this.queries.enabled(dto.domain))
+            ? await this.access.assertCanEdit(dto.domain, dto.requesterUserId)
+            : PLAN_NO_PERIMETER;
+        return this.queries.listNorms(dto.domain, perimeter);
     }
 
-    @PortalSessionProtected({ viewAs: false })
+    @PortalSessionProtected({ viewAs: false, enforce: true })
     @Post('add')
     @HttpCode(200)
     @ApiOperation({
@@ -76,9 +89,11 @@ export class PlanNormsController {
             'validFrom; прежние версии остаются (история). Действует версия, ' +
             'начавшая действовать позже (при одной дате — личная). Прошлая ' +
             'дата — правка задним числом: планы прошлых дней пересчитаются. ' +
-            'Задевает текущий месяц — в очередь ставится зеркало месячного ' +
-            'плана по нормам в поля пользователя. 409 — планы по дням ' +
-            'выключены.',
+            'Начинается не позже конца текущего года — в очередь ставится ' +
+            'зеркало плана по нормам в поля пользователя. 409 — планы по ' +
+            'дням выключены (до проверки права). 403 — сотрудник вне ' +
+            'периметра или норма «для всех» у того, кто видит не всех ' +
+            'сотрудников продаж портала.',
     })
     @ApiBody({ type: PlanNormAddRequestDto })
     @ApiOkResponse({ type: PlanNormAddResponseDto })
@@ -86,7 +101,12 @@ export class PlanNormsController {
     async add(
         @Body() dto: PlanNormAddRequestDto,
     ): Promise<PlanNormAddResponseDto> {
-        await this.access.assertCanEdit(dto.domain, dto.requesterUserId);
+        await this.edits.assertEnabled(dto.domain);
+        const perimeter = await this.access.assertCanEdit(
+            dto.domain,
+            dto.requesterUserId,
+        );
+        assertPlanPerimeter(perimeter, dto.userId ?? null);
         const { record, mirrorQueued } = await this.edits.addNorm(dto.domain, {
             userId: dto.userId ?? null,
             code: dto.code,
@@ -101,7 +121,7 @@ export class PlanNormsController {
         };
     }
 
-    @PortalSessionProtected({ viewAs: false })
+    @PortalSessionProtected({ viewAs: false, enforce: true })
     @Post('delete')
     @HttpCode(200)
     @ApiOperation({
@@ -109,7 +129,9 @@ export class PlanNormsController {
         description:
             'Удаляет версию, которая ещё не действует (дата начала позже ' +
             'сегодня портала). Действующую и прошлые версии удалить нельзя ' +
-            '(409) — план меняет новая версия с нужной даты. 404 — версии нет.',
+            '(409) — план меняет новая версия с нужной даты. 404 — версии нет. ' +
+            '409 — планы по дням выключены (до проверки права). 403 — норма ' +
+            'вне периметра (как у добавления).',
     })
     @ApiBody({ type: PlanNormDeleteRequestDto })
     @ApiOkResponse({ type: PlanNormDeleteResponseDto })
@@ -117,10 +139,15 @@ export class PlanNormsController {
     async delete(
         @Body() dto: PlanNormDeleteRequestDto,
     ): Promise<PlanNormDeleteResponseDto> {
-        await this.access.assertCanEdit(dto.domain, dto.requesterUserId);
+        await this.edits.assertEnabled(dto.domain);
+        const perimeter = await this.access.assertCanEdit(
+            dto.domain,
+            dto.requesterUserId,
+        );
         const { record, mirrorQueued } = await this.edits.deleteNorm(
             dto.domain,
             dto.id,
+            perimeter,
         );
         return {
             norm: toNormDto(record, PLAN_NORM_STATUS.future),
@@ -128,20 +155,21 @@ export class PlanNormsController {
         };
     }
 
-    @PortalSessionProtected({ viewAs: false })
+    @PortalSessionProtected({ viewAs: false, enforce: true })
     @Post('import-legacy')
     @HttpCode(200)
     @ApiOperation({
-        summary: 'Перенести или сверить планы из полей пользователя',
+        summary: 'Первый перенос планов из полей пользователя',
         description:
-            'Если переноса ещё не было — разовый перенос значений ' +
-            'UF_USR_A_SALES_PLAN_* всех сотрудников в месячные нормы ' +
-            '«действует всегда» (ставка прежнего счёта: значение ÷ 1 / 3 / 12 ' +
-            'по периоду из конфига; одинаковый показатель у всех — норма «для ' +
-            'всех»). Иначе — принудительная сверка: поле, изменённое в обход ' +
-            'норм, становится личной нормой с начала текущего месяца. Обычно ' +
-            'делается само при первом обращении после включения. 409 — ' +
-            'настройка выключена.',
+            'Только первый перенос: если у портала ещё нет норм — значения ' +
+            'UF_USR_A_SALES_PLAN_* всех сотрудников становятся их личными ' +
+            'месячными нормами «действует всегда» (ставка прежнего счёта: ' +
+            'значение ÷ 1 / 3 / 12 по периоду из конфига; пустое поле — ' +
+            'нормы нет). Нормы уже есть — alreadyImported = true, ничего не ' +
+            'меняется. Обычно делается само при первом обращении после ' +
+            'включения (любым чтением плана), поэтому периметр здесь не ' +
+            'проверяется — только право. 409 — настройка выключена (до ' +
+            'проверки права).',
     })
     @ApiBody({ type: PlanEditorRequestDto })
     @ApiOkResponse({ type: PlanLegacyImportResponseDto })
@@ -149,6 +177,7 @@ export class PlanNormsController {
     async importLegacy(
         @Body() dto: PlanEditorRequestDto,
     ): Promise<PlanLegacyImportResponseDto> {
+        await this.edits.assertEnabled(dto.domain);
         await this.access.assertCanEdit(dto.domain, dto.requesterUserId);
         return this.queries.importLegacy(
             dto.domain,

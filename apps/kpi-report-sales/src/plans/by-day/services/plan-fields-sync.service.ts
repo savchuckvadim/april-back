@@ -4,26 +4,26 @@ import {
     ServiceUnavailableException,
 } from '@nestjs/common';
 import { PBXService } from '@/modules/pbx';
-import {
-    EnumPortalAppCode,
-    PortalAppSettingsService,
-} from '@lib/portal-lib/store/app-settings';
 import { PlansConfigService } from '../../services/plans-config.service';
 import {
     PLAN_DAYS_LOG_TAG,
-    PLAN_LEGACY_IMPORT_LOCK_PREFIX,
     PLAN_LEGACY_IMPORT_LOCK_TTL_MS,
     PLAN_LEGACY_IMPORT_POLL_MS,
     PLAN_LEGACY_IMPORT_WAIT_MS,
-    PLAN_SYNC_MEMO_TTL_MS,
+    planLegacyImportLockKey,
 } from '../constants/plan-days.const';
-import { legacyNormDrafts } from '../domain/plan-legacy.util';
+import {
+    legacyMigratedUsers,
+    legacyNormDrafts,
+    legacyOutOfRange,
+} from '../domain/plan-legacy.util';
 import { PlanDaysCacheService } from './plan-days-cache.service';
 import { PlanDaysRepository } from './plan-days.repository';
 import { PlanFieldsReader } from './plan-fields.reader';
-import { PlanFieldsReconciler } from './plan-fields.reconciler';
+import { PlanJournalRepository } from './plan-journal.repository';
 import { PlanLockService, type PlanLock } from './plan-lock.service';
 import {
+    EMPTY_PLAN_SYNC_STATE,
     PlanStateRepository,
     type PlanSyncState,
 } from './plan-state.repository';
@@ -31,24 +31,31 @@ import {
 const sleep = (ms: number): Promise<void> =>
     new Promise(resolve => setTimeout(resolve, ms));
 
+/** Итог ручки import-legacy. */
+export interface PlanLegacyImportOutcome {
+    state: PlanSyncState;
+    /** Нормы уже были — ничего не переносилось. */
+    alreadyImported: boolean;
+}
+
 /**
- * Поля пользователя ↔ нормы при включении планов по дням:
- *  - первое включение — разовый перенос значений полей в нормы
- *    «действует всегда» (`legacyNormDrafts`);
- *  - повторное включение — сверка: настройки kpi-sales портала сохраняли
- *    после прошлой сверки (могли выключить и включить) — поля, изменённые
- *    в обход норм, становятся личными нормами с начала текущего месяца
- *    (`PlanFieldsReconciler`). Ручка `import-legacy` сверяет принудительно.
+ * Первый перенос полей пользователя в нормы: при первом обращении к планам
+ * после включения значения `UF_USR_A_SALES_PLAN_*` всех пользователей
+ * становятся ЛИЧНЫМИ нормами «действует всегда» (`legacyNormDrafts`).
+ * Больше поля с нормами автоматически не сверяются: сохранения старым
+ * окном планов идут через журнал (`PlanJournalService`).
  *
- * Состояние — своя строка-сентинел (`PlanStateRepository`, не конфиг
- * планов). Один перенос или сверка за раз: замок в Redis продлевается на
- * каждой странице `user.get`, второй процесс ждёт до 30 секунд, затем 503.
- * Сверенный портал процесс помнит 5 минут. Без bitrix-состояния.
+ * Отметка переноса — своя строка-сентинел (`PlanStateRepository`),
+ * читается из базы при каждом обращении (одна строка; памяти в процессе
+ * нет — сброс отметки в одном процессе не пропустит перенос в другом).
+ * Один перенос за раз: замок в Redis продлевается на каждой странице
+ * `user.get` (не продлился — перенос прерывается без отметки), второй
+ * процесс ждёт до 30 секунд, затем 503. Значения вне integer-поля перенос
+ * пропускает с warn. Без bitrix-состояния.
  */
 @Injectable()
 export class PlanFieldsSyncService {
     private readonly logger = new Logger(PlanFieldsSyncService.name);
-    private readonly synced = new Map<string, number>();
 
     constructor(
         private readonly pbx: PBXService,
@@ -57,31 +64,61 @@ export class PlanFieldsSyncService {
         private readonly repository: PlanDaysRepository,
         private readonly states: PlanStateRepository,
         private readonly cache: PlanDaysCacheService,
-        private readonly appSettings: PortalAppSettingsService,
-        private readonly reconciler: PlanFieldsReconciler,
+        private readonly journal: PlanJournalRepository,
     ) {}
 
-    /** Чтения и правки: перенос или сверка, если нужны; иначе — ничего. */
+    /** Чтения и правки: первый перенос, если его не было; иначе — ничего. */
     async ensureSynced(domain: string, portalId: bigint): Promise<void> {
-        if ((this.synced.get(domain) ?? 0) > Date.now()) return;
-        const [state, settingsAt] = await Promise.all([
-            this.states.readSync(portalId),
-            this.settingsStamp(portalId),
-        ]);
-        if (!isSyncNeeded(state, settingsAt)) {
-            this.remember(domain);
-            return;
-        }
+        const state = await this.states.readSync(portalId);
+        if (state.importedAt) return;
         await this.runLocked(domain, portalId, null, false);
     }
 
-    /** Ручка import-legacy: перенос (если не было) или принудительная сверка. */
-    async forceSync(
+    /**
+     * Ручка import-legacy — только первый перенос: нормы у портала уже
+     * есть — «уже перенесено», без изменений; нет — перенос полей (даже
+     * если отметка переноса уже стоит: тогда поля были пустыми).
+     */
+    async importLegacy(
         domain: string,
         portalId: bigint,
-        editorUserId: number | null,
-    ): Promise<PlanSyncState> {
-        return this.runLocked(domain, portalId, editorUserId, true);
+        editorUserId: number,
+    ): Promise<PlanLegacyImportOutcome> {
+        if ((await this.repository.countNorms(portalId)) > 0) {
+            return {
+                state: await this.states.readSync(portalId),
+                alreadyImported: true,
+            };
+        }
+        const state = await this.runLocked(
+            domain,
+            portalId,
+            editorUserId,
+            true,
+        );
+        return { state, alreadyImported: false };
+    }
+
+    /**
+     * Сохранение полей при выключенной настройке у портала без норм:
+     * журнал не пишется — снять отметку переноса, чтобы следующее
+     * включение перенесло поля заново («первый перенос всё покроет»), и
+     * убрать ждущие строки журнала (их покроет тот же перенос). Портал,
+     * который планы по дням не включал, отметки не имеет — только очистка
+     * журнала (пустого).
+     */
+    async resetImportMark(domain: string, portalId: bigint): Promise<void> {
+        const cleared = await this.journal.clear(portalId);
+        if (cleared > 0) {
+            this.logger.log(
+                `${PLAN_DAYS_LOG_TAG} ${domain}: норм нет — строки журнала сохранений (${cleared}) убраны, их покроет первый перенос`,
+            );
+        }
+        const state = await this.states.readSync(portalId);
+        if (!state.importedAt) return;
+        await this.states.writeSync(portalId, domain, {
+            ...EMPTY_PLAN_SYNC_STATE,
+        });
     }
 
     private async runLocked(
@@ -91,57 +128,28 @@ export class PlanFieldsSyncService {
         force: boolean,
     ): Promise<PlanSyncState> {
         const lock = await this.locks.acquire(
-            `${PLAN_LEGACY_IMPORT_LOCK_PREFIX}:${domain}`,
+            planLegacyImportLockKey(domain),
             PLAN_LEGACY_IMPORT_LOCK_TTL_MS,
         );
         if (!lock) return this.waitForOther(domain, portalId);
         try {
-            const state = await this.run(
+            const current = await this.states.readSync(portalId);
+            if (current.importedAt && !force) return current;
+            const next = await this.importFields(
                 domain,
                 portalId,
                 editorUserId,
-                force,
                 lock,
             );
-            this.remember(domain);
-            return state;
+            await this.states.writeSync(portalId, domain, next);
+            await this.cache.invalidate(domain);
+            return next;
         } finally {
             await this.locks.release(lock);
         }
     }
 
-    private async run(
-        domain: string,
-        portalId: bigint,
-        editorUserId: number | null,
-        force: boolean,
-        lock: PlanLock,
-    ): Promise<PlanSyncState> {
-        const [state, settingsAt] = await Promise.all([
-            this.states.readSync(portalId),
-            this.settingsStamp(portalId),
-        ]);
-        if (!force && !isSyncNeeded(state, settingsAt)) return state;
-        const next = state.importedAt
-            ? await this.reconciler.reconcile({
-                  domain,
-                  portalId,
-                  state,
-                  editorUserId,
-                  force,
-                  onPage: () => this.extend(lock),
-              })
-            : await this.importFields(domain, portalId, editorUserId, lock);
-        const saved: PlanSyncState = {
-            ...next,
-            reconciledSettingsAt: settingsAt,
-        };
-        await this.states.writeSync(portalId, domain, saved);
-        await this.cache.invalidate(domain);
-        return saved;
-    }
-
-    /** Первый перенос; нормы уже есть (без состояния) — не дублировать. */
+    /** Первый перенос; нормы уже есть (без отметки) — не дублировать. */
     private async importFields(
         domain: string,
         portalId: bigint,
@@ -153,12 +161,12 @@ export class PlanFieldsSyncService {
             this.logger.warn(
                 `${PLAN_DAYS_LOG_TAG} ${domain}: нормы есть, отметки переноса нет — отметка восстановлена, поля не переносятся`,
             );
-            return emptyImport(now);
+            return { importedAt: now, importNorms: 0, importUsers: 0 };
         }
         const config = await this.config.getConfig(domain);
         const { bitrix } = await this.pbx.init(domain);
         const users = await new PlanFieldsReader(bitrix).readAll(() =>
-            this.extend(lock),
+            this.locks.extendOrFail(lock, PLAN_LEGACY_IMPORT_LOCK_TTL_MS),
         );
         const drafts = legacyNormDrafts(users, config.indicators, editorUserId);
         const norms = await this.repository.createNorms(
@@ -166,46 +174,21 @@ export class PlanFieldsSyncService {
             drafts,
             new Date(),
         );
-        const migrated = new Set(
-            users
-                .filter(user =>
-                    user.values.some(
-                        item => item.value !== null && item.value > 0,
-                    ),
-                )
-                .map(user => user.userId),
-        ).size;
+        const migrated = legacyMigratedUsers(users);
+        const outOfRange = legacyOutOfRange(users);
+        if (outOfRange > 0) {
+            this.logger.warn(
+                `${PLAN_DAYS_LOG_TAG} ${domain}: перенос пропустил значений полей вне integer-поля (больше 2³¹ − 1): ${outOfRange}`,
+            );
+        }
         this.logger.log(
-            `${PLAN_DAYS_LOG_TAG} ${domain}: перенос полей пользователя в нормы — ` +
+            `${PLAN_DAYS_LOG_TAG} ${domain}: перенос полей пользователя в личные нормы — ` +
                 `норм ${norms}, сотрудников ${migrated}`,
         );
-        return {
-            importedAt: now,
-            importNorms: norms,
-            importUsers: migrated,
-            reconciledAt: now,
-            reconciledSettingsAt: null,
-        };
+        return { importedAt: now, importNorms: norms, importUsers: migrated };
     }
 
-    private async extend(lock: PlanLock): Promise<void> {
-        await this.locks.extend(lock, PLAN_LEGACY_IMPORT_LOCK_TTL_MS);
-    }
-
-    /** Момент сохранения настроек kpi-sales портала (ISO); нет строки — ''. */
-    private async settingsStamp(portalId: bigint): Promise<string> {
-        const records = await this.appSettings.listByPortal(Number(portalId));
-        const record = records.find(
-            item => item.appCode === EnumPortalAppCode.kpiSales,
-        );
-        return record?.updatedAt?.toISOString() ?? '';
-    }
-
-    private remember(domain: string): void {
-        this.synced.set(domain, Date.now() + PLAN_SYNC_MEMO_TTL_MS);
-    }
-
-    /** Переносит или сверяет другой процесс: ждать его, затем 503. */
+    /** Переносит другой процесс: ждать его, затем 503. */
     private async waitForOther(
         domain: string,
         portalId: bigint,
@@ -213,33 +196,11 @@ export class PlanFieldsSyncService {
         const deadline = Date.now() + PLAN_LEGACY_IMPORT_WAIT_MS;
         while (Date.now() < deadline) {
             await sleep(PLAN_LEGACY_IMPORT_POLL_MS);
-            const [state, settingsAt] = await Promise.all([
-                this.states.readSync(portalId),
-                this.settingsStamp(portalId),
-            ]);
-            if (!isSyncNeeded(state, settingsAt)) {
-                this.remember(domain);
-                return state;
-            }
+            const state = await this.states.readSync(portalId);
+            if (state.importedAt) return state;
         }
         throw new ServiceUnavailableException(
-            'Идёт перенос или сверка планов из полей пользователя — повторите через минуту.',
+            'Идёт перенос планов из полей пользователя — повторите через минуту.',
         );
     }
 }
-
-/** Перенос не делался или настройки сохраняли после прошлой сверки. */
-export function isSyncNeeded(
-    state: PlanSyncState,
-    settingsAt: string,
-): boolean {
-    return !state.importedAt || state.reconciledSettingsAt !== settingsAt;
-}
-
-const emptyImport = (now: string): PlanSyncState => ({
-    importedAt: now,
-    importNorms: 0,
-    importUsers: 0,
-    reconciledAt: now,
-    reconciledSettingsAt: null,
-});

@@ -8,7 +8,11 @@ import type {
     KpiPlanNorm,
     KpiPlanOverride,
 } from 'generated/prisma';
-import { dbToIsoDay } from '@lib/kpi-day-store/lib/kpi-db-date.util';
+import { randomUUID } from 'crypto';
+import {
+    dbToIsoDay,
+    isoDayToDb,
+} from '@lib/kpi-day-store/lib/kpi-db-date.util';
 import {
     findPlanIndicator,
     type PlanIndicatorCode,
@@ -19,6 +23,7 @@ import type {
     PlanNormRecord,
     PlanOverrideRecord,
 } from '../domain/plan-days.types';
+import type { PlanNormDraft } from '../domain/plan-legacy.util';
 
 const codeOf = (raw: string): PlanIndicatorCode | null =>
     findPlanIndicator(raw)?.code ?? null;
@@ -72,3 +77,28 @@ export function toOverrideRecord(
 /** Отбрасывает null-записи (чужие коды) с сохранением типа. */
 export const present = <T>(items: readonly (T | null)[]): T[] =>
     items.filter((item): item is T => item !== null);
+
+/**
+ * Черновик нормы → строка kpi_plan_norms. Момент создания — из черновика
+ * (норма из журнала — момент сохранения), иначе — момент записи.
+ */
+export function toNormCreateData(
+    portalId: bigint,
+    draft: PlanNormDraft,
+    now: Date,
+) {
+    const createdAt =
+        draft.createdAt === undefined ? now : new Date(draft.createdAt);
+    return {
+        id: randomUUID(),
+        portalId,
+        userId: draft.userId,
+        indicatorCode: draft.code,
+        periodUnit: draft.unit,
+        value: draft.value,
+        validFrom: isoDayToDb(draft.validFrom),
+        createdBy: draft.createdBy,
+        createdAt,
+        updatedAt: now,
+    };
+}

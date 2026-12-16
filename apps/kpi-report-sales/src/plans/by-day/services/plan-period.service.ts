@@ -1,5 +1,6 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { portalToday } from '../../../day-store/lib/day-store-clock.util';
+import { PLAN_DAYS_LOG_TAG } from '../constants/plan-days.const';
 import type { PlanPeriodResult } from '../domain/plan-days.types';
 import {
     PlanCalcService,
@@ -8,12 +9,16 @@ import {
 } from './plan-calc.service';
 import { PlanDaysRepository } from './plan-days.repository';
 import { PlanFieldsSyncService } from './plan-fields-sync.service';
+import { PlanJournalService } from './plan-journal.service';
 import { PlansByDayReader } from './plans-by-day.reader';
 
 export type {
     PlanPeriodDetailed,
     PlanPeriodRequest,
 } from './plan-calc.service';
+
+const messageOf = (error: unknown): string =>
+    error instanceof Error ? error.message : String(error);
 
 /**
  * Сервис плана — ОДНА точка входа на всё приложение: отчёт, дайджест и
@@ -22,16 +27,21 @@ export type {
  * по дням (`report_plans_by_day`).
  *
  * Порядок: настройка (её проверяет вызывающий или `calculateIfEnabled`) →
- * портал → перенос или сверка полей пользователя, если нужны
- * (`PlanFieldsSyncService`) → расчёт (`PlanCalcService`: кэш, нормы, дни,
- * правки, рабочий календарь). Без bitrix-состояния.
+ * портал → первый перенос полей пользователя, если его не было
+ * (`PlanFieldsSyncService`) → журнал сохранений старым окном планов под
+ * замком зеркала, одна попытка (`PlanJournalService`; сбой — расчёт без
+ * журнала) → расчёт (`PlanCalcService`: кэш, нормы, дни, правки, рабочий
+ * календарь). Без bitrix-состояния.
  */
 @Injectable()
 export class PlanPeriodService {
+    private readonly logger = new Logger(PlanPeriodService.name);
+
     constructor(
         private readonly settings: PlansByDayReader,
         private readonly repository: PlanDaysRepository,
         private readonly sync: PlanFieldsSyncService,
+        private readonly journal: PlanJournalService,
         private readonly calc: PlanCalcService,
     ) {}
 
@@ -73,10 +83,25 @@ export class PlanPeriodService {
         return this.calc.calculateDetailed(domain, portalId, request);
     }
 
-    /** id портала после переноса или сверки полей (если нужны). */
+    /**
+     * id портала после первого переноса полей (если его не было) и
+     * применения журнала сохранений старым окном (если есть записи и замок
+     * зеркала свободен). Журнал портал не ломает: любой сбой применения —
+     * warn и тревога, расчёт идёт без журнала (его применит задача зеркала
+     * или следующий запрос), ответ — не 500.
+     */
     async portalReady(domain: string): Promise<bigint> {
         const portalId = await this.repository.requirePortalId(domain);
         await this.sync.ensureSynced(domain, portalId);
+        try {
+            await this.journal.applyPending(domain, portalId);
+        } catch (error) {
+            this.logger.warn(
+                `${PLAN_DAYS_LOG_TAG} ${domain}: журнал сохранений старым окном не применён — ${messageOf(error)}; ` +
+                    'план считается без него, журнал применится позже',
+                { telegram: true, domain },
+            );
+        }
         return portalId;
     }
 

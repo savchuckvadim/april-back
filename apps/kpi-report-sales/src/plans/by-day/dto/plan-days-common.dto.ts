@@ -18,7 +18,8 @@ export const PLAN_DAY_MESSAGE = 'ожидается день YYYY-MM-DD в 2000�
 export const trimValue = ({ value }: { value: unknown }): unknown =>
     typeof value === 'string' ? value.trim() : value;
 
-const trimLower = ({ value }: { value: unknown }): unknown =>
+/** Домен портала: без пробелов по краям и в нижнем регистре. */
+export const trimLower = ({ value }: { value: unknown }): unknown =>
     typeof value === 'string' ? value.trim().toLowerCase() : value;
 
 /** requesterUserId: Bitrix ID цифрами, как сверяет guard сессии портала. */
@@ -51,10 +52,14 @@ export class PlanDomainRequestDto {
     requesterUserId?: string;
 }
 
-/** Портал и автор правки — пользователь сессии (аудит created_by / updated_by). */
+/**
+ * Портал и пользователь сессии с правом настраивать планы: правки (автор —
+ * created_by / updated_by) и чтения с причинами отсутствий (нормы,
+ * календарь месяца).
+ */
 export class PlanEditorRequestDto {
     @ApiProperty({
-        description: 'Домен портала Bitrix24, чьи планы правятся.',
+        description: 'Домен портала Bitrix24, чьи планы читаются или правятся.',
         type: String,
         example: 'alfacentr.bitrix24.ru',
     })
@@ -65,10 +70,12 @@ export class PlanEditorRequestDto {
 
     @ApiProperty({
         description:
-            'Bitrix ID пользователя, который правит: guard сессии портала ' +
-            'сверяет его с сессией («Смотреть как…» на правках закрыт). ' +
-            'Право — руководитель ОП или ЦУП и суперпользователь; пишется в ' +
-            'created_by / updated_by.',
+            'Bitrix ID пользователя сессии: guard сессии портала сверяет его ' +
+            'с ключом всегда (ручка без ключа — 401), на правках «Смотреть ' +
+            'как…» закрыт. Право — суперпользователь April или руководитель ' +
+            'ОП / ЦУП (headOf op или cup структуры отделов продаж — как ' +
+            'фронтовое PLANS_CONFIGURE); у правок пишется в created_by / ' +
+            'updated_by.',
         type: String,
         example: '447',
     })

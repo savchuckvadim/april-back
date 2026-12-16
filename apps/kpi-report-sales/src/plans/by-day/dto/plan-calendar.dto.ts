@@ -23,13 +23,16 @@ import {
 import { PlanDayMarkDto, PlanOverrideDto } from './plan-day-marks.dto';
 import {
     PLAN_MONTH_PATTERN,
-    PlanDomainRequestDto,
+    PlanEditorRequestDto,
     trimValue,
 } from './plan-days-common.dto';
 
-export class PlanCalendarRequestDto extends PlanDomainRequestDto {
+export class PlanCalendarRequestDto extends PlanEditorRequestDto {
     @ApiProperty({
-        description: 'Месяц календаря (YYYY-MM, местное время портала).',
+        description:
+            'Месяц календаря (YYYY-MM, местное время портала) — один месяц за ' +
+            'запрос; с сотрудниками и показателями — не больше 150 тыс. ячеек ' +
+            '«сотрудник × день × показатель», иначе 400.',
         type: String,
         example: '2026-12',
     })

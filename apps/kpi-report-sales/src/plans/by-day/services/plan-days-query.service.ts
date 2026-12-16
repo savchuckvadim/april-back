@@ -6,6 +6,11 @@ import {
 import { daysInRange } from '@lib/kpi-day-store';
 import { PLAN_INDICATOR_CODE_LIST } from '../../constants/plan-indicators.const';
 import {
+    planPerimeterNorms,
+    type PlanPerimeter,
+} from '../../domain/plan-perimeter.util';
+import {
+    PLAN_CALENDAR_MAX_DAYS,
     PLAN_DAYS_DISABLED_MESSAGE,
     PLAN_NORM_PERIOD_UNIT,
     PLAN_PERIOD_BY_DAY_MAX_CELLS,
@@ -43,8 +48,8 @@ import { PlanPeriodService } from './plan-period.service';
 
 /**
  * Чтения планов по дням для ручек: нормы с историей, календарь месяца,
- * план периода для потребителей, перенос или сверка полей по кнопке.
- * Выключенная настройка — пустой ответ с enabled = false (сверка — 409).
+ * план периода для потребителей, первый перенос полей по кнопке.
+ * Выключенная настройка — пустой ответ с enabled = false (перенос — 409).
  * Без bitrix-состояния.
  */
 @Injectable()
@@ -55,14 +60,29 @@ export class PlanDaysQueryService {
         private readonly sync: PlanFieldsSyncService,
     ) {}
 
-    async listNorms(domain: string): Promise<PlanNormsListResponseDto> {
+    /** Включены ли планы по дням (чтения: выключено — без проверки права). */
+    enabled(domain: string): Promise<boolean> {
+        return this.periods.enabled(domain);
+    }
+
+    /**
+     * Версии норм в периметре того, кто спрашивает: личные — сотрудников
+     * периметра, «для всех» — все.
+     */
+    async listNorms(
+        domain: string,
+        perimeter: PlanPerimeter,
+    ): Promise<PlanNormsListResponseDto> {
         const today = this.periods.today(domain);
         const catalog = planNormCatalog();
         if (!(await this.periods.enabled(domain))) {
             return { enabled: false, today, norms: [], catalog };
         }
         const portalId = await this.periods.portalReady(domain);
-        const norms = await this.repository.listNorms(portalId);
+        const norms = planPerimeterNorms(
+            perimeter,
+            await this.repository.listNorms(portalId),
+        );
         const statuses = normStatuses(norms, today);
         return {
             enabled: true,
@@ -95,6 +115,16 @@ export class PlanDaysQueryService {
             PLAN_NORM_PERIOD_UNIT.month,
             `${dto.month}-01`,
         );
+        assertPeriod(
+            from,
+            to,
+            true,
+            {
+                users: new Set(dto.userIds).size,
+                codes: new Set(dto.codes ?? PLAN_INDICATOR_CODE_LIST).size,
+            },
+            PLAN_CALENDAR_MAX_DAYS,
+        );
         const detailed = await this.periods.calculateDetailed(dto.domain, {
             userIds: dto.userIds,
             codes: dto.codes,
@@ -120,7 +150,10 @@ export class PlanDaysQueryService {
         return plans ? { enabled: true, plans } : { enabled: false };
     }
 
-    /** Перенос (если не было) или принудительная сверка полей по кнопке. */
+    /**
+     * Первый перенос полей по кнопке: нормы уже есть — «уже перенесено»,
+     * без изменений (принудительной сверки нет).
+     */
     async importLegacy(
         domain: string,
         editorUserId: number,
@@ -129,12 +162,16 @@ export class PlanDaysQueryService {
             throw new ConflictException(PLAN_DAYS_DISABLED_MESSAGE);
         }
         const portalId = await this.repository.requirePortalId(domain);
-        const state = await this.sync.forceSync(domain, portalId, editorUserId);
+        const { state, alreadyImported } = await this.sync.importLegacy(
+            domain,
+            portalId,
+            editorUserId,
+        );
         return {
-            importedAt: state.importedAt ?? '',
-            norms: state.importNorms,
-            users: state.importUsers,
-            reconciledAt: state.reconciledAt,
+            alreadyImported,
+            importedAt: state.importedAt,
+            norms: alreadyImported ? 0 : state.importNorms,
+            users: alreadyImported ? 0 : state.importUsers,
         };
     }
 }
@@ -146,21 +183,24 @@ export interface PlanPeriodSize {
 }
 
 /**
- * Период запроса: from ≤ to, не длиннее предела; с разбивкой по дням —
- * не больше 150 тыс. ячеек «сотрудник × день × показатель».
+ * Период запроса: from ≤ to, не длиннее предела (`maxDays` — свой, у
+ * календаря месяца — один месяц); с разбивкой по дням — не больше 150 тыс.
+ * ячеек «сотрудник × день × показатель».
  */
 export function assertPeriod(
     from: string,
     to: string,
     byDay: boolean,
     size: PlanPeriodSize = { users: 1, codes: 1 },
+    maxDays?: number,
 ): void {
     if (from > to) {
         throw new BadRequestException(
             `Период: первый день ${from} позже последнего ${to}.`,
         );
     }
-    const limit = byDay ? PLAN_PERIOD_BY_DAY_MAX_DAYS : PLAN_PERIOD_MAX_DAYS;
+    const limit =
+        maxDays ?? (byDay ? PLAN_PERIOD_BY_DAY_MAX_DAYS : PLAN_PERIOD_MAX_DAYS);
     if (daysInRange(from, to) > limit) {
         throw new BadRequestException(
             `Период ${from}..${to} длиннее ${limit} дней${byDay ? ' (с разбивкой по дням)' : ''}.`,

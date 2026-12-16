@@ -14,14 +14,17 @@ import type {
 } from '../domain/plan-days.types';
 import { PlanDaysCacheService } from './plan-days-cache.service';
 import { PlanDaysRepository } from './plan-days.repository';
-import { PlanWorkCalendarService } from './plan-work-calendar.service';
+import {
+    PlanWorkCalendarService,
+    type PlanCalendarOptions,
+} from './plan-work-calendar.service';
 
 /** Запрос расчёта: показатели не заданы — весь каталог. */
 export type PlanPeriodRequest = Omit<PlanPeriodQuery, 'codes'> & {
     codes?: readonly PlanIndicatorCode[];
     /**
      * Только по нормам: без долей дня и правок на дату — план, который
-     * пишется зеркалом в поля пользователя и с которым сверяются поля.
+     * зеркало пишет в поля пользователя.
      */
     normsOnly?: boolean;
 };
@@ -61,8 +64,8 @@ const isEmptyQuery = (query: PlanPeriodQuery): boolean =>
     !query.userIds.length || !query.codes.length || query.from > query.to;
 
 /**
- * Расчёт плана из базы без проверки настройки и переноса полей (это делает
- * `PlanPeriodService` и вызывающие сверку и зеркало): кэш 2 минуты на
+ * Расчёт плана из базы без проверки настройки, переноса полей и журнала
+ * (это делают `PlanPeriodService` и зеркало): кэш 2 минуты на
  * поколение портала → нормы, дни и правки + рабочий календарь →
  * `calcPlanPeriod`. Ответ с разбивкой по дням больше 20 тыс. ячеек не
  * кэшируется. Без bitrix-состояния.
@@ -105,15 +108,36 @@ export class PlanCalcService {
         return this.compute(domain, portalId, normalizePlanRequest(request));
     }
 
+    /**
+     * Для зеркала в поля: без кэша и со строгим календарём — запасной
+     * график портала или календарь РФ без переносов дают
+     * `PlanCalendarUnavailableError` (повтор задачи), а не числа.
+     */
+    async calculateStrict(
+        domain: string,
+        portalId: bigint,
+        request: PlanPeriodRequest,
+    ): Promise<PlanPeriodResult> {
+        const { result } = await this.compute(
+            domain,
+            portalId,
+            normalizePlanRequest(request),
+            { strict: true },
+        );
+        return result;
+    }
+
     private async compute(
         domain: string,
         portalId: bigint,
         query: PlanPeriodQuery & { normsOnly: boolean },
+        options: PlanCalendarOptions = {},
     ): Promise<PlanPeriodDetailed> {
         const calendarPromise = this.calendars.resolve(
             domain,
             query.from,
             query.to,
+            options,
         );
         if (isEmptyQuery(query)) {
             return {

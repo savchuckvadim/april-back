@@ -1,41 +1,32 @@
 import { ServiceUnavailableException } from '@nestjs/common';
-import { EnumPortalAppCode } from '@lib/portal-lib/store/app-settings';
 import {
     PLAN_INDICATOR_CODES,
     PLAN_PERIOD_TYPE,
     planIndicatorUfName,
 } from '../../constants/plan-indicators.const';
 import { PlanFieldsReadError } from '../services/plan-fields.reader';
-import {
-    isSyncNeeded,
-    PlanFieldsSyncService,
-} from '../services/plan-fields-sync.service';
+import { PlanFieldsSyncService } from '../services/plan-fields-sync.service';
+import { PlanLockLostError } from '../services/plan-lock.service';
 import type { PlanSyncState } from '../services/plan-state.repository';
 
 const DOMAIN = 'alfacentr.bitrix24.ru';
 const CALLS = PLAN_INDICATOR_CODES.calls_done;
-const SETTINGS_AT = new Date('2026-12-15T08:00:00.000Z');
 
 const state = (overrides: Partial<PlanSyncState> = {}): PlanSyncState => ({
     importedAt: null,
     importNorms: 0,
     importUsers: 0,
-    reconciledAt: null,
-    reconciledSettingsAt: null,
     ...overrides,
 });
 
-const SYNCED = state({
-    importedAt: '2026-12-01T00:00:00.000Z',
-    reconciledAt: '2026-12-01T00:00:00.000Z',
-    reconciledSettingsAt: SETTINGS_AT.toISOString(),
-});
+const IMPORTED = state({ importedAt: '2026-12-01T00:00:00.000Z' });
 
 function makeService(
     options: {
         sync?: PlanSyncState;
         norms?: number;
         lock?: boolean;
+        extend?: boolean;
         pages?: unknown[];
     } = {},
 ) {
@@ -59,7 +50,11 @@ function makeService(
             .mockResolvedValue(
                 options.lock === false ? null : { key: 'k', token: 't' },
             ),
-        extend: jest.fn().mockResolvedValue(true),
+        extendOrFail: jest.fn(() =>
+            options.extend === false
+                ? Promise.reject(new PlanLockLostError('k'))
+                : Promise.resolve(),
+        ),
         release: jest.fn().mockResolvedValue(undefined),
     };
     const config = {
@@ -86,18 +81,7 @@ function makeService(
         writeSync: jest.fn().mockResolvedValue(undefined),
     };
     const cache = { invalidate: jest.fn().mockResolvedValue(undefined) };
-    const appSettings = {
-        listByPortal: jest
-            .fn()
-            .mockResolvedValue([
-                { appCode: EnumPortalAppCode.kpiSales, updatedAt: SETTINGS_AT },
-            ]),
-    };
-    const reconciler = {
-        reconcile: jest.fn((run: { state: PlanSyncState }) =>
-            Promise.resolve({ ...run.state, reconciledAt: 'now' }),
-        ),
-    };
+    const journal = { clear: jest.fn().mockResolvedValue(2) };
     const service = new PlanFieldsSyncService(
         pbx as never,
         locks as never,
@@ -105,25 +89,34 @@ function makeService(
         repository as never,
         states as never,
         cache as never,
-        appSettings as never,
-        reconciler as never,
+        journal as never,
     );
-    return { service, call, pbx, locks, repository, states, cache, reconciler };
+    return { service, call, pbx, locks, repository, states, cache, journal };
 }
 
-describe('PlanFieldsSyncService — перенос и сверка полей', () => {
-    it('сверено при тех же настройках — ни Битрикса, ни замка; второй вызов — из памяти', async () => {
-        const mocks = makeService({ sync: SYNCED });
+describe('PlanFieldsSyncService — первый перенос полей', () => {
+    it('перенос уже был — ни Битрикса, ни замка; отметка читается из базы каждый раз (памяти в процессе нет)', async () => {
+        const mocks = makeService({ sync: IMPORTED });
 
         await mocks.service.ensureSynced(DOMAIN, 7n);
         await mocks.service.ensureSynced(DOMAIN, 7n);
 
         expect(mocks.locks.acquire).not.toHaveBeenCalled();
         expect(mocks.pbx.init).not.toHaveBeenCalled();
-        expect(mocks.states.readSync).toHaveBeenCalledTimes(1);
+        expect(mocks.states.readSync).toHaveBeenCalledTimes(2);
     });
 
-    it('первое включение: поля всех пользователей → нормы, состояние со стампом настроек, кэш сброшен, замок продлевается', async () => {
+    it('отметку сняли (другой процесс, сохранение без норм) — следующий вызов этого процесса переносит заново', async () => {
+        const mocks = makeService({ sync: IMPORTED });
+        await mocks.service.ensureSynced(DOMAIN, 7n);
+
+        mocks.states.readSync.mockResolvedValue(state());
+        await mocks.service.ensureSynced(DOMAIN, 7n);
+
+        expect(mocks.repository.createNorms).toHaveBeenCalledTimes(1);
+    });
+
+    it('первое включение: поля всех пользователей → личные нормы, отметка, кэш сброшен, замок продлевается на странице', async () => {
         const mocks = makeService();
 
         await mocks.service.ensureSynced(DOMAIN, 7n);
@@ -142,54 +135,28 @@ describe('PlanFieldsSyncService — перенос и сверка полей', 
                 createdBy: null,
             },
         ]);
-        expect(mocks.states.writeSync).toHaveBeenCalledWith(
-            7n,
-            DOMAIN,
-            expect.objectContaining({
-                importNorms: 1,
-                importUsers: 1,
-                reconciledSettingsAt: SETTINGS_AT.toISOString(),
-            }),
-        );
-        expect(mocks.locks.extend).toHaveBeenCalled();
+        expect(mocks.states.writeSync).toHaveBeenCalledWith(7n, DOMAIN, {
+            importedAt: expect.any(String) as unknown,
+            importNorms: 1,
+            importUsers: 1,
+        });
+        expect(mocks.locks.extendOrFail).toHaveBeenCalled();
         expect(mocks.cache.invalidate).toHaveBeenCalledWith(DOMAIN);
         expect(mocks.locks.release).toHaveBeenCalled();
     });
 
-    it('настройки сохраняли после прошлой сверки (могли выключить и включить) — сверка, не перенос', async () => {
-        const mocks = makeService({
-            sync: {
-                ...SYNCED,
-                reconciledSettingsAt: '2026-12-10T00:00:00.000Z',
-            },
-        });
+    it('продление замка не удалось — перенос прерывается: ни норм, ни отметки', async () => {
+        const mocks = makeService({ extend: false });
 
-        await mocks.service.ensureSynced(DOMAIN, 7n);
-
-        expect(mocks.reconciler.reconcile).toHaveBeenCalledWith(
-            expect.objectContaining({ domain: DOMAIN, force: false }),
-        );
+        await expect(
+            mocks.service.ensureSynced(DOMAIN, 7n),
+        ).rejects.toBeInstanceOf(PlanLockLostError);
         expect(mocks.repository.createNorms).not.toHaveBeenCalled();
-        expect(mocks.states.writeSync).toHaveBeenCalledWith(
-            7n,
-            DOMAIN,
-            expect.objectContaining({
-                reconciledSettingsAt: SETTINGS_AT.toISOString(),
-            }),
-        );
+        expect(mocks.states.writeSync).not.toHaveBeenCalled();
+        expect(mocks.locks.release).toHaveBeenCalled();
     });
 
-    it('ручка import-legacy — принудительная сверка даже при тех же настройках', async () => {
-        const mocks = makeService({ sync: SYNCED });
-
-        await mocks.service.forceSync(DOMAIN, 7n, 447);
-
-        expect(mocks.reconciler.reconcile).toHaveBeenCalledWith(
-            expect.objectContaining({ force: true, editorUserId: 447 }),
-        );
-    });
-
-    it('нормы есть, состояния нет — отметка без повторного переноса', async () => {
+    it('нормы есть, отметки нет — отметка без повторного переноса', async () => {
         const mocks = makeService({ norms: 5 });
 
         await mocks.service.ensureSynced(DOMAIN, 7n);
@@ -231,9 +198,43 @@ describe('PlanFieldsSyncService — перенос и сверка полей', 
         jest.useRealTimers();
     });
 
-    it('сверка нужна: переноса не было или стамп настроек другой', () => {
-        expect(isSyncNeeded(state(), 'x')).toBe(true);
-        expect(isSyncNeeded(SYNCED, SETTINGS_AT.toISOString())).toBe(false);
-        expect(isSyncNeeded(SYNCED, '2026-12-16T00:00:00.000Z')).toBe(true);
+    it('import-legacy: нормы уже есть — «уже перенесено», ничего не меняется', async () => {
+        const mocks = makeService({ sync: IMPORTED, norms: 3 });
+
+        const outcome = await mocks.service.importLegacy(DOMAIN, 7n, 447);
+
+        expect(outcome).toEqual({ state: IMPORTED, alreadyImported: true });
+        expect(mocks.locks.acquire).not.toHaveBeenCalled();
+        expect(mocks.pbx.init).not.toHaveBeenCalled();
+        expect(mocks.repository.createNorms).not.toHaveBeenCalled();
+        expect(mocks.states.writeSync).not.toHaveBeenCalled();
+    });
+
+    it('import-legacy: норм нет — перенос, даже если отметка стоит (поля тогда были пустыми); автор — из сессии', async () => {
+        const mocks = makeService({ sync: IMPORTED });
+
+        const outcome = await mocks.service.importLegacy(DOMAIN, 7n, 447);
+
+        expect(outcome.alreadyImported).toBe(false);
+        expect(outcome.state.importNorms).toBe(1);
+        expect(mocks.repository.createNorms.mock.calls[0][1]).toEqual([
+            expect.objectContaining({ userId: 25, createdBy: 447 }),
+        ]);
+    });
+
+    it('сброс отметки (сохранение полей при выключенной настройке без норм): была — снимается; не было — ничего; ждущие строки журнала очищаются всегда', async () => {
+        const imported = makeService({ sync: IMPORTED });
+        await imported.service.resetImportMark(DOMAIN, 7n);
+        expect(imported.states.writeSync).toHaveBeenCalledWith(7n, DOMAIN, {
+            importedAt: null,
+            importNorms: 0,
+            importUsers: 0,
+        });
+        expect(imported.journal.clear).toHaveBeenCalledWith(7n);
+
+        const never = makeService();
+        await never.service.resetImportMark(DOMAIN, 7n);
+        expect(never.states.writeSync).not.toHaveBeenCalled();
+        expect(never.journal.clear).toHaveBeenCalledWith(7n);
     });
 });

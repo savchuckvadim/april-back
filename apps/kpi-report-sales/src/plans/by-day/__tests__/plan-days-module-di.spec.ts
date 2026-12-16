@@ -50,6 +50,7 @@ describe('DI планов по дням', () => {
             'PlansController',
             'PlanNormsController',
             'PlanDaysController',
+            'PlanMirrorController',
         ]);
     });
 });

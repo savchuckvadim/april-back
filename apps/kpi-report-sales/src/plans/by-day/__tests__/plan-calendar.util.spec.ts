@@ -1,6 +1,8 @@
 import {
     isPlanWorkingDay,
+    planCalendarYears,
     planNormPeriodOf,
+    planYearHolidays,
     PlanWorkingDaysCounter,
 } from '../domain/plan-calendar.util';
 import { normStatuses } from '../domain/plan-norm-status.util';
@@ -75,6 +77,33 @@ describe('рабочие дни и периоды норм', () => {
         const november = planNormPeriodOf('month', '2026-11-10');
         expect(counter.count(november)).toBe(20);
         expect(counter.count(november)).toBe(20);
+    });
+});
+
+describe('календарь планов: праздники и годы', () => {
+    it('праздники графика для планов: «01.01» и «1.1» — один день, мусор отброшен', () => {
+        const holidays = planYearHolidays(
+            new Set(['01.01', '1.1', '04.11', 'abc']),
+        );
+
+        expect([...holidays].sort()).toEqual(['1.1', '4.11']);
+        expect(
+            isPlanWorkingDay(
+                { weekHolidays: [0, 6], yearHolidays: holidays },
+                '2026-11-04',
+            ),
+        ).toBe(false);
+    });
+
+    it('годы календаря РФ — только те, что задевает период (неделя — на 6 дней за края)', () => {
+        expect(planCalendarYears('2026-11-01', '2026-11-30')).toEqual([2026]);
+        expect(planCalendarYears('2026-10-01', '2026-12-31')).toEqual([
+            2026, 2027,
+        ]);
+        expect(planCalendarYears('2027-01-01', '2027-01-31')).toEqual([
+            2026, 2027,
+        ]);
+        expect(planCalendarYears('2026-01-10', '2026-12-20')).toEqual([2026]);
     });
 });
 

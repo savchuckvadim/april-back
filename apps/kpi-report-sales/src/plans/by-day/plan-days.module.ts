@@ -13,11 +13,13 @@ import { PlanDaysEditService } from './services/plan-days-edit.service';
 import { PlanDaysQueryService } from './services/plan-days-query.service';
 import { PlanDaysRepository } from './services/plan-days.repository';
 import { PlanFieldsSyncService } from './services/plan-fields-sync.service';
-import { PlanFieldsReconciler } from './services/plan-fields.reconciler';
+import { PlanJournalRepository } from './services/plan-journal.repository';
+import { PlanJournalService } from './services/plan-journal.service';
 import { PlanLockService } from './services/plan-lock.service';
 import { PlanMirrorQueue } from './services/plan-mirror.queue';
 import { PlanMirrorService } from './services/plan-mirror.service';
 import { PlanPeriodService } from './services/plan-period.service';
+import { PlanRosterService } from './services/plan-roster.service';
 import { PlanStateRepository } from './services/plan-state.repository';
 import { PlanWorkCalendarService } from './services/plan-work-calendar.service';
 import { PlansByDayReader } from './services/plans-by-day.reader';
@@ -32,8 +34,9 @@ import { PlansByDayReader } from './services/plans-by-day.reader';
  * Не импортирует ReportModule (тот сам берёт отсюда план для ответа —
  * цикла модулей нет). BxDepartmentModule — ростер отделов продаж для
  * зеркала (его роуты в приложении уже есть — подключён в корне);
- * QueueModule — постановка зеркала в очередь; RuWorkCalendarModule —
- * переносы рабочих дней РФ. Prisma — @Global в корне приложения.
+ * QueueModule — постановка зеркала в очередь; RedisModule — замки, кэш
+ * расчёта и круги задач зеркала; RuWorkCalendarModule — переносы рабочих
+ * дней РФ. Prisma — @Global в корне приложения.
  */
 @Module({
     imports: [
@@ -54,9 +57,11 @@ import { PlansByDayReader } from './services/plans-by-day.reader';
         PlanLockService,
         PlanWorkCalendarService,
         PlanCalcService,
-        PlanFieldsReconciler,
         PlanFieldsSyncService,
+        PlanJournalRepository,
+        PlanJournalService,
         PlanPeriodService,
+        PlanRosterService,
         PlanMirrorService,
         PlanMirrorQueue,
         PlanDaysEditService,
@@ -67,7 +72,10 @@ import { PlansByDayReader } from './services/plans-by-day.reader';
         PlansConfigService,
         PlanDaysRepository,
         PlanStateRepository,
+        PlanFieldsSyncService,
+        PlanJournalService,
         PlanPeriodService,
+        PlanRosterService,
         PlanMirrorService,
         PlanMirrorQueue,
         PlanDaysEditService,

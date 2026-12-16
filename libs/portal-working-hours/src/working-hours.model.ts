@@ -72,9 +72,12 @@ const HOLIDAY_RE = /^(\d{1,2})\.(\d{1,2})$/;
 
 /**
  * Праздник «день.месяц» → ключ сравнения без ведущих нулей («01.01» и
- * «1.1» → «1.1»): сравнения графика строят ключ из чисел даты
- * (`${date}.${month}`), и «01.01» иначе не совпал бы никогда — праздник
- * молча становился рабочим днём. Не дата (32.1, 1.13, текст) — null.
+ * «1.1» → «1.1»); не дата (32.1, 1.13, текст) — null.
+ *
+ * Модель графика (`toPortalWorkingHours`) её НЕ зовёт: кроны ведут себя
+ * как на проде — праздник «01.01» в их сравнении (`${date}.${month}`) не
+ * совпадает. Нормализацию применяет только тот, кому она нужна явно
+ * (расчёт планов по дням, apps/kpi-report-sales/src/plans/by-day).
  */
 export function normalizeYearHoliday(raw: string): string | null {
     const match = HOLIDAY_RE.exec(raw.trim());
@@ -86,16 +89,15 @@ export function normalizeYearHoliday(raw: string): string | null {
 }
 
 /**
- * Праздники года: портал отдаёт их одной строкой «1.1,7.1,23.2» (бывает и
- * «01.01»). Пробелы, пустые куски и мусор вычищаются, формат дня
- * приводится к одному виду — `normalizeYearHoliday`.
+ * Праздники года: портал отдаёт их одной строкой «1.1,7.1,23.2».
+ * Пробелы и пустые куски встречаются — чистим, а не доверяем формату.
  */
 const toYearHolidays = (raw: string): Set<string> =>
     new Set(
         String(raw ?? '')
             .split(',')
-            .map(normalizeYearHoliday)
-            .filter((item): item is string => item !== null),
+            .map(item => item.trim())
+            .filter(Boolean),
     );
 
 /** Настройки календаря портала → сравнимый график. */

@@ -1,47 +1,174 @@
-import { ForbiddenException, Injectable } from '@nestjs/common';
-import { RequesterAccessService } from '../../ai-analytics/domain/access/requester-access.service';
-import type { RequesterAccess } from '../../ai-analytics/domain/access/perimeter.util';
-import { AI_ANALYTICS_ADMIN_ROLES } from '../../ai-analytics/constants/ai-analytics.const';
+import { ForbiddenException, Injectable, Logger } from '@nestjs/common';
+import {
+    BxDepartmentStructureService,
+    BxSuperUserService,
+} from '@lib/bx-department';
+import {
+    EBxDepartmentHeadType,
+    type BxDepartmentStructureResponseDto,
+} from '@lib/bx-department/dto/bx-department-structure.dto';
+import { EDepartamentGroup } from '@lib/portal-lib/portal/interfaces/portal.interface';
+import {
+    PLAN_ACCESS_UNAVAILABLE_MESSAGE,
+    PLAN_DAYS_LOG_TAG,
+} from '../by-day/constants/plan-days.const';
+import {
+    PLAN_PORTAL_PERIMETER,
+    planPerimeterOf,
+    type PlanPerimeter,
+} from '../domain/plan-perimeter.util';
 
 /** Текст отказа: кто вправе менять планы. */
 export const PLAN_EDIT_FORBIDDEN_MESSAGE =
     'Менять планы может руководитель отдела продаж или руководитель над ' +
     'отделами продаж (ЦУП) и суперпользователь April.';
 
+/** Чем руководит тот, кто настраивает планы: ОП или ЦУП. */
+export const PLAN_EDITOR_HEAD_TYPES: readonly EBxDepartmentHeadType[] = [
+    EBxDepartmentHeadType.op,
+    EBxDepartmentHeadType.cup,
+];
+
+const messageOf = (error: unknown): string =>
+    error instanceof Error ? error.message : String(error);
+
 /**
- * Вправе ли пользователь менять планы — серверный двойник фронтового права
- * `PLANS_CONFIGURE` (`front/apps/kpi-sales/modules/shared/access/
- * access.rules.ts`: суперпользователь или headOf op/cup). Тот же источник,
- * что у настройки AI-аналитики (`AI_CONFIGURE` на фронте — «как
- * PLANS_CONFIGURE»): роль из структуры отделов продаж
- * (`RequesterAccessService`, уровень видимости без портальной настройки
- * для рядовых = headOf), суперпользователь — роль cup. Руководитель
- * группы и рядовой — нет. Чистая функция.
+ * Вправе ли пользователь настраивать планы — фронтовое `PLANS_CONFIGURE`
+ * один в один (`front/apps/kpi-sales/modules/shared/access/
+ * access.rules.ts`): суперпользователь вендора или headOf op/cup. Чистая
+ * функция.
  */
 export function mayConfigurePlans(
-    access: Pick<RequesterAccess, 'role'>,
+    headOf: EBxDepartmentHeadType | null,
+    isSuperUser: boolean,
 ): boolean {
-    return (AI_ANALYTICS_ADMIN_ROLES as readonly string[]).includes(
-        access.role,
+    return (
+        isSuperUser ||
+        (headOf !== null && PLAN_EDITOR_HEAD_TYPES.includes(headOf))
     );
 }
 
 /**
- * Проверка права на правку планов (нормы, дни, правки числа, перенос и
- * сверка полей, старое сохранение полей пользователя): нет права — 403.
- * Без bitrix-состояния.
+ * Право на планы (нормы, дни, правки числа, перенос, «записать зеркало
+ * сейчас», чтения с причинами отсутствий, старое сохранение полей и
+ * конфига) и периметр: тот же источник, что у фронта. Фронт берёт headOf
+ * и список видимых сотрудников из ручки структуры отделов продаж с флагом
+ * `applyEmployeeDefault` (`BxDepartmentStructureService.getStructure`),
+ * суперпользователя — из той же структуры (vendor_super_users). Здесь:
+ * суперпользователь (`BxSuperUserService`) — сразу да, весь портал; иначе
+ * `currentUser` структуры с тем же флагом: право — headOf op/cup (уровень
+ * видимости роль не поднимает), периметр — `planPerimeterOf`.
+ *
+ * 403 «Не удалось проверить права, повторите позже» (а не молчаливое «нет
+ * права»): сбой структуры или проверки суперпользователя; настройки
+ * принудительной видимости («Отдел продаж») не прочитались, а без них
+ * права нет (настройка могла бы его дать). Без bitrix-состояния.
  */
 @Injectable()
 export class PlanEditAccessService {
-    constructor(private readonly access: RequesterAccessService) {}
+    private readonly logger = new Logger(PlanEditAccessService.name);
 
+    constructor(
+        private readonly structure: BxDepartmentStructureService,
+        private readonly superUsers: BxSuperUserService,
+    ) {}
+
+    /**
+     * Нет права — 403; проверить не удалось — 403 «повторите позже». Есть —
+     * периметр пользователя.
+     */
     async assertCanEdit(
         domain: string,
         requesterUserId: string,
-    ): Promise<void> {
-        const access = await this.access.resolve(domain, requesterUserId);
-        if (!mayConfigurePlans(access)) {
-            throw new ForbiddenException(PLAN_EDIT_FORBIDDEN_MESSAGE);
+    ): Promise<PlanPerimeter> {
+        const userId = Number(requesterUserId);
+        if (await this.isSuperUser(domain, userId)) {
+            return PLAN_PORTAL_PERIMETER;
         }
+        const { structure, settingsFailed } = await this.structureOf(
+            domain,
+            userId,
+        );
+        if (mayConfigurePlans(structure.currentUser.headOf, false)) {
+            return planPerimeterOf(structure);
+        }
+        if (settingsFailed) {
+            this.logger.warn(
+                `${PLAN_DAYS_LOG_TAG} ${domain}: право на планы пользователя ${userId} не проверено — ` +
+                    'настройки видимости «Отдел продаж» не прочитались',
+            );
+            throw new ForbiddenException(PLAN_ACCESS_UNAVAILABLE_MESSAGE);
+        }
+        throw new ForbiddenException(PLAN_EDIT_FORBIDDEN_MESSAGE);
+    }
+
+    /**
+     * Старые ручки (`targets/save`, `config/save`): requesterUserId пришёл —
+     * проверка права (периметр не применяется — как на проде); нет (фронт
+     * на проде его не шлёт; null — то же) — без проверки, одна строка в
+     * журнал.
+     */
+    async assertCanEditIfKnown(
+        route: string,
+        domain: string,
+        requesterUserId: string | null | undefined,
+    ): Promise<void> {
+        if (requesterUserId !== undefined && requesterUserId !== null) {
+            await this.assertCanEdit(domain, requesterUserId);
+            return;
+        }
+        this.logger.warn(
+            `${PLAN_DAYS_LOG_TAG} ${domain}: ${route} без requesterUserId — право не проверено (как на проде, старый фронт)`,
+        );
+    }
+
+    private async isSuperUser(
+        domain: string,
+        userId: number,
+    ): Promise<boolean> {
+        try {
+            return await this.superUsers.isSuperUser(domain, userId);
+        } catch (error) {
+            throw this.unavailable(domain, userId, error);
+        }
+    }
+
+    /** Структура продаж как у фронта и признак «настройки не прочитались». */
+    private async structureOf(
+        domain: string,
+        userId: number,
+    ): Promise<{
+        structure: BxDepartmentStructureResponseDto;
+        settingsFailed: boolean;
+    }> {
+        let settingsFailed = false;
+        try {
+            const structure = await this.structure.getStructure(
+                domain,
+                EDepartamentGroup.sales,
+                userId,
+                false,
+                {
+                    applyEmployeeDefault: true,
+                    onForcedVisibilityUnavailable: () => {
+                        settingsFailed = true;
+                    },
+                },
+            );
+            return { structure, settingsFailed };
+        } catch (error) {
+            throw this.unavailable(domain, userId, error);
+        }
+    }
+
+    private unavailable(
+        domain: string,
+        userId: number,
+        error: unknown,
+    ): ForbiddenException {
+        this.logger.warn(
+            `${PLAN_DAYS_LOG_TAG} ${domain}: право на планы пользователя ${userId} не проверено — ${messageOf(error)}`,
+        );
+        return new ForbiddenException(PLAN_ACCESS_UNAVAILABLE_MESSAGE);
     }
 }

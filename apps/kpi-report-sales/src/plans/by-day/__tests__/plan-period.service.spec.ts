@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { PLAN_INDICATOR_CODES } from '../../constants/plan-indicators.const';
 import { PlanCalcService } from '../services/plan-calc.service';
 import { PlanPeriodService } from '../services/plan-period.service';
@@ -107,6 +108,28 @@ describe('PlanCalcService — расчёт с кэшем', () => {
         expect(mocks.calendars.resolve).not.toHaveBeenCalled();
     });
 
+    it('строгий расчёт (зеркало): без кэша, календарь — строгий', async () => {
+        const mocks = makeCalc();
+
+        const result = await mocks.calc.calculateStrict(DOMAIN, 7n, {
+            userIds: [25],
+            codes: [CALLS],
+            from: '2026-12-01',
+            to: '2026-12-31',
+            normsOnly: true,
+        });
+
+        expect(result.users[0].values[0].plan).toBe(230);
+        expect(mocks.cache.keyFor).not.toHaveBeenCalled();
+        expect(mocks.cache.set).not.toHaveBeenCalled();
+        expect(mocks.calendars.resolve).toHaveBeenCalledWith(
+            DOMAIN,
+            '2026-12-01',
+            '2026-12-31',
+            { strict: true },
+        );
+    });
+
     it('большой ответ с разбивкой по дням (больше 20 тыс. ячеек) не кэшируется', async () => {
         const mocks = makeCalc();
         const userIds = Array.from({ length: 70 }, (_, index) => index + 1);
@@ -124,10 +147,24 @@ describe('PlanCalcService — расчёт с кэшем', () => {
 });
 
 describe('PlanPeriodService — точка входа плана', () => {
-    function makeService(enabled: boolean) {
+    function makeService(enabled: boolean, journalError?: Error) {
         const settings = { enabled: jest.fn().mockResolvedValue(enabled) };
         const repository = { requirePortalId: jest.fn().mockResolvedValue(7n) };
-        const sync = { ensureSynced: jest.fn().mockResolvedValue(undefined) };
+        const order: string[] = [];
+        const sync = {
+            ensureSynced: jest.fn(() => {
+                order.push('sync');
+                return Promise.resolve();
+            }),
+        };
+        const journal = {
+            applyPending: jest.fn(() => {
+                order.push('journal');
+                return journalError
+                    ? Promise.reject(journalError)
+                    : Promise.resolve(0);
+            }),
+        };
         const calc = {
             calculate: jest.fn().mockResolvedValue({
                 from: '2026-12-01',
@@ -139,12 +176,13 @@ describe('PlanPeriodService — точка входа плана', () => {
             settings as never,
             repository as never,
             sync as never,
+            journal as never,
             calc as never,
         );
-        return { service, settings, repository, sync, calc };
+        return { service, settings, repository, sync, journal, calc, order };
     }
 
-    it('выключено — null после чтения настройки: ни базы, ни сверки, ни расчёта', async () => {
+    it('выключено — null после чтения настройки: ни базы, ни переноса, ни журнала, ни расчёта', async () => {
         const mocks = makeService(false);
 
         await expect(
@@ -156,10 +194,11 @@ describe('PlanPeriodService — точка входа плана', () => {
         ).resolves.toBeNull();
         expect(mocks.repository.requirePortalId).not.toHaveBeenCalled();
         expect(mocks.sync.ensureSynced).not.toHaveBeenCalled();
+        expect(mocks.journal.applyPending).not.toHaveBeenCalled();
         expect(mocks.calc.calculate).not.toHaveBeenCalled();
     });
 
-    it('включено — сначала перенос или сверка полей, потом расчёт', async () => {
+    it('включено — сначала первый перенос, затем журнал старых сохранений, потом расчёт', async () => {
         const mocks = makeService(true);
 
         await mocks.service.calculateIfEnabled(DOMAIN, {
@@ -169,6 +208,8 @@ describe('PlanPeriodService — точка входа плана', () => {
         });
 
         expect(mocks.sync.ensureSynced).toHaveBeenCalledWith(DOMAIN, 7n);
+        expect(mocks.journal.applyPending).toHaveBeenCalledWith(DOMAIN, 7n);
+        expect(mocks.order).toEqual(['sync', 'journal']);
         expect(mocks.calc.calculate).toHaveBeenCalledWith(DOMAIN, 7n, {
             userIds: [25],
             from: '2026-12-01',
@@ -187,5 +228,27 @@ describe('PlanPeriodService — точка входа плана', () => {
 
         expect(result.users).toEqual([]);
         expect(mocks.repository.requirePortalId).not.toHaveBeenCalled();
+    });
+
+    it('журнал портал не ломает: сбой применения — расчёт без журнала, warn и тревога, не 500', async () => {
+        const mocks = makeService(true, new Error('deadlock'));
+        const warn = jest
+            .spyOn(Logger.prototype, 'warn')
+            .mockImplementation(() => undefined);
+
+        await expect(
+            mocks.service.calculate(DOMAIN, {
+                userIds: [25],
+                from: '2026-12-01',
+                to: '2026-12-31',
+            }),
+        ).resolves.toEqual({ from: '2026-12-01', to: '2026-12-31', users: [] });
+        expect(mocks.calc.calculate).toHaveBeenCalled();
+        expect(warn).toHaveBeenCalledTimes(1);
+        expect(warn.mock.calls[0][1]).toEqual({
+            telegram: true,
+            domain: DOMAIN,
+        });
+        warn.mockRestore();
     });
 });

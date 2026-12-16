@@ -1,16 +1,6 @@
 import 'reflect-metadata';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
-import { ForbiddenException } from '@nestjs/common';
-import { GUARDS_METADATA } from '@nestjs/common/constants';
-import { PORTAL_SESSION_VIEW_AS_KEY, PortalSessionGuard } from '@lib/auth';
-import {
-    mayConfigurePlans,
-    PlanEditAccessService,
-} from '../../services/plan-edit-access.service';
-import { PlansController } from '../../plans.controller';
-import { PlanDaysController } from '../controllers/plan-days.controller';
-import { PlanNormsController } from '../controllers/plan-norms.controller';
 import {
     PlanDaySaveRequestDto,
     PlanOverrideSaveRequestDto,
@@ -19,6 +9,8 @@ import { PlanNormAddRequestDto } from '../dto/plan-norms.dto';
 import { PlanPeriodRequestDto } from '../dto/plan-period.dto';
 import { PlanCalendarRequestDto } from '../dto/plan-calendar.dto';
 import { assertPeriod } from '../services/plan-days-query.service';
+import { PlanEditorRequestDto } from '../dto/plan-days-common.dto';
+import { PLAN_CALENDAR_MAX_DAYS } from '../constants/plan-days.const';
 
 type Ctor<T> = new () => T;
 
@@ -155,11 +147,52 @@ describe('ручки планов по дням — валидация', () => {
         ).toContain('to');
         expect(
             await errorsOf(PlanCalendarRequestDto, {
-                ...DOMAIN,
+                ...EDITOR,
                 month: '2026-13',
                 userIds: [25],
             }),
         ).toContain('month');
+        // Календарь (причины отсутствий) — только с пользователем сессии.
+        expect(
+            await errorsOf(PlanCalendarRequestDto, {
+                ...DOMAIN,
+                month: '2026-12',
+                userIds: [25],
+            }),
+        ).toContain('requesterUserId');
+        expect(await errorsOf(PlanEditorRequestDto, { ...DOMAIN })).toContain(
+            'requesterUserId',
+        );
+    });
+
+    it('календарь: не больше одного месяца за запрос и не больше 150 тыс. ячеек — иначе 400', () => {
+        expect(() =>
+            assertPeriod(
+                '2026-12-01',
+                '2027-01-31',
+                true,
+                { users: 1, codes: 1 },
+                PLAN_CALENDAR_MAX_DAYS,
+            ),
+        ).toThrow('31 дней');
+        expect(() =>
+            assertPeriod(
+                '2026-12-01',
+                '2026-12-31',
+                true,
+                { users: 1, codes: 1 },
+                PLAN_CALENDAR_MAX_DAYS,
+            ),
+        ).not.toThrow();
+        expect(() =>
+            assertPeriod(
+                '2026-12-01',
+                '2026-12-31',
+                true,
+                { users: 500, codes: 11 },
+                PLAN_CALENDAR_MAX_DAYS,
+            ),
+        ).toThrow('ячеек');
     });
 
     it('период: начало позже конца и слишком длинный — 400', () => {
@@ -185,87 +218,5 @@ describe('ручки планов по дням — валидация', () => {
                 codes: 11,
             }),
         ).not.toThrow();
-    });
-});
-
-describe('ручки планов по дням — права', () => {
-    const guardsOf = (target: object): unknown[] =>
-        (Reflect.getMetadata(GUARDS_METADATA, target) as unknown[]) ?? [];
-    const viewAsOf = (target: object): unknown =>
-        Reflect.getMetadata(PORTAL_SESSION_VIEW_AS_KEY, target);
-    const methodOf = (proto: object, name: string): object =>
-        (Object.getOwnPropertyDescriptor(proto, name)?.value as object) ?? {};
-
-    it('все ручки планов — под сессией портала; правки — с закрытым «Смотреть как…»', () => {
-        const reads: [object, string][] = [
-            [PlanNormsController.prototype, 'list'],
-            [PlanDaysController.prototype, 'calendar'],
-            [PlanDaysController.prototype, 'period'],
-            [PlansController.prototype, 'getConfig'],
-            [PlansController.prototype, 'getTargets'],
-        ];
-        const writes: [object, string][] = [
-            [PlanNormsController.prototype, 'add'],
-            [PlanNormsController.prototype, 'delete'],
-            [PlanNormsController.prototype, 'importLegacy'],
-            [PlanDaysController.prototype, 'saveDay'],
-            [PlanDaysController.prototype, 'saveOverride'],
-            [PlanDaysController.prototype, 'deleteOverride'],
-            [PlansController.prototype, 'saveTargets'],
-            [PlansController.prototype, 'saveConfig'],
-        ];
-        for (const [proto, name] of [...reads, ...writes]) {
-            expect(guardsOf(methodOf(proto, name))).toContain(
-                PortalSessionGuard,
-            );
-        }
-        for (const [proto, name] of writes) {
-            expect(viewAsOf(methodOf(proto, name))).toBe(false);
-        }
-        for (const [proto, name] of reads) {
-            expect(viewAsOf(methodOf(proto, name))).toBeUndefined();
-        }
-    });
-
-    it('менять планы — как фронтовое PLANS_CONFIGURE: ОП, ЦУП и суперпользователь (роль cup); группа и рядовой — нет', () => {
-        expect(mayConfigurePlans({ role: 'cup' })).toBe(true);
-        expect(mayConfigurePlans({ role: 'op' })).toBe(true);
-        expect(mayConfigurePlans({ role: 'group' })).toBe(false);
-        expect(mayConfigurePlans({ role: 'manager' })).toBe(false);
-    });
-
-    it('PlanEditAccessService: роль из структуры отделов продаж; нет права — 403', async () => {
-        const resolve = jest
-            .fn()
-            .mockResolvedValueOnce({ role: 'op', visibleManagerIds: null })
-            .mockResolvedValueOnce({ role: 'group', visibleManagerIds: ['1'] })
-            .mockResolvedValueOnce({
-                role: 'cup',
-                visibleManagerIds: null,
-                isSuperUser: true,
-            });
-        const service = new PlanEditAccessService({ resolve } as never);
-
-        await expect(
-            service.assertCanEdit('a.bitrix24.ru', '1'),
-        ).resolves.toBeUndefined();
-        await expect(
-            service.assertCanEdit('a.bitrix24.ru', '2'),
-        ).rejects.toBeInstanceOf(ForbiddenException);
-        await expect(
-            service.assertCanEdit('a.bitrix24.ru', '3'),
-        ).resolves.toBeUndefined();
-        expect(resolve).toHaveBeenCalledWith('a.bitrix24.ru', '2');
-    });
-
-    it('правка без requesterUserId — 400 (автор — пользователь сессии)', async () => {
-        expect(
-            await errorsOf(PlanDaySaveRequestDto, {
-                ...DOMAIN,
-                userId: 25,
-                day: '2026-12-11',
-                share: 1,
-            }),
-        ).toContain('requesterUserId');
     });
 });

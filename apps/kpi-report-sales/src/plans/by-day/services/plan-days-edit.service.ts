@@ -5,6 +5,10 @@ import {
 } from '@nestjs/common';
 import type { PlanIndicatorCode } from '../../constants/plan-indicators.const';
 import {
+    assertPlanPerimeter,
+    type PlanPerimeter,
+} from '../../domain/plan-perimeter.util';
+import {
     PLAN_DAYS_DISABLED_MESSAGE,
     PLAN_NORM_PERIOD_UNIT,
     type PlanDayShare,
@@ -60,13 +64,15 @@ export interface PlanEditResult<T> {
 /**
  * Правки планов по дням: версии норм, день сотрудника, правка числа на
  * дату. Каждая правка: настройка включена (иначе 409 «выключено») →
- * перенос или сверка полей, если нужны → запись в базу → сброс кэша
- * расчёта. Зеркало в поля пишет месячный план ТОЛЬКО ПО НОРМАМ — поэтому в
- * очередь его ставит только правка нормы, задевающая текущий месяц
- * (отметки дней и правки числа в поля не утекают). Прошлое не
- * замораживается: прошлый день правится обычной записью с updated_by /
- * updated_at; у норм удаляется только будущая версия (действующую меняет
- * новая). Право на правку проверяет контроллер.
+ * первый перенос полей и журнал старых сохранений, если нужны → запись в
+ * базу → сброс кэша расчёта. Зеркало в поля пишет план текущего периода
+ * ТОЛЬКО ПО НОРМАМ — поэтому в очередь его ставит только правка нормы,
+ * начинающей действовать не позже конца текущего года (самого длинного
+ * периода задания плана); отметки дней и правки числа в поля не утекают.
+ * Прошлое не замораживается: прошлый день правится обычной записью с
+ * updated_by / updated_at; у норм удаляется только будущая версия
+ * (действующую меняет новая). Право на правку проверяет контроллер —
+ * после `assertEnabled` (сначала «выключено» 409, потом 403).
  */
 @Injectable()
 export class PlanDaysEditService {
@@ -97,16 +103,22 @@ export class PlanDaysEditService {
         return this.finishNorm(domain, record);
     }
 
-    /** Удалить версию нормы — только будущую (ещё не действует). */
+    /**
+     * Удалить версию нормы — только будущую (ещё не действует) и только в
+     * периметре того, кто правит (личную — своего сотрудника, «для всех» —
+     * при периметре на всех сотрудников продаж; иначе 403).
+     */
     async deleteNorm(
         domain: string,
         id: string,
+        perimeter: PlanPerimeter,
     ): Promise<PlanEditResult<PlanNormRecord>> {
         const portalId = await this.prepare(domain);
         const norm = await this.repository.findNorm(portalId, id);
         if (!norm) {
             throw new NotFoundException(`Версия нормы ${id} не найдена`);
         }
+        assertPlanPerimeter(perimeter, norm.userId);
         const today = this.periods.today(domain);
         if (norm.validFrom <= today) {
             throw new ConflictException(
@@ -177,35 +189,38 @@ export class PlanDaysEditService {
         return { record: removed, mirrorQueued: false };
     }
 
-    /** Настройка включена, портал есть, перенос или сверка полей сделаны. */
-    private async prepare(domain: string): Promise<bigint> {
+    /** Планы по дням выключены — 409 (до проверки права). */
+    async assertEnabled(domain: string): Promise<void> {
         if (!(await this.periods.enabled(domain))) {
             throw new ConflictException(PLAN_DAYS_DISABLED_MESSAGE);
         }
+    }
+
+    /** Настройка включена, портал есть, перенос и журнал применены. */
+    private async prepare(domain: string): Promise<bigint> {
+        await this.assertEnabled(domain);
         return this.periods.portalReady(domain);
     }
 
     /**
-     * Сброс кэша и зеркало нормы, если она начинается не позже конца
-     * текущего месяца: «для всех» — ростеру, личная — сотруднику.
+     * Сброс кэша и зеркало портала, если норма начинается не позже конца
+     * текущего года (может задеть текущий месяц, квартал или год).
      */
     private async finishNorm(
         domain: string,
         norm: PlanNormRecord,
     ): Promise<PlanEditResult<PlanNormRecord>> {
         await this.cache.invalidate(domain);
-        const month = planNormPeriodOf(
-            PLAN_NORM_PERIOD_UNIT.month,
+        const year = planNormPeriodOf(
+            PLAN_NORM_PERIOD_UNIT.year,
             this.periods.today(domain),
         );
-        if (norm.validFrom > month.to) {
+        if (norm.validFrom > year.to) {
             return { record: norm, mirrorQueued: false };
         }
         const mirrorQueued = await this.mirrors.enqueue(
             domain,
             PLAN_MIRROR_JOB_KIND.edit,
-            norm.userId === null ? null : [norm.userId],
-            [norm.code],
         );
         return { record: norm, mirrorQueued };
     }

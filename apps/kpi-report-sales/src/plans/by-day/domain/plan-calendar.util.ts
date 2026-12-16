@@ -8,7 +8,10 @@
  * `YYYY-MM-DD` в местном времени портала, разбор через Date.UTC: пояс
  * сервера на день не влияет. Чистые функции.
  */
-import type { PortalWorkingHours } from '@lib/portal-working-hours';
+import {
+    normalizeYearHoliday,
+    type PortalWorkingHours,
+} from '@lib/portal-working-hours/working-hours.model';
 import { isoDayOfUtc } from '@lib/kpi-day-store';
 import {
     PLAN_NORM_PERIOD_UNIT,
@@ -40,6 +43,50 @@ const partsOf = (day: string): [number, number, number] => {
 
 const utcDate = (yyyy: number, mm: number, dd: number): Date =>
     new Date(Date.UTC(yyyy, mm - 1, dd));
+
+/**
+ * Праздники графика портала для планов: «01.01» и «1.1» — один день (в
+ * графике кронов нормализации нет — там как на проде). Не дата — отброшена.
+ */
+export function planYearHolidays(raw: ReadonlySet<string>): Set<string> {
+    return new Set(
+        [...raw]
+            .map(normalizeYearHoliday)
+            .filter((item): item is string => item !== null),
+    );
+}
+
+/** Неделя пн–вс выходит за края периода не больше чем на 6 дней. */
+const WEEK_SPILL_DAYS = 6;
+
+const yearsBetween = (first: number, last: number): number[] => {
+    const years: number[] = [];
+    for (let year = first; year <= last; year += 1) years.push(year);
+    return years;
+};
+
+/**
+ * Годы, чей календарь нужен расчёту периода: нормы на месяц, квартал и год
+ * не выходят за календарный год дня, неделя — на 6 дней за края периода.
+ */
+export function planCalendarYears(from: string, to: string): number[] {
+    const [fy, fm, fd] = partsOf(from);
+    const [ty, tm, td] = partsOf(to);
+    return yearsBetween(
+        utcDate(fy, fm, fd - WEEK_SPILL_DAYS).getUTCFullYear(),
+        utcDate(ty, tm, td + WEEK_SPILL_DAYS).getUTCFullYear(),
+    );
+}
+
+/**
+ * Годы самого периода `from..to` (без дней недели за краями): строгий
+ * расчёт зеркала требует живой календарь РФ только для них — дни ±6 за
+ * краем (недельные нормы на стыке) берутся как есть, запасной список там
+ * допустим (1–6 января нерабочие и в нём).
+ */
+export function planPeriodYears(from: string, to: string): number[] {
+    return yearsBetween(partsOf(from)[0], partsOf(to)[0]);
+}
 
 /**
  * Рабочий ли день: перенос РФ важнее всего (рабочая суббота — рабочая,

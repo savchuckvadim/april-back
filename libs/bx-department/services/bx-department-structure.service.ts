@@ -28,6 +28,13 @@ export interface BxDepartmentStructureOptions {
      * AI-аналитика, конструктор) зовут без опции и дефолт не видят.
      */
     applyEmployeeDefault?: boolean;
+    /**
+     * Настройки принудительной видимости («Отдел продаж») не прочитались —
+     * роль посчитана по одной структуре (настройка могла бы её поднять).
+     * Структура отдаётся как обычно; вызывающий, которому это важно (право
+     * на планы kpi-report-sales), узнаёт о сбое отсюда.
+     */
+    onForcedVisibilityUnavailable?: (error: unknown) => void;
 }
 
 /**
@@ -64,7 +71,11 @@ export class BxDepartmentStructureService {
         }
 
         const structure = toStructureData(snapshot);
-        const forced = await this.resolveForcedVisibility(domain, group);
+        const forced = await this.resolveForcedVisibility(
+            domain,
+            group,
+            options,
+        );
         const employeeDefault = await this.resolveEmployeeDefault(
             domain,
             group,
@@ -90,11 +101,13 @@ export class BxDepartmentStructureService {
     /**
      * Списки принудительной видимости из настроек портала, блок «Отдел
      * продаж» (visibility_*_user_ids). Только для группы sales; недоступные
-     * настройки — пустые списки с warn, роли считаются по структуре.
+     * настройки — пустые списки с warn (и сигнал вызывающему, если он его
+     * просил), роли считаются по структуре.
      */
     private async resolveForcedVisibility(
         domain: string,
         group: EDepartamentGroup,
+        options: BxDepartmentStructureOptions,
     ): Promise<ForcedVisibilityLists> {
         if (group !== EDepartamentGroup.sales) return EMPTY_FORCED_VISIBILITY;
         try {
@@ -113,6 +126,7 @@ export class BxDepartmentStructureService {
                     error instanceof Error ? error.message : String(error)
                 }`,
             );
+            options.onForcedVisibilityUnavailable?.(error);
             return EMPTY_FORCED_VISIBILITY;
         }
     }

@@ -5,6 +5,7 @@ import {
     PLAN_DAYS_CACHE_PREFIX,
     PLAN_DAYS_CACHE_TTL_SECONDS,
     PLAN_DAYS_LOG_TAG,
+    planDomainKey,
 } from '../constants/plan-days.const';
 
 const messageOf = (error: unknown): string =>
@@ -34,7 +35,7 @@ export class PlanDaysCacheService {
                     .getClient()
                     .get(this.generationKey(domain))) ?? '0';
             const hash = createHash('sha1').update(request).digest('hex');
-            return `${PLAN_DAYS_CACHE_PREFIX}:${domain}:${generation}:${hash}`;
+            return `${PLAN_DAYS_CACHE_PREFIX}:${planDomainKey(domain)}:${generation}:${hash}`;
         } catch (error) {
             this.logger.warn(
                 `${PLAN_DAYS_LOG_TAG} ${domain}: поколение кэша планов не прочитано — ${messageOf(error)}`,
@@ -88,6 +89,6 @@ export class PlanDaysCacheService {
     }
 
     private generationKey(domain: string): string {
-        return `${PLAN_DAYS_CACHE_PREFIX}:${domain}:gen`;
+        return `${PLAN_DAYS_CACHE_PREFIX}:${planDomainKey(domain)}:gen`;
     }
 }

@@ -5,6 +5,7 @@
  * справка берут их отсюда.
  */
 import { createEnumObject } from '@lib/portal-lib/pbx-domain/field/type/pbx-field-type.util';
+import type { PlanPeriodType } from '../../constants/plan-indicators.const';
 
 /** Срок нормы: на сколько дней задано значение (kpi_plan_norms.period_unit). */
 export const PLAN_NORM_PERIOD_UNITS = [
@@ -60,6 +61,28 @@ export const PLAN_NORMS_BEGINNING = '2000-01-01';
 /** Значение нормы и правки — DECIMAL(14,2): не больше 12 знаков до точки. */
 export const PLAN_VALUE_MAX = 999_999_999_999.99;
 
+/**
+ * Потолок Bitrix ID сотрудника и значения поля плана: integer-поле Битрикса
+ * и Int в Prisma (2³¹ − 1). Старое окно планов (`targets/save`), журнал его
+ * сохранений и первый перенос полей больше не принимают — иначе одна
+ * строка ломала бы применение журнала всему порталу.
+ */
+export const PLAN_INT_MAX = 2_147_483_647;
+
+/** Bitrix ID сотрудника в пределах integer: целое от 1 до 2³¹ − 1. */
+export const isPlanUserId = (value: unknown): value is number =>
+    typeof value === 'number' &&
+    Number.isInteger(value) &&
+    value > 0 &&
+    value <= PLAN_INT_MAX;
+
+/** Значение поля плана в пределах integer-поля: конечное от 0 до 2³¹ − 1. */
+export const isPlanFieldValue = (value: unknown): value is number =>
+    typeof value === 'number' &&
+    Number.isFinite(value) &&
+    value >= 0 &&
+    value <= PLAN_INT_MAX;
+
 /** Длина причины дня и комментариев (колонки kpi_plan_days / overrides). */
 export const PLAN_DAY_TEXT_LIMITS = {
     reason: 32,
@@ -71,6 +94,8 @@ export const PLAN_DAY_TEXT_LIMITS = {
 export const PLAN_PERIOD_MAX_DAYS = 1100;
 /** Самый длинный период с разбивкой по дням (дней включительно). */
 export const PLAN_PERIOD_BY_DAY_MAX_DAYS = 400;
+/** Календарь месяца: не больше одного месяца за запрос (дней включительно). */
+export const PLAN_CALENDAR_MAX_DAYS = 31;
 /** Предел ячеек «сотрудник × день × показатель» ответа с разбивкой по дням. */
 export const PLAN_PERIOD_BY_DAY_MAX_CELLS = 150_000;
 /** Ответы больше стольких ячеек не кэшируются (тяжёлые и редкие). */
@@ -87,41 +112,70 @@ export const PLAN_DAYS_CACHE_TTL_SECONDS = 120;
 
 /**
  * Строки-сентинели состояния планов по дням в report_settings (bxUserId):
- * конфиг планов — 0, перенос и сверка полей — -1, зеркало — -2. Реальные
- * Bitrix id ≥ 1; у каждого писателя своя строка — без read-modify-write
- * чужого JSON.
+ * конфиг планов — 0, отметка первого переноса полей — -1, журнал
+ * сохранений старым окном планов — -3 (каждое сохранение — своя строка:
+ * запись без read-modify-write; применение удаляет свои строки в одной
+ * транзакции с созданием норм). Реальные Bitrix id ≥ 1.
  */
 export const PLAN_STATE_SENTINEL_BX_USER_ID = {
     sync: -1,
-    mirror: -2,
+    journal: -3,
 } as const;
 export const PLAN_STATE_VERSION = 1;
 
 /** Ключи Redis планов по дням (префиксы; домен и прочее — через двоеточие). */
 export const PLAN_LEGACY_IMPORT_LOCK_PREFIX = 'kpi-plans:legacy-import';
 export const PLAN_MIRROR_LOCK_PREFIX = 'kpi-plans:mirror-lock';
-export const PLAN_MIRROR_MONTH_MARK_PREFIX = 'kpi-plans:mirror-month';
+/** Номер круга задач зеркала портала (jobId задачи — по порталу и кругу). */
+export const PLAN_MIRROR_ROUND_PREFIX = 'kpi-plans:mirror-round';
 
-/** Замок разового переноса и сверки полей; продлевается на каждой странице. */
+/**
+ * Домен в ключах Redis и jobId: без пробелов по краям и в нижнем регистре —
+ * «Alfacentr.bitrix24.ru» и «alfacentr.bitrix24.ru» делят один замок, круг
+ * и задачу зеркала.
+ */
+export const planDomainKey = (domain: string): string =>
+    domain.trim().toLowerCase();
+
+/** Замок первого переноса полей портала. */
+export const planLegacyImportLockKey = (domain: string): string =>
+    `${PLAN_LEGACY_IMPORT_LOCK_PREFIX}:${planDomainKey(domain)}`;
+/** Замок зеркала портала — под ним же применяется журнал старых сохранений. */
+export const planMirrorLockKey = (domain: string): string =>
+    `${PLAN_MIRROR_LOCK_PREFIX}:${planDomainKey(domain)}`;
+/** Номер круга задач зеркала портала. */
+export const planMirrorRoundKey = (domain: string): string =>
+    `${PLAN_MIRROR_ROUND_PREFIX}:${planDomainKey(domain)}`;
+
+/** Замок разового переноса полей; продлевается на каждой странице. */
 export const PLAN_LEGACY_IMPORT_LOCK_TTL_MS = 5 * 60 * 1000;
-/** Сколько процесс помнит, что поля сверены (дальше — снова смотрит настройки). */
-export const PLAN_SYNC_MEMO_TTL_MS = 5 * 60 * 1000;
 /** Сколько ждать чужой перенос, прежде чем ответить ошибкой. */
 export const PLAN_LEGACY_IMPORT_WAIT_MS = 30 * 1000;
 export const PLAN_LEGACY_IMPORT_POLL_MS = 1000;
 
 /**
- * Зеркало в поля на смене месяца: проверка раз в сутки в 02:40 UTC (утро
- * по Москве и востоку, не в час пик 07:30–08:30 МСК); отметка месяца
- * живёт дольше месяца.
+ * Ночное зеркало в поля: каждую ночь в 02:40 UTC (утро по Москве и
+ * востоку, не в час пик 07:30–08:30 МСК) каждому порталу с включёнными
+ * планами по дням — только отличия.
  */
-export const PLAN_MIRROR_REFRESH_CRON = '0 40 2 * * *';
-export const PLAN_MIRROR_MONTH_MARK_TTL_SECONDS = 40 * 24 * 60 * 60;
+export const PLAN_MIRROR_NIGHTLY_CRON = '0 40 2 * * *';
 /** Имя крона зеркала (один запуск на кластер). */
-export const PLAN_MIRROR_CRON_NAME = 'kpi-plans-mirror-month';
+export const PLAN_MIRROR_CRON_NAME = 'kpi-plans-mirror-nightly';
 /** Замок зеркала портала: расчёт и запись не перетирают друг друга. */
 export const PLAN_MIRROR_LOCK_TTL_MS = 5 * 60 * 1000;
-/** Задача зеркала в очереди: повторы при занятом замке и сбое Битрикса. */
+/** Замок занят — задача откладывается на столько (без счёта попыток). */
+export const PLAN_MIRROR_BUSY_DELAY_MS = 30 * 1000;
+/**
+ * Календарь РФ только запасной или график портала временно не читается —
+ * задача откладывается на 15 минут (без счёта попыток), но не дольше 6
+ * часов с первого такого отказа: дальше одна тревога, поля догонит ночное
+ * зеркало.
+ */
+export const PLAN_MIRROR_CALENDAR_DELAY_MS = 15 * 60 * 1000;
+export const PLAN_MIRROR_CALENDAR_MAX_WAIT_MS = 6 * 60 * 60 * 1000;
+/** Номер круга живёт дольше любой задачи зеркала. */
+export const PLAN_MIRROR_ROUND_TTL_SECONDS = 40 * 24 * 60 * 60;
+/** Задача зеркала в очереди: повторы при сбое Битрикса или базы (календарь — откладывание). */
 export const PLAN_MIRROR_JOB_OPTIONS = {
     attempts: 5,
     backoff: { type: 'exponential' as const, delay: 30_000 },
@@ -138,3 +192,30 @@ export const PLAN_DAYS_LOG_TAG = '[plans-by-day]';
 export const PLAN_DAYS_DISABLED_MESSAGE =
     'На портале планы по дням выключены (настройка report_plans_by_day) — ' +
     'планы ведутся в полях пользователя, как раньше.';
+
+/**
+ * Период задания плана из конфига → срок нормы того же периода (журнал
+ * старых сохранений: значение поля на месяц, квартал или год становится
+ * нормой с тем же сроком).
+ */
+export const PLAN_PERIOD_TYPE_NORM_UNIT = {
+    month: PLAN_NORM_PERIOD_UNIT.month,
+    quarter: PLAN_NORM_PERIOD_UNIT.quarter,
+    year: PLAN_NORM_PERIOD_UNIT.year,
+} as const satisfies Record<PlanPeriodType, PlanNormPeriodUnit>;
+
+/** Текст отказа, когда структура отделов не прочиталась при проверке права. */
+export const PLAN_ACCESS_UNAVAILABLE_MESSAGE =
+    'Не удалось проверить права, повторите позже';
+
+/** Сотрудник вне периметра того, кто правит. */
+export const PLAN_PERIMETER_FORBIDDEN_MESSAGE =
+    'Сотрудник не из ваших отделов продаж — его планы правит руководитель ' +
+    'его отдела, руководитель над отделами (ЦУП) или суперпользователь April.';
+
+/** Норма «для всех» — только тому, кто видит всех сотрудников продаж. */
+export const PLAN_COMMON_NORM_FORBIDDEN_MESSAGE =
+    'Норму «для всех» задаёт тот, кто видит всех сотрудников продаж портала: ' +
+    'руководитель над отделами (ЦУП), суперпользователь April или ' +
+    'руководитель единственного отдела продаж. Задайте нормы своим ' +
+    'сотрудникам лично.';

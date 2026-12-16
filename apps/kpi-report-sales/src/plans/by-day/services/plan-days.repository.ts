@@ -13,6 +13,7 @@ import type { PlanNormDraft } from '../domain/plan-legacy.util';
 import {
     present,
     toDayRecord,
+    toNormCreateData,
     toNormRecord,
     toOverrideRecord,
 } from './plan-days.mapper';
@@ -150,7 +151,7 @@ export class PlanDaysRepository {
         now: Date,
     ): Promise<PlanNormRecord> {
         const row = await this.prisma.kpiPlanNorm.create({
-            data: this.normData(portalId, draft, now),
+            data: toNormCreateData(portalId, draft, now),
         });
         const record = toNormRecord(row);
         if (!record) {
@@ -167,7 +168,7 @@ export class PlanDaysRepository {
     ): Promise<number> {
         if (!drafts.length) return 0;
         const { count } = await this.prisma.kpiPlanNorm.createMany({
-            data: drafts.map(draft => this.normData(portalId, draft, now)),
+            data: drafts.map(draft => toNormCreateData(portalId, draft, now)),
         });
         return count;
     }
@@ -268,20 +269,5 @@ export class PlanDaysRepository {
             },
         });
         return count > 0;
-    }
-
-    private normData(portalId: bigint, draft: PlanNormDraft, now: Date) {
-        return {
-            id: randomUUID(),
-            portalId,
-            userId: draft.userId,
-            indicatorCode: draft.code,
-            periodUnit: draft.unit,
-            value: draft.value,
-            validFrom: isoDayToDb(draft.validFrom),
-            createdBy: draft.createdBy,
-            createdAt: now,
-            updatedAt: now,
-        };
     }
 }

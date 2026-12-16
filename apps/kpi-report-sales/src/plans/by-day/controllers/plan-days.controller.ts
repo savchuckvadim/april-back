@@ -11,6 +11,10 @@ import {
     PLAN_EDIT_FORBIDDEN_MESSAGE,
     PlanEditAccessService,
 } from '../../services/plan-edit-access.service';
+import {
+    assertPlanPerimeter,
+    planPerimeterUserIds,
+} from '../../domain/plan-perimeter.util';
 import { toDayMarkDto, toOverrideDto } from '../domain/plan-days.presenter';
 import {
     PlanCalendarRequestDto,
@@ -35,11 +39,14 @@ import { PlanDaysQueryService } from '../services/plan-days-query.service';
  * Дни сотрудников и правки планов на дату (настройка портала
  * `report_plans_by_day`): календарь месяца «сотрудник × дни», отметка дня
  * («не был», «полдня»), правка числа показателя на дату и план периода
- * для потребителей (дайджест — план на день, отчёт сотрудника). Под
- * сессией портала: читает тот, кто видит отчёт; правит — руководитель ОП
- * или ЦУП и суперпользователь (двойник фронтового права PLANS_CONFIGURE),
- * автор — пользователь сессии. Выключенная настройка: чтения —
- * enabled = false, правки — 409.
+ * для потребителей (дайджест — план на день, отчёт сотрудника).
+ * Календарь (причины отсутствий, комментарии) и правки — сессия портала
+ * проверяется всегда (enforce) и только с правом PLANS_CONFIGURE
+ * (суперпользователь или руководитель ОП / ЦУП) в своём периметре:
+ * календарь молча отбрасывает чужих сотрудников, правка чужого — 403.
+ * Автор — пользователь сессии. План периода — под сессией портала, как отчёт. Выключенная
+ * настройка: чтения — enabled = false без проверки права, правки — 409 до
+ * проверки права.
  */
 @ApiTags('Sales Plans')
 @Controller('kpi-report/plans')
@@ -50,7 +57,7 @@ export class PlanDaysController {
         private readonly access: PlanEditAccessService,
     ) {}
 
-    @PortalSessionProtected()
+    @PortalSessionProtected({ enforce: true })
     @Post('days/calendar')
     @HttpCode(200)
     @ApiOperation({
@@ -59,17 +66,32 @@ export class PlanDaysController {
             'Сотрудники × дни месяца: рабочий ли день по графику портала, ' +
             'отметки дня (доля, причина, комментарий, кто и когда поправил), ' +
             'правки чисел на даты и рассчитанный план каждого дня по ' +
-            'показателям — той же формулой, что у отчёта.',
+            'показателям — той же формулой, что у отчёта. Один месяц за ' +
+            'запрос (больше 150 тыс. ячеек — 400). Только с правом ' +
+            'настраивать планы (403); сотрудники вне периметра (не из своих ' +
+            'отделов продаж; у ЦУП и суперпользователя — весь портал) ' +
+            'молча отбрасываются из ответа.',
     })
     @ApiBody({ type: PlanCalendarRequestDto })
     @ApiOkResponse({ type: PlanCalendarResponseDto })
+    @ApiForbiddenResponse({ description: PLAN_EDIT_FORBIDDEN_MESSAGE })
     async calendar(
         @Body() dto: PlanCalendarRequestDto,
     ): Promise<PlanCalendarResponseDto> {
-        return this.queries.calendar(dto);
+        if (!(await this.queries.enabled(dto.domain))) {
+            return this.queries.calendar(dto);
+        }
+        const perimeter = await this.access.assertCanEdit(
+            dto.domain,
+            dto.requesterUserId,
+        );
+        return this.queries.calendar({
+            ...dto,
+            userIds: planPerimeterUserIds(perimeter, dto.userIds),
+        });
     }
 
-    @PortalSessionProtected({ viewAs: false })
+    @PortalSessionProtected({ viewAs: false, enforce: true })
     @Post('days/save')
     @HttpCode(200)
     @ApiOperation({
@@ -78,8 +100,8 @@ export class PlanDaysController {
             'Доля рабочего дня (1 — был, 0.5 — полдня, 0 — не было), причина ' +
             'и комментарий. Прошлый день править можно — план дня, недели и ' +
             'месяца пересчитается; продажи, суммы и аванс долю не учитывают. ' +
-            'День текущего месяца — месячный план пишется в поля ' +
-            'пользователя (зеркало). 409 — планы по дням выключены.',
+            '409 — планы по дням выключены (до проверки права); 403 — ' +
+            'сотрудник вне периметра.',
     })
     @ApiBody({ type: PlanDaySaveRequestDto })
     @ApiOkResponse({ type: PlanDaySaveResponseDto })
@@ -87,7 +109,11 @@ export class PlanDaysController {
     async saveDay(
         @Body() dto: PlanDaySaveRequestDto,
     ): Promise<PlanDaySaveResponseDto> {
-        await this.access.assertCanEdit(dto.domain, dto.requesterUserId);
+        await this.edits.assertEnabled(dto.domain);
+        assertPlanPerimeter(
+            await this.access.assertCanEdit(dto.domain, dto.requesterUserId),
+            dto.userId,
+        );
         const { record, mirrorQueued } = await this.edits.saveDay(dto.domain, {
             userId: dto.userId,
             day: dto.day,
@@ -99,7 +125,7 @@ export class PlanDaysController {
         return { day: toDayMarkDto(record), mirrorQueued };
     }
 
-    @PortalSessionProtected({ viewAs: false })
+    @PortalSessionProtected({ viewAs: false, enforce: true })
     @Post('overrides/save')
     @HttpCode(200)
     @ApiOperation({
@@ -107,7 +133,8 @@ export class PlanDaysController {
         description:
             'Число плана одного показателя у сотрудника на день — важнее ' +
             'нормы, графика и доли дня. Повторное сохранение переписывает ' +
-            'правку. 409 — планы по дням выключены.',
+            'правку. 409 — планы по дням выключены (до проверки права); ' +
+            '403 — сотрудник вне периметра.',
     })
     @ApiBody({ type: PlanOverrideSaveRequestDto })
     @ApiOkResponse({ type: PlanOverrideSaveResponseDto })
@@ -115,7 +142,11 @@ export class PlanDaysController {
     async saveOverride(
         @Body() dto: PlanOverrideSaveRequestDto,
     ): Promise<PlanOverrideSaveResponseDto> {
-        await this.access.assertCanEdit(dto.domain, dto.requesterUserId);
+        await this.edits.assertEnabled(dto.domain);
+        assertPlanPerimeter(
+            await this.access.assertCanEdit(dto.domain, dto.requesterUserId),
+            dto.userId,
+        );
         const { record, mirrorQueued } = await this.edits.saveOverride(
             dto.domain,
             {
@@ -130,14 +161,15 @@ export class PlanDaysController {
         return { override: toOverrideDto(record), mirrorQueued };
     }
 
-    @PortalSessionProtected({ viewAs: false })
+    @PortalSessionProtected({ viewAs: false, enforce: true })
     @Post('overrides/delete')
     @HttpCode(200)
     @ApiOperation({
         summary: 'Снять правку плана на дату',
         description:
             'План дня снова считается по норме и доле дня. Правки не было — ' +
-            'removed = false. 409 — планы по дням выключены.',
+            'removed = false. 409 — планы по дням выключены (до проверки ' +
+            'права); 403 — сотрудник вне периметра.',
     })
     @ApiBody({ type: PlanOverrideDeleteRequestDto })
     @ApiOkResponse({ type: PlanOverrideDeleteResponseDto })
@@ -145,7 +177,11 @@ export class PlanDaysController {
     async deleteOverride(
         @Body() dto: PlanOverrideDeleteRequestDto,
     ): Promise<PlanOverrideDeleteResponseDto> {
-        await this.access.assertCanEdit(dto.domain, dto.requesterUserId);
+        await this.edits.assertEnabled(dto.domain);
+        assertPlanPerimeter(
+            await this.access.assertCanEdit(dto.domain, dto.requesterUserId),
+            dto.userId,
+        );
         const { record, mirrorQueued } = await this.edits.deleteOverride(
             dto.domain,
             {

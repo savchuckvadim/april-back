@@ -8,8 +8,9 @@ import { PLAN_NORMS_BEGINNING } from '../constants/plan-days.const';
 import { calcPlanPeriod } from '../domain/plan-day-calc.util';
 import type { PlanNormRecord } from '../domain/plan-days.types';
 import {
+    legacyMigratedUsers,
     legacyNormDrafts,
-    mirrorFieldValue,
+    legacyOutOfRange,
     periodTypeOf,
 } from '../domain/plan-legacy.util';
 
@@ -64,7 +65,7 @@ function monthPlan(
     }).users[0].values[0].plan;
 }
 
-describe('перенос полей пользователя в нормы и зеркало', () => {
+describe('первый перенос полей пользователя в нормы', () => {
     it('значение поля → личная месячная норма «действует всегда» со ставкой прежнего счёта', () => {
         const drafts = legacyNormDrafts(
             [
@@ -159,89 +160,79 @@ describe('перенос полей пользователя в нормы и з
         ).toBe(51.94);
     });
 
-    it('зеркало: месячный план → целое число в периоде конфига (× 1 / 3 / 12); нет плана — null', () => {
-        expect(mirrorFieldValue(42.4, PLAN_PERIOD_TYPE.month)).toBe(42);
-        expect(mirrorFieldValue(42.5, PLAN_PERIOD_TYPE.month)).toBe(43);
-        expect(mirrorFieldValue(33.333333, PLAN_PERIOD_TYPE.quarter)).toBe(100);
-        expect(mirrorFieldValue(10, PLAN_PERIOD_TYPE.year)).toBe(120);
-        expect(mirrorFieldValue(null, PLAN_PERIOD_TYPE.month)).toBeNull();
-    });
-
-    it('зеркало и прежний счёт: старый потребитель за текущий месяц видит месячный план', () => {
-        const field = mirrorFieldValue(215, PLAN_PERIOD_TYPE.quarter);
-        expect(field).toBe(645);
-        expect(
-            planForRange(
-                field ?? 0,
-                PLAN_PERIOD_TYPE.quarter,
-                '2026-12-01',
-                '2026-12-31',
-            ),
-        ).toBe(215);
-    });
-
-    it('одинаковый показатель у всех перенесённых (не меньше двух) — одна норма «для всех»', () => {
+    it('только личные нормы: одинаковое значение у всех — всё равно личные, общей нормы нет', () => {
         const drafts = legacyNormDrafts(
             [
-                {
-                    userId: 25,
-                    values: [
-                        { code: CALLS, value: 300 },
-                        { code: SALES, value: 5 },
-                    ],
-                },
-                {
-                    userId: 31,
-                    values: [
-                        { code: CALLS, value: 300 },
-                        { code: SALES, value: 7 },
-                    ],
-                },
+                { userId: 25, values: [{ code: CALLS, value: 300 }] },
+                { userId: 31, values: [{ code: CALLS, value: 300 }] },
             ],
             config(PLAN_PERIOD_TYPE.month),
             null,
         );
         expect(drafts).toEqual([
-            expect.objectContaining({ userId: null, code: CALLS, value: 300 }),
-            expect.objectContaining({ userId: 25, code: SALES, value: 5 }),
-            expect.objectContaining({ userId: 31, code: SALES, value: 7 }),
+            expect.objectContaining({ userId: 25, code: CALLS, value: 300 }),
+            expect.objectContaining({ userId: 31, code: CALLS, value: 300 }),
         ]);
+        expect(drafts.some(draft => draft.userId === null)).toBe(false);
     });
 
-    it('у кого-то из перенесённых показателя нет или один сотрудник — личные нормы', () => {
-        const partial = legacyNormDrafts(
-            [
-                {
-                    userId: 25,
-                    values: [
-                        { code: CALLS, value: 300 },
-                        { code: SALES, value: 5 },
-                    ],
-                },
-                {
-                    userId: 31,
-                    values: [
-                        { code: CALLS, value: null },
-                        { code: SALES, value: 5 },
-                    ],
-                },
-            ],
+    it('двое со 100, десять с пустым полем — 2 личные нормы; у десяти плана нет ни в одном месяце', () => {
+        const empty = Array.from({ length: 10 }, (_, index) => ({
+            userId: 100 + index,
+            values: [{ code: CALLS, value: null }],
+        }));
+        const users = [
+            { userId: 25, values: [{ code: CALLS, value: 100 }] },
+            { userId: 31, values: [{ code: CALLS, value: 100 }] },
+            ...empty,
+        ];
+        const drafts = legacyNormDrafts(
+            users,
             config(PLAN_PERIOD_TYPE.month),
             null,
         );
-        expect(partial).toEqual([
-            expect.objectContaining({ userId: 25, code: CALLS }),
-            expect.objectContaining({ userId: null, code: SALES, value: 5 }),
-        ]);
-        const single = legacyNormDrafts(
-            [{ userId: 25, values: [{ code: CALLS, value: 300 }] }],
-            config(PLAN_PERIOD_TYPE.month),
-            null,
-        );
-        expect(single).toEqual([expect.objectContaining({ userId: 25 })]);
+
+        expect(drafts).toHaveLength(2);
+        expect(drafts.map(draft => draft.userId)).toEqual([25, 31]);
+        expect(legacyMigratedUsers(users)).toBe(2);
+        const norms = asRecords(drafts);
+        expect(monthPlan(norms, '2026-12-01', '2026-12-31', 25)).toBe(100);
+        for (const { userId } of empty) {
+            expect(
+                monthPlan(norms, '2026-12-01', '2026-12-31', userId),
+            ).toBeNull();
+            expect(
+                monthPlan(norms, '2025-03-01', '2025-03-31', userId),
+            ).toBeNull();
+        }
     });
 
     it('период показателя не задан в конфиге — месяц', () => {
         expect(periodTypeOf([], CALLS)).toBe(PLAN_PERIOD_TYPE.month);
+    });
+
+    it('значение или сотрудник вне integer-поля (больше 2 147 483 647) — перенос пропускает, считает для warn', () => {
+        const users = [
+            {
+                userId: 25,
+                values: [
+                    { code: CALLS, value: 2_147_483_648 },
+                    { code: SALES, value: 2_147_483_647 },
+                ],
+            },
+            { userId: 2_147_483_648, values: [{ code: CALLS, value: 10 }] },
+        ];
+
+        const drafts = legacyNormDrafts(
+            users,
+            config(PLAN_PERIOD_TYPE.month),
+            null,
+        );
+
+        expect(drafts).toEqual([
+            expect.objectContaining({ userId: 25, code: SALES }),
+        ]);
+        expect(legacyOutOfRange(users)).toBe(2);
+        expect(legacyMigratedUsers(users)).toBe(1);
     });
 });

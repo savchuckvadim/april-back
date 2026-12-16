@@ -14,6 +14,14 @@ const EXTEND_LUA =
 const messageOf = (error: unknown): string =>
     error instanceof Error ? error.message : String(error);
 
+/** Замок потерян (продлить не удалось) — работу под ним продолжать нельзя. */
+export class PlanLockLostError extends Error {
+    constructor(key: string) {
+        super(`Замок ${key} потерян (продление не удалось) — работа прервана`);
+        this.name = 'PlanLockLostError';
+    }
+}
+
 /** Взятый замок: ключ и токен владельца. */
 export interface PlanLock {
     key: string;
@@ -21,7 +29,8 @@ export interface PlanLock {
 }
 
 /**
- * Замки планов по дням в Redis (перенос и сверка полей, зеркало портала):
+ * Замки планов по дням в Redis (первый перенос полей, зеркало портала и
+ * применение журнала под ним):
  * `SET NX PX` с токеном, продление и снятие — только своим токеном. Без
  * bitrix-состояния.
  */
@@ -50,6 +59,13 @@ export class PlanLockService {
             `${PLAN_DAYS_LOG_TAG} замок ${lock.key} уже не наш — продление не удалось`,
         );
         return false;
+    }
+
+    /** Продлить свой замок; не вышло — `PlanLockLostError` (работа прерывается). */
+    async extendOrFail(lock: PlanLock, ttlMs: number): Promise<void> {
+        if (!(await this.extend(lock, ttlMs))) {
+            throw new PlanLockLostError(lock.key);
+        }
     }
 
     /** Снять свой замок; сбой — только warn (замок истечёт сам). */

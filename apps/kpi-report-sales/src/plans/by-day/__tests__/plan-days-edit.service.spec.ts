@@ -1,10 +1,21 @@
-import { ConflictException, NotFoundException } from '@nestjs/common';
+import {
+    ConflictException,
+    ForbiddenException,
+    NotFoundException,
+} from '@nestjs/common';
 import { PLAN_INDICATOR_CODES } from '../../constants/plan-indicators.const';
+import {
+    PLAN_PORTAL_PERIMETER,
+    type PlanPerimeter,
+} from '../../domain/plan-perimeter.util';
 import { PlanDaysEditService } from '../services/plan-days-edit.service';
 
 const DOMAIN = 'alfacentr.bitrix24.ru';
 const CALLS = PLAN_INDICATOR_CODES.calls_done;
 const TODAY = '2026-12-15';
+const ALL = PLAN_PORTAL_PERIMETER;
+/** Руководитель одного из двух ОП: свой — только 31. */
+const OP_ONLY_31: PlanPerimeter = { userIds: new Set([31]), allSales: false };
 
 const normRecord = (overrides: Record<string, unknown> = {}) => ({
     id: 'n1',
@@ -45,10 +56,7 @@ function makeService(options: { enabled?: boolean; norm?: unknown } = {}) {
     const cache = { invalidate: jest.fn().mockResolvedValue(undefined) };
     const mirrors = {
         enqueue: jest
-            .fn<
-                Promise<boolean>,
-                [string, string, readonly number[] | null, readonly string[]]
-            >()
+            .fn<Promise<boolean>, [string, string]>()
             .mockResolvedValue(true),
     };
     const service = new PlanDaysEditService(
@@ -91,7 +99,16 @@ describe('PlanDaysEditService', () => {
         expect(mocks.mirrors.enqueue).not.toHaveBeenCalled();
     });
 
-    it('личная норма в текущем месяце: перенос/сверка, запись с автором сессии, сброс кэша, зеркало сотрудника в очередь', async () => {
+    it('assertEnabled: выключено — 409 (контроллер зовёт до проверки права)', async () => {
+        await expect(
+            makeService({ enabled: false }).service.assertEnabled(DOMAIN),
+        ).rejects.toBeInstanceOf(ConflictException);
+        await expect(
+            makeService().service.assertEnabled(DOMAIN),
+        ).resolves.toBeUndefined();
+    });
+
+    it('личная норма в текущем месяце: перенос и журнал, запись с автором сессии, сброс кэша, зеркало портала в очередь', async () => {
         const mocks = makeService();
 
         const result = await mocks.service.addNorm(DOMAIN, {
@@ -113,16 +130,11 @@ describe('PlanDaysEditService', () => {
             createdBy: 447,
         });
         expect(mocks.cache.invalidate).toHaveBeenCalledWith(DOMAIN);
-        expect(mocks.mirrors.enqueue).toHaveBeenCalledWith(
-            DOMAIN,
-            'edit',
-            [25],
-            [CALLS],
-        );
+        expect(mocks.mirrors.enqueue).toHaveBeenCalledWith(DOMAIN, 'edit');
         expect(result.mirrorQueued).toBe(true);
     });
 
-    it('норма «для всех» — зеркало ростера; норма со следующего месяца — без зеркала', async () => {
+    it('норма до конца текущего года — зеркало (может задеть квартал или год); со следующего года — без зеркала', async () => {
         const mocks = makeService();
 
         await mocks.service.addNorm(DOMAIN, {
@@ -131,14 +143,9 @@ describe('PlanDaysEditService', () => {
             code: CALLS,
             unit: 'day',
             value: 5,
-            validFrom: '2026-12-10',
+            validFrom: '2026-12-31',
         });
-        expect(mocks.mirrors.enqueue).toHaveBeenLastCalledWith(
-            DOMAIN,
-            'edit',
-            null,
-            [CALLS],
-        );
+        expect(mocks.mirrors.enqueue).toHaveBeenLastCalledWith(DOMAIN, 'edit');
 
         mocks.mirrors.enqueue.mockClear();
         const later = await mocks.service.addNorm(DOMAIN, {
@@ -155,13 +162,13 @@ describe('PlanDaysEditService', () => {
 
     it('удаление: только будущая версия; действующая и прошлая — 409, нет — 404', async () => {
         const future = makeService();
-        await future.service.deleteNorm(DOMAIN, 'n1');
+        await future.service.deleteNorm(DOMAIN, 'n1', ALL);
         expect(future.repository.deleteNorm).toHaveBeenCalledWith(7n, 'n1');
         expect(future.mirrors.enqueue).toHaveBeenCalled();
 
         const today = makeService({ norm: normRecord({ validFrom: TODAY }) });
         await expect(
-            today.service.deleteNorm(DOMAIN, 'n1'),
+            today.service.deleteNorm(DOMAIN, 'n1', ALL),
         ).rejects.toBeInstanceOf(ConflictException);
         expect(today.repository.deleteNorm).not.toHaveBeenCalled();
 
@@ -169,13 +176,31 @@ describe('PlanDaysEditService', () => {
             norm: normRecord({ validFrom: '2000-01-01' }),
         });
         await expect(
-            past.service.deleteNorm(DOMAIN, 'n1'),
+            past.service.deleteNorm(DOMAIN, 'n1', ALL),
         ).rejects.toBeInstanceOf(ConflictException);
 
         const missing = makeService({ norm: null });
         await expect(
-            missing.service.deleteNorm(DOMAIN, 'x'),
+            missing.service.deleteNorm(DOMAIN, 'x', ALL),
         ).rejects.toBeInstanceOf(NotFoundException);
+    });
+
+    it('удаление вне периметра: личная норма чужого сотрудника и норма «для всех» у руководителя одного из ОП — 403, ничего не удалено', async () => {
+        const foreign = makeService();
+        await expect(
+            foreign.service.deleteNorm(DOMAIN, 'n1', OP_ONLY_31),
+        ).rejects.toBeInstanceOf(ForbiddenException);
+        expect(foreign.repository.deleteNorm).not.toHaveBeenCalled();
+
+        const common = makeService({ norm: normRecord({ userId: null }) });
+        await expect(
+            common.service.deleteNorm(DOMAIN, 'n1', OP_ONLY_31),
+        ).rejects.toThrow('Норму «для всех»');
+        expect(common.repository.deleteNorm).not.toHaveBeenCalled();
+
+        const own = makeService({ norm: normRecord({ userId: 31 }) });
+        await own.service.deleteNorm(DOMAIN, 'n1', OP_ONLY_31);
+        expect(own.repository.deleteNorm).toHaveBeenCalledWith(7n, 'n1');
     });
 
     it('отметка дня задним числом — запись с автором и сброс кэша; в поля не уходит (зеркало только по нормам)', async () => {
