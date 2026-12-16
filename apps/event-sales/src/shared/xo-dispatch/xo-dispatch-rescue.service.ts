@@ -27,6 +27,7 @@ import {
 } from '@lib/portal-working-hours';
 import { XoLaunchRegistryService } from './launch/xo-launch-registry.service';
 import { XoBusyRecord, xoLaunchEntityKey } from './launch/xo-launch.rule';
+import { XoDispatchMarkers } from './xo-dispatch-marker.model';
 import { XoBusyMode } from '@lib/portal-lib/pbx/pbx-lead-request/type/pbx-xo-event.enum';
 
 /** Настройки прогона (из админки, на домен). */
@@ -74,23 +75,30 @@ export interface XoRescueRunResult {
 
 /**
  * Разница часов портала и сервера: метка «взято в очередь» пишется БП по
- * времени портала, приём — нашим сервером.
+ * времени портала, приём — нашим сервером. Запас только для `skip` и
+ * `assign` — они захвата не дают; `take` сопоставляется без запаса.
  */
 const BUSY_RECORD_CLOCK_SKEW_MS = 10 * 60_000;
 
 /**
- * Режим из реестра — только если запись принята не раньше метки «взято в
- * очередь» этого запуска. Без метки (досылка по дате звонка) запись не
+ * Режим из реестра — только если запись от ЭТОГО запуска:
+ *  - принята не раньше метки «взято в очередь» (для `take` — строго, без
+ *    запаса на часы: запуск A с take в 10:00, перезапуск B с skip в 10:05,
+ *    вебхук B потерян — запись A не должна сойти за B);
+ *  - новее отметки «отправлен», если та есть: запись старше неё — от уже
+ *    отработавшего запуска.
+ * Без метки «взято в очередь» (досылка по дате звонка) запись не
  * используется: сопоставить её с запуском не с чем.
  */
 export const busyOfThisLaunch = (
     record: XoBusyRecord | null,
-    queuedAt: Dayjs | null,
+    markers: Pick<XoDispatchMarkers, 'queuedAt' | 'sentAt'>,
 ): XoBusyMode | null => {
+    const { queuedAt, sentAt } = markers;
     if (!record || !queuedAt) return null;
-    return record.acceptedAt >= queuedAt.valueOf() - BUSY_RECORD_CLOCK_SKEW_MS
-        ? record.busy
-        : null;
+    if (sentAt && record.acceptedAt < sentAt.valueOf()) return null;
+    const skew = record.busy === 'take' ? 0 : BUSY_RECORD_CLOCK_SKEW_MS;
+    return record.acceptedAt >= queuedAt.valueOf() - skew ? record.busy : null;
 };
 
 /** Пустой результат — он же основа для накопления. */
@@ -299,7 +307,7 @@ export class XoDispatchRescueService {
                 domain,
                 xoLaunchEntityKey(entityType, item.entityId),
             ),
-            item.candidate.markers.queuedAt,
+            item.candidate.markers,
         );
         const resolution = resolveColdCallData({
             hook: {

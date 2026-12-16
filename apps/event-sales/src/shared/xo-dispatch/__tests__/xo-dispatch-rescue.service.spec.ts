@@ -626,3 +626,80 @@ describe('XoDispatchRescueService — режим «клиент в работе�
         );
     });
 });
+
+/**
+ * Запись реестра — только от ЭТОГО запуска: запуск A (take, 10:00) отработал,
+ * перезапуск B (skip, 10:05) потерял вебхук — запись A не должна сойти за B.
+ */
+describe('XoDispatchRescueService — запись реестра сверяется с метками запуска', () => {
+    // Метка висит дольше порога досылки (120 минут) — иначе крон её не берёт.
+    const queuedAt = portalNow().subtract(3, 'hour');
+    const sentAt = portalNow().subtract(3, 'hour').subtract(4, 'minute');
+    const relaunched = () => ({
+        ...stuckCompany('77'),
+        [UF('op_xo_revive_queued_at')]: queuedAt.format(FMT),
+        [UF('op_xo_revive_sent_at')]: sentAt.format(FMT),
+    });
+    const busyOf = (coldHook: { createColdCallHook: jest.Mock }) =>
+        (
+            coldHook.createColdCallHook.mock.calls as unknown as Array<
+                [string, { busyMode: unknown }]
+            >
+        )[0]?.[1]?.busyMode;
+
+    it('запись take старше отметки «отправлен» — от прошлого запуска, не используется', async () => {
+        const launches = new InMemoryLaunchRegistry();
+        await launches.rememberBusy(DOMAIN, 'company:77', {
+            busy: 'take',
+            acceptedAt: sentAt.valueOf() - 60_000,
+        });
+        const { service, coldHook } = makeDeps({
+            companies: [relaunched()],
+            launches,
+        });
+
+        await service.runForDomain(DOMAIN, options());
+
+        expect(coldHook.createColdCallHook).toHaveBeenCalledTimes(1);
+        expect(busyOf(coldHook)).toBeNull();
+    });
+
+    it('take чуть раньше метки «взято в очередь» — без запаса на часы, не используется; skip — с запасом, используется', async () => {
+        const earlier = queuedAt.valueOf() - 2 * 60_000;
+
+        const takeLaunches = new InMemoryLaunchRegistry();
+        await takeLaunches.rememberBusy(DOMAIN, 'company:77', {
+            busy: 'take',
+            acceptedAt: earlier,
+        });
+        // Отметки «отправлен» нет: сверяем только с меткой «взято в очередь».
+        const take = makeDeps({
+            companies: [
+                {
+                    ...stuckCompany('77'),
+                    [UF('op_xo_revive_queued_at')]: queuedAt.format(FMT),
+                },
+            ],
+            launches: takeLaunches,
+        });
+        await take.service.runForDomain(DOMAIN, options());
+        expect(busyOf(take.coldHook)).toBeNull();
+
+        const skipLaunches = new InMemoryLaunchRegistry();
+        await skipLaunches.rememberBusy(DOMAIN, 'company:77', {
+            busy: 'skip',
+            acceptedAt: earlier,
+        });
+        const skip = makeDeps({
+            companies: [
+                {
+                    ...stuckCompany('77'),
+                    [UF('op_xo_revive_queued_at')]: queuedAt.format(FMT),
+                },
+            ],
+            launches: skipLaunches,
+        });
+        await skip.service.runForDomain(DOMAIN, options());
+        expect(busyOf(skip.coldHook)).toBe('skip');
+    });
+});
