@@ -754,7 +754,18 @@ export class ColdHooksHandlerV2Service {
             target => target.hook.busy || String(target.hook.skipBusy) === 'Y',
         );
         if (!usesBusy) return;
-        const missing = (['company', 'deal'] as const).filter(entity =>
+        // Только сущности, с которых в этом окне запускали: БП alfacentr идёт
+        // по компании, и отсутствие поля на сделке его не касается.
+        const entities = [
+            ...new Set(
+                targets.map(target =>
+                    target.hook.entityType === EnumColdCallEntityType.COMPANY
+                        ? ('company' as const)
+                        : ('deal' as const),
+                ),
+            ),
+        ];
+        const missing = entities.filter(entity =>
             new XoIntentModel(PortalModel, entity)
                 .missingIntentFields()
                 .includes(XO_INTENT_FIELD_CODES.busyMode),
