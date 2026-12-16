@@ -112,6 +112,34 @@ describe('BitrixDocumentSaveFlowService.saveDocuments', () => {
         );
     });
 
+    it('id файла на Диске приходит по порядку документов, для журнала счетов', async () => {
+        const { service } = setup();
+
+        const result = await service.saveDocuments({
+            ...target,
+            documents: [
+                offer(),
+                offer({ type: 'invoice', diskName: 'Счёт_1' }),
+            ],
+        });
+
+        expect(result.diskFileIds).toEqual([901, 902]);
+    });
+
+    it('Диск не принял файлы — id нет, ссылки серверные', async () => {
+        const { service } = setup({ upload: 'fails' });
+
+        const result = await service.saveDocuments({
+            ...target,
+            documents: [
+                offer(),
+                offer({ type: 'invoice', diskName: 'Счёт_1' }),
+            ],
+        });
+
+        expect(result.diskFileIds).toEqual([null, null]);
+    });
+
     it('имена на Диске уникальны: Битрикс сам допишет номер к занятому, второе КП не роняет генерацию', async () => {
         const { service, uploadfile } = setup();
 

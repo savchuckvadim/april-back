@@ -50795,7 +50795,9 @@ export namespace Prisma {
     version: number | null
     sum: Decimal | null
     setIndex: number | null
+    diskFileId: number | null
     paidSum: Decimal | null
+    cancelledByUserId: number | null
   }
 
   export type KonstructorInvoiceSumAggregateOutputType = {
@@ -50807,7 +50809,9 @@ export namespace Prisma {
     version: number | null
     sum: Decimal | null
     setIndex: number | null
+    diskFileId: bigint | null
     paidSum: Decimal | null
+    cancelledByUserId: number | null
   }
 
   export type KonstructorInvoiceMinAggregateOutputType = {
@@ -50838,9 +50842,12 @@ export namespace Prisma {
     contractType: string | null
     supplyTitle: string | null
     fileUrl: string | null
+    diskFileId: bigint | null
     status: string | null
     paidAt: Date | null
     paidSum: Decimal | null
+    cancelledAt: Date | null
+    cancelledByUserId: number | null
   }
 
   export type KonstructorInvoiceMaxAggregateOutputType = {
@@ -50871,9 +50878,12 @@ export namespace Prisma {
     contractType: string | null
     supplyTitle: string | null
     fileUrl: string | null
+    diskFileId: bigint | null
     status: string | null
     paidAt: Date | null
     paidSum: Decimal | null
+    cancelledAt: Date | null
+    cancelledByUserId: number | null
   }
 
   export type KonstructorInvoiceCountAggregateOutputType = {
@@ -50906,9 +50916,12 @@ export namespace Prisma {
     rows: number
     snapshot: number
     fileUrl: number
+    diskFileId: number
     status: number
     paidAt: number
     paidSum: number
+    cancelledAt: number
+    cancelledByUserId: number
     _all: number
   }
 
@@ -50922,7 +50935,9 @@ export namespace Prisma {
     version?: true
     sum?: true
     setIndex?: true
+    diskFileId?: true
     paidSum?: true
+    cancelledByUserId?: true
   }
 
   export type KonstructorInvoiceSumAggregateInputType = {
@@ -50934,7 +50949,9 @@ export namespace Prisma {
     version?: true
     sum?: true
     setIndex?: true
+    diskFileId?: true
     paidSum?: true
+    cancelledByUserId?: true
   }
 
   export type KonstructorInvoiceMinAggregateInputType = {
@@ -50965,9 +50982,12 @@ export namespace Prisma {
     contractType?: true
     supplyTitle?: true
     fileUrl?: true
+    diskFileId?: true
     status?: true
     paidAt?: true
     paidSum?: true
+    cancelledAt?: true
+    cancelledByUserId?: true
   }
 
   export type KonstructorInvoiceMaxAggregateInputType = {
@@ -50998,9 +51018,12 @@ export namespace Prisma {
     contractType?: true
     supplyTitle?: true
     fileUrl?: true
+    diskFileId?: true
     status?: true
     paidAt?: true
     paidSum?: true
+    cancelledAt?: true
+    cancelledByUserId?: true
   }
 
   export type KonstructorInvoiceCountAggregateInputType = {
@@ -51033,9 +51056,12 @@ export namespace Prisma {
     rows?: true
     snapshot?: true
     fileUrl?: true
+    diskFileId?: true
     status?: true
     paidAt?: true
     paidSum?: true
+    cancelledAt?: true
+    cancelledByUserId?: true
     _all?: true
   }
 
@@ -51155,9 +51181,12 @@ export namespace Prisma {
     rows: JsonValue | null
     snapshot: JsonValue | null
     fileUrl: string | null
+    diskFileId: bigint | null
     status: string
     paidAt: Date | null
     paidSum: Decimal | null
+    cancelledAt: Date | null
+    cancelledByUserId: number | null
     _count: KonstructorInvoiceCountAggregateOutputType | null
     _avg: KonstructorInvoiceAvgAggregateOutputType | null
     _sum: KonstructorInvoiceSumAggregateOutputType | null
@@ -51209,9 +51238,12 @@ export namespace Prisma {
     rows?: boolean
     snapshot?: boolean
     fileUrl?: boolean
+    diskFileId?: boolean
     status?: boolean
     paidAt?: boolean
     paidSum?: boolean
+    cancelledAt?: boolean
+    cancelledByUserId?: boolean
     portal?: boolean | PortalDefaultArgs<ExtArgs>
     payments?: boolean | KonstructorInvoice$paymentsArgs<ExtArgs>
     allocations?: boolean | KonstructorInvoice$allocationsArgs<ExtArgs>
@@ -51250,12 +51282,15 @@ export namespace Prisma {
     rows?: boolean
     snapshot?: boolean
     fileUrl?: boolean
+    diskFileId?: boolean
     status?: boolean
     paidAt?: boolean
     paidSum?: boolean
+    cancelledAt?: boolean
+    cancelledByUserId?: boolean
   }
 
-  export type KonstructorInvoiceOmit<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetOmit<"id" | "createdAt" | "updatedAt" | "portalId" | "domain" | "dealId" | "variantSmartId" | "userId" | "providerRqId" | "providerName" | "providerInn" | "number" | "fingerprint" | "version" | "supersededAt" | "issuedAt" | "clientInn" | "clientName" | "clientType" | "sum" | "setKind" | "setIndex" | "complectCode" | "complectTitle" | "contractType" | "supplyTitle" | "rows" | "snapshot" | "fileUrl" | "status" | "paidAt" | "paidSum", ExtArgs["result"]["konstructorInvoice"]>
+  export type KonstructorInvoiceOmit<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetOmit<"id" | "createdAt" | "updatedAt" | "portalId" | "domain" | "dealId" | "variantSmartId" | "userId" | "providerRqId" | "providerName" | "providerInn" | "number" | "fingerprint" | "version" | "supersededAt" | "issuedAt" | "clientInn" | "clientName" | "clientType" | "sum" | "setKind" | "setIndex" | "complectCode" | "complectTitle" | "contractType" | "supplyTitle" | "rows" | "snapshot" | "fileUrl" | "diskFileId" | "status" | "paidAt" | "paidSum" | "cancelledAt" | "cancelledByUserId", ExtArgs["result"]["konstructorInvoice"]>
   export type KonstructorInvoiceInclude<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
     portal?: boolean | PortalDefaultArgs<ExtArgs>
     payments?: boolean | KonstructorInvoice$paymentsArgs<ExtArgs>
@@ -51331,11 +51366,23 @@ export namespace Prisma {
       snapshot: Prisma.JsonValue | null
       fileUrl: string | null
       /**
+       * Id файла счёта на Диске Битрикса (миграция 2026_12_16_120000); пусто, если Диск его не вернул
+       */
+      diskFileId: bigint | null
+      /**
        * 'issued' | 'partial' | 'paid' | 'cancelled'; partial и paid считаются по распределениям оплат
        */
       status: string
       paidAt: Date | null
       paidSum: Prisma.Decimal | null
+      /**
+       * Когда счёт аннулировали (status = 'cancelled'); у возвращённого в работу пусто
+       */
+      cancelledAt: Date | null
+      /**
+       * Кто аннулировал: пользователь Битрикса
+       */
+      cancelledByUserId: number | null
     }, ExtArgs["result"]["konstructorInvoice"]>
     composites: {}
   }
@@ -51737,9 +51784,12 @@ export namespace Prisma {
     readonly rows: FieldRef<"KonstructorInvoice", 'Json'>
     readonly snapshot: FieldRef<"KonstructorInvoice", 'Json'>
     readonly fileUrl: FieldRef<"KonstructorInvoice", 'String'>
+    readonly diskFileId: FieldRef<"KonstructorInvoice", 'BigInt'>
     readonly status: FieldRef<"KonstructorInvoice", 'String'>
     readonly paidAt: FieldRef<"KonstructorInvoice", 'DateTime'>
     readonly paidSum: FieldRef<"KonstructorInvoice", 'Decimal'>
+    readonly cancelledAt: FieldRef<"KonstructorInvoice", 'DateTime'>
+    readonly cancelledByUserId: FieldRef<"KonstructorInvoice", 'Int'>
   }
     
 
@@ -151657,9 +151707,12 @@ export namespace Prisma {
     rows: 'rows',
     snapshot: 'snapshot',
     fileUrl: 'fileUrl',
+    diskFileId: 'diskFileId',
     status: 'status',
     paidAt: 'paidAt',
-    paidSum: 'paidSum'
+    paidSum: 'paidSum',
+    cancelledAt: 'cancelledAt',
+    cancelledByUserId: 'cancelledByUserId'
   };
 
   export type KonstructorInvoiceScalarFieldEnum = (typeof KonstructorInvoiceScalarFieldEnum)[keyof typeof KonstructorInvoiceScalarFieldEnum]
@@ -158624,9 +158677,12 @@ export namespace Prisma {
     rows?: JsonNullableFilter<"KonstructorInvoice">
     snapshot?: JsonNullableFilter<"KonstructorInvoice">
     fileUrl?: StringNullableFilter<"KonstructorInvoice"> | string | null
+    diskFileId?: BigIntNullableFilter<"KonstructorInvoice"> | bigint | number | null
     status?: StringFilter<"KonstructorInvoice"> | string
     paidAt?: DateTimeNullableFilter<"KonstructorInvoice"> | Date | string | null
     paidSum?: DecimalNullableFilter<"KonstructorInvoice"> | Decimal | DecimalJsLike | number | string | null
+    cancelledAt?: DateTimeNullableFilter<"KonstructorInvoice"> | Date | string | null
+    cancelledByUserId?: IntNullableFilter<"KonstructorInvoice"> | number | null
     portal?: XOR<PortalScalarRelationFilter, PortalWhereInput>
     payments?: OnecPaymentListRelationFilter
     allocations?: OnecPaymentAllocationListRelationFilter
@@ -158662,9 +158718,12 @@ export namespace Prisma {
     rows?: SortOrderInput | SortOrder
     snapshot?: SortOrderInput | SortOrder
     fileUrl?: SortOrderInput | SortOrder
+    diskFileId?: SortOrderInput | SortOrder
     status?: SortOrder
     paidAt?: SortOrderInput | SortOrder
     paidSum?: SortOrderInput | SortOrder
+    cancelledAt?: SortOrderInput | SortOrder
+    cancelledByUserId?: SortOrderInput | SortOrder
     portal?: PortalOrderByWithRelationInput
     payments?: OnecPaymentOrderByRelationAggregateInput
     allocations?: OnecPaymentAllocationOrderByRelationAggregateInput
@@ -158705,9 +158764,12 @@ export namespace Prisma {
     rows?: JsonNullableFilter<"KonstructorInvoice">
     snapshot?: JsonNullableFilter<"KonstructorInvoice">
     fileUrl?: StringNullableFilter<"KonstructorInvoice"> | string | null
+    diskFileId?: BigIntNullableFilter<"KonstructorInvoice"> | bigint | number | null
     status?: StringFilter<"KonstructorInvoice"> | string
     paidAt?: DateTimeNullableFilter<"KonstructorInvoice"> | Date | string | null
     paidSum?: DecimalNullableFilter<"KonstructorInvoice"> | Decimal | DecimalJsLike | number | string | null
+    cancelledAt?: DateTimeNullableFilter<"KonstructorInvoice"> | Date | string | null
+    cancelledByUserId?: IntNullableFilter<"KonstructorInvoice"> | number | null
     portal?: XOR<PortalScalarRelationFilter, PortalWhereInput>
     payments?: OnecPaymentListRelationFilter
     allocations?: OnecPaymentAllocationListRelationFilter
@@ -158743,9 +158805,12 @@ export namespace Prisma {
     rows?: SortOrderInput | SortOrder
     snapshot?: SortOrderInput | SortOrder
     fileUrl?: SortOrderInput | SortOrder
+    diskFileId?: SortOrderInput | SortOrder
     status?: SortOrder
     paidAt?: SortOrderInput | SortOrder
     paidSum?: SortOrderInput | SortOrder
+    cancelledAt?: SortOrderInput | SortOrder
+    cancelledByUserId?: SortOrderInput | SortOrder
     _count?: KonstructorInvoiceCountOrderByAggregateInput
     _avg?: KonstructorInvoiceAvgOrderByAggregateInput
     _max?: KonstructorInvoiceMaxOrderByAggregateInput
@@ -158786,9 +158851,12 @@ export namespace Prisma {
     rows?: JsonNullableWithAggregatesFilter<"KonstructorInvoice">
     snapshot?: JsonNullableWithAggregatesFilter<"KonstructorInvoice">
     fileUrl?: StringNullableWithAggregatesFilter<"KonstructorInvoice"> | string | null
+    diskFileId?: BigIntNullableWithAggregatesFilter<"KonstructorInvoice"> | bigint | number | null
     status?: StringWithAggregatesFilter<"KonstructorInvoice"> | string
     paidAt?: DateTimeNullableWithAggregatesFilter<"KonstructorInvoice"> | Date | string | null
     paidSum?: DecimalNullableWithAggregatesFilter<"KonstructorInvoice"> | Decimal | DecimalJsLike | number | string | null
+    cancelledAt?: DateTimeNullableWithAggregatesFilter<"KonstructorInvoice"> | Date | string | null
+    cancelledByUserId?: IntNullableWithAggregatesFilter<"KonstructorInvoice"> | number | null
   }
 
   export type OnecPaymentWhereInput = {
@@ -172327,9 +172395,12 @@ export namespace Prisma {
     rows?: NullableJsonNullValueInput | InputJsonValue
     snapshot?: NullableJsonNullValueInput | InputJsonValue
     fileUrl?: string | null
+    diskFileId?: bigint | number | null
     status?: string
     paidAt?: Date | string | null
     paidSum?: Decimal | DecimalJsLike | number | string | null
+    cancelledAt?: Date | string | null
+    cancelledByUserId?: number | null
     portal: PortalCreateNestedOneWithoutKonstructorInvoicesInput
     payments?: OnecPaymentCreateNestedManyWithoutInvoiceInput
     allocations?: OnecPaymentAllocationCreateNestedManyWithoutInvoiceInput
@@ -172365,9 +172436,12 @@ export namespace Prisma {
     rows?: NullableJsonNullValueInput | InputJsonValue
     snapshot?: NullableJsonNullValueInput | InputJsonValue
     fileUrl?: string | null
+    diskFileId?: bigint | number | null
     status?: string
     paidAt?: Date | string | null
     paidSum?: Decimal | DecimalJsLike | number | string | null
+    cancelledAt?: Date | string | null
+    cancelledByUserId?: number | null
     payments?: OnecPaymentUncheckedCreateNestedManyWithoutInvoiceInput
     allocations?: OnecPaymentAllocationUncheckedCreateNestedManyWithoutInvoiceInput
   }
@@ -172401,9 +172475,12 @@ export namespace Prisma {
     rows?: NullableJsonNullValueInput | InputJsonValue
     snapshot?: NullableJsonNullValueInput | InputJsonValue
     fileUrl?: NullableStringFieldUpdateOperationsInput | string | null
+    diskFileId?: NullableBigIntFieldUpdateOperationsInput | bigint | number | null
     status?: StringFieldUpdateOperationsInput | string
     paidAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     paidSum?: NullableDecimalFieldUpdateOperationsInput | Decimal | DecimalJsLike | number | string | null
+    cancelledAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    cancelledByUserId?: NullableIntFieldUpdateOperationsInput | number | null
     portal?: PortalUpdateOneRequiredWithoutKonstructorInvoicesNestedInput
     payments?: OnecPaymentUpdateManyWithoutInvoiceNestedInput
     allocations?: OnecPaymentAllocationUpdateManyWithoutInvoiceNestedInput
@@ -172439,9 +172516,12 @@ export namespace Prisma {
     rows?: NullableJsonNullValueInput | InputJsonValue
     snapshot?: NullableJsonNullValueInput | InputJsonValue
     fileUrl?: NullableStringFieldUpdateOperationsInput | string | null
+    diskFileId?: NullableBigIntFieldUpdateOperationsInput | bigint | number | null
     status?: StringFieldUpdateOperationsInput | string
     paidAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     paidSum?: NullableDecimalFieldUpdateOperationsInput | Decimal | DecimalJsLike | number | string | null
+    cancelledAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    cancelledByUserId?: NullableIntFieldUpdateOperationsInput | number | null
     payments?: OnecPaymentUncheckedUpdateManyWithoutInvoiceNestedInput
     allocations?: OnecPaymentAllocationUncheckedUpdateManyWithoutInvoiceNestedInput
   }
@@ -172476,9 +172556,12 @@ export namespace Prisma {
     rows?: NullableJsonNullValueInput | InputJsonValue
     snapshot?: NullableJsonNullValueInput | InputJsonValue
     fileUrl?: string | null
+    diskFileId?: bigint | number | null
     status?: string
     paidAt?: Date | string | null
     paidSum?: Decimal | DecimalJsLike | number | string | null
+    cancelledAt?: Date | string | null
+    cancelledByUserId?: number | null
   }
 
   export type KonstructorInvoiceUpdateManyMutationInput = {
@@ -172510,9 +172593,12 @@ export namespace Prisma {
     rows?: NullableJsonNullValueInput | InputJsonValue
     snapshot?: NullableJsonNullValueInput | InputJsonValue
     fileUrl?: NullableStringFieldUpdateOperationsInput | string | null
+    diskFileId?: NullableBigIntFieldUpdateOperationsInput | bigint | number | null
     status?: StringFieldUpdateOperationsInput | string
     paidAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     paidSum?: NullableDecimalFieldUpdateOperationsInput | Decimal | DecimalJsLike | number | string | null
+    cancelledAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    cancelledByUserId?: NullableIntFieldUpdateOperationsInput | number | null
   }
 
   export type KonstructorInvoiceUncheckedUpdateManyInput = {
@@ -172545,9 +172631,12 @@ export namespace Prisma {
     rows?: NullableJsonNullValueInput | InputJsonValue
     snapshot?: NullableJsonNullValueInput | InputJsonValue
     fileUrl?: NullableStringFieldUpdateOperationsInput | string | null
+    diskFileId?: NullableBigIntFieldUpdateOperationsInput | bigint | number | null
     status?: StringFieldUpdateOperationsInput | string
     paidAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     paidSum?: NullableDecimalFieldUpdateOperationsInput | Decimal | DecimalJsLike | number | string | null
+    cancelledAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    cancelledByUserId?: NullableIntFieldUpdateOperationsInput | number | null
   }
 
   export type OnecPaymentCreateInput = {
@@ -186945,9 +187034,12 @@ export namespace Prisma {
     rows?: SortOrder
     snapshot?: SortOrder
     fileUrl?: SortOrder
+    diskFileId?: SortOrder
     status?: SortOrder
     paidAt?: SortOrder
     paidSum?: SortOrder
+    cancelledAt?: SortOrder
+    cancelledByUserId?: SortOrder
   }
 
   export type KonstructorInvoiceAvgOrderByAggregateInput = {
@@ -186959,7 +187051,9 @@ export namespace Prisma {
     version?: SortOrder
     sum?: SortOrder
     setIndex?: SortOrder
+    diskFileId?: SortOrder
     paidSum?: SortOrder
+    cancelledByUserId?: SortOrder
   }
 
   export type KonstructorInvoiceMaxOrderByAggregateInput = {
@@ -186990,9 +187084,12 @@ export namespace Prisma {
     contractType?: SortOrder
     supplyTitle?: SortOrder
     fileUrl?: SortOrder
+    diskFileId?: SortOrder
     status?: SortOrder
     paidAt?: SortOrder
     paidSum?: SortOrder
+    cancelledAt?: SortOrder
+    cancelledByUserId?: SortOrder
   }
 
   export type KonstructorInvoiceMinOrderByAggregateInput = {
@@ -187023,9 +187120,12 @@ export namespace Prisma {
     contractType?: SortOrder
     supplyTitle?: SortOrder
     fileUrl?: SortOrder
+    diskFileId?: SortOrder
     status?: SortOrder
     paidAt?: SortOrder
     paidSum?: SortOrder
+    cancelledAt?: SortOrder
+    cancelledByUserId?: SortOrder
   }
 
   export type KonstructorInvoiceSumOrderByAggregateInput = {
@@ -187037,7 +187137,9 @@ export namespace Prisma {
     version?: SortOrder
     sum?: SortOrder
     setIndex?: SortOrder
+    diskFileId?: SortOrder
     paidSum?: SortOrder
+    cancelledByUserId?: SortOrder
   }
 
   export type DecimalWithAggregatesFilter<$PrismaModel = never> = {
@@ -210561,9 +210663,12 @@ export namespace Prisma {
     rows?: NullableJsonNullValueInput | InputJsonValue
     snapshot?: NullableJsonNullValueInput | InputJsonValue
     fileUrl?: string | null
+    diskFileId?: bigint | number | null
     status?: string
     paidAt?: Date | string | null
     paidSum?: Decimal | DecimalJsLike | number | string | null
+    cancelledAt?: Date | string | null
+    cancelledByUserId?: number | null
     payments?: OnecPaymentCreateNestedManyWithoutInvoiceInput
     allocations?: OnecPaymentAllocationCreateNestedManyWithoutInvoiceInput
   }
@@ -210597,9 +210702,12 @@ export namespace Prisma {
     rows?: NullableJsonNullValueInput | InputJsonValue
     snapshot?: NullableJsonNullValueInput | InputJsonValue
     fileUrl?: string | null
+    diskFileId?: bigint | number | null
     status?: string
     paidAt?: Date | string | null
     paidSum?: Decimal | DecimalJsLike | number | string | null
+    cancelledAt?: Date | string | null
+    cancelledByUserId?: number | null
     payments?: OnecPaymentUncheckedCreateNestedManyWithoutInvoiceInput
     allocations?: OnecPaymentAllocationUncheckedCreateNestedManyWithoutInvoiceInput
   }
@@ -212595,9 +212703,12 @@ export namespace Prisma {
     rows?: JsonNullableFilter<"KonstructorInvoice">
     snapshot?: JsonNullableFilter<"KonstructorInvoice">
     fileUrl?: StringNullableFilter<"KonstructorInvoice"> | string | null
+    diskFileId?: BigIntNullableFilter<"KonstructorInvoice"> | bigint | number | null
     status?: StringFilter<"KonstructorInvoice"> | string
     paidAt?: DateTimeNullableFilter<"KonstructorInvoice"> | Date | string | null
     paidSum?: DecimalNullableFilter<"KonstructorInvoice"> | Decimal | DecimalJsLike | number | string | null
+    cancelledAt?: DateTimeNullableFilter<"KonstructorInvoice"> | Date | string | null
+    cancelledByUserId?: IntNullableFilter<"KonstructorInvoice"> | number | null
   }
 
   export type OnecPaymentUpsertWithWhereUniqueWithoutPortalInput = {
@@ -213658,9 +213769,12 @@ export namespace Prisma {
     rows?: NullableJsonNullValueInput | InputJsonValue
     snapshot?: NullableJsonNullValueInput | InputJsonValue
     fileUrl?: string | null
+    diskFileId?: bigint | number | null
     status?: string
     paidAt?: Date | string | null
     paidSum?: Decimal | DecimalJsLike | number | string | null
+    cancelledAt?: Date | string | null
+    cancelledByUserId?: number | null
     portal: PortalCreateNestedOneWithoutKonstructorInvoicesInput
     allocations?: OnecPaymentAllocationCreateNestedManyWithoutInvoiceInput
   }
@@ -213695,9 +213809,12 @@ export namespace Prisma {
     rows?: NullableJsonNullValueInput | InputJsonValue
     snapshot?: NullableJsonNullValueInput | InputJsonValue
     fileUrl?: string | null
+    diskFileId?: bigint | number | null
     status?: string
     paidAt?: Date | string | null
     paidSum?: Decimal | DecimalJsLike | number | string | null
+    cancelledAt?: Date | string | null
+    cancelledByUserId?: number | null
     allocations?: OnecPaymentAllocationUncheckedCreateNestedManyWithoutInvoiceInput
   }
 
@@ -213959,9 +214076,12 @@ export namespace Prisma {
     rows?: NullableJsonNullValueInput | InputJsonValue
     snapshot?: NullableJsonNullValueInput | InputJsonValue
     fileUrl?: NullableStringFieldUpdateOperationsInput | string | null
+    diskFileId?: NullableBigIntFieldUpdateOperationsInput | bigint | number | null
     status?: StringFieldUpdateOperationsInput | string
     paidAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     paidSum?: NullableDecimalFieldUpdateOperationsInput | Decimal | DecimalJsLike | number | string | null
+    cancelledAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    cancelledByUserId?: NullableIntFieldUpdateOperationsInput | number | null
     portal?: PortalUpdateOneRequiredWithoutKonstructorInvoicesNestedInput
     allocations?: OnecPaymentAllocationUpdateManyWithoutInvoiceNestedInput
   }
@@ -213996,9 +214116,12 @@ export namespace Prisma {
     rows?: NullableJsonNullValueInput | InputJsonValue
     snapshot?: NullableJsonNullValueInput | InputJsonValue
     fileUrl?: NullableStringFieldUpdateOperationsInput | string | null
+    diskFileId?: NullableBigIntFieldUpdateOperationsInput | bigint | number | null
     status?: StringFieldUpdateOperationsInput | string
     paidAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     paidSum?: NullableDecimalFieldUpdateOperationsInput | Decimal | DecimalJsLike | number | string | null
+    cancelledAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    cancelledByUserId?: NullableIntFieldUpdateOperationsInput | number | null
     allocations?: OnecPaymentAllocationUncheckedUpdateManyWithoutInvoiceNestedInput
   }
 
@@ -214267,9 +214390,12 @@ export namespace Prisma {
     rows?: NullableJsonNullValueInput | InputJsonValue
     snapshot?: NullableJsonNullValueInput | InputJsonValue
     fileUrl?: string | null
+    diskFileId?: bigint | number | null
     status?: string
     paidAt?: Date | string | null
     paidSum?: Decimal | DecimalJsLike | number | string | null
+    cancelledAt?: Date | string | null
+    cancelledByUserId?: number | null
     portal: PortalCreateNestedOneWithoutKonstructorInvoicesInput
     payments?: OnecPaymentCreateNestedManyWithoutInvoiceInput
   }
@@ -214304,9 +214430,12 @@ export namespace Prisma {
     rows?: NullableJsonNullValueInput | InputJsonValue
     snapshot?: NullableJsonNullValueInput | InputJsonValue
     fileUrl?: string | null
+    diskFileId?: bigint | number | null
     status?: string
     paidAt?: Date | string | null
     paidSum?: Decimal | DecimalJsLike | number | string | null
+    cancelledAt?: Date | string | null
+    cancelledByUserId?: number | null
     payments?: OnecPaymentUncheckedCreateNestedManyWithoutInvoiceInput
   }
 
@@ -214587,9 +214716,12 @@ export namespace Prisma {
     rows?: NullableJsonNullValueInput | InputJsonValue
     snapshot?: NullableJsonNullValueInput | InputJsonValue
     fileUrl?: NullableStringFieldUpdateOperationsInput | string | null
+    diskFileId?: NullableBigIntFieldUpdateOperationsInput | bigint | number | null
     status?: StringFieldUpdateOperationsInput | string
     paidAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     paidSum?: NullableDecimalFieldUpdateOperationsInput | Decimal | DecimalJsLike | number | string | null
+    cancelledAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    cancelledByUserId?: NullableIntFieldUpdateOperationsInput | number | null
     portal?: PortalUpdateOneRequiredWithoutKonstructorInvoicesNestedInput
     payments?: OnecPaymentUpdateManyWithoutInvoiceNestedInput
   }
@@ -214624,9 +214756,12 @@ export namespace Prisma {
     rows?: NullableJsonNullValueInput | InputJsonValue
     snapshot?: NullableJsonNullValueInput | InputJsonValue
     fileUrl?: NullableStringFieldUpdateOperationsInput | string | null
+    diskFileId?: NullableBigIntFieldUpdateOperationsInput | bigint | number | null
     status?: StringFieldUpdateOperationsInput | string
     paidAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     paidSum?: NullableDecimalFieldUpdateOperationsInput | Decimal | DecimalJsLike | number | string | null
+    cancelledAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    cancelledByUserId?: NullableIntFieldUpdateOperationsInput | number | null
     payments?: OnecPaymentUncheckedUpdateManyWithoutInvoiceNestedInput
   }
 
@@ -239587,9 +239722,12 @@ export namespace Prisma {
     rows?: NullableJsonNullValueInput | InputJsonValue
     snapshot?: NullableJsonNullValueInput | InputJsonValue
     fileUrl?: string | null
+    diskFileId?: bigint | number | null
     status?: string
     paidAt?: Date | string | null
     paidSum?: Decimal | DecimalJsLike | number | string | null
+    cancelledAt?: Date | string | null
+    cancelledByUserId?: number | null
   }
 
   export type OnecPaymentCreateManyPortalInput = {
@@ -241722,9 +241860,12 @@ export namespace Prisma {
     rows?: NullableJsonNullValueInput | InputJsonValue
     snapshot?: NullableJsonNullValueInput | InputJsonValue
     fileUrl?: NullableStringFieldUpdateOperationsInput | string | null
+    diskFileId?: NullableBigIntFieldUpdateOperationsInput | bigint | number | null
     status?: StringFieldUpdateOperationsInput | string
     paidAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     paidSum?: NullableDecimalFieldUpdateOperationsInput | Decimal | DecimalJsLike | number | string | null
+    cancelledAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    cancelledByUserId?: NullableIntFieldUpdateOperationsInput | number | null
     payments?: OnecPaymentUpdateManyWithoutInvoiceNestedInput
     allocations?: OnecPaymentAllocationUpdateManyWithoutInvoiceNestedInput
   }
@@ -241758,9 +241899,12 @@ export namespace Prisma {
     rows?: NullableJsonNullValueInput | InputJsonValue
     snapshot?: NullableJsonNullValueInput | InputJsonValue
     fileUrl?: NullableStringFieldUpdateOperationsInput | string | null
+    diskFileId?: NullableBigIntFieldUpdateOperationsInput | bigint | number | null
     status?: StringFieldUpdateOperationsInput | string
     paidAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     paidSum?: NullableDecimalFieldUpdateOperationsInput | Decimal | DecimalJsLike | number | string | null
+    cancelledAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    cancelledByUserId?: NullableIntFieldUpdateOperationsInput | number | null
     payments?: OnecPaymentUncheckedUpdateManyWithoutInvoiceNestedInput
     allocations?: OnecPaymentAllocationUncheckedUpdateManyWithoutInvoiceNestedInput
   }
@@ -241794,9 +241938,12 @@ export namespace Prisma {
     rows?: NullableJsonNullValueInput | InputJsonValue
     snapshot?: NullableJsonNullValueInput | InputJsonValue
     fileUrl?: NullableStringFieldUpdateOperationsInput | string | null
+    diskFileId?: NullableBigIntFieldUpdateOperationsInput | bigint | number | null
     status?: StringFieldUpdateOperationsInput | string
     paidAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     paidSum?: NullableDecimalFieldUpdateOperationsInput | Decimal | DecimalJsLike | number | string | null
+    cancelledAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    cancelledByUserId?: NullableIntFieldUpdateOperationsInput | number | null
   }
 
   export type OnecPaymentUpdateWithoutPortalInput = {

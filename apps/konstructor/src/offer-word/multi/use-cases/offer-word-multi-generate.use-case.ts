@@ -79,6 +79,7 @@ export class OfferWordMultiGenerateUseCase {
         prepared: OfferWordMultiGenerateDto,
         invoices: IPreparedDocument[],
         savedInvoices: IResultDocumentLink[],
+        savedInvoiceDiskIds: ReadonlyArray<number | null> = [],
     ): void {
         if (!this.events || !invoices.length) return;
         try {
@@ -92,6 +93,8 @@ export class OfferWordMultiGenerateUseCase {
                                   fileUrl:
                                       savedInvoices[index]?.link ??
                                       invoice.link,
+                                  diskFileId:
+                                      savedInvoiceDiskIds[index] ?? null,
                               },
                           ]
                         : [],
@@ -304,6 +307,12 @@ export class OfferWordMultiGenerateUseCase {
                     prepared,
                     buildResult.invoices,
                     finalInvoices,
+                    // id файлов счетов на Диске: в том же порядке, что счета
+                    saveResult.documents.flatMap((document, index) =>
+                        document.type === 'invoice'
+                            ? [saveResult.diskFileIds?.[index] ?? null]
+                            : [],
+                    ),
                 );
 
                 if (onlyBitrixSave) {

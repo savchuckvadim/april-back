@@ -16,6 +16,11 @@ export const KONSTRUCTOR_INVOICES_ISSUED = 'konstructor.invoices.issued';
 /** Один счёт события: то, что напечатано в документе. */
 export interface IssuedInvoiceDraft {
     readonly number: string;
+    /**
+     * Вариант комплекта этого счёта (из метки счёта). Не задан — журнал берёт
+     * вариант события.
+     */
+    readonly variantSmartId?: number | null;
     readonly setKind: InvoiceSetKind;
     readonly setIndex: number;
     readonly sum: number;
@@ -29,6 +34,8 @@ export interface IssuedInvoiceDraft {
     readonly clientType: string | null;
     /** Ссылка на файл в сделке (Диск Битрикса), без неё — на наш сервер. */
     readonly fileUrl: string | null;
+    /** Id файла на Диске Битрикса; null — Диск id не вернул. */
+    readonly diskFileId?: number | null;
     /** Замороженный состав счёта. */
     readonly snapshot?: InvoiceSnapshot | null;
 }

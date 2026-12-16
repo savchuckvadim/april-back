@@ -3,7 +3,10 @@ import { PageSlice, PageWindow } from '@lib/shared';
 import { QueueDispatcherService } from '@lib/queue/dispatch/queue-dispatcher.service';
 import { QueueNames } from '@lib/queue/constants/queue-names.enum';
 import { JobNames } from '@lib/queue/constants/job-names.enum';
-import { KonstructorInvoiceService } from '@app/konstructor/modules/konstructor-invoice';
+import {
+    InvoiceCancelledError,
+    KonstructorInvoiceService,
+} from '@app/konstructor/modules/konstructor-invoice';
 import { OnecPaymentRepository } from '../repositories/onec-payment.repository';
 import {
     ONEC_PAYMENT_STATE,
@@ -158,16 +161,25 @@ export class OnecPaymentService {
                 skipped += 1;
                 continue;
             }
-            await this.invoices.reallocate(null, [
-                {
-                    portalId,
-                    operationId: record.id,
-                    paymentId: record.paymentId,
-                    invoiceId: invoice.id,
-                    sum: invoice.paidSum ?? record.sum,
-                    paymentDate: record.paymentDate,
-                },
-            ]);
+            try {
+                await this.invoices.reallocate(null, [
+                    {
+                        portalId,
+                        operationId: record.id,
+                        paymentId: record.paymentId,
+                        invoiceId: invoice.id,
+                        sum: invoice.paidSum ?? record.sum,
+                        paymentDate: record.paymentDate,
+                    },
+                ]);
+            } catch (error) {
+                // счёт аннулировали: его пропускаем, остальные раскладываем
+                if (error instanceof InvoiceCancelledError) {
+                    skipped += 1;
+                    continue;
+                }
+                throw error;
+            }
             allocated += 1;
         }
         return { allocated, skipped };

@@ -644,9 +644,12 @@ exports.Prisma.KonstructorInvoiceScalarFieldEnum = {
   rows: 'rows',
   snapshot: 'snapshot',
   fileUrl: 'fileUrl',
+  diskFileId: 'diskFileId',
   status: 'status',
   paidAt: 'paidAt',
-  paidSum: 'paidSum'
+  paidSum: 'paidSum',
+  cancelledAt: 'cancelledAt',
+  cancelledByUserId: 'cancelledByUserId'
 };
 
 exports.Prisma.OnecPaymentScalarFieldEnum = {

@@ -788,11 +788,18 @@ model KonstructorInvoice {
   /// Замороженный состав счёта (версия 1): набор с ценами, получатель, менеджер, поставка, договор
   snapshot      Json?
   fileUrl       String? @map("file_url") @db.VarChar(1000)
+  /// Id файла счёта на Диске Битрикса (миграция 2026_12_16_120000); пусто, если Диск его не вернул
+  diskFileId    BigInt? @map("disk_file_id") @db.UnsignedBigInt
 
   /// 'issued' | 'partial' | 'paid' | 'cancelled'; partial и paid считаются по распределениям оплат
   status  String    @default("issued") @db.VarChar(16)
   paidAt  DateTime? @map("paid_at") @db.DateTime(0)
   paidSum Decimal?  @map("paid_sum") @db.Decimal(15, 2)
+
+  /// Когда счёт аннулировали (status = 'cancelled'); у возвращённого в работу пусто
+  cancelledAt       DateTime? @map("cancelled_at") @db.DateTime(0)
+  /// Кто аннулировал: пользователь Битрикса
+  cancelledByUserId Int?      @map("cancelled_by_user_id") @db.UnsignedInt
 
   portal      Portal                  @relation(fields: [portalId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "konstructor_invoices_portal_id_foreign")
   payments    OnecPayment[]

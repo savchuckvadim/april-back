@@ -38,10 +38,30 @@ const row = (patch: Partial<KonstructorInvoice> = {}): KonstructorInvoice =>
         status: INVOICE_STATUS.issued,
         paidAt: null,
         paidSum: null,
+        diskFileId: null,
+        cancelledAt: null,
+        cancelledByUserId: null,
         ...patch,
     }) as unknown as KonstructorInvoice;
 
 describe('toIssuedInvoice', () => {
+    it('id файла на Диске из bigint в число, пустой — null', () => {
+        expect(
+            toIssuedInvoice(row({ diskFileId: BigInt(77123) })).diskFileId,
+        ).toBe(77123);
+        expect(toIssuedInvoice(row()).diskFileId).toBeNull();
+    });
+
+    it('след аннулирования переносится как есть', () => {
+        const at = new Date('2026-12-16T09:00:00Z');
+        const invoice = toIssuedInvoice(
+            row({ cancelledAt: at, cancelledByUserId: 447 }),
+        );
+
+        expect(invoice.cancelledAt).toBe(at);
+        expect(invoice.cancelledByUserId).toBe(447);
+    });
+
     it('bigint и Decimal приводятся к обычным числам', () => {
         const invoice = toIssuedInvoice(row());
 

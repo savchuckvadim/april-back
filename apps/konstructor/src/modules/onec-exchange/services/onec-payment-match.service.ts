@@ -7,6 +7,7 @@ import {
 import {
     INVOICE_STATUS,
     InvoiceAllocationInput,
+    InvoiceCancelledError,
     InvoicePaymentChange,
     IssuedInvoice,
     KonstructorInvoiceService,
@@ -278,14 +279,21 @@ export class OnecPaymentMatchService {
             }
         }
 
-        const changes = await this.invoices.reallocate(
-            { paymentId: record.paymentId },
+        const allocated = await this.allocateOrDispute(
+            record,
+            prior.length > 0,
+            trail,
             mergeAllocations(
                 matched.map(choice =>
                     this.allocationOf(record, choice.invoice.id, choice.sum),
                 ),
             ),
+            matched.map(choice => choice.invoice),
         );
+        if ('outcome' in allocated) {
+            return allocated.outcome;
+        }
+        const changes = allocated.changes;
         return {
             result: {
                 state: ONEC_PAYMENT_STATE.matched,
@@ -330,10 +338,17 @@ export class OnecPaymentMatchService {
                     : null,
             );
         }
-        const changes = await this.invoices.reallocate(
-            { paymentId: record.paymentId },
+        const allocated = await this.allocateOrDispute(
+            record,
+            hadPrior,
+            trail,
             [this.allocationOf(record, exact[0].id, record.sum)],
+            exact,
         );
+        if ('outcome' in allocated) {
+            return allocated.outcome;
+        }
+        const changes = allocated.changes;
         return {
             result: {
                 state: ONEC_PAYMENT_STATE.matched,
@@ -427,10 +442,20 @@ export class OnecPaymentMatchService {
                 this.allocationOf(record, invoice.id, entry.sum ?? record.sum),
             );
         }
-        const changes = await this.invoices.reallocate(
-            { paymentId: record.paymentId },
-            mergeAllocations(entries),
-        );
+        let changes: InvoicePaymentChange[];
+        try {
+            changes = await this.invoices.reallocate(
+                { paymentId: record.paymentId },
+                mergeAllocations(entries),
+            );
+        } catch (error) {
+            if (error instanceof InvoiceCancelledError) {
+                throw new BadRequestException(
+                    'Один из счетов только что аннулирован: оплату на него положить нельзя',
+                );
+            }
+            throw error;
+        }
         return this.finishManual(
             record,
             {
@@ -496,6 +521,45 @@ export class OnecPaymentMatchService {
             throw new NotFoundException(`Операция ${operationId} не найдена`);
         }
         return record;
+    }
+
+    /**
+     * Раскладка оплаты. Счёт могли аннулировать между выбором и записью доли:
+     * репозиторий под замком строки видит это и откатывает раскладку
+     * (`InvoiceCancelledError`). Тогда оплата спорная: прежние доли платежа
+     * снимаются, новых нет, причина уходит в разбор админки.
+     */
+    private async allocateOrDispute(
+        record: OnecPaymentRecord,
+        hadPrior: boolean,
+        trail: string[],
+        allocations: readonly InvoiceAllocationInput[],
+        candidates: readonly IssuedInvoice[],
+    ): Promise<
+        | { readonly changes: InvoicePaymentChange[] }
+        | { readonly outcome: PaymentOutcome }
+    > {
+        try {
+            return {
+                changes: await this.invoices.reallocate(
+                    { paymentId: record.paymentId },
+                    allocations,
+                ),
+            };
+        } catch (error) {
+            if (!(error instanceof InvoiceCancelledError)) {
+                throw error;
+            }
+            const reason =
+                'счёт аннулирован между выбором и записью оплаты: оплата отправлена на разбор';
+            trail.push(reason);
+            return {
+                outcome: unmatched(await this.releasePrior(record, hadPrior), {
+                    candidates,
+                    reason,
+                }),
+            };
+        }
     }
 
     /** Платёж стал спорным: прежние доли снимаются, иначе остались бы на старом счёте. */

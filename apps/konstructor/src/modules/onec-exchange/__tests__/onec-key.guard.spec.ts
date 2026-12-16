@@ -36,21 +36,21 @@ describe('readBearerToken', () => {
 describe('OnecKeyGuard', () => {
     const portal = { portalId: 1, domain: 'gsr.bitrix24.ru' };
     let resolve: jest.Mock;
-    let isEnabled: jest.Mock;
+    let isOnecEnabled: jest.Mock;
     let guard: OnecKeyGuard;
 
     beforeEach(() => {
         resolve = jest.fn();
-        isEnabled = jest.fn();
+        isOnecEnabled = jest.fn();
         guard = new OnecKeyGuard(
             { resolve } as unknown as OnecPortalResolverService,
-            { isEnabled } as unknown as KonstructorInvoiceService,
+            { isOnecEnabled } as unknown as KonstructorInvoiceService,
         );
     });
 
     it('верный ключ включённого портала — портал приложен к запросу', async () => {
         resolve.mockResolvedValue(portal);
-        isEnabled.mockResolvedValue(true);
+        isOnecEnabled.mockResolvedValue(true);
         const request = requestWith('Bearer key-1');
 
         await expect(guard.canActivate(contextOf(request))).resolves.toBe(true);
@@ -74,7 +74,7 @@ describe('OnecKeyGuard', () => {
 
     it('на портале выключены «Счета и оплаты из 1С» — 403', async () => {
         resolve.mockResolvedValue(portal);
-        isEnabled.mockResolvedValue(false);
+        isOnecEnabled.mockResolvedValue(false);
 
         await expect(
             guard.canActivate(contextOf(requestWith('Bearer key-1'))),

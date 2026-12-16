@@ -31,6 +31,12 @@ const invoice = (patch: Partial<IssuedInvoice> = {}): IssuedInvoice => ({
     fingerprint: null,
     version: 1,
     supersededAt: null,
+
+    diskFileId: null,
+
+    cancelledAt: null,
+
+    cancelledByUserId: null,
     snapshot: null,
     ...patch,
 });

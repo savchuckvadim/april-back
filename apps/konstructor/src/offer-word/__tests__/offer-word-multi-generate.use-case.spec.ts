@@ -1,10 +1,17 @@
 import { Test } from '@nestjs/testing';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { AxiosError, InternalAxiosRequestConfig } from 'axios';
 import { PBXService } from '@lib/pbx';
 import { noteBitrixCallMethod } from '@lib/bitrix/core/base/bitrix-error-method.util';
 import { InnerDealService } from '@app/konstructor/modules/inner-deal/services/inner-deal.service';
 import { OfferTemplateService } from '@app/konstructor/modules/offer-template/offer-template';
 import { WordTemplate } from '@app/konstructor/modules/offer-template/word';
+import { InvoiceNumberGuardService } from '@app/konstructor/modules/invoice-number-guard';
+import { makeNumberGuardMock } from '@app/konstructor/modules/invoice-number-guard/__tests__/fixtures/number-guard.mock';
+import {
+    KONSTRUCTOR_INVOICES_ISSUED,
+    type InvoicesIssuedEvent,
+} from '@app/konstructor/modules/konstructor-invoice';
 import { SalesDocumentFlowService } from '@app/konstructor/modules/sales-document-flow/services/sales-document-flow.service';
 import {
     captionRow,
@@ -89,12 +96,21 @@ const setup = async () => {
         [IDocumentSaveFlowData]
     >(() => Promise.resolve(saveResult));
     const incrementTemplateCounter = jest.fn(() => Promise.resolve());
+    const emit = jest.fn<boolean, [string, unknown]>(() => true);
+    const numberGuard = makeNumberGuardMock();
 
     const moduleRef = await Test.createTestingModule({
         providers: [
             OfferWordMultiGenerateUseCase,
             { provide: PBXService, useValue: {} },
-            { provide: OfferWordMultiBuildService, useValue: { build } },
+            {
+                provide: OfferWordMultiBuildService,
+                useValue: {
+                    build,
+                    // план счетов для сторожа номера
+                    planInvoices: jest.fn(() => Promise.resolve([])),
+                },
+            },
             {
                 provide: OfferWordMultiSupplyEnrichService,
                 useValue: { enrich },
@@ -128,6 +144,8 @@ const setup = async () => {
                 provide: OfferTemplateService,
                 useValue: { incrementTemplateCounter },
             },
+            { provide: InvoiceNumberGuardService, useValue: numberGuard },
+            { provide: EventEmitter2, useValue: { emit } },
             {
                 provide: SalesDocumentFlowService,
                 useValue: { publish: jest.fn(() => Promise.resolve(false)) },
@@ -145,6 +163,8 @@ const setup = async () => {
         sendDocumentToBitrix,
         saveDocuments,
         incrementTemplateCounter,
+        emit,
+        numberGuard,
     };
 };
 
@@ -290,5 +310,154 @@ describe('OfferWordMultiGenerateUseCase: причина сбоя в сделке
         await useCase.execute(received);
 
         expect(sendErrorToBitrix).not.toHaveBeenCalled();
+    });
+});
+
+/** Счёт сборки: метка с номером и (необязательно) вариантом. */
+const invoiceOf = (
+    number: string,
+    variantSmartId?: number,
+): IPreparedDocument => ({
+    link: `https://pdf/invoice-${number}.pdf`,
+    name: `Счёт ${number}`,
+    type: 'invoice',
+    absolutePath: `/tmp/invoice-${number}.pdf`,
+    invoice: {
+        number,
+        setKind: 'general',
+        setIndex: 0,
+        sum: 1000,
+        rows: [],
+        complectCode: null,
+        complectTitle: null,
+        contractType: null,
+        supplyTitle: null,
+        clientInn: null,
+        clientName: null,
+        clientType: null,
+        ...(variantSmartId ? { variantSmartId } : {}),
+    },
+});
+
+/** Результат сохранения в Битрикс: КП и счета, id файлов на Диске по порядку. */
+const savedWith = (
+    invoices: IPreparedDocument[],
+    diskFileIds: Array<number | null>,
+): IDocumentSaveFlowResult => ({
+    portalFolderId: 5,
+    documents: [
+        { link: document.link, name: document.name, type: 'offer' as const },
+        ...invoices.map(invoice => ({
+            link: `https://disk/${invoice.name}`,
+            name: invoice.name,
+            type: 'invoice' as const,
+        })),
+    ],
+    files: [],
+    diskFileIds,
+});
+
+const issuedEventOf = (emit: jest.Mock): InvoicesIssuedEvent | undefined =>
+    (emit.mock.calls as Array<[string, InvoicesIssuedEvent]>).find(
+        ([name]) => name === KONSTRUCTOR_INVOICES_ISSUED,
+    )?.[1];
+
+describe('OfferWordMultiGenerateUseCase: сторож номера счёта', () => {
+    /** Номер счёта и в запросе, и в дополненном запросе, который получит сборка. */
+    const withInvoice = (ctx: {
+        received: OfferWordMultiGenerateDto;
+        enriched: OfferWordMultiGenerateDto;
+    }) => {
+        const invoice = { invoiceNumber: '15', needGeneralInvoice: true };
+        Object.assign(ctx.enriched, { invoice });
+        return Object.assign(ctx.received, { invoice });
+    };
+
+    it('сторож оставил номер — сборка и ответ с прежним номером', async () => {
+        const ctx = await setup();
+        const { useCase, build, numberGuard } = ctx;
+
+        const result = await useCase.execute(withInvoice(ctx));
+
+        expect(numberGuard.decide).toHaveBeenCalledTimes(1);
+        expect(result.invoiceNumber).toBe('15');
+        expect(build.mock.calls[0][0].invoice?.invoiceNumber).toBe('15');
+        expect(result.warnings).toEqual([]);
+    });
+
+    it('сторож вернул новый номер — он в ответе, в запросе на сборку и в предупреждении', async () => {
+        const ctx = await setup();
+        const { useCase, build, numberGuard } = ctx;
+        const warning = 'Номер 15 занят другим составом, счёт выдан под 16';
+        numberGuard.decide.mockResolvedValueOnce({
+            number: '16',
+            renumbered: true,
+            previousNumber: '15',
+            warning,
+        });
+
+        const result = await useCase.execute(withInvoice(ctx));
+
+        expect(result.invoiceNumber).toBe('16');
+        expect(build.mock.calls[0][0].invoice?.invoiceNumber).toBe('16');
+        expect(result.warnings).toContain(warning);
+    });
+});
+
+describe('OfferWordMultiGenerateUseCase: журнал счетов', () => {
+    it('multi_contract: у каждого счёта свой вариант, id файла с Диска по порядку', async () => {
+        const { useCase, received, build, saveDocuments, emit } = await setup();
+        const invoices = [invoiceOf('15', 11), invoiceOf('14', 22)];
+        build.mockResolvedValueOnce({ ...buildResult, invoices });
+        saveDocuments.mockResolvedValueOnce(
+            savedWith(invoices, [700, 701, 702]),
+        );
+        received.variants = [
+            { variantSmartId: 11 },
+            { variantSmartId: 22 },
+        ] as never;
+
+        await useCase.execute(received);
+
+        const event = issuedEventOf(emit);
+        expect(event?.variantSmartId).toBeNull();
+        expect(
+            event?.invoices.map(({ number, variantSmartId, diskFileId }) => ({
+                number,
+                variantSmartId,
+                diskFileId,
+            })),
+        ).toEqual([
+            { number: '15', variantSmartId: 11, diskFileId: 701 },
+            { number: '14', variantSmartId: 22, diskFileId: 702 },
+        ]);
+    });
+
+    it('single_contract: один счёт на несколько вариантов — варианта у счёта нет', async () => {
+        const { useCase, received, build, saveDocuments, emit } = await setup();
+        const invoices = [invoiceOf('15')];
+        build.mockResolvedValueOnce({ ...buildResult, invoices });
+        saveDocuments.mockResolvedValueOnce(savedWith(invoices, [700, 701]));
+        received.variants = [
+            { variantSmartId: 11 },
+            { variantSmartId: 22 },
+        ] as never;
+
+        await useCase.execute(received);
+
+        expect(
+            issuedEventOf(emit)?.invoices[0].variantSmartId ?? null,
+        ).toBeNull();
+    });
+
+    it('Диск не вернул id файла — diskFileId null', async () => {
+        const { useCase, received, build, saveDocuments, emit } = await setup();
+        const invoices = [invoiceOf('15', 11)];
+        build.mockResolvedValueOnce({ ...buildResult, invoices });
+        saveDocuments.mockResolvedValueOnce(savedWith(invoices, [null, null]));
+
+        await useCase.execute(received);
+
+        expect(issuedEventOf(emit)?.invoices[0].diskFileId).toBeNull();
     });
 });

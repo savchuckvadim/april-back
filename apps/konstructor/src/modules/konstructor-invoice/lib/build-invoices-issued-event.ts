@@ -24,6 +24,8 @@ export interface InvoicesIssuedSource {
 export interface IssuedInvoiceFile {
     readonly meta: PreparedInvoiceMeta;
     readonly fileUrl: string | null;
+    /** Id файла счёта на Диске Битрикса; Диск его не вернул — null. */
+    readonly diskFileId?: number | null;
 }
 
 const positiveInt = (value: unknown): number | null => {
@@ -32,8 +34,10 @@ const positiveInt = (value: unknown): number | null => {
 };
 
 /**
- * КП делается по одному варианту: участник один — он и есть вариант счетов.
- * Участников нет или их несколько — вариант неизвестен.
+ * Запасной вариант счетов: у счёта своего варианта в метке нет, а участник
+ * КП один — он и есть вариант. Участников нет или их несколько — вариант
+ * неизвестен. Вариант из метки счёта (`PreparedInvoiceMeta.variantSmartId`)
+ * сильнее и записывается журналом первым.
  */
 const variantOf = (source: InvoicesIssuedSource): number | null => {
     const variants = source.variants ?? [];
@@ -45,6 +49,7 @@ const variantOf = (source: InvoicesIssuedSource): number | null => {
 const draftOf = (file: IssuedInvoiceFile): IssuedInvoiceDraft => ({
     ...file.meta,
     fileUrl: file.fileUrl,
+    diskFileId: file.diskFileId ?? null,
 });
 
 /**

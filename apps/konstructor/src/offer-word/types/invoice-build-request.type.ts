@@ -25,4 +25,9 @@ export type InvoiceBuildRequest = Pick<
     // для снимка счёта в журнале: менеджер и наполнение, если запрос их знает
     Partial<Pick<OfferWordByTemplateGenerateDto, 'manager' | 'complect'>> & {
         invoiceTemplateId?: string;
+        /**
+         * Вариант комплекта, по которому строится счёт: его знает тот, кто
+         * раскладывает счета по договорам и вариантам. Идёт в метку счёта.
+         */
+        variantSmartId?: number | null;
     };

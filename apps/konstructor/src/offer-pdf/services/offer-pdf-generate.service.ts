@@ -147,6 +147,8 @@ interface DealAttachment {
     bitrixLinks: Array<string | null>;
     /** То же для каждого счёта по порядку */
     invoiceBitrixLinks: Array<string | null>;
+    /** Id файла каждого счёта на Диске по порядку; null — файл не загрузился */
+    invoiceDiskFileIds: Array<number | null>;
 }
 
 /**
@@ -211,6 +213,7 @@ export class OfferPdfGenerateService {
         prepared: OfferPdfGenerateDto,
         invoices: IPreparedDocument[],
         invoiceBitrixLinks: Array<string | null>,
+        invoiceDiskFileIds: ReadonlyArray<number | null> = [],
     ): void {
         if (!this.events || !invoices.length) return;
         try {
@@ -223,6 +226,7 @@ export class OfferPdfGenerateService {
                                   meta: invoice.invoice,
                                   fileUrl:
                                       invoiceBitrixLinks[index] ?? invoice.link,
+                                  diskFileId: invoiceDiskFileIds[index] ?? null,
                               },
                           ]
                         : [],
@@ -286,7 +290,13 @@ export class OfferPdfGenerateService {
         }
         // счёт — дополнение к КП: что бы с ним ни случилось, КП уже сохранено
         const invoices = await this.buildInvoices(prepared, warnings);
-        const { attached, deal, bitrixLinks, invoiceBitrixLinks } =
+        const {
+            attached,
+            deal,
+            bitrixLinks,
+            invoiceBitrixLinks,
+            invoiceDiskFileIds,
+        } =
             dto.saveToDeal === false
                 ? this.notAttached(saved, invoices)
                 : await this.attachToDeal(dto, saved, invoices);
@@ -296,7 +306,12 @@ export class OfferPdfGenerateService {
         if (attached) {
             await this.publishSalesFlow(dto, plan, invoices.length > 0);
             // счета в сделке: строки журнала выданных счетов
-            this.emitInvoicesIssued(prepared, invoices, invoiceBitrixLinks);
+            this.emitInvoicesIssued(
+                prepared,
+                invoices,
+                invoiceBitrixLinks,
+                invoiceDiskFileIds,
+            );
         }
 
         // файлы готовы: варианты КП получают стадию «КП» (предпросмотр её не ставит)
@@ -440,11 +455,10 @@ export class OfferPdfGenerateService {
         prepared: OfferPdfGenerateDto,
         invoice: NonNullable<OfferPdfGenerateDto['invoice']>,
     ): InvoiceBuildRequest {
-        const open = withVariant(
-            prepared,
-            resolveDocumentVariants(prepared).variants[0],
-        );
+        const openVariant = resolveDocumentVariants(prepared).variants[0];
+        const open = withVariant(prepared, openVariant);
         return {
+            variantSmartId: openVariant.variantSmartId,
             domain: open.domain,
             userId: open.userId,
             providerId: open.providerId,
@@ -639,6 +653,7 @@ export class OfferPdfGenerateService {
             deal: { savedToDeal: false, bitrixLink: null, dealMessage: null },
             bitrixLinks: saved.map(() => null),
             invoiceBitrixLinks: invoices.map(() => null),
+            invoiceDiskFileIds: invoices.map(() => null),
         };
     }
 
@@ -710,6 +725,9 @@ export class OfferPdfGenerateService {
                 },
                 bitrixLinks: allBitrixLinks.slice(0, saved.length),
                 invoiceBitrixLinks: allBitrixLinks.slice(saved.length),
+                invoiceDiskFileIds: documents
+                    .map((_file, index) => result.diskFileIds?.[index] ?? null)
+                    .slice(saved.length),
             };
         } catch (error) {
             const reason =
@@ -726,6 +744,7 @@ export class OfferPdfGenerateService {
                 },
                 bitrixLinks: saved.map(() => null),
                 invoiceBitrixLinks: invoices.map(() => null),
+                invoiceDiskFileIds: invoices.map(() => null),
             };
         }
     }

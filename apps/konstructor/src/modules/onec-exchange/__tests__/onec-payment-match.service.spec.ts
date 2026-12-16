@@ -7,6 +7,7 @@ import type {
     IssuedInvoice,
     KonstructorInvoiceService,
 } from '@app/konstructor/modules/konstructor-invoice';
+import { InvoiceCancelledError } from '@app/konstructor/modules/konstructor-invoice';
 import { resolveInvoicePaidStatus } from '@app/konstructor/modules/konstructor-invoice/lib/invoice-paid-status';
 import { OnecPaymentMatchService } from '../services/onec-payment-match.service';
 import { OnecPaymentRepository } from '../repositories/onec-payment.repository';
@@ -54,6 +55,12 @@ const invoice = (
     fingerprint: null,
     version: 1,
     supersededAt: null,
+
+    diskFileId: null,
+
+    cancelledAt: null,
+
+    cancelledByUserId: null,
     snapshot: null,
     ...patch,
 });
@@ -87,6 +94,8 @@ class FakeJournal {
     invoices: IssuedInvoice[] = [];
     allocations: InvoiceAllocation[] = [];
     private seq = 0;
+    /** Что случается между выбором счёта и записью доли (параллельное действие менеджера). */
+    beforeReallocate: (() => void) | null = null;
 
     add(...items: IssuedInvoice[]) {
         this.invoices.push(...items);
@@ -146,6 +155,16 @@ class FakeJournal {
         release: AllocationRelease | null,
         allocate: readonly InvoiceAllocationInput[],
     ): InvoicePaymentChange[] {
+        this.beforeReallocate?.();
+        // как репозиторий под замком строки: аннулированному счёту доли нет
+        const cancelled = allocate.filter(
+            entry => this.get(entry.invoiceId).status === 'cancelled',
+        );
+        if (cancelled.length) {
+            throw new InvoiceCancelledError(
+                cancelled.map(entry => entry.invoiceId),
+            );
+        }
         const released = this.allocations.filter(
             item =>
                 !item.releasedAt &&
@@ -291,6 +310,90 @@ describe('OnecPaymentMatchService', () => {
         );
         expect(journal.get('v1').status).toBe('paid');
         expect(publisher.publishChanges).toHaveBeenCalledTimes(1);
+    });
+
+    it('счёт аннулирован между выбором и записью доли — доли нет, оплата спорная', async () => {
+        journal.add(invoice('v1', '112-6813', 50432));
+        journal.beforeReallocate = () => {
+            journal.invoices = journal.invoices.map(item =>
+                item.id === 'v1' ? { ...item, status: 'cancelled' } : item,
+            );
+        };
+
+        const result = await run(record());
+
+        expect(result.state).toBe(ONEC_PAYMENT_STATE.unmatched);
+        expect(result.invoiceId).toBeNull();
+        expect(journal.allocations).toEqual([]);
+        expect(journal.get('v1').status).toBe('cancelled');
+        expect(journal.get('v1').paidSum).toBeNull();
+        expect(publisher.publishUnmatched).toHaveBeenCalledTimes(1);
+    });
+
+    it('перепроведение платежа: счёт аннулирован между выбором и записью — прежние доли сняты, оплата спорная', async () => {
+        journal.add(invoice('v1', '112-6813', 50432));
+        // первое проведение платежа кладёт долю на v1
+        await run(record());
+        expect(journal.get('v1').status).toBe('paid');
+
+        journal.beforeReallocate = () => {
+            journal.invoices = journal.invoices.map(item =>
+                item.id === 'v1' ? { ...item, status: 'cancelled' } : item,
+            );
+        };
+        const result = await run(record({ id: 'op-2' }));
+
+        expect(result.state).toBe(ONEC_PAYMENT_STATE.unmatched);
+        // прежняя доля снята, новой нет
+        expect(journal.allocations.filter(item => !item.releasedAt)).toEqual(
+            [],
+        );
+        expect(journal.get('v1').paidSum).toBeNull();
+    });
+
+    it('одна оплата на два счёта, один аннулирован — второй доли не получает, оплата спорная', async () => {
+        journal.add(invoice('va', '112-1', 100), invoice('vb', '112-2', 200));
+        journal.beforeReallocate = () => {
+            journal.invoices = journal.invoices.map(item =>
+                item.id === 'vb' ? { ...item, status: 'cancelled' } : item,
+            );
+        };
+
+        const result = await run(
+            record({
+                sum: 300,
+                invoices: [
+                    { number: '112-1', sum: 100, date: null },
+                    { number: '112-2', sum: 200, date: null },
+                ],
+            }),
+        );
+
+        expect(result.state).toBe(ONEC_PAYMENT_STATE.unmatched);
+        expect(journal.allocations).toEqual([]);
+        expect(journal.get('va').status).toBe('issued');
+        expect(journal.get('va').paidSum).toBeNull();
+    });
+
+    it('счёт аннулирован между выбором и записью доли (поиск по ИНН и сумме) — тоже спорная', async () => {
+        journal.add(invoice('v1', '999', 50432, { clientInn: '7707083893' }));
+        journal.beforeReallocate = () => {
+            journal.invoices = journal.invoices.map(item => ({
+                ...item,
+                status: 'cancelled' as const,
+            }));
+        };
+
+        const result = await run(
+            record({
+                invoices: [],
+                purpose: 'Оплата без номера',
+                inn: '7707083893',
+            }),
+        );
+
+        expect(result.state).toBe(ONEC_PAYMENT_STATE.unmatched);
+        expect(journal.allocations).toEqual([]);
     });
 
     it('под номером две версии — выбирается та, чей остаток равен сумме', async () => {
