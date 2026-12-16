@@ -69,6 +69,8 @@ export const buildEventReportUseCase = ({
             leadClosingEnabled: () => Promise.resolve(false),
             // Название новой основной — по клиенту (дефолт схемы).
             baseDealTitleAssign: () => Promise.resolve(true),
+            // Компания уходит к ответственному работы (дефолт схемы).
+            companyFollowsWork: () => Promise.resolve(true),
             // Каталог признаков событий пуст.
             eventTags: () => Promise.resolve([]),
         } as unknown as Deps[3],

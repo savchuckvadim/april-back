@@ -635,8 +635,27 @@ export class EventReportContext {
     }
 
     // === Presentation flags ===
+    /**
+     * Презентация проведена — единственный источник для KPI, «ОП История»,
+     * полей карточек, старого списка «Презентации» и связи с лидом.
+     *
+     * Нерезультативный отчёт (и недозвон) по задаче-презентации — это
+     * несостоявшаяся презентация, даже если фрейм прислал отметку
+     * «проведена». Сделка и смарт презентации решают по результату отчёта,
+     * и без этого правила расходились: они — «Не состоялась», а KPI —
+     * «Презентация состоялась» (garantservisvoronezh, компания 57433,
+     * 14.12.2026: чип «презентация проведена» в форме «Нерезультативно»).
+     * Правило на сервере держит и старые сборки фрейма.
+     *
+     * На непрезентационной задаче отметка по-прежнему значит спонтанную
+     * презентацию — её результат отчёта не задевает.
+     */
     get isPresentationDone(): boolean {
-        return Boolean(this.dto.presentation?.isPresentationDone);
+        if (!this.dto.presentation?.isPresentationDone) return false;
+        const isFailedPresentationTask =
+            this.reportEventType === 'presentation' &&
+            (this.isNoResult || this.isNoCall);
+        return !isFailedPresentationTask;
     }
     get isUnplannedPresentation(): boolean {
         if (!this.isPresentationDone) return false;
