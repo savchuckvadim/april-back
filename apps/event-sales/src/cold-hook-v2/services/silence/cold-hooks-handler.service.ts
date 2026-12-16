@@ -42,6 +42,7 @@ import { LeadRequestAcceptService } from '../../../lead-request/services/lead-re
 import {
     EnumPortalAppCode,
     PortalAppSettingsService,
+    toXoStartBusyDuplicateTask,
     XO_START_BASE_DEAL_TITLE_MODE,
 } from '@lib/portal-lib/store/app-settings';
 import { buildColdNewDealClient } from '../../lib/cold-new-deal-client';
@@ -54,9 +55,14 @@ import { XoLaunchRegistryService } from '../../../shared/xo-dispatch/launch/xo-l
 import { XO_LAUNCH_REPEAT_NOTE } from '../../../shared/xo-dispatch/launch/xo-launch.rule';
 import { ColdLaunchGate } from './cold-launch-gate';
 import {
-    buildColdSkipBusyNote,
-    findBusyBaseDeals,
-} from '../../lib/cold-skip-busy';
+    COLD_FLOW_DEFAULT_OPTIONS,
+    ColdFlowOptions,
+} from '../../lib/cold-flow-options';
+import {
+    COLD_BUSY_CLIENT_DEFAULT_OPTIONS,
+    ColdBusyClientOptions,
+    ColdBusyClientStep,
+} from './cold-busy-client.step';
 
 /** Что решено по хуку в фазе чтения — вход фазы записи. */
 interface PreparedTarget {
@@ -145,6 +151,13 @@ export class ColdHooksHandlerV2Service {
             const timeline = new ColdStartTimelineV2Service(bitrix);
             const notify = new ColdStartNotifyV2Service(bitrix);
             const companyFollows = await this.companyFollowsResponsible(domain);
+            // Клиент уже в работе (`busy=skip` / `assign`) — один шаг на окно.
+            const busyStep = new ColdBusyClientStep(
+                domain,
+                bitrix,
+                this.userNames,
+                await this.busyClientOptions(domain),
+            );
             const useCase = new ColdCallV2UseCase(
                 PortalModel,
                 bitrix,
@@ -187,7 +200,7 @@ export class ColdHooksHandlerV2Service {
                     target,
                     note: XO_LAUNCH_REPEAT_NOTE,
                 }));
-            /** Ключи хуков, пропущенных обходом, — для итога окна. */
+            /** Хуки, по которым обзвон не поставлен из-за занятости клиента (обход либо задача уже есть). */
             const skippedBusy: string[] = [];
             /** Создали работу или уступили чужой — запуск завершён. */
             const completed: ColdTarget[] = [];
@@ -212,6 +225,7 @@ export class ColdHooksHandlerV2Service {
                         prepared,
                         incomplete,
                         skippedBusy,
+                        busyStep,
                     });
                 } catch (error) {
                     const { message } = getErrorDetails(error);
@@ -273,6 +287,16 @@ export class ColdHooksHandlerV2Service {
                 if (forceField) {
                     fields[PortalModel.getFieldBitrixId(forceField)] = '0';
                 }
+                // «ОП ХО: клиент в работе» — тоже разовый выбор запуска:
+                // иначе следующий обзвон по карточке шёл бы в режиме,
+                // который выбирали один раз.
+                const busyField = PortalModel.getEntityFieldByCode(
+                    entityType,
+                    XO_INTENT_FIELD_CODES.busyMode,
+                );
+                if (busyField) {
+                    fields[PortalModel.getFieldBitrixId(busyField)] = '';
+                }
                 buffer.queue(() =>
                     entityType === 'company'
                         ? bitrix.batch.company.update(
@@ -303,6 +327,8 @@ export class ColdHooksHandlerV2Service {
             });
             let created = 0;
             let yielded = 0;
+            /** Обзвонов, поставленных работающему (`busy=assign`). */
+            let assigned = 0;
             // Объяснения по целям, которым не хватило данных — своей
             // группой: записи независимы и ссылок друг на друга не имеют.
             for (const item of incomplete) {
@@ -337,7 +363,7 @@ export class ColdHooksHandlerV2Service {
                     buildColdStartTimeline(item.noteInput),
                     buffer,
                 );
-                if (item.decision.mode !== 'proceed') {
+                if (item.decision.mode === 'yield') {
                     yielded += 1;
                     this.logger.log('Cold hook yielded to foreign work', {
                         telegram: true,
@@ -365,6 +391,7 @@ export class ColdHooksHandlerV2Service {
                             item.addressed.contactIds,
                             baseDealTitleMode,
                         ),
+                        this.flowOptions(item.decision, busyStep.options),
                     );
                     /*
                      * Строго ПОСЛЕ работы: flow() закрывает свою группу, и
@@ -385,7 +412,8 @@ export class ColdHooksHandlerV2Service {
                     );
                     queueSentMark(item.target);
                     await buffer.endGroup();
-                    created += 1;
+                    if (item.decision.mode === 'assign') assigned += 1;
+                    else created += 1;
                     completed.push(item.target);
                 } catch (error) {
                     // Полгруппы в буфер не пускаем: иначе её хвост уехал бы
@@ -423,6 +451,7 @@ export class ColdHooksHandlerV2Service {
                 targetsCount: targets.length,
                 created,
                 yielded,
+                assigned,
                 skippedBusy: skippedBusy.length,
                 failed: failed.length,
                 repeated: repeated.length,
@@ -469,6 +498,7 @@ export class ColdHooksHandlerV2Service {
             prepared: PreparedTarget[];
             incomplete: { target: ColdTarget; note: string }[];
             skippedBusy: string[];
+            busyStep: ColdBusyClientStep;
         },
     ): Promise<void> {
         /*
@@ -521,36 +551,45 @@ export class ColdHooksHandlerV2Service {
         };
         const relations = await ctx.collector.collect(resolved, ctx.smarts);
         /*
-         * Обход занятого клиента (`skipBusy=Y`): у него есть открытая
-         * основная — выходим ДО решения по `force` и до закрытия. Дальше по
-         * этой цели не уходит ни одной записи, кроме пояснения в карточке
-         * запуска и метки «хук отправлен» (обе — общим путём `incomplete`).
+         * Клиент в работе (`busy=skip` / `assign`): решаем ДО `force` и до
+         * закрытия — в обоих режимах чужая работа не трогается. `skipped` —
+         * пояснение в карточку запуска и метка «хук отправлен» общим путём
+         * `incomplete`; `assign` — обычная запись, но на работающего и без
+         * закрытия: `closed` пуст, сохраняемая основная — его.
          */
-        const busyDeals = findBusyBaseDeals(
-            resolved.hook,
-            relations.openBaseDeals,
-        );
-        if (busyDeals.length) {
-            const busyNames = await this.userNames.resolve(
-                ctx.domain,
-                ctx.bitrix,
-                busyDeals.map(deal => deal.responsibleId),
-            );
-            this.logger.log(
-                `[v2] hook=${resolved.hookKey} ${this.describe(resolved)}: ` +
-                    `skipBusy=Y: у клиента открыта основная сделка ` +
-                    `${busyDeals.map(deal => `#${deal.dealId} (сотрудник #${deal.responsibleId})`).join(', ')} — ` +
-                    'обход: работа не тронута, обзвон не поставлен',
-            );
-            ctx.incomplete.push({
-                target,
-                note: buildColdSkipBusyNote({
-                    domain: ctx.domain,
-                    deals: busyDeals,
-                    names: busyNames,
-                }),
-            });
+        const verdict = await ctx.busyStep.decide(resolved, relations);
+        if (verdict.kind === 'skipped') {
+            ctx.incomplete.push({ target, note: verdict.note });
             ctx.skippedBusy.push(target.hookKey);
+            return;
+        }
+        if (verdict.kind === 'assign') {
+            const names = await this.userNames.resolve(ctx.domain, ctx.bitrix, [
+                verdict.workerId,
+                Number(verdict.target.hook.created),
+            ]);
+            const closed: ColdCloseResult = {
+                closedDealIds: [],
+                completedTaskIds: [],
+                closedPresIds: [],
+                closedZprIds: [],
+                preservedBaseDeal: verdict.baseDeal,
+                reopenedBaseDealId: null,
+            };
+            ctx.prepared.push({
+                target: verdict.target,
+                decision: verdict.decision,
+                closed,
+                addressed: EMPTY_ADDRESSED_XO_PLAN,
+                noteInput: {
+                    domain: ctx.domain,
+                    target: verdict.target,
+                    decision: verdict.decision,
+                    closed,
+                    responsibleId: verdict.workerId,
+                    names,
+                },
+            });
             return;
         }
         const responsibleId = Number(resolved.hook.responsible);
@@ -646,6 +685,44 @@ export class ColdHooksHandlerV2Service {
             );
             return true;
         }
+    }
+
+    /**
+     * Настройки режима «клиент в работе → поставить работающему»
+     * (`xo_start_busy_*`). Не прочитались — дефолты схемы: вторую задачу
+     * ХО не ставить, основную в «Холодные» не возвращать.
+     */
+    private async busyClientOptions(
+        domain: string,
+    ): Promise<ColdBusyClientOptions> {
+        try {
+            const settings = await this.appSettings.resolve(
+                domain,
+                EnumPortalAppCode.eventSales,
+            );
+            return {
+                duplicateTask: toXoStartBusyDuplicateTask(
+                    settings.xoStartBusyDuplicateTask,
+                ),
+                resetBaseStage: settings.xoStartBusyResetBaseStage === true,
+            };
+        } catch (error) {
+            this.logger.warn(
+                `[v2] настройки запуска ХО не прочитаны — режим «клиент в работе» по умолчанию (${getErrorDetails(error).message})`,
+                { domain },
+            );
+            return COLD_BUSY_CLIENT_DEFAULT_OPTIONS;
+        }
+    }
+
+    /** `assign` — работу клиента не трогаем; иначе обычный старт. */
+    private flowOptions(
+        decision: ColdStartDecision,
+        busy: ColdBusyClientOptions,
+    ): ColdFlowOptions {
+        return decision.mode === 'assign'
+            ? { keepWork: true, resetBaseStage: busy.resetBaseStage }
+            : COLD_FLOW_DEFAULT_OPTIONS;
     }
 
     /**

@@ -8,7 +8,15 @@ import { bxFieldBool } from '@lib/shared/lib/utils';
 import { clientTitleOrNull } from '../../shared/client-title';
 import { XoIntentModel } from '../../lead-request/intake/xo-intent.model';
 import { XoRoutingModel } from '../../lead-request/intake/xo-routing.model';
-import { COLD_CALL_FORCE_DEFAULT, EnumColdCallForce } from '../dto/cold.dto';
+import {
+    toXoBusyMode,
+    XoBusyMode,
+} from '@lib/portal-lib/pbx/pbx-lead-request/type/pbx-xo-event.enum';
+import {
+    COLD_CALL_FORCE_DEFAULT,
+    EnumColdCallForce,
+    EnumColdCallSkipBusy,
+} from '../dto/cold.dto';
 import {
     IColdCallData,
     IResolvedColdCallData,
@@ -151,6 +159,26 @@ export function resolveColdCallData(params: {
         }
     }
 
+    /*
+     * Режим «клиент в работе»: запрос (`busy`, либо устаревший `skipBusy=Y`)
+     * → поле «ОП ХО: клиент в работе» → null (решает force). `take` — это и
+     * есть force=Y: так БП задаёт все три исхода одним полем.
+     */
+    let busyMode: XoBusyMode | null = toXoBusyMode(hook.busy);
+    if (busyMode) {
+        signals.push(`busy=${busyMode} из запроса`);
+    } else if (hook.skipBusy === EnumColdCallSkipBusy.Y) {
+        busyMode = 'skip';
+        signals.push('busy=skip из запроса (skipBusy=Y)');
+    } else if (intent?.busyMode) {
+        busyMode = intent.busyMode;
+        signals.push(`busy=${busyMode} из поля op_xo_busy_mode`);
+    }
+    if (busyMode === 'take' && force !== EnumColdCallForce.Y) {
+        force = EnumColdCallForce.Y;
+        signals.push('force=Y — из busy=take');
+    }
+
     const missing: ColdCallMissingField[] = [];
     if (!responsible) {
         missing.push({
@@ -172,6 +200,7 @@ export function resolveColdCallData(params: {
         data: {
             ...hook,
             force,
+            busyMode,
             responsible: responsible as string,
             deadline: deadline as string,
             // Постановщик необязателен: без него автором события становится

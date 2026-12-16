@@ -3,8 +3,10 @@ import {
     PortalModel,
 } from '@lib/portal-lib/portal/services/portal.model';
 import {
+    toXoBusyMode,
     toXoStageMode,
     XO_INTENT_FIELD_CODES,
+    XoBusyMode,
     XoStageMode,
 } from '@lib/portal-lib/pbx/pbx-lead-request/type/pbx-xo-event.enum';
 import { bxFieldBool, bxFieldText } from '@lib/shared/lib/utils';
@@ -31,6 +33,11 @@ export interface XoIntent {
     isXo: boolean | null;
     /** Забрать клиента у другого сотрудника; null — поле не заполнено. */
     isForce: boolean | null;
+    /**
+     * Клиент уже в работе: забрать / обойти / поставить работающему;
+     * null — поле не заполнено (или мусор), решает `force`.
+     */
+    busyMode: XoBusyMode | null;
 }
 
 /**
@@ -59,6 +66,9 @@ export class XoIntentModel {
             isXo: bxFieldBool(this.valueOf(row, XO_INTENT_FIELD_CODES.isXo)),
             isForce: bxFieldBool(
                 this.valueOf(row, XO_INTENT_FIELD_CODES.isForce),
+            ),
+            busyMode: toXoBusyMode(
+                bxFieldText(this.valueOf(row, XO_INTENT_FIELD_CODES.busyMode)),
             ),
         };
     }

@@ -8,6 +8,7 @@ import {
     EnumColdCallEntityType,
     EnumColdCallForce,
     EnumColdCallIsTmc,
+    EnumColdCallSkipBusy,
 } from '../dto/cold.dto';
 
 /**
@@ -24,6 +25,7 @@ const FIELD_BY_CODE: Record<string, string> = {
     op_xo_is_force: 'OP_XO_IS_FORCE',
     op_xo_is_xo: 'OP_XO_IS_XO',
     op_xo_lead_stage_mode: 'OP_XO_LEAD_STAGE_MODE',
+    op_xo_busy_mode: 'OP_XO_BUSY_MODE',
 };
 
 const portal = () =>
@@ -228,5 +230,88 @@ describe('buildColdCallMissingNote', () => {
 
         expect(note).toContain('%0A');
         expect(note).not.toContain('\n');
+    });
+});
+
+/**
+ * Режим «клиент в работе» (`busy`, 16.12.2026): запрос → устаревший skipBusy →
+ * поле «ОП ХО: клиент в работе» → null (решает force). `take` — это force=Y.
+ * Цена ошибки: подстраховка, которая читает только карточку, дослала бы
+ * обзвон в режиме «забрать» вместо выбранного роботом «обойти».
+ */
+describe('resolveColdCallData — busy', () => {
+    it('без запроса и поля — null, force как раньше', () => {
+        const { data, signals } = resolve();
+        expect(data?.busyMode).toBeNull();
+        expect(data?.force).toBe(EnumColdCallForce.N);
+        expect(signals.some(s => s.startsWith('busy='))).toBe(false);
+    });
+
+    it.each(['take', 'skip', 'assign'] as const)('busy=%s из запроса', busy => {
+        const { data, signals } = resolve({ busy });
+        expect(data?.busyMode).toBe(busy);
+        expect(signals).toContain(`busy=${busy} из запроса`);
+    });
+
+    it('запрос перебивает поле карточки', () => {
+        const { data } = resolve(
+            { busy: 'skip' },
+            { ...CARD, UF_CRM_OP_XO_BUSY_MODE: 'assign' },
+        );
+        expect(data?.busyMode).toBe('skip');
+    });
+
+    it('поле «ОП ХО: клиент в работе» читается, когда запрос молчит (путь подстраховки)', () => {
+        const { data, signals } = resolve(
+            {},
+            { ...CARD, UF_CRM_OP_XO_BUSY_MODE: 'ASSIGN ' },
+        );
+        expect(data?.busyMode).toBe('assign');
+        expect(signals).toContain('busy=assign из поля op_xo_busy_mode');
+    });
+
+    it('мусор в поле — как пусто', () => {
+        const { data } = resolve(
+            {},
+            { ...CARD, UF_CRM_OP_XO_BUSY_MODE: 'yes' },
+        );
+        expect(data?.busyMode).toBeNull();
+    });
+
+    it('устаревший skipBusy=Y — это busy=skip; busy в запросе главнее', () => {
+        expect(
+            resolve({ skipBusy: EnumColdCallSkipBusy.Y }).data?.busyMode,
+        ).toBe('skip');
+        expect(
+            resolve({ skipBusy: EnumColdCallSkipBusy.N }).data?.busyMode,
+        ).toBeNull();
+        expect(
+            resolve({ skipBusy: EnumColdCallSkipBusy.Y, busy: 'assign' }).data
+                ?.busyMode,
+        ).toBe('assign');
+    });
+
+    it('take выставляет force=Y даже при force=N в запросе и в поле', () => {
+        const fromQuery = resolve({ busy: 'take', force: EnumColdCallForce.N });
+        expect(fromQuery.data?.force).toBe(EnumColdCallForce.Y);
+        expect(fromQuery.signals).toContain('force=Y — из busy=take');
+        const fromCard = resolve(
+            {},
+            {
+                ...CARD,
+                UF_CRM_OP_XO_BUSY_MODE: 'take',
+                UF_CRM_OP_XO_IS_FORCE: '0',
+            },
+        );
+        expect(fromCard.data?.force).toBe(EnumColdCallForce.Y);
+    });
+
+    it('skip и assign force не меняют — его решает прежняя цепочка', () => {
+        expect(
+            resolve({ busy: 'skip', force: EnumColdCallForce.Y }).data?.force,
+        ).toBe(EnumColdCallForce.Y);
+        expect(resolve({ busy: 'assign' }).data?.force).toBe(
+            EnumColdCallForce.N,
+        );
     });
 });

@@ -11,6 +11,7 @@ const FIELD_BY_CODE: Record<string, string> = {
     op_xo_lead_stage_mode: 'OP_XO_LEAD_STAGE_MODE',
     op_xo_is_xo: 'OP_XO_IS_XO',
     op_xo_is_force: 'OP_XO_IS_FORCE',
+    op_xo_busy_mode: 'OP_XO_BUSY_MODE',
 };
 
 const makeModel = (installed: string[] = Object.keys(FIELD_BY_CODE)) => {
@@ -32,12 +33,14 @@ describe('XoIntentModel', () => {
             UF_CRM_OP_XO_LEAD_STAGE_MODE: 'new',
             UF_CRM_OP_XO_IS_XO: '1',
             UF_CRM_OP_XO_IS_FORCE: '0',
+            UF_CRM_OP_XO_BUSY_MODE: 'assign',
         });
 
         expect(intent).toEqual({
             stageMode: 'new',
             isXo: true,
             isForce: false,
+            busyMode: 'assign',
         });
     });
 
@@ -124,6 +127,7 @@ describe('XoIntentModel', () => {
                 'op_xo_lead_stage_mode',
                 'op_xo_is_xo',
                 'op_xo_is_force',
+                'op_xo_busy_mode',
             ]);
         });
 
@@ -131,7 +135,47 @@ describe('XoIntentModel', () => {
             expect(makeModel(['op_xo_is_xo']).missingIntentFields()).toEqual([
                 'op_xo_lead_stage_mode',
                 'op_xo_is_force',
+                'op_xo_busy_mode',
             ]);
         });
+    });
+});
+
+/**
+ * «ОП ХО: клиент в работе» (`op_xo_busy_mode`, 16.12.2026): take / skip /
+ * assign; пусто или мусор — null, и при открытой основной решает force.
+ */
+describe('XoIntentModel — op_xo_busy_mode', () => {
+    it.each([
+        ['take', 'take'],
+        ['skip', 'skip'],
+        ['assign', 'assign'],
+        [' ASSIGN ', 'assign'],
+    ])('%s → %s', (raw, expected) => {
+        expect(makeModel().read({ UF_CRM_OP_XO_BUSY_MODE: raw }).busyMode).toBe(
+            expected,
+        );
+    });
+
+    it.each([
+        ['пусто', ''],
+        ['мусор', 'yes'],
+        ['нет поля', undefined],
+    ])('%s → null («робот не сказал»)', (_case, raw) => {
+        expect(
+            makeModel().read({ UF_CRM_OP_XO_BUSY_MODE: raw }).busyMode,
+        ).toBeNull();
+    });
+
+    it('поле не установлено на портале → null и в списке недостающих', () => {
+        const model = makeModel([
+            'op_xo_lead_stage_mode',
+            'op_xo_is_xo',
+            'op_xo_is_force',
+        ]);
+        expect(
+            model.read({ UF_CRM_OP_XO_BUSY_MODE: 'skip' }).busyMode,
+        ).toBeNull();
+        expect(model.missingIntentFields()).toEqual(['op_xo_busy_mode']);
     });
 });

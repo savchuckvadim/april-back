@@ -19,6 +19,10 @@ import {
     setDealAcceptedBy,
 } from '../../../../shared/lead-request/deal-work-timer.util';
 import { setManagerOp } from '../../../../shared/lead-request/manager-op.util';
+import {
+    COLD_FLOW_DEFAULT_OPTIONS,
+    ColdFlowOptions,
+} from '../../../lib/cold-flow-options';
 
 export interface IColdDealFlowResult {
     /**
@@ -59,6 +63,7 @@ export class ColdDealFlowService {
         baseDeal: IBXDeal | null,
         buffer: ColdHookBatchGroupBuffer,
         client: ColdNewDealClient = EMPTY_COLD_NEW_DEAL_CLIENT,
+        options: ColdFlowOptions = COLD_FLOW_DEFAULT_OPTIONS,
     ): IColdDealFlowResult {
         const baseDealId = this.prepareBaseDeal(
             data,
@@ -66,6 +71,7 @@ export class ColdDealFlowService {
             baseDeal,
             buffer,
             client,
+            options,
         );
         const xoDealId = this.createXoDeal(
             data,
@@ -87,6 +93,12 @@ export class ColdDealFlowService {
      * конфигурации не создаём и ссылку на неё не отдаём — `$result` на
      * команду, которой нет в батче, превратился бы в мусор в полях
      * ХО-сделки, задачи и KPI.
+     *
+     * `options.keepWork` («клиент в работе → поставить работающему»):
+     * существующая основная остаётся на своём ответственном, без принятия
+     * работы и `manager_op`; в «Холодные» уходит только по
+     * `options.resetBaseStage`. Поля события (дата звонка, история, статус
+     * работы) пишутся как обычно — звонок добавляется к текущей работе.
      */
     private prepareBaseDeal(
         data: IColdCallEventData,
@@ -94,6 +106,7 @@ export class ColdDealFlowService {
         baseDeal: IBXDeal | null,
         buffer: ColdHookBatchGroupBuffer,
         client: ColdNewDealClient,
+        options: ColdFlowOptions = COLD_FLOW_DEFAULT_OPTIONS,
     ): string | null {
         const key = ownerKey(owner);
         const { name, deadline, responsibleId, xoCreated } = data;
@@ -120,14 +133,17 @@ export class ColdDealFlowService {
             xoCreated,
             this.writeOpHistory,
         );
+        const moveToCold = !options.keepWork || options.resetBaseStage;
         const fields: Partial<IBXDeal> = {
-            ...(targetBase
+            ...(targetBase && moveToCold
                 ? {
                       CATEGORY_ID: targetBase.categoryId,
                       STAGE_ID: targetBase.stageId,
                   }
                 : {}),
-            ASSIGNED_BY_ID: responsibleId.toString(),
+            ...(options.keepWork
+                ? {}
+                : { ASSIGNED_BY_ID: responsibleId.toString() }),
             // Название — только новой: существующую не переименовываем.
             ...(baseDeal === null && client.baseDealTitle
                 ? { TITLE: client.baseDealTitle }
@@ -135,7 +151,9 @@ export class ColdDealFlowService {
             ...this.ownerFields(owner, baseDeal === null, client),
             ...baseDealEntity.getNextValues(),
         };
-        this.acceptWork(responsibleId, fields as Record<string, unknown>);
+        if (!options.keepWork) {
+            this.acceptWork(responsibleId, fields as Record<string, unknown>);
+        }
 
         if (baseDeal) {
             const updateBaseDealKey = `update_base_deal_${baseDeal.ID}`;

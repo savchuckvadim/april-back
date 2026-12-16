@@ -117,6 +117,7 @@ const hook = (entityType: EnumColdCallEntityType, entityId: string) => ({
     name: 'ООО Ромашка',
     isTmc: EnumColdCallIsTmc.N,
     force: EnumColdCallForce.N,
+    busyMode: null,
 });
 
 const companyTarget: ResolvedColdTarget = {

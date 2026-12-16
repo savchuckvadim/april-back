@@ -68,6 +68,7 @@ const FIELDS: Record<string, string> = {
     xo_date: 'XO_DATE',
     op_xo_revive_sent_at: 'OP_XO_REVIVE_SENT_AT',
     op_xo_is_force: 'OP_XO_IS_FORCE',
+    op_xo_busy_mode: 'OP_XO_BUSY_MODE',
     xo_responsible: 'XO_RESPONSIBLE',
     xo_created: 'XO_CREATED',
     xo_name: 'XO_NAME',
@@ -147,7 +148,13 @@ const ZPR_INFO = {
 interface World {
     deals: Row[];
     companies: Row[];
-    tasks: Array<{ id: string; ufCrmTask: string[] }>;
+    tasks: Array<{
+        id: string;
+        ufCrmTask: string[];
+        /** Для режима «клиент в работе»: чья задача и как называется. */
+        responsibleId?: string;
+        title?: string;
+    }>;
     items: Record<string, Row[]>;
     /** Лиды клиента (для оси заявки); по умолчанию — нет. */
     leads?: Row[];
@@ -288,6 +295,8 @@ const makeBitrix = (world: World) => {
 type HandlerSettings = {
     xoStartBaseDealTitle: string;
     baseDealTitleAssign?: boolean;
+    xoStartBusyDuplicateTask?: string;
+    xoStartBusyResetBaseStage?: boolean;
 };
 
 /**
@@ -1611,5 +1620,292 @@ describe('ColdHooksHandlerV2Service — обход занятых клиенто
                 .map(([, key]) => key)
                 .filter(key => String(key).startsWith('xo2_sent_')),
         ).toEqual(expect.arrayContaining(['xo2_sent_h1', 'xo2_sent_h2']));
+    });
+});
+
+/**
+ * Клиент в работе → поставить работающему (`busy=assign`, владелец
+ * 16.12.2026): задача и сделка ХО уходят ответственному открытой основной,
+ * ничего не закрывается и не переназначается; вторая задача и возврат
+ * основной в «Холодные» — по настройкам портала.
+ */
+describe('ColdHooksHandlerV2Service — клиент в работе, поставить работающему (busy=assign)', () => {
+    const assignWorld = (
+        owner: string,
+        tasks: World['tasks'] = [
+            { id: '31', ufCrmTask: ['CO_7', 'D_500'], responsibleId: owner },
+        ],
+        company: Row = { ID: '7', TITLE: 'ООО Ромашка' },
+    ): World => ({
+        companies: [company],
+        deals: [
+            {
+                ID: '500',
+                CATEGORY_ID: '17',
+                STAGE_ID: 'C17:WARM',
+                COMPANY_ID: '7',
+                ASSIGNED_BY_ID: owner,
+            },
+            {
+                ID: '510',
+                CATEGORY_ID: '48',
+                STAGE_ID: 'C48:PLAN',
+                COMPANY_ID: '7',
+                ASSIGNED_BY_ID: owner,
+                UF_CRM_TO_BASE_SALES: '500',
+            },
+        ],
+        tasks,
+        items: {
+            '1040': [{ id: 11, stageId: 'DT1040_9:PLAN', ufCrm7BaseDeal: 500 }],
+            '1038': [
+                { id: 21, stageId: 'DT1038_9:PLAN', ufCrm8Company: 'CO_7' },
+            ],
+        },
+        contacts: { deal_500: [91], company_7: [91, 92] },
+    });
+    const assignHook = (
+        entityId = '7',
+        force = EnumColdCallForce.N,
+    ): IColdCallData => ({
+        ...hook(EnumColdCallEntityType.COMPANY, entityId, force),
+        busy: 'assign',
+    });
+    const baseUpdate = (journal: Array<[string, ...unknown[]]>) =>
+        of(journal, 'deal.update').find(
+            ([, key]) => key === 'update_base_deal_500',
+        )?.[3] as Row | undefined;
+    const closes = (journal: Array<[string, ...unknown[]]>) =>
+        of(journal, 'deal.update').filter(([, key]) =>
+            String(key).startsWith('xo2_close_'),
+        );
+    const settingsWith = (over: Partial<HandlerSettings>): HandlerSettings => ({
+        xoStartBaseDealTitle: XO_START_BASE_DEAL_TITLE_MODE.default,
+        ...over,
+    });
+
+    it('чужая основная: задача и сделка ХО — работающему, его работа не тронута, основная на своей стадии и ответственном', async () => {
+        const { handler, journal, bitrix } = makeHandler(
+            assignWorld('448', []),
+        );
+        await handler.handleHooks('d.b24.ru', { h1: assignHook() });
+
+        // Ничего не закрыто и не переназначено.
+        expect(closes(journal)).toEqual([]);
+        expect(of(journal, 'task.complete')).toEqual([]);
+        expect(of(journal, 'item.update')).toEqual([]);
+        expect(of(journal, 'contact.update')).toEqual([]);
+        const base = baseUpdate(journal);
+        expect(base).toBeDefined();
+        expect(base).not.toHaveProperty('ASSIGNED_BY_ID');
+        expect(base).not.toHaveProperty('STAGE_ID');
+        expect(base).not.toHaveProperty('CATEGORY_ID');
+        // Поля события на основной пишутся: звонок добавляется к работе.
+        expect(base).toHaveProperty('UF_CRM_XO_DATE');
+        const companyEvent = of(journal, 'company.update').find(
+            ([, key]) => key === 'xo_hook_update_event_entity_company_7',
+        )?.[3] as Row;
+        expect(companyEvent).toBeDefined();
+        expect(companyEvent).not.toHaveProperty('ASSIGNED_BY_ID');
+
+        // Новая работа — на работающего (448), а не на ответственного из хука (447).
+        expect(journal).toContainEqual([
+            'deal.set',
+            'new_cold_deal_7',
+            expect.objectContaining({
+                ASSIGNED_BY_ID: '448',
+                UF_CRM_TO_BASE_SALES: '500',
+            }),
+        ]);
+        const tasks = of(journal, 'task.add');
+        expect(tasks).toHaveLength(1);
+        expect(tasks[0][2]).toMatchObject({ RESPONSIBLE_ID: 448 });
+        expect(of(journal, 'listItem.add')).toHaveLength(2);
+
+        // Метка «хук отправлен» + сброс разовых признаков запуска.
+        const sent = of(journal, 'company.update').find(
+            ([, key]) => key === 'xo2_sent_h1',
+        )?.[3] as Row;
+        expect(sent).toMatchObject({
+            UF_CRM_OP_XO_IS_FORCE: '0',
+            UF_CRM_OP_XO_BUSY_MODE: '',
+        });
+
+        // Push — только работающему.
+        expect(bitrix.imNotify.systemAdd).toHaveBeenCalledTimes(1);
+        expect(bitrix.imNotify.systemAdd).toHaveBeenCalledWith(
+            expect.objectContaining({
+                USER_ID: 448,
+                TAG: 'xo2_cold_start_co_7_448',
+                MESSAGE: expect.stringContaining(
+                    '[B]Вам поставлен холодный обзвон[/B]',
+                ) as string,
+            }),
+        );
+
+        // Лента: карточка запуска — кому поставлено; основная работающего — что поставлено.
+        const notes = of(journal, 'timeline.add').map(([, , payload]) => {
+            const row = payload as {
+                ENTITY_TYPE: string;
+                ENTITY_ID: number;
+                COMMENT: string;
+            };
+            return [
+                row.ENTITY_TYPE,
+                row.ENTITY_ID,
+                decodeURIComponent(row.COMMENT),
+            ] as const;
+        });
+        expect(notes.map(([type, id]) => [type, id])).toEqual([
+            ['company', 7],
+            ['deal', 500],
+        ]);
+        expect(notes[0][2]).toContain(
+            '<b>Холодный обзвон поставлен работающему сотруднику</b>: Иван Петров',
+        );
+        expect(notes[1][2]).toContain('<b>Вам поставлен холодный обзвон</b>');
+    });
+
+    it('настройка «возвращать основную в „Холодные"» — стадия меняется, ответственный нет', async () => {
+        const { handler, journal } = makeHandler(
+            assignWorld('448', []),
+            settingsWith({ xoStartBusyResetBaseStage: true }),
+        );
+        await handler.handleHooks('d.b24.ru', { h1: assignHook() });
+
+        const base = baseUpdate(journal);
+        expect(base).toMatchObject({ STAGE_ID: 'C17:PREPARATION' });
+        expect(base).not.toHaveProperty('ASSIGNED_BY_ID');
+        expect(closes(journal)).toEqual([]);
+    });
+
+    it('по умолчанию (skip_xo): у работающего уже есть открытая задача ХО — вторую не ставим, пояснение в карточке', async () => {
+        const { handler, journal, bitrix } = makeHandler(
+            assignWorld('448', [
+                {
+                    id: '31',
+                    ufCrmTask: ['CO_7', 'D_500'],
+                    responsibleId: '448',
+                    title: 'Холодный обзвон ООО Ромашка',
+                },
+            ]),
+        );
+        await handler.handleHooks('d.b24.ru', { h1: assignHook() });
+
+        expect(of(journal, 'task.add')).toEqual([]);
+        expect(of(journal, 'deal.set')).toEqual([]);
+        expect(of(journal, 'task.complete')).toEqual([]);
+        expect(of(journal, 'company.update').map(([, key]) => key)).toEqual([
+            'xo2_sent_h1',
+        ]);
+        expect(bitrix.imNotify.systemAdd).not.toHaveBeenCalled();
+        const [note] = of(journal, 'timeline.add');
+        const comment = decodeURIComponent((note[2] as Row).COMMENT as string);
+        expect(comment).toContain(
+            'у сотрудника Иван Петров уже есть открытая задача по клиенту',
+        );
+        expect(comment).toContain('#31 «Холодный обзвон ООО Ромашка»');
+    });
+
+    it('skip_xo: презентация работающего не мешает; skip_any — мешает; always — не мешает даже задача ХО', async () => {
+        const presTask: World['tasks'] = [
+            {
+                id: '32',
+                ufCrmTask: ['CO_7', 'D_500'],
+                responsibleId: '448',
+                title: 'Презентация ООО Ромашка',
+            },
+        ];
+        const xoTask: World['tasks'] = [
+            {
+                id: '31',
+                ufCrmTask: ['CO_7'],
+                responsibleId: '448',
+                title: 'Холодный обзвон ООО Ромашка',
+            },
+        ];
+
+        const skipXo = makeHandler(assignWorld('448', presTask));
+        await skipXo.handler.handleHooks('d.b24.ru', { h1: assignHook() });
+        expect(of(skipXo.journal, 'task.add')).toHaveLength(1);
+
+        const skipAny = makeHandler(
+            assignWorld('448', presTask),
+            settingsWith({ xoStartBusyDuplicateTask: 'skip_any' }),
+        );
+        await skipAny.handler.handleHooks('d.b24.ru', { h1: assignHook() });
+        expect(of(skipAny.journal, 'task.add')).toEqual([]);
+
+        const always = makeHandler(
+            assignWorld('448', xoTask),
+            settingsWith({ xoStartBusyDuplicateTask: 'always' }),
+        );
+        await always.handler.handleHooks('d.b24.ru', { h1: assignHook() });
+        expect(of(always.journal, 'task.add')).toHaveLength(1);
+    });
+
+    it('режим из поля карточки «ОП ХО: клиент в работе» (путь подстраховки, в запросе busy нет)', async () => {
+        const { handler, journal } = makeHandler(
+            assignWorld('448', [], {
+                ID: '7',
+                TITLE: 'ООО Ромашка',
+                UF_CRM_OP_XO_BUSY_MODE: 'assign',
+            }),
+        );
+        await handler.handleHooks('d.b24.ru', {
+            h1: hook(EnumColdCallEntityType.COMPANY, '7', EnumColdCallForce.Y),
+        });
+
+        expect(closes(journal)).toEqual([]);
+        expect(of(journal, 'task.add')[0][2]).toMatchObject({
+            RESPONSIBLE_ID: 448,
+        });
+        expect(baseUpdate(journal)).not.toHaveProperty('ASSIGNED_BY_ID');
+    });
+
+    it('основная без ответственного — клиент свободен: обычный старт на ответственного из хука', async () => {
+        const { handler, journal } = makeHandler(assignWorld('0', []));
+        await handler.handleHooks('d.b24.ru', { h1: assignHook() });
+
+        expect(baseUpdate(journal)).toMatchObject({ ASSIGNED_BY_ID: '447' });
+        expect(of(journal, 'task.add')[0][2]).toMatchObject({
+            RESPONSIBLE_ID: 447,
+        });
+    });
+
+    it('своя основная (ответственный хука и есть работающий) — обзвон ему же, без закрытия и сброса', async () => {
+        const { handler, journal } = makeHandler(assignWorld('447', []));
+        await handler.handleHooks('d.b24.ru', { h1: assignHook() });
+
+        expect(closes(journal)).toEqual([]);
+        expect(of(journal, 'task.add')[0][2]).toMatchObject({
+            RESPONSIBLE_ID: 447,
+        });
+        expect(baseUpdate(journal)).not.toHaveProperty('STAGE_ID');
+    });
+
+    it('busy=take — как force=Y: чужая работа закрывается, основная переходит ответственному хука', async () => {
+        const { handler, journal } = makeHandler(assignWorld('448'));
+        await handler.handleHooks('d.b24.ru', {
+            h1: {
+                ...hook(
+                    EnumColdCallEntityType.COMPANY,
+                    '7',
+                    EnumColdCallForce.N,
+                ),
+                busy: 'take',
+            },
+        });
+
+        expect(closes(journal).map(([, key]) => key)).toEqual([
+            'xo2_close_deal_h1_510',
+        ]);
+        expect(of(journal, 'task.complete').map(([, , id]) => id)).toEqual([
+            31,
+        ]);
+        expect(baseUpdate(journal)).toMatchObject({
+            ASSIGNED_BY_ID: '447',
+            STAGE_ID: 'C17:PREPARATION',
+        });
     });
 });

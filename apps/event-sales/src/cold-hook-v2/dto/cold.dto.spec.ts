@@ -9,7 +9,7 @@ import {
     EnumColdCallSkipBusy,
 } from './cold.dto';
 import { isForcedColdCall, toColdCallData } from '../lib/cold-call-data';
-import { isSkipBusyColdCall } from '../lib/cold-skip-busy';
+import { XO_BUSY_MODES } from '@lib/portal-lib/pbx/pbx-lead-request/type/pbx-xo-event.enum';
 
 /**
  * Флаг `force` хука v2: необязателен, принимает только Y/N, дефолт — N
@@ -126,7 +126,7 @@ describe('ColdCallQueryDto.skipBusy', () => {
     it('не передан — в данных хука пусто, режим выключен', () => {
         const data = toColdCallData(plainToInstance(ColdCallQueryDto, base));
         expect(data.skipBusy).toBeUndefined();
-        expect(isSkipBusyColdCall(data)).toBe(false);
+        expect(data.busy).toBeUndefined();
     });
 
     it('skipBusy=Y доезжает до данных хука вместе с force', () => {
@@ -139,6 +139,38 @@ describe('ColdCallQueryDto.skipBusy', () => {
         );
         expect(data.skipBusy).toBe(EnumColdCallSkipBusy.Y);
         expect(data.force).toBe(EnumColdCallForce.Y);
-        expect(isSkipBusyColdCall(data)).toBe(true);
+    });
+});
+
+/**
+ * Параметр `busy` (режим «клиент в работе», 16.12.2026): take / skip / assign,
+ * необязателен; без него режим читается из поля карточки, иначе решает force.
+ */
+describe('ColdCallQueryDto.busy', () => {
+    it.each(XO_BUSY_MODES)(
+        'busy=%s валиден и доезжает до данных хука',
+        async busy => {
+            const dto = plainToInstance(ColdCallQueryDto, { ...base, busy });
+            expect(await validate(dto)).toHaveLength(0);
+            expect(toColdCallData(dto).busy).toBe(busy);
+        },
+    );
+
+    it('busy вне take/skip/assign — ошибка валидации', async () => {
+        const dto = plainToInstance(ColdCallQueryDto, { ...base, busy: 'Y' });
+        const errors = await validate(dto);
+        expect(errors.map(e => e.property)).toEqual(['busy']);
+    });
+
+    it('busy и skipBusy вместе валидны — приоритет решает резолвер', async () => {
+        const dto = plainToInstance(ColdCallQueryDto, {
+            ...base,
+            busy: 'assign',
+            skipBusy: EnumColdCallSkipBusy.Y,
+        });
+        expect(await validate(dto)).toHaveLength(0);
+        const data = toColdCallData(dto);
+        expect(data.busy).toBe('assign');
+        expect(data.skipBusy).toBe(EnumColdCallSkipBusy.Y);
     });
 });

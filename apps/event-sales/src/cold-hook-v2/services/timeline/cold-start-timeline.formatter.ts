@@ -195,11 +195,74 @@ const takenComment = (
         .filter(Boolean)
         .join(NL);
 
+/** Срок звонка без секунд: «05.09.2026 11:00». */
+const shortDeadline = (raw: string | undefined): string =>
+    (raw ?? '').replace(/:\d{2}$/, '');
+
+/**
+ * `assign`: текст работающему — в его основную (HTML) и в push (BB-код).
+ * Рендер ссылок и жирного — параметры, как у остальных двухпроводных текстов.
+ */
+const assignedLines = (
+    input: ColdStartTimelineInput,
+    renderLink: LinkRenderer,
+    renderBold: (text: string) => string,
+): string[] => {
+    const { names, target } = input;
+    const creator = personName(names, Number(target.hook.created));
+    return [
+        `${renderBold('Вам поставлен холодный обзвон')}: ${target.hook.name || 'холодный обзвон'}, ` +
+            `срок ${shortDeadline(target.hook.deadline)}.`,
+        `Постановщик: ${creator}.`,
+        entryLinksLine(input, renderLink),
+        'Клиент у вас в работе, ваша работа не тронута.',
+    ].filter(Boolean);
+};
+
+/**
+ * `assign`: карточке запуска — кому поставлено и что; основной работающего —
+ * что ему поставили. Запуск из самой основной — одна запись, в ней.
+ */
+const assignTimeline = (
+    input: ColdStartTimelineInput,
+    worker: string,
+): TimelineEntry[] => {
+    const { domain, decision, closed, target } = input;
+    const dealId =
+        decision.assigned?.dealId ?? Number(closed.preservedBaseDeal?.ID ?? 0);
+    const launchComment = [
+        `${timelineBold('Холодный обзвон поставлен работающему сотруднику')}: ${worker}` +
+            `${dealId ? ` (${link(dealUrl(domain, dealId), `сделка #${dealId}`)})` : ''}.`,
+        `Звонок: ${target.hook.name || 'холодный обзвон'}, срок ${shortDeadline(target.hook.deadline)}.`,
+        'Сделки и задачи клиента не изменены.',
+    ].join(NL);
+    const entries: TimelineEntry[] = entryEntities(input).map(entity => ({
+        ...entity,
+        comment: launchComment,
+    }));
+    const isLaunchCard = entries.some(
+        entry =>
+            entry.entityType === BitrixEntityType.DEAL &&
+            entry.entityId === dealId,
+    );
+    if (dealId && !isLaunchCard) {
+        entries.push({
+            entityType: BitrixEntityType.DEAL,
+            entityId: dealId,
+            comment: assignedLines(input, link, timelineBold).join(NL),
+        });
+    }
+    return entries;
+};
+
 export const buildColdStartTimeline = (
     input: ColdStartTimelineInput,
 ): TimelineEntry[] => {
     const { domain, decision, closed, names, responsibleId, target } = input;
     const responsible = personName(names, responsibleId);
+    if (decision.mode === 'assign') {
+        return assignTimeline(input, responsible);
+    }
     const links = entryLinksLine(input, link);
     const taken = takenComment(input, responsible, links);
 
@@ -289,6 +352,17 @@ export const buildColdStartPushes = (
     input: ColdStartTimelineInput,
 ): ColdStartPush[] => {
     const { decision, names, responsibleId, target, domain } = input;
+    // `assign`: единственный push — работающему, которому поставили звонок.
+    if (decision.mode === 'assign') {
+        const workerId = decision.assigned?.responsibleId ?? responsibleId;
+        return [
+            {
+                userId: workerId,
+                message: assignedLines(input, pushLink, pushBold).join('\n'),
+                tag: `xo2_cold_start_${clientKey(target)}_${workerId}`,
+            },
+        ];
+    }
     const recipients = new Map<number, PushRecipient>();
     const add = (deal: ForeignOpenDeal, taken: boolean) => {
         const current = recipients.get(deal.responsibleId) ?? {

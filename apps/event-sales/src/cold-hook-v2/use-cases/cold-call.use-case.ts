@@ -22,6 +22,10 @@ import {
     ColdNewDealClient,
     EMPTY_COLD_NEW_DEAL_CLIENT,
 } from '../lib/cold-new-deal-client';
+import {
+    COLD_FLOW_DEFAULT_OPTIONS,
+    ColdFlowOptions,
+} from '../lib/cold-flow-options';
 
 export class ColdCallV2UseCase {
     // private readonly logger = new Logger(ColdCallV2UseCase.name);
@@ -45,6 +49,9 @@ export class ColdCallV2UseCase {
      * COMPANY_ID, привязки через сделки/лид/контакт входной.
      * `lead` пока не используется — параметр оставлен под работу с лидом.
      * `client` — контакты клиента и название для НОВЫХ сделок.
+     * `options.keepWork` (режим «клиент в работе → поставить работающему»):
+     * основная и компания остаются на своих ответственных, принятие работы
+     * не пишется; стадия основной — по `options.resetBaseStage`.
      */
     async flow(
         target: ResolvedColdTarget,
@@ -52,6 +59,7 @@ export class ColdCallV2UseCase {
         lead: IBXLead | null,
         buffer: ColdHookBatchGroupBuffer,
         client: ColdNewDealClient = EMPTY_COLD_NEW_DEAL_CLIENT,
+        options: ColdFlowOptions = COLD_FLOW_DEFAULT_OPTIONS,
     ) {
         const data = target.hook;
         const owner = ownerFromTarget(target);
@@ -77,7 +85,9 @@ export class ColdCallV2UseCase {
             this.bitrix,
             this.portal,
             this.writeOpHistory,
-            this.companyFollowsResponsible,
+            // Работающему ставим звонок, а не передаём клиента: компания
+            // остаётся на своём ответственном, что бы ни говорила настройка.
+            this.companyFollowsResponsible && !options.keepWork,
         );
         const taskFlowService = new ColdTaskFlowService(
             this.bitrix,
@@ -111,6 +121,7 @@ export class ColdCallV2UseCase {
             baseDeal,
             buffer,
             client,
+            options,
         );
 
         const taskFlowData: IColdTaskFlow = {

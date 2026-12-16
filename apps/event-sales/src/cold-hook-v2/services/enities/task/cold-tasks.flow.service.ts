@@ -5,6 +5,7 @@ import { SalesBatchGroupBuffer as ColdHookBatchGroupBuffer } from '../../../../s
 import { BitrixDateTime } from '@lib/shared/lib/date';
 import { ColdOwner, ownerKey } from '../cold-owner.type';
 import { coldTaskBindings } from './cold-task-bindings';
+import { XO_TASK_TITLE_PREFIX } from '../../../lib/xo-task-title';
 
 export interface IColdTaskFlow {
     deadline: BitrixDateTime;
@@ -15,7 +16,9 @@ export interface IColdTaskFlow {
     baseDealId: string | null;
     xoDealId: string;
 }
-const EVENT_TYPE_NAME = 'Холодный обзвон';
+// Общий с распознаванием задач ХО (режим «клиент в работе»): по этому
+// префиксу обработчик видит, что обзвон по клиенту уже запланирован.
+const EVENT_TYPE_NAME = XO_TASK_TITLE_PREFIX;
 
 export class ColdTaskFlowService {
     private readonly logger = new Logger(ColdTaskFlowService.name);

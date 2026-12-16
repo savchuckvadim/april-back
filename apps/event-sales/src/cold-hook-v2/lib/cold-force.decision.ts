@@ -18,7 +18,12 @@ import { EnumColdCallForce } from '../dto/cold.dto';
  * с остальными (ревью 02.09: раньше её забирали молча).
  */
 
-export type ColdStartMode = 'proceed' | 'yield';
+/**
+ * `assign` — режим «клиент в работе → поставить работающему» (`busy=assign`,
+ * 16.12.2026): работа создаётся на ответственного открытой основной, чужое
+ * не закрывается и не переназначается (см. `cold-busy-mode`).
+ */
+export type ColdStartMode = 'proceed' | 'yield' | 'assign';
 
 /** Чужая открытая основная — адресат записи в таймлайн и push. */
 export interface ForeignOpenDeal {
@@ -50,6 +55,11 @@ export interface ColdStartDecision {
      * «у вас забрали». null — входная своя, не основная или её нет.
      */
     takenEntry: ForeignOpenDeal | null;
+    /**
+     * Только `assign`: кому поставлен обзвон — ответственный самой свежей
+     * открытой основной и сама сделка. В остальных режимах отсутствует.
+     */
+    assigned?: ForeignOpenDeal;
     /** Причина для лога и таймлайна. */
     reason: string;
 }
