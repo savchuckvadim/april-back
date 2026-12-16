@@ -85,12 +85,22 @@ export const findBusyBaseDeals = (
 
 /**
  * Кому ставить обзвон в `assign`: ответственный самой свежей открытой
- * основной. Основные без ответственного — ничья работа (как в
- * `decideColdStart`); нет ни одной с ответственным — null, клиент свободен.
+ * основной, который РАБОТАЕТ (`activeIds`; null — проверить не удалось,
+ * считаем работающими всех). Основные без ответственного и основные
+ * неработающих — ничья работа (как в `decideColdStart`); нет ни одной с
+ * работающим — null, клиент свободен. Свежая основная на уволенном не
+ * должна заслонять более старую на работающем коллеге — иначе обычный
+ * старт закрыл бы его работу.
  */
 export const pickBusyWorker = (
     deals: readonly BusyBaseDeal[],
-): BusyBaseDeal | null => deals.find(deal => deal.responsibleId > 0) ?? null;
+    activeIds: ReadonlySet<number> | null = null,
+): BusyBaseDeal | null =>
+    deals.find(
+        deal =>
+            deal.responsibleId > 0 &&
+            (activeIds === null || activeIds.has(deal.responsibleId)),
+    ) ?? null;
 
 /** Строка задачи из tasks.task.list: ключи camelCase, у старых ответов — ВЕРХНИЕ. */
 export const toOpenTaskRef = (task: IBXTask): OpenTaskRef => {

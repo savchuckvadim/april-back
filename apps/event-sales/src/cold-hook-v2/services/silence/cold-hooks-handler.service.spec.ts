@@ -1732,10 +1732,9 @@ describe('ColdHooksHandlerV2Service — клиент в работе, поста
         const sent = of(journal, 'company.update').find(
             ([, key]) => key === 'xo2_sent_h1',
         )?.[3] as Row;
-        expect(sent).toMatchObject({
-            UF_CRM_OP_XO_IS_FORCE: '0',
-            UF_CRM_OP_XO_BUSY_MODE: '',
-        });
+        expect(sent).toMatchObject({ UF_CRM_OP_XO_IS_FORCE: '0' });
+        // skip/assign в карточке остаются: их читают подстраховка и реанимация.
+        expect(sent).not.toHaveProperty('UF_CRM_OP_XO_BUSY_MODE');
 
         // Push — только работающему.
         expect(bitrix.imNotify.systemAdd).toHaveBeenCalledTimes(1);
@@ -1914,6 +1913,14 @@ describe('ColdHooksHandlerV2Service — клиент в работе, поста
             ASSIGNED_BY_ID: '447',
             STAGE_ID: 'C17:PREPARATION',
         });
+        // take — разовый выбор: поле режима сбрасывается вместе с «ОП ХО с очищением?».
+        const sentTake = of(journal, 'company.update').find(
+            ([, key]) => key === 'xo2_sent_h1',
+        )?.[3] as Row;
+        expect(sentTake).toMatchObject({
+            UF_CRM_OP_XO_IS_FORCE: '0',
+            UF_CRM_OP_XO_BUSY_MODE: '',
+        });
     });
 });
 
@@ -1939,8 +1946,8 @@ describe('ColdHooksHandlerV2Service — клиент в работе: грани
         items: {},
     });
 
-    it('ответственный основной не работает — клиент свободен: обычный старт по force (N — уступка)', async () => {
-        const { handler, journal } = makeHandler(
+    it('ответственный основной не работает — клиент свободен: полный старт на ответственного из хука и при force=N, уволенному ничего', async () => {
+        const { handler, journal, bitrix } = makeHandler(
             world(),
             undefined,
             undefined,
@@ -1957,10 +1964,62 @@ describe('ColdHooksHandlerV2Service — клиент в работе: грани
             },
         });
 
-        expect(of(journal, 'task.add')).toEqual([]);
-        expect(JSON.stringify(of(journal, 'timeline.add'))).toContain(
-            'Холодный старт уступлен',
+        expect(of(journal, 'task.add')[0][2]).toMatchObject({
+            RESPONSIBLE_ID: 447,
+        });
+        const base = of(journal, 'deal.update').find(
+            ([, key]) => key === 'update_base_deal_500',
+        )?.[3];
+        expect(base).toMatchObject({ ASSIGNED_BY_ID: '447' });
+        expect(JSON.stringify(of(journal, 'timeline.add'))).not.toContain(
+            'уступлен',
         );
+        expect(bitrix.imNotify.systemAdd).not.toHaveBeenCalled();
+    });
+
+    it('свежая основная на уволенном, старая — на работающем: обзвон работающему, ничего не закрыто', async () => {
+        const w = world();
+        w.deals.push({
+            ID: '600',
+            CATEGORY_ID: '17',
+            STAGE_ID: 'C17:WARM',
+            COMPANY_ID: '7',
+            ASSIGNED_BY_ID: '449',
+        });
+        // 600 свежее 500, но его ответственный 449 уволен; 500 на работающем 448.
+        w.deals[0].ASSIGNED_BY_ID = '448';
+        w.deals[1].ASSIGNED_BY_ID = '449';
+        const { handler, journal } = makeHandler(w, undefined, undefined, [
+            449,
+        ]);
+        await handler.handleHooks('d.b24.ru', {
+            h1: {
+                ...hook(
+                    EnumColdCallEntityType.COMPANY,
+                    '7',
+                    EnumColdCallForce.Y,
+                ),
+                busy: 'assign',
+            },
+        });
+
+        expect(of(journal, 'task.add')[0][2]).toMatchObject({
+            RESPONSIBLE_ID: 448,
+        });
+        expect(of(journal, 'task.complete')).toEqual([]);
+        expect(
+            of(journal, 'deal.update').filter(([, key]) =>
+                String(key).startsWith('xo2_close_'),
+            ),
+        ).toEqual([]);
+        expect(journal).toContainEqual([
+            'deal.set',
+            'new_cold_deal_7',
+            expect.objectContaining({
+                ASSIGNED_BY_ID: '448',
+                UF_CRM_TO_BASE_SALES: '500',
+            }),
+        ]);
     });
 
     it('ответственный основной не работает, force=Y — клиента забирают, как у уволенного', async () => {

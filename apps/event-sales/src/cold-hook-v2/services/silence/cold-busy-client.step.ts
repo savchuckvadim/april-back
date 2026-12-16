@@ -43,7 +43,15 @@ export const COLD_BUSY_CLIENT_DEFAULT_OPTIONS: ColdBusyClientOptions = {
  *    `responsible`, решение `assign` и его основная как сохраняемая.
  */
 export type ColdBusyVerdict =
-    | { kind: 'free' }
+    | {
+          kind: 'free';
+          /**
+           * `assign`: ответственные открытых основных, которые не работают
+           * (аккаунт выключен, отдел неработающих). Их сделки для решения по
+           * `force` — ничья работа: клиент свободен, обычный старт.
+           */
+          inactiveResponsibleIds?: number[];
+      }
     | { kind: 'skipped'; note: string }
     | {
           kind: 'assign';
@@ -99,25 +107,29 @@ export class ColdBusyClientStep {
             };
         }
 
-        // `assign`: обзвон — тому, кто ведёт клиента.
-        const worker = pickBusyWorker(busy);
+        // `assign`: обзвон — тому, кто ведёт клиента и работает.
+        const ownerIds = [
+            ...new Set(
+                busy.map(deal => deal.responsibleId).filter(id => id > 0),
+            ),
+        ];
+        const activeIds = await this.activeIds(ownerIds);
+        const worker = pickBusyWorker(busy, activeIds);
         const baseDeal = worker
             ? relations.openBaseDeals.find(
                   deal => Number(deal.ID) === worker.dealId,
               )
             : undefined;
         if (!worker || !baseDeal) {
+            const inactive = activeIds
+                ? ownerIds.filter(id => !activeIds.has(id))
+                : [];
             this.logger.log(
-                `[v2] hook=${target.hookKey}: busy=assign: открытые основные без ответственного — клиент свободен, обычный старт`,
+                `[v2] hook=${target.hookKey}: busy=assign: открытые основные без работающего ответственного ` +
+                    `(не работают: ${inactive.length ? inactive.map(id => `#${id}`).join(', ') : 'нет'}) — ` +
+                    'клиент свободен, обычный старт на ответственного из хука',
             );
-            return { kind: 'free' };
-        }
-        if (!(await this.isActive(worker.responsibleId))) {
-            this.logger.log(
-                `[v2] hook=${target.hookKey}: busy=assign: ответственный основной #${worker.responsibleId} ` +
-                    'не работает (аккаунт выключен или отдел неработающих) — клиент свободен, обычный старт по force',
-            );
-            return { kind: 'free' };
+            return { kind: 'free', inactiveResponsibleIds: inactive };
         }
         const existing = findWorkerOpenTasks(
             relations.tasks,
@@ -165,24 +177,26 @@ export class ColdBusyClientStep {
     }
 
     /**
-     * Работает ли сотрудник (`ActiveStaffService`: аккаунт включён и не в
-     * отделе неработающих). Уволенному звонок не ставим — его клиент
-     * свободен. Портал не ответил — считаем работающим: ошибиться в сторону
-     * «ничего не трогать» дешевле, чем забрать клиента у работающего.
+     * Кто из ответственных работает (`ActiveStaffService`: аккаунт включён и
+     * не в отделе неработающих). Уволенному звонок не ставим. Портал не
+     * ответил — null: считаем работающими всех, ошибиться в сторону «ничего
+     * не трогать» дешевле, чем забрать клиента у работающего.
      */
-    private async isActive(userId: number): Promise<boolean> {
+    private async activeIds(
+        userIds: number[],
+    ): Promise<ReadonlySet<number> | null> {
+        if (!userIds.length) return new Set();
         try {
-            const active = await this.staff.activeUserIds(
+            return await this.staff.activeUserIds(
                 this.domain,
                 this.bitrix,
-                [userId],
+                userIds,
             );
-            return active.has(userId);
         } catch (error) {
             this.logger.warn(
-                `[v2] проверка активности сотрудника #${userId} не удалась — считаем работающим (${getErrorDetails(error).message})`,
+                `[v2] проверка активности сотрудников (${userIds.map(id => `#${id}`).join(', ')}) не удалась — считаем работающими (${getErrorDetails(error).message})`,
             );
-            return true;
+            return null;
         }
     }
 }

@@ -212,6 +212,8 @@ export class ColdHooksHandlerV2Service {
              * пошёл бы следующим окном уже по стёртому полю режима.
              */
             const skippedBusy: ColdTarget[] = [];
+            /** Предупреждения окна, уже отправленные в Telegram. */
+            const warned = new Set<string>();
             /** Создали работу или уступили чужой — запуск завершён. */
             const completed: ColdTarget[] = [];
             /**
@@ -236,6 +238,7 @@ export class ColdHooksHandlerV2Service {
                         incomplete,
                         skippedBusy,
                         busyStep,
+                        warned,
                     });
                 } catch (error) {
                     const { message } = getErrorDetails(error);
@@ -265,7 +268,18 @@ export class ColdHooksHandlerV2Service {
              * таймлайн — перевзводит подстраховку робот, записывая свежий
              * `queued_at`.
              */
-            const queueSentMark = (target: ColdTarget): void => {
+            /**
+             * `resetBusy` — сбросить «ОП ХО: клиент в работе». Только для
+             * `take`, отработавшего как force=Y: как и «ОП ХО с очищением?»,
+             * забирать клиента — разовый выбор. `skip` и `assign` в карточке
+             * остаются: их читают подстраховка и реанимация, а стирать их при
+             * flush опасно — повторный запуск, принятый пока шло окно, читал
+             * бы уже пустое поле и шёл бы по force из адреса (ревью 16.12).
+             */
+            const queueSentMark = (
+                target: ColdTarget,
+                resetBusy = false,
+            ): void => {
                 const entityType =
                     target.hook.entityType === EnumColdCallEntityType.COMPANY
                         ? 'company'
@@ -299,13 +313,12 @@ export class ColdHooksHandlerV2Service {
                 if (forceField) {
                     fields[PortalModel.getFieldBitrixId(forceField)] = '0';
                 }
-                // «ОП ХО: клиент в работе» — тоже разовый выбор запуска:
-                // иначе следующий обзвон по карточке шёл бы в режиме,
-                // который выбирали один раз.
-                const busyField = PortalModel.getEntityFieldByCode(
-                    entityType,
-                    XO_INTENT_FIELD_CODES.busyMode,
-                );
+                const busyField = resetBusy
+                    ? PortalModel.getEntityFieldByCode(
+                          entityType,
+                          XO_INTENT_FIELD_CODES.busyMode,
+                      )
+                    : undefined;
                 if (busyField) {
                     fields[PortalModel.getFieldBitrixId(busyField)] = '';
                 }
@@ -423,7 +436,10 @@ export class ColdHooksHandlerV2Service {
                         item.noteInput.names,
                         buffer,
                     );
-                    queueSentMark(item.target);
+                    queueSentMark(
+                        item.target,
+                        item.target.hook.busyMode === 'take',
+                    );
                     await buffer.endGroup();
                     if (item.decision.mode === 'assign') assigned += 1;
                     else created += 1;
@@ -453,11 +469,17 @@ export class ColdHooksHandlerV2Service {
             await gate.markDone([...completed, ...skippedBusy]);
 
             // ===== Фаза 3: push — напрямую, когда всё уже записано =====
-            // Сбой записи — push не шлём: «вам поставлен обзвон» без обзвона
-            // (и «у вас забрали» без закрытия) ввёл бы людей в заблуждение.
+            // Сбой записи в `assign` — push не шлём: «вам поставлен обзвон»
+            // без обзвона ввёл бы в заблуждение. В proceed/yield push говорит о
+            // закрытии чужой работы, а оно прошло своим батчем в фазе 1.
             const failedKeys = new Set(failed.map(item => item.hookKey));
             for (const item of prepared) {
-                if (failedKeys.has(item.target.hookKey)) continue;
+                if (
+                    item.decision.mode === 'assign' &&
+                    failedKeys.has(item.target.hookKey)
+                ) {
+                    continue;
+                }
                 await notify.send(buildColdStartPushes(item.noteInput));
             }
 
@@ -516,6 +538,8 @@ export class ColdHooksHandlerV2Service {
             incomplete: { target: ColdTarget; note: string }[];
             skippedBusy: ColdTarget[];
             busyStep: ColdBusyClientStep;
+            /** Что уже сказали в Telegram за это окно (без повторов). */
+            warned: Set<string>;
         },
     ): Promise<void> {
         /*
@@ -572,6 +596,7 @@ export class ColdHooksHandlerV2Service {
                 `[v2] hook=${resolved.hookKey} ${this.describe(resolved)}: ` +
                     `busy=${resolved.hook.busyMode} | ${resolution.signals.join('; ')}`,
             );
+            this.warnBusyFieldStale(ctx, hookEntityType, resolution.signals);
         }
         const relations = await ctx.collector.collect(resolved, ctx.smarts);
         /*
@@ -620,6 +645,8 @@ export class ColdHooksHandlerV2Service {
         const decision = decideColdStart({
             force: resolved.hook.force,
             responsibleId,
+            ignoreResponsibleIds:
+                verdict.kind === 'free' ? verdict.inactiveResponsibleIds : [],
             entryDealId: resolved.entryDeal
                 ? Number(resolved.entryDeal.ID)
                 : null,
@@ -776,6 +803,27 @@ export class ColdHooksHandlerV2Service {
                 'режим из карточки не читается — подстраховка и реанимация дошлют обзвон по force. ' +
                 'Установите поле кнопкой полей ХО.',
             { telegram: true, domain },
+        );
+    }
+
+    /**
+     * Режим прочитан из поля по канонному имени, а в слепке портала поля
+     * нет (поставили руками, слепок не обновлён): работает, но хрупко —
+     * сброс и диагностика идут по слепку. Один раз на окно и сущность.
+     */
+    private warnBusyFieldStale(
+        ctx: { domain: string; warned: Set<string> },
+        entity: 'company' | 'deal',
+        signals: readonly string[],
+    ): void {
+        if (!signals.some(signal => signal.includes('по канону'))) return;
+        const key = `busy-canon:${entity}`;
+        if (ctx.warned.has(key)) return;
+        ctx.warned.add(key);
+        this.logger.warn(
+            `[v2] поле «ОП ХО: клиент в работе» (op_xo_busy_mode) есть на ${entity}, но его нет в слепке портала — ` +
+                'режим прочитан по канонному имени поля. Обновите поля портала в админке (синхронизация).',
+            { telegram: true, domain: ctx.domain },
         );
     }
 

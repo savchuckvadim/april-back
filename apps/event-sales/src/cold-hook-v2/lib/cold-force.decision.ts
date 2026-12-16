@@ -39,6 +39,13 @@ export interface ColdStartDecisionInput {
     entryDealId: number | null;
     /** Открытые основные `sales_base` клиента (ColdRelations.openBaseDeals). */
     openBaseDeals: readonly Pick<IBXDeal, 'ID' | 'ASSIGNED_BY_ID' | 'CLOSED'>[];
+    /**
+     * Сотрудники, чьи основные — ничья работа (не работают: аккаунт
+     * выключен, отдел неработающих; режим `busy=assign`). Их сделки не
+     * считаются чужими: клиент свободен, при любом `force` — полный старт,
+     * без записей и push им.
+     */
+    ignoreResponsibleIds?: readonly number[];
 }
 
 export interface ColdStartDecision {
@@ -81,8 +88,12 @@ export const decideColdStart = (
         .filter(
             deal =>
                 deal.dealId > 0 &&
-                // Без ответственного — ничья работа, отбирать не у кого.
+                // Без ответственного или на неработающем — ничья работа,
+                // отбирать не у кого.
                 deal.responsibleId > 0 &&
+                !(input.ignoreResponsibleIds ?? []).includes(
+                    deal.responsibleId,
+                ) &&
                 deal.responsibleId !== input.responsibleId,
         )
         .sort((a, b) => b.dealId - a.dealId);

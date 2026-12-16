@@ -172,7 +172,12 @@ export function resolveColdCallData(params: {
         signals.push('busy=skip из запроса (skipBusy=Y)');
     } else if (intent?.busyMode) {
         busyMode = intent.busyMode;
-        signals.push(`busy=${busyMode} из поля op_xo_busy_mode`);
+        signals.push(
+            `busy=${busyMode} из поля op_xo_busy_mode` +
+                (intent.busyModeByCanonical
+                    ? ' (по канону: поля нет в слепке портала)'
+                    : ''),
+        );
     }
     if (busyMode === 'take' && force !== EnumColdCallForce.Y) {
         if (hook.force && !hook.busy) {

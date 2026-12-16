@@ -98,6 +98,21 @@ describe('pickBusyWorker', () => {
         expect(pickBusyWorker([{ dealId: 900, responsibleId: 0 }])).toBeNull();
         expect(pickBusyWorker([])).toBeNull();
     });
+
+    it('с множеством работающих — свежая основная работающего, уволенные пропускаются', () => {
+        const deals = [
+            { dealId: 900, responsibleId: 448 },
+            { dealId: 700, responsibleId: 449 },
+        ];
+        expect(pickBusyWorker(deals, new Set([449]))).toEqual({
+            dealId: 700,
+            responsibleId: 449,
+        });
+        expect(pickBusyWorker(deals, new Set([448, 449]))).toEqual(deals[0]);
+        expect(pickBusyWorker(deals, new Set())).toBeNull();
+        // null — проверить не удалось: считаем работающими всех.
+        expect(pickBusyWorker(deals, null)).toEqual(deals[0]);
+    });
 });
 
 describe('findWorkerOpenTasks — вторая задача работающему', () => {

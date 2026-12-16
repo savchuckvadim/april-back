@@ -101,3 +101,33 @@ describe('decideColdStart', () => {
         ).toBe('yield');
     });
 });
+
+/**
+ * `busy=assign`: основные неработающих сотрудников — ничья работа, клиент
+ * свободен и при force=N (ревью 16.12.2026).
+ */
+describe('decideColdStart — ignoreResponsibleIds', () => {
+    it('чужая основная уволенного не мешает: полный старт, без foreign', () => {
+        const decision = decideColdStart({
+            force: EnumColdCallForce.N,
+            responsibleId: 447,
+            entryDealId: null,
+            openBaseDeals: [deal('700', '448')] as never,
+            ignoreResponsibleIds: [448],
+        });
+        expect(decision.mode).toBe('proceed');
+        expect(decision.foreign).toEqual([]);
+    });
+
+    it('работающий коллега рядом с уволенным — уступаем работающему', () => {
+        const decision = decideColdStart({
+            force: EnumColdCallForce.N,
+            responsibleId: 447,
+            entryDealId: null,
+            openBaseDeals: [deal('900', '448'), deal('700', '449')] as never,
+            ignoreResponsibleIds: [448],
+        });
+        expect(decision.mode).toBe('yield');
+        expect(decision.foreign.map(f => f.responsibleId)).toEqual([449]);
+    });
+});

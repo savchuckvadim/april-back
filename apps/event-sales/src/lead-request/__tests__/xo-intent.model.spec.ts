@@ -41,6 +41,7 @@ describe('XoIntentModel', () => {
             isXo: true,
             isForce: false,
             busyMode: 'assign',
+            busyModeByCanonical: false,
         });
     });
 
@@ -167,15 +168,23 @@ describe('XoIntentModel — op_xo_busy_mode', () => {
         ).toBeNull();
     });
 
-    it('поле не установлено на портале → null и в списке недостающих', () => {
+    it('поля нет в слепке — читается по канонному имени UF_CRM_OP_XO_BUSY_MODE и помечается; без значения → null', () => {
         const model = makeModel([
             'op_xo_lead_stage_mode',
             'op_xo_is_xo',
             'op_xo_is_force',
         ]);
-        expect(
-            model.read({ UF_CRM_OP_XO_BUSY_MODE: 'skip' }).busyMode,
-        ).toBeNull();
+        const byCanonical = model.read({ UF_CRM_OP_XO_BUSY_MODE: 'skip' });
+        expect(byCanonical.busyMode).toBe('skip');
+        expect(byCanonical.busyModeByCanonical).toBe(true);
+        expect(model.read({}).busyMode).toBeNull();
+        expect(model.read({}).busyModeByCanonical).toBe(false);
         expect(model.missingIntentFields()).toEqual(['op_xo_busy_mode']);
+    });
+
+    it('поле в слепке — канон не используется и признак снят', () => {
+        const intent = makeModel().read({ UF_CRM_OP_XO_BUSY_MODE: 'assign' });
+        expect(intent.busyMode).toBe('assign');
+        expect(intent.busyModeByCanonical).toBe(false);
     });
 });

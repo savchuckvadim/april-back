@@ -10,6 +10,7 @@ import {
     XoStageMode,
 } from '@lib/portal-lib/pbx/pbx-lead-request/type/pbx-xo-event.enum';
 import { bxFieldBool, bxFieldText } from '@lib/shared/lib/utils';
+import { findPbxSalesEventField } from '@lib/portal-lib/pbx/domain/src/field/type/sales/event/pbx-sales-event-field.type';
 
 type BxRow = Record<string, unknown>;
 
@@ -38,6 +39,12 @@ export interface XoIntent {
      * null — поле не заполнено (или мусор), решает `force`.
      */
     busyMode: XoBusyMode | null;
+    /**
+     * `busyMode` прочитан по канонному имени поля (`UF_CRM_OP_XO_BUSY_MODE`),
+     * потому что в слепке портала поля нет — поставили руками, слепок не
+     * обновлён. Режим работает, но сброс и диагностика идут по слепку.
+     */
+    busyModeByCanonical: boolean;
 }
 
 /**
@@ -68,8 +75,18 @@ export class XoIntentModel {
                 this.valueOf(row, XO_INTENT_FIELD_CODES.isForce),
             ),
             busyMode: toXoBusyMode(
-                bxFieldText(this.valueOf(row, XO_INTENT_FIELD_CODES.busyMode)),
+                bxFieldText(
+                    this.valueOf(row, XO_INTENT_FIELD_CODES.busyMode) ??
+                        this.canonicalValue(
+                            row,
+                            XO_INTENT_FIELD_CODES.busyMode,
+                        ),
+                ),
             ),
+            busyModeByCanonical:
+                this.fieldName(XO_INTENT_FIELD_CODES.busyMode) === null &&
+                this.canonicalValue(row, XO_INTENT_FIELD_CODES.busyMode) !==
+                    undefined,
         };
     }
 
@@ -90,6 +107,22 @@ export class XoIntentModel {
     private valueOf(row: BxRow, code: string): unknown {
         const name = this.fieldName(code);
         return name ? row[name] : undefined;
+    }
+
+    /**
+     * Значение по КАНОННОМУ имени (`UF_CRM_<код из реестра>`), когда поля
+     * нет в слепке портала. Только для «ОП ХО: клиент в работе»: поле
+     * могли поставить руками, а слепок не обновить — режим из карточки
+     * тогда молча терялся бы, и хук шёл бы по force из адреса.
+     */
+    private canonicalValue(row: BxRow, code: string): unknown {
+        const field = findPbxSalesEventField(
+            code as Parameters<typeof findPbxSalesEventField>[0],
+        ) as Record<string, unknown> | undefined;
+        const bitrixId = field?.[this.entityType];
+        return typeof bitrixId === 'string' && bitrixId
+            ? row[`UF_CRM_${bitrixId}`]
+            : undefined;
     }
 
     /** UF-имя поля портала по коду; null — поле не установлено. */
