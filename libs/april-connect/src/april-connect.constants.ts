@@ -29,7 +29,7 @@ export const APRIL_CONNECT_PAY_BATCH_MAX = 50;
 export const APRIL_CONNECT_REQUEST_TIMEOUT_MS = 30_000;
 
 /** Организация, от имени которой выставлен счёт. */
-export const PAY_SITE_KEYS = ['april', 'kavkaz'] as const;
+export const PAY_SITE_KEYS = ['april', 'kavkaz', 'ip'] as const;
 
 /** Статусы платёжной ссылки. */
 export const PAY_LINK_STATUSES = ['pending', 'paid'] as const;

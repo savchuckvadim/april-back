@@ -3,6 +3,7 @@ import {
     AprilConnectEmptyRequestError,
     AprilConnectInvalidItemError,
 } from '../april-connect.errors';
+import { PAY_SITE_KEYS } from '../april-connect.constants';
 import * as contractCheck from '../pay.contract-check';
 import * as publicApi from '../index';
 import type { PayLinkBatchRequest } from '../pay.types';
@@ -188,6 +189,16 @@ describe('PayLinksClient', () => {
             delete withoutDeal.deal_id;
             await expect(
                 client.createPayLink(withoutDeal),
+            ).resolves.toBeDefined();
+        });
+
+        it.each(PAY_SITE_KEYS)('организация %s принимается', async siteKey => {
+            const { client } = setup();
+            await expect(
+                client.createPayLink({
+                    ...payItem('org'),
+                    site_key: siteKey,
+                }),
             ).resolves.toBeDefined();
         });
 
