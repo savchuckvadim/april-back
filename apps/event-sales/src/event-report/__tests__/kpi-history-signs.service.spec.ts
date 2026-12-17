@@ -121,6 +121,9 @@ interface CtxOver {
     resultStatus?: string;
     baseDealId?: string | null;
     company?: Record<string, unknown>;
+    /** Отметка «презентация проведена»; с presDealId — плановая презентация. */
+    presentationDone?: boolean;
+    presDealId?: string;
 }
 
 const makeCtx = (over: CtxOver = {}) =>
@@ -128,7 +131,9 @@ const makeCtx = (over: CtxOver = {}) =>
         {
             domain: 'alfacentr.bitrix24.ru',
             currentTask: { eventType: over.eventType ?? 'warm' },
-            presentation: { isPresentationDone: false },
+            presentation: {
+                isPresentationDone: over.presentationDone ?? false,
+            },
             report: {
                 resultStatus: over.resultStatus ?? 'result',
                 workStatus: { current: { code: 'inJob' } },
@@ -150,6 +155,7 @@ const makeCtx = (over: CtxOver = {}) =>
                 over.baseDealId === null
                     ? null
                     : { ID: over.baseDealId ?? '50' },
+            currentPresDeal: over.presDealId ? { ID: over.presDealId } : null,
         } as never,
         NOW,
     );
@@ -222,7 +228,7 @@ describe('EventReportKpiHistorySignsService — «Взят в работу»', (
         const { bitrix } = makeBitrix({
             [KPI_HISTORY_CMD.company]: [
                 row({
-                    responsible: ME,
+                    responsible: OTHER,
                     date: '15.12.2026 10:00:00',
                     type: 41,
                     action: 52,
@@ -285,6 +291,96 @@ describe('EventReportKpiHistorySignsService — «Взят в работу»', (
         expect(
             payloads.every(payload => payload.values.tags === undefined),
         ).toBe(true);
+    });
+});
+
+/** Сколько записей отчёта несут «Взят в работу». */
+const takenCount = (payloads: KpiEventPayload[]): number =>
+    payloads.filter(payload => payload.values.tags?.includes('taken_to_work'))
+        .length;
+
+describe('EventReportKpiHistorySignsService — «Взят в работу» на презентации', () => {
+    const otherOnly = () =>
+        makeBitrix({
+            [KPI_HISTORY_CMD.company]: [
+                row({
+                    responsible: OTHER,
+                    date: '01.12.2026 10:00:00',
+                    type: 41,
+                    action: 52,
+                }),
+            ],
+        });
+
+    it('проведённая презентация, назначен следующий шаг, клиент новый — признак на «Презентация состоялась»', async () => {
+        const { bitrix, get } = otherOnly();
+        const payloads = await apply(
+            makeCtx({
+                eventType: 'presentation',
+                presentationDone: true,
+                presDealId: '77',
+            }),
+            bitrix,
+        );
+
+        expect(get).toHaveBeenCalledTimes(1);
+        expect(tagsOf(payloads, 'presentation', 'done')).toEqual([
+            'taken_to_work',
+        ]);
+        expect(takenCount(payloads)).toBe(1);
+    });
+
+    it('спонтанная презентация на звонке — один признак, на записи звонка', async () => {
+        const { bitrix } = otherOnly();
+        const payloads = await apply(
+            makeCtx({ eventType: 'warm', presentationDone: true }),
+            bitrix,
+        );
+
+        expect(tagsOf(payloads, 'call', 'done')).toEqual(['taken_to_work']);
+        expect(tagsOf(payloads, 'presentation', 'done')).toBeUndefined();
+        expect(takenCount(payloads)).toBe(1);
+    });
+
+    it('презентация у своего клиента (своя запись свежая) — без признака', async () => {
+        const { bitrix } = makeBitrix({
+            [KPI_HISTORY_CMD.company]: [
+                row({
+                    responsible: ME,
+                    date: '10.12.2026 10:00:00',
+                    type: 41,
+                    action: 52,
+                }),
+                row({
+                    responsible: OTHER,
+                    date: '15.12.2026 10:00:00',
+                    type: 41,
+                    action: 52,
+                }),
+            ],
+        });
+        const payloads = await apply(
+            makeCtx({
+                eventType: 'presentation',
+                presentationDone: true,
+                presDealId: '77',
+            }),
+            bitrix,
+        );
+
+        expect(takenCount(payloads)).toBe(0);
+    });
+
+    it('ХО со спонтанной презентацией — старое правило, один признак на записи ХО', async () => {
+        const { bitrix, get } = makeBitrix();
+        const payloads = await apply(
+            makeCtx({ eventType: 'xo', presentationDone: true }),
+            bitrix,
+        );
+
+        expect(get).not.toHaveBeenCalled();
+        expect(tagsOf(payloads, 'xo', 'done')).toEqual(['taken_to_work']);
+        expect(takenCount(payloads)).toBe(1);
     });
 });
 

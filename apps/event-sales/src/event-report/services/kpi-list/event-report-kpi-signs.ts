@@ -2,6 +2,7 @@ import {
     AUTO_EVENT_TAG_CODE,
     EventTagDefinition,
     eventTagAppliesTo,
+    isAutoEventTagCode,
 } from '@lib/portal-lib/store/app-settings/lib/event-tags.const';
 import { ClientTypeCode } from '../../../client-type/lib/client-type.const';
 import { clientTypeSnapshot } from '../../../client-type/lib/client-type-snapshot';
@@ -77,13 +78,39 @@ export function isTakenToWorkReport(ctx: EventReportContext): boolean {
     );
 }
 
+/** Записи «состоялся», на которые встаёт «Взят в работу». */
+export type TakenToWorkScenario = Extract<
+    KpiScenario,
+    'report' | 'presentation_done'
+>;
+
+/**
+ * На какую запись «состоялся» этого отчёта встаёт «Взят в работу» — ровно
+ * одна на отчёт: запись о самом событии отчёта (звонок, ХО, в т. ч. со
+ * спонтанной презентацией), а у отчёта о проведённой презентации, где
+ * такой записи нет, — «Презентация состоялась». Ни той ни другой — null.
+ */
+export function takenToWorkRecordScenario(
+    ctx: EventReportContext,
+): TakenToWorkScenario | null {
+    if (
+        ctx.reportEventType !== null &&
+        ctx.reportEventType !== EVENT_REPORT_EVENT_TYPE.presentation
+    ) {
+        return 'report';
+    }
+    return ctx.isPresentationDone && !ctx.isTmcMode
+        ? 'presentation_done'
+        : null;
+}
+
 /**
  * Нужна ли история компании для «Взят в работу» (решение владельца
- * 17.12.2026): результативный отчёт по компании с назначенным следующим
- * шагом, у которого есть запись «состоялся» (у отчёта о презентации её
- * нет — там «Презентация состоялась»). Холодная работа уже получает
- * признак по старому правилу — история ей не нужна. Постпродажа и режим
- * ТМЦ — без признака.
+ * 17.12.2026): результативный отчёт по компании (звонок или проведённая
+ * презентация) с назначенным следующим шагом, у которого есть запись
+ * «состоялся» ({@link takenToWorkRecordScenario}). Холодная работа уже
+ * получает признак по старому правилу — история ей не нужна. Постпродажа и
+ * режим ТМЦ — без признака.
  */
 export function wantsTakenToWorkHistory(ctx: EventReportContext): boolean {
     return (
@@ -94,8 +121,7 @@ export function wantsTakenToWorkHistory(ctx: EventReportContext): boolean {
         ctx.isDealFlow &&
         !ctx.isPostSale &&
         !ctx.isTmcMode &&
-        ctx.reportEventType !== null &&
-        ctx.reportEventType !== EVENT_REPORT_EVENT_TYPE.presentation &&
+        takenToWorkRecordScenario(ctx) !== null &&
         !isTakenToWorkReport(ctx)
     );
 }
@@ -141,10 +167,23 @@ function recordEventType(
 }
 
 /**
+ * Признаки копии записи — уникальной презентации: ручные едут с копией,
+ * автоматические — нет (на отчёт один «Взят в работу», копия «Презентация
+ * состоялась» его не дублирует). Ничего не осталось — undefined.
+ */
+export function uniqueRecordTags(
+    tags: readonly string[] | undefined,
+): string[] | undefined {
+    const manual = (tags ?? []).filter(tag => !isAutoEventTagCode(tag));
+    return manual.length ? manual : undefined;
+}
+
+/**
  * Коды признаков записи: отмеченные менеджером (только из каталога портала
  * и только если тип события записи входит в `types` признака) плюс
- * автоматические: «Взят в работу» на записи «состоялся» (холодная работа
- * или компания, новая для менеджера по истории) и «На решение» на записи
+ * автоматические: «Взят в работу» на одной записи «состоялся» отчёта
+ * ({@link takenToWorkRecordScenario}; холодная работа или компания, новая
+ * для менеджера по истории) и «На решение» на записи
  * плана «Звонок по решению» (первый в заходе по истории сделки). Нет ни
  * одного — undefined, поле не пишется.
  */
@@ -165,8 +204,8 @@ export function kpiRecordTags(
         : [];
     const history = ctx.kpiSigns.history;
     if (
-        scenario === 'report' &&
         action === 'done' &&
+        scenario === takenToWorkRecordScenario(ctx) &&
         (isTakenToWorkReport(ctx) || history?.takenToWork === true)
     ) {
         tags.push(AUTO_EVENT_TAG_CODE.takenToWork);

@@ -20,7 +20,7 @@ import { withActingManagerNote } from '../acting-manager/acting-manager.mark';
 import { EEventReportEntityType } from '../init/event-report-init.types';
 import { DealFlowResult } from '../deal/event-report-deal-flow.service';
 import { toBatchSafeText } from '@lib/bitrix/consts/batch.consts';
-import { kpiRecordTags } from './event-report-kpi-signs';
+import { kpiRecordTags, uniqueRecordTags } from './event-report-kpi-signs';
 
 import { EnumWorkStatusCode } from '../../types/report-types';
 
@@ -692,6 +692,11 @@ export class EventReportKpiPayloadBuilder {
             key: string,
         ): KpiEventPayload => ({
             ...source,
+            // Автоматические признаки на копии не едут — один на отчёт.
+            values: {
+                ...source.values,
+                tags: uniqueRecordTags(source.values.tags),
+            },
             items: { ...source.items, event_type: eventType },
             dedup: {
                 key,

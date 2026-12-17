@@ -49,22 +49,43 @@ export interface KpiNewClientInput {
     managerId: number;
     /** Момент отчёта, мс. */
     now: number;
-    /** Настройка портала: дней без записей; 0 — правило выключено. */
+    /**
+     * Настройка портала N (taken_to_work_pause_days): своих записей у
+     * менеджера не было N дней и никто не работал N дней — новая. 0 — оба
+     * условия выключены.
+     */
     pauseDays: number;
     /** Статус работы компании перед отчётом — «Отказ». */
     companyInRefusal: boolean;
 }
 
 /**
- * Компания новая для менеджера — причина; иначе null. Новая, если: по ней
- * нет записей KPI; она в отказе (статус компании «Отказ» или последняя
- * запись — отказная); последнюю запись сделал другой сотрудник (так видна
- * передача клиентов уволенного сменой ответственного, без ХО); записей не
- * было `pauseDays` дней и дольше.
+ * Своя запись менеджера моложе N дней (N = 0 — проверка выключена): при
+ * попеременной работе двух менеджеров компания не становится «новой»
+ * для каждого из них снова и снова.
+ */
+const hasOwnRecentRecord = (input: KpiNewClientInput): boolean =>
+    input.pauseDays > 0 &&
+    input.records.some(
+        record =>
+            record.responsibleId === input.managerId &&
+            record.at !== null &&
+            input.now - record.at < input.pauseDays * DAY_MS,
+    );
+
+/**
+ * Компания новая для менеджера — причина; иначе null (решения владельца
+ * 17.12.2026). Сначала ограничение: своих записей KPI по компании у
+ * менеджера за последние N дней нет (N = 0 — не ограничивает). Затем одно
+ * из: по ней нет записей KPI; она в отказе (статус компании «Отказ» или
+ * последняя запись — отказная); последнюю запись сделал другой сотрудник
+ * (так видна передача клиентов уволенного сменой ответственного, без ХО);
+ * по компании никто не работал N дней и дольше.
  */
 export function newClientReason(
     input: KpiNewClientInput,
 ): KpiNewClientReason | null {
+    if (hasOwnRecentRecord(input)) return null;
     if (input.companyInRefusal) return KPI_NEW_CLIENT_REASON.refusal;
     const [last] = latestFirst(input.records);
     if (!last) return KPI_NEW_CLIENT_REASON.noRecords;
