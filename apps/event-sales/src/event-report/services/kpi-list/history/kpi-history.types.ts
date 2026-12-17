@@ -23,20 +23,31 @@ export interface KpiHistoryRecord {
     title: string;
 }
 
+/** Записи одной команды истории; null — не запрашивалась или не прочиталась. */
+export type KpiHistoryRows = readonly KpiHistoryRecord[] | null;
+
 /**
- * История клиента в «ОП KPI» перед записью отчёта: последние записи по
- * привязке компании и сделки. null — не запрашивалась или не прочиталась
- * (тогда признак по ней не ставится).
+ * История клиента в «ОП KPI» перед записью отчёта — четыре точные выборки
+ * одной пачкой (новые первыми). null у выборки — не запрашивалась или не
+ * прочиталась (тогда признак по ней не ставится).
  */
 export interface KpiClientHistory {
-    company: readonly KpiHistoryRecord[] | null;
-    deal: readonly KpiHistoryRecord[] | null;
+    /** Записи «состоялся» по компании. */
+    companyDone: KpiHistoryRows;
+    /** Свои записи «состоялся» менеджера по компании за последние N дней. */
+    ownRecentDone: KpiHistoryRows;
+    /** Планы «Звонок» и «Звонок по решению» по сделке — для доработок. */
+    dealPlans: KpiHistoryRows;
+    /** Свои планы «Звонок по решению» менеджера по сделке. */
+    ownDecisionPlans: KpiHistoryRows;
 }
 
 /** Ничего не запрашивалось. */
 export const NO_KPI_CLIENT_HISTORY: KpiClientHistory = {
-    company: null,
-    deal: null,
+    companyDone: null,
+    ownRecentDone: null,
+    dealPlans: null,
+    ownDecisionPlans: null,
 };
 
 /**
@@ -44,7 +55,7 @@ export const NO_KPI_CLIENT_HISTORY: KpiClientHistory = {
  * «Взят в работу» на записи «состоялся» и «На решение» на записи плана.
  */
 export interface EventReportKpiHistorySigns {
-    /** Компания новая для менеджера (другой ответственный, отказ, давно без записей). */
+    /** Компания новая для менеджера (отказ, передача, давно без работы). */
     takenToWork: boolean;
     /** Первый звонок по решению менеджера по сделке после её доработки. */
     sentToDecision: boolean;

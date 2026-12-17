@@ -5,6 +5,7 @@ import {
     tagIndicatorColumnsOf,
     tagIndicatorInnerCodes,
 } from '../lib/report-tag-indicators.util';
+import { tagRowOf } from '../lib/report-tag-rows.util';
 import { resolveReportViewOptions } from '../lib/report-view-options';
 
 /**
@@ -94,19 +95,47 @@ describe('report-tag-indicators.util — счёт', () => {
         }),
         FIELDS,
     );
+    let elementId = 0;
+    const row = (
+        tags: string[],
+        clientType: string | null,
+        refs: Partial<{
+            companyId: number;
+            leadId: number;
+            dealId: number;
+        }> = {},
+    ) =>
+        tagRowOf({
+            elementId: ++elementId,
+            tags,
+            clientType,
+            companyId: refs.companyId ?? null,
+            leadId: refs.leadId ?? null,
+            dealId: refs.dealId ?? null,
+        });
     const rows = [
-        { tags: ['taken_to_work'], clientType: 'state' },
-        { tags: ['taken_to_work', 'law_forum'], clientType: 'layer' },
-        { tags: ['taken_to_work'], clientType: null },
-        { tags: ['sent_to_decision'], clientType: 'commerc' },
-        { tags: [], clientType: 'state' },
+        row(['taken_to_work'], 'state', { companyId: 1 }),
+        // lead-to-work и отчёт по ХО об одной компании — один клиент.
+        row(['taken_to_work'], 'layer', { companyId: 2, leadId: 9 }),
+        row(['taken_to_work', 'law_forum'], 'layer', { companyId: 2 }),
+        // Без компании — по лиду; без привязок — сама запись.
+        row(['taken_to_work'], null, { leadId: 3 }),
+        row(['taken_to_work'], null, { leadId: 3 }),
+        row(['taken_to_work'], null),
+        row(['sent_to_decision'], 'commerc', { companyId: 1, dealId: 5 }),
+        row(['sent_to_decision'], 'commerc', { companyId: 1, dealId: 5 }),
+        row(['sent_to_decision'], 'state', { companyId: 4, dealId: 6 }),
+        row([], 'state', { companyId: 7 }),
     ];
 
-    it('всего — все записи с признаком, корзины — по типу клиента', () => {
-        expect(total && countTagIndicator(total, rows)).toBe(3);
+    it('«Взято в работу» — различные клиенты (компания, без неё лид), корзины — по типу клиента', () => {
+        expect(total && countTagIndicator(total, rows)).toBe(4);
         expect(budget && countTagIndicator(budget, rows)).toBe(1);
         expect(commerce && countTagIndicator(commerce, rows)).toBe(1);
-        expect(decision && countTagIndicator(decision, rows)).toBe(1);
+    });
+
+    it('«На решение» — различные сделки', () => {
+        expect(decision && countTagIndicator(decision, rows)).toBe(2);
     });
 });
 

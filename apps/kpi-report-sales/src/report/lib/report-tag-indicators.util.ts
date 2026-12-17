@@ -1,3 +1,4 @@
+import { PBX_CLIENT_TYPE_CODE } from '@lib/portal-lib/pbx-domain/field/type/sales/event/pbx-client-type.const';
 import {
     AUTO_EVENT_TAG_CODE,
     REPORT_CLIENT_TYPE_BUCKET,
@@ -13,7 +14,7 @@ import type {
     ReportBreakdownInnerCode,
 } from '../../shared/dto/kpi.dto';
 import type { ReportBreakdownFields } from './report-breakdown.util';
-import type { ReportBreakdownRow } from './report-breakdown.util';
+import type { ReportTagRow } from './report-tag-rows.util';
 import type {
     ReportViewFlags,
     ReportViewTagIndicators,
@@ -21,12 +22,22 @@ import type {
 
 /**
  * Колонки автоматических признаков (решения владельца 17.12.2026, отчёт
- * alfacentr): «Взято в работу» (всего, бюджет, коммерция) и «На решение»
- * — сколько записей KPI сотрудника за период отмечены признаком, любого
- * типа события и действия. Каждая — за своей настройкой портала; без поля
- * «Признаки события» в списке KPI колонок нет. Чистые функции: общие для
- * отчёта из Битрикса и из хранилища показателей по дням.
+ * alfacentr, ревью): «Взято в работу» (всего, бюджет, коммерсы) — сколько
+ * РАЗЛИЧНЫХ клиентов (компаний, без компании — лидов) с признаком у
+ * сотрудника за период, «На решение» — сколько различных СДЕЛОК; признак на
+ * записи любого типа события и действия. Так lead-to-work и отчёт по ХО
+ * об одном клиенте дают одну единицу. Каждая — за своей настройкой
+ * портала; без поля «Признаки события» в списке KPI колонок нет. Чистые
+ * функции: общие для отчёта из Битрикса и из хранилища показателей.
  */
+
+/** Что считает колонка: различных клиентов или различные сделки. */
+export const REPORT_TAG_INDICATOR_UNIT = {
+    client: 'client',
+    deal: 'deal',
+} as const;
+export type ReportTagIndicatorUnit =
+    (typeof REPORT_TAG_INDICATOR_UNIT)[keyof typeof REPORT_TAG_INDICATOR_UNIT];
 
 /** Колонки признаков: код, название, признак, настройка и разрез. */
 export const REPORT_TAG_INDICATORS = [
@@ -36,6 +47,7 @@ export const REPORT_TAG_INDICATORS = [
         tag: AUTO_EVENT_TAG_CODE.takenToWork,
         flag: 'takenToWorkEnabled',
         split: true,
+        unit: REPORT_TAG_INDICATOR_UNIT.client,
     },
     {
         innerCode: REPORT_TAG_INDICATOR_CODE.sentToDecision,
@@ -43,14 +55,16 @@ export const REPORT_TAG_INDICATORS = [
         tag: AUTO_EVENT_TAG_CODE.sentToDecision,
         flag: 'sentToDecisionEnabled',
         split: false,
+        unit: REPORT_TAG_INDICATOR_UNIT.deal,
     },
 ] as const satisfies readonly {
     innerCode: FilterInnerCode;
     name: string;
     tag: AutoEventTagCode;
     flag: keyof ReportViewFlags;
-    /** Разрез «бюджет / коммерция». */
+    /** Разрез «бюджет / коммерсы». */
     split: boolean;
+    unit: ReportTagIndicatorUnit;
 }[];
 
 /** Колонка признака: всего или корзина типа клиента. */
@@ -58,6 +72,7 @@ export interface ReportTagIndicatorColumn {
     innerCode: FilterInnerCode;
     name: string;
     tag: AutoEventTagCode;
+    unit: ReportTagIndicatorUnit;
     bucket: ReportTakenToWorkBucket | null;
     /** Коды «Тип Клиента» корзины; у «всего» — null (любой, и без типа). */
     clientTypes: readonly string[] | null;
@@ -76,7 +91,7 @@ const bucketTypes = (
     commerceTypes: readonly string[],
 ): readonly string[] =>
     bucket === REPORT_CLIENT_TYPE_BUCKET.state
-        ? [REPORT_CLIENT_TYPE_BUCKET.state]
+        ? [PBX_CLIENT_TYPE_CODE.state]
         : commerceTypes;
 
 /**
@@ -97,6 +112,7 @@ export function tagIndicatorColumnsOf(
             innerCode: indicator.innerCode,
             name: indicator.name,
             tag: indicator.tag,
+            unit: indicator.unit,
             bucket: null,
             clientTypes: null,
         };
@@ -110,6 +126,7 @@ export function tagIndicatorColumnsOf(
                 ) as ReportBreakdownInnerCode,
                 name: `${indicator.name}: ${REPORT_TAKEN_TO_WORK_BUCKET_NAMES[bucket]}`,
                 tag: indicator.tag,
+                unit: indicator.unit,
                 bucket,
                 clientTypes: bucketTypes(bucket, commerceTypes),
             })),
@@ -142,18 +159,26 @@ export const tagIndicatorTags = (
 ): AutoEventTagCode[] => [...new Set(columns.map(column => column.tag))];
 
 /**
- * Значение колонки у сотрудника: число его записей за период с признаком
- * колонки и (у корзины) типом клиента из её набора.
+ * Значение колонки у сотрудника: число различных клиентов (или сделок) в
+ * его записях за период с признаком колонки и (у корзины) типом клиента из
+ * её набора.
  */
 export function countTagIndicator(
     column: ReportTagIndicatorColumn,
-    rows: readonly ReportBreakdownRow[],
+    rows: readonly ReportTagRow[],
 ): number {
-    return rows.filter(
-        row =>
-            row.tags.includes(column.tag) &&
-            (column.clientTypes === null ||
-                (row.clientType !== null &&
-                    column.clientTypes.includes(row.clientType))),
-    ).length;
+    const keys = rows
+        .filter(
+            row =>
+                row.tags.includes(column.tag) &&
+                (column.clientTypes === null ||
+                    (row.clientType !== null &&
+                        column.clientTypes.includes(row.clientType))),
+        )
+        .map(row =>
+            column.unit === REPORT_TAG_INDICATOR_UNIT.deal
+                ? row.dealKey
+                : row.clientKey,
+        );
+    return new Set(keys).size;
 }

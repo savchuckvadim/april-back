@@ -134,6 +134,7 @@ export class KpiReportExtrasLoader {
             listId: listKeys.listId,
             columns: tagged,
             fields: found.breakdown,
+            bindings: found.bindings,
             filterOf: user => reportUserPeriodFilter(user, listKeys, period),
             ...(truncated ? { truncated } : {}),
         });

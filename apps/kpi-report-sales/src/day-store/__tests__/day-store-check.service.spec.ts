@@ -43,6 +43,9 @@ const fact = (
     eventAction,
     clientType: null,
     tags: [],
+    companyId: null,
+    leadId: null,
+    dealId: null,
     ...overrides,
 });
 

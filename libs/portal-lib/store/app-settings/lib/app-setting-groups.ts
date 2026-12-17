@@ -567,6 +567,7 @@ const GROUP_RULES: Record<EnumPortalAppCode, readonly GroupRule[]> = {
             codes: [
                 'event_tags',
                 'require_client_type',
+                'kpi_history_signs_enabled',
                 'taken_to_work_pause_days',
             ],
         },

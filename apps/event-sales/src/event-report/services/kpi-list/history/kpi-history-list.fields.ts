@@ -14,6 +14,10 @@ import type {
     EventTypeCode,
     OpWorkStatusCode,
 } from '../../../types/event-report.event-codes';
+import {
+    firstListScalar,
+    listFilterKey,
+} from '../../../../shared/kpi-list-flow/lib/kpi-list-value.util';
 import type { KpiHistoryRecord } from './kpi-history.types';
 
 const FIELD = PBX_SALES_KPI_LIST_FIELD_CODES;
@@ -37,38 +41,25 @@ interface HistoryFields {
     workStatus?: IField;
 }
 
-/** Сырое значение свойства → первый скаляр ({id: value} у Битрикса — значение). */
-const firstScalar = (raw: unknown): string | null => {
-    if (raw == null) return null;
-    if (Array.isArray(raw)) {
-        for (const entry of raw) {
-            const value = firstScalar(entry);
-            if (value) return value;
-        }
-        return null;
-    }
-    if (typeof raw === 'object') return firstScalar(Object.values(raw));
-    if (typeof raw === 'string' || typeof raw === 'number') {
-        const text = String(raw).trim();
-        return text || null;
-    }
-    return null;
-};
+/** Фильтр команды `lists.element.get`: ключ свойства → значение. */
+export type KpiHistoryFilter = Record<
+    string,
+    string | number | (string | number)[]
+>;
 
 const positiveInt = (raw: string | null): number | null => {
     const value = Number(raw);
     return Number.isInteger(value) && value > 0 ? value : null;
 };
 
-/** Ключ фильтра и select свойства — bitrixCamelId (канон SalesListReaderService). */
-const filterKey = (field: IField): string =>
-    field.bitrixCamelId || field.bitrixId;
-
 /**
- * Поля списка «ОП KPI» для истории клиента: фильтр по привязке, состав
- * select и разбор строки ответа в {@link KpiHistoryRecord}. Коды полей и
- * пунктов — из типизации списка (pbx-typing), id — из слепка портала.
- * Нет списка или поля привязки — истории нет ({@link from} → null).
+ * Поля списка «ОП KPI» для истории клиента: точные фильтры команд (по
+ * привязке, ответственному, дате, действию и типу), состав select и разбор
+ * строки ответа в {@link KpiHistoryRecord}. Коды полей и пунктов — из
+ * типизации списка (pbx-typing), id — из слепка портала. Нет списка, поля
+ * привязки или поля «Признаки события» (признак всё равно некуда
+ * записать) — истории нет ({@link from} → null). Фильтр, который не
+ * резолвится по слепку, пропускается — правила досчитывают по кодам.
  */
 export class KpiHistoryListFields {
     private constructor(
@@ -82,7 +73,7 @@ export class KpiHistoryListFields {
         const field = (code: string): IField | undefined =>
             portal.getIdByCodeFieldList(list, code);
         const crm = field(FIELD.crm);
-        if (!crm) return null;
+        if (!crm || !field(FIELD.tags)) return null;
         return new KpiHistoryListFields(list, {
             crm,
             responsible: field(FIELD.responsible),
@@ -101,8 +92,27 @@ export class KpiHistoryListFields {
      * Точное совпадение привязки (`=PROPERTY_N`): по индексу, без перебора
      * списка — на больших порталах иначе упирается в лимит метода.
      */
-    crmFilter(ref: string): Record<string, string> {
-        return { [`=${filterKey(this.fields.crm)}`]: ref };
+    crmFilter(ref: string): KpiHistoryFilter {
+        return { [`=${listFilterKey(this.fields.crm)}`]: ref };
+    }
+
+    responsibleFilter(userId: number): KpiHistoryFilter {
+        const field = this.fields.responsible;
+        return field ? { [`=${listFilterKey(field)}`]: String(userId) } : {};
+    }
+
+    /** Дата события позже дня (`YYYY-MM-DD`). */
+    dateAfterFilter(isoDay: string): KpiHistoryFilter {
+        const field = this.fields.eventDate;
+        return field ? { [`>${listFilterKey(field)}`]: isoDay } : {};
+    }
+
+    actionFilter(codes: readonly EventActionCode[]): KpiHistoryFilter {
+        return this.itemFilter(this.fields.eventAction, codes);
+    }
+
+    typeFilter(codes: readonly EventTypeCode[]): KpiHistoryFilter {
+        return this.itemFilter(this.fields.eventType, codes);
     }
 
     /** Только нужные свойства: ответ короче, батч легче. */
@@ -114,7 +124,7 @@ export class KpiHistoryListFields {
             'NAME',
             ...[responsible, eventDate, eventType, eventAction, workStatus]
                 .filter((field): field is IField => !!field)
-                .map(filterKey),
+                .map(listFilterKey),
         ];
     }
 
@@ -123,7 +133,7 @@ export class KpiHistoryListFields {
         item: Record<string, unknown>,
         dateTime: PBXDateTime,
     ): KpiHistoryRecord | null {
-        const id = positiveInt(firstScalar(item.ID));
+        const id = positiveInt(firstListScalar(item.ID));
         if (id === null) return null;
         const date = dateTime.fromField(
             this.value(item, this.fields.eventDate),
@@ -150,14 +160,30 @@ export class KpiHistoryListFields {
         field: IField | undefined,
     ): string | null {
         if (!field) return null;
-        return firstScalar(item[field.bitrixId] ?? item[field.bitrixCamelId]);
+        return firstListScalar(
+            item[field.bitrixId] ?? item[field.bitrixCamelId],
+        );
     }
 
-    /**
-     * Пункт выпадающего списка по значению (bitrixId пункта) → код; код с
-     * приставкой списка (`sales_kpi_xo`) сводится к короткому. Неизвестный
-     * пункт — null.
-     */
+    /** Код пункта без приставки списка (`sales_kpi_xo` → `xo`). */
+    private shortCode(code: unknown): string {
+        const prefix = `${this.list.group}_${this.list.type}_`;
+        const text = String(code);
+        return text.startsWith(prefix) ? text.slice(prefix.length) : text;
+    }
+
+    /** Фильтр по пунктам выпадающего списка (bitrixId); не резолвится — пусто. */
+    private itemFilter(
+        field: IField | undefined,
+        codes: readonly string[],
+    ): KpiHistoryFilter {
+        const ids = (field?.items ?? [])
+            .filter(item => codes.includes(this.shortCode(item.code)))
+            .map(item => item.bitrixId);
+        return field && ids.length ? { [`=${listFilterKey(field)}`]: ids } : {};
+    }
+
+    /** Пункт выпадающего списка по значению (bitrixId пункта) → код; чужой — null. */
     private itemCode<C extends string>(
         item: Record<string, unknown>,
         field: IField | undefined,
@@ -169,11 +195,7 @@ export class KpiHistoryListFields {
             candidate => String(candidate.bitrixId) === raw,
         );
         if (!entry) return null;
-        const prefix = `${this.list.group}_${this.list.type}_`;
-        const code = String(entry.code);
-        const short = code.startsWith(prefix)
-            ? code.slice(prefix.length)
-            : code;
+        const short = this.shortCode(entry.code);
         return known.find(candidate => candidate === short) ?? null;
     }
 }

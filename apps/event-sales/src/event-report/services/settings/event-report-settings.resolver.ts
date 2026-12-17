@@ -178,6 +178,19 @@ export class EventReportSettingsResolver {
     }
 
     /**
+     * Рубильник автопризнаков по истории клиента
+     * (`kpi_history_signs_enabled`, по умолчанию ВЫКЛ): недоступные настройки
+     * — выключено, история не читается.
+     */
+    async kpiHistorySignsEnabled(domain: string): Promise<boolean> {
+        const settings = await this.read(
+            domain,
+            'автопризнаки по истории выключены',
+        );
+        return settings?.kpiHistorySignsEnabled === true;
+    }
+
+    /**
      * «Взят в работу»: дней без записей KPI, после которых компания снова
      * новая для менеджера (`taken_to_work_pause_days`, 0 — правило
      * выключено). Настройки недоступны или значение не число — умолчание

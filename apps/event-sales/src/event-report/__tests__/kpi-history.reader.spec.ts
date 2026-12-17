@@ -1,12 +1,15 @@
+import { getCallContext, type CallContext } from '@lib/core/call-context';
+import { KpiHistoryListFields } from '../services/kpi-list/history/kpi-history-list.fields';
 import {
     KPI_HISTORY_CMD,
+    KPI_HISTORY_TIMEOUT_MS,
     KpiHistoryReader,
 } from '../services/kpi-list/history/kpi-history.reader';
 
 /**
- * История клиента в «ОП KPI» для автоматических признаков: обе привязки
- * одной пачкой на инстансе отчёта, новые записи первыми, только нужные
- * поля; сбой — история null, отчёт не падает.
+ * История клиента в «ОП KPI» для автоматических признаков: точные выборки
+ * одной пачкой на инстансе отчёта, новые первыми, только нужные поля, со
+ * своим таймаутом и без повторов; сбой — история null, отчёт не падает.
  */
 const field = (
     code: string,
@@ -19,35 +22,37 @@ const field = (
     items,
 });
 
-const LIST = {
+const FIELDS = [
+    field('crm', 'PROPERTY_1'),
+    field('responsible', 'PROPERTY_2'),
+    field('event_date', 'PROPERTY_3'),
+    field('event_type', 'PROPERTY_4', [
+        { code: 'call', bitrixId: 41 },
+        { code: 'sales_kpi_call_in_progress', bitrixId: 42 },
+    ]),
+    field('event_action', 'PROPERTY_5', [
+        { code: 'plan', bitrixId: 51 },
+        { code: 'done', bitrixId: 52 },
+    ]),
+    field('op_work_status', 'PROPERTY_6', [
+        { code: 'op_status_fail', bitrixId: 61 },
+    ]),
+    field('tags', 'PROPERTY_7'),
+];
+
+const listOf = (fields = FIELDS) => ({
     group: 'sales',
     type: 'kpi',
     bitrixId: 77,
-    bitrixfields: [
-        field('crm', 'PROPERTY_1'),
-        field('responsible', 'PROPERTY_2'),
-        field('event_date', 'PROPERTY_3'),
-        field('event_type', 'PROPERTY_4', [
-            { code: 'call', bitrixId: 41 },
-            { code: 'sales_kpi_call_in_progress', bitrixId: 42 },
-        ]),
-        field('event_action', 'PROPERTY_5', [
-            { code: 'plan', bitrixId: 51 },
-            { code: 'done', bitrixId: 52 },
-        ]),
-        field('op_work_status', 'PROPERTY_6', [
-            { code: 'op_status_fail', bitrixId: 61 },
-        ]),
-    ],
-};
+    bitrixfields: fields,
+});
 
-const makePortal = (list: object | null = LIST) => ({
+type TestList = ReturnType<typeof listOf>;
+
+const makePortal = (list: TestList | null = listOf()) => ({
     getTimezone: () => 'Europe/Moscow',
     getListByCode: () => list ?? undefined,
-    getIdByCodeFieldList: (
-        target: typeof LIST,
-        code: string,
-    ): object | undefined =>
+    getIdByCodeFieldList: (target: TestList, code: string) =>
         target.bitrixfields.find(
             entry => entry.code === `${target.group}_${target.type}_${code}`,
         ),
@@ -65,36 +70,82 @@ const ROW = {
 
 const makeBitrix = (send: () => Promise<unknown>) => {
     const get = jest.fn<void, [string, Record<string, unknown>]>();
+    const contexts: CallContext[] = [];
     return {
         get,
+        contexts,
         bitrix: {
             batch: { listItem: { get } },
-            api: { callBatchWithConcurrency: jest.fn(send) },
+            api: {
+                callBatchWithConcurrency: jest.fn(() => {
+                    contexts.push(getCallContext());
+                    return send();
+                }),
+            },
         },
     };
 };
 
+const REQUEST = {
+    companyId: 5,
+    dealId: 7,
+    managerId: 15,
+    ownSinceDay: '2026-09-17',
+};
+
+const read = (bitrix: object, portal = makePortal()) => {
+    const fields = KpiHistoryListFields.from(portal as never);
+    if (!fields) throw new Error('нет полей');
+    return new KpiHistoryReader(bitrix as never, portal as never).read(
+        REQUEST,
+        fields,
+    );
+};
+
 describe('KpiHistoryReader', () => {
-    it('обе привязки — одной пачкой, новые первыми, только нужные поля', async () => {
+    it('четыре точные выборки одной пачкой: новые первыми, только нужные поля', async () => {
         const { bitrix, get } = makeBitrix(() =>
             Promise.resolve([
                 {
                     result: {
-                        [KPI_HISTORY_CMD.company]: [ROW],
-                        [KPI_HISTORY_CMD.deal]: [],
+                        [KPI_HISTORY_CMD.companyDone]: [],
+                        [KPI_HISTORY_CMD.ownRecentDone]: [],
+                        [KPI_HISTORY_CMD.dealPlans]: [ROW],
+                        [KPI_HISTORY_CMD.ownDecisionPlans]: [],
                     },
                 },
             ]),
         );
-        const history = await new KpiHistoryReader(
-            bitrix as never,
-            makePortal() as never,
-        ).read({ companyId: 5, dealId: 7 });
+        const history = await read(bitrix);
 
-        expect(get).toHaveBeenCalledTimes(2);
-        expect(get).toHaveBeenCalledWith(KPI_HISTORY_CMD.company, {
+        const filters = Object.fromEntries(
+            get.mock.calls.map(([key, params]) => [key, params.filter]),
+        );
+        expect(filters).toEqual({
+            [KPI_HISTORY_CMD.companyDone]: {
+                '=PROPERTY_1': 'CO_5',
+                '=PROPERTY_5': [52],
+            },
+            [KPI_HISTORY_CMD.ownRecentDone]: {
+                '=PROPERTY_1': 'CO_5',
+                '=PROPERTY_2': '15',
+                '>PROPERTY_3': '2026-09-17',
+                '=PROPERTY_5': [52],
+            },
+            [KPI_HISTORY_CMD.dealPlans]: {
+                '=PROPERTY_1': 'D_7',
+                '=PROPERTY_5': [51],
+                '=PROPERTY_4': [41, 42],
+            },
+            [KPI_HISTORY_CMD.ownDecisionPlans]: {
+                '=PROPERTY_1': 'D_7',
+                '=PROPERTY_2': '15',
+                '=PROPERTY_5': [51],
+                '=PROPERTY_4': [42],
+            },
+        });
+        expect(get.mock.calls[0]?.[1]).toMatchObject({
             IBLOCK_ID: '77',
-            filter: { '=PROPERTY_1': 'CO_5' },
             select: [
                 'ID',
                 'NAME',
@@ -106,12 +157,8 @@ describe('KpiHistoryReader', () => {
             ],
             ELEMENT_ORDER: { ID: 'DESC' },
         });
-        expect(get.mock.calls[1]?.[1]).toMatchObject({
-            filter: { '=PROPERTY_1': 'D_7' },
-        });
         expect(bitrix.api.callBatchWithConcurrency).toHaveBeenCalledTimes(1);
-        expect(history.deal).toEqual([]);
-        expect(history.company).toEqual([
+        expect(history.dealPlans).toEqual([
             {
                 id: 900,
                 responsibleId: 15,
@@ -124,56 +171,104 @@ describe('KpiHistoryReader', () => {
         ]);
     });
 
-    it('нечего читать — ни одного запроса', async () => {
-        const { bitrix, get } = makeBitrix(() => Promise.resolve([]));
-        const history = await new KpiHistoryReader(
-            bitrix as never,
-            makePortal() as never,
-        ).read({ companyId: null, dealId: null });
+    it('пачка уходит со своим коротким таймаутом и без повторов, класс вызова прежний', async () => {
+        const { bitrix, contexts } = makeBitrix(() => Promise.resolve([]));
+        await read(bitrix);
 
-        expect(get).not.toHaveBeenCalled();
-        expect(history).toEqual({ company: null, deal: null });
+        expect(contexts[0]).toMatchObject({
+            requestTimeoutMs: KPI_HISTORY_TIMEOUT_MS,
+            requestRetries: 0,
+        });
+        expect(KPI_HISTORY_TIMEOUT_MS).toBe(12_000);
+        // Вне чтения контекст прежний (без своего таймаута).
+        expect(getCallContext().requestRetries).toBeUndefined();
     });
 
-    it('пачка не прошла — обе истории null, исключения нет', async () => {
-        const { bitrix } = makeBitrix(() =>
-            Promise.reject(new Error('Батч-чанк не выполнен')),
+    it('без своих записей за N дней (N = 0) и без сделки — только записи компании', async () => {
+        const { bitrix, get } = makeBitrix(() =>
+            Promise.resolve([
+                { result: { [KPI_HISTORY_CMD.companyDone]: [] } },
+            ]),
         );
+        const portal = makePortal();
+        const fields = KpiHistoryListFields.from(portal as never);
         const history = await new KpiHistoryReader(
             bitrix as never,
-            makePortal() as never,
-        ).read({ companyId: 5, dealId: 7 });
+            portal as never,
+        ).read(
+            { companyId: 5, dealId: null, managerId: 15, ownSinceDay: null },
+            fields as KpiHistoryListFields,
+        );
 
-        expect(history).toEqual({ company: null, deal: null });
+        expect(get.mock.calls.map(call => call[0])).toEqual([
+            KPI_HISTORY_CMD.companyDone,
+        ]);
+        expect(history).toEqual({
+            companyDone: [],
+            ownRecentDone: null,
+            dealPlans: null,
+            ownDecisionPlans: null,
+        });
     });
 
-    it('команда без ответа — её история null, соседняя прочитана', async () => {
+    it('пачка не прошла — вся история null, исключения нет', async () => {
+        const { bitrix } = makeBitrix(() =>
+            Promise.reject(new Error('timeout of 12000ms exceeded')),
+        );
+
+        expect(await read(bitrix)).toEqual({
+            companyDone: null,
+            ownRecentDone: null,
+            dealPlans: null,
+            ownDecisionPlans: null,
+        });
+    });
+
+    it('команда без ответа — её выборка null, соседние прочитаны', async () => {
         const { bitrix } = makeBitrix(() =>
             Promise.resolve([
                 {
-                    result: { [KPI_HISTORY_CMD.deal]: [] },
+                    result: {
+                        [KPI_HISTORY_CMD.companyDone]: [],
+                        [KPI_HISTORY_CMD.dealPlans]: [],
+                        [KPI_HISTORY_CMD.ownDecisionPlans]: [],
+                    },
                     result_error: {
-                        [KPI_HISTORY_CMD.company]: { error: 'ACCESS_DENIED' },
+                        [KPI_HISTORY_CMD.ownRecentDone]: {
+                            error: 'ACCESS_DENIED',
+                        },
                     },
                 },
             ]),
         );
-        const history = await new KpiHistoryReader(
-            bitrix as never,
-            makePortal() as never,
-        ).read({ companyId: 5, dealId: 7 });
 
-        expect(history).toEqual({ company: null, deal: [] });
+        expect(await read(bitrix)).toEqual({
+            companyDone: [],
+            ownRecentDone: null,
+            dealPlans: [],
+            ownDecisionPlans: [],
+        });
     });
 
-    it('в слепке нет списка KPI — истории нет, запросов нет', async () => {
-        const { bitrix, get } = makeBitrix(() => Promise.resolve([]));
-        const history = await new KpiHistoryReader(
-            bitrix as never,
-            makePortal(null) as never,
-        ).read({ companyId: 5, dealId: null });
-
-        expect(get).not.toHaveBeenCalled();
-        expect(history).toEqual({ company: null, deal: null });
+    it('в списке KPI нет поля «Признаки события» или привязки — полей истории нет', () => {
+        expect(
+            KpiHistoryListFields.from(
+                makePortal(
+                    listOf(
+                        FIELDS.filter(item => item.code !== 'sales_kpi_tags'),
+                    ),
+                ) as never,
+            ),
+        ).toBeNull();
+        expect(
+            KpiHistoryListFields.from(
+                makePortal(
+                    listOf(
+                        FIELDS.filter(item => item.code !== 'sales_kpi_crm'),
+                    ),
+                ) as never,
+            ),
+        ).toBeNull();
+        expect(KpiHistoryListFields.from(makePortal(null) as never)).toBeNull();
     });
 });

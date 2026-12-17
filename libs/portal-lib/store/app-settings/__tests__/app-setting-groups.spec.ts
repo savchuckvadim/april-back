@@ -159,6 +159,9 @@ describe('категории настроек приложений', () => {
         expect(resolveAppSettingGroup(app, 'taken_to_work_pause_days')).toBe(
             'calls_event_signs',
         );
+        expect(resolveAppSettingGroup(app, 'kpi_history_signs_enabled')).toBe(
+            'calls_event_signs',
+        );
         // Название основной — своя категория, не «Запуск ХО»: его создают
         // и отчёт «Звонков», и «Лид → работа».
         expect(resolveAppSettingGroup(app, 'base_deal_title_assign')).toBe(

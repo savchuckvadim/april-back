@@ -1,9 +1,8 @@
 import { PBX_SALES_KPI_LIST_FIELD_ITEM_CODES } from '@lib/portal-lib/pbx/pbx-sales-kpi-list/type/pbx-sales-kpi-list-field.type';
 import {
-    EVENT_REPORT_EVENT_TYPE,
-    eventTypeName,
-} from '../../../types/event-report.event-codes';
-import { EVENT_TYPE_TO_KPI_ITEM } from '../event-report-kpi-payload.builder';
+    EVENT_TYPE_TO_KPI_ITEM,
+    isRefineMarkedName,
+} from '../event-report-kpi-payload.builder';
 import type { KpiHistoryRecord } from './kpi-history.types';
 
 /**
@@ -15,83 +14,97 @@ import type { KpiHistoryRecord } from './kpi-history.types';
 const ITEM = PBX_SALES_KPI_LIST_FIELD_ITEM_CODES;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+/** Коды записей, по которым читается и судится история. */
+export const KPI_HISTORY_CODES = {
+    /** «Состоялся» — в т. ч. «Презентация состоялась» и итоги. */
+    done: ITEM.event_action.done,
+    plan: ITEM.event_action.plan,
+    /** Доработка пишется в KPI общим «Звонком» (с пометкой в названии). */
+    refineType: EVENT_TYPE_TO_KPI_ITEM.refine,
+    decisionType: EVENT_TYPE_TO_KPI_ITEM.hot,
+} as const;
+
 /** Почему компания новая для менеджера (для журнала и тестов). */
 export const KPI_NEW_CLIENT_REASON = {
-    /** По компании нет ни одной записи KPI. */
+    /** По компании нет ни одной записи «состоялся». */
     noRecords: 'no_records',
     /** Компания в отказе: статус компании или последняя запись — отказ. */
     refusal: 'refusal',
     /** Последнюю запись сделал другой сотрудник (передача клиента). */
     otherManager: 'other_manager',
-    /** Записей не было дольше настройки портала. */
+    /** По компании никто не работал дольше настройки портала. */
     pause: 'pause',
 } as const;
 export type KpiNewClientReason =
     (typeof KPI_NEW_CLIENT_REASON)[keyof typeof KPI_NEW_CLIENT_REASON];
 
-/** Записи от новых к старым: по дате события, при равенстве — по id. */
+/** Порядок «новые первыми»: по дате события, при равенстве — по id. */
+const compareLatest = (a: KpiHistoryRecord, b: KpiHistoryRecord): number => {
+    if (a.at !== b.at) {
+        if (a.at === null) return 1;
+        if (b.at === null) return -1;
+        return b.at - a.at;
+    }
+    return b.id - a.id;
+};
+
+/** Записи от новых к старым. */
 export const latestFirst = (
     records: readonly KpiHistoryRecord[],
-): KpiHistoryRecord[] =>
-    [...records].sort((a, b) => {
-        if (a.at !== b.at) {
-            if (a.at === null) return 1;
-            if (b.at === null) return -1;
-            return b.at - a.at;
-        }
-        return b.id - a.id;
-    });
+): KpiHistoryRecord[] => [...records].sort(compareLatest);
+
+/** Запись «состоялся»: недозвоны, планы, переносы и документы — нет. */
+export const isDoneRecord = (record: KpiHistoryRecord): boolean =>
+    record.action === KPI_HISTORY_CODES.done;
 
 export interface KpiNewClientInput {
-    /** Записи KPI по привязке компании. */
-    records: readonly KpiHistoryRecord[];
+    /** Записи «состоялся» по компании (новые первыми). */
+    companyDone: readonly KpiHistoryRecord[];
+    /** Свои записи «состоялся» менеджера по компании за последние N дней. */
+    ownRecentDone: readonly KpiHistoryRecord[];
     /** Ответственный записей отчёта. */
     managerId: number;
     /** Момент отчёта, мс. */
     now: number;
     /**
-     * Настройка портала N (taken_to_work_pause_days): своих записей у
-     * менеджера не было N дней и никто не работал N дней — новая. 0 — оба
-     * условия выключены.
+     * Настройка портала N (taken_to_work_pause_days): своих записей за N
+     * дней нет и никто не работал N дней. 0 — оба условия выключены.
      */
     pauseDays: number;
     /** Статус работы компании перед отчётом — «Отказ». */
     companyInRefusal: boolean;
 }
 
-/**
- * Своя запись менеджера моложе N дней (N = 0 — проверка выключена): при
- * попеременной работе двух менеджеров компания не становится «новой»
- * для каждого из них снова и снова.
- */
-const hasOwnRecentRecord = (input: KpiNewClientInput): boolean =>
+/** Своя запись «состоялся» моложе N дней (N = 0 — не ограничивает). */
+const hasOwnRecentDone = (input: KpiNewClientInput): boolean =>
     input.pauseDays > 0 &&
-    input.records.some(
+    [...input.companyDone, ...input.ownRecentDone].some(
         record =>
+            isDoneRecord(record) &&
             record.responsibleId === input.managerId &&
             record.at !== null &&
             input.now - record.at < input.pauseDays * DAY_MS,
     );
 
 /**
- * Компания новая для менеджера — причина; иначе null (решения владельца
- * 17.12.2026). Сначала ограничение: своих записей KPI по компании у
- * менеджера за последние N дней нет (N = 0 — не ограничивает). Затем одно
- * из: по ней нет записей KPI; она в отказе (статус компании «Отказ» или
- * последняя запись — отказная); последнюю запись сделал другой сотрудник
- * (так видна передача клиентов уволенного сменой ответственного, без ХО);
- * по компании никто не работал N дней и дольше.
+ * Компания новая для менеджера — причина; иначе null. Учитываются только
+ * записи «состоялся». Отказ (статус компании «Отказ» или последняя запись —
+ * отказная) — новая всегда, и у того же менеджера. Иначе — только если у
+ * менеджера нет своих записей за последние N дней (N = 0 — не ограничивает),
+ * и при этом: записей нет совсем; последнюю сделал другой сотрудник
+ * (передача клиентов уволенного сменой ответственного, без ХО); по
+ * компании никто не работал N дней и дольше.
  */
 export function newClientReason(
     input: KpiNewClientInput,
 ): KpiNewClientReason | null {
-    if (hasOwnRecentRecord(input)) return null;
     if (input.companyInRefusal) return KPI_NEW_CLIENT_REASON.refusal;
-    const [last] = latestFirst(input.records);
-    if (!last) return KPI_NEW_CLIENT_REASON.noRecords;
-    if (last.workStatus === ITEM.op_work_status.op_status_fail) {
+    const [last] = latestFirst(input.companyDone.filter(isDoneRecord));
+    if (last?.workStatus === ITEM.op_work_status.op_status_fail) {
         return KPI_NEW_CLIENT_REASON.refusal;
     }
+    if (hasOwnRecentDone(input)) return null;
+    if (!last) return KPI_NEW_CLIENT_REASON.noRecords;
     if (last.responsibleId !== null && last.responsibleId !== input.managerId) {
         return KPI_NEW_CLIENT_REASON.otherManager;
     }
@@ -105,43 +118,47 @@ export function newClientReason(
     return null;
 }
 
-/** Название записи с пометкой доработки (см. withRefineMark билдера). */
-const REFINE_TITLE = eventTypeName(
-    EVENT_REPORT_EVENT_TYPE.refine,
-).toLowerCase();
-
 /**
  * План «Доработка»: в KPI доработка пишется общим типом «Звонок», отличить
- * её можно только по пометке в названии записи («Доработка: …»).
+ * её можно только по пометке в названии — ровно той, что ставит отчёт.
  */
 export const isRefinePlanRecord = (record: KpiHistoryRecord): boolean =>
-    record.action === ITEM.event_action.plan &&
-    record.eventType === EVENT_TYPE_TO_KPI_ITEM.refine &&
-    record.title.trim().toLowerCase().startsWith(REFINE_TITLE);
+    record.action === KPI_HISTORY_CODES.plan &&
+    record.eventType === KPI_HISTORY_CODES.refineType &&
+    isRefineMarkedName(record.title);
 
 /** План «Звонок по решению» (тип KPI «Звонок по решению», действие «план»). */
 export const isDecisionCallPlanRecord = (record: KpiHistoryRecord): boolean =>
-    record.action === ITEM.event_action.plan &&
-    record.eventType === EVENT_TYPE_TO_KPI_ITEM.hot;
+    record.action === KPI_HISTORY_CODES.plan &&
+    record.eventType === KPI_HISTORY_CODES.decisionType;
+
+export interface KpiDecisionRoundInput {
+    /** Планы «Звонок» / «Звонок по решению» по сделке (доработки — среди них). */
+    dealPlans: readonly KpiHistoryRecord[];
+    /** Свои планы «Звонок по решению» менеджера по сделке. */
+    ownDecisionPlans: readonly KpiHistoryRecord[];
+    managerId: number;
+}
 
 /**
- * Первый звонок по решению менеджера в этом заходе: с последнего плана
- * «Доработка» по сделке (любого сотрудника; не было — с начала истории)
- * этот менеджер звонок по решению не назначал. Откат в доработку открывает
- * новый заход; переданная сделка — у нового менеджера своих планов нет.
+ * Первый звонок по решению менеджера в этом заходе: своего плана «Звонок
+ * по решению» по сделке нет либо после последнего из них по сделке была
+ * «Доработка» (любого сотрудника). Откат в доработку открывает новый
+ * заход; переданная сделка — у нового менеджера своих планов нет.
  */
 export function isFirstDecisionCallInRound(
-    records: readonly KpiHistoryRecord[],
-    managerId: number,
+    input: KpiDecisionRoundInput,
 ): boolean {
-    for (const record of latestFirst(records)) {
-        if (isRefinePlanRecord(record)) return true;
-        if (
-            isDecisionCallPlanRecord(record) &&
-            record.responsibleId === managerId
-        ) {
-            return false;
-        }
-    }
-    return true;
+    const [lastOwn] = latestFirst(
+        [...input.dealPlans, ...input.ownDecisionPlans].filter(
+            record =>
+                isDecisionCallPlanRecord(record) &&
+                record.responsibleId === input.managerId,
+        ),
+    );
+    if (!lastOwn) return true;
+    const [lastRefine] = latestFirst(
+        input.dealPlans.filter(isRefinePlanRecord),
+    );
+    return lastRefine !== undefined && compareLatest(lastRefine, lastOwn) < 0;
 }

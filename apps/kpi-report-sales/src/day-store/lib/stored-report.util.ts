@@ -41,6 +41,7 @@ import {
     countTagIndicator,
     type ReportTagIndicatorColumn,
 } from '../../report/lib/report-tag-indicators.util';
+import { tagRowOf } from '../../report/lib/report-tag-rows.util';
 import {
     buildReportRow,
     type ReportRowCounts,
@@ -184,9 +185,7 @@ function storedRowCounts(
                 : [],
         ),
     );
-    const allRows = tagged.size
-        ? events.map(fact => breakdownRowOfValues(fact.tags, fact.clientType))
-        : [];
+    const allRows = tagged.size ? events.map(fact => tagRowOf(fact)) : [];
     return {
         actionCount: action => rowsOf(action).length,
         dueCount: innerCode => due.get(innerCode) ?? 0,

@@ -76,6 +76,9 @@ export const RECORD_SELECT = {
     eventAction: true,
     clientType: true,
     tags: true,
+    companyId: true,
+    leadId: true,
+    dealId: true,
 } as const satisfies Prisma.KpiEventFactSelect;
 
 type RecordRow = Prisma.KpiEventFactGetPayload<{
@@ -180,5 +183,8 @@ export function toRecord(row: RecordRow): KpiEventFactRecord {
         eventAction: row.eventAction,
         clientType: row.clientType,
         tags: tagsOf(row.tags),
+        companyId: row.companyId,
+        leadId: row.leadId,
+        dealId: row.dealId,
     };
 }

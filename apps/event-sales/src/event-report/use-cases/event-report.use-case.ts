@@ -140,6 +140,7 @@ export class EventReportUseCase {
         // (17.12.2026): одна читающая пачка на этом инстансе — до того, как
         // отчёт начнёт копить свои команды. Сбой — без этих признаков.
         await new EventReportKpiHistorySignsService(bitrix, portal).apply(ctx, {
+            enabled: () => this.settings.kpiHistorySignsEnabled(dto.domain),
             pauseDays: () => this.settings.takenToWorkPauseDays(dto.domain),
         });
         // Режим руководителя: пометка ставится до flow-сервисов — её читают

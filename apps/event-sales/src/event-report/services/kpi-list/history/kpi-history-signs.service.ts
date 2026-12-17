@@ -7,10 +7,12 @@ import {
 } from '@lib/portal-lib/pbx-domain/field/type/sales/event/pbx-sales-event-field.type';
 import type { EventReportContext } from '../../context/event-report.context';
 import { positiveId } from '../../deal/deal-notice.util';
+import { EEventReportEntityType } from '../../init/event-report-init.types';
 import {
     isDecisionCallPlan,
     wantsTakenToWorkHistory,
 } from '../event-report-kpi-signs';
+import { KpiHistoryListFields } from './kpi-history-list.fields';
 import { KpiHistoryReader } from './kpi-history.reader';
 import {
     isFirstDecisionCallInRound,
@@ -19,14 +21,27 @@ import {
 } from './kpi-history.rules';
 import {
     EventReportKpiHistorySigns,
+    KpiClientHistory,
+    NO_KPI_CLIENT_HISTORY,
     NO_KPI_HISTORY_SIGNS,
 } from './kpi-history.types';
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 /** Настройки портала для правил по истории — читаются, только если нужны. */
 export interface KpiHistorySignsOptions {
-    /** «Взят в работу»: дней без записей KPI (taken_to_work_pause_days); 0 — выкл. */
+    /** Рубильник kpi_history_signs_enabled: выключено — история не читается. */
+    enabled: () => Promise<boolean>;
+    /** «Взят в работу»: N дней (taken_to_work_pause_days); 0 — условия с днями выкл. */
     pauseDays: () => Promise<number>;
 }
+
+/**
+ * День, позже которого ищутся свои записи за N дней: на сутки шире окна
+ * (дата фильтра — без времени и в UTC), точная граница — в правиле.
+ */
+const ownSinceDay = (now: number, pauseDays: number): string =>
+    new Date(now - (pauseDays + 1) * DAY_MS).toISOString().slice(0, 10);
 
 /**
  * Автоматические признаки по истории клиента в «ОП KPI» — ДО записи
@@ -36,8 +51,9 @@ export interface KpiHistorySignsOptions {
  *    последней «Доработки» ({@link isFirstDecisionCallInRound}); сделки
  *    ещё нет (создаётся этим отчётом) — первый заход без запроса.
  *
- * История — одна пачка на инстансе отчёта ({@link KpiHistoryReader}), и
- * только когда отчёт под правило подходит. История не прочиталась —
+ * Только при включённом рубильнике портала и при поле «Признаки события» в
+ * списке KPI; история — одна пачка на инстансе отчёта ({@link KpiHistoryReader})
+ * и только когда отчёт под правило подходит. История не прочиталась —
  * признак по ней не ставится, отчёт уходит как обычно.
  *
  * Не @Injectable: инстанс Битрикса домена приходит в конструктор.
@@ -82,27 +98,48 @@ export class EventReportKpiHistorySignsService {
         if (companyId === null && !decision) return NO_KPI_HISTORY_SIGNS;
         const managerId = ctx.workResponsibleId;
         if (!(managerId > 0)) return NO_KPI_HISTORY_SIGNS;
-        const dealId = decision ? positiveId(ctx.currentBaseDeal?.ID) : null;
+        if (!(await options.enabled())) return NO_KPI_HISTORY_SIGNS;
+        // Нет списка, привязки или поля «Признаки события» — признак
+        // записать некуда, история не читается.
+        const fields = KpiHistoryListFields.from(this.portal);
+        if (!fields) return NO_KPI_HISTORY_SIGNS;
 
-        const history = await new KpiHistoryReader(
-            this.bitrix,
-            this.portal,
-        ).read({ companyId, dealId });
-        const reason: KpiNewClientReason | null =
-            companyId !== null && history.company !== null
-                ? newClientReason({
-                      records: history.company,
-                      managerId,
-                      now: ctx.nowDate.getTime(),
-                      pauseDays: Math.max(0, await options.pauseDays()),
-                      companyInRefusal: this.isCompanyInRefusal(ctx),
-                  })
-                : null;
+        const now = ctx.nowDate.getTime();
+        const dealId = decision ? positiveId(ctx.currentBaseDeal?.ID) : null;
+        const pauseDays =
+            companyId !== null ? Math.max(0, await options.pauseDays()) : 0;
+        const history: KpiClientHistory =
+            companyId !== null || dealId !== null
+                ? await new KpiHistoryReader(this.bitrix, this.portal).read(
+                      {
+                          companyId,
+                          dealId,
+                          managerId,
+                          ownSinceDay:
+                              pauseDays > 0
+                                  ? ownSinceDay(now, pauseDays)
+                                  : null,
+                      },
+                      fields,
+                  )
+                : NO_KPI_CLIENT_HISTORY;
+        const reason = this.takenToWorkReason(
+            ctx,
+            history,
+            companyId,
+            managerId,
+            pauseDays,
+        );
         const sentToDecision =
             decision &&
             (dealId === null ||
-                (history.deal !== null &&
-                    isFirstDecisionCallInRound(history.deal, managerId)));
+                (history.dealPlans !== null &&
+                    history.ownDecisionPlans !== null &&
+                    isFirstDecisionCallInRound({
+                        dealPlans: history.dealPlans,
+                        ownDecisionPlans: history.ownDecisionPlans,
+                        managerId,
+                    })));
         this.logger.log(
             `[${ctx.domain}] автопризнаки по истории: менеджер ${managerId}` +
                 (companyId !== null
@@ -115,6 +152,28 @@ export class EventReportKpiHistorySignsService {
         return { takenToWork: reason !== null, sentToDecision };
     }
 
+    /** «Взят в работу» по истории компании; не читалась или не прочиталась — null. */
+    private takenToWorkReason(
+        ctx: EventReportContext,
+        history: KpiClientHistory,
+        companyId: number | null,
+        managerId: number,
+        pauseDays: number,
+    ): KpiNewClientReason | null {
+        if (companyId === null || history.companyDone === null) return null;
+        // Своих записей за N дней не читали (N = 0) — пусто; не прочитались — нет признака.
+        const ownRecentDone = pauseDays > 0 ? history.ownRecentDone : [];
+        if (ownRecentDone === null) return null;
+        return newClientReason({
+            companyDone: history.companyDone,
+            ownRecentDone,
+            managerId,
+            now: ctx.nowDate.getTime(),
+            pauseDays,
+            companyInRefusal: this.isCompanyInRefusal(ctx),
+        });
+    }
+
     /**
      * Статус работы компании перед отчётом — «Отказ» (поле «ОП Статус
      * Работы» карточки, пункт по коду: id у порталов свои). Компания
@@ -123,7 +182,7 @@ export class EventReportKpiHistorySignsService {
     private isCompanyInRefusal(ctx: EventReportContext): boolean {
         const company = ctx.company as Record<string, unknown> | null;
         const field = this.portal.getEntityFieldByCode(
-            'company',
+            EEventReportEntityType.COMPANY,
             PBX_SALES_EVENT_FIELD_CODES.op_work_status,
         );
         if (!company || !field) return false;

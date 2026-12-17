@@ -53,6 +53,13 @@ export interface KpiEventFactRecord {
     eventAction: string;
     clientType: string | null;
     tags: string[];
+    /**
+     * Привязки записи (первые по типу): по ним колонки автоматических
+     * признаков считают различных клиентов и сделки.
+     */
+    companyId: number | null;
+    leadId: number | null;
+    dealId: number | null;
 }
 
 /**

@@ -15,6 +15,7 @@ import {
     type ReportDueFields,
 } from './report-due.util';
 import type { ReportBreakdownFields } from './report-breakdown.util';
+import type { ReportBindingFields } from './report-tag-rows.util';
 import {
     withExtraColumns,
     type ReportExtraColumnsOptions,
@@ -44,6 +45,8 @@ export interface KpiListReportFields {
     due: ReportDueFields;
     /** Поля подколонок: признаки события и тип клиента записи. */
     breakdown: ReportBreakdownFields;
+    /** Привязки записи — для колонок автоматических признаков. */
+    bindings: ReportBindingFields;
 }
 
 /**
@@ -80,6 +83,12 @@ export function findKpiListReportFields(
             tags: listElementFieldOf(byCode.get(EnumSalesKpiFieldCode.tags)),
             clientType: listElementFieldOf(
                 byCode.get(EnumSalesKpiFieldCode.client_type),
+            ),
+        },
+        bindings: {
+            crm: listElementFieldOf(byCode.get(EnumSalesKpiFieldCode.crm)),
+            company: listElementFieldOf(
+                byCode.get(EnumSalesKpiFieldCode.crm_company),
             ),
         },
     };

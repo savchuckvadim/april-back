@@ -34,6 +34,7 @@ const LIST = {
         { code: 'sales_kpi_event_date', bitrixCamelId: 'PROPERTY_103' },
         { code: 'sales_kpi_tags', bitrixCamelId: 'PROPERTY_110' },
         { code: 'sales_kpi_client_type', bitrixCamelId: 'PROPERTY_111' },
+        { code: 'sales_kpi_crm', bitrixCamelId: 'PROPERTY_112' },
     ],
 };
 
@@ -54,6 +55,17 @@ const row = (
     ...(clientType ? { PROPERTY_111: { [`9${id}`]: clientType } } : {}),
 });
 
+/** Запись с привязками CRM (`CO_…`, `D_…`). */
+const bound = (
+    id: number,
+    tags: string[],
+    clientType: string | undefined,
+    refs: string[],
+): ListElementRow => ({
+    ...row(id, tags, clientType),
+    PROPERTY_112: Object.fromEntries(refs.map((ref, i) => [`${id}${i}`, ref])),
+});
+
 const ROWS: Record<string, ListElementRow[]> = {
     bd_user_1_call_done: [
         row(1, ['taken_to_work'], 'state'),
@@ -66,12 +78,14 @@ const ROWS: Record<string, ListElementRow[]> = {
     ],
     // Записи сотрудника с автоматическими признаками (любой тип и действие).
     tg_user_1: [
-        row(6, ['taken_to_work'], 'state'),
-        row(7, ['taken_to_work'], 'ip'),
-        row(8, ['taken_to_work', 'law_forum'], 'layer'),
+        bound(6, ['taken_to_work'], 'state', ['CO_1']),
+        bound(7, ['taken_to_work'], 'ip', ['CO_2', 'D_3']),
+        // Тот же клиент второй записью (лид в работу + отчёт по ХО) — один.
+        bound(8, ['taken_to_work', 'law_forum'], 'layer', ['CO_2']),
         row(9, ['taken_to_work'], undefined),
-        row(10, ['sent_to_decision'], 'commerc'),
-        row(11, ['sent_to_decision'], 'state'),
+        bound(10, ['sent_to_decision'], 'commerc', ['CO_1', 'D_5']),
+        bound(11, ['sent_to_decision'], 'state', ['CO_1', 'D_5']),
+        bound(12, ['sent_to_decision'], 'state', ['CO_4', 'D_6']),
     ],
 };
 
@@ -265,7 +279,12 @@ describe('ReportKpiUseCase: «Взято в работу» и «На решен�
             '<PROPERTY_103': main['<PROPERTY_103'],
             '=PROPERTY_110': ['taken_to_work', 'sent_to_decision'],
         });
-        expect(tg[0][2].select).toEqual(['ID', 'PROPERTY_110', 'PROPERTY_111']);
+        expect(tg[0][2].select).toEqual([
+            'ID',
+            'PROPERTY_110',
+            'PROPERTY_111',
+            'PROPERTY_112',
+        ]);
     });
 
     it('счёт: всего, бюджет, коммерция (ИП и адвокаты — коммерция), «На решение»; колонки в конце', async () => {
@@ -275,9 +294,11 @@ describe('ReportKpiUseCase: «Взято в работу» и «На решен�
         });
         const count = new Map(kpi.map(item => [item.id, item.count]));
 
-        expect(count.get('taken_to_work')).toBe(4);
+        // Различные клиенты: CO_1, CO_2 (две записи), запись без привязки.
+        expect(count.get('taken_to_work')).toBe(3);
         expect(count.get('taken_to_work__ct__state')).toBe(1);
-        expect(count.get('taken_to_work__ct__commerc')).toBe(2);
+        expect(count.get('taken_to_work__ct__commerc')).toBe(1);
+        // Различные сделки: D_5 (две записи) и D_6.
         expect(count.get('sent_to_decision')).toBe(2);
         expect(kpi.slice(-5).map(item => item.id)).toEqual([
             'taken_to_work',

@@ -131,7 +131,9 @@ export class BitrixCore {
      * см. bitrix-call-context и bitrix-request-profile); `retries` задаёт
      * число повторов явно, если вызывающему нужно своё. Таймаут попытки
      * работа может задать сама (`requestTimeoutMs` контекста) — так очередь
-     * отчёта «Звонков» ждёт пачку записи дольше, чем открытие карточки.
+     * отчёта «Звонков» ждёт пачку записи дольше, чем открытие карточки; число
+     * повторов — тоже (`requestRetries` контекста; явный `retries` главнее):
+     * необязательное чтение не держит отчёт повторами.
      *
      * Каждая попытка заново проходит ограничитель и семафор. Слот семафора
      * освобождается ДО паузы перед повтором: раньше повтор вызывался
@@ -147,7 +149,7 @@ export class BitrixCore {
         const context = getBitrixCallContext();
         const profile = BITRIX_REQUEST_PROFILES[context.callClass];
         const timeoutMs = context.requestTimeoutMs ?? profile.timeoutMs;
-        let retriesLeft = retries ?? profile.retries;
+        let retriesLeft = retries ?? context.requestRetries ?? profile.retries;
         const totalAttempts = retriesLeft + 1;
         let attempt = 0;
 

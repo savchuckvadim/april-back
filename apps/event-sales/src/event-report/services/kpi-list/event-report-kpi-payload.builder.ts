@@ -118,6 +118,9 @@ export const EVENT_TYPE_TO_KPI_ITEM: Record<
     document: 'call',
 };
 
+/** Разделитель пометки доработки и имени записи: «Доработка: Договор». */
+const REFINE_MARK_SEPARATOR = ': ';
+
 /**
  * Пометка доработки в имени записи: тип в KPI — общий «call», и без
  * префикса запись «Доработка» в сводке неотличима от обычного звонка.
@@ -136,8 +139,23 @@ function withRefineMark(
     const trimmed = name.trim();
     const typeName = eventTypeName('refine');
     return trimmed && trimmed.toLowerCase() !== typeName.toLowerCase()
-        ? `${typeName}: ${trimmed}`
+        ? `${typeName}${REFINE_MARK_SEPARATOR}${trimmed}`
         : typeName;
+}
+
+/**
+ * Название записи несёт пометку доработки ровно в том виде, в каком её
+ * ставит {@link withRefineMark}: «Доработка» или «Доработка: <имя>». Иное
+ * название, начинающееся со слова (план «Звонок» «Доработка договора»), —
+ * не доработка.
+ */
+export function isRefineMarkedName(name: string): boolean {
+    const trimmed = name.trim();
+    const mark = eventTypeName('refine');
+    return (
+        trimmed === mark ||
+        trimmed.startsWith(`${mark}${REFINE_MARK_SEPARATOR}`)
+    );
 }
 
 /**

@@ -66,6 +66,9 @@ const record = (eventAction: string): KpiEventFactRecord => ({
     eventAction,
     clientType: null,
     tags: [],
+    companyId: null,
+    leadId: null,
+    dealId: null,
 });
 
 const FACTS: StoredReportFacts = {

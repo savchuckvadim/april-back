@@ -102,6 +102,7 @@ export class DeferredFlowContextFactory {
         // «Взят в работу» и «На решение» по истории клиента — как у
         // обычного flow: KPI браузер не писал, история ещё прежняя.
         await new EventReportKpiHistorySignsService(bitrix, portal).apply(ctx, {
+            enabled: () => this.resolveKpiHistorySignsEnabled(domain),
             pauseDays: () => this.resolveTakenToWorkPauseDays(domain),
         });
 
@@ -162,6 +163,28 @@ export class DeferredFlowContextFactory {
                     `без каталога (${(error as Error).message})`,
             );
             return [];
+        }
+    }
+
+    /**
+     * Рубильник автопризнаков по истории (`kpi_history_signs_enabled`);
+     * настройки недоступны — выключено.
+     */
+    private async resolveKpiHistorySignsEnabled(
+        domain: string,
+    ): Promise<boolean> {
+        try {
+            const settings = await this.appSettings.resolve(
+                domain,
+                EnumPortalAppCode.eventSales,
+            );
+            return settings.kpiHistorySignsEnabled === true;
+        } catch (error) {
+            this.logger.warn(
+                `[deferred] настройки ${domain} недоступны — автопризнаки по ` +
+                    `истории выключены (${(error as Error).message})`,
+            );
+            return false;
         }
     }
 

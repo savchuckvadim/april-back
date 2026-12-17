@@ -8,9 +8,9 @@ import type { KpiHistoryRecord } from '../services/kpi-list/history/kpi-history.
 
 /**
  * Правила автоматических признаков по истории клиента в «ОП KPI»
- * (решения владельца 17.12.2026): «Взят в работу» — компания новая для
- * менеджера; «На решение» — первый звонок по решению в заходе после
- * последней доработки.
+ * (решения владельца 17.12.2026, ревью): «Взят в работу» — компания новая
+ * для менеджера по записям «состоялся»; «На решение» — первый звонок по
+ * решению в заходе после последней доработки.
  */
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = Date.UTC(2026, 11, 17, 9);
@@ -28,13 +28,20 @@ const record = (over: Partial<KpiHistoryRecord> = {}): KpiHistoryRecord => ({
     title: 'Звонок',
     ...over,
 });
+const failDone = (over: Partial<KpiHistoryRecord> = {}): KpiHistoryRecord =>
+    record({ eventType: 'ev_fail', workStatus: 'op_status_fail', ...over });
 
 const reason = (
-    records: KpiHistoryRecord[],
-    over: Partial<{ pauseDays: number; companyInRefusal: boolean }> = {},
+    companyDone: KpiHistoryRecord[],
+    over: Partial<{
+        ownRecentDone: KpiHistoryRecord[];
+        pauseDays: number;
+        companyInRefusal: boolean;
+    }> = {},
 ) =>
     newClientReason({
-        records,
+        companyDone,
+        ownRecentDone: over.ownRecentDone ?? [],
         managerId: ME,
         now: NOW,
         pauseDays: over.pauseDays ?? 90,
@@ -42,16 +49,13 @@ const reason = (
     });
 
 describe('kpi-history.rules — «Взят в работу»: компания новая для менеджера', () => {
-    it('последнюю запись сделал другой, своих записей за N дней нет — новая (передача клиента)', () => {
+    it('передача клиента: последнюю состоявшуюся запись сделал другой, своих нет — новая', () => {
         expect(
-            reason([
-                record({ responsibleId: ME, at: NOW - 120 * DAY }),
-                record({ responsibleId: OTHER, at: NOW - 2 * DAY }),
-            ]),
+            reason([record({ responsibleId: OTHER, at: NOW - 2 * DAY })]),
         ).toBe(KPI_NEW_CLIENT_REASON.otherManager);
     });
 
-    it('своя запись моложе N дней — не новая, даже если последнюю сделал другой', () => {
+    it('своя состоявшаяся запись моложе N дней — не новая, даже если последнюю сделал другой', () => {
         expect(
             reason([
                 record({ responsibleId: ME, at: NOW - 30 * DAY }),
@@ -60,46 +64,70 @@ describe('kpi-history.rules — «Взят в работу»: компания �
         ).toBeNull();
     });
 
-    it('последняя запись своя — не новая, даже если раньше работал другой', () => {
+    it('своя свежая запись найдена точной выборкой (в странице по компании её нет) — не новая', () => {
+        expect(
+            reason([record({ responsibleId: OTHER, at: NOW - 2 * DAY })], {
+                ownRecentDone: [
+                    record({ responsibleId: ME, at: NOW - 60 * DAY }),
+                ],
+            }),
+        ).toBeNull();
+    });
+
+    it('свои недозвоны, планы и переносы не считаются: ни «своими записями», ни «последней»', () => {
+        expect(
+            reason(
+                [
+                    record({ responsibleId: OTHER, at: NOW - 10 * DAY }),
+                    record({ action: 'act_noresult_fail', at: NOW - DAY }),
+                ],
+                {
+                    ownRecentDone: [
+                        record({ action: 'plan', at: NOW - 3 * DAY }),
+                        record({ action: 'pound', at: NOW - 2 * DAY }),
+                    ],
+                },
+            ),
+        ).toBe(KPI_NEW_CLIENT_REASON.otherManager);
+    });
+
+    it('первый звонок — недозвон, второй состоялся: состоявшихся записей нет — новая', () => {
+        expect(
+            reason([], {
+                ownRecentDone: [],
+            }),
+        ).toBe(KPI_NEW_CLIENT_REASON.noRecords);
+    });
+
+    it('компания в отказе по статусу карточки — новая всегда, и со своей свежей записью', () => {
+        expect(
+            reason([record({ at: NOW - 7 * DAY })], { companyInRefusal: true }),
+        ).toBe(KPI_NEW_CLIENT_REASON.refusal);
+    });
+
+    it('свой клиент из отказа через неделю (последняя состоявшаяся — отказ) — новая', () => {
+        expect(
+            reason([failDone({ responsibleId: ME, at: NOW - 7 * DAY })]),
+        ).toBe(KPI_NEW_CLIENT_REASON.refusal);
+    });
+
+    it('отказ раньше, а последняя состоявшаяся — уже в работе — не отказ', () => {
         expect(
             reason([
-                record({ responsibleId: OTHER, at: NOW - 30 * DAY }),
-                record({ responsibleId: ME, at: NOW - 2 * DAY }),
+                failDone({ responsibleId: OTHER, at: NOW - 20 * DAY }),
+                record({ responsibleId: ME, at: NOW - 3 * DAY }),
             ]),
         ).toBeNull();
     });
 
-    it('компания в отказе по статусу карточки — новая; со своей свежей записью — нет', () => {
-        expect(
-            reason([record({ responsibleId: OTHER })], {
-                companyInRefusal: true,
-            }),
-        ).toBe(KPI_NEW_CLIENT_REASON.refusal);
-        expect(reason([record()], { companyInRefusal: true })).toBeNull();
-    });
-
-    it('последняя запись по компании — отказная — новая', () => {
-        expect(
-            reason([
-                record({ responsibleId: OTHER, at: NOW - 10 * DAY }),
-                record({
-                    responsibleId: OTHER,
-                    at: NOW - 3 * DAY,
-                    eventType: 'ev_fail',
-                    workStatus: 'op_status_fail',
-                }),
-            ]),
-        ).toBe(KPI_NEW_CLIENT_REASON.refusal);
-    });
-
-    it('по компании никто не работал N дней и дольше — новая; меньше — нет', () => {
+    it('по компании никто не работал N дней и дольше — новая; меньше — своя запись держит', () => {
         expect(reason([record({ at: NOW - 90 * DAY })])).toBe(
             KPI_NEW_CLIENT_REASON.pause,
         );
         expect(reason([record({ at: NOW - 89 * DAY })])).toBeNull();
     });
 
-    it('N = 0: «давно без записей» не действует, свои записи не ограничивают (как до 17.12)', () => {
+    it('N = 0: «давно без записей» не действует, свои записи не ограничивают', () => {
         expect(
             reason([record({ at: NOW - 400 * DAY })], { pauseDays: 0 }),
         ).toBeNull();
@@ -137,7 +165,10 @@ describe('kpi-history.rules — «Взят в работу»: компания �
             const managerId = step % 2 === 0 ? ME : OTHER;
             const now = NOW - (20 - step * 2) * DAY;
             const found = newClientReason({
-                records: history,
+                companyDone: history,
+                ownRecentDone: history.filter(
+                    item => item.responsibleId === managerId,
+                ),
                 managerId,
                 now,
                 pauseDays: 90,
@@ -152,8 +183,8 @@ describe('kpi-history.rules — «Взят в работу»: компания �
 
 const plan = (over: Partial<KpiHistoryRecord>): KpiHistoryRecord =>
     record({ action: 'plan', ...over });
-const refinePlan = (at: number, responsibleId = OTHER) =>
-    plan({ eventType: 'call', title: 'Доработка: Договор', at, responsibleId });
+const refinePlan = (at: number, title = 'Доработка: Договор') =>
+    plan({ eventType: 'call', title, at, responsibleId: OTHER });
 const decisionPlan = (at: number, responsibleId = ME) =>
     plan({
         eventType: 'call_in_progress',
@@ -162,70 +193,69 @@ const decisionPlan = (at: number, responsibleId = ME) =>
         responsibleId,
     });
 
+const firstInRound = (
+    dealPlans: KpiHistoryRecord[],
+    ownDecisionPlans: KpiHistoryRecord[] = [],
+) => isFirstDecisionCallInRound({ dealPlans, ownDecisionPlans, managerId: ME });
+
 describe('kpi-history.rules — «На решение»: первый звонок по решению в заходе', () => {
-    it('по сделке звонков по решению не было — первый', () => {
-        expect(
-            isFirstDecisionCallInRound([record({ eventType: 'call' })], ME),
-        ).toBe(true);
+    it('своих звонков по решению по сделке не было — первый', () => {
+        expect(firstInRound([refinePlan(NOW - 5 * DAY)])).toBe(true);
     });
 
-    it('повторный в том же заходе — не первый', () => {
-        expect(
-            isFirstDecisionCallInRound([decisionPlan(NOW - 3 * DAY)], ME),
-        ).toBe(false);
+    it('повторный в том же заходе (свой план найден точной выборкой) — не первый', () => {
+        expect(firstInRound([], [decisionPlan(NOW - 3 * DAY)])).toBe(false);
     });
 
     it('после доработки снова на решение — первый', () => {
         expect(
-            isFirstDecisionCallInRound(
-                [decisionPlan(NOW - 10 * DAY), refinePlan(NOW - 5 * DAY)],
-                ME,
+            firstInRound(
+                [refinePlan(NOW - 5 * DAY)],
+                [decisionPlan(NOW - 10 * DAY)],
             ),
         ).toBe(true);
     });
 
-    it('доработка была раньше прошлого звонка по решению — повтор', () => {
+    it('доработка была раньше своего звонка по решению — повтор', () => {
         expect(
-            isFirstDecisionCallInRound(
+            firstInRound(
                 [refinePlan(NOW - 10 * DAY), decisionPlan(NOW - 5 * DAY)],
-                ME,
+                [decisionPlan(NOW - 5 * DAY)],
             ),
         ).toBe(false);
     });
 
     it('переданная сделка: звонок по решению назначал прежний менеджер — у нового первый', () => {
-        expect(
-            isFirstDecisionCallInRound(
-                [decisionPlan(NOW - 3 * DAY, OTHER)],
-                ME,
-            ),
-        ).toBe(true);
+        expect(firstInRound([decisionPlan(NOW - 3 * DAY, OTHER)])).toBe(true);
     });
 
-    it('обычный план «Звонок» без пометки доработки заход не открывает', () => {
+    it('план «Звонок» с названием «Доработка договора» — не доработка, заход не открывает', () => {
         expect(
-            isFirstDecisionCallInRound(
-                [
-                    decisionPlan(NOW - 10 * DAY),
-                    plan({ eventType: 'call', title: 'Звонок', at: NOW - DAY }),
-                ],
-                ME,
+            firstInRound(
+                [refinePlan(NOW - DAY, 'Доработка договора')],
+                [decisionPlan(NOW - 10 * DAY)],
             ),
         ).toBe(false);
     });
 
+    it('доработка без имени («Доработка») — доработка', () => {
+        expect(
+            firstInRound(
+                [refinePlan(NOW - DAY, 'Доработка')],
+                [decisionPlan(NOW - 10 * DAY)],
+            ),
+        ).toBe(true);
+    });
+
     it('перенос звонка по решению — не назначение', () => {
         expect(
-            isFirstDecisionCallInRound(
-                [
-                    record({
-                        eventType: 'call_in_progress',
-                        action: 'pound',
-                        at: NOW - DAY,
-                    }),
-                ],
-                ME,
-            ),
+            firstInRound([
+                record({
+                    eventType: 'call_in_progress',
+                    action: 'pound',
+                    at: NOW - DAY,
+                }),
+            ]),
         ).toBe(true);
     });
 });

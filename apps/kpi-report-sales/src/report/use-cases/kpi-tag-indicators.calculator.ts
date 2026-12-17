@@ -9,10 +9,11 @@ import {
     KPI_REPORT_BREAKDOWN_ROWS_CAP,
     KPI_REPORT_TAG_INDICATORS_BATCH_CONTEXT,
 } from '../constants/report-queue.const';
+import type { ReportBreakdownFields } from '../lib/report-breakdown.util';
 import {
-    breakdownRowOf,
-    type ReportBreakdownFields,
-} from '../lib/report-breakdown.util';
+    tagRowOfListElement,
+    type ReportBindingFields,
+} from '../lib/report-tag-rows.util';
 import {
     countTagIndicator,
     tagIndicatorTags,
@@ -31,6 +32,8 @@ export interface KpiTagIndicatorsInput {
     /** Колонки признаков строки; пусто — считать нечего, запросов нет. */
     columns: readonly ReportTagIndicatorColumn[];
     fields: ReportBreakdownFields;
+    /** Привязки записи: различные клиенты и сделки считаются по ним. */
+    bindings: ReportBindingFields;
     /** Фильтр «сотрудник × период» (тот же, что у остальных колонок). */
     filterOf(user: BXUserDto): Record<string, unknown>;
     /** Сюда — колонки, посчитанные по неполной выборке (для сверки хранилища). */
@@ -62,9 +65,11 @@ export class KpiTagIndicatorsCalculator {
         const select = [
             'ID',
             tags.filterKey,
-            ...(input.fields.clientType
-                ? [input.fields.clientType.filterKey]
-                : []),
+            ...[
+                input.fields.clientType,
+                input.bindings.crm,
+                input.bindings.company,
+            ].flatMap(field => (field ? [field.filterKey] : [])),
         ];
         const queries: ListElementsBatchQuery[] = input.departament.map(
             user => ({
@@ -98,7 +103,7 @@ export class KpiTagIndicatorsCalculator {
                 }
             }
             const rows = (result?.rows ?? []).map(row =>
-                breakdownRowOf(row, input.fields),
+                tagRowOfListElement(row, input.fields, input.bindings),
             );
             counts.set(
                 String(user.ID),

@@ -181,6 +181,9 @@ function storedFacts(rows: readonly ListElementRow[]): {
                       eventAction: fact.eventAction,
                       clientType: fact.clientType,
                       tags: fact.tags,
+                      companyId: fact.companyId,
+                      leadId: fact.leadId,
+                      dealId: fact.dealId,
                   },
               ]
             : [];
@@ -370,6 +373,7 @@ describe('buildStoredReport: счёт из хранилища = счёт отч�
                 date: at(4),
                 tags: ['taken_to_work'],
                 clientType: 'state',
+                crm: ['CO_5'],
             },
             {
                 id: 31,
@@ -379,6 +383,18 @@ describe('buildStoredReport: счёт из хранилища = счёт отч�
                 date: at(5),
                 tags: ['taken_to_work'],
                 clientType: 'fiz',
+                crm: ['CO_6'],
+            },
+            // Тот же клиент второй записью — одна единица.
+            {
+                id: 35,
+                type: 'call',
+                action: 'plan',
+                user: 7,
+                date: at(5),
+                tags: ['taken_to_work'],
+                clientType: 'fiz',
+                crm: ['CO_6'],
             },
             {
                 id: 32,
@@ -395,6 +411,17 @@ describe('buildStoredReport: счёт из хранилища = счёт отч�
                 user: 7,
                 date: at(6),
                 tags: ['sent_to_decision'],
+                crm: ['CO_5', 'D_9'],
+            },
+            // Та же сделка — одна единица «На решение».
+            {
+                id: 36,
+                type: 'call_in_progress',
+                action: 'plan',
+                user: 7,
+                date: at(7),
+                tags: ['sent_to_decision'],
+                crm: ['CO_5', 'D_9'],
             },
             // Вне периода — не считается.
             {
@@ -415,10 +442,12 @@ describe('buildStoredReport: счёт из хранилища = счёт отч�
         const count = (row: ReportData, code: string): number | undefined =>
             row.kpi.find(kpi => kpi.id === code)?.count;
 
+        // Различные клиенты: CO_5, CO_6 (две записи) и запись без привязки.
         expect(count(anna, 'taken_to_work')).toBe(3);
         expect(count(anna, 'taken_to_work__ct__state')).toBe(1);
         // Физлицо — коммерция по умолчанию; без типа — только во «всего».
         expect(count(anna, 'taken_to_work__ct__commerc')).toBe(1);
+        // Различные сделки: D_9 (две записи).
         expect(count(anna, 'sent_to_decision')).toBe(1);
         expect(count(boris, 'taken_to_work')).toBe(0);
     });
@@ -437,6 +466,9 @@ describe('buildStoredReport: счёт из хранилища = счёт отч�
             eventAction,
             clientType: null,
             tags: [],
+            companyId: null,
+            leadId: null,
+            dealId: null,
         });
         const [byId] = buildStoredReport(USER_IDS, plan, {
             // 22 — «Звонок», 12 — «Факт» в нынешнем слепке.
@@ -467,6 +499,9 @@ describe('buildStoredReport: счёт из хранилища = счёт отч�
             eventAction,
             clientType: null,
             tags: [],
+            companyId: null,
+            leadId: null,
+            dealId: null,
         });
         const [anna] = buildStoredReport(USER_IDS, plan, {
             events: [],

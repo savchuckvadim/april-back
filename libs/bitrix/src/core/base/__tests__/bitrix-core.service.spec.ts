@@ -1,7 +1,9 @@
 import { TelegramService } from '@lib/telegram/telegram.service';
 import {
+    BITRIX_CALL_CLASS,
     runAsBackground,
     runAsInteractive,
+    runWithBitrixCallContext,
 } from '../../context/bitrix-call-context';
 import {
     BitrixRateLimitTimeoutError,
@@ -151,6 +153,24 @@ describe('BitrixCore.request', () => {
             expect.objectContaining({ callClass: 'interactive' }),
             undefined,
         );
+    });
+
+    it('свои таймаут и «без повторов» из контекста: одна попытка, ошибка сразу наверх', async () => {
+        const { core, calls } = makeCore([timeoutError(), { result: 'ok' }]);
+
+        await expect(
+            runWithBitrixCallContext(
+                {
+                    callClass: BITRIX_CALL_CLASS.interactive,
+                    source: 'route',
+                    requestTimeoutMs: 12_000,
+                    requestRetries: 0,
+                },
+                () => core.request('batch', {}),
+            ),
+        ).rejects.toThrow('timeout');
+        expect(calls).toHaveLength(1);
+        expect(calls[0].timeout).toBe(12_000);
     });
 
     it('таймаут у менеджера: один быстрый повтор, а не полминуты паузы', async () => {

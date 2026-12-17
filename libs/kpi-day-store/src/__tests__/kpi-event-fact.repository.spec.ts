@@ -408,6 +408,9 @@ describe('KpiEventFactRepository: чтение для счёта', () => {
                     eventAction: 'done',
                     clientType: 'state',
                     tags: ['law_forum', 3],
+                    companyId: 700,
+                    leadId: null,
+                    dealId: 50,
                 },
             ]),
         );
@@ -430,6 +433,9 @@ describe('KpiEventFactRepository: чтение для счёта', () => {
                 eventAction: 'done',
                 clientType: 'state',
                 tags: ['law_forum'],
+                companyId: 700,
+                leadId: null,
+                dealId: 50,
             },
         ]);
         expect(

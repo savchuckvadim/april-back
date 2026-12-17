@@ -93,6 +93,25 @@ describe('EventReportSettingsResolver', () => {
         ).toEqual([]);
     });
 
+    it('автопризнаки по истории: только настоящее «да»; по умолчанию и при недоступных настройках — выключено', async () => {
+        expect(
+            await makeResolver({
+                kpiHistorySignsEnabled: true,
+            }).kpiHistorySignsEnabled('d'),
+        ).toBe(true);
+        expect(await makeResolver({}).kpiHistorySignsEnabled('d')).toBe(false);
+        expect(
+            await makeResolver({
+                kpiHistorySignsEnabled: 'true',
+            }).kpiHistorySignsEnabled('d'),
+        ).toBe(false);
+        expect(
+            await makeResolver(new Error('redis down')).kpiHistorySignsEnabled(
+                'd',
+            ),
+        ).toBe(false);
+    });
+
     it('«Взят в работу»: пауза из настройки; 0 — выключено; мусор и недоступность — 90', async () => {
         expect(
             await makeResolver({
