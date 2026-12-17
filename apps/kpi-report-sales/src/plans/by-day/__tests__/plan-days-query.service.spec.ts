@@ -23,7 +23,7 @@ const norm = (id: string, userId: number | null): PlanNormRecord => ({
     createdBy: null,
 });
 
-function makeService() {
+function makeService(sales: number[] | null = [25, 31, 40, 77]) {
     const periods = {
         enabled: jest.fn().mockResolvedValue(true),
         today: jest.fn().mockReturnValue('2026-12-16'),
@@ -43,12 +43,16 @@ function makeService() {
                 norm('common', null),
             ]),
     };
+    const roster = {
+        salesUserIdsOrNull: jest.fn().mockResolvedValue(sales),
+    };
     const service = new PlanDaysQueryService(
         periods as never,
         repository as never,
         {} as never,
+        roster as never,
     );
-    return { service, periods, repository };
+    return { service, periods, repository, roster };
 }
 
 describe('PlanDaysQueryService — нормы и календарь не перечитывают настройку', () => {
@@ -90,6 +94,29 @@ describe('PlanDaysQueryService — нормы и календарь не пер�
         expect(periods.enabled).not.toHaveBeenCalled();
     });
 
+    it('сейчас действует: сотрудники продаж периметра (чужие и не из продаж — нет); своя личная, остальным — общая', async () => {
+        const { service, roster } = makeService();
+
+        const list = await service.listNorms(DOMAIN, OP_PERIMETER);
+
+        expect(roster.salesUserIdsOrNull).toHaveBeenCalledWith(DOMAIN);
+        expect(list.acting).toEqual([
+            { userId: 25, code: CALLS, normId: 'own', source: 'personal' },
+            { userId: 31, code: CALLS, normId: 'common', source: 'common' },
+        ]);
+    });
+
+    it('сейчас действует: структура не прочиталась — те, у кого личные нормы в периметре; список норм не падает', async () => {
+        const { service } = makeService(null);
+
+        const list = await service.listNorms(DOMAIN, OP_PERIMETER);
+
+        expect(list.acting).toEqual([
+            { userId: 25, code: CALLS, normId: 'own', source: 'personal' },
+        ]);
+        expect(list.norms).toHaveLength(2);
+    });
+
     it('ответы «выключено» — без базы, расчёта и права', () => {
         const { service, periods, repository } = makeService();
 
@@ -97,6 +124,7 @@ describe('PlanDaysQueryService — нормы и календарь не пер�
             enabled: false,
             today: '2026-12-16',
             norms: [],
+            acting: [],
         });
         expect(service.disabledCalendar('2026-12')).toMatchObject({
             enabled: false,

@@ -7,8 +7,16 @@
  * Первый перенос: значение поля сотрудника становится его ЛИЧНОЙ месячной
  * нормой «действует всегда» со ставкой прежнего счёта (месячная норма
  * делится по рабочим дням месяца — полный месяц без отсутствий даёт ровно
- * прежнюю ставку, прошлые месяцы не меняются). Общих норм перенос не
- * создаёт: у кого поле пустое — норм нет, плана как не было, так и нет.
+ * прежнюю ставку, прошлые месяцы не меняются). У кого поле пустое — норм
+ * нет, плана как не было, так и нет.
+ *
+ * Одна общая норма вместо личных: если у ВСЕХ сотрудников ростера
+ * (активные сотрудники продаж) по показателю одно и то же заданное
+ * значение — переносится одна норма «для всех» «действует всегда», личные
+ * не заводятся (кроме тех, у кого вне ростера значение другое — им своя
+ * личная, чтобы их прошлые месяцы не поменялись). Хоть у одного из
+ * ростера пусто или другое — только личные, как раньше: иначе пустые
+ * получили бы чужую норму. Ростер пуст или неизвестен — только личные.
  */
 import { planMonthlyRate } from '../../domain/plan-period.util';
 import {
@@ -83,35 +91,92 @@ const isTransferable = (
     value: number | null | undefined,
 ): value is number => isPlannedFieldValue(value) && isPlanUserId(userId);
 
+/** Значение поля сотрудника по показателю; нет сотрудника или поля — null. */
+const fieldValueOf = (
+    byUser: ReadonlyMap<number, PlanUserTargetsDto>,
+    userId: number,
+    code: PlanIndicatorCode,
+): number | null =>
+    byUser.get(userId)?.values.find(item => item.code === code)?.value ?? null;
+
 /**
- * Значения полей → личные нормы первого переноса. Пустое, не число или
- * ≤ 0 — плана не было, нормы нет; вне integer-поля — пропуск.
+ * Показатели, по которым у ВСЕХ сотрудников ростера одно и то же
+ * переносимое значение поля, → это значение. Ростер пуст — пусто; хоть у
+ * одного пусто, ноль или другое — показателя нет. Порядок — как в полях.
+ */
+export function legacyCommonValues(
+    users: readonly PlanUserTargetsDto[],
+    roster: readonly number[],
+): Map<PlanIndicatorCode, number> {
+    const common = new Map<PlanIndicatorCode, number>();
+    const [first] = roster;
+    if (first === undefined) return common;
+    const byUser = new Map(users.map(user => [user.userId, user]));
+    const codes = new Set(users.flatMap(user => user.values.map(v => v.code)));
+    for (const code of codes) {
+        const value = fieldValueOf(byUser, first, code);
+        if (!isTransferable(first, value)) continue;
+        const same = roster.every(
+            userId =>
+                isPlanUserId(userId) &&
+                fieldValueOf(byUser, userId, code) === value,
+        );
+        if (same) common.set(code, value);
+    }
+    return common;
+}
+
+/** Норма переноса «действует всегда» — месячная ставка прежнего счёта. */
+const legacyDraft = (
+    userId: number | null,
+    code: PlanIndicatorCode,
+    value: number,
+    config: PlanPeriodConfig,
+    createdBy: number | null,
+): PlanNormDraft => ({
+    userId,
+    code,
+    unit: PLAN_NORM_PERIOD_UNIT.month,
+    value: legacyMonthlyRate(value, config, code),
+    validFrom: PLAN_NORMS_BEGINNING,
+    createdBy,
+});
+
+/**
+ * Значения полей → нормы первого переноса. Пустое, не число или ≤ 0 —
+ * плана не было, нормы нет; вне integer-поля — пропуск. `roster` —
+ * активные сотрудники продаж: по показателю, где у всех них одно значение
+ * (`legacyCommonValues`), — одна общая норма первой, а личная — только у
+ * тех, у кого значение другое (они вне ростера). Без ростера — только
+ * личные.
  */
 export function legacyNormDrafts(
     users: readonly PlanUserTargetsDto[],
     config: PlanPeriodConfig,
     createdBy: number | null,
+    roster: readonly number[] = [],
 ): PlanNormDraft[] {
-    return users.flatMap(user =>
+    const common = legacyCommonValues(users, roster);
+    const commonDrafts = [...common].map(([code, value]) =>
+        legacyDraft(null, code, value, config, createdBy),
+    );
+    const personal = users.flatMap(user =>
         user.values.flatMap(item =>
-            isTransferable(user.userId, item.value)
+            isTransferable(user.userId, item.value) &&
+            common.get(item.code) !== item.value
                 ? [
-                      {
-                          userId: user.userId,
-                          code: item.code,
-                          unit: PLAN_NORM_PERIOD_UNIT.month,
-                          value: legacyMonthlyRate(
-                              item.value,
-                              config,
-                              item.code,
-                          ),
-                          validFrom: PLAN_NORMS_BEGINNING,
+                      legacyDraft(
+                          user.userId,
+                          item.code,
+                          item.value,
+                          config,
                           createdBy,
-                      },
+                      ),
                   ]
                 : [],
         ),
     );
+    return [...commonDrafts, ...personal];
 }
 
 /** Сотрудников, у которых перенос нашёл хоть один план. */

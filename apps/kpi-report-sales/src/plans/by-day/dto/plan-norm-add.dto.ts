@@ -4,41 +4,24 @@ import {
     ArrayMaxSize,
     ArrayMinSize,
     IsArray,
-    IsIn,
     IsInt,
-    IsISO8601,
-    IsNumber,
     IsOptional,
     IsPositive,
-    IsString,
-    Matches,
     Max,
-    Min,
     ValidateIf,
 } from 'class-validator';
 import {
-    PLAN_INDICATOR_CODE_LIST,
-    type PlanIndicatorCode,
-} from '../../constants/plan-indicators.const';
-import {
     PLAN_INT_MAX,
     PLAN_NORM_ADD_USERS_MAX,
-    PLAN_NORM_PERIOD_UNITS,
-    PLAN_NORM_VALUE_MAX,
-    PLAN_VALUE_DECIMALS,
-    type PlanNormPeriodUnit,
 } from '../constants/plan-days.const';
 import { PLAN_VALIDATION_MESSAGES as MESSAGES } from '../constants/plan-validation-messages.const';
-import {
-    PLAN_DAY_PATTERN,
-    PlanEditorRequestDto,
-    trimValue,
-    uniqueItems,
-} from './plan-days-common.dto';
+import { uniqueItems } from './plan-days-common.dto';
 import { IsWithoutPlanNormUserId } from './plan-norm-targets.validator';
+import { PlanNormVersionRequestDto } from './plan-norm-version.dto';
 import { PlanNormDto } from './plan-norms.dto';
 
-export class PlanNormAddRequestDto extends PlanEditorRequestDto {
+/** Новая версия нормы: кому (сотрудник, список или «для всех») и что. */
+export class PlanNormAddRequestDto extends PlanNormVersionRequestDto {
     @ApiPropertyOptional({
         description:
             'Bitrix ID сотрудника для личной нормы (до 2 147 483 647). Не ' +
@@ -83,59 +66,6 @@ export class PlanNormAddRequestDto extends PlanEditorRequestDto {
     @IsPositive({ each: true, message: MESSAGES.normUserIdsList })
     @Max(PLAN_INT_MAX, { each: true, message: MESSAGES.normUserIdsList })
     userIds?: number[];
-
-    @ApiProperty({
-        description: 'Код планового показателя.',
-        enum: PLAN_INDICATOR_CODE_LIST,
-        example: 'calls_done',
-    })
-    @IsIn(PLAN_INDICATOR_CODE_LIST)
-    code: PlanIndicatorCode;
-
-    @ApiProperty({
-        description: 'Срок нормы (на какой период задано значение).',
-        enum: PLAN_NORM_PERIOD_UNITS,
-        example: 'week',
-    })
-    @IsString()
-    @IsIn(PLAN_NORM_PERIOD_UNITS)
-    periodUnit: PlanNormPeriodUnit;
-
-    @ApiProperty({
-        description:
-            'Значение нормы на срок: от 0 до 2 147 483 647 (потолок ' +
-            'integer-поля плана пользователя, куда норму пишет зеркало), ' +
-            'до двух знаков после точки.',
-        type: Number,
-        minimum: 0,
-        maximum: PLAN_NORM_VALUE_MAX,
-        example: 120,
-    })
-    @IsNumber(
-        {
-            allowNaN: false,
-            allowInfinity: false,
-            maxDecimalPlaces: PLAN_VALUE_DECIMALS,
-        },
-        { message: MESSAGES.normValueNumber },
-    )
-    @Min(0, { message: MESSAGES.normValueMin })
-    @Max(PLAN_NORM_VALUE_MAX, { message: MESSAGES.normValueMax })
-    value: number;
-
-    @ApiProperty({
-        description:
-            'С какого дня действует новая версия (YYYY-MM-DD). Прошлая дата ' +
-            'допустима: план прошлых дней пересчитается (правка задним ' +
-            'числом).',
-        type: String,
-        example: '2026-12-01',
-    })
-    @Transform(trimValue)
-    @IsString()
-    @Matches(PLAN_DAY_PATTERN, { message: MESSAGES.normValidFromFormat })
-    @IsISO8601({ strict: true }, { message: MESSAGES.normValidFromMissing })
-    validFrom: string;
 }
 
 export class PlanNormAddResponseDto {

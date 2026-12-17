@@ -77,6 +77,14 @@ export const PLAN_VALIDATION_MESSAGES = {
     normUserIdsWithUserId:
         'Укажите либо одного сотрудника, либо список сотрудников — не то и ' +
         'другое сразу',
+    /** Исключения общей нормы (norms/apply-common, keepUserIds). */
+    normKeepUserIdsList:
+        'Исключения — список номеров сотрудников в Битриксе, целых от 1 до ' +
+        formatPlanNumber(PLAN_INT_MAX),
+    normKeepUserIdsMax:
+        'Исключений — не больше ' +
+        formatPlanNumber(PLAN_NORM_ADD_USERS_MAX) +
+        ' сотрудников за раз',
 
     /** Правка числа на день (overrides/save). */
     overrideValueNumber: notNumber('План на день'),

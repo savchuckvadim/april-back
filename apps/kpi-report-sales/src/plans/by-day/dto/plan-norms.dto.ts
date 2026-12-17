@@ -15,6 +15,7 @@ import {
     type PlanNormStatus,
 } from '../domain/plan-norm-status.util';
 import { PlanEditorRequestDto } from './plan-days-common.dto';
+import { PlanNormActingDto } from './plan-norm-acting.dto';
 
 /** Версия нормы плана (строка kpi_plan_norms). */
 export class PlanNormDto {
@@ -172,6 +173,18 @@ export class PlanNormsListResponseDto {
         type: [PlanNormDto],
     })
     norms: PlanNormDto[];
+
+    @ApiProperty({
+        description:
+            'Что действует сегодня (портала): по каждому показателю, у ' +
+            'которого есть хоть одна версия нормы, — у каждого сотрудника ' +
+            'отделов продаж в периметре (как строки календаря; структура не ' +
+            'прочиталась — у тех, у кого есть личные нормы): id действующей ' +
+            'версии и откуда она — личная, «для всех» или нормы нет. Тем же ' +
+            'правилом, что расчёт плана. Выключено — пусто.',
+        type: [PlanNormActingDto],
+    })
+    acting: PlanNormActingDto[];
 
     @ApiProperty({
         description:

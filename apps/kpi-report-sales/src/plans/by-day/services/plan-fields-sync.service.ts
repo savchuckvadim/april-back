@@ -19,9 +19,10 @@ import {
 } from '../domain/plan-legacy.util';
 import { PlanDaysCacheService } from './plan-days-cache.service';
 import { PlanDaysRepository } from './plan-days.repository';
-import { PlanFieldsReader } from './plan-fields.reader';
+import { PlanFieldsReader, type PlanFieldUser } from './plan-fields.reader';
 import { PlanJournalRepository } from './plan-journal.repository';
 import { PlanLockService, type PlanLock } from './plan-lock.service';
+import { PlanRosterService } from './plan-roster.service';
 import {
     EMPTY_PLAN_SYNC_STATE,
     PlanStateRepository,
@@ -41,7 +42,9 @@ export interface PlanLegacyImportOutcome {
 /**
  * Первый перенос полей пользователя в нормы: при первом обращении к планам
  * после включения значения `UF_USR_A_SALES_PLAN_*` всех пользователей
- * становятся ЛИЧНЫМИ нормами «действует всегда» (`legacyNormDrafts`).
+ * становятся ЛИЧНЫМИ нормами «действует всегда» (`legacyNormDrafts`); по
+ * показателю, где у всех активных сотрудников продаж одно и то же значение,
+ * — одной нормой «для всех» (у кого вне ростера значение другое — личной).
  * Больше поля с нормами автоматически не сверяются: сохранения старым
  * окном планов идут через журнал (`PlanJournalService`).
  *
@@ -65,6 +68,7 @@ export class PlanFieldsSyncService {
         private readonly states: PlanStateRepository,
         private readonly cache: PlanDaysCacheService,
         private readonly journal: PlanJournalRepository,
+        private readonly roster: PlanRosterService,
     ) {}
 
     /** Чтения и правки: первый перенос, если его не было; иначе — ничего. */
@@ -168,7 +172,12 @@ export class PlanFieldsSyncService {
         const users = await new PlanFieldsReader(bitrix).readAll(() =>
             this.locks.extendOrFail(lock, PLAN_LEGACY_IMPORT_LOCK_TTL_MS),
         );
-        const drafts = legacyNormDrafts(users, config.indicators, editorUserId);
+        const drafts = legacyNormDrafts(
+            users,
+            config.indicators,
+            editorUserId,
+            await this.activeSalesRoster(domain, users),
+        );
         const norms = await this.repository.createNorms(
             portalId,
             drafts,
@@ -182,10 +191,28 @@ export class PlanFieldsSyncService {
             );
         }
         this.logger.log(
-            `${PLAN_DAYS_LOG_TAG} ${domain}: перенос полей пользователя в личные нормы — ` +
-                `норм ${norms}, сотрудников ${migrated}`,
+            `${PLAN_DAYS_LOG_TAG} ${domain}: перенос полей пользователя в нормы — ` +
+                `норм ${norms} (из них «для всех» ${drafts.filter(draft => draft.userId === null).length}), сотрудников ${migrated}`,
         );
         return { importedAt: now, importNorms: norms, importUsers: migrated };
+    }
+
+    /**
+     * Ростер общей нормы переноса — активные сотрудники продаж: структура
+     * отделов продаж (тот же ростер, что у зеркала: личных норм при первом
+     * переносе ещё нет) без тех, кого user.get отдал неактивными.
+     * Структура не прочиталась — пусто: переносятся только личные нормы.
+     */
+    private async activeSalesRoster(
+        domain: string,
+        users: readonly PlanFieldUser[],
+    ): Promise<number[]> {
+        const sales = await this.roster.salesUserIdsOrNull(domain);
+        if (!sales) return [];
+        const inactive = new Set(
+            users.filter(user => !user.active).map(user => user.userId),
+        );
+        return sales.filter(userId => !inactive.has(userId));
     }
 
     /** Переносит другой процесс: ждать его, затем 503. */

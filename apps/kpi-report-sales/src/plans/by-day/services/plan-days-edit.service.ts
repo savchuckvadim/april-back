@@ -21,6 +21,7 @@ import type {
     PlanNormRecord,
     PlanOverrideRecord,
 } from '../domain/plan-days.types';
+import type { PlanNormDraft } from '../domain/plan-legacy.util';
 import type { PlanNormTargets } from '../domain/plan-norm-targets.util';
 import { PlanDaysCacheService } from './plan-days-cache.service';
 import { PlanDaysRepository } from './plan-days.repository';
@@ -96,7 +97,8 @@ export class PlanDaysEditService {
         input: PlanNormAddInput,
     ): Promise<PlanEditResult<PlanNormRecord[]>> {
         const portalId = await this.prepare(domain);
-        const records = await this.repository.createNormVersions(
+        return this.createNorms(
+            domain,
             portalId,
             input.targets.map(userId => ({
                 userId,
@@ -106,10 +108,26 @@ export class PlanDaysEditService {
                 validFrom: input.validFrom,
                 createdBy: input.editorUserId,
             })),
-            new Date(),
+            input.validFrom,
         );
-        const mirrorQueued = await this.finishNorms(domain, input.validFrom);
-        return { record: records, mirrorQueued };
+    }
+
+    /**
+     * Версии норм, собранные по нормам портала (одна норма для всех с
+     * исключениями): `draftsOf` получает все версии портала после переноса
+     * и журнала и отдаёт черновики с датой начала `validFrom` (бросил —
+     * ничего не пишется). Запись одной транзакцией (все или ни одной), сброс
+     * кэша и зеркало — один раз, как у addNorms. Записи — в порядке
+     * черновиков.
+     */
+    async addNormDrafts(
+        domain: string,
+        validFrom: string,
+        draftsOf: (norms: readonly PlanNormRecord[]) => PlanNormDraft[],
+    ): Promise<PlanEditResult<PlanNormRecord[]>> {
+        const portalId = await this.prepare(domain);
+        const drafts = draftsOf(await this.repository.listNorms(portalId));
+        return this.createNorms(domain, portalId, drafts, validFrom);
     }
 
     /**
@@ -204,6 +222,22 @@ export class PlanDaysEditService {
         if (!(await this.periods.enabled(domain))) {
             throw new ConflictException(PLAN_DAYS_DISABLED_MESSAGE);
         }
+    }
+
+    /** Версии норм одной транзакцией, затем кэш и зеркало — один раз. */
+    private async createNorms(
+        domain: string,
+        portalId: bigint,
+        drafts: readonly PlanNormDraft[],
+        validFrom: string,
+    ): Promise<PlanEditResult<PlanNormRecord[]>> {
+        const records = await this.repository.createNormVersions(
+            portalId,
+            drafts,
+            new Date(),
+        );
+        const mirrorQueued = await this.finishNorms(domain, validFrom);
+        return { record: records, mirrorQueued };
     }
 
     /** Настройка включена, портал есть, перенос и журнал применены. */

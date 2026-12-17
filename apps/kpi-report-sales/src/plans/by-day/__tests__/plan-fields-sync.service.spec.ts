@@ -28,6 +28,8 @@ function makeService(
         lock?: boolean;
         extend?: boolean;
         pages?: unknown[];
+        /** Сотрудники отделов продаж; null — структура не прочиталась. */
+        sales?: number[] | null;
     } = {},
 ) {
     const call = jest.fn();
@@ -82,6 +84,13 @@ function makeService(
     };
     const cache = { invalidate: jest.fn().mockResolvedValue(undefined) };
     const journal = { clear: jest.fn().mockResolvedValue(2) };
+    const roster = {
+        salesUserIdsOrNull: jest
+            .fn()
+            .mockResolvedValue(
+                options.sales === undefined ? [25, 31] : options.sales,
+            ),
+    };
     const service = new PlanFieldsSyncService(
         pbx as never,
         locks as never,
@@ -90,8 +99,19 @@ function makeService(
         states as never,
         cache as never,
         journal as never,
+        roster as never,
     );
-    return { service, call, pbx, locks, repository, states, cache, journal };
+    return {
+        service,
+        call,
+        pbx,
+        locks,
+        repository,
+        states,
+        cache,
+        journal,
+        roster,
+    };
 }
 
 describe('PlanFieldsSyncService — первый перенос полей', () => {
@@ -220,6 +240,97 @@ describe('PlanFieldsSyncService — первый перенос полей', () 
         expect(mocks.repository.createNorms.mock.calls[0][1]).toEqual([
             expect.objectContaining({ userId: 25, createdBy: 447 }),
         ]);
+    });
+
+    it('у всех активных сотрудников продаж одно значение — одна норма «для всех» «всегда» вместо личных; у уволенного с другим значением — своя личная, с тем же — нет', async () => {
+        const uf = planIndicatorUfName(CALLS);
+        const mocks = makeService({
+            sales: [25, 31, 40],
+            pages: [
+                {
+                    result: [
+                        { ID: '25', ACTIVE: 'Y', [uf]: '300' },
+                        { ID: '31', ACTIVE: 'Y', [uf]: '300' },
+                        { ID: '40', ACTIVE: 'Y', [uf]: '300' },
+                        { ID: '90', ACTIVE: 'N', [uf]: '600' },
+                        { ID: '91', ACTIVE: 'N', [uf]: '300' },
+                    ],
+                },
+            ],
+        });
+
+        await mocks.service.ensureSynced(DOMAIN, 7n);
+
+        expect(mocks.roster.salesUserIdsOrNull).toHaveBeenCalledWith(DOMAIN);
+        expect(mocks.repository.createNorms.mock.calls[0][1]).toEqual([
+            {
+                userId: null,
+                code: CALLS,
+                unit: 'month',
+                value: 100,
+                validFrom: '2000-01-01',
+                createdBy: null,
+            },
+            expect.objectContaining({ userId: 90, value: 200 }),
+        ]);
+        expect(mocks.states.writeSync).toHaveBeenCalledWith(7n, DOMAIN, {
+            importedAt: expect.any(String) as unknown,
+            importNorms: 2,
+            importUsers: 5,
+        });
+    });
+
+    it('у одного из сотрудников продаж поле пустое — только личные, как раньше (пустому чужая норма не достаётся)', async () => {
+        const uf = planIndicatorUfName(CALLS);
+        const mocks = makeService({
+            sales: [25, 31, 40],
+            pages: [
+                {
+                    result: [
+                        { ID: '25', ACTIVE: 'Y', [uf]: '300' },
+                        { ID: '31', ACTIVE: 'Y', [uf]: '300' },
+                        { ID: '40', ACTIVE: 'Y', [uf]: '' },
+                    ],
+                },
+            ],
+        });
+
+        await mocks.service.ensureSynced(DOMAIN, 7n);
+
+        const drafts = mocks.repository.createNorms.mock.calls[0][1] as {
+            userId: number | null;
+        }[];
+        expect(drafts.map(draft => draft.userId)).toEqual([25, 31]);
+    });
+
+    it('неактивный в структуре продаж в проверку «у всех одно» не входит; структура не прочиталась — только личные', async () => {
+        const uf = planIndicatorUfName(CALLS);
+        const page = {
+            result: [
+                { ID: '25', ACTIVE: 'Y', [uf]: '300' },
+                { ID: '31', ACTIVE: 'Y', [uf]: '300' },
+                { ID: '40', ACTIVE: 'N', [uf]: '600' },
+            ],
+        };
+        const inactive = makeService({ sales: [25, 31, 40], pages: [page] });
+        await inactive.service.ensureSynced(DOMAIN, 7n);
+        expect(
+            (
+                inactive.repository.createNorms.mock.calls[0][1] as {
+                    userId: number | null;
+                }[]
+            ).map(draft => draft.userId),
+        ).toEqual([null, 40]);
+
+        const unknown = makeService({ sales: null, pages: [page] });
+        await unknown.service.ensureSynced(DOMAIN, 7n);
+        expect(
+            (
+                unknown.repository.createNorms.mock.calls[0][1] as {
+                    userId: number | null;
+                }[]
+            ).map(draft => draft.userId),
+        ).toEqual([25, 31, 40]);
     });
 
     it('сброс отметки (сохранение полей при выключенной настройке без норм): была — снимается; не было — ничего; ждущие строки журнала очищаются всегда', async () => {
