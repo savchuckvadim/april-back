@@ -397,6 +397,13 @@ export const PORTAL_APP_SETTING_GROUPS = {
             'номеру счёта.',
         links: [],
     },
+    requisites_lookup: {
+        title: 'Реквизиты клиента по ИНН и БИК (DaData)',
+        description:
+            'Автозаполнение формы реквизитов клиента в конструкторе: ' +
+            'организация или ИП по ИНН и банк по БИК из открытых реестров.',
+        links: [],
+    },
     init_deal_rescue: {
         title: 'Поставка: подстраховка сервисной сделки',
         description:
@@ -580,6 +587,7 @@ const GROUP_RULES: Record<EnumPortalAppCode, readonly GroupRule[]> = {
     [EnumPortalAppCode.konstructor]: [
         { group: 'konstructor_features', codes: ['zakupki_enabled'] },
         { group: 'init_deal_rescue', prefixes: ['init_deal_rescue_'] },
+        { group: 'requisites_lookup', prefixes: ['requisites_lookup_'] },
         {
             group: 'onec_invoices',
             codes: ['konstructor_invoices_enabled'],
