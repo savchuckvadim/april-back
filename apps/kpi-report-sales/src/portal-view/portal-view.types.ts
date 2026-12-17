@@ -34,6 +34,10 @@ export const PORTAL_VIEW_SETTING_KEYS = [
     'reportViewTagColumns',
     'reportViewClientTypeSplit',
     'reportViewClientTypeCommerceMerge',
+    // Колонки автоматических признаков (17.12.2026).
+    'reportViewTakenToWork',
+    'reportViewTakenToWorkCommerceTypes',
+    'reportViewSentToDecision',
     // Вид таблиц по умолчанию (группы колонок, шапка): та же страница настроек.
     'reportViewTableGroups',
     'reportViewTableHeader',
@@ -110,6 +114,12 @@ export interface PortalViewState extends PortalViewLabelsState {
      * «прочих». Поле есть только у включённого — иначе ответ прежний.
      */
     clientTypeCommerceMerge?: boolean;
+    /** Колонки «Взято в работу» (всего, бюджет, коммерция) в конце таблицы событий. */
+    takenToWorkEnabled: boolean;
+    /** Коды «Тип Клиента», которые «Взято в работу: коммерсы» считает коммерцией. */
+    takenToWorkCommerceTypes: string[];
+    /** Колонка «На решение» в конце таблицы событий. */
+    sentToDecisionEnabled: boolean;
     /**
      * Вид таблиц по умолчанию: группы колонок в шапке. Для тех, кто не
      * менял свою «Мою таблицу»; не задано — выключено (как до 15.12).
@@ -142,6 +152,9 @@ export interface PortalViewChanges extends Partial<PortalViewLabelsState> {
     clientTypeSplit?: string[];
     /** «ИП, физлица и адвокаты — коммерция» в разрезе по типу клиента. */
     clientTypeCommerceMerge?: boolean;
+    takenToWorkEnabled?: boolean;
+    takenToWorkCommerceTypes?: string[];
+    sentToDecisionEnabled?: boolean;
     /** Группы колонок в шапке по умолчанию (только суперпользователь). */
     tableGroups?: boolean;
     /** Вид шапки таблиц по умолчанию (только суперпользователь). */

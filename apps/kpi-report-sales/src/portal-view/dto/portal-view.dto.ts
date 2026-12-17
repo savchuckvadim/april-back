@@ -189,6 +189,36 @@ export class PortalViewStateDto implements PortalViewState {
 
     @ApiProperty({
         description:
+            'Колонки «Взято в работу», «Взято в работу: бюджет» и «Взято в ' +
+            'работу: коммерсы» в конце таблицы событий — записи с ' +
+            'автоматическим признаком «Взят в работу». Выключено — колонок и ' +
+            'планового показателя нет.',
+        type: Boolean,
+        example: false,
+    })
+    takenToWorkEnabled: boolean;
+
+    @ApiProperty({
+        description:
+            'Коды «Тип Клиента», которые «Взято в работу: коммерсы» считает ' +
+            'коммерцией (commerc, ip, fiz, layer).',
+        type: [String],
+        example: ['commerc', 'ip', 'fiz', 'layer'],
+    })
+    takenToWorkCommerceTypes: string[];
+
+    @ApiProperty({
+        description:
+            'Колонка «На решение» в конце таблицы событий — записи с ' +
+            'автоматическим признаком «На решение». Выключено — колонки и ' +
+            'планового показателя нет.',
+        type: Boolean,
+        example: false,
+    })
+    sentToDecisionEnabled: boolean;
+
+    @ApiProperty({
+        description:
             'Вид таблиц по умолчанию: группы колонок в шапке («Звонки по ' +
             'длительности», «Документы», «Итоги сделки» над колонками). ' +
             'Действует у сотрудников, которые не меняли свою «Мою таблицу». ' +

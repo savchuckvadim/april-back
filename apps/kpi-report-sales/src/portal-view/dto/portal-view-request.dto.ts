@@ -14,6 +14,7 @@ import {
 } from 'class-validator';
 import { IsBooleanFlag } from '@lib/core/decorators/dto/boolean-flag.decorator';
 import {
+    REPORT_CLIENT_TYPE_COMMERCE_CODES,
     REPORT_VIEW_BREAKDOWN_LIMITS,
     REPORT_VIEW_COLUMN_CODE_PATTERN,
     REPORT_VIEW_COMMON_TAB_NAMES,
@@ -290,6 +291,52 @@ export class PortalViewSaveRequestDto
     @IsOptional()
     @IsBoolean()
     clientTypeCommerceMerge?: boolean;
+
+    @ApiPropertyOptional({
+        description:
+            'Колонки «Взято в работу» у всех на портале: true — в конце ' +
+            'таблицы событий «Взято в работу», «Взято в работу: бюджет» и ' +
+            '«Взято в работу: коммерсы» (записи с автоматическим признаком ' +
+            '«Взят в работу») и плановый показатель «Взято в работу»; false — ' +
+            'колонок нет, свои названия этих колонок и их плана в том же ' +
+            'запросе отбрасываются без ошибки.',
+        type: Boolean,
+        example: true,
+    })
+    @IsOptional()
+    @IsBoolean()
+    takenToWorkEnabled?: boolean;
+
+    @ApiPropertyOptional({
+        description:
+            'Какие типы клиента «Взято в работу: коммерсы» считает ' +
+            'коммерцией (весь список заменяется): commerc — Коммерческие, ' +
+            'ip — ИП, fiz — физлица, layer — адвокаты. Пустой список — все ' +
+            'четыре.',
+        type: [String],
+        enum: [...REPORT_CLIENT_TYPE_COMMERCE_CODES],
+        example: ['commerc', 'ip', 'fiz', 'layer'],
+    })
+    @IsOptional()
+    @IsArray()
+    @ArrayMaxSize(REPORT_CLIENT_TYPE_COMMERCE_CODES.length)
+    @IsIn([...REPORT_CLIENT_TYPE_COMMERCE_CODES], { each: true })
+    takenToWorkCommerceTypes?: string[];
+
+    @ApiPropertyOptional({
+        description:
+            'Колонка «На решение» у всех на портале: true — в конце таблицы ' +
+            'событий число записей с автоматическим признаком «На решение» ' +
+            '(первый звонок по решению по сделке после её доработки) и ' +
+            'плановый показатель «На решение»; false — колонки нет, свои ' +
+            'названия колонки и её плана в том же запросе отбрасываются без ' +
+            'ошибки.',
+        type: Boolean,
+        example: true,
+    })
+    @IsOptional()
+    @IsBoolean()
+    sentToDecisionEnabled?: boolean;
 
     @ApiPropertyOptional({
         description:

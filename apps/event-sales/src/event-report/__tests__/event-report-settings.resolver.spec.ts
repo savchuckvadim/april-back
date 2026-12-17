@@ -93,6 +93,29 @@ describe('EventReportSettingsResolver', () => {
         ).toEqual([]);
     });
 
+    it('«Взят в работу»: пауза из настройки; 0 — выключено; мусор и недоступность — 90', async () => {
+        expect(
+            await makeResolver({
+                takenToWorkPauseDays: 30,
+            }).takenToWorkPauseDays('d'),
+        ).toBe(30);
+        expect(
+            await makeResolver({
+                takenToWorkPauseDays: 0,
+            }).takenToWorkPauseDays('d'),
+        ).toBe(0);
+        expect(
+            await makeResolver({
+                takenToWorkPauseDays: -5,
+            }).takenToWorkPauseDays('d'),
+        ).toBe(90);
+        expect(
+            await makeResolver(new Error('redis down')).takenToWorkPauseDays(
+                'd',
+            ),
+        ).toBe(90);
+    });
+
     it('настройки недоступны — дефолты схемы и выключенные чек-листы, без исключения', async () => {
         const resolver = makeResolver(new Error('redis down'));
 

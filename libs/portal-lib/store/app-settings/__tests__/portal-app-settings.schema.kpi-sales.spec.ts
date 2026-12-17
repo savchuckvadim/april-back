@@ -140,6 +140,23 @@ const CONTRACT: Record<
         type: 'boolean',
         default: false,
     },
+    // «Взято в работу» и «На решение» (17.12.2026): выключено; коммерция —
+    // Коммерческие, ИП, физлица, адвокаты.
+    reportViewTakenToWork: {
+        code: 'report_view_taken_to_work',
+        type: 'boolean',
+        default: false,
+    },
+    reportViewTakenToWorkCommerceTypes: {
+        code: 'report_view_taken_to_work_commerce_types',
+        type: 'string',
+        default: 'commerc,ip,fiz,layer',
+    },
+    reportViewSentToDecision: {
+        code: 'report_view_sent_to_decision',
+        type: 'boolean',
+        default: false,
+    },
     // Вид таблиц по умолчанию (15.12.2026): групп нет, полные названия —
     // как до 15.12.
     reportViewTableGroups: {

@@ -13,6 +13,11 @@ export type BxListItemGetRequestType = {
     filter?: Record<string, unknown>;
     select?: string[];
     order?: Record<string, 'ASC' | 'DESC'>;
+    /**
+     * Сортировка выборки `lists.element.get` (так её понимает Битрикс;
+     * ключ `order` метод не читает): `{ ID: 'DESC' }` — новые первыми.
+     */
+    ELEMENT_ORDER?: Record<string, 'ASC' | 'DESC'>;
 };
 
 export type BxListItemAddRequestType = {

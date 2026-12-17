@@ -352,6 +352,77 @@ describe('buildStoredReport: счёт из хранилища = счёт отч�
         expect(count(anna, 'tasks_overdue')).toBe(0);
     });
 
+    it('«Взято в работу» и «На решение»: записи сотрудника с признаком за период, любой тип и действие', () => {
+        const tagPlan = buildReportColumnsPlan(
+            DAY_STORE_LIST_FIELDS,
+            resolveReportViewOptions({
+                takenToWorkEnabled: true,
+                sentToDecisionEnabled: true,
+            }),
+        );
+        const tagRows = [
+            ...RECORDS,
+            {
+                id: 30,
+                type: 'call',
+                action: 'done',
+                user: 7,
+                date: at(4),
+                tags: ['taken_to_work'],
+                clientType: 'state',
+            },
+            {
+                id: 31,
+                type: 'xo',
+                action: 'done',
+                user: 7,
+                date: at(5),
+                tags: ['taken_to_work'],
+                clientType: 'fiz',
+            },
+            {
+                id: 32,
+                type: 'call',
+                action: 'done',
+                user: 7,
+                date: at(6),
+                tags: ['taken_to_work'],
+            },
+            {
+                id: 33,
+                type: 'call_in_progress',
+                action: 'plan',
+                user: 7,
+                date: at(6),
+                tags: ['sent_to_decision'],
+            },
+            // Вне периода — не считается.
+            {
+                id: 34,
+                type: 'call',
+                action: 'done',
+                user: 7,
+                date: '15.12.2026 09:00:00',
+                tags: ['taken_to_work'],
+                clientType: 'state',
+            },
+        ] satisfies FixtureRecord[];
+        const [anna, boris] = buildStoredReport(
+            USER_IDS,
+            tagPlan,
+            storedFacts(tagRows.map(listRow)),
+        );
+        const count = (row: ReportData, code: string): number | undefined =>
+            row.kpi.find(kpi => kpi.id === code)?.count;
+
+        expect(count(anna, 'taken_to_work')).toBe(3);
+        expect(count(anna, 'taken_to_work__ct__state')).toBe(1);
+        // Физлицо — коммерция по умолчанию; без типа — только во «всего».
+        expect(count(anna, 'taken_to_work__ct__commerc')).toBe(1);
+        expect(count(anna, 'sent_to_decision')).toBe(1);
+        expect(count(boris, 'taken_to_work')).toBe(0);
+    });
+
     it('строка с #<bitrixId> (пункта не было в слепке) сводится с пунктом после обновления слепка', () => {
         const fact = (
             elementId: number,

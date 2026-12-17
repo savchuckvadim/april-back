@@ -9,7 +9,9 @@
  *  - «К исполнению» — строки по дню следующей коммуникации, `countDueTypeCodes`;
  *  - подколонки — `breakdownRowOfValues` + `countBreakdownColumn` по
  *    записям колонок-источников (первое действие каждого innerCode, как у
- *    `KpiBreakdownCalculator`).
+ *    `KpiBreakdownCalculator`);
+ *  - колонки автоматических признаков — `countTagIndicator` по всем
+ *    записям сотрудника за период (как у `KpiTagIndicatorsCalculator`).
  * «Просрочено (задачи)» в хранилище нет — колонка даёт 0 (её не сверяют).
  * Коды строк — сырые, как у пунктов отчёта; `#<bitrixId>` сводится с
  * пунктом нынешнего слепка.
@@ -35,6 +37,10 @@ import {
     REPORT_DUE_ACTION_CODES,
 } from '../../report/lib/report-due.util';
 import { actionTypeItemsOf } from '../../report/lib/report-main-filter.util';
+import {
+    countTagIndicator,
+    type ReportTagIndicatorColumn,
+} from '../../report/lib/report-tag-indicators.util';
 import {
     buildReportRow,
     type ReportRowCounts,
@@ -171,12 +177,24 @@ function storedRowCounts(
                 : [],
         ),
     );
+    const tagged = new Map<FilterInnerCode, ReportTagIndicatorColumn>(
+        plan.columns.flatMap(column =>
+            column.kind === 'tag'
+                ? [[column.innerCode, column.indicator] as const]
+                : [],
+        ),
+    );
+    const allRows = tagged.size
+        ? events.map(fact => breakdownRowOfValues(fact.tags, fact.clientType))
+        : [];
     return {
         actionCount: action => rowsOf(action).length,
         dueCount: innerCode => due.get(innerCode) ?? 0,
         breakdownCount: innerCode => {
             const column = breakdowns.get(innerCode);
-            return column ? countBreakdownColumn(column, rowsBySource) : 0;
+            if (column) return countBreakdownColumn(column, rowsBySource);
+            const indicator = tagged.get(innerCode);
+            return indicator ? countTagIndicator(indicator, allRows) : 0;
         },
     };
 }

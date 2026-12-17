@@ -202,6 +202,7 @@ export function reportEventColumnsOfList(
     return reportEventColumns(actions, due, {
         breakdowns: view,
         fields: fields.breakdown,
+        tagIndicators: view,
         tasksOverdue: view.tasksOverdueEnabled,
     });
 }

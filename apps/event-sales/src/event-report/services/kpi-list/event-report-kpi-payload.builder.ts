@@ -92,7 +92,10 @@ export type KpiScenario =
  * Захотят снова считать все холодные одним кодом — правится ТОЛЬКО эта
  * таблица (и парная `WORK_KIND_TO_KPI_EVENT_TYPE` в lead-to-work-kpi.service).
  */
-const EVENT_TYPE_TO_KPI_ITEM: Record<EventReportEventType, EventTypeCode> = {
+export const EVENT_TYPE_TO_KPI_ITEM: Record<
+    EventReportEventType,
+    EventTypeCode
+> = {
     xo: 'xo',
     xoRequest: 'site',
     xoLead: 'come_call',

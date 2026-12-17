@@ -46,6 +46,14 @@ export const KPI_REPORT_KEY_VARIANT_DECISION_CALLS = 'dc' as const;
 export const KPI_REPORT_KEY_VARIANT_TASKS_OVERDUE = 'to' as const;
 
 /**
+ * Хвост ключа отчёта с колонками «Взято в работу» (report_view_taken_to_work;
+ * коммерция не по умолчанию — за хвостом её коды) и «На решение»
+ * (report_view_sent_to_decision). Без настроек ключ прежний.
+ */
+export const KPI_REPORT_KEY_VARIANT_TAKEN_TO_WORK = 'tw' as const;
+export const KPI_REPORT_KEY_VARIANT_SENT_TO_DECISION = 'sd' as const;
+
+/**
  * Приставка хвоста ключа отчёта с подколонками признаков и типа клиента
  * (report_view_tag_columns, report_view_client_type_split): за ней — хэш
  * набора. Без настроек хвоста нет — ключ и версия кэша прежние.
@@ -110,6 +118,8 @@ export const KPI_REPORT_BATCH_CONTEXT = 'KPI-отчёт' as const;
 export const KPI_REPORT_DUE_BATCH_CONTEXT = 'KPI-отчёт: к исполнению' as const;
 export const KPI_REPORT_BREAKDOWN_BATCH_CONTEXT =
     'KPI-отчёт: подколонки признаков и типа клиента' as const;
+export const KPI_REPORT_TAG_INDICATORS_BATCH_CONTEXT =
+    'KPI-отчёт: «Взято в работу» и «На решение»' as const;
 export const KPI_REPORT_TASKS_BATCH_CONTEXT =
     'KPI-отчёт: просроченные задачи' as const;
 

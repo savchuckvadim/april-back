@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import {
     EnumPortalAppCode,
     EventTagDefinition,
+    getPortalAppDefaults,
     parseEventTags,
     parseUserIds,
     PortalAppSettingsService,
@@ -174,6 +175,24 @@ export class EventReportSettingsResolver {
             'признаки событий без каталога',
         );
         return parseEventTags(settings?.eventTags);
+    }
+
+    /**
+     * «Взят в работу»: дней без записей KPI, после которых компания снова
+     * новая для менеджера (`taken_to_work_pause_days`, 0 — правило
+     * выключено). Настройки недоступны или значение не число — умолчание
+     * схемы.
+     */
+    async takenToWorkPauseDays(domain: string): Promise<number> {
+        const fallback = getPortalAppDefaults(
+            EnumPortalAppCode.eventSales,
+        ).takenToWorkPauseDays;
+        const settings = await this.read(
+            domain,
+            `«Взят в работу» с паузой ${fallback} дней`,
+        );
+        const value = Number(settings?.takenToWorkPauseDays);
+        return Number.isFinite(value) && value >= 0 ? value : fallback;
     }
 
     /**

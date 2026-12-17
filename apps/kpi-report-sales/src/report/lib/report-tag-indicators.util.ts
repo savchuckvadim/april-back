@@ -1,0 +1,159 @@
+import {
+    AUTO_EVENT_TAG_CODE,
+    REPORT_CLIENT_TYPE_BUCKET,
+    REPORT_TAG_INDICATOR_CODE,
+    REPORT_TAKEN_TO_WORK_BUCKET_NAMES,
+    REPORT_TAKEN_TO_WORK_BUCKETS,
+    reportClientTypeColumnCode,
+    type AutoEventTagCode,
+    type ReportTakenToWorkBucket,
+} from '@lib/portal-lib/store/app-settings';
+import type {
+    FilterInnerCode,
+    ReportBreakdownInnerCode,
+} from '../../shared/dto/kpi.dto';
+import type { ReportBreakdownFields } from './report-breakdown.util';
+import type { ReportBreakdownRow } from './report-breakdown.util';
+import type {
+    ReportViewFlags,
+    ReportViewTagIndicators,
+} from './report-view-options';
+
+/**
+ * Колонки автоматических признаков (решения владельца 17.12.2026, отчёт
+ * alfacentr): «Взято в работу» (всего, бюджет, коммерция) и «На решение»
+ * — сколько записей KPI сотрудника за период отмечены признаком, любого
+ * типа события и действия. Каждая — за своей настройкой портала; без поля
+ * «Признаки события» в списке KPI колонок нет. Чистые функции: общие для
+ * отчёта из Битрикса и из хранилища показателей по дням.
+ */
+
+/** Колонки признаков: код, название, признак, настройка и разрез. */
+export const REPORT_TAG_INDICATORS = [
+    {
+        innerCode: REPORT_TAG_INDICATOR_CODE.takenToWork,
+        name: 'Взято в работу',
+        tag: AUTO_EVENT_TAG_CODE.takenToWork,
+        flag: 'takenToWorkEnabled',
+        split: true,
+    },
+    {
+        innerCode: REPORT_TAG_INDICATOR_CODE.sentToDecision,
+        name: 'На решение',
+        tag: AUTO_EVENT_TAG_CODE.sentToDecision,
+        flag: 'sentToDecisionEnabled',
+        split: false,
+    },
+] as const satisfies readonly {
+    innerCode: FilterInnerCode;
+    name: string;
+    tag: AutoEventTagCode;
+    flag: keyof ReportViewFlags;
+    /** Разрез «бюджет / коммерция». */
+    split: boolean;
+}[];
+
+/** Колонка признака: всего или корзина типа клиента. */
+export interface ReportTagIndicatorColumn {
+    innerCode: FilterInnerCode;
+    name: string;
+    tag: AutoEventTagCode;
+    bucket: ReportTakenToWorkBucket | null;
+    /** Коды «Тип Клиента» корзины; у «всего» — null (любой, и без типа). */
+    clientTypes: readonly string[] | null;
+}
+
+/** Настройки, от которых зависят колонки признаков. */
+export type ReportTagIndicatorsOptions = Pick<
+    ReportViewFlags,
+    'takenToWorkEnabled' | 'sentToDecisionEnabled'
+> &
+    ReportViewTagIndicators;
+
+/** Коды типов корзины: бюджет — Бюджетники, коммерция — по настройке. */
+const bucketTypes = (
+    bucket: ReportTakenToWorkBucket,
+    commerceTypes: readonly string[],
+): readonly string[] =>
+    bucket === REPORT_CLIENT_TYPE_BUCKET.state
+        ? [REPORT_CLIENT_TYPE_BUCKET.state]
+        : commerceTypes;
+
+/**
+ * Колонки признаков по настройкам: «всего» и сразу за ней корзины разреза
+ * (только при поле «Тип клиента» в списке). Порядок — как в
+ * {@link REPORT_TAG_INDICATORS}.
+ */
+export function tagIndicatorColumnsOf(
+    options: ReportTagIndicatorsOptions,
+    fields: ReportBreakdownFields,
+): ReportTagIndicatorColumn[] {
+    if (!fields.tags) return [];
+    const commerceTypes = options.takenToWorkCommerceTypes ?? [];
+    return REPORT_TAG_INDICATORS.filter(
+        indicator => options[indicator.flag] === true,
+    ).flatMap(indicator => {
+        const total: ReportTagIndicatorColumn = {
+            innerCode: indicator.innerCode,
+            name: indicator.name,
+            tag: indicator.tag,
+            bucket: null,
+            clientTypes: null,
+        };
+        if (!indicator.split || !fields.clientType) return [total];
+        return [
+            total,
+            ...REPORT_TAKEN_TO_WORK_BUCKETS.map(bucket => ({
+                innerCode: reportClientTypeColumnCode(
+                    indicator.innerCode,
+                    bucket,
+                ) as ReportBreakdownInnerCode,
+                name: `${indicator.name}: ${REPORT_TAKEN_TO_WORK_BUCKET_NAMES[bucket]}`,
+                tag: indicator.tag,
+                bucket,
+                clientTypes: bucketTypes(bucket, commerceTypes),
+            })),
+        ];
+    });
+}
+
+/**
+ * Коды всех колонок признака по его настройке (всего и корзины разреза) —
+ * для своих названий, которые выключаются вместе с настройкой.
+ */
+export function tagIndicatorInnerCodes(
+    flag: (typeof REPORT_TAG_INDICATORS)[number]['flag'],
+): string[] {
+    return REPORT_TAG_INDICATORS.filter(
+        indicator => indicator.flag === flag,
+    ).flatMap(indicator => [
+        indicator.innerCode,
+        ...(indicator.split
+            ? REPORT_TAKEN_TO_WORK_BUCKETS.map(bucket =>
+                  reportClientTypeColumnCode(indicator.innerCode, bucket),
+              )
+            : []),
+    ]);
+}
+
+/** Признаки, по которым нужна выборка записей (без повторов). */
+export const tagIndicatorTags = (
+    columns: readonly ReportTagIndicatorColumn[],
+): AutoEventTagCode[] => [...new Set(columns.map(column => column.tag))];
+
+/**
+ * Значение колонки у сотрудника: число его записей за период с признаком
+ * колонки и (у корзины) типом клиента из её набора.
+ */
+export function countTagIndicator(
+    column: ReportTagIndicatorColumn,
+    rows: readonly ReportBreakdownRow[],
+): number {
+    return rows.filter(
+        row =>
+            row.tags.includes(column.tag) &&
+            (column.clientTypes === null ||
+                (row.clientType !== null &&
+                    column.clientTypes.includes(row.clientType))),
+    ).length;
+}

@@ -64,6 +64,15 @@ const ROWS: Record<string, ListElementRow[]> = {
         row(4, ['law_forum'], 'fiz'),
         row(5, [], undefined),
     ],
+    // Записи сотрудника с автоматическими признаками (любой тип и действие).
+    tg_user_1: [
+        row(6, ['taken_to_work'], 'state'),
+        row(7, ['taken_to_work'], 'ip'),
+        row(8, ['taken_to_work', 'law_forum'], 'layer'),
+        row(9, ['taken_to_work'], undefined),
+        row(10, ['sent_to_decision'], 'commerc'),
+        row(11, ['sent_to_decision'], 'state'),
+    ],
 };
 
 const TASKS: Record<string, unknown[]> = {
@@ -102,7 +111,7 @@ function createMocks() {
             const result: Record<string, unknown> = {};
             const totals: Record<string, number> = {};
             for (const key of keys) {
-                if (key.startsWith('bd_user_')) {
+                if (key.startsWith('bd_user_') || key.startsWith('tg_user_')) {
                     result[key] = ROWS[key] ?? [];
                     totals[key] = (ROWS[key] ?? []).length;
                 } else if (key.startsWith('tasks_user_')) {
@@ -230,6 +239,78 @@ describe('ReportKpiUseCase: подколонки признаков и типа 
             item => item.id === 'presentation_done__tag__law_forum',
         );
         expect(tagged?.action.name).toBe('Презентация в т. ч. Юрфорум');
+    });
+});
+
+describe('ReportKpiUseCase: «Взято в работу» и «На решение»', () => {
+    const TAG_VIEW: ReportViewOptions = {
+        takenToWorkEnabled: true,
+        sentToDecisionEnabled: true,
+    };
+
+    it('одна выборка на сотрудника по обоим признакам: сотрудник, период, признаки', async () => {
+        const mocks = createMocks();
+        await generate(mocks, TAG_VIEW);
+
+        const tg = mocks.api.addCmdBatch.mock.calls.filter(call =>
+            call[0].startsWith('tg_user_'),
+        );
+        expect(tg.map(call => call[0])).toEqual(['tg_user_1']);
+        const main = mocks.api.addCmdBatch.mock.calls.find(
+            call => call[0] === 'user_1_action_call_done',
+        )?.[2].filter as Record<string, unknown>;
+        expect(tg[0][2].filter).toEqual({
+            PROPERTY_102: main.PROPERTY_102,
+            '>PROPERTY_103': main['>PROPERTY_103'],
+            '<PROPERTY_103': main['<PROPERTY_103'],
+            '=PROPERTY_110': ['taken_to_work', 'sent_to_decision'],
+        });
+        expect(tg[0][2].select).toEqual(['ID', 'PROPERTY_110', 'PROPERTY_111']);
+    });
+
+    it('счёт: всего, бюджет, коммерция (ИП и адвокаты — коммерция), «На решение»; колонки в конце', async () => {
+        const kpi = await generate(createMocks(), {
+            ...TAG_VIEW,
+            tasksOverdueEnabled: true,
+        });
+        const count = new Map(kpi.map(item => [item.id, item.count]));
+
+        expect(count.get('taken_to_work')).toBe(4);
+        expect(count.get('taken_to_work__ct__state')).toBe(1);
+        expect(count.get('taken_to_work__ct__commerc')).toBe(2);
+        expect(count.get('sent_to_decision')).toBe(2);
+        expect(kpi.slice(-5).map(item => item.id)).toEqual([
+            'taken_to_work',
+            'taken_to_work__ct__state',
+            'taken_to_work__ct__commerc',
+            'sent_to_decision',
+            'tasks_overdue',
+        ]);
+        expect(
+            kpi.find(item => item.id === 'taken_to_work__ct__commerc')?.action
+                .name,
+        ).toBe('Взято в работу: коммерсы');
+    });
+
+    it('коммерция по настройке портала: только Коммерческие', async () => {
+        const kpi = await generate(createMocks(), {
+            takenToWorkEnabled: true,
+            takenToWorkCommerceTypes: ['commerc'],
+        });
+        const count = new Map(kpi.map(item => [item.id, item.count]));
+
+        expect(count.get('taken_to_work__ct__commerc')).toBe(0);
+        expect(count.has('sent_to_decision')).toBe(false);
+    });
+
+    it('только «На решение» — без разреза и без колонок «Взято в работу»', async () => {
+        const kpi = await generate(createMocks(), {
+            sentToDecisionEnabled: true,
+        });
+        const ids = kpi.map(item => item.id);
+
+        expect(ids.filter(id => id.startsWith('taken_to_work'))).toEqual([]);
+        expect(ids[ids.length - 1]).toBe('sent_to_decision');
     });
 });
 

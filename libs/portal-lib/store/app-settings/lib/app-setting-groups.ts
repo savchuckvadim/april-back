@@ -564,7 +564,11 @@ const GROUP_RULES: Record<EnumPortalAppCode, readonly GroupRule[]> = {
         },
         {
             group: 'calls_event_signs',
-            codes: ['event_tags', 'require_client_type'],
+            codes: [
+                'event_tags',
+                'require_client_type',
+                'taken_to_work_pause_days',
+            ],
         },
         {
             group: 'calls_features',

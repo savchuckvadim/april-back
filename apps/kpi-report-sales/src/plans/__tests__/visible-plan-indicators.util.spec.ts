@@ -12,16 +12,56 @@ import type { PlansConfigDto } from '../dto/plans-config.dto';
 
 /**
  * «Звонки по решению» есть у портала только при отдельных колонках звонков
- * по решению (report_view_decision_calls): без них нет колонки факта.
+ * по решению (report_view_decision_calls), «Взято в работу» и «На решение»
+ * — при своих колонках (report_view_taken_to_work / sent_to_decision): без
+ * них нет колонки факта.
  */
 const OFF = { dueEnabled: false, decisionCallsEnabled: false };
-const ON = { dueEnabled: false, decisionCallsEnabled: true };
+const ON = {
+    dueEnabled: false,
+    decisionCallsEnabled: true,
+    takenToWorkEnabled: true,
+    sentToDecisionEnabled: true,
+};
 
 describe('видимость плановых показателей', () => {
-    it('выключено — «Звонков по решению» в каталоге нет, остальные есть', () => {
+    it('выключено — «Звонков по решению», «Взято в работу» и «На решение» в каталоге нет, остальные есть', () => {
         const codes = visiblePlanCatalog(OFF).map(item => item.code);
         expect(codes).not.toContain(PLAN_INDICATOR_CODES.decision_calls);
-        expect(codes).toHaveLength(PLAN_INDICATORS.length - 1);
+        expect(codes).not.toContain(PLAN_INDICATOR_CODES.taken_to_work);
+        expect(codes).not.toContain(PLAN_INDICATOR_CODES.sent_to_decision);
+        expect(codes).toHaveLength(PLAN_INDICATORS.length - 3);
+    });
+
+    it('«Взято в работу» и «На решение» — каждый за своей настройкой; факт — колонка признака отчёта', () => {
+        const taken = visiblePlanCatalog({ takenToWorkEnabled: true });
+        const decision = visiblePlanCatalog({ sentToDecisionEnabled: true });
+
+        expect(
+            taken.find(
+                item => item.code === PLAN_INDICATOR_CODES.taken_to_work,
+            ),
+        ).toEqual(
+            expect.objectContaining({
+                factSource: 'kpi',
+                factKey: 'taken_to_work',
+                unit: 'count',
+                defaultName: 'Взято в работу',
+            }),
+        );
+        expect(taken.map(item => item.code)).not.toContain(
+            PLAN_INDICATOR_CODES.sent_to_decision,
+        );
+        expect(
+            decision.find(
+                item => item.code === PLAN_INDICATOR_CODES.sent_to_decision,
+            ),
+        ).toEqual(
+            expect.objectContaining({
+                factKey: 'sent_to_decision',
+                defaultName: 'На решение',
+            }),
+        );
     });
 
     it('включено — каталог полный; служебного признака в ответе нет', () => {

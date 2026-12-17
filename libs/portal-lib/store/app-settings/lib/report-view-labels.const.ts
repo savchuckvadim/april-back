@@ -128,6 +128,10 @@ export const REPORT_VIEW_PLAN_COLUMN_CODES = [
     'calls_over_60s',
     // Факт — колонка «Звонок по решению» (при report_view_decision_calls).
     'decision_calls',
+    // Факт — колонки «Взято в работу» и «На решение» (при
+    // report_view_taken_to_work и report_view_sent_to_decision).
+    'taken_to_work',
+    'sent_to_decision',
 ] as const satisfies readonly PbxSalesUserPlanFieldCode[];
 
 export type ReportViewPlanColumnCode =

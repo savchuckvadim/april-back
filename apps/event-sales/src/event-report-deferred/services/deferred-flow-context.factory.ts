@@ -6,6 +6,7 @@ import { PBX_SALES_EVENT_FIELD_CODES } from '@lib/portal-lib/pbx';
 import {
     EnumPortalAppCode,
     EventTagDefinition,
+    getPortalAppDefaults,
     parseEventTags,
     PortalAppSettingsService,
 } from '@lib/portal-lib/store/app-settings';
@@ -18,6 +19,7 @@ import { EventReportInitService } from '../../event-report/services/init/event-r
 import { EventReportContext } from '../../event-report/services/context/event-report.context';
 import { EventReportActingManagerService } from '../../event-report/services/acting-manager/event-report-acting-manager.service';
 import { resolveEventReportKpiSigns } from '../../event-report/services/kpi-list/event-report-kpi-signs';
+import { EventReportKpiHistorySignsService } from '../../event-report/services/kpi-list/history/kpi-history-signs.service';
 import {
     DEFAULT_FIELD_POLICY_SETTINGS,
     DEFAULT_STAGE_RULE_SETTINGS,
@@ -97,6 +99,11 @@ export class DeferredFlowContextFactory {
                 await this.resolveEventTags(domain),
             ),
         );
+        // «Взят в работу» и «На решение» по истории клиента — как у
+        // обычного flow: KPI браузер не писал, история ещё прежняя.
+        await new EventReportKpiHistorySignsService(bitrix, portal).apply(ctx, {
+            pauseDays: () => this.resolveTakenToWorkPauseDays(domain),
+        });
 
         return { bitrix, portal, ctx };
     }
@@ -155,6 +162,30 @@ export class DeferredFlowContextFactory {
                     `без каталога (${(error as Error).message})`,
             );
             return [];
+        }
+    }
+
+    /**
+     * «Взят в работу»: дней без записей KPI (`taken_to_work_pause_days`);
+     * настройки недоступны — умолчание схемы.
+     */
+    private async resolveTakenToWorkPauseDays(domain: string): Promise<number> {
+        const fallback = getPortalAppDefaults(
+            EnumPortalAppCode.eventSales,
+        ).takenToWorkPauseDays;
+        try {
+            const settings = await this.appSettings.resolve(
+                domain,
+                EnumPortalAppCode.eventSales,
+            );
+            const value = Number(settings.takenToWorkPauseDays);
+            return Number.isFinite(value) && value >= 0 ? value : fallback;
+        } catch (error) {
+            this.logger.warn(
+                `[deferred] настройки ${domain} недоступны — «Взят в работу» ` +
+                    `с паузой ${fallback} дней (${(error as Error).message})`,
+            );
+            return fallback;
         }
     }
 
