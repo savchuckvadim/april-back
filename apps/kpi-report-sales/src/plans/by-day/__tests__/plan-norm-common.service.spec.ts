@@ -196,6 +196,40 @@ describe('PlanNormCommonService — одна норма для всех', () => 
         });
     });
 
+    it('«удалить» будущую — уходят и более старые версии с той же датой, все в deleted', async () => {
+        const mocks = makeService();
+        mocks.stored.push(
+            record({
+                id: 'v35',
+                userId: 40,
+                value: 35,
+                validFrom: '2027-01-01',
+                createdAt: 2,
+            }),
+            record({
+                id: 'v40',
+                userId: 40,
+                value: 40,
+                validFrom: '2027-01-01',
+                createdAt: 3,
+            }),
+        );
+        const { preview, input } = await applySeen(mocks, {
+            deleteFutureIds: ['v40'],
+        });
+        expect(preview.staysPersonal.map(item => item.id)).toEqual([
+            'aida-future',
+            'v40',
+        ]);
+
+        const result = await mocks.service.apply(DOMAIN, PERIMETER, input);
+
+        expect(result.deleted.map(item => item.id)).toEqual(['v35', 'v40']);
+        expect(
+            mocks.stored.filter(norm => norm.userId === 40).map(n => n.id),
+        ).toEqual([]);
+    });
+
     it('гонка: после предпросмотра появилась личная норма — 409, ничего не записано, кэш и зеркало не тронуты', async () => {
         const mocks = makeService();
         const { input } = await applySeen(mocks, { keepUserIds: [31] });

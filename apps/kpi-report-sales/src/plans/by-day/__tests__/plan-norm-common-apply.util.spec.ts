@@ -14,6 +14,7 @@ import {
     commonNormPreview,
     type PlanCommonNormScope,
 } from '../domain/plan-norm-common.util';
+import { normTimeline, pickNorm } from '../domain/plan-norm-select.util';
 
 /*
  * Применение общей нормы по нормам из транзакции записи: что видел
@@ -141,6 +142,39 @@ describe('применение общей нормы (commonNormChange)', () => 
 
         expect(change.deleteIds).toEqual(['aida-future']);
         expect(change.drafts).toHaveLength(1);
+    });
+
+    it('«удалить» будущую — удаляются все версии сотрудника с той же датой: 35 (раньше) и 40 (позже) с 01.01.2027 → с 01.01.2027 действует общая', () => {
+        const earlier = norm({
+            id: 'v35',
+            userId: 40,
+            value: 35,
+            validFrom: '2027-01-01',
+        });
+        const later = norm({
+            id: 'v40',
+            userId: 40,
+            value: 40,
+            validFrom: '2027-01-01',
+        });
+        const norms = [...NORMS, earlier, later];
+        const seen = inputSeen(norms, { deleteFutureIds: ['v40'] });
+        expect(seen.expectedStaysIds).toEqual(['aida-future', 'v40']);
+
+        const change = commonNormChange(norms, seen, SCOPE, TODAY);
+
+        expect(change.deleteIds).toEqual(['v35', 'v40']);
+        const written = [
+            ...norms.filter(item => !change.deleteIds.includes(item.id)),
+            ...change.drafts.map((draft, index) =>
+                norm({ ...draft, id: `new-${index}` }),
+            ),
+        ];
+        const acting = pickNorm(
+            normTimeline(written, 40, PRESENTATIONS),
+            '2027-01-01',
+        );
+        expect(acting).toMatchObject({ userId: null, value: 2 });
     });
 
     it('удалить уже начавшуюся, заменяемую, общую или чужого показателя — 409', () => {

@@ -48,11 +48,26 @@ const sameIds = (
     );
 };
 
+/** Версии того же сотрудника и показателя с той же датой начала. */
+const sameDayVersions = (
+    norms: readonly PlanNormRecord[],
+    of: PlanNormRecord,
+): PlanNormRecord[] =>
+    norms.filter(
+        norm =>
+            norm.userId === of.userId &&
+            norm.code === of.code &&
+            norm.validFrom === of.validFrom,
+    );
+
 /**
  * Будущие личные к удалению: каждая — из остающихся после общей (`stays`)
  * и ещё не началась (позже `today`). Личная сотрудника вне периметра —
  * 403; нет среди остающихся (другой показатель, норма «для всех», уже
- * удалена) или уже началась — 409.
+ * удалена) или уже началась — 409. Удаляются ВСЕ версии этого сотрудника
+ * и показателя с той же датой начала (правка будущей нормы — новая
+ * версия с той же датой; в staysPersonal старые отсечены как
+ * недействующие): иначе после удаления действовала бы более старая.
  */
 function futureToDelete(
     norms: readonly PlanNormRecord[],
@@ -63,6 +78,7 @@ function futureToDelete(
 ): string[] {
     const byId = new Map(norms.map(norm => [norm.id, norm]));
     const staying = new Set(stays.map(norm => norm.id));
+    const removing = new Set<string>();
     for (const id of ids) {
         const norm = byId.get(id);
         if (norm && norm.userId !== null && !inPerimeter(norm.userId)) {
@@ -73,8 +89,11 @@ function futureToDelete(
                 PLAN_COMMON_NORM_DELETE_NOT_FUTURE_MESSAGE,
             );
         }
+        for (const version of sameDayVersions(norms, norm)) {
+            removing.add(version.id);
+        }
     }
-    return [...ids];
+    return [...removing];
 }
 
 /**

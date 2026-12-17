@@ -6,7 +6,10 @@ import type { PlanNormRecord } from '../domain/plan-days.types';
 import type { PlanNormChange } from '../domain/plan-norm-common-apply.util';
 import type { PlanNormDraft } from '../domain/plan-legacy.util';
 import { toNormCreateData } from '../services/plan-days.mapper';
-import { PlanNormChangeRepository } from '../services/plan-norm-change.repository';
+import {
+    PLAN_NORM_CHANGE_TX_OPTIONS,
+    PlanNormChangeRepository,
+} from '../services/plan-norm-change.repository';
 
 /*
  * Изменение норм по нормам из той же транзакции: сначала блокируются
@@ -96,10 +99,13 @@ function memoryDb(initial: NormRow[], options: { lostDelete?: boolean } = {}) {
             ),
         },
     });
+    const txOptions: unknown[] = [];
     const transaction = jest.fn(
         async <T>(
             work: (tx: ReturnType<typeof txOf>) => Promise<T>,
+            options?: unknown,
         ): Promise<T> => {
+            txOptions.push(options);
             const staged = [...committed];
             const result = await work(txOf(staged));
             committed.splice(0, committed.length, ...staged);
@@ -109,7 +115,7 @@ function memoryDb(initial: NormRow[], options: { lostDelete?: boolean } = {}) {
     const repository = new PlanNormChangeRepository({
         $transaction: transaction,
     } as never);
-    return { committed, log, locks, transaction, repository };
+    return { committed, log, locks, txOptions, transaction, repository };
 }
 
 describe('PlanNormChangeRepository.changeNorms — решение по нормам из транзакции', () => {
@@ -130,6 +136,14 @@ describe('PlanNormChangeRepository.changeNorms — решение по норм�
         );
 
         expect(db.transaction).toHaveBeenCalledTimes(1);
+        expect(db.txOptions).toEqual([
+            {
+                isolationLevel: 'RepeatableRead',
+            },
+        ]);
+        expect(PLAN_NORM_CHANGE_TX_OPTIONS.isolationLevel).toBe(
+            Prisma.TransactionIsolationLevel.RepeatableRead,
+        );
         expect(db.log).toEqual([
             'lock',
             'read',
@@ -179,5 +193,45 @@ describe('PlanNormChangeRepository.changeNorms — решение по норм�
         ).rejects.toBeInstanceOf(ConflictException);
         expect(db.log).not.toContain('create');
         expect(db.committed).toEqual([future]);
+    });
+
+    it.each(['P2034', 'P2028'])(
+        'база откатила транзакцию (%s: взаимная блокировка, конфликт записи или истёк срок) — 409 «нормы изменились», без повтора',
+        async code => {
+            const db = memoryDb([]);
+            db.transaction.mockRejectedValueOnce(
+                new Prisma.PrismaClientKnownRequestError(`prisma ${code}`, {
+                    code,
+                    clientVersion: 'test',
+                }),
+            );
+
+            const failure = db.repository.changeNorms(
+                PORTAL_ID,
+                CALLS,
+                () => ({ drafts: [draft(null)], deleteIds: [] }),
+                NOW,
+            );
+
+            await expect(failure).rejects.toBeInstanceOf(ConflictException);
+            await expect(failure).rejects.toThrow(
+                PLAN_COMMON_NORM_STALE_MESSAGE,
+            );
+            expect(db.transaction).toHaveBeenCalledTimes(1);
+        },
+    );
+
+    it('другой сбой базы — наружу как есть', async () => {
+        const db = memoryDb([]);
+        db.transaction.mockRejectedValueOnce(new Error('Lock wait timeout'));
+
+        await expect(
+            db.repository.changeNorms(
+                PORTAL_ID,
+                CALLS,
+                () => ({ drafts: [draft(null)], deleteIds: [] }),
+                NOW,
+            ),
+        ).rejects.toThrow('Lock wait timeout');
     });
 });
