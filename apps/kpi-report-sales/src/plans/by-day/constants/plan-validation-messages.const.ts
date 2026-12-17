@@ -14,6 +14,7 @@ import {
     PLAN_VALUE_MAX,
     type PlanDayShare,
 } from './plan-days.const';
+import { PLAN_COMMON_NORM_IDS_MAX } from './plan-norm-common.const';
 
 /**
  * Годы дат и месяцев планов — те же, что в `PLAN_DAY_PATTERN` и
@@ -85,6 +86,23 @@ export const PLAN_VALIDATION_MESSAGES = {
         'Исключений — не больше ' +
         formatPlanNumber(PLAN_NORM_ADD_USERS_MAX) +
         ' сотрудников за раз',
+    /** Дата общей нормы (norms/apply-common и предпросмотр). */
+    commonNormValidFromBeginning:
+        'Выберите конкретную дату: с «всегда» общая норма личные нормы не ' +
+        'заменит — при одной дате начала важнее личная',
+    /** Версии из предпросмотра (expectedReplacedIds, expectedStaysIds). */
+    commonNormPreviewIds:
+        'Версии из предпросмотра — список номеров версий норм; обновите ' +
+        'страницу и откройте «Одну норму для всех» заново',
+    commonNormPreviewIdsMax:
+        'Версий из предпросмотра — не больше ' +
+        formatPlanNumber(PLAN_COMMON_NORM_IDS_MAX),
+    /** Будущие личные нормы к удалению (deleteFutureIds). */
+    commonNormDeleteIds:
+        'Нормы к удалению — список номеров будущих версий из предпросмотра',
+    commonNormDeleteIdsMax:
+        'Норм к удалению — не больше ' +
+        formatPlanNumber(PLAN_COMMON_NORM_IDS_MAX),
 
     /** Правка числа на день (overrides/save). */
     overrideValueNumber: notNumber('План на день'),

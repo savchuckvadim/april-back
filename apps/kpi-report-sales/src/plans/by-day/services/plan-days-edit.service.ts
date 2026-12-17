@@ -113,21 +113,22 @@ export class PlanDaysEditService {
     }
 
     /**
-     * Версии норм, собранные по нормам портала (одна норма для всех с
-     * исключениями): `draftsOf` получает все версии портала после переноса
-     * и журнала и отдаёт черновики с датой начала `validFrom` (бросил —
-     * ничего не пишется). Запись одной транзакцией (все или ни одной), сброс
-     * кэша и зеркало — один раз, как у addNorms. Записи — в порядке
-     * черновиков.
+     * Правка норм, которую пишет вызывающий (одна норма для всех с
+     * исключениями — запись и сверка в своей транзакции): настройка
+     * включена, перенос и журнал применены → `write(portalId, now)` (бросила
+     * — ничего не записано, кэш и зеркало не трогаются) → сброс кэша и
+     * зеркало один раз, как у addNorms. `validFrom` — самая ранняя дата
+     * начала затронутых версий (по ней — нужно ли зеркало).
      */
-    async addNormDrafts(
+    async editNorms<T>(
         domain: string,
         validFrom: string,
-        draftsOf: (norms: readonly PlanNormRecord[]) => PlanNormDraft[],
-    ): Promise<PlanEditResult<PlanNormRecord[]>> {
+        write: (portalId: bigint, now: Date) => Promise<T>,
+    ): Promise<PlanEditResult<T>> {
         const portalId = await this.prepare(domain);
-        const drafts = draftsOf(await this.repository.listNorms(portalId));
-        return this.createNorms(domain, portalId, drafts, validFrom);
+        const record = await write(portalId, new Date());
+        const mirrorQueued = await this.finishNorms(domain, validFrom);
+        return { record, mirrorQueued };
     }
 
     /**

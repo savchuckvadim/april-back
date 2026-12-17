@@ -19,6 +19,7 @@ import { PlanLockService } from './services/plan-lock.service';
 import { PlanMirrorCalendarWaitService } from './services/plan-mirror-calendar-wait.service';
 import { PlanMirrorQueue } from './services/plan-mirror.queue';
 import { PlanMirrorService } from './services/plan-mirror.service';
+import { PlanNormChangeRepository } from './services/plan-norm-change.repository';
 import { PlanNormCommonService } from './services/plan-norm-common.service';
 import { PlanPeriodService } from './services/plan-period.service';
 import { PlanRosterService } from './services/plan-roster.service';
@@ -70,6 +71,7 @@ import { PlansByDayReader } from './services/plans-by-day.reader';
         PlanMirrorCalendarWaitService,
         PlanDaysEditService,
         PlanDaysQueryService,
+        PlanNormChangeRepository,
         PlanNormCommonService,
     ],
     exports: [

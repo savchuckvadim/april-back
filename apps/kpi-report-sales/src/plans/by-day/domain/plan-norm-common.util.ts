@@ -3,14 +3,20 @@
  * даты и личные версии «оставить исключением» с ТОЙ ЖЕ датой — значение и
  * срок той личной, что действовала у сотрудника в эту дату (при равной
  * дате важнее личная, поэтому исключение сохраняется). Предпросмотр —
- * кого общая заменит. Чистые функции.
+ * кого общая заменит, у кого останется своя и кто получит план впервые.
+ * Чистые функции.
  */
 import { ConflictException } from '@nestjs/common';
 import type { PlanIndicatorCode } from '../../constants/plan-indicators.const';
 import type { PlanNormPeriodUnit } from '../constants/plan-days.const';
 import { planKeepNotReplacedMessage } from '../constants/plan-norm-common.const';
 import type { PlanNormRecord } from './plan-days.types';
-import { replacedByCommon } from './plan-norm-acting.util';
+import {
+    actingUserIds,
+    replacedByCommon,
+    staysPersonalFrom,
+    withoutNormOn,
+} from './plan-norm-acting.util';
 import type { PlanNormDraft } from './plan-legacy.util';
 
 /** Общая норма с исключениями. */
@@ -72,33 +78,60 @@ export function commonNormDrafts(
     return [common, ...kept];
 }
 
-/** Предпросмотр: кого показать поимённо и скольких ещё общая заменит. */
+/** Кого называть поимённо: сотрудники продаж в периметре. */
+export interface PlanCommonNormScope {
+    /** Сотрудники отделов продаж; null — структура не прочиталась. */
+    sales: readonly number[] | null;
+    inPerimeter: (userId: number) => boolean;
+}
+
+/** Предпросмотр общей нормы с даты. */
 export interface PlanCommonNormPreview {
     /** Личные версии, которые общая заменит, — сотрудники продаж в периметре. */
     listed: PlanNormRecord[];
     /** Сколько ещё личных заменит — не из отделов продаж или вне периметра. */
     others: number;
+    /**
+     * Личные версии, которые продолжат действовать и после общей (с той же
+     * или более поздней датой, включая будущие), — продажи в периметре.
+     */
+    stays: PlanNormRecord[];
+    /** Продажи в периметре без нормы на эту дату: общая даст им план. */
+    newPlanUserIds: number[];
 }
 
 /**
- * Кого заменит общая норма: поимённо — сотрудники отделов продаж в
- * периметре (структура не прочиталась, `sales` — null: все в периметре),
- * остальные — числом (уволенные, из других отделов: их имён на экране нет).
+ * Предпросмотр общей нормы с даты: кого заменит, у кого останется своя и
+ * кто получит план впервые. Поимённо — сотрудники отделов продаж в
+ * периметре (структура не прочиталась, `sales` — null: все в периметре;
+ * «без нормы» тогда — среди тех, у кого есть личные нормы); заменяемые
+ * остальных (уволенные, из других отделов: их имён на экране нет) —
+ * числом.
  */
 export function commonNormPreview(
     norms: readonly PlanNormRecord[],
     code: PlanIndicatorCode,
     validFrom: string,
-    sales: readonly number[] | null,
-    inPerimeter: (userId: number) => boolean,
+    scope: PlanCommonNormScope,
 ): PlanCommonNormPreview {
-    const salesSet = sales === null ? null : new Set(sales);
+    const salesSet = scope.sales === null ? null : new Set(scope.sales);
+    const named = (userId: number | null): boolean =>
+        userId !== null &&
+        scope.inPerimeter(userId) &&
+        (salesSet === null || salesSet.has(userId));
     const replaced = replacedByCommon(norms, code, validFrom);
-    const listed = replaced.filter(
-        norm =>
-            norm.userId !== null &&
-            inPerimeter(norm.userId) &&
-            (salesSet === null || salesSet.has(norm.userId)),
-    );
-    return { listed, others: replaced.length - listed.length };
+    const listed = replaced.filter(norm => named(norm.userId));
+    return {
+        listed,
+        others: replaced.length - listed.length,
+        stays: staysPersonalFrom(norms, code, validFrom).filter(norm =>
+            named(norm.userId),
+        ),
+        newPlanUserIds: withoutNormOn(
+            norms,
+            code,
+            actingUserIds(scope.sales, scope.inPerimeter, norms),
+            validFrom,
+        ),
+    };
 }

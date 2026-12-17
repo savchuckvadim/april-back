@@ -1,4 +1,9 @@
-import { ApiProperty, ApiPropertyOptional, PickType } from '@nestjs/swagger';
+import {
+    ApiProperty,
+    ApiPropertyOptional,
+    IntersectionType,
+    PickType,
+} from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
     ArrayMaxSize,
@@ -6,19 +11,54 @@ import {
     IsInt,
     IsOptional,
     IsPositive,
+    IsUUID,
     Max,
 } from 'class-validator';
 import {
     PLAN_INT_MAX,
     PLAN_NORM_ADD_USERS_MAX,
 } from '../constants/plan-days.const';
+import { PLAN_COMMON_NORM_IDS_MAX } from '../constants/plan-norm-common.const';
 import { PLAN_VALIDATION_MESSAGES as MESSAGES } from '../constants/plan-validation-messages.const';
 import { uniqueItems } from './plan-days-common.dto';
-import { PlanNormVersionRequestDto } from './plan-norm-version.dto';
-import { PlanNormDto } from './plan-norms.dto';
+import { IsPlanCommonNormDay } from './plan-norm-common.validator';
+import {
+    PlanNormValidFromChecks,
+    PlanNormVersionRequestDto,
+} from './plan-norm-version.dto';
 
-/** Одна норма для всех с даты и исключения — сотрудники, кому оставить свою. */
-export class PlanNormApplyCommonRequestDto extends PlanNormVersionRequestDto {
+/** Пример id версии нормы для Swagger. */
+const NORM_ID_EXAMPLE = '0b9f6c1e-3f7a-4c1d-9a55-1d2c3b4a5e6f';
+
+/** Кого заменит общая норма показателя с даты (без записи). */
+export class PlanNormApplyCommonPreviewRequestDto extends PickType(
+    PlanNormVersionRequestDto,
+    ['domain', 'requesterUserId', 'code'] as const,
+) {
+    @ApiProperty({
+        description:
+            'С какого дня действует общая норма (YYYY-MM-DD) — позже ' +
+            '2000-01-01: с этой даты («всегда») действуют перенесённые из ' +
+            'полей личные нормы, а при одной дате начала важнее личная, ' +
+            'поэтому общая с «всегда» никого не заменила бы (400). Прошлая ' +
+            'дата допустима: план прошлых дней пересчитается.',
+        type: String,
+        example: '2026-12-01',
+    })
+    @PlanNormValidFromChecks()
+    @IsPlanCommonNormDay()
+    validFrom: string;
+}
+
+/**
+ * Одна норма для всех с даты, исключения — кому оставить свою, будущие
+ * личные нормы к удалению и версии из предпросмотра — сверка «нормы не
+ * изменились, пока человек смотрел».
+ */
+export class PlanNormApplyCommonRequestDto extends IntersectionType(
+    PlanNormApplyCommonPreviewRequestDto,
+    PickType(PlanNormVersionRequestDto, ['periodUnit', 'value'] as const),
+) {
     @ApiPropertyOptional({
         description:
             'Кому оставить свою личную норму исключением: Bitrix ID ' +
@@ -44,69 +84,64 @@ export class PlanNormApplyCommonRequestDto extends PlanNormVersionRequestDto {
     @IsPositive({ each: true, message: MESSAGES.normKeepUserIdsList })
     @Max(PLAN_INT_MAX, { each: true, message: MESSAGES.normKeepUserIdsList })
     keepUserIds?: number[] | null;
-}
-
-/** Кого заменит общая норма показателя с даты (без записи). */
-export class PlanNormApplyCommonPreviewRequestDto extends PickType(
-    PlanNormVersionRequestDto,
-    ['domain', 'requesterUserId', 'code', 'validFrom'] as const,
-) {}
-
-export class PlanNormApplyCommonResponseDto {
-    @ApiProperty({
-        description: 'Созданная версия нормы «для всех».',
-        type: PlanNormDto,
-    })
-    common: PlanNormDto;
 
     @ApiProperty({
         description:
-            'Созданные личные версии-исключения — по одной на сотрудника из ' +
-            'keepUserIds, в порядке списка (без повторов); нет исключений — ' +
-            'пусто.',
-        type: [PlanNormDto],
+            'id версий из replaced предпросмотра — чьи личные нормы человек ' +
+            'видел заменёнными. Сервер пересчитывает их в той же транзакции, ' +
+            'что запись: набор другой (появилась или удалена личная норма, ' +
+            'сменилось значение — у новой версии новый id) — 409 «нормы ' +
+            'изменились», ничего не записано. Так исключение получает ' +
+            'ровно то значение, что было в предпросмотре. Порядок не важен, ' +
+            'повторы схлопываются; пусто — заменять было некого.',
+        type: [String],
+        maxItems: PLAN_COMMON_NORM_IDS_MAX,
+        example: [NORM_ID_EXAMPLE],
     })
-    kept: PlanNormDto[];
+    @Transform(uniqueItems)
+    @IsArray({ message: MESSAGES.commonNormPreviewIds })
+    @ArrayMaxSize(PLAN_COMMON_NORM_IDS_MAX, {
+        message: MESSAGES.commonNormPreviewIdsMax,
+    })
+    @IsUUID('all', { each: true, message: MESSAGES.commonNormPreviewIds })
+    expectedReplacedIds: string[];
 
     @ApiProperty({
         description:
-            'Поставлено ли в очередь зеркало плана по нормам в поля ' +
-            'пользователя — один раз на всё применение (норма начинается не ' +
-            'позже конца текущего года); false — не нужно или постановка не ' +
-            'удалась (догонит ночное зеркало).',
-        type: Boolean,
-        example: true,
+            'id версий из staysPersonal предпросмотра — у кого после общей ' +
+            'останется своя личная норма (с той же или более поздней ' +
+            'датой). Сверяется так же, как expectedReplacedIds: набор ' +
+            'другой — 409, ничего не записано. Пусто — таких не было.',
+        type: [String],
+        maxItems: PLAN_COMMON_NORM_IDS_MAX,
+        example: [],
     })
-    mirrorQueued: boolean;
-}
-
-export class PlanNormApplyCommonPreviewResponseDto {
-    @ApiProperty({
-        description: 'Дата начала общей нормы из запроса (YYYY-MM-DD).',
-        type: String,
-        example: '2026-12-01',
+    @Transform(uniqueItems)
+    @IsArray({ message: MESSAGES.commonNormPreviewIds })
+    @ArrayMaxSize(PLAN_COMMON_NORM_IDS_MAX, {
+        message: MESSAGES.commonNormPreviewIdsMax,
     })
-    validFrom: string;
+    @IsUUID('all', { each: true, message: MESSAGES.commonNormPreviewIds })
+    expectedStaysIds: string[];
 
-    @ApiProperty({
+    @ApiPropertyOptional({
         description:
-            'Чьи личные нормы общая заменит с этой даты — сотрудники ' +
-            'отделов продаж в периметре: версия, которая действовала бы у ' +
-            'сотрудника в эту дату (своя личная, начавшаяся раньше даты ' +
-            'общей), с состоянием на сегодня. По возрастанию Bitrix ID. ' +
-            'Личная с той же датой остаётся сама и сюда не попадает.',
-        type: [PlanNormDto],
+            'Будущие личные нормы из staysPersonal, которые удалить в той ' +
+            'же транзакции, — чтобы с их даты у сотрудника действовала общая. ' +
+            'Только будущие (ещё не начались) и только из staysPersonal: ' +
+            'иначе 409; сотрудник вне периметра — 403; в обоих случаях ' +
+            'ничего не записано. Повторы схлопываются; не передан, null или ' +
+            'пусто — ничего не удаляется.',
+        type: [String],
+        maxItems: PLAN_COMMON_NORM_IDS_MAX,
+        example: [NORM_ID_EXAMPLE],
     })
-    replaced: PlanNormDto[];
-
-    @ApiProperty({
-        description:
-            'Скольких ещё личных норм общая коснётся — у сотрудников не из ' +
-            'отделов продаж (уволенные, из других отделов) или вне ' +
-            'периметра: их нет на экране, исключением их не оставить.',
-        type: Number,
-        minimum: 0,
-        example: 3,
+    @Transform(uniqueItems)
+    @IsOptional()
+    @IsArray({ message: MESSAGES.commonNormDeleteIds })
+    @ArrayMaxSize(PLAN_COMMON_NORM_IDS_MAX, {
+        message: MESSAGES.commonNormDeleteIdsMax,
     })
-    othersReplaced: number;
+    @IsUUID('all', { each: true, message: MESSAGES.commonNormDeleteIds })
+    deleteFutureIds?: string[] | null;
 }

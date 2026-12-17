@@ -114,26 +114,20 @@ describe('предпросмотр (commonNormPreview)', () => {
     ];
 
     it('поимённо — сотрудники продаж в периметре; уволенные и вне периметра — числом', () => {
-        const preview = commonNormPreview(
-            norms,
-            PRESENTATIONS,
-            '2026-12-01',
-            [25, 31, 77],
+        const preview = commonNormPreview(norms, PRESENTATIONS, '2026-12-01', {
+            sales: [25, 31, 77],
             inPerimeter,
-        );
+        });
 
         expect(preview.listed.map(item => item.id)).toEqual(['elena', 'aida']);
         expect(preview.others).toBe(2);
     });
 
     it('структура не прочиталась — поимённо все в периметре', () => {
-        const preview = commonNormPreview(
-            norms,
-            PRESENTATIONS,
-            '2026-12-01',
-            null,
+        const preview = commonNormPreview(norms, PRESENTATIONS, '2026-12-01', {
+            sales: null,
             inPerimeter,
-        );
+        });
 
         expect(preview.listed.map(item => item.id)).toEqual([
             'elena',
@@ -141,5 +135,94 @@ describe('предпросмотр (commonNormPreview)', () => {
             'fired',
         ]);
         expect(preview.others).toBe(1);
+        expect(preview.newPlanUserIds).toEqual([]);
+    });
+
+    it('остаются своими: личная с той же датой и более поздняя (и будущая) — по сотруднику и дате; вне продаж и периметра — нет', () => {
+        const same = norm({ id: 'same', userId: 25, validFrom: '2026-12-01' });
+        const later = norm({
+            id: 'later',
+            userId: 31,
+            validFrom: '2026-12-10',
+        });
+        const future = norm({
+            id: 'future',
+            userId: 25,
+            validFrom: '2027-02-01',
+        });
+        const foreign = norm({
+            id: 'foreign-later',
+            userId: 77,
+            validFrom: '2027-01-01',
+        });
+        const preview = commonNormPreview(
+            [...norms, future, same, later, foreign],
+            PRESENTATIONS,
+            '2026-12-01',
+            { sales: [25, 31, 77], inPerimeter },
+        );
+
+        expect(preview.stays.map(item => item.id)).toEqual([
+            'same',
+            'future',
+            'later',
+        ]);
+        expect(preview.listed.map(item => item.id)).toEqual(['aida']);
+    });
+
+    it('из версий сотрудника с одной датой остаётся созданная последней; раньше даты общей — не остаётся', () => {
+        const first = norm({
+            id: 'first',
+            userId: 31,
+            validFrom: '2026-12-05',
+        });
+        const second = norm({
+            id: 'second',
+            userId: 31,
+            validFrom: '2026-12-05',
+        });
+        const before = norm({
+            id: 'before',
+            userId: 31,
+            validFrom: '2026-11-20',
+        });
+        const preview = commonNormPreview(
+            [...NORMS, first, second, before],
+            PRESENTATIONS,
+            '2026-12-01',
+            { sales: [25, 31], inPerimeter },
+        );
+
+        expect(preview.stays.map(item => item.id)).toEqual(['second']);
+    });
+
+    it('получат план впервые: продажи в периметре без нормы на эту дату — и с одной будущей личной; с нормой или вне периметра — нет', () => {
+        const futureOnly = norm({
+            id: 'f',
+            userId: 41,
+            validFrom: '2027-01-01',
+        });
+        const preview = commonNormPreview(
+            [...NORMS, futureOnly],
+            PRESENTATIONS,
+            '2026-12-01',
+            { sales: [25, 31, 40, 41, 77], inPerimeter },
+        );
+
+        expect(preview.newPlanUserIds).toEqual([40, 41]);
+    });
+
+    it('у всех уже есть общая норма раньше даты — никто не «впервые», заменять некого', () => {
+        const common = norm({ id: 'old-common', validFrom: '2026-06-01' });
+        const preview = commonNormPreview(
+            [common],
+            PRESENTATIONS,
+            '2026-12-01',
+            { sales: [25, 31], inPerimeter },
+        );
+
+        expect(preview.newPlanUserIds).toEqual([]);
+        expect(preview.listed).toEqual([]);
+        expect(preview.stays).toEqual([]);
     });
 });

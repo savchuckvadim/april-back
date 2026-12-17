@@ -1,8 +1,8 @@
 /**
- * «Сейчас действует» и «кого заменит общая норма» — тем же правилом, что
- * расчёт плана (`pickNorm`): из последней личной и последней общей версии
- * с началом не позже дня действует начавшая позже, при равной дате —
- * личная. Чистые функции.
+ * «Сейчас действует», «кого заменит общая норма», «у кого останется своя»
+ * и «у кого нормы нет» — тем же правилом, что расчёт плана (`pickNorm`):
+ * из последней личной и последней общей версии с началом не позже дня
+ * действует начавшая позже, при равной дате — личная. Чистые функции.
  */
 import { createEnumObject } from '@lib/portal-lib/pbx-domain/field/type/pbx-field-type.util';
 import {
@@ -130,6 +130,49 @@ export function replacedByCommon(
                 ? [chosen]
                 : [];
         });
+}
+
+/**
+ * Чьи личные версии показателя продолжат действовать и после новой общей
+ * нормы с даты `validFrom`: личные с датой начала не раньше неё (с той же
+ * датой — важнее личная; позже — начнётся позже и перекроет общую),
+ * включая будущие. Из версий одного сотрудника с одной датой — только
+ * созданная последней (остальные не действуют никогда). По возрастанию
+ * Bitrix ID, внутри — по дате начала.
+ */
+export function staysPersonalFrom(
+    norms: readonly PlanNormRecord[],
+    code: PlanIndicatorCode,
+    validFrom: string,
+): PlanNormRecord[] {
+    const lines = timelinesOf(norms.filter(norm => norm.code === code));
+    return [...lines.personal.entries()]
+        .sort(([a], [b]) => a - b)
+        .flatMap(([, own]) => {
+            const lastOfDay = new Map<string, PlanNormRecord>();
+            for (const norm of own) {
+                if (norm.validFrom >= validFrom) {
+                    lastOfDay.set(norm.validFrom, norm);
+                }
+            }
+            return [...lastOfDay.values()];
+        });
+}
+
+/**
+ * Кто из `userIds` на день `day` по показателю без нормы вовсе — ни
+ * личной, ни общей (тем же pickNorm). Порядок — как в списке.
+ */
+export function withoutNormOn(
+    norms: readonly PlanNormRecord[],
+    code: PlanIndicatorCode,
+    userIds: readonly number[],
+    day: string,
+): number[] {
+    const lines = timelinesOf(norms.filter(norm => norm.code === code));
+    return userIds.filter(
+        userId => pickNorm(timelineOf(lines, userId), day) === null,
+    );
 }
 
 /**

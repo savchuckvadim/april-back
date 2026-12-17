@@ -5,6 +5,8 @@ import {
     actingNorms,
     actingUserIds,
     replacedByCommon,
+    staysPersonalFrom,
+    withoutNormOn,
 } from '../domain/plan-norm-acting.util';
 
 /*
@@ -170,6 +172,52 @@ describe('кого заменит общая норма с даты (replacedByC
                 '2026-12-01',
             ),
         ).toEqual([second]);
+    });
+});
+
+describe('чьи личные останутся после общей (staysPersonalFrom)', () => {
+    it('личные с той же датой и позже, включая будущие, только этого показателя; раньше даты и общие — нет', () => {
+        const old = norm({ id: 'old', userId: 25 });
+        const same = norm({ id: 'same', userId: 31, validFrom: '2026-12-01' });
+        const later = norm({
+            id: 'later',
+            userId: 25,
+            validFrom: '2027-03-01',
+        });
+        const common = norm({ id: 'common', validFrom: '2027-01-01' });
+        const calls = norm({
+            id: 'calls',
+            userId: 25,
+            code: CALLS,
+            validFrom: '2027-01-01',
+        });
+
+        expect(
+            staysPersonalFrom(
+                [later, common, calls, same, old],
+                PRESENTATIONS,
+                '2026-12-01',
+            ).map(item => item.id),
+        ).toEqual(['later', 'same']);
+    });
+});
+
+describe('у кого на день нормы нет (withoutNormOn)', () => {
+    it('ни личной, ни общей не позже дня — в списке; порядок — как в запросе', () => {
+        const own = norm({ userId: 25 });
+        const future = norm({ userId: 31, validFrom: '2027-01-01' });
+
+        expect(
+            withoutNormOn([own, future], PRESENTATIONS, [40, 31, 25], TODAY),
+        ).toEqual([40, 31]);
+        expect(
+            withoutNormOn(
+                [norm({ validFrom: '2026-12-01' })],
+                PRESENTATIONS,
+                [40, 31],
+                TODAY,
+            ),
+        ).toEqual([]);
     });
 });
 

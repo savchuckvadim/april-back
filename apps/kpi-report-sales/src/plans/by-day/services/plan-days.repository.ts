@@ -17,6 +17,7 @@ import {
     toNormRecord,
     toOverrideRecord,
 } from './plan-days.mapper';
+import { createNormVersionsIn } from './plan-norm-versions.tx';
 
 /** Выборка данных расчёта: сотрудники, показатели, период включительно. */
 export interface PlanPeriodSelection {
@@ -155,27 +156,9 @@ export class PlanDaysRepository {
         drafts: readonly PlanNormDraft[],
         now: Date,
     ): Promise<PlanNormRecord[]> {
-        const data = drafts.map(draft =>
-            toNormCreateData(portalId, draft, now),
+        return this.prisma.$transaction(tx =>
+            createNormVersionsIn(tx, portalId, drafts, now),
         );
-        const ids = data.map(row => row.id);
-        return this.prisma.$transaction(async tx => {
-            await tx.kpiPlanNorm.createMany({ data });
-            const rows = await tx.kpiPlanNorm.findMany({
-                where: { portalId, id: { in: ids } },
-            });
-            const byId = new Map(rows.map(row => [row.id, row]));
-            return ids.map(id => {
-                const row = byId.get(id);
-                const record = row ? toNormRecord(row) : null;
-                if (!record) {
-                    throw new Error(
-                        `Норма ${id} не записана или записана с неизвестным кодом`,
-                    );
-                }
-                return record;
-            });
-        });
     }
 
     /** Нормы переноса одной транзакцией; возвращает число записанных. */

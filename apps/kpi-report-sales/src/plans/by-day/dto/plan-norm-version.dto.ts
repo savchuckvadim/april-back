@@ -1,3 +1,4 @@
+import { applyDecorators } from '@nestjs/common';
 import { ApiProperty } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
@@ -25,6 +26,19 @@ import {
     PlanEditorRequestDto,
     trimValue,
 } from './plan-days-common.dto';
+
+/**
+ * Проверки даты начала версии нормы (YYYY-MM-DD, годы 2000–2100, такая
+ * дата есть) — у добавления нормы и одной нормы для всех; тексты 400 —
+ * по-русски.
+ */
+export const PlanNormValidFromChecks = (): PropertyDecorator =>
+    applyDecorators(
+        Transform(trimValue),
+        IsString(),
+        Matches(PLAN_DAY_PATTERN, { message: MESSAGES.normValidFromFormat }),
+        IsISO8601({ strict: true }, { message: MESSAGES.normValidFromMissing }),
+    );
 
 /**
  * Новая версия нормы — показатель, срок, значение и дата начала: общее у
@@ -79,9 +93,6 @@ export class PlanNormVersionRequestDto extends PlanEditorRequestDto {
         type: String,
         example: '2026-12-01',
     })
-    @Transform(trimValue)
-    @IsString()
-    @Matches(PLAN_DAY_PATTERN, { message: MESSAGES.normValidFromFormat })
-    @IsISO8601({ strict: true }, { message: MESSAGES.normValidFromMissing })
+    @PlanNormValidFromChecks()
     validFrom: string;
 }

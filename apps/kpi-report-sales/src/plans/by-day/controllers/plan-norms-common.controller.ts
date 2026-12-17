@@ -18,12 +18,18 @@ import {
     PlanEditAccessService,
 } from '../../services/plan-edit-access.service';
 import { PLAN_COMMON_NORM_FORBIDDEN_MESSAGE } from '../constants/plan-days.const';
+import {
+    PLAN_COMMON_NORM_DELETE_NOT_FUTURE_MESSAGE,
+    PLAN_COMMON_NORM_STALE_MESSAGE,
+} from '../constants/plan-norm-common.const';
 import { PLAN_VALIDATION_MESSAGES } from '../constants/plan-validation-messages.const';
 import {
-    PlanNormApplyCommonPreviewRequestDto,
     PlanNormApplyCommonPreviewResponseDto,
-    PlanNormApplyCommonRequestDto,
     PlanNormApplyCommonResponseDto,
+} from '../dto/plan-norm-common-response.dto';
+import {
+    PlanNormApplyCommonPreviewRequestDto,
+    PlanNormApplyCommonRequestDto,
 } from '../dto/plan-norm-common.dto';
 import { PlanDaysEditService } from '../services/plan-days-edit.service';
 import { PlanNormCommonService } from '../services/plan-norm-common.service';
@@ -55,13 +61,20 @@ export class PlanNormsCommonController {
             'Без записи: чьи личные нормы показателя заменит норма «для ' +
             'всех» с даты validFrom — у кого в эту дату действовала бы своя ' +
             'личная норма, начавшаяся раньше (при одной дате важнее личная — ' +
-            'такие не заменяются). Поимённо — сотрудники отделов продаж в ' +
-            'периметре, с версией нормы; остальные — числом. 409 — планы по ' +
-            'дням выключены (до проверки права). 403 — нет права или ' +
-            'периметр не на всех сотрудников продаж.',
+            'такие не заменяются); у кого своя личная норма продолжит ' +
+            'действовать (с той же или более поздней датой, включая ' +
+            'будущие); у кого на эту дату нормы нет — общая даст им план. ' +
+            'Поимённо — сотрудники отделов продаж в периметре, с версией ' +
+            'нормы; заменяемые остальных — числом. 400 — дата не позже ' +
+            '2000-01-01 («всегда»). 409 — планы по дням выключены (до ' +
+            'проверки права). 403 — нет права или периметр не на всех ' +
+            'сотрудников продаж.',
     })
     @ApiBody({ type: PlanNormApplyCommonPreviewRequestDto })
     @ApiOkResponse({ type: PlanNormApplyCommonPreviewResponseDto })
+    @ApiBadRequestResponse({
+        description: `«${PLAN_VALIDATION_MESSAGES.commonNormValidFromBeginning}».`,
+    })
     @ApiForbiddenResponse({
         description: `${PLAN_EDIT_FORBIDDEN_MESSAGE} / ${PLAN_COMMON_NORM_FORBIDDEN_MESSAGE}`,
     })
@@ -95,11 +108,17 @@ export class PlanNormsCommonController {
             'Остальные личные нормы, начавшиеся раньше, с этой даты ' +
             'перекрывает общая; прежние версии остаются в истории. Прошлая ' +
             'дата — правка задним числом: планы прошлых дней пересчитаются. ' +
-            'Журнал, сброс кэша и зеркало в поля — один раз. 409 — планы по ' +
-            'дням выключены (до проверки права) или у кого-то из keepUserIds ' +
-            'заменять нечего (ничего не создано). 403 — нет права, периметр ' +
-            'не на всех сотрудников продаж или исключение вне периметра ' +
-            '(ничего не создано).',
+            'Будущие личные из deleteFutureIds удаляются в той же ' +
+            'транзакции. Перед записью предпросмотр пересчитывается по ' +
+            'нормам этой транзакции (строки показателя заблокированы): ' +
+            'заменяемые или остающиеся не совпали с expectedReplacedIds / ' +
+            'expectedStaysIds — 409 «нормы изменились», ничего не записано. ' +
+            'Журнал, сброс кэша и зеркало в поля — один раз. 409 — ещё: ' +
+            'планы по дням выключены (до проверки права), у кого-то из ' +
+            'keepUserIds заменять нечего, удалить просят не будущую или не ' +
+            'остающуюся. 403 — нет права, периметр не на всех сотрудников ' +
+            'продаж, исключение или удаляемая норма вне периметра. Во всех ' +
+            'отказах ничего не записано.',
     })
     @ApiBody({ type: PlanNormApplyCommonRequestDto })
     @ApiOkResponse({ type: PlanNormApplyCommonResponseDto })
@@ -107,15 +126,18 @@ export class PlanNormsCommonController {
         description:
             'Тело не прошло проверку — текст по-русски, например: ' +
             `«${PLAN_VALIDATION_MESSAGES.normKeepUserIdsList}», ` +
-            `«${PLAN_VALIDATION_MESSAGES.normValueMin}».`,
+            `«${PLAN_VALIDATION_MESSAGES.normValueMin}», ` +
+            `«${PLAN_VALIDATION_MESSAGES.commonNormValidFromBeginning}».`,
     })
     @ApiForbiddenResponse({
         description: `${PLAN_EDIT_FORBIDDEN_MESSAGE} / ${PLAN_COMMON_NORM_FORBIDDEN_MESSAGE}`,
     })
     @ApiConflictResponse({
         description:
-            'Планы по дням выключены или у сотрудника из исключений нет ' +
-            'своей личной нормы, которую заменила бы общая.',
+            `${PLAN_COMMON_NORM_STALE_MESSAGE} / ` +
+            `${PLAN_COMMON_NORM_DELETE_NOT_FUTURE_MESSAGE} / Планы по дням ` +
+            'выключены / у сотрудника из исключений нет своей личной нормы, ' +
+            'которую заменила бы общая.',
     })
     async apply(
         @Body() dto: PlanNormApplyCommonRequestDto,
@@ -127,12 +149,15 @@ export class PlanNormsCommonController {
             dto.requesterUserId,
         );
         assertPlanPerimeterTargets(perimeter, [null, ...keepUserIds]);
-        return this.common.apply(dto.domain, {
+        return this.common.apply(dto.domain, perimeter, {
             code: dto.code,
             unit: dto.periodUnit,
             value: dto.value,
             validFrom: dto.validFrom,
             keepUserIds,
+            expectedReplacedIds: dto.expectedReplacedIds,
+            expectedStaysIds: dto.expectedStaysIds,
+            deleteFutureIds: [...new Set(dto.deleteFutureIds ?? [])],
             editorUserId: Number(dto.requesterUserId),
         });
     }

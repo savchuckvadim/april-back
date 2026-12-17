@@ -16,8 +16,8 @@ const sortedIds = (userIds: readonly number[]): number[] =>
  * при выключенной настройке переносит в журнал: сотрудники отделов продаж
  * (структура) и все с личными нормами. Отдельно — только сотрудники
  * отделов продаж: строки «Сейчас действует» и предпросмотр общей нормы
- * (как строки календаря), проверка «у всех одно значение» первого
- * переноса. По возрастанию, без повторов. Без bitrix-состояния.
+ * (как строки календаря). По возрастанию, без повторов. Без
+ * bitrix-состояния.
  */
 @Injectable()
 export class PlanRosterService {
@@ -37,7 +37,7 @@ export class PlanRosterService {
     }
 
     /** Сотрудники отделов продаж портала (структура). */
-    async salesUserIds(domain: string): Promise<number[]> {
+    private async salesUserIds(domain: string): Promise<number[]> {
         const { salesDepartments } = await this.structure.getStructure(
             domain,
             EDepartamentGroup.sales,
@@ -52,8 +52,8 @@ export class PlanRosterService {
 
     /**
      * Сотрудники отделов продаж; структура не прочиталась — null и warn:
-     * экран норм и перенос из-за структуры не падают, у каждого
-     * вызывающего свой запасной путь.
+     * экран норм из-за структуры не падает, у каждого вызывающего свой
+     * запасной путь.
      */
     async salesUserIdsOrNull(domain: string): Promise<number[] | null> {
         try {

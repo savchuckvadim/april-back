@@ -22,6 +22,8 @@ const BODY: PlanNormApplyCommonRequestDto = {
     periodUnit: 'day',
     value: 2,
     validFrom: '2026-12-01',
+    expectedReplacedIds: ['elena-id', 'aida-id'],
+    expectedStaysIds: ['aida-future-id'],
 };
 
 /** Руководитель одного из двух ОП: свои — 25, 31 и он сам. */
@@ -44,10 +46,13 @@ function makeController(
             validFrom: '2026-12-01',
             replaced: [],
             othersReplaced: 0,
+            staysPersonal: [],
+            newPlanUserIds: [],
         }),
         apply: jest.fn().mockResolvedValue({
             common: { id: 'c' },
             kept: [],
+            deleted: [],
             mirrorQueued: true,
         }),
     };
@@ -68,19 +73,42 @@ function makeController(
 }
 
 describe('norms/apply-common — одна норма для всех', () => {
-    it('с правом на «для всех»: исключения без повторов, автор — из сессии', async () => {
+    it('с правом на «для всех»: исключения и удаляемые без повторов, версии из предпросмотра — как есть, периметр и автор — из сессии', async () => {
         const mocks = makeController();
 
-        await mocks.controller.apply({ ...BODY, keepUserIds: [31, 25, 31] });
-
-        expect(mocks.common.apply).toHaveBeenCalledWith(DOMAIN, {
-            code: BODY.code,
-            unit: 'day',
-            value: 2,
-            validFrom: '2026-12-01',
-            keepUserIds: [31, 25],
-            editorUserId: 447,
+        await mocks.controller.apply({
+            ...BODY,
+            keepUserIds: [31, 25, 31],
+            deleteFutureIds: ['aida-future-id', 'aida-future-id'],
         });
+
+        expect(mocks.common.apply).toHaveBeenCalledWith(
+            DOMAIN,
+            PLAN_PORTAL_PERIMETER,
+            {
+                code: BODY.code,
+                unit: 'day',
+                value: 2,
+                validFrom: '2026-12-01',
+                keepUserIds: [31, 25],
+                expectedReplacedIds: ['elena-id', 'aida-id'],
+                expectedStaysIds: ['aida-future-id'],
+                deleteFutureIds: ['aida-future-id'],
+                editorUserId: 447,
+            },
+        );
+    });
+
+    it('без удаляемых — пустой список', async () => {
+        const mocks = makeController();
+
+        await mocks.controller.apply({ ...BODY, deleteFutureIds: null });
+
+        expect(mocks.common.apply).toHaveBeenCalledWith(
+            DOMAIN,
+            PLAN_PORTAL_PERIMETER,
+            expect.objectContaining({ deleteFutureIds: [], keepUserIds: [] }),
+        );
     });
 
     it('периметр не на всех сотрудников продаж — 403 «для всех», ничего не создаётся', async () => {

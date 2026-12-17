@@ -8,7 +8,6 @@ import { PLAN_NORMS_BEGINNING } from '../constants/plan-days.const';
 import { calcPlanPeriod } from '../domain/plan-day-calc.util';
 import type { PlanNormRecord } from '../domain/plan-days.types';
 import {
-    legacyCommonValues,
     legacyMigratedUsers,
     legacyNormDrafts,
     legacyOutOfRange,
@@ -175,77 +174,6 @@ describe('первый перенос полей пользователя в н�
             expect.objectContaining({ userId: 31, code: CALLS, value: 300 }),
         ]);
         expect(drafts.some(draft => draft.userId === null)).toBe(false);
-    });
-
-    it('ростер: у всех одно значение — одна общая норма «всегда» первой, личных у них нет; план месяца прежний', () => {
-        const users = [
-            { userId: 25, values: [{ code: CALLS, value: 300 }] },
-            { userId: 31, values: [{ code: CALLS, value: 300 }] },
-        ];
-        const drafts = legacyNormDrafts(
-            users,
-            config(PLAN_PERIOD_TYPE.month),
-            447,
-            [25, 31],
-        );
-
-        expect(drafts).toEqual([
-            {
-                userId: null,
-                code: CALLS,
-                unit: 'month',
-                value: 300,
-                validFrom: PLAN_NORMS_BEGINNING,
-                createdBy: 447,
-            },
-        ]);
-        const norms = asRecords(drafts);
-        expect(monthPlan(norms, '2026-12-01', '2026-12-31', 25)).toBe(300);
-        expect(monthPlan(norms, '2025-03-01', '2025-03-31', 31)).toBe(300);
-    });
-
-    it('ростер: хоть у одного пусто или другое — только личные по этому показателю; по другому показателю, где у всех одно, — общая', () => {
-        const users = [
-            {
-                userId: 25,
-                values: [
-                    { code: CALLS, value: 300 },
-                    { code: SALES, value: 5 },
-                ],
-            },
-            {
-                userId: 31,
-                values: [
-                    { code: CALLS, value: null },
-                    { code: SALES, value: 5 },
-                ],
-            },
-        ];
-        const drafts = legacyNormDrafts(
-            users,
-            config(PLAN_PERIOD_TYPE.month),
-            null,
-            [25, 31],
-        );
-
-        expect(
-            drafts.map(draft => [draft.userId, draft.code, draft.value]),
-        ).toEqual([
-            [null, SALES, 5],
-            [25, CALLS, 300],
-        ]);
-    });
-
-    it('ростер: сотрудника из ростера нет среди полей (всё пусто) — общей нет; другое значение — общей нет', () => {
-        const users = [
-            { userId: 25, values: [{ code: CALLS, value: 300 }] },
-            { userId: 31, values: [{ code: CALLS, value: 200 }] },
-        ];
-
-        expect(legacyCommonValues(users, [25, 40]).size).toBe(0);
-        expect(legacyCommonValues(users, [25, 31]).size).toBe(0);
-        expect(legacyCommonValues(users, []).size).toBe(0);
-        expect([...legacyCommonValues(users, [25])]).toEqual([[CALLS, 300]]);
     });
 
     it('двое со 100, десять с пустым полем — 2 личные нормы; у десяти плана нет ни в одном месяце', () => {
