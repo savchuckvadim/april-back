@@ -192,6 +192,12 @@ export class InvoiceGenerateBuildService {
         };
     }
 
+    /**
+     * Шаблон Word. Без явного id подбор как у КП: портал, поставщик, тип
+     * клиента и поставка, при отсутствии своего берётся общий. Явный id
+     * допускается по тем же правилам: шаблон этого портала или общий
+     * (`portal_id` пуст); шаблон другого портала и несуществующий: 400.
+     */
     private async resolveWordTemplate(
         request: InvoiceBuildRequest,
         portalId: number | null,
@@ -209,7 +215,11 @@ export class InvoiceGenerateBuildService {
             }
             throw error;
         }
-        if (!portalId || Number(template.portal_id) !== portalId) {
+        const isCommon =
+            template.portal_id === null || template.portal_id === undefined;
+        const isOwn =
+            portalId !== null && Number(template.portal_id) === portalId;
+        if (!isCommon && !isOwn) {
             throw new UserInputException(TEMPLATE_NOT_FOUND);
         }
         return template;

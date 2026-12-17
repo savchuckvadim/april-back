@@ -397,6 +397,20 @@ describe('KonstructorInvoiceGenerateUseCase', () => {
             expect(ctx.wordBuild.mock.calls[0][1].template).toBe(own);
         });
 
+        it('явный общий шаблон (без портала): допускается, как при подборе', async () => {
+            const ctx = await setup();
+            const common = { id: '5', portal_id: null };
+            ctx.innerFindById.mockResolvedValue(common);
+
+            await ctx.useCase.execute(
+                makeDto({ format: 'word', invoiceTemplateId: '5' }),
+                '447',
+            );
+
+            expect(ctx.wordResolve).not.toHaveBeenCalled();
+            expect(ctx.wordBuild.mock.calls[0][1].template).toBe(common);
+        });
+
         it('чужой шаблон: 400 «Шаблон счёта не найден», ничего не собрано', async () => {
             const ctx = await setup();
             ctx.innerFindById.mockResolvedValue({ id: '17', portal_id: 2n });
