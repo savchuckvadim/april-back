@@ -36,6 +36,7 @@ const fact = (
     overrides: Partial<KpiEventFactRecord> = {},
 ): KpiEventFactRecord => ({
     elementId,
+    eventAt: `${DAY} 10:00:00`,
     eventDay: DAY,
     planDay: null,
     responsibleId: 7,

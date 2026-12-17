@@ -238,6 +238,33 @@ describe('EventReportKpiHistorySignsService — рубильник и поля �
         expect(tagsOf(payloads, 'xo', 'done')).toEqual(['taken_to_work']);
     });
 
+    it('в слепке нет пункта действия «состоялся» — признаков нет, запросов нет', async () => {
+        const { bitrix, get } = makeBitrix(answer());
+        const noDone = makePortal(
+            listOf(
+                FIELDS.map(item =>
+                    item.code === 'sales_kpi_event_action'
+                        ? {
+                              ...item,
+                              items: item.items.filter(
+                                  entry => entry.code !== 'done',
+                              ),
+                          }
+                        : item,
+                ),
+            ),
+        );
+        const payloads = await apply(
+            makeCtx({ planType: 'hot' }),
+            bitrix,
+            noDone,
+        );
+
+        expect(get).not.toHaveBeenCalled();
+        expect(countOf(payloads, 'taken_to_work')).toBe(0);
+        expect(countOf(payloads, 'sent_to_decision')).toBe(0);
+    });
+
     it('в списке KPI нет поля «Признаки события» — история не читается', async () => {
         const { bitrix, get } = makeBitrix(answer());
         const noTags = makePortal(

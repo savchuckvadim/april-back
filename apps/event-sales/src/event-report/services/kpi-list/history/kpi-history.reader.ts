@@ -9,7 +9,6 @@ import {
     KpiHistoryFilter,
     KpiHistoryListFields,
 } from './kpi-history-list.fields';
-import { KPI_HISTORY_CODES } from './kpi-history.rules';
 import {
     KpiClientHistory,
     KpiHistoryRecord,
@@ -25,6 +24,10 @@ export const KPI_HISTORY_CMD = {
 } as const satisfies Record<keyof KpiClientHistory, string>;
 
 type HistoryKey = keyof typeof KPI_HISTORY_CMD;
+
+/** Подпись операции в тревогах и журнале сбоев Битрикса. */
+export const KPI_HISTORY_OPERATION =
+    'Отчёт «Звонки»: история клиента для автопризнаков (необязательное чтение)';
 
 /**
  * Таймаут чтения истории, мс: короче таймаута записи отчёта и без
@@ -51,9 +54,12 @@ export interface KpiHistoryRequest {
  * команды: батч инстанса общий, его отправка унесла бы и их.
  *
  * Обращение — со своим коротким таймаутом и без повторов (контекст вызова
- * библиотеки, не гонка обещаний: очередь команд инстанса очищается штатно).
- * Сбой не роняет отчёт: весь батч не прошёл — вся история null, команда
- * без ответа — её выборка null; в журнал — одно предупреждение.
+ * библиотеки, не гонка обещаний: очередь команд инстанса очищается штатно)
+ * и со своей подписью операции: тревога ядра Битрикса о неудачной попытке
+ * (по общему правилу тревог — одна, повторов нет) читается как сбой
+ * необязательного чтения, а не записи отчёта. Сбой не роняет отчёт: весь
+ * батч не прошёл — вся история null, команда без ответа — её выборка null;
+ * от читателя — одно предупреждение.
  *
  * Не @Injectable: инстанс Битрикса домена приходит в конструктор.
  */
@@ -85,6 +91,7 @@ export class KpiHistoryReader {
             results = await runWithCallContext(
                 {
                     ...getCallContext(),
+                    operation: KPI_HISTORY_OPERATION,
                     requestTimeoutMs: KPI_HISTORY_TIMEOUT_MS,
                     requestRetries: 0,
                 },
@@ -136,8 +143,8 @@ export class KpiHistoryReader {
         fields: KpiHistoryListFields,
     ): Partial<Record<HistoryKey, KpiHistoryFilter>> {
         const out: Partial<Record<HistoryKey, KpiHistoryFilter>> = {};
-        const done = fields.actionFilter([KPI_HISTORY_CODES.done]);
-        const plan = fields.actionFilter([KPI_HISTORY_CODES.plan]);
+        const done = fields.doneFilter();
+        const plan = fields.planFilter();
         const own = fields.responsibleFilter(request.managerId);
         if (request.companyId !== null && request.companyId > 0) {
             const company = fields.crmFilter(`CO_${request.companyId}`);
@@ -156,16 +163,13 @@ export class KpiHistoryReader {
             out.dealPlans = {
                 ...deal,
                 ...plan,
-                ...fields.typeFilter([
-                    KPI_HISTORY_CODES.refineType,
-                    KPI_HISTORY_CODES.decisionType,
-                ]),
+                ...fields.planTypesFilter(),
             };
             out.ownDecisionPlans = {
                 ...deal,
                 ...own,
                 ...plan,
-                ...fields.typeFilter([KPI_HISTORY_CODES.decisionType]),
+                ...fields.decisionTypeFilter(),
             };
         }
         return out;

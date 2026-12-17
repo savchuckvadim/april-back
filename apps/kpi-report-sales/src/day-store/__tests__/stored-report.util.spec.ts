@@ -174,6 +174,7 @@ function storedFacts(rows: readonly ListElementRow[]): {
             ? [
                   {
                       elementId: fact.elementId,
+                      eventAt: fact.eventAt,
                       eventDay: fact.eventDay,
                       planDay: fact.planDay,
                       responsibleId: fact.responsibleId,
@@ -413,6 +414,27 @@ describe('buildStoredReport: счёт из хранилища = счёт отч�
                 tags: ['sent_to_decision'],
                 crm: ['CO_5', 'D_9'],
             },
+            // Клиент CO_7: «бюджет» раньше, «коммерция» позже — коммерсы.
+            {
+                id: 37,
+                type: 'call',
+                action: 'done',
+                user: 7,
+                date: at(4),
+                tags: ['taken_to_work'],
+                clientType: 'state',
+                crm: ['CO_7'],
+            },
+            {
+                id: 38,
+                type: 'call',
+                action: 'done',
+                user: 7,
+                date: at(8),
+                tags: ['taken_to_work'],
+                clientType: 'commerc',
+                crm: ['CO_7'],
+            },
             // Та же сделка — одна единица «На решение».
             {
                 id: 36,
@@ -442,11 +464,13 @@ describe('buildStoredReport: счёт из хранилища = счёт отч�
         const count = (row: ReportData, code: string): number | undefined =>
             row.kpi.find(kpi => kpi.id === code)?.count;
 
-        // Различные клиенты: CO_5, CO_6 (две записи) и запись без привязки.
-        expect(count(anna, 'taken_to_work')).toBe(3);
+        // Различные клиенты: CO_5, CO_6 (две записи), CO_7 (две) и запись без
+        // привязки; корзина — по последней записи клиента.
+        expect(count(anna, 'taken_to_work')).toBe(4);
         expect(count(anna, 'taken_to_work__ct__state')).toBe(1);
-        // Физлицо — коммерция по умолчанию; без типа — только во «всего».
-        expect(count(anna, 'taken_to_work__ct__commerc')).toBe(1);
+        // Физлицо — коммерция по умолчанию; CO_7 — по поздней записи;
+        // без типа — только во «всего».
+        expect(count(anna, 'taken_to_work__ct__commerc')).toBe(2);
         // Различные сделки: D_9 (две записи).
         expect(count(anna, 'sent_to_decision')).toBe(1);
         expect(count(boris, 'taken_to_work')).toBe(0);
@@ -459,6 +483,7 @@ describe('buildStoredReport: счёт из хранилища = счёт отч�
             eventAction: string,
         ): KpiEventFactRecord => ({
             elementId,
+            eventAt: '2026-12-05 10:00:00',
             eventDay: '2026-12-05',
             planDay: null,
             responsibleId: 7,
@@ -492,6 +517,7 @@ describe('buildStoredReport: счёт из хранилища = счёт отч�
             eventAction: string,
         ): KpiEventFactRecord => ({
             elementId,
+            eventAt: '2026-11-28 10:00:00',
             eventDay: '2026-11-28',
             planDay: '2026-12-05',
             responsibleId: 7,

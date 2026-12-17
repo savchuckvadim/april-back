@@ -103,10 +103,12 @@ describe('report-tag-indicators.util — счёт', () => {
             companyId: number;
             leadId: number;
             dealId: number;
+            at: string;
         }> = {},
     ) =>
         tagRowOf({
             elementId: ++elementId,
+            eventAt: refs.at ?? null,
             tags,
             clientType,
             companyId: refs.companyId ?? null,
@@ -136,6 +138,54 @@ describe('report-tag-indicators.util — счёт', () => {
 
     it('«На решение» — различные сделки', () => {
         expect(decision && countTagIndicator(decision, rows)).toBe(2);
+    });
+
+    it('корзина — по типу ПОСЛЕДНЕЙ записи клиента: «бюджет», затем «коммерция» — только коммерсы', () => {
+        const later = row(['taken_to_work'], 'commerc', {
+            companyId: 8,
+            at: '2026-12-10 15:00:00',
+        });
+        // Раньше по времени, хотя id больше — решает время события.
+        const earlier = row(['taken_to_work'], 'state', {
+            companyId: 8,
+            at: '2026-12-10 12:00:00',
+        });
+        const client = [later, earlier];
+
+        expect(total && countTagIndicator(total, client)).toBe(1);
+        expect(budget && countTagIndicator(budget, client)).toBe(0);
+        expect(commerce && countTagIndicator(commerce, client)).toBe(1);
+    });
+
+    it('время равно — решает id; у последней записи нет типа — только «всего»', () => {
+        const at = '2026-12-10 12:00:00';
+        const typed = row(['taken_to_work'], 'state', { companyId: 9, at });
+        const untyped = row(['taken_to_work'], null, { companyId: 9, at });
+        const client = [untyped, typed];
+
+        expect(total && countTagIndicator(total, client)).toBe(1);
+        expect(budget && countTagIndicator(budget, client)).toBe(0);
+        expect(commerce && countTagIndicator(commerce, client)).toBe(0);
+    });
+
+    it('«бюджет + коммерсы» не больше «всего»', () => {
+        const all = [
+            ...rows,
+            row(['taken_to_work'], 'state', {
+                companyId: 1,
+                at: '2026-12-01 10:00:00',
+            }),
+            row(['taken_to_work'], 'commerc', {
+                companyId: 1,
+                at: '2026-12-02 10:00:00',
+            }),
+        ];
+        const sum =
+            (budget ? countTagIndicator(budget, all) : 0) +
+            (commerce ? countTagIndicator(commerce, all) : 0);
+        expect(sum).toBeLessThanOrEqual(
+            total ? countTagIndicator(total, all) : 0,
+        );
     });
 });
 

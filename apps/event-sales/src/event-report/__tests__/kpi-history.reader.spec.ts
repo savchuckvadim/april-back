@@ -1,7 +1,13 @@
-import { getCallContext, type CallContext } from '@lib/core/call-context';
+import {
+    CALL_CLASS,
+    getCallContext,
+    runWithCallContext,
+    type CallContext,
+} from '@lib/core/call-context';
 import { KpiHistoryListFields } from '../services/kpi-list/history/kpi-history-list.fields';
 import {
     KPI_HISTORY_CMD,
+    KPI_HISTORY_OPERATION,
     KPI_HISTORY_TIMEOUT_MS,
     KpiHistoryReader,
 } from '../services/kpi-list/history/kpi-history.reader';
@@ -176,12 +182,36 @@ describe('KpiHistoryReader', () => {
         await read(bitrix);
 
         expect(contexts[0]).toMatchObject({
+            operation: KPI_HISTORY_OPERATION,
             requestTimeoutMs: KPI_HISTORY_TIMEOUT_MS,
             requestRetries: 0,
         });
         expect(KPI_HISTORY_TIMEOUT_MS).toBe(12_000);
         // Вне чтения контекст прежний (без своего таймаута).
         expect(getCallContext().requestRetries).toBeUndefined();
+    });
+
+    it('контекст работы отчёта после чтения прежний: класс, подпись, без своих таймаута и повторов', async () => {
+        const { bitrix, contexts } = makeBitrix(() => Promise.resolve([]));
+        const outer: CallContext = {
+            callClass: CALL_CLASS.interactive,
+            source: 'queue:event-sales-flow',
+            operation: 'Отчёт «Звонки»',
+        };
+
+        const after = await runWithCallContext(outer, async () => {
+            await read(bitrix);
+            return getCallContext();
+        });
+
+        expect(contexts[0]).toMatchObject({
+            callClass: CALL_CLASS.interactive,
+            source: 'queue:event-sales-flow',
+        });
+        expect(after).toBe(outer);
+        expect(after.requestRetries).toBeUndefined();
+        expect(after.requestTimeoutMs).toBeUndefined();
+        expect(after.operation).toBe('Отчёт «Звонки»');
     });
 
     it('без своих записей за N дней (N = 0) и без сделки — только записи компании', async () => {
@@ -248,6 +278,33 @@ describe('KpiHistoryReader', () => {
             dealPlans: [],
             ownDecisionPlans: [],
         });
+    });
+
+    it('слепок без нужного поля или пункта — полей истории нет, недостающее названо', () => {
+        const withoutItem = FIELDS.map(item =>
+            item.code === 'sales_kpi_event_action'
+                ? {
+                      ...item,
+                      items: item.items.filter(entry => entry.code !== 'done'),
+                  }
+                : item,
+        );
+        expect(
+            KpiHistoryListFields.inspect(
+                makePortal(listOf(withoutItem)) as never,
+            ),
+        ).toEqual({ fields: null, missing: ['пункт done'] });
+        expect(
+            KpiHistoryListFields.inspect(
+                makePortal(
+                    listOf(
+                        FIELDS.filter(
+                            item => item.code !== 'sales_kpi_responsible',
+                        ),
+                    ),
+                ) as never,
+            ).missing,
+        ).toEqual(['поле responsible']);
     });
 
     it('в списке KPI нет поля «Признаки события» или привязки — полей истории нет', () => {

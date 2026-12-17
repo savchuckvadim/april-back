@@ -90,6 +90,7 @@ export function findKpiListReportFields(
             company: listElementFieldOf(
                 byCode.get(EnumSalesKpiFieldCode.crm_company),
             ),
+            eventDate: listElementFieldOf(eventDate),
         },
     };
 }

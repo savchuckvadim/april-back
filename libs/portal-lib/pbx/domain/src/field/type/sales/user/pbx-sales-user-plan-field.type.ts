@@ -92,9 +92,9 @@ export const PBX_SALES_USER_PLAN_FIELDS = [
         user: 'A_SALES_PLAN_DECISION_CALLS',
         order: 610,
     },
-    // Взято в работу и На решение (17.12.2026): факт — записи KPI с
-    // автоматическим признаком, колонки отчёта есть при настройках
-    // report_view_taken_to_work и report_view_sent_to_decision.
+    // Взято в работу и На решение (17.12.2026): факт — различные клиенты и
+    // различные сделки с автоматическим признаком за период (колонки отчёта
+    // при настройках report_view_taken_to_work и report_view_sent_to_decision).
     {
         name: 'План: Взято в работу',
         type: 'integer',

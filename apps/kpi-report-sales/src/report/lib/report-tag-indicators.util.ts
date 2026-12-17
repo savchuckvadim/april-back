@@ -14,7 +14,7 @@ import type {
     ReportBreakdownInnerCode,
 } from '../../shared/dto/kpi.dto';
 import type { ReportBreakdownFields } from './report-breakdown.util';
-import type { ReportTagRow } from './report-tag-rows.util';
+import { isLaterTagRow, type ReportTagRow } from './report-tag-rows.util';
 import type {
     ReportViewFlags,
     ReportViewTagIndicators,
@@ -160,25 +160,29 @@ export const tagIndicatorTags = (
 
 /**
  * Значение колонки у сотрудника: число различных клиентов (или сделок) в
- * его записях за период с признаком колонки и (у корзины) типом клиента из
- * её набора.
+ * его записях за период с признаком колонки. Корзина (решение владельца
+ * 17.12.2026) — по типу клиента его ПОСЛЕДНЕЙ записи с признаком за
+ * период (по времени события, при равенстве — по id): клиент попадает ровно
+ * в одну корзину, а без типа у последней записи — только во «всего»;
+ * «бюджет + коммерсы» не больше «всего».
  */
 export function countTagIndicator(
     column: ReportTagIndicatorColumn,
     rows: readonly ReportTagRow[],
 ): number {
-    const keys = rows
-        .filter(
-            row =>
-                row.tags.includes(column.tag) &&
-                (column.clientTypes === null ||
-                    (row.clientType !== null &&
-                        column.clientTypes.includes(row.clientType))),
-        )
-        .map(row =>
+    const latest = new Map<string, ReportTagRow>();
+    for (const row of rows) {
+        if (!row.tags.includes(column.tag)) continue;
+        const key =
             column.unit === REPORT_TAG_INDICATOR_UNIT.deal
                 ? row.dealKey
-                : row.clientKey,
-        );
-    return new Set(keys).size;
+                : row.clientKey;
+        const current = latest.get(key);
+        if (!current || isLaterTagRow(row, current)) latest.set(key, row);
+    }
+    const types = column.clientTypes;
+    if (types === null) return latest.size;
+    return [...latest.values()].filter(
+        row => row.clientType !== null && types.includes(row.clientType),
+    ).length;
 }

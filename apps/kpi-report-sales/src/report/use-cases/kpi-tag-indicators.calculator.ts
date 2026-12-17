@@ -69,6 +69,7 @@ export class KpiTagIndicatorsCalculator {
                 input.fields.clientType,
                 input.bindings.crm,
                 input.bindings.company,
+                input.bindings.eventDate,
             ].flatMap(field => (field ? [field.filterKey] : [])),
         ];
         const queries: ListElementsBatchQuery[] = input.departament.map(

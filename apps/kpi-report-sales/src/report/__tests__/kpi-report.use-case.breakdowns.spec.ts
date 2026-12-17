@@ -86,6 +86,16 @@ const ROWS: Record<string, ListElementRow[]> = {
         bound(10, ['sent_to_decision'], 'commerc', ['CO_1', 'D_5']),
         bound(11, ['sent_to_decision'], 'state', ['CO_1', 'D_5']),
         bound(12, ['sent_to_decision'], 'state', ['CO_4', 'D_6']),
+        // Клиент CO_9: «бюджет» раньше, «коммерция» позже (id меньше) —
+        // корзина по последней по времени записи: коммерсы.
+        {
+            ...bound(14, ['taken_to_work'], 'state', ['CO_9']),
+            PROPERTY_103: { '1': '10.06.2026 12:00:00' },
+        },
+        {
+            ...bound(13, ['taken_to_work'], 'commerc', ['CO_9']),
+            PROPERTY_103: { '1': '10.06.2026 15:00:00' },
+        },
     ],
 };
 
@@ -284,6 +294,7 @@ describe('ReportKpiUseCase: «Взято в работу» и «На решен�
             'PROPERTY_110',
             'PROPERTY_111',
             'PROPERTY_112',
+            'PROPERTY_103',
         ]);
     });
 
@@ -294,10 +305,11 @@ describe('ReportKpiUseCase: «Взято в работу» и «На решен�
         });
         const count = new Map(kpi.map(item => [item.id, item.count]));
 
-        // Различные клиенты: CO_1, CO_2 (две записи), запись без привязки.
-        expect(count.get('taken_to_work')).toBe(3);
+        // Различные клиенты: CO_1, CO_2 (две записи), CO_9 (две), запись без
+        // привязки; корзина — по последней записи клиента.
+        expect(count.get('taken_to_work')).toBe(4);
         expect(count.get('taken_to_work__ct__state')).toBe(1);
-        expect(count.get('taken_to_work__ct__commerc')).toBe(1);
+        expect(count.get('taken_to_work__ct__commerc')).toBe(2);
         // Различные сделки: D_5 (две записи) и D_6.
         expect(count.get('sent_to_decision')).toBe(2);
         expect(kpi.slice(-5).map(item => item.id)).toEqual([
@@ -320,7 +332,8 @@ describe('ReportKpiUseCase: «Взято в работу» и «На решен�
         });
         const count = new Map(kpi.map(item => [item.id, item.count]));
 
-        expect(count.get('taken_to_work__ct__commerc')).toBe(0);
+        // CO_2 (последняя — адвокаты) больше не коммерция; CO_9 — Коммерческие.
+        expect(count.get('taken_to_work__ct__commerc')).toBe(1);
         expect(count.has('sent_to_decision')).toBe(false);
     });
 

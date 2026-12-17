@@ -28,6 +28,9 @@ import {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+/** Порталы, о неполном слепке которых уже предупредили (раз на процесс). */
+const warnedIncomplete = new Set<string>();
+
 /** Настройки портала для правил по истории — читаются, только если нужны. */
 export interface KpiHistorySignsOptions {
     /** Рубильник kpi_history_signs_enabled: выключено — история не читается. */
@@ -99,10 +102,13 @@ export class EventReportKpiHistorySignsService {
         const managerId = ctx.workResponsibleId;
         if (!(managerId > 0)) return NO_KPI_HISTORY_SIGNS;
         if (!(await options.enabled())) return NO_KPI_HISTORY_SIGNS;
-        // Нет списка, привязки или поля «Признаки события» — признак
-        // записать некуда, история не читается.
-        const fields = KpiHistoryListFields.from(this.portal);
-        if (!fields) return NO_KPI_HISTORY_SIGNS;
+        // Слепок списка неполный (поля или пункта нет) — выборка была бы
+        // неточной: истории нет, признаков по ней нет.
+        const { fields, missing } = KpiHistoryListFields.inspect(this.portal);
+        if (!fields) {
+            this.warnIncomplete(ctx.domain, missing);
+            return NO_KPI_HISTORY_SIGNS;
+        }
 
         const now = ctx.nowDate.getTime();
         const dealId = decision ? positiveId(ctx.currentBaseDeal?.ID) : null;
@@ -150,6 +156,16 @@ export class EventReportKpiHistorySignsService {
                     : ''),
         );
         return { takenToWork: reason !== null, sentToDecision };
+    }
+
+    /** Предупреждение о неполном слепке — один раз на портал и процесс. */
+    private warnIncomplete(domain: string, missing: readonly string[]): void {
+        if (warnedIncomplete.has(domain)) return;
+        warnedIncomplete.add(domain);
+        this.logger.warn(
+            `[${domain}] автопризнаки по истории не ставятся: в слепке списка ` +
+                `«ОП KPI» нет ${missing.join(', ')}`,
+        );
     }
 
     /** «Взят в работу» по истории компании; не читалась или не прочиталась — null. */

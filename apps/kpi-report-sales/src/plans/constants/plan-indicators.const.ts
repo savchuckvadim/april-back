@@ -173,9 +173,10 @@ export const PLAN_INDICATORS: readonly PlanIndicatorDef[] = [
         defaultName: 'Звонки по решению',
         requiresView: 'decisionCallsEnabled',
     },
-    // Факт — число записей KPI с автоматическим признаком (колонки «Взято в
-    // работу» и «На решение», 17.12.2026): есть только при своих настройках
-    // вида отчёта (report_view_taken_to_work / report_view_sent_to_decision).
+    // Факт — колонки «Взято в работу» (различные клиенты с автоматическим
+    // признаком за период) и «На решение» (различные сделки), 17.12.2026:
+    // есть только при своих настройках вида отчёта
+    // (report_view_taken_to_work / report_view_sent_to_decision).
     {
         code: PLAN_INDICATOR_CODES.taken_to_work,
         unit: PLAN_UNIT.count,

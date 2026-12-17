@@ -8,6 +8,7 @@ import { randomUUID } from 'crypto';
 import type { Prisma } from 'generated/prisma';
 import {
     dbToIsoDay,
+    dbToLocalDateTime,
     isoDayToDb,
     localDateTimeToDb,
 } from '../lib/kpi-db-date.util';
@@ -69,6 +70,7 @@ export type StoredRow = Prisma.KpiEventFactGetPayload<{
 /** Что читается для счёта отчёта. */
 export const RECORD_SELECT = {
     elementId: true,
+    eventAt: true,
     eventDay: true,
     planDay: true,
     responsibleId: true,
@@ -176,6 +178,7 @@ export function toUpdateData(
 export function toRecord(row: RecordRow): KpiEventFactRecord {
     return {
         elementId: Number(row.elementId),
+        eventAt: dbToLocalDateTime(row.eventAt),
         eventDay: dbToIsoDay(row.eventDay),
         planDay: row.planDay ? dbToIsoDay(row.planDay) : null,
         responsibleId: row.responsibleId,

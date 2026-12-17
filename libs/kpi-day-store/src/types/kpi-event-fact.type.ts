@@ -44,6 +44,11 @@ export interface KpiEventFactInput {
 /** Строка хранилища для счёта отчёта: только то, по чему считают колонки. */
 export interface KpiEventFactRecord {
     elementId: number;
+    /**
+     * Местное время события `YYYY-MM-DD HH:mm:ss` — порядок записей одного
+     * клиента (последняя запись решает корзину «Взято в работу»).
+     */
+    eventAt: string;
     /** День события `YYYY-MM-DD`. */
     eventDay: string;
     /** День следующей коммуникации `YYYY-MM-DD`; нет — null. */

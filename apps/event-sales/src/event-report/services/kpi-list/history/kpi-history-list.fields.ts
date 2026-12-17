@@ -18,6 +18,7 @@ import {
     firstListScalar,
     listFilterKey,
 } from '../../../../shared/kpi-list-flow/lib/kpi-list-value.util';
+import { KPI_HISTORY_CODES } from './kpi-history.rules';
 import type { KpiHistoryRecord } from './kpi-history.types';
 
 const FIELD = PBX_SALES_KPI_LIST_FIELD_CODES;
@@ -31,14 +32,23 @@ const WORK_STATUSES = Object.values(
     ITEM.op_work_status,
 ) as readonly OpWorkStatusCode[];
 
-/** Поля списка, которые читают правила признаков. */
+/** Поля списка, без которых историю не прочитать точно. */
 interface HistoryFields {
     crm: IField;
-    responsible?: IField;
-    eventDate?: IField;
-    eventType?: IField;
-    eventAction?: IField;
+    responsible: IField;
+    eventDate: IField;
+    eventType: IField;
+    eventAction: IField;
+    /** Без статуса работы отказ виден только по карточке компании. */
     workStatus?: IField;
+}
+
+/** bitrixId пунктов, по которым фильтруются выборки истории. */
+interface HistoryItemIds {
+    done: string | number;
+    plan: string | number;
+    refineType: string | number;
+    decisionType: string | number;
 }
 
 /** Фильтр команды `lists.element.get`: ключ свойства → значение. */
@@ -47,41 +57,124 @@ export type KpiHistoryFilter = Record<
     string | number | (string | number)[]
 >;
 
+/** Слепок списка для истории: поля или чего в нём не хватает. */
+export interface KpiHistoryFieldsCheck {
+    fields: KpiHistoryListFields | null;
+    /** Чего нет в слепке (для журнала); пусто — всё на месте. */
+    missing: string[];
+}
+
 const positiveInt = (raw: string | null): number | null => {
     const value = Number(raw);
     return Number.isInteger(value) && value > 0 ? value : null;
 };
 
+/** Код пункта без приставки списка (`sales_kpi_xo` → `xo`). */
+const shortCodeOf = (list: IPBXList, code: unknown): string => {
+    const prefix = `${list.group}_${list.type}_`;
+    const text = String(code);
+    return text.startsWith(prefix) ? text.slice(prefix.length) : text;
+};
+
+/** bitrixId пункта по коду; нет пункта — undefined. */
+const itemIdOf = (
+    list: IPBXList,
+    field: IField | undefined,
+    code: string,
+): string | number | undefined =>
+    field?.items?.find(item => shortCodeOf(list, item.code) === code)?.bitrixId;
+
 /**
  * Поля списка «ОП KPI» для истории клиента: точные фильтры команд (по
  * привязке, ответственному, дате, действию и типу), состав select и разбор
  * строки ответа в {@link KpiHistoryRecord}. Коды полей и пунктов — из
- * типизации списка (pbx-typing), id — из слепка портала. Нет списка, поля
- * привязки или поля «Признаки события» (признак всё равно некуда
- * записать) — истории нет ({@link from} → null). Фильтр, который не
- * резолвится по слепку, пропускается — правила досчитывают по кодам.
+ * типизации списка (pbx-typing), id — из слепка портала.
+ *
+ * Слепок проверяется целиком заранее ({@link inspect}): нет списка, поля
+ * привязки, «Признаков события», ответственного, даты, типа или действия
+ * либо нужного пункта («состоялся», «план», «Звонок», «Звонок по решению»)
+ * — истории нет: неточная выборка дала бы ложный признак.
  */
 export class KpiHistoryListFields {
     private constructor(
         private readonly list: IPBXList,
         private readonly fields: HistoryFields,
+        private readonly ids: HistoryItemIds,
     ) {}
 
-    static from(portal: PortalModel): KpiHistoryListFields | null {
+    static inspect(portal: PortalModel): KpiHistoryFieldsCheck {
         const list = portal.getListByCode(SALES_LIST_CODES.kpi);
-        if (!list?.bitrixId) return null;
+        if (!list?.bitrixId) {
+            return { fields: null, missing: ['список «ОП KPI»'] };
+        }
         const field = (code: string): IField | undefined =>
             portal.getIdByCodeFieldList(list, code);
-        const crm = field(FIELD.crm);
-        if (!crm || !field(FIELD.tags)) return null;
-        return new KpiHistoryListFields(list, {
-            crm,
+        const found = {
+            crm: field(FIELD.crm),
+            tags: field(FIELD.tags),
             responsible: field(FIELD.responsible),
             eventDate: field(FIELD.event_date),
             eventType: field(FIELD.event_type),
             eventAction: field(FIELD.event_action),
-            workStatus: field(FIELD.op_work_status),
-        });
+        };
+        const ids = {
+            done: itemIdOf(list, found.eventAction, KPI_HISTORY_CODES.done),
+            plan: itemIdOf(list, found.eventAction, KPI_HISTORY_CODES.plan),
+            refineType: itemIdOf(
+                list,
+                found.eventType,
+                KPI_HISTORY_CODES.refineType,
+            ),
+            decisionType: itemIdOf(
+                list,
+                found.eventType,
+                KPI_HISTORY_CODES.decisionType,
+            ),
+        };
+        const missing = [
+            ...Object.entries(found)
+                .filter(([, value]) => !value)
+                .map(([name]) => `поле ${name}`),
+            ...Object.entries(ids)
+                .filter(([, value]) => value === undefined)
+                .map(([name]) => `пункт ${name}`),
+        ];
+        const { crm, responsible, eventDate, eventType, eventAction } = found;
+        const { done, plan, refineType, decisionType } = ids;
+        if (
+            missing.length ||
+            !crm ||
+            !responsible ||
+            !eventDate ||
+            !eventType ||
+            !eventAction ||
+            done === undefined ||
+            plan === undefined ||
+            refineType === undefined ||
+            decisionType === undefined
+        ) {
+            return { fields: null, missing };
+        }
+        return {
+            fields: new KpiHistoryListFields(
+                list,
+                {
+                    crm,
+                    responsible,
+                    eventDate,
+                    eventType,
+                    eventAction,
+                    workStatus: field(FIELD.op_work_status),
+                },
+                { done, plan, refineType, decisionType },
+            ),
+            missing: [],
+        };
+    }
+
+    /** Поля истории; слепок неполный — null (см. {@link inspect}). */
+    static from(portal: PortalModel): KpiHistoryListFields | null {
+        return KpiHistoryListFields.inspect(portal).fields;
     }
 
     get listId(): string {
@@ -97,22 +190,34 @@ export class KpiHistoryListFields {
     }
 
     responsibleFilter(userId: number): KpiHistoryFilter {
-        const field = this.fields.responsible;
-        return field ? { [`=${listFilterKey(field)}`]: String(userId) } : {};
+        return {
+            [`=${listFilterKey(this.fields.responsible)}`]: String(userId),
+        };
     }
 
     /** Дата события позже дня (`YYYY-MM-DD`). */
     dateAfterFilter(isoDay: string): KpiHistoryFilter {
-        const field = this.fields.eventDate;
-        return field ? { [`>${listFilterKey(field)}`]: isoDay } : {};
+        return { [`>${listFilterKey(this.fields.eventDate)}`]: isoDay };
     }
 
-    actionFilter(codes: readonly EventActionCode[]): KpiHistoryFilter {
-        return this.itemFilter(this.fields.eventAction, codes);
+    /** Действие «состоялся». */
+    doneFilter(): KpiHistoryFilter {
+        return this.actionFilter([this.ids.done]);
     }
 
-    typeFilter(codes: readonly EventTypeCode[]): KpiHistoryFilter {
-        return this.itemFilter(this.fields.eventType, codes);
+    /** Действие «план». */
+    planFilter(): KpiHistoryFilter {
+        return this.actionFilter([this.ids.plan]);
+    }
+
+    /** Типы «Звонок» (в т. ч. доработка) и «Звонок по решению». */
+    planTypesFilter(): KpiHistoryFilter {
+        return this.typeFilter([this.ids.refineType, this.ids.decisionType]);
+    }
+
+    /** Тип «Звонок по решению». */
+    decisionTypeFilter(): KpiHistoryFilter {
+        return this.typeFilter([this.ids.decisionType]);
     }
 
     /** Только нужные свойства: ответ короче, батч легче. */
@@ -155,6 +260,14 @@ export class KpiHistoryListFields {
         };
     }
 
+    private actionFilter(ids: (string | number)[]): KpiHistoryFilter {
+        return { [`=${listFilterKey(this.fields.eventAction)}`]: ids };
+    }
+
+    private typeFilter(ids: (string | number)[]): KpiHistoryFilter {
+        return { [`=${listFilterKey(this.fields.eventType)}`]: ids };
+    }
+
     private value(
         item: Record<string, unknown>,
         field: IField | undefined,
@@ -163,24 +276,6 @@ export class KpiHistoryListFields {
         return firstListScalar(
             item[field.bitrixId] ?? item[field.bitrixCamelId],
         );
-    }
-
-    /** Код пункта без приставки списка (`sales_kpi_xo` → `xo`). */
-    private shortCode(code: unknown): string {
-        const prefix = `${this.list.group}_${this.list.type}_`;
-        const text = String(code);
-        return text.startsWith(prefix) ? text.slice(prefix.length) : text;
-    }
-
-    /** Фильтр по пунктам выпадающего списка (bitrixId); не резолвится — пусто. */
-    private itemFilter(
-        field: IField | undefined,
-        codes: readonly string[],
-    ): KpiHistoryFilter {
-        const ids = (field?.items ?? [])
-            .filter(item => codes.includes(this.shortCode(item.code)))
-            .map(item => item.bitrixId);
-        return field && ids.length ? { [`=${listFilterKey(field)}`]: ids } : {};
     }
 
     /** Пункт выпадающего списка по значению (bitrixId пункта) → код; чужой — null. */
@@ -195,7 +290,7 @@ export class KpiHistoryListFields {
             candidate => String(candidate.bitrixId) === raw,
         );
         if (!entry) return null;
-        const short = this.shortCode(entry.code);
+        const short = shortCodeOf(this.list, entry.code);
         return known.find(candidate => candidate === short) ?? null;
     }
 }
