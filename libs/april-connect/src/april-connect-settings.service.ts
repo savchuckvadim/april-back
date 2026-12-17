@@ -2,6 +2,7 @@ import { Inject, Injectable, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
     envOnlyReader,
+    validateHttpsUrl,
     VENDOR_SETTINGS_READER,
     type VendorSettingsReader,
 } from '@lib/vendor-settings';
@@ -9,7 +10,10 @@ import {
     APRIL_CONNECT_DEFAULT_BASE_URL,
     APRIL_CONNECT_CREDENTIAL_KEYS,
 } from './april-connect.constants';
-import { AprilConnectKeyNotConfiguredError } from './april-connect.errors';
+import {
+    AprilConnectInsecureBaseUrlError,
+    AprilConnectKeyNotConfiguredError,
+} from './april-connect.errors';
 
 export interface AprilConnectCredentials {
     /** Адрес сервера оплат без «/» в конце. */
@@ -35,7 +39,11 @@ export class AprilConnectSettingsService {
         this.reader = reader ?? envOnlyReader(key => config.get<string>(key));
     }
 
-    /** @throws AprilConnectKeyNotConfiguredError ключа нет */
+    /**
+     * @throws AprilConnectKeyNotConfiguredError ключа нет
+     * @throws AprilConnectInsecureBaseUrlError адрес не https (кроме localhost);
+     *   проверяется и значение из настроек, и из env
+     */
     async getCredentials(): Promise<AprilConnectCredentials> {
         const values = await this.reader.getMany([
             APRIL_CONNECT_CREDENTIAL_KEYS.baseUrl,
@@ -46,6 +54,8 @@ export class AprilConnectSettingsService {
         const baseUrl =
             values[APRIL_CONNECT_CREDENTIAL_KEYS.baseUrl]?.trim() ||
             APRIL_CONNECT_DEFAULT_BASE_URL;
+        const insecure = validateHttpsUrl(baseUrl);
+        if (insecure) throw new AprilConnectInsecureBaseUrlError(insecure);
         return { baseUrl: baseUrl.replace(/\/+$/, ''), apiKey };
     }
 }

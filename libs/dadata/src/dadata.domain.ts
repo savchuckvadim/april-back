@@ -19,6 +19,31 @@ export interface OrganizationDirector {
     post: string | null;
 }
 
+/** Адрес, разобранный по частям (из data.address.data DaData); пустое — null. */
+export interface AddressParts {
+    postalCode: string | null;
+    /** Регион с типом: «г Москва», «Московская обл». */
+    region: string | null;
+    /** Район с типом. */
+    area: string | null;
+    /** Город с типом; у городов федерального значения (совпадает с регионом) — null. */
+    city: string | null;
+    /** Населённый пункт с типом. */
+    settlement: string | null;
+    /** Улица с типом: «Волгоградский пр-кт». */
+    street: string | null;
+    /** Дом с типом: «д 42». */
+    house: string | null;
+    /** Корпус или строение с типом: «к 5». */
+    block: string | null;
+    /** Земельный участок с типом: «уч 5». */
+    stead: string | null;
+    /** Офис или квартира с типом: «помещ 1Н», «кв 12». */
+    flat: string | null;
+    /** Комната с типом: «ком 3». */
+    room: string | null;
+}
+
 /** Реквизиты организации (юрлица или ИП) — наш доменный тип. */
 export interface OrganizationRequisites {
     type: DadataOrgType;
@@ -33,6 +58,8 @@ export interface OrganizationRequisites {
     opf: string | null;
     /** Юридический адрес одной строкой. */
     address: string | null;
+    /** Адрес по частям; нет разбора в ответе — не задан. */
+    addressParts?: AddressParts;
     /** Руководитель; у ИП — null. */
     director: OrganizationDirector | null;
     /** ФИО предпринимателя; у юрлица — null. */
@@ -56,6 +83,8 @@ export interface BankRequisites {
     swift: string | null;
     inn: string | null;
     kpp: string | null;
+    /** Регистрационный номер банка в ЦБ. */
+    registrationNumber: string | null;
     status: DadataBankStatus | null;
 }
 

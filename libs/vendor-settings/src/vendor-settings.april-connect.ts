@@ -1,5 +1,5 @@
 import type { VendorSettingDefinition } from './vendor-settings.registry';
-import { validateUrl } from './vendor-settings.validators';
+import { validateHttpsUrl } from './vendor-settings.validators';
 
 /**
  * Сервер оплат СБП april-garant.ru («Сервер 2», @lib/april-connect): по счёту
@@ -26,7 +26,7 @@ export const APRIL_CONNECT_SETTINGS: readonly VendorSettingDefinition[] = [
         secret: false,
         example: APRIL_CONNECT_PAY_BASE_URL_DEFAULT,
         defaultValue: APRIL_CONNECT_PAY_BASE_URL_DEFAULT,
-        validate: validateUrl,
+        validate: validateHttpsUrl,
     },
     {
         key: APRIL_CONNECT_PAY_API_KEY_KEY,

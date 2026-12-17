@@ -14,6 +14,8 @@ import type {
     PayLinkBatchResponse,
     PayLinkRequestItem,
 } from './pay.types';
+import { parsePayLinkBatchResponse } from './pay-links.response';
+import { prepareItems } from './pay-links.validation';
 
 /**
  * Платёжные ссылки СБП на сервере оплат: по счёту — постоянная ссылка для
@@ -34,13 +36,16 @@ export class PayLinksClient {
      * Ссылки на оплату счетов, в порядке счетов. Больше 50 — уходит частями
      * по 50 (предел сервера), одна за другой.
      * @throws AprilConnectEmptyRequestError пустой список
+     * @throws AprilConnectInvalidItemError счёт не прошёл проверку (до запроса;
+     *   проверяется весь список, ничего не уходит, пока все счета не годны)
      */
     async createPayLinks(
         items: readonly PayLinkRequestItem[],
     ): Promise<PayLink[]> {
         if (items.length === 0) throw new AprilConnectEmptyRequestError();
+        const prepared = prepareItems(items);
         const links: PayLink[] = [];
-        for (const chunk of chunks(items, APRIL_CONNECT_PAY_BATCH_MAX)) {
+        for (const chunk of chunks(prepared, APRIL_CONNECT_PAY_BATCH_MAX)) {
             links.push(...(await this.sendBatch(chunk)));
         }
         return links;
@@ -48,22 +53,19 @@ export class PayLinksClient {
 
     private async sendBatch(items: PayLinkRequestItem[]): Promise<PayLink[]> {
         const body: PayLinkBatchRequest = { items };
-        const response = await this.transport.post<PayLinkBatchResponse>(
+        const response = await this.transport.post(
             APRIL_CONNECT_PAY_ENDPOINTS.linksBatch,
             body,
         );
-        return orderByRequest(items, response);
+        return orderByRequest(items, parsePayLinkBatchResponse(response));
     }
 }
 
 /** Ответ раскладывается по external_id: не полагаемся на порядок сервера. */
 function orderByRequest(
     items: readonly PayLinkRequestItem[],
-    response: PayLinkBatchResponse | null | undefined,
+    response: PayLinkBatchResponse,
 ): PayLink[] {
-    if (!Array.isArray(response?.items)) {
-        throw new AprilConnectBadResponseError('нет списка items');
-    }
     const byExternalId = new Map(
         response.items.map(link => [link.external_id, link]),
     );
