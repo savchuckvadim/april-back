@@ -24,6 +24,7 @@ import {
     KONSTRUCTOR_INVOICES_ISSUED,
     type InvoicesIssuedEvent,
 } from '@app/konstructor/modules/konstructor-invoice';
+import { InvoiceIssuedPublisherService } from '@app/konstructor/modules/invoice-issue';
 import { SalesDocumentFlowService } from '@app/konstructor/modules/sales-document-flow/services/sales-document-flow.service';
 import { ComplectModeEnum } from '@app/konstructor/modules/inner-deal/type/complect-composition.type';
 import { InvoiceDataDto } from '@app/konstructor/offer-word/dto/offer-word-generate-request.dto';
@@ -268,6 +269,7 @@ const setup = async ({
                 provide: SalesDocumentFlowService,
                 useValue: { publish: jest.fn(() => Promise.resolve(false)) },
             },
+            InvoiceIssuedPublisherService,
         ],
     }).compile();
 
@@ -427,6 +429,41 @@ describe('генерация PDF-КП: счёт', () => {
         const [request] = ctx.getInvoiceRenderData.mock.calls[0];
         expect(request.invoice?.invoiceNumber).toBe('16');
         expect(result.warnings).toContain(warning);
+    });
+
+    const renumbered = {
+        number: '16',
+        renumbered: true,
+        previousNumber: '15',
+        warning: null,
+    };
+
+    it('новый номер пишется в поле сделки после записи счёта в сделку', async () => {
+        const ctx = await setup({ guard: renumbered });
+        await ctx.service.generate(requestWithInvoice());
+
+        expect(ctx.numberGuard.writeDealNumber).toHaveBeenCalledWith(
+            'test.bitrix24.ru',
+            expect.anything(),
+            '16',
+        );
+        expect(ctx.saveDocuments.mock.invocationCallOrder[0]).toBeLessThan(
+            ctx.numberGuard.writeDealNumber.mock.invocationCallOrder[0],
+        );
+    });
+
+    it('счёт не собрался: новый номер в поле сделки не пишется', async () => {
+        const ctx = await setup({ guard: renumbered, renderData: 'fails' });
+        await ctx.service.generate(requestWithInvoice());
+
+        expect(ctx.numberGuard.writeDealNumber).not.toHaveBeenCalled();
+    });
+
+    it('номер сторож оставил: в поле сделки ничего не пишется', async () => {
+        const ctx = await setup();
+        await ctx.service.generate(requestWithInvoice());
+
+        expect(ctx.numberGuard.writeDealNumber).not.toHaveBeenCalled();
     });
 
     it('журнал: у счёта вариант открытого участника и id файла на Диске', async () => {

@@ -10,7 +10,7 @@ import {
 import { ProviderModule } from '@lib/portal-lib/konstructor/provider';
 import { DocumentGenerateModule } from '../document-generate/document-generate.module';
 import { ComplectVariantOfferStageService } from '../modules/complect-variant-lifecycle/services/complect-variant-offer-stage.service';
-import { SalesDocumentFlowModule } from '../modules/sales-document-flow/sales-document-flow.module';
+import { InvoiceIssueModule } from '../modules/invoice-issue';
 import { OfferWordModule } from '../offer-word/offer-word.module';
 import { OfferPdfController } from './controllers/offer-pdf.controller';
 import { InvoicePdfBuildService } from './invoice/services/invoice-pdf-build.service';
@@ -41,8 +41,8 @@ import { OfferPdfStylePreviewService } from './services/offer-pdf-style-preview.
         FileLinkModule,
         // стадия «КП» вариантам комплекта после генерации
         PBXModule,
-        // событие «КП сформировано» в поток продаж event-sales
-        SalesDocumentFlowModule,
+        // событие журнала «счета выданы» и поток продаж event-sales
+        InvoiceIssueModule,
         // номер счёта, занятый другим составом, меняется до сборки
         InvoiceNumberGuardModule,
     ],
@@ -65,5 +65,7 @@ import { OfferPdfStylePreviewService } from './services/offer-pdf-style-preview.
         InvoicePdfBuildService,
         ComplectVariantOfferStageService,
     ],
+    // счёт в PDF без Word нужен и ручке «только счёт»
+    exports: [InvoicePdfBuildService],
 })
 export class OfferPdfModule {}

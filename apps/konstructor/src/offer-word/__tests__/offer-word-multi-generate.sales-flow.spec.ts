@@ -9,6 +9,7 @@ import { OfferTemplateService } from '@app/konstructor/modules/offer-template/of
 import { WordTemplate } from '@app/konstructor/modules/offer-template/word';
 import { InvoiceNumberGuardService } from '@app/konstructor/modules/invoice-number-guard';
 import { makeNumberGuardMock } from '@app/konstructor/modules/invoice-number-guard/__tests__/fixtures/number-guard.mock';
+import { InvoiceIssuedPublisherService } from '@app/konstructor/modules/invoice-issue';
 import { SalesDocumentFlowService } from '@app/konstructor/modules/sales-document-flow/services/sales-document-flow.service';
 import {
     DispatchMock,
@@ -125,6 +126,7 @@ const setup = async (options: SetupOptions = {}) => {
         providers: [
             OfferWordMultiGenerateUseCase,
             SalesDocumentFlowService,
+            InvoiceIssuedPublisherService,
             {
                 provide: InvoiceNumberGuardService,
                 useValue: makeNumberGuardMock(),

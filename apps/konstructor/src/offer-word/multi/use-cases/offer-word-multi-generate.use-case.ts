@@ -1,27 +1,16 @@
-import { Injectable, Logger, Optional } from '@nestjs/common';
-import { EventEmitter2 } from '@nestjs/event-emitter';
+import { Injectable, Logger } from '@nestjs/common';
 import { PBXService } from '@lib/pbx';
 import { COMPLECT_VARIANT_STAGE } from '@lib/portal-lib/pbx/pbx-complect-variant-smart';
 import { ComplectVariantLifecycleService } from '@app/konstructor/modules/complect-variant-lifecycle';
 import { InnerDealService } from '@app/konstructor/modules/inner-deal/services/inner-deal.service';
 import { OfferTemplateService } from '@app/konstructor/modules/offer-template/offer-template';
-import { SALES_DOCUMENT_KIND } from '@lib/queue/constants/sales-document-event-job';
-import type { SalesDocumentKind } from '@lib/queue/constants/sales-document-event-job';
-import { SalesDocumentFlowService } from '@app/konstructor/modules/sales-document-flow/services/sales-document-flow.service';
 import type { SalesDocumentSource } from '@app/konstructor/modules/sales-document-flow/lib/sales-document-source';
-import {
-    buildInvoicesIssuedEvent,
-    KONSTRUCTOR_INVOICES_ISSUED,
-} from '@app/konstructor/modules/konstructor-invoice';
+import { InvoiceIssuedPublisherService } from '@app/konstructor/modules/invoice-issue';
 import {
     InvoiceNumberDecision,
     InvoiceNumberGuardService,
 } from '@app/konstructor/modules/invoice-number-guard';
 import { withInvoiceNumber } from '../../lib/with-invoice-number.util';
-import type {
-    IPreparedDocument,
-    IResultDocumentLink,
-} from '../../interface/document.interface';
 import { planOfferRenders } from '../lib/variants/plan-offer-renders';
 import { resolveDocumentVariants } from '../lib/variants/resolve-document-variants';
 import { OfferBxTimelineService } from '../../services/bitrix/offer-bx-timeline.service';
@@ -64,55 +53,9 @@ export class OfferWordMultiGenerateUseCase {
         private readonly bxDocumentSaveFlowService: BitrixDocumentSaveFlowService,
         private readonly offerWordCoreGenerate: OfferWordCoreGenerateService,
         private readonly offerTemplateService: OfferTemplateService,
-        private readonly salesDocumentFlow: SalesDocumentFlowService,
         private readonly numberGuard: InvoiceNumberGuardService,
-        // нет в админке (она берёт OfferWordModule ради ручек): там журнал не пишется
-        @Optional() private readonly events?: EventEmitter2,
+        private readonly invoiceIssued: InvoiceIssuedPublisherService,
     ) {}
-
-    /**
-     * Событие «счета выданы» для журнала выданных счетов. Сохранение в
-     * Битрикс сохраняет порядок документов: счета идут после КП, ссылка
-     * счёта — на его файл в сделке. Сбой сборки события генерацию не трогает.
-     */
-    private emitInvoicesIssued(
-        prepared: OfferWordMultiGenerateDto,
-        invoices: IPreparedDocument[],
-        savedInvoices: IResultDocumentLink[],
-        savedInvoiceDiskIds: ReadonlyArray<number | null> = [],
-    ): void {
-        if (!this.events || !invoices.length) return;
-        try {
-            const event = buildInvoicesIssuedEvent(
-                prepared,
-                invoices.flatMap((invoice, index) =>
-                    invoice.invoice
-                        ? [
-                              {
-                                  meta: invoice.invoice,
-                                  fileUrl:
-                                      savedInvoices[index]?.link ??
-                                      invoice.link,
-                                  diskFileId:
-                                      savedInvoiceDiskIds[index] ?? null,
-                              },
-                          ]
-                        : [],
-                ),
-            );
-            if (event) {
-                this.events.emit(KONSTRUCTOR_INVOICES_ISSUED, event);
-            } else {
-                this.logger.warn(
-                    `${prepared.domain}: счета сделки ${prepared.dealId} собраны, но событие «счета выданы» не создано: у ${invoices.length} счетов нет метки или номера`,
-                );
-            }
-        } catch (error) {
-            this.logger.warn(
-                `${prepared.domain}: событие «счета выданы» не собрано, журнал счетов пропущен: ${error instanceof Error ? error.message : String(error)}`,
-            );
-        }
-    }
 
     /**
      * Печатаемые документы запроса для потока продаж: те же запросы на рендер,
@@ -144,19 +87,19 @@ export class OfferWordMultiGenerateUseCase {
         withInvoice: boolean,
     ): Promise<void> {
         if (dto.salesFlow !== true) return;
-        const kinds: SalesDocumentKind[] = [SALES_DOCUMENT_KIND.offer];
-        if (withInvoice) kinds.push(SALES_DOCUMENT_KIND.invoice);
-        await this.salesDocumentFlow.publish({
-            salesFlow: dto.salesFlow,
-            eventId: options.operationId,
-            domain: dto.domain,
-            userId: dto.userId,
-            companyId: dto.companyId,
-            dealId: dto.dealId,
-            kinds,
-            presentation: dto.presentation,
-            sources: this.salesSourcesOf(prepared),
-        });
+        await this.invoiceIssued.publishSalesFlow(
+            {
+                salesFlow: dto.salesFlow,
+                eventId: options.operationId,
+                domain: dto.domain,
+                userId: dto.userId,
+                companyId: dto.companyId,
+                dealId: dto.dealId,
+                presentation: dto.presentation,
+                sources: this.salesSourcesOf(prepared),
+            },
+            { withOffer: true, withInvoice },
+        );
     }
 
     /**
@@ -295,6 +238,16 @@ export class OfferWordMultiGenerateUseCase {
                     document => document.type === 'invoice',
                 );
 
+                // счёт собран и записан в сделку: сменённый сторожем номер
+                // можно писать в поле сделки (раньше номер там делать нечего)
+                if (numbering.renumbered && buildResult.invoices.length > 0) {
+                    await this.numberGuard.writeDealNumber(
+                        domain,
+                        dealId,
+                        numbering.number,
+                    );
+                }
+
                 // документы в сделке и в таймлайне: сообщаем о них потоку продаж
                 await this.publishSalesFlow(
                     dto,
@@ -303,17 +256,16 @@ export class OfferWordMultiGenerateUseCase {
                     finalInvoices.length > 0,
                 );
                 // счета в сделке: строки журнала выданных счетов
-                this.emitInvoicesIssued(
-                    prepared,
-                    buildResult.invoices,
-                    finalInvoices,
+                this.invoiceIssued.emitIssued(prepared, buildResult.invoices, {
+                    links: finalInvoices.map(invoice => invoice.link),
                     // id файлов счетов на Диске: в том же порядке, что счета
-                    saveResult.documents.flatMap((document, index) =>
-                        document.type === 'invoice'
-                            ? [saveResult.diskFileIds?.[index] ?? null]
-                            : [],
+                    diskFileIds: saveResult.documents.flatMap(
+                        (document, index) =>
+                            document.type === 'invoice'
+                                ? [saveResult.diskFileIds?.[index] ?? null]
+                                : [],
                     ),
-                );
+                });
 
                 if (onlyBitrixSave) {
                     await this.cleanupLocalFiles(

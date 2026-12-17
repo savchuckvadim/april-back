@@ -1,20 +1,13 @@
-import { Injectable, Logger, Optional } from '@nestjs/common';
-import { EventEmitter2 } from '@nestjs/event-emitter';
-import {
-    buildInvoicesIssuedEvent,
-    KONSTRUCTOR_INVOICES_ISSUED,
-} from '@app/konstructor/modules/konstructor-invoice';
+import { Injectable, Logger } from '@nestjs/common';
+import { InvoiceIssuedPublisherService } from '@app/konstructor/modules/invoice-issue';
 import { ConfigService } from '@nestjs/config';
 import { randomUUID } from 'crypto';
 import dayjs from 'dayjs';
 import { basename } from 'path';
 import { FileLinkService } from '@lib/core/file-link/file-link.service';
 import { StorageService, StorageType } from '@lib/core/storage/storage.service';
-import { SALES_DOCUMENT_KIND } from '@lib/queue/constants/sales-document-event-job';
-import type { SalesDocumentKind } from '@lib/queue/constants/sales-document-event-job';
 import { SupplyPayloadEnricherService } from '@app/konstructor/document-generate/supply/supply-payload-enricher.service';
 import { ComplectVariantOfferStageService } from '@app/konstructor/modules/complect-variant-lifecycle/services/complect-variant-offer-stage.service';
-import { SalesDocumentFlowService } from '@app/konstructor/modules/sales-document-flow/services/sales-document-flow.service';
 import { IPreparedDocument } from '@app/konstructor/offer-word/interface/document.interface';
 import { getOfferDiskName } from '@app/konstructor/offer-word/lib/document-disk-name.util';
 import { getOfferDocumentProductName } from '@app/konstructor/offer-word/lib/get-offer-document-product-name.util';
@@ -198,53 +191,9 @@ export class OfferPdfGenerateService {
         private readonly pdfMerge: PdfMergeService,
         private readonly variantStage: ComplectVariantOfferStageService,
         private readonly invoicePdf: InvoicePdfBuildService,
-        private readonly salesDocumentFlow: SalesDocumentFlowService,
         private readonly numberGuard: InvoiceNumberGuardService,
-        // нет в админке (она берёт модули КП ради ручек): там журнал не пишется
-        @Optional() private readonly events?: EventEmitter2,
+        private readonly invoiceIssued: InvoiceIssuedPublisherService,
     ) {}
-
-    /**
-     * Событие «счета выданы» для журнала выданных счетов: счёт с меткой и
-     * его ссылка в сделке (`invoiceBitrixLinks` идут в том же порядке, что
-     * счета). Сбой сборки события генерацию не трогает.
-     */
-    private emitInvoicesIssued(
-        prepared: OfferPdfGenerateDto,
-        invoices: IPreparedDocument[],
-        invoiceBitrixLinks: Array<string | null>,
-        invoiceDiskFileIds: ReadonlyArray<number | null> = [],
-    ): void {
-        if (!this.events || !invoices.length) return;
-        try {
-            const event = buildInvoicesIssuedEvent(
-                prepared,
-                invoices.flatMap((invoice, index) =>
-                    invoice.invoice
-                        ? [
-                              {
-                                  meta: invoice.invoice,
-                                  fileUrl:
-                                      invoiceBitrixLinks[index] ?? invoice.link,
-                                  diskFileId: invoiceDiskFileIds[index] ?? null,
-                              },
-                          ]
-                        : [],
-                ),
-            );
-            if (event) {
-                this.events.emit(KONSTRUCTOR_INVOICES_ISSUED, event);
-            } else {
-                this.logger.warn(
-                    `${prepared.domain}: счета сделки ${prepared.dealId} собраны, но событие «счета выданы» не создано: у ${invoices.length} счетов нет метки или номера`,
-                );
-            }
-        } catch (error) {
-            this.logger.warn(
-                `${prepared.domain}: событие «счета выданы» не собрано, журнал счетов пропущен: ${error instanceof Error ? error.message : String(error)}`,
-            );
-        }
-    }
 
     /**
      * Один PDF со всем, что будет напечатано: у independent это склейка
@@ -304,14 +253,21 @@ export class OfferPdfGenerateService {
         // документ в сделке: сообщаем о нём потоку продаж (без `salesFlow` и
         // без записи в сделку, например при saveToDeal: false, ничего не уходит)
         if (attached) {
+            // счёт собран и записан в сделку: сменённый сторожем номер можно
+            // писать в поле сделки (при сбое сборки номера в сделке нет)
+            if (numbering.renumbered && invoices.length > 0) {
+                await this.numberGuard.writeDealNumber(
+                    dto.domain,
+                    dto.dealId,
+                    numbering.number,
+                );
+            }
             await this.publishSalesFlow(dto, plan, invoices.length > 0);
             // счета в сделке: строки журнала выданных счетов
-            this.emitInvoicesIssued(
-                prepared,
-                invoices,
-                invoiceBitrixLinks,
-                invoiceDiskFileIds,
-            );
+            this.invoiceIssued.emitIssued(prepared, invoices, {
+                links: invoiceBitrixLinks,
+                diskFileIds: invoiceDiskFileIds,
+            });
         }
 
         // файлы готовы: варианты КП получают стадию «КП» (предпросмотр её не ставит)
@@ -390,19 +346,18 @@ export class OfferPdfGenerateService {
         plan: OfferPdfPrintPlan,
         withInvoice: boolean,
     ): Promise<void> {
-        if (dto.salesFlow !== true) return;
-        const kinds: SalesDocumentKind[] = [SALES_DOCUMENT_KIND.offer];
-        if (withInvoice) kinds.push(SALES_DOCUMENT_KIND.invoice);
-        await this.salesDocumentFlow.publish({
-            salesFlow: dto.salesFlow,
-            domain: dto.domain,
-            userId: dto.userId,
-            companyId: dto.companyId,
-            dealId: dto.dealId,
-            kinds,
-            presentation: dto.presentation,
-            sources: plan.units.map(unit => unit.input),
-        });
+        await this.invoiceIssued.publishSalesFlow(
+            {
+                salesFlow: dto.salesFlow,
+                domain: dto.domain,
+                userId: dto.userId,
+                companyId: dto.companyId,
+                dealId: dto.dealId,
+                presentation: dto.presentation,
+                sources: plan.units.map(unit => unit.input),
+            },
+            { withOffer: true, withInvoice },
+        );
     }
 
     /**

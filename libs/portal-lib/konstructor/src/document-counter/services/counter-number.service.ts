@@ -33,6 +33,27 @@ export class CounterNumberService {
     }
 
     /**
+     * Следующий номер только у настроенного нумератора: у реквизитов нет
+     * счётчика этого типа — `null` (вместо случайного запасного номера, как
+     * у `getNextNumber`). Нужен там, где выдать номер «из воздуха» нельзя.
+     */
+    async getNextNumberIfConfigured(
+        rqId: number,
+        type: CounterType,
+    ): Promise<string | null> {
+        const pivot = await this.repo.findPivot(rqId, type);
+        if (!pivot) {
+            return null;
+        }
+        const newCount = await this.repo.incrementAndGet(
+            pivot.rq_id,
+            pivot.counter_id,
+            pivot.size,
+        );
+        return formatDocumentNumber(pivot, newCount);
+    }
+
+    /**
      * Returns the current counter value formatted as a document number,
      * without incrementing.
      */

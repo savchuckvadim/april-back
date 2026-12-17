@@ -7,6 +7,7 @@ import {
     Post,
 } from '@nestjs/common';
 import {
+    ApiBadRequestResponse,
     ApiBody,
     ApiConflictResponse,
     ApiForbiddenResponse,
@@ -18,6 +19,10 @@ import {
 } from '@nestjs/swagger';
 import { CurrentUser, PortalSessionProtected } from '@lib/auth';
 import {
+    KonstructorInvoiceGenerateDto,
+    KonstructorInvoiceGenerateResponseDto,
+} from '../dto/invoice-generate.dto';
+import {
     KonstructorInvoiceActionDto,
     KonstructorInvoiceItemDto,
     KonstructorInvoiceListDto,
@@ -25,6 +30,7 @@ import {
     KonstructorInvoiceRemoveResponseDto,
 } from '../dto/invoice-api.dto';
 import { KonstructorInvoiceApiUseCase } from '../use-cases/invoice-api.use-case';
+import { KonstructorInvoiceGenerateUseCase } from '../use-cases/invoice-generate.use-case';
 
 const ID_PARAM = {
     name: 'id',
@@ -48,7 +54,10 @@ const JOURNAL_OFF_DESCRIPTION =
 @ApiTags('KonstructorInvoices')
 @Controller('konstructor/invoices')
 export class KonstructorInvoiceApiController {
-    constructor(private readonly useCase: KonstructorInvoiceApiUseCase) {}
+    constructor(
+        private readonly useCase: KonstructorInvoiceApiUseCase,
+        private readonly generateUseCase: KonstructorInvoiceGenerateUseCase,
+    ) {}
 
     @Post('list')
     @HttpCode(200)
@@ -74,6 +83,69 @@ export class KonstructorInvoiceApiController {
         @Body() dto: KonstructorInvoiceListDto,
     ): Promise<KonstructorInvoiceListResponseDto> {
         return await this.useCase.list(dto);
+    }
+
+    @Post('generate')
+    @HttpCode(200)
+    @PortalSessionProtected({ enforce: true, viewAs: false })
+    @ApiOperation({
+        summary: 'Выдать счёт без КП',
+        description:
+            'Счёт формируется отдельно от КП теми же сервисами. ' +
+            'Повтор с тем же `operationId`: пока первый запрос в работе, ' +
+            '409; когда готов, тот же ответ без новой выдачи. ' +
+            'Проверки: поставщик и шаблон счёта должны быть этого портала ' +
+            '(иначе 400), вариант комплекта должен принадлежать сделке (иначе ' +
+            'он не используется). ' +
+            '1) план счетов и номер: занятый счётом с другим составом ' +
+            'заменяется следующим, пустой берётся у нумератора счетов ' +
+            'поставщика (журнал включён; нет нумератора: 400); новый номер в ' +
+            '`invoiceNumber`, причина в `warnings`; в поле сделки номер ' +
+            'пишется после выдачи; 2) сборка: `pdf` рисуется сразу в PDF ' +
+            'по реквизитам поставщика, `word` собирается в DOCX по шаблону ' +
+            'счёта портала (в PDF не переводится); 3) файл на Диск Битрикса ' +
+            'и комментарий в таймлайн сделки; Диск не принял файл: в сделке ' +
+            'ссылка на наш сервер, `savedToDeal: false`, причина в ' +
+            '`warnings`; дальше четыре независимых шага идут параллельно и ' +
+            'не отменяют выдачу: 4) при `salesFlow: true` документ «счёт» ' +
+            'уходит в поток продаж (событие с номером `operationId`, ' +
+            'сумма и строки только по выставленным наборам); 5) строки журнала счетов пишутся сразу, их id ' +
+            'в `invoices[].id` (журнал на портале выключен: счёт выдаётся ' +
+            'как обычно, сторож номера не работает, `id` равен null); ' +
+            '`variantSmartId` и id файла Диска попадают в журнал, варианту ' +
+            'ставится стадия «Счёт» (только вперёд); 6) `cancelInvoiceIds`: ' +
+            'после выдачи указанные счета аннулируются от имени ' +
+            'пользователя сессии, но только если все выданные счета ' +
+            'записаны в журнал; отказ (оплачен, чужая сделка, не найден) ' +
+            'попадает в `warnings` и выдачу не отменяет. Счёт не собран ' +
+            '(нет шаблона счёта для `word`, не найдены реквизиты ' +
+            'поставщика для `pdf`, флаги счёта выключены): 400 с причиной, ' +
+            'в сделку ничего не пишется. Нужен Bearer сессии портала ' +
+            '(POST auth/portal-session).',
+    })
+    @ApiBody({
+        type: KonstructorInvoiceGenerateDto,
+        description: 'Состав счёта, сделка, формат и действия вокруг выдачи.',
+    })
+    @ApiOkResponse({
+        type: KonstructorInvoiceGenerateResponseDto,
+        description: 'Выданные счета, предупреждения и время выполнения.',
+    })
+    @ApiBadRequestResponse({
+        description:
+            'Счёт не собран или запрос не проходит проверки (чужой поставщик ' +
+            'или шаблон, нет нумератора для пустого номера): причина в ' +
+            'тексте ошибки.',
+    })
+    @ApiConflictResponse({
+        description:
+            'Счёт с этим `operationId` уже формируется: повторить позже.',
+    })
+    async generate(
+        @Body() dto: KonstructorInvoiceGenerateDto,
+        @CurrentUser('bitrixUserId') actorUserId: string | undefined,
+    ): Promise<KonstructorInvoiceGenerateResponseDto> {
+        return await this.generateUseCase.execute(dto, actorUserId);
     }
 
     @Post(':id/cancel')

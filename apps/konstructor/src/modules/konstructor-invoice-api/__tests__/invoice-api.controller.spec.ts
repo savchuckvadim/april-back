@@ -18,6 +18,7 @@ import {
 import { createGlobalValidationPipe } from '@lib/core/bootstrap/global-validation-pipe';
 import { KonstructorInvoiceApiController } from '../controllers/konstructor-invoice-api.controller';
 import { KonstructorInvoiceApiUseCase } from '../use-cases/invoice-api.use-case';
+import { KonstructorInvoiceGenerateUseCase } from '../use-cases/invoice-generate.use-case';
 
 /**
  * Ручки вкладки «Счета» пишут в журнал и в Битрикс от лица сервера: их
@@ -72,6 +73,7 @@ describe('konstructor/invoices', () => {
         restore: jest.fn(),
         remove: jest.fn(),
     };
+    const generateUseCase = { execute: jest.fn() };
     let app: INestApplication;
 
     const makeApp = async (
@@ -82,6 +84,10 @@ describe('konstructor/invoices', () => {
             providers: [
                 PortalSessionGuard,
                 { provide: KonstructorInvoiceApiUseCase, useValue: useCase },
+                {
+                    provide: KonstructorInvoiceGenerateUseCase,
+                    useValue: generateUseCase,
+                },
                 { provide: AuthTokenService, useValue: { verify } },
                 {
                     provide: AUTH_OPTIONS,

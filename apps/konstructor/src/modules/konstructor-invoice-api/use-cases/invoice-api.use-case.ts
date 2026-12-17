@@ -14,21 +14,13 @@ import {
     KonstructorInvoiceListResponseDto,
     KonstructorInvoiceRemoveResponseDto,
 } from '../dto/invoice-api.dto';
+import { positiveUserId } from '../lib/positive-user-id';
 import { toInvoiceItem } from '../lib/to-invoice-item';
 
 const JOURNAL_DISABLED =
     'Журнал счетов на портале выключен: настройка конструктора «Счета в конструкторе: журнал и вкладка»';
 
 const INVOICE_NOT_FOUND = 'Счёт не найден в этой сделке';
-
-/**
- * Автор действия из сессии портала (`request.user.bitrixUserId`), а не из
- * тела: целое положительное число или null.
- */
-const userIdOf = (value: string | undefined): number | null => {
-    const parsed = Number(value);
-    return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
-};
 
 /**
  * Вкладка «Счета» конструктора: список счетов сделки и действия над ними.
@@ -69,7 +61,10 @@ export class KonstructorInvoiceApiUseCase {
         actorUserId: string | undefined,
     ): Promise<KonstructorInvoiceItemDto> {
         await this.ownedInvoice(id, dto);
-        const invoice = await this.invoices.cancel(id, userIdOf(actorUserId));
+        const invoice = await this.invoices.cancel(
+            id,
+            positiveUserId(actorUserId),
+        );
         return this.toItem(invoice);
     }
 
@@ -79,7 +74,10 @@ export class KonstructorInvoiceApiUseCase {
         actorUserId: string | undefined,
     ): Promise<KonstructorInvoiceItemDto> {
         await this.ownedInvoice(id, dto);
-        const invoice = await this.invoices.restore(id, userIdOf(actorUserId));
+        const invoice = await this.invoices.restore(
+            id,
+            positiveUserId(actorUserId),
+        );
         return this.toItem(invoice);
     }
 
@@ -89,7 +87,7 @@ export class KonstructorInvoiceApiUseCase {
         actorUserId: string | undefined,
     ): Promise<KonstructorInvoiceRemoveResponseDto> {
         await this.ownedInvoice(id, dto);
-        await this.invoices.remove(id, userIdOf(actorUserId));
+        await this.invoices.remove(id, positiveUserId(actorUserId));
         return { removed: true };
     }
 

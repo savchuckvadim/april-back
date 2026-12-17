@@ -17,6 +17,7 @@ import { SupplyPayloadEnricherService } from '@app/konstructor/document-generate
 import { ComplectVariantOfferStageService } from '@app/konstructor/modules/complect-variant-lifecycle/services/complect-variant-offer-stage.service';
 import { InvoiceNumberGuardService } from '@app/konstructor/modules/invoice-number-guard';
 import { makeNumberGuardMock } from '@app/konstructor/modules/invoice-number-guard/__tests__/fixtures/number-guard.mock';
+import { InvoiceIssuedPublisherService } from '@app/konstructor/modules/invoice-issue';
 import { SalesDocumentFlowService } from '@app/konstructor/modules/sales-document-flow/services/sales-document-flow.service';
 import {
     DispatchMock,
@@ -92,6 +93,7 @@ const setup = async (options: SetupOptions = {}) => {
         providers: [
             OfferPdfGenerateService,
             SalesDocumentFlowService,
+            InvoiceIssuedPublisherService,
             {
                 provide: InvoiceNumberGuardService,
                 useValue: makeNumberGuardMock(),

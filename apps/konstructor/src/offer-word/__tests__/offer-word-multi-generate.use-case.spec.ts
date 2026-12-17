@@ -12,6 +12,7 @@ import {
     KONSTRUCTOR_INVOICES_ISSUED,
     type InvoicesIssuedEvent,
 } from '@app/konstructor/modules/konstructor-invoice';
+import { InvoiceIssuedPublisherService } from '@app/konstructor/modules/invoice-issue';
 import { SalesDocumentFlowService } from '@app/konstructor/modules/sales-document-flow/services/sales-document-flow.service';
 import {
     captionRow,
@@ -150,6 +151,7 @@ const setup = async () => {
                 provide: SalesDocumentFlowService,
                 useValue: { publish: jest.fn(() => Promise.resolve(false)) },
             },
+            InvoiceIssuedPublisherService,
         ],
     }).compile();
 
@@ -401,6 +403,73 @@ describe('OfferWordMultiGenerateUseCase: сторож номера счёта', 
         expect(result.invoiceNumber).toBe('16');
         expect(build.mock.calls[0][0].invoice?.invoiceNumber).toBe('16');
         expect(result.warnings).toContain(warning);
+    });
+
+    it('новый номер пишется в поле сделки после записи файлов в сделку', async () => {
+        const ctx = await setup();
+        const { useCase, numberGuard, saveDocuments, build } = ctx;
+        numberGuard.decide.mockResolvedValueOnce({
+            number: '16',
+            renumbered: true,
+            previousNumber: '15',
+            warning: null,
+        });
+        const invoices = [invoiceOf('16')];
+        build.mockResolvedValueOnce({ ...buildResult, invoices });
+        saveDocuments.mockResolvedValueOnce(savedWith(invoices, [700, 701]));
+
+        await useCase.execute(withInvoice(ctx));
+
+        expect(numberGuard.writeDealNumber).toHaveBeenCalledWith(
+            'test.bitrix24.ru',
+            4,
+            '16',
+        );
+        expect(saveDocuments.mock.invocationCallOrder[0]).toBeLessThan(
+            numberGuard.writeDealNumber.mock.invocationCallOrder[0],
+        );
+    });
+
+    it('сборка упала: новый номер в поле сделки не пишется', async () => {
+        const ctx = await setup();
+        const { useCase, numberGuard, build } = ctx;
+        numberGuard.decide.mockResolvedValueOnce({
+            number: '16',
+            renumbered: true,
+            previousNumber: '15',
+            warning: null,
+        });
+        build.mockRejectedValueOnce(new Error('сборка'));
+
+        await expect(useCase.execute(withInvoice(ctx))).rejects.toThrow(
+            'сборка',
+        );
+
+        expect(numberGuard.writeDealNumber).not.toHaveBeenCalled();
+    });
+
+    it('запись файлов в сделку упала: новый номер в поле сделки не пишется', async () => {
+        const ctx = await setup();
+        const { useCase, numberGuard, saveDocuments } = ctx;
+        numberGuard.decide.mockResolvedValueOnce({
+            number: '16',
+            renumbered: true,
+            previousNumber: '15',
+            warning: null,
+        });
+        saveDocuments.mockRejectedValueOnce(new Error('Диск'));
+
+        await expect(useCase.execute(withInvoice(ctx))).rejects.toThrow('Диск');
+
+        expect(numberGuard.writeDealNumber).not.toHaveBeenCalled();
+    });
+
+    it('номер сторож оставил: в поле сделки ничего не пишется', async () => {
+        const ctx = await setup();
+
+        await ctx.useCase.execute(withInvoice(ctx));
+
+        expect(ctx.numberGuard.writeDealNumber).not.toHaveBeenCalled();
     });
 });
 

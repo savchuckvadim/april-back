@@ -5,7 +5,10 @@ import {
     NotFoundException,
 } from '@nestjs/common';
 import { PageSlice, PageWindow } from '@lib/shared';
-import { ProviderService } from '@lib/portal-lib/konstructor/provider';
+import {
+    ProviderService,
+    type RqEntity,
+} from '@lib/portal-lib/konstructor/provider';
 import {
     EnumPortalAppCode,
     PortalAppSettingsService,
@@ -180,6 +183,18 @@ export class KonstructorInvoiceService {
             return [];
         }
 
+        return this.registerIssuedWithRefs(event, refs);
+    }
+
+    /**
+     * Запись счетов события, когда портал и реквизиты поставщика уже
+     * известны вызывающему (ручка «только счёт» находит их один раз на
+     * запрос). Признак журнала и поставщика здесь заново не читаются.
+     */
+    async registerIssuedWithRefs(
+        event: InvoicesIssuedEvent,
+        refs: InvoiceProviderRefs,
+    ): Promise<IssuedInvoice[]> {
         this.logger.log(
             `${event.domain}: пишу в журнал ${event.invoices.length} счетов сделки ${event.dealId} (поставщик ${event.providerId}, реквизиты ${refs.providerRqId}): ${event.invoices.map(draft => draft.number).join(', ')}`,
         );
@@ -216,6 +231,17 @@ export class KonstructorInvoiceService {
         if (!portalId || !rq) {
             return null;
         }
+        return this.refsOf(portalId, rq);
+    }
+
+    /**
+     * Ссылки журнала по реквизитам поставщика, которые вызывающий уже
+     * прочитал (список поставщиков портала): без повторного запроса в базу.
+     */
+    refsOf(
+        portalId: number,
+        rq: Pick<RqEntity, 'id' | 'fullname' | 'name' | 'inn'>,
+    ): InvoiceProviderRefs {
         return {
             portalId,
             providerRqId: rq.id,
