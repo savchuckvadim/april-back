@@ -6,6 +6,7 @@ import { PortalSessionModule } from '@lib/auth';
 import { PortalAppSettingsModule } from '@lib/portal-lib/store/app-settings';
 import { PortalWorkingHoursModule } from '@lib/portal-working-hours';
 import { ReportModule } from '../report';
+import { DayStoreReportSourceModule } from '../day-store/day-store-report-source.module';
 import { KpiDigestController } from './controllers/digest.controller';
 import { KpiDigestTasksController } from './controllers/digest-tasks.controller';
 import { KpiDigestQueueProcessor } from './queue/digest.processor';
@@ -25,7 +26,9 @@ import { DigestTasksSettingsReader } from './services/digest-tasks-settings.read
  * race condition c this.bitrix); в providers — только @Injectable без
  * bitrix-состояния. Задачи дня: настройка портала (PortalAppSettingsModule —
  * только сервис), график портала (PortalWorkingHoursModule), сессия портала
- * для ручки списка (PortalSessionModule — guard без контроллера).
+ * для ручки списка (PortalSessionModule — guard без контроллера). Звонки дня
+ * в режиме портала `on` — из хранилища показателей по дням
+ * (DayStoreReportSourceModule — то же решение, что у телефонии отчёта).
  */
 @Module({
     imports: [
@@ -33,6 +36,7 @@ import { DigestTasksSettingsReader } from './services/digest-tasks-settings.read
         QueueModule,
         WsModule,
         ReportModule,
+        DayStoreReportSourceModule,
         PortalAppSettingsModule,
         PortalWorkingHoursModule,
         PortalSessionModule,

@@ -1,0 +1,246 @@
+import type { Logger } from '@nestjs/common';
+import type { BitrixBaseApi } from '@lib/bitrix';
+import type { IsoDate } from '../../shared/lib/month-segments.util';
+import type { DigestPartitionCacheService } from '../cache/digest-partition-cache.service';
+import {
+    buildDigestCallsKey,
+    buildDigestDayKey,
+    buildDigestPlannedKey,
+    buildDigestPresentationsKey,
+} from '../cache/digest-cache-key.util';
+import {
+    KPI_DIGEST_CACHE_GROUPS,
+    KPI_DIGEST_OPEN_DAY_TTL_SECONDS,
+    KPI_DIGEST_SOURCES,
+    type KpiDigestSource,
+} from '../constants/digest.const';
+import type { DigestDealFields } from '../lib/digest-deal-fields.util';
+import type { DigestListFields } from '../lib/digest-list-fields.util';
+import { ttlForDigestDay } from '../lib/digest-period.util';
+import { stopwatch } from '../lib/digest-timings.util';
+import type { DigestDayStorePort } from '../types/digest-day-store.type';
+import type {
+    DigestCallsPartition,
+    DigestDayPartition,
+    DigestPlannedPartition,
+} from '../types/digest-partition.type';
+import type { DigestPresentationsPartition } from '../types/digest-presentations.type';
+import type {
+    DigestPartitionsTimings,
+    DigestSourced,
+} from '../types/digest-timings.type';
+import { DigestCallsSource } from './digest-calls.source';
+import { DigestPartitionsBuilder } from './digest-partitions.builder';
+import { DigestPresentationsLoader } from './digest-presentations.loader';
+
+/** Всё, что загрузчику партиций нужно от дайджеста одного портала. */
+export interface DigestDayPartitionsContext {
+    domain: string;
+    api: BitrixBaseApi;
+    fields: DigestListFields;
+    dealFields: DigestDealFields;
+    cache: Pick<DigestPartitionCacheService, 'get' | 'set'>;
+    /** Хранилище показателей по дням; нет — звонки только из Битрикса. */
+    store?: DigestDayStorePort;
+    logger: Logger;
+}
+
+/** Партиции дня по всему порталу и замер их этапов. */
+export interface DigestDayPartitions {
+    day: DigestDayPartition;
+    planned: DigestPlannedPartition;
+    calls: DigestCallsPartition | null;
+    presentations: DigestPresentationsPartition | null;
+    timings: DigestPartitionsTimings;
+}
+
+interface GenerateOptions {
+    now: Date;
+    force: boolean;
+}
+
+/** Партиция в кэше: ключ, группа и день (TTL закрытого/открытого дня). */
+interface PartitionSpec extends GenerateOptions {
+    key: string;
+    group: string;
+    date: IsoDate;
+}
+
+/**
+ * Источник этапа из нескольких партиций: все из кэша — «кэш», иначе
+ * источник первой собранной (на ней и ушло время).
+ */
+const stageSource = (sources: readonly KpiDigestSource[]): KpiDigestSource =>
+    sources.find(source => source !== KPI_DIGEST_SOURCES.cache) ??
+    KPI_DIGEST_SOURCES.cache;
+
+/**
+ * Партиции дня дайджеста (вынесено из DigestUseCase, чтобы он не рос):
+ * события дня и «запланировано на начало дня» — записи «ОП KPI» из
+ * Битрикса (в записях дайджеста — комментарий и NAME, текстов в хранилище
+ * нет); звонки дня — хранилище или Битрикс (`DigestCallsSource`);
+ * презентации и продажи дня. Каждая — из кэша либо сборка + write-through
+ * (truncated — короткий TTL). Звонки и презентации — fail-open (warning и
+ * null). Замер: мс и источник каждого этапа.
+ * НЕ Injectable: инстанс api портала — в контексте.
+ */
+export class DigestDayPartitionsLoader {
+    constructor(private readonly ctx: DigestDayPartitionsContext) {}
+
+    async load(
+        date: IsoDate,
+        options: GenerateOptions,
+        warnings: string[],
+    ): Promise<DigestDayPartitions> {
+        const spec = (key: string, group: string): PartitionSpec => ({
+            key,
+            group,
+            date,
+            ...options,
+        });
+        const builder = this.builder();
+
+        const recordsMs = stopwatch();
+        const day = await this.partition(
+            spec(buildDigestDayKey(date), KPI_DIGEST_CACHE_GROUPS.DAY),
+            async () => ({
+                value: await builder.buildDay(date),
+                source: KPI_DIGEST_SOURCES.bitrix,
+            }),
+        );
+        const planned = await this.partition(
+            spec(buildDigestPlannedKey(date), KPI_DIGEST_CACHE_GROUPS.PLANNED),
+            async () => ({
+                value: await builder.buildPlanned(date, warnings),
+                source: KPI_DIGEST_SOURCES.bitrix,
+            }),
+        );
+        const records = {
+            ms: recordsMs(),
+            source: stageSource([day.source, planned.source]),
+        };
+
+        const callsMs = stopwatch();
+        const calls = await this.loadCalls(
+            spec(buildDigestCallsKey(date), KPI_DIGEST_CACHE_GROUPS.CALLS),
+            builder,
+            warnings,
+        );
+        const callsTiming = { ms: callsMs(), source: calls.source };
+
+        const presentationsMs = stopwatch();
+        const presentations = await this.loadPresentations(
+            spec(
+                buildDigestPresentationsKey(date),
+                KPI_DIGEST_CACHE_GROUPS.PRESENTATIONS,
+            ),
+            warnings,
+        );
+
+        return {
+            day: day.value,
+            planned: planned.value,
+            calls: calls.value,
+            presentations,
+            timings: {
+                records,
+                calls: callsTiming,
+                presentationsMs: presentationsMs(),
+            },
+        };
+    }
+
+    /** Партиция из кэша либо сборка + write-through (truncated — короткий TTL). */
+    private async partition<T extends { truncated: boolean }>(
+        spec: PartitionSpec,
+        build: () => Promise<DigestSourced<T>>,
+    ): Promise<DigestSourced<T>> {
+        const { cache, domain } = this.ctx;
+        if (!spec.force) {
+            const cached = await cache.get<T>(domain, spec.key);
+            if (cached) {
+                return { value: cached, source: KPI_DIGEST_SOURCES.cache };
+            }
+        }
+        const built = await build();
+        await cache.set(
+            domain,
+            spec.key,
+            built.value,
+            built.value.truncated
+                ? KPI_DIGEST_OPEN_DAY_TTL_SECONDS
+                : ttlForDigestDay(spec.date, spec.now),
+            spec.group,
+        );
+        return built;
+    }
+
+    /** Звонки дня по всему порталу; недоступность телефонии — warning, не ошибка. */
+    private async loadCalls(
+        spec: PartitionSpec,
+        builder: DigestPartitionsBuilder,
+        warnings: string[],
+    ): Promise<DigestSourced<DigestCallsPartition | null>> {
+        const source = new DigestCallsSource(
+            this.ctx.domain,
+            this.ctx.store,
+            date => builder.buildCalls(date),
+            this.ctx.logger,
+        );
+        try {
+            return await this.partition(spec, () =>
+                source.build(spec.date, spec),
+            );
+        } catch (error) {
+            const message = this.fail('звонки', spec.date, error);
+            warnings.push(
+                `Фактические звонки за ${spec.date} недоступны: ${message}`,
+            );
+            return { value: null, source: KPI_DIGEST_SOURCES.bitrix };
+        }
+    }
+
+    /**
+     * Презентации и продажи дня (сделки) — fail-open: недоступные сделки не
+     * должны прятать события дня (warning + presentations: null).
+     */
+    private async loadPresentations(
+        spec: PartitionSpec,
+        warnings: string[],
+    ): Promise<DigestPresentationsPartition | null> {
+        try {
+            const { value } = await this.partition(spec, async () => ({
+                value: await new DigestPresentationsLoader(
+                    this.ctx.api,
+                    this.ctx.dealFields,
+                ).load(spec.date),
+                source: KPI_DIGEST_SOURCES.bitrix,
+            }));
+            return value;
+        } catch (error) {
+            const message = this.fail('презентации', spec.date, error);
+            warnings.push(
+                `Презентации и продажи за ${spec.date} недоступны: ${message}`,
+            );
+            return null;
+        }
+    }
+
+    /** Сбой fail-open партиции: warn в журнал, текст — для предупреждения. */
+    private fail(what: string, date: IsoDate, error: unknown): string {
+        const message = error instanceof Error ? error.message : String(error);
+        this.ctx.logger.warn(
+            `[${this.ctx.domain}] ${what} за ${date} недоступны: ${message}`,
+        );
+        return message;
+    }
+
+    private builder(): DigestPartitionsBuilder {
+        return new DigestPartitionsBuilder(
+            this.ctx.api,
+            this.ctx.fields,
+            this.ctx.domain,
+            this.ctx.logger,
+        );
+    }
+}

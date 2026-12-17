@@ -151,6 +151,38 @@ describe('KpiCallFactRepository', () => {
         expect(kpiCallFact.groupBy).not.toHaveBeenCalled();
     });
 
+    it('часы дня по всем сотрудникам (дайджест): все счётчики, порядок — час, сотрудник; день — строкой', async () => {
+        const { repository, kpiCallFact } = setup();
+        kpiCallFact.findMany.mockResolvedValueOnce([
+            {
+                ...hour('2026-12-14', 9, 8, 4),
+                day: dbDay('2026-12-14'),
+                callsAnswered: 2,
+            },
+        ] as never);
+        const rows = await repository.findDayHours(1n, '2026-12-14');
+        expect(kpiCallFact.findMany).toHaveBeenCalledWith(
+            expect.objectContaining({
+                where: { portalId: 1n, day: dbDay('2026-12-14') },
+                orderBy: [{ hour: 'asc' }, { userId: 'asc' }],
+            }),
+        );
+        const calls = kpiCallFact.findMany.mock.calls as unknown as [
+            { select: Record<string, boolean> },
+        ][];
+        expect(Object.keys(calls[0][0].select).sort()).toEqual(
+            [
+                'day',
+                'hour',
+                'userId',
+                ...Object.keys(emptyKpiCallCounts()),
+            ].sort(),
+        );
+        expect(rows).toEqual([
+            { ...hour('2026-12-14', 9, 8, 4), callsAnswered: 2 },
+        ]);
+    });
+
     it('звонков за день — сумма callsAll', async () => {
         const { repository } = setup();
         expect(await repository.countDayCalls(1n, '2026-12-14')).toBe(42);
