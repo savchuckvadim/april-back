@@ -14,6 +14,7 @@ import {
     Matches,
     Max,
     Min,
+    ValidateIf,
 } from 'class-validator';
 import {
     PLAN_INDICATOR_CODE_LIST,
@@ -69,7 +70,9 @@ export class PlanNormAddRequestDto extends PlanEditorRequestDto {
         example: [25, 31],
     })
     @Transform(uniqueItems)
-    @IsOptional()
+    // Не передан — «не передан»; null — ошибка (поле новое, null у
+    // клиентов не бывает): иначе null молча стал бы нормой «для всех».
+    @ValidateIf((dto: PlanNormAddRequestDto) => dto.userIds !== undefined)
     @IsWithoutPlanNormUserId()
     @IsArray({ message: MESSAGES.normUserIdsList })
     @ArrayMinSize(1, { message: MESSAGES.normUserIdsEmpty })

@@ -116,6 +116,13 @@ describe('PlanNormAddRequestDto — сотрудники списком (userIds
         expect(messages).toContain(MESSAGES.normUserIdsList);
     });
 
+    it('userIds: null — 400 по-русски, а не норма «для всех»', async () => {
+        const { dto, messages } = await parse({ ...NORM, userIds: null });
+
+        expect(dto).toBeNull();
+        expect(messages).toContain(MESSAGES.normUserIdsList);
+    });
+
     it('ни userId, ни userIds — норма «для всех», как раньше; один userId — как раньше', async () => {
         const common = await parse(NORM);
         expect(common.messages).toEqual([]);
