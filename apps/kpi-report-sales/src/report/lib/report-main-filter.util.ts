@@ -61,6 +61,23 @@ export function actionTypeFilter(
 }
 
 /**
+ * Фильтр записей «сотрудник × период» (по дате записи) — общая часть всех
+ * выборок отчёта; колонки автоматических признаков берут его как есть
+ * (любой тип и действие).
+ */
+export function reportUserPeriodFilter(
+    user: Pick<BXUserDto, 'ID'>,
+    fields: ReportBatchFields,
+    period: Pick<NormalizedReportPeriod, 'bitrixFrom' | 'bitrixTo'>,
+): Record<string, unknown> {
+    return {
+        [fields.eventResponsibleId]: user.ID,
+        [fields.dateFieldForHookFrom]: period.bitrixFrom,
+        [fields.dateFieldForHookTo]: period.bitrixTo,
+    };
+}
+
+/**
  * Фильтр записей «сотрудник × действие × тип(ы) × период» — один для
  * счётчика `result_total` основной команды и для выборки записей
  * подколонок (их число обязано совпадать с базовой колонкой).

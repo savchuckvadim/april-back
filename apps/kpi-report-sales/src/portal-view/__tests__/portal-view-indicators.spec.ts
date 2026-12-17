@@ -309,6 +309,9 @@ describe('PortalViewIndicatorsService', () => {
                 dueEnabled: true,
                 decisionCallsEnabled: false,
                 tasksOverdueEnabled: false,
+                takenToWorkEnabled: false,
+                takenToWorkCommerceTypes: ['commerc', 'ip', 'fiz', 'layer'],
+                sentToDecisionEnabled: false,
                 tagColumns: [],
                 clientTypeSplit: [],
             })
@@ -324,6 +327,9 @@ describe('PortalViewIndicatorsService', () => {
             dueEnabled: false,
             decisionCallsEnabled: false,
             tasksOverdueEnabled: false,
+            takenToWorkEnabled: false,
+            takenToWorkCommerceTypes: ['commerc', 'ip', 'fiz', 'layer'],
+            sentToDecisionEnabled: false,
             tagColumns: [],
             clientTypeSplit: ['xo'],
         };

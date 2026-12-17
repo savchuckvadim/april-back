@@ -2,16 +2,20 @@ import {
     AUTO_EVENT_TAG_CODE,
     EventTagDefinition,
     eventTagAppliesTo,
+    isAutoEventTagCode,
 } from '@lib/portal-lib/store/app-settings/lib/event-tags.const';
 import { ClientTypeCode } from '../../../client-type/lib/client-type.const';
 import { clientTypeSnapshot } from '../../../client-type/lib/client-type-snapshot';
 import {
+    EVENT_REPORT_EVENT_TYPE,
     EventActionCode,
     EventReportEventType,
     isColdEventType,
 } from '../../types/event-report.event-codes';
 import type { EventReportContext } from '../context/event-report.context';
+import { EEventReportEntityType } from '../init/event-report-init.types';
 import type { KpiScenario } from './event-report-kpi-payload.builder';
+import type { EventReportKpiHistorySigns } from './history/kpi-history.types';
 
 /**
  * Признаки записи KPI и «ОП История» (задача «Отчёт alfacentr», 10.12.2026):
@@ -24,6 +28,11 @@ export interface EventReportKpiSigns {
     readonly tagCatalog: readonly EventTagDefinition[];
     /** Тип клиента: компания → сделка → лид; null — не задан или поля нет. */
     readonly clientType: ClientTypeCode | null;
+    /**
+     * Автоматические признаки по истории клиента в «ОП KPI» (17.12.2026),
+     * решённые до записи отчёта; нет — по истории признаки не ставятся.
+     */
+    readonly history?: EventReportKpiHistorySigns;
 }
 
 /** Без установки (тесты, легаси-вызовы): ручных признаков и типа нет. */
@@ -69,6 +78,71 @@ export function isTakenToWorkReport(ctx: EventReportContext): boolean {
     );
 }
 
+/** Записи «состоялся», на которые встаёт «Взят в работу». */
+export type TakenToWorkScenario = Extract<
+    KpiScenario,
+    'report' | 'presentation_done'
+>;
+
+/**
+ * На какую запись «состоялся» этого отчёта встаёт «Взят в работу» — ровно
+ * одна на отчёт: запись о самом событии отчёта (звонок, ХО, в т. ч. со
+ * спонтанной презентацией), а у отчёта о проведённой презентации, где
+ * такой записи нет, — «Презентация состоялась». Ни той ни другой — null.
+ */
+export function takenToWorkRecordScenario(
+    ctx: EventReportContext,
+): TakenToWorkScenario | null {
+    if (
+        ctx.reportEventType !== null &&
+        ctx.reportEventType !== EVENT_REPORT_EVENT_TYPE.presentation
+    ) {
+        return 'report';
+    }
+    return ctx.isPresentationDone && !ctx.isTmcMode
+        ? 'presentation_done'
+        : null;
+}
+
+/**
+ * Нужна ли история компании для «Взят в работу» (решение владельца
+ * 17.12.2026): результативный отчёт по компании (звонок или проведённая
+ * презентация) с назначенным следующим шагом, у которого есть запись
+ * «состоялся» ({@link takenToWorkRecordScenario}). Холодная работа уже
+ * получает признак по старому правилу — история ей не нужна. Постпродажа и
+ * режим ТМЦ — без признака.
+ */
+export function wantsTakenToWorkHistory(ctx: EventReportContext): boolean {
+    return (
+        ctx.entityType === EEventReportEntityType.COMPANY &&
+        ctx.isResult &&
+        ctx.isPlanned &&
+        !ctx.isFinalOutcome &&
+        ctx.isDealFlow &&
+        !ctx.isPostSale &&
+        !ctx.isTmcMode &&
+        takenToWorkRecordScenario(ctx) !== null &&
+        !isTakenToWorkReport(ctx)
+    );
+}
+
+/**
+ * Отчёт назначает «Звонок по решению» по сделке: план этого типа (не
+ * перенос), работа продолжается, сделки ведёт отчёт. Постпродажа и режим
+ * ТМЦ — без признака «На решение».
+ */
+export function isDecisionCallPlan(ctx: EventReportContext): boolean {
+    return (
+        ctx.isPlanned &&
+        !ctx.isExpired &&
+        ctx.planEventType === EVENT_REPORT_EVENT_TYPE.hot &&
+        !ctx.isFinalOutcome &&
+        ctx.isDealFlow &&
+        !ctx.isPostSale &&
+        !ctx.isTmcMode
+    );
+}
+
 /**
  * Тип события, о котором запись: признаки отмечены про СОСТОЯВШЕЕСЯ событие
  * отчёта. План — следующее событие, ручные признаки на него не переносятся
@@ -93,10 +167,25 @@ function recordEventType(
 }
 
 /**
+ * Признаки копии записи — уникальной презентации: ручные едут с копией,
+ * автоматические — нет (на отчёт один «Взят в работу», копия «Презентация
+ * состоялась» его не дублирует). Ничего не осталось — undefined.
+ */
+export function uniqueRecordTags(
+    tags: readonly string[] | undefined,
+): string[] | undefined {
+    const manual = (tags ?? []).filter(tag => !isAutoEventTagCode(tag));
+    return manual.length ? manual : undefined;
+}
+
+/**
  * Коды признаков записи: отмеченные менеджером (только из каталога портала
  * и только если тип события записи входит в `types` признака) плюс
- * автоматический «Взят в работу» на записи «состоялся» холодного события.
- * Нет ни одного — undefined, поле не пишется.
+ * автоматические: «Взят в работу» на одной записи «состоялся» отчёта
+ * ({@link takenToWorkRecordScenario}; холодная работа или компания, новая
+ * для менеджера по истории) и «На решение» на записи
+ * плана «Звонок по решению» (первый в заходе по истории сделки). Нет ни
+ * одного — undefined, поле не пишется.
  */
 export function kpiRecordTags(
     ctx: EventReportContext,
@@ -113,12 +202,21 @@ export function kpiRecordTags(
               )
               .map(tag => tag.code)
         : [];
+    const history = ctx.kpiSigns.history;
     if (
-        scenario === 'report' &&
         action === 'done' &&
-        isTakenToWorkReport(ctx)
+        scenario === takenToWorkRecordScenario(ctx) &&
+        (isTakenToWorkReport(ctx) || history?.takenToWork === true)
     ) {
         tags.push(AUTO_EVENT_TAG_CODE.takenToWork);
+    }
+    if (
+        scenario === 'plan' &&
+        action === 'plan' &&
+        history?.sentToDecision === true &&
+        isDecisionCallPlan(ctx)
+    ) {
+        tags.push(AUTO_EVENT_TAG_CODE.sentToDecision);
     }
     return tags.length ? tags : undefined;
 }

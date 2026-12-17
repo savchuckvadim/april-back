@@ -14,8 +14,18 @@
 
 /** Коды автоматических признаков: ставит сервер, менеджер не отмечает. */
 export const AUTO_EVENT_TAG_CODE = {
-    /** Основная сделка создана из холодной работы или «Взять в работу» по лиду. */
+    /**
+     * Клиент взят в работу: результативный отчёт по холодной работе с
+     * планом, «Взять в работу» по лиду, либо результативный отчёт с планом
+     * по компании, новой для менеджера (прежний ответственный другой, была
+     * в отказе или долго без записей).
+     */
     takenToWork: 'taken_to_work',
+    /**
+     * Клиент ушёл на решение: первый «Звонок по решению», назначенный
+     * менеджером по сделке с момента её последней «Доработки».
+     */
+    sentToDecision: 'sent_to_decision',
 } as const;
 
 export type AutoEventTagCode =
@@ -25,7 +35,10 @@ export type AutoEventTagCode =
 export const AUTO_EVENT_TAGS: ReadonlyArray<{
     code: AutoEventTagCode;
     title: string;
-}> = [{ code: AUTO_EVENT_TAG_CODE.takenToWork, title: 'Взят в работу' }];
+}> = [
+    { code: AUTO_EVENT_TAG_CODE.takenToWork, title: 'Взят в работу' },
+    { code: AUTO_EVENT_TAG_CODE.sentToDecision, title: 'На решение' },
+];
 
 export const isAutoEventTagCode = (code: string): code is AutoEventTagCode =>
     AUTO_EVENT_TAGS.some(tag => tag.code === code);

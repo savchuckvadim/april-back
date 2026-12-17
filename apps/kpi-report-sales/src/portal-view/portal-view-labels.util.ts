@@ -14,6 +14,7 @@ import {
     DECISION_CALL_INNER_CODES,
     REPORT_DUE_INNER_CODES,
     REPORT_TASKS_OVERDUE_COLUMN,
+    tagIndicatorInnerCodes,
     type ReportViewFlags,
 } from '../report';
 import type { PortalViewMessageCode } from './portal-view.const';
@@ -150,6 +151,20 @@ const SWITCHABLE_LABEL_KEYS: Record<
     tasksOverdueEnabled: new Set(
         eventLabelKeys([REPORT_TASKS_OVERDUE_COLUMN.innerCode]),
     ),
+    takenToWorkEnabled: new Set([
+        ...eventLabelKeys(tagIndicatorInnerCodes('takenToWorkEnabled')),
+        reportViewLabelKey(
+            REPORT_VIEW_LABEL_PREFIXES.plan,
+            PBX_SALES_USER_PLAN_FIELD_CODES.taken_to_work,
+        ),
+    ]),
+    sentToDecisionEnabled: new Set([
+        ...eventLabelKeys(tagIndicatorInnerCodes('sentToDecisionEnabled')),
+        reportViewLabelKey(
+            REPORT_VIEW_LABEL_PREFIXES.plan,
+            PBX_SALES_USER_PLAN_FIELD_CODES.sent_to_decision,
+        ),
+    ]),
 };
 
 /**

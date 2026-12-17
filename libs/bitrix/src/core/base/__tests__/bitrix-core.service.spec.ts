@@ -1,7 +1,10 @@
 import { TelegramService } from '@lib/telegram/telegram.service';
 import {
+    BITRIX_CALL_CLASS,
+    getBitrixCallContext,
     runAsBackground,
     runAsInteractive,
+    runWithBitrixCallContext,
 } from '../../context/bitrix-call-context';
 import {
     BitrixRateLimitTimeoutError,
@@ -150,6 +153,83 @@ describe('BitrixCore.request', () => {
             DOMAIN,
             expect.objectContaining({ callClass: 'interactive' }),
             undefined,
+        );
+    });
+
+    it('свои таймаут и «без повторов» из контекста: одна попытка, ошибка сразу наверх', async () => {
+        const { core, calls } = makeCore([timeoutError(), { result: 'ok' }]);
+
+        await expect(
+            runWithBitrixCallContext(
+                {
+                    callClass: BITRIX_CALL_CLASS.interactive,
+                    source: 'route',
+                    requestTimeoutMs: 12_000,
+                    requestRetries: 0,
+                },
+                () => core.request('batch', {}),
+            ),
+        ).rejects.toThrow('timeout');
+        expect(calls).toHaveLength(1);
+        expect(calls[0].timeout).toBe(12_000);
+    });
+
+    it.each([Number.NaN, -1, 1.5, Number.POSITIVE_INFINITY])(
+        'негодное число повторов в контексте (%s) — повторы класса, не бесконечный цикл',
+        async requestRetries => {
+            const { core, calls } = makeCore([
+                timeoutError(),
+                { result: 'ok' },
+            ]);
+
+            const pending = runWithBitrixCallContext(
+                {
+                    callClass: BITRIX_CALL_CLASS.interactive,
+                    source: 'route',
+                    requestRetries,
+                },
+                () => core.request('crm.deal.get', {}),
+            );
+            await jest.advanceTimersByTimeAsync(
+                BITRIX_REQUEST_PROFILES.interactive.timeoutPauseMs,
+            );
+
+            await expect(pending).resolves.toBeDefined();
+            expect(calls).toHaveLength(
+                BITRIX_REQUEST_PROFILES.interactive.retries + 1,
+            );
+        },
+    );
+
+    it('«без повторов» не протекает: после такого чтения обычный запрос работы снова повторяется', async () => {
+        const { core, calls } = makeCore([
+            timeoutError(),
+            timeoutError(),
+            { result: 'ok' },
+        ]);
+
+        const pending = runAsInteractive('route', async () => {
+            // Как читатель истории: копия контекста работы без повторов.
+            await runWithBitrixCallContext(
+                {
+                    ...getBitrixCallContext(),
+                    requestTimeoutMs: 12_000,
+                    requestRetries: 0,
+                },
+                () => core.request('batch', {}),
+            ).catch(() => undefined);
+            return core.request('crm.deal.get', {});
+        });
+        await jest.advanceTimersByTimeAsync(
+            BITRIX_REQUEST_PROFILES.interactive.timeoutPauseMs,
+        );
+
+        await expect(pending).resolves.toBeDefined();
+        // Чтение — одна попытка; обычный запрос — попытка и повтор класса.
+        expect(calls).toHaveLength(3);
+        expect(calls[0].timeout).toBe(12_000);
+        expect(calls[1].timeout).toBe(
+            BITRIX_REQUEST_PROFILES.interactive.timeoutMs,
         );
     });
 

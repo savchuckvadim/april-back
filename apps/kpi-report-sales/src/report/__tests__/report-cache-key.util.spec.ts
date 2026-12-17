@@ -223,4 +223,35 @@ describe('ключи результата и jobId', () => {
         expect(key(false)).toBe(key());
         expect(key(true)).not.toBe(key());
     });
+
+    it('«Взято в работу» — хвост tw (коммерция не по умолчанию — с кодами), «На решение» — sd; выключено — ключ прежний', () => {
+        const base = 'v3:result:2026-07-01_2026-07-30:12';
+        const key = (variant: Parameters<typeof buildKpiReportResultKey>[3]) =>
+            buildKpiReportResultKey('2026-07-01', '2026-07-30', '12', variant);
+
+        expect(
+            key({ takenToWorkEnabled: false, sentToDecisionEnabled: false }),
+        ).toBe(base);
+        expect(key({ takenToWorkEnabled: true })).toBe(`${base}:tw`);
+        expect(
+            key({
+                takenToWorkEnabled: true,
+                takenToWorkCommerceTypes: ['commerc', 'ip', 'fiz', 'layer'],
+            }),
+        ).toBe(`${base}:tw`);
+        expect(
+            key({
+                takenToWorkEnabled: true,
+                takenToWorkCommerceTypes: ['commerc'],
+            }),
+        ).toBe(`${base}:tw-commerc`);
+        expect(
+            key({ takenToWorkEnabled: true, sentToDecisionEnabled: true }),
+        ).toBe(`${base}:tw:sd`);
+        expect(
+            buildKpiReportJobId('d', '2026-07-01', '2026-07-30', '12', {
+                sentToDecisionEnabled: true,
+            }),
+        ).toBe('kpi-report:v3:d:2026-07-01_2026-07-30:12:sd');
+    });
 });

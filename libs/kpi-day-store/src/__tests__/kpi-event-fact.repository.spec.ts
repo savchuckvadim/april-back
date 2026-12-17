@@ -401,6 +401,7 @@ describe('KpiEventFactRepository: чтение для счёта', () => {
             Promise.resolve([
                 {
                     elementId: 10n,
+                    eventAt: new Date('2026-12-14T10:30:00Z'),
                     eventDay: new Date('2026-12-14T00:00:00Z'),
                     planDay: null,
                     responsibleId: 7,
@@ -408,6 +409,9 @@ describe('KpiEventFactRepository: чтение для счёта', () => {
                     eventAction: 'done',
                     clientType: 'state',
                     tags: ['law_forum', 3],
+                    companyId: 700,
+                    leadId: null,
+                    dealId: 50,
                 },
             ]),
         );
@@ -423,6 +427,7 @@ describe('KpiEventFactRepository: чтение для счёта', () => {
         expect(await repository.findByEventDays(query)).toEqual([
             {
                 elementId: 10,
+                eventAt: '2026-12-14 10:30:00',
                 eventDay: DAY,
                 planDay: null,
                 responsibleId: 7,
@@ -430,6 +435,9 @@ describe('KpiEventFactRepository: чтение для счёта', () => {
                 eventAction: 'done',
                 clientType: 'state',
                 tags: ['law_forum'],
+                companyId: 700,
+                leadId: null,
+                dealId: 50,
             },
         ]);
         expect(

@@ -73,6 +73,10 @@ export const buildEventReportUseCase = ({
             companyFollowsWork: () => Promise.resolve(true),
             // Каталог признаков событий пуст.
             eventTags: () => Promise.resolve([]),
+            // «Взят в работу»: пауза по умолчанию схемы.
+            takenToWorkPauseDays: () => Promise.resolve(90),
+            // Автопризнаки по истории выключены (умолчание схемы).
+            kpiHistorySignsEnabled: () => Promise.resolve(false),
         } as unknown as Deps[3],
         { dispatch } as unknown as Deps[4],
         // Режим руководителя выключен: обычный отчёт.

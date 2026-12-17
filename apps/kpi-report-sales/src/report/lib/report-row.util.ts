@@ -6,6 +6,7 @@ import type {
     ReportData,
 } from '../../shared/dto/kpi.dto';
 import type { ReportBreakdownColumn } from './report-breakdown.util';
+import type { ReportTagIndicatorColumn } from './report-tag-indicators.util';
 import {
     REPORT_DUE_TOTAL_COLUMN,
     type ReportDueColumn,
@@ -70,6 +71,13 @@ export type ReportRowColumn =
           innerCode: FilterInnerCode;
           name: string;
           breakdown: ReportBreakdownColumn;
+      }
+    | {
+          kind: 'tag';
+          innerCode: FilterInnerCode;
+          name: string;
+          template: Filter;
+          indicator: ReportTagIndicatorColumn;
       }
     | {
           kind: 'tasks';
@@ -140,7 +148,8 @@ export function reportRowColumns(
 
 /**
  * Откуда строка берёт числа: счётчик действия из батча, «К исполнению»,
- * подколонки и просрочки по задачам (нет источника — 0).
+ * подколонки и колонки автоматических признаков (`breakdownCount` — по
+ * коду колонки), просрочки по задачам (нет источника — 0).
  */
 export interface ReportRowCounts {
     actionCount(action: Filter): number;
@@ -211,6 +220,13 @@ export function buildReportRow(
                     column.innerCode,
                     column.name,
                     column.breakdown.template,
+                    counts.breakdownCount?.(column.innerCode) ?? 0,
+                );
+            case 'tag':
+                return syntheticKpi(
+                    column.innerCode,
+                    column.name,
+                    column.template,
                     counts.breakdownCount?.(column.innerCode) ?? 0,
                 );
             case 'tasks':

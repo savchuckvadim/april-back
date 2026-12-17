@@ -6,9 +6,11 @@ import type { Filter, FilterInnerCode } from '../../shared/dto/kpi.dto';
 import type { NormalizedReportPeriod } from '../../shared/lib/date-util';
 import type { ListElementsBatchApi } from '../../shared/lib/list-elements-batch.util';
 import type { KpiListReportFields } from '../lib/report-actions.util';
+import type { ReportBreakdownColumn } from '../lib/report-breakdown.util';
 import type { ReportDueColumn } from '../lib/report-due.util';
 import {
     reportActionFilter,
+    reportUserPeriodFilter,
     type ReportBatchFields,
 } from '../lib/report-main-filter.util';
 import type { ReportRowColumn } from '../lib/report-row.util';
@@ -19,6 +21,7 @@ import {
     type KpiBreakdownCounts,
 } from './kpi-breakdown.calculator';
 import { KpiDueCalculator, type KpiDueCounts } from './kpi-due.calculator';
+import { KpiTagIndicatorsCalculator } from './kpi-tag-indicators.calculator';
 import { KpiTasksReader, type KpiTasksBitrix } from './kpi-tasks.reader';
 
 /** userId → число просроченных задач. */
@@ -89,7 +92,12 @@ export class KpiReportExtrasLoader {
         });
     }
 
-    /** Подколонки строки — по записям колонок-источников с теми же фильтрами. */
+    /**
+     * Подколонки строки — по записям колонок-источников с теми же
+     * фильтрами; колонки автоматических признаков — своей выборкой по
+     * признакам (тем же инстансом, следом). Числа — одной картой по коду
+     * колонки.
+     */
     async breakdowns(
         departament: readonly BXUserDto[],
         period: NormalizedReportPeriod,
@@ -102,7 +110,46 @@ export class KpiReportExtrasLoader {
         const breakdowns = columns.flatMap(column =>
             column.kind === 'breakdown' ? [column.breakdown] : [],
         );
-        if (!breakdowns.length) return new Map();
+        const tagged = columns.flatMap(column =>
+            column.kind === 'tag' ? [column.indicator] : [],
+        );
+        const counts: KpiBreakdownCounts = breakdowns.length
+            ? await this.breakdownCounts(
+                  departament,
+                  period,
+                  breakdowns,
+                  found,
+                  listKeys,
+                  actions,
+                  truncated,
+              )
+            : new Map<string, Map<FilterInnerCode, number>>();
+        if (!tagged.length) return counts;
+        const tagCounts = await new KpiTagIndicatorsCalculator(
+            this.bitrix.api,
+            this.logger,
+        ).compute({
+            domain: this.portal.domain,
+            departament,
+            listId: listKeys.listId,
+            columns: tagged,
+            fields: found.breakdown,
+            bindings: found.bindings,
+            filterOf: user => reportUserPeriodFilter(user, listKeys, period),
+            ...(truncated ? { truncated } : {}),
+        });
+        return mergeCounts(counts, tagCounts);
+    }
+
+    private breakdownCounts(
+        departament: readonly BXUserDto[],
+        period: NormalizedReportPeriod,
+        breakdowns: readonly ReportBreakdownColumn[],
+        found: KpiListReportFields,
+        listKeys: ReportBatchFields,
+        actions: { all: readonly Filter[]; reported: readonly Filter[] },
+        truncated?: ReportTruncatedCells,
+    ): Promise<KpiBreakdownCounts> {
         return new KpiBreakdownCalculator(this.bitrix.api, this.logger).compute(
             {
                 domain: this.portal.domain,
@@ -164,6 +211,19 @@ export class KpiReportExtrasLoader {
         }
         return counts;
     }
+}
+
+/** Две карты «сотрудник → колонка → число» одной (колонки не пересекаются). */
+function mergeCounts(
+    base: KpiBreakdownCounts,
+    extra: KpiBreakdownCounts,
+): KpiBreakdownCounts {
+    for (const [userId, columns] of extra) {
+        const merged = new Map(base.get(userId) ?? []);
+        for (const [innerCode, count] of columns) merged.set(innerCode, count);
+        base.set(userId, merged);
+    }
+    return base;
 }
 
 /** innerCode → число у сотрудника; нет — 0. */

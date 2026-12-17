@@ -72,9 +72,10 @@ describe('каталог признаков событий: разбор', () =>
         expect(tags).toEqual([{ code: 'a', title: 'Первая', types: [] }]);
     });
 
-    it('автоматический признак в каталог портала не попадает', () => {
+    it('автоматические признаки в каталог портала не попадают', () => {
         const tags = parseEventTags([
             { code: AUTO_EVENT_TAG_CODE.takenToWork, title: 'Руками' },
+            { code: AUTO_EVENT_TAG_CODE.sentToDecision, title: 'Руками' },
         ]);
         expect(tags).toEqual([]);
     });
@@ -133,11 +134,13 @@ describe('каталог признаков событий: применимос
         expect(eventTagAppliesTo(tag, null)).toBe(false);
     });
 
-    it('«Взят в работу» — автоматический признак с названием', () => {
+    it('«Взят в работу» и «На решение» — автоматические признаки с названиями', () => {
         expect(isAutoEventTagCode('taken_to_work')).toBe(true);
+        expect(isAutoEventTagCode('sent_to_decision')).toBe(true);
         expect(isAutoEventTagCode('law_forum')).toBe(false);
         expect(AUTO_EVENT_TAGS).toEqual([
             { code: 'taken_to_work', title: 'Взят в работу' },
+            { code: 'sent_to_decision', title: 'На решение' },
         ]);
     });
 });
@@ -180,11 +183,18 @@ describe('каталог признаков событий: код призна�
                     'мусор',
                 ]),
             ),
-        ).toEqual({ law_forum: 'Юрфорум', taken_to_work: 'Взят в работу' });
+        ).toEqual({
+            law_forum: 'Юрфорум',
+            taken_to_work: 'Взят в работу',
+            sent_to_decision: 'На решение',
+        });
     });
 
     it('пусто и битый JSON — только автоматические', () => {
-        const auto = { taken_to_work: 'Взят в работу' };
+        const auto = {
+            taken_to_work: 'Взят в работу',
+            sent_to_decision: 'На решение',
+        };
         expect(eventTagTitles('')).toEqual(auto);
         expect(eventTagTitles('[')).toEqual(auto);
         expect(eventTagTitles(null)).toEqual(auto);

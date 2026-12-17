@@ -173,6 +173,26 @@ export const PLAN_INDICATORS: readonly PlanIndicatorDef[] = [
         defaultName: 'Звонки по решению',
         requiresView: 'decisionCallsEnabled',
     },
+    // Факт — колонки «Взято в работу» (различные клиенты с автоматическим
+    // признаком за период) и «На решение» (различные сделки), 17.12.2026:
+    // есть только при своих настройках вида отчёта
+    // (report_view_taken_to_work / report_view_sent_to_decision).
+    {
+        code: PLAN_INDICATOR_CODES.taken_to_work,
+        unit: PLAN_UNIT.count,
+        factSource: PLAN_FACT_SOURCE.kpi,
+        factKey: kpiKey('taken_to_work'),
+        defaultName: 'Взято в работу',
+        requiresView: 'takenToWorkEnabled',
+    },
+    {
+        code: PLAN_INDICATOR_CODES.sent_to_decision,
+        unit: PLAN_UNIT.count,
+        factSource: PLAN_FACT_SOURCE.kpi,
+        factKey: kpiKey('sent_to_decision'),
+        defaultName: 'На решение',
+        requiresView: 'sentToDecisionEnabled',
+    },
 ] as const;
 
 /** Runtime-массив кодов (для @IsIn/Swagger enum). */

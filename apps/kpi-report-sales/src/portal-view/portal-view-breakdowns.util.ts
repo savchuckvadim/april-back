@@ -2,6 +2,7 @@ import {
     isReportBreakdownColumnCode,
     normalizeReportViewClientTypeSplit,
     normalizeReportViewTagColumns,
+    parseReportViewCommerceTypes,
     REPORT_VIEW_LABEL_PREFIXES,
     serializeReportViewClientTypeSplit,
     serializeReportViewTagColumns,
@@ -21,7 +22,8 @@ import type {
 
 /**
  * Состав колонок вида отчёта: переключатели («К исполнению», звонки по
- * решению, просрочки по задачам) и подколонки (признаки, тип клиента) —
+ * решению, просрочки по задачам, «Взято в работу», «На решение») и
+ * подколонки (признаки, тип клиента) —
  * разбор из настроек, изменения запроса, патч ключей и чистка своих
  * названий подколонок. Отдельно от portal-view.util, чтобы тот не рос.
  */
@@ -34,6 +36,9 @@ type BreakdownsState = Pick<
     | 'tagColumns'
     | 'clientTypeSplit'
     | 'clientTypeCommerceMerge'
+    | 'takenToWorkEnabled'
+    | 'takenToWorkCommerceTypes'
+    | 'sentToDecisionEnabled'
 >;
 
 type BreakdownsChanges = Pick<
@@ -42,6 +47,9 @@ type BreakdownsChanges = Pick<
     | 'tagColumns'
     | 'clientTypeSplit'
     | 'clientTypeCommerceMerge'
+    | 'takenToWorkEnabled'
+    | 'takenToWorkCommerceTypes'
+    | 'sentToDecisionEnabled'
 >;
 
 /** Сохранённые ключи → состав колонок; незаданное — выключено и пусто. */
@@ -63,6 +71,9 @@ export function breakdownsViewFromSettings(
         ...(options.clientTypeCommerceMerge
             ? { clientTypeCommerceMerge: true }
             : {}),
+        takenToWorkEnabled: options.takenToWorkEnabled,
+        takenToWorkCommerceTypes: options.takenToWorkCommerceTypes,
+        sentToDecisionEnabled: options.sentToDecisionEnabled,
     };
 }
 
@@ -75,8 +86,21 @@ export function breakdownsChanges(request: {
 }): BreakdownsChanges {
     const { tasksOverdueEnabled, tagColumns, clientTypeSplit } = request;
     const { clientTypeCommerceMerge } = request;
+    const { takenToWorkEnabled, takenToWorkCommerceTypes } = request;
+    const { sentToDecisionEnabled } = request;
     return {
         ...(isGivenValue(tasksOverdueEnabled) ? { tasksOverdueEnabled } : {}),
+        ...(isGivenValue(takenToWorkEnabled) ? { takenToWorkEnabled } : {}),
+        ...(isGivenValue(sentToDecisionEnabled)
+            ? { sentToDecisionEnabled }
+            : {}),
+        ...(isGivenValue(takenToWorkCommerceTypes)
+            ? {
+                  takenToWorkCommerceTypes: parseReportViewCommerceTypes(
+                      takenToWorkCommerceTypes.join(','),
+                  ),
+              }
+            : {}),
         ...(isGivenValue(clientTypeCommerceMerge)
             ? { clientTypeCommerceMerge }
             : {}),
@@ -109,6 +133,15 @@ export function breakdownsSwitches(
         ...(changes.clientTypeCommerceMerge === undefined
             ? {}
             : { clientTypeCommerceMerge: changes.clientTypeCommerceMerge }),
+        ...(changes.takenToWorkEnabled === undefined
+            ? {}
+            : { takenToWorkEnabled: changes.takenToWorkEnabled }),
+        ...(changes.sentToDecisionEnabled === undefined
+            ? {}
+            : { sentToDecisionEnabled: changes.sentToDecisionEnabled }),
+        ...(changes.takenToWorkCommerceTypes === undefined
+            ? {}
+            : { takenToWorkCommerceTypes: changes.takenToWorkCommerceTypes }),
     };
 }
 
@@ -125,6 +158,9 @@ export function breakdownsSettingsPatch(
     | 'reportViewTagColumns'
     | 'reportViewClientTypeSplit'
     | 'reportViewClientTypeCommerceMerge'
+    | 'reportViewTakenToWork'
+    | 'reportViewTakenToWorkCommerceTypes'
+    | 'reportViewSentToDecision'
 > {
     return {
         ...(changes.tasksOverdueEnabled === undefined
@@ -149,6 +185,18 @@ export function breakdownsSettingsPatch(
             : {
                   reportViewClientTypeCommerceMerge:
                       changes.clientTypeCommerceMerge,
+              }),
+        ...(changes.takenToWorkEnabled === undefined
+            ? {}
+            : { reportViewTakenToWork: changes.takenToWorkEnabled }),
+        ...(changes.sentToDecisionEnabled === undefined
+            ? {}
+            : { reportViewSentToDecision: changes.sentToDecisionEnabled }),
+        ...(changes.takenToWorkCommerceTypes === undefined
+            ? {}
+            : {
+                  reportViewTakenToWorkCommerceTypes:
+                      changes.takenToWorkCommerceTypes.join(','),
               }),
     };
 }

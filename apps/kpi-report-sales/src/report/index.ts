@@ -50,6 +50,11 @@ export {
     DECISION_CALL_INNER_CODES,
 } from './services/action.service';
 export { REPORT_DUE_INNER_CODES } from './lib/report-due.util';
+// Колонки автоматических признаков («Взято в работу», «На решение»).
+export {
+    REPORT_TAG_INDICATORS,
+    tagIndicatorInnerCodes,
+} from './lib/report-tag-indicators.util';
 export {
     isLowerBetterKpiCode,
     REPORT_LOWER_IS_BETTER_CODES,

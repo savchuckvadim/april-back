@@ -18,6 +18,7 @@ import { EventReportDealFlowService } from '../services/deal/event-report-deal-f
 import { EventReportTaskFlowService } from '../services/task/event-report-task-flow.service';
 import { EventReportKpiFlowService } from '../services/kpi-list/event-report-kpi-flow.service';
 import { resolveEventReportKpiSigns } from '../services/kpi-list/event-report-kpi-signs';
+import { EventReportKpiHistorySignsService } from '../services/kpi-list/history/kpi-history-signs.service';
 import { EventReportPostFailService } from '../services/post-fail/event-report-post-fail.service';
 import { opHistoryLegacyAuthor } from '../services/entity/op-history-legacy.util';
 import { EventReportSettingsResolver } from '../services/settings/event-report-settings.resolver';
@@ -135,6 +136,13 @@ export class EventReportUseCase {
                 await this.settings.eventTags(dto.domain),
             ),
         );
+        // «Взят в работу» и «На решение» по истории клиента в «ОП KPI»
+        // (17.12.2026): одна читающая пачка на этом инстансе — до того, как
+        // отчёт начнёт копить свои команды. Сбой — без этих признаков.
+        await new EventReportKpiHistorySignsService(bitrix, portal).apply(ctx, {
+            enabled: () => this.settings.kpiHistorySignsEnabled(dto.domain),
+            pauseDays: () => this.settings.takenToWorkPauseDays(dto.domain),
+        });
         // Режим руководителя: пометка ставится до flow-сервисов — её читают
         // история карточки, таймлайн, описание задачи и KPI.
         ctx.setActingManager(await this.actingManager.resolve(dto));

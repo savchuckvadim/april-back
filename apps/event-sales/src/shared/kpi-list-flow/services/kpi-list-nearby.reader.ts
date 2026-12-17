@@ -7,6 +7,10 @@ import {
 import { PortalModel } from '@lib/portal-lib/portal/services/portal.model';
 import { PBXDateTime } from '@lib/portal-lib/pbx-domain/date/pbx-datetime';
 import { collectSalesKpiLists } from '../lib/kpi-sales-lists';
+import {
+    firstListScalar as firstScalar,
+    listFilterKey as filterKey,
+} from '../lib/kpi-list-value.util';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -19,28 +23,6 @@ export interface KpiListNearbyRow {
     eventDate: string | null;
     code: string | null;
 }
-
-/** Сырое значение свойства → первый скаляр ({id: value} у Битрикса — значение). */
-const firstScalar = (raw: unknown): string | null => {
-    if (raw == null) return null;
-    if (Array.isArray(raw)) {
-        for (const entry of raw) {
-            const value = firstScalar(entry);
-            if (value) return value;
-        }
-        return null;
-    }
-    if (typeof raw === 'object') return firstScalar(Object.values(raw));
-    if (typeof raw === 'string' || typeof raw === 'number') {
-        const text = String(raw).trim();
-        return text || null;
-    }
-    return null;
-};
-
-/** Ключ фильтра свойства — bitrixCamelId (канон SalesListReaderService). */
-const filterKey = (field: IField): string =>
-    field.bitrixCamelId || field.bitrixId;
 
 /**
  * Строки «ОП KPI» и «ОП История» по одной привязке (`CO_187019`) рядом с

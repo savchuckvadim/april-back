@@ -156,6 +156,12 @@ describe('категории настроек приложений', () => {
         expect(resolveAppSettingGroup(app, 'require_client_type')).toBe(
             'calls_event_signs',
         );
+        expect(resolveAppSettingGroup(app, 'taken_to_work_pause_days')).toBe(
+            'calls_event_signs',
+        );
+        expect(resolveAppSettingGroup(app, 'kpi_history_signs_enabled')).toBe(
+            'calls_event_signs',
+        );
         // Название основной — своя категория, не «Запуск ХО»: его создают
         // и отчёт «Звонков», и «Лид → работа».
         expect(resolveAppSettingGroup(app, 'base_deal_title_assign')).toBe(
@@ -247,6 +253,9 @@ describe('категории настроек приложений', () => {
             'report_view_tag_columns',
             'report_view_client_type_split',
             'report_view_tasks_overdue',
+            'report_view_taken_to_work',
+            'report_view_taken_to_work_commerce_types',
+            'report_view_sent_to_decision',
             'report_view_table_groups',
             'report_view_quick_periods',
             'report_view_table_header',

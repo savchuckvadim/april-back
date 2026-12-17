@@ -8,6 +8,9 @@ const EMPTY = {
     tagColumns: [],
     clientTypeSplit: [],
     clientTypeCommerceMerge: false,
+    takenToWorkEnabled: false,
+    takenToWorkCommerceTypes: ['commerc', 'ip', 'fiz', 'layer'],
+    sentToDecisionEnabled: false,
 };
 
 /** Настройки вида отчёта, меняющие состав колонок: только настоящее «да» включает. */
@@ -138,6 +141,7 @@ describe('EventTagTitlesReader', () => {
             readerWith(resolve).read('a.bitrix24.ru'),
         ).resolves.toEqual({
             taken_to_work: 'Взят в работу',
+            sent_to_decision: 'На решение',
             law_forum: 'Юрфорум',
         });
         expect(resolve).toHaveBeenCalledWith(
@@ -151,6 +155,9 @@ describe('EventTagTitlesReader', () => {
 
         await expect(
             readerWith(resolve).read('a.bitrix24.ru'),
-        ).resolves.toEqual({ taken_to_work: 'Взят в работу' });
+        ).resolves.toEqual({
+            taken_to_work: 'Взят в работу',
+            sent_to_decision: 'На решение',
+        });
     });
 });
