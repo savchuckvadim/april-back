@@ -33,8 +33,8 @@ function makeMocks(options: {
                 ? Promise.resolve()
                 : Promise.reject(new ConflictException('выключено'));
         }),
-        addNorm: jest.fn().mockResolvedValue({
-            record: { id: 'n' },
+        addNorms: jest.fn().mockResolvedValue({
+            record: [{ id: 'n' }],
             mirrorQueued: true,
         }),
         deleteNorm: jest.fn().mockResolvedValue({
@@ -80,7 +80,7 @@ function makeMocks(options: {
         disabledCalendar: jest.fn(() => ({ enabled: false, users: [] })),
         listNorms: jest.fn().mockResolvedValue({ enabled: true }),
         calendar: jest.fn().mockResolvedValue({ enabled: true }),
-        normDto: jest.fn().mockResolvedValue({ id: 'n' }),
+        normDtos: jest.fn().mockResolvedValue([{ id: 'n' }]),
         importLegacy: jest.fn().mockResolvedValue({
             alreadyImported: false,
             importedAt: null,
@@ -145,7 +145,7 @@ describe('ручки правки планов — сначала «выключ
         expect(
             mocks.access.assertCanEditWithoutPerimeter,
         ).not.toHaveBeenCalled();
-        expect(mocks.edits.addNorm).not.toHaveBeenCalled();
+        expect(mocks.edits.addNorms).not.toHaveBeenCalled();
         expect(mocks.mirrors.enqueue).not.toHaveBeenCalled();
         expect(mocks.queries.importLegacy).not.toHaveBeenCalled();
     });
@@ -251,10 +251,10 @@ describe('периметр правок: только свои сотрудни�
         await expect(
             mocks.norms.add({ ...norm, userId: null }),
         ).rejects.toBeInstanceOf(ForbiddenException);
-        expect(mocks.edits.addNorm).not.toHaveBeenCalled();
+        expect(mocks.edits.addNorms).not.toHaveBeenCalled();
 
         await mocks.norms.add({ ...norm, userId: 31 });
-        expect(mocks.edits.addNorm).toHaveBeenCalledTimes(1);
+        expect(mocks.edits.addNorms).toHaveBeenCalledTimes(1);
     });
 
     it('удаление нормы — периметр проверяет сервис по самой норме', async () => {

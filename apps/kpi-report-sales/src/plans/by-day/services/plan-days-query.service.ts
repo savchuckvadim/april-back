@@ -107,14 +107,22 @@ export class PlanDaysQueryService {
         };
     }
 
-    /** Версия нормы для ответа: состояние среди версий того же адресата. */
-    async normDto(domain: string, norm: PlanNormRecord): Promise<PlanNormDto> {
+    /**
+     * Версии норм для ответа (в том же порядке): состояние каждой среди
+     * версий того же адресата — одним чтением норм портала на все.
+     */
+    async normDtos(
+        domain: string,
+        records: readonly PlanNormRecord[],
+    ): Promise<PlanNormDto[]> {
         const portalId = await this.repository.requirePortalId(domain);
-        const norms = await this.repository.listNorms(portalId);
-        const status =
-            normStatuses(norms, this.periods.today(domain)).get(norm.id) ??
-            PLAN_NORM_STATUS.future;
-        return toNormDto(norm, status);
+        const statuses = normStatuses(
+            await this.repository.listNorms(portalId),
+            this.periods.today(domain),
+        );
+        return records.map(norm =>
+            toNormDto(norm, statuses.get(norm.id) ?? PLAN_NORM_STATUS.future),
+        );
     }
 
     /** Календарь при выключенной настройке: пусто, без права и периметра. */

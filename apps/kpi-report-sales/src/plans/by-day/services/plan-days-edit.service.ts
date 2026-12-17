@@ -21,6 +21,7 @@ import type {
     PlanNormRecord,
     PlanOverrideRecord,
 } from '../domain/plan-days.types';
+import type { PlanNormTargets } from '../domain/plan-norm-targets.util';
 import { PlanDaysCacheService } from './plan-days-cache.service';
 import { PlanDaysRepository } from './plan-days.repository';
 import { PlanMirrorQueue } from './plan-mirror.queue';
@@ -32,7 +33,8 @@ interface EditorRef {
 }
 
 export interface PlanNormAddInput extends EditorRef {
-    userId: number | null;
+    /** Кому версии: Bitrix ID сотрудников (каждому своя) или [null] — «для всех». */
+    targets: PlanNormTargets;
     code: PlanIndicatorCode;
     unit: PlanNormPeriodUnit;
     value: number;
@@ -83,24 +85,31 @@ export class PlanDaysEditService {
         private readonly mirrors: PlanMirrorQueue,
     ) {}
 
-    async addNorm(
+    /**
+     * Версия нормы с даты каждому адресату (сотрудники списком, один или
+     * «для всех») — одной транзакцией: все или ни одной. Перенос и журнал,
+     * сброс кэша и постановка зеркала — один раз на всё добавление, как у
+     * одной нормы. Записи — в порядке адресатов.
+     */
+    async addNorms(
         domain: string,
         input: PlanNormAddInput,
-    ): Promise<PlanEditResult<PlanNormRecord>> {
+    ): Promise<PlanEditResult<PlanNormRecord[]>> {
         const portalId = await this.prepare(domain);
-        const record = await this.repository.createNorm(
+        const records = await this.repository.createNormVersions(
             portalId,
-            {
-                userId: input.userId,
+            input.targets.map(userId => ({
+                userId,
                 code: input.code,
                 unit: input.unit,
                 value: input.value,
                 validFrom: input.validFrom,
                 createdBy: input.editorUserId,
-            },
+            })),
             new Date(),
         );
-        return this.finishNorm(domain, record);
+        const mirrorQueued = await this.finishNorms(domain, input.validFrom);
+        return { record: records, mirrorQueued };
     }
 
     /**
@@ -128,7 +137,8 @@ export class PlanDaysEditService {
             );
         }
         await this.repository.deleteNorm(portalId, id);
-        return this.finishNorm(domain, norm);
+        const mirrorQueued = await this.finishNorms(domain, norm.validFrom);
+        return { record: norm, mirrorQueued };
     }
 
     async saveDay(
@@ -203,25 +213,20 @@ export class PlanDaysEditService {
     }
 
     /**
-     * Сброс кэша и зеркало портала, если норма начинается не позже конца
-     * текущего года (может задеть текущий месяц, квартал или год).
+     * Сброс кэша и зеркало портала, если нормы начинаются (validFrom) не
+     * позже конца текущего года (могут задеть текущий месяц, квартал или
+     * год). Возвращает, поставлено ли зеркало.
      */
-    private async finishNorm(
+    private async finishNorms(
         domain: string,
-        norm: PlanNormRecord,
-    ): Promise<PlanEditResult<PlanNormRecord>> {
+        validFrom: string,
+    ): Promise<boolean> {
         await this.cache.invalidate(domain);
         const year = planNormPeriodOf(
             PLAN_NORM_PERIOD_UNIT.year,
             this.periods.today(domain),
         );
-        if (norm.validFrom > year.to) {
-            return { record: norm, mirrorQueued: false };
-        }
-        const mirrorQueued = await this.mirrors.enqueue(
-            domain,
-            PLAN_MIRROR_JOB_KIND.edit,
-        );
-        return { record: norm, mirrorQueued };
+        if (validFrom > year.to) return false;
+        return this.mirrors.enqueue(domain, PLAN_MIRROR_JOB_KIND.edit);
     }
 }

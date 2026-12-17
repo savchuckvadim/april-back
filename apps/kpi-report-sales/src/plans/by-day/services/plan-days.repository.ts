@@ -144,20 +144,38 @@ export class PlanDaysRepository {
         return present(rows.map(row => row.userId));
     }
 
-    /** Новая версия нормы (старые остаются — история). */
-    async createNorm(
+    /**
+     * Новые версии норм (старые остаются — история) одной транзакцией: все
+     * или ни одной. Записанные читаются в той же транзакции и отдаются в
+     * порядке черновиков; какой-то не записался или записался с чужим
+     * кодом — откат всех.
+     */
+    async createNormVersions(
         portalId: bigint,
-        draft: PlanNormDraft,
+        drafts: readonly PlanNormDraft[],
         now: Date,
-    ): Promise<PlanNormRecord> {
-        const row = await this.prisma.kpiPlanNorm.create({
-            data: toNormCreateData(portalId, draft, now),
+    ): Promise<PlanNormRecord[]> {
+        const data = drafts.map(draft =>
+            toNormCreateData(portalId, draft, now),
+        );
+        const ids = data.map(row => row.id);
+        return this.prisma.$transaction(async tx => {
+            await tx.kpiPlanNorm.createMany({ data });
+            const rows = await tx.kpiPlanNorm.findMany({
+                where: { portalId, id: { in: ids } },
+            });
+            const byId = new Map(rows.map(row => [row.id, row]));
+            return ids.map(id => {
+                const row = byId.get(id);
+                const record = row ? toNormRecord(row) : null;
+                if (!record) {
+                    throw new Error(
+                        `Норма ${id} не записана или записана с неизвестным кодом`,
+                    );
+                }
+                return record;
+            });
         });
-        const record = toNormRecord(row);
-        if (!record) {
-            throw new Error(`Норма ${row.id} записана с неизвестным кодом`);
-        }
-        return record;
     }
 
     /** Нормы переноса одной транзакцией; возвращает число записанных. */

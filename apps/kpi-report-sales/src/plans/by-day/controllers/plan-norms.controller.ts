@@ -1,5 +1,6 @@
 import { Body, Controller, HttpCode, Post } from '@nestjs/common';
 import {
+    ApiBadRequestResponse,
     ApiBody,
     ApiForbiddenResponse,
     ApiOkResponse,
@@ -11,14 +12,18 @@ import {
     PLAN_EDIT_FORBIDDEN_MESSAGE,
     PlanEditAccessService,
 } from '../../services/plan-edit-access.service';
-import { assertPlanPerimeter } from '../../domain/plan-perimeter.util';
+import { assertPlanPerimeterTargets } from '../../domain/plan-perimeter.util';
+import { PLAN_VALIDATION_MESSAGES } from '../constants/plan-validation-messages.const';
 import { toNormDto } from '../domain/plan-days.presenter';
+import { planNormTargetsOf } from '../domain/plan-norm-targets.util';
 import { PLAN_NORM_STATUS } from '../domain/plan-norm-status.util';
 import { PlanEditorRequestDto } from '../dto/plan-days-common.dto';
 import { PlanLegacyImportResponseDto } from '../dto/plan-legacy-import.dto';
 import {
     PlanNormAddRequestDto,
     PlanNormAddResponseDto,
+} from '../dto/plan-norm-add.dto';
+import {
     PlanNormDeleteRequestDto,
     PlanNormDeleteResponseDto,
     PlanNormsListResponseDto,
@@ -88,40 +93,50 @@ export class PlanNormsController {
     @ApiOperation({
         summary: 'Добавить версию нормы с даты',
         description:
-            'Новая версия нормы для сотрудника или «для всех» с даты ' +
-            'validFrom; прежние версии остаются (история). Действует версия, ' +
+            'Новая версия нормы с даты validFrom: одному сотруднику (userId), ' +
+            'сразу нескольким (userIds — каждому своя версия, все одной ' +
+            'транзакцией: все или ни одной) или «для всех» (ни того, ни ' +
+            'другого); прежние версии остаются (история). Действует версия, ' +
             'начавшая действовать позже (при одной дате — личная). Прошлая ' +
             'дата — правка задним числом: планы прошлых дней пересчитаются. ' +
-            'Начинается не позже конца текущего года — в очередь ставится ' +
-            'зеркало плана по нормам в поля пользователя. 409 — планы по ' +
-            'дням выключены (до проверки права). 403 — сотрудник вне ' +
-            'периметра или норма «для всех» у того, кто видит не всех ' +
+            'Начинается не позже конца текущего года — в очередь один раз ' +
+            'ставится зеркало плана по нормам в поля пользователя. 400 — ' +
+            'userId и userIds вместе, пустой список или больше 500. 409 — ' +
+            'планы по дням выключены (до проверки права). 403 — хоть один ' +
+            'сотрудник вне периметра (ничего не создаётся; при списке текст ' +
+            'называет, кто) или норма «для всех» у того, кто видит не всех ' +
             'сотрудников продаж портала.',
     })
     @ApiBody({ type: PlanNormAddRequestDto })
     @ApiOkResponse({ type: PlanNormAddResponseDto })
+    @ApiBadRequestResponse({
+        description:
+            'Тело не прошло проверку — текст по-русски, например: ' +
+            `«${PLAN_VALIDATION_MESSAGES.normUserIdsWithUserId}», ` +
+            `«${PLAN_VALIDATION_MESSAGES.normUserIdsEmpty}», ` +
+            `«${PLAN_VALIDATION_MESSAGES.normUserIdsMax}».`,
+    })
     @ApiForbiddenResponse({ description: PLAN_EDIT_FORBIDDEN_MESSAGE })
     async add(
         @Body() dto: PlanNormAddRequestDto,
     ): Promise<PlanNormAddResponseDto> {
+        const targets = planNormTargetsOf(dto);
         await this.edits.assertEnabled(dto.domain);
         const perimeter = await this.access.assertCanEdit(
             dto.domain,
             dto.requesterUserId,
         );
-        assertPlanPerimeter(perimeter, dto.userId ?? null);
-        const { record, mirrorQueued } = await this.edits.addNorm(dto.domain, {
-            userId: dto.userId ?? null,
+        assertPlanPerimeterTargets(perimeter, targets);
+        const { record, mirrorQueued } = await this.edits.addNorms(dto.domain, {
+            targets,
             code: dto.code,
             unit: dto.periodUnit,
             value: dto.value,
             validFrom: dto.validFrom,
             editorUserId: Number(dto.requesterUserId),
         });
-        return {
-            norm: await this.queries.normDto(dto.domain, record),
-            mirrorQueued,
-        };
+        const norms = await this.queries.normDtos(dto.domain, record);
+        return { norm: norms[0], norms, mirrorQueued };
     }
 
     @PortalSessionProtected({ viewAs: false, enforce: true })

@@ -8,6 +8,7 @@ import {
     PLAN_DAY_SHARES,
     PLAN_DAY_TEXT_LIMITS,
     PLAN_INT_MAX,
+    PLAN_NORM_ADD_USERS_MAX,
     PLAN_NORM_VALUE_MAX,
     PLAN_VALUE_DECIMALS,
     PLAN_VALUE_MAX,
@@ -64,6 +65,18 @@ export const PLAN_VALIDATION_MESSAGES = {
     normValueMax: 'Норма не больше ' + formatPlanNumber(PLAN_NORM_VALUE_MAX),
     normValidFromFormat: dayFormat('Дата начала нормы'),
     normValidFromMissing: noSuchDay('Дата начала нормы'),
+    /** Сотрудники нормы списком (norms/add, userIds). */
+    normUserIdsList:
+        'Сотрудники нормы — список номеров сотрудников в Битриксе, целых ' +
+        `от 1 до ${formatPlanNumber(PLAN_INT_MAX)}`,
+    normUserIdsEmpty: 'Выберите хотя бы одного сотрудника',
+    normUserIdsMax:
+        'Не больше ' +
+        formatPlanNumber(PLAN_NORM_ADD_USERS_MAX) +
+        ' сотрудников за раз',
+    normUserIdsWithUserId:
+        'Укажите либо одного сотрудника, либо список сотрудников — не то и ' +
+        'другое сразу',
 
     /** Правка числа на день (overrides/save). */
     overrideValueNumber: notNumber('План на день'),
