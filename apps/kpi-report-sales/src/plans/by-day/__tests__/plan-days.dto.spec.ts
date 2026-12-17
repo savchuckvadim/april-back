@@ -5,7 +5,7 @@ import {
     PlanDaySaveRequestDto,
     PlanOverrideSaveRequestDto,
 } from '../dto/plan-day-marks.dto';
-import { PlanNormAddRequestDto } from '../dto/plan-norms.dto';
+import { PlanNormAddRequestDto } from '../dto/plan-norm-add.dto';
 import { PlanPeriodRequestDto } from '../dto/plan-period.dto';
 import { PlanCalendarRequestDto } from '../dto/plan-calendar.dto';
 import { assertPeriod } from '../services/plan-days-query.service';

@@ -49,6 +49,7 @@ describe('DI планов по дням', () => {
         ).toEqual([
             'PlansController',
             'PlanNormsController',
+            'PlanNormsCommonController',
             'PlanDaysController',
             'PlanMirrorController',
         ]);

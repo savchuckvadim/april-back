@@ -11,6 +11,7 @@ import { PlanTargetsReadService } from './services/plan-targets-read.service';
 import { PlanTargetsSaveService } from './services/plan-targets-save.service';
 import { PlanDaysModule } from './by-day/plan-days.module';
 import { PlanNormsController } from './by-day/controllers/plan-norms.controller';
+import { PlanNormsCommonController } from './by-day/controllers/plan-norms-common.controller';
 import { PlanDaysController } from './by-day/controllers/plan-days.controller';
 import { PlanMirrorController } from './by-day/controllers/plan-mirror.controller';
 import { PlanMirrorScheduler } from './by-day/cron/plan-mirror.scheduler';
@@ -47,6 +48,7 @@ import { PlanMirrorProcessor } from './by-day/queue/plan-mirror.processor';
     controllers: [
         PlansController,
         PlanNormsController,
+        PlanNormsCommonController,
         PlanDaysController,
         PlanMirrorController,
     ],

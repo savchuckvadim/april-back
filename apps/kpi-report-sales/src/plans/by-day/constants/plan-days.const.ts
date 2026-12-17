@@ -121,6 +121,11 @@ export const PLAN_PERIOD_BY_DAY_MAX_CELLS = 150_000;
 export const PLAN_CACHE_MAX_CELLS = 20_000;
 /** Сотрудников в одном запросе плана. */
 export const PLAN_PERIOD_MAX_USERS = 500;
+/**
+ * Сотрудников в одном добавлении нормы списком (norms/add, userIds): все
+ * версии пишутся одной транзакцией.
+ */
+export const PLAN_NORM_ADD_USERS_MAX = 500;
 
 /** Шум плавающей точки срезается на этом знаке (хранение — без округления). */
 export const PLAN_RESULT_PRECISION = 1e6;
@@ -249,6 +254,28 @@ export const PLAN_ACCESS_UNAVAILABLE_MESSAGE =
 export const PLAN_PERIMETER_FORBIDDEN_MESSAGE =
     'Сотрудник не из ваших отделов продаж — его планы правит руководитель ' +
     'его отдела, руководитель над отделами (ЦУП) или суперпользователь April.';
+
+/** Сколько номеров сотрудников вне периметра называть в тексте отказа. */
+export const PLAN_PERIMETER_NAMED_USERS_MAX = 10;
+
+/**
+ * Нормы списку сотрудников, часть которых вне периметра того, кто правит:
+ * кто именно (номера сотрудников в Битриксе, первые 10 и «и ещё N») и что
+ * не добавлено никому.
+ */
+export const planPerimeterUsersForbiddenMessage = (
+    outside: readonly number[],
+): string => {
+    const named = outside.slice(0, PLAN_PERIMETER_NAMED_USERS_MAX).join(', ');
+    const rest = outside.length - PLAN_PERIMETER_NAMED_USERS_MAX;
+    const more = rest > 0 ? ` и ещё ${rest}` : '';
+    return (
+        `Не из ваших отделов продаж сотрудники с номерами в Битриксе ` +
+        `${named}${more} — их планы правит руководитель их отдела, ` +
+        'руководитель над отделами (ЦУП) или суперпользователь April. ' +
+        'Нормы не добавлены никому: уберите этих сотрудников из списка.'
+    );
+};
 
 /** Норма «для всех» — только тому, кто видит всех сотрудников продаж. */
 export const PLAN_COMMON_NORM_FORBIDDEN_MESSAGE =

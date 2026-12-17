@@ -17,6 +17,7 @@ import {
     toNormRecord,
     toOverrideRecord,
 } from './plan-days.mapper';
+import { createNormVersionsIn } from './plan-norm-versions.tx';
 
 /** Выборка данных расчёта: сотрудники, показатели, период включительно. */
 export interface PlanPeriodSelection {
@@ -144,20 +145,20 @@ export class PlanDaysRepository {
         return present(rows.map(row => row.userId));
     }
 
-    /** Новая версия нормы (старые остаются — история). */
-    async createNorm(
+    /**
+     * Новые версии норм (старые остаются — история) одной транзакцией: все
+     * или ни одной. Записанные читаются в той же транзакции и отдаются в
+     * порядке черновиков; какой-то не записался или записался с чужим
+     * кодом — откат всех.
+     */
+    async createNormVersions(
         portalId: bigint,
-        draft: PlanNormDraft,
+        drafts: readonly PlanNormDraft[],
         now: Date,
-    ): Promise<PlanNormRecord> {
-        const row = await this.prisma.kpiPlanNorm.create({
-            data: toNormCreateData(portalId, draft, now),
-        });
-        const record = toNormRecord(row);
-        if (!record) {
-            throw new Error(`Норма ${row.id} записана с неизвестным кодом`);
-        }
-        return record;
+    ): Promise<PlanNormRecord[]> {
+        return this.prisma.$transaction(tx =>
+            createNormVersionsIn(tx, portalId, drafts, now),
+        );
     }
 
     /** Нормы переноса одной транзакцией; возвращает число записанных. */

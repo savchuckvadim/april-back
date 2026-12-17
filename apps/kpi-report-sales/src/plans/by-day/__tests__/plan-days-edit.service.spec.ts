@@ -36,8 +36,13 @@ function makeService(options: { enabled?: boolean; norm?: unknown } = {}) {
         today: jest.fn().mockReturnValue(TODAY),
     };
     const repository = {
-        createNorm: jest.fn((_p: bigint, draft: Record<string, unknown>) =>
-            Promise.resolve(normRecord({ ...draft, id: 'new' })),
+        createNormVersions: jest.fn(
+            (_p: bigint, drafts: Record<string, unknown>[]) =>
+                Promise.resolve(
+                    drafts.map((draft, index) =>
+                        normRecord({ ...draft, id: `new-${index}` }),
+                    ),
+                ),
         ),
         findNorm: jest
             .fn()
@@ -73,9 +78,9 @@ describe('PlanDaysEditService', () => {
         const mocks = makeService({ enabled: false });
 
         await expect(
-            mocks.service.addNorm(DOMAIN, {
+            mocks.service.addNorms(DOMAIN, {
                 editorUserId: 447,
-                userId: 25,
+                targets: [25],
                 code: CALLS,
                 unit: 'month',
                 value: 100,
@@ -94,7 +99,7 @@ describe('PlanDaysEditService', () => {
         ).rejects.toBeInstanceOf(ConflictException);
 
         expect(mocks.periods.portalReady).not.toHaveBeenCalled();
-        expect(mocks.repository.createNorm).not.toHaveBeenCalled();
+        expect(mocks.repository.createNormVersions).not.toHaveBeenCalled();
         expect(mocks.repository.upsertDay).not.toHaveBeenCalled();
         expect(mocks.mirrors.enqueue).not.toHaveBeenCalled();
     });
@@ -111,9 +116,9 @@ describe('PlanDaysEditService', () => {
     it('личная норма в текущем месяце: перенос и журнал, запись с автором сессии, сброс кэша, зеркало портала в очередь', async () => {
         const mocks = makeService();
 
-        const result = await mocks.service.addNorm(DOMAIN, {
+        const result = await mocks.service.addNorms(DOMAIN, {
             editorUserId: 447,
-            userId: 25,
+            targets: [25],
             code: CALLS,
             unit: 'week',
             value: 50,
@@ -121,14 +126,17 @@ describe('PlanDaysEditService', () => {
         });
 
         expect(mocks.periods.portalReady).toHaveBeenCalledWith(DOMAIN);
-        expect(mocks.repository.createNorm.mock.calls[0][1]).toEqual({
-            userId: 25,
-            code: CALLS,
-            unit: 'week',
-            value: 50,
-            validFrom: '2026-12-01',
-            createdBy: 447,
-        });
+        expect(mocks.repository.createNormVersions.mock.calls[0][1]).toEqual([
+            {
+                userId: 25,
+                code: CALLS,
+                unit: 'week',
+                value: 50,
+                validFrom: '2026-12-01',
+                createdBy: 447,
+            },
+        ]);
+        expect(result.record).toHaveLength(1);
         expect(mocks.cache.invalidate).toHaveBeenCalledWith(DOMAIN);
         expect(mocks.mirrors.enqueue).toHaveBeenCalledWith(DOMAIN, 'edit');
         expect(result.mirrorQueued).toBe(true);
@@ -137,9 +145,9 @@ describe('PlanDaysEditService', () => {
     it('норма до конца текущего года — зеркало (может задеть квартал или год); со следующего года — без зеркала', async () => {
         const mocks = makeService();
 
-        await mocks.service.addNorm(DOMAIN, {
+        await mocks.service.addNorms(DOMAIN, {
             editorUserId: 447,
-            userId: null,
+            targets: [null],
             code: CALLS,
             unit: 'day',
             value: 5,
@@ -148,9 +156,9 @@ describe('PlanDaysEditService', () => {
         expect(mocks.mirrors.enqueue).toHaveBeenLastCalledWith(DOMAIN, 'edit');
 
         mocks.mirrors.enqueue.mockClear();
-        const later = await mocks.service.addNorm(DOMAIN, {
+        const later = await mocks.service.addNorms(DOMAIN, {
             editorUserId: 447,
-            userId: null,
+            targets: [null],
             code: CALLS,
             unit: 'day',
             value: 5,
@@ -158,6 +166,61 @@ describe('PlanDaysEditService', () => {
         });
         expect(mocks.mirrors.enqueue).not.toHaveBeenCalled();
         expect(later.mirrorQueued).toBe(false);
+    });
+
+    it('норма списку сотрудников: все версии одной записью (одна транзакция), перенос, сброс кэша и зеркало — по одному разу; записи в порядке списка', async () => {
+        const mocks = makeService();
+
+        const result = await mocks.service.addNorms(DOMAIN, {
+            editorUserId: 447,
+            targets: [31, 25, 40],
+            code: CALLS,
+            unit: 'month',
+            value: 80,
+            validFrom: '2026-12-01',
+        });
+
+        expect(mocks.periods.portalReady).toHaveBeenCalledTimes(1);
+        expect(mocks.repository.createNormVersions).toHaveBeenCalledTimes(1);
+        const [portalId, drafts] =
+            mocks.repository.createNormVersions.mock.calls[0];
+        expect(portalId).toBe(7n);
+        expect(drafts).toEqual(
+            [31, 25, 40].map(userId => ({
+                userId,
+                code: CALLS,
+                unit: 'month',
+                value: 80,
+                validFrom: '2026-12-01',
+                createdBy: 447,
+            })),
+        );
+        expect(result.record.map(norm => norm.userId)).toEqual([31, 25, 40]);
+        expect(mocks.cache.invalidate).toHaveBeenCalledTimes(1);
+        expect(mocks.mirrors.enqueue).toHaveBeenCalledTimes(1);
+        expect(mocks.mirrors.enqueue).toHaveBeenCalledWith(DOMAIN, 'edit');
+        expect(result.mirrorQueued).toBe(true);
+    });
+
+    it('сбой записи списка (транзакция откатилась) — ошибка наружу, ни кэша, ни зеркала', async () => {
+        const mocks = makeService();
+        mocks.repository.createNormVersions.mockRejectedValueOnce(
+            new Error('Deadlock found when trying to get lock'),
+        );
+
+        await expect(
+            mocks.service.addNorms(DOMAIN, {
+                editorUserId: 447,
+                targets: [25, 31],
+                code: CALLS,
+                unit: 'month',
+                value: 80,
+                validFrom: '2026-12-01',
+            }),
+        ).rejects.toThrow('Deadlock');
+
+        expect(mocks.cache.invalidate).not.toHaveBeenCalled();
+        expect(mocks.mirrors.enqueue).not.toHaveBeenCalled();
     });
 
     it('удаление: только будущая версия; действующая и прошлая — 409, нет — 404', async () => {

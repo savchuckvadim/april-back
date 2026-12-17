@@ -21,6 +21,7 @@ import {
 import {
     PLAN_COMMON_NORM_FORBIDDEN_MESSAGE,
     PLAN_PERIMETER_FORBIDDEN_MESSAGE,
+    planPerimeterUsersForbiddenMessage,
 } from '../by-day/constants/plan-days.const';
 
 /** Чьи планы видит и правит тот, у кого есть право на планы. */
@@ -109,5 +110,35 @@ export function assertPlanPerimeter(
     }
     if (!inPlanPerimeter(perimeter, userId)) {
         throw new ForbiddenException(PLAN_PERIMETER_FORBIDDEN_MESSAGE);
+    }
+}
+
+/**
+ * Норма сразу нескольким адресатам (сотрудники или «для всех» — `null`):
+ * каждый — той же проверкой, что одиночный (`assertPlanPerimeter`). Хоть
+ * один вне периметра — 403 на всё добавление; при нескольких сотрудниках
+ * текст называет, кто вне периметра (номера в Битриксе, без кодов).
+ */
+export function assertPlanPerimeterTargets(
+    perimeter: PlanPerimeter,
+    targets: readonly (number | null)[],
+): void {
+    const userIds = targets.filter(
+        (target): target is number => target !== null,
+    );
+    if (userIds.length < targets.length) {
+        assertPlanPerimeter(perimeter, null);
+    }
+    if (userIds.length === 1) {
+        assertPlanPerimeter(perimeter, userIds[0]);
+        return;
+    }
+    const outside = userIds.filter(
+        userId => !inPlanPerimeter(perimeter, userId),
+    );
+    if (outside.length) {
+        throw new ForbiddenException(
+            planPerimeterUsersForbiddenMessage(outside),
+        );
     }
 }

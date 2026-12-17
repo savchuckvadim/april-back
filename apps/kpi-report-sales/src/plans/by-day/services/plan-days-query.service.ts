@@ -6,6 +6,7 @@ import {
 import { daysInRange } from '@lib/kpi-day-store';
 import { PLAN_INDICATOR_CODE_LIST } from '../../constants/plan-indicators.const';
 import {
+    inPlanPerimeter,
     planPerimeterNorms,
     planPerimeterUserIds,
     type PlanPerimeter,
@@ -26,9 +27,10 @@ import {
     toNormDto,
 } from '../domain/plan-days.presenter';
 import type { PlanNormRecord } from '../domain/plan-days.types';
+import { actingNorms, actingUserIds } from '../domain/plan-norm-acting.util';
 import {
     normStatuses,
-    PLAN_NORM_STATUS,
+    PLAN_NORM_FUTURE_STATE,
 } from '../domain/plan-norm-status.util';
 import type {
     PlanCalendarRequestDto,
@@ -46,6 +48,7 @@ import type {
 import { PlanDaysRepository } from './plan-days.repository';
 import { PlanFieldsSyncService } from './plan-fields-sync.service';
 import { PlanPeriodService } from './plan-period.service';
+import { PlanRosterService } from './plan-roster.service';
 
 /**
  * Чтения планов по дням для ручек: нормы с историей, календарь месяца,
@@ -63,6 +66,7 @@ export class PlanDaysQueryService {
         private readonly periods: PlanPeriodService,
         private readonly repository: PlanDaysRepository,
         private readonly sync: PlanFieldsSyncService,
+        private readonly roster: PlanRosterService,
     ) {}
 
     /** Включены ли планы по дням (чтения: выключено — без проверки права). */
@@ -76,13 +80,15 @@ export class PlanDaysQueryService {
             enabled: false,
             today: this.periods.today(domain),
             norms: [],
+            acting: [],
             catalog: planNormCatalog(),
         };
     }
 
     /**
      * Версии норм в периметре того, кто спрашивает (настройка включена —
-     * проверила ручка): личные — сотрудников периметра, «для всех» — все.
+     * проверила ручка): личные — сотрудников периметра, «для всех» — все;
+     * и что действует сегодня у сотрудников продаж периметра (acting).
      */
     async listNorms(
         domain: string,
@@ -91,30 +97,46 @@ export class PlanDaysQueryService {
         const today = this.periods.today(domain);
         const catalog = planNormCatalog();
         const portalId = await this.periods.portalReady(domain);
-        const norms = planPerimeterNorms(
-            perimeter,
-            await this.repository.listNorms(portalId),
+        const [all, sales] = await Promise.all([
+            this.repository.listNorms(portalId),
+            this.roster.salesUserIdsOrNull(domain),
+        ]);
+        const norms = planPerimeterNorms(perimeter, all);
+        const states = normStatuses(norms, today);
+        const people = actingUserIds(
+            sales,
+            userId => inPlanPerimeter(perimeter, userId),
+            norms,
         );
-        const statuses = normStatuses(norms, today);
         return {
             enabled: true,
             today,
             norms: norms.flatMap(norm => {
-                const status = statuses.get(norm.id);
-                return status ? [toNormDto(norm, status)] : [];
+                const state = states.get(norm.id);
+                return state ? [toNormDto(norm, state)] : [];
             }),
+            acting: actingNorms(norms, people, today),
             catalog,
         };
     }
 
-    /** Версия нормы для ответа: состояние среди версий того же адресата. */
-    async normDto(domain: string, norm: PlanNormRecord): Promise<PlanNormDto> {
+    /**
+     * Версии норм для ответа (в том же порядке): состояние каждой среди
+     * версий того же адресата и общих норм показателя (перекрытие личной)
+     * — одним чтением норм портала на все.
+     */
+    async normDtos(
+        domain: string,
+        records: readonly PlanNormRecord[],
+    ): Promise<PlanNormDto[]> {
         const portalId = await this.repository.requirePortalId(domain);
-        const norms = await this.repository.listNorms(portalId);
-        const status =
-            normStatuses(norms, this.periods.today(domain)).get(norm.id) ??
-            PLAN_NORM_STATUS.future;
-        return toNormDto(norm, status);
+        const states = normStatuses(
+            await this.repository.listNorms(portalId),
+            this.periods.today(domain),
+        );
+        return records.map(norm =>
+            toNormDto(norm, states.get(norm.id) ?? PLAN_NORM_FUTURE_STATE),
+        );
     }
 
     /** Календарь при выключенной настройке: пусто, без права и периметра. */

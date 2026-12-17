@@ -8,11 +8,13 @@ import {
     PLAN_DAY_SHARES,
     PLAN_DAY_TEXT_LIMITS,
     PLAN_INT_MAX,
+    PLAN_NORM_ADD_USERS_MAX,
     PLAN_NORM_VALUE_MAX,
     PLAN_VALUE_DECIMALS,
     PLAN_VALUE_MAX,
     type PlanDayShare,
 } from './plan-days.const';
+import { PLAN_COMMON_NORM_IDS_MAX } from './plan-norm-common.const';
 
 /**
  * Годы дат и месяцев планов — те же, что в `PLAN_DAY_PATTERN` и
@@ -64,6 +66,43 @@ export const PLAN_VALIDATION_MESSAGES = {
     normValueMax: 'Норма не больше ' + formatPlanNumber(PLAN_NORM_VALUE_MAX),
     normValidFromFormat: dayFormat('Дата начала нормы'),
     normValidFromMissing: noSuchDay('Дата начала нормы'),
+    /** Сотрудники нормы списком (norms/add, userIds). */
+    normUserIdsList:
+        'Сотрудники нормы — список номеров сотрудников в Битриксе, целых ' +
+        `от 1 до ${formatPlanNumber(PLAN_INT_MAX)}`,
+    normUserIdsEmpty: 'Выберите хотя бы одного сотрудника',
+    normUserIdsMax:
+        'Не больше ' +
+        formatPlanNumber(PLAN_NORM_ADD_USERS_MAX) +
+        ' сотрудников за раз',
+    normUserIdsWithUserId:
+        'Укажите либо одного сотрудника, либо список сотрудников — не то и ' +
+        'другое сразу',
+    /** Исключения общей нормы (norms/apply-common, keepUserIds). */
+    normKeepUserIdsList:
+        'Исключения — список номеров сотрудников в Битриксе, целых от 1 до ' +
+        formatPlanNumber(PLAN_INT_MAX),
+    normKeepUserIdsMax:
+        'Исключений — не больше ' +
+        formatPlanNumber(PLAN_NORM_ADD_USERS_MAX) +
+        ' сотрудников за раз',
+    /** Дата общей нормы (norms/apply-common и предпросмотр). */
+    commonNormValidFromBeginning:
+        'Выберите конкретную дату: с «всегда» общая норма личные нормы не ' +
+        'заменит — при одной дате начала важнее личная',
+    /** Версии из предпросмотра (expectedReplacedIds, expectedStaysIds). */
+    commonNormPreviewIds:
+        'Версии из предпросмотра — список номеров версий норм; обновите ' +
+        'страницу и откройте «Одну норму для всех» заново',
+    commonNormPreviewIdsMax:
+        'Версий из предпросмотра — не больше ' +
+        formatPlanNumber(PLAN_COMMON_NORM_IDS_MAX),
+    /** Будущие личные нормы к удалению (deleteFutureIds). */
+    commonNormDeleteIds:
+        'Нормы к удалению — список номеров будущих версий из предпросмотра',
+    commonNormDeleteIdsMax:
+        'Норм к удалению — не больше ' +
+        formatPlanNumber(PLAN_COMMON_NORM_IDS_MAX),
 
     /** Правка числа на день (overrides/save). */
     overrideValueNumber: notNumber('План на день'),

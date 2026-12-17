@@ -17,6 +17,10 @@ export const PLAN_MONTH_PATTERN = /^(20\d\d|2100)-(0[1-9]|1[0-2])$/;
 export const trimValue = ({ value }: { value: unknown }): unknown =>
     typeof value === 'string' ? value.trim() : value;
 
+/** Массив без повторов (порядок первого появления); не массив — как есть. */
+export const uniqueItems = ({ value }: { value: unknown }): unknown =>
+    Array.isArray(value) ? [...new Set<unknown>(value)] : value;
+
 /** Домен портала: без пробелов по краям и в нижнем регистре. */
 export const trimLower = ({ value }: { value: unknown }): unknown =>
     typeof value === 'string' ? value.trim().toLowerCase() : value;

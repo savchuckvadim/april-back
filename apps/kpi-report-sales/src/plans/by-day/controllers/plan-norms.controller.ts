@@ -1,5 +1,6 @@
 import { Body, Controller, HttpCode, Post } from '@nestjs/common';
 import {
+    ApiBadRequestResponse,
     ApiBody,
     ApiForbiddenResponse,
     ApiOkResponse,
@@ -11,14 +12,18 @@ import {
     PLAN_EDIT_FORBIDDEN_MESSAGE,
     PlanEditAccessService,
 } from '../../services/plan-edit-access.service';
-import { assertPlanPerimeter } from '../../domain/plan-perimeter.util';
+import { assertPlanPerimeterTargets } from '../../domain/plan-perimeter.util';
+import { PLAN_VALIDATION_MESSAGES } from '../constants/plan-validation-messages.const';
 import { toNormDto } from '../domain/plan-days.presenter';
-import { PLAN_NORM_STATUS } from '../domain/plan-norm-status.util';
+import { planNormTargetsOf } from '../domain/plan-norm-targets.util';
+import { PLAN_NORM_FUTURE_STATE } from '../domain/plan-norm-status.util';
 import { PlanEditorRequestDto } from '../dto/plan-days-common.dto';
 import { PlanLegacyImportResponseDto } from '../dto/plan-legacy-import.dto';
 import {
     PlanNormAddRequestDto,
     PlanNormAddResponseDto,
+} from '../dto/plan-norm-add.dto';
+import {
     PlanNormDeleteRequestDto,
     PlanNormDeleteResponseDto,
     PlanNormsListResponseDto,
@@ -56,7 +61,10 @@ export class PlanNormsController {
         description:
             'Все версии норм портала: личные и «для всех», по показателю и ' +
             'дате начала, с состоянием на сегодня портала (действует, ' +
-            'заменена, будущая). Первое обращение после включения настройки ' +
+            'заменена, будущая), и что действует сегодня у каждого ' +
+            'сотрудника продаж периметра по каждому показателю с нормами ' +
+            '(acting: личная, «для всех» или нормы нет — тем же правилом, ' +
+            'что расчёт плана). Первое обращение после включения настройки ' +
             'переносит планы из полей пользователя в личные нормы «действует ' +
             'всегда» и применяет журнал сохранений старым окном планов. ' +
             'Только с правом настраивать планы (403) и только своего ' +
@@ -88,40 +96,50 @@ export class PlanNormsController {
     @ApiOperation({
         summary: 'Добавить версию нормы с даты',
         description:
-            'Новая версия нормы для сотрудника или «для всех» с даты ' +
-            'validFrom; прежние версии остаются (история). Действует версия, ' +
+            'Новая версия нормы с даты validFrom: одному сотруднику (userId), ' +
+            'сразу нескольким (userIds — каждому своя версия, все одной ' +
+            'транзакцией: все или ни одной) или «для всех» (ни того, ни ' +
+            'другого); прежние версии остаются (история). Действует версия, ' +
             'начавшая действовать позже (при одной дате — личная). Прошлая ' +
             'дата — правка задним числом: планы прошлых дней пересчитаются. ' +
-            'Начинается не позже конца текущего года — в очередь ставится ' +
-            'зеркало плана по нормам в поля пользователя. 409 — планы по ' +
-            'дням выключены (до проверки права). 403 — сотрудник вне ' +
-            'периметра или норма «для всех» у того, кто видит не всех ' +
+            'Начинается не позже конца текущего года — в очередь один раз ' +
+            'ставится зеркало плана по нормам в поля пользователя. 400 — ' +
+            'userId и userIds вместе, пустой список или больше 500. 409 — ' +
+            'планы по дням выключены (до проверки права). 403 — хоть один ' +
+            'сотрудник вне периметра (ничего не создаётся; при списке текст ' +
+            'называет, кто) или норма «для всех» у того, кто видит не всех ' +
             'сотрудников продаж портала.',
     })
     @ApiBody({ type: PlanNormAddRequestDto })
     @ApiOkResponse({ type: PlanNormAddResponseDto })
+    @ApiBadRequestResponse({
+        description:
+            'Тело не прошло проверку — текст по-русски, например: ' +
+            `«${PLAN_VALIDATION_MESSAGES.normUserIdsWithUserId}», ` +
+            `«${PLAN_VALIDATION_MESSAGES.normUserIdsEmpty}», ` +
+            `«${PLAN_VALIDATION_MESSAGES.normUserIdsMax}».`,
+    })
     @ApiForbiddenResponse({ description: PLAN_EDIT_FORBIDDEN_MESSAGE })
     async add(
         @Body() dto: PlanNormAddRequestDto,
     ): Promise<PlanNormAddResponseDto> {
+        const targets = planNormTargetsOf(dto);
         await this.edits.assertEnabled(dto.domain);
         const perimeter = await this.access.assertCanEdit(
             dto.domain,
             dto.requesterUserId,
         );
-        assertPlanPerimeter(perimeter, dto.userId ?? null);
-        const { record, mirrorQueued } = await this.edits.addNorm(dto.domain, {
-            userId: dto.userId ?? null,
+        assertPlanPerimeterTargets(perimeter, targets);
+        const { record, mirrorQueued } = await this.edits.addNorms(dto.domain, {
+            targets,
             code: dto.code,
             unit: dto.periodUnit,
             value: dto.value,
             validFrom: dto.validFrom,
             editorUserId: Number(dto.requesterUserId),
         });
-        return {
-            norm: await this.queries.normDto(dto.domain, record),
-            mirrorQueued,
-        };
+        const norms = await this.queries.normDtos(dto.domain, record);
+        return { norm: norms[0], norms, mirrorQueued };
     }
 
     @PortalSessionProtected({ viewAs: false, enforce: true })
@@ -153,7 +171,7 @@ export class PlanNormsController {
             perimeter,
         );
         return {
-            norm: toNormDto(record, PLAN_NORM_STATUS.future),
+            norm: toNormDto(record, PLAN_NORM_FUTURE_STATE),
             mirrorQueued,
         };
     }
@@ -168,7 +186,10 @@ export class PlanNormsController {
             'UF_USR_A_SALES_PLAN_* всех сотрудников становятся их личными ' +
             'месячными нормами «действует всегда» (ставка прежнего счёта: ' +
             'значение ÷ 1 / 3 / 12 по периоду из конфига; пустое поле — ' +
-            'нормы нет). Нормы уже есть — alreadyImported = true, ничего не ' +
+            'нормы нет); по показателю, где у всех активных сотрудников ' +
+            'продаж одно и то же значение, — одной нормой «для всех» ' +
+            '«действует всегда» (у кого вне отделов продаж значение другое ' +
+            '— личной). Нормы уже есть — alreadyImported = true, ничего не ' +
             'меняется. Обычно делается само при первом обращении после ' +
             'включения (любым чтением плана), поэтому периметр здесь не ' +
             'проверяется — только право. 409 — настройка выключена (до ' +
