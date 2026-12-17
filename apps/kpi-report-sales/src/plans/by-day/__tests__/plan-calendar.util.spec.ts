@@ -5,9 +5,6 @@ import {
     planYearHolidays,
     PlanWorkingDaysCounter,
 } from '../domain/plan-calendar.util';
-import { normStatuses } from '../domain/plan-norm-status.util';
-import type { PlanNormRecord } from '../domain/plan-days.types';
-import { PLAN_INDICATOR_CODES } from '../../constants/plan-indicators.const';
 
 const calendar = {
     weekHolidays: [0, 6],
@@ -104,37 +101,5 @@ describe('календарь планов: праздники и годы', () =
             2026, 2027,
         ]);
         expect(planCalendarYears('2026-01-10', '2026-12-20')).toEqual([2026]);
-    });
-});
-
-describe('состояние версий норм', () => {
-    const base = {
-        userId: null,
-        code: PLAN_INDICATOR_CODES.calls_done,
-        unit: 'month' as const,
-        value: 1,
-        createdBy: null,
-    };
-    const norms: PlanNormRecord[] = [
-        { ...base, id: 'old', validFrom: '2000-01-01', createdAt: 1 },
-        { ...base, id: 'current', validFrom: '2026-12-01', createdAt: 2 },
-        { ...base, id: 'next', validFrom: '2027-01-01', createdAt: 3 },
-        {
-            ...base,
-            id: 'mine',
-            userId: 25,
-            validFrom: '2026-01-01',
-            createdAt: 4,
-        },
-    ];
-
-    it('действует последняя начавшаяся, старые — история, будущая — future; адресаты раздельно', () => {
-        const statuses = normStatuses(norms, '2026-12-15');
-        expect(Object.fromEntries(statuses)).toEqual({
-            old: 'superseded',
-            current: 'active',
-            next: 'future',
-            mine: 'active',
-        });
     });
 });

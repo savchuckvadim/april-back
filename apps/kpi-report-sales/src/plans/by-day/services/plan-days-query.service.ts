@@ -28,7 +28,7 @@ import {
 import type { PlanNormRecord } from '../domain/plan-days.types';
 import {
     normStatuses,
-    PLAN_NORM_STATUS,
+    PLAN_NORM_FUTURE_STATE,
 } from '../domain/plan-norm-status.util';
 import type {
     PlanCalendarRequestDto,
@@ -95,13 +95,13 @@ export class PlanDaysQueryService {
             perimeter,
             await this.repository.listNorms(portalId),
         );
-        const statuses = normStatuses(norms, today);
+        const states = normStatuses(norms, today);
         return {
             enabled: true,
             today,
             norms: norms.flatMap(norm => {
-                const status = statuses.get(norm.id);
-                return status ? [toNormDto(norm, status)] : [];
+                const state = states.get(norm.id);
+                return state ? [toNormDto(norm, state)] : [];
             }),
             catalog,
         };
@@ -109,19 +109,20 @@ export class PlanDaysQueryService {
 
     /**
      * Версии норм для ответа (в том же порядке): состояние каждой среди
-     * версий того же адресата — одним чтением норм портала на все.
+     * версий того же адресата и общих норм показателя (перекрытие личной)
+     * — одним чтением норм портала на все.
      */
     async normDtos(
         domain: string,
         records: readonly PlanNormRecord[],
     ): Promise<PlanNormDto[]> {
         const portalId = await this.repository.requirePortalId(domain);
-        const statuses = normStatuses(
+        const states = normStatuses(
             await this.repository.listNorms(portalId),
             this.periods.today(domain),
         );
         return records.map(norm =>
-            toNormDto(norm, statuses.get(norm.id) ?? PLAN_NORM_STATUS.future),
+            toNormDto(norm, states.get(norm.id) ?? PLAN_NORM_FUTURE_STATE),
         );
     }
 

@@ -16,7 +16,7 @@ import { assertPlanPerimeterTargets } from '../../domain/plan-perimeter.util';
 import { PLAN_VALIDATION_MESSAGES } from '../constants/plan-validation-messages.const';
 import { toNormDto } from '../domain/plan-days.presenter';
 import { planNormTargetsOf } from '../domain/plan-norm-targets.util';
-import { PLAN_NORM_STATUS } from '../domain/plan-norm-status.util';
+import { PLAN_NORM_FUTURE_STATE } from '../domain/plan-norm-status.util';
 import { PlanEditorRequestDto } from '../dto/plan-days-common.dto';
 import { PlanLegacyImportResponseDto } from '../dto/plan-legacy-import.dto';
 import {
@@ -168,7 +168,7 @@ export class PlanNormsController {
             perimeter,
         );
         return {
-            norm: toNormDto(record, PLAN_NORM_STATUS.future),
+            norm: toNormDto(record, PLAN_NORM_FUTURE_STATE),
             mirrorQueued,
         };
     }

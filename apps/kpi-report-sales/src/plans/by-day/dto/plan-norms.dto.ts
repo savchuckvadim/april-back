@@ -73,13 +73,29 @@ export class PlanNormDto {
 
     @ApiProperty({
         description:
-            'Состояние на сегодня портала: active — действует, superseded — ' +
-            'заменена более поздней версией (история), future — ещё не ' +
-            'началась (её можно удалить).',
+            'Состояние на сегодня портала: active — действует, overridden — ' +
+            'личная версия перекрыта общей нормой того же показателя, ' +
+            'начавшей действовать позже неё (не позже сегодня; при одной ' +
+            'дате начала важнее личная), superseded — заменена более ' +
+            'поздней версией того же адресата (история), future — ещё не ' +
+            'началась (её можно удалить). Общая норма, которую у кого-то ' +
+            'перекрывает личная, остаётся active — она адресована всем.',
         enum: PLAN_NORM_STATUSES,
         example: 'active',
     })
     status: PlanNormStatus;
+
+    @ApiProperty({
+        description:
+            'Для состояния overridden — с какого дня (YYYY-MM-DD) действует ' +
+            'общая норма, которая перекрывает эту личную версию сегодня; ' +
+            'для остальных состояний — null.',
+        type: String,
+        nullable: true,
+        required: false,
+        example: '2026-12-17',
+    })
+    overriddenFrom?: string | null;
 
     @ApiProperty({
         description:

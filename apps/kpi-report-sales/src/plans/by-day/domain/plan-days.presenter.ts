@@ -25,11 +25,11 @@ import type {
     PlanPeriodData,
     PlanPeriodResult,
 } from './plan-days.types';
-import type { PlanNormStatus } from './plan-norm-status.util';
+import type { PlanNormState } from './plan-norm-status.util';
 
 export const toNormDto = (
     norm: PlanNormRecord,
-    status: PlanNormStatus,
+    state: Readonly<PlanNormState>,
 ): PlanNormDto => ({
     id: norm.id,
     userId: norm.userId,
@@ -37,7 +37,8 @@ export const toNormDto = (
     periodUnit: norm.unit,
     value: norm.value,
     validFrom: norm.validFrom,
-    status,
+    status: state.status,
+    overriddenFrom: state.overriddenFrom,
     createdBy: norm.createdBy,
     createdAt:
         norm.createdAt > 0 ? new Date(norm.createdAt).toISOString() : null,
