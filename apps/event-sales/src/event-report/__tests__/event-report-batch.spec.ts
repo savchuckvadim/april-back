@@ -125,6 +125,58 @@ describe('EventReportBatch — основная пачка записи отчё
         expect(api.sent).toEqual([['complete_task_828507', 'kpi_row']]);
         expect(results).toEqual([okChunk('complete_task_828507')]);
     });
+
+    /*
+     * garantservisvoronezh, сделка 143623 (15 и 17.12.2026): ошибка базы в
+     * одной команде — и Битрикс откатил задачу и строки KPI той же пачки,
+     * хотя выдал им id. Отчёт при этом считался принятым.
+     */
+    it('ошибка базы в команде — отчёт не записан: Битрикс откатил всю пачку', async () => {
+        const api = new FakeBatchApi([
+            {
+                result: { complete_task_828507: true, kpi_row: 290685 },
+                result_error: {
+                    update_base_deal_143623: {
+                        error: 'ERROR_CORE',
+                        error_description: 'SQL query error!',
+                    },
+                },
+            },
+        ]);
+        const batch = new EventReportBatch(bitrixOf(api));
+        queueReport(api, batch);
+
+        const error = await batch.send().then(
+            () => null,
+            (reason: unknown) => reason,
+        );
+
+        expect(error).toBeInstanceOf(EventReportBitrixError);
+        expect(error).toMatchObject({
+            stage: EVENT_REPORT_BITRIX_STAGE.write,
+            userMessage: EVENT_REPORT_BITRIX_MESSAGE.write,
+        });
+        expect((error as Error).message).toContain(
+            'откатил записи пачки: команда update_base_deal_143623 — ERROR_CORE · SQL query error!',
+        );
+    });
+
+    it('обычная ошибка команды пачку не откатывает — ответ как есть', async () => {
+        const chunk = {
+            result: { kpi_row: 290685 },
+            result_error: {
+                complete_task_828507: {
+                    error: 'ERROR_CORE',
+                    error_description: 'Задача уже завершена',
+                },
+            },
+        } as unknown as IBitrixBatchResponseResult;
+        const api = new FakeBatchApi([chunk]);
+        const batch = new EventReportBatch(bitrixOf(api));
+        queueReport(api, batch);
+
+        await expect(batch.send()).resolves.toEqual([chunk]);
+    });
 });
 
 describe('readReportContextBatch — чтение карточек перед записью', () => {

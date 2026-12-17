@@ -110,6 +110,9 @@ const mockKpiQueuesIntoBuffer = { value: true };
 /** Порядок вызовов flow-сервисов: закрытие задачи обязано идти до сделок. */
 const mockFlowOrder: string[] = [];
 
+/** Обновление существующей основной, которое «собрал» deal-flow. */
+const mockBaseDealUpdate: { value: unknown } = { value: null };
+
 jest.mock('../services/entity/event-report-entity-flow.service', () => ({
     EventReportEntityFlowService: class {
         queue(): void {
@@ -119,9 +122,9 @@ jest.mock('../services/entity/event-report-entity-flow.service', () => ({
 }));
 jest.mock('../services/deal/event-report-deal-flow.service', () => ({
     EventReportDealFlowService: class {
-        queue(): { baseDealId: null } {
+        queue(): { baseDealId: null; baseDealUpdate: unknown } {
             mockFlowOrder.push('deal');
-            return { baseDealId: null };
+            return { baseDealId: null, baseDealUpdate: mockBaseDealUpdate.value };
         }
     },
 }));
@@ -205,6 +208,7 @@ describe('EventReportUseCase — ответ основного батча дое
     beforeEach(() => {
         mockKpiQueuesIntoBuffer.value = true;
         mockFlowOrder.length = 0;
+        mockBaseDealUpdate.value = null;
     });
 
     // Снимаем шпиона за настоящим буфером (ставит только кейс с пустым
@@ -220,9 +224,22 @@ describe('EventReportUseCase — ответ основного батча дое
      */
     const makeBitrix = () => {
         const batchCalls: number[] = [];
+        /** Команды обновления сделки и сколько пачек ушло до их постановки. */
+        const dealUpdates: { cmd: string; afterBatches: number }[] = [];
         return {
             batchCalls,
+            dealUpdates,
             bitrix: {
+                batch: {
+                    deal: {
+                        update: (cmd: string): void => {
+                            dealUpdates.push({
+                                cmd,
+                                afterBatches: batchCalls.length,
+                            });
+                        },
+                    },
+                },
                 api: {
                     callBatchWithConcurrency: (
                         concurrency: number,
@@ -239,12 +256,12 @@ describe('EventReportUseCase — ответ основного батча дое
 
     /** Собирает use-case на моках; возвращает его и шпиона за координатором. */
     const makeUseCase = () => {
-        const { bitrix, batchCalls } = makeBitrix();
+        const { bitrix, batchCalls, dealUpdates } = makeBitrix();
         const dispatch = jest.fn<Promise<void>, [Record<string, unknown>]>(() =>
             Promise.resolve(),
         );
         const useCase = buildEventReportUseCase({ bitrix, dispatch });
-        return { useCase, dispatch, batchCalls };
+        return { useCase, dispatch, batchCalls, dealUpdates };
     };
 
     const dto = useCaseDto;
@@ -283,6 +300,29 @@ describe('EventReportUseCase — ответ основного батча дое
         expect(findBatchResult(batchResults, ADD_TASK_CMD)).toEqual({
             task: { id: PLAN_TASK_ID },
         });
+    });
+
+    /*
+     * garantservisvoronezh, сделка 143623 (17.12.2026): строка сделки не
+     * вместила анкету, ошибка базы откатила задачу и KPI всей пачки. Теперь
+     * основная обновляется своей пачкой ПОСЛЕ основной.
+     */
+    it('существующая основная обновляется своей пачкой после основной', async () => {
+        mockBaseDealUpdate.value = {
+            dealId: 143623,
+            fields: { STAGE_ID: 'C31:PRESENTATION' },
+            survey: [],
+        };
+        const { useCase, dispatch, batchCalls, dealUpdates } = makeUseCase();
+
+        await useCase.execute(dto);
+
+        // flush буфера + хвост основной пачки + пачка сделки.
+        expect(batchCalls).toHaveLength(3);
+        expect(dealUpdates).toEqual([
+            { cmd: 'update_base_deal_143623', afterBatches: 2 },
+        ]);
+        expect(dispatch).toHaveBeenCalledTimes(1);
     });
 
     it('planTaskId извлекается из того, что приехало в координатор', async () => {

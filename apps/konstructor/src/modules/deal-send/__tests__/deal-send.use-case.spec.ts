@@ -291,6 +291,35 @@ describe('DealSendUseCase: запись полей и строк', () => {
         expect(response.skipped).toEqual([]);
     });
 
+    /*
+     * 17.12.2026: договор собирается из базы, а «Примечание», «Примечание 3»
+     * и состав комплекта переполняли строку сделки — отчёт «Звонков» падал
+     * с «SQL query error» (gsv, сделка 143623).
+     */
+    it('«Примечание», «Примечание 3» и состав комплекта в сделку не пишутся', async () => {
+        const { useCase, dispatcher } = makeUseCase();
+
+        const response = await useCase.execute(
+            dto({
+                dealId: 217301,
+                fields: [
+                    { code: 'complect_name', appType: 'product', value: 'Гарант-Офис' },
+                    { code: 'note', appType: 'product', value: 'Длинное примечание' },
+                    { code: 'note_3', appType: 'product', value: 'client@example.ru' },
+                    { code: 'npa', appType: 'update', value: ['Законодательство'] },
+                    { code: 'consalting', appType: 'update', value: ['Горячая линия'] },
+                ] as DealSendDto['fields'],
+            }),
+        );
+
+        expect(dispatchedJob(dispatcher).fields).toEqual({
+            UF_CRM_COMPLECT: 'Гарант-Офис',
+            COMPANY_ID: '117699',
+        });
+        // Сняты до резолва: в «не записаны» их нет — это не сбой портала.
+        expect(response.skipped).toEqual([]);
+    });
+
     it('писать нечего — задание не ставим, operationId null', async () => {
         const { useCase, dispatcher } = makeUseCase();
 

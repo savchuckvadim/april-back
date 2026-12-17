@@ -44,7 +44,7 @@ const makeService = () => {
                 lead: { update: jest.fn() },
             },
         } as unknown as BitrixService,
-        {} as PortalModel,
+        { getEntityFieldByCode: () => undefined } as unknown as PortalModel,
     );
     return { service, dealUpdate };
 };
@@ -63,17 +63,24 @@ describe('EventReportEntityFlowService: закрытая сделка запус
         );
 
         expect(dealUpdate).not.toHaveBeenCalled();
+        expect(service.pendingDealUpdate).toBeNull();
     });
 
-    it('сделку запуска вернули в работу — поля пишутся как обычно', () => {
+    /*
+     * Поля сделки-владельца пишутся не в основной пачке, а отдельно после
+     * неё (BaseDealUpdateWriter): переполненная строка сделки иначе откатила
+     * бы весь отчёт (gsv, 17.12.2026).
+     */
+    it('сделку запуска вернули в работу — поля пишутся как обычно, отдельно от пачки', () => {
         const { service, dealUpdate } = makeService();
 
         service.queue(makeCtx({ reopenedBaseDeal: true }));
 
-        expect(dealUpdate).toHaveBeenCalledWith(
-            'update_entity_deal_28477',
-            28477,
-            { UF_CRM_OP_IS_IN_REFINE: 1 },
-        );
+        expect(dealUpdate).not.toHaveBeenCalled();
+        expect(service.pendingDealUpdate).toEqual({
+            dealId: 28477,
+            fields: { UF_CRM_OP_IS_IN_REFINE: 1 },
+            survey: [],
+        });
     });
 });

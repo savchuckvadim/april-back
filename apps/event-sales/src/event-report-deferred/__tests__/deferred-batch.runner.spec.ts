@@ -19,6 +19,9 @@ import { IBitrixBatchResponseResult } from '@/modules/bitrix/core/interface/bitr
 /** Что каждый мок положил в батч — по этому списку судим о раскрое. */
 const queued: string[] = [];
 
+/** Обновление существующей основной, которое «собрал» deal-композит. */
+const mockBaseDealUpdate: { value: unknown } = { value: null };
+
 jest.mock(
     '../../event-report/services/deal/event-report-deal-flow.service',
     () => ({
@@ -28,7 +31,7 @@ jest.mock(
                     batch: { deal: { update(cmd: string): void } };
                 },
             ) {}
-            queue(): Record<string, string | null> {
+            queue(): Record<string, unknown> {
                 // Композит: база + презентация + ХО + ТМЦ одной связкой.
                 this.bitrix.batch.deal.update('update_base_deal_10');
                 this.bitrix.batch.deal.update('update_pres_deal_11');
@@ -37,6 +40,7 @@ jest.mock(
                     baseDealId: '10',
                     newPlanPresDealId: '$result[set_pres_deal]',
                     newUnplannedPresDealId: null,
+                    baseDealUpdate: mockBaseDealUpdate.value,
                 };
             }
         },
@@ -176,6 +180,64 @@ const portal = {} as unknown as PortalModel;
 describe('DeferredBatchRunner — раскрой батчевых шагов по исполнителям', () => {
     beforeEach(() => {
         queued.length = 0;
+        mockBaseDealUpdate.value = null;
+    });
+
+    /*
+     * Основная сделка пишется своей пачкой после основной (17.12.2026).
+     * Её представление в досылке — пара шагов: не обновилась — оба шага
+     * упали и будут повторены, как когда update_base_deal_* был в пачке.
+     */
+    describe('основная сделка своей пачкой', () => {
+        const sqlChunk = {
+            result: {},
+            result_error: {
+                update_base_deal_10: {
+                    error: 'ERROR_CORE',
+                    error_description: 'SQL query error!',
+                },
+            },
+        } as unknown as IBitrixBatchResponseResult;
+
+        const run = async (writeAnswer: IBitrixBatchResponseResult) => {
+            mockBaseDealUpdate.value = {
+                dealId: 10,
+                fields: { STAGE_ID: 'C31:PRESENTATION' },
+                survey: [],
+            };
+            const { bitrix, commands } = makeBitrix(okChunk());
+            const api = (bitrix as unknown as { api: Record<string, unknown> }).api;
+            let call = 0;
+            api.callBatchWithConcurrency = (): Promise<IBitrixBatchResponseResult[]> =>
+                Promise.resolve(call++ === 0 ? [okChunk()] : [writeAnswer]);
+            const outcome = await new DeferredBatchRunner(bitrix, portal).run(
+                makeCtx(),
+                new Set([
+                    EnumDeferredFlowStepKind.presDeals,
+                    EnumDeferredFlowStepKind.xoDeals,
+                ]),
+            );
+            return { outcome, commands, calls: call };
+        };
+
+        it('записалась — шаги исполнены, запись отдельной пачкой', async () => {
+            const { outcome, calls, commands } = await run(okChunk());
+
+            expect(calls).toBe(2);
+            expect(commands.filter(cmd => cmd === 'deal.update:update_base_deal_10')).toHaveLength(2);
+            expect(outcome.failures.size).toBe(0);
+        });
+
+        it('не записалась — шаги сделок презентаций и ХО упали', async () => {
+            const { outcome } = await run(sqlChunk);
+
+            expect(outcome.failures.get(EnumDeferredFlowStepKind.presDeals)).toContain(
+                'основная сделка не обновлена',
+            );
+            expect(outcome.failures.get(EnumDeferredFlowStepKind.xoDeals)).toContain(
+                'основная сделка не обновлена',
+            );
+        });
     });
 
     it('пустой набор видов — в Битрикс не ходим вовсе', async () => {

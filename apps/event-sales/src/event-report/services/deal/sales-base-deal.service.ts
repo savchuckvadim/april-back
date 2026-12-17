@@ -14,6 +14,8 @@ import {
     getSalesBaseTargetStageCode,
 } from './deal-target-stage.calculator';
 import { newBaseDealClientFields } from './new-base-deal-client';
+import { BaseDealUpdate } from './base-deal-update/base-deal-update.types';
+import { baseDealSurveyFields } from './base-deal-update/base-deal-survey-fields';
 
 /**
  * Ключ batch-команды создания основной сделки: по нему из ответа батча
@@ -26,14 +28,26 @@ export const SET_BASE_DEAL_CMD = 'set_base_deal';
  *
  * Возвращает идентификатор сделки (реальный либо `$result[set_base_deal]`),
  * чтобы task/list-flow могли сослаться на неё в том же batch.
+ *
+ * Новая сделка создаётся в основной пачке (на неё ссылаются задача и KPI).
+ * Обновление существующей в пачку НЕ кладётся, а копится в
+ * {@link pendingUpdate}: его пишет BaseDealUpdateWriter отдельно, после
+ * основной пачки — ошибка базы на переполненной строке сделки иначе
+ * откатывала задачу, «ОП KPI» и «ОП История» отчёта (gsv, 17.12.2026).
  */
 export class SalesBaseDealService {
     private readonly logger = new Logger(SalesBaseDealService.name);
+    private pending: BaseDealUpdate | null = null;
 
     constructor(
         private readonly bitrix: BitrixService,
         private readonly portal: PortalModel,
     ) {}
+
+    /** Обновление существующей основной, собранное `queue`; null — нечего. */
+    get pendingUpdate(): BaseDealUpdate | null {
+        return this.pending;
+    }
 
     queue(ctx: EventReportContext): string | null {
         if (ctx.isPostSale) return null;
@@ -79,12 +93,7 @@ export class SalesBaseDealService {
         };
 
         if (ctx.currentBaseDeal) {
-            const cmd = `update_base_deal_${ctx.currentBaseDeal.ID}`;
-            this.bitrix.batch.deal.update(
-                cmd,
-                Number(ctx.currentBaseDeal.ID),
-                baseFields,
-            );
+            this.keepUpdate(Number(ctx.currentBaseDeal.ID), baseFields);
             return String(ctx.currentBaseDeal.ID);
         }
 
@@ -115,12 +124,19 @@ export class SalesBaseDealService {
     private queueNoCall(ctx: EventReportContext): string | null {
         const deal = ctx.currentBaseDeal;
         if (!deal) return null;
-        this.bitrix.batch.deal.update(
-            `update_base_deal_${deal.ID}`,
-            Number(deal.ID),
-            { ...this.entityFields(ctx), ...ctx.ownerLinkFields },
-        );
+        this.keepUpdate(Number(deal.ID), {
+            ...this.entityFields(ctx),
+            ...ctx.ownerLinkFields,
+        });
         return String(deal.ID);
+    }
+
+    private keepUpdate(dealId: number, fields: Partial<IBXDeal>): void {
+        this.pending = {
+            dealId,
+            fields,
+            survey: baseDealSurveyFields(this.portal, fields),
+        };
     }
 
     private entityFields(ctx: EventReportContext): Partial<IBXDeal> {
