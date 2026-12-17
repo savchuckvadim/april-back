@@ -3,6 +3,8 @@ import type { KpiCallHourInput } from '@lib/kpi-day-store';
 import type { KpiDigestReportDto } from '../dto/digest-response.dto';
 import type { DigestDayStorePort } from '../types/digest-day-store.type';
 import type { DigestCallsPartition } from '../types/digest-partition.type';
+import { KPI_DIGEST_SOURCES } from '../constants/digest.const';
+import { DigestCallsSource } from '../use-cases/digest-calls.source';
 import { DigestUseCase } from '../use-cases/digest.use-case';
 import {
     BITRIX_DAY_CALLS,
@@ -28,6 +30,8 @@ import {
 
 /** Закрытый день: «сейчас» — следующее утро. */
 const NOW = new Date(2026, 9, 15, 10, 0, 0);
+/** Партиция звонков для заглушки пути Битрикса (содержимое не важно). */
+const EMPTY_CALLS_PARTITION = {} as DigestCallsPartition;
 const CALLS_KEY = `v1:calls:${DAY}`;
 
 const DAY_ROWS = [
@@ -76,7 +80,11 @@ const storePort = (
 
 async function generate(
     store?: DigestDayStorePort,
-    options: { force?: boolean; cache?: Record<string, unknown> } = {},
+    options: {
+        force?: boolean;
+        cache?: Record<string, unknown>;
+        now?: Date;
+    } = {},
 ) {
     const fetchCalls = mockVoxRows(BITRIX_DAY_CALLS);
     fetchCalls.mockClear();
@@ -95,7 +103,7 @@ async function generate(
         store,
     );
     const report = await useCase.generate(digestFilters(['42', '7', '8']), {
-        now: NOW,
+        now: options.now ?? NOW,
         forceRefresh: options.force,
     });
     return { report, fetchCalls, mocks };
@@ -218,8 +226,31 @@ describe('Дайджест: звонки дня из хранилища пока
         );
     });
 
-    it('«Обновить» в режиме on — как «Пересчитать» отчёта: перечитка дня в очереди хранилища, числа из Битрикса', async () => {
+    it('«Обновить» в режиме on за сегодня — числа из Битрикса, перечитка НЕ ставится (сегодня держит дочитка, замок портала не занимаем)', async () => {
         const store = storePort();
+        // Утро самого дня дайджеста по Москве: день ещё не закрыт.
+        const sameDay = new Date(`${DAY}T10:00:00+03:00`);
+        const fromBitrix = jest.fn(() =>
+            Promise.resolve(EMPTY_CALLS_PARTITION),
+        );
+        const source = new DigestCallsSource(
+            DOMAIN,
+            store,
+            fromBitrix,
+            new Logger('test'),
+        );
+
+        const result = await source.build(DAY, { now: sameDay, force: true });
+
+        expect(store.requestReread).not.toHaveBeenCalled();
+        expect(store.callHoursOfDay).not.toHaveBeenCalled();
+        expect(fromBitrix).toHaveBeenCalledWith(DAY);
+        expect(result.source).toBe(KPI_DIGEST_SOURCES.bitrix);
+    });
+
+    it('«Обновить» в режиме on за закрытый день — как «Пересчитать» отчёта: перечитка дня в очереди хранилища, числа из Битрикса', async () => {
+        const store = storePort();
+        // NOW — следующий день после DAY: день дайджеста закрыт.
         const result = await generate(store, { force: true });
 
         expect(store.requestReread).toHaveBeenCalledWith(

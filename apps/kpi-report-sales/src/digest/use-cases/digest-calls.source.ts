@@ -1,5 +1,6 @@
 import type { Logger } from '@nestjs/common';
 import { DAY_STORE_REPORT_LABEL } from '../../day-store/constants/day-store.const';
+import { portalToday } from '../../day-store/lib/day-store-clock.util';
 import { DAY_STORE_REPORT_KIND } from '../../day-store/report-source/day-store-readiness.gate';
 import type { IsoDate } from '../../shared/lib/month-segments.util';
 import { KPI_DIGEST_SOURCES } from '../constants/digest.const';
@@ -15,8 +16,10 @@ import type { DigestSourced } from '../types/digest-timings.type';
  * (`DayStoreReportSource.callHoursOfDay`: готовность закрытых дней, свежая
  * удачная дочитка для сегодня, замок портала, «идёт перечитка»; причина
  * «считаем из Битрикса» — в его журнале). «Обновить» (forceRefresh) в
- * режиме `on` — как «Пересчитать» отчёта: свежие числа из Битрикса сразу,
- * день телефонии перечитывается джобой очереди хранилища. Сбой пути
+ * режиме `on` — свежие числа из Битрикса сразу; закрытый день телефонии
+ * перечитывается джобой очереди хранилища (как «Пересчитать» отчёта), а
+ * сегодняшний — нет: его держит дочитка, а перечитка на каждое нажатие
+ * занимала бы замок портала и уводила отчёт за сегодня в Битрикс. Сбой пути
  * хранилища — warn и Битрикс: звонки не должны пропадать из-за базы.
  * НЕ Injectable: строится на генерацию.
  */
@@ -53,10 +56,12 @@ export class DigestCallsSource {
         try {
             if (!(await store.isOn(domain))) return null;
             if (force) {
-                await store.requestReread(
-                    { domain, from: date, to: date, now },
-                    DAY_STORE_REPORT_KIND.calls,
-                );
+                if (date !== portalToday(domain, now)) {
+                    await store.requestReread(
+                        { domain, from: date, to: date, now },
+                        DAY_STORE_REPORT_KIND.calls,
+                    );
+                }
                 return null;
             }
             const hours = await store.callHoursOfDay({
