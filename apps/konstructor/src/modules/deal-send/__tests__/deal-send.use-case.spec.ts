@@ -303,11 +303,31 @@ describe('DealSendUseCase: запись полей и строк', () => {
             dto({
                 dealId: 217301,
                 fields: [
-                    { code: 'complect_name', appType: 'product', value: 'Гарант-Офис' },
-                    { code: 'note', appType: 'product', value: 'Длинное примечание' },
-                    { code: 'note_3', appType: 'product', value: 'client@example.ru' },
-                    { code: 'npa', appType: 'update', value: ['Законодательство'] },
-                    { code: 'consalting', appType: 'update', value: ['Горячая линия'] },
+                    {
+                        code: 'complect_name',
+                        appType: 'product',
+                        value: 'Гарант-Офис',
+                    },
+                    {
+                        code: 'note',
+                        appType: 'product',
+                        value: 'Длинное примечание',
+                    },
+                    {
+                        code: 'note_3',
+                        appType: 'product',
+                        value: 'client@example.ru',
+                    },
+                    {
+                        code: 'npa',
+                        appType: 'update',
+                        value: ['Законодательство'],
+                    },
+                    {
+                        code: 'consalting',
+                        appType: 'update',
+                        value: ['Горячая линия'],
+                    },
                 ] as DealSendDto['fields'],
             }),
         );

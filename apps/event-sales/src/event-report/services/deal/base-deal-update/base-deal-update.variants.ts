@@ -94,7 +94,9 @@ const surveyPreview = (value: string): string | null => {
     const chars = Array.from(fromBatchSafeText(value));
     if (chars.length <= BASE_DEAL_SURVEY_PREVIEW_CHARS) return null;
     const head = chars.slice(0, BASE_DEAL_SURVEY_PREVIEW_CHARS).join('');
-    return toBatchSafeText(`${head.trimEnd()}${BASE_DEAL_SURVEY_PREVIEW_SUFFIX}`);
+    return toBatchSafeText(
+        `${head.trimEnd()}${BASE_DEAL_SURVEY_PREVIEW_SUFFIX}`,
+    );
 };
 
 /** Ответы анкеты, которые вариант записывает не так, как полный. */

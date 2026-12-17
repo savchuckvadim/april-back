@@ -60,7 +60,12 @@ describe('dealValueBytes — размер значения в строке сд�
 describe('buildBaseDealUpdateVariants', () => {
     it('коротких полей не урезает — единственный вариант «полностью»', () => {
         expect(
-            labels(update({ STAGE_ID: 'C31:PRESENTATION', [DATE_KEY]: '17.12.2026' })),
+            labels(
+                update({
+                    STAGE_ID: 'C31:PRESENTATION',
+                    [DATE_KEY]: '17.12.2026',
+                }),
+            ),
         ).toEqual([BASE_DEAL_UPDATE_VARIANT.full]);
     });
 
@@ -68,7 +73,10 @@ describe('buildBaseDealUpdateVariants', () => {
         const answer = `${ru(150)}\nвторой абзац & #1`;
         const variants = buildBaseDealUpdateVariants(
             update(
-                { STAGE_ID: 'C31:PRESENTATION', [SURVEY_KEY]: toBatchSafeText(answer) },
+                {
+                    STAGE_ID: 'C31:PRESENTATION',
+                    [SURVEY_KEY]: toBatchSafeText(answer),
+                },
                 [{ key: SURVEY_KEY, title: '5К: клиент' }],
             ),
         );
@@ -91,7 +99,10 @@ describe('buildBaseDealUpdateVariants', () => {
                     { key: SURVEY_KEY, title: '5К: клиент' },
                 ]),
             ),
-        ).toEqual([BASE_DEAL_UPDATE_VARIANT.full, BASE_DEAL_UPDATE_VARIANT.minimal]);
+        ).toEqual([
+            BASE_DEAL_UPDATE_VARIANT.full,
+            BASE_DEAL_UPDATE_VARIANT.minimal,
+        ]);
     });
 
     it('длинная история не пишется — в сделке остаётся прежняя, стадия и даты идут', () => {

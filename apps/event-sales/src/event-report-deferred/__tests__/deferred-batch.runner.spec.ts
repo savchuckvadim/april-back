@@ -185,8 +185,9 @@ describe('DeferredBatchRunner — раскрой батчевых шагов п�
 
     /*
      * Основная сделка пишется своей пачкой после основной (17.12.2026).
-     * Её представление в досылке — пара шагов: не обновилась — оба шага
-     * упали и будут повторены, как когда update_base_deal_* был в пачке.
+     * Не обновилась — шаги сделок презентаций и ХО НЕ падают: их пачка уже
+     * записана, повтор композита дал бы дубли (сделка-презентация без
+     * дедупа); об отказе сообщает тревога писателя.
      */
     describe('основная сделка своей пачкой', () => {
         const sqlChunk = {
@@ -206,10 +207,12 @@ describe('DeferredBatchRunner — раскрой батчевых шагов п�
                 survey: [],
             };
             const { bitrix, commands } = makeBitrix(okChunk());
-            const api = (bitrix as unknown as { api: Record<string, unknown> }).api;
+            const api = (bitrix as unknown as { api: Record<string, unknown> })
+                .api;
             let call = 0;
-            api.callBatchWithConcurrency = (): Promise<IBitrixBatchResponseResult[]> =>
-                Promise.resolve(call++ === 0 ? [okChunk()] : [writeAnswer]);
+            api.callBatchWithConcurrency = (): Promise<
+                IBitrixBatchResponseResult[]
+            > => Promise.resolve(call++ === 0 ? [okChunk()] : [writeAnswer]);
             const outcome = await new DeferredBatchRunner(bitrix, portal).run(
                 makeCtx(),
                 new Set([
@@ -224,18 +227,23 @@ describe('DeferredBatchRunner — раскрой батчевых шагов п�
             const { outcome, calls, commands } = await run(okChunk());
 
             expect(calls).toBe(2);
-            expect(commands.filter(cmd => cmd === 'deal.update:update_base_deal_10')).toHaveLength(2);
+            expect(
+                commands.filter(
+                    cmd => cmd === 'deal.update:update_base_deal_10',
+                ),
+            ).toHaveLength(2);
             expect(outcome.failures.size).toBe(0);
         });
 
-        it('не записалась — шаги сделок презентаций и ХО упали', async () => {
-            const { outcome } = await run(sqlChunk);
+        it('не записалась — шаги сделок презентаций и ХО не падают (без повтора композита и дублей)', async () => {
+            const { outcome, calls } = await run(sqlChunk);
 
-            expect(outcome.failures.get(EnumDeferredFlowStepKind.presDeals)).toContain(
-                'основная сделка не обновлена',
-            );
-            expect(outcome.failures.get(EnumDeferredFlowStepKind.xoDeals)).toContain(
-                'основная сделка не обновлена',
+            expect(calls).toBeGreaterThan(1);
+            expect(
+                outcome.failures.has(EnumDeferredFlowStepKind.presDeals),
+            ).toBe(false);
+            expect(outcome.failures.has(EnumDeferredFlowStepKind.xoDeals)).toBe(
+                false,
             );
         });
     });

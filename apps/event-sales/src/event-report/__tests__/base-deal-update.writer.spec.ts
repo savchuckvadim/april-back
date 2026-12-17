@@ -21,9 +21,15 @@ const CMD = 'update_base_deal_143623';
 const SURVEY_KEY = 'UF_CRM_OP_5K_CLIENT';
 
 const ok = (): IBitrixBatchResponseResult =>
-    ({ result: { [CMD]: true }, result_error: [] }) as unknown as IBitrixBatchResponseResult;
+    ({
+        result: { [CMD]: true },
+        result_error: [],
+    }) as unknown as IBitrixBatchResponseResult;
 
-const failed = (error: string, description: string): IBitrixBatchResponseResult =>
+const failed = (
+    error: string,
+    description: string,
+): IBitrixBatchResponseResult =>
     ({
         result: {},
         result_error: { [CMD]: { error, error_description: description } },
@@ -39,12 +45,17 @@ const makeBitrix = (responses: Array<IBitrixBatchResponseResult | Error>) => {
     const bitrix = {
         batch: {
             deal: {
-                update: (cmd: string, _id: number, fields: Record<string, unknown>) =>
-                    sent.push({ cmd, fields }),
+                update: (
+                    cmd: string,
+                    _id: number,
+                    fields: Record<string, unknown>,
+                ) => sent.push({ cmd, fields }),
             },
         },
         api: {
-            callBatchWithConcurrency: (): Promise<IBitrixBatchResponseResult[]> => {
+            callBatchWithConcurrency: (): Promise<
+                IBitrixBatchResponseResult[]
+            > => {
                 const response = responses[call++];
                 return response instanceof Error
                     ? Promise.reject(response)
@@ -80,7 +91,9 @@ describe('BaseDealUpdateWriter', () => {
     it('обновлять нечего — к Битриксу не обращается', async () => {
         const { bitrix, sent } = makeBitrix([]);
 
-        const outcome = await new BaseDealUpdateWriter(bitrix, 'gsv').write(null);
+        const outcome = await new BaseDealUpdateWriter(bitrix, 'gsv').write(
+            null,
+        );
 
         expect(outcome.status).toBe(BASE_DEAL_UPDATE_STATUS.skipped);
         expect(sent).toEqual([]);
@@ -89,7 +102,9 @@ describe('BaseDealUpdateWriter', () => {
     it('поля влезли — одна пачка из одной команды, лента не трогается', async () => {
         const { bitrix, raw, sent } = makeBitrix([ok()]);
 
-        const outcome = await new BaseDealUpdateWriter(bitrix, 'gsv').write(update());
+        const outcome = await new BaseDealUpdateWriter(bitrix, 'gsv').write(
+            update(),
+        );
 
         expect(outcome).toMatchObject({
             status: BASE_DEAL_UPDATE_STATUS.written,
@@ -102,7 +117,9 @@ describe('BaseDealUpdateWriter', () => {
     it('строка переполнена — повтор с краткой анкетой, полный текст — в ленту сделки', async () => {
         const { bitrix, sent, comments } = makeBitrix([sqlError(), ok()]);
 
-        const outcome = await new BaseDealUpdateWriter(bitrix, 'gsv').write(update());
+        const outcome = await new BaseDealUpdateWriter(bitrix, 'gsv').write(
+            update(),
+        );
 
         expect(outcome).toMatchObject({
             status: BASE_DEAL_UPDATE_STATUS.degraded,
@@ -114,13 +131,22 @@ describe('BaseDealUpdateWriter', () => {
         );
         expect(comments).toHaveLength(1);
         // Прямой вызов: текст без batch-экранирования.
-        expect(comments[0]).toContain(`5К: клиент:\n${'а'.repeat(150)}\nи ещё & #1`);
+        expect(comments[0]).toContain(
+            `5К: клиент:\n${'а'.repeat(150)}\nи ещё & #1`,
+        );
     });
 
     it('переполнение держится — доходит до минимального варианта (стадия)', async () => {
-        const { bitrix, sent } = makeBitrix([sqlError(), sqlError(), sqlError(), ok()]);
+        const { bitrix, sent } = makeBitrix([
+            sqlError(),
+            sqlError(),
+            sqlError(),
+            ok(),
+        ]);
 
-        const outcome = await new BaseDealUpdateWriter(bitrix, 'gsv').write(update());
+        const outcome = await new BaseDealUpdateWriter(bitrix, 'gsv').write(
+            update(),
+        );
 
         expect(outcome.status).toBe(BASE_DEAL_UPDATE_STATUS.degraded);
         expect(outcome.variant).toBe(BASE_DEAL_UPDATE_VARIANT.minimal);
@@ -128,9 +154,16 @@ describe('BaseDealUpdateWriter', () => {
     });
 
     it('не влез даже минимальный — итог failed, исключения нет', async () => {
-        const { bitrix, sent } = makeBitrix([sqlError(), sqlError(), sqlError(), sqlError()]);
+        const { bitrix, sent } = makeBitrix([
+            sqlError(),
+            sqlError(),
+            sqlError(),
+            sqlError(),
+        ]);
 
-        const outcome = await new BaseDealUpdateWriter(bitrix, 'gsv').write(update());
+        const outcome = await new BaseDealUpdateWriter(bitrix, 'gsv').write(
+            update(),
+        );
 
         expect(outcome).toMatchObject({
             status: BASE_DEAL_UPDATE_STATUS.failed,
@@ -140,22 +173,37 @@ describe('BaseDealUpdateWriter', () => {
     });
 
     it('сделка так и не записана — тревога в Telegram с порталом и сделкой', async () => {
-        const error = jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
-        const { bitrix } = makeBitrix([failed('ACCESS_DENIED', 'Access denied')]);
+        const error = jest
+            .spyOn(Logger.prototype, 'error')
+            .mockImplementation(() => undefined);
+        const { bitrix } = makeBitrix([
+            failed('ACCESS_DENIED', 'Access denied'),
+        ]);
 
         await new BaseDealUpdateWriter(bitrix, 'gsv').write(update());
 
         expect(error).toHaveBeenCalledWith(
-            expect.stringContaining('сделка отчёта НЕ обновлена (gsv, сделка 143623)'),
-            expect.objectContaining({ telegram: true, domain: 'gsv', dealId: 143623 }),
+            expect.stringContaining(
+                'сделка отчёта НЕ обновлена (gsv, сделка 143623)',
+            ),
+            expect.objectContaining({
+                telegram: true,
+                domain: 'gsv',
+                dealId: 143623,
+            }),
         );
         error.mockRestore();
     });
 
     it('безликий «Internal server error» тоже ведёт к урезанной записи', async () => {
-        const { bitrix, sent } = makeBitrix([failed('', 'Internal server error.'), ok()]);
+        const { bitrix, sent } = makeBitrix([
+            failed('', 'Internal server error.'),
+            ok(),
+        ]);
 
-        const outcome = await new BaseDealUpdateWriter(bitrix, 'gsv').write(update());
+        const outcome = await new BaseDealUpdateWriter(bitrix, 'gsv').write(
+            update(),
+        );
 
         expect(outcome.status).toBe(BASE_DEAL_UPDATE_STATUS.degraded);
         expect(sent).toHaveLength(2);
@@ -164,22 +212,45 @@ describe('BaseDealUpdateWriter', () => {
     it('writeAll: сделка-владелец и основная — одна сделка, одна запись, основная сильнее', async () => {
         const { bitrix, sent } = makeBitrix([ok()]);
 
-        const outcomes = await new BaseDealUpdateWriter(bitrix, 'gsv').writeAll([
-            { dealId: 143623, fields: { UF_CRM_OP_HISTORY: 'история', STAGE_ID: 'C31:NEW' }, survey: [] },
-            null,
-            { dealId: 143623, fields: { STAGE_ID: 'C31:PRESENTATION' }, survey: [] },
-        ]);
+        const outcomes = await new BaseDealUpdateWriter(bitrix, 'gsv').writeAll(
+            [
+                {
+                    dealId: 143623,
+                    fields: {
+                        UF_CRM_OP_HISTORY: 'история',
+                        STAGE_ID: 'C31:NEW',
+                    },
+                    survey: [],
+                },
+                null,
+                {
+                    dealId: 143623,
+                    fields: { STAGE_ID: 'C31:PRESENTATION' },
+                    survey: [],
+                },
+            ],
+        );
 
         expect(outcomes).toHaveLength(1);
         expect(sent).toEqual([
-            { cmd: CMD, fields: { UF_CRM_OP_HISTORY: 'история', STAGE_ID: 'C31:PRESENTATION' } },
+            {
+                cmd: CMD,
+                fields: {
+                    UF_CRM_OP_HISTORY: 'история',
+                    STAGE_ID: 'C31:PRESENTATION',
+                },
+            },
         ]);
     });
 
     it('другая ошибка — без повторов: урезание не поможет', async () => {
-        const { bitrix, sent } = makeBitrix([failed('ACCESS_DENIED', 'Access denied')]);
+        const { bitrix, sent } = makeBitrix([
+            failed('ACCESS_DENIED', 'Access denied'),
+        ]);
 
-        const outcome = await new BaseDealUpdateWriter(bitrix, 'gsv').write(update());
+        const outcome = await new BaseDealUpdateWriter(bitrix, 'gsv').write(
+            update(),
+        );
 
         expect(outcome.status).toBe(BASE_DEAL_UPDATE_STATUS.failed);
         expect(sent).toHaveLength(1);
@@ -188,7 +259,9 @@ describe('BaseDealUpdateWriter', () => {
     it('пачка не выполнена (сеть, 500) — failed без исключения', async () => {
         const { bitrix } = makeBitrix([new Error('Батч-чанк не выполнен')]);
 
-        const outcome = await new BaseDealUpdateWriter(bitrix, 'gsv').write(update());
+        const outcome = await new BaseDealUpdateWriter(bitrix, 'gsv').write(
+            update(),
+        );
 
         expect(outcome).toMatchObject({
             status: BASE_DEAL_UPDATE_STATUS.failed,
@@ -198,9 +271,13 @@ describe('BaseDealUpdateWriter', () => {
 
     it('лента не записалась — сделка всё равно считается записанной', async () => {
         const { bitrix, raw } = makeBitrix([sqlError(), ok()]);
-        raw.timeline.addTimelineComment.mockRejectedValueOnce(new Error('timeout'));
+        raw.timeline.addTimelineComment.mockRejectedValueOnce(
+            new Error('timeout'),
+        );
 
-        const outcome = await new BaseDealUpdateWriter(bitrix, 'gsv').write(update());
+        const outcome = await new BaseDealUpdateWriter(bitrix, 'gsv').write(
+            update(),
+        );
 
         expect(outcome.status).toBe(BASE_DEAL_UPDATE_STATUS.degraded);
     });
@@ -216,8 +293,19 @@ describe('mergeBaseDealUpdates', () => {
 
     it('анкета одной сделки сливается по ключу, позднее название сильнее', () => {
         const merged = mergeBaseDealUpdates([
-            { dealId: 1, fields: {}, survey: [{ key: 'UF_A', title: 'старое' }, { key: 'UF_B', title: 'Б' }] },
-            { dealId: 1, fields: {}, survey: [{ key: 'UF_A', title: 'новое' }] },
+            {
+                dealId: 1,
+                fields: {},
+                survey: [
+                    { key: 'UF_A', title: 'старое' },
+                    { key: 'UF_B', title: 'Б' },
+                ],
+            },
+            {
+                dealId: 1,
+                fields: {},
+                survey: [{ key: 'UF_A', title: 'новое' }],
+            },
         ]);
 
         expect(merged[0].survey).toEqual([

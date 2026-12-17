@@ -124,7 +124,10 @@ jest.mock('../services/deal/event-report-deal-flow.service', () => ({
     EventReportDealFlowService: class {
         queue(): { baseDealId: null; baseDealUpdate: unknown } {
             mockFlowOrder.push('deal');
-            return { baseDealId: null, baseDealUpdate: mockBaseDealUpdate.value };
+            return {
+                baseDealId: null,
+                baseDealUpdate: mockBaseDealUpdate.value,
+            };
         }
     },
 }));
