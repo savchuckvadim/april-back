@@ -13,11 +13,17 @@ import {
 } from './event-report-contact-fields.model';
 import { EEventReportEntityType } from '../init/event-report-init.types';
 import { isClosedLaunchDealEntity } from '../init/closed-launch-base-deal';
+import { BaseDealUpdate } from '../deal/base-deal-update/base-deal-update.types';
+import { baseDealSurveyFields } from '../deal/base-deal-update/base-deal-survey-fields';
 
 /**
- * Ставит в batch `update` сущности-ВЛАДЕЛЬЦА (company / lead / сделка без
- * компании) с уже собранными UF_CRM_*-полями из
- * {@link EventReportEntityFieldsModel}.
+ * Ставит в batch `update` сущности-ВЛАДЕЛЬЦА (company / lead) с уже
+ * собранными UF_CRM_*-полями из {@link EventReportEntityFieldsModel}.
+ *
+ * Сделка-владелец (отчёт из сделки без компании) в пачку НЕ кладётся, а
+ * копится в {@link pendingDealUpdate}: её пишет BaseDealUpdateWriter после
+ * основной пачки, с урезанными повторами. На переполненной строке сделки
+ * ошибка базы иначе откатывала бы весь отчёт, и повтор падал бы так же.
  *
  * Плюс две команды, которые от владельца НЕ зависят и потому живут
  * отдельно: бэкфилл ручных полей компании с базовой сделки и зеркало
@@ -29,11 +35,17 @@ import { isClosedLaunchDealEntity } from '../init/closed-launch-base-deal';
  */
 export class EventReportEntityFlowService {
     private readonly logger = new Logger(EventReportEntityFlowService.name);
+    private pending: BaseDealUpdate | null = null;
 
     constructor(
         private readonly bitrix: BitrixService,
         private readonly portal: PortalModel,
     ) {}
+
+    /** Обновление сделки-владельца, собранное `queue`; null — нечего. */
+    get pendingDealUpdate(): BaseDealUpdate | null {
+        return this.pending;
+    }
 
     queue(ctx: EventReportContext): void {
         this.queueCompanyBackfill(ctx);
@@ -93,13 +105,12 @@ export class EventReportEntityFlowService {
                 >[2],
             );
         } else if (ctx.entityType === EEventReportEntityType.DEAL) {
-            this.bitrix.batch.deal.update(
-                cmd,
-                ctx.entityId,
-                fields as unknown as Parameters<
-                    typeof this.bitrix.batch.deal.update
-                >[2],
-            );
+            const dealFields = fields as unknown as BaseDealUpdate['fields'];
+            this.pending = {
+                dealId: Number(ctx.entityId),
+                fields: dealFields,
+                survey: baseDealSurveyFields(this.portal, dealFields),
+            };
         } else {
             this.bitrix.batch.lead.update(
                 cmd,

@@ -1,12 +1,11 @@
 import { Logger } from '@nestjs/common';
 import { toTimelineCommentDirect } from '@lib/bitrix/consts/timeline.consts';
+import { BitrixEntityType } from '@lib/bitrix/domain/enums/bitrix-constants.enum';
 import { BitrixService, IBXDeal } from '@/modules/bitrix';
 import { REPORT_BATCH_STRICT } from '../../../lib/event-report-batch';
-import {
-    BITRIX_ROLLBACK_ERROR_TEXT,
-    batchCommandErrors,
-} from '../../../lib/event-report-batch-rollback';
+import { batchCommandErrors } from '../../../lib/event-report-batch-rollback';
 import { BaseDealUpdate } from './base-deal-update.types';
+import { mergeBaseDealUpdates } from './base-deal-update.merge';
 import {
     BaseDealSurveyOverflow,
     BaseDealUpdateVariant,
@@ -38,6 +37,16 @@ export interface BaseDealUpdateOutcome {
     error: string | null;
 }
 
+/**
+ * Отказ, который может означать переполнение строки сделки: ошибка базы
+ * («SQL query error», «Row size too large») либо безликий «Internal server
+ * error», которым Битрикс с октября 2026 отвечает на тот же лимит у смартов.
+ * Урезанные варианты лишь ужимают поля: если дело не в размере, последний
+ * вариант упадёт так же, и итог будет «не обновлена» с тревогой.
+ */
+export const DEAL_ROW_LIMIT_ERROR_TEXT =
+    /SQL query error|Row size too large|internal server error/i;
+
 /** Практический размер одного комментария ленты (навык bitrix-field-limits). */
 const TIMELINE_PART_CHARS = 8000;
 
@@ -59,7 +68,8 @@ const SURVEY_TIMELINE_HEADER =
  *
  * Никогда не бросает: остальной отчёт уже записан, и ошибка здесь не должна
  * превращать его в «не записан» (повтор задвоил бы задачу и KPI). Каждая
- * неудачная попытка уходит тревогой из библиотеки Битрикса, итог — в лог.
+ * неудачная попытка уходит тревогой из библиотеки Битрикса; сделка так и не
+ * обновилась — отдельная тревога в Telegram с порталом и сделкой.
  *
  * НЕ @Injectable: живёт рядом с инстансом Битрикса своего портала.
  */
@@ -70,6 +80,20 @@ export class BaseDealUpdateWriter {
         private readonly bitrix: BitrixService,
         private readonly domain: string,
     ) {}
+
+    /**
+     * Все обновления сделок отчёта по очереди; обновления одной сделки
+     * сливаются в одно (см. mergeBaseDealUpdates).
+     */
+    async writeAll(
+        updates: ReadonlyArray<BaseDealUpdate | null | undefined>,
+    ): Promise<BaseDealUpdateOutcome[]> {
+        const outcomes: BaseDealUpdateOutcome[] = [];
+        for (const update of mergeBaseDealUpdates(updates)) {
+            outcomes.push(await this.write(update));
+        }
+        return outcomes;
+    }
 
     async write(
         update: BaseDealUpdate | null | undefined,
@@ -101,15 +125,19 @@ export class BaseDealUpdateWriter {
             lastError = error;
             const next = variants[index + 1];
             // Не переполнение строки — урезание не поможет.
-            if (!next || !BITRIX_ROLLBACK_ERROR_TEXT.test(error)) break;
+            if (!next || !DEAL_ROW_LIMIT_ERROR_TEXT.test(error)) break;
             this.logger.warn(
                 `[base-deal] ${this.domain}: сделка ${update.dealId} не записана ` +
                     `(${variant.label}: ${error}) — повторяю: ${next.label}`,
             );
         }
+        // Остальной отчёт записан, а сделка — нет: стадия, ответственный,
+        // история и анкета остались прежними. { telegram: true } — тревога
+        // админам мимо общего уровня транспорта логгера.
         this.logger.error(
-            `[base-deal] ${this.domain}: сделка ${update.dealId} не обновлена отчётом: ` +
+            `Отчёт «Звонки»: сделка отчёта НЕ обновлена (${this.domain}, сделка ${update.dealId}) — ` +
                 `${lastError}; ${describeDealFieldSizes(update.fields)}`,
+            { telegram: true, domain: this.domain, dealId: update.dealId },
         );
         return {
             status: BASE_DEAL_UPDATE_STATUS.failed,
@@ -155,7 +183,7 @@ export class BaseDealUpdateWriter {
             try {
                 await this.bitrix.timeline.addTimelineComment(
                     {
-                        ENTITY_TYPE: 'deal',
+                        ENTITY_TYPE: BitrixEntityType.DEAL,
                         ENTITY_ID: update.dealId,
                         COMMENT: comment,
                     },
@@ -181,10 +209,11 @@ export const surveyTimelineComments = (
     overflow: readonly BaseDealSurveyOverflow[],
 ): string[] => {
     const blocks = overflow.flatMap(({ title, text }) => {
-        const block = `${title}:\n${text}`;
+        // По символам, а не по UTF-16: разрез не рвёт эмодзи пополам.
+        const chars = Array.from(`${title}:\n${text}`);
         const parts: string[] = [];
-        for (let i = 0; i < block.length; i += TIMELINE_PART_CHARS) {
-            parts.push(block.slice(i, i + TIMELINE_PART_CHARS));
+        for (let i = 0; i < chars.length; i += TIMELINE_PART_CHARS) {
+            parts.push(chars.slice(i, i + TIMELINE_PART_CHARS).join(''));
         }
         return parts;
     });

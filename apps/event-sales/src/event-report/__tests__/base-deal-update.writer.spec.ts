@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { toBatchSafeText } from '@lib/bitrix/consts/batch.consts';
 import { BitrixService } from '@/modules/bitrix';
 import { IBitrixBatchResponseResult } from '@/modules/bitrix/core/interface/bitrix-api-http.intterface';
@@ -8,6 +9,7 @@ import {
     surveyTimelineComments,
 } from '../services/deal/base-deal-update/base-deal-update.writer';
 import { BASE_DEAL_UPDATE_VARIANT } from '../services/deal/base-deal-update/base-deal-update.variants';
+import { mergeBaseDealUpdates } from '../services/deal/base-deal-update/base-deal-update.merge';
 
 /**
  * Обновление основной сделки своей пачкой (gsv, сделка 143623, 17.12.2026):
@@ -137,6 +139,43 @@ describe('BaseDealUpdateWriter', () => {
         expect(sent).toHaveLength(4);
     });
 
+    it('сделка так и не записана — тревога в Telegram с порталом и сделкой', async () => {
+        const error = jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+        const { bitrix } = makeBitrix([failed('ACCESS_DENIED', 'Access denied')]);
+
+        await new BaseDealUpdateWriter(bitrix, 'gsv').write(update());
+
+        expect(error).toHaveBeenCalledWith(
+            expect.stringContaining('сделка отчёта НЕ обновлена (gsv, сделка 143623)'),
+            expect.objectContaining({ telegram: true, domain: 'gsv', dealId: 143623 }),
+        );
+        error.mockRestore();
+    });
+
+    it('безликий «Internal server error» тоже ведёт к урезанной записи', async () => {
+        const { bitrix, sent } = makeBitrix([failed('', 'Internal server error.'), ok()]);
+
+        const outcome = await new BaseDealUpdateWriter(bitrix, 'gsv').write(update());
+
+        expect(outcome.status).toBe(BASE_DEAL_UPDATE_STATUS.degraded);
+        expect(sent).toHaveLength(2);
+    });
+
+    it('writeAll: сделка-владелец и основная — одна сделка, одна запись, основная сильнее', async () => {
+        const { bitrix, sent } = makeBitrix([ok()]);
+
+        const outcomes = await new BaseDealUpdateWriter(bitrix, 'gsv').writeAll([
+            { dealId: 143623, fields: { UF_CRM_OP_HISTORY: 'история', STAGE_ID: 'C31:NEW' }, survey: [] },
+            null,
+            { dealId: 143623, fields: { STAGE_ID: 'C31:PRESENTATION' }, survey: [] },
+        ]);
+
+        expect(outcomes).toHaveLength(1);
+        expect(sent).toEqual([
+            { cmd: CMD, fields: { UF_CRM_OP_HISTORY: 'история', STAGE_ID: 'C31:PRESENTATION' } },
+        ]);
+    });
+
     it('другая ошибка — без повторов: урезание не поможет', async () => {
         const { bitrix, sent } = makeBitrix([failed('ACCESS_DENIED', 'Access denied')]);
 
@@ -164,6 +203,27 @@ describe('BaseDealUpdateWriter', () => {
         const outcome = await new BaseDealUpdateWriter(bitrix, 'gsv').write(update());
 
         expect(outcome.status).toBe(BASE_DEAL_UPDATE_STATUS.degraded);
+    });
+});
+
+describe('mergeBaseDealUpdates', () => {
+    it('разные сделки — по записи на каждую, в порядке появления', () => {
+        const a = { dealId: 1, fields: { STAGE_ID: 'A' }, survey: [] };
+        const b = { dealId: 2, fields: { STAGE_ID: 'B' }, survey: [] };
+
+        expect(mergeBaseDealUpdates([a, undefined, b])).toEqual([a, b]);
+    });
+
+    it('анкета одной сделки сливается по ключу, позднее название сильнее', () => {
+        const merged = mergeBaseDealUpdates([
+            { dealId: 1, fields: {}, survey: [{ key: 'UF_A', title: 'старое' }, { key: 'UF_B', title: 'Б' }] },
+            { dealId: 1, fields: {}, survey: [{ key: 'UF_A', title: 'новое' }] },
+        ]);
+
+        expect(merged[0].survey).toEqual([
+            { key: 'UF_B', title: 'Б' },
+            { key: 'UF_A', title: 'новое' },
+        ]);
     });
 });
 

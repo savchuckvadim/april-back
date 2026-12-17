@@ -219,12 +219,13 @@ export class EventReportUseCase {
         // ядра не выполняется. Полный ответ (флаши буфера + хвостовой вызов)
         // читает координатор сайд-очередей — id созданной план-задачи.
         const batchResults = await batch.send();
-        // Существующая основная — своей пачкой, до чтения её стадии ниже
-        // (закрытие лидов): переполненная строка сделки больше не откатывает
-        // задачу и KPI отчёта, а запись повторяется урезанной.
-        await new BaseDealUpdateWriter(bitrix, dto.domain).write(
+        // Сделка-владелец и существующая основная — своей пачкой, до чтения
+        // стадии ниже (закрытие лидов): переполненная строка сделки больше не
+        // откатывает задачу и KPI отчёта, а запись повторяется урезанной.
+        await new BaseDealUpdateWriter(bitrix, dto.domain).writeAll([
+            entityFlow.pendingDealUpdate,
             deals.baseDealUpdate,
-        );
+        ]);
         // Уникальные KPI с кодом от сделки, созданной этой пачкой, — второй
         // волной, с её реальным номером (см. flushDeferredUnique).
         await kpiFlow.flushDeferredUnique(batchResults);
