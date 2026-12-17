@@ -1,77 +1,24 @@
 import { DigestUseCase } from '../use-cases/digest.use-case';
 import { listElement, portalModelMock } from './digest-list-fields.fixture';
+import {
+    createDigestMocks as createMocks,
+    DIGEST_DAY as DAY,
+    digestFilters as filters,
+    mockVoxRows as voxRows,
+} from './digest-use-case.fixture';
 import * as voximplant from '../../airtime/lib/voximplant-fetch.util';
 
 /**
  * Юнит use-case'а: кэш-хит не ходит в Битрикс, промах — выгружает
  * партиции, пишет их write-through и конверт результата; звонки
- * fail-open; forceRefresh обходит чтение.
+ * fail-open; forceRefresh обходит чтение. Звонки из хранилища — в
+ * digest-day-store.spec.ts.
  */
-
-const DAY = '2026-10-14';
 
 const NO_FUNNEL_WARNINGS = [
     'Воронка «ОП Презентации» не настроена на портале — презентации дня недоступны.',
     'Воронка «ОП Основная» не настроена — продажи дня недоступны.',
 ];
-
-const listPage = (rows: Record<string, unknown>[]) => ({
-    result: rows,
-    total: rows.length,
-});
-
-const createMocks = (
-    options: {
-        dayRows?: Record<string, unknown>[];
-        plannedRows?: Record<string, unknown>[];
-        cache?: Record<string, unknown>;
-    } = {},
-) => {
-    const api = {
-        // Порядок вызовов: события дня, затем план на день.
-        call: jest
-            .fn<Promise<unknown>, [string, Record<string, unknown>]>()
-            .mockResolvedValueOnce(listPage(options.dayRows ?? []))
-            .mockResolvedValueOnce(listPage(options.plannedRows ?? [])),
-        addCmdBatch: jest.fn(),
-        callBatchWithConcurrency: jest.fn(() => Promise.resolve([])),
-    };
-    const pbx = {
-        init: jest.fn(() =>
-            Promise.resolve({
-                portal: { id: 1 },
-                bitrix: { api },
-                PortalModel: portalModelMock(),
-            }),
-        ),
-    };
-    const store = new Map<string, unknown>(Object.entries(options.cache ?? {}));
-    const partitions = {
-        get: jest.fn((_domain: string, key: string) =>
-            Promise.resolve(store.get(key) ?? null),
-        ),
-        set: jest.fn((_domain: string, key: string, data: unknown) => {
-            store.set(key, data);
-            return Promise.resolve();
-        }),
-    };
-    const results = { setReady: jest.fn(() => Promise.resolve()) };
-    return { api, pbx, partitions, results, store };
-};
-
-const filters = (ids: string[]) => ({
-    kind: 'day' as const,
-    date: DAY,
-    departament: ids.map(id => ({ ID: id, NAME: 'Иван', LAST_NAME: `П${id}` })),
-});
-
-const voxRows = (rows: unknown[], truncated = false) =>
-    jest.spyOn(voximplant, 'fetchAirtimeRows').mockResolvedValue({
-        rows: rows as never,
-        truncated,
-        total: rows.length,
-        duplicates: 0,
-    });
 
 afterEach(() => jest.restoreAllMocks());
 

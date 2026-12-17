@@ -27,6 +27,7 @@ import type {
     DigestTasksDay,
     DigestTasksUserPartition,
 } from '../types/digest-tasks.type';
+import type { DigestTasksStats } from '../types/digest-timings.type';
 import {
     DigestTaskHistoryReader,
     type DigestTaskHistoryBitrix,
@@ -49,6 +50,8 @@ export interface DigestTasksLoadOptions {
     force: boolean;
     /** Час начала рабочего дня по графику портала (8.5 = 8:30). */
     dayStartHour: number;
+    /** Счётчики замера дайджеста: сюда добавляются задачи и вызовы истории. */
+    stats?: DigestTasksStats;
 }
 
 /** Кэш дайджеста: партиции и история — пакетно (DigestPartitionCacheService). */
@@ -157,7 +160,12 @@ export class DigestTasksLoader {
             else missing.push(userId);
         });
         if (missing.length) {
-            const built = await this.build(portal, bounds, missing);
+            const built = await this.build(
+                portal,
+                bounds,
+                missing,
+                options.stats,
+            );
             await this.cache.setMany(
                 portal.domain,
                 built.map(partition => partitionEntry(partition, bounds)),
@@ -177,11 +185,15 @@ export class DigestTasksLoader {
         };
     }
 
-    /** Сборка партиций сотрудников без кэша партиций (история — с кэшем). */
+    /**
+     * Сборка партиций сотрудников без кэша партиций (история — с кэшем);
+     * `stats` — счётчики замера: задач прочитано, вызовов истории.
+     */
     async build(
         portal: DigestTasksPortal & { taskGroupId: number },
         bounds: DigestTasksBounds,
         userIds: readonly number[],
+        stats?: DigestTasksStats,
     ): Promise<DigestTasksUserPartition[]> {
         const raw = await new KpiTasksReader(
             this.bitrix,
@@ -213,17 +225,21 @@ export class DigestTasksLoader {
                 }),
             ]),
         );
+        const all = [...candidates.values()].flat();
         const history = await new DigestTaskHistoryReader(
             this.bitrix,
             this.cache,
             portal.domain,
             this.logger,
         ).read(
-            [...candidates.values()]
-                .flat()
+            all
                 .filter(task => needsDigestTaskHistory(task, bounds.d0))
                 .map(task => ({ taskId: task.id, changedAt: task.changedAt })),
         );
+        if (stats) {
+            stats.tasks += all.length;
+            stats.history += history.calls;
+        }
         return userIds.map(userId =>
             buildDigestTasksPartition({
                 userId,

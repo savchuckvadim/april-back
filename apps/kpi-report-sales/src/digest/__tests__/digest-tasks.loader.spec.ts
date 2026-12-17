@@ -286,6 +286,21 @@ describe('DigestTasksLoader', () => {
         expect(mocks.historyList).not.toHaveBeenCalled();
     });
 
+    it('счётчики замера: задач прочитано из Битрикса и вызовов истории; из кэша — ноль', async () => {
+        const mocks = createBitrix();
+        const cache = createCache();
+        const loader = loaderOf(mocks, cache);
+        const portal = { ...PORTAL, taskGroupId: 89 };
+
+        const built = { tasks: 0, history: 0 };
+        await loader.load(portal, DAY, [42], { ...OPTIONS, stats: built });
+        expect(built).toEqual({ tasks: 5, history: 2 });
+
+        const cached = { tasks: 0, history: 0 };
+        await loader.load(portal, DAY, [42], { ...OPTIONS, stats: cached });
+        expect(cached).toEqual({ tasks: 0, history: 0 });
+    });
+
     it('сегодняшний день — партиция на 5 минут', async () => {
         const mocks = createBitrix();
         const cache = createCache();

@@ -25,6 +25,14 @@ const SUM_ALL = Object.fromEntries(
     KPI_CALL_COUNT_FIELDS.map(field => [field, true]),
 ) as Record<keyof KpiCallCounts, true>;
 
+/** Строка часа целиком: день, час, сотрудник и все счётчики. */
+const HOUR_SELECT = {
+    day: true,
+    hour: true,
+    userId: true,
+    ...SUM_ALL,
+} as const satisfies Prisma.KpiCallFactSelect;
+
 /** Строка часа → строка createMany (единственное место генерации id). */
 function toCreateRow(
     portalId: bigint,
@@ -170,6 +178,22 @@ export class KpiCallFactRepository {
             result.set(group.userId, counts);
         }
         return result;
+    }
+
+    /**
+     * Строки часов дня портала по всем сотрудникам (дайджест дня) — по
+     * часу и сотруднику; строк нет — пусто.
+     */
+    async findDayHours(
+        portalId: bigint,
+        day: string,
+    ): Promise<KpiCallHourInput[]> {
+        const rows = await this.prisma.kpiCallFact.findMany({
+            where: { portalId, day: isoDayToDb(day) },
+            select: HOUR_SELECT,
+            orderBy: [{ hour: 'asc' }, { userId: 'asc' }],
+        });
+        return rows.map(row => ({ ...row, day: dbToIsoDay(row.day) }));
     }
 
     /** Звонков за день портала (сумма callsAll) — число строк состояния дня. */

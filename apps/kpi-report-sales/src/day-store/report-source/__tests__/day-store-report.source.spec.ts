@@ -27,6 +27,9 @@ const setup = (mode = 'on', ready = true) => {
         sumByUsers: jest.fn(() =>
             Promise.resolve(new Map([[7, { callsAll: 3 }]])),
         ),
+        findDayHours: jest.fn(() =>
+            Promise.resolve([{ day: '2026-12-14', hour: 10, userId: 7 }]),
+        ),
     };
     const rereads = {
         request: jest.fn(() => Promise.resolve()),
@@ -270,5 +273,86 @@ describe('DayStoreReportSource', () => {
             `[day-store report] ${DOMAIN} calls 2026-12-01…2026-12-10: считаем из Битрикса — идёт перечитка по «Пересчитать»`,
         );
         log.mockRestore();
+    });
+
+    describe('дайджест дня: часы телефонии по всем сотрудникам', () => {
+        const query = {
+            domain: DOMAIN,
+            day: '2026-12-14',
+            now: NOW,
+            label: 'digest' as const,
+        };
+
+        it('те же ворота, что у телефонии отчёта (один день, без истории) — часы дня из базы и строка «из хранилища»', async () => {
+            const log = jest
+                .spyOn(Logger.prototype, 'log')
+                .mockImplementation(() => undefined);
+            const { source, gate, calls } = setup();
+
+            const hours = await source.callHoursOfDay(query);
+
+            expect(gate.prepare).toHaveBeenCalledWith({
+                domain: DOMAIN,
+                kind: 'calls',
+                from: '2026-12-14',
+                to: '2026-12-14',
+                historyDays: 0,
+                now: NOW,
+            });
+            expect(calls.findDayHours).toHaveBeenCalledWith(1n, '2026-12-14');
+            expect(hours).toEqual([{ day: '2026-12-14', hour: 10, userId: 7 }]);
+            expect(String(log.mock.calls[0][0])).toMatch(
+                new RegExp(
+                    `^\\[day-store report\\] ${DOMAIN} digest 2026-12-14…2026-12-14: из хранилища за \\d+ мс$`,
+                ),
+            );
+            log.mockRestore();
+        });
+
+        it('день не покрыт или дочитка не свежая — null и причина в журнал, база не читается', async () => {
+            const log = jest
+                .spyOn(Logger.prototype, 'log')
+                .mockImplementation(() => undefined);
+            const { source, calls } = setup('on', false);
+
+            expect(await source.callHoursOfDay(query)).toBeNull();
+
+            expect(calls.findDayHours).not.toHaveBeenCalled();
+            expect(log).toHaveBeenCalledWith(
+                `[day-store report] ${DOMAIN} digest 2026-12-14…2026-12-14: считаем из Битрикса — не готово дней 1 (2026-12-05)`,
+            );
+            log.mockRestore();
+        });
+
+        it('идёт перечитка звонков или сбой базы — null', async () => {
+            const log = jest
+                .spyOn(Logger.prototype, 'log')
+                .mockImplementation(() => undefined);
+            const warn = jest
+                .spyOn(Logger.prototype, 'warn')
+                .mockImplementation(() => undefined);
+            const rereading = setup();
+            rereading.rereads.inProgress.mockResolvedValue(true);
+            expect(await rereading.source.callHoursOfDay(query)).toBeNull();
+            expect(rereading.rereads.inProgress).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    from: '2026-12-14',
+                    to: '2026-12-14',
+                }),
+                'calls',
+            );
+            expect(rereading.gate.prepare).not.toHaveBeenCalled();
+
+            const broken = setup();
+            broken.calls.findDayHours.mockRejectedValueOnce(
+                new Error('Prisma: таймаут'),
+            );
+            expect(await broken.source.callHoursOfDay(query)).toBeNull();
+            expect(warn).toHaveBeenCalledWith(
+                expect.stringContaining('сбой хранилища: Prisma: таймаут'),
+            );
+            log.mockRestore();
+            warn.mockRestore();
+        });
     });
 });

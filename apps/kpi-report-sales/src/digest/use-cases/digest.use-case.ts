@@ -6,39 +6,26 @@ import { buildReportUsersKey, ReportResultCacheService } from '../../report';
 import type { PortalModel } from '@lib/portal-lib/portal/services/portal.model';
 import {
     KPI_DIGEST_CACHE_APP,
-    KPI_DIGEST_CACHE_GROUPS,
-    KPI_DIGEST_OPEN_DAY_TTL_SECONDS,
     KPI_DIGEST_RESULT_TTL_SECONDS,
 } from '../constants/digest.const';
 import type { KpiDigestFiltersDto } from '../dto/digest-request.dto';
 import type { KpiDigestReportDto } from '../dto/digest-response.dto';
 import { DigestPartitionCacheService } from '../cache/digest-partition-cache.service';
-import {
-    buildDigestCallsKey,
-    buildDigestDayKey,
-    buildDigestPlannedKey,
-    buildDigestPresentationsKey,
-    buildDigestResultKey,
-} from '../cache/digest-cache-key.util';
+import { buildDigestResultKey } from '../cache/digest-cache-key.util';
 import { assembleDigest } from '../lib/digest-assemble.util';
 import {
     resolveDigestDealFields,
     type DigestDealFields,
 } from '../lib/digest-deal-fields.util';
-import { DigestPresentationsLoader } from './digest-presentations.loader';
-import type { DigestPresentationsPartition } from '../types/digest-presentations.type';
 import {
     DigestListFields,
     resolveDigestListFields,
 } from '../lib/digest-list-fields.util';
-import { assertIsoDate, ttlForDigestDay } from '../lib/digest-period.util';
-import type {
-    DigestCallsPartition,
-    DigestDayPartition,
-    DigestPlannedPartition,
-} from '../types/digest-partition.type';
+import { assertIsoDate } from '../lib/digest-period.util';
+import { formatDigestTimings, stopwatch } from '../lib/digest-timings.util';
 import type { DigestTasksSettingsPort } from '../services/digest-tasks-settings.reader';
-import { DigestPartitionsBuilder } from './digest-partitions.builder';
+import type { DigestDayStorePort } from '../types/digest-day-store.type';
+import { DigestDayPartitionsLoader } from './digest-day-partitions.loader';
 import type { DigestTasksBitrix } from './digest-tasks.loader';
 import { DigestTasksSection } from './digest-tasks.section';
 
@@ -55,10 +42,13 @@ export interface DigestGenerateOptions {
  * редукция по сотрудникам → ответ по запрошенной выборке + сводка по всем.
  *
  * Партиции не зависят от состава сотрудников: любой фильтр отчёта
- * собирается из тех же трёх записей кэша. Звонки — fail-open (warning,
+ * собирается из тех же трёх записей кэша (`DigestDayPartitionsLoader`).
+ * Звонки — из хранилища показателей по дням в режиме портала `on` (то же
+ * решение, что у телефонии отчёта), иначе из Битрикса; fail-open (warning,
  * calls: null): недоступная телефония не должна прятать события дня.
  * Задачи Битрикса («просрочено» и задачи дня рядом с «План CRM») —
- * DigestTasksSection, вне партиций событий.
+ * DigestTasksSection, вне партиций событий. Замер этапов — одна строка
+ * журнала «[digest] …» на генерацию.
  *
  * НЕ Injectable: `new DigestUseCase()` + init(domain, pbx, …) per-domain
  * (правило CLAUDE.md про race condition инстансов битрикса).
@@ -74,14 +64,19 @@ export class DigestUseCase {
     private partitions: DigestPartitionCacheService;
     private results?: ReportResultCacheService;
     private tasksSettings?: DigestTasksSettingsPort;
+    private dayStore?: DigestDayStorePort;
 
-    /** `tasksSettings` нет — задачи дня выключены (tasks: null). */
+    /**
+     * `tasksSettings` нет — задачи дня выключены (tasks: null); `dayStore`
+     * нет — звонки только из Битрикса.
+     */
     async init(
         domain: string,
         pbx: PBXService,
         partitions: DigestPartitionCacheService,
         results?: ReportResultCacheService,
         tasksSettings?: DigestTasksSettingsPort,
+        dayStore?: DigestDayStorePort,
     ): Promise<void> {
         const { portal, PortalModel, bitrix } = await pbx.init(domain);
         if (!portal) throw new Error('Portal not found');
@@ -92,6 +87,7 @@ export class DigestUseCase {
         this.partitions = partitions;
         this.results = results;
         this.tasksSettings = tasksSettings;
+        this.dayStore = dayStore;
         this.fields = resolveDigestListFields(PortalModel);
         this.dealFields = resolveDigestDealFields(PortalModel);
     }
@@ -100,161 +96,61 @@ export class DigestUseCase {
         filters: KpiDigestFiltersDto,
         options: DigestGenerateOptions = {},
     ): Promise<KpiDigestReportDto> {
+        const totalMs = stopwatch();
         const date = assertIsoDate(filters.date);
         const now = options.now ?? new Date();
         const force = options.forceRefresh === true;
         const warnings: string[] = [];
 
-        const day = await this.partition<DigestDayPartition>(
-            buildDigestDayKey(date),
-            KPI_DIGEST_CACHE_GROUPS.DAY,
-            date,
-            now,
-            force,
-            () => this.builder().buildDay(date),
-        );
-        const planned = await this.partition<DigestPlannedPartition>(
-            buildDigestPlannedKey(date),
-            KPI_DIGEST_CACHE_GROUPS.PLANNED,
-            date,
-            now,
-            force,
-            () => this.builder().buildPlanned(date, warnings),
-        );
-        const calls = await this.loadCallsPartition(date, now, force, warnings);
-        const presentations = await this.loadPresentationsPartition(
-            date,
-            now,
-            force,
-            warnings,
-        );
+        const parts = await new DigestDayPartitionsLoader({
+            domain: this.domain,
+            api: this.api,
+            fields: this.fields,
+            dealFields: this.dealFields,
+            cache: this.partitions,
+            store: this.dayStore,
+            logger: this.logger,
+        }).load(date, { now, force }, warnings);
 
-        const { overdue, tasks, tasksMeta } = await new DigestTasksSection({
+        const section = await new DigestTasksSection({
             domain: this.domain,
             bitrix: this.bitrix,
             portalModel: this.portalModel,
             partitions: this.partitions,
             settings: this.tasksSettings,
             logger: this.logger,
-        }).load(date, filters, [day, planned], { now, force }, warnings);
+        }).load(
+            date,
+            filters,
+            [parts.day, parts.planned],
+            { now, force },
+            warnings,
+        );
 
         const report = assembleDigest({
             date,
             departament: filters.departament,
-            day,
-            planned,
-            calls,
-            presentations,
-            overdue,
-            tasks,
-            tasksMeta,
+            day: parts.day,
+            planned: parts.planned,
+            calls: parts.calls,
+            presentations: parts.presentations,
+            overdue: section.overdue,
+            tasks: section.tasks,
+            tasksMeta: section.tasksMeta,
             catalog: this.fields.catalog,
             listId: this.fields.listId,
             warnings,
             generatedAt: new Date().toISOString(),
         });
         await this.writeResult(date, filters, report);
+        this.logger.log(
+            formatDigestTimings(this.domain, date, {
+                ...parts.timings,
+                ...section.timings,
+                totalMs: totalMs(),
+            }),
+        );
         return report;
-    }
-
-    /** Партиция из кэша либо сборка + write-through (truncated — короткий TTL). */
-    private async partition<T extends { truncated: boolean }>(
-        key: string,
-        group: string,
-        date: IsoDate,
-        now: Date,
-        force: boolean,
-        build: () => Promise<T>,
-    ): Promise<T> {
-        if (!force) {
-            const cached = await this.partitions.get<T>(this.domain, key);
-            if (cached) return cached;
-        }
-        const built = await build();
-        await this.partitions.set(
-            this.domain,
-            key,
-            built,
-            built.truncated
-                ? KPI_DIGEST_OPEN_DAY_TTL_SECONDS
-                : ttlForDigestDay(date, now),
-            group,
-        );
-        return built;
-    }
-
-    /** Звонки дня по всему порталу; недоступность телефонии — warning, не ошибка. */
-    private async loadCallsPartition(
-        date: IsoDate,
-        now: Date,
-        force: boolean,
-        warnings: string[],
-    ): Promise<DigestCallsPartition | null> {
-        try {
-            return await this.partition<DigestCallsPartition>(
-                buildDigestCallsKey(date),
-                KPI_DIGEST_CACHE_GROUPS.CALLS,
-                date,
-                now,
-                force,
-                () => this.builder().buildCalls(date),
-            );
-        } catch (error) {
-            const message =
-                error instanceof Error ? error.message : String(error);
-            this.logger.warn(
-                `[${this.domain}] звонки за ${date} недоступны: ${message}`,
-            );
-            warnings.push(
-                `Фактические звонки за ${date} недоступны: ${message}`,
-            );
-            return null;
-        }
-    }
-
-    /**
-     * Презентации и продажи дня (сделки) — fail-open: недоступные сделки не
-     * должны прятать события дня (warning + presentations: null).
-     */
-    private async loadPresentationsPartition(
-        date: IsoDate,
-        now: Date,
-        force: boolean,
-        warnings: string[],
-    ): Promise<DigestPresentationsPartition | null> {
-        try {
-            return await this.partition<DigestPresentationsPartition>(
-                buildDigestPresentationsKey(date),
-                KPI_DIGEST_CACHE_GROUPS.PRESENTATIONS,
-                date,
-                now,
-                force,
-                () =>
-                    new DigestPresentationsLoader(
-                        this.api,
-                        this.dealFields,
-                    ).load(date),
-            );
-        } catch (error) {
-            const message =
-                error instanceof Error ? error.message : String(error);
-            this.logger.warn(
-                `[${this.domain}] презентации за ${date} недоступны: ${message}`,
-            );
-            warnings.push(
-                `Презентации и продажи за ${date} недоступны: ${message}`,
-            );
-            return null;
-        }
-    }
-
-    private builder(): DigestPartitionsBuilder {
-        return new DigestPartitionsBuilder(
-            this.api,
-            this.fields,
-            this.domain,
-            this.logger,
-        );
     }
 
     /** Write-through конверта результата по выборке (воркер, снапшот). */
