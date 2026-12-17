@@ -47,6 +47,7 @@ const makeService = () => {
         { batch: { deal: { set, update } } } as unknown as BitrixService,
         {
             getDealCategoryByCode: () => ({ bitrixId: 31, stages: [] }),
+            getEntityFieldByCode: () => undefined,
         } as unknown as PortalModel,
     );
     return { service, set, update };
@@ -75,7 +76,7 @@ describe('SalesBaseDealService: клиент новой сделки', () => {
      * существующей сделки менеджер мог поставить сам.
      */
     it('обновление существующей сделки не трогает название и контакты', () => {
-        const { service, update } = makeService();
+        const { service } = makeService();
 
         service.queue(
             makeContext({
@@ -86,11 +87,43 @@ describe('SalesBaseDealService: клиент новой сделки', () => {
             }),
         );
 
-        const fields = (
-            update.mock.calls as [string, number, Record<string, unknown>][]
-        )[0][2];
+        const fields = service.pendingUpdate?.fields ?? {};
         expect(fields.TITLE).toBeUndefined();
         expect(fields.CONTACT_ID).toBeUndefined();
         expect(fields.CONTACT_IDS).toBeUndefined();
+    });
+    /*
+     * Обновление существующей сделки не уходит в основную пачку: ошибка базы
+     * на переполненной строке сделки откатила бы задачу и KPI отчёта
+     * (gsv, сделка 143623, 17.12.2026). Его пишет BaseDealUpdateWriter.
+     */
+    it('обновление существующей сделки копится отдельно, в пачку не кладётся', () => {
+        const { service, update, set } = makeService();
+
+        const ref = service.queue(
+            makeContext({
+                currentBaseDeal: {
+                    ID: 110153,
+                    STAGE_ID: 'C31:NEW',
+                } as EventReportContext['currentBaseDeal'],
+            }),
+        );
+
+        expect(ref).toBe('110153');
+        expect(update).not.toHaveBeenCalled();
+        expect(set).not.toHaveBeenCalled();
+        expect(service.pendingUpdate).toMatchObject({
+            dealId: 110153,
+            fields: { STAGE_ID: 'C31:REFINE', UF_CRM_OP_HISTORY: 'отчёт' },
+            survey: [],
+        });
+    });
+
+    it('новая сделка — отдельного обновления нет', () => {
+        const { service } = makeService();
+
+        service.queue(makeContext({}));
+
+        expect(service.pendingUpdate).toBeNull();
     });
 });

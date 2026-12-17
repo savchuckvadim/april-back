@@ -74,10 +74,11 @@ const bitrixRecorder = () => {
 describe('Недозвон: основная сделка', () => {
     it('пишет карточку текущей сделки без стадии, воронки и ответственного', () => {
         const { calls, bitrix } = bitrixRecorder();
-        const id = new SalesBaseDealService(
+        const service = new SalesBaseDealService(
             bitrix as never,
             portal as never,
-        ).queue(
+        );
+        const id = service.queue(
             noCallCtx('presentation', {
                 ID: '100',
                 STAGE_ID: 'C31:WARM',
@@ -86,12 +87,10 @@ describe('Недозвон: основная сделка', () => {
         );
 
         expect(id).toBe('100');
-        expect(calls).toHaveLength(1);
-        expect(calls[0]).toMatchObject({
-            method: 'update',
-            cmd: 'update_base_deal_100',
-        });
-        const fields = calls[0].args[1] as Record<string, unknown>;
+        // Обновление пишется отдельной пачкой (BaseDealUpdateWriter).
+        expect(calls).toEqual([]);
+        expect(service.pendingUpdate?.dealId).toBe(100);
+        const fields = service.pendingUpdate?.fields ?? {};
         expect(fields).not.toHaveProperty('STAGE_ID');
         expect(fields).not.toHaveProperty('CATEGORY_ID');
         expect(fields).not.toHaveProperty('ASSIGNED_BY_ID');
@@ -99,13 +98,15 @@ describe('Недозвон: основная сделка', () => {
 
     it('своей открытой сделки нет — новую не заводит', () => {
         const { calls, bitrix } = bitrixRecorder();
-        const id = new SalesBaseDealService(
+        const service = new SalesBaseDealService(
             bitrix as never,
             portal as never,
-        ).queue(noCallCtx('warm', null));
+        );
+        const id = service.queue(noCallCtx('warm', null));
 
         expect(id).toBeNull();
         expect(calls).toEqual([]);
+        expect(service.pendingUpdate).toBeNull();
     });
 });
 

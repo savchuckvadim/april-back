@@ -27,6 +27,7 @@ import {
     resolveReportBaseDealId,
 } from '../services/lead/event-report-lead-closing.service';
 import { SET_BASE_DEAL_CMD } from '../services/deal/sales-base-deal.service';
+import { BaseDealUpdateWriter } from '../services/deal/base-deal-update/base-deal-update.writer';
 import { findBatchResult } from '../../shared/bitrix/prepare-batch-results.util';
 import { EventReportLeadRequestSyncService } from '../services/lead/event-report-lead-request-sync.service';
 import { EventReportReturnToTmcService } from '../services/return-to-tmc/event-report-return-to-tmc.service';
@@ -218,6 +219,12 @@ export class EventReportUseCase {
         // ядра не выполняется. Полный ответ (флаши буфера + хвостовой вызов)
         // читает координатор сайд-очередей — id созданной план-задачи.
         const batchResults = await batch.send();
+        // Существующая основная — своей пачкой, до чтения её стадии ниже
+        // (закрытие лидов): переполненная строка сделки больше не откатывает
+        // задачу и KPI отчёта, а запись повторяется урезанной.
+        await new BaseDealUpdateWriter(bitrix, dto.domain).write(
+            deals.baseDealUpdate,
+        );
         // Уникальные KPI с кодом от сделки, созданной этой пачкой, — второй
         // волной, с её реальным номером (см. flushDeferredUnique).
         await kpiFlow.flushDeferredUnique(batchResults);
