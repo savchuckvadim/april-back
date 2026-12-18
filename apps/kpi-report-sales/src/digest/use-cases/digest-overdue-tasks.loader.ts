@@ -1,5 +1,4 @@
 import type { Logger } from '@nestjs/common';
-import type { ETimeZone } from '@lib/shared/lib/date';
 import {
     buildReportUsersKey,
     KpiTasksCounter,
@@ -24,12 +23,11 @@ import {
 } from '../../shared/lib/month-segments.util';
 
 /**
- * Портал снимка: домен, часовой пояс, группа задач обзвона (не задана у
- * портала явно — undefined).
+ * Портал снимка: домен и группа задач обзвона (не задана у портала явно —
+ * undefined). Пояс не нужен: число считает Битрикс по фильтру.
  */
 export interface DigestOverduePortal {
     domain: string;
-    timezone: ETimeZone;
     taskGroupId: number | undefined;
 }
 

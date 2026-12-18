@@ -72,14 +72,6 @@ export function isReportTaskOverdue(task: ReportTaskRow, now: number): boolean {
     return task.deadlineAt < now;
 }
 
-/** «Просрочено сейчас»: не закрыта и срок прошёл (снимок дайджеста). */
-export function isReportTaskOverdueNow(
-    task: ReportTaskRow,
-    now: number,
-): boolean {
-    return !task.closed && task.deadlineAt !== null && task.deadlineAt < now;
-}
-
 /** Строки ответа команды `tasks.task.list` (`{ tasks: [...] }`). */
 export function reportTaskRowsOf(raw: unknown): Record<string, unknown>[] {
     const tasks = (raw as { tasks?: unknown } | null)?.tasks;

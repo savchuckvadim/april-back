@@ -76,7 +76,6 @@ export type {
     KpiTasksRawResult,
 } from './use-cases/kpi-tasks.reader';
 export {
-    isReportTaskOverdueNow,
     REPORT_TASK_CLOSED_STATUSES,
     REPORT_TASK_SELECT,
     reportTaskRowOf,

@@ -25,13 +25,11 @@ import type {
     DigestTasksSectionTimings,
     DigestTasksStats,
 } from '../types/digest-timings.type';
-import {
-    DigestOverdueTasksLoader,
-    type DigestOverduePortal,
-} from './digest-overdue-tasks.loader';
+import { DigestOverdueTasksLoader } from './digest-overdue-tasks.loader';
 import {
     DigestTasksLoader,
     type DigestTasksBitrix,
+    type DigestTasksPortal,
 } from './digest-tasks.loader';
 
 /** Всё, что секции нужно от дайджеста одного портала. */
@@ -162,7 +160,7 @@ export class DigestTasksSection {
     }
 
     /** Портал читается только когда задачи действительно считаются. */
-    private portal(): DigestOverduePortal {
+    private portal(): DigestTasksPortal {
         return {
             domain: this.ctx.domain,
             timezone: this.ctx.portalModel.getTimezone(),

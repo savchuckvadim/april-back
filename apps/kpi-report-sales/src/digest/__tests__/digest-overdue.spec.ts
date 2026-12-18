@@ -1,5 +1,4 @@
 import { Logger } from '@nestjs/common';
-import { ETimeZone } from '@lib/shared/lib/date';
 import type { IBitrixBatchResponseResult } from '@/modules/bitrix/core/interface/bitrix-api-http.intterface';
 import type { IsoDate } from '../../shared/lib/month-segments.util';
 import type { DigestPartitionCacheService } from '../cache/digest-partition-cache.service';
@@ -17,7 +16,6 @@ const NOW = new Date(2026, 11, 10, 12, 0, 0);
 const TODAY = '2026-12-10' as IsoDate;
 const PORTAL: DigestOverduePortal = {
     domain: 'a.bitrix24.ru',
-    timezone: ETimeZone.EUROPE_MOSCOW,
     taskGroupId: 41,
 };
 
