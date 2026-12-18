@@ -180,6 +180,8 @@ describe('деньги', () => {
         ['100 руб.', 100],
         // «₽» после CSV в Windows-1251 (garantservisvoronezh, 17.12.2026)
         ['54 000,00 ?', 54000],
+        ['267 435 ?', 267435],
+        ['? 198 000', 198000],
         ['', null],
     ])('«%s» → %s', (raw, expected) => {
         expect(parseAmount(raw)).toBe(expected);
@@ -187,6 +189,8 @@ describe('деньги', () => {
 
     it('мусор → NaN', () => {
         expect(parseAmount('договорная')).toBeNaN();
+        // «?» внутри числа — не знак валюты, а потерянный символ
+        expect(parseAmount('12?34')).toBeNaN();
     });
 
     it.each([
