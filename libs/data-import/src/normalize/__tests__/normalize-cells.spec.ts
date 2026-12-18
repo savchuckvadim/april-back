@@ -178,6 +178,8 @@ describe('деньги', () => {
         ['12 500', 12500],
         ['1\u00a0200,50', 1200.5],
         ['100 руб.', 100],
+        // «₽» после CSV в Windows-1251 (garantservisvoronezh, 17.12.2026)
+        ['54 000,00 ?', 54000],
         ['', null],
     ])('«%s» → %s', (raw, expected) => {
         expect(parseAmount(raw)).toBe(expected);

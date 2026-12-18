@@ -42,11 +42,14 @@ export function parseCurrency(
  * Если есть и точка, и запятая — десятичный тот, что правее. Один и тот же
  * знак несколько раз — разделитель тысяч. Одна запятая — десятичная
  * (русский Excel), одна точка — тоже.
+ *
+ * «?» — знак рубля после сохранения из Excel в CSV в кодировке Windows-1251:
+ * «₽» в ней нет, и «54 000,00 ₽» приходит как «54 000,00 ?».
  */
 export function parseAmount(raw: string | null | undefined): number | null {
     const text = String(raw ?? '')
         .replace(/\s/g, '')
-        .replace(/(руб\.?|р\.|₽|rub|\$|€|usd|eur)/gi, '');
+        .replace(/(руб\.?|р\.|₽|rub|\$|€|usd|eur|\?)/gi, '');
     if (!text) return null;
     if (!/^-?[\d.,]+$/.test(text)) return Number.NaN;
 
