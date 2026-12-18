@@ -26,6 +26,9 @@ export const isClosedReportPeriod = (
     now: Date,
 ): boolean => toIsoInclusive < `${monthOf(now)}-01`;
 
+/** Длина «YYYY-MM» в дате YYYY-MM-DD. */
+const MONTH_PREFIX_LENGTH = 7;
+
 /** Откуда числа результата: режим хранилища портала и источник. */
 export interface ReportResultSource {
     /** Портал в режиме хранилища показателей по дням `on` (хвост ключа). */
@@ -49,15 +52,17 @@ export const reportResultTtlFor = (
         : reportResultTtlSeconds(toIsoInclusive, now);
 
 /**
- * «Просрочено (задачи)» периода закрыто, когда период кончился раньше
- * сегодняшнего дня портала (`today` — YYYY-MM-DD по поясу портала): сроки
- * всех его задач уже прошли, число меняется только правкой задним числом
- * (перенос срока, удаление) — её покажет «Пересчитать».
+ * «Просрочено (задачи)» периода замораживается, только когда период
+ * целиком лежит в прошлых месяцах: последний день раньше 1-го числа
+ * текущего месяца по поясу портала (`today` — YYYY-MM-DD портала). Это то
+ * же правило «закрытых месяцев до «Пересчитать»», что у конверта отчёта.
+ * Период текущего месяца (хоть кончился вчера) не замораживается: сроки
+ * задач переносят постоянно, и свежий перенос должен быть виден сразу.
  */
 export const isClosedTasksOverduePeriod = (
     toIsoInclusive: IsoDate,
     today: string,
-): boolean => toIsoInclusive < today;
+): boolean => toIsoInclusive < `${today.slice(0, MONTH_PREFIX_LENGTH)}-01`;
 
 /** TTL результата в секундах: долгий для закрытого периода, иначе буфер. */
 export const reportResultTtlSeconds = (

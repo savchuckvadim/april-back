@@ -286,14 +286,14 @@ export class ReportKpiUseCase {
             groupId: () => this.portalModel.getConfiguredSalesTaskGroupId(),
         });
         const read = (bitrixOf: () => Promise<KpiReportExtrasBitrix>) =>
-            cached.through(async () =>
-                this.extrasLoader(await bitrixOf()).tasksOverdue(
-                    departament,
-                    period,
-                    plan.columns,
-                    now,
-                ),
-            );
+            cached.through(async () => {
+                const cells: ReportTruncatedCells = new Set<string>();
+                const counts = await this.extrasLoader(
+                    await bitrixOf(),
+                ).tasksOverdue(departament, period, plan.columns, now, cells);
+                cells.forEach(cell => this.truncated.add(cell));
+                return { counts, truncated: cells.size > 0 };
+            });
         return new KpiTasksOverdueFlight({
             parallel: async () =>
                 enabled

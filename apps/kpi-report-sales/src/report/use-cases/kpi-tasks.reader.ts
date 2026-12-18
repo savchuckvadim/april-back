@@ -75,6 +75,12 @@ export interface KpiTasksRawResult {
     truncatedUserIds: string[];
 }
 
+/** Задачи по сотрудникам в отчётном виде и кого обрезал предохранитель. */
+export interface KpiTasksReportRows {
+    rows: Map<string, ReportTaskRow[]>;
+    truncatedUserIds: string[];
+}
+
 /** Поток чтения: сотрудник × выборка, курсор `>ID`. */
 interface TasksStream {
     userId: string;
@@ -114,7 +120,15 @@ export class KpiTasksReader {
 
     /** userId → задачи сотрудника (отчётный select). */
     async load(query: KpiTasksQuery): Promise<Map<string, ReportTaskRow[]>> {
-        const { tasks } = await this.loadRaw(
+        return (await this.loadReport(query)).rows;
+    }
+
+    /**
+     * userId → задачи сотрудника (отчётный select) и у кого выборка упёрлась
+     * в предохранитель страниц (число по нему занижено).
+     */
+    async loadReport(query: KpiTasksQuery): Promise<KpiTasksReportRows> {
+        const { tasks, truncatedUserIds } = await this.loadRaw(
             query,
             [query],
             REPORT_TASK_SELECT,
@@ -129,7 +143,7 @@ export class KpiTasksReader {
                 }),
             );
         }
-        return rows;
+        return { rows, truncatedUserIds };
     }
 
     /**

@@ -1,20 +1,24 @@
+import { Logger } from '@nestjs/common';
 import type { KpiEventFactRecord } from '@lib/kpi-day-store';
+import { ETimeZone } from '@lib/shared/lib/date';
 import type { IBitrixBatchResponseResult } from '@/modules/bitrix/core/interface/bitrix-api-http.intterface';
 import type { StoredReportFacts } from '../../day-store/lib/stored-report.util';
 import { normalizeReportPeriod } from '../../shared/lib/date-util';
 import { KpiTasksOverdueCache } from '../cache/kpi-tasks-overdue.cache';
 import type { ReportGetFiltersDto } from '../dto/kpi-report-request.dto';
+import { REPORT_TASKS_OVERDUE_COLUMN } from '../lib/report-extra-columns.util';
 import {
     KpiReportExtrasLoader,
     type KpiTasksOverdueCounts,
 } from '../use-cases/kpi-report-extras.loader';
 import { ReportKpiUseCase } from '../use-cases/kpi-report.use-case';
+import { KpiTasksReader } from '../use-cases/kpi-tasks.reader';
 
 /**
- * «Просрочено (задачи)» закрытого периода хранится своей записью кэша до
- * «Пересчитать» (долгий TTL, как закрытые месяцы); период с сегодняшним
- * днём — без кэша, как раньше; конверт отчёта из хранилища остаётся
- * буфером (его TTL не продлевается).
+ * «Просрочено (задачи)» периода целиком в прошлых месяцах хранится своей
+ * записью кэша до «Пересчитать» (долгий TTL, как закрытые месяцы); период
+ * текущего месяца — без кэша, как раньше; чтение с обрезкой не кэшируется;
+ * конверт отчёта из хранилища остаётся буфером (его TTL не продлевается).
  */
 
 const DOMAIN = 'example.bitrix24.ru';
@@ -206,25 +210,25 @@ describe('ReportKpiUseCase: «Просрочено (задачи)» закрыт
         });
     });
 
-    it('период с сегодняшним днём — без своего кэша, задачи читаются каждый раз', async () => {
-        const { useCase, tasks, cache } = await setup();
+    it.each([
+        ['с сегодняшним днём', '2026-12-18'],
+        ['текущего месяца, кончившийся вчера', '2026-12-17'],
+    ])(
+        'период %s — без своего кэша, задачи читаются каждый раз',
+        async (_title, to) => {
+            const { useCase, tasks, cache } = await setup();
 
-        await useCase.generateKpiReport(
-            filters('2026-12-01', '2026-12-18'),
-            NOW,
-        );
-        await useCase.generateKpiReport(
-            filters('2026-12-01', '2026-12-18'),
-            NOW,
-        );
+            await useCase.generateKpiReport(filters('2026-12-01', to), NOW);
+            await useCase.generateKpiReport(filters('2026-12-01', to), NOW);
 
-        expect(tasks).toHaveBeenCalledTimes(2);
-        expect(
-            [...cache.entries.keys()].some(key =>
-                key.includes('tasks-overdue'),
-            ),
-        ).toBe(false);
-    });
+            expect(tasks).toHaveBeenCalledTimes(2);
+            expect(
+                [...cache.entries.keys()].some(key =>
+                    key.includes('tasks-overdue'),
+                ),
+            ).toBe(false);
+        },
+    );
 });
 
 describe('KpiTasksOverdueCache', () => {
@@ -237,25 +241,43 @@ describe('KpiTasksOverdueCache', () => {
         enabled: patch.enabled ?? true,
         groupId: () => ('groupId' in patch ? patch.groupId : 89),
     });
-    const read = () => Promise.resolve(new Map([['1', 2]]));
+    const read = (truncated = false) =>
+        Promise.resolve({ counts: new Map([['1', 2]]), truncated });
 
-    it('вчерашний день портала — уже закрыт; сегодняшний — нет', async () => {
+    it('замораживается только период целиком в прошлых месяцах; кончившийся вчера в текущем месяце — нет', async () => {
         const cache = memoryCache();
-        const closed = new KpiTasksOverdueCache(cache as never, {
+        const lastMonth = new KpiTasksOverdueCache(cache as never, {
+            ...target(),
+            period: normalizeReportPeriod('2026-11-01', '2026-11-30'),
+        });
+        const yesterday = new KpiTasksOverdueCache(cache as never, {
             ...target(),
             period: normalizeReportPeriod('2026-12-17', '2026-12-17'),
         });
-        const open = new KpiTasksOverdueCache(cache as never, {
+        const crossing = new KpiTasksOverdueCache(cache as never, {
             ...target(),
-            period: normalizeReportPeriod('2026-12-18', '2026-12-18'),
+            period: normalizeReportPeriod('2026-11-20', '2026-12-05'),
         });
 
-        await closed.through(read);
-        await open.through(read);
+        await lastMonth.through(() => read());
+        await yesterday.through(() => read());
+        await crossing.through(() => read());
 
         expect([...cache.entries.keys()]).toEqual([
-            'v3:tasks-overdue:2026-12-17_2026-12-17:1:g89',
+            'v3:tasks-overdue:2026-11-01_2026-11-30:1:g89',
         ]);
+    });
+
+    it('чтение с обрезкой (предохранитель страниц) в кэш не кладётся', async () => {
+        const cache = memoryCache();
+
+        const counts = await new KpiTasksOverdueCache(
+            cache as never,
+            target(),
+        ).through(() => read(true));
+
+        expect(counts).toEqual(new Map([['1', 2]]));
+        expect(cache.entries.size).toBe(0);
     });
 
     it('группа обзвона не задана или колонки нет — не кэшируем', async () => {
@@ -264,11 +286,11 @@ describe('KpiTasksOverdueCache', () => {
         await new KpiTasksOverdueCache(
             cache as never,
             target({ groupId: undefined }),
-        ).through(read);
+        ).through(() => read());
         await new KpiTasksOverdueCache(
             cache as never,
             target({ enabled: false }),
-        ).through(read);
+        ).through(() => read());
 
         expect(cache.getEnvelope).not.toHaveBeenCalled();
         expect(cache.entries.size).toBe(0);
@@ -280,7 +302,47 @@ describe('KpiTasksOverdueCache', () => {
         cache.setReady.mockRejectedValueOnce(new Error('redis down'));
 
         await expect(
-            new KpiTasksOverdueCache(cache as never, target()).through(read),
+            new KpiTasksOverdueCache(cache as never, target()).through(() =>
+                read(),
+            ),
         ).resolves.toEqual(new Map([['1', 2]]));
+    });
+});
+
+describe('KpiReportExtrasLoader.tasksOverdue: обрезка', () => {
+    afterEach(() => jest.restoreAllMocks());
+
+    it('сотрудник, упёршийся в предохранитель страниц, — ячейкой «занижено»', async () => {
+        jest.spyOn(KpiTasksReader.prototype, 'loadReport').mockResolvedValue({
+            rows: new Map([['1', []]]),
+            truncatedUserIds: ['1'],
+        });
+        const cells = new Set<string>();
+
+        await new KpiReportExtrasLoader(
+            { batch: { task: { getList: jest.fn() } }, api: {} } as never,
+            {
+                domain: DOMAIN,
+                timezone: () => ETimeZone.EUROPE_MOSCOW,
+                taskGroupId: () => 89,
+            },
+            new Logger('test'),
+        ).tasksOverdue(
+            [{ ID: '1', NAME: '', LAST_NAME: '' }],
+            normalizeReportPeriod('2026-11-01', '2026-11-30'),
+            [
+                {
+                    kind: 'tasks',
+                    innerCode: REPORT_TASKS_OVERDUE_COLUMN.innerCode,
+                    name: REPORT_TASKS_OVERDUE_COLUMN.name,
+                },
+            ] as never,
+            NOW,
+            cells,
+        );
+
+        expect([...cells]).toEqual([
+            `1:${REPORT_TASKS_OVERDUE_COLUMN.innerCode}`,
+        ]);
     });
 });

@@ -15,7 +15,11 @@ import {
 } from '../lib/report-main-filter.util';
 import type { ReportRowColumn } from '../lib/report-row.util';
 import { isReportTaskOverdue } from '../lib/report-tasks-overdue.util';
-import type { ReportTruncatedCells } from '../lib/report-truncation.util';
+import { REPORT_TASKS_OVERDUE_COLUMN } from '../lib/report-extra-columns.util';
+import {
+    reportCellKey,
+    type ReportTruncatedCells,
+} from '../lib/report-truncation.util';
 import {
     KpiBreakdownCalculator,
     type KpiBreakdownCounts,
@@ -175,12 +179,15 @@ export class KpiReportExtrasLoader {
      * «Просрочено (задачи)»: задачи группы обзвона сотрудника со сроком в
      * периоде, закрытые позже срока или не закрытые после срока. Группа
      * обзвона у портала не задана — в Битрикс не ходим: предупреждение и 0.
+     * Сотрудники, у которых выборка упёрлась в предохранитель страниц, —
+     * ячейкой в `truncated` (число занижено).
      */
     async tasksOverdue(
         departament: readonly BXUserDto[],
         period: NormalizedReportPeriod,
         columns: readonly ReportRowColumn[],
         now: Date,
+        truncated?: ReportTruncatedCells,
     ): Promise<KpiTasksOverdueCounts> {
         const counts: KpiTasksOverdueCounts = new Map();
         if (!hasTasksOverdueColumn(columns)) return counts;
@@ -191,17 +198,22 @@ export class KpiReportExtrasLoader {
             );
             return counts;
         }
-        const tasks = await new KpiTasksReader(
+        const { rows: tasks, truncatedUserIds } = await new KpiTasksReader(
             this.bitrix,
             this.portal.timezone(),
             this.logger,
-        ).load({
+        ).loadReport({
             domain: this.portal.domain,
             departament,
             groupId,
             deadlineFrom: period.fromIso,
             deadlineTo: period.toIsoExclusive,
         });
+        for (const userId of truncatedUserIds) {
+            truncated?.add(
+                reportCellKey(userId, REPORT_TASKS_OVERDUE_COLUMN.innerCode),
+            );
+        }
         for (const [userId, rows] of tasks) {
             counts.set(
                 userId,

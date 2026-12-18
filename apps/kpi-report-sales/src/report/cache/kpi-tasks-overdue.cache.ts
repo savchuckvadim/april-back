@@ -31,16 +31,24 @@ export interface KpiTasksOverdueCacheTarget {
     groupId: () => number | undefined;
 }
 
+/** Чтение «Просрочено (задачи)»: числа и упёрлось ли оно в предохранитель. */
+export interface KpiTasksOverdueReadResult {
+    counts: KpiTasksOverdueCounts;
+    /** У кого-то задачи прочитаны не все — число занижено, в кэш не кладём. */
+    truncated: boolean;
+}
+
 /**
- * «Просрочено (задачи)» закрытого периода — своя запись кэша, отдельно от
+ * «Просрочено (задачи)» закрытых месяцев — своя запись кэша, отдельно от
  * конверта отчёта: конверт из хранилища живёт буфером (числа событий
  * хранилище обновляет само), а живое чтение задач — самое долгое место
- * отчёта (на Воронеже 17 с при событиях за 1 с). Период кончился раньше
- * сегодняшнего дня портала — число хранится как закрытые месяцы отчёта
+ * отчёта (на Воронеже 17 с при событиях за 1 с). Период целиком в прошлых
+ * месяцах (по поясу портала) — число хранится как закрытые месяцы отчёта
  * (KPI_CLOSED_PERIOD_TTL_SECONDS), до «Пересчитать» (`force` перечитывает
- * и перезаписывает). Период с сегодняшним днём — как раньше, без кэша.
- * Сбой кэша — не сбой отчёта: чтение — промах, запись — warn. Не
- * @Injectable: создаётся расчётом отчёта.
+ * и перезаписывает). Период текущего месяца — как раньше, без кэша. Чтение
+ * с обрезкой (предохранитель страниц) не кэшируется. Сбой кэша — не сбой
+ * отчёта: чтение — промах, запись — warn. Не @Injectable: создаётся
+ * расчётом отчёта.
  */
 export class KpiTasksOverdueCache {
     private readonly logger = new Logger(KpiTasksOverdueCache.name);
@@ -52,12 +60,12 @@ export class KpiTasksOverdueCache {
         private readonly target: KpiTasksOverdueCacheTarget,
     ) {}
 
-    /** Число из кэша закрытого периода либо `read` (и запись в кэш). */
+    /** Число из кэша закрытых месяцев либо `read` (и запись в кэш). */
     async through(
-        read: () => Promise<KpiTasksOverdueCounts>,
+        read: () => Promise<KpiTasksOverdueReadResult>,
     ): Promise<KpiTasksOverdueCounts> {
         const key = this.cache ? this.key() : null;
-        if (!this.cache || !key) return read();
+        if (!this.cache || !key) return (await read()).counts;
         const { domain, force } = this.target;
         if (!force) {
             const hit = await this.cache
@@ -66,7 +74,8 @@ export class KpiTasksOverdueCache {
             if (hit?.status === 'ready')
                 return new Map(Object.entries(hit.data));
         }
-        const counts = await read();
+        const { counts, truncated } = await read();
+        if (truncated) return counts;
         await this.cache
             .setReady<StoredCounts>(
                 KPI_REPORT_CACHE_APP,
@@ -83,7 +92,7 @@ export class KpiTasksOverdueCache {
         return counts;
     }
 
-    /** Ключ закрытого периода; открытый, без колонки или без группы — null. */
+    /** Ключ закрытых месяцев; текущий месяц, без колонки или группы — null. */
     private key(): string | null {
         const { domain, period, now, enabled } = this.target;
         if (!enabled) return null;
