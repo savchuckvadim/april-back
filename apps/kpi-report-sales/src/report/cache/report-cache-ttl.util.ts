@@ -48,6 +48,17 @@ export const reportResultTtlFor = (
         ? KPI_RESULT_TTL_SECONDS
         : reportResultTtlSeconds(toIsoInclusive, now);
 
+/**
+ * «Просрочено (задачи)» периода закрыто, когда период кончился раньше
+ * сегодняшнего дня портала (`today` — YYYY-MM-DD по поясу портала): сроки
+ * всех его задач уже прошли, число меняется только правкой задним числом
+ * (перенос срока, удаление) — её покажет «Пересчитать».
+ */
+export const isClosedTasksOverduePeriod = (
+    toIsoInclusive: IsoDate,
+    today: string,
+): boolean => toIsoInclusive < today;
+
 /** TTL результата в секундах: долгий для закрытого периода, иначе буфер. */
 export const reportResultTtlSeconds = (
     toIsoInclusive: IsoDate,

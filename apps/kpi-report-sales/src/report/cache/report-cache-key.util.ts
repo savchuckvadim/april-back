@@ -25,6 +25,7 @@ import type { IsoDate } from '../../shared/lib/month-segments.util';
 import {
     CALLING_STAT_CACHE_VERSION,
     KPI_REPORT_CACHE_VERSION,
+    KPI_REPORT_KEY_TASKS_OVERDUE,
     KPI_REPORT_KEY_VARIANT_BREAKDOWNS,
     KPI_REPORT_KEY_VARIANT_DECISION_CALLS,
     KPI_REPORT_KEY_VARIANT_DUE,
@@ -143,6 +144,20 @@ export const buildKpiReportResultKey = (
     ) +
     variantSuffix(variant) +
     dayStoreSuffix(dayStore);
+
+/**
+ * «Просрочено (задачи)» закрытого периода — отдельно от конверта отчёта
+ * (у конверта свои правила TTL): период, выборка, группа обзвона портала
+ * (сменили группу — другой ключ).
+ */
+export const buildKpiTasksOverdueKey = (
+    fromIso: IsoDate,
+    toIsoInclusive: IsoDate,
+    usersKey: string,
+    groupId: number,
+): string =>
+    `${KPI_REPORT_CACHE_VERSION}:${KPI_REPORT_KEY_TASKS_OVERDUE}:` +
+    `${fromIso}_${toIsoInclusive}:${usersKey}:g${groupId}`;
 
 export const buildCallingStatResultKey = (
     fromIso: IsoDate,

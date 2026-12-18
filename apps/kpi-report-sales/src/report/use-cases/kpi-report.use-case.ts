@@ -19,6 +19,7 @@ import {
 } from '../../shared/lib/date-util';
 import { ReportResultCacheService } from '../cache/report-result-cache.service';
 import { writeKpiReportResult } from '../cache/kpi-report-result.writer';
+import { KpiTasksOverdueCache } from '../cache/kpi-tasks-overdue.cache';
 import type { ReportResultSource } from '../cache/report-cache-ttl.util';
 import { KPI_REPORT_BATCH_CONTEXT } from '../constants/report-queue.const';
 import {
@@ -143,7 +144,13 @@ export class ReportKpiUseCase {
             this.portalKPIList?.bitrixfields,
             this.view,
         );
-        const overdue = this.tasksOverdue(departament, period, plan, now);
+        const overdue = this.tasksOverdue(
+            departament,
+            period,
+            plan,
+            now,
+            request.forceRefresh === true,
+        );
         // Режим хранилища — из задачи (воркер), иначе — из настройки портала.
         const dayStore =
             request.dayStore ?? (await this.store?.isOn(this.domain)) ?? false;
@@ -258,27 +265,43 @@ export class ReportKpiUseCase {
      * с путём хранилища — СВОИМ экземпляром: путь Битрикса может начаться,
      * пока чтение идёт, и пачки батча одного экземпляра смешались бы
      * (колонки нет — без init). Путь Битрикса — как на проде: основной
-     * экземпляр, после батча.
+     * экземпляр, после батча. Закрытый период — из своего кэша
+     * (`KpiTasksOverdueCache`): тогда в Битрикс не ходим вовсе.
      */
     private tasksOverdue(
         departament: readonly BXUserDto[],
         period: NormalizedReportPeriod,
         plan: ReportColumnsPlan,
         now: Date,
+        force: boolean,
     ): KpiTasksOverdueFlight {
-        const read = (bitrix: KpiReportExtrasBitrix) =>
-            this.extrasLoader(bitrix).tasksOverdue(
-                departament,
-                period,
-                plan.columns,
-                now,
+        const enabled = hasTasksOverdueColumn(plan.columns);
+        const cached = new KpiTasksOverdueCache(this.cache, {
+            domain: this.domain,
+            period,
+            departament,
+            now,
+            force,
+            enabled,
+            groupId: () => this.portalModel.getConfiguredSalesTaskGroupId(),
+        });
+        const read = (bitrixOf: () => Promise<KpiReportExtrasBitrix>) =>
+            cached.through(async () =>
+                this.extrasLoader(await bitrixOf()).tasksOverdue(
+                    departament,
+                    period,
+                    plan.columns,
+                    now,
+                ),
             );
         return new KpiTasksOverdueFlight({
             parallel: async () =>
-                hasTasksOverdueColumn(plan.columns)
-                    ? read((await this.pbx.init(this.domain)).bitrix)
+                enabled
+                    ? read(
+                          async () => (await this.pbx.init(this.domain)).bitrix,
+                      )
                     : new Map(),
-            inline: () => read(this.bitrix),
+            inline: () => read(() => Promise.resolve(this.bitrix)),
         });
     }
 

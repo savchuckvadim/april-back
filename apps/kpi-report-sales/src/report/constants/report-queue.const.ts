@@ -46,6 +46,12 @@ export const KPI_REPORT_KEY_VARIANT_DECISION_CALLS = 'dc' as const;
 export const KPI_REPORT_KEY_VARIANT_TASKS_OVERDUE = 'to' as const;
 
 /**
+ * Вид записи кэша «Просрочено (задачи)» закрытого периода (отдельно от
+ * конверта отчёта, `buildKpiTasksOverdueKey`).
+ */
+export const KPI_REPORT_KEY_TASKS_OVERDUE = 'tasks-overdue' as const;
+
+/**
  * Хвост ключа отчёта с колонками «Взято в работу» (report_view_taken_to_work;
  * коммерция не по умолчанию — за хвостом её коды) и «На решение»
  * (report_view_sent_to_decision). Без настроек ключ прежний.
