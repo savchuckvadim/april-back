@@ -60,10 +60,11 @@ export {
     REPORT_LOWER_IS_BETTER_CODES,
     REPORT_TASKS_OVERDUE_COLUMN,
 } from './lib/report-extra-columns.util';
-// Читатель задач группы обзвона и правило «просрочено сейчас» — для
-// счётчика «просрочено» дайджеста (снимок на момент запроса) и задач дня
-// дайджеста (несколько выборок одним проходом, свой select).
+// Читатель задач группы обзвона — для задач дня дайджеста (несколько
+// выборок одним проходом, свой select); счётчик задач по сотрудникам (total
+// одной командой) — для «просрочено сейчас» дайджеста.
 export { KpiTasksReader } from './use-cases/kpi-tasks.reader';
+export { KpiTasksCounter } from './use-cases/kpi-tasks.counter';
 export type {
     KpiTasksBitrix,
     KpiTasksRange,

@@ -2,13 +2,13 @@ import type { Logger } from '@nestjs/common';
 import type { ETimeZone } from '@lib/shared/lib/date';
 import {
     buildReportUsersKey,
-    isReportTaskOverdueNow,
-    KpiTasksReader,
+    KpiTasksCounter,
     type KpiTasksBitrix,
 } from '../../report';
 import { buildDigestOverdueKey } from '../cache/digest-cache-key.util';
 import {
     KPI_DIGEST_CACHE_GROUPS,
+    KPI_DIGEST_OVERDUE_BATCH_CONTEXT,
     KPI_DIGEST_OVERDUE_TTL_SECONDS,
 } from '../constants/digest.const';
 import type { DigestPartitionCacheService } from '../cache/digest-partition-cache.service';
@@ -36,8 +36,10 @@ export interface DigestOverduePortal {
 /**
  * «Просрочено» дайджеста — снимок на момент запроса: открытые задачи группы
  * обзвона портала (не «ждёт контроля» и не «завершена») со сроком раньше
- * «сейчас», по ответственным. Читатель — общий с колонкой отчёта
- * «Просрочено (задачи)» (`KpiTasksReader`). Снимок не зависит от дня, поэтому
+ * «сейчас», по ответственным. Число — total одной команды на сотрудника
+ * (`KpiTasksCounter`, пачки по 50 последовательно): до 18.12 задачи
+ * выкачивались постранично (на Воронеже 3 отдела — 70 с и предохранитель
+ * 2000 задач, число занижалось), теперь ~2 с. Снимок не зависит от дня, поэтому
  * лежит вне партиций дня: свой ключ по составу сотрудников и короткий TTL —
  * повторные запросы в пределах TTL Битрикс не дёргают, forceRefresh —
  * перечитывает. Сборка — под замком «уже считается» по ключу снимка
@@ -124,6 +126,10 @@ export class DigestOverdueTasksLoader {
         });
     }
 
+    /**
+     * Число открытых задач со сроком раньше «сейчас» — total команды на
+     * сотрудника (`KpiTasksCounter`), без выкачки самих задач.
+     */
     private async read(
         portal: DigestOverduePortal & { taskGroupId: number },
         userIds: readonly number[],
@@ -133,25 +139,21 @@ export class DigestOverdueTasksLoader {
         if (!userIds.length) {
             return { byUser, builtAt: now.toISOString() };
         }
-        const tasks = await new KpiTasksReader(
-            this.bitrix,
-            portal.timezone,
-            this.logger,
-        ).load({
-            domain: portal.domain,
-            departament: userIds.map(id => ({
-                ID: String(id),
-                NAME: '',
-                LAST_NAME: '',
-            })),
-            groupId: portal.taskGroupId,
-            deadlineTo: now.toISOString(),
-            openOnly: true,
-        });
-        for (const [userId, rows] of tasks) {
-            const count = rows.filter(task =>
-                isReportTaskOverdueNow(task, now.valueOf()),
-            ).length;
+        const counts = await new KpiTasksCounter(this.bitrix).count(
+            {
+                domain: portal.domain,
+                departament: userIds.map(id => ({
+                    ID: String(id),
+                    NAME: '',
+                    LAST_NAME: '',
+                })),
+                groupId: portal.taskGroupId,
+                deadlineTo: now.toISOString(),
+                openOnly: true,
+            },
+            KPI_DIGEST_OVERDUE_BATCH_CONTEXT,
+        );
+        for (const [userId, count] of counts) {
             if (count > 0) byUser[userId] = count;
         }
         return { byUser, builtAt: now.toISOString() };

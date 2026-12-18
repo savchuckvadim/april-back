@@ -247,3 +247,7 @@ export const KPI_DIGEST_PLAN_ACTION_CODES = [
 
 /** Контекст для сообщений об ошибках полноты батча. */
 export const KPI_DIGEST_BATCH_CONTEXT = 'дайджест дня' as const;
+
+/** Контекст сообщений о полноте батча счётчиков «просрочено сейчас». */
+export const KPI_DIGEST_OVERDUE_BATCH_CONTEXT =
+    'дайджест дня: просрочено сейчас' as const;
