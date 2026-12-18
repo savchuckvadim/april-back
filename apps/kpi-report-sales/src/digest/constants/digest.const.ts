@@ -159,6 +159,12 @@ export const KPI_DIGEST_HOURS_IN_DAY = 24;
 /** Тег строки замера этапов дайджеста. */
 export const KPI_DIGEST_LOG_TAG = '[digest]' as const;
 
+/** Причина запуска генерации в журнале (поллинг и автообновление — «обычный»). */
+export const KPI_DIGEST_RUN_KINDS = {
+    normal: 'обычный',
+    force: '«Пересчитать»',
+} as const;
+
 /** Откуда взяты данные этапа (в строке замера). */
 export const KPI_DIGEST_SOURCES = {
     /** Хранилище показателей по дням (режим портала `on`). */

@@ -54,6 +54,8 @@ export interface DigestTasksSectionResult {
     tasksMeta: KpiDigestTasksMetaDto;
     /** Замер: «просрочено» и задачи дня (мс, задач и вызовов истории). */
     timings: DigestTasksSectionTimings;
+    /** Сотрудников в задачах и «просрочено» (выборка + ответственные дня). */
+    userCount: number;
 }
 
 /** Метаданные задач дня у отчёта. */
@@ -119,6 +121,7 @@ export class DigestTasksSection {
                 overdueMs: overdueTiming,
                 tasks: { ms: tasksMs(), ...stats },
             },
+            userCount: userIds.length,
         };
     }
 

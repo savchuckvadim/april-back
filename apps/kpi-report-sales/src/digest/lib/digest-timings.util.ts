@@ -3,12 +3,23 @@
  * генерацию) — по ней решается, что делать с медленными этапами.
  * Чистые функции.
  */
+import { createHash } from 'node:crypto';
+import { buildReportUsersKey } from '../../report';
+import type { BXUserDto } from '../../shared/dto/bx-user.dto';
 import type { IsoDate } from '../../shared/lib/month-segments.util';
-import { KPI_DIGEST_LOG_TAG } from '../constants/digest.const';
+import {
+    KPI_DIGEST_LOG_TAG,
+    KPI_DIGEST_RUN_KINDS,
+} from '../constants/digest.const';
 import type {
+    DigestRunInfo,
     DigestTasksStats,
     DigestTimings,
 } from '../types/digest-timings.type';
+import { requestedUsers } from './digest-assemble.util';
+
+/** Длина короткого хэша выборки в журнале (hex). */
+const USERS_HASH_LENGTH = 8;
 
 /** Секундомер: вызов отдаёт мс с момента запуска. */
 export function stopwatch(): () => number {
@@ -22,15 +33,55 @@ export const emptyDigestTasksStats = (): DigestTasksStats => ({
     history: 0,
 });
 
+/** Короткий хэш итогового набора сотрудников (usersKey) для журнала. */
+export const digestUsersHash = (usersKey: string): string =>
+    createHash('sha1')
+        .update(usersKey)
+        .digest('hex')
+        .slice(0, USERS_HASH_LENGTH);
+
+/**
+ * Запуск по запросу: выборка (без дублей и мусора — как в usersKey), её
+ * хэш, «Пересчитать», попытка задачи очереди.
+ */
+export function digestRunOf(
+    departament: readonly BXUserDto[],
+    force: boolean,
+    attempt = 1,
+): DigestRunInfo {
+    return {
+        users: requestedUsers(departament).length,
+        usersHash: digestUsersHash(
+            buildReportUsersKey(departament.map(user => user.ID)),
+        ),
+        force,
+        attempt,
+    };
+}
+
+/**
+ * Запуск: «выборка N (хэш X)[, в задачах M], запуск обычный|«Пересчитать»
+ * [, попытка K]».
+ */
+export function formatDigestRun(run: DigestRunInfo): string {
+    return (
+        `выборка ${run.users} (хэш ${run.usersHash})` +
+        (run.tasksUsers === undefined ? '' : `, в задачах ${run.tasksUsers}`) +
+        `, запуск ${run.force ? KPI_DIGEST_RUN_KINDS.force : KPI_DIGEST_RUN_KINDS.normal}` +
+        (run.attempt > 1 ? `, попытка ${run.attempt}` : '')
+    );
+}
+
 /**
  * Строка замера: «[digest] <портал> <день>: записи N мс (источник),
  * звонки N мс (источник), задачи N мс (задач K, история M), просрочки
- * N мс, презентации N мс, всего N мс».
+ * N мс, презентации N мс, всего N мс[; запуск — см. formatDigestRun]».
  */
 export function formatDigestTimings(
     domain: string,
     date: IsoDate,
     timings: DigestTimings,
+    run?: DigestRunInfo,
 ): string {
     const { records, calls, tasks } = timings;
     return (
@@ -40,6 +91,7 @@ export function formatDigestTimings(
         `задачи ${tasks.ms} мс (задач ${tasks.tasks}, история ${tasks.history}), ` +
         `просрочки ${timings.overdueMs} мс, ` +
         `презентации ${timings.presentationsMs} мс, ` +
-        `всего ${timings.totalMs} мс`
+        `всего ${timings.totalMs} мс` +
+        (run ? `; ${formatDigestRun(run)}` : '')
     );
 }

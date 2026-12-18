@@ -1,10 +1,16 @@
 import type { IsoDate } from '../../shared/lib/month-segments.util';
 import { KPI_DIGEST_SOURCES } from '../constants/digest.const';
 import {
+    digestRunOf,
+    digestUsersHash,
     emptyDigestTasksStats,
+    formatDigestRun,
     formatDigestTimings,
     stopwatch,
 } from '../lib/digest-timings.util';
+
+const users = (ids: string[]) =>
+    ids.map(id => ({ ID: id, NAME: '', LAST_NAME: '' }));
 
 /** Строка замера этапов генерации дайджеста — одна на генерацию. */
 describe('formatDigestTimings', () => {
@@ -47,5 +53,44 @@ describe('formatDigestTimings', () => {
         expect(line).toContain('записи 3 мс (кэш), звонки 1 мс (кэш)');
         expect(line).toContain('задачи 0 мс (задач 0, история 0)');
         expect(stopwatch()()).toBeGreaterThanOrEqual(0);
+    });
+
+    it('запуск в конце строки: выборка, хэш набора, сотрудников в задачах, причина, повтор', () => {
+        const timings = {
+            records: { ms: 3, source: KPI_DIGEST_SOURCES.cache },
+            calls: { ms: 1, source: KPI_DIGEST_SOURCES.cache },
+            tasks: { ms: 0, ...emptyDigestTasksStats() },
+            overdueMs: 0,
+            presentationsMs: 1,
+            totalMs: 6,
+        };
+        const run = digestRunOf(users(['42', '7', '7', 'x']), false);
+
+        expect(
+            formatDigestTimings(
+                'a.bitrix24.ru',
+                '2026-12-16' as IsoDate,
+                timings,
+                {
+                    ...run,
+                    tasksUsers: 118,
+                },
+            ),
+        ).toMatch(
+            /всего 6 мс; выборка 2 \(хэш [0-9a-f]{8}\), в задачах 118, запуск обычный$/,
+        );
+        expect(formatDigestRun(digestRunOf(users(['7', '42']), true, 2))).toBe(
+            `выборка 2 (хэш ${run.usersHash}), запуск «Пересчитать», попытка 2`,
+        );
+    });
+});
+
+describe('digestUsersHash', () => {
+    it('хэш итогового набора: порядок и дубли не важны, другая выборка — другой хэш', () => {
+        expect(digestRunOf(users(['42', '7']), false).usersHash).toBe(
+            digestRunOf(users(['7', '42', '42']), false).usersHash,
+        );
+        expect(digestUsersHash('7_42')).toHaveLength(8);
+        expect(digestUsersHash('7_42')).not.toBe(digestUsersHash('7'));
     });
 });

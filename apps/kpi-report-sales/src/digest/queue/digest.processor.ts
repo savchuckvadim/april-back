@@ -14,6 +14,7 @@ import {
 } from '../constants/digest.const';
 import type { KpiDigestJob } from '../dto/digest.job.dto';
 import { DayStoreReportSource } from '../../day-store/report-source/day-store-report.source';
+import { digestRunOf, formatDigestRun } from '../lib/digest-timings.util';
 import { DigestBuildLockService } from '../services/digest-build-lock.service';
 import { DigestTasksSettingsReader } from '../services/digest-tasks-settings.reader';
 import { DigestUseCase } from '../use-cases/digest.use-case';
@@ -47,7 +48,17 @@ export class KpiDigestQueueProcessor {
     async handleDigest(job: Job<KpiDigestJob>): Promise<void> {
         const { domain, filters, socketId, requestKey, forceRefresh } =
             job.data;
-        this.logger.log(`SALES_DIGEST_GENERATE: ${domain} ${filters.date}`);
+        const attempt = job.attemptsMade + 1;
+        this.logger.log(
+            `SALES_DIGEST_GENERATE: ${domain} ${filters.date}; ` +
+                formatDigestRun(
+                    digestRunOf(
+                        filters.departament,
+                        forceRefresh === true,
+                        attempt,
+                    ),
+                ),
+        );
         try {
             const useCase = new DigestUseCase();
             await useCase.init(
@@ -59,7 +70,10 @@ export class KpiDigestQueueProcessor {
                 this.dayStore,
                 this.buildLocks,
             );
-            const data = await useCase.generate(filters, { forceRefresh });
+            const data = await useCase.generate(filters, {
+                forceRefresh,
+                attempt,
+            });
             this.notify(socketId, KPI_DIGEST_WS_EVENTS.DONE, {
                 requestKey,
                 data,

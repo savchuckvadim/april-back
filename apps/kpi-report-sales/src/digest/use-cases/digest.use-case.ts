@@ -23,7 +23,11 @@ import {
     resolveDigestListFields,
 } from '../lib/digest-list-fields.util';
 import { assertIsoDate } from '../lib/digest-period.util';
-import { formatDigestTimings, stopwatch } from '../lib/digest-timings.util';
+import {
+    digestRunOf,
+    formatDigestTimings,
+    stopwatch,
+} from '../lib/digest-timings.util';
 import type { DigestBuildLockPort } from '../services/digest-build-lock.service';
 import type { DigestTasksSettingsPort } from '../services/digest-tasks-settings.reader';
 import type { DigestDayStorePort } from '../types/digest-day-store.type';
@@ -36,6 +40,8 @@ export interface DigestGenerateOptions {
     forceRefresh?: boolean;
     /** «Сейчас» для TTL закрытого/открытого дня (тесты). */
     now?: Date;
+    /** Попытка задачи очереди (строка замера): 1 — первая. */
+    attempt?: number;
 }
 
 /**
@@ -160,11 +166,19 @@ export class DigestUseCase {
         });
         await this.writeResult(date, filters, report);
         this.logger.log(
-            formatDigestTimings(this.domain, date, {
-                ...parts.timings,
-                ...section.timings,
-                totalMs: totalMs(),
-            }),
+            formatDigestTimings(
+                this.domain,
+                date,
+                {
+                    ...parts.timings,
+                    ...section.timings,
+                    totalMs: totalMs(),
+                },
+                {
+                    ...digestRunOf(filters.departament, force, options.attempt),
+                    tasksUsers: section.userCount,
+                },
+            ),
         );
         return report;
     }
