@@ -19,21 +19,24 @@ export const KPI_DIGEST_BUILD_LOCK_TTL_MS = 60_000;
 export const KPI_DIGEST_BUILD_LOCK_RENEW_MS = 20_000;
 
 /**
- * Сколько второй расчёт ждёт часть, которую уже собирает сосед, мс. Дольше —
- * читает сам (без замка): зависший сосед не держит дайджест бесконечно.
+ * Потолок ожидания части, которую собирает сосед, мс — от начала ожидания
+ * (своя сборка в него не входит). Пока сосед работает, его замок
+ * продлевается и второй расчёт ждёт; умер — замок истекает за TTL, и второй
+ * собирает сам. Потолок — только на случай живого, но зависшего соседа:
+ * дольше второй собирает сам, без замка.
  */
-export const KPI_DIGEST_BUILD_WAIT_MS = 90_000;
+export const KPI_DIGEST_BUILD_WAIT_CEILING_MS = 5 * 60_000;
 
 /** Как часто второй расчёт спрашивает замок, мс. */
 export const KPI_DIGEST_BUILD_POLL_MS = 1_000;
 
-/** Ожидание занятой части: предел и шаг опроса. */
+/** Ожидание занятой части: потолок и шаг опроса. */
 export interface DigestBuildWait {
     waitMs: number;
     pollMs: number;
 }
 
 export const KPI_DIGEST_BUILD_WAIT: DigestBuildWait = {
-    waitMs: KPI_DIGEST_BUILD_WAIT_MS,
+    waitMs: KPI_DIGEST_BUILD_WAIT_CEILING_MS,
     pollMs: KPI_DIGEST_BUILD_POLL_MS,
 };

@@ -184,7 +184,7 @@ describe('runDigestParts', () => {
         expect(Date.now() - startedAt).toBeLessThan(TEST_BUILD_WAIT.waitMs);
     });
 
-    it('сосед держит часть дольше предела — собираем сами без замка, warn', async () => {
+    it('замок соседа жив дольше потолка (сосед завис) — собираем сами без замка, warn', async () => {
         const locks = new MemoryBuildLocks();
         const { parts, built } = partsOver(new Map(), [42]);
         locks.holdForeign(DOMAIN, parts.nameOf(42));
@@ -202,7 +202,45 @@ describe('runDigestParts', () => {
         expect(elapsed).toBeGreaterThanOrEqual(50);
         expect(elapsed).toBeLessThan(1_000);
         expect(log.warn).toHaveBeenCalledWith(
-            expect.stringContaining('сосед собирает их дольше 60 мс'),
+            expect.stringContaining('замок соседа жив дольше потолка 60 мс'),
+        );
+    });
+
+    it('потолок считается от начала ожидания: своя долгая сборка в него не входит', async () => {
+        const locks = new MemoryBuildLocks();
+        const cache = new Map<string, string>();
+        // Своя часть 1 собирается 100 мс — дольше потолка 50 мс.
+        const { parts, built } = partsOver(cache, [1, 2], { buildMs: 100 });
+        locks.holdForeign(DOMAIN, parts.nameOf(2));
+        // Сосед дописал часть 2 и снял замок через 120 мс.
+        setTimeout(() => {
+            cache.set(parts.nameOf(2), 'часть 2 соседа');
+            locks.releaseForeign(DOMAIN, parts.nameOf(2));
+        }, 120);
+        const log = logger();
+
+        const result = await runDigestParts(locks, DOMAIN, parts, log, {
+            waitMs: 50,
+            pollMs: 5,
+        });
+
+        expect(built).toEqual([[1]]);
+        expect(result.get(2)).toBe('часть 2 соседа');
+        expect(log.warn).not.toHaveBeenCalled();
+    });
+
+    it('замок соседа снят, а части в кэше нет (сосед упал) — собираем сами и пишем почему', async () => {
+        const locks = new MemoryBuildLocks();
+        const { parts, built } = partsOver(new Map(), [42]);
+        locks.holdForeign(DOMAIN, parts.nameOf(42));
+        setTimeout(() => locks.releaseForeign(DOMAIN, parts.nameOf(42)), 20);
+        const log = logger();
+
+        await runDigestParts(locks, DOMAIN, parts, log, TEST_BUILD_WAIT);
+
+        expect(built).toEqual([[42]]);
+        expect(log.warn).toHaveBeenCalledWith(
+            expect.stringContaining('сосед упал или его замок истёк'),
         );
     });
 

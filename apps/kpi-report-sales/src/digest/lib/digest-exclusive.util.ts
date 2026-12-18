@@ -51,29 +51,41 @@ const messageOf = (error: unknown): string =>
 const labelOf = <K>(nameOf: (key: K) => string, keys: readonly K[]) =>
     keys.length > 1 ? `${nameOf(keys[0])}… (${keys.length})` : nameOf(keys[0]);
 
+/** Взятые части: из кэша (собрал сосед) и собранные сами. */
+interface DigestPartsTaken<K, T> {
+    values: Map<K, T>;
+    /** Сколько частей пришлось собрать самим (в кэше их не было). */
+    built: number;
+}
+
 /** Части из кэша, недостающие — сборкой (forceRefresh — только сборка). */
 async function readOrBuild<K, T>(
     parts: DigestParts<K, T>,
     keys: readonly K[],
-): Promise<Map<K, T>> {
-    if (parts.force) return parts.build(keys);
+): Promise<DigestPartsTaken<K, T>> {
+    if (parts.force) {
+        return { values: await parts.build(keys), built: keys.length };
+    }
     const ready = await parts.read(keys);
     const rest = keys.filter(key => !ready.has(key));
-    if (!rest.length) return ready;
+    if (!rest.length) return { values: ready, built: 0 };
     const built = await parts.build(rest);
-    return new Map([...ready, ...built]);
+    return { values: new Map([...ready, ...built]), built: rest.length };
 }
 
 /**
  * Собрать части под замками. Заход: взять свободные замки частей (без
  * ожидания) и под ними прочитать кэш (сосед мог дописать) и собрать
  * недостающие; замки снимаются и при сбое — сосед не ждёт до TTL. Части под
- * замком соседа — опрос раз в `pollMs`: освободились — следующий заход
- * (кэш уже с частями соседа). «Пересчитать» (`force`) соседей не ждёт:
- * свободные замки берёт (пусть другие ждут его), собирает всё сразу.
- * Ожидание дольше `waitMs` — оставшиеся собираются без замка (сосед завис
- * или долог); замки недоступны (Redis) — тоже без замка: замок только
- * экономит запросы к Битриксу и не должен ронять дайджест.
+ * замком соседа — опрос раз в `pollMs`, пока его замок жив (сосед работает
+ * — замок продлевается; умер — истекает за TTL): освободились — следующий
+ * заход (кэш уже с частями соседа; их нет — сосед упал, собираем сами).
+ * Ожидание считается от его начала, своя сборка в него не входит; дольше
+ * потолка `waitMs` — оставшиеся собираются без замка (сосед жив, но
+ * завис). «Пересчитать» (`force`) соседей не ждёт: свободные замки берёт
+ * (пусть другие ждут его), собирает всё сразу. Замки недоступны (Redis) —
+ * без замка: замок только экономит запросы к Битриксу и не должен ронять
+ * дайджест.
  */
 export async function runDigestParts<K, T>(
     locks: DigestBuildLockPort,
@@ -85,16 +97,22 @@ export async function runDigestParts<K, T>(
     const result = new Map<K, T>();
     const take = (map: Map<K, T>) =>
         map.forEach((value, key) => result.set(key, value));
-    const startedAt = Date.now();
+    const label = (keys: readonly K[]) => labelOf(parts.nameOf, keys);
     let pending = [...parts.keys];
-    let waited = false;
+    /** Начало текущего ожидания соседа; null — не ждём. */
+    let waitingSince: number | null = null;
+    let waitedMs = 0;
+    const stopWaiting = () => {
+        if (waitingSince !== null) waitedMs += Date.now() - waitingSince;
+        waitingSince = null;
+    };
     while (pending.length) {
         let lock: DigestBuildLock;
         try {
             lock = await locks.acquire(domain, pending.map(parts.nameOf));
         } catch (error) {
             logger.warn(
-                `[${domain}] замки частей ${labelOf(parts.nameOf, pending)} недоступны — собираем без замка: ${messageOf(error)}`,
+                `[${domain}] замки частей ${label(pending)} недоступны — собираем без замка: ${messageOf(error)}`,
             );
             take(await parts.build(pending));
             break;
@@ -104,26 +122,37 @@ export async function runDigestParts<K, T>(
             ? pending
             : pending.filter(key => own.has(parts.nameOf(key)));
         try {
-            if (mine.length) take(await readOrBuild(parts, mine));
+            if (mine.length) {
+                const waited = waitingSince !== null;
+                stopWaiting();
+                const taken = await readOrBuild(parts, mine);
+                if (waited && taken.built) {
+                    logger.warn(
+                        `[${domain}] части ${label(mine)}: замок соседа снят, а в кэше ${taken.built} частей нет (сосед упал или его замок истёк) — собрали сами`,
+                    );
+                }
+                take(taken.values);
+            }
         } finally {
             await locks.release(lock);
         }
         const done = new Set(mine);
         pending = pending.filter(key => !done.has(key));
         if (!pending.length) break;
-        if (Date.now() + wait.pollMs > startedAt + wait.waitMs) {
+        waitingSince ??= Date.now();
+        if (Date.now() + wait.pollMs > waitingSince + wait.waitMs) {
+            stopWaiting();
             logger.warn(
-                `[${domain}] части ${labelOf(parts.nameOf, pending)}: сосед собирает их дольше ${wait.waitMs} мс — собираем сами`,
+                `[${domain}] части ${label(pending)}: замок соседа жив дольше потолка ${wait.waitMs} мс (сосед завис?) — собираем сами без замка`,
             );
             take(await parts.build(pending));
             break;
         }
-        waited = true;
         await sleep(wait.pollMs);
     }
-    if (waited) {
+    if (waitedMs > 0) {
         logger.log(
-            `[${domain}] части ${labelOf(parts.nameOf, parts.keys)}: ждали соседа ${Date.now() - startedAt} мс`,
+            `[${domain}] части ${label(parts.keys)}: ждали соседа ${waitedMs} мс`,
         );
     }
     return result;
