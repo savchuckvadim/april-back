@@ -12,6 +12,11 @@ import {
     KPI_DIGEST_OVERDUE_TTL_SECONDS,
 } from '../constants/digest.const';
 import type { DigestPartitionCacheService } from '../cache/digest-partition-cache.service';
+import {
+    runDigestDirectly,
+    runDigestPart,
+    type DigestExclusive,
+} from '../lib/digest-exclusive.util';
 import type { DigestOverdueSnapshot } from '../types/digest-partition.type';
 import {
     toIsoDateOf,
@@ -35,7 +40,10 @@ export interface DigestOverduePortal {
  * «Просрочено (задачи)» (`KpiTasksReader`). Снимок не зависит от дня, поэтому
  * лежит вне партиций дня: свой ключ по составу сотрудников и короткий TTL —
  * повторные запросы в пределах TTL Битрикс не дёргают, forceRefresh —
- * перечитывает. НЕ Injectable: инстанс Битрикса — параметр конструктора.
+ * перечитывает. Сборка — под замком «уже считается» по ключу снимка
+ * (`exclusive`): одновременный расчёт с тем же составом ждёт соседа и берёт
+ * снимок из кэша, с другим составом — читает свой; «Пересчитать» не ждёт.
+ * НЕ Injectable: инстанс Битрикса — параметр конструктора.
  */
 export class DigestOverdueTasksLoader {
     constructor(
@@ -44,6 +52,7 @@ export class DigestOverdueTasksLoader {
         private readonly portalOf: () => DigestOverduePortal,
         private readonly partitions: DigestPartitionCacheService,
         private readonly logger: Logger,
+        private readonly exclusive: DigestExclusive = runDigestDirectly,
     ) {}
 
     /**
@@ -93,22 +102,26 @@ export class DigestOverdueTasksLoader {
         force: boolean,
     ): Promise<DigestOverdueSnapshot> {
         const key = buildDigestOverdueKey(buildReportUsersKey(userIds));
-        if (!force) {
-            const cached = await this.partitions.get<DigestOverdueSnapshot>(
+        const cachedOf = () =>
+            force
+                ? Promise.resolve(null)
+                : this.partitions.get<DigestOverdueSnapshot>(
+                      portal.domain,
+                      key,
+                  );
+        const hit = await cachedOf();
+        if (hit) return hit;
+        return runDigestPart(this.exclusive, key, force, cachedOf, async () => {
+            const snapshot = await this.read(portal, userIds, now);
+            await this.partitions.set(
                 portal.domain,
                 key,
+                snapshot,
+                KPI_DIGEST_OVERDUE_TTL_SECONDS,
+                KPI_DIGEST_CACHE_GROUPS.OVERDUE,
             );
-            if (cached) return cached;
-        }
-        const snapshot = await this.read(portal, userIds, now);
-        await this.partitions.set(
-            portal.domain,
-            key,
-            snapshot,
-            KPI_DIGEST_OVERDUE_TTL_SECONDS,
-            KPI_DIGEST_CACHE_GROUPS.OVERDUE,
-        );
-        return snapshot;
+            return snapshot;
+        });
     }
 
     private async read(

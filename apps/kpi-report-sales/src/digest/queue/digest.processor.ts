@@ -14,6 +14,7 @@ import {
 } from '../constants/digest.const';
 import type { KpiDigestJob } from '../dto/digest.job.dto';
 import { DayStoreReportSource } from '../../day-store/report-source/day-store-report.source';
+import { DigestBuildLockService } from '../services/digest-build-lock.service';
 import { DigestTasksSettingsReader } from '../services/digest-tasks-settings.reader';
 import { DigestUseCase } from '../use-cases/digest.use-case';
 
@@ -39,6 +40,7 @@ export class KpiDigestQueueProcessor {
         private readonly partitionCache: DigestPartitionCacheService,
         private readonly tasksSettings: DigestTasksSettingsReader,
         private readonly dayStore: DayStoreReportSource,
+        private readonly buildLocks: DigestBuildLockService,
     ) {}
 
     @Process(JobNames.SALES_DIGEST_GENERATE)
@@ -55,6 +57,7 @@ export class KpiDigestQueueProcessor {
                 this.resultCache,
                 this.tasksSettings,
                 this.dayStore,
+                this.buildLocks,
             );
             const data = await useCase.generate(filters, { forceRefresh });
             this.notify(socketId, KPI_DIGEST_WS_EVENTS.DONE, {

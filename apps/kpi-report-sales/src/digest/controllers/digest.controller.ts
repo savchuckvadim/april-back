@@ -104,7 +104,12 @@ export class KpiDigestController {
             QueueNames.SALES_KPI_REPORT,
             JobNames.SALES_DIGEST_GENERATE,
             jobData,
-            buildDigestJobId(dto.domain, date, usersKey),
+            buildDigestJobId(
+                dto.domain,
+                date,
+                usersKey,
+                dto.forceRefresh === true,
+            ),
             {
                 attempts: KPI_DIGEST_JOB_ATTEMPTS,
                 backoff: {

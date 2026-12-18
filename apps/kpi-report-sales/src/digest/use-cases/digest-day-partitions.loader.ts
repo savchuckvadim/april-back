@@ -15,6 +15,11 @@ import {
     type KpiDigestSource,
 } from '../constants/digest.const';
 import type { DigestDealFields } from '../lib/digest-deal-fields.util';
+import {
+    runDigestDirectly,
+    runDigestPart,
+    type DigestExclusive,
+} from '../lib/digest-exclusive.util';
 import type { DigestListFields } from '../lib/digest-list-fields.util';
 import { ttlForDigestDay } from '../lib/digest-period.util';
 import { stopwatch } from '../lib/digest-timings.util';
@@ -42,6 +47,8 @@ export interface DigestDayPartitionsContext {
     cache: Pick<DigestPartitionCacheService, 'get' | 'set'>;
     /** Хранилище показателей по дням; нет — звонки только из Битрикса. */
     store?: DigestDayStorePort;
+    /** Замок «уже считается» частей дня; нет — сборка без замка. */
+    exclusive?: DigestExclusive;
     logger: Logger;
 }
 
@@ -150,29 +157,48 @@ export class DigestDayPartitionsLoader {
         };
     }
 
-    /** Партиция из кэша либо сборка + write-through (truncated — короткий TTL). */
+    /**
+     * Партиция из кэша либо сборка + write-through (truncated — короткий
+     * TTL). Сборка — под замком «уже считается» по ключу партиции: её
+     * собирает другой расчёт — ждём его и берём из кэша; «Пересчитать» не
+     * ждёт.
+     */
     private async partition<T extends { truncated: boolean }>(
         spec: PartitionSpec,
         build: () => Promise<DigestSourced<T>>,
     ): Promise<DigestSourced<T>> {
-        const { cache, domain } = this.ctx;
-        if (!spec.force) {
-            const cached = await cache.get<T>(domain, spec.key);
-            if (cached) {
-                return { value: cached, source: KPI_DIGEST_SOURCES.cache };
-            }
-        }
-        const built = await build();
-        await cache.set(
-            domain,
+        const hit = await this.cached<T>(spec);
+        if (hit) return hit;
+        return runDigestPart(
+            this.ctx.exclusive ?? runDigestDirectly,
             spec.key,
-            built.value,
-            built.value.truncated
-                ? KPI_DIGEST_OPEN_DAY_TTL_SECONDS
-                : ttlForDigestDay(spec.date, spec.now),
-            spec.group,
+            spec.force,
+            () => this.cached<T>(spec),
+            async () => {
+                const built = await build();
+                await this.ctx.cache.set(
+                    this.ctx.domain,
+                    spec.key,
+                    built.value,
+                    built.value.truncated
+                        ? KPI_DIGEST_OPEN_DAY_TTL_SECONDS
+                        : ttlForDigestDay(spec.date, spec.now),
+                    spec.group,
+                );
+                return built;
+            },
         );
-        return built;
+    }
+
+    /** Партиция из кэша (forceRefresh — не читается). */
+    private async cached<T>(
+        spec: PartitionSpec,
+    ): Promise<DigestSourced<T> | null> {
+        if (spec.force) return null;
+        const cached = await this.ctx.cache.get<T>(this.ctx.domain, spec.key);
+        return cached
+            ? { value: cached, source: KPI_DIGEST_SOURCES.cache }
+            : null;
     }
 
     /** Звонки дня по всему порталу; недоступность телефонии — warning, не ошибка. */

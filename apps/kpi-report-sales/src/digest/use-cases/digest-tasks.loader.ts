@@ -13,6 +13,10 @@ import {
     KPI_DIGEST_TASK_SELECT,
     KPI_DIGEST_TASKS_WARNINGS,
 } from '../constants/digest-tasks.const';
+import {
+    runDigestDirectly,
+    type DigestExclusive,
+} from '../lib/digest-exclusive.util';
 import { needsDigestTaskHistory } from '../lib/digest-task-classify.util';
 import { digestTaskCandidateOf } from '../lib/digest-task-candidate.mapper';
 import {
@@ -85,8 +89,12 @@ export function digestTaskRanges(bounds: DigestTasksBounds): KpiTasksRange[] {
  * CRM»): кандидаты (`KpiTasksReader`, свой select) → история тех, кому она
  * нужна (`DigestTaskHistoryReader`, с кэшем) → классификация → партиция на
  * сотрудника. Партиция кэшируется на сотрудника и день: закрытый день —
- * долго, сегодня и обрезанная — 5 минут. По образцу
- * DigestOverdueTasksLoader. НЕ Injectable: инстанс Битрикса — параметр.
+ * долго, сегодня и обрезанная — 5 минут. Сборка недостающих — под замками
+ * «уже считается» по ключу партиции (день + сотрудник, `exclusive`):
+ * одновременный расчёт того же дня ждёт соседа только по совпавшим
+ * сотрудникам и берёт их партиции из кэша, остальных собирает сам;
+ * «Пересчитать» не ждёт. По образцу DigestOverdueTasksLoader. НЕ
+ * Injectable: инстанс Битрикса — параметр.
  */
 export class DigestTasksLoader {
     constructor(
@@ -95,6 +103,7 @@ export class DigestTasksLoader {
         private readonly portalOf: () => DigestTasksPortal,
         private readonly cache: DigestTasksCache,
         private readonly logger: Logger,
+        private readonly exclusive: DigestExclusive = runDigestDirectly,
     ) {}
 
     /**
@@ -160,18 +169,20 @@ export class DigestTasksLoader {
             else missing.push(userId);
         });
         if (missing.length) {
-            const built = await this.build(
-                portal,
-                bounds,
-                missing,
-                options.stats,
-            );
-            await this.cache.setMany(
-                portal.domain,
-                built.map(partition => partitionEntry(partition, bounds)),
-            );
-            for (const partition of built) {
-                byUser[String(partition.userId)] = partition;
+            const built = await this.exclusive<
+                number,
+                DigestTasksUserPartition
+            >({
+                keys: missing,
+                nameOf: userId => buildDigestTasksKey(date, userId),
+                force: options.force,
+                read: users =>
+                    this.readPartitionMap(portal.domain, date, users),
+                build: users =>
+                    this.buildAndStore(portal, bounds, users, options),
+            });
+            for (const [userId, partition] of built) {
+                byUser[String(userId)] = partition;
             }
         }
         const partitions = Object.values(byUser);
@@ -183,6 +194,36 @@ export class DigestTasksLoader {
                 new Date(bounds.now).toISOString(),
             truncated: partitions.some(partition => partition.truncated),
         };
+    }
+
+    /** Сборка партиций сотрудников и запись в кэш (write-through). */
+    private async buildAndStore(
+        portal: DigestTasksPortal & { taskGroupId: number },
+        bounds: DigestTasksBounds,
+        userIds: readonly number[],
+        options: DigestTasksLoadOptions,
+    ): Promise<Map<number, DigestTasksUserPartition>> {
+        const built = await this.build(portal, bounds, userIds, options.stats);
+        await this.cache.setMany(
+            portal.domain,
+            built.map(partition => partitionEntry(partition, bounds)),
+        );
+        return new Map(built.map(partition => [partition.userId, partition]));
+    }
+
+    /** Готовые партиции сотрудников из кэша (промах — нет в карте). */
+    private async readPartitionMap(
+        domain: string,
+        date: IsoDate,
+        userIds: readonly number[],
+    ): Promise<Map<number, DigestTasksUserPartition>> {
+        const cached = await this.readPartitions(domain, date, userIds);
+        const ready = new Map<number, DigestTasksUserPartition>();
+        userIds.forEach((userId, index) => {
+            const partition = cached[index];
+            if (partition) ready.set(userId, partition);
+        });
+        return ready;
     }
 
     /**

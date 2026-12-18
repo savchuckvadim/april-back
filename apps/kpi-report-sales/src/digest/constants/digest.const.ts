@@ -121,6 +121,9 @@ export type KpiDigestResponseStatus =
 export const KPI_DIGEST_PERIOD_KINDS = ['day'] as const;
 export type KpiDigestPeriodKind = (typeof KPI_DIGEST_PERIOD_KINDS)[number];
 
+/** Хвост jobId «Пересчитать»: своя задача, не поглощается обычной. */
+export const KPI_DIGEST_JOB_ID_FORCE_SUFFIX = ':force' as const;
+
 /** Ретраи job'ов: backoff больше окна восстановления лимитера. */
 export const KPI_DIGEST_JOB_ATTEMPTS = 2;
 export const KPI_DIGEST_JOB_BACKOFF_DELAY_MS = 30_000;

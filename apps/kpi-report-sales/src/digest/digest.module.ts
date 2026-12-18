@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { PBXModule } from 'src/modules/pbx/pbx.module';
 import { QueueModule } from 'src/modules/queue/queue.module';
 import { WsModule } from '@/core/ws/ws.module';
+import { RedisModule } from '@/core/redis/redis.module';
 import { PortalSessionModule } from '@lib/auth';
 import { PortalAppSettingsModule } from '@lib/portal-lib/store/app-settings';
 import { PortalWorkingHoursModule } from '@lib/portal-working-hours';
@@ -13,6 +14,7 @@ import { KpiDigestQueueProcessor } from './queue/digest.processor';
 import { DigestPartitionCacheService } from './cache/digest-partition-cache.service';
 import { DigestTasksListService } from './services/digest-tasks-list.service';
 import { DigestTasksSettingsReader } from './services/digest-tasks-settings.reader';
+import { DigestBuildLockService } from './services/digest-build-lock.service';
 
 /**
  * Дневной дайджест ОП (тег Swagger «Sales Report», ручки
@@ -29,12 +31,15 @@ import { DigestTasksSettingsReader } from './services/digest-tasks-settings.read
  * для ручки списка (PortalSessionModule — guard без контроллера). Звонки дня
  * в режиме портала `on` — из хранилища показателей по дням
  * (DayStoreReportSourceModule — то же решение, что у телефонии отчёта).
+ * Замки «уже считается» частей дня — Redis (RedisModule,
+ * DigestBuildLockService).
  */
 @Module({
     imports: [
         PBXModule,
         QueueModule,
         WsModule,
+        RedisModule,
         ReportModule,
         DayStoreReportSourceModule,
         PortalAppSettingsModule,
@@ -47,6 +52,7 @@ import { DigestTasksSettingsReader } from './services/digest-tasks-settings.read
         DigestPartitionCacheService,
         DigestTasksSettingsReader,
         DigestTasksListService,
+        DigestBuildLockService,
     ],
 })
 export class DigestModule {}

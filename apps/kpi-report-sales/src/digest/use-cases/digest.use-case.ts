@@ -17,12 +17,14 @@ import {
     resolveDigestDealFields,
     type DigestDealFields,
 } from '../lib/digest-deal-fields.util';
+import { digestExclusiveOf } from '../lib/digest-exclusive.util';
 import {
     DigestListFields,
     resolveDigestListFields,
 } from '../lib/digest-list-fields.util';
 import { assertIsoDate } from '../lib/digest-period.util';
 import { formatDigestTimings, stopwatch } from '../lib/digest-timings.util';
+import type { DigestBuildLockPort } from '../services/digest-build-lock.service';
 import type { DigestTasksSettingsPort } from '../services/digest-tasks-settings.reader';
 import type { DigestDayStorePort } from '../types/digest-day-store.type';
 import { DigestDayPartitionsLoader } from './digest-day-partitions.loader';
@@ -48,7 +50,10 @@ export interface DigestGenerateOptions {
  * calls: null): недоступная телефония не должна прятать события дня.
  * Задачи Битрикса («просрочено» и задачи дня рядом с «План CRM») —
  * DigestTasksSection, вне партиций событий. Замер этапов — одна строка
- * журнала «[digest] …» на генерацию.
+ * журнала «[digest] …» на генерацию. Части дня общие для всех выборок —
+ * собираются под замком «уже считается» (`locks`): одновременная генерация
+ * того же дня ждёт соседа и берёт часть из кэша, а не читает Битрикс вторым
+ * потоком.
  *
  * НЕ Injectable: `new DigestUseCase()` + init(domain, pbx, …) per-domain
  * (правило CLAUDE.md про race condition инстансов битрикса).
@@ -65,10 +70,12 @@ export class DigestUseCase {
     private results?: ReportResultCacheService;
     private tasksSettings?: DigestTasksSettingsPort;
     private dayStore?: DigestDayStorePort;
+    private locks?: DigestBuildLockPort;
 
     /**
      * `tasksSettings` нет — задачи дня выключены (tasks: null); `dayStore`
-     * нет — звонки только из Битрикса.
+     * нет — звонки только из Битрикса; `locks` нет — части дня собираются
+     * без замка «уже считается».
      */
     async init(
         domain: string,
@@ -77,6 +84,7 @@ export class DigestUseCase {
         results?: ReportResultCacheService,
         tasksSettings?: DigestTasksSettingsPort,
         dayStore?: DigestDayStorePort,
+        locks?: DigestBuildLockPort,
     ): Promise<void> {
         const { portal, PortalModel, bitrix } = await pbx.init(domain);
         if (!portal) throw new Error('Portal not found');
@@ -88,6 +96,7 @@ export class DigestUseCase {
         this.results = results;
         this.tasksSettings = tasksSettings;
         this.dayStore = dayStore;
+        this.locks = locks;
         this.fields = resolveDigestListFields(PortalModel);
         this.dealFields = resolveDigestDealFields(PortalModel);
     }
@@ -101,6 +110,11 @@ export class DigestUseCase {
         const now = options.now ?? new Date();
         const force = options.forceRefresh === true;
         const warnings: string[] = [];
+        const exclusive = digestExclusiveOf(
+            this.locks,
+            this.domain,
+            this.logger,
+        );
 
         const parts = await new DigestDayPartitionsLoader({
             domain: this.domain,
@@ -109,6 +123,7 @@ export class DigestUseCase {
             dealFields: this.dealFields,
             cache: this.partitions,
             store: this.dayStore,
+            exclusive,
             logger: this.logger,
         }).load(date, { now, force }, warnings);
 
@@ -118,6 +133,7 @@ export class DigestUseCase {
             portalModel: this.portalModel,
             partitions: this.partitions,
             settings: this.tasksSettings,
+            exclusive,
             logger: this.logger,
         }).load(
             date,
