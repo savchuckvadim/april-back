@@ -74,6 +74,34 @@ const ACTION_KITS: readonly PbxConcurentKit[] = [
     { name: 'Ценообразование', synonyms: ['ценообразование'] },
     { name: 'Секретарь', synonyms: ['секретарь'] },
     { name: 'Сметы', synonyms: ['сметы', 'сметчик'] },
+    // Линейки из выгрузок баз Актиона (garantservisvoronezh, 17.12.2026):
+    // «ЭС "Главный врач"», «ВИП-версия базы данных "Завуч: …"» и т. п.
+    { name: 'Главный врач', synonyms: ['главный врач', 'главврач'] },
+    { name: 'Главная медсестра', synonyms: ['главная медсестра'] },
+    {
+        name: 'Управление многоквартирным домом',
+        synonyms: ['управление многоквартирным домом', 'умд'],
+    },
+    { name: 'Завуч', synonyms: ['завуч'] },
+    { name: 'Экономика ЛПУ', synonyms: ['экономика лпу'] },
+    { name: 'Промбезопасность', synonyms: ['промбезопасность'] },
+    { name: 'Консилиум', synonyms: ['консилиум'] },
+    { name: 'Строительство', synonyms: ['строительство'] },
+    { name: 'Актион 360', synonyms: ['360'] },
+];
+
+/**
+ * Обозначения линеек Актиона в его выгрузках: «БСС "Система Главбух"»
+ * (бизнес-справочная система), «ЭС "Госфинансы"», «КСС», «ЮСС», «ФСС»;
+ * версии базы данных — «ВИП-версия базы данных "Завуч"».
+ */
+const ACTION_LINE_PREFIXES: readonly string[] = [
+    ...['бсс', 'эс', 'ксс', 'юсс', 'фсс'].flatMap(line => [
+        line,
+        `${line} система`,
+    ]),
+    'вип версия базы данных',
+    'премиальная версия базы данных',
 ];
 
 const GARANT_KITS: readonly PbxConcurentKit[] = [
@@ -147,7 +175,7 @@ export const PBX_CONCURENTS_DICTIONARY: readonly PbxConcurentDictionaryEntry[] =
         {
             brand: B.action,
             synonyms: ['актион', 'aktion', 'action', 'актион медиа'],
-            prefixes: ['актион', 'система актион'],
+            prefixes: ['актион', 'система актион', ...ACTION_LINE_PREFIXES],
             kitOnlyPrefixes: ['система', 'системы', 'журнал'],
             kits: ACTION_KITS,
             standaloneKits: true,
