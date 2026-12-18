@@ -15,8 +15,11 @@ const PREFIX = `kpi-digest:build-lock:${DOMAIN}:`;
 
 type Command = [string, ...unknown[]];
 
-/** Клиент Redis с пайплайном: команды записываются, ответы — по очереди. */
-function setup(replies: unknown[][] = []) {
+/**
+ * Клиент Redis с пайплайном: команды записываются, ответы — по очереди
+ * (Error — пайплайн падает целиком).
+ */
+function setup(replies: (unknown[] | Error)[] = []) {
     const executed: Command[][] = [];
     const client = {
         pipeline: () => {
@@ -33,6 +36,9 @@ function setup(replies: unknown[][] = []) {
                 exec: () => {
                     executed.push(commands);
                     const answers = replies.shift() ?? commands.map(() => 1);
+                    if (answers instanceof Error) {
+                        return Promise.reject(answers);
+                    }
                     return Promise.resolve(
                         answers.map(answer => [null, answer]),
                     );
@@ -130,6 +136,42 @@ describe('DigestBuildLockService', () => {
 
         warn.mockRestore();
         await service.release(lock);
+    });
+
+    it('пайплайн упал после части SET NX — всё запрошенное снимается своим токеном, ошибка наверх', async () => {
+        const { service, executed } = setup([new Error('connection reset')]);
+
+        await expect(service.acquire(DOMAIN, ['a', 'b'])).rejects.toThrow(
+            'connection reset',
+        );
+
+        const token = executed[0][0][2];
+        expect(executed[1]).toEqual([
+            ['eval', DIGEST_BUILD_LOCK_RELEASE_SCRIPT, 1, `${PREFIX}a`, token],
+            ['eval', DIGEST_BUILD_LOCK_RELEASE_SCRIPT, 1, `${PREFIX}b`, token],
+        ]);
+    });
+
+    it('остановка процесса снимает свои живые замки; снятые раньше — нет', async () => {
+        const { service, executed } = setup([['OK'], ['OK']]);
+        const live = await service.acquire(DOMAIN, ['a']);
+        const done = await service.acquire(DOMAIN, ['b']);
+        await service.release(done);
+        const before = executed.length;
+
+        await service.onModuleDestroy();
+
+        expect(executed.slice(before)).toEqual([
+            [
+                [
+                    'eval',
+                    DIGEST_BUILD_LOCK_RELEASE_SCRIPT,
+                    1,
+                    `${PREFIX}a`,
+                    live.token,
+                ],
+            ],
+        ]);
     });
 
     it('пустой список частей — без обращения к Redis', async () => {

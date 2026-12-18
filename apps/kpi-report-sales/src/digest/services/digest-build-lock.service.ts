@@ -1,5 +1,5 @@
 import { randomUUID } from 'crypto';
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, type OnModuleDestroy } from '@nestjs/common';
 import { RedisService } from '@/core/redis/redis.service';
 import {
     KPI_DIGEST_BUILD_LOCK_PREFIX,
@@ -57,12 +57,19 @@ type PipelineReplies = [Error | null, unknown][] | null;
  * пачкой (одним пайплайном на заход: у задач дня часть — сотрудник, их
  * сотни), TTL минута и продление каждые 20 с, пока сборка идёт (замки
  * упавшего воркера освобождаются сами). Снятие и продление — Lua-скриптами
- * только своим токеном. Ожидание занятых частей — `runDigestParts`.
- * @Injectable без bitrix-состояния.
+ * только своим токеном. Сбой пайплайна после части SET NX — снимаем всё
+ * запрошенное своим токеном (встали только наши). Остановка процесса
+ * (выкладка) снимает свои живые замки — соседи не ждут TTL. Ожидание
+ * занятых частей — `runDigestParts`. @Injectable без bitrix-состояния: в
+ * реестре — только свои замки Redis.
  */
 @Injectable()
-export class DigestBuildLockService implements DigestBuildLockPort {
+export class DigestBuildLockService
+    implements DigestBuildLockPort, OnModuleDestroy
+{
     private readonly logger = new Logger(DigestBuildLockService.name);
+    /** Живые свои замки процесса — снимаются при остановке. */
+    private readonly active = new Set<DigestBuildLock>();
 
     constructor(private readonly redisService: RedisService) {}
 
@@ -72,32 +79,39 @@ export class DigestBuildLockService implements DigestBuildLockPort {
     ): Promise<DigestBuildLock> {
         const token = randomUUID();
         if (!names.length) return { names: [], keys: [], token };
+        const requested = names.map(name => digestBuildLockKey(domain, name));
         const pipeline = this.redisService.getClient().pipeline();
-        for (const name of names) {
-            pipeline.set(
-                digestBuildLockKey(domain, name),
-                token,
-                'PX',
-                KPI_DIGEST_BUILD_LOCK_TTL_MS,
-                'NX',
-            );
+        for (const key of requested) {
+            pipeline.set(key, token, 'PX', KPI_DIGEST_BUILD_LOCK_TTL_MS, 'NX');
         }
-        const replies: PipelineReplies = await pipeline.exec();
+        let replies: PipelineReplies;
+        try {
+            replies = await pipeline.exec();
+        } catch (error) {
+            // Часть SET NX могла встать до сбоя: снять своим токеном.
+            await this.evalEach(DIGEST_BUILD_LOCK_RELEASE_SCRIPT, requested, [
+                token,
+            ]).catch(() => undefined);
+            throw error;
+        }
         const taken = names.filter(
             (_, index) =>
                 !replies?.[index]?.[0] && replies?.[index]?.[1] === REDIS_OK,
         );
         const keys = taken.map(name => digestBuildLockKey(domain, name));
         if (!keys.length) return { names: [], keys, token };
-        return {
+        const lock: DigestBuildLock = {
             names: taken,
             keys,
             token,
             renewTimer: this.renew(keys, token),
         };
+        this.active.add(lock);
+        return lock;
     }
 
     async release(lock: DigestBuildLock): Promise<void> {
+        this.active.delete(lock);
         if (lock.renewTimer) clearInterval(lock.renewTimer);
         if (!lock.keys.length) return;
         await this.evalEach(DIGEST_BUILD_LOCK_RELEASE_SCRIPT, lock.keys, [
@@ -107,6 +121,11 @@ export class DigestBuildLockService implements DigestBuildLockPort {
                 `замки ${lock.keys[0]}… (${lock.keys.length}) не сняты (истекут сами): ${error.message}`,
             ),
         );
+    }
+
+    /** Остановка процесса: снять свои живые замки (по одному заходу). */
+    async onModuleDestroy(): Promise<void> {
+        for (const lock of [...this.active]) await this.release(lock);
     }
 
     /**
