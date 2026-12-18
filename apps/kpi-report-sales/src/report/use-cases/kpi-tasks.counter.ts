@@ -1,8 +1,10 @@
 import {
     assertBatchComplete,
+    IncompleteBatchError,
     mergeBatchResults,
     type MergedBatchResults,
 } from '../../shared/lib/batch-completeness.util';
+import { BITRIX_LIST_PAGE_SIZE } from '../../shared/lib/list-elements-batch.util';
 import { KPI_TASKS_COUNT_CHUNK } from '../constants/report-queue.const';
 import { reportTaskRowsOf } from '../lib/report-tasks-overdue.util';
 import {
@@ -20,14 +22,27 @@ const COUNT_START = 0;
 const countKey = (userId: string): string => `tasks_count_user_${userId}`;
 
 /**
- * Число задач команды: total. Пустой ответ может прийти без total — тогда
- * число строк ответа (у пустого — 0).
+ * Число задач команды: total. Пустой (неполный) ответ может прийти без
+ * total — тогда число строк ответа, если страница неполная (< 50): это и
+ * есть все задачи. Полная страница без total — число неизвестно:
+ * IncompleteBatchError (выше — fail-open, как у пропавшей команды), а не
+ * тихие «50».
  */
-function totalOf(merged: MergedBatchResults, key: string): number {
+function totalOf(
+    merged: MergedBatchResults,
+    key: string,
+    context: string,
+): number {
     const total = Number(merged.totals[key]);
-    return merged.totals[key] !== undefined && Number.isFinite(total)
-        ? total
-        : reportTaskRowsOf(merged.result[key]).length;
+    if (merged.totals[key] !== undefined && Number.isFinite(total)) {
+        return total;
+    }
+    const rows = reportTaskRowsOf(merged.result[key]).length;
+    if (rows < BITRIX_LIST_PAGE_SIZE) return rows;
+    throw new IncompleteBatchError(
+        `Битрикс не вернул total команды ${key} при полной странице ` +
+            `(${context}): число задач неизвестно, данные не отдаём.`,
+    );
 }
 
 /**
@@ -69,7 +84,7 @@ export class KpiTasksCounter {
             );
             assertBatchComplete(merged, part.map(countKey), context);
             for (const userId of part) {
-                counts.set(userId, totalOf(merged, countKey(userId)));
+                counts.set(userId, totalOf(merged, countKey(userId), context));
             }
         }
         return counts;

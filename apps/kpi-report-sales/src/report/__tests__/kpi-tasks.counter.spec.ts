@@ -1,4 +1,5 @@
 import type { IBitrixBatchResponseResult } from '@/modules/bitrix/core/interface/bitrix-api-http.intterface';
+import { IncompleteBatchError } from '../../shared/lib/batch-completeness.util';
 import { KpiTasksCounter } from '../use-cases/kpi-tasks.counter';
 
 /**
@@ -78,5 +79,22 @@ describe('KpiTasksCounter', () => {
         await expect(counter.count(query(['1', '2']), 'тест')).rejects.toThrow(
             KEY('2'),
         );
+    });
+
+    it('полная страница (50) без total — число неизвестно: IncompleteBatchError, не тихие 50', async () => {
+        const { counter } = createCounter({
+            result: {
+                [KEY('1')]: {
+                    tasks: Array.from({ length: 50 }, (_, index) => ({
+                        id: String(index + 1),
+                    })),
+                },
+            },
+            result_total: {},
+        });
+
+        await expect(
+            counter.count(query(['1']), 'тест'),
+        ).rejects.toBeInstanceOf(IncompleteBatchError);
     });
 });
