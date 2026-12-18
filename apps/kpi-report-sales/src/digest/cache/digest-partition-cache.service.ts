@@ -134,4 +134,43 @@ export class DigestPartitionCacheService {
         }
         return { deletedDb, deletedRedis };
     }
+
+    /**
+     * Тот же кэш для обычной задачи: части не пишутся, пока `superseded()` —
+     * true (идёт «Пересчитать» по ключу или нажатие было позже её начала —
+     * свежие части пишет пересчёт, старая задача поверх не пишет).
+     */
+    guarded(superseded: () => Promise<boolean>): DigestPartitionCacheService {
+        return new GuardedDigestPartitionCache(this.appCache, superseded);
+    }
+}
+
+/** Кэш частей обычной задачи: запись молча пропускается поверх пересчёта. */
+class GuardedDigestPartitionCache extends DigestPartitionCacheService {
+    constructor(
+        appCache: AppCacheService,
+        private readonly superseded: () => Promise<boolean>,
+    ) {
+        super(appCache);
+    }
+
+    override async set(
+        domain: string,
+        key: string,
+        data: unknown,
+        ttlSeconds: number,
+        group: string,
+    ): Promise<void> {
+        if (await this.superseded()) return;
+        await super.set(domain, key, data, ttlSeconds, group);
+    }
+
+    override async setMany(
+        domain: string,
+        entries: readonly DigestCacheEntry[],
+        chunkSize?: number,
+    ): Promise<void> {
+        if (await this.superseded()) return;
+        await super.setMany(domain, entries, chunkSize);
+    }
 }

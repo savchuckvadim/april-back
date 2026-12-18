@@ -5,7 +5,11 @@ import { QueueNames } from 'src/modules/queue/constants/queue-names.enum';
 import { JobNames } from 'src/modules/queue/constants/job-names.enum';
 import { WsService } from '@/core/ws';
 import { PBXService } from '@/modules/pbx';
-import { ReportResultCacheService } from '../../report';
+import {
+    ReportRecountGuard,
+    ReportRecountMarkService,
+    ReportResultCacheService,
+} from '../../report';
 import { DigestPartitionCacheService } from '../cache/digest-partition-cache.service';
 import {
     KPI_DIGEST_CACHE_APP,
@@ -14,6 +18,7 @@ import {
 } from '../constants/digest.const';
 import type { KpiDigestJob } from '../dto/digest.job.dto';
 import { DayStoreReportSource } from '../../day-store/report-source/day-store-report.source';
+import { DigestSupersededError } from '../lib/digest-superseded.error';
 import { digestRunOf, formatDigestRun } from '../lib/digest-timings.util';
 import { DigestBuildLockService } from '../services/digest-build-lock.service';
 import { DigestTasksSettingsReader } from '../services/digest-tasks-settings.reader';
@@ -24,6 +29,12 @@ import { DigestUseCase } from '../use-cases/digest.use-case';
  * SalesKpiReportQueueProcessor). Весь compute здесь: bitrix per-job через
  * pbx.init(domain), результат пишется в кэш use-case'ом (write-through) и
  * уходит клиенту по WS на socketId.
+ *
+ * «Пересчитать» — как у отчёта (`ReportRecountGuard`, защита всегда):
+ * задача пересчёта продлевает и снимает свою отметку; обычная задача, по
+ * чьему ключу идёт пересчёт (или нажатие было позже её начала), не пишет
+ * части и конверт (кэши под защитой) и останавливается на ближайшей
+ * проверке между этапами — без «готово» и без error-конверта.
  *
  * Ошибка: Bull ретраит (attempts/backoff из контроллера); на ФИНАЛЬНОЙ
  * попытке — error-конверт в кэш (короткий TTL: поллинг получает status
@@ -42,6 +53,7 @@ export class KpiDigestQueueProcessor {
         private readonly tasksSettings: DigestTasksSettingsReader,
         private readonly dayStore: DayStoreReportSource,
         private readonly buildLocks: DigestBuildLockService,
+        private readonly recounts: ReportRecountMarkService,
     ) {}
 
     @Process(JobNames.SALES_DIGEST_GENERATE)
@@ -59,13 +71,17 @@ export class KpiDigestQueueProcessor {
                     ),
                 ),
         );
+        const recount = this.recountOf(job);
         try {
+            await recount.start();
             const useCase = new DigestUseCase();
             await useCase.init(
                 domain,
                 this.pbx,
-                this.partitionCache,
-                this.resultCache,
+                recount.guardsRegular
+                    ? this.partitionCache.guarded(() => recount.supersedes())
+                    : this.partitionCache,
+                recount.cache(this.resultCache),
                 this.tasksSettings,
                 this.dayStore,
                 this.buildLocks,
@@ -73,15 +89,35 @@ export class KpiDigestQueueProcessor {
             const data = await useCase.generate(filters, {
                 forceRefresh,
                 attempt,
+                checkpoint: async () => {
+                    if (await recount.superseded()) {
+                        throw new DigestSupersededError(domain, filters.date);
+                    }
+                },
             });
+            if (await recount.superseded()) return;
+            await recount.finish();
             this.notify(socketId, KPI_DIGEST_WS_EVENTS.DONE, {
                 requestKey,
                 data,
             });
         } catch (error) {
-            await this.handleFailure(job, error);
+            // Остановлена «Пересчитать»: не сбой — без ретрая и error-конверта.
+            if (error instanceof DigestSupersededError) return;
+            await this.handleFailure(job, recount, error);
             throw error;
         }
+    }
+
+    /** «Пересчитать» для этой задачи: у дайджеста защита всегда. */
+    private recountOf(job: Job<KpiDigestJob>): ReportRecountGuard {
+        return new ReportRecountGuard(
+            this.recounts,
+            this.logger,
+            job,
+            KPI_DIGEST_CACHE_APP,
+            true,
+        );
     }
 
     private notify(
@@ -95,6 +131,7 @@ export class KpiDigestQueueProcessor {
 
     private async handleFailure(
         job: Job<KpiDigestJob>,
+        recount: ReportRecountGuard,
         error: unknown,
     ): Promise<void> {
         const { domain, socketId, requestKey, resultKey } = job.data;
@@ -106,6 +143,8 @@ export class KpiDigestQueueProcessor {
                 `${job.attemptsMade + 1}/${attempts}): ${message}`,
         );
         if (!isFinalAttempt) return;
+        if (await recount.superseded()) return;
+        await recount.finish();
 
         await this.resultCache.setError(
             KPI_DIGEST_CACHE_APP,

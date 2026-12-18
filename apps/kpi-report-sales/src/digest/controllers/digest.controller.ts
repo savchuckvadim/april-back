@@ -1,9 +1,11 @@
 import { Body, Controller, HttpCode, Post } from '@nestjs/common';
 import { ApiBody, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { QueueDispatcherService } from '@/modules/queue/dispatch/queue-dispatcher.service';
-import { QueueNames } from '@/modules/queue/constants/queue-names.enum';
 import { JobNames } from '@/modules/queue/constants/job-names.enum';
-import { buildReportUsersKey, ReportResultCacheService } from '../../report';
+import {
+    buildReportUsersKey,
+    ReportJobScheduler,
+    ReportResultCacheService,
+} from '../../report';
 import { DigestPartitionCacheService } from '../cache/digest-partition-cache.service';
 import {
     buildDigestJobId,
@@ -12,8 +14,7 @@ import {
 } from '../cache/digest-cache-key.util';
 import {
     KPI_DIGEST_CACHE_APP,
-    KPI_DIGEST_JOB_ATTEMPTS,
-    KPI_DIGEST_JOB_BACKOFF_DELAY_MS,
+    KPI_DIGEST_JOB_OPTIONS,
     KPI_DIGEST_WS_EVENTS,
 } from '../constants/digest.const';
 import {
@@ -37,7 +38,7 @@ import { digestDateOr400 } from '../lib/digest-date-request.util';
 @Controller('kpi-report/digest')
 export class KpiDigestController {
     constructor(
-        private readonly queue: QueueDispatcherService,
+        private readonly jobs: ReportJobScheduler,
         private readonly resultCache: ReportResultCacheService,
         private readonly partitionCache: DigestPartitionCacheService,
     ) {}
@@ -73,7 +74,16 @@ export class KpiDigestController {
         const resultKey = buildDigestResultKey(date, usersKey);
         const requestKey = buildDigestRequestKey(date, usersKey);
 
-        if (dto.forceRefresh !== true) {
+        const forceRefresh = dto.forceRefresh === true;
+        if (forceRefresh) {
+            // Повторный POST поллинга идёт уже без флага — без удаления он
+            // выдал бы прежний конверт за свежий (как у отчёта).
+            await this.resultCache.drop(
+                KPI_DIGEST_CACHE_APP,
+                dto.domain,
+                resultKey,
+            );
+        } else {
             const envelope =
                 await this.resultCache.getEnvelope<KpiDigestReportDto>(
                     KPI_DIGEST_CACHE_APP,
@@ -98,28 +108,22 @@ export class KpiDigestController {
             socketId: dto.socketId,
             requestKey,
             resultKey,
-            forceRefresh: dto.forceRefresh,
+            forceRefresh,
         };
-        await this.queue.dispatch(
-            QueueNames.SALES_KPI_REPORT,
-            JobNames.SALES_DIGEST_GENERATE,
-            jobData,
-            buildDigestJobId(
-                dto.domain,
-                date,
-                usersKey,
-                dto.forceRefresh === true,
-            ),
-            {
-                attempts: KPI_DIGEST_JOB_ATTEMPTS,
-                backoff: {
-                    type: 'fixed' as const,
-                    delay: KPI_DIGEST_JOB_BACKOFF_DELAY_MS,
-                },
-                removeOnComplete: true,
-                removeOnFail: true,
-            },
-        );
+        // «Пересчитать» — как у отчёта (ReportJobScheduler): ждущая обычная
+        // задача удаляется, идущая обычная — отметка «идёт пересчёт» и своя
+        // задача `:force`; обычная, пока идёт пересчёт, не ставится.
+        await this.jobs.schedule({
+            name: JobNames.SALES_DIGEST_GENERATE,
+            app: KPI_DIGEST_CACHE_APP,
+            domain: dto.domain,
+            resultKey,
+            jobId: buildDigestJobId(dto.domain, date, usersKey),
+            data: jobData,
+            forceRefresh,
+            recountGuard: true,
+            options: KPI_DIGEST_JOB_OPTIONS,
+        });
         return { status: 'queued', requestKey };
     }
 

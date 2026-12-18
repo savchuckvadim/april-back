@@ -21,6 +21,10 @@ import {
     type DigestExclusive,
 } from '../lib/digest-exclusive.util';
 import type { DigestListFields } from '../lib/digest-list-fields.util';
+import {
+    noDigestCheckpoint,
+    type DigestCheckpoint,
+} from '../lib/digest-superseded.error';
 import { ttlForDigestDay } from '../lib/digest-period.util';
 import { stopwatch } from '../lib/digest-timings.util';
 import type { DigestDayStorePort } from '../types/digest-day-store.type';
@@ -49,6 +53,11 @@ export interface DigestDayPartitionsContext {
     store?: DigestDayStorePort;
     /** Замок «уже считается» частей дня; нет — сборка без замка. */
     exclusive?: DigestExclusive;
+    /**
+     * Проверка между этапами (обычная задача при «Пересчитать» новее —
+     * бросает DigestSupersededError). Вне fail-open: не глотается.
+     */
+    checkpoint?: DigestCheckpoint;
     logger: Logger;
 }
 
@@ -126,6 +135,7 @@ export class DigestDayPartitionsLoader {
             ms: recordsMs(),
             source: stageSource([day.source, planned.source]),
         };
+        await this.checkpoint();
 
         const callsMs = stopwatch();
         const calls = await this.loadCalls(
@@ -134,6 +144,7 @@ export class DigestDayPartitionsLoader {
             warnings,
         );
         const callsTiming = { ms: callsMs(), source: calls.source };
+        await this.checkpoint();
 
         const presentationsMs = stopwatch();
         const presentations = await this.loadPresentations(
@@ -188,6 +199,11 @@ export class DigestDayPartitionsLoader {
                 return built;
             },
         );
+    }
+
+    /** Проверка между этапами; нет — без проверки. */
+    private checkpoint(): Promise<void> {
+        return (this.ctx.checkpoint ?? noDigestCheckpoint)();
     }
 
     /** Партиция из кэша (forceRefresh — не читается). */

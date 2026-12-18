@@ -65,6 +65,9 @@ import { PlanDaysModule } from '../plans/by-day/plan-days.module';
     ],
     exports: [
         ReportResultCacheService,
+        // «Пересчитать» без двойного расчёта — и у дневного дайджеста.
+        ReportJobScheduler,
+        ReportRecountMarkService,
         ReportViewSettingsReader,
         EventTagTitlesReader,
     ],

@@ -22,7 +22,7 @@ const request = (
     jobId: JOB_ID,
     data: { n: 1 },
     forceRefresh,
-    dayStore,
+    recountGuard: dayStore,
 });
 
 /** Задача в очереди с этим jobId: состояние, данные и удаление. */

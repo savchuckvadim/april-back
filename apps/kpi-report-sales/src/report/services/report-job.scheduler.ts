@@ -21,9 +21,18 @@ export const REPORT_JOB_OPTIONS = {
     removeOnFail: true,
 };
 
-/** Задача отчёта или статистики звонков: что ставить и чей это результат. */
+/** Опции задачи очереди: ретраи, пауза, удаление после конца. */
+export type ReportJobOptions = typeof REPORT_JOB_OPTIONS;
+
+/**
+ * Задача отчёта, статистики звонков или дневного дайджеста (одна очередь
+ * SALES_KPI_REPORT): что ставить и чей это результат.
+ */
 export interface ReportJobRequest<T> {
-    name: JobNames.SALES_KPI_REPORT_GENERATE | JobNames.SALES_CALLING_STATISTIC;
+    name:
+        | JobNames.SALES_KPI_REPORT_GENERATE
+        | JobNames.SALES_CALLING_STATISTIC
+        | JobNames.SALES_DIGEST_GENERATE;
     /** Пространство кэша результата (отметка пересчёта — по нему и ключу). */
     app: string;
     domain: string;
@@ -31,8 +40,13 @@ export interface ReportJobRequest<T> {
     jobId: string;
     data: T;
     forceRefresh: boolean;
-    /** Режим хранилища `on` (из задачи): только тогда — защита пересчёта. */
-    dayStore: boolean;
+    /**
+     * Защита «Пересчитать» (отметка, удаление ждущей, своя задача `:force`):
+     * у отчёта — только в режиме хранилища `on`, у дайджеста — всегда.
+     */
+    recountGuard: boolean;
+    /** Свои опции задачи; не заданы — REPORT_JOB_OPTIONS. */
+    options?: ReportJobOptions;
 }
 
 /** Чем занят jobId: свободен (или освобождён), идёт обычная, идёт пересчёт. */
@@ -49,8 +63,9 @@ const isRecount = (job: Job): boolean => {
 };
 
 /**
- * Постановка задач отчёта. Режим хранилища не `on` — как раньше: один
- * jobId, дубли схлопывает Bull. Режим `on` — «Пересчитать» не удваивает
+ * Постановка задач отчёта и дневного дайджеста. Без защиты пересчёта
+ * (`recountGuard`: отчёт не в режиме хранилища `on`) — как раньше: один
+ * jobId, дубли схлопывает Bull. С защитой — «Пересчитать» не удваивает
  * расчёт:
  *  - обычная задача, пока идёт пересчёт по ключу (отметка), не ставится;
  *  - «Пересчитать»: ждущая задача с тем же jobId удаляется, пересчёт —
@@ -67,7 +82,7 @@ export class ReportJobScheduler {
     ) {}
 
     async schedule<T>(job: ReportJobRequest<T>): Promise<void> {
-        if (!job.dayStore) {
+        if (!job.recountGuard) {
             await this.dispatch(job, job.jobId);
             return;
         }
@@ -142,7 +157,7 @@ export class ReportJobScheduler {
             job.name,
             job.data,
             jobId,
-            REPORT_JOB_OPTIONS,
+            job.options ?? REPORT_JOB_OPTIONS,
         );
     }
 }

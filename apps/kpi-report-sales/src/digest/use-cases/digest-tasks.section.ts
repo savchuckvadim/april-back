@@ -9,6 +9,10 @@ import {
     requestedUsers,
 } from '../lib/digest-assemble.util';
 import type { DigestExclusive } from '../lib/digest-exclusive.util';
+import {
+    noDigestCheckpoint,
+    type DigestCheckpoint,
+} from '../lib/digest-superseded.error';
 import { emptyDigestTasksStats, stopwatch } from '../lib/digest-timings.util';
 import type { DigestTasksSettingsPort } from '../services/digest-tasks-settings.reader';
 import type {
@@ -43,6 +47,8 @@ export interface DigestTasksSectionContext {
     settings?: DigestTasksSettingsPort;
     /** Замок «уже считается» частей дня; нет — сборка без замка. */
     exclusive?: DigestExclusive;
+    /** Проверка между этапами (см. DigestDayPartitionsContext.checkpoint). */
+    checkpoint?: DigestCheckpoint;
     logger: Logger;
 }
 
@@ -104,6 +110,8 @@ export class DigestTasksSection {
             this.ctx.exclusive,
         ).loadForDay(date, userIds, { now, force }, warnings);
         const overdueTiming = overdueMs();
+        // Между этапами — вне fail-open загрузчиков: остановка не глотается.
+        await (this.ctx.checkpoint ?? noDigestCheckpoint)();
 
         const tasksMs = stopwatch();
         const stats = emptyDigestTasksStats();

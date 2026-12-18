@@ -3,8 +3,7 @@ import { buildDigestJobId } from '../cache/digest-cache-key.util';
 
 /**
  * jobId генерации дайджеста — точный запрос: портал, день и итоговый
- * отсортированный набор сотрудников (не «сырой» фильтр); «Пересчитать» —
- * своя задача.
+ * отсортированный набор сотрудников (не «сырой» фильтр).
  */
 
 const DOMAIN = 'garantservisvoronezh.bitrix24.ru';
@@ -27,11 +26,5 @@ describe('buildDigestJobId', () => {
         expect(
             buildDigestJobId(DOMAIN, DAY, buildReportUsersKey([7, 42])),
         ).not.toBe(buildDigestJobId(DOMAIN, DAY, buildReportUsersKey([7])));
-    });
-
-    it('«Пересчитать» — своя задача с хвостом :force', () => {
-        expect(buildDigestJobId(DOMAIN, DAY, '7_42', true)).toBe(
-            `digest:v1:${DOMAIN}:${DAY}:7_42:force`,
-        );
     });
 });

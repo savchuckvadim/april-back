@@ -28,6 +28,10 @@ import {
     formatDigestTimings,
     stopwatch,
 } from '../lib/digest-timings.util';
+import {
+    noDigestCheckpoint,
+    type DigestCheckpoint,
+} from '../lib/digest-superseded.error';
 import type { DigestBuildLockPort } from '../services/digest-build-lock.service';
 import type { DigestTasksSettingsPort } from '../services/digest-tasks-settings.reader';
 import type { DigestDayStorePort } from '../types/digest-day-store.type';
@@ -42,6 +46,11 @@ export interface DigestGenerateOptions {
     now?: Date;
     /** Попытка задачи очереди (строка замера): 1 — первая. */
     attempt?: number;
+    /**
+     * Проверка между этапами: обычная задача при «Пересчитать» новее
+     * останавливается (DigestSupersededError), ничего не записав.
+     */
+    checkpoint?: DigestCheckpoint;
 }
 
 /**
@@ -121,6 +130,7 @@ export class DigestUseCase {
             this.domain,
             this.logger,
         );
+        const checkpoint = options.checkpoint ?? noDigestCheckpoint;
 
         const parts = await new DigestDayPartitionsLoader({
             domain: this.domain,
@@ -130,8 +140,10 @@ export class DigestUseCase {
             cache: this.partitions,
             store: this.dayStore,
             exclusive,
+            checkpoint,
             logger: this.logger,
         }).load(date, { now, force }, warnings);
+        await checkpoint();
 
         const section = await new DigestTasksSection({
             domain: this.domain,
@@ -140,6 +152,7 @@ export class DigestUseCase {
             partitions: this.partitions,
             settings: this.tasksSettings,
             exclusive,
+            checkpoint,
             logger: this.logger,
         }).load(
             date,
@@ -148,6 +161,7 @@ export class DigestUseCase {
             { now, force },
             warnings,
         );
+        await checkpoint();
 
         const report = assembleDigest({
             date,

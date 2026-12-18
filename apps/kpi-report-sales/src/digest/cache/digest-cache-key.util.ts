@@ -7,10 +7,7 @@
  * (usersKey), как у kpi-report.
  */
 import type { IsoDate } from '../../shared/lib/month-segments.util';
-import {
-    KPI_DIGEST_CACHE_VERSION,
-    KPI_DIGEST_JOB_ID_FORCE_SUFFIX,
-} from '../constants/digest.const';
+import { KPI_DIGEST_CACHE_VERSION } from '../constants/digest.const';
 
 const V = KPI_DIGEST_CACHE_VERSION;
 
@@ -56,18 +53,15 @@ export const buildDigestResultKey = (date: IsoDate, usersKey: string): string =>
 
 /**
  * jobId генерации: точный запрос (портал, день, итоговый набор сотрудников)
- * — одинаковые запросы Bull схлопывает в один расчёт. «Пересчитать» — своя
- * задача (хвост `:force`): идущий обычный расчёт того же ключа её не
- * поглощает, два «Пересчитать» подряд схлопываются.
+ * — одинаковые запросы Bull схлопывает в один расчёт. «Пересчитать» при
+ * идущей обычной задаче получает свою (хвост `:force` ставит
+ * ReportJobScheduler).
  */
 export const buildDigestJobId = (
     domain: string,
     date: IsoDate,
     usersKey: string,
-    force = false,
-): string =>
-    `digest:${V}:${domain}:${date}:${usersKey}` +
-    (force ? KPI_DIGEST_JOB_ID_FORCE_SUFFIX : '');
+): string => `digest:${V}:${domain}:${date}:${usersKey}`;
 
 /**
  * Эхо-ключ запроса для фронта: формат отчёта `${from}|${to}|${usersKey}`
