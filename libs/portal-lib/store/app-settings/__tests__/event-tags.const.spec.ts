@@ -1,12 +1,17 @@
 import {
     AUTO_EVENT_TAG_CODE,
     AUTO_EVENT_TAGS,
+    EVENT_TAG_GROUP,
     EVENT_TAG_LIMITS,
+    eventSignTags,
     eventTagAppliesTo,
     eventTagTitles,
     isAutoEventTagCode,
     isEventTagCode,
+    isSaleSourceTag,
     parseEventTags,
+    pickSaleSource,
+    saleSourceTags,
 } from '../lib/event-tags.const';
 
 /**
@@ -117,6 +122,105 @@ describe('каталог признаков событий: разбор', () =>
             (_, i) => ({ code: `t${i}`, title: `T${i}` }),
         );
         expect(parseEventTags(many)).toHaveLength(EVENT_TAG_LIMITS.entries);
+    });
+});
+
+describe('каталог признаков событий: источники продажи', () => {
+    const xo = {
+        code: 'sale_src_xo',
+        title: 'ХО',
+        types: [],
+        group: EVENT_TAG_GROUP.saleSource,
+    };
+    const site = {
+        code: 'sale_src_site',
+        title: 'Заявка с сайта',
+        types: [],
+        group: EVENT_TAG_GROUP.saleSource,
+    };
+    const lawForum = { code: 'law_forum', title: 'Юрфорум', types: [] };
+
+    it('группа сохраняется при разборе — иначе админка срежет её при сохранении', () => {
+        expect(parseEventTags(JSON.stringify([lawForum, xo]))).toEqual([
+            lawForum,
+            xo,
+        ]);
+    });
+
+    it('у источника типы не действуют — всегда пусто', () => {
+        const [tag] = parseEventTags([{ ...xo, types: ['presentation'] }]);
+        expect(tag).toEqual(xo);
+    });
+
+    it('неизвестная группа — запись отброшена; пустая — обычный признак', () => {
+        expect(
+            parseEventTags([
+                { code: 'a', title: 'A', group: 'other' },
+                { code: 'b', title: 'B', group: '' },
+                { code: 'c', title: 'C', group: null },
+            ]),
+        ).toEqual([
+            { code: 'b', title: 'B', types: [] },
+            { code: 'c', title: 'C', types: [] },
+        ]);
+    });
+
+    it('предел у источников свой: признаки не вытесняют источники', () => {
+        const signs = Array.from(
+            { length: EVENT_TAG_LIMITS.entries + 2 },
+            (_, i) => ({ code: `t${i}`, title: `T${i}` }),
+        );
+        const sources = Array.from(
+            { length: EVENT_TAG_LIMITS.saleSources + 1 },
+            (_, i) => ({ code: `s${i}`, title: `S${i}`, group: 'sale_source' }),
+        );
+        const catalog = parseEventTags([...signs, ...sources]);
+        expect(eventSignTags(catalog)).toHaveLength(EVENT_TAG_LIMITS.entries);
+        expect(saleSourceTags(catalog)).toHaveLength(
+            EVENT_TAG_LIMITS.saleSources,
+        );
+    });
+
+    it('признаки и источники разделяются; код уникален на весь каталог', () => {
+        const catalog = parseEventTags([
+            lawForum,
+            xo,
+            { ...site, code: 'law_forum' },
+            site,
+        ]);
+        expect(eventSignTags(catalog).map(tag => tag.code)).toEqual([
+            'law_forum',
+        ]);
+        expect(saleSourceTags(catalog).map(tag => tag.code)).toEqual([
+            'sale_src_xo',
+            'sale_src_site',
+        ]);
+        expect(isSaleSourceTag(xo)).toBe(true);
+        expect(isSaleSourceTag(lawForum)).toBe(false);
+    });
+
+    it('выбор источника: первый по порядку каталога, лишние — в dropped', () => {
+        const catalog = parseEventTags([xo, lawForum, site]);
+        expect(
+            pickSaleSource(
+                ['sale_src_site', 'law_forum', 'sale_src_xo', 'unknown'],
+                catalog,
+            ),
+        ).toEqual({ code: 'sale_src_xo', dropped: ['sale_src_site'] });
+        expect(pickSaleSource(['law_forum'], catalog)).toEqual({
+            code: null,
+            dropped: [],
+        });
+        expect(pickSaleSource(undefined, catalog)).toEqual({
+            code: null,
+            dropped: [],
+        });
+    });
+
+    it('названия источников — в общих названиях признаков (подколонки отчёта)', () => {
+        expect(eventTagTitles(JSON.stringify([xo]))).toMatchObject({
+            sale_src_xo: 'ХО',
+        });
     });
 });
 
