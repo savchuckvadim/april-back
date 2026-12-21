@@ -10,10 +10,12 @@ import {
     isAutoEventTagCode,
     isEventSignTag,
     isEventTagCode,
+    isMalformedTagCodes,
     isSaleSourceTag,
     parseEventTags,
     pickSaleSources,
     saleSourceTags,
+    toTagCodes,
 } from '../lib/event-tags.const';
 
 /**
@@ -181,6 +183,19 @@ describe('каталог признаков событий: источники �
         expect(droppedSaleSources(catalog, chosen)).toEqual(['vip', 'unknown']);
         expect(pickSaleSources(catalog, undefined)).toEqual([]);
         expect(droppedSaleSources(catalog, undefined)).toEqual([]);
+    });
+
+    it('присланное не списком строк — пусто, без исключения', () => {
+        for (const raw of [5, 'sale_src_xo', { code: 'sale_src_xo' }, null]) {
+            expect(toTagCodes(raw)).toEqual([]);
+            expect(pickSaleSources(catalog, raw)).toEqual([]);
+            expect(droppedSaleSources(catalog, raw)).toEqual([]);
+        }
+        expect(toTagCodes(['sale_src_xo', 5, null])).toEqual(['sale_src_xo']);
+        expect(isMalformedTagCodes(['sale_src_xo', 5])).toBe(true);
+        expect(isMalformedTagCodes('sale_src_xo')).toBe(true);
+        expect(isMalformedTagCodes(['sale_src_xo'])).toBe(false);
+        expect(isMalformedTagCodes(undefined)).toBe(false);
     });
 
     it('предел один на весь каталог — 30 записей', () => {

@@ -23,7 +23,7 @@ import type { PortalModel } from '@lib/portal-lib/portal/services/portal.model';
 /** Что нужно от контекста отчёта, чтобы найти источники. */
 export interface SaleSourceReportInput {
     readonly isSuccessSale: boolean;
-    readonly dto: { readonly sale?: { readonly sources?: string[] } | null };
+    readonly dto: { readonly sale?: { readonly sources?: unknown } | null };
     readonly kpiSigns: { readonly tagCatalog: readonly EventTagDefinition[] };
 }
 

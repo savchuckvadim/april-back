@@ -206,15 +206,34 @@ export const saleSourceTags = (
 ): EventTagDefinition[] => catalog.filter(isSaleSourceTag);
 
 /**
+ * Коды, присланные клиентом (`sale.sources` и т. п.), → список строк:
+ * только массив строк; не массив, null, числа и объекты в массиве — мимо.
+ * Вложенный DTO отчёта сервер не проверяет (у `sale` нет
+ * @ValidateNested), поэтому всё, что читает присланные коды, идёт через
+ * этот разбор.
+ */
+export function toTagCodes(raw: unknown): string[] {
+    return Array.isArray(raw)
+        ? raw.filter((code): code is string => typeof code === 'string')
+        : [];
+}
+
+/** Присланы не списком строк (не массив или в массиве не строки). */
+export const isMalformedTagCodes = (raw: unknown): boolean =>
+    raw !== undefined &&
+    raw !== null &&
+    (!Array.isArray(raw) || raw.some(code => typeof code !== 'string'));
+
+/**
  * Выбранные источники продажи: коды источников каталога в ПОРЯДКЕ
- * КАТАЛОГА, без повторов. Коды вне каталога и не-источники отбрасываются
- * ({@link droppedSaleSources}).
+ * КАТАЛОГА, без повторов. Коды вне каталога, не-источники и мусор
+ * отбрасываются ({@link droppedSaleSources}, {@link toTagCodes}).
  */
 export function pickSaleSources(
     catalog: readonly EventTagDefinition[],
-    chosen: readonly string[] | undefined,
+    chosen: unknown,
 ): string[] {
-    const marked = new Set(chosen ?? []);
+    const marked = new Set(toTagCodes(chosen));
     return saleSourceTags(catalog)
         .filter(tag => marked.has(tag.code))
         .map(tag => tag.code);
@@ -223,10 +242,10 @@ export function pickSaleSources(
 /** Присланные «источники», которых нет среди источников каталога — для журнала. */
 export function droppedSaleSources(
     catalog: readonly EventTagDefinition[],
-    chosen: readonly string[] | undefined,
+    chosen: unknown,
 ): string[] {
     const sources = new Set(saleSourceTags(catalog).map(tag => tag.code));
-    return [...new Set(chosen ?? [])].filter(code => !sources.has(code));
+    return [...new Set(toTagCodes(chosen))].filter(code => !sources.has(code));
 }
 
 /** Признак действует для типа события: пустой список типов — для всех. */

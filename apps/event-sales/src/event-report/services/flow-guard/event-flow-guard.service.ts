@@ -7,6 +7,7 @@ import { EventSalesFlowDto } from '../../dto/event-sale-flow/event-sales-flow.dt
 import { EnumWorkStatusCode } from '../../types/report-types';
 import { assertEventFlowDtoValid } from './event-flow-guard';
 import { checkSaleSource } from './event-flow-sale-source.check';
+import { TMC_DEPARTMENT_CODE } from '../../dto/event-sale-flow/department.dto';
 
 /**
  * Гард POST /flow, зависящий от настроек портала.
@@ -70,11 +71,21 @@ export class EventFlowGuardService {
         const check = checkSaleSource({
             sources: dto.sale?.sources,
             isPostSale: Boolean(dto.isPostSale),
+            isTmcMode: dto.departament?.mode?.code === TMC_DEPARTMENT_CODE,
             settings,
         });
         const where =
             `${dto.domain}, сделка ${dto.context?.dealId ?? '—'}, ` +
             `компания ${dto.context?.companyId ?? '—'}`;
+        if (check.malformed) {
+            // Одно предупреждение: пришло не списком строк — пишутся только
+            // строки-коды источников каталога (не массив — ничего).
+            this.logger.warn(
+                `flow-guard: источники продажи пришли не списком строк — ` +
+                    `лишнее отброшено (${where})`,
+            );
+            return;
+        }
         if (check.missing) {
             this.logger.warn(
                 `flow-guard: продажа без источника продажи — ${where}: ` +
