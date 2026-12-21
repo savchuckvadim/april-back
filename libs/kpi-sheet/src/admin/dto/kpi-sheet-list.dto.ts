@@ -109,7 +109,16 @@ export class KpiSheetPortalItemDto implements KpiSheetPortalItem {
 
     @ApiProperty({
         description:
-            'Последняя ошибка, если после неё не записан более поздний день; иначе null.',
+            'Пометка к последнему записанному дню: записан в другой файл или лист, чем указан сейчас; нет — null.',
+        example: null,
+        type: String,
+        nullable: true,
+    })
+    lastWrittenNote: string | null;
+
+    @ApiProperty({
+        description:
+            'Последняя ошибка, если после неё (по времени попытки) не было удачной записи; иначе null.',
         type: KpiSheetLastErrorDto,
         nullable: true,
     })

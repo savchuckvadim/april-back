@@ -38,12 +38,16 @@ export interface KpiSheetAccountView {
 export interface KpiSheetDayStatus {
     day: string;
     status: KpiDayViewStatus;
-    /** Строк дня на листе после записи. */
+    /** Строк дня на текущем листе (после последней удачной записи). */
     rowsCount: number;
-    /** Когда записан (ISO); не писался — null. */
+    /** Последняя удачная запись (ISO); удачной не было — null. */
     syncedAt: string | null;
+    /** Последняя попытка записи (ISO), удачная или нет; не писался — null. */
+    attemptedAt: string | null;
     error: string | null;
-    /** Итог записи (обновлено, дописано, мс, запросы); нет — null. */
+    /** Пометка (записан в другой файл или лист); нет — null. */
+    note: string | null;
+    /** Итог последней удачной записи (куда, обновлено, дописано, мс, запросы); нет — null. */
     write: KpiDaySheetWriteMark | null;
 }
 
@@ -69,7 +73,7 @@ export interface KpiSheetStatus extends KpiSheetAccountView {
     days: KpiSheetDayStatus[];
 }
 
-/** Последняя ошибка портала (если она не старше последнего записанного дня). */
+/** Последняя ошибка портала (если после неё не было удачной записи). */
 export interface KpiSheetLastError {
     day: string;
     /** Когда пробовали (ISO). */
@@ -88,7 +92,10 @@ export interface KpiSheetPortalItem {
     todayHourly: boolean;
     /** Последний записанный день; не писали — null. */
     lastWrittenDay: string | null;
+    /** Когда он записан (ISO); не писали — null. */
     lastWrittenAt: string | null;
+    /** Пометка к нему (записан в другой файл или лист); нет — null. */
+    lastWrittenNote: string | null;
     lastError: KpiSheetLastError | null;
 }
 
@@ -113,6 +120,8 @@ export interface KpiSheetCheckResult {
     tabExisted: boolean;
     /** Наш лист создан проверкой. */
     tabCreated: boolean;
+    /** Свой лист без метки принят как наш — метка поставлена. */
+    tabAdopted: boolean;
     /** Пробная запись в служебную ячейку прошла (права «Редактор»). */
     probeWritten: boolean;
     serviceAccountEmail: string | null;

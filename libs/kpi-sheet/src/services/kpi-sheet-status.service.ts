@@ -9,13 +9,16 @@ import {
     KPI_DAY_VIEW_STATUS,
     KpiDayStorePortalResolver,
     KpiDaySyncRepository,
-    type KpiDaySyncState,
 } from '@lib/kpi-day-store';
 import { KPI_SHEET_STATUS_MAX_DAYS } from '../constants/kpi-sheet.const';
+import { KPI_SHEET_STATUS_NOTE } from '../constants/kpi-sheet-messages.const';
+import {
+    kpiSheetDayStatus,
+    kpiSheetLastError,
+    writtenElsewhere,
+} from '../lib/kpi-sheet-day-status.util';
 import { accountView, settingsView } from '../lib/kpi-sheet-views.util';
 import type {
-    KpiSheetDayStatus,
-    KpiSheetLastError,
     KpiSheetPortalItem,
     KpiSheetPortalList,
     KpiSheetStatus,
@@ -23,30 +26,6 @@ import type {
 import { KpiSheetSettingsReader } from './kpi-sheet-settings.reader';
 
 const SOURCE = KPI_DAY_SYNC_SOURCE.sheet;
-
-function dayStatus(
-    day: string,
-    state: KpiDaySyncState | undefined,
-): KpiSheetDayStatus {
-    if (!state) {
-        return {
-            day,
-            status: KPI_DAY_VIEW_STATUS.missing,
-            rowsCount: 0,
-            syncedAt: null,
-            error: null,
-            write: null,
-        };
-    }
-    return {
-        day,
-        status: state.status,
-        rowsCount: state.rowsCount,
-        syncedAt: state.syncedAt?.toISOString() ?? null,
-        error: state.error,
-        write: state.sheetWrite ?? null,
-    };
-}
 
 /**
  * Состояние записи в Google-таблицу для админки: настройки портала, ключ и
@@ -70,18 +49,19 @@ export class KpiSheetStatusService {
         const portalId = await this.portals.requirePortalId(domain);
         assertDayRange(from, to, { days: KPI_SHEET_STATUS_MAX_DAYS });
         const settings = await this.settings.forDomain(domain);
+        const current = settingsView(settings);
         const dependencies = await this.settings.dependencies(domain);
         const account = await accountView(this.client);
         const states = await this.syncs.listRange(portalId, from, to, SOURCE);
         const byDay = new Map(states.map(state => [state.day, state]));
         const days = enumerateIsoDays(from, to).map(day =>
-            dayStatus(day, byDay.get(day)),
+            kpiSheetDayStatus(day, byDay.get(day), current),
         );
         return {
             domain,
             from,
             to,
-            settings: settingsView(settings),
+            settings: current,
             ...account,
             storeEnabled: dependencies.storeEnabled,
             plansByDay: dependencies.plansByDay,
@@ -122,16 +102,19 @@ export class KpiSheetStatusService {
         settings: ReportSheetSettings,
     ): Promise<KpiSheetPortalItem> {
         const id = BigInt(portalId);
-        const written = await this.syncs.findLatestDay(
-            id,
-            SOURCE,
-            KPI_DAY_SYNC_STATUS.ok,
-        );
-        const failed = await this.syncs.findLatestDay(
-            id,
-            SOURCE,
-            KPI_DAY_SYNC_STATUS.error,
-        );
+        const ok = KPI_DAY_SYNC_STATUS.ok;
+        const written = await this.syncs.findLatest(id, SOURCE, {
+            status: ok,
+            by: 'day',
+        });
+        const lastAttemptOk = await this.syncs.findLatest(id, SOURCE, {
+            status: ok,
+            by: 'attempt',
+        });
+        const failed = await this.syncs.findLatest(id, SOURCE, {
+            status: KPI_DAY_SYNC_STATUS.error,
+            by: 'attempt',
+        });
         const view = settingsView(settings);
         return {
             portalId,
@@ -143,20 +126,10 @@ export class KpiSheetStatusService {
             todayHourly: view.todayHourly,
             lastWrittenDay: written?.day ?? null,
             lastWrittenAt: written?.syncedAt?.toISOString() ?? null,
-            lastError: lastErrorOf(written, failed),
+            lastWrittenNote: writtenElsewhere(written?.sheetWrite, view)
+                ? KPI_SHEET_STATUS_NOTE.otherTarget
+                : null,
+            lastError: kpiSheetLastError(failed, lastAttemptOk),
         };
     }
-}
-
-/** Ошибка, не перекрытая более поздним записанным днём; иначе null. */
-function lastErrorOf(
-    written: KpiDaySyncState | null,
-    failed: KpiDaySyncState | null,
-): KpiSheetLastError | null {
-    if (!failed || (written && written.day > failed.day)) return null;
-    return {
-        day: failed.day,
-        at: failed.attemptedAt?.toISOString() ?? null,
-        error: failed.error ?? '',
-    };
 }

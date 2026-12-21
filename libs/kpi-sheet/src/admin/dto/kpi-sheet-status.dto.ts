@@ -18,9 +18,10 @@ import {
     KpiSheetSettingsViewDto,
 } from './kpi-sheet-common.dto';
 
+/** Итог последней удачной записи дня. */
 export class KpiSheetWriteMarkDto implements KpiDaySheetWriteMark {
     @ApiProperty({
-        description: 'Когда записали (ISO).',
+        description: 'Когда записали (ISO) — последняя успешная запись.',
         example: '2026-12-20T22:30:12.000Z',
         type: String,
     })
@@ -60,6 +61,21 @@ export class KpiSheetWriteMarkDto implements KpiDaySheetWriteMark {
         type: Boolean,
     })
     viaProxy: boolean;
+
+    @ApiProperty({
+        description:
+            'ID таблицы, куда записан день (пусто — записан до того, как стали хранить).',
+        example: '1-RJnPh7b2yBiu48mJUyBc-lYuFrVreBabQpsra5pkYQ',
+        type: String,
+    })
+    spreadsheetId: string;
+
+    @ApiProperty({
+        description: 'Лист, куда записан день.',
+        example: 'April: данные',
+        type: String,
+    })
+    tabName: string;
 }
 
 export class KpiSheetDayStatusDto implements KpiSheetDayStatus {
@@ -72,7 +88,7 @@ export class KpiSheetDayStatusDto implements KpiSheetDayStatus {
 
     @ApiProperty({
         description:
-            'ok — записан; error — запись не прошла; missing — не писался.',
+            'ok — записан; error — последняя запись не прошла; missing — в текущую таблицу не писался.',
         example: 'ok',
         type: String,
         enum: KPI_DAY_VIEW_STATUSES,
@@ -80,19 +96,29 @@ export class KpiSheetDayStatusDto implements KpiSheetDayStatus {
     status: KpiDayViewStatus;
 
     @ApiProperty({
-        description: 'Строк «менеджер» за день на листе.',
+        description:
+            'Строк «менеджер» за день на текущем листе (после последней успешной записи).',
         example: 20,
         type: Number,
     })
     rowsCount: number;
 
     @ApiProperty({
-        description: 'Когда записан (ISO); не писался — null.',
+        description: 'Последняя успешная запись (ISO); удачной не было — null.',
         example: '2026-12-20T22:30:12.000Z',
         type: String,
         nullable: true,
     })
     syncedAt: string | null;
+
+    @ApiProperty({
+        description:
+            'Последняя попытка записи (ISO), удачная или нет; не писался — null.',
+        example: '2026-12-20T22:30:12.000Z',
+        type: String,
+        nullable: true,
+    })
+    attemptedAt: string | null;
 
     @ApiProperty({
         description: 'Почему не записан (по-русски); нет ошибки — null.',
@@ -104,7 +130,16 @@ export class KpiSheetDayStatusDto implements KpiSheetDayStatus {
 
     @ApiProperty({
         description:
-            'Итог записи: обновлено, дописано, мс, запросы; нет — null.',
+            'Пометка: день записан в другой файл или лист, чем указан сейчас; нет — null.',
+        example: null,
+        type: String,
+        nullable: true,
+    })
+    note: string | null;
+
+    @ApiProperty({
+        description:
+            'Итог последней успешной записи: куда, обновлено, дописано, мс, запросы; нет — null.',
         type: KpiSheetWriteMarkDto,
         nullable: true,
     })
