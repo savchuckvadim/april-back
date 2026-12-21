@@ -415,6 +415,13 @@ export const PORTAL_APP_SETTING_GROUPS = {
             'организация или ИП по ИНН и банк по БИК из открытых реестров.',
         links: [],
     },
+    invoice_pay_link: {
+        title: 'Ссылка на оплату счёта (СБП, физлица)',
+        description:
+            'Кнопка «Ссылка на оплату» во вкладке «Счета» конструктора: ' +
+            'постоянная ссылка СБП для счетов физических лиц.',
+        links: [],
+    },
     init_deal_rescue: {
         title: 'Поставка: подстраховка сервисной сделки',
         description:
@@ -605,6 +612,7 @@ const GROUP_RULES: Record<EnumPortalAppCode, readonly GroupRule[]> = {
         { group: 'konstructor_features', codes: ['zakupki_enabled'] },
         { group: 'init_deal_rescue', prefixes: ['init_deal_rescue_'] },
         { group: 'requisites_lookup', prefixes: ['requisites_lookup_'] },
+        { group: 'invoice_pay_link', prefixes: ['invoice_pay_link_'] },
         {
             group: 'onec_invoices',
             codes: ['konstructor_invoices_enabled'],

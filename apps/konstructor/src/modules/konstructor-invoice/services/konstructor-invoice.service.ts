@@ -4,6 +4,7 @@ import {
     Logger,
     NotFoundException,
 } from '@nestjs/common';
+import { UserInputException } from '@lib/core/filters/user-input.exception';
 import { PageSlice, PageWindow } from '@lib/shared';
 import {
     ProviderService,
@@ -38,6 +39,13 @@ import {
 } from '../lib/invoice-actions';
 import { InvoicesIssuedEvent } from '../events/invoice-issued.event';
 import { InvoiceSideEffectsService } from './invoice-side-effects.service';
+
+const REMOVE_WITH_PAY_LINK_MESSAGE =
+    'По счёту выдана ссылка на оплату: удалить его нельзя, только аннулировать';
+
+/** Предупреждение об аннулировании счёта с выданной ссылкой на оплату. */
+export const payLinkStillWorks = (number: string): string =>
+    `По счёту № ${number} выдана ссылка на оплату, она продолжает работать: предупредите клиента.`;
 
 /**
  * Журнал выданных счетов: запись при сборке счёта и поиск при оплате.
@@ -417,8 +425,23 @@ export class KonstructorInvoiceService {
      */
     async cancel(id: string, userId: number | null): Promise<IssuedInvoice> {
         const invoice = this.unwrap(await this.repository.cancel(id, userId));
-        await this.sideEffects.commentOnDeal(invoice, 'cancelled', userId);
+        const linked = (await this.payLinkedIds([id])).has(id);
+        if (linked) {
+            await this.sideEffects.commentOnDeal(
+                invoice,
+                'cancelled',
+                userId,
+                payLinkStillWorks(invoice.number),
+            );
+        } else {
+            await this.sideEffects.commentOnDeal(invoice, 'cancelled', userId);
+        }
         return invoice;
+    }
+
+    /** Какие из счетов имеют выданную ссылку на оплату. */
+    async payLinkedIds(ids: readonly string[]): Promise<Set<string>> {
+        return this.repository.findPayLinkedIds(ids);
     }
 
     /** Вернуть аннулированный счёт в работу. Неаннулированный — 409. */
@@ -434,6 +457,12 @@ export class KonstructorInvoiceService {
      * удаление не отменяет.
      */
     async remove(id: string, userId: number | null): Promise<IssuedInvoice> {
+        // ссылка на оплату продолжает принимать деньги: счёт с ней не удаляется
+        if ((await this.payLinkedIds([id])).has(id)) {
+            throw new UserInputException(REMOVE_WITH_PAY_LINK_MESSAGE, {
+                code: 'INVOICE_HAS_PAY_LINK',
+            });
+        }
         const invoice = this.unwrap(await this.repository.remove(id));
         await this.sideEffects.deleteDiskFile(invoice);
         await this.sideEffects.commentOnDeal(invoice, 'removed', userId);

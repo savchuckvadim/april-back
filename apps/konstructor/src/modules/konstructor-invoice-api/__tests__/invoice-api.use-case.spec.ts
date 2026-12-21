@@ -7,6 +7,7 @@ import {
     IssuedInvoice,
     KonstructorInvoiceService,
 } from '@app/konstructor/modules/konstructor-invoice';
+import { InvoicePayLinkViewService } from '../../invoice-pay-link';
 import { KonstructorInvoiceApiUseCase } from '../use-cases/invoice-api.use-case';
 
 const DOMAIN = 'april-garant.bitrix24.ru';
@@ -58,9 +59,11 @@ describe('KonstructorInvoiceApiUseCase', () => {
         findById: jest.Mock;
         actionsOf: jest.Mock;
         cancel: jest.Mock;
+        payLinkedIds: jest.Mock;
         restore: jest.Mock;
         remove: jest.Mock;
     };
+    let payLinks: { describe: jest.Mock };
     let useCase: KonstructorInvoiceApiUseCase;
 
     beforeEach(() => {
@@ -71,11 +74,14 @@ describe('KonstructorInvoiceApiUseCase', () => {
             findById: jest.fn(),
             actionsOf: jest.fn().mockResolvedValue(FLAGS),
             cancel: jest.fn(),
+            payLinkedIds: jest.fn().mockResolvedValue(new Set()),
             restore: jest.fn(),
             remove: jest.fn(),
         };
+        payLinks = { describe: jest.fn().mockResolvedValue(new Map()) };
         useCase = new KonstructorInvoiceApiUseCase(
             service as unknown as KonstructorInvoiceService,
+            payLinks as unknown as InvoicePayLinkViewService,
         );
     });
 
@@ -112,8 +118,53 @@ describe('KonstructorInvoiceApiUseCase', () => {
                     canCancel: true,
                     canRestore: false,
                     canRemove: false,
+                    payLink: null,
+                    payLinkAvailable: false,
                 }),
             ]);
+        });
+
+        it('ссылка на оплату и признак кнопки берутся одним вызовом на весь список', async () => {
+            const first = invoice();
+            const second = invoice({
+                id: 'b0000000-0000-4000-8000-000000000002',
+            });
+            service.findByDeal.mockResolvedValue([
+                { invoice: first, actions: FLAGS },
+                { invoice: second, actions: FLAGS },
+            ]);
+            const link = {
+                payUrl: 'https://pay/x',
+                qrUrl: null,
+                status: 'pending',
+                email: 'a@b.ru',
+                createdAt: '2026-12-21T09:00:00.000Z',
+            };
+            payLinks.describe.mockResolvedValue(
+                new Map([
+                    [first.id, { payLink: link, payLinkAvailable: true }],
+                    [second.id, { payLink: null, payLinkAvailable: false }],
+                ]),
+            );
+
+            const result = await useCase.list({
+                domain: DOMAIN,
+                dealId: 105819,
+            });
+
+            expect(payLinks.describe).toHaveBeenCalledTimes(1);
+            expect(payLinks.describe).toHaveBeenCalledWith(DOMAIN, [
+                first,
+                second,
+            ]);
+            expect(result.items[0]).toMatchObject({
+                payLink: link,
+                payLinkAvailable: true,
+            });
+            expect(result.items[1]).toMatchObject({
+                payLink: null,
+                payLinkAvailable: false,
+            });
         });
 
         it('журнал на портале выключен — пустой список, в базу не ходим', async () => {
@@ -159,6 +210,29 @@ describe('KonstructorInvoiceApiUseCase', () => {
                 canRestore: true,
                 canRemove: true,
             });
+        });
+
+        it('аннулирование счёта со ссылкой на оплату: предупреждение в ответе', async () => {
+            const row = invoice({ status: INVOICE_STATUS.cancelled });
+            service.findById.mockResolvedValue(invoice());
+            service.cancel.mockResolvedValue(row);
+            service.payLinkedIds.mockResolvedValue(new Set([row.id]));
+
+            const result = await useCase.cancel(row.id, dto, '447');
+
+            expect(result.warnings).toEqual([
+                'По счёту № 112-551 выдана ссылка на оплату, она продолжает работать: предупредите клиента.',
+            ]);
+        });
+
+        it('аннулирование без ссылки: предупреждений нет', async () => {
+            const row = invoice({ status: INVOICE_STATUS.cancelled });
+            service.findById.mockResolvedValue(invoice());
+            service.cancel.mockResolvedValue(row);
+
+            await expect(
+                useCase.cancel(row.id, dto, '447'),
+            ).resolves.toMatchObject({ warnings: [] });
         });
 
         it('возврат: обновлённый счёт', async () => {

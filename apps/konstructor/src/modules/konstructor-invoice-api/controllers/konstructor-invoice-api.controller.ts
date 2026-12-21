@@ -24,6 +24,7 @@ import {
 } from '../dto/invoice-generate.dto';
 import {
     KonstructorInvoiceActionDto,
+    KonstructorInvoiceCancelResponseDto,
     KonstructorInvoiceItemDto,
     KonstructorInvoiceListDto,
     KonstructorInvoiceListResponseDto,
@@ -157,7 +158,9 @@ export class KonstructorInvoiceApiController {
         description:
             'Счёт получает статус `cancelled`. Нельзя, если по нему есть ' +
             'оплата (`paid`, `partial`) или активные доли платежей 1С: ' +
-            '409. В таймлайн сделки уходит комментарий.',
+            '409. В таймлайн сделки уходит комментарий. Если по счёту выдана ' +
+            'ссылка на оплату, она продолжает работать: об этом предупреждение ' +
+            'в `warnings` и строка в комментарии.',
     })
     @ApiParam(ID_PARAM)
     @ApiBody({
@@ -165,8 +168,9 @@ export class KonstructorInvoiceApiController {
         description: ACTION_BODY_DESCRIPTION,
     })
     @ApiOkResponse({
-        type: KonstructorInvoiceItemDto,
-        description: 'Обновлённый счёт.',
+        type: KonstructorInvoiceCancelResponseDto,
+        description:
+            'Обновлённый счёт и предупреждения (по счёту выдана ссылка на оплату: она продолжает работать).',
     })
     @ApiNotFoundResponse({
         description: 'Счёта нет в сделке из запроса.',
@@ -178,7 +182,7 @@ export class KonstructorInvoiceApiController {
         @Param('id', ParseUUIDPipe) id: string,
         @Body() dto: KonstructorInvoiceActionDto,
         @CurrentUser('bitrixUserId') actorUserId: string | undefined,
-    ): Promise<KonstructorInvoiceItemDto> {
+    ): Promise<KonstructorInvoiceCancelResponseDto> {
         return await this.useCase.cancel(id, dto, actorUserId);
     }
 
@@ -224,7 +228,9 @@ export class KonstructorInvoiceApiController {
             'удалённым на Диске Битрикса (сбой Диска удаление не ' +
             'отменяет), в таймлайн сделки уходит комментарий. Только ' +
             'аннулированный счёт без истории оплат (доли платежей, в том ' +
-            'числе снятые, и операции 1С по счёту): иначе 409.',
+            'числе снятые, и операции 1С по счёту): иначе 409. Счёт, по ' +
+            'которому выдана ссылка на оплату, удалить нельзя (400): только ' +
+            'аннулировать.',
     })
     @ApiParam(ID_PARAM)
     @ApiBody({

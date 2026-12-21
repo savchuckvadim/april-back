@@ -31,6 +31,8 @@ export class InvoiceSideEffectsService {
         invoice: IssuedInvoice,
         action: InvoiceActionKind,
         userId: number | null,
+        /** Дополнительная строка комментария (например, про живую ссылку на оплату). */
+        note?: string,
     ): Promise<void> {
         try {
             const { bitrix } = await this.pbx.init(invoice.domain);
@@ -40,6 +42,7 @@ export class InvoiceSideEffectsService {
                 COMMENT: toTimelineCommentDirect([
                     `Счёт ${describeIssuedInvoice(invoice)} ${ACTION_TEXT[action]}.`,
                     userId ? `Сделал сотрудник № ${userId}.` : '',
+                    note ?? '',
                 ]),
                 ...(userId ? { AUTHOR_ID: String(userId) } : {}),
             });

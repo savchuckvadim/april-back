@@ -6,9 +6,12 @@ import {
 import {
     IssuedInvoice,
     KonstructorInvoiceService,
+    payLinkStillWorks,
 } from '@app/konstructor/modules/konstructor-invoice';
+import { InvoicePayLinkViewService } from '../../invoice-pay-link';
 import {
     KonstructorInvoiceActionDto,
+    KonstructorInvoiceCancelResponseDto,
     KonstructorInvoiceItemDto,
     KonstructorInvoiceListDto,
     KonstructorInvoiceListResponseDto,
@@ -30,7 +33,10 @@ const INVOICE_NOT_FOUND = 'Счёт не найден в этой сделке';
  */
 @Injectable()
 export class KonstructorInvoiceApiUseCase {
-    constructor(private readonly invoices: KonstructorInvoiceService) {}
+    constructor(
+        private readonly invoices: KonstructorInvoiceService,
+        private readonly payLinks: InvoicePayLinkViewService,
+    ) {}
 
     /** Журнал выключен на портале — пустой список, без ошибки. */
     async list(
@@ -48,9 +54,14 @@ export class KonstructorInvoiceApiUseCase {
             dto.dealId,
             dto.variantSmartId,
         );
+        // ссылки на оплату всех счетов списка одним запросом
+        const states = await this.payLinks.describe(
+            dto.domain,
+            found.map(({ invoice }) => invoice),
+        );
         return {
             items: found.map(({ invoice, actions }) =>
-                toInvoiceItem(invoice, actions),
+                toInvoiceItem(invoice, actions, states.get(invoice.id)),
             ),
         };
     }
@@ -59,13 +70,16 @@ export class KonstructorInvoiceApiUseCase {
         id: string,
         dto: KonstructorInvoiceActionDto,
         actorUserId: string | undefined,
-    ): Promise<KonstructorInvoiceItemDto> {
+    ): Promise<KonstructorInvoiceCancelResponseDto> {
         await this.ownedInvoice(id, dto);
         const invoice = await this.invoices.cancel(
             id,
             positiveUserId(actorUserId),
         );
-        return this.toItem(invoice);
+        const warnings = (await this.invoices.payLinkedIds([id])).has(id)
+            ? [payLinkStillWorks(invoice.number)]
+            : [];
+        return { ...(await this.toItem(invoice, dto.domain)), warnings };
     }
 
     async restore(
@@ -78,7 +92,7 @@ export class KonstructorInvoiceApiUseCase {
             id,
             positiveUserId(actorUserId),
         );
-        return this.toItem(invoice);
+        return this.toItem(invoice, dto.domain);
     }
 
     async remove(
@@ -93,8 +107,13 @@ export class KonstructorInvoiceApiUseCase {
 
     private async toItem(
         invoice: IssuedInvoice,
+        domain: string,
     ): Promise<KonstructorInvoiceItemDto> {
-        return toInvoiceItem(invoice, await this.invoices.actionsOf(invoice));
+        const [actions, states] = await Promise.all([
+            this.invoices.actionsOf(invoice),
+            this.payLinks.describe(domain, [invoice]),
+        ]);
+        return toInvoiceItem(invoice, actions, states.get(invoice.id));
     }
 
     /**

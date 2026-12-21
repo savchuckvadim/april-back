@@ -154,6 +154,14 @@ export abstract class KonstructorInvoiceRepository {
      */
     abstract remove(id: string): Promise<InvoiceActionResult>;
 
+    /**
+     * Какие из счетов имеют выданную ссылку на оплату (таблица
+     * `konstructor_invoice_pay_links`). Один запрос на все счета.
+     */
+    abstract findPayLinkedIds(
+        invoiceIds: readonly string[],
+    ): Promise<Set<string>>;
+
     /** Временная ручка backfill: записать отпечаток строке без него. */
     abstract setFingerprint(id: string, fingerprint: string): Promise<void>;
 

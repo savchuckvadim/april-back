@@ -652,6 +652,23 @@ exports.Prisma.KonstructorInvoiceScalarFieldEnum = {
   cancelledByUserId: 'cancelledByUserId'
 };
 
+exports.Prisma.KonstructorInvoicePayLinkScalarFieldEnum = {
+  id: 'id',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt',
+  portalId: 'portalId',
+  invoiceId: 'invoiceId',
+  provider: 'provider',
+  siteKey: 'siteKey',
+  externalId: 'externalId',
+  payUrl: 'payUrl',
+  qrUrl: 'qrUrl',
+  status: 'status',
+  customerEmail: 'customerEmail',
+  amount: 'amount',
+  createdByUserId: 'createdByUserId'
+};
+
 exports.Prisma.OnecPaymentScalarFieldEnum = {
   id: 'id',
   createdAt: 'createdAt',
@@ -2595,6 +2612,18 @@ exports.Prisma.KonstructorInvoiceOrderByRelevanceFieldEnum = {
   status: 'status'
 };
 
+exports.Prisma.KonstructorInvoicePayLinkOrderByRelevanceFieldEnum = {
+  id: 'id',
+  invoiceId: 'invoiceId',
+  provider: 'provider',
+  siteKey: 'siteKey',
+  externalId: 'externalId',
+  payUrl: 'payUrl',
+  qrUrl: 'qrUrl',
+  status: 'status',
+  customerEmail: 'customerEmail'
+};
+
 exports.Prisma.OnecPaymentOrderByRelevanceFieldEnum = {
   id: 'id',
   paymentId: 'paymentId',
@@ -3623,6 +3652,7 @@ exports.Prisma.ModelName = {
   portal_measure: 'portal_measure',
   Portal: 'Portal',
   KonstructorInvoice: 'KonstructorInvoice',
+  KonstructorInvoicePayLink: 'KonstructorInvoicePayLink',
   OnecPayment: 'OnecPayment',
   OnecPaymentAllocation: 'OnecPaymentAllocation',
   OnecCatalogItem: 'OnecCatalogItem',

@@ -2,15 +2,22 @@ import {
     InvoiceActionFlags,
     IssuedInvoice,
 } from '@app/konstructor/modules/konstructor-invoice';
+import type { InvoicePayLinkState } from '../../invoice-pay-link';
 import { KonstructorInvoiceItemDto } from '../dto/invoice-api.dto';
 
 const isoOrNull = (date: Date | null): string | null =>
     date ? date.toISOString() : null;
 
+const NO_PAY_LINK: InvoicePayLinkState = {
+    payLink: null,
+    payLinkAvailable: false,
+};
+
 /** Счёт журнала и его действия в элемент ответа вкладки «Счета». */
 export const toInvoiceItem = (
     invoice: IssuedInvoice,
     actions: InvoiceActionFlags,
+    payLink: InvoicePayLinkState = NO_PAY_LINK,
 ): KonstructorInvoiceItemDto => ({
     id: invoice.id,
     number: invoice.number,
@@ -43,4 +50,6 @@ export const toInvoiceItem = (
     canCancel: actions.canCancel,
     canRestore: actions.canRestore,
     canRemove: actions.canRemove,
+    payLink: payLink.payLink,
+    payLinkAvailable: payLink.payLinkAvailable,
 });

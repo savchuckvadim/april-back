@@ -1,5 +1,8 @@
 export { KonstructorInvoiceModule } from './konstructor-invoice.module';
-export { KonstructorInvoiceService } from './services/konstructor-invoice.service';
+export {
+    KonstructorInvoiceService,
+    payLinkStillWorks,
+} from './services/konstructor-invoice.service';
 export { KonstructorInvoiceRepository } from './repositories/konstructor-invoice.repository';
 export { InvoiceCancelledError } from './lib/invoice-cancelled.error';
 export { describeIssuedInvoice } from './lib/describe-issued-invoice';

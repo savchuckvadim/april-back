@@ -594,6 +594,17 @@ export class KonstructorInvoicePrismaRepository
         return rows.map(toIssuedInvoice);
     }
 
+    async findPayLinkedIds(
+        invoiceIds: readonly string[],
+    ): Promise<Set<string>> {
+        if (invoiceIds.length === 0) return new Set();
+        const rows = await this.prisma.konstructorInvoicePayLink.findMany({
+            where: { invoiceId: { in: [...invoiceIds] } },
+            select: { invoiceId: true },
+        });
+        return new Set(rows.map(row => row.invoiceId));
+    }
+
     async findPaymentFootprint(
         invoiceIds: readonly string[],
     ): Promise<InvoicePaymentFootprint> {
