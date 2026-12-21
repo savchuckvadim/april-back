@@ -99,4 +99,48 @@ describe('GoogleAccessTokenService', () => {
         expect((error as GoogleSheetsError).message).toContain('invalid_grant');
         expect(egress.fetch).toHaveBeenCalledTimes(1);
     });
+
+    it.each([
+        [
+            '503 после повторов',
+            503,
+            { error: { status: 'UNAVAILABLE' } },
+            GOOGLE_SHEETS_ERROR.server,
+        ],
+        [
+            '429 после повторов',
+            429,
+            { error: 'rate_limit_exceeded' },
+            GOOGLE_SHEETS_ERROR.rateLimited,
+        ],
+        [
+            '403 страница прокси без OAuth-тела',
+            403,
+            '<html>Forbidden</html>',
+            GOOGLE_SHEETS_ERROR.network,
+        ],
+        [
+            '401 invalid_client',
+            401,
+            { error: 'invalid_client' },
+            GOOGLE_SHEETS_ERROR.auth,
+        ],
+        [
+            '200 без токена',
+            200,
+            { token_type: 'Bearer' },
+            GOOGLE_SHEETS_ERROR.badResponse,
+        ],
+    ])(
+        'обмен токена: %s — свой код причины, а не «ключ отозван»',
+        async (_name, status, body, code) => {
+            const response =
+                typeof body === 'string'
+                    ? new Response(body, { status })
+                    : jsonResponse(status, body);
+            const { service } = setup([response]);
+            const error = await service.accessToken().catch((e: unknown) => e);
+            expect((error as GoogleSheetsError).code).toBe(code);
+        },
+    );
 });

@@ -26,11 +26,25 @@ export interface GoogleSheetProperties {
     gridProperties?: GoogleGridProperties;
 }
 
+/** Метка разработчика (developerMetadata) — ключ и значение. */
+export interface GoogleDeveloperMetadata {
+    metadataId?: number;
+    metadataKey?: string;
+    metadataValue?: string;
+}
+
+/** Лист в ответе `spreadsheets.get`. */
+export interface GoogleSheetMeta {
+    properties: GoogleSheetProperties;
+    /** Метки разработчика на листе (маска полей должна их просить). */
+    developerMetadata?: GoogleDeveloperMetadata[];
+}
+
 /** Ответ `spreadsheets.get` с маской полей. */
 export interface GoogleSpreadsheetMeta {
     spreadsheetId?: string;
     properties?: { title?: string };
-    sheets?: { properties: GoogleSheetProperties }[];
+    sheets?: GoogleSheetMeta[];
 }
 
 /** Диапазон значений (A1). */
@@ -84,7 +98,10 @@ export interface GoogleExtendedValue {
 /** Ячейка в `updateCells`/`appendCells`. */
 export interface GoogleCellData {
     userEnteredValue?: GoogleExtendedValue;
-    userEnteredFormat?: { numberFormat?: GoogleNumberFormat };
+    userEnteredFormat?: {
+        numberFormat?: GoogleNumberFormat;
+        wrapStrategy?: 'WRAP' | 'OVERFLOW_CELL' | 'CLIP';
+    };
 }
 
 /** Строка ячеек. */
@@ -140,6 +157,16 @@ export type GoogleSheetsRequest =
               sheetId: number;
               dimension: GoogleDimension;
               length: number;
+          };
+      }
+    | {
+          createDeveloperMetadata: {
+              developerMetadata: {
+                  metadataKey: string;
+                  metadataValue: string;
+                  location: { sheetId: number };
+                  visibility: 'DOCUMENT' | 'PROJECT';
+              };
           };
       };
 

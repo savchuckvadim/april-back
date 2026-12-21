@@ -5,6 +5,7 @@
  * Google — чистые функции.
  */
 import {
+    GOOGLE_OAUTH_AUTH_ERRORS,
     GOOGLE_RATE_LIMIT_STATUS,
     GOOGLE_SERVICE_DISABLED_REASON,
     GOOGLE_SHEETS_ERROR,
@@ -110,4 +111,27 @@ export function googleHttpError(
         status,
         parsed.reason ?? parsed.status,
     );
+}
+
+/**
+ * Итог обмена токена → код причины: 429 — квота, 5xx — сбой Google,
+ * 400/401 с OAuth-ошибкой ключа — «ключ», 200 без токена — ответ не той
+ * формы, прочее (403/404 без OAuth-тела) — маршрут: прокси или сеть.
+ */
+export function tokenErrorCode(
+    status: number,
+    oauthError: string | null,
+): GoogleSheetsErrorCode {
+    if (status === GOOGLE_RATE_LIMIT_STATUS)
+        return GOOGLE_SHEETS_ERROR.rateLimited;
+    if (status >= 500) return GOOGLE_SHEETS_ERROR.server;
+    if (status === 200) return GOOGLE_SHEETS_ERROR.badResponse;
+    if (
+        (status === 400 || status === 401) &&
+        oauthError !== null &&
+        GOOGLE_OAUTH_AUTH_ERRORS.includes(oauthError)
+    ) {
+        return GOOGLE_SHEETS_ERROR.auth;
+    }
+    return GOOGLE_SHEETS_ERROR.network;
 }

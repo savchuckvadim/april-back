@@ -1,9 +1,11 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { EgressProxyService } from '@lib/egress-proxy';
 import {
+    GOOGLE_REQUEST_TIMEOUT_MS,
     GOOGLE_SHEETS_API_BASE,
     GOOGLE_SHEETS_ERROR,
     GOOGLE_UNAUTHENTICATED_STATUS,
+    GOOGLE_WRITE_TIMEOUT_MS,
 } from '../constants/google-sheets.const';
 import {
     DEFAULT_GOOGLE_ENV,
@@ -36,7 +38,12 @@ export interface GoogleSheetsCall {
     idempotent: boolean;
     /** Что делали — для текста ошибки. */
     what: string;
+    /** Таймаут попытки; не задан — 60 с, у не идемпотентной записи — 190 с. */
+    timeoutMs?: number;
 }
+
+const isObject = (value: unknown): value is Record<string, unknown> =>
+    typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /**
  * HTTP к Sheets API: токен (`GoogleAccessTokenService`), один повтор с
@@ -99,6 +106,14 @@ export class GoogleSheetsHttpService {
             );
         }
         if (outcome.status >= 200 && outcome.status < 300) {
+            // Не JSON-объект (страница прокси, пустое тело) — не ответ Google.
+            if (!isObject(outcome.value)) {
+                throw new GoogleSheetsError(
+                    GOOGLE_SHEETS_ERROR.badResponse,
+                    `Google Sheets ${call.what}: HTTP ${outcome.status}, но ответ не JSON-объект`,
+                    outcome.status,
+                );
+            }
             return outcome.value;
         }
         throw googleHttpError(outcome.status, outcome.value, call.what);
@@ -112,17 +127,27 @@ export class GoogleSheetsHttpService {
         await this.limiter.wait(call.spreadsheetId);
         const token = await this.tokens.accessToken();
         stats.requests += 1;
-        return attemptGoogleJson(this.egress, url, {
-            method: call.method,
-            headers: {
-                Authorization: `Bearer ${token}`,
+        const timeoutMs =
+            call.timeoutMs ??
+            (call.idempotent
+                ? GOOGLE_REQUEST_TIMEOUT_MS
+                : GOOGLE_WRITE_TIMEOUT_MS);
+        return attemptGoogleJson(
+            this.egress,
+            url,
+            {
+                method: call.method,
+                headers: {
+                    Authorization: `Bearer ${token}`,
+                    ...(call.body === undefined
+                        ? {}
+                        : { 'Content-Type': 'application/json' }),
+                },
                 ...(call.body === undefined
                     ? {}
-                    : { 'Content-Type': 'application/json' }),
+                    : { body: JSON.stringify(call.body) }),
             },
-            ...(call.body === undefined
-                ? {}
-                : { body: JSON.stringify(call.body) }),
-        });
+            timeoutMs,
+        );
     }
 }

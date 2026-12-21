@@ -7,13 +7,15 @@ import {
     defaultGoogleKeyPath,
     GoogleServiceAccountKeyReader,
 } from '../services/google-service-account-key.reader';
-import { TEST_EMAIL } from './google-sheets.fixture';
+import { TEST_EMAIL, testRsaPair } from './google-sheets.fixture';
+
+/** Битый PEM: переносы потеряны, тело — не ключ (в тексты ошибок не попадает). */
+const BROKEN_PEM = '-----BEGIN PRIVATE KEY-----ТЕСТ-----END PRIVATE KEY-----';
 
 const VALID = {
     type: 'service_account',
     client_email: TEST_EMAIL,
-    private_key:
-        '-----BEGIN PRIVATE KEY-----\nТЕСТ\n-----END PRIVATE KEY-----\n',
+    private_key: testRsaPair().privateKey,
     private_key_id: 'kid-1',
     token_uri: 'https://oauth2.googleapis.com/token',
 };
@@ -70,6 +72,10 @@ describe('GoogleServiceAccountKeyReader', () => {
             JSON.stringify({ ...VALID, type: 'user' }),
         ],
         ['нет поля', JSON.stringify({ ...VALID, private_key: '' })],
+        [
+            'закрытый ключ не читается (битый PEM)',
+            JSON.stringify({ ...VALID, private_key: BROKEN_PEM }),
+        ],
         [
             'token_uri не https',
             JSON.stringify({ ...VALID, token_uri: 'http://x' }),

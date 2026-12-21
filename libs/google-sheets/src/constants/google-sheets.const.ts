@@ -33,8 +33,16 @@ export const GOOGLE_JWT_LIFETIME_SECONDS = 3600;
 /** Токен считается истёкшим за 2 минуты до срока (часы, долгий запрос). */
 export const GOOGLE_TOKEN_REFRESH_MARGIN_SECONDS = 120;
 
-/** Таймаут одного HTTP-запроса (Google режет обработку на 180 с). */
+/** Таймаут одного HTTP-запроса чтения и идемпотентной записи значений. */
 export const GOOGLE_REQUEST_TIMEOUT_MS = 60_000;
+
+/**
+ * Таймаут не идемпотентного batchUpdate (дописывание строк): дольше
+ * предела обработки Google (180 с) — клиент не бросает запрос раньше
+ * сервера, иначе строки могли бы дописаться после «сбоя» и задвоиться
+ * повтором (ревью 21.12, transport#3).
+ */
+export const GOOGLE_WRITE_TIMEOUT_MS = 190_000;
 
 /**
  * Повторы: только 429 и 5xx (у не идемпотентной записи — только 429),
@@ -74,6 +82,19 @@ export const GOOGLE_VALUE_RENDER_OPTION = {
     unformatted: 'UNFORMATTED_VALUE',
 } as const;
 
+/**
+ * Ошибки обмена токена (поле error), которые значат «ключ или учётная
+ * запись»: отозван, неверный, отключён. Прочие отказы без такого тела —
+ * не ключ, а маршрут (прокси, сеть), ревью 21.12, transport#1.
+ */
+export const GOOGLE_OAUTH_AUTH_ERRORS: readonly string[] = [
+    'invalid_grant',
+    'invalid_client',
+    'unauthorized_client',
+    'disabled_client',
+    'deleted_client',
+];
+
 /** Причина 403 «Sheets API в проекте не включён» (details[].reason). */
 export const GOOGLE_SERVICE_DISABLED_REASON = 'SERVICE_DISABLED';
 
@@ -99,6 +120,8 @@ export const GOOGLE_SHEETS_ERROR = {
     server: 'server',
     /** Сеть: таймаут, обрыв, прокси не ответил. */
     network: 'network',
+    /** Ответ 2xx не той формы (не JSON, нет нужных полей) — прокси или сеть. */
+    badResponse: 'bad_response',
 } as const;
 export type GoogleSheetsErrorCode =
     (typeof GOOGLE_SHEETS_ERROR)[keyof typeof GOOGLE_SHEETS_ERROR];

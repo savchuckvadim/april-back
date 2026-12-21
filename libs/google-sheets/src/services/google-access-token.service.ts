@@ -15,6 +15,7 @@ import { withGoogleRetries } from '../lib/google-retry.util';
 import {
     GoogleSheetsError,
     parseGoogleErrorBody,
+    tokenErrorCode,
 } from '../lib/google-sheets.error';
 import { signServiceAccountJwt } from '../lib/service-account-jwt.util';
 import { GoogleServiceAccountKeyReader } from './google-service-account-key.reader';
@@ -110,11 +111,15 @@ export class GoogleAccessTokenService {
                 : null;
         if (outcome.status !== 200 || !token) {
             const parsed = parseGoogleErrorBody(value);
+            const code = tokenErrorCode(outcome.status, parsed.status);
             throw new GoogleSheetsError(
-                GOOGLE_SHEETS_ERROR.auth,
+                code,
                 `Google не выдал токен: HTTP ${outcome.status}` +
                     (parsed.status ? ` — ${parsed.status}` : '') +
-                    (parsed.message ? `: ${parsed.message}` : ''),
+                    (parsed.message ? `: ${parsed.message}` : '') +
+                    (code === GOOGLE_SHEETS_ERROR.network
+                        ? ' (ответ не от OAuth Google — проверьте исходящий прокси и его список хостов)'
+                        : ''),
                 outcome.status,
                 parsed.status,
             );

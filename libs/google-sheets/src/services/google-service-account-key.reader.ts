@@ -1,3 +1,4 @@
+import { createPrivateKey } from 'crypto';
 import { promises as fs } from 'fs';
 import * as path from 'path';
 import { Inject, Injectable, Optional } from '@nestjs/common';
@@ -55,6 +56,26 @@ function stringField(record: Record<string, unknown>, field: string): string {
     return typeof value === 'string' ? value : '';
 }
 
+/**
+ * Закрытый ключ читается как RSA (ревью 21.12, transport#2): битый PEM
+ * (потерянные переносы, обрезка при копировании) — «ключ повреждён» сразу,
+ * а не «неизвестная ошибка» при подписи. Текст ключа в ошибку не попадает.
+ */
+function assertRsaPrivateKey(pem: string): void {
+    let type: string | undefined;
+    try {
+        type = createPrivateKey(pem).asymmetricKeyType;
+    } catch {
+        type = undefined;
+    }
+    if (type !== 'rsa') {
+        throw new GoogleSheetsError(
+            GOOGLE_SHEETS_ERROR.keyInvalid,
+            'Ключ Google повреждён: закрытый ключ не читается.',
+        );
+    }
+}
+
 /** JSON ключа → ключ; чего-то нет — «ключ повреждён» (без содержимого). */
 export function parseServiceAccountKey(raw: string): GoogleServiceAccountKey {
     const parsed = parseJson(raw);
@@ -79,6 +100,7 @@ export function parseServiceAccountKey(raw: string): GoogleServiceAccountKey {
         private_key_id: stringField(record, 'private_key_id'),
         token_uri: stringField(record, 'token_uri'),
     };
+    assertRsaPrivateKey(key.private_key);
     if (!isHttpsUrl(key.token_uri)) {
         throw new GoogleSheetsError(
             GOOGLE_SHEETS_ERROR.keyInvalid,

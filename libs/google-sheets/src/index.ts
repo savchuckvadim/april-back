@@ -16,6 +16,7 @@ export {
 export {
     a1Block,
     a1ColumnFrom,
+    a1ColumnsFrom,
     a1RowSpan,
     a1Rows,
     columnLetter,

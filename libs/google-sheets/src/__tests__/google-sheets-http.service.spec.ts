@@ -92,7 +92,7 @@ describe('GoogleSheetsHttpService', () => {
             jsonResponse(401, {
                 error: { code: 401, status: 'UNAUTHENTICATED' },
             }),
-            jsonResponse(200, { properties: { title: 'KPI' } }),
+            jsonResponse(200, { properties: { title: 'KPI' }, sheets: [] }),
         ]);
         const meta = await session.getSpreadsheet();
         expect(meta.properties?.title).toBe('KPI');
@@ -176,7 +176,18 @@ describe('GoogleSheetsHttpService', () => {
             jsonResponse(200, {}),
         ]);
         const error = await failureOf(
-            session.appendRows(1, [{ values: [] }], 'userEnteredValue'),
+            session.batchUpdate(
+                [
+                    {
+                        appendCells: {
+                            sheetId: 1,
+                            rows: [],
+                            fields: 'userEnteredValue',
+                        },
+                    },
+                ],
+                'дописывание строк',
+            ),
         );
         expect(error.code).toBe(GOOGLE_SHEETS_ERROR.server);
         expect(egress.fetch).toHaveBeenCalledTimes(1);
@@ -188,5 +199,49 @@ describe('GoogleSheetsHttpService', () => {
         const error = await failureOf(session.getSpreadsheet());
         expect(error.code).toBe(GOOGLE_SHEETS_ERROR.network);
         expect(egress.fetch).toHaveBeenCalledTimes(4);
+    });
+
+    it('2xx не JSON-объект (страница прокси, пустое тело) — bad_response, а не «листа нет»', async () => {
+        const html = setup([
+            new Response('<html>прокси</html>', { status: 200 }),
+        ]);
+        expect((await failureOf(html.session.getSpreadsheet())).code).toBe(
+            GOOGLE_SHEETS_ERROR.badResponse,
+        );
+        const empty = setup([new Response('', { status: 200 })]);
+        expect(
+            (await failureOf(empty.session.batchGetValues(['x']))).code,
+        ).toBe(GOOGLE_SHEETS_ERROR.badResponse);
+    });
+
+    it('ответ не той формы: нет листов, диапазонов меньше запрошенного, нет созданного листа', async () => {
+        const noSheets = setup([
+            jsonResponse(200, { properties: { title: 'x' } }),
+        ]);
+        expect((await failureOf(noSheets.session.getSpreadsheet())).code).toBe(
+            GOOGLE_SHEETS_ERROR.badResponse,
+        );
+        const short = setup([
+            jsonResponse(200, { valueRanges: [{ range: 'a' }] }),
+        ]);
+        expect(
+            (await failureOf(short.session.batchGetValues(['a', 'b']))).code,
+        ).toBe(GOOGLE_SHEETS_ERROR.badResponse);
+        const noReply = setup([jsonResponse(200, { replies: [{}] })]);
+        expect(
+            (await failureOf(noReply.session.addSheet({ title: 'Л' }))).code,
+        ).toBe(GOOGLE_SHEETS_ERROR.badResponse);
+    });
+
+    it('таймаут: чтение и запись значений — 60 с, не идемпотентный batchUpdate — 190 с', async () => {
+        const timeout = jest.spyOn(AbortSignal, 'timeout');
+        const { session } = setup([
+            jsonResponse(200, { valueRanges: [{ range: 'a' }] }),
+            jsonResponse(200, { replies: [] }),
+        ]);
+        await session.batchGetValues(['a']);
+        await session.batchUpdate([], 'правка');
+        expect(timeout.mock.calls.map(([ms]) => ms)).toEqual([60_000, 190_000]);
+        timeout.mockRestore();
     });
 });

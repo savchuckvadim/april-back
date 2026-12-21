@@ -42,6 +42,19 @@ export function a1ColumnFrom(
     return `${quoteSheetName(title)}!${letter}${fromRow}:${letter}`;
 }
 
+/** Колонки с указанной строки до конца: `'Лист'!A3:C`. */
+export function a1ColumnsFrom(
+    title: string,
+    fromColumn: number,
+    toColumn: number,
+    fromRow: number,
+): string {
+    return (
+        `${quoteSheetName(title)}!` +
+        `${columnLetter(fromColumn)}${fromRow}:${columnLetter(toColumn)}`
+    );
+}
+
 /** Прямоугольник: `'Лист'!AG3:AN40` (колонки с нуля, строки с 1). */
 export function a1Block(
     title: string,

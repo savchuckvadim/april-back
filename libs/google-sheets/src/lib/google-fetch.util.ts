@@ -27,11 +27,12 @@ export async function attemptGoogleJson(
     fetcher: GoogleFetcher,
     url: string,
     init: RequestInit,
+    timeoutMs: number = GOOGLE_REQUEST_TIMEOUT_MS,
 ): Promise<GoogleAttemptOutcome<unknown>> {
     try {
         const response = await fetcher.fetch(url, {
             ...init,
-            signal: AbortSignal.timeout(GOOGLE_REQUEST_TIMEOUT_MS),
+            signal: AbortSignal.timeout(timeoutMs),
         });
         const text = await response.text();
         return {

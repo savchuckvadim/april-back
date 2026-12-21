@@ -1,12 +1,13 @@
 import {
+    GOOGLE_SHEETS_ERROR,
     GOOGLE_VALUE_INPUT_OPTION,
     GOOGLE_VALUE_RENDER_OPTION,
 } from '../constants/google-sheets.const';
+import { GoogleSheetsError } from '../lib/google-sheets.error';
 import type {
     GoogleBatchGetValuesResponse,
     GoogleBatchUpdateResponse,
     GoogleBatchUpdateValuesResponse,
-    GoogleRowData,
     GoogleSheetProperties,
     GoogleSheetsCallStats,
     GoogleSheetsRequest,
@@ -16,17 +17,26 @@ import type {
 } from '../types/google-sheets-api.type';
 import type { GoogleSheetsHttpService } from './google-sheets-http.service';
 
-/** Маска «название файла и свойства листов» для spreadsheets.get. */
+/** Маска «название файла, свойства и метки листов» для spreadsheets.get. */
 export const GOOGLE_SPREADSHEET_SHEETS_FIELDS =
-    'properties.title,sheets.properties(sheetId,title,index,gridProperties)';
+    'properties.title,sheets(properties(sheetId,title,index,gridProperties),developerMetadata(metadataKey,metadataValue))';
+
+/** Ответ 2xx не той формы — прокси или сеть подменили ответ (transport#0). */
+const badResponse = (what: string, detail: string): GoogleSheetsError =>
+    new GoogleSheetsError(
+        GOOGLE_SHEETS_ERROR.badResponse,
+        `Google Sheets ${what}: ответ не той формы — ${detail}`,
+    );
 
 /**
  * Операция с ОДНОЙ таблицей: методы Sheets API и счётчики запросов этой
  * операции (`stats` — в журнал и админку). Не Injectable: создаётся на
  * операцию (`GoogleSheetsClient.open`). Диапазоны идут в query или теле,
- * не в пути адреса; новые строки дописываются `appendCells` (вставка
- * строк после последней строки с данными — как values:append c
- * INSERT_ROWS, но без диапазона в пути).
+ * не в пути адреса; новые строки дописываются `appendCells` в
+ * `batchUpdate` (вставка после последней строки с данными — как
+ * values:append c INSERT_ROWS, но без диапазона в пути). Форма ответов
+ * проверяется: пустой или чужой ответ не принимается за «листа нет» или
+ * «ключей нет» (иначе строки задвоились бы).
  */
 export class GoogleSpreadsheetSession {
     readonly stats: GoogleSheetsCallStats = {
@@ -40,21 +50,24 @@ export class GoogleSpreadsheetSession {
         readonly spreadsheetId: string,
     ) {}
 
-    /** spreadsheets.get с маской полей (без содержимого ячеек). */
-    async getSpreadsheet(
-        fields: string = GOOGLE_SPREADSHEET_SHEETS_FIELDS,
-    ): Promise<GoogleSpreadsheetMeta> {
-        return (await this.http.request(
+    /** spreadsheets.get с маской листов (без содержимого ячеек). */
+    async getSpreadsheet(): Promise<GoogleSpreadsheetMeta> {
+        const what = 'чтение свойств файла';
+        const meta = (await this.http.request(
             {
                 spreadsheetId: this.spreadsheetId,
                 method: 'GET',
                 suffix: '',
-                query: { fields },
+                query: { fields: GOOGLE_SPREADSHEET_SHEETS_FIELDS },
                 idempotent: true,
-                what: 'чтение свойств файла',
+                what,
             },
             this.stats,
         )) as GoogleSpreadsheetMeta;
+        if (!Array.isArray(meta.sheets)) {
+            throw badResponse(what, 'нет списка листов');
+        }
+        return meta;
     }
 
     /**
@@ -82,36 +95,24 @@ export class GoogleSpreadsheetSession {
     async addSheet(
         properties: Partial<GoogleSheetProperties> & { title: string },
         extra: readonly GoogleSheetsRequest[] = [],
-    ): Promise<GoogleSheetProperties | null> {
+    ): Promise<GoogleSheetProperties> {
+        const what = 'создание листа';
         const response = await this.batchUpdate(
             [{ addSheet: { properties } }, ...extra],
-            'создание листа',
+            what,
         );
-        return response.replies?.[0]?.addSheet?.properties ?? null;
-    }
-
-    /** Дописать строки в конец листа (после последней строки с данными). */
-    async appendRows(
-        sheetId: number,
-        rows: readonly GoogleRowData[],
-        fields: string,
-        before: readonly GoogleSheetsRequest[] = [],
-    ): Promise<void> {
-        await this.batchUpdate(
-            [
-                ...before,
-                ...(rows.length
-                    ? [{ appendCells: { sheetId, rows: [...rows], fields } }]
-                    : []),
-            ],
-            'дописывание строк',
-        );
+        const created = response.replies?.[0]?.addSheet?.properties;
+        if (!created || typeof created.sheetId !== 'number') {
+            throw badResponse(what, 'нет свойств созданного листа');
+        }
+        return created;
     }
 
     /** values:batchGet без форматирования; ответы — в порядке диапазонов. */
     async batchGetValues(
         ranges: readonly string[],
     ): Promise<GoogleValueRange[]> {
+        const what = 'чтение значений';
         const response = (await this.http.request(
             {
                 spreadsheetId: this.spreadsheetId,
@@ -123,11 +124,21 @@ export class GoogleSpreadsheetSession {
                     valueRenderOption: GOOGLE_VALUE_RENDER_OPTION.unformatted,
                 },
                 idempotent: true,
-                what: 'чтение значений',
+                what,
             },
             this.stats,
         )) as GoogleBatchGetValuesResponse;
-        return response.valueRanges ?? [];
+        const valueRanges = response.valueRanges;
+        if (
+            !Array.isArray(valueRanges) ||
+            valueRanges.length !== ranges.length
+        ) {
+            throw badResponse(
+                what,
+                `диапазонов ${Array.isArray(valueRanges) ? valueRanges.length : 'нет'} из ${ranges.length}`,
+            );
+        }
+        return valueRanges;
     }
 
     /** values:batchUpdate (RAW): запись по адресам — повтор безопасен. */
