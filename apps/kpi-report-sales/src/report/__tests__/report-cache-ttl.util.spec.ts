@@ -1,5 +1,7 @@
+import { portalToday } from '../../day-store/lib/day-store-clock.util';
 import {
     isClosedReportPeriod,
+    isClosedTasksOverduePeriod,
     reportResultTtlSeconds,
 } from '../cache/report-cache-ttl.util';
 import {
@@ -67,5 +69,41 @@ describe('reportResultTtlSeconds', () => {
             KPI_RESULT_TTL_SECONDS,
         );
         expect(KPI_RESULT_TTL_SECONDS).toBe(180);
+    });
+});
+
+describe('isClosedTasksOverduePeriod: граница месяца по поясу портала', () => {
+    it('закрыт только период целиком до 1-го числа текущего месяца', () => {
+        expect(isClosedTasksOverduePeriod('2026-11-30', '2026-12-01')).toBe(
+            true,
+        );
+        expect(isClosedTasksOverduePeriod('2026-11-30', '2026-11-30')).toBe(
+            false,
+        );
+        expect(isClosedTasksOverduePeriod('2026-12-01', '2026-12-18')).toBe(
+            false,
+        );
+    });
+
+    it('30.11 18:30 UTC: в Новосибирске (UTC+7) уже 1 декабря — ноябрь закрыт; в Москве (UTC+3) ещё 30-е — открыт', () => {
+        const now = new Date('2026-11-30T18:30:00Z');
+        const novosibirsk = portalToday('alfacentr.bitrix24.ru', now);
+        const moscow = portalToday('garantservisvoronezh.bitrix24.ru', now);
+
+        expect(novosibirsk).toBe('2026-12-01');
+        expect(moscow).toBe('2026-11-30');
+        expect(isClosedTasksOverduePeriod('2026-11-30', novosibirsk)).toBe(
+            true,
+        );
+        expect(isClosedTasksOverduePeriod('2026-11-30', moscow)).toBe(false);
+    });
+
+    it('31.12 17:30 UTC: в Новосибирске уже январь — декабрь закрыт (смена года)', () => {
+        const today = portalToday(
+            'alfacentr.bitrix24.ru',
+            new Date('2026-12-31T17:30:00Z'),
+        );
+        expect(today).toBe('2027-01-01');
+        expect(isClosedTasksOverduePeriod('2026-12-31', today)).toBe(true);
     });
 });
