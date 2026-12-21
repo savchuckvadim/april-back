@@ -4,7 +4,10 @@ import {
     SALES_FINANCE_PAST_MONTH_TTL_SECONDS,
     SALES_FINANCE_RECENT_MONTH_TTL_SECONDS,
 } from '../constants/sales-finance.const';
-import { ClosedSalesDealDto } from '../dto/closed-sales-response.dto';
+import {
+    ClosedSalesDealDto,
+    ClosedSalesReportDto,
+} from '../dto/closed-sales-response.dto';
 import { ClosedSalesJobData } from '../dto/sales-finance-job.dto';
 import {
     ClosedSalesUseCase,
@@ -330,6 +333,13 @@ describe('ClosedSalesUseCase', () => {
             'Юрфорум',
             'ХО',
         ]);
+        // Итог в общем кэше — только коды: его читают и пути без названий.
+        const resultCall = (cache.setJson.mock.calls as unknown[][]).find(
+            call => String(call[0]).includes(':closed:result:'),
+        ) as [string, ClosedSalesReportDto] | undefined;
+        expect(resultCall?.[1].employees[0].deals[0].saleSourceNames).toEqual(
+            [],
+        );
     });
 
     it('источников у сделок нет — каталог не читается', async () => {
