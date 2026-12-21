@@ -41,14 +41,23 @@ const queuedJob = (
 
 type QueuedJob = ReturnType<typeof queuedJob>;
 
-const setup = (existing: QueuedJob | null = null, marked = false) => {
+/**
+ * Очередь: `existing` — задача с основным jobId, `force` — задача
+ * пересчёта `:force`; `marked` — отметка «идёт пересчёт».
+ */
+const setup = (
+    existing: QueuedJob | null = null,
+    marked = false,
+    force: QueuedJob | null = null,
+) => {
     const queue = {
         dispatch: jest.fn<
             Promise<undefined>,
             [QueueNames, JobNames, unknown, string, unknown]
         >(() => Promise.resolve(undefined)),
-        getJob: jest.fn<Promise<QueuedJob | null>, [QueueNames, string]>(() =>
-            Promise.resolve(existing),
+        getJob: jest.fn<Promise<QueuedJob | null>, [QueueNames, string]>(
+            (_queue, id) =>
+                Promise.resolve(id.endsWith(':force') ? force : existing),
         ),
     };
     const recounts = {
@@ -92,10 +101,15 @@ describe('ReportJobScheduler: режим on — «Пересчитать» бе�
     });
 
     it('идёт пересчёт по ключу — опрос обычную задачу не ставит', async () => {
-        const { scheduler, queue, recounts } = setup(null, true);
+        const { scheduler, queue, recounts } = setup(
+            null,
+            true,
+            queuedJob('active', { recount: true }),
+        );
         await scheduler.schedule(request(false));
         expect(recounts.isMarked).toHaveBeenCalledWith(AT);
         expect(queue.dispatch).not.toHaveBeenCalled();
+        expect(recounts.release).not.toHaveBeenCalled();
     });
 
     it('«Пересчитать» без задачи в очереди — тот же jobId, без отметки', async () => {
@@ -183,5 +197,90 @@ describe('ReportJobScheduler: режим on — «Пересчитать» бе�
             'Could not remove job',
         );
         expect(queue.dispatch).not.toHaveBeenCalled();
+    });
+});
+
+describe('ReportJobScheduler: повисшая отметка и второй пересчёт', () => {
+    /** Задача дайджеста: тот же планировщик, защита пересчёта всегда. */
+    const DIGEST_JOB_ID = 'digest:v1:example.bitrix24.ru:2026-12-18:42';
+    const DIGEST_AT = {
+        app: 'kpi-digest',
+        domain: 'example.bitrix24.ru',
+        resultKey: 'v1:result:2026-12-18:42',
+    };
+    const digestRequest = (
+        forceRefresh: boolean,
+    ): ReportJobRequest<{ n: number }> => ({
+        name: JobNames.SALES_DIGEST_GENERATE,
+        ...DIGEST_AT,
+        jobId: DIGEST_JOB_ID,
+        data: { n: 1 },
+        forceRefresh,
+        recountGuard: true,
+    });
+
+    it.each([
+        ['отчёт', request(false), AT, JOB_ID],
+        ['дайджест', digestRequest(false), DIGEST_AT, DIGEST_JOB_ID],
+    ])(
+        '%s: отметка есть, а задачи :force нет — отметка снята, обычная ставится',
+        async (_title, job, at, jobId) => {
+            const { scheduler, recounts, jobIds } = setup(null, true, null);
+            await scheduler.schedule(job);
+            expect(recounts.release).toHaveBeenCalledWith(at, `${jobId}:force`);
+            expect(jobIds()).toEqual([jobId]);
+        },
+    );
+
+    it.each(['completed', 'failed'])(
+        'задача :force уже %s — отметка повисла: снята, обычная ставится',
+        async state => {
+            const { scheduler, recounts, jobIds } = setup(
+                null,
+                true,
+                queuedJob(state, { recount: true }),
+            );
+            await scheduler.schedule(request(false));
+            expect(recounts.release).toHaveBeenCalledWith(
+                AT,
+                `${JOB_ID}:force`,
+            );
+            expect(jobIds()).toEqual([JOB_ID]);
+        },
+    );
+
+    it.each([
+        ['отчёт', request(true)],
+        ['дайджест', digestRequest(true)],
+    ])(
+        '%s: основной слот свободен, но жива задача :force — второе «Пересчитать» не ставится',
+        async (_title, job) => {
+            const { scheduler, queue, recounts } = setup(
+                null,
+                true,
+                queuedJob('waiting', { recount: true }),
+            );
+            await scheduler.schedule(job);
+            expect(queue.dispatch).not.toHaveBeenCalled();
+            expect(recounts.begin).not.toHaveBeenCalled();
+        },
+    );
+
+    it('обычная выполняется и уже жива задача :force — отметка не ставится заново, второй :force нет', async () => {
+        const { scheduler, queue, recounts } = setup(
+            queuedJob('active'),
+            true,
+            queuedJob('active', { recount: true }),
+        );
+        await scheduler.schedule(request(true));
+        expect(queue.dispatch).not.toHaveBeenCalled();
+        expect(recounts.begin).not.toHaveBeenCalled();
+    });
+
+    it('«Пересчитать», отметка повисла, слот свободен — отметка снята, пересчёт тем же jobId', async () => {
+        const { scheduler, recounts, jobIds } = setup(null, true, null);
+        await scheduler.schedule(request(true));
+        expect(recounts.release).toHaveBeenCalledWith(AT, `${JOB_ID}:force`);
+        expect(jobIds()).toEqual([JOB_ID]);
     });
 });

@@ -39,16 +39,20 @@ const queuedJob = (state: string, recount = false) => ({
 });
 
 describe('KpiDigestController: «Пересчитать»', () => {
+    /** `existing` — задача с основным jobId, `force` — пересчёт `:force`. */
     const setup = (
         existing: ReturnType<typeof queuedJob> | null,
         marked = false,
+        force: ReturnType<typeof queuedJob> | null = null,
     ) => {
         const queue = {
             dispatch: jest.fn<
                 Promise<undefined>,
                 [QueueNames, JobNames, KpiDigestJob, string, unknown]
             >(() => Promise.resolve(undefined)),
-            getJob: jest.fn(() => Promise.resolve(existing)),
+            getJob: jest.fn((_queue: QueueNames, id: string) =>
+                Promise.resolve(id.endsWith(':force') ? force : existing),
+            ),
         };
         const recounts = {
             isMarked: jest.fn(() => Promise.resolve(marked)),
@@ -112,7 +116,7 @@ describe('KpiDigestController: «Пересчитать»', () => {
     });
 
     it('пока идёт пересчёт, обычная задача не ставится', async () => {
-        const { queue, request } = setup(null, true);
+        const { queue, request } = setup(null, true, queuedJob('active', true));
 
         await expect(request(false)).resolves.toMatchObject({
             status: 'queued',

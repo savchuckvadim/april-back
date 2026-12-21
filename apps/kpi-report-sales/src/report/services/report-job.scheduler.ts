@@ -62,16 +62,30 @@ const isRecount = (job: Job): boolean => {
     );
 };
 
+/** Состояния задачи Bull, в которых она ещё будет (или уже) выполняться. */
+const ALIVE_JOB_STATES: readonly string[] = [
+    'waiting',
+    'active',
+    'delayed',
+    'paused',
+];
+
+/** id задачи пересчёта при идущей обычной. */
+const forceIdOf = (jobId: string): string => jobId + REPORT_JOB_ID_FORCE_SUFFIX;
+
 /**
  * Постановка задач отчёта и дневного дайджеста. Без защиты пересчёта
  * (`recountGuard`: отчёт не в режиме хранилища `on`) — как раньше: один
  * jobId, дубли схлопывает Bull. С защитой — «Пересчитать» не удваивает
  * расчёт:
- *  - обычная задача, пока идёт пересчёт по ключу (отметка), не ставится;
- *  - «Пересчитать»: ждущая задача с тем же jobId удаляется, пересчёт —
- *    тем же jobId; выполняется обычная — пересчёт своей задачей (`:force`)
- *    с отметкой «идёт пересчёт» (токен — id этой задачи) и меткой
- *    поколения; выполняется сам пересчёт — второй не ставится.
+ *  - обычная задача, пока идёт пересчёт по ключу (отметка и живая задача
+ *    `:force`), не ставится; отметка есть, а задачи `:force` нет или она
+ *    закончилась — отметка повисла: снимается, обычная ставится;
+ *  - «Пересчитать»: идёт пересчёт (выполняется задача-пересчёт тем же
+ *    jobId или жива задача `:force`) — второй не ставится; ждущая обычная
+ *    с тем же jobId удаляется, пересчёт — тем же jobId; выполняется
+ *    обычная — пересчёт своей задачей (`:force`) с отметкой «идёт
+ *    пересчёт» (токен — id этой задачи) и меткой поколения.
  * Без bitrix-состояния.
  */
 @Injectable()
@@ -92,19 +106,27 @@ export class ReportJobScheduler {
             resultKey: job.resultKey,
         };
         if (!job.forceRefresh) {
-            if (await this.recounts.isMarked(at)) return;
+            if (
+                (await this.recounts.isMarked(at)) &&
+                (await this.recountInFlight(at, job.jobId, true))
+            ) {
+                return;
+            }
             await this.dispatch(job, job.jobId);
             return;
         }
         const slot = await this.slotOf(job.jobId);
         if (slot === 'recounting') return;
+        // Пересчёт уже идёт своей задачей — второй полный не ставим.
+        const marked = await this.recounts.isMarked(at);
+        if (await this.recountInFlight(at, job.jobId, marked)) return;
         if (slot === 'free') {
             await this.dispatch(job, job.jobId);
             return;
         }
         // Обычная уже считается: пересчёт — своей задачей, обычная не
         // пишет кэш и не шлёт «готово» поверх (отметка и поколение).
-        const forceId = job.jobId + REPORT_JOB_ID_FORCE_SUFFIX;
+        const forceId = forceIdOf(job.jobId);
         await this.recounts.begin(at, forceId, new Date());
         try {
             await this.dispatch(job, forceId);
@@ -141,6 +163,29 @@ export class ReportJobScheduler {
             if (slot) return slot;
             throw error;
         }
+    }
+
+    /**
+     * Идёт ли пересчёт своей задачей `:force`: жива (ждёт, выполняется,
+     * ждёт повтора) — да. Нет её (или закончилась), а отметка стоит —
+     * отметка повисла (воркер упал, не сняв её): снимается своим токеном
+     * (id задачи пересчёта), пересчёта нет.
+     */
+    private async recountInFlight(
+        at: ReportRecountKey,
+        jobId: string,
+        marked: boolean,
+    ): Promise<boolean> {
+        const forceId = forceIdOf(jobId);
+        const force = await this.queue.getJob(
+            QueueNames.SALES_KPI_REPORT,
+            forceId,
+        );
+        if (force && ALIVE_JOB_STATES.includes(await force.getState())) {
+            return true;
+        }
+        if (marked) await this.recounts.release(at, forceId);
+        return false;
     }
 
     private async runningSlot(job: Job): Promise<JobSlot | null> {
