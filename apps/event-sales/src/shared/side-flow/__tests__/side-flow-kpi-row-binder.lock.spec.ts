@@ -105,6 +105,32 @@ describe('SideFlowKpiRowBinderService под замком строки', () => {
         expect(error).toHaveBeenCalledWith(expect.stringContaining('потерян'));
     });
 
+    it('мигнул Redis, пока ждали Битрикс, — ссылку всё равно пишем', async () => {
+        const redis = new FakeLockRedis();
+        const update = jest.fn().mockResolvedValue(true);
+        const bitrix = {
+            api: { domain: 'd.bitrix24.ru' },
+            listItem: {
+                get: jest.fn(() => {
+                    redis.down = true;
+                    return Promise.resolve({
+                        result: [
+                            { ID: '900', NAME: 'Звонок', PROPERTY_77: {} },
+                        ],
+                    });
+                }),
+                update,
+            },
+        } as unknown as FlowBitrix;
+
+        await new SideFlowKpiRowBinderService(
+            new KpiListRowLock(redis.asService()),
+        ).append(bitrix, [ROW], 1060, 15);
+
+        expect(update).toHaveBeenCalledTimes(1);
+        expect(error).not.toHaveBeenCalled();
+    });
+
     it('ключ общий с правкой признаков: домен другого регистра — та же строка занята', async () => {
         const redis = new FakeLockRedis();
         const editLease = await new KpiListRowLock(redis.asService()).acquire(

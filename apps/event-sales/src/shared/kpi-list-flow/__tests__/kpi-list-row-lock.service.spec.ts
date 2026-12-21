@@ -88,6 +88,42 @@ describe('KpiListRowLock', () => {
         }
     });
 
+    it('сбой Redis при продлении — не потеря: после него замок снова наш', async () => {
+        jest.useFakeTimers();
+        try {
+            const { lock, redis } = make();
+            const lease = await lock.acquire('d', [ROW]);
+            redis.down = true;
+            await jest.advanceTimersByTimeAsync(KPI_LIST_ROW_LOCK.renewMs);
+            redis.down = false;
+
+            expect(await lease?.isHeld()).toBe(true);
+            await lease?.release();
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
+    it('Redis недоступен при проверке перед записью — считаем замок нашим', async () => {
+        const { lock, redis } = make();
+        const lease = await lock.acquire('d', [ROW]);
+        redis.down = true;
+
+        expect(await lease?.isHeld()).toBe(true);
+        redis.down = false;
+        await lease?.release();
+    });
+
+    it('токена нет — потеря окончательна, даже если Redis потом отвечает', async () => {
+        const { lock, redis } = make();
+        const lease = await lock.acquire('d', [ROW]);
+        redis.store.set(KEY, 'перехвачен');
+
+        expect(await lease?.isHeld()).toBe(false);
+        redis.store.delete(KEY);
+        expect(await lease?.isHeld()).toBe(false);
+    });
+
     it('Redis недоступен — пишем без замка', async () => {
         const { lock, redis } = make();
         redis.down = true;

@@ -33,6 +33,17 @@ export const KPI_LIST_ROW_LOCK_RENEW_SCRIPT =
 export const KPI_LIST_ROW_LOCK_RELEASE_SCRIPT =
     "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) else return 0 end";
 
+/**
+ * Ответ продления: замок наш (held), токена нет — истёк или перехвачен
+ * (lost, окончательно), Redis не ответил (unknown — состояние не известно).
+ */
+const RENEW_STATE = {
+    held: 'held',
+    lost: 'lost',
+    unknown: 'unknown',
+} as const;
+type RenewState = (typeof RENEW_STATE)[keyof typeof RENEW_STATE];
+
 /** Строка списка: инфоблок и элемент. */
 export interface KpiListRowRef {
     readonly iblockId: number | string;
@@ -112,19 +123,32 @@ export class KpiListRowLock {
         return this.leaseOf(taken, token);
     }
 
-    /** Аренда: продление по таймеру, проверка перед записью, снятие. */
+    /**
+     * Аренда: продление по таймеру, проверка перед записью, снятие. «Потерян»
+     * — только когда Redis ответил, что токена нет (и это окончательно).
+     * Сбой Redis потерей не считается: проверка перед записью спрашивает
+     * Redis заново, а Redis всё ещё недоступен — замок считаем нашим (как
+     * при взятии без Redis) с предупреждением.
+     */
     private leaseOf(keys: string[], token: string): KpiListRowLease {
         let lost = false;
         const timer = setInterval(() => {
-            void this.renewAll(keys, token).then(held => {
-                if (!held) lost = true;
+            void this.renewAll(keys, token).then(state => {
+                if (state === RENEW_STATE.lost) lost = true;
             });
         }, KPI_LIST_ROW_LOCK.renewMs);
         timer.unref?.();
         return {
             isHeld: async () => {
                 if (lost) return false;
-                lost = !(await this.renewAll(keys, token));
+                const state = await this.renewAll(keys, token);
+                if (state === RENEW_STATE.lost) lost = true;
+                if (state === RENEW_STATE.unknown) {
+                    this.logger.warn(
+                        'замок строк не проверен (Redis недоступен) — пишем ' +
+                            'как под замком',
+                    );
+                }
                 return !lost;
             },
             release: async () => {
@@ -152,10 +176,10 @@ export class KpiListRowLock {
 
     /**
      * Продлить все свои ключи (по одному: ключи разных строк в кластере
-     * могут жить в разных слотах). Хоть один не наш — false. Redis не
-     * ответил — тоже false: владение не доказано, писать нельзя.
+     * могут жить в разных слотах). Хоть один не наш — lost; Redis не
+     * ответил — unknown (не «потерян»: токен никто, кроме нас, не пишет).
      */
-    private async renewAll(keys: string[], token: string): Promise<boolean> {
+    private async renewAll(keys: string[], token: string): Promise<RenewState> {
         try {
             for (const key of keys) {
                 const renewed = await this.redis
@@ -167,14 +191,14 @@ export class KpiListRowLock {
                         token,
                         String(KPI_LIST_ROW_LOCK.ttlMs),
                     );
-                if (Number(renewed) !== 1) return false;
+                if (Number(renewed) !== 1) return RENEW_STATE.lost;
             }
-            return true;
+            return RENEW_STATE.held;
         } catch (error) {
             this.logger.warn(
                 `замок строк не продлён: ${(error as Error).message}`,
             );
-            return false;
+            return RENEW_STATE.unknown;
         }
     }
 
