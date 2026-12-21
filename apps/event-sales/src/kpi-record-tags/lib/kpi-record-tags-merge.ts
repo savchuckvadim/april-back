@@ -149,6 +149,23 @@ export function saleSourcesOfTags(
 }
 
 /**
+ * Источники продажи, записанные на финале, — для поиска сделки, которую
+ * эта запись заполнила: источники каталога и коды, которых в каталоге уже
+ * нет (ушедший источник; поле сделки писалось при каталоге своего дня).
+ * Автопризнаки и известные каталогу признаки события — мимо.
+ */
+export function recordedSaleSources(
+    tags: readonly string[],
+    catalog: readonly EventTagDefinition[],
+): string[] {
+    const known = new Set(catalog.map(tag => tag.code));
+    const gone = tags.filter(
+        code => !known.has(code) && !isAutoEventTagCode(code),
+    );
+    return [...new Set([...saleSourcesOfTags(tags, catalog), ...gone])];
+}
+
+/**
  * Источник при правке — то же условие, что при отчёте: обязателен
  * (`require_sale_source`) — хотя бы один; только если среди вариантов
  * правки есть источники (финал продажи).

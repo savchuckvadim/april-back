@@ -1,11 +1,14 @@
-import { formatSaleSourceField } from '@lib/shared/lib/deal-finance/sale-source-field';
+import { sameSaleSourceSet } from '@lib/shared/lib/deal-finance/sale-source-field';
 import type { SaleSourceDeal } from './sale-source-deal.writer';
 
 /** Что известно о записи «Продажа», чью сделку ищем. */
 export interface SaleSourceDealPickInput {
     /** Все сделки «ОП Основная» среди привязок записи, любой стадии. */
     readonly candidates: readonly SaleSourceDeal[];
-    /** Источники записи ДО этой правки (в порядке каталога). */
+    /**
+     * Источники записи ДО этой правки — и те, что уже ушли из каталога
+     * (поле сделки писалось при каталоге своего дня).
+     */
     readonly before: readonly string[];
     /** Местный день события записи `YYYY-MM-DD`; нет — null. */
     readonly eventDay: string | null;
@@ -26,54 +29,68 @@ function shiftDay(day: string, delta: number): string | null {
     return new Date(start + delta * DAY_MS).toISOString().slice(0, 10);
 }
 
-/** Выигранные сделки, закрытые в один из этих дней. */
-function wonClosedOn(
+/** Ровно одна — она; ноль или несколько — null (не угадываем). */
+const single = (deals: readonly SaleSourceDeal[]): SaleSourceDeal | null =>
+    deals.length === 1 ? deals[0] : null;
+
+/** Сделки, в поле которых сейчас ровно источники записи до правки. */
+const holdingBefore = (
     deals: readonly SaleSourceDeal[],
-    days: readonly (string | null)[],
-): SaleSourceDeal[] {
-    return deals.filter(
-        deal =>
-            deal.won && deal.closeDay !== null && days.includes(deal.closeDay),
-    );
+    before: readonly string[],
+): SaleSourceDeal[] =>
+    deals.filter(deal => sameSaleSourceSet(deal.current, before));
+
+/** Продажи дня события: одна — она; несколько — по источникам до правки. */
+function pickSameDay(
+    sales: readonly SaleSourceDeal[],
+    before: readonly string[],
+): SaleSourceDeal | null {
+    if (sales.length === 1) return sales[0];
+    return before.length ? single(holdingBefore(sales, before)) : null;
 }
 
 /**
- * Кандидаты — выигранные в местный день события; таких нет — в соседние
- * дни (±1: граница пояса около полуночи).
+ * ±1 день — только сдвиг пояса около полуночи: в день события нет ни одной
+ * основной сделки. Источники до правки есть — поле кандидата обязано с
+ * ними совпасть, даже если кандидат один (соседний день может быть
+ * прошлой продажей клиента).
  */
-function sameDaySales(
+function pickShiftedDay(
     deals: readonly SaleSourceDeal[],
     eventDay: string,
-): SaleSourceDeal[] {
-    const exact = wonClosedOn(deals, [eventDay]);
-    if (exact.length) return exact;
-    return wonClosedOn(deals, [shiftDay(eventDay, -1), shiftDay(eventDay, 1)]);
+    before: readonly string[],
+): SaleSourceDeal | null {
+    const days = [shiftDay(eventDay, -1), shiftDay(eventDay, 1)];
+    const sales = deals.filter(
+        deal =>
+            deal.won && deal.closeDay !== null && days.includes(deal.closeDay),
+    );
+    return single(before.length ? holdingBefore(sales, before) : sales);
 }
 
 /**
  * Сделка, в которую пишутся источники продажи записи (решение 21.12.2026,
  * окончательное: никогда не угадывать — у повторной продажи к записи
  * привязана и прошлая выигранная основная, запись в неё испортила бы
- * прошлую продажу):
- *  1) кандидаты — выигранные сделки, закрытые в местный день события
- *     записи; нет таких — в день до или после (±1);
- *  2) кандидат один — он;
- *  3) несколько (две продажи в один день) — тот, в поле которого сейчас
- *     ровно источники записи ДО правки (непустые); такой не один — null;
- *  4) кандидатов нет — null: сделку не определить, не пишем.
- * Правила «единственная сделка вообще» и сверки значения вне кандидатов
- * дня нет.
+ * прошлую продажу). День закрытия — как в «Финансах» (дата CLOSEDATE).
+ *  1) выигранные, закрытые в местный день события: одна — она; несколько
+ *     (две продажи в один день) — та, где ровно источники до правки
+ *     (непустые, порядок не важен); не одна — null;
+ *  2) в день события есть основная, но не выигранная — своя сделка
+ *     известна и не продана: null, без поиска по соседним дням;
+ *  3) в день события сделок нет — выигранные за день до или после (сдвиг
+ *     пояса): та же проверка, но при непустых источниках до правки поле
+ *     обязано совпасть и у единственной;
+ *  4) иначе — null: сделку не определить, не пишем.
  */
 export function pickSaleSourceDeal(
     input: SaleSourceDealPickInput,
 ): SaleSourceDeal | null {
-    if (!input.eventDay) return null;
-    const sales = sameDaySales(input.candidates, input.eventDay);
-    if (sales.length === 1) return sales[0];
-    if (!sales.length || !input.before.length) return null;
-    const written = formatSaleSourceField(input.before);
-    const own = sales.filter(
-        deal => formatSaleSourceField(deal.current) === written,
-    );
-    return own.length === 1 ? own[0] : null;
+    const { candidates, before, eventDay } = input;
+    if (!eventDay) return null;
+    const onDay = candidates.filter(deal => deal.closeDay === eventDay);
+    const sales = onDay.filter(deal => deal.won);
+    if (sales.length) return pickSameDay(sales, before);
+    if (onDay.length) return null;
+    return pickShiftedDay(candidates, eventDay, before);
 }

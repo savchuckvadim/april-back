@@ -7,6 +7,7 @@ import {
     reportTypesOfRecord,
     saleSourceMissing,
     saleSourcesOfTags,
+    recordedSaleSources,
     sameCodeSet,
 } from '../lib/kpi-record-tags-merge';
 import { expectedTagsMatch, planRecordTags } from '../lib/kpi-record-tags-plan';
@@ -171,6 +172,18 @@ describe('источники продажи при правке', () => {
             ),
         ).toEqual(['law_forum', 'sale_src_seminar']);
         expect(saleSourcesOfTags(['vip'], CATALOG)).toEqual([]);
+    });
+
+    it('записанные источники — и коды, ушедшие из каталога; признаки и автопризнаки мимо', () => {
+        expect(
+            recordedSaleSources(
+                ['vip', 'sale_src_gone', 'law_forum', 'taken_to_work'],
+                CATALOG,
+            ),
+        ).toEqual(['law_forum', 'sale_src_gone']);
+        expect(recordedSaleSources(['vip', 'taken_to_work'], CATALOG)).toEqual(
+            [],
+        );
     });
 
     it('смена набора — по составу, не по порядку и не по первому коду', () => {

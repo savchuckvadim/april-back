@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { PBXDateTime } from '@lib/portal-lib/pbx-domain/date/pbx-datetime';
-import { formatSaleSourceField } from '@lib/shared/lib/deal-finance/sale-source-field';
+import { sameSaleSourceSet } from '@lib/shared/lib/deal-finance/sale-source-field';
 import { SaleSourceDealWriter } from '../../event-report/services/sale-source/sale-source-deal.writer';
 import { pickSaleSourceDeal } from '../../event-report/services/sale-source/sale-source-deal.pick';
 import { SaleSourceFinanceCacheService } from '../../event-report/services/sale-source/sale-source-finance-cache.service';
@@ -13,7 +13,10 @@ import {
 } from '../kpi-record-tags.const';
 import type { KpiRecordTagsSaveDto } from '../dto/kpi-record-tags-request.dto';
 import type { KpiRecordTagsSaveResponseDto } from '../dto/kpi-record-tags-response.dto';
-import { saleSourcesOfTags } from '../lib/kpi-record-tags-merge';
+import {
+    recordedSaleSources,
+    saleSourcesOfTags,
+} from '../lib/kpi-record-tags-merge';
 import { localDayOf } from '../lib/kpi-record-dates';
 import type { KpiRecordRow } from '../services/kpi-record.reader';
 import { KpiRecordTagsJournalService } from '../services/kpi-record-tags-journal.service';
@@ -24,9 +27,11 @@ import type { KpiRecordTagsTarget } from './kpi-record-tags-target.loader';
 /** Месяц `YYYY-MM` (формат dayjs). */
 const MONTH_FORMAT = 'YYYY-MM';
 
-/** Источники продажи финала до и после правки (в порядке каталога). */
+/** Источники продажи финала до и после правки. */
 interface SaleSourceChange {
+    /** Записанные до правки — и ушедшие из каталога ({@link recordedSaleSources}). */
     readonly before: readonly string[];
+    /** Источники каталога после правки — их и пишем в сделку. */
     readonly after: readonly string[];
 }
 
@@ -88,7 +93,7 @@ export class KpiRecordTagsAftermath {
         );
         const saleSource: SaleSourceChange | null = target.isSaleFinal
             ? {
-                  before: saleSourcesOfTags(kpi.facts.tags, target.catalog),
+                  before: recordedSaleSources(kpi.facts.tags, target.catalog),
                   after: saleSourcesOfTags(kpiResult.tags, target.catalog),
               }
             : null;
@@ -178,7 +183,8 @@ export class KpiRecordTagsAftermath {
 
     /**
      * Поле основной сделки = текущие источники записи «Продажа» (коды
-     * через запятую, одним полем), если в сделке сейчас не ровно это. Не
+     * через запятую, одним полем), если в сделке сейчас не тот же набор
+     * (порядок не важен — каталог могли переставить). Не
      * сравниваем с прежними признаками записи: так прошлый сбой записи в
      * сделку чинится следующим сохранением. Сделку не угадываем
      * ({@link pickSaleSourceDeal}): не определилась однозначно — не пишем,
@@ -192,7 +198,9 @@ export class KpiRecordTagsAftermath {
         kpi: KpiRecordRow,
         change: SaleSourceChange,
     ): Promise<DealSync> {
-        if (!change.after.length && !change.before.length) {
+        const hadSources =
+            saleSourcesOfTags(change.before, target.catalog).length > 0;
+        if (!change.after.length && !hadSources) {
             return dealSync(KPI_RECORD_DEAL_SYNC.skipped);
         }
         const writer = new SaleSourceDealWriter(target.bitrix, target.portal);
@@ -204,8 +212,7 @@ export class KpiRecordTagsAftermath {
                 eventDay: localDayOf(kpi.facts.eventDate),
             });
             if (!deal) return dealSync(KPI_RECORD_DEAL_SYNC.ambiguous);
-            const wanted = formatSaleSourceField(change.after);
-            if (formatSaleSourceField(deal.current) === wanted) {
+            if (sameSaleSourceSet(deal.current, change.after)) {
                 return dealSync(KPI_RECORD_DEAL_SYNC.same);
             }
             await writer.write(deal.id, change.after);

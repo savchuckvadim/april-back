@@ -3,9 +3,12 @@ import { saveDto, setupSave } from './kpi-record-tags-save.fixture';
 /**
  * «Изменить признаки» у «Продажи»: в какую сделку пишутся источники
  * (решение 21.12.2026, окончательное). Кандидаты — выигранные основные,
- * закрытые в местный день события записи (15.11.2026, портал — Москва),
- * нет таких — ±1 день; один — пишем; несколько — по источникам до правки;
- * иначе сделку не трогаем: подсказка и журнал «ambiguous».
+ * закрытые в местный день события записи (15.11.2026; день закрытия —
+ * дата CLOSEDATE, как в «Финансах»): одна — пишем; несколько — по
+ * источникам до правки (набором, без порядка). В этот день есть основная,
+ * но не выигранная — не пишем. Сделок дня нет — ±1 день, и при источниках
+ * до правки поле обязано с ними совпасть. Иначе сделку не трогаем:
+ * подсказка и журнал «ambiguous».
  */
 const deal = (
     ID: string,
@@ -115,11 +118,82 @@ describe('KpiRecordTagsSaveUseCase: сделка источника продаж
         expectAmbiguous(ctx, await ctx.useCase.save(saveDto()));
     });
 
-    it('±1 день: сделка закрыта после полуночи — пишем её', async () => {
+    it('прошлая продажа выиграна накануне, своя проиграна или в работе — не пишем', async () => {
+        for (const stage of ['F', 'P']) {
+            const ctx = setupSave({
+                deals: [
+                    deal('40', '2026-11-14T10:00:00+03:00', 'sale_src_site'),
+                    deal('50', EVENT_DAY_SALE, 'sale_src_site', stage),
+                ],
+            });
+
+            expectAmbiguous(ctx, await ctx.useCase.save(saveDto()));
+        }
+    });
+
+    it('±1 день: сделка закрыта после полуночи и хранит источники записи — пишем её', async () => {
         const ctx = setupSave({
             deals: [
                 deal('40', EARLIER_SALE),
-                deal('50', '2026-11-16T01:00:00+03:00'),
+                deal('50', '2026-11-16T01:00:00+03:00', 'sale_src_site'),
+            ],
+        });
+
+        await ctx.useCase.save(saveDto());
+
+        expect(ctx.dealUpdates).toEqual([
+            [50, { UF_CRM_OP_SALE_SOURCE: 'sale_src_xo' }],
+        ]);
+    });
+
+    it('±1 день: единственная соседняя сделка без источников записи — не пишем', async () => {
+        const ctx = setupSave({
+            deals: [deal('40', '2026-11-14T10:00:00+03:00', 'sale_src_xo')],
+        });
+
+        expectAmbiguous(ctx, await ctx.useCase.save(saveDto()));
+    });
+
+    it('каталог переставили: своя сделка находится по набору, тот же набор не переписываем', async () => {
+        const reordered = setupSave({
+            kpiTags: { '7': 'sale_src_xo', '8': 'sale_src_site' },
+            deals: [
+                deal('40', '2026-11-15T09:00:00+03:00', 'sale_src_xo'),
+                deal('50', EVENT_DAY_SALE, 'sale_src_site,sale_src_xo'),
+            ],
+        });
+
+        await reordered.useCase.save(
+            saveDto({ expectedTags: ['sale_src_xo', 'sale_src_site'] }),
+        );
+
+        expect(reordered.dealUpdates).toEqual([
+            [50, { UF_CRM_OP_SALE_SOURCE: 'sale_src_xo' }],
+        ]);
+
+        const same = setupSave({
+            kpiTags: { '7': 'sale_src_xo', '8': 'sale_src_site' },
+            deals: [deal('50', EVENT_DAY_SALE, 'sale_src_site,sale_src_xo')],
+        });
+
+        const response = await same.useCase.save(
+            saveDto({
+                tags: ['vip', 'sale_src_site', 'sale_src_xo'],
+                expectedTags: ['sale_src_xo', 'sale_src_site'],
+            }),
+        );
+
+        expect(same.dealUpdates).toEqual([]);
+        expect(same.financeCache.resetMonth).not.toHaveBeenCalled();
+        expect(response.notice ?? '').not.toContain('Источник продажи');
+    });
+
+    it('источник ушёл из каталога — своя сделка всё равно находится по набору до правки', async () => {
+        const ctx = setupSave({
+            kpiTags: { '7': 'sale_src_old', '8': 'sale_src_site' },
+            deals: [
+                deal('40', '2026-11-15T09:00:00+03:00', 'sale_src_site'),
+                deal('50', EVENT_DAY_SALE, 'sale_src_old,sale_src_site'),
             ],
         });
 

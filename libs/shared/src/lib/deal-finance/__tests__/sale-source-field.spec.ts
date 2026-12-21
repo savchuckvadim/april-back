@@ -3,6 +3,7 @@ import {
     matchesSaleSourceFilter,
     parseSaleSourceField,
     SALE_SOURCE_FILTER_NONE,
+    sameSaleSourceSet,
 } from '../sale-source-field';
 
 /**
@@ -77,5 +78,19 @@ describe('фильтр «Финансов» по источникам', () => {
                 ['sale_src_xo', SALE_SOURCE_FILTER_NONE],
             ),
         ).toBe(true);
+    });
+
+    it('набор источников сравнивается без учёта порядка, пробелов и повторов', () => {
+        expect(
+            sameSaleSourceSet(
+                ['law_forum', 'sale_src_site'],
+                ['sale_src_site', ' law_forum', 'law_forum'],
+            ),
+        ).toBe(true);
+        expect(sameSaleSourceSet([], [])).toBe(true);
+        expect(
+            sameSaleSourceSet(['law_forum'], ['law_forum', 'sale_src_xo']),
+        ).toBe(false);
+        expect(sameSaleSourceSet(['law_forum'], ['sale_src_xo'])).toBe(false);
     });
 });

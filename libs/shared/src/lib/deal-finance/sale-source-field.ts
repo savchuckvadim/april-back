@@ -35,6 +35,19 @@ export function parseSaleSourceField(raw: unknown): string[] {
     return [...new Set(parts.map(part => part.trim()).filter(Boolean))];
 }
 
+/**
+ * Тот же набор источников, порядок не важен: поле сделки записано в
+ * порядке каталога своего дня, каталог с тех пор могли переставить.
+ */
+export function sameSaleSourceSet(
+    left: readonly string[],
+    right: readonly string[],
+): boolean {
+    const a = new Set(parseSaleSourceField([...left]));
+    const b = new Set(parseSaleSourceField([...right]));
+    return a.size === b.size && [...a].every(code => b.has(code));
+}
+
 /** Пункт фильтра «Финансов» «Не указан» — продажи без источника. */
 export const SALE_SOURCE_FILTER_NONE = '__none__' as const;
 

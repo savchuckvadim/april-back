@@ -2,14 +2,17 @@ import { BitrixService, IBXDeal } from '@/modules/bitrix';
 import { PortalModel } from '@lib/portal-lib/portal/services/portal.model';
 import { PbxDealCategoryCodeEnum } from '@lib/portal-lib/portal/services/types/deals/portal.deal.type';
 import { parseSaleSourceField } from '@lib/shared/lib/deal-finance/sale-source-field';
-import { PBXDateTime } from '@lib/portal-lib/pbx-domain/date/pbx-datetime';
 import { saleSourceDealFieldId, saleSourceDealFields } from './sale-source';
 
 /** Семантика стадии «успех» в crm.deal.list. */
 const STAGE_SEMANTIC_WON = 'S';
 const DEAL_LINK = /^D_(\d+)$/;
-/** `DD.MM.YYYY` — день CRM-даты в поясе портала. */
-const CRM_DAY = /^(\d{2})\.(\d{2})\.(\d{4})$/;
+/**
+ * День закрытия — дата в начале строки CLOSEDATE, как её отдал Битрикс:
+ * по ней `>=CLOSEDATE` «Финансов» кладёт сделку в месяц (closeDayOf в
+ * kpi-report-sales). Без перевода в пояс: у поля-даты он только сдвигает.
+ */
+const CLOSE_DAY = /^(\d{4}-\d{2}-\d{2})/;
 
 /** Основная сделка среди привязок записи — кандидат на запись источников. */
 export interface SaleSourceDeal {
@@ -18,7 +21,7 @@ export interface SaleSourceDeal {
     readonly won: boolean;
     /** Месяц закрытия `YYYY-MM` (ключ месяца «Финансов»); нет — null. */
     readonly closeMonth: string | null;
-    /** День закрытия `YYYY-MM-DD` в поясе портала; нет — null. */
+    /** День закрытия `YYYY-MM-DD` (как в «Финансах»); нет — null. */
     readonly closeDay: string | null;
     /** Коды источников в поле сейчас; пусто — []. */
     readonly current: readonly string[];
@@ -74,7 +77,8 @@ export class SaleSourceDealWriter {
     }
 
     private toDeal(deal: IBXDeal, fieldId: string): SaleSourceDeal {
-        const closeDay = this.portalDay(deal.CLOSEDATE);
+        const closeDay =
+            CLOSE_DAY.exec(String(deal.CLOSEDATE ?? ''))?.[1] ?? null;
         return {
             id: Number(deal.ID),
             won: deal.STAGE_SEMANTIC_ID === STAGE_SEMANTIC_WON,
@@ -82,12 +86,5 @@ export class SaleSourceDealWriter {
             closeDay,
             current: fieldId ? parseSaleSourceField(deal[fieldId]) : [],
         };
-    }
-
-    /** CLOSEDATE (со смещением) → день `YYYY-MM-DD` в поясе портала. */
-    private portalDay(raw: unknown): string | null {
-        const day = new PBXDateTime(this.portal).fromField(raw)?.toCrmDate();
-        const parts = day ? CRM_DAY.exec(day) : null;
-        return parts ? `${parts[3]}-${parts[2]}-${parts[1]}` : null;
     }
 }
