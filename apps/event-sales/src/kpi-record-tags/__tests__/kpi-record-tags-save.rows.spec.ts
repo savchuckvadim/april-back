@@ -1,4 +1,8 @@
-import { ConflictException, ServiceUnavailableException } from '@nestjs/common';
+import {
+    ConflictException,
+    NotFoundException,
+    ServiceUnavailableException,
+} from '@nestjs/common';
 import {
     KPI_TAGS_KEY,
     saveDto,
@@ -112,14 +116,61 @@ describe('KpiRecordTagsSaveUseCase: строки события', () => {
         expect(ctx.release).toHaveBeenCalled();
     });
 
-    it('замок потерян после записи KPI — остальное не пишем, 409', async () => {
+    it('замок потерян после записи KPI — остальное не пишем, но правка доходит до хранилища, журнала и сделки', async () => {
+        const ctx = setupSave({ presentation: true });
+        ctx.isHeld.mockResolvedValueOnce(true).mockResolvedValue(false);
+
+        const response = await ctx.useCase.save(
+            saveDto({ tags: ['vip'], expectedTags: [] }),
+        );
+
+        expect(ctx.updates.map(update => update.ELEMENT_ID)).toEqual([900]);
+        expect(response.rows).toEqual([
+            { list: 'kpi', elementId: 900, written: true, error: null },
+            ...(
+                [
+                    ['history', 901],
+                    ['kpi', 902],
+                    ['kpi', 903],
+                ] as const
+            ).map(([list, elementId]) => ({
+                list,
+                elementId,
+                written: false,
+                error: 'Строку сейчас пишут — сохранение остановлено, повторите через минуту.',
+            })),
+        ]);
+        expect(response.notice).toContain('сохраните ещё раз');
+        expect(ctx.store.updateTags).toHaveBeenCalledWith(
+            'alfacentr.bitrix24.ru',
+            [
+                {
+                    elementId: 900,
+                    tags: ['vip', 'sale_src_site', 'taken_to_work'],
+                },
+            ],
+        );
+        const [, , entry] = ctx.journal.append.mock.calls[0] as [
+            string,
+            string,
+            { before: string[]; failedRows: unknown[] },
+        ];
+        // Настоящее «до» — признаки записи до этой правки.
+        expect(entry.before).toEqual(['sale_src_site', 'taken_to_work']);
+        expect(entry.failedRows).toHaveLength(3);
+    });
+
+    it('замок потерян после записи KPI у «Продажи» — сделка всё равно выравнивается', async () => {
         const ctx = setupSave();
         ctx.isHeld.mockResolvedValueOnce(true).mockResolvedValue(false);
 
-        await expect(ctx.useCase.save(saveDto())).rejects.toBeInstanceOf(
-            ConflictException,
-        );
+        const response = await ctx.useCase.save(saveDto());
+
         expect(ctx.updates.map(update => update.ELEMENT_ID)).toEqual([900]);
+        expect(ctx.dealUpdates).toEqual([
+            [50, { UF_CRM_OP_SALE_SOURCE: 'sale_src_xo' }],
+        ]);
+        expect(response.saleSourceDealId).toBe(50);
     });
 
     it('повтор того же запроса после частичной записи — без 409, дописывает строки', async () => {
@@ -180,5 +231,92 @@ describe('KpiRecordTagsSaveUseCase: строки события', () => {
         ).toEqual(['vip', 'taken_to_work']);
         expect(ctx.bitrix.deal.all).not.toHaveBeenCalled();
         expect(ctx.dealUpdates).toEqual([]);
+    });
+
+    it('повторная продажа: две выигранные сделки — пишем ту, что записала эта запись, не прошлую', async () => {
+        const ctx = setupSave({
+            deals: [
+                {
+                    ID: '40',
+                    CLOSEDATE: '2026-11-15T09:00:00+03:00',
+                    STAGE_SEMANTIC_ID: 'S',
+                    UF_CRM_OP_SALE_SOURCE: 'sale_src_xo,sale_src_site',
+                },
+                {
+                    ID: '50',
+                    CLOSEDATE: '2026-11-15T10:00:00+03:00',
+                    STAGE_SEMANTIC_ID: 'S',
+                    UF_CRM_OP_SALE_SOURCE: 'sale_src_site',
+                },
+            ],
+        });
+
+        await ctx.useCase.save(saveDto());
+
+        expect(ctx.dealUpdates).toEqual([
+            [50, { UF_CRM_OP_SALE_SOURCE: 'sale_src_xo' }],
+        ]);
+    });
+
+    it('две выигранные без своего значения — по дню закрытия; прошлая продажа другого дня не трогается', async () => {
+        const ctx = setupSave({
+            deals: [
+                {
+                    ID: '40',
+                    CLOSEDATE: '2026-03-10T10:00:00+03:00',
+                    STAGE_SEMANTIC_ID: 'S',
+                    UF_CRM_OP_SALE_SOURCE: '',
+                },
+                {
+                    ID: '50',
+                    CLOSEDATE: '2026-11-15T10:00:00+03:00',
+                    STAGE_SEMANTIC_ID: 'S',
+                    UF_CRM_OP_SALE_SOURCE: '',
+                },
+            ],
+        });
+
+        await ctx.useCase.save(saveDto());
+
+        expect(ctx.dealUpdates).toEqual([
+            [50, { UF_CRM_OP_SALE_SOURCE: 'sale_src_xo' }],
+        ]);
+    });
+
+    it('сделку не определить однозначно — не пишем, подсказка и журнал, кэш не трогаем', async () => {
+        const ctx = setupSave({
+            deals: ['40', '50'].map(ID => ({
+                ID,
+                CLOSEDATE: '2026-11-15T10:00:00+03:00',
+                STAGE_SEMANTIC_ID: 'S',
+                UF_CRM_OP_SALE_SOURCE: '',
+            })),
+        });
+
+        const response = await ctx.useCase.save(saveDto());
+
+        expect(ctx.dealUpdates).toEqual([]);
+        expect(ctx.financeCache.resetMonth).not.toHaveBeenCalled();
+        expect(response.saleSourceDealId).toBeNull();
+        expect(response.notice).toContain(
+            'Источник продажи в сделке не обновлён: не удалось однозначно определить сделку продажи',
+        );
+        const [, , entry] = ctx.journal.append.mock.calls[0] as [
+            string,
+            string,
+            { dealSync: string },
+        ];
+        expect(entry.dealSync).toBe('ambiguous');
+    });
+
+    it('история без KPI-пары (Битрикс: «not found») — «не нашлась запись KPI», не 503', async () => {
+        const ctx = setupSave({ kpiPairNotFound: true });
+
+        await expect(ctx.useCase.save(saveDto())).rejects.toBeInstanceOf(
+            NotFoundException,
+        );
+        const options = await ctx.options.options(saveDto());
+        expect(options.editable).toBe(false);
+        expect(options.reason).toContain('Не нашлась запись KPI');
     });
 });

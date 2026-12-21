@@ -85,9 +85,13 @@ export interface SaveFixtureOver {
     failUniqRead?: boolean;
     /** Сбой чтения KPI-пары по коду. */
     failKpiPairRead?: boolean;
+    /** KPI-пары нет: Битрикс отвечает на ELEMENT_CODE ошибкой «not found». */
+    kpiPairNotFound?: boolean;
     noTagsField?: boolean;
     /** Что лежит в поле сделки «Источник продажи». */
     dealSources?: string;
+    /** Сделки привязок целиком (повторная продажа и т. п.) — вместо одной. */
+    deals?: Record<string, unknown>[];
     failDealUpdate?: boolean;
 }
 
@@ -148,6 +152,9 @@ export function setupSave(over: SaveFixtureOver = {}) {
                 }
                 if (query.ELEMENT_CODE !== undefined) {
                     if (fromKpi && over.failKpiPairRead) return fail('503');
+                    if (fromKpi && over.kpiPairNotFound) {
+                        return fail('Element not found');
+                    }
                     const pool = fromKpi ? kpiRows : [history];
                     const row = pool.find(
                         item => item.CODE === query.ELEMENT_CODE,
@@ -176,14 +183,17 @@ export function setupSave(over: SaveFixtureOver = {}) {
             }),
         },
         deal: {
-            all: jest.fn().mockResolvedValue([
-                {
-                    ID: '50',
-                    CLOSEDATE: '2026-11-15T10:00:00+03:00',
-                    STAGE_SEMANTIC_ID: 'S',
-                    UF_CRM_OP_SALE_SOURCE: over.dealSources ?? 'sale_src_site',
-                },
-            ]),
+            all: jest.fn().mockResolvedValue(
+                over.deals ?? [
+                    {
+                        ID: '50',
+                        CLOSEDATE: '2026-11-15T10:00:00+03:00',
+                        STAGE_SEMANTIC_ID: 'S',
+                        UF_CRM_OP_SALE_SOURCE:
+                            over.dealSources ?? 'sale_src_site',
+                    },
+                ],
+            ),
             update: jest.fn((id: number, fields: Record<string, unknown>) => {
                 if (over.failDealUpdate) return fail('timeout');
                 dealUpdates.push([id, fields]);

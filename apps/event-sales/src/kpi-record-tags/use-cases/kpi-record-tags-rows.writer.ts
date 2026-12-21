@@ -34,8 +34,10 @@ export interface KpiRecordTagsWriteInput {
  * Запись строк события ПОД замком: свежее чтение целиком (строку могли
  * дописать), 409 если признаки изменил кто-то другой, затем прямые update
  * по одной строке — KPI первой. Перед каждой записью — проверка, что замок
- * всё ещё наш (иначе 409 «строку сейчас пишут»). Сбой чтения связанной
- * строки — не «нет строки»: она идёт в итог незаписанной.
+ * всё ещё наш: до записи KPI потерян — 409 «строку сейчас пишут» (ничего не
+ * изменено); после — остальные строки не пишутся и идут в итог
+ * незаписанными. Сбой чтения связанной строки — не «нет строки»: она тоже
+ * идёт в итог незаписанной.
  *
  * NOTE: не `@Injectable` — создаётся `new` на один прогон рядом с
  * инстансом Битрикса из target.
@@ -80,9 +82,21 @@ export class KpiRecordTagsRowsWriter {
         if (!kpiResult.written) {
             throw new BadGatewayException(KPI_RECORD_TAGS_TEXT.kpiNotWritten);
         }
+        // KPI уже записана: потеря замка дальше — не 409, а остановка. Не
+        // записанные строки идут в итог, и правка проходит хранилище, журнал
+        // (с настоящим «до») и сделку — повтор допишет остальное.
         const results = [kpiResult];
-        for (const item of rest) {
-            await this.assertHeld();
+        for (const [index, item] of rest.entries()) {
+            if (!(await this.lease.isHeld())) {
+                failures.push(
+                    ...rest.slice(index).map(left => ({
+                        list: left.row.listKind,
+                        elementId: left.row.facts.elementId,
+                        error: KPI_RECORD_TAGS_TEXT.lockLost,
+                    })),
+                );
+                break;
+            }
             results.push(await this.writer.write(item.row, item.after));
         }
         return { results, failures };

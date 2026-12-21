@@ -147,6 +147,48 @@ describe('KpiRecordReader', () => {
         ]);
     });
 
+    it('KPI-пары нет (Битрикс на ELEMENT_CODE: «not found») — kpi null, не сбой', async () => {
+        const get = jest.fn((query: Record<string, unknown>) =>
+            query.ELEMENT_CODE === 'kpi_700_x'
+                ? Promise.reject(new Error('Element not found'))
+                : Promise.resolve({
+                      result: [row(901, 'history_700_x', '502')],
+                  }),
+        );
+
+        const set = await makeReader(get).resolve('history', 901);
+
+        expect(set?.kpi).toBeNull();
+        expect(set?.readFailures).toEqual([]);
+    });
+
+    it('пары истории нет («not found») — история null без отметки о сбое', async () => {
+        const get = jest.fn((query: Record<string, unknown>) =>
+            query.ELEMENT_CODE === 'history_700_x'
+                ? Promise.reject(new Error('Element not found'))
+                : Promise.resolve({ result: [row(900, 'kpi_700_x', '502')] }),
+        );
+
+        const set = await makeReader(get).resolve('kpi', 900);
+
+        expect(set?.history).toBeNull();
+        expect(set?.readFailures).toEqual([]);
+    });
+
+    it('другая ошибка пары KPI — сбой (503), а не «нет пары»', async () => {
+        const get = jest.fn((query: Record<string, unknown>) =>
+            query.ELEMENT_CODE === 'kpi_700_x'
+                ? Promise.reject(new Error('QUERY_LIMIT_EXCEEDED'))
+                : Promise.resolve({
+                      result: [row(901, 'history_700_x', '502')],
+                  }),
+        );
+
+        await expect(
+            makeReader(get).resolve('history', 901),
+        ).rejects.toBeInstanceOf(ServiceUnavailableException);
+    });
+
     it('повторное чтение: есть, удалена (пусто), сбой — три разных ответа', async () => {
         const kpi = row(900, 'kpi_700_x', '502');
         const get = jest

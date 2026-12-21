@@ -7,13 +7,15 @@ import { saleSourceDealFieldId, saleSourceDealFields } from './sale-source';
 /** Семантика стадии «успех» в crm.deal.list. */
 const STAGE_SEMANTIC_WON = 'S';
 const DEAL_LINK = /^D_(\d+)$/;
-const ISO_MONTH = /^(\d{4}-\d{2})/;
+const ISO_DAY = /^(\d{4}-\d{2}-\d{2})/;
 
-/** Основная сделка продажи, в которую пишется источник. */
+/** Выигранная основная сделка — кандидат на запись источников. */
 export interface SaleSourceDeal {
     readonly id: number;
     /** Месяц закрытия `YYYY-MM` (ключ месяца «Финансов»); нет — null. */
     readonly closeMonth: string | null;
+    /** День закрытия `YYYY-MM-DD` (как его отдал Битрикс); нет — null. */
+    readonly closeDay: string | null;
     /** Коды источников в поле сейчас; пусто — []. */
     readonly current: readonly string[];
 }
@@ -22,7 +24,8 @@ export interface SaleSourceDeal {
  * Источники продажи в поле основной сделки ВНЕ отчёта — правка признаков
  * уже отправленной продажи. Отчёт пишет поле сам (SalesBaseDealService
  * через {@link saleSourceDealFields}); здесь — та же запись (коды через
- * запятую) одним полем прямым `crm.deal.update`.
+ * запятую) одним полем прямым `crm.deal.update`. Какую сделку писать,
+ * решает {@link pickSaleSourceDeal} — здесь только кандидаты.
  *
  * NOTE: не `@Injectable` — создаётся `new` рядом со своим BitrixService.
  */
@@ -38,26 +41,25 @@ export class SaleSourceDealWriter {
     }
 
     /**
-     * Основная сделка среди привязок записи (`D_…`): воронка «ОП Основная»,
-     * выигранная — первой. Привязок или воронки нет — null.
+     * Кандидаты: выигранные сделки «ОП Основная» среди привязок записи
+     * (`D_…`). Привязок или воронки нет — пусто.
      */
-    async findBaseDeal(crm: readonly string[]): Promise<SaleSourceDeal | null> {
+    async findSaleDeals(crm: readonly string[]): Promise<SaleSourceDeal[]> {
         const ids = crm
             .map(link => DEAL_LINK.exec(link)?.[1])
             .filter((id): id is string => Boolean(id));
         const category = this.portal.getDealCategoryByCode(
             PbxDealCategoryCodeEnum.sales_base,
         );
-        if (!ids.length || !category) return null;
+        if (!ids.length || !category) return [];
         const fieldId = saleSourceDealFieldId(this.portal);
         const deals = await this.bitrix.deal.all(
             { '=ID': ids, CATEGORY_ID: String(category.bitrixId) },
             ['ID', 'CLOSEDATE', 'STAGE_SEMANTIC_ID', fieldId].filter(Boolean),
         );
-        const deal =
-            deals.find(item => item.STAGE_SEMANTIC_ID === STAGE_SEMANTIC_WON) ??
-            deals[0];
-        return deal ? this.toDeal(deal, fieldId) : null;
+        return deals
+            .filter(deal => deal.STAGE_SEMANTIC_ID === STAGE_SEMANTIC_WON)
+            .map(deal => this.toDeal(deal, fieldId));
     }
 
     /** Записать коды (пусто — очистить); поля нет — false, без запроса. */
@@ -69,10 +71,12 @@ export class SaleSourceDealWriter {
     }
 
     private toDeal(deal: IBXDeal, fieldId: string): SaleSourceDeal {
+        const closeDay =
+            ISO_DAY.exec(String(deal.CLOSEDATE ?? ''))?.[1] ?? null;
         return {
             id: Number(deal.ID),
-            closeMonth:
-                ISO_MONTH.exec(String(deal.CLOSEDATE ?? ''))?.[1] ?? null,
+            closeMonth: closeDay ? closeDay.slice(0, 7) : null,
+            closeDay,
             current: fieldId ? parseSaleSourceField(deal[fieldId]) : [],
         };
     }

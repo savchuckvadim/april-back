@@ -1,7 +1,11 @@
 import type { BitrixService } from '@/modules/bitrix';
 import type { AppCacheService } from '@lib/app-cache';
 import type { PortalModel } from '@lib/portal-lib/portal/services/portal.model';
-import { SaleSourceDealWriter } from '../services/sale-source/sale-source-deal.writer';
+import {
+    SaleSourceDealWriter,
+    type SaleSourceDeal,
+} from '../services/sale-source/sale-source-deal.writer';
+import { pickSaleSourceDeal } from '../services/sale-source/sale-source-deal.pick';
 import { SaleSourceFinanceCacheService } from '../services/sale-source/sale-source-finance-cache.service';
 
 /**
@@ -18,7 +22,7 @@ const makePortal = (fieldId = 'UF_CRM_OP_SALE_SOURCE') =>
     }) as unknown as PortalModel;
 
 describe('SaleSourceDealWriter', () => {
-    it('основная сделка: только D_-привязки, выигранная — первой', async () => {
+    it('кандидаты: только D_-привязки и только выигранные основные', async () => {
         const all = jest.fn().mockResolvedValue([
             { ID: '77', STAGE_SEMANTIC_ID: 'P', CLOSEDATE: '' },
             {
@@ -33,7 +37,7 @@ describe('SaleSourceDealWriter', () => {
             makePortal(),
         );
 
-        const deal = await writer.findBaseDeal([
+        const deals = await writer.findSaleDeals([
             'CO_700',
             'D_77',
             'D_50',
@@ -44,11 +48,14 @@ describe('SaleSourceDealWriter', () => {
             { '=ID': ['77', '50'], CATEGORY_ID: '31' },
             ['ID', 'CLOSEDATE', 'STAGE_SEMANTIC_ID', 'UF_CRM_OP_SALE_SOURCE'],
         );
-        expect(deal).toEqual({
-            id: 50,
-            closeMonth: '2026-11',
-            current: ['law_forum', 'sale_src_site'],
-        });
+        expect(deals).toEqual([
+            {
+                id: 50,
+                closeMonth: '2026-11',
+                closeDay: '2026-11-15',
+                current: ['law_forum', 'sale_src_site'],
+            },
+        ]);
     });
 
     it('без привязок к сделкам — запроса нет', async () => {
@@ -58,7 +65,7 @@ describe('SaleSourceDealWriter', () => {
             makePortal(),
         );
 
-        expect(await writer.findBaseDeal(['CO_700'])).toBeNull();
+        expect(await writer.findSaleDeals(['CO_700'])).toEqual([]);
         expect(all).not.toHaveBeenCalled();
     });
 
@@ -111,5 +118,74 @@ describe('SaleSourceFinanceCacheService', () => {
                 reset: jest.fn().mockRejectedValue(new Error('down')),
             } as unknown as AppCacheService).resetMonth('d', null),
         ).resolves.toBeUndefined();
+    });
+});
+
+/**
+ * Какую сделку писать (решение 21.12.2026): никогда не угадывать — у
+ * повторной продажи к записи привязаны две выигранные основные.
+ */
+describe('pickSaleSourceDeal', () => {
+    const deal = (
+        id: number,
+        closeDay: string,
+        current: string[] = [],
+    ): SaleSourceDeal => ({
+        id,
+        closeDay,
+        closeMonth: closeDay.slice(0, 7),
+        current,
+    });
+    const earlier = deal(40, '2026-03-10', ['sale_src_xo']);
+    const current = deal(50, '2026-11-15', ['sale_src_site']);
+
+    it('1) сделка, в которой лежат источники записи до правки', () => {
+        expect(
+            pickSaleSourceDeal({
+                candidates: [earlier, current],
+                before: ['sale_src_site'],
+                eventDay: '2026-03-10',
+            }),
+        ).toBe(current);
+    });
+
+    it('2) иначе — единственная закрытая в день события', () => {
+        expect(
+            pickSaleSourceDeal({
+                candidates: [earlier, deal(50, '2026-11-15')],
+                before: [],
+                eventDay: '2026-11-15',
+            })?.id,
+        ).toBe(50);
+    });
+
+    it('3) иначе — единственная вообще', () => {
+        expect(
+            pickSaleSourceDeal({
+                candidates: [earlier],
+                before: ['sale_src_site'],
+                eventDay: null,
+            }),
+        ).toBe(earlier);
+    });
+
+    it('несколько без признака или ни одной — null, не пишем в прошлую продажу', () => {
+        expect(
+            pickSaleSourceDeal({
+                candidates: [deal(40, '2026-11-15'), deal(50, '2026-11-15')],
+                before: [],
+                eventDay: '2026-11-15',
+            }),
+        ).toBeNull();
+        expect(
+            pickSaleSourceDeal({
+                candidates: [earlier, current],
+                before: ['law_forum'],
+                eventDay: '2026-12-01',
+            }),
+        ).toBeNull();
+        expect(
+            pickSaleSourceDeal({ candidates: [], before: [], eventDay: null }),
+        ).toBeNull();
     });
 });

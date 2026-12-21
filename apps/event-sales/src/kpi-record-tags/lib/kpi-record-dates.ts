@@ -71,15 +71,11 @@ export interface KpiRecordDayBounds {
 const isoDay = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
 
 /**
- * Окно выборки строк того же дня по «Дате события» — из МЕСТНОГО дня записи
- * (дата, как её хранит и показывает список: стенное время портала), а не из
- * дня UTC: у раннего утра на восточном портале день UTC — вчерашний, и
- * строка выпала бы из окна. Окно — вчера < x < завтра; точное совпадение
- * даты проверяет вызывающий. Не разобралось — null.
+ * Местный день записи `YYYY-MM-DD` — дата «Даты события», как её хранит
+ * и показывает список (стенное время портала), а не день UTC. Не
+ * разобралось — null.
  */
-export function localDayBounds(
-    eventDate: string | null,
-): KpiRecordDayBounds | null {
+export function localDayOf(eventDate: string | null): string | null {
     const value = eventDate?.trim() ?? '';
     const ru = RU_DAY.exec(value);
     const iso = ru ? null : ISO_DAY.exec(value);
@@ -90,7 +86,22 @@ export function localDayBounds(
           : [];
     if (!year || !month || !day) return null;
     const dayStart = Date.UTC(Number(year), Number(month) - 1, Number(day));
-    if (!Number.isFinite(dayStart)) return null;
+    return Number.isFinite(dayStart) ? isoDay(dayStart) : null;
+}
+
+/**
+ * Окно выборки строк того же дня по «Дате события» — из МЕСТНОГО дня записи
+ * ({@link localDayOf}), а не из дня UTC: у раннего утра на восточном
+ * портале день UTC — вчерашний, и строка выпала бы из окна. Окно — вчера <
+ * x < завтра; точное совпадение даты проверяет вызывающий. Не разобралось —
+ * null.
+ */
+export function localDayBounds(
+    eventDate: string | null,
+): KpiRecordDayBounds | null {
+    const day = localDayOf(eventDate);
+    if (!day) return null;
+    const dayStart = Date.parse(`${day}T00:00:00.000Z`);
     return {
         after: isoDay(dayStart - DAY_MS),
         before: isoDay(dayStart + DAY_MS),

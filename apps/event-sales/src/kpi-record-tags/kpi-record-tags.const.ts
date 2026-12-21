@@ -68,6 +68,21 @@ export type KpiRecordTagOptionGroup =
 export const KPI_RECORD_TAG_OPTION_GROUPS: readonly KpiRecordTagOptionGroup[] =
     Object.values(KPI_RECORD_TAG_OPTION_GROUP);
 
+/**
+ * Поле сделки «Источник продажи» после правки: не нужно (у записи нет
+ * источников ни до, ни после; поля нет), уже то же, записано, сделку не
+ * определить однозначно, сбой записи.
+ */
+export const KPI_RECORD_DEAL_SYNC = {
+    skipped: 'skipped',
+    same: 'same',
+    written: 'written',
+    ambiguous: 'ambiguous',
+    failed: 'failed',
+} as const;
+export type KpiRecordDealSync =
+    (typeof KPI_RECORD_DEAL_SYNC)[keyof typeof KPI_RECORD_DEAL_SYNC];
+
 /** Журнал правок: центральный кэш, ключ — id записи KPI. */
 export const KPI_RECORD_TAGS_JOURNAL = {
     app: 'kpi-record-tags',
@@ -107,6 +122,9 @@ export const KPI_RECORD_TAGS_TEXT = {
     lockLost:
         'Строку сейчас пишут — сохранение остановлено, повторите через минуту.',
     dealNotSynced: 'Источник продажи в сделке не обновлён — сохраните ещё раз.',
+    dealAmbiguous:
+        'Источник продажи в сделке не обновлён: не удалось однозначно ' +
+        'определить сделку продажи',
     kpiNotWritten:
         'Битрикс не принял запись KPI — ничего не изменено, повторите.',
     partial:

@@ -3,6 +3,7 @@ import { AppCacheService } from '@lib/app-cache';
 import {
     KPI_RECORD_TAGS_JOURNAL,
     KPI_RECORD_TAGS_LOG_TAG,
+    type KpiRecordDealSync,
     type KpiRecordList,
     type KpiRecordTagsRole,
 } from '../kpi-record-tags.const';
@@ -37,8 +38,8 @@ export interface KpiRecordTagsJournalEntry {
         readonly elementId: number | null;
         readonly error: string;
     }[];
-    /** Поле сделки «Источник продажи» не записалось. */
-    readonly dealSyncFailed: boolean;
+    /** Поле сделки «Источник продажи»: что с ним стало. */
+    readonly dealSync: KpiRecordDealSync;
 }
 
 interface KpiRecordTagsJournal {

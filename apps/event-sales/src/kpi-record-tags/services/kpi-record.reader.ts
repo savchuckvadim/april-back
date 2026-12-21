@@ -1,5 +1,6 @@
 import { ServiceUnavailableException } from '@nestjs/common';
 import { BitrixService } from '@/modules/bitrix';
+import { isBitrixNotFound } from '@lib/bitrix';
 import type { IPBXList } from '@lib/portal-lib/portal/interfaces/portal.interface';
 import { PortalModel } from '@lib/portal-lib/portal/services/portal.model';
 import { SALES_LIST_CODES } from '@lib/portal-lib/pbx/pbx-sales-list-reader/type/sales-list-record.type';
@@ -55,10 +56,18 @@ export type KpiRecordReread =
     | { readonly row: KpiRecordRow; readonly error?: undefined }
     | { readonly row: null; readonly error: string | null };
 
-/** Ответ чтения: элементы (в т. ч. пусто — «строки нет») или сбой. */
+/**
+ * Ответ чтения: элементы (в т. ч. пусто — «строки нет») или сбой; notFound
+ * — Битрикс ответил «не найдено» (так он отвечает на ELEMENT_CODE без
+ * элемента, см. KpiListElementLookup).
+ */
 type KpiListRead =
     | { readonly ok: true; readonly items: KpiListElement[] }
-    | { readonly ok: false; readonly error: string };
+    | {
+          readonly ok: false;
+          readonly error: string;
+          readonly notFound: boolean;
+      };
 
 /**
  * Чтение записи для «Изменить признаки» — прямыми `lists.element.get` без
@@ -67,7 +76,8 @@ type KpiListRead =
  * (`history_X` ↔ `kpi_X`, финал — тот же код); копии уникальных
  * презентаций — строки KPI с той же привязкой и той же датой события.
  *
- * «Строки нет» — только подтверждённо пустой ответ; ошибка Битрикса — это
+ * «Строки нет» — подтверждённо пустой ответ (у пары по коду — ещё и ответ
+ * Битрикса «не найдено»); прочая ошибка Битрикса — это
  * «не прочитали»: сама запись и её KPI-пара — 503 «повторите», прочие
  * связанные строки — в {@link KpiRecordSet.readFailures}.
  *
@@ -150,6 +160,10 @@ export class KpiRecordReader {
         const list = this.listOf(toKind);
         if (!code || !list) return { row: null, error: null };
         const read = await this.read(list, { ELEMENT_CODE: code });
+        // Пары нет: на ELEMENT_CODE без элемента Битрикс отвечает ошибкой
+        // «not found» — это «нет строки», а не сбой (у истории без KPI-пары
+        // будет «не нашлась запись KPI», а не 503).
+        if (!read.ok && read.notFound) return { row: null, error: null };
         if (!read.ok) return { row: null, error: read.error };
         const element = read.items.find(item => String(item['CODE']) === code);
         return element
@@ -250,7 +264,11 @@ export class KpiRecordReader {
             })) as unknown as { result?: KpiListElement[] } | null;
             return { ok: true, items: response?.result ?? [] };
         } catch (error) {
-            return { ok: false, error: (error as Error).message };
+            return {
+                ok: false,
+                error: (error as Error).message,
+                notFound: isBitrixNotFound(error),
+            };
         }
     }
 }

@@ -2,15 +2,19 @@ import { Injectable, Logger } from '@nestjs/common';
 import { PBXDateTime } from '@lib/portal-lib/pbx-domain/date/pbx-datetime';
 import { formatSaleSourceField } from '@lib/shared/lib/deal-finance/sale-source-field';
 import { SaleSourceDealWriter } from '../../event-report/services/sale-source/sale-source-deal.writer';
+import { pickSaleSourceDeal } from '../../event-report/services/sale-source/sale-source-deal.pick';
 import { SaleSourceFinanceCacheService } from '../../event-report/services/sale-source/sale-source-finance-cache.service';
 import {
+    KPI_RECORD_DEAL_SYNC,
     KPI_RECORD_LIST,
     KPI_RECORD_TAGS_ROLE,
     KPI_RECORD_TAGS_TEXT,
+    type KpiRecordDealSync,
 } from '../kpi-record-tags.const';
 import type { KpiRecordTagsSaveDto } from '../dto/kpi-record-tags-request.dto';
 import type { KpiRecordTagsSaveResponseDto } from '../dto/kpi-record-tags-response.dto';
 import { saleSourcesOfTags } from '../lib/kpi-record-tags-merge';
+import { localDayOf } from '../lib/kpi-record-dates';
 import type { KpiRecordRow } from '../services/kpi-record.reader';
 import { KpiRecordTagsJournalService } from '../services/kpi-record-tags-journal.service';
 import { KpiRecordTagsStoreService } from '../services/kpi-record-tags-store.service';
@@ -26,13 +30,22 @@ interface SaleSourceChange {
     readonly after: readonly string[];
 }
 
-/** Итог поля сделки: id записанной сделки; failed — сбой записи. */
+/** Итог поля сделки: что стало и id записанной сделки. */
 interface DealSync {
+    readonly status: KpiRecordDealSync;
     readonly dealId: number | null;
-    readonly failed: boolean;
 }
 
-const NO_DEAL_SYNC: DealSync = { dealId: null, failed: false };
+const dealSync = (
+    status: KpiRecordDealSync,
+    dealId: number | null = null,
+): DealSync => ({ status, dealId });
+
+/** Подсказка о поле сделки; null — подсказывать нечего. */
+const DEAL_SYNC_NOTICE: Partial<Record<KpiRecordDealSync, string>> = {
+    [KPI_RECORD_DEAL_SYNC.failed]: KPI_RECORD_TAGS_TEXT.dealNotSynced,
+    [KPI_RECORD_DEAL_SYNC.ambiguous]: KPI_RECORD_TAGS_TEXT.dealAmbiguous,
+};
 
 /**
  * Что делается после записи строк в Битрикс: хранилище показателей (сразу,
@@ -81,7 +94,7 @@ export class KpiRecordTagsAftermath {
             : null;
         const deal = saleSource
             ? await this.syncDeal(dto.domain, target, kpi, saleSource)
-            : NO_DEAL_SYNC;
+            : dealSync(KPI_RECORD_DEAL_SYNC.skipped);
 
         const dateTime = new PBXDateTime(target.portal);
         const eventMonth =
@@ -125,7 +138,7 @@ export class KpiRecordTagsAftermath {
             saleSource,
             storeUpdated,
             failedRows,
-            dealSyncFailed: deal.failed,
+            dealSync: deal.status,
         });
 
         const closedMonth = await this.store.closedMonthNotice(
@@ -135,7 +148,7 @@ export class KpiRecordTagsAftermath {
         );
         const notices = [
             failedRows.length ? KPI_RECORD_TAGS_TEXT.partial : null,
-            deal.failed ? KPI_RECORD_TAGS_TEXT.dealNotSynced : null,
+            DEAL_SYNC_NOTICE[deal.status] ?? null,
             closedMonth,
         ].filter((text): text is string => Boolean(text));
         return {
@@ -167,9 +180,10 @@ export class KpiRecordTagsAftermath {
      * Поле основной сделки = текущие источники записи «Продажа» (коды
      * через запятую, одним полем), если в сделке сейчас не ровно это. Не
      * сравниваем с прежними признаками записи: так прошлый сбой записи в
-     * сделку чинится следующим сохранением. Запись без источников и без
-     * них раньше (старые продажи, постпродажа, ТМЦ) сделку не трогает —
-     * иначе снесли бы источники исходной продажи. Кэш «Финансов» — только
+     * сделку чинится следующим сохранением. Сделку не угадываем
+     * ({@link pickSaleSourceDeal}): не определилась однозначно — не пишем,
+     * подсказка и журнал. Запись без источников ни до, ни после (старые
+     * продажи, постпродажа, ТМЦ) сделку не трогает. Кэш «Финансов» — только
      * когда значение в сделке правда изменилось.
      */
     private async syncDeal(
@@ -178,25 +192,31 @@ export class KpiRecordTagsAftermath {
         kpi: KpiRecordRow,
         change: SaleSourceChange,
     ): Promise<DealSync> {
-        if (!change.after.length && !change.before.length) return NO_DEAL_SYNC;
+        if (!change.after.length && !change.before.length) {
+            return dealSync(KPI_RECORD_DEAL_SYNC.skipped);
+        }
         const writer = new SaleSourceDealWriter(target.bitrix, target.portal);
-        if (!writer.hasField) return NO_DEAL_SYNC;
+        if (!writer.hasField) return dealSync(KPI_RECORD_DEAL_SYNC.skipped);
         try {
-            const deal = await writer.findBaseDeal(kpi.facts.crm);
-            if (!deal) return NO_DEAL_SYNC;
+            const deal = pickSaleSourceDeal({
+                candidates: await writer.findSaleDeals(kpi.facts.crm),
+                before: change.before,
+                eventDay: localDayOf(kpi.facts.eventDate),
+            });
+            if (!deal) return dealSync(KPI_RECORD_DEAL_SYNC.ambiguous);
             const wanted = formatSaleSourceField(change.after);
             if (formatSaleSourceField(deal.current) === wanted) {
-                return NO_DEAL_SYNC;
+                return dealSync(KPI_RECORD_DEAL_SYNC.same);
             }
             await writer.write(deal.id, change.after);
             await this.financeCache.resetMonth(domain, deal.closeMonth);
-            return { dealId: deal.id, failed: false };
+            return dealSync(KPI_RECORD_DEAL_SYNC.written, deal.id);
         } catch (error) {
             this.logger.warn(
                 `[${domain}] источники продажи записи ${kpi.facts.elementId} ` +
                     `не записаны в сделку: ${(error as Error).message}`,
             );
-            return { dealId: null, failed: true };
+            return dealSync(KPI_RECORD_DEAL_SYNC.failed);
         }
     }
 }
