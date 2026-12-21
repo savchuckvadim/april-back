@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { RedisModule } from '@lib/core/redis/redis.module';
 import { TelegramModule } from '@lib/telegram/telegram.module';
 import { HttpModule } from '@nestjs/axios';
 import { PBXModule } from '@/modules/pbx/pbx.module';
@@ -24,6 +25,10 @@ import { ActiveStaffModule } from '../shared/active-staff/active-staff.module';
         // Своя очередь окон холодного старта v2 и касса портала
         // (QueueLaneService): порталы параллельно, окна портала по одному.
         QueueModule,
+        // Замок прогона прозвона (PozvonRunLock) держится в Redis.
+        // RedisModule НЕ @Global — без явного импорта приложение не
+        // поднимается: «can't resolve dependencies of the PozvonRunLock».
+        RedisModule,
         PBXModule,
         TelegramModule,
         HttpModule,

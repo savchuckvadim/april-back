@@ -49,11 +49,17 @@ function exportsOf(module: Ctor, seen = new Set<Ctor>()): Set<Ctor> {
 
 /**
  * Что доступно модулю: свои провайдеры + экспорты импортов. Глобальные
- * модули (`@Global`, как Redis и Prisma) в метадате импортов не видны —
+ * модули (`@Global`, как Prisma и Telegram) в метадате импортов не видны —
  * их зависимости проверке не подлежат, поэтому исключаем по имени.
+ *
+ * RedisService здесь НЕТ, и добавлять его нельзя: `RedisModule`
+ * (libs/core/src/redis/redis.module.ts) НЕ помечен `@Global`, его надо
+ * импортировать явно. 21.12.2026 он стоял в этом списке — тест прошёл,
+ * а event-sales не поднялся на проде: «Nest can't resolve dependencies
+ * of the PozvonRunLock (RedisService)». Исключение по имени прячет ровно
+ * тот класс ошибок, ради которого написан этот тест.
  */
 const GLOBAL_PROVIDER_NAMES = new Set([
-    'RedisService',
     'PrismaService',
     'ConfigService',
     'TelegramService',
