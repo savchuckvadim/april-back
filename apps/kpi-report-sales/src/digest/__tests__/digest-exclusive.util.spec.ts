@@ -240,7 +240,9 @@ describe('runDigestParts', () => {
 
         expect(built).toEqual([[42]]);
         expect(log.warn).toHaveBeenCalledWith(
-            expect.stringContaining('сосед упал или его замок истёк'),
+            expect.stringContaining(
+                'сосед упал, остановлен пересчётом или его замок истёк',
+            ),
         );
     });
 

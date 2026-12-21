@@ -128,7 +128,7 @@ export async function runDigestParts<K, T>(
                 const taken = await readOrBuild(parts, mine);
                 if (waited && taken.built) {
                     logger.warn(
-                        `[${domain}] части ${label(mine)}: замок соседа снят, а в кэше ${taken.built} частей нет (сосед упал или его замок истёк) — собрали сами`,
+                        `[${domain}] части ${label(mine)}: замок снят, частей в кэше нет: ${taken.built} (сосед упал, остановлен пересчётом или его замок истёк) — собрали сами`,
                     );
                 }
                 take(taken.values);
