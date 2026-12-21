@@ -29,10 +29,8 @@ import {
     KpiSheetStatusQueryDto,
     KpiSheetWriteDto,
 } from './dto/kpi-sheet-request.dto';
-import {
-    KpiSheetPortalListResponseDto,
-    KpiSheetStatusResponseDto,
-} from './dto/kpi-sheet-status.dto';
+import { KpiSheetPortalListResponseDto } from './dto/kpi-sheet-list.dto';
+import { KpiSheetStatusResponseDto } from './dto/kpi-sheet-status.dto';
 
 const BAD_PERIOD =
     'Период задан неверно: не день YYYY-MM-DD в 2020–2100 годах, начало ' +
