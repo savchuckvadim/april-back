@@ -254,4 +254,57 @@ describe('KpiSheetCheckService', () => {
         expect(client.open).not.toHaveBeenCalled();
         expect(result.notes).toHaveLength(2);
     });
+
+    it('наш лист: шапку стёрли, строки с ключами есть — отказ «шапку стёрли», в A1:A2 ничего не пишется', async () => {
+        const { service, fake } = setup();
+        const cells = [
+            [],
+            [],
+            ['2026-12-19|7', googleSerialDay('2026-12-19'), 'Анна'],
+        ];
+        fake.tabs.push(fakeTab(5, TAB, cells, [marker(DOMAIN)]));
+        const result = await service.check(DOMAIN);
+        expect(result).toEqual(
+            expect.objectContaining({
+                ok: false,
+                errorCode: 'layout_broken',
+                message: KPI_SHEET_LAYOUT_TEXT.headerErased,
+                probeWritten: false,
+            }),
+        );
+        expect(fake.tab(TAB).cells).toEqual(cells);
+        expect(fake.calls).toEqual(['get', 'batchGet']);
+    });
+
+    it('наш лист очищен целиком — пробная запись A1:A2 после чтения всего листа', async () => {
+        const { service, fake } = setup();
+        fake.tabs.push(fakeTab(5, TAB, [], [marker(DOMAIN)]));
+        const result = await service.check(DOMAIN);
+        expect(result.ok).toBe(true);
+        expect(result.tabAdopted).toBe(false);
+        expect(fake.tab(TAB).cells).toEqual([
+            ['Ключ строки (служебная)'],
+            ['sheet:key'],
+        ]);
+        expect(fake.calls).toEqual([
+            'get',
+            'batchGet',
+            'batchGet',
+            'batchUpdateValues',
+        ]);
+    });
+
+    it('на нашем листе удалили «Дата» — проверка проходит (сверка строк пропущена), пишется только A2', async () => {
+        const { service, fake } = setup();
+        const cells = [
+            ['Ключ строки (служебная)', 'Менеджер', 'Наборов'],
+            ['sheet:key', 'sheet:manager', 'call:all'],
+            ['2026-12-19|7', 'Анна', 5],
+        ];
+        fake.tabs.push(fakeTab(5, TAB, cells, [marker(DOMAIN)]));
+        const result = await service.check(DOMAIN);
+        expect(result.ok).toBe(true);
+        expect(fake.tab(TAB).cells).toEqual(cells);
+        expect(fake.calls).toEqual(['get', 'batchGet', 'batchUpdateValues']);
+    });
 });

@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import {
     a1Block,
     a1ColumnFrom,
@@ -14,9 +14,14 @@ import {
     KPI_SHEET_FIELDS,
     KPI_SHEET_FIXED_COLUMN,
     KPI_SHEET_FIXED_COLUMNS,
+    KPI_SHEET_LOG_TAG,
     KPI_SHEET_ROWS,
 } from '../constants/kpi-sheet.const';
 import { toGoogleCell } from '../lib/kpi-sheet-cells.util';
+import {
+    kpiSheetDayColumnBackfill,
+    kpiSheetDayColumnRestored,
+} from '../lib/kpi-sheet-day-column.util';
 import { kpiSheetDateColumn } from '../lib/kpi-sheet-guards.util';
 import {
     kpiSheetHeaderWidth,
@@ -69,16 +74,22 @@ function headerUnchanged(header: SheetRows, plan: KpiSheetWritePlan): boolean {
  * writer#4): метка при принятии своего листа, расширение сетки, шапка (до
  * новых строк — на пустом листе строки иначе встали бы на 1–2), новые
  * строки (маска `userEnteredValue` — формат клиента не сбрасывается) и
- * формат колонки «Дата» (она наша).
+ * формат колонки «Дата» (она наша) — у новых строк и у возвращённой
+ * колонки «Дата».
  */
 function structuralRequests(
     tab: KpiSheetTab,
     plan: KpiSheetWritePlan,
     adopt: readonly GoogleSheetsRequest[],
-    header: SheetRows,
+    snapshot: KpiSheetSnapshot,
 ): GoogleSheetsRequest[] {
+    const { header } = snapshot;
     const dayColumn =
         plan.columnIndex.get(KPI_SHEET_FIXED_COLUMN.day.code) ?? 1;
+    const dateFormat =
+        plan.appends.length || kpiSheetDayColumnRestored(snapshot, plan)
+            ? [dateFormatRequest(tab.sheetId, dayColumn)]
+            : [];
     return [
         ...adopt,
         ...(plan.width > tab.columnCount
@@ -106,9 +117,9 @@ function structuralRequests(
                           fields: KPI_SHEET_FIELDS.value,
                       },
                   },
-                  dateFormatRequest(tab.sheetId, dayColumn),
               ]
             : []),
+        ...dateFormat,
     ];
 }
 
@@ -125,6 +136,8 @@ function structuralRequests(
  */
 @Injectable()
 export class KpiSheetWriter {
+    private readonly logger = new Logger(KpiSheetWriter.name);
+
     constructor(private readonly tabs: KpiSheetTabService) {}
 
     async write(
@@ -146,7 +159,13 @@ export class KpiSheetWriter {
         ]);
         const header = headerRange?.values ?? [];
         const keys = keysRange?.values ?? [];
-        const adopt = await this.tabs.claim(session, tab, owner, header, keys);
+        const { requests: adopt } = await this.tabs.claim(
+            session,
+            tab,
+            owner,
+            header,
+            keys,
+        );
         const snapshot: KpiSheetSnapshot = {
             header,
             keys,
@@ -159,13 +178,16 @@ export class KpiSheetWriter {
             table,
             planKpiSheetWrite(snapshot, table),
         );
-        const structural = structuralRequests(tab, plan, adopt, header);
+        const structural = structuralRequests(tab, plan, adopt, snapshot);
         if (structural.length) {
             await session.batchUpdate(structural, 'шапка и новые строки');
         }
-        if (plan.updates.length) {
-            await session.batchUpdateValues(updateWrites(tab.title, plan));
-        }
+        const backfill = kpiSheetDayColumnBackfill(tab.title, snapshot, plan);
+        const writes = [
+            ...updateWrites(tab.title, plan),
+            ...(backfill ? [backfill] : []),
+        ];
+        if (writes.length) await session.batchUpdateValues(writes);
         return {
             tabCreated: tab.created,
             updated: plan.updated,
@@ -180,15 +202,22 @@ export class KpiSheetWriter {
 
     /**
      * «Дата» строк ключей: колонка «Дата» в A–C — из того же чтения; клиент
-     * сдвинул её дальше — одно чтение этой колонки.
+     * сдвинул её дальше — одно чтение этой колонки; клиент её удалил — сверки
+     * в этот раз нет (undefined): «Дата» вернётся справа с датами из ключей.
      */
     private async datesOf(
         session: GoogleSpreadsheetSession,
         tab: KpiSheetTab,
         header: SheetRows,
         keys: SheetRows,
-    ): Promise<(GoogleReadValue | undefined)[]> {
+    ): Promise<(GoogleReadValue | undefined)[] | undefined> {
         const column = kpiSheetDateColumn(header);
+        if (column === null) {
+            this.logger.warn(
+                `${KPI_SHEET_LOG_TAG} лист «${tab.title}»: колонки «Дата» нет (удалили) — вернётся справа с датами из ключей; сверка строк в этот раз пропущена`,
+            );
+            return undefined;
+        }
         if (column <= KEY_BLOCK_LAST_COLUMN || !keys.length) {
             return keys.map(row => row[column]);
         }

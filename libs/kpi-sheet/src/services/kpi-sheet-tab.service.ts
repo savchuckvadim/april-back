@@ -20,6 +20,7 @@ import {
     KpiSheetError,
 } from '../constants/kpi-sheet-messages.const';
 import {
+    kpiSheetHasHeader,
     kpiSheetHasKeyCode,
     kpiSheetLooksEmpty,
 } from '../lib/kpi-sheet-guards.util';
@@ -40,6 +41,14 @@ export interface KpiSheetTab {
 }
 
 type SheetRows = readonly (readonly GoogleReadValue[])[];
+
+/** Итог `claim`: что выполнить до записи и совсем ли пуст лист. */
+export interface KpiSheetClaim {
+    /** Метка при принятии своего листа без метки; лист уже наш — []. */
+    requests: GoogleSheetsRequest[];
+    /** Лист совсем пуст (ни шапки, ни одной ячейки) — шапку можно писать с нуля. */
+    empty: boolean;
+}
 
 /** Предел id листа (int32), id выбираем сами — чтобы оформить лист тем же запросом. */
 const SHEET_ID_MAX = 2_147_483_647;
@@ -72,7 +81,9 @@ const toTab = (
  * «Проверить доступ» — одна проверка `claim`: метка нашего портала —
  * пишем; другого — отказ; метки нет, а лист разложен как наш (A2 — код
  * ключа) или совсем пуст — принимаем и ставим метку; иначе — «лист не
- * наш». Чужие листы не трогаются. Гонка создания — перечитать.
+ * наш». Наш лист без шапки, но не пустой (шапку стёрли, строки остались) —
+ * стоп «шапку стёрли»: раскладывать колонки заново по старым строкам нельзя
+ * (ревью writer#0). Чужие листы не трогаются. Гонка создания — перечитать.
  */
 @Injectable()
 export class KpiSheetTabService {
@@ -131,9 +142,9 @@ export class KpiSheetTabService {
     }
 
     /**
-     * Можно ли писать лист портала `owner`: запросы, которые надо выполнить
-     * (метка при принятии своего листа), или [] — лист уже наш. Метка
-     * другого портала или чужой непустой лист — ошибка, ничего не пишется.
+     * Можно ли писать лист портала `owner` (общая проверка записи и «Проверить
+     * доступ»): запросы до записи и пуст ли лист. Метка другого портала, чужой
+     * непустой лист, наш лист со стёртой шапкой — ошибка, ничего не пишется.
      * `header` — строки 1–2, `keys` — строки с 3-й (колонка A слева).
      */
     async claim(
@@ -142,27 +153,40 @@ export class KpiSheetTabService {
         owner: string,
         header: SheetRows,
         keys: SheetRows,
-    ): Promise<GoogleSheetsRequest[]> {
-        if (tab.owner === owner) return [];
-        if (tab.owner !== null) {
+    ): Promise<KpiSheetClaim> {
+        if (tab.owner !== null && tab.owner !== owner) {
             throw new KpiSheetError(
                 KPI_SHEET_ERROR.otherPortal,
                 `лист «${tab.title}» помечен порталом ${tab.owner}`,
             );
         }
-        if (
-            kpiSheetHasKeyCode(header) ||
-            (await this.isEmpty(session, tab, header, keys))
-        ) {
-            this.logger.log(
-                `${KPI_SHEET_LOG_TAG} лист «${tab.title}» без метки принят как наш (${owner})`,
+        const ours = tab.owner === owner;
+        const adopt = ours ? [] : [markerRequest(tab.sheetId, owner)];
+        if (ours ? kpiSheetHasHeader(header) : kpiSheetHasKeyCode(header)) {
+            if (!ours) this.adopted(tab, owner);
+            return { requests: adopt, empty: false };
+        }
+        if (await this.isEmpty(session, tab, header, keys)) {
+            if (!ours) this.adopted(tab, owner);
+            return { requests: adopt, empty: true };
+        }
+        if (ours) {
+            throw new KpiSheetError(
+                KPI_SHEET_ERROR.layoutBroken,
+                `наш лист «${tab.title}»: строк 1–2 нет, а строки ниже есть — шапку стёрли`,
+                KPI_SHEET_LAYOUT_TEXT.headerErased,
             );
-            return [markerRequest(tab.sheetId, owner)];
         }
         throw new KpiSheetError(
             KPI_SHEET_ERROR.layoutBroken,
             `лист «${tab.title}» без метки и не пуст — не наш`,
             KPI_SHEET_LAYOUT_TEXT.foreignTab,
+        );
+    }
+
+    private adopted(tab: KpiSheetTab, owner: string): void {
+        this.logger.log(
+            `${KPI_SHEET_LOG_TAG} лист «${tab.title}» без метки принят как наш (${owner})`,
         );
     }
 

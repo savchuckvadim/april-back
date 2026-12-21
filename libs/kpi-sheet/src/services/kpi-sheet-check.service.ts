@@ -23,7 +23,6 @@ import {
     assertKpiSheetLayout,
     assertKpiSheetRowsAttached,
     kpiSheetDateColumn,
-    kpiSheetHasHeader,
 } from '../lib/kpi-sheet-guards.util';
 import { settingsNotes } from '../lib/kpi-sheet-views.util';
 import type { KpiSheetCheckResult } from '../types/kpi-sheet-admin.type';
@@ -134,9 +133,10 @@ export class KpiSheetCheckService {
     /**
      * Файл → наш лист: нет — создать с меткой и шапкой; есть — та же
      * проверка, что у записи (`claim`: метка или раскладка, сдвиг колонок,
-     * перемешанные строки), свой лист без метки — принять (метка). Пробная
-     * запись: на пустом листе — A1:A2 (подпись и код ключа), на нашем —
-     * только A2 = код. Шаги — в progress.
+     * перемешанные строки, стёртая шапка), свой лист без метки — принять
+     * (метка). Пробная запись: на СОВСЕМ пустом листе (чтение всего листа,
+     * как в `claim`) — A1:A2 (подпись и код ключа), на нашем — только A2 =
+     * код. Шаги — в progress.
      */
     private async probe(
         session: GoogleSpreadsheetSession,
@@ -171,21 +171,26 @@ export class KpiSheetCheckService {
         ]);
         const header = headerRange?.values ?? [];
         const keys = keysRange?.values ?? [];
-        const adopt = await this.tabs.claim(session, tab, owner, header, keys);
+        const claim = await this.tabs.claim(session, tab, owner, header, keys);
         assertKpiSheetLayout(header);
         const dateColumn = kpiSheetDateColumn(header);
-        if (dateColumn < KPI_SHEET_FIXED_COLUMNS.length) {
+        if (dateColumn === null) {
+            this.logger.warn(
+                `${KPI_SHEET_LOG_TAG} ${owner}: на листе «${tab.title}» нет колонки «Дата» — вернётся при записи, сверка строк пропущена`,
+            );
+        } else if (dateColumn < KPI_SHEET_FIXED_COLUMNS.length) {
             assertKpiSheetRowsAttached(
                 keys,
                 keys.map(row => row[dateColumn]),
             );
         }
-        if (adopt.length) {
-            await session.batchUpdate(adopt, 'метка нашего листа');
+        if (claim.requests.length) {
+            await session.batchUpdate(claim.requests, 'метка нашего листа');
             progress.tabAdopted = true;
         }
+        // A1:A2 — только на совсем пустом листе; на нашем — только A2 = код.
         await session.batchUpdateValues(
-            kpiSheetHasHeader(header)
+            !claim.empty
                 ? [codeCell(tab.title)]
                 : [
                       {

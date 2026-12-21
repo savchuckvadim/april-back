@@ -97,10 +97,52 @@ describe('KpiSheetTabService', () => {
             return { fake, claim };
         };
 
-        it('метка нашего портала — писать можно, запросов нет', async () => {
-            const { fake, claim } = setup([], [marker(OWNER)]);
-            await expect(claim()).resolves.toEqual([]);
+        it('метка нашего портала и шапка есть — писать можно, запросов и чтений нет', async () => {
+            const { fake, claim } = setup(
+                [['Ключ'], ['sheet:key'], ['2026-12-19|7']],
+                [marker(OWNER)],
+            );
+            await expect(claim()).resolves.toEqual({
+                requests: [],
+                empty: false,
+            });
             expect(fake.calls).toEqual([]);
+        });
+
+        it('наш лист совсем пуст (клиент очистил всё) — писать можно с нуля, после чтения всего листа', async () => {
+            const { fake, claim } = setup([], [marker(OWNER)]);
+            await expect(claim()).resolves.toEqual({
+                requests: [],
+                empty: true,
+            });
+            expect(fake.calls).toEqual(['batchGet']);
+        });
+
+        it('наш лист: строки 1–2 пусты, а строки с ключами есть — стоп «шапку стёрли», без чтений', async () => {
+            const { fake, claim } = setup(
+                [[], [], ['2026-12-19|7', 46375, 'Анна', 5]],
+                [marker(OWNER)],
+            );
+            const error = await claim().catch((e: unknown) => e);
+            expect(error).toBeInstanceOf(KpiSheetError);
+            expect((error as KpiSheetError).code).toBe(
+                KPI_SHEET_ERROR.layoutBroken,
+            );
+            expect((error as KpiSheetError).adminText).toBe(
+                KPI_SHEET_LAYOUT_TEXT.headerErased,
+            );
+            expect(fake.calls).toEqual([]);
+        });
+
+        it('наш лист: шапки и ключей нет, но данные ниже есть — тоже «шапку стёрли»', async () => {
+            const { claim } = setup(
+                [[], [], [], ['', 46375, 'Анна']],
+                [marker(OWNER)],
+            );
+            const error = await claim().catch((e: unknown) => e);
+            expect((error as KpiSheetError).adminText).toBe(
+                KPI_SHEET_LAYOUT_TEXT.headerErased,
+            );
         });
 
         it('метка другого портала — other_portal', async () => {
@@ -121,13 +163,19 @@ describe('KpiSheetTabService', () => {
                 ['sheet:key', 'sheet:day'],
                 ['2026-12-19|7', 46375],
             ]);
-            await expect(claim()).resolves.toEqual([markerRequest]);
+            await expect(claim()).resolves.toEqual({
+                requests: [markerRequest],
+                empty: false,
+            });
             expect(fake.calls).toEqual([]);
         });
 
         it('без метки и совсем пуст — принять после чтения всего листа', async () => {
             const { fake, claim } = setup([]);
-            await expect(claim()).resolves.toEqual([markerRequest]);
+            await expect(claim()).resolves.toEqual({
+                requests: [markerRequest],
+                empty: true,
+            });
             expect(fake.calls).toEqual(['batchGet']);
         });
 

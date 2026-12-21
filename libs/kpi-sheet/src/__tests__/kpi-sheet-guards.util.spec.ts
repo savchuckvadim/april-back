@@ -10,6 +10,7 @@ import {
     kpiSheetDateColumn,
     kpiSheetHasHeader,
     kpiSheetHasKeyCode,
+    kpiSheetKeyDay,
     kpiSheetLooksEmpty,
 } from '../lib/kpi-sheet-guards.util';
 
@@ -35,12 +36,29 @@ describe('kpi-sheet-guards.util', () => {
         expect(kpiSheetHasKeyCode([['Менеджер'], []])).toBe(false);
     });
 
-    it('колонка «Дата» — по коду; шапки нет — её место в нашей раскладке', () => {
+    it('колонка «Дата» — по коду; шапки нет — её место в нашей раскладке (B)', () => {
         expect(kpiSheetDateColumn(HEADER)).toBe(1);
         expect(
             kpiSheetDateColumn([[], ['sheet:key', 'x', 'y', 'sheet:day']]),
         ).toBe(3);
         expect(kpiSheetDateColumn([])).toBe(1);
+        expect(kpiSheetDateColumn([[], ['  ']])).toBe(1);
+    });
+
+    it('шапка есть, а «Дата» удалили — null (не B: там теперь «Менеджер»)', () => {
+        expect(
+            kpiSheetDateColumn([
+                ['Ключ', 'Менеджер'],
+                ['sheet:key', 'sheet:manager', 'call:all'],
+            ]),
+        ).toBeNull();
+    });
+
+    it('день из ключа строки; не наш ключ — null', () => {
+        expect(kpiSheetKeyDay('2026-12-20|7')).toBe('2026-12-20');
+        expect(kpiSheetKeyDay(' 2026-12-20|7 ')).toBe('2026-12-20');
+        expect(kpiSheetKeyDay('итого')).toBeNull();
+        expect(kpiSheetKeyDay(undefined)).toBeNull();
     });
 
     it('раскладка: шапки нет или A2 — код ключа — можно; иначе «сдвинута»', () => {

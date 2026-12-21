@@ -488,4 +488,98 @@ describe('KpiSheetWriter', () => {
             'batchUpdateValues',
         ]);
     });
+
+    it('наш лист: шапку стёрли (строки 1–2 пусты), строки с ключами есть — стоп «шапку стёрли», ничего не пишется', async () => {
+        const { fake, write } = setup();
+        await write(table([row('2026-12-19', 7, { 'call:all': 1 })]));
+        const tab = fake.tab(TAB);
+        tab.cells[0] = [];
+        tab.cells[1] = [];
+        const before = JSON.stringify(tab.cells);
+        fake.calls.length = 0;
+        const error = await failure(
+            write(table([row('2026-12-20', 7, { 'call:all': 2 })])),
+        );
+        expect(error?.code).toBe(KPI_SHEET_ERROR.layoutBroken);
+        expect(error?.adminText).toBe(KPI_SHEET_LAYOUT_TEXT.headerErased);
+        expect(JSON.stringify(tab.cells)).toBe(before);
+        expect(fake.calls).toEqual(['get', 'batchGet']);
+    });
+
+    it('наш лист очищен целиком — шапка и строки с нуля (лишнее чтение всего листа)', async () => {
+        const { fake, write } = setup();
+        await write(table([row('2026-12-19', 7, { 'call:all': 1 })]));
+        const tab = fake.tab(TAB);
+        tab.cells.length = 0;
+        fake.calls.length = 0;
+        await write(table([row('2026-12-19', 7, { 'call:all': 3 })]));
+        expect(tab.cells[1][0]).toBe('sheet:key');
+        expect(tab.cells[2][0]).toBe('2026-12-19|7');
+        expect(fake.calls).toEqual([
+            'get',
+            'batchGet',
+            'batchGet',
+            'batchUpdate',
+        ]);
+    });
+
+    it('клиент удалил колонку «Дата» — без стопа: «Дата» возвращается справа, у ВСЕХ строк с ключом — дата из ключа; следующая запись сверяет строки', async () => {
+        const { fake, write } = setup();
+        await write(
+            table([
+                row('2026-12-18', 7, { 'call:all': 1 }),
+                row('2026-12-19', 7, { 'call:all': 2 }),
+                row('2026-12-19', 8, { 'call:all': 3 }),
+            ]),
+        );
+        const tab = fake.tab(TAB);
+        for (const cells of tab.cells) cells.splice(1, 1);
+        tab.dateColumns.clear();
+        // Запись только 19-го: строка 18-го вне окна — дату ей тоже вернуть.
+        await write(
+            table([
+                row('2026-12-19', 7, { 'call:all': 5 }),
+                row('2026-12-19', 8, { 'call:all': 6 }),
+            ]),
+        );
+        const codes = tab.cells[1];
+        const day = codes.indexOf('sheet:day');
+        expect(day).toBe(codes.length - 1);
+        expect(tab.cells[0][day]).toBe('Дата');
+        const byKey = new Map(tab.cells.slice(2).map(r => [r[0], r]));
+        expect(byKey.get('2026-12-18|7')?.[day]).toBe(
+            googleSerialDay('2026-12-18'),
+        );
+        expect(byKey.get('2026-12-19|7')?.[day]).toBe(
+            googleSerialDay('2026-12-19'),
+        );
+        expect(byKey.get('2026-12-19|8')?.[day]).toBe(
+            googleSerialDay('2026-12-19'),
+        );
+        expect(byKey.get('2026-12-19|7')?.[codes.indexOf('call:all')]).toBe(5);
+        expect(tab.dateColumns.has(day)).toBe(true);
+        // Следующая запись: «Дата» на месте — сверка строк проходит.
+        await write(table([row('2026-12-19', 7, { 'call:all': 9 })]));
+        expect(
+            new Map(
+                fake
+                    .tab(TAB)
+                    .cells.slice(2)
+                    .map(r => [r[0], r]),
+            ).get('2026-12-19|7')?.[codes.indexOf('call:all')],
+        ).toBe(9);
+    });
+
+    it('клиент удалил колонку «Менеджер» — возвращается справа с именами строк записи, без стопа', async () => {
+        const { fake, write } = setup();
+        await write(table([row('2026-12-19', 7, { 'call:all': 1 })]));
+        const tab = fake.tab(TAB);
+        for (const cells of tab.cells) cells.splice(2, 1);
+        await write(table([row('2026-12-19', 7, { 'call:all': 4 })]));
+        const codes = tab.cells[1];
+        const manager = codes.indexOf('sheet:manager');
+        expect(manager).toBe(codes.length - 1);
+        expect(tab.cells[2][manager]).toBe('Менеджер 7');
+        expect(tab.cells[2][codes.indexOf('call:all')]).toBe(4);
+    });
 });

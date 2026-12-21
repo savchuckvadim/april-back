@@ -3,6 +3,7 @@
  * доступ» (ревью 21.12, writer#1, surface#1 и п. 21). Чистые функции;
  * нарушение — `KpiSheetError(layout_broken)` со своим текстом для админки.
  *  - раскладка: шапка есть, а в A2 не код ключа — колонки сдвинуты;
+ *    шапки нет, а строки есть — шапку стёрли (проверка — в `claim`);
  *  - строки: у каждой строки с ключом «Дата» совпадает с днём ключа — иначе
  *    лист отсортировали без скрытой колонки A, и номера строк врут.
  */
@@ -40,16 +41,21 @@ export const kpiSheetLooksEmpty = (
 export const kpiSheetHasKeyCode = (header: SheetRows): boolean =>
     textOf(header[1]?.[0]) === KPI_SHEET_FIXED_COLUMN.key.code;
 
-/** Колонка «Дата» по строке кодов; шапки нет — её место в нашей раскладке. */
-export function kpiSheetDateColumn(header: SheetRows): number {
+/**
+ * Колонка «Дата» по строке кодов; шапки нет — её место в нашей раскладке
+ * (B). Шапка есть, а кода «Дата» в ней нет (колонку удалили) — null: она
+ * вернётся справа, как любая удалённая наша колонка, а сверку строк в этот
+ * раз сделать не по чему (ревью writer#1).
+ */
+export function kpiSheetDateColumn(header: SheetRows): number | null {
     const found = (header[1] ?? []).findIndex(
         value => textOf(value) === KPI_SHEET_FIXED_COLUMN.day.code,
     );
-    return found >= 0
-        ? found
-        : KPI_SHEET_FIXED_COLUMNS.findIndex(
-              column => column.code === KPI_SHEET_FIXED_COLUMN.day.code,
-          );
+    if (found >= 0) return found;
+    if (kpiSheetHasHeader(header)) return null;
+    return KPI_SHEET_FIXED_COLUMNS.findIndex(
+        column => column.code === KPI_SHEET_FIXED_COLUMN.day.code,
+    );
 }
 
 /** Шапка есть, а в A2 не код ключа — колонки сдвинуты. */
@@ -67,6 +73,11 @@ const KEY_RE = new RegExp(
     `^(\\d{4}-\\d{2}-\\d{2})\\${KPI_SHEET_KEY_SEPARATOR}\\d+$`,
 );
 
+/** День из ключа строки `YYYY-MM-DD|userId`; не наш ключ — null. */
+export const kpiSheetKeyDay = (
+    value: GoogleReadValue | undefined,
+): string | null => KEY_RE.exec(textOf(value))?.[1] ?? null;
+
 /**
  * У каждой строки с ключом «Дата» = день ключа (`dates[i]` — дата строки
  * `keys[i]`, без форматирования — серийный номер). Имя менеджера не
@@ -78,9 +89,8 @@ export function assertKpiSheetRowsAttached(
 ): void {
     const detached: number[] = [];
     keys.forEach((row, index) => {
-        const key = textOf(row[0]);
-        if (!key) return;
-        const day = KEY_RE.exec(key)?.[1];
+        if (!textOf(row[0])) return;
+        const day = kpiSheetKeyDay(row[0]);
         if (!day || dates[index] !== googleSerialDay(day)) {
             detached.push(index + KPI_SHEET_ROWS.firstData);
         }
