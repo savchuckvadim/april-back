@@ -239,4 +239,63 @@ describe('KpiSheetWriter', () => {
             'batchUpdateValues',
         ]);
     });
+
+    it('колонка клиента без подписи правее шапки: новый код встаёт за ней, данные клиента целы (смоук 21.12)', async () => {
+        const { fake, writer, session } = setup();
+        await writer.write(
+            session,
+            TAB,
+            table([
+                row('2026-12-19', 7, { 'call:all': 1 }),
+                row('2026-12-19', 8, {}),
+            ]),
+        );
+        const tab = fake.tab(TAB);
+        // Шапка — 5 колонок (A–E); клиент пишет в F и G без подписи.
+        tab.cells[2][5] = 'заметка';
+        tab.cells[3][6] = 'ещё заметка';
+        fake.calls.length = 0;
+        await writer.write(
+            session,
+            TAB,
+            table(
+                [row('2026-12-19', 7, { 'call:all': 2, 'ev:contract': 4 })],
+                [...columns, { code: 'ev:contract', title: 'Договор' }],
+            ),
+        );
+        expect(tab.cells[1][7]).toBe('ev:contract');
+        expect(tab.cells[0][7]).toBe('Договор');
+        expect(tab.cells[2][5]).toBe('заметка');
+        expect(tab.cells[3][6]).toBe('ещё заметка');
+        expect(tab.cells[2][7]).toBe(4);
+        expect(tab.cells[2][3]).toBe(2);
+        // Лишнее чтение — только потому, что код новый.
+        expect(fake.calls).toEqual([
+            'get',
+            'batchGet',
+            'batchGet',
+            'batchUpdateValues',
+        ]);
+    });
+
+    it('правее шапки пусто — новый код сразу за шапкой, лишнее чтение одно', async () => {
+        const { fake, writer, session } = setup();
+        await writer.write(session, TAB, table([row('2026-12-19', 7, {})]));
+        fake.calls.length = 0;
+        await writer.write(
+            session,
+            TAB,
+            table(
+                [row('2026-12-19', 7, { 'ev:contract': 4 })],
+                [...columns, { code: 'ev:contract', title: 'Договор' }],
+            ),
+        );
+        expect(fake.tab(TAB).cells[1][5]).toBe('ev:contract');
+        expect(fake.calls).toEqual([
+            'get',
+            'batchGet',
+            'batchGet',
+            'batchUpdateValues',
+        ]);
+    });
 });

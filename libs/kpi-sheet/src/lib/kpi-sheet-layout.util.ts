@@ -32,6 +32,12 @@ export interface KpiSheetSnapshot {
     header: readonly (readonly GoogleReadValue[])[];
     /** Колонка ключей с 3-й строки: элемент i — строка i + 3. */
     keys: readonly (readonly GoogleReadValue[])[];
+    /**
+     * С какой колонки (с 0) ставить новые коды: правее шапки клиент мог
+     * завести колонку без подписи — её данные в наших строках не трогаем.
+     * Не задано — сразу за последней колонкой шапки.
+     */
+    minFreeColumn?: number;
 }
 
 /** Строка листа к перезаписи по номеру (с 1). */
@@ -66,6 +72,11 @@ export interface KpiSheetWritePlan {
 const textOf = (value: GoogleReadValue | undefined): string =>
     value === undefined ? '' : String(value).trim();
 
+/** Ширина шапки: сколько колонок занято в строках 1–2 (хвост пустых не приходит). */
+export const kpiSheetHeaderWidth = (
+    header: KpiSheetSnapshot['header'],
+): number => Math.max(0, ...header.slice(0, 2).map(row => row.length));
+
 /** Есть ли на листе шапка (хоть одна непустая ячейка строк 1–2). */
 const hasHeader = (header: KpiSheetSnapshot['header']): boolean =>
     header.some(row => row.some(value => textOf(value) !== ''));
@@ -91,7 +102,11 @@ function placeColumns(
         const code = textOf(value);
         if (code && !existing.has(code)) existing.set(code, position);
     });
-    let next = Math.max(labels.length, codes.length);
+    let next = Math.max(
+        labels.length,
+        codes.length,
+        snapshot.minFreeColumn ?? 0,
+    );
     const index = new Map<string, number>();
     const added: string[] = [];
     for (const column of columns) {

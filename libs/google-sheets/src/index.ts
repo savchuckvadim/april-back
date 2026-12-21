@@ -14,6 +14,7 @@ export {
     isGoogleSheetsError,
 } from './lib/google-sheets.error';
 export {
+    a1Block,
     a1ColumnFrom,
     a1RowSpan,
     a1Rows,

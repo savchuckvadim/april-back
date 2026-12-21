@@ -73,6 +73,20 @@ describe('planKpiSheetWrite', () => {
         expect(plan.appended).toBe(1);
     });
 
+    it('новые коды — не левее первой свободной колонки (данные клиента без подписи)', () => {
+        const plan = planKpiSheetWrite(
+            {
+                header: [FIXED_TITLES, FIXED_CODES],
+                keys: [['2026-12-20|7']],
+                minFreeColumn: 6,
+            },
+            table([['2026-12-20', 7]]),
+        );
+        expect(plan.columnIndex.get('call:all')).toBe(6);
+        expect(plan.width).toBe(7);
+        expect(plan.codes.slice(3, 6)).toEqual([null, null, null]);
+    });
+
     it('шапка есть, а в A2 чужой код — ошибка раскладки', () => {
         expect(() =>
             planKpiSheetWrite(
