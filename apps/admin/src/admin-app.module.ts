@@ -80,6 +80,7 @@ import { PortalBadgesAdminModule } from '@lib/portal-lib/store/badges/portal-bad
 import { VendorSuperUserAdminModule } from '@lib/bx-department/vendor-super-user.admin.module';
 import { PortalEmployeesAdminModule } from '@lib/bx-department/portal-employees.admin.module';
 import { AdminQuestionnairesModule } from './portal/questionnaires/questionnaires.module';
+import { AdminDealStagesModule } from './portal/deal-stages/deal-stages.module';
 import { MarketplaceModerationModule } from './marketplace-moderation/marketplace-moderation.module';
 import { BitrixAppSecretsModule } from './bitrix-app-secrets/bitrix-app-secrets.module';
 import { MaintenanceModule } from './maintenance';
@@ -218,6 +219,11 @@ import {
         // привязок — в AdminQuestionnairesModule (ему нужен PBXService).
         PortalQuestionnairesAdminModule,
         AdminQuestionnairesModule,
+        // Живые стадии воронки сделок для настроек со стадией
+        // (pick: 'bitrix-deal-stages'): стадии, заведённые владельцем
+        // портала руками, в канон portal-lib не входят и адресуются
+        // только настройкой с готовым «C97:UC_…».
+        AdminDealStagesModule,
         // Бейджики комментария и названия события: режим «общие/свои» и
         // редактор своего набора портала (27.10.2026). Хранение — JSON-ключ
         // в portal_app_settings, миграций нет.
