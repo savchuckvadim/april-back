@@ -3,6 +3,8 @@ import {
     aggregateClosedSales,
     buildClosedSalesDeal,
     filterDealsByAssignees,
+    resolveSaleSourceCode,
+    withSaleSourceNames,
 } from '../domain/calc/closed-sales-calc';
 import { SalesFinanceUfFields } from '../domain/services/sales-finance-deal-query.service';
 
@@ -13,6 +15,7 @@ const UF: SalesFinanceUfFields = {
     opHistory: 'UF_CRM_OP_HISTORY',
     opMHistory: 'UF_CRM_OP_MHISTORY',
     presComments: 'UF_CRM_PRES_COMMENTS',
+    saleSource: 'UF_CRM_OP_SALE_SOURCE',
 };
 
 /** Живой словарь «Типа договора»: numeric id элемента → {code, name}. */
@@ -157,6 +160,57 @@ describe('buildClosedSalesDeal', () => {
         expect(deal.contractEnd).toBeNull();
         expect(deal.contractMonths).toBe(0);
         expect(deal.expectedContractAmount).toBe(0);
+    });
+});
+
+describe('источник продажи сделки', () => {
+    it('код из поля сделки; название в кэш не кладётся', () => {
+        const deal = buildClosedSalesDeal(
+            wonDeal({ UF_CRM_OP_SALE_SOURCE: ' sale_src_xo ' }),
+            [],
+            UF,
+            NO_COMPANIES,
+            NO_ITEMS,
+        );
+        expect(deal.saleSourceCode).toBe('sale_src_xo');
+        expect(deal.saleSourceName).toBeNull();
+    });
+
+    it('пусто или поле не установлено — null («Не указан»)', () => {
+        expect(resolveSaleSourceCode(wonDeal(), UF.saleSource)).toBeNull();
+        expect(
+            resolveSaleSourceCode(
+                wonDeal({ UF_CRM_OP_SALE_SOURCE: '' }),
+                UF.saleSource,
+            ),
+        ).toBeNull();
+        expect(
+            resolveSaleSourceCode(
+                wonDeal({ UF_CRM_OP_SALE_SOURCE: 'sale_src_xo' }),
+                '',
+            ),
+        ).toBeNull();
+    });
+
+    it('название — из каталога при отдаче; кода нет в каталоге — null', () => {
+        const build = (code: string) =>
+            buildClosedSalesDeal(
+                wonDeal({ UF_CRM_OP_SALE_SOURCE: code }),
+                [],
+                UF,
+                NO_COMPANIES,
+                NO_ITEMS,
+            );
+        const deals = [build('sale_src_xo'), build('sale_src_old'), build('')];
+        const named = withSaleSourceNames(deals, { sale_src_xo: 'ХО' });
+
+        expect(named.map(deal => deal.saleSourceName)).toEqual([
+            'ХО',
+            null,
+            null,
+        ]);
+        // Сегмент месяца из кэша не мутируется.
+        expect(deals[0].saleSourceName).toBeNull();
     });
 });
 

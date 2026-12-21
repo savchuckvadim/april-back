@@ -125,6 +125,31 @@ export class ClosedSalesDealDto {
 
     @ApiProperty({
         description:
+            'Код источника продажи из поля основной сделки «ОП Источник ' +
+            'продажи» (op_sale_source) — код записи каталога признаков ' +
+            'портала с группой sale_source, его ставит менеджер в отчёте о ' +
+            'продаже. null — не указан (старые продажи, продажи мимо ' +
+            'отчёта) или поле не установлено: для фильтра это «Не указан».',
+        type: String,
+        nullable: true,
+        example: 'sale_src_xo',
+    })
+    saleSourceCode: string | null;
+
+    @ApiProperty({
+        description:
+            'Название источника продажи из каталога признаков портала ' +
+            '(настройка «Звонков» event_tags) — подставляется при отдаче, ' +
+            'поэтому переименование видно и в прошлых месяцах. null — ' +
+            'источника нет или кода уже нет в каталоге (показывать код).',
+        type: String,
+        nullable: true,
+        example: 'ХО',
+    })
+    saleSourceName: string | null;
+
+    @ApiProperty({
+        description:
             'Ожидаемая сумма за весь договор: месячная сумма × месяцы договора.',
         type: Number,
         example: 144000,

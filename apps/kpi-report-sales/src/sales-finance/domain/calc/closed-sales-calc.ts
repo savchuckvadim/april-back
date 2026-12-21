@@ -54,6 +54,37 @@ export function resolveContractType(
     return contractTypeItems.get(itemId) ?? null;
 }
 
+/**
+ * Код источника продажи сделки (поле `op_sale_source`, строка с кодом из
+ * каталога признаков портала). Поле не установлено или пусто — null.
+ */
+export function resolveSaleSourceCode(
+    deal: IBXDeal,
+    ufKey: string,
+): string | null {
+    if (!ufKey) return null;
+    const raw = deal[ufKey];
+    const code = typeof raw === 'string' ? raw.trim() : '';
+    return code || null;
+}
+
+/**
+ * Названия источников продажи — ПОСЛЕ кэша месяца (в сегменте лежит только
+ * код: переименование источника в админке видно и в старых месяцах). Код
+ * вне каталога — название null (показывается кодом).
+ */
+export function withSaleSourceNames(
+    deals: readonly ClosedSalesDealDto[],
+    titles: Readonly<Record<string, string>>,
+): ClosedSalesDealDto[] {
+    return deals.map(deal => ({
+        ...deal,
+        saleSourceName: deal.saleSourceCode
+            ? (titles[deal.saleSourceCode] ?? null)
+            : null,
+    }));
+}
+
 /** Финансовые показатели одной закрытой сделки из её товарных строк. */
 export function buildClosedSalesDeal(
     deal: IBXDeal,
@@ -93,6 +124,9 @@ export function buildClosedSalesDeal(
         contractMonths,
         contractTypeCode: contractType?.code ?? null,
         contractTypeName: contractType?.name ?? null,
+        saleSourceCode: resolveSaleSourceCode(deal, uf.saleSource),
+        // Название — при отдаче (withSaleSourceNames), не в кэш месяца.
+        saleSourceName: null,
         expectedContractAmount: roundMoney(monthlyAmount * contractMonths),
         companyId,
         companyName: company?.title ?? null,

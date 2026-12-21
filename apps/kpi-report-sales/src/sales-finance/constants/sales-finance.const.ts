@@ -6,22 +6,14 @@
 import { PbxDealSalesBaseStageCode } from '@lib/portal-lib/pbx-domain/portal-deal/sales/base/const/pbx-deal-sales-base-stages.const';
 
 /**
- * v2: в сделки добавлены companyId/companyName — месячные сегменты,
- * закэшированные до этого, несовместимы. Старые ключи v1 умрут по TTL.
+ * Префикс кэша и сегменты ключей — в lib (@lib/shared, deal-finance): кэш
+ * сбрасывает и event-sales (правка источника продажи), версия должна быть
+ * одна. История версий — у константы в lib.
  */
-// v3: сделки обзавелись companyColor (перспектива) — старые v2-ключи в
-// кэше без этого поля инвалидируются сменой префикса (протухнут по TTL).
-// v4: closed/hot сделки обзавелись quantity, hot — paidMonths (кол-во
-// товара и предоплаченные месяцы) — старые v3-ключи протухнут по TTL.
-// v5: + contractTypeCode/companyClientType (оба DTO) и contractStart/
-// contractEnd у горячих (pbx-fields) — старые v4-ключи протухнут по TTL.
-// v6: + contractTypeName (live-словарь типов договора), opMHistory у
-// горячих, кэш товарных строк per-сделка (версия по DATE_MODIFY).
-// v8: закрытый месяц — ОБЩИЙ на домен (все выигранные сделки воронки за
-// месяц, отбор ответственных — в памяти после чтения); прежние ключи
-// месяца по составу сотрудников (closed:month:{месяц}:{сотрудники}) не
-// читаются — страница сотрудника, команда и AI видят один и тот же месяц.
-export const SALES_FINANCE_CACHE_PREFIX = 'sales-finance:v8' as const;
+export {
+    SALES_FINANCE_CACHE_PREFIX,
+    SALES_FINANCE_CACHE_SECTIONS,
+} from '@lib/shared/lib/deal-finance/sales-finance-cache.const';
 
 /** TTL сегмента полного прошлого месяца: данные закрыты, живут долго. */
 export const SALES_FINANCE_PAST_MONTH_TTL_SECONDS = 60 * 60 * 24 * 30;
@@ -83,15 +75,3 @@ export const SALES_FINANCE_CACHE_SCOPE = Object.freeze(
         SALES_FINANCE_CACHE_SCOPES.map(scope => [scope, scope]),
     ) as { [Scope in SalesFinanceCacheScope]: Scope },
 );
-
-/** Сегменты ключей кэша (между prefix/domain и деталями). */
-export const SALES_FINANCE_CACHE_SECTIONS = {
-    CLOSED: 'closed',
-    HOT: 'hot',
-    MONTH: 'month',
-    RESULT: 'result',
-    /** Товарные строки одной сделки (версия по DATE_MODIFY). */
-    ROWS: 'rows',
-    /** Живые словари полей (типы договора). */
-    DICT: 'dict',
-} as const;

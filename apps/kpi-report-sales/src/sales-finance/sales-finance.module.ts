@@ -5,6 +5,8 @@ import { WsModule } from '@/core/ws/ws.module';
 import { SalesFinanceController } from './sales-finance.controller';
 import { SalesFinanceCacheService } from './cache/sales-finance-cache.service';
 import { SalesFinanceQueueProcessor } from './queue/sales-finance.processor';
+import { PortalAppSettingsModule } from '@lib/portal-lib/store/app-settings';
+import { EventTagTitlesReader } from '../report/services/event-tag-titles.reader';
 
 /**
  * Финансовая аналитика отдела продаж.
@@ -15,9 +17,15 @@ import { SalesFinanceQueueProcessor } from './queue/sales-finance.processor';
  * race condition c this.bitrix.
  */
 @Module({
-    imports: [PBXModule, QueueModule, WsModule],
+    // Настройки порталов — ради названий источников продажи (каталог
+    // признаков «Звонков»), без bitrix-состояния.
+    imports: [PBXModule, QueueModule, WsModule, PortalAppSettingsModule],
     controllers: [SalesFinanceController],
-    providers: [SalesFinanceCacheService, SalesFinanceQueueProcessor],
+    providers: [
+        SalesFinanceCacheService,
+        SalesFinanceQueueProcessor,
+        EventTagTitlesReader,
+    ],
     // Кэш экспортируется для pbx-fields: запись pbx-поля сделки/компании
     // инвалидирует финансовые отчёты домена.
     exports: [SalesFinanceCacheService],

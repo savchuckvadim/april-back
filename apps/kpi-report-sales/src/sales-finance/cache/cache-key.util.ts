@@ -16,6 +16,7 @@ import {
     SalesFinanceCacheScope,
     SalesHotThreshold,
 } from '../constants/sales-finance.const';
+import { salesFinanceClosedMonthKey } from '@lib/shared/lib/deal-finance/sales-finance-cache.const';
 
 const EMPLOYEES_ALL = 'all';
 
@@ -25,10 +26,12 @@ export function buildEmployeesKey(assignedIds?: number[]): string {
     return [...new Set(assignedIds)].sort((a, b) => a - b).join('_');
 }
 
-/** Закрытый месяц домена: все выигранные сделки воронки за месяц. */
+/**
+ * Закрытый месяц домена: все выигранные сделки воронки за месяц. Хвост
+ * ключа строит lib — по нему же месяц сбрасывает event-sales.
+ */
 export function buildClosedMonthKey(domain: string, month: string): string {
-    const { CLOSED, MONTH } = SALES_FINANCE_CACHE_SECTIONS;
-    return `${SALES_FINANCE_CACHE_PREFIX}:${domain}:${CLOSED}:${MONTH}:${month}`;
+    return `${SALES_FINANCE_CACHE_PREFIX}:${domain}:${salesFinanceClosedMonthKey(month)}`;
 }
 
 export function buildClosedResultKey(

@@ -10,6 +10,10 @@
  * (closed-month-ttl.util). Текущий/неполные сегменты всегда считаются
  * заново запросом по сотрудникам. forceRefresh обходит чтение кэша, но
  * всегда перезаписывает его (write-through).
+ *
+ * Источник продажи (21.12.2026): в кэше месяца — только КОД из поля
+ * сделки, название подставляется при отдаче из каталога портала
+ * ({@link SaleSourceTitlesReader}); без читателя — только коды.
  */
 import { PBXService } from '@/modules/pbx';
 import { SalesFinanceCacheService } from '../../cache/sales-finance-cache.service';
@@ -30,6 +34,7 @@ import {
     ContractTypeDictItem,
     dealCompanyId,
     filterDealsByAssignees,
+    withSaleSourceNames,
 } from '../calc/closed-sales-calc';
 import {
     ContractTypeItemsService,
@@ -52,6 +57,15 @@ export interface ClosedSalesExecution {
     cachedMonths: IsoMonth[];
 }
 
+/**
+ * Названия признаков портала (код → название), среди них — источники
+ * продажи. Реализация — EventTagTitlesReader отчёта KPI (каталог
+ * `event_tags` настроек «Звонков»); сбой чтения — пустые названия.
+ */
+export interface SaleSourceTitlesReader {
+    read(domain: string): Promise<Readonly<Record<string, string>>>;
+}
+
 /** Per-request сервисы расчёта сегмента (bitrix — из pbx.init(domain)). */
 interface SegmentServices {
     dealQuery: SalesFinanceDealQueryService;
@@ -70,6 +84,8 @@ export class ClosedSalesUseCase {
     constructor(
         private readonly pbx: PBXService,
         private readonly cache: SalesFinanceCacheService,
+        /** Нет — источник продажи отдаётся только кодом. */
+        private readonly saleSourceTitles?: SaleSourceTitlesReader,
     ) {}
 
     async execute(jobData: ClosedSalesJobData): Promise<ClosedSalesReportDto> {
@@ -102,7 +118,9 @@ export class ClosedSalesUseCase {
             if (loaded.fromCache) cachedMonths.push(segment.month);
         }
 
-        const { employees, totals } = aggregateClosedSales(allDeals);
+        const { employees, totals } = aggregateClosedSales(
+            await this.nameSaleSources(domain, allDeals),
+        );
         const report: ClosedSalesReportDto = {
             employees,
             totals,
@@ -123,6 +141,19 @@ export class ClosedSalesUseCase {
         );
 
         return { report, cachedMonths };
+    }
+
+    /** Названия источников продажи — только если у сделок есть коды. */
+    private async nameSaleSources(
+        domain: string,
+        deals: ClosedSalesDealDto[],
+    ): Promise<ClosedSalesDealDto[]> {
+        if (!this.saleSourceTitles) return deals;
+        if (!deals.some(deal => deal.saleSourceCode)) return deals;
+        return withSaleSourceNames(
+            deals,
+            await this.saleSourceTitles.read(domain),
+        );
     }
 
     /** Сервисы расчёта на один прогон: bitrix и портал — per-domain. */

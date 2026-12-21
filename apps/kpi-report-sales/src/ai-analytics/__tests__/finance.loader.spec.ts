@@ -35,6 +35,8 @@ function deal(
         contractMonths: 12,
         contractTypeCode: null,
         contractTypeName: null,
+        saleSourceCode: null,
+        saleSourceName: null,
         expectedContractAmount: monthlyAmount * 12,
         companyId: null,
         companyName: null,

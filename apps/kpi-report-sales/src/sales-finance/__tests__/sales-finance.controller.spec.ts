@@ -109,11 +109,11 @@ describe('SalesFinanceController', () => {
         });
 
         expect(cache.resetByPattern).toHaveBeenCalledWith(
-            'sales-finance:v8:april.bitrix24.ru:closed:*',
+            'sales-finance:v9:april.bitrix24.ru:closed:*',
         );
         expect(response).toEqual({
             deletedCount: 5,
-            pattern: 'sales-finance:v8:april.bitrix24.ru:closed:*',
+            pattern: 'sales-finance:v9:april.bitrix24.ru:closed:*',
         });
     });
 
@@ -123,7 +123,7 @@ describe('SalesFinanceController', () => {
         await controller.resetCache({ domain: 'd.ru' });
 
         expect(cache.resetByPattern).toHaveBeenCalledWith(
-            'sales-finance:v8:d.ru:*',
+            'sales-finance:v9:d.ru:*',
         );
     });
 });
