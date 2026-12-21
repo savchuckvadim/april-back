@@ -171,6 +171,15 @@ export const PORTAL_APP_SETTING_GROUPS = {
             'отчёта из Битрикса со счётом из хранилища.',
         links: [LINK.lists],
     },
+    kpi_sheet: {
+        title: 'KPI-отчёт: Google-таблица клиента',
+        description:
+            'Запись строк «дата × менеджер» на наш лист в Google-таблице ' +
+            'клиента: ночью за последние дни из хранилища показателей, по ' +
+            'желанию — сегодняшние строки каждый час. Листы клиента не ' +
+            'трогаются.',
+        links: [LINK.lists, LINK.callGroup],
+    },
     kpi_digest: {
         title: 'KPI-отчёт: дневной дайджест',
         description:
@@ -317,8 +326,9 @@ export const PORTAL_APP_SETTING_GROUPS = {
         title: 'Признаки событий и тип клиента',
         description:
             'Признаки, которые менеджер отмечает в отчёте («Юрфорум» и ' +
-            'другие), и обязательный тип клиента: оба уходят в записи KPI и ' +
-            '«ОП История» для подколонок отчёта.',
+            'другие), источники продажи (признаки с типом «sale») и ' +
+            'обязательные тип клиента и источник: уходят в записи KPI и ' +
+            '«ОП История» для подколонок отчёта, источники — ещё и в сделку.',
         links: [LINK.lists, LINK.companyFields],
     },
     calls_checklists: {
@@ -522,6 +532,7 @@ const GROUP_RULES: Record<EnumPortalAppCode, readonly GroupRule[]> = {
         { group: 'kpi_report_view', prefixes: ['report_view_'] },
         { group: 'kpi_plans', prefixes: ['report_plans_'] },
         { group: 'kpi_day_store', prefixes: ['report_day_store_'] },
+        { group: 'kpi_sheet', prefixes: ['report_sheet_'] },
         { group: 'kpi_digest', prefixes: ['digest_'] },
         { group: 'kpi_call_view', prefixes: ['call_view_'] },
         { group: 'data_import', prefixes: ['data_import_'] },
@@ -582,6 +593,7 @@ const GROUP_RULES: Record<EnumPortalAppCode, readonly GroupRule[]> = {
             codes: [
                 'event_tags',
                 'require_client_type',
+                'require_sale_source',
                 'kpi_history_signs_enabled',
                 'taken_to_work_pause_days',
             ],

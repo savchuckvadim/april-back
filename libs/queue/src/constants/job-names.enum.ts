@@ -69,6 +69,10 @@ export enum JobNames {
     //история цепочкой, ночная задача, сверка; вид задачи — в data.kind,
     //один обработчик — одна задача за раз на инстанс
     KPI_DAY_STORE_TASK = 'kpi-day-store-task',
+    //запись KPI в Google-таблицу клиента (очередь KPI_GOOGLE_SHEET, воркер в
+    //kpi-report-sales/kpi-sheet): одно имя на запись дней и снимок
+    //«просрочено на конец дня»; вид задачи — в data.kind
+    KPI_GOOGLE_SHEET_TASK = 'kpi-google-sheet-task',
 
     //эфирное время (kpi-airtime): сбор месячной партиции по всему порталу
     //и дособор дневного диапазона текущего/краевого месяца

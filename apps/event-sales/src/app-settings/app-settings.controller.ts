@@ -79,14 +79,16 @@ export class AppSettingsController {
         @Param('appCode') appCode: EnumPortalAppCode,
         @Query('domain') domain: string,
     ): Promise<AppSettingsResolvedDto> {
-        const { values, storedKeys } = await this.service.resolveWithStored(
+        // Без ключей «только для админки» (ссылка на таблицу клиента и т. п.):
+        // ручка отвечает без входа по одному домену.
+        const { values, storedKeys } = await this.service.resolvePublic(
             domain,
             appCode,
         );
         // Значения — плоско, признак — полем-соседом: старый фрейм читает
         // ключи как читал, новый ещё и знает, чему верить.
         return {
-            ...(values as Record<string, boolean | number | string>),
+            ...values,
             storedKeys,
         };
     }

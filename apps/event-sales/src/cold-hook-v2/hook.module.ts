@@ -18,6 +18,7 @@ import { ColdHooksV2Processor } from './queue/cold-hooks-v2.processor';
 import { PortalAppSettingsModule } from '@lib/portal-lib/store/app-settings';
 import { XoLaunchRegistryModule } from '../shared/xo-dispatch/launch/xo-launch-registry.module';
 import { ActiveStaffModule } from '../shared/active-staff/active-staff.module';
+import { RedisModule } from '@lib/core/redis/redis.module';
 
 @Module({
     imports: [
@@ -41,6 +42,8 @@ import { ActiveStaffModule } from '../shared/active-staff/active-staff.module';
         XoLaunchRegistryModule,
         // «Клиент в работе → поставить работающему»: работает ли он.
         ActiveStaffModule,
+        // Замок прогона прозвона (PozvonRunLock) держит Redis.
+        RedisModule,
     ],
     controllers: [EventSalesHookV2Controller, PozvonController],
     providers: [

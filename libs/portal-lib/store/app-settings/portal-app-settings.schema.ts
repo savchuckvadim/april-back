@@ -53,6 +53,10 @@ import {
     REPORT_DAY_STORE_MODE,
     REPORT_DAY_STORE_MODE_OPTIONS,
 } from './lib/report-day-store.const';
+import {
+    REPORT_SHEET_BACKFILL_DAYS_LIMITS,
+    REPORT_SHEET_DEFAULTS,
+} from './lib/report-sheet.const';
 import { TRANSCRIPTION_CHUNKING_DEFAULTS } from './lib/transcription-chunking.const';
 import { EVENT_TAG_LIMITS } from './lib/event-tags.const';
 
@@ -243,6 +247,13 @@ export interface PortalAppSettingDescriptor<
      * не сохраняет неразбираемый JSON.
      */
     editor?: PortalAppSettingEditor;
+    /**
+     * Ключ только для админки: публичные ручки чтения настроек (фреймы
+     * event-sales, konstructor — без входа) его не отдают. Ставится на
+     * ссылки и ID чужих ресурсов (Google-таблица клиента), ревью 21.12,
+     * surface#0.
+     */
+    adminOnly?: boolean;
 }
 
 const setting = <TType extends PortalAppSettingType, TDefault>(
@@ -1105,7 +1116,10 @@ export const PORTAL_APP_SETTINGS_SCHEMA = {
                 'этого показателя отмечены признаком (поле записи KPI ' +
                 '«Признаки события»). Признак — код из каталога признаков ' +
                 'портала либо автоматический (taken_to_work — «Взят в ' +
-                'работу»), показатель — код колонки событий. Не больше ' +
+                'работу»), показатель — код колонки событий. Признак, он же ' +
+                'источник продажи: [{"tag":"law_forum","indicators":' +
+                '["presentation_done","ev_success_done"]}] даёт две ' +
+                'подколонки — «Презентация, в т. ч.» и «Продажа, в т. ч.». Не больше ' +
                 `${REPORT_VIEW_BREAKDOWN_LIMITS.tagColumns} признаков и ` +
                 `${REPORT_VIEW_BREAKDOWN_LIMITS.indicators} показателей у ` +
                 'признака. Пусто (по умолчанию) — подколонок нет и запросов ' +
@@ -1301,6 +1315,80 @@ export const PORTAL_APP_SETTINGS_SCHEMA = {
             type: 'string',
             default: REPORT_DAY_STORE_MODE.off,
             options: REPORT_DAY_STORE_MODE_OPTIONS,
+        }),
+        // Запись KPI в Google-таблицу клиента (решение владельца 21.12.2026,
+        // alfacentr: Дарья не заполняет свою таблицу руками). Пишем на НАШ
+        // лист в ИХ файле, их листы не трогаем. Читают ночная запись и воркер
+        // kpi-report-sales (apps/kpi-report-sales/src/kpi-sheet) и ручки
+        // админки (@lib/kpi-sheet).
+        reportSheetEnabled: setting({
+            code: 'report_sheet_enabled',
+            name: 'KPI-отчёт: запись в Google-таблицу клиента',
+            description:
+                'Включено — ночью (04:30 по местному времени портала, после ' +
+                'ночной перечитки хранилища) на наш лист в таблице клиента ' +
+                'записываются строки «дата × менеджер» за последние дни ' +
+                '(сколько — в «Сколько прошлых дней перезаписывать»): звонки, ' +
+                'эфир, события отчёта, планы дня и «Просрочено на конец дня». ' +
+                'Строка без дублей: повтор обновляет её, а не дописывает. ' +
+                'Числа берутся только из хранилища показателей по дням — у ' +
+                'портала оно должно быть включено. Выключено (по умолчанию) — ' +
+                'ничего не пишется; «Проверить доступ» и «Записать сейчас» в ' +
+                'админке работают и без включения.',
+            type: 'boolean',
+            default: REPORT_SHEET_DEFAULTS.enabled,
+        }),
+        reportSheetSpreadsheet: setting({
+            code: 'report_sheet_spreadsheet',
+            name: 'Google-таблица: ссылка на файл клиента',
+            description:
+                'Ссылка на таблицу из адресной строки (…/spreadsheets/d/<ID>/…) ' +
+                'или сам ID. Клиент выдаёт адресу служебной учётной записи ' +
+                'April (показан в админке, раздел «Google-таблица») права ' +
+                '«Редактор» на файл. ВНИМАНИЕ: не давать файлу доступ «все, у ' +
+                'кого есть ссылка, — редактор»: такая ссылка — право на запись ' +
+                'для любого, у кого она окажется. Ссылку отдаёт только админка ' +
+                '(публичные ручки настроек её не показывают).',
+            type: 'string',
+            default: REPORT_SHEET_DEFAULTS.spreadsheet,
+            adminOnly: true,
+        }),
+        reportSheetTab: setting({
+            code: 'report_sheet_tab',
+            name: 'Google-таблица: имя нашего листа',
+            description:
+                'Лист, на который пишет April; нет — создаётся при проверке ' +
+                'доступа или первой записи (шапка, служебная строка кодов и ' +
+                'колонка ключей скрыты). Листы клиента не трогаются. Пусто — ' +
+                `«${REPORT_SHEET_DEFAULTS.tabName}».`,
+            type: 'string',
+            default: REPORT_SHEET_DEFAULTS.tabName,
+            adminOnly: true,
+        }),
+        reportSheetTodayHourly: setting({
+            code: 'report_sheet_today_hourly',
+            name: 'Google-таблица: сегодняшние строки каждый час',
+            description:
+                'Включено — в рабочее время портала (график из календаря ' +
+                'Битрикса) раз в час обновляются строки сегодняшнего дня ' +
+                '(перед этим хранилище дочитывает сегодняшние записи). ' +
+                '«Просрочено на конец дня» у сегодняшней строки пустое до ' +
+                'ночи. Выключено (по умолчанию) — сегодняшний день пишется ' +
+                'только ночью, вместе с прошлыми.',
+            type: 'boolean',
+            default: REPORT_SHEET_DEFAULTS.todayHourly,
+        }),
+        reportSheetBackfillDays: setting({
+            code: 'report_sheet_backfill_days',
+            name: 'Google-таблица: сколько прошлых дней перезаписывать',
+            description:
+                'Ночью перезаписываются дни от «сегодня минус N» по вчера ' +
+                `включительно (поздние правки записей). От ${REPORT_SHEET_BACKFILL_DAYS_LIMITS.min} ` +
+                `до ${REPORT_SHEET_BACKFILL_DAYS_LIMITS.max}; по умолчанию ` +
+                `${REPORT_SHEET_DEFAULTS.backfillDays}. Пишутся только дни, ` +
+                'готовые в хранилище.',
+            type: 'number',
+            default: REPORT_SHEET_DEFAULTS.backfillDays,
         }),
         // --- Дневной дайджест: задачи Битрикса рядом с «План CRM»
         // (12.12.2026, запрос garantservisvoronezh). Читает воркер дайджеста
@@ -2064,7 +2152,15 @@ export const PORTAL_APP_SETTINGS_SCHEMA = {
                 '(truthy — значения поля, пусто — любое непустое). ' +
                 `Записей — до ${EVENT_TAG_LIMITS.entries}. Пусто или битый ` +
                 'JSON — признаков нет, блок в форме не показывается. ' +
-                '«Взят в работу» ставит сервер сам — в каталог не писать.',
+                '«Взят в работу» ставит сервер сам — в каталог не писать. ' +
+                'Источник продажи — запись с типом "sale" в types: ' +
+                '{"code":"sale_src_xo","title":"ХО","types":["sale"]} — ' +
+                'только источник (чипом в отчёте не показывается); ' +
+                '{"code":"law_forum","title":"Юрфорум","types":' +
+                '["presentation","sale"]} — и признак презентации, и ' +
+                'источник. При продаже менеджер выбирает один или несколько ' +
+                'источников; коды пишутся в запись «Продажа» и в поле ' +
+                'основной сделки «Источник продажи».',
             type: 'string',
             default: '',
             editor: 'event-tags',
@@ -2121,6 +2217,23 @@ export const PORTAL_APP_SETTINGS_SCHEMA = {
                 'отправка ждёт выбранный тип клиента; выбрать можно прямо ' +
                 'в окне «Осталось заполнить». Тип пишется в компанию и ' +
                 'открытую сделку, а в записи KPI — снимком на момент отчёта.',
+            type: 'boolean',
+            default: false,
+        }),
+        // Источник продажи (решение владельца 21.12.2026): выбор одного
+        // источника из каталога event_tags (группа sale_source) при продаже.
+        requireSaleSource: setting({
+            code: 'require_sale_source',
+            name: 'Обязательный «Источник продажи»',
+            description:
+                'При отчёте о продаже (кроме постпродажи) отправка ждёт хотя ' +
+                'бы один источник продажи — признак «Признаков событий» с ' +
+                'типом «sale»; выбрать можно прямо в окне «Осталось ' +
+                'заполнить». Источников в каталоге нет — не требуется. Коды ' +
+                'источников пишутся в запись «Продажа» и в поле основной ' +
+                'сделки «Источник продажи»; по ним «Финансы → Продажи» дают ' +
+                'колонку и фильтр. Сервер отчёт без источника не отвергает — ' +
+                'только отмечает в журнале.',
             type: 'boolean',
             default: false,
         }),

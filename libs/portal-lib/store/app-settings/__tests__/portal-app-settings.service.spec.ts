@@ -4,7 +4,10 @@ import {
     getPortalAppDefaults,
 } from '../portal-app-settings.schema';
 import { PortalAppSettingsRecord } from '../portal-app-settings.repository';
-import { PortalAppSettingsService } from '../portal-app-settings.service';
+import {
+    adminOnlySettingKeys,
+    PortalAppSettingsService,
+} from '../portal-app-settings.service';
 
 /**
  * Признак «задано на портале» (storedKeys).
@@ -343,5 +346,34 @@ describe('PortalAppSettingsService.save: настройки с JSON-редакт
         });
 
         expect(values.leadIntakeRoundRobinExcludedUserIds).toBe('447, {');
+    });
+});
+
+describe('PortalAppSettingsService.resolvePublic: ключи «только для админки» наружу не уходят', () => {
+    it('ссылка на Google-таблицу клиента и имя листа не отдаются публичной ручке', async () => {
+        const { service } = makeService({
+            report_sheet_spreadsheet:
+                'https://docs.google.com/spreadsheets/d/1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789/edit',
+            report_sheet_tab: 'KPI',
+            report_sheet_enabled: true,
+        });
+        const full = await service.resolveWithStored(
+            DOMAIN,
+            EnumPortalAppCode.kpiSales,
+        );
+        expect(full.values.reportSheetSpreadsheet).toContain('docs.google.com');
+        const open = await service.resolvePublic(
+            DOMAIN,
+            EnumPortalAppCode.kpiSales,
+        );
+        expect(open.values).not.toHaveProperty('reportSheetSpreadsheet');
+        expect(open.values).not.toHaveProperty('reportSheetTab');
+        expect(open.values.reportSheetEnabled).toBe(true);
+        expect(open.storedKeys).toContain('reportSheetEnabled');
+        expect(open.storedKeys).not.toContain('reportSheetSpreadsheet');
+        expect(adminOnlySettingKeys(EnumPortalAppCode.kpiSales)).toEqual([
+            'reportSheetSpreadsheet',
+            'reportSheetTab',
+        ]);
     });
 });

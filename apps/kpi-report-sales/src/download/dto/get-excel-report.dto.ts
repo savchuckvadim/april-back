@@ -1,4 +1,4 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
     IsArray,
@@ -520,6 +520,20 @@ export class FinanceExcelDealRowDto {
     @IsOptional()
     @IsString()
     contractTypeName: string | null;
+
+    @ApiPropertyOptional({
+        description:
+            'Источники продажи (названия из каталога портала, кода нет в ' +
+            'каталоге — код), в ячейке — через запятую; колонка «Источник ' +
+            'продажи» — только на листе «Финансы — Продажи», у горячих не ' +
+            'передаётся. Пусто — «—».',
+        type: [String],
+        example: ['Юрфорум', 'ХО'],
+    })
+    @IsOptional()
+    @IsArray()
+    @IsString({ each: true })
+    saleSourceNames?: string[];
 
     @ApiProperty({
         description: 'Действие договора с (дд.мм.гггг)',

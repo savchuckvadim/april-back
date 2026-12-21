@@ -1,15 +1,12 @@
 import { Injectable, Logger } from '@nestjs/common';
 import {
-    KPI_DAY_SYNC_SOURCE,
     KpiDaySyncRepository,
     KpiDayStorePortalResolver,
     shiftIsoDay,
-    type KpiDaySyncSource,
 } from '@lib/kpi-day-store';
 import { DayStoreCallsTopUpService } from '../calls/services/day-store-calls-top-up.service';
 import {
     DAY_STORE_BUSY_REASON,
-    DAY_STORE_CALLS_READY_GRACE_MS,
     DAY_STORE_LOCK_REREAD_KINDS,
     DAY_STORE_REPORT_CLOSED_TOP_UP_MAX_WAIT_MS,
     DAY_STORE_REPORT_TOP_UP_WAIT_MS,
@@ -17,25 +14,26 @@ import {
 import { portalToday } from '../lib/day-store-clock.util';
 import { describeLockHolder } from '../lib/day-store-lock-value.util';
 import { unreadyDays } from '../lib/day-store-readiness.util';
+import type { DayStoreDayResult } from '../lib/day-store-sync.types';
 import {
-    DAY_STORE_SYNC_OUTCOME,
-    type DayStoreDayResult,
-} from '../lib/day-store-sync.types';
+    DAY_STORE_TOP_UP_KIND,
+    DAY_STORE_TOP_UP_SOURCES,
+    DAY_STORE_TOP_UP_VERDICT,
+    readTopUpAttempts,
+    throttledTopUpTrusted,
+    topUpVerdict,
+} from '../lib/day-store-top-up-trust.util';
 import { DayStoreLockService } from '../services/day-store-lock.service';
 import { DayStoreTopUpService } from '../services/day-store-top-up.service';
 import { DayStoreTopUpFlights } from './day-store-top-up-flights';
 import {
     DAY_STORE_TOP_UP_PLAN,
-    lastAttemptFailed,
     topUpPlan,
     type DayStoreTopUpAttempts,
 } from './day-store-top-up-plan.util';
 
 /** Что читает отчёт из хранилища: записи «ОП KPI» или телефонию. */
-export const DAY_STORE_REPORT_KIND = {
-    events: KPI_DAY_SYNC_SOURCE.events,
-    calls: KPI_DAY_SYNC_SOURCE.calls,
-} as const;
+export const DAY_STORE_REPORT_KIND = DAY_STORE_TOP_UP_KIND;
 export type DayStoreReportKind =
     (typeof DAY_STORE_REPORT_KIND)[keyof typeof DAY_STORE_REPORT_KIND];
 
@@ -55,38 +53,12 @@ export type DayStoreGateResult =
     | { ready: true; portalId: bigint }
     | { ready: false; reason: string };
 
-/** Исходы дочитки, после которых данным нельзя верить. */
-const FAILED: ReadonlySet<string> = new Set([
-    DAY_STORE_SYNC_OUTCOME.error,
-    DAY_STORE_SYNC_OUTCOME.locked,
-    DAY_STORE_SYNC_OUTCOME.partial,
-    DAY_STORE_SYNC_OUTCOME.deferred,
-    DAY_STORE_SYNC_OUTCOME.unavailable,
-]);
-
 const LAST_FAILED_REASON = 'последняя дочитка за сегодня неудачна' as const;
 
 const notReady = (reason: string): DayStoreGateResult => ({
     ready: false,
     reason,
 });
-
-/** Строки состояния источника: дни, курсор дочитки и её неудачи. */
-const SOURCES: Record<
-    DayStoreReportKind,
-    { cursor: KpiDaySyncSource; error: KpiDaySyncSource; graceMs: number }
-> = {
-    events: {
-        cursor: KPI_DAY_SYNC_SOURCE.topup,
-        error: KPI_DAY_SYNC_SOURCE.topupError,
-        graceMs: 0,
-    },
-    calls: {
-        cursor: KPI_DAY_SYNC_SOURCE.callsTopup,
-        error: KPI_DAY_SYNC_SOURCE.callsTopupError,
-        graceMs: DAY_STORE_CALLS_READY_GRACE_MS,
-    },
-};
 
 /**
  * Готовность хранилища для отчёта (этап 2, режим `on`). Хранилищу верят,
@@ -133,7 +105,7 @@ export class DayStoreReadinessGate {
         const { domain, from, to, historyDays, now, kind } = input;
         const portalId = await this.portals.requirePortalId(domain);
         const today = portalToday(domain, now);
-        const sources = SOURCES[kind];
+        const sources = DAY_STORE_TOP_UP_SOURCES[kind];
         const closedTo = to < today ? to : shiftIsoDay(today, -1);
         const checkFrom = shiftIsoDay(from, -historyDays);
         if (checkFrom <= closedTo) {
@@ -205,17 +177,23 @@ export class DayStoreReadinessGate {
         if (result === null) {
             return `дочитка идёт дольше ${waitMs / 1000} с — досчитает в фоне`;
         }
-        if (result.outcome === DAY_STORE_SYNC_OUTCOME.busy) {
-            return result.message ?? DAY_STORE_BUSY_REASON;
+        // Общее правило доверия с записью в Google-таблицу.
+        switch (topUpVerdict(result.outcome)) {
+            case DAY_STORE_TOP_UP_VERDICT.busy:
+                return result.message ?? DAY_STORE_BUSY_REASON;
+            case DAY_STORE_TOP_UP_VERDICT.failed:
+                return `дочитка не удалась: ${describe(result)}`;
+            case DAY_STORE_TOP_UP_VERDICT.trusted:
+                return null;
+            case DAY_STORE_TOP_UP_VERDICT.recheck: {
+                // Попытку сделала соседка: верим, только если последняя удачна.
+                const after = await this.attempts(input.kind, portalId, today);
+                if (after.success === null) {
+                    return 'дочитки за сегодня ещё не было';
+                }
+                return throttledTopUpTrusted(after) ? null : LAST_FAILED_REASON;
+            }
         }
-        if (FAILED.has(result.outcome)) {
-            return `дочитка не удалась: ${describe(result)}`;
-        }
-        if (result.outcome !== DAY_STORE_SYNC_OUTCOME.throttled) return null;
-        // Попытку сделала соседка: верим, только если последняя удачна.
-        const after = await this.attempts(input.kind, portalId, today);
-        if (after.success === null) return 'дочитки за сегодня ещё не было';
-        return lastAttemptFailed(after) ? LAST_FAILED_REASON : null;
     }
 
     /**
@@ -239,15 +217,7 @@ export class DayStoreReadinessGate {
         portalId: bigint,
         today: string,
     ): Promise<DayStoreTopUpAttempts> {
-        const sources = SOURCES[kind];
-        const [success, failure] = await Promise.all([
-            this.syncs.findDay(portalId, today, sources.cursor),
-            this.syncs.findDay(portalId, today, sources.error),
-        ]);
-        return {
-            success: success?.attemptedAt ?? null,
-            failure: failure?.attemptedAt ?? null,
-        };
+        return readTopUpAttempts(this.syncs, portalId, today, kind);
     }
 }
 

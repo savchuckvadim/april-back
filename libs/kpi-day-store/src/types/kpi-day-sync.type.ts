@@ -39,6 +39,29 @@ export interface KpiDayEmptyReadMark {
     at: string;
 }
 
+/**
+ * Итог записи дня в Google-таблицу клиента (строка источника `sheet`,
+ * JSON check_result под своим ключом рядом с итогом сверки): сколько
+ * строк дня обновлено и дописано, сколько заняло и запросов к Google.
+ */
+export interface KpiDaySheetWriteMark {
+    /** Когда записали (ISO). */
+    at: string;
+    /** Обновлено строк дня (ключ уже был на листе). */
+    updated: number;
+    /** Дописано строк дня. */
+    appended: number;
+    /** Длительность всей записи (все дни операции), мс. */
+    ms: number;
+    /** Запросов к Google за операцию. */
+    requests: number;
+    /** Запросы шли через исходящий прокси. */
+    viaProxy: boolean;
+    /** Куда записан день: таблица и лист (другой — «не в текущую таблицу»). */
+    spreadsheetId: string;
+    tabName: string;
+}
+
 /** Строка состояния дня по источнику. */
 export interface KpiDaySyncState {
     /** День YYYY-MM-DD. */
@@ -54,13 +77,19 @@ export interface KpiDaySyncState {
     checkResult: KpiDayCheckResult | null;
     /** Прошлое срабатывание защиты от пустой выгрузки; нет — null. */
     emptyReadMark: KpiDayEmptyReadMark | null;
+    /** Итог записи в Google-таблицу (только у источника `sheet`); нет — null. */
+    sheetWrite?: KpiDaySheetWriteMark | null;
 }
 
 /** Что записать в строку состояния дня (источник и день — отдельно). */
 export interface KpiDaySyncWrite {
     status: KpiDaySyncStatus;
     rowsCount: number;
-    syncedAt: Date;
+    /**
+     * Момент удачной загрузки (записи). null — удачной не было (ошибка
+     * первой же попытки); тогда момент попытки — attemptedAt.
+     */
+    syncedAt: Date | null;
     /**
      * Момент попытки (updated_at), если он не совпадает с syncedAt: строка
      * `topup` окна на несколько запусков пишется с началом ПЕРВОГО запуска.

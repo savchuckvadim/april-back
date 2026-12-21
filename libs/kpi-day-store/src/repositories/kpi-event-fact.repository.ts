@@ -199,6 +199,29 @@ export class KpiEventFactRepository {
         }
     }
 
+    /**
+     * Признаки уже лежащих строк — точечно, после правки записи в Битриксе
+     * («Изменить признаки», event-sales): отчёт из хранилища видит правку
+     * сразу, не дожидаясь дочитки. Строки ещё нет — 0, её возьмёт дочитка.
+     * Остальные поля не трогаются: правка меняет только признаки.
+     */
+    async updateTags(
+        portalId: bigint,
+        elementIds: readonly number[],
+        tags: readonly string[],
+        syncedAt: Date,
+    ): Promise<number> {
+        if (!elementIds.length) return 0;
+        const { count } = await this.prisma.kpiEventFact.updateMany({
+            where: {
+                portalId,
+                elementId: { in: elementIds.map(id => BigInt(id)) },
+            },
+            data: { tags: [...tags], syncedAt },
+        });
+        return count;
+    }
+
     /** Строки по дню события внутри периода — у выбранных сотрудников. */
     async findByEventDays(
         query: KpiEventFactPeriodQuery,
@@ -216,6 +239,31 @@ export class KpiEventFactRepository {
             select: RECORD_SELECT,
         });
         return rows.map(toRecord);
+    }
+
+    /**
+     * Ответственные строк по дню события внутри периода (без повторов, по
+     * возрастанию): кто работал в эти дни, в т. ч. уволенные и переведённые
+     * из отделов продаж (строки «дата × менеджер» Google-таблицы).
+     */
+    async responsibleIdsOfDays(
+        portalId: bigint,
+        from: string,
+        to: string,
+    ): Promise<number[]> {
+        const rows = await this.prisma.kpiEventFact.findMany({
+            where: {
+                portalId,
+                eventDay: { gte: isoDayToDb(from), lte: isoDayToDb(to) },
+                responsibleId: { not: null },
+            },
+            select: { responsibleId: true },
+            distinct: ['responsibleId'],
+            orderBy: { responsibleId: 'asc' },
+        });
+        return rows.flatMap(row =>
+            row.responsibleId === null ? [] : [row.responsibleId],
+        );
     }
 
     /**

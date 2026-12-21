@@ -158,4 +158,13 @@ export enum QueueNames {
      * kpi-report-sales.
      */
     KPI_DAY_STORE = 'kpi-day-store',
+
+    /**
+     * Запись KPI в Google-таблицы клиентов (@lib/kpi-sheet): ночная запись
+     * последних дней, сегодняшние строки раз в час, «Записать сейчас» из
+     * админки и снимок «Просрочено на конец дня» в 23:50 — своя очередь,
+     * одна задача за раз на инстанс (к Google и Битриксу — по одному).
+     * Ставят kpi-report-sales и admin, воркер — ТОЛЬКО в kpi-report-sales.
+     */
+    KPI_GOOGLE_SHEET = 'kpi-google-sheet',
 }

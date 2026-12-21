@@ -17,17 +17,17 @@ describe('AppSettingsController', () => {
         values: Record<string, unknown>,
         storedKeys: string[],
     ) => {
-        const resolveWithStored = jest.fn(() =>
+        const resolvePublic = jest.fn(() =>
             Promise.resolve({ values, storedKeys }),
         );
         const controller = new AppSettingsController({
-            resolveWithStored,
+            resolvePublic,
         } as unknown as PortalAppSettingsService);
-        return { controller, resolveWithStored };
+        return { controller, resolvePublic };
     };
 
     it('значения плоско + storedKeys рядом', async () => {
-        const { controller, resolveWithStored } = makeController(
+        const { controller, resolvePublic } = makeController(
             { withTM: true, withNoPlan: false, taskGroupId: 41 },
             ['withTM'],
         );
@@ -43,7 +43,7 @@ describe('AppSettingsController', () => {
             taskGroupId: 41,
             storedKeys: ['withTM'],
         });
-        expect(resolveWithStored).toHaveBeenCalledWith(
+        expect(resolvePublic).toHaveBeenCalledWith(
             'gsr.bitrix24.ru',
             EnumPortalAppCode.eventSales,
         );

@@ -29,6 +29,7 @@ const UF: SalesFinanceUfFields = {
     opHistory: 'UF_CRM_OP_HISTORY',
     opMHistory: 'UF_CRM_OP_MHISTORY',
     presComments: 'UF_CRM_PRES_COMMENTS',
+    saleSource: 'UF_CRM_OP_SALE_SOURCE',
 };
 
 function rawDeal(id: number, assignedId: number, closeDate: string): IBXDeal {
@@ -246,7 +247,7 @@ describe('Вкладка «Финансы» на общем кэше месяц�
         // команда перечитала только живой июль
         expect(dealAll.mock.calls.length - callsAfterSingle).toBe(1);
         const june = cache.store.get(
-            `sales-finance:v8:${DOMAIN}:closed:month:2026-06`,
+            `sales-finance:v9:${DOMAIN}:closed:month:2026-06`,
         ) as { id: number }[];
         expect(june.map(deal => deal.id).sort()).toEqual([1, 2, 3]);
         expect(employeeOf(team, 30)).toBeUndefined();

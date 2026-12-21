@@ -1,8 +1,10 @@
 import {
     AUTO_EVENT_TAG_CODE,
     EventTagDefinition,
+    eventSignTags,
     eventTagAppliesTo,
     isAutoEventTagCode,
+    isSaleSourceTag,
 } from '@lib/portal-lib/store/app-settings/lib/event-tags.const';
 import { ClientTypeCode } from '../../../client-type/lib/client-type.const';
 import { clientTypeSnapshot } from '../../../client-type/lib/client-type-snapshot';
@@ -16,6 +18,7 @@ import type { EventReportContext } from '../context/event-report.context';
 import { EEventReportEntityType } from '../init/event-report-init.types';
 import type { KpiScenario } from './event-report-kpi-payload.builder';
 import type { EventReportKpiHistorySigns } from './history/kpi-history.types';
+import { reportSaleSources } from '../sale-source/sale-source';
 
 /**
  * Признаки записи KPI и «ОП История» (задача «Отчёт alfacentr», 10.12.2026):
@@ -179,8 +182,46 @@ export function uniqueRecordTags(
 }
 
 /**
- * Коды признаков записи: отмеченные менеджером (только из каталога портала
- * и только если тип события записи входит в `types` признака) плюс
+ * Обычные (ручные) признаки записи: отмеченные в `report.tags`, из
+ * каталога и подходящие типу события записи — как на проде. На финале
+ * (продажа и отказ) признаки с типом `sale` не пишутся из report.tags:
+ * источник продажи на финале — только выбранное в `sale.sources`, иначе
+ * «источники продажи» записи читались бы неоднозначно.
+ */
+function manualRecordTags(
+    ctx: EventReportContext,
+    scenario: KpiScenario,
+): string[] {
+    const eventType = recordEventType(ctx, scenario);
+    if (!eventType) return [];
+    const chosen = new Set(ctx.dto.report?.tags ?? []);
+    const isFinal = scenario === 'final';
+    return eventSignTags(ctx.kpiSigns.tagCatalog)
+        .filter(
+            tag =>
+                chosen.has(tag.code) &&
+                eventTagAppliesTo(tag, eventType) &&
+                !(isFinal && isSaleSourceTag(tag)),
+        )
+        .map(tag => tag.code);
+}
+
+/**
+ * Источники продажи на записи: только на финальной записи «Продажа» и без
+ * гейта по типу события (у быстрого итога без дела типа нет, а источник
+ * обязан доехать) — из `sale.sources`, в порядке каталога. Звонок,
+ * презентация и план их не несут.
+ */
+function saleSourceRecordTags(
+    ctx: EventReportContext,
+    scenario: KpiScenario,
+): string[] {
+    return scenario === 'final' ? reportSaleSources(ctx) : [];
+}
+
+/**
+ * Коды признаков записи: обычные признаки ({@link manualRecordTags}),
+ * источники продажи на финале продажи ({@link saleSourceRecordTags}) плюс
  * автоматические: «Взят в работу» на одной записи «состоялся» отчёта
  * ({@link takenToWorkRecordScenario}; холодная работа или компания, новая
  * для менеджера по истории) и «На решение» на записи
@@ -192,16 +233,10 @@ export function kpiRecordTags(
     scenario: KpiScenario,
     action: EventActionCode,
 ): string[] | undefined {
-    const eventType = recordEventType(ctx, scenario);
-    const chosen = new Set(ctx.dto.report?.tags ?? []);
-    const tags = eventType
-        ? ctx.kpiSigns.tagCatalog
-              .filter(
-                  tag =>
-                      chosen.has(tag.code) && eventTagAppliesTo(tag, eventType),
-              )
-              .map(tag => tag.code)
-        : [];
+    const tags = [
+        ...manualRecordTags(ctx, scenario),
+        ...saleSourceRecordTags(ctx, scenario),
+    ];
     const history = ctx.kpiSigns.history;
     if (
         action === 'done' &&
@@ -218,5 +253,5 @@ export function kpiRecordTags(
     ) {
         tags.push(AUTO_EVENT_TAG_CODE.sentToDecision);
     }
-    return tags.length ? tags : undefined;
+    return tags.length ? [...new Set(tags)] : undefined;
 }

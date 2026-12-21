@@ -36,6 +36,23 @@ const CACHE_TTL_SECONDS = 300;
  */
 const CACHE_VERSION = 'v3';
 
+/** Публичное чтение: значения без ключей «только для админки» и признак «задано». */
+export interface PortalAppSettingsPublic {
+    values: Record<string, boolean | number | string>;
+    storedKeys: string[];
+}
+
+/** Ключи схемы приложения (camelCase), которые отдаёт только админка. */
+export function adminOnlySettingKeys(app: EnumPortalAppCode): string[] {
+    const schema = PORTAL_APP_SETTINGS_SCHEMA[app] as Record<
+        string,
+        PortalAppSettingDescriptor
+    >;
+    return Object.entries(schema)
+        .filter(([, descriptor]) => descriptor.adminOnly === true)
+        .map(([key]) => key);
+}
+
 /** Настройки приложения + признак «ключ задан на портале». */
 export interface PortalAppSettingsResolved<App extends EnumPortalAppCode> {
     /** Полный набор: дефолты кода, перекрытые сохранённым на портале. */
@@ -109,6 +126,29 @@ export class PortalAppSettingsService {
             .set(cacheKey, JSON.stringify(resolved), 'EX', CACHE_TTL_SECONDS)
             .catch(() => undefined);
         return resolved;
+    }
+
+    /**
+     * То же, что `resolveWithStored`, но без ключей «только для админки»
+     * (`adminOnly`): для публичных ручек фреймов, которые отвечают без
+     * входа по одному домену.
+     */
+    async resolvePublic<App extends EnumPortalAppCode>(
+        domain: string,
+        app: App,
+    ): Promise<PortalAppSettingsPublic> {
+        const resolved = await this.resolveWithStored(domain, app);
+        const hidden = new Set(adminOnlySettingKeys(app));
+        const values: Record<string, boolean | number | string> = {};
+        for (const [key, value] of Object.entries(
+            resolved.values as Record<string, boolean | number | string>,
+        )) {
+            if (!hidden.has(key)) values[key] = value;
+        }
+        return {
+            values,
+            storedKeys: resolved.storedKeys.filter(key => !hidden.has(key)),
+        };
     }
 
     /** Все строки настроек портала (админка: вкладка «Приложения»). */

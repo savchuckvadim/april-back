@@ -1,10 +1,26 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import {
     FlowBitrix,
     SideFlowName,
     sideFlowLogTag,
     SmartKpiRowRef,
 } from './side-flow.types';
+import { normalizeListValues } from '../kpi-list-flow/lib/kpi-list-value.util';
+import {
+    KpiListRowLease,
+    KpiListRowLock,
+} from '../kpi-list-flow/services/kpi-list-row-lock.service';
+
+/**
+ * Сколько дописка ссылки ждёт строку, которую держит правка признаков:
+ * фоновый джоб может подождать, а ссылку терять нельзя (до замка её не
+ * теряли никогда). Правка держит строку секунды, при тормозящем Битриксе —
+ * до минуты-двух.
+ */
+export const KPI_ROW_BINDER_LOCK_WAIT_MS = 180_000;
+
+/** Прежний адрес помощника — для старых импортов (перенесён в kpi-list-flow). */
+export { normalizeListValues };
 
 /** Сырая строка списка из `lists.element.get`. */
 type ListRow = Record<string, unknown>;
@@ -23,6 +39,12 @@ type ListRow = Record<string, unknown>;
  * целиком, и назад уезжают NAME + ВСЕ PROPERTY_* (нормализованные из
  * come-back-формы `{key: value}` в массивы значений) + дописанная ссылка.
  *
+ * Строка читается и пишется под замком строки (KpiListRowLock, общий с
+ * «Изменить признаки»): иначе правка признаков, легшая между чтением и
+ * записью, пропала бы. Занятую строку ждём до
+ * {@link KPI_ROW_BINDER_LOCK_WAIT_MS}; держат дольше или замок потерян до
+ * записи — ссылку не пишем (ошибка в журнал), чужую правку не затираем.
+ *
  * Ошибки не роняют джоб: ссылка — украшение, не инвариант. Один
  * `@Injectable()` на оба потока; инстанс Битрикса приходит АРГУМЕНТОМ
  * (правило CLAUDE.md про this.bitrix и race condition).
@@ -30,6 +52,11 @@ type ListRow = Record<string, unknown>;
 @Injectable()
 export class SideFlowKpiRowBinderService {
     private readonly logger = new Logger(SideFlowKpiRowBinderService.name);
+
+    constructor(
+        /** Нет (юнит-тесты) — пишем без замка. */
+        @Optional() private readonly rowLock?: KpiListRowLock,
+    ) {}
 
     async append(
         bitrix: FlowBitrix,
@@ -42,14 +69,31 @@ export class SideFlowKpiRowBinderService {
         const tag = sideFlowLogTag(flow);
 
         for (const row of rows) {
+            const lease = this.rowLock
+                ? await this.rowLock.acquire(
+                      bitrix.api.domain,
+                      [row],
+                      KPI_ROW_BINDER_LOCK_WAIT_MS,
+                  )
+                : null;
+            if (this.rowLock && !lease) {
+                this.logger.error(
+                    `${tag} строку списка ${row.iblockId}:${row.elementId} ` +
+                        `держат дольше ${KPI_ROW_BINDER_LOCK_WAIT_MS / 1000} с — ` +
+                        `ссылка ${ref} окончательно не записана`,
+                );
+                continue;
+            }
             try {
-                await this.appendToRow(bitrix, row, ref, tag);
+                await this.appendToRow(bitrix, row, ref, tag, lease);
             } catch (error) {
                 this.logger.warn(
                     `${tag} ссылка ${ref} в строку списка ` +
                         `${row.iblockId}:${row.elementId} не записана: ` +
                         `${(error as Error).message}`,
                 );
+            } finally {
+                await lease?.release();
             }
         }
     }
@@ -59,6 +103,7 @@ export class SideFlowKpiRowBinderService {
         row: SmartKpiRowRef,
         ref: string,
         tag: string,
+        lease: KpiListRowLease | null,
     ): Promise<void> {
         const response = (await bitrix.listItem.get({
             IBLOCK_ID: String(row.iblockId),
@@ -89,27 +134,19 @@ export class SideFlowKpiRowBinderService {
         }
         fields[row.crmFieldId] = [...current, ref];
 
+        // Замок истёк или перехвачен, пока ждали Битрикс: прочитанная копия
+        // могла устареть — запись затёрла бы чужую правку.
+        if (lease && !(await lease.isHeld())) {
+            this.logger.error(
+                `${tag} замок строки ${row.iblockId}:${row.elementId} потерян ` +
+                    `до записи — ссылка ${ref} не записана`,
+            );
+            return;
+        }
         await bitrix.listItem.update({
             IBLOCK_ID: String(row.iblockId),
             ELEMENT_ID: row.elementId,
             FIELDS: fields as never,
         });
     }
-}
-
-/**
- * Значения свойства строки в форму записи.
- *
- * `lists.element.get` отдаёт множественное свойство ОБЪЕКТОМ
- * `{ "1234": "D_25359", ... }` (ключ — id значения), одиночное — скаляром,
- * пустое — undefined/false. На запись Битрикс ждёт массив значений (или
- * скаляр); объект-форма при записи создала бы мусор.
- */
-export function normalizeListValues(raw: unknown): unknown[] {
-    if (raw === null || raw === undefined || raw === false || raw === '') {
-        return [];
-    }
-    if (Array.isArray(raw)) return raw;
-    if (typeof raw === 'object') return Object.values(raw as ListRow);
-    return [raw];
 }
