@@ -91,6 +91,8 @@ export class AprilConnectRequestError extends AprilConnectError {
     constructor(
         readonly httpStatus: number,
         readonly detail?: string,
+        /** пауза из заголовка Retry-After, если сервер её прислал */
+        readonly retryAfterMs?: number,
     ) {
         super(
             (httpStatus >= 300 && httpStatus < 400

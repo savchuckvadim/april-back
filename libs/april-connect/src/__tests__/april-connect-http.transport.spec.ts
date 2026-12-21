@@ -1,6 +1,7 @@
 import { AxiosError } from 'axios';
 import { of, throwError } from 'rxjs';
 import { AprilConnectHttpTransport } from '../april-connect-http.transport';
+import { fakeRuntime } from './retry.fakes';
 import {
     AprilConnectAuthError,
     AprilConnectNetworkError,
@@ -20,6 +21,7 @@ function setup(response: { status: number; data?: unknown } | Error) {
     const transport = new AprilConnectHttpTransport(
         { post } as never,
         settings as never,
+        fakeRuntime().runtime,
     );
     return { transport, post };
 }
@@ -154,7 +156,7 @@ describe('AprilConnectHttpTransport', () => {
             unknown
         >;
         expect(config.maxRedirects).toBe(0);
-        expect(config.timeout).toBe(30_000);
+        expect(config.timeout).toBe(8_000);
         expect(config.headers).toMatchObject({
             'X-API-Key': 'secret',
             'Content-Type': 'application/json',

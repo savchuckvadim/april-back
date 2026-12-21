@@ -48,14 +48,18 @@ export class DadataAuthError extends DadataError {
 
 /** 429: превышен лимит запросов. */
 export class DadataRateLimitError extends DadataError {
-    constructor() {
+    /** @param retryAfterMs пауза из заголовка Retry-After, если сервер её прислал */
+    constructor(readonly retryAfterMs?: number) {
         super('DaData: превышен лимит запросов (HTTP 429), повторите позже');
     }
 }
 
 /** Прочие ответы не 2xx (400, 413, 5xx…). */
 export class DadataRequestError extends DadataError {
-    constructor(readonly httpStatus: number) {
+    constructor(
+        readonly httpStatus: number,
+        readonly retryAfterMs?: number,
+    ) {
         super(
             httpStatus >= 300 && httpStatus < 400
                 ? `DaData ответила перенаправлением (HTTP ${httpStatus}): за перенаправлениями не идём, ключ дальше не отправляется`

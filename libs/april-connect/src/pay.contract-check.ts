@@ -2,7 +2,7 @@ import type {
     PAY_LINK_STATUSES,
     PAY_SITE_KEYS,
 } from './april-connect.constants';
-import type { PayLinkStatus, PaySiteKey } from './pay.types';
+import type { PayLinkContractStatus, PaySiteKey } from './pay.types';
 
 /**
  * Сверка рантайм-констант с контрактом: разойдутся — ошибка компиляции здесь,
@@ -20,5 +20,5 @@ export const PAY_SITE_KEYS_MATCH_CONTRACT: AssertSame<
 > = true;
 export const PAY_LINK_STATUSES_MATCH_CONTRACT: AssertSame<
     (typeof PAY_LINK_STATUSES)[number],
-    PayLinkStatus
+    PayLinkContractStatus
 > = true;

@@ -13,6 +13,7 @@ import {
 import { LEGAL_PARTY } from './dadata.fixtures';
 import { DadataHttpTransport } from '../dadata-http.transport';
 import { DadataSettingsService } from '../dadata-settings.service';
+import { fakeRuntime } from './retry.fakes';
 
 describe('DadataHttpTransport', () => {
     let post: jest.Mock;
@@ -27,6 +28,7 @@ describe('DadataHttpTransport', () => {
         transport = new DadataHttpTransport(
             { post } as unknown as HttpService,
             { getCredentials } as unknown as DadataSettingsService,
+            fakeRuntime().runtime,
         );
     });
 
@@ -151,7 +153,7 @@ describe('DadataHttpTransport', () => {
             unknown
         >;
         expect(config.maxRedirects).toBe(0);
-        expect(config.timeout).toBe(10_000);
+        expect(config.timeout).toBe(4_000);
         expect(config.headers).toMatchObject({
             Authorization: 'Token KEY',
             'Content-Type': 'application/json',
