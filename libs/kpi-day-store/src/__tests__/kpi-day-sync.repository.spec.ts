@@ -274,4 +274,79 @@ describe('KpiDaySyncRepository', () => {
             }),
         );
     });
+    it('запись в Google-таблицу: свой источник sheet, итог записи — рядом с прочими частями JSON', async () => {
+        const { repository, kpiDaySync } = setup();
+        const mark = {
+            at: '2026-12-21T00:30:00.000Z',
+            updated: 18,
+            appended: 2,
+            ms: 4200,
+            requests: 4,
+            viaProxy: false,
+        };
+        const guard = { stored: 1, read: 0, at: '2026-12-20T00:00:00.000Z' };
+        kpiDaySync.findUnique.mockResolvedValueOnce({
+            checkResult: { emptyReadGuard: guard },
+        });
+        await repository.setSheetWriteMark(1n, '2026-12-20', mark);
+        expect(kpiDaySync.update).toHaveBeenLastCalledWith({
+            where: {
+                portalId_day_source: {
+                    portalId: 1n,
+                    day: dbDay('2026-12-20'),
+                    source: 'sheet',
+                },
+            },
+            data: { checkResult: { emptyReadGuard: guard, sheetWrite: mark } },
+        });
+    });
+
+    it('строка sheet читается как sheet (не подменяется на events), итог записи — в состоянии', async () => {
+        const mark = {
+            at: '2026-12-21T00:30:00.000Z',
+            updated: 1,
+            appended: 0,
+            ms: 900,
+            requests: 3,
+            viaProxy: true,
+        };
+        const { repository } = setup([
+            {
+                ...syncRow('2026-12-20', 'ok'),
+                source: 'sheet',
+                checkResult: { sheetWrite: mark },
+            } as never,
+        ]);
+        const state = await repository.findDay(1n, '2026-12-20', 'sheet');
+        expect(state?.source).toBe('sheet');
+        expect(state?.sheetWrite).toEqual(mark);
+        expect(state?.checkResult).toBeNull();
+    });
+
+    it('у строк хранилища поля итога записи нет', async () => {
+        const { repository } = setup([syncRow('2026-12-14', 'ok')]);
+        const state = await repository.findDay(1n, '2026-12-14', 'events');
+        expect(state).not.toHaveProperty('sheetWrite');
+    });
+
+    it('последний день источника: по дню, затем по попытке; статус — по желанию', async () => {
+        const { repository, kpiDaySync } = setup();
+        kpiDaySync.findFirst.mockResolvedValueOnce({
+            ...syncRow('2026-12-20', 'ok'),
+            source: 'sheet',
+        } as never);
+        const state = await repository.findLatestDay(1n, 'sheet', 'ok');
+        expect(state?.day).toBe('2026-12-20');
+        expect(kpiDaySync.findFirst).toHaveBeenLastCalledWith({
+            where: { portalId: 1n, source: 'sheet', status: 'ok' },
+            orderBy: [{ day: 'desc' }, { updatedAt: 'desc' }],
+        });
+        kpiDaySync.findFirst.mockResolvedValueOnce(null as never);
+        expect(await repository.findLatestDay(1n, 'sheet')).toBeNull();
+        expect(kpiDaySync.findFirst).toHaveBeenLastCalledWith(
+            expect.objectContaining({
+                where: { portalId: 1n, source: 'sheet' },
+            }),
+        );
+    });
 });

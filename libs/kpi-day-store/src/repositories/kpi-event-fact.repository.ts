@@ -219,6 +219,31 @@ export class KpiEventFactRepository {
     }
 
     /**
+     * Ответственные строк по дню события внутри периода (без повторов, по
+     * возрастанию): кто работал в эти дни, в т. ч. уволенные и переведённые
+     * из отделов продаж (строки «дата × менеджер» Google-таблицы).
+     */
+    async responsibleIdsOfDays(
+        portalId: bigint,
+        from: string,
+        to: string,
+    ): Promise<number[]> {
+        const rows = await this.prisma.kpiEventFact.findMany({
+            where: {
+                portalId,
+                eventDay: { gte: isoDayToDb(from), lte: isoDayToDb(to) },
+                responsibleId: { not: null },
+            },
+            select: { responsibleId: true },
+            distinct: ['responsibleId'],
+            orderBy: { responsibleId: 'asc' },
+        });
+        return rows.flatMap(row =>
+            row.responsibleId === null ? [] : [row.responsibleId],
+        );
+    }
+
+    /**
      * Строки по дню следующей коммуникации внутри периода с нужными
      * действиями («К исполнению»: план и перенос) — дата самой записи
      * не учитывается.

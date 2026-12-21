@@ -14,6 +14,7 @@ import { enumerateIsoDays } from '../lib/kpi-day.util';
 import type {
     KpiDayCheckResult,
     KpiDayEmptyReadMark,
+    KpiDaySheetWriteMark,
     KpiDaySyncState,
     KpiDaySyncWrite,
 } from '../types/kpi-day-sync.type';
@@ -21,6 +22,7 @@ import {
     mergeDayJson,
     parseCheckResult,
     parseEmptyReadMark,
+    parseSheetWriteMark,
 } from './kpi-day-sync.json';
 
 export { parseCheckResult };
@@ -34,9 +36,12 @@ const isStatus = (value: string): value is KpiDaySyncStatus =>
     STATUSES.includes(value);
 
 function toState(row: KpiDaySync): KpiDaySyncState {
+    const source = isSource(row.source)
+        ? row.source
+        : KPI_DAY_SYNC_SOURCE.events;
     return {
         day: dbToIsoDay(row.day),
-        source: isSource(row.source) ? row.source : KPI_DAY_SYNC_SOURCE.events,
+        source,
         status: isStatus(row.status) ? row.status : KPI_DAY_SYNC_STATUS.error,
         rowsCount: row.rowsCount,
         syncedAt: row.syncedAt,
@@ -45,6 +50,10 @@ function toState(row: KpiDaySync): KpiDaySyncState {
         error: row.error,
         checkResult: parseCheckResult(row.checkResult),
         emptyReadMark: parseEmptyReadMark(row.checkResult),
+        // Итог записи в таблицу — только у её строк (у остальных поля нет).
+        ...(source === KPI_DAY_SYNC_SOURCE.sheet
+            ? { sheetWrite: parseSheetWriteMark(row.checkResult) }
+            : {}),
     };
 }
 
@@ -225,6 +234,37 @@ export class KpiDaySyncRepository {
         result: KpiDayCheckResult,
     ): Promise<void> {
         await this.patchDayJson(portalId, day, source, { checkResult: result });
+    }
+
+    /**
+     * Итог записи дня в Google-таблицу (строка источника `sheet`; прочие
+     * части JSON не трогает); строки дня нет — ничего не пишется.
+     */
+    async setSheetWriteMark(
+        portalId: bigint,
+        day: string,
+        mark: KpiDaySheetWriteMark,
+    ): Promise<void> {
+        await this.patchDayJson(portalId, day, KPI_DAY_SYNC_SOURCE.sheet, {
+            sheetWrite: mark,
+        });
+    }
+
+    /**
+     * Последняя по дню строка источника портала (с нужным статусом или
+     * любая): «последний записанный день» и «последняя ошибка» списка
+     * порталов в админке.
+     */
+    async findLatestDay(
+        portalId: bigint,
+        source: KpiDaySyncSource,
+        status?: KpiDaySyncStatus,
+    ): Promise<KpiDaySyncState | null> {
+        const row = await this.prisma.kpiDaySync.findFirst({
+            where: { portalId, source, ...(status ? { status } : {}) },
+            orderBy: [{ day: 'desc' }, { updatedAt: 'desc' }],
+        });
+        return row ? toState(row) : null;
     }
 
     /** Отметка защиты от пустой выгрузки (null — снять); итог сверки не трогает. */
