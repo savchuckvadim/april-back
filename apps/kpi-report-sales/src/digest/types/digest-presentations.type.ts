@@ -18,3 +18,13 @@ export interface DigestPresentationsPartition {
     warnings: string[];
     builtAt: string;
 }
+
+/**
+ * Замер сборки презентаций дня (строка «[digest]»): обращений к Битриксу
+ * (одиночные вызовы и HTTP-запросы пачек) и справочников, взятых из кэша
+ * (товарные строки сделок, названия).
+ */
+export interface DigestPresentationsStats {
+    requests: number;
+    cached: number;
+}

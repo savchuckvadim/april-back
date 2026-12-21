@@ -47,6 +47,19 @@ export const buildDigestTaskHistoryKey = (
     changedAt: number | null,
 ): string => `${V}:task-hist:${taskId}:${changedAt ?? 'none'}`;
 
+/**
+ * Товарные строки сделки (названия товаров): id и момент DATE_MODIFY (мс) —
+ * изменилась сделка — новый ключ; от дня не зависит.
+ */
+export const buildDigestProductRowsKey = (
+    dealId: number,
+    modifiedAt: number,
+): string => `${V}:ref-rows:${dealId}:${modifiedAt}`;
+
+/** Название компании (`co`), контакта (`c`) или лида (`l`); от дня не зависит. */
+export const buildDigestEntityTitleKey = (kind: string, id: number): string =>
+    `${V}:ref-title:${kind}:${id}`;
+
 /** Конверт результата по выборке сотрудников. */
 export const buildDigestResultKey = (date: IsoDate, usersKey: string): string =>
     `${V}:result:${date}:${usersKey}`;

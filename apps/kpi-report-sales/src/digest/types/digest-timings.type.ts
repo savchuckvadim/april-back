@@ -4,6 +4,7 @@
  * просрочки и презентации и откуда взяты данные.
  */
 import type { KpiDigestSource } from '../constants/digest.const';
+import type { DigestPresentationsStats } from './digest-presentations.type';
 
 /** Партиция и откуда она взята (кэш, хранилище, Битрикс). */
 export interface DigestSourced<T> {
@@ -43,6 +44,11 @@ export interface DigestPartitionsTimings {
     records: DigestStageTiming;
     calls: DigestStageTiming;
     presentationsMs: number;
+    /**
+     * Сборка презентаций: обращений к Битриксу и справочников из кэша;
+     * партиция из кэша (или не собиралась) — нет.
+     */
+    presentationsStats?: DigestPresentationsStats | null;
 }
 
 /** Все этапы генерации. */

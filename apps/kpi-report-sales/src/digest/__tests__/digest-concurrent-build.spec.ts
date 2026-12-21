@@ -36,17 +36,30 @@ const portalModel = portalModelMock(DEAL_PORTAL);
 afterEach(() => jest.restoreAllMocks());
 
 /** Api портала: пустые страницы с паузой (второй расчёт застаёт первый). */
-const createApi = () => ({
-    call: jest.fn<
-        Promise<{ result: unknown[]; total: number }>,
-        [string, Record<string, unknown>]
-    >(async () => {
-        await delay(10);
-        return { result: [], total: 0 };
-    }),
-    addCmdBatch: jest.fn(),
-    callBatchWithConcurrency: jest.fn(() => Promise.resolve([])),
-});
+const createApi = () => {
+    const pending: string[] = [];
+    return {
+        call: jest.fn<
+            Promise<{ result: unknown[]; total: number }>,
+            [string, Record<string, unknown>]
+        >(async () => {
+            await delay(10);
+            return { result: [], total: 0 };
+        }),
+        addCmdBatch: jest.fn<void, [string, string, Record<string, unknown>]>(
+            key => {
+                pending.push(key);
+            },
+        ),
+        callBatchWithConcurrency: jest.fn(async () => {
+            await delay(10);
+            const result = Object.fromEntries(
+                pending.splice(0).map(key => [key, []]),
+            );
+            return [{ result, result_total: {}, result_error: {} }];
+        }),
+    };
+};
 
 /** Инстанс Битрикса задач: tasks.task.list пачкой, пустые страницы с паузой. */
 const createTasksBitrix = () => {
@@ -104,9 +117,12 @@ describe('одновременные генерации одного дня', ()
         // События, план и презентации (сделки) — только у первой.
         expect(first.call).toHaveBeenCalled();
         expect(
-            first.call.mock.calls.some(call => call[0] === 'crm.deal.list'),
+            first.addCmdBatch.mock.calls.some(
+                call => call[1] === 'crm.deal.list',
+            ),
         ).toBe(true);
         expect(second.call).not.toHaveBeenCalled();
+        expect(second.addCmdBatch).not.toHaveBeenCalled();
         expect(vox).toHaveBeenCalledTimes(1);
         expect(b.day).toEqual(a.day);
         expect(b.presentations).toEqual(a.presentations);

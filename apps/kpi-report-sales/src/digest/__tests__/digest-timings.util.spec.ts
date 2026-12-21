@@ -94,3 +94,29 @@ describe('digestUsersHash', () => {
         expect(digestUsersHash('7_42')).not.toBe(digestUsersHash('7'));
     });
 });
+
+describe('formatDigestTimings: презентации', () => {
+    const timings = {
+        records: { ms: 3, source: KPI_DIGEST_SOURCES.cache },
+        calls: { ms: 1, source: KPI_DIGEST_SOURCES.cache },
+        tasks: { ms: 0, ...emptyDigestTasksStats() },
+        overdueMs: 0,
+        presentationsMs: 4210,
+        totalMs: 5000,
+    };
+
+    it('собраны — обращений к Битриксу и справочников из кэша; из кэша партиции — без пометки', () => {
+        expect(
+            formatDigestTimings('a.bitrix24.ru', '2026-12-16' as IsoDate, {
+                ...timings,
+                presentationsStats: { requests: 4, cached: 31 },
+            }),
+        ).toContain('презентации 4210 мс (обращений 4, из кэша 31), всего');
+        expect(
+            formatDigestTimings('a.bitrix24.ru', '2026-12-16' as IsoDate, {
+                ...timings,
+                presentationsStats: null,
+            }),
+        ).toContain('презентации 4210 мс, всего');
+    });
+});

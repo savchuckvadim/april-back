@@ -118,6 +118,8 @@ export function digestDealSelect(fields: DigestDealFields): string[] {
         'MOVED_TIME',
         'CLOSEDATE',
         'OPPORTUNITY',
+        // Признак изменения сделки — ключ кэша её товарных строк.
+        'DATE_MODIFY',
         ...new Set(uf),
     ];
 }

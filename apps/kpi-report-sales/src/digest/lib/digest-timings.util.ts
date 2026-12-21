@@ -77,6 +77,12 @@ export function formatDigestRun(run: DigestRunInfo): string {
  * звонки N мс (источник), задачи N мс (задач K, история M), просрочки
  * N мс, презентации N мс, всего N мс[; запуск — см. formatDigestRun]».
  */
+/** Сборка презентаций: « (обращений K, из кэша M)»; из кэша партиции — пусто. */
+const presentationsNote = (timings: DigestTimings): string =>
+    timings.presentationsStats
+        ? ` (обращений ${timings.presentationsStats.requests}, из кэша ${timings.presentationsStats.cached})`
+        : '';
+
 export function formatDigestTimings(
     domain: string,
     date: IsoDate,
@@ -90,7 +96,7 @@ export function formatDigestTimings(
         `звонки ${calls.ms} мс (${calls.source}), ` +
         `задачи ${tasks.ms} мс (задач ${tasks.tasks}, история ${tasks.history}), ` +
         `просрочки ${timings.overdueMs} мс, ` +
-        `презентации ${timings.presentationsMs} мс, ` +
+        `презентации ${timings.presentationsMs} мс${presentationsNote(timings)}, ` +
         `всего ${timings.totalMs} мс` +
         (run ? `; ${formatDigestRun(run)}` : '')
     );

@@ -33,7 +33,10 @@ import type {
     DigestDayPartition,
     DigestPlannedPartition,
 } from '../types/digest-partition.type';
-import type { DigestPresentationsPartition } from '../types/digest-presentations.type';
+import type {
+    DigestPresentationsPartition,
+    DigestPresentationsStats,
+} from '../types/digest-presentations.type';
 import type {
     DigestPartitionsTimings,
     DigestSourced,
@@ -48,7 +51,11 @@ export interface DigestDayPartitionsContext {
     api: BitrixBaseApi;
     fields: DigestListFields;
     dealFields: DigestDealFields;
-    cache: Pick<DigestPartitionCacheService, 'get' | 'set'>;
+    /** Партиции дня и справочники презентаций (пакетно). */
+    cache: Pick<
+        DigestPartitionCacheService,
+        'get' | 'set' | 'getMany' | 'setMany'
+    >;
     /** Хранилище показателей по дням; нет — звонки только из Битрикса. */
     store?: DigestDayStorePort;
     /** Замок «уже считается» частей дня; нет — сборка без замка. */
@@ -159,11 +166,12 @@ export class DigestDayPartitionsLoader {
             day: day.value,
             planned: planned.value,
             calls: calls.value,
-            presentations,
+            presentations: presentations.value,
             timings: {
                 records,
                 calls: callsTiming,
                 presentationsMs: presentationsMs(),
+                presentationsStats: presentations.stats,
             },
         };
     }
@@ -249,22 +257,32 @@ export class DigestDayPartitionsLoader {
     private async loadPresentations(
         spec: PartitionSpec,
         warnings: string[],
-    ): Promise<DigestPresentationsPartition | null> {
+    ): Promise<{
+        value: DigestPresentationsPartition | null;
+        /** Замер сборки; партиция из кэша (или сбой) — null. */
+        stats: DigestPresentationsStats | null;
+    }> {
+        const built: { stats: DigestPresentationsStats | null } = {
+            stats: null,
+        };
         try {
-            const { value } = await this.partition(spec, async () => ({
-                value: await new DigestPresentationsLoader(
+            const { value } = await this.partition(spec, async () => {
+                const loader = new DigestPresentationsLoader(
                     this.ctx.api,
                     this.ctx.dealFields,
-                ).load(spec.date),
-                source: KPI_DIGEST_SOURCES.bitrix,
-            }));
-            return value;
+                    { domain: this.ctx.domain, store: this.ctx.cache },
+                );
+                const partition = await loader.load(spec.date);
+                built.stats = loader.stats;
+                return { value: partition, source: KPI_DIGEST_SOURCES.bitrix };
+            });
+            return { value, stats: built.stats };
         } catch (error) {
             const message = this.fail('презентации', spec.date, error);
             warnings.push(
                 `Презентации и продажи за ${spec.date} недоступны: ${message}`,
             );
-            return null;
+            return { value: null, stats: null };
         }
     }
 
