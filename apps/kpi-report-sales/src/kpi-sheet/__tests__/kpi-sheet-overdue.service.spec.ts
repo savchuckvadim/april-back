@@ -92,6 +92,7 @@ describe('KpiSheetOverdueService', () => {
                 domain: 'alfacentr.bitrix24.ru',
                 groupId: 15,
                 deadlineTo: '2026-12-20T17:00:00.000Z',
+                createdTo: '2026-12-20T17:00:00.000Z',
                 openOnly: true,
                 departament: [
                     { ID: '7', NAME: 'Анна', LAST_NAME: 'Тестова' },
@@ -100,6 +101,8 @@ describe('KpiSheetOverdueService', () => {
             }),
             'Google-таблица: просрочено на конец дня',
         );
+        // Снимок до конца дня — закрытые позже не досчитываются.
+        expect(mockCount).toHaveBeenCalledTimes(1);
         // Нули пишутся: «0» — снимок был, просрочек нет.
         expect(values.upsertDay).toHaveBeenCalledWith(
             5n,
@@ -113,9 +116,47 @@ describe('KpiSheetOverdueService', () => {
         );
     });
 
+    it('снимок после конца дня (догоняющий) — прибавляются задачи, закрытые после конца дня', async () => {
+        const { service, values } = setup();
+        mockCount
+            .mockResolvedValueOnce(new Map([['7', 1]]))
+            .mockResolvedValueOnce(
+                new Map([
+                    ['7', 2],
+                    ['8', 4],
+                ]),
+            );
+        const now = new Date('2026-12-20T18:50:00.000Z');
+        await service.snapshot('alfacentr.bitrix24.ru', '2026-12-20', now);
+        expect(mockCount).toHaveBeenCalledTimes(2);
+        const [, second] = mockCount.mock.calls;
+        expect(second[0]).toEqual(
+            expect.objectContaining({
+                deadlineTo: '2026-12-20T17:00:00.000Z',
+                createdTo: '2026-12-20T17:00:00.000Z',
+                closedFrom: '2026-12-20T17:00:00.000Z',
+            }),
+        );
+        expect(second[0]).not.toHaveProperty('openOnly');
+        expect(values.upsertDay).toHaveBeenCalledWith(
+            5n,
+            '2026-12-20',
+            'tasks_open_overdue_eod',
+            new Map([
+                [7, 3],
+                [8, 4],
+            ]),
+            now,
+        );
+    });
+
     it('Москва — граница 21:00 UTC', async () => {
         const { service } = setup();
-        await service.snapshot('april-garant.bitrix24.ru', '2026-12-20');
+        await service.snapshot(
+            'april-garant.bitrix24.ru',
+            '2026-12-20',
+            new Date('2026-12-20T20:50:00.000Z'),
+        );
         expect(mockCount.mock.calls[0][0]).toEqual(
             expect.objectContaining({ deadlineTo: '2026-12-20T21:00:00.000Z' }),
         );

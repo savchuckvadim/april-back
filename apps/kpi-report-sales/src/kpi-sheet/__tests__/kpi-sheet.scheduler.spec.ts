@@ -1,5 +1,8 @@
 import { resolveReportSheetSettings } from '@lib/portal-lib/store/app-settings';
-import { KPI_SHEET_JOB_OPTIONS } from '@lib/kpi-sheet';
+import {
+    KPI_SHEET_JOB_OPTIONS,
+    KPI_SHEET_OVERDUE_JOB_OPTIONS,
+} from '@lib/kpi-sheet';
 import {
     KPI_SHEET_OVERDUE_CRON,
     KpiSheetOverdueScheduler,
@@ -29,8 +32,18 @@ const PORTALS = [
     { portalId: 2, domain: 'gsirk.bitrix24.ru', settings: settingsOf(true, 5) },
 ];
 
-const setup = (working = true) => {
+const setup = (working = true, snapshotTaken = false) => {
     const settings = { listActive: jest.fn(() => Promise.resolve(PORTALS)) };
+    const portals = {
+        requirePortalId: jest.fn((domain: string) =>
+            Promise.resolve(
+                BigInt(
+                    PORTALS.find(item => item.domain === domain)?.portalId ?? 0,
+                ),
+            ),
+        ),
+    };
+    const values = { hasDay: jest.fn(() => Promise.resolve(snapshotTaken)) };
     const workingHours = {
         isWorkingTime: jest.fn(() => Promise.resolve(working)),
     };
@@ -44,9 +57,12 @@ const setup = (working = true) => {
         overdue: new KpiSheetOverdueScheduler(
             settings as never,
             dispatcher as never,
+            portals as never,
+            values as never,
         ),
         dispatcher,
         workingHours,
+        values,
     };
 };
 
@@ -111,8 +127,9 @@ describe('KpiSheetScheduler', () => {
     });
 
     it('снимок просрочек — в 23:50 по местному времени, за местный день', async () => {
-        const { overdue, dispatcher } = setup();
-        // 16:50 UTC = 23:50 Новосибирска.
+        // Снимок за вчера у Иркутска есть — догоняющего нет.
+        const { overdue, dispatcher } = setup(true, true);
+        // 16:50 UTC = 23:50 Новосибирска (у Иркутска 00:50).
         expect(
             await overdue.dispatchAll(new Date('2026-12-20T16:50:00.000Z')),
         ).toEqual([
@@ -127,7 +144,59 @@ describe('KpiSheetScheduler', () => {
                 day: '2026-12-20',
             },
             'kpi-google-sheet:overdue:alfacentr.bitrix24.ru:2026-12-20',
-            KPI_SHEET_JOB_OPTIONS,
+            KPI_SHEET_OVERDUE_JOB_OPTIONS,
         );
+        expect(KPI_SHEET_OVERDUE_JOB_OPTIONS).toEqual(
+            expect.objectContaining({
+                attempts: 3,
+                backoff: { type: 'fixed', delay: 90_000 },
+            }),
+        );
+    });
+
+    it('снимка за вчера нет — догоняющий в 00:50 и 01:50 по местному, свой jobId по часу', async () => {
+        const { overdue, dispatcher, values } = setup();
+        // 17:50 UTC = 00:50 Новосибирска и 01:50 Иркутска 21.12.
+        const jobIds = await overdue.dispatchAll(
+            new Date('2026-12-20T17:50:00.000Z'),
+        );
+        expect(jobIds).toEqual([
+            'kpi-google-sheet:overdue:alfacentr.bitrix24.ru:2026-12-20:catchup-0',
+            'kpi-google-sheet:overdue:gsirk.bitrix24.ru:2026-12-20:catchup-1',
+        ]);
+        expect(values.hasDay).toHaveBeenCalledWith(
+            1n,
+            '2026-12-20',
+            'tasks_open_overdue_eod',
+        );
+        expect(dispatcher.dispatch).toHaveBeenCalledWith(
+            'kpi-google-sheet',
+            'kpi-google-sheet-task',
+            {
+                kind: 'overdue_snapshot',
+                domain: 'alfacentr.bitrix24.ru',
+                day: '2026-12-20',
+                catchUp: true,
+            },
+            jobIds[0],
+            KPI_SHEET_OVERDUE_JOB_OPTIONS,
+        );
+    });
+
+    it('снимок за вчера есть или уже 02:50 — догоняющего нет', async () => {
+        const taken = setup(true, true);
+        expect(
+            await taken.overdue.dispatchAll(
+                new Date('2026-12-20T17:50:00.000Z'),
+            ),
+        ).toEqual([]);
+        const late = setup();
+        // 19:50 UTC = 02:50 Новосибирска, 03:50 Иркутска.
+        expect(
+            await late.overdue.dispatchAll(
+                new Date('2026-12-20T19:50:00.000Z'),
+            ),
+        ).toEqual([]);
+        expect(late.values.hasDay).not.toHaveBeenCalled();
     });
 });

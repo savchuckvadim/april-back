@@ -19,8 +19,9 @@ import { KPI_SHEET_OVERDUE_BATCH_CONTEXT } from '../constants/kpi-sheet-app.cons
  * портала — сколько у каждого сотрудника отделов продаж ОТКРЫТЫХ задач
  * группы обзвона со сроком раньше конца местного дня (тот же фильтр, что у
  * «просрочено сейчас» дайджеста; граница — начало следующего местного дня,
- * в фильтр — только `toISOString()`, Z-формат: в batch значения не
- * кодируются). Число — total одной команды на сотрудника
+ * созданные до неё; в фильтр — только `toISOString()`, Z-формат: в batch
+ * значения не кодируются). Снимок после конца дня (задержка очереди,
+ * догоняющий до 02:00) прибавляет задачи, закрытые уже после конца дня. Число — total одной команды на сотрудника
  * (`KpiTasksCounter`, пачки по 50 последовательно, strict-батч того же
  * инстанса). Нули пишутся: «0» ≠ «снимка не было». Группа обзвона не
  * задана — в Битрикс не ходим, строка в журнал. Только у порталов с
@@ -68,16 +69,30 @@ export class KpiSheetOverdueService {
             return null;
         }
         const dayEnd = portalHourStart(domain, shiftIsoDay(day, 1), 0);
-        const counts = await new KpiTasksCounter(bitrix).count(
-            {
-                domain,
-                departament: roster,
-                groupId,
-                deadlineTo: dayEnd.toISOString(),
-                openOnly: true,
-            },
+        const end = dayEnd.toISOString();
+        const counter = new KpiTasksCounter(bitrix);
+        const base = {
+            domain,
+            departament: roster,
+            groupId,
+            deadlineTo: end,
+            createdTo: end,
+        };
+        const counts = await counter.count(
+            { ...base, openOnly: true },
             KPI_SHEET_OVERDUE_BATCH_CONTEXT,
         );
+        // Снимок после конца дня (задержка, догоняющий): закрытые ПОСЛЕ конца
+        // дня задачи на конец дня были открыты — прибавить (ревью schedule#3).
+        if (now.getTime() >= dayEnd.getTime()) {
+            const closedLater = await counter.count(
+                { ...base, closedFrom: end },
+                KPI_SHEET_OVERDUE_BATCH_CONTEXT,
+            );
+            for (const [userId, count] of closedLater) {
+                counts.set(userId, (counts.get(userId) ?? 0) + count);
+            }
+        }
         const portalId = await this.portals.requirePortalId(domain);
         const written = await this.values.upsertDay(
             portalId,
