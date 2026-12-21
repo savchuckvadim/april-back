@@ -263,7 +263,7 @@ describe('Презентации дня: кэш справочников', () =>
         const first = new DigestPresentationsLoader(
             new FakeDealsBitrix(data).api as never,
             fields,
-            refs as never,
+            { refs: refs as never, closedDay: true },
         );
         const cold = await first.load(DAY);
 
@@ -271,7 +271,7 @@ describe('Презентации дня: кэш справочников', () =>
         const second = new DigestPresentationsLoader(
             bitrix.api as never,
             fields,
-            refs as never,
+            { refs: refs as never, closedDay: true },
         );
         const warm = await second.load(DAY);
 
@@ -291,7 +291,7 @@ describe('Презентации дня: кэш справочников', () =>
         await new DigestPresentationsLoader(
             new FakeDealsBitrix(data).api as never,
             fields,
-            refs as never,
+            { refs: refs as never, closedDay: true },
         ).load(DAY);
         const sales = data.lists.sales ?? [];
         sales[0] = { ...sales[0], DATE_MODIFY: '2026-10-15T09:00:00+03:00' };
@@ -304,7 +304,7 @@ describe('Презентации дня: кэш справочников', () =>
         const changed = await new DigestPresentationsLoader(
             bitrix.api as never,
             fields,
-            refs as never,
+            { refs: refs as never, closedDay: true },
         ).load(DAY);
 
         const rowsRead = bitrix.commands
@@ -314,5 +314,53 @@ describe('Презентации дня: кэш справочников', () =>
         expect(
             changed.sales.find(sale => sale.dealId === 8000)?.productNames,
         ).toEqual(['Новый товар']);
+    });
+
+    it('«Пересчитать» кэш справочников не читает, но пишет', async () => {
+        const data = typicalDay();
+        const refs = { domain: 'a.bitrix24.ru', store: memoryRefsStore() };
+        await new DigestPresentationsLoader(
+            new FakeDealsBitrix(data).api as never,
+            fields,
+            { refs: refs as never, closedDay: true },
+        ).load(DAY);
+        refs.store.getMany.mockClear();
+        refs.store.setMany.mockClear();
+
+        const bitrix = new FakeDealsBitrix(data);
+        const loader = new DigestPresentationsLoader(
+            bitrix.api as never,
+            fields,
+            { refs: refs as never, closedDay: true, force: true },
+        );
+        await loader.load(DAY);
+
+        expect(refs.store.getMany).not.toHaveBeenCalled();
+        expect(refs.store.setMany).toHaveBeenCalled();
+        expect(loader.stats.cached).toBe(0);
+        expect(bitrix.requests()).toBe(4);
+    });
+
+    it('сегодняшний день: товарные строки не из кэша (запись — да), названия — из кэша', async () => {
+        const data = typicalDay();
+        const refs = { domain: 'a.bitrix24.ru', store: memoryRefsStore() };
+        await new DigestPresentationsLoader(
+            new FakeDealsBitrix(data).api as never,
+            fields,
+            { refs: refs as never },
+        ).load(DAY);
+
+        const bitrix = new FakeDealsBitrix(data);
+        await new DigestPresentationsLoader(bitrix.api as never, fields, {
+            refs: refs as never,
+            closedDay: false,
+        }).load(DAY);
+
+        const methods = bitrix.commands.map(([, method]) => method);
+        expect(methods).toContain('crm.item.productrow.list');
+        expect(methods).not.toContain('crm.company.list');
+        expect(
+            [...refs.store.store.keys()].some(key => key.includes('ref-rows')),
+        ).toBe(true);
     });
 });

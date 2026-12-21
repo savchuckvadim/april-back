@@ -68,9 +68,10 @@ function ownersOf(
  * Товарные строки презентаций и продаж дня — названия комплектов. Сделок не
  * больше 200 за день, команды — одной пачкой без подсчёта total. Кэш по
  * id сделки и её DATE_MODIFY (сделка изменилась — новый ключ, строки
- * перечитываются; живёт как закрытый день): повторная сборка сегодняшнего
- * дня и листание прошлых дней читают строки только изменённых сделок. Нет
- * DATE_MODIFY — без кэша. НЕ Injectable: api портала — параметр.
+ * перечитываются; живёт как закрытый день): листание прошлых дней читает
+ * строки только изменённых сделок. Сегодняшний день и «Пересчитать» из
+ * кэша не читают (только пишут) — см. `readCache`. Нет DATE_MODIFY — без
+ * кэша. НЕ Injectable: api портала — параметр.
  */
 export class DigestProductRowsLoader {
     /** Сделок, чьи строки взяты из кэша. */
@@ -79,6 +80,12 @@ export class DigestProductRowsLoader {
     constructor(
         private readonly api: ListElementsApi,
         private readonly cache: DigestRefsCache | undefined,
+        /**
+         * Читать строки из кэша: только у закрытого дня и не «Пересчитать».
+         * Сегодня — всегда из Битрикса: что DATE_MODIFY сделки меняется при
+         * правке товаров, на Битриксе не проверено (запись остаётся).
+         */
+        private readonly readCache = true,
     ) {}
 
     async fill(
@@ -124,7 +131,7 @@ export class DigestProductRowsLoader {
         };
         const keyed = dealIds.filter(dealId => keyOf(dealId) !== null);
         const hits = await readRefs<string[]>(
-            this.cache,
+            this.readCache ? this.cache : undefined,
             keyed.map(dealId => keyOf(dealId) ?? ''),
         );
         const names = new Map<number, string[]>();

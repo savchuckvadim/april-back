@@ -59,6 +59,16 @@ const WARNINGS = {
         'Воронка «ОП Основная» не настроена — продажи дня недоступны.',
 } as const;
 
+/** Кэш справочников и режим сборки презентаций дня. */
+export interface DigestPresentationsOptions {
+    /** Кэш справочников (товарные строки, названия); нет — без кэша. */
+    refs?: DigestRefsCache;
+    /** «Пересчитать»: кэш справочников не читать (запись — всегда). */
+    force?: boolean;
+    /** День закрыт: товарные строки можно брать из кэша по DATE_MODIFY. */
+    closedDay?: boolean;
+}
+
 /**
  * Презентации и продажи дня по всему порталу.
  *
@@ -72,8 +82,9 @@ const WARNINGS = {
  * `>ID` (`loadCursorLists`), первые страницы всех выборок и продаж — одной
  * пачкой, дальше — только полные; презентации продаж — их пачкой; основные
  * сделки и названия — одной пачкой (`DigestPresentationRefsLoader`),
- * товарные строки — пачкой с кэшем по DATE_MODIFY
- * (`DigestProductRowsLoader`). Числа те же, что у прежнего пути (тест на
+ * товарные строки — пачкой с кэшем по DATE_MODIFY, читаемым только у
+ * закрытого дня (`DigestProductRowsLoader`); «Пересчитать» кэш
+ * справочников не читает. Числа те же, что у прежнего пути (тест на
  * эталоне). Замер — `stats`: обращения к Битриксу и взятое из кэша.
  * НЕ Injectable: держит bitrix-api домена (правило CLAUDE.md).
  */
@@ -87,7 +98,7 @@ export class DigestPresentationsLoader {
     constructor(
         api: ListElementsApi,
         private readonly fields: DigestDealFields,
-        private readonly refs?: DigestRefsCache,
+        private readonly options: DigestPresentationsOptions = {},
     ) {
         const counted = countingApi(api);
         this.api = counted.api;
@@ -109,13 +120,22 @@ export class DigestPresentationsLoader {
             warnings.push(WARNINGS.NO_BASE_FUNNEL);
         }
 
+        const { refs: cache, force = false, closedDay = false } = this.options;
+        // «Пересчитать» кэш справочников не читает (запись остаётся).
         const refs = new DigestPresentationRefsLoader(
             this.api,
             this.fields,
-            this.refs,
+            cache,
+            !force,
         );
         await refs.fill(pres.items, sales.sales, modifiedAt);
-        const rows = new DigestProductRowsLoader(this.api, this.refs);
+        // Товарные строки из кэша — только у закрытого дня: что DATE_MODIFY
+        // сделки меняется при правке её товаров, на Битриксе не проверено.
+        const rows = new DigestProductRowsLoader(
+            this.api,
+            cache,
+            !force && closedDay,
+        );
         await rows.fill(pres.items, sales.sales, modifiedAt);
         this.stats.requests = this.counter.requests;
         this.stats.cached = refs.cached + rows.cached;

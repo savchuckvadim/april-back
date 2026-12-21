@@ -25,7 +25,7 @@ import {
     noDigestCheckpoint,
     type DigestCheckpoint,
 } from '../lib/digest-superseded.error';
-import { ttlForDigestDay } from '../lib/digest-period.util';
+import { isClosedDay, ttlForDigestDay } from '../lib/digest-period.util';
 import { stopwatch } from '../lib/digest-timings.util';
 import type { DigestDayStorePort } from '../types/digest-day-store.type';
 import type {
@@ -270,7 +270,14 @@ export class DigestDayPartitionsLoader {
                 const loader = new DigestPresentationsLoader(
                     this.ctx.api,
                     this.ctx.dealFields,
-                    { domain: this.ctx.domain, store: this.ctx.cache },
+                    {
+                        refs: {
+                            domain: this.ctx.domain,
+                            store: this.ctx.cache,
+                        },
+                        force: spec.force,
+                        closedDay: isClosedDay(spec.date, spec.now),
+                    },
                 );
                 const partition = await loader.load(spec.date);
                 built.stats = loader.stats;

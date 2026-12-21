@@ -94,6 +94,8 @@ export class DigestPresentationRefsLoader {
         private readonly api: ListElementsApi,
         private readonly fields: DigestDealFields,
         private readonly cache: DigestRefsCache | undefined,
+        /** Читать названия из кэша; «Пересчитать» — нет (запись остаётся). */
+        private readonly readCache = true,
     ) {}
 
     /** Заполнить основные сделки и названия; `modifiedAt` — пополняется. */
@@ -190,7 +192,7 @@ export class DigestPresentationRefsLoader {
             const known = titles.get(spec.kind) ?? new Map<number, string>();
             const ids = idsOf(refs, spec.pick);
             const hits = await readRefs<string>(
-                this.cache,
+                this.readCache ? this.cache : undefined,
                 ids.map(id => buildDigestEntityTitleKey(spec.kind, id)),
             );
             ids.forEach((id, index) => {
