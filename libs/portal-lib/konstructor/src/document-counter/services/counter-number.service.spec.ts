@@ -80,6 +80,33 @@ describe('CounterNumberService', () => {
         });
     });
 
+    describe('getNextNumberIfConfigured', () => {
+        it('счётчик настроен: инкрементирует и форматирует номер', async () => {
+            repo.findPivot.mockResolvedValue(buildPivot({ prefix: 'INV' }));
+            repo.incrementAndGet.mockResolvedValue(6);
+
+            const result = await service.getNextNumberIfConfigured(
+                1,
+                CounterType.INVOICE,
+            );
+
+            expect(repo.incrementAndGet).toHaveBeenCalledWith(1n, 2n, 1);
+            expect(result).toBe('INV-6');
+        });
+
+        it('счётчика нет: null, без запасного номера и без инкремента', async () => {
+            repo.findPivot.mockResolvedValue(null);
+
+            const result = await service.getNextNumberIfConfigured(
+                99,
+                CounterType.INVOICE,
+            );
+
+            expect(result).toBeNull();
+            expect(repo.incrementAndGet).not.toHaveBeenCalled();
+        });
+    });
+
     describe('peekCurrentNumber', () => {
         it('возвращает текущее значение без инкремента', async () => {
             repo.findPivot.mockResolvedValue(

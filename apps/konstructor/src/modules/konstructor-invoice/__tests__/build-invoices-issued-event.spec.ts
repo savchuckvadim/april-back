@@ -107,6 +107,31 @@ describe('buildInvoiceMeta', () => {
         ).toMatchObject({ sum: 90000, complectTitle: 'ГАРАНТ-Предприятие' });
     });
 
+    it('вариант запроса попадает в метку, сколько бы участников ни было у КП', () => {
+        expect(
+            buildInvoiceMeta(
+                request({ variantSmartId: 5231 }),
+                '112-553',
+                'general',
+                0,
+            )?.variantSmartId,
+        ).toBe(5231);
+    });
+
+    it('варианта у запроса нет или он не число — ключа в метке нет', () => {
+        expect(
+            buildInvoiceMeta(request(), '1', 'general', 0),
+        ).not.toHaveProperty('variantSmartId');
+        expect(
+            buildInvoiceMeta(
+                request({ variantSmartId: null }),
+                '1',
+                'general',
+                0,
+            ),
+        ).not.toHaveProperty('variantSmartId');
+    });
+
     it('набора нет в запросе — метки нет', () => {
         expect(buildInvoiceMeta(request(), '1', 'alternative', 5)).toBeNull();
     });
@@ -197,6 +222,44 @@ describe('buildInvoicesIssuedEvent', () => {
         expect(
             buildInvoicesIssuedEvent(source({ dealId: '' }), [file('1')]),
         ).toBeNull();
+    });
+
+    it('вариант счёта из метки доходит до черновика при нескольких участниках', () => {
+        const event = buildInvoicesIssuedEvent(
+            source({
+                variants: [{ variantSmartId: 1 }, { variantSmartId: 2 }],
+            }),
+            [
+                {
+                    meta: buildInvoiceMeta(
+                        request({ variantSmartId: 2 }),
+                        '112-560',
+                        'general',
+                        0,
+                    ) as PreparedInvoiceMeta,
+                    fileUrl: null,
+                },
+            ],
+        );
+
+        // у события вариант неизвестен, у самого счёта известен
+        expect(event?.variantSmartId).toBeNull();
+        expect(event?.invoices[0].variantSmartId).toBe(2);
+    });
+
+    it('id файла на Диске идёт в черновик, нет id — null', () => {
+        const event = buildInvoicesIssuedEvent(source(), [
+            {
+                ...file('112-561', 'https://gsr.bitrix24.ru/disk/2'),
+                diskFileId: 9001,
+            },
+            file('112-562'),
+        ]);
+
+        expect(event?.invoices.map(invoice => invoice.diskFileId)).toEqual([
+            9001,
+            null,
+        ]);
     });
 
     it('вариант известен, только когда участник КП один', () => {

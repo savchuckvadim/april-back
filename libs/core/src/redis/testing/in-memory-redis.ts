@@ -36,8 +36,13 @@ export const createInMemoryRedis = (): InMemoryRedis => {
             value: string,
             _mode?: string,
             ttlSec?: number,
-        ): Promise<'OK'> => {
+            condition?: string,
+        ): Promise<'OK' | null> => {
             calls.set += 1;
+            // SET ... NX: ключ уже занят, запись не делается
+            if (condition === 'NX' && store.has(key)) {
+                return Promise.resolve(null);
+            }
             store.set(key, value);
             if (typeof ttlSec === 'number') ttlByKey.set(key, ttlSec);
             return Promise.resolve('OK');

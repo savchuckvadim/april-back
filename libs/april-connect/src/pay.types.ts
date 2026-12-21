@@ -1,8 +1,4 @@
 import type { components } from './generated/pay-api.generated';
-import type {
-    PAY_LINK_STATUSES,
-    PAY_SITE_KEYS,
-} from './april-connect.constants';
 
 /**
  * Типы контракта сервера оплат. Источник — сгенерированный
@@ -14,37 +10,45 @@ type PaySchemas = components['schemas'];
 /** Один счёт для создания платёжной ссылки. */
 export type PayLinkRequestItem = PaySchemas['PayLinkBatchItemRequest'];
 
-/** Платёжная ссылка в ответе сервера. */
-export type PayLink = PaySchemas['PayLinkBatchItemResponse'];
+/** Платёжная ссылка в ответе сервера по контракту (то, что обещает схема). */
+type PayLinkContract = PaySchemas['PayLinkBatchItemResponse'];
+
+/** Статусы по контракту; сверяются с PAY_LINK_STATUSES в pay.contract-check.ts. */
+export type PayLinkContractStatus = PayLinkContract['status'];
+
+/**
+ * Статус ссылки для потребителя: известный из контракта или 'unknown', если
+ * сервер прислал новый статус (разбор ответа его не отбрасывает).
+ */
+export type PayLinkStatus = PayLinkContractStatus | 'unknown';
+
+/**
+ * Платёжная ссылка после терпимого разбора ответа: обязательны external_id и
+ * pay_url; token может отсутствовать (null), qr_url — null, статус — 'unknown'.
+ */
+export type PayLink = Omit<PayLinkContract, 'token' | 'qr_url' | 'status'> & {
+    token: string | null;
+    qr_url: string | null;
+    status: PayLinkStatus;
+};
 
 export type PayLinkBatchRequest = PaySchemas['PayLinkBatchRequest'];
-export type PayLinkBatchResponse = PaySchemas['PayLinkBatchResponse'];
+export type PayLinkBatchResponse = { items: PayLink[] };
 
-/** Тело входящего вебхука payment.succeeded (Сервер 2 → мы). */
-export type PaymentSucceededPayload =
-    PaySchemas['PaymentSucceededWebhookPayload'];
+/**
+ * Тело входящего вебхука payment.succeeded (Сервер 2 → мы).
+ *
+ * Расхождение сгенерированного типа со схемой: в openapi/pay.openapi.json поле
+ * event не входит в required (по умолчанию payment.succeeded), а генератор
+ * сделал его обязательным. Здесь поле необязательное, как в схеме; читать
+ * его как «отсутствует = payment.succeeded».
+ */
+export type PaymentSucceededPayload = Omit<
+    PaySchemas['PaymentSucceededWebhookPayload'],
+    'event'
+> & { event?: PaySchemas['PaymentSucceededWebhookPayload']['event'] };
 
 /** Ошибки валидации сервера (FastAPI, HTTP 422). */
-export type PayValidationErrorBody = PaySchemas['HTTPValidationError'];
 export type PayValidationIssue = PaySchemas['ValidationError'];
 
 export type PaySiteKey = PayLinkRequestItem['site_key'];
-export type PayLinkStatus = PayLink['status'];
-
-/**
- * Сверка рантайм-констант с контрактом: разойдутся — ошибка компиляции здесь,
- * а не в потребителе.
- */
-type AssertSame<A, B> = [A] extends [B]
-    ? [B] extends [A]
-        ? true
-        : never
-    : never;
-export const PAY_SITE_KEYS_MATCH_CONTRACT: AssertSame<
-    (typeof PAY_SITE_KEYS)[number],
-    PaySiteKey
-> = true;
-export const PAY_LINK_STATUSES_MATCH_CONTRACT: AssertSame<
-    (typeof PAY_LINK_STATUSES)[number],
-    PayLinkStatus
-> = true;

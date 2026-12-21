@@ -77,6 +77,12 @@ export interface InvoiceWordCoreExecuteOptions {
      * договоров одной генерации повторить номер.
      */
     numberOffset?: number;
+    /**
+     * Шаблон, который вызывающий уже подобрал: сборка не подбирает его
+     * заново. `null` — шаблона нет (причина «нет шаблона»); не задан —
+     * шаблон подбирается как обычно.
+     */
+    template?: InvoiceTemplate | null;
 }
 
 @Injectable()
@@ -99,11 +105,21 @@ export class InvoiceWordCoreGenerateService {
         return Boolean(await this.invoiceTemplateSource.resolve(dto));
     }
 
+    /** Шаблон счёта запроса: явный `invoiceTemplateId` или подбор по порталу. */
+    async resolveTemplate(
+        dto: InvoiceBuildRequest,
+    ): Promise<InvoiceTemplate | null> {
+        return this.invoiceTemplateSource.resolve(dto);
+    }
+
     async execute(
         dto: InvoiceBuildRequest,
         options: InvoiceWordCoreExecuteOptions = {},
     ): Promise<InvoiceWordCoreExecuteResult> {
-        const template = await this.invoiceTemplateSource.resolve(dto);
+        const template =
+            options.template !== undefined
+                ? options.template
+                : await this.invoiceTemplateSource.resolve(dto);
         const savedResults: InvoiceWordCoreGenerateResult[] = [];
         if (!template) {
             return {

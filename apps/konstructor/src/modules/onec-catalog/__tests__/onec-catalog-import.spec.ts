@@ -150,6 +150,32 @@ describe('автоподбор соответствий', () => {
         );
     });
 
+    it('«+» значим: «Классик» и «Классик +» различаются, «Классик+» и «Классик +» совпадают', () => {
+        expect(normalizeOnecName('Классик')).toBe('классик');
+        expect(normalizeOnecName('Классик +')).toBe('plus классик');
+        expect(normalizeOnecName('Классик+')).toBe(
+            normalizeOnecName('Классик +'),
+        );
+        expect(normalizeOnecName('Гарант-Классик+')).toBe(
+            normalizeOnecName('ГАРАНТ-Классик +'),
+        );
+        expect(normalizeOnecName('Классик')).not.toBe(
+            normalizeOnecName('Классик +'),
+        );
+        // без «+» прежняя нормализация не меняется
+        expect(normalizeOnecName('Гарант-Бухгалтер;')).toBe('бухгалтер');
+    });
+
+    it('подсказки различают пару «X» и «X +»', () => {
+        const items = [
+            stored({ itemKey: 'k', name: 'ГАРАНТ-Классик' }),
+            stored({ itemKey: 'kp', name: 'ГАРАНТ-Классик +' }),
+        ];
+        expect(suggestByName(['Гарант-Классик'], items)?.itemKey).toBe('k');
+        expect(suggestByName(['Гарант-Классик+'], items)?.itemKey).toBe('kp');
+        expect(suggestByName(['Классик +'], items)?.itemKey).toBe('kp');
+    });
+
     it('подсказка только при единственном совпадении', () => {
         const items = [
             stored({ itemKey: 'a', name: 'ГАРАНТ-Бухгалтер' }),

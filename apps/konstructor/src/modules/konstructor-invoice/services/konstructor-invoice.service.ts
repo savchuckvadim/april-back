@@ -1,6 +1,15 @@
-import { Injectable, Logger } from '@nestjs/common';
+import {
+    ConflictException,
+    Injectable,
+    Logger,
+    NotFoundException,
+} from '@nestjs/common';
+import { UserInputException } from '@lib/core/filters/user-input.exception';
 import { PageSlice, PageWindow } from '@lib/shared';
-import { ProviderService } from '@lib/portal-lib/konstructor/provider';
+import {
+    ProviderService,
+    type RqEntity,
+} from '@lib/portal-lib/konstructor/provider';
 import {
     EnumPortalAppCode,
     PortalAppSettingsService,
@@ -10,6 +19,8 @@ import {
     AllocationRelease,
     INVOICE_SET_KIND,
     InvoiceAllocation,
+    InvoiceActionFlags,
+    InvoiceActionResult,
     InvoiceAllocationInput,
     InvoiceDealGroup,
     InvoiceFilter,
@@ -22,11 +33,24 @@ import {
 import { fingerprintInvoice } from '../lib/invoice-fingerprint';
 import { describeJournalWrite } from '../lib/describe-journal-write';
 import { groupInvoiceDeal } from '../lib/group-invoice-deal';
+import {
+    describeActionDenial,
+    resolveInvoiceActions,
+} from '../lib/invoice-actions';
 import { InvoicesIssuedEvent } from '../events/invoice-issued.event';
+import { InvoiceSideEffectsService } from './invoice-side-effects.service';
+
+const REMOVE_WITH_PAY_LINK_MESSAGE =
+    'По счёту выдана ссылка на оплату: удалить его нельзя, только аннулировать';
+
+/** Предупреждение об аннулировании счёта с выданной ссылкой на оплату. */
+export const payLinkStillWorks = (number: string): string =>
+    `По счёту № ${number} выдана ссылка на оплату, она продолжает работать: предупредите клиента.`;
 
 /**
  * Журнал выданных счетов: запись при сборке счёта и поиск при оплате.
- * Пишется только на порталах, где в админке включены «Счета и оплаты из 1С».
+ * Пишется только на порталах, где включена хотя бы одна настройка: «Счета в
+ * конструкторе: журнал и вкладка» или «Счета и оплаты из 1С».
  *
  * Запись журнала не должна ронять формирование документа: счёт клиенту важнее
  * строки в журнале. Поэтому сбой записи превращается в предупреждение в лог и
@@ -41,25 +65,47 @@ export class KonstructorInvoiceService {
         private readonly repository: KonstructorInvoiceRepository,
         private readonly appSettings: PortalAppSettingsService,
         private readonly providers: ProviderService,
+        private readonly sideEffects: InvoiceSideEffectsService,
     ) {}
 
     /**
-     * Включены ли на портале счета и оплаты из 1С (настройка конструктора
-     * `onec_invoices_enabled` в админке). Настройка не прочиталась — считаем
-     * выключенным: журнал не пишется, генерация идёт как обычно.
+     * Работает ли на портале журнал счетов (и сторож номера): включена хотя
+     * бы одна из настроек конструктора `konstructor_invoices_enabled` («Счета
+     * в конструкторе») или `onec_invoices_enabled` («Счета и оплаты из 1С»).
+     * Настройка не прочиталась — считаем выключенным: журнал не пишется,
+     * генерация идёт как обычно.
      */
     async isEnabled(domain: string): Promise<boolean> {
+        const flags = await this.readFlags(domain);
+        return flags.konstructor || flags.onec;
+    }
+
+    /**
+     * Открыт ли 1С доступ к счетам и оплатам: строго настройка
+     * `onec_invoices_enabled`. Журнал, включённый для вкладки «Счета», 1С
+     * ничего не открывает.
+     */
+    async isOnecEnabled(domain: string): Promise<boolean> {
+        return (await this.readFlags(domain)).onec;
+    }
+
+    private async readFlags(
+        domain: string,
+    ): Promise<{ konstructor: boolean; onec: boolean }> {
         try {
             const settings = await this.appSettings.resolve(
                 domain,
                 EnumPortalAppCode.konstructor,
             );
-            return Boolean(settings.onecInvoicesEnabled);
+            return {
+                konstructor: Boolean(settings.konstructorInvoicesEnabled),
+                onec: Boolean(settings.onecInvoicesEnabled),
+            };
         } catch (error) {
             this.logger.warn(
-                `${domain}: настройка «Счета и оплаты из 1С» не прочитана, журнал счетов пропущен: ${error instanceof Error ? error.message : String(error)}`,
+                `${domain}: настройки счетов не прочитаны, журнал счетов пропущен: ${error instanceof Error ? error.message : String(error)}`,
             );
-            return false;
+            return { konstructor: false, onec: false };
         }
     }
 
@@ -122,7 +168,7 @@ export class KonstructorInvoiceService {
         // функционал включается по порталу в админке
         if (!(await this.isEnabled(event.domain))) {
             this.logger.log(
-                `${event.domain}: журнал счетов выключен («Счета и оплаты из 1С»), ${event.invoices.length} счетов сделки ${event.dealId} не записано`,
+                `${event.domain}: журнал счетов выключен (ни «Счета в конструкторе», ни «Счета и оплаты из 1С»), ${event.invoices.length} счетов сделки ${event.dealId} не записано`,
             );
             return [];
         }
@@ -145,6 +191,18 @@ export class KonstructorInvoiceService {
             return [];
         }
 
+        return this.registerIssuedWithRefs(event, refs);
+    }
+
+    /**
+     * Запись счетов события, когда портал и реквизиты поставщика уже
+     * известны вызывающему (ручка «только счёт» находит их один раз на
+     * запрос). Признак журнала и поставщика здесь заново не читаются.
+     */
+    async registerIssuedWithRefs(
+        event: InvoicesIssuedEvent,
+        refs: InvoiceProviderRefs,
+    ): Promise<IssuedInvoice[]> {
         this.logger.log(
             `${event.domain}: пишу в журнал ${event.invoices.length} счетов сделки ${event.dealId} (поставщик ${event.providerId}, реквизиты ${refs.providerRqId}): ${event.invoices.map(draft => draft.number).join(', ')}`,
         );
@@ -155,7 +213,7 @@ export class KonstructorInvoiceService {
                 ...refs,
                 domain: event.domain,
                 dealId: event.dealId,
-                variantSmartId: event.variantSmartId,
+                variantSmartId: draft.variantSmartId ?? event.variantSmartId,
                 userId: event.userId,
                 issuedAt: event.issuedAt,
             });
@@ -181,6 +239,17 @@ export class KonstructorInvoiceService {
         if (!portalId || !rq) {
             return null;
         }
+        return this.refsOf(portalId, rq);
+    }
+
+    /**
+     * Ссылки журнала по реквизитам поставщика, которые вызывающий уже
+     * прочитал (список поставщиков портала): без повторного запроса в базу.
+     */
+    refsOf(
+        portalId: number,
+        rq: Pick<RqEntity, 'id' | 'fullname' | 'name' | 'inn'>,
+    ): InvoiceProviderRefs {
         return {
             portalId,
             providerRqId: rq.id,
@@ -293,8 +362,111 @@ export class KonstructorInvoiceService {
         return this.repository.findActiveAllocationsByOperation(operationId);
     }
 
-    async markCancelled(id: string): Promise<IssuedInvoice | null> {
-        return this.repository.markCancelled(id);
+    /** Счёт сделки с действиями, которые менеджеру доступны сейчас. */
+    async findByDeal(
+        portalId: number,
+        dealId: number,
+        variantSmartId?: number | null,
+    ): Promise<Array<{ invoice: IssuedInvoice; actions: InvoiceActionFlags }>> {
+        const invoices = await this.repository.findByDeal(
+            portalId,
+            dealId,
+            variantSmartId,
+        );
+        // следы оплат по всем счетам сделки разом, не по запросу на счёт
+        const footprint = await this.repository.findPaymentFootprint(
+            invoices.map(invoice => invoice.id),
+        );
+        return invoices.map(invoice => ({
+            invoice,
+            actions: resolveInvoiceActions(
+                invoice,
+                footprint.active.has(invoice.id),
+                footprint.history.has(invoice.id),
+            ),
+        }));
+    }
+
+    /** Id портала по домену; null — такого портала нет. */
+    async findPortalId(domain: string): Promise<number | null> {
+        return this.repository.findPortalId(domain);
+    }
+
+    /** Действия, доступные по одному счёту сейчас. */
+    async actionsOf(invoice: IssuedInvoice): Promise<InvoiceActionFlags> {
+        const footprint = await this.repository.findPaymentFootprint([
+            invoice.id,
+        ]);
+        return resolveInvoiceActions(
+            invoice,
+            footprint.active.has(invoice.id),
+            footprint.history.has(invoice.id),
+        );
+    }
+
+    /** Действия над счётом без побочных эффектов: итог репозитория как есть или 404 / 409. */
+    private unwrap(result: InvoiceActionResult): IssuedInvoice {
+        if (result.ok) {
+            return result.invoice;
+        }
+        const text = describeActionDenial(
+            result.denial,
+            result.invoice?.number ?? '',
+        );
+        if (!result.invoice) {
+            throw new NotFoundException(text);
+        }
+        throw new ConflictException(text);
+    }
+
+    /**
+     * Аннулировать счёт. Нельзя при оплате и активных долях платежей (409).
+     * В таймлайн сделки уходит комментарий; его сбой действие не отменяет.
+     */
+    async cancel(id: string, userId: number | null): Promise<IssuedInvoice> {
+        const invoice = this.unwrap(await this.repository.cancel(id, userId));
+        const linked = (await this.payLinkedIds([id])).has(id);
+        if (linked) {
+            await this.sideEffects.commentOnDeal(
+                invoice,
+                'cancelled',
+                userId,
+                payLinkStillWorks(invoice.number),
+            );
+        } else {
+            await this.sideEffects.commentOnDeal(invoice, 'cancelled', userId);
+        }
+        return invoice;
+    }
+
+    /** Какие из счетов имеют выданную ссылку на оплату. */
+    async payLinkedIds(ids: readonly string[]): Promise<Set<string>> {
+        return this.repository.findPayLinkedIds(ids);
+    }
+
+    /** Вернуть аннулированный счёт в работу. Неаннулированный — 409. */
+    async restore(id: string, userId: number | null): Promise<IssuedInvoice> {
+        const invoice = this.unwrap(await this.repository.restore(id));
+        await this.sideEffects.commentOnDeal(invoice, 'restored', userId);
+        return invoice;
+    }
+
+    /**
+     * Удалить аннулированный счёт без активных долей: строка журнала, файл на
+     * Диске (если известен id) и комментарий в сделке. Сбой Диска и таймлайна
+     * удаление не отменяет.
+     */
+    async remove(id: string, userId: number | null): Promise<IssuedInvoice> {
+        // ссылка на оплату продолжает принимать деньги: счёт с ней не удаляется
+        if ((await this.payLinkedIds([id])).has(id)) {
+            throw new UserInputException(REMOVE_WITH_PAY_LINK_MESSAGE, {
+                code: 'INVOICE_HAS_PAY_LINK',
+            });
+        }
+        const invoice = this.unwrap(await this.repository.remove(id));
+        await this.sideEffects.deleteDiskFile(invoice);
+        await this.sideEffects.commentOnDeal(invoice, 'removed', userId);
+        return invoice;
     }
 
     /**

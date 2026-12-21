@@ -19,7 +19,7 @@ export const INVOICE_STATUS = {
     partial: 'partial',
     /** Платежи 1С покрыли сумму счёта (с допуском в копейку). */
     paid: 'paid',
-    /** Оплату отменили в 1С. */
+    /** Счёт аннулирован менеджером; оплаты по нему нет. */
     cancelled: 'cancelled',
 } as const;
 
@@ -78,6 +78,8 @@ export interface IssuedInvoiceInput {
     readonly supplyTitle?: string | null;
     readonly rows?: readonly InvoiceRow[];
     readonly fileUrl?: string | null;
+    /** Id файла счёта на Диске Битрикса; Диск его не вернул — null. */
+    readonly diskFileId?: number | null;
     /**
      * Отпечаток состава (lib/invoice-fingerprint.ts): ключ версии под номером.
      * Не задан — сервис считает его по полям счёта.
@@ -125,9 +127,15 @@ export interface IssuedInvoice {
     readonly supplyTitle: string | null;
     readonly rows: readonly InvoiceRow[];
     readonly fileUrl: string | null;
+    /** Id файла счёта на Диске Битрикса; null — Диск id не вернул. */
+    readonly diskFileId: number | null;
     readonly status: InvoiceStatus;
     readonly paidAt: Date | null;
     readonly paidSum: number | null;
+    /** Когда счёт аннулировали; у счёта в работе null. */
+    readonly cancelledAt: Date | null;
+    /** Кто аннулировал (пользователь Битрикса). */
+    readonly cancelledByUserId: number | null;
     /** Отпечаток состава; у строк до 14.12 пуст и считается по полям строки. */
     readonly fingerprint: string | null;
     /** Порядковый номер версии под этим номером, с 1. */
@@ -164,6 +172,8 @@ export const JOURNAL_WRITE_OUTCOME = {
     created: 'created',
     /** Тот же номер и тот же состав: строка та же, обновлены файл и время. */
     same: 'same',
+    /** Тот же состав, а счёт был аннулирован: строка возвращена в работу. */
+    restored: 'restored',
     /** Номер уже был с другим составом: новая версия, прежние помечены заменёнными. */
     version: 'version',
 } as const;
@@ -224,6 +234,8 @@ export interface InvoiceFilter {
     /** Счета, выданные до этой даты включительно. */
     readonly to?: Date | null;
     readonly dealId?: number | null;
+    /** Вариант комплекта (элемент смарта «Варианты комплекта»). */
+    readonly variantSmartId?: number | null;
     readonly clientInn?: string | null;
     readonly clientType?: string | null;
     /** Номер счёта целиком. */
@@ -247,4 +259,47 @@ export interface InvoiceDealGroup {
     readonly paidCount: number;
     /** Свежие первыми. */
     readonly invoices: readonly IssuedInvoice[];
+}
+
+/** Почему действие над счётом отклонено. */
+export const INVOICE_ACTION_DENIAL = {
+    /** Такого счёта нет. */
+    notFound: 'not_found',
+    /** По счёту есть оплата или активные доли платежей 1С. */
+    hasPayments: 'has_payments',
+    /** У счёта есть история оплат (доли, в том числе снятые, или операции 1С): удалять нельзя. */
+    hasHistory: 'has_history',
+    /** Счёт уже аннулирован. */
+    alreadyCancelled: 'already_cancelled',
+    /** Счёт не аннулирован: вернуть или удалить можно только аннулированный. */
+    notCancelled: 'not_cancelled',
+} as const;
+
+export type InvoiceActionDenial =
+    (typeof INVOICE_ACTION_DENIAL)[keyof typeof INVOICE_ACTION_DENIAL];
+
+/** Итог аннулирования, возврата или удаления счёта. */
+export type InvoiceActionResult =
+    | { readonly ok: true; readonly invoice: IssuedInvoice }
+    | {
+          readonly ok: false;
+          readonly denial: InvoiceActionDenial;
+          /** Счёт, которому отказали; для отказа «не найден» его нет. */
+          readonly invoice?: IssuedInvoice;
+      };
+
+/**
+ * Следы оплат по счетам: у каких есть активные доли платежей и у каких есть
+ * любая история (доли активные и снятые, операции 1С со ссылкой на счёт).
+ */
+export interface InvoicePaymentFootprint {
+    readonly active: ReadonlySet<string>;
+    readonly history: ReadonlySet<string>;
+}
+
+/** Что менеджеру можно сделать со счётом сейчас. */
+export interface InvoiceActionFlags {
+    readonly canCancel: boolean;
+    readonly canRestore: boolean;
+    readonly canRemove: boolean;
 }

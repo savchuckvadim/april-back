@@ -7,6 +7,7 @@ jest.mock('@react-pdf/renderer', () =>
 );
 
 import { ConfigService } from '@nestjs/config';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Test } from '@nestjs/testing';
 import { FileLinkService } from '@lib/core/file-link/file-link.service';
 import { StorageService } from '@lib/core/storage/storage.service';
@@ -16,6 +17,14 @@ import { SupplyDto } from '@app/konstructor/dto/supply.dto';
 import { ClientTypeEnum } from '@app/konstructor/document-generate/type/client.type';
 import { SupplyPayloadEnricherService } from '@app/konstructor/document-generate/supply/supply-payload-enricher.service';
 import { ComplectVariantOfferStageService } from '@app/konstructor/modules/complect-variant-lifecycle/services/complect-variant-offer-stage.service';
+import { InvoiceNumberGuardService } from '@app/konstructor/modules/invoice-number-guard';
+import type { InvoiceNumberDecision } from '@app/konstructor/modules/invoice-number-guard';
+import { makeNumberGuardMock } from '@app/konstructor/modules/invoice-number-guard/__tests__/fixtures/number-guard.mock';
+import {
+    KONSTRUCTOR_INVOICES_ISSUED,
+    type InvoicesIssuedEvent,
+} from '@app/konstructor/modules/konstructor-invoice';
+import { InvoiceIssuedPublisherService } from '@app/konstructor/modules/invoice-issue';
 import { SalesDocumentFlowService } from '@app/konstructor/modules/sales-document-flow/services/sales-document-flow.service';
 import { ComplectModeEnum } from '@app/konstructor/modules/inner-deal/type/complect-composition.type';
 import { InvoiceDataDto } from '@app/konstructor/offer-word/dto/offer-word-generate-request.dto';
@@ -89,6 +98,8 @@ interface SetupOptions {
     bitrix?: 'ok' | 'invoice-fallback';
     /** наборы, из которых собираются счета; по умолчанию один основной */
     prices?: Array<ReturnType<typeof priceOf>>;
+    /** решение сторожа номера; по умолчанию номер остаётся как есть */
+    guard?: InvoiceNumberDecision;
 }
 
 const setup = async ({
@@ -98,7 +109,10 @@ const setup = async ({
     images = 'ok',
     bitrix = 'ok',
     prices = [priceOf('general', 0)],
+    guard,
 }: SetupOptions = {}) => {
+    const emit = jest.fn<boolean, [string, unknown]>(() => true);
+    const numberGuard = makeNumberGuardMock(guard);
     const build = jest.fn<Promise<OfferPdfDocumentModel>, [unknown]>(() =>
         Promise.resolve(createOfferPdfModelFixture()),
     );
@@ -147,6 +161,12 @@ const setup = async ({
                 type: document.type,
             })),
             files: [],
+            // id файла на Диске: у счёта, оставшегося ссылкой на сервер, его нет
+            diskFileIds: data.documents.map((document, index) =>
+                bitrix === 'invoice-fallback' && document.type === 'invoice'
+                    ? null
+                    : 500 + index + 1,
+            ),
         }),
     );
     const sendDocumentToBitrix = jest.fn<
@@ -242,11 +262,14 @@ const setup = async ({
             },
             { provide: ProviderService, useValue: { findById: findProvider } },
             { provide: ProviderImageService, useValue: { loadContents } },
+            { provide: InvoiceNumberGuardService, useValue: numberGuard },
+            { provide: EventEmitter2, useValue: { emit } },
             // поток продаж: запросы без salesFlow, событие не ставится
             {
                 provide: SalesDocumentFlowService,
                 useValue: { publish: jest.fn(() => Promise.resolve(false)) },
             },
+            InvoiceIssuedPublisherService,
         ],
     }).compile();
 
@@ -262,7 +285,17 @@ const setup = async ({
         invoiceRender,
         createPublicLink,
         readFile,
+        emit,
+        numberGuard,
     };
+};
+
+/** Событие «счета выданы», брошенное генерацией. */
+const issuedEventOf = (emit: jest.Mock): InvoicesIssuedEvent | undefined => {
+    const call = (emit.mock.calls as Array<[string, InvoicesIssuedEvent]>).find(
+        ([name]) => name === KONSTRUCTOR_INVOICES_ISSUED,
+    );
+    return call?.[1];
 };
 
 const invoiceData = (over: Partial<InvoiceDataDto> = {}): InvoiceDataDto =>
@@ -367,6 +400,94 @@ describe('генерация PDF-КП: счёт', () => {
         expect(result.savedToDeal).toBe(true);
         expect(result.dealMessage).toBeNull();
         expect(result.warnings).toEqual([]);
+    });
+
+    it('сторож номера оставил номер — счёт и ответ с прежним номером, предупреждений нет', async () => {
+        const ctx = await setup();
+        const result = await ctx.service.generate(requestWithInvoice());
+
+        expect(ctx.numberGuard.decide).toHaveBeenCalledTimes(1);
+        expect(result.invoiceNumber).toBe('15');
+        const [request] = ctx.getInvoiceRenderData.mock.calls[0];
+        expect(request.invoice?.invoiceNumber).toBe('15');
+        expect(result.warnings).toEqual([]);
+    });
+
+    it('сторож вернул новый номер — он в ответе, в данных счёта и в предупреждении', async () => {
+        const warning = 'Номер 15 занят другим составом, счёт выдан под 16';
+        const ctx = await setup({
+            guard: {
+                number: '16',
+                renumbered: true,
+                previousNumber: '15',
+                warning,
+            },
+        });
+        const result = await ctx.service.generate(requestWithInvoice());
+
+        expect(result.invoiceNumber).toBe('16');
+        const [request] = ctx.getInvoiceRenderData.mock.calls[0];
+        expect(request.invoice?.invoiceNumber).toBe('16');
+        expect(result.warnings).toContain(warning);
+    });
+
+    const renumbered = {
+        number: '16',
+        renumbered: true,
+        previousNumber: '15',
+        warning: null,
+    };
+
+    it('новый номер пишется в поле сделки после записи счёта в сделку', async () => {
+        const ctx = await setup({ guard: renumbered });
+        await ctx.service.generate(requestWithInvoice());
+
+        expect(ctx.numberGuard.writeDealNumber).toHaveBeenCalledWith(
+            'test.bitrix24.ru',
+            expect.anything(),
+            '16',
+        );
+        expect(ctx.saveDocuments.mock.invocationCallOrder[0]).toBeLessThan(
+            ctx.numberGuard.writeDealNumber.mock.invocationCallOrder[0],
+        );
+    });
+
+    it('счёт не собрался: новый номер в поле сделки не пишется', async () => {
+        const ctx = await setup({ guard: renumbered, renderData: 'fails' });
+        await ctx.service.generate(requestWithInvoice());
+
+        expect(ctx.numberGuard.writeDealNumber).not.toHaveBeenCalled();
+    });
+
+    it('номер сторож оставил: в поле сделки ничего не пишется', async () => {
+        const ctx = await setup();
+        await ctx.service.generate(requestWithInvoice());
+
+        expect(ctx.numberGuard.writeDealNumber).not.toHaveBeenCalled();
+    });
+
+    it('журнал: у счёта вариант открытого участника и id файла на Диске', async () => {
+        const ctx = await setup();
+        await ctx.service.generate(
+            requestWithInvoice({
+                variants: [variantOf('Юрист', 11), variantOf('Бухгалтер', 12)],
+                composition: compositionOf(ComplectModeEnum.COMPARE),
+            }),
+        );
+
+        const event = issuedEventOf(ctx.emit);
+        expect(event?.invoices).toHaveLength(1);
+        expect(event?.invoices[0].variantSmartId).toBe(11);
+        // КП идёт первым документом (id 501), счёт вторым
+        expect(event?.invoices[0].diskFileId).toBe(502);
+    });
+
+    it('журнал: Диск не принял файл счёта — diskFileId null, ссылка на сервер', async () => {
+        const ctx = await setup({ bitrix: 'invoice-fallback' });
+        await ctx.service.generate(requestWithInvoice());
+
+        const event = issuedEventOf(ctx.emit);
+        expect(event?.invoices[0].diskFileId).toBeNull();
     });
 
     it('в сделку КП уходит с типом offer, счёт с типом invoice и именем «Счёт_<номер>», одним обращением и одним комментарием таймлайна', async () => {

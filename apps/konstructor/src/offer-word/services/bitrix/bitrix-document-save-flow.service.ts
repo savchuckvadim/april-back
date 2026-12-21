@@ -38,6 +38,11 @@ export interface IDocumentSaveFlowResult<
     portalFolderId: number | null;
     documents: IResultDocumentLink<T>[];
     files: [string, string][];
+    /**
+     * Id файла на Диске Битрикса для каждого документа по порядку; null —
+     * файл не загрузился. Нужен журналу счетов: по id файл можно удалить.
+     */
+    diskFileIds?: Array<number | null>;
 }
 
 /** Файл для папки на Диске: содержимое в base64 или буфером. */
@@ -107,6 +112,10 @@ export class BitrixDocumentSaveFlowService {
                 portalFolderId: Number(uploadedFiles[0]?.ID) || null,
                 documents,
                 files: filesForUpload,
+                diskFileIds: data.documents.map((_doc, index) => {
+                    const id = Number(uploadedFiles[index]?.ID);
+                    return Number.isInteger(id) && id > 0 ? id : null;
+                }),
             };
         } catch (error) {
             return this.handleFallback(data, error);
@@ -193,6 +202,7 @@ export class BitrixDocumentSaveFlowService {
                 ...(doc.diskName ? { diskName: doc.diskName } : {}),
             })),
             files: [],
+            diskFileIds: data.documents.map(() => null),
         };
     }
 

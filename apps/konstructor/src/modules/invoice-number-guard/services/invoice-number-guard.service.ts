@@ -4,7 +4,10 @@ import {
     CounterNumberService,
     CounterType,
 } from '@lib/portal-lib/konstructor/document-counter';
-import { KonstructorInvoiceService } from '@app/konstructor/modules/konstructor-invoice';
+import {
+    KonstructorInvoiceService,
+    type InvoiceProviderRefs,
+} from '@app/konstructor/modules/konstructor-invoice';
 import type { PlannedInvoice } from '@app/konstructor/offer-word/lib/invoice-plan.util';
 import {
     findNumberConflicts,
@@ -17,6 +20,16 @@ export const INVOICE_NUMBER_DEAL_FIELD = 'invoice_number';
 /** Сколько раз взять новый номер, если и он занят (ручные номера, запасной номер счётчика). */
 const MAX_RENUMBER_ATTEMPTS = 3;
 
+/**
+ * Журнал портала, уже прочитанный вызывающим: признак включения и реквизиты
+ * поставщика. С ним сторож не читает их заново (ручка «только счёт» держит
+ * их в контексте запроса).
+ */
+export interface InvoiceJournalContext {
+    readonly enabled: boolean;
+    readonly refs: InvoiceProviderRefs | null;
+}
+
 /** Что известно о генерации до сборки счетов. */
 export interface InvoiceNumberRequest {
     readonly domain: string;
@@ -27,6 +40,15 @@ export interface InvoiceNumberRequest {
     readonly baseNumber: string | null | undefined;
     /** Счета генерации с номерами и составом (план сборки). */
     readonly planned: readonly PlannedInvoice[];
+    /** Журнал портала, если вызывающий его уже прочитал. */
+    readonly journal?: InvoiceJournalContext;
+}
+
+/** Итог записи номера в поле сделки. */
+export interface DealNumberWrite {
+    readonly written: boolean;
+    /** Что произошло: «записано» или причина, почему нет. */
+    readonly reason: string;
 }
 
 /** Решение по номеру: с каким базовым номером собирать счета. */
@@ -59,10 +81,15 @@ const describeConflicts = (conflicts: readonly InvoiceNumberConflict[]) =>
  * выдан счётом с другим составом (менеджер пересобрал набор под тем же
  * номером или вписал занятый номер руками), сервер берёт следующий номер у
  * нумератора тех же реквизитов, тем же счётчиком, что экран КП. Новый номер
- * пишется в поле сделки и возвращается в ответе генерации.
+ * возвращается в ответе генерации.
  *
- * Работает на порталах с журналом счетов («Счета и оплаты из 1С»): без
- * журнала сверять не с чем. Любой сбой оставляет номер из запроса: счёт
+ * Решение и запись разделены: `decide` только решает и берёт номер у
+ * нумератора, а в поле сделки номер пишет `writeDealNumber`, и звать его
+ * нужно после того, как счёт собран и файл записан. Иначе сбой сборки оставил
+ * бы в сделке номер, под которым счёта нет.
+ *
+ * Работает на порталах с журналом счетов (включена «Счета в конструкторе» или
+ * «Счета и оплаты из 1С»): без журнала сверять не с чем. Любой сбой оставляет номер из запроса: счёт
  * клиенту важнее, журнал разведёт версии номера сам.
  */
 @Injectable()
@@ -97,13 +124,18 @@ export class InvoiceNumberGuardService {
         request: InvoiceNumberRequest,
         base: string,
     ): Promise<InvoiceNumberDecision> {
-        if (!(await this.invoices.isEnabled(request.domain))) {
+        const enabled =
+            request.journal?.enabled ??
+            (await this.invoices.isEnabled(request.domain));
+        if (!enabled) {
             return keep(base);
         }
-        const refs = await this.invoices.resolveProviderRefs(
-            request.domain,
-            request.providerId,
-        );
+        const refs = request.journal
+            ? request.journal.refs
+            : await this.invoices.resolveProviderRefs(
+                  request.domain,
+                  request.providerId,
+              );
         if (!refs) {
             return keep(base);
         }
@@ -139,18 +171,16 @@ export class InvoiceNumberGuardService {
             if (busy.length) {
                 continue;
             }
-            const dealWritten = await this.writeDealNumber(request, next);
             this.logger.log(
                 `${request.domain}: номер счёта ${base} занят другим составом — выдан новый № ${next} (сделка ${request.dealId}, реквизиты ${refs.providerRqId}, попытка ${attempt})` +
-                    `\nконфликт: ${describeConflicts(conflicts)}` +
-                    `\nполе сделки «${INVOICE_NUMBER_DEAL_FIELD}»: ${dealWritten}`,
+                    `\nконфликт: ${describeConflicts(conflicts)}`,
                 { telegram: true, domain: request.domain, onec: true },
             );
             return {
                 number: next,
                 renumbered: true,
                 previousNumber: base,
-                warning: `Состав счёта изменился, а № ${base} уже выдан с другим составом: счёт получил новый номер № ${next}. Номер записан в сделку.`,
+                warning: `Состав счёта изменился, а № ${base} уже выдан с другим составом: счёт получил новый номер № ${next}.`,
             };
         }
 
@@ -166,35 +196,68 @@ export class InvoiceNumberGuardService {
     }
 
     /**
-     * Новый номер — в поле сделки, как его пишет экран КП: при следующем
-     * открытии конструктор подставит его. Поля нет на портале или запись
-     * упала — номер остаётся в документе и в журнале, строка уходит в лог.
+     * Следующий номер нумератора реквизитов поставщика, когда менеджер номер
+     * не указал. `null` — у реквизитов нет счётчика счетов: выдавать номер
+     * нечем. Номер берётся до сборки и расходуется сразу: сбой сборки номер
+     * не возвращает.
      */
-    private async writeDealNumber(
-        request: InvoiceNumberRequest,
+    async allocate(refs: InvoiceProviderRefs): Promise<string | null> {
+        const next = await this.counter.getNextNumberIfConfigured(
+            refs.providerRqId,
+            CounterType.INVOICE,
+        );
+        return next?.trim() || null;
+    }
+
+    /**
+     * Номер — в поле сделки `invoice_number`, как его пишет экран КП: при
+     * следующем открытии конструктор подставит его. Звать после того, как
+     * счёт собран и записан в сделку. Поля нет на портале или запись упала:
+     * номер остаётся в документе и в журнале, причина возвращается и идёт
+     * в лог.
+     */
+    async writeDealNumber(
+        domain: string,
+        dealIdRaw: number | string | null | undefined,
         number: string,
-    ): Promise<string> {
-        const dealId = Number(request.dealId);
+    ): Promise<DealNumberWrite> {
+        const result = await this.tryWriteDealNumber(domain, dealIdRaw, number);
+        const text = `${domain}: номер счёта № ${number}, поле сделки «${INVOICE_NUMBER_DEAL_FIELD}» (сделка ${dealIdRaw}): ${result.reason}`;
+        if (result.written) {
+            this.logger.log(text);
+        } else {
+            this.logger.warn(text, { domain, onec: true });
+        }
+        return result;
+    }
+
+    private async tryWriteDealNumber(
+        domain: string,
+        dealIdRaw: number | string | null | undefined,
+        number: string,
+    ): Promise<DealNumberWrite> {
+        const dealId = Number(dealIdRaw);
         if (!Number.isInteger(dealId) || dealId <= 0) {
-            return 'сделки нет';
+            return { written: false, reason: 'сделки нет' };
         }
         try {
-            const { bitrix, PortalModel: portal } = await this.pbx.init(
-                request.domain,
-            );
+            const { bitrix, PortalModel: portal } = await this.pbx.init(domain);
             const field = portal.getEntityFieldByCode(
                 'deal',
                 INVOICE_NUMBER_DEAL_FIELD,
             );
             if (!field) {
-                return 'поля нет на портале';
+                return { written: false, reason: 'поля нет на портале' };
             }
             await bitrix.deal.update(dealId, {
                 [portal.getFieldBitrixId(field)]: number,
             });
-            return 'записано';
+            return { written: true, reason: 'записано' };
         } catch (error) {
-            return `не записано: ${error instanceof Error ? error.message : String(error)}`;
+            return {
+                written: false,
+                reason: `не записано: ${error instanceof Error ? error.message : String(error)}`,
+            };
         }
     }
 }

@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import type { InvoiceTemplate } from 'generated/prisma';
 import { IPreparedDocument } from '../../interface/document.interface';
 import { getInvoiceDocumentProductName } from '../../lib/get-invoice-document-product-name';
 import { getInvoiceDiskName } from '../../lib/document-disk-name.util';
@@ -20,6 +21,8 @@ export interface InvoiceDocumentsBuildOptions {
      * номер (первый счёт N, следующие N-1, N-2…).
      */
     numberOffset?: number;
+    /** Шаблон, уже подобранный вызывающим: сборка не подбирает его заново. */
+    template?: InvoiceTemplate | null;
 }
 
 export interface InvoiceDocumentsBuildResult {
@@ -55,21 +58,33 @@ export class InvoiceDocumentsBuildService {
     async plan(
         dto: InvoiceBuildRequest,
         numberOffset = 0,
+        template?: InvoiceTemplate | null,
     ): Promise<PlannedInvoice[]> {
-        if (!(await this.invoiceGenerateService.hasTemplate(dto))) {
+        const hasTemplate =
+            template !== undefined
+                ? Boolean(template)
+                : await this.invoiceGenerateService.hasTemplate(dto);
+        if (!hasTemplate) {
             return [];
         }
         return planInvoiceMetas(dto, numberOffset);
+    }
+
+    /** Шаблон счёта запроса: один подбор на запрос, дальше его передают в `plan` и `build`. */
+    async resolveTemplate(
+        dto: InvoiceBuildRequest,
+    ): Promise<InvoiceTemplate | null> {
+        return this.invoiceGenerateService.resolveTemplate(dto);
     }
 
     async build(
         dto: InvoiceBuildRequest,
         options: InvoiceDocumentsBuildOptions,
     ): Promise<InvoiceDocumentsBuildResult> {
-        const { year, isPdf, numberOffset = 0 } = options;
+        const { year, isPdf, numberOffset = 0, template } = options;
         const invoiceCoreResult = await this.invoiceGenerateService.execute(
             dto,
-            { numberOffset },
+            { numberOffset, ...(template !== undefined ? { template } : {}) },
         );
         const results: IPreparedDocument[] = [];
 

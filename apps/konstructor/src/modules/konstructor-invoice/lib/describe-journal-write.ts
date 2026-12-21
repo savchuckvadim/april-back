@@ -61,6 +61,9 @@ export const describeJournalWrite = (result: JournalWriteResult): string => {
                 : '')
         );
     }
+    if (outcome === JOURNAL_WRITE_OUTCOME.restored) {
+        return `тот же состав, аннулированный счёт возвращён в работу: ${head} (v${invoice.version}, ${invoice.id})`;
+    }
     const [latest] = previous;
     const changes = latest ? changesBetween(latest, invoice) : [];
     const paidBefore = previous.filter(

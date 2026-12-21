@@ -90,75 +90,6 @@
   },
   "components": {
     "schemas": {
-      "PaymentSucceededWebhookPayload": {
-        "properties": {
-          "event": {
-            "type": "string",
-            "const": "payment.succeeded",
-            "title": "Event",
-            "description": "Тип события уведомления об оплате",
-            "default": "payment.succeeded"
-          },
-          "external_id": {
-            "type": "string",
-            "title": "External Id",
-            "description": "Уникальный внешний ID оплаченного счёта"
-          },
-          "deal_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Deal Id",
-            "description": "ID сделки в Битрикс24 (если был передан при создании ссылки)"
-          },
-          "site_key": {
-            "type": "string",
-            "enum": [
-              "april",
-              "kavkaz"
-            ],
-            "title": "Site Key",
-            "description": "Ключ организации ('april' или 'kavkaz')"
-          },
-          "invoice_number": {
-            "type": "string",
-            "title": "Invoice Number",
-            "description": "Номер счёта"
-          },
-          "amount": {
-            "type": "number",
-            "exclusiveMinimum": 0,
-            "title": "Amount",
-            "description": "Оплаченная сумма в рублях"
-          },
-          "paid_at": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Paid At",
-            "description": "Дата и время подтверждения оплаты в формате ISO 8601 (UTC)"
-          },
-          "yookassa_payment_id": {
-            "type": "string",
-            "title": "Yookassa Payment Id",
-            "description": "Идентификатор платежа в ЮKassa"
-          }
-        },
-        "type": "object",
-        "required": [
-          "external_id",
-          "site_key",
-          "invoice_number",
-          "amount",
-          "paid_at",
-          "yookassa_payment_id"
-        ],
-        "title": "PaymentSucceededWebhookPayload"
-      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -172,45 +103,124 @@
         "type": "object",
         "title": "HTTPValidationError"
       },
-      "ValidationError": {
+      "PayLinkBatchItemRequest": {
         "properties": {
-          "loc": {
-            "items": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "integer"
-                }
-              ]
-            },
-            "type": "array",
-            "title": "Location"
-          },
-          "msg": {
+          "external_id": {
             "type": "string",
-            "title": "Message"
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "External Id",
+            "description": "Уникальный внешний ID счёта для идемпотентности"
           },
-          "type": {
+          "deal_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deal Id",
+            "description": "ID сделки в Битрикс24 (опционально)"
+          },
+          "site_key": {
             "type": "string",
-            "title": "Error Type"
+            "enum": [
+              "april",
+              "kavkaz",
+              "ip"
+            ],
+            "title": "Site Key",
+            "description": "Ключ организации ('april' — ООО фирма «Апрель», 'kavkaz' — ООО «Гарант-Кавказ», 'ip' — ИП Савчук А.В.)"
           },
-          "input": {
-            "title": "Input"
+          "invoice_number": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Invoice Number",
+            "description": "Номер счёта"
           },
-          "ctx": {
-            "type": "object",
-            "title": "Context"
+          "amount": {
+            "type": "number",
+            "maximum": 10000000,
+            "exclusiveMinimum": 0,
+            "title": "Amount",
+            "description": "Сумма счёта в рублях (строго больше 0)"
+          },
+          "customer_email": {
+            "type": "string",
+            "format": "email",
+            "title": "Customer Email",
+            "description": "E-mail клиента для отправки фискального чека (ФФД 1.2)"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Description",
+            "description": "Описание счёта / назначение платежа"
           }
         },
         "type": "object",
         "required": [
-          "loc",
-          "msg",
-          "type"
+          "external_id",
+          "site_key",
+          "invoice_number",
+          "amount",
+          "customer_email",
+          "description"
         ],
-        "title": "ValidationError"
+        "title": "PayLinkBatchItemRequest"
+      },
+      "PayLinkBatchItemResponse": {
+        "properties": {
+          "external_id": {
+            "type": "string",
+            "title": "External Id",
+            "description": "Уникальный внешний ID счёта из запроса"
+          },
+          "token": {
+            "type": "string",
+            "title": "Token",
+            "description": "Уникальный короткий токен платёжной ссылки"
+          },
+          "pay_url": {
+            "type": "string",
+            "title": "Pay Url",
+            "description": "Публичный URL страницы оплаты счёта"
+          },
+          "qr_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Qr Url",
+            "description": "URL QR-кода СБП (при наличии; null, если QR формируется при переходе на pay_url)"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "paid"
+            ],
+            "title": "Status",
+            "description": "Текущий статус оплаты счёта ('pending' или 'paid')"
+          }
+        },
+        "type": "object",
+        "required": [
+          "external_id",
+          "token",
+          "pay_url",
+          "status"
+        ],
+        "title": "PayLinkBatchItemResponse"
       },
       "PayLinkBatchRequest": {
         "properties": {
@@ -272,24 +282,21 @@
         ],
         "title": "PayLinkBatchResponse"
       },
-      "PayLinkBatchItemResponse": {
+      "PaymentSucceededWebhookPayload": {
         "properties": {
+          "event": {
+            "type": "string",
+            "const": "payment.succeeded",
+            "title": "Event",
+            "description": "Тип события уведомления об оплате",
+            "default": "payment.succeeded"
+          },
           "external_id": {
             "type": "string",
             "title": "External Id",
-            "description": "Уникальный внешний ID счёта из запроса"
+            "description": "Уникальный внешний ID оплаченного счёта"
           },
-          "token": {
-            "type": "string",
-            "title": "Token",
-            "description": "Уникальный короткий токен платёжной ссылки"
-          },
-          "pay_url": {
-            "type": "string",
-            "title": "Pay Url",
-            "description": "Публичный URL страницы оплаты счёта"
-          },
-          "qr_url": {
+          "deal_id": {
             "anyOf": [
               {
                 "type": "string"
@@ -298,85 +305,40 @@
                 "type": "null"
               }
             ],
-            "title": "Qr Url",
-            "description": "URL QR-кода СБП (при наличии; null, если QR формируется при переходе на pay_url)"
-          },
-          "status": {
-            "type": "string",
-            "enum": [
-              "pending",
-              "paid"
-            ],
-            "title": "Status",
-            "description": "Текущий статус оплаты счёта ('pending' или 'paid')"
-          }
-        },
-        "type": "object",
-        "required": [
-          "external_id",
-          "token",
-          "pay_url",
-          "status"
-        ],
-        "title": "PayLinkBatchItemResponse"
-      },
-      "PayLinkBatchItemRequest": {
-        "properties": {
-          "external_id": {
-            "type": "string",
-            "maxLength": 128,
-            "minLength": 1,
-            "title": "External Id",
-            "description": "Уникальный внешний ID счёта для идемпотентности"
-          },
-          "deal_id": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 64
-              },
-              {
-                "type": "null"
-              }
-            ],
             "title": "Deal Id",
-            "description": "ID сделки в Битрикс24 (опционально)"
+            "description": "ID сделки в Битрикс24 (если был передан при создании ссылки)"
           },
           "site_key": {
             "type": "string",
             "enum": [
               "april",
-              "kavkaz"
+              "kavkaz",
+              "ip"
             ],
             "title": "Site Key",
-            "description": "Ключ организации ('april' — ООО фирма «Апрель», 'kavkaz' — ООО «Гарант-Кавказ»)"
+            "description": "Ключ организации ('april', 'kavkaz' или 'ip')"
           },
           "invoice_number": {
             "type": "string",
-            "maxLength": 64,
-            "minLength": 1,
             "title": "Invoice Number",
             "description": "Номер счёта"
           },
           "amount": {
             "type": "number",
-            "maximum": 10000000,
             "exclusiveMinimum": 0,
             "title": "Amount",
-            "description": "Сумма счёта в рублях (строго больше 0)"
+            "description": "Оплаченная сумма в рублях"
           },
-          "customer_email": {
+          "paid_at": {
             "type": "string",
-            "format": "email",
-            "title": "Customer Email",
-            "description": "E-mail клиента для отправки фискального чека (ФФД 1.2)"
+            "format": "date-time",
+            "title": "Paid At",
+            "description": "Дата и время подтверждения оплаты в формате ISO 8601 (UTC)"
           },
-          "description": {
+          "yookassa_payment_id": {
             "type": "string",
-            "maxLength": 255,
-            "minLength": 1,
-            "title": "Description",
-            "description": "Описание счёта / назначение платежа"
+            "title": "Yookassa Payment Id",
+            "description": "Идентификатор платежа в ЮKassa"
           }
         },
         "type": "object",
@@ -385,10 +347,50 @@
           "site_key",
           "invoice_number",
           "amount",
-          "customer_email",
-          "description"
+          "paid_at",
+          "yookassa_payment_id"
         ],
-        "title": "PayLinkBatchItemRequest"
+        "title": "PaymentSucceededWebhookPayload"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
       }
     },
     "securitySchemes": {

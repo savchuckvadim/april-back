@@ -9,13 +9,12 @@ import type {
     FindPartyOptions,
     OrganizationRequisites,
 } from './dadata.domain';
-import { DadataValidationError } from './dadata.errors';
+import { DadataBadResponseError, DadataValidationError } from './dadata.errors';
+import { isBankData, isPartyData } from './dadata.guards';
 import { mapBank, mapParty } from './dadata.mapper';
 import type {
-    DadataBankData,
     DadataFindBankRequest,
     DadataFindPartyRequest,
-    DadataPartyData,
     DadataSuggestPartyRequest,
 } from './dadata.types';
 import {
@@ -54,11 +53,15 @@ export class DadataClient {
     /** Банк по БИК; не найден — null. */
     async findBankByBic(bic: string): Promise<BankRequisites | null> {
         const body: DadataFindBankRequest = { query: assertBic(bic) };
-        const found = await this.transport.post<DadataBankData>(
+        const found = await this.transport.post(
             DADATA_ENDPOINTS.findBank,
             body,
         );
-        return found.length > 0 ? mapBank(found[0].data) : null;
+        for (const item of found) {
+            if (isBankData(item.data)) return mapBank(item.data);
+        }
+        if (found.length > 0) throw badRecords();
+        return null;
     }
 
     /** Подсказки организаций по названию/ИНН (для поля ввода). */
@@ -75,11 +78,11 @@ export class DadataClient {
             count: this.count(opts.count),
             ...(opts.type ? { type: opts.type } : {}),
         };
-        const found = await this.transport.post<DadataPartyData>(
+        const found = await this.transport.post(
             DADATA_ENDPOINTS.suggestParty,
             body,
         );
-        return found.map(item => mapParty(item.data));
+        return mapParties(found);
     }
 
     private async findParty(
@@ -92,15 +95,38 @@ export class DadataClient {
             ...(opts.kpp ? { kpp: assertKpp(opts.kpp) } : {}),
             ...(opts.type ? { type: opts.type } : {}),
         };
-        const found = await this.transport.post<DadataPartyData>(
+        const found = await this.transport.post(
             DADATA_ENDPOINTS.findParty,
             body,
         );
-        return found.map(item => mapParty(item.data));
+        return mapParties(found);
     }
 
+    /** Не число, NaN, ±Infinity — по умолчанию; иначе целая часть в пределах 1..300. */
     private count(value: number | undefined): number {
-        if (value === undefined) return DADATA_DEFAULT_COUNT;
+        if (typeof value !== 'number' || !Number.isFinite(value)) {
+            return DADATA_DEFAULT_COUNT;
+        }
         return Math.min(Math.max(Math.trunc(value), 1), DADATA_MAX_COUNT);
     }
+}
+
+const badRecords = () =>
+    new DadataBadResponseError(
+        'ответ не пуст, но ни одна запись не годна (возможно, DaData сменила формат)',
+    );
+
+/**
+ * Записи без обязательных полей (нет ИНН, неизвестный тип) пропускаются;
+ * если не годна ни одна из непустого ответа — это смена формата, не «не найдено».
+ */
+function mapParties(
+    found: readonly { data: unknown }[],
+): OrganizationRequisites[] {
+    const result: OrganizationRequisites[] = [];
+    for (const item of found) {
+        if (isPartyData(item.data)) result.push(mapParty(item.data));
+    }
+    if (found.length > 0 && result.length === 0) throw badRecords();
+    return result;
 }

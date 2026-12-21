@@ -2,6 +2,8 @@ import { Module } from '@nestjs/common';
 import { ScheduleModule } from '@nestjs/schedule';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 import { KonstructorInvoiceModule } from './modules/konstructor-invoice';
+import { KonstructorInvoiceApiModule } from './modules/konstructor-invoice-api';
+import { RequisitesLookupModule } from './modules/requisites-lookup';
 import { OnecExchangeModule } from './modules/onec-exchange/onec-exchange.module';
 import { VendorSettingsModule } from '@lib/portal-lib/store/vendor-settings/vendor-settings.module';
 import { ConfigModule } from '@nestjs/config';
@@ -100,6 +102,11 @@ import { DocumentTemplatePublicModule } from '@lib/portal-lib/konstructor/docume
         // выданы», журнал выданных счетов их слушает (konstructor-invoice).
         EventEmitterModule.forRoot(),
         KonstructorInvoiceModule,
+        // вкладка «Счета» конструктора: ручки konstructor/invoices/* (только
+        // здесь, не в admin: иначе контроллер попадёт в её Swagger)
+        KonstructorInvoiceApiModule,
+        // реквизиты клиента по ИНН и БИК (DaData): ручки konstructor/requisites/*
+        RequisitesLookupModule,
         // обмен с 1С бухгалтера: ручки onec/* и воркер оплат
         OnecExchangeModule,
         KonstructorModule,

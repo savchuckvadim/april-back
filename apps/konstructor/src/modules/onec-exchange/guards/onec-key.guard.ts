@@ -58,7 +58,7 @@ export class OnecKeyGuard implements CanActivate {
             );
             throw new UnauthorizedException('Неверный ключ обмена 1С');
         }
-        if (!(await this.invoices.isEnabled(portal.domain))) {
+        if (!(await this.invoices.isOnecEnabled(portal.domain))) {
             this.reject(
                 portal.domain,
                 head,

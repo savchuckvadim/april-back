@@ -1,4 +1,8 @@
-import { DADATA_SETTING_KEYS } from '../vendor-settings.dadata';
+import {
+    DADATA_API_KEY_KEY,
+    DADATA_SECRET_KEY_KEY,
+    DADATA_SETTING_KEYS,
+} from '../vendor-settings.dadata';
 import {
     VENDOR_SECRET_KEYS,
     VENDOR_SETTING_GROUP_INFO,
@@ -11,6 +15,13 @@ describe('реестр: DaData', () => {
             expect(vendorSettingOf(key).group).toBe('dadata');
         }
         expect(VENDOR_SETTING_GROUP_INFO.dadata.title).toContain('DaData');
+    });
+
+    it('кортеж ключей собран из именованных констант', () => {
+        expect([...DADATA_SETTING_KEYS]).toEqual([
+            DADATA_API_KEY_KEY,
+            DADATA_SECRET_KEY_KEY,
+        ]);
     });
 
     it('ключи хранятся зашифрованными', () => {

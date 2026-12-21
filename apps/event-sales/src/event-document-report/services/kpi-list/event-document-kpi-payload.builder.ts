@@ -75,8 +75,10 @@ export class EventDocumentKpiPayloadBuilder {
             values: {
                 event_date: this.ctx.documentCrmDateTime,
                 event_title: title,
+                // автор и соисполнитель: кто сформировал документ; KPI
+                // считается по ответственному: ответственный основной сделки
                 author: this.ctx.userId,
-                responsible: this.ctx.userId,
+                responsible: this.ctx.dealResponsibleId,
                 su: this.ctx.userId,
                 crm: this.crmLinks(),
                 crm_company: { n0: `CO_${this.ctx.companyId}` },

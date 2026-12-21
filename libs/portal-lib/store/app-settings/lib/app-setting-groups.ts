@@ -401,10 +401,25 @@ export const PORTAL_APP_SETTING_GROUPS = {
         links: [],
     },
     onec_invoices: {
-        title: 'Счета и оплаты из 1С',
+        title: 'Счета: журнал, вкладка и оплаты из 1С',
         description:
-            'Журнал выданных счетов конструктора и приём оплат из 1С ' +
-            'бухгалтера: оплата находит сделку и комплект по номеру счёта.',
+            'Журнал выданных счетов конструктора, вкладка «Счета» и приём ' +
+            'оплат из 1С бухгалтера: оплата находит сделку и комплект по ' +
+            'номеру счёта.',
+        links: [],
+    },
+    requisites_lookup: {
+        title: 'Реквизиты клиента по ИНН и БИК (DaData)',
+        description:
+            'Автозаполнение формы реквизитов клиента в конструкторе: ' +
+            'организация или ИП по ИНН и банк по БИК из открытых реестров.',
+        links: [],
+    },
+    invoice_pay_link: {
+        title: 'Ссылка на оплату счёта (СБП, физлица)',
+        description:
+            'Кнопка «Ссылка на оплату» во вкладке «Счета» конструктора: ' +
+            'постоянная ссылка СБП для счетов физических лиц.',
         links: [],
     },
     init_deal_rescue: {
@@ -596,7 +611,13 @@ const GROUP_RULES: Record<EnumPortalAppCode, readonly GroupRule[]> = {
     [EnumPortalAppCode.konstructor]: [
         { group: 'konstructor_features', codes: ['zakupki_enabled'] },
         { group: 'init_deal_rescue', prefixes: ['init_deal_rescue_'] },
-        { group: 'onec_invoices', prefixes: ['onec_invoices_'] },
+        { group: 'requisites_lookup', prefixes: ['requisites_lookup_'] },
+        { group: 'invoice_pay_link', prefixes: ['invoice_pay_link_'] },
+        {
+            group: 'onec_invoices',
+            codes: ['konstructor_invoices_enabled'],
+            prefixes: ['onec_invoices_'],
+        },
     ],
     [EnumPortalAppCode.skap]: [{ group: 'skap_import', prefixes: [''] }],
 };

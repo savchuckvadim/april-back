@@ -135,6 +135,12 @@ export class InfoblockDto implements IInfoblock {
     isFree: boolean;
     @ApiProperty({ description: 'Is La', type: Boolean })
     isLa: boolean;
+    @ApiProperty({
+        description:
+            'Отображается в выборе блоков. false — блок предлагается только у комплектов, в чьём составе по умолчанию он есть (например «Интернет-семинары» только у Юриста)',
+        type: Boolean,
+    })
+    isShowing: boolean;
 }
 export class InfoGroupsDto implements IInfoGroups {
     @ApiProperty({ description: 'Id', type: Number })

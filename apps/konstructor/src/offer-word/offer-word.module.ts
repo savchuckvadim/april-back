@@ -45,7 +45,7 @@ import { OfferWordMultiBuildService } from './multi/services/offer-word-multi-bu
 import { OfferWordMultiSupplyEnrichService } from './multi/services/offer-word-multi-supply-enrich.service';
 import { OfferWordMultiGenerateUseCase } from './multi/use-cases/offer-word-multi-generate.use-case';
 import { OfferGenerateMultiQueueService } from './multi/services/queue/offer-generate-multi-queue.service';
-import { SalesDocumentFlowModule } from '../modules/sales-document-flow/sales-document-flow.module';
+import { InvoiceIssueModule } from '../modules/invoice-issue';
 
 /**
  * Генерация КП: ручки, сервисы и постановка заданий в очередь.
@@ -73,8 +73,8 @@ import { SalesDocumentFlowModule } from '../modules/sales-document-flow/sales-do
         // подбор шаблона счёта по порталу, поставщику, клиенту и поставке
         DocumentTemplateModule,
         PBXModule,
-        // событие «документ сформирован» в поток продаж event-sales (КП v2)
-        SalesDocumentFlowModule,
+        // событие журнала «счета выданы» и поток продаж event-sales (КП v2)
+        InvoiceIssueModule,
         // номер счёта, занятый другим составом, меняется до сборки
         InvoiceNumberGuardModule,
     ],
@@ -123,6 +123,8 @@ import { SalesDocumentFlowModule } from '../modules/sales-document-flow/sales-do
         // Данные счёта (реквизиты, строки, итоги, номер) нужны и PDF-счёту
         // (offer-pdf): суммы считаются один раз на оба формата
         InvoiceRenderDataService,
+        // Сборка счетов (Word-шаблон портала) нужна и ручке «только счёт»
+        InvoiceDocumentsBuildService,
         // Зависимости процессоров из OfferWordWorkerModule
         OfferWordByTemplateGenerateUseCase,
         OfferWordMultiGenerateUseCase,

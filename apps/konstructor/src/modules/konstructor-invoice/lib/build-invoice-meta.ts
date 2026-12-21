@@ -11,6 +11,8 @@ export interface InvoiceMetaSource {
     } | null;
     readonly contractType?: string | null;
     readonly clientType?: string | null;
+    /** Вариант комплекта, по которому строится счёт. */
+    readonly variantSmartId?: number | null;
     readonly supply?: { name?: string | null } | null;
     /** Для снимка: менеджер, договор, срок оплаты, наполнение. */
     readonly manager?: unknown;
@@ -26,6 +28,11 @@ export interface InvoiceMetaSource {
 const trimmedOrNull = (value: string | null | undefined): string | null => {
     const trimmed = (value ?? '').trim();
     return trimmed ? trimmed : null;
+};
+
+const positiveIntOrNull = (value: unknown): number | null => {
+    const parsed = Number(value);
+    return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
 };
 
 /**
@@ -51,9 +58,11 @@ export const buildInvoiceMeta = (
     const total = set.total?.[0]?.price?.sum;
     // главная строка набора — комплект, как он назван в счёте
     const main = setRows[0];
+    const variantSmartId = positiveIntOrNull(source.variantSmartId);
 
     return {
         number,
+        ...(variantSmartId ? { variantSmartId } : {}),
         setKind,
         setIndex,
         sum:

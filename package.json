@@ -46,6 +46,7 @@
     "start:prod:bot": "node dist/apps/bot/main",
     "start:prod:bitrix-app-client": "node dist/apps/bitrix-app-client/main",
     "lint": "eslint \"{apps,libs,test}/**/*.ts\" --fix",
+    "april-connect:contract": "ts-node -T -r tsconfig-paths/register libs/april-connect/tools/fetch-contract.ts",
     "april-connect:types": "openapi-typescript libs/april-connect/openapi/pay.openapi.json -o libs/april-connect/src/generated/pay-api.generated.ts && prettier --write libs/april-connect/src/generated/pay-api.generated.ts",
     "test": "jest",
     "test:watch": "jest --watch",

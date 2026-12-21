@@ -1,6 +1,10 @@
 export { KonstructorInvoiceModule } from './konstructor-invoice.module';
-export { KonstructorInvoiceService } from './services/konstructor-invoice.service';
+export {
+    KonstructorInvoiceService,
+    payLinkStillWorks,
+} from './services/konstructor-invoice.service';
 export { KonstructorInvoiceRepository } from './repositories/konstructor-invoice.repository';
+export { InvoiceCancelledError } from './lib/invoice-cancelled.error';
 export { describeIssuedInvoice } from './lib/describe-issued-invoice';
 export {
     fingerprintInvoice,
@@ -23,10 +27,13 @@ export {
     type IssuedInvoiceDraft,
 } from './events/invoice-issued.event';
 export {
+    INVOICE_ACTION_DENIAL,
     INVOICE_SET_KIND,
     INVOICE_STATUS,
     JOURNAL_WRITE_OUTCOME,
     type AllocationRelease,
+    type InvoiceActionDenial,
+    type InvoiceActionFlags,
     type InvoiceAllocation,
     type InvoiceAllocationInput,
     type InvoicePaymentChange,

@@ -710,6 +710,7 @@ model Portal {
   portalUsers                    PortalUser[]
   telegramBindings               TelegramBinding[]
   konstructorInvoices            KonstructorInvoice[]
+  konstructorInvoicePayLinks     KonstructorInvoicePayLink[]
   onecPayments                   OnecPayment[]
   onecPaymentAllocations         OnecPaymentAllocation[]
   onecCatalogItems               OnecCatalogItem[]
@@ -788,15 +789,23 @@ model KonstructorInvoice {
   /// Замороженный состав счёта (версия 1): набор с ценами, получатель, менеджер, поставка, договор
   snapshot      Json?
   fileUrl       String? @map("file_url") @db.VarChar(1000)
+  /// Id файла счёта на Диске Битрикса (миграция 2026_12_16_120000); пусто, если Диск его не вернул
+  diskFileId    BigInt? @map("disk_file_id") @db.UnsignedBigInt
 
   /// 'issued' | 'partial' | 'paid' | 'cancelled'; partial и paid считаются по распределениям оплат
   status  String    @default("issued") @db.VarChar(16)
   paidAt  DateTime? @map("paid_at") @db.DateTime(0)
   paidSum Decimal?  @map("paid_sum") @db.Decimal(15, 2)
 
+  /// Когда счёт аннулировали (status = 'cancelled'); у возвращённого в работу пусто
+  cancelledAt       DateTime? @map("cancelled_at") @db.DateTime(0)
+  /// Кто аннулировал: пользователь Битрикса
+  cancelledByUserId Int?      @map("cancelled_by_user_id") @db.UnsignedInt
+
   portal   Portal        @relation(fields: [portalId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "konstructor_invoices_portal_id_foreign")
   payments    OnecPayment[]
   allocations OnecPaymentAllocation[]
+  payLinks    KonstructorInvoicePayLink[]
 
   @@unique([providerRqId, number, fingerprint], map: "konstructor_invoices_rq_number_fingerprint_unique")
   @@index([portalId, number], map: "konstructor_invoices_portal_number_index")
@@ -804,6 +813,41 @@ model KonstructorInvoice {
   @@index([portalId, clientInn], map: "konstructor_invoices_portal_id_client_inn_index")
   @@index([portalId, dealId], map: "konstructor_invoices_portal_id_deal_id_index")
   @@map("konstructor_invoices")
+}
+
+/// Ссылка на оплату счёта физлица на сервере оплат (миграция 2026_12_21_120000).
+///
+/// Одна строка на версию счёта и сервис ссылок: повторный запрос того же
+/// счёта обновляет её (почта, ответ сервиса). external_id — id версии счёта
+/// в журнале: по нему сервис оплат возвращает ту же ссылку при повторе.
+model KonstructorInvoicePayLink {
+  id        String    @id @db.Char(36)
+  createdAt DateTime? @map("created_at") @db.Timestamp(0)
+  updatedAt DateTime? @map("updated_at") @db.Timestamp(0)
+
+  portalId  BigInt @map("portal_id") @db.UnsignedBigInt
+  invoiceId String @map("invoice_id") @db.Char(36)
+
+  /// Сервис ссылок: 'april_connect'
+  provider        String  @db.VarChar(32)
+  /// Организация на сервере оплат: 'april' | 'kavkaz' | 'ip'
+  siteKey         String  @map("site_key") @db.VarChar(16)
+  externalId      String  @map("external_id") @db.VarChar(128)
+  payUrl          String  @map("pay_url") @db.VarChar(1000)
+  qrUrl           String? @map("qr_url") @db.VarChar(1000)
+  /// 'pending' | 'paid' | 'unknown': то, что вернул сервис при выдаче
+  status          String  @default("pending") @db.VarChar(16)
+  customerEmail   String  @map("customer_email") @db.VarChar(254)
+  /// Сумма, на которую выдана ссылка (остаток у частично оплаченного счёта)
+  amount          Decimal @db.Decimal(15, 2)
+  createdByUserId Int?    @map("created_by_user_id") @db.UnsignedInt
+
+  portal  Portal             @relation(fields: [portalId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "konstructor_invoice_pay_links_portal_id_foreign")
+  invoice KonstructorInvoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "konstructor_invoice_pay_links_invoice_id_foreign")
+
+  @@unique([invoiceId, provider], map: "konstructor_invoice_pay_links_invoice_provider_unique")
+  @@index([portalId], map: "konstructor_invoice_pay_links_portal_id_foreign")
+  @@map("konstructor_invoice_pay_links")
 }
 
 /// Оплата или отмена оплаты, пришедшая из 1С (миграция 2026_12_05_120000).
