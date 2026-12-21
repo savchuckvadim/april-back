@@ -182,7 +182,15 @@ describe('KpiDigestQueueProcessor: обычная задача при «Пере
                 opts: { attempts: 2 },
                 processedOn: Date.now(),
             }) as never;
-        return { processor, appCache, recounts, ws, job, api: mocks.api };
+        return {
+            processor,
+            appCache,
+            recounts,
+            ws,
+            job,
+            api: mocks.api,
+            pbx: mocks.pbx,
+        };
     };
 
     beforeEach(() => {
@@ -232,5 +240,29 @@ describe('KpiDigestQueueProcessor: обычная задача при «Пере
                 requestKey: `day|${DIGEST_DAY}|${DIGEST_DAY}|42`,
             }) as unknown,
         });
+    });
+
+    it('обычная задача упала, а пересчёт уже новее — без ретрая, error-конверта и «ошибки»', async () => {
+        const { processor, appCache, ws, job, pbx } = setup(() => true);
+        pbx.init.mockRejectedValueOnce(new Error('Битрикс недоступен'));
+
+        await expect(
+            processor.handleDigest(job(false)),
+        ).resolves.toBeUndefined();
+
+        expect(appCache.set).not.toHaveBeenCalled();
+        expect(ws.sendToClient).not.toHaveBeenCalled();
+    });
+
+    it('обычная задача упала, пересчёта нет — ошибка наружу (ретрай Bull)', async () => {
+        const { processor, job, pbx } = setup(() => false);
+        pbx.init.mockRejectedValueOnce(new Error('Битрикс недоступен'));
+        jest.spyOn(Logger.prototype, 'error').mockImplementation(
+            () => undefined,
+        );
+
+        await expect(processor.handleDigest(job(false))).rejects.toThrow(
+            'Битрикс недоступен',
+        );
     });
 });

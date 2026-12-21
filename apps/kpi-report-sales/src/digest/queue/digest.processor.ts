@@ -104,6 +104,10 @@ export class KpiDigestQueueProcessor {
         } catch (error) {
             // Остановлена «Пересчитать»: не сбой — без ретрая и error-конверта.
             if (error instanceof DigestSupersededError) return;
+            // Обычная задача упала, но её результат уже не итоговый (идёт
+            // пересчёт): ретрай читал бы Битрикс зря, error-конверт лёг бы
+            // поверх пересчёта.
+            if (await recount.supersedes()) return;
             await this.handleFailure(job, recount, error);
             throw error;
         }
