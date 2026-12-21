@@ -9,8 +9,10 @@
  * Promise.all: команды пачки Битрикс выполняет по очереди). Страницы — по
  * возрастанию ID, следующая — с `>ID` последней. Пропавшая команда (дроп
  * rate-limiter) или ответ без массива — исключение, а не тихо неполный
- * список. Потолок `cap` на список: дошли до него при полной странице —
- * `truncated` (строк могло быть больше).
+ * список. Потолок `cap` на список: `truncated` — только по факту потери
+ * строк: страница не влезла в потолок целиком, либо потолок набран ровно
+ * на полной странице и следующая (проверка в следующем раунде той же
+ * пачки) не пустая.
  */
 import { KPI_DIGEST_LIST_PAGE_SIZE } from '../constants/digest.const';
 import { runBatch, type BatchCommand } from './digest-batch.util';
@@ -51,6 +53,8 @@ export class DigestCursorPageDroppedError extends Error {
 interface CursorStream {
     query: CursorListQuery;
     lastId: number;
+    /** Проверка: есть ли строки за ровно набранным потолком. */
+    probe: boolean;
 }
 
 const rowIdOf = (row: ListElementRow): number => {
@@ -78,7 +82,11 @@ export async function loadCursorLists(
     const out = new Map<string, CursorListResult>(
         queries.map(query => [query.key, { rows: [], truncated: false }]),
     );
-    let pending: CursorStream[] = queries.map(query => ({ query, lastId: 0 }));
+    let pending: CursorStream[] = queries.map(query => ({
+        query,
+        lastId: 0,
+        probe: false,
+    }));
     for (let round = 0; pending.length; round += 1) {
         const commands = pending.map(stream => commandOf(stream, round));
         const result = await runBatch(api, commands, context);
@@ -95,16 +103,26 @@ export async function loadCursorLists(
             const target = out.get(stream.query.key);
             if (!target) return;
             const rows = page as ListElementRow[];
+            if (stream.probe) {
+                // Ровно потолок: есть хоть одна строка дальше — обрезано.
+                target.truncated = rows.length > 0;
+                return;
+            }
             const room = stream.query.cap - target.rows.length;
-            target.rows.push(...rows.slice(0, Math.max(room, 0)));
-            const lastId = Math.max(stream.lastId, ...rows.map(rowIdOf));
-            const full = rows.length >= KPI_DIGEST_LIST_PAGE_SIZE;
-            if (!full || lastId <= stream.lastId) return;
-            if (target.rows.length >= stream.query.cap) {
+            if (rows.length > room) {
+                // Часть страницы за потолком — строки потеряны: обрезано.
+                target.rows.push(...rows.slice(0, Math.max(room, 0)));
                 target.truncated = true;
                 return;
             }
-            next.push({ ...stream, lastId });
+            target.rows.push(...rows);
+            const lastId = Math.max(stream.lastId, ...rows.map(rowIdOf));
+            const full = rows.length >= KPI_DIGEST_LIST_PAGE_SIZE;
+            if (!full || lastId <= stream.lastId) return;
+            // Ровно потолок после полной страницы: следующая страница —
+            // проверкой в следующем раунде той же пачки (строки не берём).
+            const probe = target.rows.length >= stream.query.cap;
+            next.push({ ...stream, lastId, probe });
         });
         pending = next;
     }

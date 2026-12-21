@@ -234,19 +234,26 @@ describe('Презентации дня: старый путь = новый', ()
         );
     });
 
-    it('потолок 2000 сделок: те же строки и признак обрезки', async () => {
-        const data: FakeDealsData = {
-            lists: { plan: range(10_000, 2060).map(id => presDeal(id)) },
-        };
+    it.each([
+        [2000, false],
+        [2001, true],
+        [2060, true],
+    ])(
+        'потолок 2000 сделок, в выборке %i: те же строки, обрезано — %s',
+        async (count, truncated) => {
+            const data: FakeDealsData = {
+                lists: { plan: range(10_000, count).map(id => presDeal(id)) },
+            };
 
-        const { legacy, next } = await bothPaths(data, {
-            ...fields,
-            baseCategoryId: null,
-        });
+            const { legacy, next } = await bothPaths(data, {
+                ...fields,
+                baseCategoryId: null,
+            });
 
-        expect(next.truncated).toBe(true);
-        expect(comparable(next)).toEqual(comparable(legacy));
-    });
+            expect(next.truncated).toBe(truncated);
+            expect(comparable(next)).toEqual(comparable(legacy));
+        },
+    );
 });
 
 describe('Презентации дня: кэш справочников', () => {

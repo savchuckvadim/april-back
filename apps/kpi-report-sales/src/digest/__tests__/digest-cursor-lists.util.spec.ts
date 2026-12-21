@@ -54,20 +54,45 @@ describe('loadCursorLists', () => {
         });
     });
 
-    it('потолок: дошли при полной странице — обрезано, лишних раундов нет', async () => {
+    it.each([
+        [
+            'ровно потолок — проверка следующей страницы пуста: не обрезано',
+            100,
+            100,
+            false,
+            3,
+        ],
+        [
+            'потолок набран на полной странице, дальше есть строки — обрезано',
+            130,
+            100,
+            true,
+            3,
+        ],
+        [
+            'потолок не кратен странице — часть страницы потеряна: обрезано',
+            140,
+            120,
+            true,
+            3,
+        ],
+        ['строк меньше потолка — не обрезано', 90, 100, false, 2],
+    ])('%s', async (_title, total, cap, truncated, batches) => {
         const bitrix = new FakeDealsBitrix({
-            lists: { plan: range(1, 130).map(id => presDeal(id)) },
+            lists: { plan: range(1, total).map(id => presDeal(id)) },
         });
 
         const lists = await loadCursorLists(
             bitrix.api as never,
-            [query('a', PLAN, 100)],
+            [query('a', PLAN, cap)],
             'тест',
         );
 
-        expect(lists.get('a')?.rows).toHaveLength(100);
-        expect(lists.get('a')?.truncated).toBe(true);
-        expect(bitrix.batches).toHaveLength(2);
+        expect(lists.get('a')?.rows).toHaveLength(Math.min(total, cap));
+        expect(lists.get('a')?.truncated).toBe(truncated);
+        // Проверка за потолком — командой следующего раунда, не вызовом.
+        expect(bitrix.batches).toHaveLength(batches);
+        expect(bitrix.calls).toEqual([]);
     });
 
     it('пропавшая команда пачки — громкая ошибка', async () => {
