@@ -2,11 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { BitrixService } from '@/modules/bitrix';
 import { PBXService } from '@/modules/pbx';
 import { PortalModel } from '@lib/portal-lib/portal/services/portal.model';
-import { PBXDateTime } from '@lib/portal-lib/pbx-domain/date/pbx-datetime';
-import {
-    EventTagDefinition,
-    saleSourceTags,
-} from '@lib/portal-lib/store/app-settings/lib/event-tags.const';
+import { EventTagDefinition } from '@lib/portal-lib/store/app-settings/lib/event-tags.const';
 import { EventReportSettingsResolver } from '../../event-report/services/settings/event-report-settings.resolver';
 import {
     KPI_RECORD_TAGS_BLOCK,
@@ -21,7 +17,10 @@ import {
     isDoneRecord,
     isSaleFinalRecord,
     isUniqCopyRecord,
+    saleSourcesOfTags,
 } from '../lib/kpi-record-tags-merge';
+import { recordCreatedAt } from '../lib/kpi-record-dates';
+import { KpiRecordAppUserZoneService } from '../services/kpi-record-app-user-zone.service';
 import {
     KpiRecordTagsAccessService,
     type KpiRecordTagsAccessDecision,
@@ -52,7 +51,10 @@ export interface KpiRecordTagsTarget {
     /** Варианты правки для типа записи. */
     readonly editable: readonly EventTagDefinition[];
     readonly isSaleFinal: boolean;
-    /** Источник обязателен: настройка, финал «Продажа», источники есть. */
+    /**
+     * Снять последний источник нельзя: настройка включена, запись — финал
+     * «Продажа» и у неё сейчас есть источник.
+     */
     readonly saleSourceRequired: boolean;
     /** Почему правка закрыта; null — открыта. */
     readonly blocked: KpiRecordTagsBlock | null;
@@ -75,6 +77,7 @@ export class KpiRecordTagsTargetLoader {
         private readonly pbx: PBXService,
         private readonly access: KpiRecordTagsAccessService,
         private readonly settings: EventReportSettingsResolver,
+        private readonly appUserZone: KpiRecordAppUserZoneService,
     ) {}
 
     async load(dto: KpiRecordTagsTargetDto): Promise<KpiRecordTagsTarget> {
@@ -91,17 +94,21 @@ export class KpiRecordTagsTargetLoader {
             domain: dto.domain,
             requesterId: Number(dto.requesterUserId),
             responsibleId: facts.responsibleId,
-            createdAt:
-                new PBXDateTime(portal)
-                    .fromField(facts.createdAt)
-                    ?.toDayjs()
-                    .toDate() ?? null,
+            // DATE_CREATE — в поясе пользователя приложения (если задан),
+            // а не процесса и не обязательно портала.
+            createdAt: recordCreatedAt(
+                facts.createdAt,
+                portal.getTimezone(),
+                await this.appUserZone.zoneOf(dto.domain, bitrix.user),
+            ),
         });
         const catalog = await this.settings.eventTags(dto.domain);
         const isSaleFinal = isSaleFinalRecord(facts);
+        // Обязательный источник: снять ПОСЛЕДНИЙ нельзя. Продажа без
+        // источника (старые, постпродажа, ТМЦ) сохраняется и без него.
         const saleSourceRequired =
             isSaleFinal &&
-            saleSourceTags(catalog).length > 0 &&
+            saleSourcesOfTags(facts.tags, catalog).length > 0 &&
             (await this.settings.requireSaleSource(dto.domain));
         return {
             bitrix,

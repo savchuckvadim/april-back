@@ -7,6 +7,7 @@ import {
     ApiNotFoundResponse,
     ApiOkResponse,
     ApiOperation,
+    ApiServiceUnavailableResponse,
     ApiTags,
     ApiUnprocessableEntityResponse,
 } from '@nestjs/swagger';
@@ -57,6 +58,11 @@ export class KpiRecordTagsController {
             'Варианты правки; editable=false и reason — когда правка закрыта.',
     })
     @ApiNotFoundResponse({ description: 'Строки нет — возможно, её удалили.' })
+    @ApiServiceUnavailableResponse({
+        description:
+            'Запись или её строку KPI не удалось прочитать в Битриксе — ' +
+            'повторите позже.',
+    })
     options(
         @Body() dto: KpiRecordTagsTargetDto,
     ): Promise<KpiRecordTagsOptionsResponseDto> {
@@ -89,14 +95,19 @@ export class KpiRecordTagsController {
     })
     @ApiBadRequestResponse({
         description:
-            'Правка неприменима: план, копия уникальной презентации, два ' +
-            'источника продажи или нет обязательного.',
+            'Правка неприменима: план, копия уникальной презентации или ' +
+            'снят последний источник продажи, когда он обязателен.',
     })
     @ApiNotFoundResponse({ description: 'Строки или записи KPI нет.' })
     @ApiConflictResponse({
         description:
-            'Признаки только что изменили (откройте заново) или строку ' +
-            'сейчас обновляют (повторите).',
+            'Признаки изменил кто-то другой (откройте заново) или строку ' +
+            'сейчас пишут / замок строки потерян во время записи (повторите).',
+    })
+    @ApiServiceUnavailableResponse({
+        description:
+            'Запись или её строку KPI не удалось прочитать в Битриксе — ' +
+            'ничего не изменено, повторите позже.',
     })
     @ApiUnprocessableEntityResponse({
         description: 'В списке KPI нет поля «Признаки события».',

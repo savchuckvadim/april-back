@@ -98,6 +98,8 @@ describe('KpiRecordTagsJournalService', () => {
         after: [],
         saleSource: null,
         storeUpdated: 0,
+        failedRows: [],
+        dealSyncFailed: false,
     });
 
     it('дописывает правку к журналу записи: app, ключ — id KPI, группа — месяц', async () => {

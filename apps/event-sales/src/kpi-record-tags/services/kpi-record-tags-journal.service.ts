@@ -3,6 +3,7 @@ import { AppCacheService } from '@lib/app-cache';
 import {
     KPI_RECORD_TAGS_JOURNAL,
     KPI_RECORD_TAGS_LOG_TAG,
+    type KpiRecordList,
     type KpiRecordTagsRole,
 } from '../kpi-record-tags.const';
 
@@ -30,6 +31,14 @@ export interface KpiRecordTagsJournalEntry {
     } | null;
     /** Строк хранилища обновлено. */
     readonly storeUpdated: number;
+    /** Строки, которые не прочитались или не записались. */
+    readonly failedRows: readonly {
+        readonly list: KpiRecordList;
+        readonly elementId: number | null;
+        readonly error: string;
+    }[];
+    /** Поле сделки «Источник продажи» не записалось. */
+    readonly dealSyncFailed: boolean;
 }
 
 interface KpiRecordTagsJournal {

@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { PBXDateTime } from '@lib/portal-lib/pbx-domain/date/pbx-datetime';
+import { formatSaleSourceField } from '@lib/shared/lib/deal-finance/sale-source-field';
 import { SaleSourceDealWriter } from '../../event-report/services/sale-source/sale-source-deal.writer';
 import { SaleSourceFinanceCacheService } from '../../event-report/services/sale-source/sale-source-finance-cache.service';
 import {
@@ -9,11 +10,11 @@ import {
 } from '../kpi-record-tags.const';
 import type { KpiRecordTagsSaveDto } from '../dto/kpi-record-tags-request.dto';
 import type { KpiRecordTagsSaveResponseDto } from '../dto/kpi-record-tags-response.dto';
-import { sameCodeSet, saleSourcesOfTags } from '../lib/kpi-record-tags-merge';
+import { saleSourcesOfTags } from '../lib/kpi-record-tags-merge';
 import type { KpiRecordRow } from '../services/kpi-record.reader';
-import type { KpiRecordWriteResult } from '../services/kpi-record.writer';
 import { KpiRecordTagsJournalService } from '../services/kpi-record-tags-journal.service';
 import { KpiRecordTagsStoreService } from '../services/kpi-record-tags-store.service';
+import type { KpiRecordTagsWriteOutcome } from './kpi-record-tags-rows.writer';
 import type { KpiRecordTagsTarget } from './kpi-record-tags-target.loader';
 
 /** Месяц `YYYY-MM` (формат dayjs). */
@@ -25,11 +26,20 @@ interface SaleSourceChange {
     readonly after: readonly string[];
 }
 
+/** Итог поля сделки: id записанной сделки; failed — сбой записи. */
+interface DealSync {
+    readonly dealId: number | null;
+    readonly failed: boolean;
+}
+
+const NO_DEAL_SYNC: DealSync = { dealId: null, failed: false };
+
 /**
  * Что делается после записи строк в Битрикс: хранилище показателей (сразу,
- * не ждём дочитку), поле основной сделки и кэш «Финансов» — если сменился
- * набор источников продажи, журнал правки и подсказка про «Пересчитать». Ни один
- * шаг не отменяет уже записанную правку: сбой — в журнал приложения.
+ * не ждём дочитку), поле основной сделки (у финала «Продажа» оно
+ * выравнивается по записи при КАЖДОМ сохранении — так чинится и прежний
+ * сбой) и кэш «Финансов», журнал правки и подсказка. Ни один шаг не
+ * отменяет уже записанную правку: сбой — в подсказку и журнал приложения.
  * Инстанс Битрикса приходит в target (не хранится в this).
  */
 @Injectable()
@@ -45,8 +55,9 @@ export class KpiRecordTagsAftermath {
     async complete(
         dto: KpiRecordTagsSaveDto,
         target: KpiRecordTagsTarget,
-        results: readonly KpiRecordWriteResult[],
+        outcome: KpiRecordTagsWriteOutcome,
     ): Promise<KpiRecordTagsSaveResponseDto> {
+        const { results, failures } = outcome;
         const [kpiResult] = results;
         const kpi = kpiResult.row;
         const storeUpdated = await this.store.updateTags(
@@ -68,10 +79,9 @@ export class KpiRecordTagsAftermath {
                   after: saleSourcesOfTags(kpiResult.tags, target.catalog),
               }
             : null;
-        const saleSourceDealId =
-            saleSource && !sameCodeSet(saleSource.before, saleSource.after)
-                ? await this.syncDeal(dto.domain, target, kpi, saleSource.after)
-                : null;
+        const deal = saleSource
+            ? await this.syncDeal(dto.domain, target, kpi, saleSource)
+            : NO_DEAL_SYNC;
 
         const dateTime = new PBXDateTime(target.portal);
         const eventMonth =
@@ -86,6 +96,16 @@ export class KpiRecordTagsAftermath {
             results.find(
                 result => result.row.listKind === KPI_RECORD_LIST.history,
             ) ?? null;
+        const failedRows = [
+            ...results
+                .filter(result => !result.written)
+                .map(result => ({
+                    list: result.row.listKind,
+                    elementId: result.row.facts.elementId as number | null,
+                    error: result.error ?? '',
+                })),
+            ...failures,
+        ];
         await this.journal.append(dto.domain, eventMonth, {
             at: new Date().toISOString(),
             by: {
@@ -104,57 +124,79 @@ export class KpiRecordTagsAftermath {
             after: kpiResult.tags,
             saleSource,
             storeUpdated,
+            failedRows,
+            dealSyncFailed: deal.failed,
         });
 
-        const partial = results.some(result => !result.written);
+        const closedMonth = await this.store.closedMonthNotice(
+            dto.domain,
+            eventMonth,
+            dateTime.now().toDayjs().format(MONTH_FORMAT),
+        );
+        const notices = [
+            failedRows.length ? KPI_RECORD_TAGS_TEXT.partial : null,
+            deal.failed ? KPI_RECORD_TAGS_TEXT.dealNotSynced : null,
+            closedMonth,
+        ].filter((text): text is string => Boolean(text));
         return {
             kpiElementId: kpi.facts.elementId,
             historyElementId: history?.row.facts.elementId ?? null,
             uniqElementIds: uniq.map(result => result.row.facts.elementId),
             tags: [...kpiResult.tags],
-            rows: results.map(result => ({
-                list: result.row.listKind,
-                elementId: result.row.facts.elementId,
-                written: result.written,
-                error: result.error,
-            })),
+            rows: [
+                ...results.map(result => ({
+                    list: result.row.listKind,
+                    elementId: result.row.facts.elementId,
+                    written: result.written,
+                    error: result.error,
+                })),
+                ...failures.map(failure => ({
+                    list: failure.list,
+                    elementId: failure.elementId,
+                    written: false,
+                    error: failure.error,
+                })),
+            ],
             storeUpdated,
-            saleSourceDealId,
-            notice: partial
-                ? KPI_RECORD_TAGS_TEXT.partial
-                : await this.store.closedMonthNotice(
-                      dto.domain,
-                      eventMonth,
-                      dateTime.now().toDayjs().format(MONTH_FORMAT),
-                  ),
+            saleSourceDealId: deal.dealId,
+            notice: notices.length ? notices.join(' ') : null,
         };
     }
 
     /**
-     * Сменился НАБОР источников финала «Продажа» — то же поле основной
-     * сделки (коды через запятую, одним полем) и сброс месяца закрытия в
-     * кэше «Финансов».
+     * Поле основной сделки = текущие источники записи «Продажа» (коды
+     * через запятую, одним полем), если в сделке сейчас не ровно это. Не
+     * сравниваем с прежними признаками записи: так прошлый сбой записи в
+     * сделку чинится следующим сохранением. Запись без источников и без
+     * них раньше (старые продажи, постпродажа, ТМЦ) сделку не трогает —
+     * иначе снесли бы источники исходной продажи. Кэш «Финансов» — только
+     * когда значение в сделке правда изменилось.
      */
     private async syncDeal(
         domain: string,
         target: KpiRecordTagsTarget,
         kpi: KpiRecordRow,
-        codes: readonly string[],
-    ): Promise<number | null> {
+        change: SaleSourceChange,
+    ): Promise<DealSync> {
+        if (!change.after.length && !change.before.length) return NO_DEAL_SYNC;
         const writer = new SaleSourceDealWriter(target.bitrix, target.portal);
-        if (!writer.hasField) return null;
+        if (!writer.hasField) return NO_DEAL_SYNC;
         try {
             const deal = await writer.findBaseDeal(kpi.facts.crm);
-            if (!deal) return null;
-            await writer.write(deal.id, codes);
+            if (!deal) return NO_DEAL_SYNC;
+            const wanted = formatSaleSourceField(change.after);
+            if (formatSaleSourceField(deal.current) === wanted) {
+                return NO_DEAL_SYNC;
+            }
+            await writer.write(deal.id, change.after);
             await this.financeCache.resetMonth(domain, deal.closeMonth);
-            return deal.id;
+            return { dealId: deal.id, failed: false };
         } catch (error) {
             this.logger.warn(
-                `[${domain}] источник продажи записи ${kpi.facts.elementId} ` +
-                    `не записан в сделку: ${(error as Error).message}`,
+                `[${domain}] источники продажи записи ${kpi.facts.elementId} ` +
+                    `не записаны в сделку: ${(error as Error).message}`,
             );
-            return null;
+            return { dealId: null, failed: true };
         }
     }
 }

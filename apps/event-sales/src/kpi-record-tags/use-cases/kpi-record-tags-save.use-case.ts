@@ -1,5 +1,4 @@
 import {
-    BadGatewayException,
     BadRequestException,
     ConflictException,
     ForbiddenException,
@@ -17,15 +16,11 @@ import {
 import type { KpiRecordTagsSaveDto } from '../dto/kpi-record-tags-request.dto';
 import type { KpiRecordTagsSaveResponseDto } from '../dto/kpi-record-tags-response.dto';
 import { saleSourceMissing } from '../lib/kpi-record-tags-merge';
-import { expectedTagsMatch, planRecordTags } from '../lib/kpi-record-tags-plan';
+import type { KpiRecordRow } from '../services/kpi-record.reader';
 import {
-    KpiRecordReader,
-    type KpiRecordRow,
-} from '../services/kpi-record.reader';
-import {
-    KpiRecordWriter,
-    type KpiRecordWriteResult,
-} from '../services/kpi-record.writer';
+    KpiRecordTagsRowsWriter,
+    type KpiRecordTagsWriteOutcome,
+} from './kpi-record-tags-rows.writer';
 import {
     KpiRecordTagsTargetLoader,
     type KpiRecordTagsTarget,
@@ -49,10 +44,10 @@ const BLOCK_EXCEPTION: Record<
  * строки «ОП KPI», её пары в «ОП История» и копий уникальных презентаций.
  *
  * Порядок: права и вид записи → замок строк (общий с дописью ссылок
- * смартов) → свежее чтение строк целиком → 409, если признаки уже
- * изменили → запись прямыми update по одной строке, KPI первой (по ней
- * считается отчёт; не записалась — дальше не идём) → хранилище, поле
- * сделки и кэш финансов, журнал (KpiRecordTagsAftermath).
+ * смартов, продлевается, пока держим) → запись под замком
+ * (KpiRecordTagsRowsWriter: свежее чтение, 409, прямые update, KPI
+ * первой, проверка замка перед каждой записью) → хранилище, поле сделки и
+ * кэш финансов, журнал (KpiRecordTagsAftermath).
  */
 @Injectable()
 export class KpiRecordTagsSaveUseCase {
@@ -80,13 +75,16 @@ export class KpiRecordTagsSaveUseCase {
             })),
         );
         if (!lease) throw new ConflictException(KPI_RECORD_TAGS_TEXT.busy);
-        let results: KpiRecordWriteResult[];
+        let outcome: KpiRecordTagsWriteOutcome;
         try {
-            results = await this.writeFresh(dto, target, kpi);
+            outcome = await new KpiRecordTagsRowsWriter(target, lease).write(
+                kpi,
+                dto,
+            );
         } finally {
             await lease.release();
         }
-        return this.aftermath.complete(dto, target, results);
+        return this.aftermath.complete(dto, target, outcome);
     }
 
     /** Правка открыта — запись KPI; иначе ответ по виду запрета. */
@@ -101,8 +99,8 @@ export class KpiRecordTagsSaveUseCase {
     }
 
     /**
-     * Источники — то же условие, что при отчёте: можно несколько,
-     * обязательны по настройке — хотя бы один.
+     * Источники: можно несколько; по настройке нельзя снять последний у
+     * продажи, где источник есть (продажа без источника — без требования).
      */
     private assertSaleSource(
         dto: KpiRecordTagsSaveDto,
@@ -117,54 +115,5 @@ export class KpiRecordTagsSaveUseCase {
         ) {
             throw new BadRequestException(KPI_RECORD_TAGS_TEXT.sourceRequired);
         }
-    }
-
-    /**
-     * Под замком: строки перечитываются целиком (их могли дописать после
-     * первого чтения), проверяется 409, затем запись — KPI первой.
-     */
-    private async writeFresh(
-        dto: KpiRecordTagsSaveDto,
-        target: KpiRecordTagsTarget,
-        kpi: KpiRecordRow,
-    ): Promise<KpiRecordWriteResult[]> {
-        const reader = new KpiRecordReader(target.bitrix, target.portal);
-        const freshKpi = await reader.reread(kpi);
-        if (!freshKpi)
-            throw new NotFoundException(KPI_RECORD_TAGS_TEXT.notFound);
-        if (
-            !expectedTagsMatch(
-                freshKpi.facts.tags,
-                dto.expectedTags,
-                target.editable,
-            )
-        ) {
-            throw new ConflictException(KPI_RECORD_TAGS_TEXT.conflict);
-        }
-        const history = target.set.history
-            ? await reader.reread(target.set.history)
-            : null;
-        const uniq: KpiRecordRow[] = [];
-        for (const row of target.set.uniq) {
-            const fresh = await reader.reread(row);
-            if (fresh) uniq.push(fresh);
-        }
-
-        const plan = planRecordTags(
-            { kpi: freshKpi, history, uniq },
-            dto.tags,
-            target.catalog,
-        );
-        const writer = new KpiRecordWriter(target.bitrix, target.portal);
-        const [first, ...rest] = plan;
-        const kpiResult = await writer.write(first.row, first.after);
-        if (!kpiResult.written) {
-            throw new BadGatewayException(KPI_RECORD_TAGS_TEXT.kpiNotWritten);
-        }
-        const results = [kpiResult];
-        for (const item of rest) {
-            results.push(await writer.write(item.row, item.after));
-        }
-        return results;
     }
 }

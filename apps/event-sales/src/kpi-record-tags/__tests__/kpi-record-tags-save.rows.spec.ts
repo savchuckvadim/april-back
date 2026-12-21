@@ -1,0 +1,184 @@
+import { ConflictException, ServiceUnavailableException } from '@nestjs/common';
+import {
+    KPI_TAGS_KEY,
+    saveDto,
+    setupSave,
+} from './kpi-record-tags-save.fixture';
+
+/**
+ * «Изменить признаки»: строки события по отдельности. Копии уникальных
+ * презентаций правятся вместе с записью; сбой чтения связанной строки — не
+ * «нет строки», а незаписанная строка в итоге; потерянный замок — 409;
+ * повтор того же запроса — без 409; поле сделки выравнивается по записи.
+ */
+const PRESENTATION = { presentation: true, kpiTags: {} };
+const presentationDto = saveDto({ tags: ['vip'], expectedTags: [] });
+
+describe('KpiRecordTagsSaveUseCase: строки события', () => {
+    it('«Презентация состоялась» с копиями уникальных — KPI, история и обе копии', async () => {
+        const ctx = setupSave(PRESENTATION);
+
+        const response = await ctx.useCase.save(presentationDto);
+
+        expect(ctx.updates.map(update => update.ELEMENT_ID)).toEqual([
+            900, 901, 902, 903,
+        ]);
+        expect(response.uniqElementIds).toEqual([902, 903]);
+        expect(response.notice).not.toContain('сохраните ещё раз');
+        expect(ctx.store.updateTags).toHaveBeenCalledWith(
+            'alfacentr.bitrix24.ru',
+            [
+                { elementId: 900, tags: ['vip'] },
+                { elementId: 902, tags: ['vip'] },
+                { elementId: 903, tags: ['vip'] },
+            ],
+        );
+        // Не «Продажа» — сделку не трогаем.
+        expect(ctx.bitrix.deal.all).not.toHaveBeenCalled();
+    });
+
+    it('копии уникальных не прочитались — строка в итоге с ошибкой, подсказка и журнал', async () => {
+        const ctx = setupSave({ ...PRESENTATION, failUniqRead: true });
+
+        const response = await ctx.useCase.save(presentationDto);
+
+        expect(ctx.updates.map(update => update.ELEMENT_ID)).toEqual([
+            900, 901,
+        ]);
+        expect(response.rows).toContainEqual({
+            list: 'kpi',
+            elementId: null,
+            written: false,
+            error: expect.stringContaining('QUERY_LIMIT_EXCEEDED') as string,
+        });
+        expect(response.notice).toContain('сохраните ещё раз');
+        const [, , entry] = ctx.journal.append.mock.calls[0] as [
+            string,
+            string,
+            { failedRows: unknown[] },
+        ];
+        expect(entry.failedRows).toHaveLength(1);
+    });
+
+    it('история не перечиталась под замком — не пишем её, в итоге с ошибкой', async () => {
+        const ctx = setupSave({ failHistoryReread: true });
+
+        const response = await ctx.useCase.save(saveDto());
+
+        expect(ctx.updates.map(update => update.ELEMENT_ID)).toEqual([900]);
+        expect(response.rows).toContainEqual({
+            list: 'history',
+            elementId: 901,
+            written: false,
+            error: 'Gateway Timeout',
+        });
+        expect(response.notice).toContain('сохраните ещё раз');
+    });
+
+    it('история не записалась — KPI записана, итог по строкам и подсказка', async () => {
+        const ctx = setupSave({ failHistoryUpdate: true });
+
+        const response = await ctx.useCase.save(saveDto());
+
+        expect(response.rows).toEqual([
+            { list: 'kpi', elementId: 900, written: true, error: null },
+            {
+                list: 'history',
+                elementId: 901,
+                written: false,
+                error: 'ERROR_ELEMENT_FIELD_VALUE',
+            },
+        ]);
+        expect(response.notice).toContain('сохраните ещё раз');
+    });
+
+    it('KPI-пара не прочиталась — 503, ничего не пишем', async () => {
+        const ctx = setupSave({ failKpiPairRead: true });
+
+        await expect(ctx.useCase.save(saveDto())).rejects.toBeInstanceOf(
+            ServiceUnavailableException,
+        );
+        expect(ctx.updates).toEqual([]);
+    });
+
+    it('замок потерян до записи — 409 «строку сейчас пишут», ничего не пишем', async () => {
+        const ctx = setupSave();
+        ctx.isHeld.mockResolvedValue(false);
+
+        await expect(ctx.useCase.save(saveDto())).rejects.toBeInstanceOf(
+            ConflictException,
+        );
+        expect(ctx.updates).toEqual([]);
+        expect(ctx.release).toHaveBeenCalled();
+    });
+
+    it('замок потерян после записи KPI — остальное не пишем, 409', async () => {
+        const ctx = setupSave();
+        ctx.isHeld.mockResolvedValueOnce(true).mockResolvedValue(false);
+
+        await expect(ctx.useCase.save(saveDto())).rejects.toBeInstanceOf(
+            ConflictException,
+        );
+        expect(ctx.updates.map(update => update.ELEMENT_ID)).toEqual([900]);
+    });
+
+    it('повтор того же запроса после частичной записи — без 409, дописывает строки', async () => {
+        const ctx = setupSave({
+            kpiTags: { '1': 'vip', '2': 'sale_src_xo', '3': 'taken_to_work' },
+            dealSources: 'sale_src_xo',
+        });
+
+        const response = await ctx.useCase.save(saveDto());
+
+        expect(ctx.updates.map(update => update.ELEMENT_ID)).toEqual([
+            900, 901,
+        ]);
+        expect(
+            (ctx.updates[1].FIELDS as Record<string, unknown>).PROPERTY_205,
+        ).toEqual(['vip', 'sale_src_xo', 'taken_to_work']);
+        expect(response.tags).toEqual(['vip', 'sale_src_xo', 'taken_to_work']);
+    });
+
+    it('сделка разошлась с записью (прошлый сбой) — выравниваем при сохранении без смены источников', async () => {
+        const ctx = setupSave({ dealSources: 'sale_src_xo' });
+
+        const response = await ctx.useCase.save(
+            saveDto({ tags: ['sale_src_site'] }),
+        );
+
+        expect(ctx.dealUpdates).toEqual([
+            [50, { UF_CRM_OP_SALE_SOURCE: 'sale_src_site' }],
+        ]);
+        expect(ctx.financeCache.resetMonth).toHaveBeenCalledTimes(1);
+        expect(response.saleSourceDealId).toBe(50);
+    });
+
+    it('сделка не записалась — подсказка «сохраните ещё раз», правка в KPI остаётся', async () => {
+        const ctx = setupSave({ failDealUpdate: true });
+
+        const response = await ctx.useCase.save(saveDto());
+
+        expect(ctx.updates.map(update => update.ELEMENT_ID)).toEqual([
+            900, 901,
+        ]);
+        expect(response.saleSourceDealId).toBeNull();
+        expect(response.notice).toContain(
+            'Источник продажи в сделке не обновлён',
+        );
+        expect(ctx.financeCache.resetMonth).not.toHaveBeenCalled();
+    });
+
+    it('продажа без источника при обязательном — сохраняется без источника, сделку не трогаем', async () => {
+        const ctx = setupSave({ kpiTags: { '1': 'taken_to_work' } });
+
+        const options = await ctx.options.options(saveDto());
+        await ctx.useCase.save(saveDto({ tags: ['vip'], expectedTags: [] }));
+
+        expect(options.saleSourceRequired).toBe(false);
+        expect(
+            (ctx.updates[0].FIELDS as Record<string, unknown>)[KPI_TAGS_KEY],
+        ).toEqual(['vip', 'taken_to_work']);
+        expect(ctx.bitrix.deal.all).not.toHaveBeenCalled();
+        expect(ctx.dealUpdates).toEqual([]);
+    });
+});

@@ -87,8 +87,11 @@ export class KpiRecordTagsSaveDto extends KpiRecordTagsTargetDto {
     @ApiProperty({
         description:
             'Какие варианты были отмечены, когда форма открылась (checked из ' +
-            'options). Не совпало с записью сейчас — 409: признаки только ' +
-            'что изменил кто-то другой, форму нужно открыть заново.',
+            'options). Запись сейчас не совпадает ни с ними, ни с tags этого ' +
+            'запроса — 409: признаки изменил кто-то другой, форму нужно ' +
+            'открыть заново. Повтор ТОГО ЖЕ запроса после частичной записи ' +
+            '(KPI уже с новыми tags) принимается — expectedTags менять не ' +
+            'нужно.',
         type: [String],
         example: ['law_forum'],
         maxItems: EVENT_TAG_LIMITS.entries,

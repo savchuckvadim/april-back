@@ -10,6 +10,7 @@ import { SaleSourceFinanceCacheService } from '../event-report/services/sale-sou
 import { KpiListRowLock } from '../shared/kpi-list-flow/services/kpi-list-row-lock.service';
 import { KpiRecordTagsController } from './controllers/kpi-record-tags.controller';
 import { KpiRecordTagsAccessService } from './services/kpi-record-tags-access.service';
+import { KpiRecordAppUserZoneService } from './services/kpi-record-app-user-zone.service';
 import { KpiRecordTagsJournalService } from './services/kpi-record-tags-journal.service';
 import { KpiRecordTagsStoreService } from './services/kpi-record-tags-store.service';
 import { KpiRecordTagsAftermath } from './use-cases/kpi-record-tags.aftermath';
@@ -45,6 +46,7 @@ import { KpiRecordTagsTargetLoader } from './use-cases/kpi-record-tags-target.lo
         KpiListRowLock,
         SaleSourceFinanceCacheService,
         KpiRecordTagsAccessService,
+        KpiRecordAppUserZoneService,
         KpiRecordTagsJournalService,
         KpiRecordTagsStoreService,
         KpiRecordTagsTargetLoader,
