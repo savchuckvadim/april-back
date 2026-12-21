@@ -22,6 +22,7 @@ import {
     OnecMappingEntity,
     SINGLE_TARGET_ENTITIES,
 } from '../type/onec-catalog.type';
+import { OnecManagerNamesService } from './onec-manager-names.service';
 import { parseOnecCatalogJson } from '../lib/parse-onec-catalog-json';
 import { planCatalogImport } from '../lib/plan-catalog-import';
 import {
@@ -140,6 +141,7 @@ export class OnecCatalogService {
     constructor(
         private readonly repository: OnecCatalogRepository,
         private readonly providers: ProviderService,
+        private readonly managerNames: OnecManagerNamesService,
     ) {}
 
     /** Домен портала: для журнала обмена в Telegram. */
@@ -528,6 +530,37 @@ export class OnecCatalogService {
         return suggestByName(entity.names, items);
     }
 
+    /**
+     * Менеджеры из счетов; имена берём у сотрудников портала (кэш на сутки).
+     * Портал недоступен: остаются имена из слепков счетов или «Сотрудник N».
+     */
+    private async managersWithPortalNames(
+        portalId: number,
+    ): Promise<OnecMappableEntity[]> {
+        const managers = await this.repository.managers(portalId);
+        if (!managers.length) return managers;
+        const domain = await this.repository.findPortalDomain(portalId);
+        if (!domain) return managers;
+        const names = await this.managerNames.resolve(
+            domain,
+            managers.map(manager => Number(manager.code)),
+        );
+        return managers.map(manager => {
+            const portalName = names[Number(manager.code)];
+            if (!portalName) return manager;
+            return {
+                ...manager,
+                name: portalName,
+                // в 1С менеджеры записаны по имени: подсказка по полному и по первому слову
+                names: [
+                    portalName,
+                    portalName.split(/\s+/)[0],
+                    ...manager.names,
+                ],
+            };
+        });
+    }
+
     private async entitiesOf(
         portalId: number,
         entityType: OnecMappingEntity,
@@ -540,7 +573,7 @@ export class OnecCatalogService {
             case ONEC_MAPPING_ENTITY.infoblock:
                 return this.repository.infoblocks();
             case ONEC_MAPPING_ENTITY.manager:
-                return this.repository.managers(portalId);
+                return this.managersWithPortalNames(portalId);
             case ONEC_MAPPING_ENTITY.contractKind: {
                 const types = await this.repository.supplyTypes();
                 return types.flatMap(type => [
