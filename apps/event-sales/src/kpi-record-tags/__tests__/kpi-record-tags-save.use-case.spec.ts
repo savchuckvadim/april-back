@@ -27,8 +27,8 @@ import { KpiRecordTagsTargetLoader } from '../use-cases/kpi-record-tags-target.l
  */
 const CATALOG: EventTagDefinition[] = [
     { code: 'vip', title: 'VIP', types: [] },
-    { code: 'sale_src_xo', title: 'ХО', types: [], group: 'sale_source' },
-    { code: 'sale_src_site', title: 'Сайт', types: [], group: 'sale_source' },
+    { code: 'sale_src_xo', title: 'ХО', types: ['sale'] },
+    { code: 'sale_src_site', title: 'Сайт', types: ['sale'] },
 ];
 
 const LISTS = {
@@ -271,7 +271,10 @@ describe('KpiRecordTagsSaveUseCase', () => {
                 historyElementId: 901,
                 before: ['sale_src_site', 'taken_to_work'],
                 after: ['vip', 'sale_src_xo', 'taken_to_work'],
-                saleSource: { before: 'sale_src_site', after: 'sale_src_xo' },
+                saleSource: {
+                    before: ['sale_src_site'],
+                    after: ['sale_src_xo'],
+                },
                 by: { id: 10, name: 'Иванов Пётр', role: 'self' },
             }),
         );
@@ -328,15 +331,49 @@ describe('KpiRecordTagsSaveUseCase', () => {
         );
     });
 
-    it('два источника или нет обязательного — 400', async () => {
+    it('несколько источников — можно: в сделку коды через запятую в порядке каталога', async () => {
+        const ctx = setup();
+
+        const response = await ctx.useCase.save(
+            dto({ tags: ['sale_src_site', 'sale_src_xo'] }),
+        );
+
+        const kpiFields = ctx.updates[0].FIELDS as Record<string, unknown>;
+        expect(kpiFields.PROPERTY_105).toEqual([
+            'sale_src_xo',
+            'sale_src_site',
+            'taken_to_work',
+        ]);
+        expect(ctx.dealUpdates).toEqual([
+            [50, { UF_CRM_OP_SALE_SOURCE: 'sale_src_xo,sale_src_site' }],
+        ]);
+        expect(response.saleSourceDealId).toBe(50);
+    });
+
+    it('тот же набор источников в другом порядке — сделку не трогаем', async () => {
+        const ctx = setup({
+            kpiTags: { '7': 'sale_src_site', '8': 'sale_src_xo' },
+        });
+
+        await ctx.useCase.save(
+            dto({
+                tags: ['sale_src_site', 'sale_src_xo'],
+                expectedTags: ['sale_src_xo', 'sale_src_site'],
+            }),
+        );
+
+        expect(ctx.updates).toHaveLength(2);
+        expect(ctx.dealUpdates).toEqual([]);
+        expect(ctx.financeCache.resetMonth).not.toHaveBeenCalled();
+    });
+
+    it('сняты все источники при обязательном — 400', async () => {
         const ctx = setup();
 
         await expect(
-            ctx.useCase.save(dto({ tags: ['sale_src_xo', 'sale_src_site'] })),
-        ).rejects.toBeInstanceOf(BadRequestException);
-        await expect(
             ctx.useCase.save(dto({ tags: ['vip'] })),
         ).rejects.toBeInstanceOf(BadRequestException);
+        expect(ctx.updates).toEqual([]);
     });
 
     it('план — 400: признаки правятся только у состоявшихся', async () => {

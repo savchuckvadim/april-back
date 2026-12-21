@@ -10,6 +10,12 @@
  *
  * Автоматические признаки ставит сервер — в каталог портала их не пишут,
  * в форме отчёта они не показываются ({@link AUTO_EVENT_TAGS}).
+ *
+ * Источник продажи (21.12.2026) — запись каталога с псевдотипом `sale` в
+ * `types` ({@link EVENT_TAG_SALE_TYPE}). Признак может быть и признаком
+ * события, и источником: `{"code":"law_forum","title":"Юрфорум",
+ * "types":["presentation","sale"]}`; только источник —
+ * `{"code":"sale_src_xo","title":"ХО","types":["sale"]}`.
  */
 
 /** Коды автоматических признаков: ставит сервер, менеджер не отмечает. */
@@ -65,7 +71,10 @@ export interface EventTagDefinition {
     code: string;
     /** Название — в форме отчёта и в колонках KPI. */
     title: string;
-    /** Коды типов событий отчёта (`presentation`, `xo`, …); пусто — все. */
+    /**
+     * Коды типов событий отчёта (`presentation`, `xo`, …); пусто — все.
+     * `sale` — ещё и источник продажи ({@link EVENT_TAG_SALE_TYPE}).
+     */
     types: string[];
     prefill?: EventTagPrefill;
 }
@@ -164,6 +173,60 @@ export function parseEventTags(raw: unknown): EventTagDefinition[] {
         if (out.length >= EVENT_TAG_LIMITS.entries) break;
     }
     return out;
+}
+
+/**
+ * Псевдотип события «продажа»: запись с ним в `types` — источник продажи
+ * (менеджер выбирает при отчёте о продаже один или несколько). Ни с одним
+ * типом отчёта не совпадает, поэтому {@link eventTagAppliesTo} никогда не
+ * ставит «чистый» источник на звонок, презентацию или план.
+ */
+export const EVENT_TAG_SALE_TYPE = 'sale' as const;
+
+/** Источник продажи: в `types` есть {@link EVENT_TAG_SALE_TYPE}. */
+export const isSaleSourceTag = (tag: EventTagDefinition): boolean =>
+    tag.types.includes(EVENT_TAG_SALE_TYPE);
+
+/**
+ * Признак события (чип в форме отчёта): `types` пусты (все события) или
+ * в них есть настоящий тип события, кроме `sale`.
+ */
+export const isEventSignTag = (tag: EventTagDefinition): boolean =>
+    tag.types.length === 0 ||
+    tag.types.some(type => type !== EVENT_TAG_SALE_TYPE);
+
+/** Признаки события каталога — в порядке настройки. */
+export const eventSignTags = (
+    catalog: readonly EventTagDefinition[],
+): EventTagDefinition[] => catalog.filter(isEventSignTag);
+
+/** Источники продажи каталога — в порядке настройки. */
+export const saleSourceTags = (
+    catalog: readonly EventTagDefinition[],
+): EventTagDefinition[] => catalog.filter(isSaleSourceTag);
+
+/**
+ * Выбранные источники продажи: коды источников каталога в ПОРЯДКЕ
+ * КАТАЛОГА, без повторов. Коды вне каталога и не-источники отбрасываются
+ * ({@link droppedSaleSources}).
+ */
+export function pickSaleSources(
+    catalog: readonly EventTagDefinition[],
+    chosen: readonly string[] | undefined,
+): string[] {
+    const marked = new Set(chosen ?? []);
+    return saleSourceTags(catalog)
+        .filter(tag => marked.has(tag.code))
+        .map(tag => tag.code);
+}
+
+/** Присланные «источники», которых нет среди источников каталога — для журнала. */
+export function droppedSaleSources(
+    catalog: readonly EventTagDefinition[],
+    chosen: readonly string[] | undefined,
+): string[] {
+    const sources = new Set(saleSourceTags(catalog).map(tag => tag.code));
+    return [...new Set(chosen ?? [])].filter(code => !sources.has(code));
 }
 
 /** Признак действует для типа события: пустой список типов — для всех. */

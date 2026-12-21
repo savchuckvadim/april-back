@@ -3,12 +3,17 @@ import {
     EnumSalesKpiEventType,
 } from '@lib/portal-lib/pbx/pbx-sales-kpi-list/type/pbx-sales-kpi-list.enum';
 import {
-    EVENT_TAG_GROUP,
     eventSignTags,
     EventTagDefinition,
     isAutoEventTagCode,
+    isSaleSourceTag,
+    pickSaleSources,
     saleSourceTags,
 } from '@lib/portal-lib/store/app-settings/lib/event-tags.const';
+import {
+    KPI_RECORD_TAG_OPTION_GROUP,
+    type KpiRecordTagOptionGroup,
+} from '../kpi-record-tags.const';
 import { EVENT_TYPE_TO_KPI_ITEM } from '../../event-report/services/kpi-list/event-report-kpi-payload.builder';
 import type { EventReportEventType } from '../../event-report/types/event-report.event-codes';
 
@@ -65,8 +70,10 @@ const appliesTo = (
     tag.types.some(type => (types as readonly string[]).includes(type));
 
 /**
- * Что можно отметить в записи: обычные признаки каталога, подходящие типу
- * записи, и — только у финала «Продажа» — источники продажи. Порядок —
+ * Что можно отметить в записи — по тем же правилам, по которым отчёт пишет
+ * признаки: обычные признаки каталога, подходящие типу записи (у финала —
+ * все, кроме признаков с типом `sale`), и — только у финала «Продажа» —
+ * источники продажи (признак с двумя ролями здесь — источник). Порядок —
  * каталога.
  */
 export function editableTagsOf(
@@ -74,10 +81,28 @@ export function editableTagsOf(
     catalog: readonly EventTagDefinition[],
 ): EventTagDefinition[] {
     const types = reportTypesOfRecord(kind);
-    const signs = eventSignTags(catalog).filter(tag => appliesTo(tag, types));
+    const isFinal = isFinalRecord(kind);
+    const signs = eventSignTags(catalog).filter(
+        tag => appliesTo(tag, types) && !(isFinal && isSaleSourceTag(tag)),
+    );
     const sources = isSaleFinalRecord(kind) ? saleSourceTags(catalog) : [];
     const editable = new Set([...signs, ...sources].map(tag => tag.code));
     return catalog.filter(tag => editable.has(tag.code));
+}
+
+/**
+ * Вид варианта правки: источник продажи — у финала «Продажа» для признаков
+ * с типом `sale`; иначе обычный признак (null). Хранится не в каталоге,
+ * а выводится из записи: «Юрфорум» у презентации — признак, у «Продажи» —
+ * источник.
+ */
+export function optionGroupOf(
+    kind: KpiRecordKind,
+    tag: EventTagDefinition,
+): KpiRecordTagOptionGroup | null {
+    return isSaleFinalRecord(kind) && isSaleSourceTag(tag)
+        ? KPI_RECORD_TAG_OPTION_GROUP.saleSource
+        : null;
 }
 
 /** Отмеченные сейчас из тех, что можно править. */
@@ -91,7 +116,7 @@ export function editableCodesOf(
 
 /**
  * Новый набор признаков записи: выбранные из тех, что можно править (в
- * порядке каталога; источник — первый по каталогу), плюс всё, что правке
+ * порядке каталога, источников — сколько выбрано), плюс всё, что правке
  * недоступно, — автопризнаки, коды вне каталога (удалённые из него),
  * неподходящие типу записи — как было.
  */
@@ -102,15 +127,8 @@ export function mergeRecordTags(
 ): string[] {
     const editableCodes = new Set(editable.map(tag => tag.code));
     const picked = new Set(chosen);
-    let sourceTaken = false;
     const next = editable
         .filter(tag => picked.has(tag.code))
-        .filter(tag => {
-            if (tag.group !== EVENT_TAG_GROUP.saleSource) return true;
-            if (sourceTaken) return false;
-            sourceTaken = true;
-            return true;
-        })
         .map(tag => tag.code);
     const kept = current.filter(
         code => isAutoEventTagCode(code) || !editableCodes.has(code),
@@ -118,42 +136,33 @@ export function mergeRecordTags(
     return [...new Set([...next, ...kept])];
 }
 
-/** Источник продажи набора (первый код группы); нет — null. */
-export function saleSourceOfTags(
+/**
+ * Источники продажи набора признаков: коды источников каталога в порядке
+ * каталога. У финала «Продажа» это и есть источники продажи — обычные
+ * признаки с типом `sale` на финал не пишутся.
+ */
+export function saleSourcesOfTags(
     tags: readonly string[],
     catalog: readonly EventTagDefinition[],
-): string | null {
-    const marked = new Set(tags);
-    return (
-        saleSourceTags(catalog).find(tag => marked.has(tag.code))?.code ?? null
-    );
+): string[] {
+    return pickSaleSources(catalog, tags);
 }
 
-/** Что не так с выбором источника: несколько или нет при обязательном. */
-export const CHOSEN_SALE_SOURCE_ISSUE = {
-    multiple: 'multiple',
-    missing: 'missing',
-} as const;
-export type ChosenSaleSourceIssue =
-    (typeof CHOSEN_SALE_SOURCE_ISSUE)[keyof typeof CHOSEN_SALE_SOURCE_ISSUE];
-
 /**
- * Выбор источника при правке — то же условие, что при отчёте: ровно один;
- * обязателен (`require_sale_source`), только если источники в каталоге
- * есть и запись — финал продажи.
+ * Источник при правке — то же условие, что при отчёте: обязателен
+ * (`require_sale_source`) — хотя бы один; только если среди вариантов
+ * правки есть источники (финал продажи).
  */
-export function chosenSaleSourceIssue(
+export function saleSourceMissing(
     chosen: readonly string[],
     editable: readonly EventTagDefinition[],
     required: boolean,
-): ChosenSaleSourceIssue | null {
+): boolean {
+    if (!required) return false;
     const sources = saleSourceTags(editable);
-    if (!sources.length) return null;
+    if (!sources.length) return false;
     const picked = new Set(chosen);
-    const count = sources.filter(tag => picked.has(tag.code)).length;
-    if (count > 1) return CHOSEN_SALE_SOURCE_ISSUE.multiple;
-    if (count === 0 && required) return CHOSEN_SALE_SOURCE_ISSUE.missing;
-    return null;
+    return !sources.some(tag => picked.has(tag.code));
 }
 
 /** Одинаковый набор кодов (порядок не важен) — для проверки 409. */

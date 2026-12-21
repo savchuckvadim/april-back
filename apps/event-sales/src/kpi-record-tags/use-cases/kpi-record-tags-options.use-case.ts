@@ -8,6 +8,7 @@ import type {
     KpiRecordTagDto,
     KpiRecordTagsOptionsResponseDto,
 } from '../dto/kpi-record-tags-response.dto';
+import { optionGroupOf } from '../lib/kpi-record-tags-merge';
 import { KpiRecordTagsTargetLoader } from './kpi-record-tags-target.loader';
 
 /**
@@ -40,7 +41,7 @@ export class KpiRecordTagsOptionsUseCase {
                 code: tag.code,
                 title: tag.title,
                 checked: marked.has(tag.code),
-                group: tag.group ?? null,
+                group: target.kpi ? optionGroupOf(target.kpi.facts, tag) : null,
             })),
             autoTags: AUTO_EVENT_TAGS.filter(tag => marked.has(tag.code)).map(
                 (tag): KpiRecordTagDto => ({

@@ -25,7 +25,7 @@ describe('SaleSourceDealWriter', () => {
                 ID: '50',
                 STAGE_SEMANTIC_ID: 'S',
                 CLOSEDATE: '2026-11-15T10:00:00+03:00',
-                UF_CRM_OP_SALE_SOURCE: ' sale_src_site ',
+                UF_CRM_OP_SALE_SOURCE: 'law_forum, sale_src_site',
             },
         ]);
         const writer = new SaleSourceDealWriter(
@@ -47,7 +47,7 @@ describe('SaleSourceDealWriter', () => {
         expect(deal).toEqual({
             id: 50,
             closeMonth: '2026-11',
-            current: 'sale_src_site',
+            current: ['law_forum', 'sale_src_site'],
         });
     });
 
@@ -62,23 +62,21 @@ describe('SaleSourceDealWriter', () => {
         expect(all).not.toHaveBeenCalled();
     });
 
-    it('запись одним полем; поля нет на портале — без запроса', async () => {
+    it('запись одним полем: коды через запятую; пусто — очистка; поля нет — без запроса', async () => {
         const update = jest.fn().mockResolvedValue(true);
         const bitrix = { deal: { update } } as unknown as BitrixService;
+        const writer = new SaleSourceDealWriter(bitrix, makePortal());
 
-        expect(
-            await new SaleSourceDealWriter(bitrix, makePortal()).write(
-                50,
-                'sale_src_xo',
-            ),
-        ).toBe(true);
-        expect(update).toHaveBeenCalledWith(50, {
-            UF_CRM_OP_SALE_SOURCE: 'sale_src_xo',
-        });
-        const writer = new SaleSourceDealWriter(bitrix, makePortal(''));
-        expect(writer.hasField).toBe(false);
-        expect(await writer.write(50, 'sale_src_xo')).toBe(false);
-        expect(update).toHaveBeenCalledTimes(1);
+        expect(await writer.write(50, ['law_forum', 'sale_src_xo'])).toBe(true);
+        expect(await writer.write(50, [])).toBe(true);
+        expect(update.mock.calls).toEqual([
+            [50, { UF_CRM_OP_SALE_SOURCE: 'law_forum,sale_src_xo' }],
+            [50, { UF_CRM_OP_SALE_SOURCE: '' }],
+        ]);
+        const noField = new SaleSourceDealWriter(bitrix, makePortal(''));
+        expect(noField.hasField).toBe(false);
+        expect(await noField.write(50, ['sale_src_xo'])).toBe(false);
+        expect(update).toHaveBeenCalledTimes(2);
     });
 });
 

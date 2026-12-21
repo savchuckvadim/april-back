@@ -6,10 +6,7 @@ import {
 import { EventSalesFlowDto } from '../../dto/event-sale-flow/event-sales-flow.dto';
 import { EnumWorkStatusCode } from '../../types/report-types';
 import { assertEventFlowDtoValid } from './event-flow-guard';
-import {
-    checkSaleSource,
-    SALE_SOURCE_ISSUE,
-} from './event-flow-sale-source.check';
+import { checkSaleSource } from './event-flow-sale-source.check';
 
 /**
  * Гард POST /flow, зависящий от настроек портала.
@@ -62,27 +59,34 @@ export class EventFlowGuardService {
     }
 
     /**
-     * Источник продажи: не выбран при обязательном или выбрано несколько —
-     * след в журнале; пишется первый по порядку каталога (или ничего).
+     * Источники продажи: не выбран ни один при обязательном, присланы коды
+     * не из источников каталога — след в журнале; пишутся только источники
+     * каталога.
      */
     private warnSaleSource(
         dto: EventSalesFlowDto,
         settings: Record<string, unknown>,
     ): void {
-        const issue = checkSaleSource({
-            tags: dto.report?.tags,
+        const check = checkSaleSource({
+            sources: dto.sale?.sources,
             isPostSale: Boolean(dto.isPostSale),
             settings,
         });
-        if (!issue) return;
-        this.logger.warn(
-            `flow-guard: продажа ${
-                issue === SALE_SOURCE_ISSUE.missing
-                    ? 'без источника продажи'
-                    : 'с несколькими источниками — записан первый по каталогу'
-            } — ${dto.domain}, сделка ${dto.context?.dealId ?? '—'}, ` +
-                `компания ${dto.context?.companyId ?? '—'}: отчёт отправлен как есть`,
-        );
+        const where =
+            `${dto.domain}, сделка ${dto.context?.dealId ?? '—'}, ` +
+            `компания ${dto.context?.companyId ?? '—'}`;
+        if (check.missing) {
+            this.logger.warn(
+                `flow-guard: продажа без источника продажи — ${where}: ` +
+                    'отчёт отправлен как есть',
+            );
+        }
+        if (check.dropped.length) {
+            this.logger.warn(
+                `flow-guard: в источниках продажи коды не из каталога ` +
+                    `[${check.dropped.join(', ')}] — не записаны (${where})`,
+            );
+        }
     }
 
     private warnSaleChecklist(

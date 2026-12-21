@@ -1,11 +1,12 @@
 import type { EventTagDefinition } from '@lib/portal-lib/store/app-settings/lib/event-tags.const';
 import {
-    chosenSaleSourceIssue,
     editableCodesOf,
     editableTagsOf,
     mergeRecordTags,
+    optionGroupOf,
     reportTypesOfRecord,
-    saleSourceOfTags,
+    saleSourceMissing,
+    saleSourcesOfTags,
     sameCodeSet,
 } from '../lib/kpi-record-tags-merge';
 import { expectedTagsMatch, planRecordTags } from '../lib/kpi-record-tags-plan';
@@ -13,13 +14,14 @@ import type { KpiRecordFacts } from '../lib/kpi-record-element';
 
 /**
  * Что правится в записи: только ручные признаки каталога, подходящие типу
- * записи (и источник — только у финала «Продажа»); автопризнаки и коды вне
- * каталога остаются как были.
+ * записи; источники продажи (признаки с типом sale, можно несколько) —
+ * только у финала «Продажа», там признак с двумя ролями — источник;
+ * автопризнаки и коды вне каталога остаются как были.
  */
 const LAW_FORUM: EventTagDefinition = {
     code: 'law_forum',
     title: 'Юрфорум',
-    types: ['presentation'],
+    types: ['presentation', 'sale'],
 };
 const VIP: EventTagDefinition = { code: 'vip', title: 'VIP', types: [] };
 const SITE_ONLY: EventTagDefinition = {
@@ -30,14 +32,12 @@ const SITE_ONLY: EventTagDefinition = {
 const XO: EventTagDefinition = {
     code: 'sale_src_xo',
     title: 'ХО',
-    types: [],
-    group: 'sale_source',
+    types: ['sale'],
 };
 const SEMINAR: EventTagDefinition = {
     code: 'sale_src_seminar',
     title: 'Семинар',
-    types: [],
-    group: 'sale_source',
+    types: ['sale'],
 };
 const CATALOG = [LAW_FORUM, VIP, SITE_ONLY, XO, SEMINAR];
 
@@ -65,18 +65,30 @@ describe('применимость признаков к записи', () => {
         ]);
     });
 
-    it('финал «Продажа»: все признаки каталога и источники продажи', () => {
+    it('финал «Продажа»: обычные признаки без типа sale и все источники', () => {
         expect(codes(editableTagsOf(kind('ev_success'), CATALOG))).toEqual(
             codes(CATALOG),
         );
     });
 
-    it('финал «Отказ»: признаки без источников', () => {
+    it('финал «Отказ»: обычные признаки без признаков с типом sale', () => {
         expect(codes(editableTagsOf(kind('ev_fail'), CATALOG))).toEqual([
-            'law_forum',
             'vip',
             'site_only',
         ]);
+    });
+
+    it('признак с двумя ролями: у презентации — обычный, у «Продажи» — источник', () => {
+        expect(codes(editableTagsOf(kind('presentation'), CATALOG))).toEqual([
+            'law_forum',
+            'vip',
+        ]);
+        expect(optionGroupOf(kind('presentation'), LAW_FORUM)).toBeNull();
+        expect(optionGroupOf(kind('ev_success'), LAW_FORUM)).toBe(
+            'sale_source',
+        );
+        expect(optionGroupOf(kind('ev_success'), XO)).toBe('sale_source');
+        expect(optionGroupOf(kind('ev_success'), VIP)).toBeNull();
     });
 
     it('копия уникальной презентации — как презентация', () => {
@@ -112,10 +124,14 @@ describe('mergeRecordTags', () => {
         ).toEqual(['vip', 'law_forum']);
     });
 
-    it('два источника — пишется первый по каталогу', () => {
+    it('несколько источников — все, в порядке каталога', () => {
         expect(
-            mergeRecordTags([], ['sale_src_seminar', 'sale_src_xo'], editable),
-        ).toEqual(['sale_src_xo']);
+            mergeRecordTags(
+                [],
+                ['sale_src_seminar', 'sale_src_xo', 'law_forum'],
+                editable,
+            ),
+        ).toEqual(['law_forum', 'sale_src_xo', 'sale_src_seminar']);
     });
 
     it('источник на записи не «Продажа» не пишется', () => {
@@ -129,39 +145,44 @@ describe('mergeRecordTags', () => {
     });
 });
 
-describe('источник продажи при правке', () => {
+describe('источники продажи при правке', () => {
     const editable = editableTagsOf(kind('ev_success'), CATALOG);
 
-    it('один — ок; два — multiple; нет при обязательном — missing', () => {
-        expect(chosenSaleSourceIssue(['sale_src_xo'], editable, true)).toBe(
-            null,
-        );
+    it('обязателен — нужен хотя бы один; несколько — можно', () => {
+        expect(saleSourceMissing(['vip'], editable, true)).toBe(true);
+        expect(saleSourceMissing(['sale_src_xo'], editable, true)).toBe(false);
         expect(
-            chosenSaleSourceIssue(
-                ['sale_src_xo', 'sale_src_seminar'],
-                editable,
-                false,
-            ),
-        ).toBe('multiple');
-        expect(chosenSaleSourceIssue(['vip'], editable, true)).toBe('missing');
-        expect(chosenSaleSourceIssue(['vip'], editable, false)).toBe(null);
+            saleSourceMissing(['sale_src_xo', 'law_forum'], editable, true),
+        ).toBe(false);
+        expect(saleSourceMissing(['vip'], editable, false)).toBe(false);
     });
 
     it('у не-«Продажи» источник не проверяется', () => {
         expect(
-            chosenSaleSourceIssue(
-                [],
-                editableTagsOf(kind('call'), CATALOG),
-                true,
-            ),
-        ).toBe(null);
+            saleSourceMissing([], editableTagsOf(kind('call'), CATALOG), true),
+        ).toBe(false);
     });
 
-    it('источник набора — первый код группы', () => {
-        expect(saleSourceOfTags(['vip', 'sale_src_seminar'], CATALOG)).toBe(
-            'sale_src_seminar',
+    it('источники набора — все коды с типом sale в порядке каталога', () => {
+        expect(
+            saleSourcesOfTags(
+                ['vip', 'sale_src_seminar', 'law_forum', 'taken_to_work'],
+                CATALOG,
+            ),
+        ).toEqual(['law_forum', 'sale_src_seminar']);
+        expect(saleSourcesOfTags(['vip'], CATALOG)).toEqual([]);
+    });
+
+    it('смена набора — по составу, не по порядку и не по первому коду', () => {
+        expect(
+            sameCodeSet(
+                ['law_forum', 'sale_src_xo'],
+                ['sale_src_xo', 'law_forum'],
+            ),
+        ).toBe(true);
+        expect(sameCodeSet(['law_forum'], ['law_forum', 'sale_src_xo'])).toBe(
+            false,
         );
-        expect(saleSourceOfTags(['vip'], CATALOG)).toBeNull();
     });
 });
 

@@ -1,41 +1,39 @@
 import {
     EventTagDefinition,
-    pickSaleSource,
-    SaleSourcePick,
+    pickSaleSources,
 } from '@lib/portal-lib/store/app-settings/lib/event-tags.const';
 import { PBX_SALES_EVENT_FIELD_CODES } from '@lib/portal-lib/pbx-domain/field/type/sales/event/pbx-sales-event-field.type';
+import { formatSaleSourceField } from '@lib/shared/lib/deal-finance/sale-source-field';
 import type { PortalModel } from '@lib/portal-lib/portal/services/portal.model';
 
 /**
- * Источник продажи (решение владельца 21.12.2026) — ЕДИНАЯ точка правил.
+ * Источники продажи (решения владельца 21.12.2026) — ЕДИНАЯ точка правил.
  *
- * Источник — запись каталога `event_tags` с группой `sale_source`; менеджер
- * выбирает ровно один при отчёте о продаже, код едет в `report.tags`. Код
- * пишется в ДВА места, и оба берут его отсюда:
+ * Источник — признак каталога `event_tags` с типом `sale`; при отчёте о
+ * продаже менеджер выбирает один или несколько, они едут в `sale.sources`
+ * (не в `report.tags`: признак с двумя ролями там — признак события).
+ * Коды пишутся в ДВА места, и оба берут их отсюда:
  *  - финальная запись KPI / «ОП История» «Продажа» (`tags`) — только она,
- *    не запись звонка и не план (иначе «Продажа, в т. ч. …» посчитала бы
- *    источник дважды);
- *  - поле основной сделки `op_sale_source` (строка с КОДОМ) — его читают
- *    «Финансы → Продажи».
+ *    не запись звонка, не презентация и не план;
+ *  - поле основной сделки `op_sale_source` — коды через запятую (формат —
+ *    `@lib/shared` deal-finance, его же читают «Финансы → Продажи»).
  * «Изменить признаки» правит оба места этими же функциями.
  */
 
-/** Что нужно от контекста отчёта, чтобы найти источник. */
+/** Что нужно от контекста отчёта, чтобы найти источники. */
 export interface SaleSourceReportInput {
     readonly isSuccessSale: boolean;
-    readonly dto: { readonly report?: { readonly tags?: string[] } };
+    readonly dto: { readonly sale?: { readonly sources?: string[] } | null };
     readonly kpiSigns: { readonly tagCatalog: readonly EventTagDefinition[] };
 }
 
-const NO_SALE_SOURCE: SaleSourcePick = { code: null, dropped: [] };
-
 /**
- * Источник продажи отчёта: только у продажи; из отмеченных — первый по
- * порядку каталога ({@link pickSaleSource}). Не продажа — источника нет.
+ * Источники продажи отчёта: только у продажи; источники каталога из
+ * `sale.sources` в порядке каталога. Не продажа — пусто.
  */
-export function reportSaleSource(ctx: SaleSourceReportInput): SaleSourcePick {
-    if (!ctx.isSuccessSale) return NO_SALE_SOURCE;
-    return pickSaleSource(ctx.dto.report?.tags, ctx.kpiSigns.tagCatalog);
+export function reportSaleSources(ctx: SaleSourceReportInput): string[] {
+    if (!ctx.isSuccessSale) return [];
+    return pickSaleSources(ctx.kpiSigns.tagCatalog, ctx.dto.sale?.sources);
 }
 
 /**
@@ -49,14 +47,14 @@ export function saleSourceDealFieldId(portal: PortalModel): string {
 }
 
 /**
- * Поля сделки для записи источника: `{ UF_…: код }`. Пустой код — очистка
- * поля (снятый источник при правке). Поля нет на портале — пусто, запись
- * молча пропускается (как `first_pay_date`).
+ * Поля сделки для записи источников: `{ UF_…: 'a,b' }`. Пустой список —
+ * '' (очистка поля при правке). Поля нет на портале — пусто, запись молча
+ * пропускается (как `first_pay_date`).
  */
 export function saleSourceDealFields(
     portal: PortalModel,
-    code: string,
+    codes: readonly string[],
 ): Record<string, string> {
     const fieldId = saleSourceDealFieldId(portal);
-    return fieldId ? { [fieldId]: code } : {};
+    return fieldId ? { [fieldId]: formatSaleSourceField(codes) } : {};
 }

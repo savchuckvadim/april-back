@@ -1,6 +1,7 @@
 import { BitrixService, IBXDeal } from '@/modules/bitrix';
 import { PortalModel } from '@lib/portal-lib/portal/services/portal.model';
 import { PbxDealCategoryCodeEnum } from '@lib/portal-lib/portal/services/types/deals/portal.deal.type';
+import { parseSaleSourceField } from '@lib/shared/lib/deal-finance/sale-source-field';
 import { saleSourceDealFieldId, saleSourceDealFields } from './sale-source';
 
 /** Семантика стадии «успех» в crm.deal.list. */
@@ -13,15 +14,15 @@ export interface SaleSourceDeal {
     readonly id: number;
     /** Месяц закрытия `YYYY-MM` (ключ месяца «Финансов»); нет — null. */
     readonly closeMonth: string | null;
-    /** Код источника в поле сейчас; пусто — null. */
-    readonly current: string | null;
+    /** Коды источников в поле сейчас; пусто — []. */
+    readonly current: readonly string[];
 }
 
 /**
- * Источник продажи в поле основной сделки ВНЕ отчёта — правка признаков
+ * Источники продажи в поле основной сделки ВНЕ отчёта — правка признаков
  * уже отправленной продажи. Отчёт пишет поле сам (SalesBaseDealService
- * через {@link saleSourceDealFields}); здесь — та же запись одним полем
- * прямым `crm.deal.update`.
+ * через {@link saleSourceDealFields}); здесь — та же запись (коды через
+ * запятую) одним полем прямым `crm.deal.update`.
  *
  * NOTE: не `@Injectable` — создаётся `new` рядом со своим BitrixService.
  */
@@ -59,21 +60,20 @@ export class SaleSourceDealWriter {
         return deal ? this.toDeal(deal, fieldId) : null;
     }
 
-    /** Записать код (пустой — очистить); поля нет — false, без запроса. */
-    async write(dealId: number, code: string): Promise<boolean> {
-        const fields = saleSourceDealFields(this.portal, code);
+    /** Записать коды (пусто — очистить); поля нет — false, без запроса. */
+    async write(dealId: number, codes: readonly string[]): Promise<boolean> {
+        const fields = saleSourceDealFields(this.portal, codes);
         if (!Object.keys(fields).length) return false;
         await this.bitrix.deal.update(dealId, fields);
         return true;
     }
 
     private toDeal(deal: IBXDeal, fieldId: string): SaleSourceDeal {
-        const current = fieldId ? String(deal[fieldId] ?? '').trim() : '';
         return {
             id: Number(deal.ID),
             closeMonth:
                 ISO_MONTH.exec(String(deal.CLOSEDATE ?? ''))?.[1] ?? null,
-            current: current || null,
+            current: fieldId ? parseSaleSourceField(deal[fieldId]) : [],
         };
     }
 }

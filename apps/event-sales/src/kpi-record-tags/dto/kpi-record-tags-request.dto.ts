@@ -9,7 +9,7 @@ import {
     Matches,
     Min,
 } from 'class-validator';
-import { EVENT_REPORT_TAGS_MAX } from '@lib/portal-lib/store/app-settings/lib/event-tags.const';
+import { EVENT_TAG_LIMITS } from '@lib/portal-lib/store/app-settings/lib/event-tags.const';
 import { KPI_RECORD_LISTS, type KpiRecordList } from '../kpi-record-tags.const';
 
 /** Цифровой id пользователя Битрикса — сверяется с сессией портала. */
@@ -70,16 +70,17 @@ export class KpiRecordTagsSaveDto extends KpiRecordTagsTargetDto {
     @ApiProperty({
         description:
             'Отмеченные коды из вариантов правки (options): признаки события ' +
-            'и — у записи «Продажа» — ровно один источник продажи. Коды, ' +
+            'и — у записи «Продажа» — источники продажи (один или ' +
+            'несколько; при обязательном — хотя бы один). Коды, ' +
             'которых нет среди вариантов, сервер не пишет; автоматические ' +
             'признаки («Взят в работу», «На решение») и коды вне каталога ' +
             'сохраняются как были. Пусто — снять все признаки правки.',
         type: [String],
         example: ['law_forum', 'sale_src_xo'],
-        maxItems: EVENT_REPORT_TAGS_MAX,
+        maxItems: EVENT_TAG_LIMITS.entries,
     })
     @IsArray()
-    @ArrayMaxSize(EVENT_REPORT_TAGS_MAX)
+    @ArrayMaxSize(EVENT_TAG_LIMITS.entries)
     @IsString({ each: true })
     tags: string[];
 
@@ -90,10 +91,10 @@ export class KpiRecordTagsSaveDto extends KpiRecordTagsTargetDto {
             'что изменил кто-то другой, форму нужно открыть заново.',
         type: [String],
         example: ['law_forum'],
-        maxItems: EVENT_REPORT_TAGS_MAX,
+        maxItems: EVENT_TAG_LIMITS.entries,
     })
     @IsArray()
-    @ArrayMaxSize(EVENT_REPORT_TAGS_MAX)
+    @ArrayMaxSize(EVENT_TAG_LIMITS.entries)
     @IsString({ each: true })
     expectedTags: string[];
 }

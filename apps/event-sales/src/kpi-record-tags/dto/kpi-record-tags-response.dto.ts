@@ -1,12 +1,10 @@
 import { ApiProperty } from '@nestjs/swagger';
 import {
-    EVENT_TAG_GROUPS,
-    type EventTagGroup,
-} from '@lib/portal-lib/store/app-settings/lib/event-tags.const';
-import {
     KPI_RECORD_LISTS,
+    KPI_RECORD_TAG_OPTION_GROUPS,
     KPI_RECORD_TAGS_ROLES,
     type KpiRecordList,
+    type KpiRecordTagOptionGroup,
     type KpiRecordTagsRole,
 } from '../kpi-record-tags.const';
 
@@ -38,14 +36,17 @@ export class KpiRecordTagOptionDto extends KpiRecordTagDto {
 
     @ApiProperty({
         description:
-            'Группа варианта: sale_source — источник продажи (выбирается ' +
-            'ровно один); null — обычный признак события (любое число).',
+            'Вид варианта: sale_source — источник продажи (только у записи ' +
+            '«Продажа», признаки с типом «sale»; можно несколько, при ' +
+            'обязательном — хотя бы один); null — обычный признак события. ' +
+            'Признак с двумя ролями («Юрфорум») у презентации — обычный, у ' +
+            '«Продажи» — источник.',
         type: String,
-        enum: EVENT_TAG_GROUPS,
+        enum: KPI_RECORD_TAG_OPTION_GROUPS,
         nullable: true,
         example: null,
     })
-    group: EventTagGroup | null;
+    group: KpiRecordTagOptionGroup | null;
 }
 
 /** Варианты правки признаков записи и право на неё. */

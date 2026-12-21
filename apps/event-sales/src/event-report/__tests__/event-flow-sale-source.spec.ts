@@ -1,97 +1,99 @@
 import { Logger } from '@nestjs/common';
 import { PortalAppSettingsService } from '@lib/portal-lib/store/app-settings';
 import { EventFlowGuardService } from '../services/flow-guard/event-flow-guard.service';
-import {
-    checkSaleSource,
-    SALE_SOURCE_ISSUE,
-} from '../services/flow-guard/event-flow-sale-source.check';
+import { checkSaleSource } from '../services/flow-guard/event-flow-sale-source.check';
 import { EventSalesFlowDto } from '../dto/event-sale-flow/event-sales-flow.dto';
 
 /**
- * Источник продажи в гарде POST /flow (21.12.2026): сервер отчёт НЕ
- * отвергает (как с суммой, решение 15.09) — только след в журнале. Нет
+ * Источники продажи в гарде POST /flow (21.12.2026): сервер отчёт НЕ
+ * отвергает (как с суммой, решение 15.09) — только след в журнале.
+ * Источников может быть несколько; обязателен — хотя бы один. Нет
  * источников в каталоге или постпродажа — проверять нечего.
  */
 const CATALOG = JSON.stringify([
     { code: 'vip', title: 'VIP' },
-    { code: 'sale_src_xo', title: 'ХО', group: 'sale_source' },
-    { code: 'sale_src_site', title: 'Сайт', group: 'sale_source' },
+    { code: 'law_forum', title: 'Юрфорум', types: ['presentation', 'sale'] },
+    { code: 'sale_src_xo', title: 'ХО', types: ['sale'] },
 ]);
 
 describe('checkSaleSource', () => {
     const required = { eventTags: CATALOG, requireSaleSource: true };
 
-    it('обязателен и не выбран — missing', () => {
+    it('обязателен и не выбран ни один — missing', () => {
         expect(
             checkSaleSource({
-                tags: ['vip'],
+                sources: [],
                 isPostSale: false,
                 settings: required,
             }),
-        ).toBe(SALE_SOURCE_ISSUE.missing);
+        ).toEqual({ missing: true, dropped: [] });
+    });
+
+    it('несколько источников — без замечаний', () => {
+        expect(
+            checkSaleSource({
+                sources: ['sale_src_xo', 'law_forum'],
+                isPostSale: false,
+                settings: required,
+            }),
+        ).toEqual({ missing: false, dropped: [] });
     });
 
     it('не обязателен и не выбран — без замечаний', () => {
         expect(
             checkSaleSource({
-                tags: undefined,
+                sources: undefined,
                 isPostSale: false,
                 settings: { eventTags: CATALOG },
             }),
-        ).toBeNull();
+        ).toEqual({ missing: false, dropped: [] });
     });
 
-    it('выбрано два — multiple (и при необязательном)', () => {
+    it('коды не из источников каталога — в отброшенные; одни они — источника нет', () => {
         expect(
             checkSaleSource({
-                tags: ['sale_src_site', 'sale_src_xo'],
-                isPostSale: false,
-                settings: { eventTags: CATALOG },
-            }),
-        ).toBe(SALE_SOURCE_ISSUE.multiple);
-    });
-
-    it('выбран один — без замечаний', () => {
-        expect(
-            checkSaleSource({
-                tags: ['sale_src_xo'],
+                sources: ['vip', 'unknown'],
                 isPostSale: false,
                 settings: required,
             }),
-        ).toBeNull();
+        ).toEqual({ missing: true, dropped: ['vip', 'unknown'] });
     });
 
     it('постпродажа — не требуется', () => {
         expect(
-            checkSaleSource({ tags: [], isPostSale: true, settings: required }),
-        ).toBeNull();
+            checkSaleSource({
+                sources: [],
+                isPostSale: true,
+                settings: required,
+            }),
+        ).toEqual({ missing: false, dropped: [] });
     });
 
     it('источников в каталоге нет — не требуется даже при включённой настройке', () => {
         expect(
             checkSaleSource({
-                tags: [],
+                sources: [],
                 isPostSale: false,
                 settings: {
                     eventTags: JSON.stringify([{ code: 'vip', title: 'VIP' }]),
                     requireSaleSource: true,
                 },
             }),
-        ).toBeNull();
+        ).toEqual({ missing: false, dropped: [] });
     });
 });
 
-describe('EventFlowGuardService: источник продажи', () => {
-    const dto = (tags: string[], isPostSale = false): EventSalesFlowDto =>
+describe('EventFlowGuardService: источники продажи', () => {
+    const dto = (sources: string[], isPostSale = false): EventSalesFlowDto =>
         ({
             domain: 'x.bitrix24.ru',
             isPostSale,
             report: {
                 workStatus: { current: { code: 'success' } },
-                tags,
+                tags: ['law_forum'],
             },
             context: { companyId: 431, dealId: 50 },
-            sale: {},
+            sale: { sources },
         }) as unknown as EventSalesFlowDto;
 
     const makeGuard = () =>
@@ -111,20 +113,23 @@ describe('EventFlowGuardService: источник продажи', () => {
     });
     afterEach(() => warn.mockRestore());
 
-    it('продажа без обязательного источника — проходит, но с предупреждением', async () => {
+    it('продажа без обязательного источника — проходит, но с предупреждением (признак в report.tags источником не считается)', async () => {
         await expect(makeGuard().assertValid(dto([]))).resolves.toBeUndefined();
         expect(warn).toHaveBeenCalledWith(
             expect.stringContaining('без источника продажи'),
         );
     });
 
-    it('два источника — проходит, предупреждение про первый по каталогу', async () => {
+    it('несколько источников — без предупреждений', async () => {
+        await makeGuard().assertValid(dto(['sale_src_xo', 'law_forum']));
+        expect(warn).not.toHaveBeenCalled();
+    });
+
+    it('чужие коды в источниках — предупреждение, отчёт проходит', async () => {
         await expect(
-            makeGuard().assertValid(dto(['sale_src_site', 'sale_src_xo'])),
+            makeGuard().assertValid(dto(['sale_src_xo', 'unknown'])),
         ).resolves.toBeUndefined();
-        expect(warn).toHaveBeenCalledWith(
-            expect.stringContaining('записан первый по каталогу'),
-        );
+        expect(warn).toHaveBeenCalledWith(expect.stringContaining('[unknown]'));
     });
 
     it('постпродажа без источника — без предупреждения', async () => {

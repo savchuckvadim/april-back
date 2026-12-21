@@ -56,6 +56,18 @@ export const KPI_RECORD_TAGS_BLOCK = {
 export type KpiRecordTagsBlockKind =
     (typeof KPI_RECORD_TAGS_BLOCK)[keyof typeof KPI_RECORD_TAGS_BLOCK];
 
+/**
+ * Вид варианта правки: источник продажи (у финала «Продажа» — признаки с
+ * типом `sale`, выбор множественный) или обычный признак (null).
+ */
+export const KPI_RECORD_TAG_OPTION_GROUP = {
+    saleSource: 'sale_source',
+} as const;
+export type KpiRecordTagOptionGroup =
+    (typeof KPI_RECORD_TAG_OPTION_GROUP)[keyof typeof KPI_RECORD_TAG_OPTION_GROUP];
+export const KPI_RECORD_TAG_OPTION_GROUPS: readonly KpiRecordTagOptionGroup[] =
+    Object.values(KPI_RECORD_TAG_OPTION_GROUP);
+
 /** Журнал правок: центральный кэш, ключ — id записи KPI. */
 export const KPI_RECORD_TAGS_JOURNAL = {
     app: 'kpi-record-tags',
@@ -86,8 +98,7 @@ export const KPI_RECORD_TAGS_TEXT = {
         'в админке, раздел «Списки (KPI)».',
     conflict: 'Признаки только что изменили — откройте запись заново.',
     busy: 'Запись сейчас обновляется — повторите через минуту.',
-    oneSource: 'Источник продажи выбирается один.',
-    sourceRequired: 'Выберите источник продажи.',
+    sourceRequired: 'Выберите хотя бы один источник продажи.',
     kpiNotWritten:
         'Битрикс не принял запись KPI — ничего не изменено, повторите.',
     partial:

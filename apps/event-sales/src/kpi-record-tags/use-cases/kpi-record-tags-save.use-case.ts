@@ -16,10 +16,7 @@ import {
 } from '../kpi-record-tags.const';
 import type { KpiRecordTagsSaveDto } from '../dto/kpi-record-tags-request.dto';
 import type { KpiRecordTagsSaveResponseDto } from '../dto/kpi-record-tags-response.dto';
-import {
-    CHOSEN_SALE_SOURCE_ISSUE,
-    chosenSaleSourceIssue,
-} from '../lib/kpi-record-tags-merge';
+import { saleSourceMissing } from '../lib/kpi-record-tags-merge';
 import { expectedTagsMatch, planRecordTags } from '../lib/kpi-record-tags-plan';
 import {
     KpiRecordReader,
@@ -103,20 +100,21 @@ export class KpiRecordTagsSaveUseCase {
         return target.kpi;
     }
 
-    /** Источник — то же условие, что при отчёте: один, обязателен по настройке. */
+    /**
+     * Источники — то же условие, что при отчёте: можно несколько,
+     * обязательны по настройке — хотя бы один.
+     */
     private assertSaleSource(
         dto: KpiRecordTagsSaveDto,
         target: KpiRecordTagsTarget,
     ): void {
-        const issue = chosenSaleSourceIssue(
-            dto.tags,
-            target.editable,
-            target.saleSourceRequired,
-        );
-        if (issue === CHOSEN_SALE_SOURCE_ISSUE.multiple) {
-            throw new BadRequestException(KPI_RECORD_TAGS_TEXT.oneSource);
-        }
-        if (issue === CHOSEN_SALE_SOURCE_ISSUE.missing) {
+        if (
+            saleSourceMissing(
+                dto.tags,
+                target.editable,
+                target.saleSourceRequired,
+            )
+        ) {
             throw new BadRequestException(KPI_RECORD_TAGS_TEXT.sourceRequired);
         }
     }

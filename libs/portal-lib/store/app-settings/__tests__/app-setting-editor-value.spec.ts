@@ -158,25 +158,21 @@ describe('checkEditorSettingValue: каталог признаков', () => {
         expect(check.warnings).toHaveLength(2);
     });
 
-    it('источник продажи: группа сохраняется, неизвестная группа — запись отброшена', () => {
-        const source = {
-            code: 'sale_src_xo',
-            title: 'ХО',
-            types: [],
-            group: 'sale_source',
+    it('источник продажи — тип sale сохраняется при нормализации', () => {
+        const dual = {
+            code: 'law_forum',
+            title: 'Юрфорум',
+            types: ['presentation', 'sale'],
         };
+        const source = { code: 'sale_src_xo', title: 'ХО', types: ['sale'] };
         const check = checkEditorSettingValue(
             TAGS_SETTING,
-            JSON.stringify([
-                lawForum,
-                source,
-                { code: 'typo', title: 'Опечатка', group: 'sale_sorce' },
-            ]),
+            JSON.stringify([dual, source]),
         );
         expect(check.ok).toBe(true);
         if (!check.ok) return;
-        expect(JSON.parse(check.value)).toEqual([lawForum, source]);
-        expect(check.warnings).toEqual(['запись №3 («typo») отброшена']);
+        expect(JSON.parse(check.value)).toEqual([dual, source]);
+        expect(check.warnings).toEqual([]);
     });
 
     it('не массив — отказ: иначе сохранился бы пустой каталог вместо присланного', () => {

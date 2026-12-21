@@ -23,8 +23,11 @@ export interface KpiRecordTagsJournalEntry {
     readonly eventDate: string | null;
     readonly before: readonly string[];
     readonly after: readonly string[];
-    /** Источник продажи до и после (финал «Продажа»). */
-    readonly saleSource: { before: string | null; after: string | null } | null;
+    /** Источники продажи до и после (финал «Продажа»). */
+    readonly saleSource: {
+        before: readonly string[];
+        after: readonly string[];
+    } | null;
     /** Строк хранилища обновлено. */
     readonly storeUpdated: number;
 }

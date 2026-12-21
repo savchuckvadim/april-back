@@ -17,7 +17,7 @@ import { newBaseDealClientFields } from './new-base-deal-client';
 import { BaseDealUpdate } from './base-deal-update/base-deal-update.types';
 import { baseDealSurveyFields } from './base-deal-update/base-deal-survey-fields';
 import {
-    reportSaleSource,
+    reportSaleSources,
     saleSourceDealFields,
 } from '../sale-source/sale-source';
 
@@ -160,8 +160,8 @@ export class SalesBaseDealService {
      * (+ IS_MANUAL_OPPORTUNITY, иначе Bitrix пересчитает её из товарных
      * позиций), дата первой оплаты → pbx-поле `first_pay_date`
      * (konstructor-реестр; не установлено — молча пропускаем, graceful),
-     * источник продажи → `op_sale_source` (код; не выбран — поле не
-     * трогаем, поля нет — пропуск).
+     * источники продажи → `op_sale_source` (коды через запятую; не
+     * выбраны — поле не трогаем, поля нет — пропуск).
      */
     private saleFields(ctx: EventReportContext): Record<string, string> {
         if (!ctx.isSuccessSale) return {};
@@ -183,11 +183,11 @@ export class SalesBaseDealService {
             }
         }
 
-        const saleSource = reportSaleSource(ctx).code;
-        if (saleSource) {
+        const saleSources = reportSaleSources(ctx);
+        if (saleSources.length) {
             Object.assign(
                 fields,
-                saleSourceDealFields(this.portal, saleSource),
+                saleSourceDealFields(this.portal, saleSources),
             );
         }
 

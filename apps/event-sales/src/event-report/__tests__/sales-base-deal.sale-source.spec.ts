@@ -18,27 +18,20 @@ jest.mock('../services/deal/deal-target-stage.calculator', () => ({
 }));
 
 /**
- * Источник продажи в основной сделке (21.12.2026): при продаже код
- * выбранного источника пишется в `op_sale_source` — его читают «Финансы →
- * Продажи». Не выбран — поле не трогаем; поля нет на портале — пропуск.
+ * Источники продажи в основной сделке (21.12.2026): при продаже коды
+ * выбранных источников (`sale.sources`, в порядке каталога) пишутся в
+ * `op_sale_source` через запятую — их читают «Финансы → Продажи». Не
+ * выбраны — поле не трогаем; поля нет на портале — пропуск.
  */
 const CATALOG = [
-    {
-        code: 'sale_src_xo',
-        title: 'ХО',
-        types: [],
-        group: 'sale_source' as const,
-    },
-    {
-        code: 'sale_src_site',
-        title: 'Сайт',
-        types: [],
-        group: 'sale_source' as const,
-    },
+    { code: 'law_forum', title: 'Юрфорум', types: ['presentation', 'sale'] },
+    { code: 'sale_src_xo', title: 'ХО', types: ['sale'] },
+    { code: 'vip', title: 'VIP', types: [] },
 ];
 
 const makeContext = (over: {
     isSuccessSale?: boolean;
+    sources?: string[];
     tags?: string[];
 }): EventReportContext =>
     ({
@@ -56,7 +49,7 @@ const makeContext = (over: {
         planContact: null,
         reportContact: null,
         currentBaseDeal: { ID: 110153, STAGE_ID: 'C31:NEW' },
-        dto: { report: { tags: over.tags }, sale: {} },
+        dto: { report: { tags: over.tags }, sale: { sources: over.sources } },
         kpiSigns: { tagCatalog: CATALOG, clientType: null },
     }) as unknown as EventReportContext;
 
@@ -71,29 +64,40 @@ const makeService = (fieldId = 'UF_CRM_OP_SALE_SOURCE') =>
         } as unknown as PortalModel,
     );
 
-describe('SalesBaseDealService: источник продажи', () => {
-    it('продажа с источником — код в поле сделки', () => {
+describe('SalesBaseDealService: источники продажи', () => {
+    it('продажа с источниками — коды через запятую в порядке каталога', () => {
         const service = makeService();
-        service.queue(makeContext({ tags: ['sale_src_site', 'sale_src_xo'] }));
+        service.queue(
+            makeContext({ sources: ['sale_src_xo', 'law_forum', 'vip'] }),
+        );
 
         expect(service.pendingUpdate?.fields).toMatchObject({
-            UF_CRM_OP_SALE_SOURCE: 'sale_src_xo',
+            UF_CRM_OP_SALE_SOURCE: 'law_forum,sale_src_xo',
         });
     });
 
-    it('источник не выбран — поле сделки не трогаем', () => {
+    it('источник берётся только из sale.sources, не из report.tags', () => {
         const service = makeService();
-        service.queue(makeContext({ tags: [] }));
+        service.queue(makeContext({ tags: ['law_forum', 'sale_src_xo'] }));
 
         expect(
             service.pendingUpdate?.fields.UF_CRM_OP_SALE_SOURCE,
         ).toBeUndefined();
     });
 
-    it('не продажа — источник не пишется', () => {
+    it('источники не выбраны — поле сделки не трогаем', () => {
+        const service = makeService();
+        service.queue(makeContext({ sources: [] }));
+
+        expect(
+            service.pendingUpdate?.fields.UF_CRM_OP_SALE_SOURCE,
+        ).toBeUndefined();
+    });
+
+    it('не продажа — источники не пишутся', () => {
         const service = makeService();
         service.queue(
-            makeContext({ isSuccessSale: false, tags: ['sale_src_xo'] }),
+            makeContext({ isSuccessSale: false, sources: ['sale_src_xo'] }),
         );
 
         expect(
@@ -103,7 +107,7 @@ describe('SalesBaseDealService: источник продажи', () => {
 
     it('поля на портале нет — пропуск без ошибки', () => {
         const service = makeService('');
-        service.queue(makeContext({ tags: ['sale_src_xo'] }));
+        service.queue(makeContext({ sources: ['sale_src_xo'] }));
 
         expect(service.pendingUpdate?.fields).not.toHaveProperty('');
     });
