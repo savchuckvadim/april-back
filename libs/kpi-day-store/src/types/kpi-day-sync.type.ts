@@ -57,6 +57,9 @@ export interface KpiDaySheetWriteMark {
     requests: number;
     /** Запросы шли через исходящий прокси. */
     viaProxy: boolean;
+    /** Куда записан день: таблица и лист (другой — «не в текущую таблицу»). */
+    spreadsheetId: string;
+    tabName: string;
 }
 
 /** Строка состояния дня по источнику. */
@@ -82,7 +85,11 @@ export interface KpiDaySyncState {
 export interface KpiDaySyncWrite {
     status: KpiDaySyncStatus;
     rowsCount: number;
-    syncedAt: Date;
+    /**
+     * Момент удачной загрузки (записи). null — удачной не было (ошибка
+     * первой же попытки); тогда момент попытки — attemptedAt.
+     */
+    syncedAt: Date | null;
     /**
      * Момент попытки (updated_at), если он не совпадает с syncedAt: строка
      * `topup` окна на несколько запусков пишется с началом ПЕРВОГО запуска.

@@ -9,6 +9,7 @@ const setup = (rows: unknown[] = []) => {
     const kpiDayValue = {
         upsert: jest.fn((args: unknown) => args),
         findMany: jest.fn(() => Promise.resolve(rows)),
+        findFirst: jest.fn(() => Promise.resolve(rows[0] ?? null)),
     };
     const prisma = {
         kpiDayValue,
@@ -133,5 +134,20 @@ describe('KpiDayValueRepository', () => {
             },
             select: { day: true, userId: true, value: true },
         });
+    });
+
+    it('снимок дня снят — есть хоть одно значение кода (одна строка, только id)', async () => {
+        const taken = setup([{ id: 'x' }]);
+        expect(await taken.repository.hasDay(7n, '2026-12-20', CODE)).toBe(
+            true,
+        );
+        expect(taken.kpiDayValue.findFirst).toHaveBeenCalledWith({
+            where: { portalId: 7n, day: dbDay('2026-12-20'), code: CODE },
+            select: { id: true },
+        });
+        const none = setup();
+        expect(await none.repository.hasDay(7n, '2026-12-20', CODE)).toBe(
+            false,
+        );
     });
 });

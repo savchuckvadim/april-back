@@ -27,6 +27,9 @@ const strings = (list: unknown): string[] =>
 const numberOr0 = (field: unknown): number =>
     typeof field === 'number' ? field : 0;
 
+const textOr = (field: unknown): string =>
+    typeof field === 'string' ? field : '';
+
 /** Json сверки → итог; чужая форма — null. */
 export function parseCheckResult(
     value: Prisma.JsonValue | null,
@@ -87,6 +90,8 @@ export function parseSheetWriteMark(
         ms: numberOr0(ms),
         requests: numberOr0(requests),
         viaProxy,
+        spreadsheetId: textOr(mark.spreadsheetId),
+        tabName: textOr(mark.tabName),
     };
 }
 
@@ -100,6 +105,8 @@ const sheetWriteJson = (
     ms: mark.ms,
     requests: mark.requests,
     viaProxy: mark.viaProxy,
+    spreadsheetId: mark.spreadsheetId,
+    tabName: mark.tabName,
 });
 
 /** Итог сверки → JSON (без отметки защиты). */

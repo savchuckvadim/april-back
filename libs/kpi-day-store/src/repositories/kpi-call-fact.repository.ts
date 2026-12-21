@@ -180,24 +180,6 @@ export class KpiCallFactRepository {
         return result;
     }
 
-    /** Сотрудники со звонками в дни [from..to] (без повторов, по возрастанию). */
-    async userIdsOfDays(
-        portalId: bigint,
-        from: string,
-        to: string,
-    ): Promise<number[]> {
-        const rows = await this.prisma.kpiCallFact.findMany({
-            where: {
-                portalId,
-                day: { gte: isoDayToDb(from), lte: isoDayToDb(to) },
-            },
-            select: { userId: true },
-            distinct: ['userId'],
-            orderBy: { userId: 'asc' },
-        });
-        return rows.map(row => row.userId);
-    }
-
     /**
      * Строки часов дня портала по всем сотрудникам (дайджест дня) — по
      * часу и сотруднику; строк нет — пусто.

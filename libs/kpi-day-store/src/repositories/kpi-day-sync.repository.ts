@@ -1,15 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import { PrismaService } from '@lib/core/prisma';
-import type { KpiDaySync } from 'generated/prisma';
 import {
-    KPI_DAY_SYNC_ERROR_LIMIT,
     KPI_DAY_SYNC_SOURCE,
     KPI_DAY_SYNC_STATUS,
     type KpiDaySyncSource,
     type KpiDaySyncStatus,
 } from '../constants/kpi-day-store.const';
-import { dbToIsoDay, isoDayToDb } from '../lib/kpi-db-date.util';
+import { isoDayToDb } from '../lib/kpi-db-date.util';
 import { enumerateIsoDays } from '../lib/kpi-day.util';
 import type {
     KpiDayCheckResult,
@@ -18,47 +16,10 @@ import type {
     KpiDaySyncState,
     KpiDaySyncWrite,
 } from '../types/kpi-day-sync.type';
-import {
-    mergeDayJson,
-    parseCheckResult,
-    parseEmptyReadMark,
-    parseSheetWriteMark,
-} from './kpi-day-sync.json';
+import { mergeDayJson, parseCheckResult } from './kpi-day-sync.json';
+import { toState, trimError } from './kpi-day-sync.state';
 
 export { parseCheckResult };
-
-const SOURCES: readonly string[] = Object.values(KPI_DAY_SYNC_SOURCE);
-const STATUSES: readonly string[] = Object.values(KPI_DAY_SYNC_STATUS);
-
-const isSource = (value: string): value is KpiDaySyncSource =>
-    SOURCES.includes(value);
-const isStatus = (value: string): value is KpiDaySyncStatus =>
-    STATUSES.includes(value);
-
-function toState(row: KpiDaySync): KpiDaySyncState {
-    const source = isSource(row.source)
-        ? row.source
-        : KPI_DAY_SYNC_SOURCE.events;
-    return {
-        day: dbToIsoDay(row.day),
-        source,
-        status: isStatus(row.status) ? row.status : KPI_DAY_SYNC_STATUS.error,
-        rowsCount: row.rowsCount,
-        syncedAt: row.syncedAt,
-        attemptedAt: row.updatedAt ?? row.syncedAt,
-        closedAt: row.closedAt,
-        error: row.error,
-        checkResult: parseCheckResult(row.checkResult),
-        emptyReadMark: parseEmptyReadMark(row.checkResult),
-        // Итог записи в таблицу — только у её строк (у остальных поля нет).
-        ...(source === KPI_DAY_SYNC_SOURCE.sheet
-            ? { sheetWrite: parseSheetWriteMark(row.checkResult) }
-            : {}),
-    };
-}
-
-const trimError = (error: string | null): string | null =>
-    error === null ? null : error.slice(0, KPI_DAY_SYNC_ERROR_LIMIT);
 
 /**
  * Состояние загрузки дней (kpi_day_sync): одна строка на портал, день и
@@ -251,18 +212,25 @@ export class KpiDaySyncRepository {
     }
 
     /**
-     * Последняя по дню строка источника портала (с нужным статусом или
-     * любая): «последний записанный день» и «последняя ошибка» списка
-     * порталов в админке.
+     * Последняя строка источника портала с нужным статусом (или любая): по
+     * дню («последний записанный день») или по моменту попытки («последняя
+     * ошибка» — новее последней удачной записи) — списки админки.
      */
-    async findLatestDay(
+    async findLatest(
         portalId: bigint,
         source: KpiDaySyncSource,
-        status?: KpiDaySyncStatus,
+        options: { status?: KpiDaySyncStatus; by: 'day' | 'attempt' },
     ): Promise<KpiDaySyncState | null> {
         const row = await this.prisma.kpiDaySync.findFirst({
-            where: { portalId, source, ...(status ? { status } : {}) },
-            orderBy: [{ day: 'desc' }, { updatedAt: 'desc' }],
+            where: {
+                portalId,
+                source,
+                ...(options.status ? { status: options.status } : {}),
+            },
+            orderBy:
+                options.by === 'day'
+                    ? [{ day: 'desc' }, { updatedAt: 'desc' }]
+                    : [{ updatedAt: 'desc' }, { day: 'desc' }],
         });
         return row ? toState(row) : null;
     }

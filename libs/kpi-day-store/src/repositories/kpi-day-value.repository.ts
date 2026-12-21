@@ -67,6 +67,19 @@ export class KpiDayValueRepository {
         return entries.length;
     }
 
+    /** Есть ли у дня хоть одно значение кода (снимок снят). */
+    async hasDay(
+        portalId: bigint,
+        day: string,
+        code: KpiDayValueCode,
+    ): Promise<boolean> {
+        const row = await this.prisma.kpiDayValue.findFirst({
+            where: { portalId, day: isoDayToDb(day), code },
+            select: { id: true },
+        });
+        return row !== null;
+    }
+
     /** Значения кода за дни [from..to] у сотрудников; нет строки — нет ключа. */
     async findRange(
         portalId: bigint,
