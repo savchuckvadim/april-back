@@ -325,6 +325,7 @@ export class KonstructorInitUseCase {
             isSet: infoblock.isSet,
             isFree: infoblock.isFree,
             isLa: infoblock.isLa,
+            isShowing: infoblock.isShowing,
         } as InfoblockDto;
     }
     private getRegions(regions: IInitRegion[]): RegionInitDto[] {
