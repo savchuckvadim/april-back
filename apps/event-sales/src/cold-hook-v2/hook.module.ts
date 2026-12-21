@@ -3,6 +3,9 @@ import { TelegramModule } from '@lib/telegram/telegram.module';
 import { HttpModule } from '@nestjs/axios';
 import { PBXModule } from '@/modules/pbx/pbx.module';
 import { EventSalesHookV2Controller } from './controllers/hook.controller';
+import { PozvonController } from './controllers/pozvon.controller';
+import { PozvonRunService } from './services/pozvon/pozvon-run.service';
+import { PozvonRunLock } from './services/pozvon/pozvon-run.lock';
 import { ColdHookSilinceEndpointV2Service } from './services/silence/cold-hook-silince-endpoint.service';
 import { ColdHooksHandlerV2Service } from './services/silence/cold-hooks-handler.service';
 import { EventSilenceModule } from '@/core';
@@ -34,13 +37,16 @@ import { ActiveStaffModule } from '../shared/active-staff/active-staff.module';
         // «Клиент в работе → поставить работающему»: работает ли он.
         ActiveStaffModule,
     ],
-    controllers: [EventSalesHookV2Controller],
+    controllers: [EventSalesHookV2Controller, PozvonController],
     providers: [
         ColdHookSilinceEndpointV2Service,
         ColdHooksHandlerV2Service,
         ColdHooksV2Processor,
         // Имена сотрудников для записей таймлайна (кэш на домен, fail-open).
         UserNameResolver,
+        // Прозвон роботом автодозвона: прогон и замок от двойного запуска.
+        PozvonRunService,
+        PozvonRunLock,
     ],
     // Endpoint-сервис экспортируется для внутренних постановок холодного
     // звонка (реанимация отказников) — минуя HTTP-контроллер.

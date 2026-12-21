@@ -3,7 +3,10 @@ import { BitrixService, IBXDeal } from '@/modules/bitrix';
 import { PortalModel } from '@lib/portal-lib/portal/services/portal.model';
 import { PbxDealCategoryCodeEnum } from '@lib/portal-lib/portal/services/types/deals/portal.deal.type';
 import { getErrorDetails } from '@/shared';
-import { getDuplicateCloseStageCode } from '../../../event-report/services/deal/deal-target-stage.calculator';
+import {
+    composeStageId,
+    getDuplicateCloseStageCode,
+} from '../../../event-report/services/deal/deal-target-stage.calculator';
 import { ColdBaseStageTarget } from '../../lib/cold-flow-options';
 import { pozvonTraceFields, PozvonDeal } from '../../lib/cold-pozvon';
 
@@ -107,15 +110,8 @@ export class PozvonSendWriter {
             await this.bitrix.deal.update(dealId, {
                 CATEGORY_ID: stage.categoryId,
                 STAGE_ID: stage.stageId,
-                ...(botUserId > 0
-                    ? { ASSIGNED_BY_ID: String(botUserId) }
-                    : {}),
-                ...pozvonTraceFields(
-                    this.portal,
-                    'deal',
-                    current ?? null,
-                    now,
-                ),
+                ...(botUserId > 0 ? { ASSIGNED_BY_ID: String(botUserId) } : {}),
+                ...pozvonTraceFields(this.portal, 'deal', current ?? null, now),
             });
             return dealId;
         } catch (error) {
@@ -152,9 +148,7 @@ export class PozvonSendWriter {
                 CATEGORY_ID: stage.categoryId,
                 STAGE_ID: stage.stageId,
                 COMPANY_ID: String(item.companyId),
-                ...(botUserId > 0
-                    ? { ASSIGNED_BY_ID: String(botUserId) }
-                    : {}),
+                ...(botUserId > 0 ? { ASSIGNED_BY_ID: String(botUserId) } : {}),
                 ...pozvonTraceFields(this.portal, 'deal', null, now),
             } as Partial<IBXDeal>);
             const dealId = Number(
@@ -225,9 +219,7 @@ export class PozvonSendWriter {
                 companyId,
             )) as unknown as Record<string, unknown> | undefined;
             const fields = {
-                ...(botUserId > 0
-                    ? { ASSIGNED_BY_ID: String(botUserId) }
-                    : {}),
+                ...(botUserId > 0 ? { ASSIGNED_BY_ID: String(botUserId) } : {}),
                 ...pozvonTraceFields(
                     this.portal,
                     'company',
@@ -246,12 +238,24 @@ export class PozvonSendWriter {
         }
     }
 
-    /** Стадия закрытия дубля: «Дубль», иначе «Не состоялась». */
+    /**
+     * Стадия закрытия дубля: «Дубль», иначе «Не состоялась».
+     *
+     * `getDuplicateCloseStageCode` отдаёт ГОЛЫЙ `bitrixId` стадии
+     * («DUPLICATE»), а `crm.deal.update` ждёт полный адрес с воронкой
+     * («C97:DUPLICATE»), — поэтому префикс добавляем здесь. У общей воронки
+     * (0) префикса нет.
+     */
     private duplicateStageId(): string | null {
         const category = this.portal.getDealCategoryByCode(
             PbxDealCategoryCodeEnum.sales_base,
         );
-        return category ? getDuplicateCloseStageCode(category, 'base') : null;
+        if (!category) return null;
+        const bitrixId = getDuplicateCloseStageCode(category, 'base');
+        if (!bitrixId) return null;
+        return String(category.bitrixId) === '0'
+            ? bitrixId
+            : composeStageId(category.bitrixId, bitrixId);
     }
 
     private noteOf(
@@ -259,9 +263,7 @@ export class PozvonSendWriter {
         dealId: number,
         closed: readonly number[],
     ): string {
-        const extra = closed.length
-            ? `; в «Дубль»: ${closed.join(', ')}`
-            : '';
+        const extra = closed.length ? `; в «Дубль»: ${closed.join(', ')}` : '';
         if (!dealId) {
             return `отправка не удалась (компания ${item.companyId})${extra}`;
         }
