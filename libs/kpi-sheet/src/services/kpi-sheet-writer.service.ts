@@ -2,9 +2,10 @@ import { Injectable } from '@nestjs/common';
 import {
     a1Block,
     a1ColumnFrom,
+    a1ColumnsFrom,
     a1RowSpan,
     a1Rows,
-    type GoogleRowData,
+    type GoogleReadValue,
     type GoogleSheetsRequest,
     type GoogleSpreadsheetSession,
     type GoogleValueRangeWrite,
@@ -12,82 +13,115 @@ import {
 import {
     KPI_SHEET_FIELDS,
     KPI_SHEET_FIXED_COLUMN,
+    KPI_SHEET_FIXED_COLUMNS,
     KPI_SHEET_ROWS,
 } from '../constants/kpi-sheet.const';
 import { toGoogleCell } from '../lib/kpi-sheet-cells.util';
+import { kpiSheetDateColumn } from '../lib/kpi-sheet-guards.util';
 import {
     kpiSheetHeaderWidth,
     planKpiSheetWrite,
     type KpiSheetSnapshot,
     type KpiSheetWritePlan,
 } from '../lib/kpi-sheet-layout.util';
+import {
+    dateFormatRequest,
+    headerRequests,
+} from '../lib/kpi-sheet-requests.util';
 import type {
     KpiSheetTable,
     KpiSheetWriteSummary,
 } from '../types/kpi-sheet-table.type';
 import { KpiSheetTabService, type KpiSheetTab } from './kpi-sheet-tab.service';
 
-/** Шапка и существующие строки — одним values:batchUpdate (RAW). */
-function valueWrites(
-    tabName: string,
+type SheetRows = readonly (readonly GoogleReadValue[])[];
+
+/** Колонки, читаемые вместе с ключами: ключ, «Дата», «Менеджер» (A–C). */
+const KEY_BLOCK_LAST_COLUMN = KPI_SHEET_FIXED_COLUMNS.length - 1;
+
+/** Существующие строки — values:batchUpdate (RAW; null — ячейку не трогать). */
+const updateWrites = (
+    title: string,
     plan: KpiSheetWritePlan,
-): GoogleValueRangeWrite[] {
-    const last = plan.width - 1;
-    return [
-        {
-            range: a1RowSpan(tabName, KPI_SHEET_ROWS.labels, 0, last),
-            values: [plan.labels],
-        },
-        {
-            range: a1RowSpan(tabName, KPI_SHEET_ROWS.codes, 0, last),
-            values: [plan.codes],
-        },
-        ...plan.updates.map(update => ({
-            range: a1RowSpan(tabName, update.row, 0, last),
-            values: [update.values],
-        })),
-    ];
+): GoogleValueRangeWrite[] =>
+    plan.updates.map(update => ({
+        range: a1RowSpan(title, update.row, 0, plan.width - 1),
+        values: [update.values],
+    }));
+
+/** Шапка листа уже такая, как в плане (наши позиции) — не переписывать. */
+function headerUnchanged(header: SheetRows, plan: KpiSheetWritePlan): boolean {
+    const same = (
+        row: readonly GoogleReadValue[],
+        expected: typeof plan.codes,
+    ) =>
+        expected.every(
+            (value, index) =>
+                value === null || String(row[index] ?? '') === String(value),
+        );
+    return (
+        same(header[0] ?? [], plan.labels) && same(header[1] ?? [], plan.codes)
+    );
 }
 
-/** Расширить сетку вправо под новые колонки (или ничего). */
-function widenRequests(
+/**
+ * Одним spreadsheets.batchUpdate, по порядку (ревью 21.12, writer#0 и
+ * writer#4): метка при принятии своего листа, расширение сетки, шапка (до
+ * новых строк — на пустом листе строки иначе встали бы на 1–2), новые
+ * строки (маска `userEnteredValue` — формат клиента не сбрасывается) и
+ * формат колонки «Дата» (она наша).
+ */
+function structuralRequests(
     tab: KpiSheetTab,
     plan: KpiSheetWritePlan,
+    adopt: readonly GoogleSheetsRequest[],
+    header: SheetRows,
 ): GoogleSheetsRequest[] {
-    return plan.width > tab.columnCount
-        ? [
-              {
-                  appendDimension: {
-                      sheetId: tab.sheetId,
-                      dimension: 'COLUMNS',
-                      length: plan.width - tab.columnCount,
+    const dayColumn =
+        plan.columnIndex.get(KPI_SHEET_FIXED_COLUMN.day.code) ?? 1;
+    return [
+        ...adopt,
+        ...(plan.width > tab.columnCount
+            ? [
+                  {
+                      appendDimension: {
+                          sheetId: tab.sheetId,
+                          dimension: 'COLUMNS' as const,
+                          length: plan.width - tab.columnCount,
+                      },
                   },
-              },
-          ]
-        : [];
-}
-
-/** Новые строки: у колонки «Дата» — формат даты. */
-function appendedRows(plan: KpiSheetWritePlan): GoogleRowData[] {
-    const dayIndex = plan.columnIndex.get(KPI_SHEET_FIXED_COLUMN.day.code);
-    return plan.appends.map(row => ({
-        values: row.values.map((value, index) =>
-            toGoogleCell(value, index === dayIndex),
-        ),
-    }));
+              ]
+            : []),
+        ...(headerUnchanged(header, plan)
+            ? []
+            : headerRequests(tab.sheetId, plan.labels, plan.codes)),
+        ...(plan.appends.length
+            ? [
+                  {
+                      appendCells: {
+                          sheetId: tab.sheetId,
+                          rows: plan.appends.map(row => ({
+                              values: row.values.map(toGoogleCell),
+                          })),
+                          fields: KPI_SHEET_FIELDS.value,
+                      },
+                  },
+                  dateFormatRequest(tab.sheetId, dayColumn),
+              ]
+            : []),
+    ];
 }
 
 /**
  * Запись таблицы «день × сотрудник» на наш лист — идемпотентно: найти
- * (или создать) лист, ОДНИМ чтением взять строки 1–2 и колонку ключей,
- * разложить по коду колонок (`planKpiSheetWrite`), затем — сразу, чтобы
- * окно между чтением и записью было минимальным, — расширить сетку и
- * дописать новые строки (appendCells: строки вставляются после последней
- * строки с данными, номера существующих не сдвигаются) и одним
- * values:batchUpdate (RAW) записать шапку и существующие строки по
- * вычисленным номерам. Чужие колонки — null (не трогаются); новые коды
- * встают правее и колонок клиента без подписи. Повтор
- * той же таблицы только обновляет строки — дублей нет.
+ * (или создать) лист, ОДНИМ чтением взять строки 1–2 и колонки A–C
+ * (ключ, «Дата», «Менеджер»), проверить, что лист наш (`claim`: метка,
+ * раскладка), а строки не оторваны от ключей (п. 21: «Дата» = день ключа),
+ * разложить по коду колонок, затем — сразу — один batchUpdate (метка,
+ * сетка, шапка, новые строки, формат даты) и один values:batchUpdate
+ * существующих строк по номерам. Чужие колонки и ячейки с null не
+ * трогаются; новые коды встают правее любых данных в наших строках.
+ * Повтор той же таблицы только обновляет строки — дублей нет.
  */
 @Injectable()
 export class KpiSheetWriter {
@@ -97,16 +131,26 @@ export class KpiSheetWriter {
         session: GoogleSpreadsheetSession,
         tabName: string,
         table: KpiSheetTable,
+        owner: string,
     ): Promise<KpiSheetWriteSummary> {
         const started = Date.now();
-        const tab = await this.tabs.ensure(session, tabName);
-        const [header, keys] = await session.batchGetValues([
+        const tab = await this.tabs.ensure(session, tabName, owner);
+        const [headerRange, keysRange] = await session.batchGetValues([
             a1Rows(tab.title, KPI_SHEET_ROWS.labels, KPI_SHEET_ROWS.codes),
-            a1ColumnFrom(tab.title, 0, KPI_SHEET_ROWS.firstData),
+            a1ColumnsFrom(
+                tab.title,
+                0,
+                KEY_BLOCK_LAST_COLUMN,
+                KPI_SHEET_ROWS.firstData,
+            ),
         ]);
-        const snapshot = {
-            header: header?.values ?? [],
-            keys: keys?.values ?? [],
+        const header = headerRange?.values ?? [];
+        const keys = keysRange?.values ?? [];
+        const adopt = await this.tabs.claim(session, tab, owner, header, keys);
+        const snapshot: KpiSheetSnapshot = {
+            header,
+            keys,
+            dates: await this.datesOf(session, tab, header, keys),
         };
         const plan = await this.clearOfClientColumns(
             session,
@@ -115,16 +159,13 @@ export class KpiSheetWriter {
             table,
             planKpiSheetWrite(snapshot, table),
         );
-        const widen = widenRequests(tab, plan);
-        if (widen.length || plan.appends.length) {
-            await session.appendRows(
-                tab.sheetId,
-                appendedRows(plan),
-                KPI_SHEET_FIELDS.valueAndNumberFormat,
-                widen,
-            );
+        const structural = structuralRequests(tab, plan, adopt, header);
+        if (structural.length) {
+            await session.batchUpdate(structural, 'шапка и новые строки');
         }
-        await session.batchUpdateValues(valueWrites(tab.title, plan));
+        if (plan.updates.length) {
+            await session.batchUpdateValues(updateWrites(tab.title, plan));
+        }
         return {
             tabCreated: tab.created,
             updated: plan.updated,
@@ -138,10 +179,31 @@ export class KpiSheetWriter {
     }
 
     /**
-     * Новые коды — правее и колонок клиента БЕЗ подписи (смоук 21.12:
-     * значение клиента справа от шапки затиралось новой колонкой). Только
-     * когда коды новые и строки есть: одно чтение правее шапки в пределах
-     * наших строк, данные есть — план заново с первой свободной колонкой.
+     * «Дата» строк ключей: колонка «Дата» в A–C — из того же чтения; клиент
+     * сдвинул её дальше — одно чтение этой колонки.
+     */
+    private async datesOf(
+        session: GoogleSpreadsheetSession,
+        tab: KpiSheetTab,
+        header: SheetRows,
+        keys: SheetRows,
+    ): Promise<(GoogleReadValue | undefined)[]> {
+        const column = kpiSheetDateColumn(header);
+        if (column <= KEY_BLOCK_LAST_COLUMN || !keys.length) {
+            return keys.map(row => row[column]);
+        }
+        const [range] = await session.batchGetValues([
+            a1ColumnFrom(tab.title, column, KPI_SHEET_ROWS.firstData),
+        ]);
+        const values = range?.values ?? [];
+        return keys.map((_row, index) => values[index]?.[0]);
+    }
+
+    /**
+     * Новые коды — правее любых данных в наших строках, в т. ч. колонок
+     * клиента БЕЗ подписи (смоук 21.12, writer#3). Только когда коды новые
+     * и строки есть: одно чтение правее шапки в пределах наших строк, данные
+     * есть — план заново с первой свободной колонкой.
      */
     private async clearOfClientColumns(
         session: GoogleSpreadsheetSession,

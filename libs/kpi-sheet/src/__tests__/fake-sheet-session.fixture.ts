@@ -1,8 +1,8 @@
 import type {
     GoogleBatchUpdateResponse,
     GoogleCellData,
+    GoogleDeveloperMetadata,
     GoogleReadValue,
-    GoogleRowData,
     GoogleSheetProperties,
     GoogleSheetsCallStats,
     GoogleSheetsRequest,
@@ -12,21 +12,44 @@ import type {
     GoogleValueRangeWrite,
 } from '@lib/google-sheets';
 
-/** Лист в памяти: ячейки (строка, колонка с 0) и форматы колонки даты. */
+/** Лист в памяти: ячейки (строка, колонка с 0), метки и оформление. */
 export interface FakeTab {
     properties: GoogleSheetProperties;
     cells: (GoogleReadValue | undefined)[][];
     /** Строки/колонки, скрытые запросами. */
     hidden: string[];
-    /** Ячейки с форматом даты: «строка:колонка». */
-    dateCells: Set<string>;
+    /** Колонки (с 0) с форматом даты со строки данных (repeatCell). */
+    dateColumns: Set<number>;
+    /** Строки (с 0) с переносом слов (repeatCell). */
+    wrapRows: Set<number>;
+    /** Метки листа (developerMetadata). */
+    metadata: GoogleDeveloperMetadata[];
 }
+
+/** Новый лист в памяти (для тестов — лист клиента или наш без метки). */
+export const fakeTab = (
+    sheetId: number,
+    title: string,
+    cells: (GoogleReadValue | undefined)[][] = [],
+    metadata: GoogleDeveloperMetadata[] = [],
+): FakeTab => ({
+    properties: {
+        sheetId,
+        title,
+        gridProperties: { rowCount: 1000, columnCount: 26 },
+    },
+    cells,
+    hidden: [],
+    dateColumns: new Set(),
+    wrapRows: new Set(),
+    metadata,
+});
 
 const indexOf = (letters: string): number =>
     [...letters].reduce((sum, char) => sum * 26 + char.charCodeAt(0) - 64, 0) -
     1;
 
-/** Разбор наших A1-диапазонов: 'имя'!1:2, 'имя'!A3:A, 'имя'!A5:K5. */
+/** Разбор наших A1-диапазонов: 'имя', 'имя'!1:2, 'имя'!A3:C, 'имя'!A5:K5. */
 function parseRange(range: string): {
     title: string;
     fromRow: number;
@@ -34,10 +57,13 @@ function parseRange(range: string): {
     fromCol: number;
     toCol: number | null;
 } {
-    const match = /^'((?:[^']|'')*)'!(.+)$/.exec(range);
+    const match = /^'((?:[^']|'')*)'(?:!(.+))?$/.exec(range);
     if (!match) throw new Error(`неизвестный диапазон ${range}`);
     const title = match[1].replace(/''/g, "'");
     const body = match[2];
+    if (body === undefined) {
+        return { title, fromRow: 0, toRow: null, fromCol: 0, toCol: null };
+    }
     const rows = /^(\d+):(\d+)$/.exec(body);
     if (rows) {
         return {
@@ -108,6 +134,13 @@ export class FakeSheetSession {
             properties: { title: this.fileTitle },
             sheets: this.tabs.map(tab => ({
                 properties: { ...tab.properties },
+                ...(tab.metadata.length
+                    ? {
+                          developerMetadata: tab.metadata.map(item => ({
+                              ...item,
+                          })),
+                      }
+                    : {}),
             })),
         });
     }
@@ -115,7 +148,7 @@ export class FakeSheetSession {
     addSheet(
         properties: Partial<GoogleSheetProperties> & { title: string },
         extra: readonly GoogleSheetsRequest[] = [],
-    ): Promise<GoogleSheetProperties | null> {
+    ): Promise<GoogleSheetProperties> {
         const created: GoogleSheetProperties = {
             sheetId: properties.sheetId ?? this.tabs.length + 1,
             title: properties.title,
@@ -126,10 +159,8 @@ export class FakeSheetSession {
             },
         };
         this.tabs.push({
+            ...fakeTab(created.sheetId, created.title),
             properties: created,
-            cells: [],
-            hidden: [],
-            dateCells: new Set(),
         });
         this.apply(extra);
         this.track('addSheet');
@@ -142,22 +173,6 @@ export class FakeSheetSession {
         this.apply(requests);
         this.track('batchUpdate');
         return Promise.resolve({});
-    }
-
-    appendRows(
-        sheetId: number,
-        rows: readonly GoogleRowData[],
-        fields: string,
-        before: readonly GoogleSheetsRequest[] = [],
-    ): Promise<void> {
-        this.apply([
-            ...before,
-            ...(rows.length
-                ? [{ appendCells: { sheetId, rows: [...rows], fields } }]
-                : []),
-        ]);
-        this.track('appendRows');
-        return Promise.resolve();
     }
 
     batchGetValues(ranges: readonly string[]): Promise<GoogleValueRange[]> {
@@ -230,7 +245,22 @@ export class FakeSheetSession {
 
     private apply(requests: readonly GoogleSheetsRequest[]): void {
         for (const request of requests) {
-            if ('updateCells' in request) {
+            if ('createDeveloperMetadata' in request) {
+                const { developerMetadata } = request.createDeveloperMetadata;
+                this.byId(developerMetadata.location.sheetId).metadata.push({
+                    metadataKey: developerMetadata.metadataKey,
+                    metadataValue: developerMetadata.metadataValue,
+                });
+            } else if ('repeatCell' in request) {
+                const { range, cell } = request.repeatCell;
+                const tab = this.byId(range.sheetId);
+                if (cell.userEnteredFormat?.numberFormat?.type === 'DATE') {
+                    tab.dateColumns.add(range.startColumnIndex ?? 0);
+                }
+                if (cell.userEnteredFormat?.wrapStrategy === 'WRAP') {
+                    tab.wrapRows.add(range.startRowIndex ?? 0);
+                }
+            } else if ('updateCells' in request) {
                 const { start, rows } = request.updateCells;
                 const tab = this.byId(start.sheetId);
                 rows.forEach((row, offset) =>
@@ -271,12 +301,6 @@ export class FakeSheetSession {
                         const value = cellValue(cell);
                         if (value !== undefined)
                             this.set(tab, last + 1 + offset, column, value);
-                        if (
-                            cell.userEnteredFormat?.numberFormat?.type ===
-                            'DATE'
-                        ) {
-                            tab.dateCells.add(`${last + 1 + offset}:${column}`);
-                        }
                     });
                 });
             }

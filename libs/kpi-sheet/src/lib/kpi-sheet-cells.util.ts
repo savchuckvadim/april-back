@@ -1,10 +1,11 @@
 /**
  * Ячейки нашего листа для Google (чистые функции): дата — число-серийник
- * Google (дни от 30.12.1899) с форматом даты колонки, числа — числами,
- * текст — как есть (`stringValue` формулой не становится, как RAW).
+ * Google (дни от 30.12.1899; вид даты даёт формат колонки «Дата»), числа —
+ * числами, текст — как есть (`stringValue` формулой не становится, как RAW).
+ * Новые строки пишутся с маской `userEnteredValue` — формат ячеек клиента
+ * не сбрасывается (ревью 21.12, writer#4).
  */
 import type { GoogleCellData, GoogleCellValue } from '@lib/google-sheets';
-import { KPI_SHEET_DATE_FORMAT } from '../constants/kpi-sheet.const';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** Нулевой день серийных дат Google Таблиц. */
@@ -19,20 +20,10 @@ export function googleSerialDay(day: string): number {
 }
 
 /** Значение новой строки → ячейка `appendCells`; null и '' — пустая. */
-export function toGoogleCell(
-    value: GoogleCellValue,
-    isDate: boolean,
-): GoogleCellData {
+export function toGoogleCell(value: GoogleCellValue): GoogleCellData {
     if (value === null || value === '') return {};
     if (typeof value === 'number') {
-        return isDate
-            ? {
-                  userEnteredValue: { numberValue: value },
-                  userEnteredFormat: {
-                      numberFormat: { ...KPI_SHEET_DATE_FORMAT },
-                  },
-              }
-            : { userEnteredValue: { numberValue: value } };
+        return { userEnteredValue: { numberValue: value } };
     }
     if (typeof value === 'boolean') {
         return { userEnteredValue: { boolValue: value } };

@@ -95,6 +95,41 @@ describe('planKpiSheetWrite', () => {
             ),
         ).toThrow('колонку ключей сдвинули');
     });
+
+    it('null в ячейке — в обновлении null (не трогать), в новой строке — пусто', () => {
+        const plan = planKpiSheetWrite(
+            { header: [FIXED_TITLES, FIXED_CODES], keys: [['2026-12-20|7']] },
+            {
+                columns: [{ code: 'call:all', title: 'Наборов номера' }],
+                rows: [7, 8].map(userId => ({
+                    day: '2026-12-20',
+                    userId,
+                    userName: 'Анна Тестова',
+                    cells: new Map<string, number | string | null>([
+                        ['call:all', null],
+                    ]),
+                })),
+            },
+        );
+        expect(plan.updates[0].values[3]).toBeNull();
+        expect(plan.appends[0].values[3]).toBeNull();
+    });
+
+    it('даты строк переданы и не совпали с днями ключей — стоп (п. 21)', () => {
+        expect(() =>
+            planKpiSheetWrite(
+                {
+                    header: [FIXED_TITLES, FIXED_CODES],
+                    keys: [['2026-12-20|7'], ['2026-12-21|7']],
+                    dates: [
+                        googleSerialDay('2026-12-21'),
+                        googleSerialDay('2026-12-20'),
+                    ],
+                },
+                table([['2026-12-20', 7]]),
+            ),
+        ).toThrow('«Дата» не совпадает с днём ключа: 2');
+    });
 });
 
 describe('ячейки листа', () => {
@@ -104,20 +139,17 @@ describe('ячейки листа', () => {
         expect(googleSerialDay('2026-12-20')).toBe(46376);
     });
 
-    it('новые ячейки: дата с форматом, числа, текст без формул, пусто', () => {
-        expect(toGoogleCell(46376, true)).toEqual({
+    it('новые ячейки: числа, текст без формул, пусто (формат даты — у колонки, не у ячейки)', () => {
+        expect(toGoogleCell(46376)).toEqual({
             userEnteredValue: { numberValue: 46376 },
-            userEnteredFormat: {
-                numberFormat: { type: 'DATE', pattern: 'dd.mm.yyyy' },
-            },
         });
-        expect(toGoogleCell(0, false)).toEqual({
+        expect(toGoogleCell(0)).toEqual({
             userEnteredValue: { numberValue: 0 },
         });
-        expect(toGoogleCell('=SUM(A1)', false)).toEqual({
+        expect(toGoogleCell('=SUM(A1)')).toEqual({
             userEnteredValue: { stringValue: '=SUM(A1)' },
         });
-        expect(toGoogleCell('', false)).toEqual({});
-        expect(toGoogleCell(null, false)).toEqual({});
+        expect(toGoogleCell('')).toEqual({});
+        expect(toGoogleCell(null)).toEqual({});
     });
 });

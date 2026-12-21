@@ -5,7 +5,8 @@
  * новые коды встают справа от последней занятой колонки шапки, исчезнувшие
  * остаются как есть, в чужих колонках (без нашего кода) значения — null
  * («не трогать»). Ключ строки встречается на листе дважды (дубль руками) —
- * обновляются обе строки.
+ * обновляются обе строки. Перед раскладкой — общие проверки листа
+ * (`kpi-sheet-guards.util`): сдвинутые колонки и перемешанные строки — стоп.
  */
 import type { GoogleCellValue, GoogleReadValue } from '@lib/google-sheets';
 import {
@@ -14,10 +15,6 @@ import {
     KPI_SHEET_ROWS,
     kpiSheetRowKey,
 } from '../constants/kpi-sheet.const';
-import {
-    KPI_SHEET_ERROR,
-    KpiSheetError,
-} from '../constants/kpi-sheet-messages.const';
 import type {
     KpiSheetColumn,
     KpiSheetDayWriteCounts,
@@ -25,6 +22,11 @@ import type {
     KpiSheetTable,
 } from '../types/kpi-sheet-table.type';
 import { googleSerialDay } from './kpi-sheet-cells.util';
+import {
+    assertKpiSheetLayout,
+    assertKpiSheetRowsAttached,
+    kpiSheetHasHeader,
+} from './kpi-sheet-guards.util';
 
 /** Что прочитано с листа перед записью. */
 export interface KpiSheetSnapshot {
@@ -32,6 +34,12 @@ export interface KpiSheetSnapshot {
     header: readonly (readonly GoogleReadValue[])[];
     /** Колонка ключей с 3-й строки: элемент i — строка i + 3. */
     keys: readonly (readonly GoogleReadValue[])[];
+    /**
+     * «Дата» строк ключей (элемент i — строка i + 3, серийный номер): по
+     * ней ловятся строки, оторванные от ключей сортировкой. Не задано — не
+     * проверять (только тесты раскладки).
+     */
+    dates?: readonly (GoogleReadValue | undefined)[];
     /**
      * С какой колонки (с 0) ставить новые коды: правее шапки клиент мог
      * завести колонку без подписи — её данные в наших строках не трогаем.
@@ -76,10 +84,6 @@ const textOf = (value: GoogleReadValue | undefined): string =>
 export const kpiSheetHeaderWidth = (
     header: KpiSheetSnapshot['header'],
 ): number => Math.max(0, ...header.slice(0, 2).map(row => row.length));
-
-/** Есть ли на листе шапка (хоть одна непустая ячейка строк 1–2). */
-const hasHeader = (header: KpiSheetSnapshot['header']): boolean =>
-    header.some(row => row.some(value => textOf(value) !== ''));
 
 /** Наши колонки по порядку без повторов кода: постоянные, затем таблицы. */
 function ourColumns(table: KpiSheetTable): KpiSheetColumn[] {
@@ -152,33 +156,32 @@ function rowValues(
     for (const column of columns) {
         const position = index.get(column.code);
         if (position === undefined) continue;
+        // null — «не трогать»: у существующей строки ячейка остаётся как
+        // есть, у новой — пустая (`toGoogleCell`).
         values[position] =
-            fixed[column.code] ?? row.cells.get(column.code) ?? '';
+            fixed[column.code] ?? row.cells.get(column.code) ?? null;
     }
     return values;
 }
 
 /**
- * План записи таблицы на лист. Шапка есть, а в A2 не код ключа (колонку
- * ключей сдвинули) — ошибка раскладки: писать по чужим колонкам нельзя.
+ * План записи таблицы на лист. Колонки сдвинуты (шапка есть, в A2 не код
+ * ключа) или строки оторваны от ключей («Дата» не та) — ошибка раскладки:
+ * писать по чужим колонкам и строкам нельзя.
  */
 export function planKpiSheetWrite(
     snapshot: KpiSheetSnapshot,
     table: KpiSheetTable,
 ): KpiSheetWritePlan {
-    const codesRow = snapshot.header[1] ?? [];
-    if (
-        hasHeader(snapshot.header) &&
-        textOf(codesRow[0]) !== KPI_SHEET_FIXED_COLUMN.key.code
-    ) {
-        throw new KpiSheetError(
-            KPI_SHEET_ERROR.layoutBroken,
-            `В ячейке A${KPI_SHEET_ROWS.codes} нашего листа не код ключа строки — колонку ключей сдвинули`,
-        );
+    assertKpiSheetLayout(snapshot.header);
+    if (snapshot.dates) {
+        assertKpiSheetRowsAttached(snapshot.keys, snapshot.dates);
     }
     const columns = ourColumns(table);
     const { index, added } = placeColumns(
-        hasHeader(snapshot.header) ? snapshot : { header: [], keys: [] },
+        kpiSheetHasHeader(snapshot.header)
+            ? snapshot
+            : { header: [], keys: [] },
         columns,
     );
     const width = Math.max(...index.values()) + 1;

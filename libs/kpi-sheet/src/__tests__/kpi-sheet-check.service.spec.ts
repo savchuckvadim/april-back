@@ -1,12 +1,29 @@
 import { GOOGLE_SHEETS_ERROR, GoogleSheetsError } from '@lib/google-sheets';
 import { resolveReportSheetSettings } from '@lib/portal-lib/store/app-settings';
+import { KPI_SHEET_TAB_MARKER_KEY } from '../constants/kpi-sheet.const';
+import {
+    KPI_SHEET_LAYOUT_TEXT,
+    kpiSheetErrorText,
+} from '../constants/kpi-sheet-messages.const';
+import { googleSerialDay } from '../lib/kpi-sheet-cells.util';
 import { KpiSheetCheckService } from '../services/kpi-sheet-check.service';
 import { KpiSheetTabService } from '../services/kpi-sheet-tab.service';
-import { FakeSheetSession } from './fake-sheet-session.fixture';
+import { FakeSheetSession, fakeTab } from './fake-sheet-session.fixture';
 
 const DOMAIN = 'alfacentr.bitrix24.ru';
 const EMAIL = 'april-bitrix@april-kpi-report.iam.gserviceaccount.com';
 const SHEET_ID = '1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789';
+const TAB = 'April: данные';
+const marker = (owner: string) => ({
+    metadataKey: KPI_SHEET_TAB_MARKER_KEY,
+    metadataValue: owner,
+});
+/** Наш лист в раскладке: шапка постоянных колонок и одна строка дня. */
+const OUR_CELLS = (): (string | number)[][] => [
+    ['Ключ строки (служебная)', 'Дата', 'Менеджер'],
+    ['sheet:key', 'sheet:day', 'sheet:manager'],
+    ['2026-12-19|7', googleSerialDay('2026-12-19'), 'Анна'],
+];
 
 const setup = (
     options: {
@@ -68,13 +85,15 @@ describe('KpiSheetCheckService', () => {
                 tabName: 'April: данные',
                 tabExisted: false,
                 tabCreated: true,
+                tabAdopted: false,
                 probeWritten: true,
                 serviceAccountEmail: EMAIL,
                 notes: [],
             }),
         );
         expect(result.message).toContain('создан');
-        expect(fake.tab('April: данные').cells[1][0]).toBe('sheet:key');
+        expect(fake.tab(TAB).cells[1][0]).toBe('sheet:key');
+        expect(fake.tab(TAB).metadata).toEqual([marker(DOMAIN)]);
         expect(fake.calls).toEqual(['get', 'addSheet', 'batchUpdateValues']);
     });
 
@@ -101,8 +120,89 @@ describe('KpiSheetCheckService', () => {
         const result = await service.check(DOMAIN);
         expect(result.ok).toBe(false);
         expect(result.errorCode).toBe('layout_broken');
+        expect(result.message).toBe(KPI_SHEET_LAYOUT_TEXT.shifted);
         expect(result.probeWritten).toBe(false);
         expect(fake.calls).not.toContain('batchUpdateValues');
+    });
+
+    it('наш лист без метки — принимается: метка, пробная запись только в A2', async () => {
+        const { service, fake } = setup();
+        fake.tabs.push(fakeTab(5, TAB, OUR_CELLS()));
+        const result = await service.check(DOMAIN);
+        expect(result).toEqual(
+            expect.objectContaining({
+                ok: true,
+                tabExisted: true,
+                tabCreated: false,
+                tabAdopted: true,
+                probeWritten: true,
+            }),
+        );
+        expect(result.message).toContain('принят как наш');
+        expect(fake.tab(TAB).metadata).toEqual([marker(DOMAIN)]);
+        expect(fake.tab(TAB).cells).toEqual(OUR_CELLS());
+        expect(fake.calls).toEqual([
+            'get',
+            'batchGet',
+            'batchUpdate',
+            'batchUpdateValues',
+        ]);
+    });
+
+    it('пустой лист без метки — принимается, пробная запись — подпись и код ключа (A1:A2)', async () => {
+        const { service, fake } = setup();
+        fake.tabs.push(fakeTab(5, TAB));
+        const result = await service.check(DOMAIN);
+        expect(result.ok).toBe(true);
+        expect(result.tabAdopted).toBe(true);
+        expect(fake.tab(TAB).cells).toEqual([
+            ['Ключ строки (служебная)'],
+            ['sheet:key'],
+        ]);
+    });
+
+    it('чужой непустой лист с тем же названием — отказ «лист не наш», ничего не пишется', async () => {
+        const { service, fake } = setup();
+        const cells = [['Менеджер', 'Звонки'], [], ['Иванова', 12]];
+        fake.tabs.push(fakeTab(5, TAB, cells));
+        const result = await service.check(DOMAIN);
+        expect(result).toEqual(
+            expect.objectContaining({
+                ok: false,
+                errorCode: 'layout_broken',
+                message: KPI_SHEET_LAYOUT_TEXT.foreignTab,
+                tabExisted: true,
+                tabAdopted: false,
+                probeWritten: false,
+            }),
+        );
+        expect(fake.tab(TAB).cells).toEqual(cells);
+        expect(fake.tab(TAB).metadata).toEqual([]);
+        expect(fake.calls).toEqual(['get', 'batchGet']);
+    });
+
+    it('лист с меткой другого портала — отказ без записи', async () => {
+        const { service, fake } = setup();
+        fake.tabs.push(
+            fakeTab(5, TAB, OUR_CELLS(), [marker('gsirk.bitrix24.ru')]),
+        );
+        const result = await service.check(DOMAIN);
+        expect(result.ok).toBe(false);
+        expect(result.errorCode).toBe('other_portal');
+        expect(result.message).toBe(kpiSheetErrorText('other_portal', EMAIL));
+        expect(fake.calls).toEqual(['get', 'batchGet']);
+    });
+
+    it('строки отсортированы без колонки A — отказ п. 21 без записи', async () => {
+        const { service, fake } = setup();
+        const cells = OUR_CELLS();
+        cells[2][1] = googleSerialDay('2026-12-25');
+        fake.tabs.push(fakeTab(5, TAB, cells, [marker(DOMAIN)]));
+        const result = await service.check(DOMAIN);
+        expect(result.ok).toBe(false);
+        expect(result.errorCode).toBe('layout_broken');
+        expect(result.message).toBe(KPI_SHEET_LAYOUT_TEXT.detachedRows);
+        expect(fake.calls).toEqual(['get', 'batchGet']);
     });
 
     it.each([

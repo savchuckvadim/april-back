@@ -27,6 +27,14 @@ export const KPI_SHEET_ROWS = {
     firstData: 3,
 } as const;
 
+/**
+ * Метка «лист наш» (developerMetadata на листе): ключ — константа, значение
+ * — домен портала, который пишет лист. Ставится при создании листа и при
+ * принятии своего листа без метки; по ней, а не по названию, решается,
+ * можно ли писать (ревью 21.12, writer#1, surface#1).
+ */
+export const KPI_SHEET_TAB_MARKER_KEY = 'april-kpi-sheet-portal';
+
 /** Разделитель ключа строки: `2026-12-20|1234`. */
 export const KPI_SHEET_KEY_SEPARATOR = '|';
 
@@ -45,13 +53,15 @@ export const KPI_SHEET_NEW_TAB_GRID = {
     rowCount: 1_000,
     columnCount: 40,
     frozenRowCount: 2,
+    /** Скрытый ключ A, «Дата» и «Менеджер» — видны при прокрутке вправо. */
+    frozenColumnCount: 3,
 } as const;
 
 /** Маски полей запросов структуры листа. */
 export const KPI_SHEET_FIELDS = {
     value: 'userEnteredValue',
-    valueAndNumberFormat: 'userEnteredValue,userEnteredFormat.numberFormat',
     numberFormat: 'userEnteredFormat.numberFormat',
+    wrap: 'userEnteredFormat.wrapStrategy',
     hidden: 'hiddenByUser',
 } as const;
 

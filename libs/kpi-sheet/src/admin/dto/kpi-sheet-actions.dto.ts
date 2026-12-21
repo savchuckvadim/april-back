@@ -88,6 +88,15 @@ export class KpiSheetCheckResponseDto implements KpiSheetCheckResult {
 
     @ApiProperty({
         description:
+            'Лист с нашим названием и нашей раскладкой был без метки портала — ' +
+            'принят как наш, метка поставлена.',
+        example: false,
+        type: Boolean,
+    })
+    tabAdopted: boolean;
+
+    @ApiProperty({
+        description:
             'Пробная запись в служебную ячейку прошла — права «Редактор», а ' +
             'не «Читатель».',
         example: true,

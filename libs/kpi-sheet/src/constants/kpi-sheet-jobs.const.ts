@@ -38,6 +38,8 @@ export interface KpiSheetWriteJob {
     to?: string;
     /** Метка запуска (jobId уникален: Bull не повторяет jobId из хранимых). */
     stamp: string;
+    /** Номер повтора после «портал занят» (нет — первый запуск). */
+    retry?: number;
 }
 
 /** Снимок «Просрочено на конец дня» портала за местный день. */
@@ -45,6 +47,8 @@ export interface KpiSheetOverdueSnapshotJob {
     kind: typeof KPI_SHEET_JOB_KIND.overdueSnapshot;
     domain: string;
     day: string;
+    /** Догоняющий снимок после полуночи (23:50 не сняли). */
+    catchUp?: boolean;
 }
 
 export type KpiSheetQueueJob = KpiSheetWriteJob | KpiSheetOverdueSnapshotJob;
@@ -57,6 +61,30 @@ export const KPI_SHEET_JOB_OPTIONS = {
     removeOnFail: 50,
 } as const;
 
+/**
+ * Снимок «Просрочено на конец дня» — 3 попытки с паузой 90 с (ревью
+ * 21.12, schedule#0): значение не восстановить задним числом.
+ */
+export const KPI_SHEET_OVERDUE_JOB_OPTIONS = {
+    ...KPI_SHEET_JOB_OPTIONS,
+    attempts: 3,
+    backoff: { type: 'fixed', delay: 90_000 },
+} as const;
+
+/**
+ * Портал занят (замок листа или портала, перечитка хранилища) — джоба
+ * ставится заново через 5 минут, не больше 3 раз; дальше — ошибка дней
+ * «портал занят» и тревога (ревью 21.12, schedule#2).
+ */
+export const KPI_SHEET_BUSY_RETRY = {
+    attempts: 3,
+    delayMs: 5 * 60 * 1000,
+} as const;
+
+/** jobId повтора: исходный jobId и номер повтора. */
+export const kpiSheetRetryJobId = (baseJobId: string, retry: number): string =>
+    `${baseJobId}:retry-${retry}`;
+
 const JOB_ID_PREFIX = 'kpi-google-sheet';
 
 /** jobId записи: причина, домен, дни (нет — default), метка. */
@@ -67,9 +95,11 @@ export function kpiSheetWriteJobId(
     return `${JOB_ID_PREFIX}:${job.reason}:${job.domain}:${range}:${job.stamp}`;
 }
 
-/** jobId снимка: домен и день — повторный тик дубля не даёт. */
+/** jobId снимка: домен и день (догоняющий — ещё и местный час); повтор тика дубля не даёт. */
 export function kpiSheetOverdueJobId(
     job: Pick<KpiSheetOverdueSnapshotJob, 'domain' | 'day'>,
+    catchUpHour?: number,
 ): string {
-    return `${JOB_ID_PREFIX}:overdue:${job.domain}:${job.day}`;
+    const base = `${JOB_ID_PREFIX}:overdue:${job.domain}:${job.day}`;
+    return catchUpHour === undefined ? base : `${base}:catchup-${catchUpHour}`;
 }
