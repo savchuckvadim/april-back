@@ -5,7 +5,7 @@ import { ShareLink } from 'generated/prisma';
 import { ReportKpiUseCase } from '../../report/use-cases/kpi-report.use-case';
 import { CallingStatisticUseCase } from '../../report/use-cases/kpi-calling-statistic.use-case';
 import { ReportResultCacheService } from '../../report/cache/report-result-cache.service';
-import { ReportViewSettingsReader } from '../../report';
+import { EventTagTitlesReader, ReportViewSettingsReader } from '../../report';
 import { DayStoreReportSource } from '../../day-store/report-source/day-store-report.source';
 import { ClosedSalesUseCase } from '../../sales-finance/domain/use-cases/closed-sales.use-case';
 import { HotClientsUseCase } from '../../sales-finance/domain/use-cases/hot-clients.use-case';
@@ -56,6 +56,8 @@ export class ShareLinkSnapshotService {
         private readonly appCache: AppCacheService,
         private readonly viewSettings: ReportViewSettingsReader,
         private readonly dayStore: DayStoreReportSource,
+        /** Названия источников продажи в «Финансах» снимка. */
+        private readonly tagTitles: EventTagTitlesReader,
     ) {}
 
     /** Полная регенерация снимка + запись в кэш. */
@@ -135,6 +137,7 @@ export class ShareLinkSnapshotService {
             const closed = await new ClosedSalesUseCase(
                 this.pbx,
                 cache,
+                this.tagTitles,
             ).execute({
                 domain: link.domain,
                 forceRefresh: false,

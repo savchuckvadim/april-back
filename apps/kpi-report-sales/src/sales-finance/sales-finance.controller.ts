@@ -4,6 +4,8 @@ import { QueueDispatcherService } from '@/modules/queue/dispatch/queue-dispatche
 import { QueueNames } from '@/modules/queue/constants/queue-names.enum';
 import { JobNames } from '@/modules/queue/constants/job-names.enum';
 import { SalesFinanceCacheService } from './cache/sales-finance-cache.service';
+import { EventTagTitlesReader } from '../report/services/event-tag-titles.reader';
+import { nameClosedSalesReport } from './domain/services/sale-source-names';
 import {
     buildClosedResultKey,
     buildHotClientsKey,
@@ -41,6 +43,8 @@ export class SalesFinanceController {
     constructor(
         private readonly queue: QueueDispatcherService,
         private readonly cache: SalesFinanceCacheService,
+        /** Названия источников продажи на выдаче (в кэше — только коды). */
+        private readonly tagTitles: EventTagTitlesReader,
     ) {}
 
     @Post('closed-sales')
@@ -69,7 +73,16 @@ export class SalesFinanceController {
         if (!forceRefresh) {
             const cached =
                 await this.cache.getJson<ClosedSalesReportDto>(resultKey);
-            if (cached) return { status: 'ready', data: cached };
+            if (cached) {
+                return {
+                    status: 'ready',
+                    data: await nameClosedSalesReport(
+                        cached,
+                        dto.domain,
+                        this.tagTitles,
+                    ),
+                };
+            }
         }
 
         const jobData: ClosedSalesJobData = {

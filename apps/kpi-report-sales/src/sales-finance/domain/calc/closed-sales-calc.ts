@@ -5,6 +5,7 @@
 import { IBXDeal } from '@/modules/bitrix';
 import { IBXProductRowRow } from '@/modules/bitrix/domain/crm/product-row/interface/bx-product-row.interface';
 import { countContractMonths, parseContractDate } from '@lib/shared/lib/date';
+import { parseSaleSourceField } from '@lib/shared/lib/deal-finance/sale-source-field';
 import { CompanyInfo } from '../services/sales-finance-company.service';
 import {
     roundMoney,
@@ -54,6 +55,30 @@ export function resolveContractType(
     return contractTypeItems.get(itemId) ?? null;
 }
 
+/**
+ * Коды источников продажи сделки (поле `op_sale_source` — коды каталога
+ * признаков через запятую, общий разбор `parseSaleSourceField`). Поле не
+ * установлено или пусто — [] («Не указан»).
+ */
+export function resolveSaleSourceCodes(deal: IBXDeal, ufKey: string): string[] {
+    return ufKey ? parseSaleSourceField(deal[ufKey]) : [];
+}
+
+/**
+ * Названия источников продажи — ПОСЛЕ кэша месяца (в сегменте лежат только
+ * коды: переименование источника в админке видно и в старых месяцах).
+ * Список того же порядка и длины, что коды; кода нет в каталоге — сам код.
+ */
+export function withSaleSourceNames(
+    deals: readonly ClosedSalesDealDto[],
+    titles: Readonly<Record<string, string>>,
+): ClosedSalesDealDto[] {
+    return deals.map(deal => ({
+        ...deal,
+        saleSourceNames: deal.saleSourceCodes.map(code => titles[code] ?? code),
+    }));
+}
+
 /** Финансовые показатели одной закрытой сделки из её товарных строк. */
 export function buildClosedSalesDeal(
     deal: IBXDeal,
@@ -93,6 +118,9 @@ export function buildClosedSalesDeal(
         contractMonths,
         contractTypeCode: contractType?.code ?? null,
         contractTypeName: contractType?.name ?? null,
+        saleSourceCodes: resolveSaleSourceCodes(deal, uf.saleSource),
+        // Названия — при отдаче (withSaleSourceNames), не в кэш месяца.
+        saleSourceNames: [],
         expectedContractAmount: roundMoney(monthlyAmount * contractMonths),
         companyId,
         companyName: company?.title ?? null,

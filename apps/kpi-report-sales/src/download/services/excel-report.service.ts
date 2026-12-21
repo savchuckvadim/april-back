@@ -27,6 +27,10 @@ import {
     ratingColumns,
     ratingOrder,
 } from '../lib/excel-plan-columns.util';
+import {
+    FINANCE_DEAL_COLUMNS,
+    financeMoneyColumns,
+} from '../lib/excel-finance-columns.util';
 /** numFmt достижения плана (доля 0.84 → 84,0%). */
 const PLAN_PERCENT_FORMAT = '0.0%';
 /** numFmt денежных показателей листа «Планы». */
@@ -752,13 +756,18 @@ export class ExcelReportService {
         };
     }
 
-    /** Детализация сделок (закрытые: statusLabel = дата, горячие: стадия). */
+    /**
+     * Детализация сделок (закрытые: statusLabel = дата, горячие: стадия).
+     * `withSaleSource` — колонка «Источник продажи» после «Тип договора»
+     * (только лист «Продажи»: у горячих сделок источника ещё нет).
+     */
     private renderFinanceDealsBlock(
         sheet: Worksheet,
         deals: FinanceExcelDealRowDto[],
         statusHead: string,
         advanceHead = 'Аванс, ₽',
         amountHead = 'Ожидаемая сумма, ₽',
+        withSaleSource = false,
     ): void {
         const head = sheet.addRow([
             'Сотрудник',
@@ -767,6 +776,7 @@ export class ExcelReportService {
             'Компания',
             'Тип клиента',
             'Тип договора',
+            ...(withSaleSource ? ['Источник продажи'] : []),
             'Договор с',
             'Договор по',
             'Абон./мес, ₽',
@@ -784,6 +794,9 @@ export class ExcelReportService {
                 deal.companyName ?? '—',
                 deal.clientTypeName ?? '—',
                 deal.contractTypeName ?? '—',
+                ...(withSaleSource
+                    ? [deal.saleSourceNames?.join(', ') || '—']
+                    : []),
                 deal.contractStart ?? '—',
                 deal.contractEnd ?? '—',
                 deal.monthlyAmount,
@@ -792,7 +805,7 @@ export class ExcelReportService {
                 deal.quantity,
                 deal.expectedContractAmount,
             ]);
-            [9, 10, 13].forEach(col => {
+            financeMoneyColumns(withSaleSource).forEach(col => {
                 row.getCell(col).numFmt = PLAN_MONEY_FORMAT;
             });
         }
@@ -839,10 +852,17 @@ export class ExcelReportService {
             sheet.addRow([]);
             const titleRow = sheet.addRow(['Сделки']);
             titleRow.font = { bold: true, size: 12 };
-            this.renderFinanceDealsBlock(sheet, closed.deals, 'Дата закрытия');
+            this.renderFinanceDealsBlock(
+                sheet,
+                closed.deals,
+                'Дата закрытия',
+                undefined,
+                undefined,
+                true,
+            );
         }
 
-        sheet.columns = new Array(13)
+        sheet.columns = new Array(FINANCE_DEAL_COLUMNS + 1)
             .fill(null)
             .map((_item, index) => ({ width: index < 2 ? 28 : 16 }));
     }

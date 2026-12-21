@@ -13,6 +13,7 @@ import {
 } from '../dto/sales-finance-job.dto';
 import { ClosedSalesUseCase } from '../domain/use-cases/closed-sales.use-case';
 import { HotClientsUseCase } from '../domain/use-cases/hot-clients.use-case';
+import { EventTagTitlesReader } from '../../report/services/event-tag-titles.reader';
 
 /**
  * Воркер финансовой аналитики отдела продаж. Третий процессор на очереди
@@ -28,6 +29,8 @@ export class SalesFinanceQueueProcessor {
         private readonly ws: WsService,
         private readonly pbx: PBXService,
         private readonly cache: SalesFinanceCacheService,
+        /** Названия источников продажи (каталог признаков «Звонков»). */
+        private readonly tagTitles: EventTagTitlesReader,
     ) {}
 
     @Process(JobNames.SALES_FINANCE_CLOSED_SALES)
@@ -38,6 +41,7 @@ export class SalesFinanceQueueProcessor {
             const report = await new ClosedSalesUseCase(
                 this.pbx,
                 this.cache,
+                this.tagTitles,
             ).execute(job.data);
             this.notify(
                 socketId,

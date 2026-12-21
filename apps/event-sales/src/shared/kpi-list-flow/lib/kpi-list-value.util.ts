@@ -27,3 +27,24 @@ export const firstListScalar = (raw: unknown): string | null => {
 /** Ключ фильтра и select свойства — bitrixCamelId (канон SalesListReaderService). */
 export const listFilterKey = (field: IField): string =>
     field.bitrixCamelId || field.bitrixId;
+
+/**
+ * Значения свойства строки в форму записи.
+ *
+ * `lists.element.get` отдаёт множественное свойство ОБЪЕКТОМ
+ * `{ "1234": "D_25359", ... }` (ключ — id значения), одиночное — скаляром,
+ * пустое — undefined/false. На запись Битрикс ждёт массив значений (или
+ * скаляр); объект-форма при записи создала бы мусор. Общее для всех, кто
+ * перезаписывает строку целиком (дописка ссылок смартов, «Изменить
+ * признаки»).
+ */
+export function normalizeListValues(raw: unknown): unknown[] {
+    if (raw === null || raw === undefined || raw === false || raw === '') {
+        return [];
+    }
+    if (Array.isArray(raw)) return raw;
+    if (typeof raw === 'object') {
+        return Object.values(raw as Record<string, unknown>);
+    }
+    return [raw];
+}

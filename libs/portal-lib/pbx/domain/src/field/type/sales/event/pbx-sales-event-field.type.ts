@@ -1418,6 +1418,33 @@ export const PBX_SALES_EVENT_FIELDS = [
         isMultiple: false,
     },
     {
+        /*
+         * ИСТОЧНИК ПРОДАЖИ (21.12.2026) — не путать с `client_source` /
+         * `op_source_select` (откуда пришёл КЛИЕНТ, их читает конструктор).
+         * Код источника из каталога портала (`event_tags`, группа
+         * `sale_source`: ХО, заявка с сайта, семинар, Юрфорум…), который
+         * менеджер выбрал в отчёте о продаже. Пишет event-sales в основную
+         * сделку при продаже (и «Изменить признаки»), читает «Финансы →
+         * Продажи» (колонка, фильтр, Excel). В поле — КОД, не название:
+         * переименование источника в админке не ломает фильтр.
+         */
+        name: 'ОП Источник продажи',
+        appType: 'calling',
+        type: 'string',
+        items: [],
+        code: 'op_sale_source',
+        lead: '',
+        company: '',
+        deal: 'OP_SALE_SOURCE',
+        smart: '',
+        task: '',
+        app: 'calling',
+        order: 703,
+        is_rewrite: '',
+        isNeedUpdate: true,
+        isMultiple: false,
+    },
+    {
         name: 'Конкуренты договор до',
         appType: 'calling',
         type: 'date',

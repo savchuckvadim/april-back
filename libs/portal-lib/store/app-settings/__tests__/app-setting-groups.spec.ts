@@ -176,6 +176,9 @@ describe('категории настроек приложений', () => {
         expect(resolveAppSettingGroup(app, 'require_client_type')).toBe(
             'calls_event_signs',
         );
+        expect(resolveAppSettingGroup(app, 'require_sale_source')).toBe(
+            'calls_event_signs',
+        );
         expect(resolveAppSettingGroup(app, 'taken_to_work_pause_days')).toBe(
             'calls_event_signs',
         );

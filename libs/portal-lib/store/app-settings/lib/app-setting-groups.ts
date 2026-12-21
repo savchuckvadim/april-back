@@ -326,8 +326,9 @@ export const PORTAL_APP_SETTING_GROUPS = {
         title: 'Признаки событий и тип клиента',
         description:
             'Признаки, которые менеджер отмечает в отчёте («Юрфорум» и ' +
-            'другие), и обязательный тип клиента: оба уходят в записи KPI и ' +
-            '«ОП История» для подколонок отчёта.',
+            'другие), источники продажи (признаки с типом «sale») и ' +
+            'обязательные тип клиента и источник: уходят в записи KPI и ' +
+            '«ОП История» для подколонок отчёта, источники — ещё и в сделку.',
         links: [LINK.lists, LINK.companyFields],
     },
     calls_checklists: {
@@ -592,6 +593,7 @@ const GROUP_RULES: Record<EnumPortalAppCode, readonly GroupRule[]> = {
             codes: [
                 'event_tags',
                 'require_client_type',
+                'require_sale_source',
                 'kpi_history_signs_enabled',
                 'taken_to_work_pause_days',
             ],

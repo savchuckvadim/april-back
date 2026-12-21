@@ -199,6 +199,29 @@ export class KpiEventFactRepository {
         }
     }
 
+    /**
+     * Признаки уже лежащих строк — точечно, после правки записи в Битриксе
+     * («Изменить признаки», event-sales): отчёт из хранилища видит правку
+     * сразу, не дожидаясь дочитки. Строки ещё нет — 0, её возьмёт дочитка.
+     * Остальные поля не трогаются: правка меняет только признаки.
+     */
+    async updateTags(
+        portalId: bigint,
+        elementIds: readonly number[],
+        tags: readonly string[],
+        syncedAt: Date,
+    ): Promise<number> {
+        if (!elementIds.length) return 0;
+        const { count } = await this.prisma.kpiEventFact.updateMany({
+            where: {
+                portalId,
+                elementId: { in: elementIds.map(id => BigInt(id)) },
+            },
+            data: { tags: [...tags], syncedAt },
+        });
+        return count;
+    }
+
     /** Строки по дню события внутри периода — у выбранных сотрудников. */
     async findByEventDays(
         query: KpiEventFactPeriodQuery,

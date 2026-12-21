@@ -1,12 +1,21 @@
 import {
     AUTO_EVENT_TAG_CODE,
     AUTO_EVENT_TAGS,
+    droppedSaleSources,
     EVENT_TAG_LIMITS,
+    EVENT_TAG_SALE_TYPE,
+    eventSignTags,
     eventTagAppliesTo,
     eventTagTitles,
     isAutoEventTagCode,
+    isEventSignTag,
     isEventTagCode,
+    isMalformedTagCodes,
+    isSaleSourceTag,
     parseEventTags,
+    pickSaleSources,
+    saleSourceTags,
+    toTagCodes,
 } from '../lib/event-tags.const';
 
 /**
@@ -117,6 +126,90 @@ describe('каталог признаков событий: разбор', () =>
             (_, i) => ({ code: `t${i}`, title: `T${i}` }),
         );
         expect(parseEventTags(many)).toHaveLength(EVENT_TAG_LIMITS.entries);
+    });
+});
+
+describe('каталог признаков событий: источники продажи (псевдотип sale)', () => {
+    const lawForum = {
+        code: 'law_forum',
+        title: 'Юрфорум',
+        types: ['presentation', EVENT_TAG_SALE_TYPE],
+    };
+    const xo = { code: 'sale_src_xo', title: 'ХО', types: ['sale'] };
+    const site = { code: 'sale_src_site', title: 'Сайт', types: ['sale'] };
+    const vip = { code: 'vip', title: 'VIP', types: [] };
+    const catalog = [lawForum, vip, xo, site];
+
+    it('sale сохраняется разбором как обычный тип — админка его не срежет', () => {
+        expect(parseEventTags(JSON.stringify(catalog))).toEqual(catalog);
+    });
+
+    it('источник — с sale в types; признак — пустые types или настоящий тип', () => {
+        expect(saleSourceTags(catalog).map(tag => tag.code)).toEqual([
+            'law_forum',
+            'sale_src_xo',
+            'sale_src_site',
+        ]);
+        expect(eventSignTags(catalog).map(tag => tag.code)).toEqual([
+            'law_forum',
+            'vip',
+        ]);
+        expect(isSaleSourceTag(lawForum)).toBe(true);
+        expect(isEventSignTag(lawForum)).toBe(true);
+        expect(isEventSignTag(xo)).toBe(false);
+        expect(isSaleSourceTag(vip)).toBe(false);
+    });
+
+    it('чистый источник ни к одному событию не подходит, двойная роль — к своему', () => {
+        for (const type of ['xo', 'warm', 'presentation', 'hot', null]) {
+            expect(eventTagAppliesTo(xo, type)).toBe(false);
+        }
+        expect(eventTagAppliesTo(lawForum, 'presentation')).toBe(true);
+        expect(eventTagAppliesTo(lawForum, 'warm')).toBe(false);
+    });
+
+    it('выбор: все источники в порядке каталога, без повторов; прочее — в отброшенные', () => {
+        const chosen = [
+            'sale_src_site',
+            'vip',
+            'law_forum',
+            'unknown',
+            'sale_src_site',
+        ];
+        expect(pickSaleSources(catalog, chosen)).toEqual([
+            'law_forum',
+            'sale_src_site',
+        ]);
+        expect(droppedSaleSources(catalog, chosen)).toEqual(['vip', 'unknown']);
+        expect(pickSaleSources(catalog, undefined)).toEqual([]);
+        expect(droppedSaleSources(catalog, undefined)).toEqual([]);
+    });
+
+    it('присланное не списком строк — пусто, без исключения', () => {
+        for (const raw of [5, 'sale_src_xo', { code: 'sale_src_xo' }, null]) {
+            expect(toTagCodes(raw)).toEqual([]);
+            expect(pickSaleSources(catalog, raw)).toEqual([]);
+            expect(droppedSaleSources(catalog, raw)).toEqual([]);
+        }
+        expect(toTagCodes(['sale_src_xo', 5, null])).toEqual(['sale_src_xo']);
+        expect(isMalformedTagCodes(['sale_src_xo', 5])).toBe(true);
+        expect(isMalformedTagCodes('sale_src_xo')).toBe(true);
+        expect(isMalformedTagCodes(['sale_src_xo'])).toBe(false);
+        expect(isMalformedTagCodes(undefined)).toBe(false);
+    });
+
+    it('предел один на весь каталог — 30 записей', () => {
+        const many = Array.from(
+            { length: EVENT_TAG_LIMITS.entries + 3 },
+            (_, i) => ({ code: `s${i}`, title: `S${i}`, types: ['sale'] }),
+        );
+        expect(parseEventTags(many)).toHaveLength(EVENT_TAG_LIMITS.entries);
+    });
+
+    it('названия источников — в общих названиях признаков (подколонки отчёта)', () => {
+        expect(eventTagTitles(JSON.stringify([xo]))).toMatchObject({
+            sale_src_xo: 'ХО',
+        });
     });
 });
 
