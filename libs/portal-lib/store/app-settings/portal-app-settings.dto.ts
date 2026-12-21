@@ -341,7 +341,11 @@ export class PortalAppSettingDescriptorDto {
             'рисует выбор сотрудников по ручке admin/portal/:id/employees. ' +
             'bitrix-deal-fields / bitrix-company-fields / bitrix-lead-fields — ' +
             'имена полей сущности портала (UF_CRM_…) через запятую: выбор ' +
-            'из живых полей по ручке admin/portal/:id/questionnaire-fields.',
+            'из живых полей по ручке admin/portal/:id/questionnaire-fields. ' +
+            'bitrix-deal-stages — стадии воронки «ОП Основная» (C97:UC_… ) ' +
+            'через запятую: выбор из живых стадий по ручке ' +
+            'admin/portal/:id/deal-stages. Нужен для стадий, которых нет в ' +
+            'каноне portal-lib (их код сгенерировал Битрикс).',
         enum: PORTAL_APP_SETTING_PICKS,
         example: 'bitrix-users',
     })
