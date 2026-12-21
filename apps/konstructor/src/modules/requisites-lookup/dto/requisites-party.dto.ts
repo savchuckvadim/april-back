@@ -108,12 +108,13 @@ export class RequisitesAddressPartsDto implements AddressParts {
 export class RequisitesPartyDto {
     @ApiProperty({
         description:
-            'Тип: юридическое лицо или индивидуальный предприниматель.',
+            'Тип: юридическое лицо или индивидуальный предприниматель; null, если реестр вернул неизвестный тип.',
         enum: Object.values(DADATA_ORG_TYPES),
         type: String,
+        nullable: true,
         example: 'LEGAL',
     })
-    type: DadataOrgType;
+    type: DadataOrgType | null;
 
     @ApiProperty({
         description: 'Головная организация (MAIN) или филиал (BRANCH).',
