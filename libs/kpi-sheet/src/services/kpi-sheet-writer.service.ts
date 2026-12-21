@@ -75,7 +75,8 @@ function headerUnchanged(header: SheetRows, plan: KpiSheetWritePlan): boolean {
  * новых строк — на пустом листе строки иначе встали бы на 1–2), новые
  * строки (маска `userEnteredValue` — формат клиента не сбрасывается) и
  * формат колонки «Дата» (она наша) — у новых строк и у возвращённой
- * колонки «Дата».
+ * колонки «Дата». Даты старых строк возвращённой «Даты» — тут же, вместе с
+ * кодом «sheet:day» в шапке: всё или ничего.
  */
 function structuralRequests(
     tab: KpiSheetTab,
@@ -106,6 +107,7 @@ function structuralRequests(
         ...(headerUnchanged(header, plan)
             ? []
             : headerRequests(tab.sheetId, plan.labels, plan.codes)),
+        ...kpiSheetDayColumnBackfill(tab.sheetId, snapshot, plan),
         ...(plan.appends.length
             ? [
                   {
@@ -182,12 +184,9 @@ export class KpiSheetWriter {
         if (structural.length) {
             await session.batchUpdate(structural, 'шапка и новые строки');
         }
-        const backfill = kpiSheetDayColumnBackfill(tab.title, snapshot, plan);
-        const writes = [
-            ...updateWrites(tab.title, plan),
-            ...(backfill ? [backfill] : []),
-        ];
-        if (writes.length) await session.batchUpdateValues(writes);
+        if (plan.updates.length) {
+            await session.batchUpdateValues(updateWrites(tab.title, plan));
+        }
         return {
             tabCreated: tab.created,
             updated: plan.updated,

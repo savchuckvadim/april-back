@@ -6,13 +6,20 @@ import {
 import { planKpiSheetWrite } from '../lib/kpi-sheet-layout.util';
 import type { KpiSheetTable } from '../types/kpi-sheet-table.type';
 
-const TAB = 'April: данные';
+const SHEET_ID = 42;
 /** Шапка без «Дата»: клиент удалил колонку B. */
 const HEADER = [
     ['Ключ', 'Менеджер', 'Наборов'],
     ['sheet:key', 'sheet:manager', 'call:all'],
 ];
-const KEYS = [['2026-12-18|7'], [], ['2026-12-19|7'], ['итого']];
+/** Строки 3–7: два ключа подряд, пустая, «итого» (не ключ), ключ. */
+const KEYS = [
+    ['2026-12-18|7'],
+    ['2026-12-19|7'],
+    [],
+    ['итого'],
+    ['2026-12-20|7'],
+];
 
 const table = (day: string): KpiSheetTable => ({
     columns: [{ code: 'call:all', title: 'Наборов' }],
@@ -26,23 +33,39 @@ const table = (day: string): KpiSheetTable => ({
     ],
 });
 
+const cell = (day: string) => ({
+    values: [{ userEnteredValue: { numberValue: googleSerialDay(day) } }],
+});
+
 describe('kpi-sheet-day-column.util', () => {
-    it('«Дата» вернулась справа — даты из ключей у строк вне записи, остальные null', () => {
+    it('«Дата» вернулась справа — даты из ключей у ВСЕХ строк с ключом, отрезками подряд идущих строк (updateCells)', () => {
         const snapshot = { header: HEADER, keys: KEYS };
         const plan = planKpiSheetWrite(snapshot, table('2026-12-19'));
         expect(plan.columnIndex.get('sheet:day')).toBe(3);
         expect(kpiSheetDayColumnRestored(snapshot, plan)).toBe(true);
-        expect(kpiSheetDayColumnBackfill(TAB, snapshot, plan)).toEqual({
-            range: "'April: данные'!D3:D6",
-            values: [[googleSerialDay('2026-12-18')], [null], [null], [null]],
-        });
+        expect(kpiSheetDayColumnBackfill(SHEET_ID, snapshot, plan)).toEqual([
+            {
+                updateCells: {
+                    start: { sheetId: SHEET_ID, rowIndex: 2, columnIndex: 3 },
+                    rows: [cell('2026-12-18'), cell('2026-12-19')],
+                    fields: 'userEnteredValue',
+                },
+            },
+            {
+                updateCells: {
+                    start: { sheetId: SHEET_ID, rowIndex: 6, columnIndex: 3 },
+                    rows: [cell('2026-12-20')],
+                    fields: 'userEnteredValue',
+                },
+            },
+        ]);
     });
 
     it('шапки нет (лист пуст) или «Дата» на месте — не возвращаем', () => {
         const empty = { header: [], keys: [] };
         const fresh = planKpiSheetWrite(empty, table('2026-12-19'));
         expect(kpiSheetDayColumnRestored(empty, fresh)).toBe(false);
-        expect(kpiSheetDayColumnBackfill(TAB, empty, fresh)).toBeNull();
+        expect(kpiSheetDayColumnBackfill(SHEET_ID, empty, fresh)).toEqual([]);
         const full = {
             header: [
                 ['Ключ', 'Дата', 'Менеджер'],
@@ -51,12 +74,6 @@ describe('kpi-sheet-day-column.util', () => {
             keys: [['2026-12-18|7']],
         };
         const plan = planKpiSheetWrite(full, table('2026-12-19'));
-        expect(kpiSheetDayColumnBackfill(TAB, full, plan)).toBeNull();
-    });
-
-    it('все строки с ключом и так перезаписываются — диапазона нет', () => {
-        const snapshot = { header: HEADER, keys: [['2026-12-19|7']] };
-        const plan = planKpiSheetWrite(snapshot, table('2026-12-19'));
-        expect(kpiSheetDayColumnBackfill(TAB, snapshot, plan)).toBeNull();
+        expect(kpiSheetDayColumnBackfill(SHEET_ID, full, plan)).toEqual([]);
     });
 });

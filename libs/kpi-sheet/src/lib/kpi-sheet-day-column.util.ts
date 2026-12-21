@@ -1,16 +1,16 @@
 /**
  * Колонка «Дата» удалена клиентом (ревью writer#1): она возвращается
  * справа, как любая наша удалённая колонка, но заполнить её надо у ВСЕХ
- * строк с ключом — дата берётся из ключа. Иначе у старых строк (вне окна
- * записи) «Дата» пуста, и следующая запись остановится на сверке строк.
- * Чистые функции.
+ * строк с ключом — дата берётся из ключа. Иначе у строк без даты следующая
+ * запись остановится на сверке строк. Даты идут в ТОМ ЖЕ batchUpdate, что
+ * и код «sheet:day» в строке 2 (всё или ничего): сбой второго вызова
+ * (values:batchUpdate) уже не оставит «Дату» без дат. Ячейки новой колонки
+ * пусты (она правее любых данных в наших строках) или за сеткой (её
+ * расширяет тот же batchUpdate раньше). Чистые функции.
  */
+import type { GoogleSheetsRequest } from '@lib/google-sheets';
 import {
-    a1Block,
-    type GoogleCellValue,
-    type GoogleValueRangeWrite,
-} from '@lib/google-sheets';
-import {
+    KPI_SHEET_FIELDS,
     KPI_SHEET_FIXED_COLUMN,
     KPI_SHEET_ROWS,
 } from '../constants/kpi-sheet.const';
@@ -29,29 +29,54 @@ export const kpiSheetDayColumnRestored = (
     kpiSheetHasHeader(snapshot.header) &&
     plan.addedCodes.includes(KPI_SHEET_FIXED_COLUMN.day.code);
 
+/** Отрезок подряд идущих строк с ключом: первая строка (с 0) и даты. */
+interface DayRun {
+    start: number;
+    serials: number[];
+}
+
+/** Отрезки строк с ключом по порядку; строка без ключа рвёт отрезок. */
+function dayRuns(keys: KpiSheetSnapshot['keys']): DayRun[] {
+    const runs: DayRun[] = [];
+    let current: DayRun | null = null;
+    keys.forEach((row, index) => {
+        const day = kpiSheetKeyDay(row[0]);
+        if (!day) {
+            current = null;
+            return;
+        }
+        if (!current) {
+            current = {
+                start: index + KPI_SHEET_ROWS.firstData - 1,
+                serials: [],
+            };
+            runs.push(current);
+        }
+        current.serials.push(googleSerialDay(day));
+    });
+    return runs;
+}
+
 /**
- * Даты строк с ключом в возвращённую колонку «Дата» одним диапазоном.
- * Строки, которые и так перезаписываются этой записью, и строки без ключа —
- * null (не трогать). Колонку не возвращали или писать нечего — null.
+ * Даты строк с ключом в возвращённую колонку «Дата»: updateCells
+ * (userEnteredValue.numberValue) на каждый отрезок подряд идущих строк с
+ * ключом; строки без ключа не трогаются. Колонку не возвращали — [].
  */
 export function kpiSheetDayColumnBackfill(
-    title: string,
+    sheetId: number,
     snapshot: KpiSheetSnapshot,
     plan: KpiSheetWritePlan,
-): GoogleValueRangeWrite | null {
-    if (!kpiSheetDayColumnRestored(snapshot, plan)) return null;
+): GoogleSheetsRequest[] {
+    if (!kpiSheetDayColumnRestored(snapshot, plan)) return [];
     const column = plan.columnIndex.get(KPI_SHEET_FIXED_COLUMN.day.code);
-    if (column === undefined || !snapshot.keys.length) return null;
-    const rewritten = new Set(plan.updates.map(update => update.row));
-    const values: GoogleCellValue[][] = snapshot.keys.map((row, index) => {
-        const day = kpiSheetKeyDay(row[0]);
-        const number = index + KPI_SHEET_ROWS.firstData;
-        return [day && !rewritten.has(number) ? googleSerialDay(day) : null];
-    });
-    if (values.every(([value]) => value === null)) return null;
-    const first = KPI_SHEET_ROWS.firstData;
-    return {
-        range: a1Block(title, column, first, column, first + values.length - 1),
-        values,
-    };
+    if (column === undefined) return [];
+    return dayRuns(snapshot.keys).map(run => ({
+        updateCells: {
+            start: { sheetId, rowIndex: run.start, columnIndex: column },
+            rows: run.serials.map(serial => ({
+                values: [{ userEnteredValue: { numberValue: serial } }],
+            })),
+            fields: KPI_SHEET_FIELDS.value,
+        },
+    }));
 }

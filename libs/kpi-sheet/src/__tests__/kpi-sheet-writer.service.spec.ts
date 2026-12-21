@@ -582,4 +582,34 @@ describe('KpiSheetWriter', () => {
         expect(tab.cells[2][manager]).toBe('Менеджер 7');
         expect(tab.cells[2][codes.indexOf('call:all')]).toBe(4);
     });
+
+    it('«Дата» возвращается одним batchUpdate с датами старых строк: второй вызов (значения) упал — следующая запись не встаёт на «строки перемешаны»', async () => {
+        const { fake, write } = setup();
+        await write(
+            table([
+                row('2026-12-18', 7, { 'call:all': 1 }),
+                row('2026-12-19', 7, { 'call:all': 2 }),
+            ]),
+        );
+        const tab = fake.tab(TAB);
+        for (const cells of tab.cells) cells.splice(1, 1);
+        jest.spyOn(fake, 'batchUpdateValues').mockRejectedValueOnce(
+            new Error('сбой сети'),
+        );
+        await expect(
+            write(table([row('2026-12-19', 7, { 'call:all': 5 })])),
+        ).rejects.toThrow('сбой сети');
+        // Шапка с «sheet:day» и даты ВСЕХ строк с ключом — уже на листе.
+        const codes = tab.cells[1];
+        const day = codes.indexOf('sheet:day');
+        expect(day).toBe(codes.length - 1);
+        expect(tab.cells[2][day]).toBe(googleSerialDay('2026-12-18'));
+        expect(tab.cells[3][day]).toBe(googleSerialDay('2026-12-19'));
+        // Следующая запись проходит сверку строк и дописывает значения.
+        const again = await failure(
+            write(table([row('2026-12-19', 7, { 'call:all': 5 })])),
+        );
+        expect(again).toBeNull();
+        expect(tab.cells[3][codes.indexOf('call:all')]).toBe(5);
+    });
 });
