@@ -5,7 +5,7 @@ import {
     VENDOR_SETTINGS_READER,
     type VendorSettingsReader,
 } from '@lib/vendor-settings';
-import { DADATA_SETTING_KEYS } from './dadata.constants';
+import { DADATA_CREDENTIAL_KEYS } from './dadata.constants';
 import { DadataKeyNotConfiguredError } from './dadata.errors';
 
 export interface DadataCredentials {
@@ -34,14 +34,14 @@ export class DadataSettingsService {
     /** @throws DadataKeyNotConfiguredError ключа нет */
     async getCredentials(): Promise<DadataCredentials> {
         const values = await this.reader.getMany([
-            DADATA_SETTING_KEYS.apiKey,
-            DADATA_SETTING_KEYS.secretKey,
+            DADATA_CREDENTIAL_KEYS.apiKey,
+            DADATA_CREDENTIAL_KEYS.secretKey,
         ]);
-        const apiKey = values[DADATA_SETTING_KEYS.apiKey]?.trim();
+        const apiKey = values[DADATA_CREDENTIAL_KEYS.apiKey]?.trim();
         if (!apiKey) throw new DadataKeyNotConfiguredError();
         return {
             apiKey,
-            secretKey: values[DADATA_SETTING_KEYS.secretKey]?.trim() || null,
+            secretKey: values[DADATA_CREDENTIAL_KEYS.secretKey]?.trim() || null,
         };
     }
 }

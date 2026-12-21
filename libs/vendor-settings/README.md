@@ -15,6 +15,8 @@ env. Секреты хранятся зашифрованными и наруж�
 | Ключи AI-сервисов приложения | `GROQ_API_KEY`, `CLOUDRU_API_KEY` (секреты), `CLOUDRU_MODEL` (модель Cloud.ru запасного поставщика; по умолчанию — `CLOUDRU_DEFAULT_MODEL` из `@lib/ai-presets`) |
 | Модуль поддержки | `ANTHROPIC_API_KEY` (секрет; подключение модуля — следующий шаг) |
 | Конструктор КП: цены | `KONSTRUKTOR_RABS_VAT_COEFFICIENT` — множитель НДС рабса региона, по умолчанию 1.22; читает `RabsVatService` из `@lib/garant` |
+| DaData: реквизиты | `DADATA_API_KEY`, `DADATA_SECRET_KEY` (секреты; поиск организации по ИНН/ОГРН и банка по БИК, читает `@lib/dadata`; имена ключей экспортируются как `DADATA_API_KEY_KEY`, `DADATA_SECRET_KEY_KEY`) |
+| Сервер оплат СБП | `APRIL_CONNECT_PAY_API_KEY` (секрет), `APRIL_CONNECT_PAY_BASE_URL` (по умолчанию `https://april-garant.ru`; допустим только `https:`, для `localhost` / `127.0.0.1` — и `http:`; проверка `validateHttpsUrl`, читает `@lib/april-connect`) |
 
 Реализация читателя (БД + env + кэш в минуту + шифрование) и админ-роуты —
 в `libs/portal-lib/store/vendor-settings` (`VendorSettingsModule` глобальный,

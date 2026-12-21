@@ -13,7 +13,7 @@ import {
     AprilConnectValidationError,
 } from './april-connect.errors';
 import { AprilConnectSettingsService } from './april-connect-settings.service';
-import type { PayValidationErrorBody } from './pay.types';
+import type { PayValidationIssue } from './pay.types';
 
 const HTTP_UNAUTHORIZED = 401;
 const HTTP_FORBIDDEN = 403;
@@ -28,12 +28,15 @@ export class AprilConnectHttpTransport {
         private readonly settings: AprilConnectSettingsService,
     ) {}
 
-    /** @returns тело ответа 2xx; ошибки — классы из april-connect.errors.ts */
-    async post<TResponse>(path: string, body: object): Promise<TResponse> {
+    /**
+     * @returns тело ответа 2xx как есть (форму проверяет вызывающий);
+     *   ошибки — классы из april-connect.errors.ts
+     */
+    async post(path: string, body: object): Promise<unknown> {
         const { baseUrl, apiKey } = await this.settings.getCredentials();
         const response = await this.send(`${baseUrl}${path}`, body, apiKey);
         assertOk(response);
-        return response.data as TResponse;
+        return response.data;
     }
 
     private async send(
@@ -46,6 +49,8 @@ export class AprilConnectHttpTransport {
                 this.http.post<unknown>(url, body, {
                     timeout: APRIL_CONNECT_REQUEST_TIMEOUT_MS,
                     validateStatus: () => true,
+                    // за редиректами не идём: ключ и тело не должны уйти на другой адрес
+                    maxRedirects: 0,
                     headers: {
                         'Content-Type': 'application/json',
                         Accept: 'application/json',
@@ -54,7 +59,7 @@ export class AprilConnectHttpTransport {
                 }),
             );
         } catch (error) {
-            throw new AprilConnectNetworkError(isTimeout(error));
+            throw new AprilConnectNetworkError(isTimeout(error), error);
         }
     }
 }
@@ -68,15 +73,56 @@ function assertOk(response: AxiosResponse<unknown>): void {
     if (status === HTTP_UNPROCESSABLE) {
         throw new AprilConnectValidationError(validationIssues(response.data));
     }
-    throw new AprilConnectRequestError(status);
+    throw new AprilConnectRequestError(status, stringDetail(response.data));
 }
 
-function validationIssues(
-    data: unknown,
-): NonNullable<PayValidationErrorBody['detail']> {
-    if (typeof data !== 'object' || data === null) return [];
-    const { detail } = data as PayValidationErrorBody;
-    return Array.isArray(detail) ? detail : [];
+/** Текст detail, если сервер прислал его строкой (обычный HTTPException FastAPI); не длиннее 300 знаков. */
+function stringDetail(data: unknown): string | undefined {
+    if (typeof data !== 'object' || data === null || !('detail' in data)) {
+        return undefined;
+    }
+    const { detail } = data;
+    if (typeof detail !== 'string' || detail.trim() === '') return undefined;
+    return detail.trim().slice(0, 300);
+}
+
+/**
+ * Разбор тела 422 (FastAPI): detail — список {loc, msg, type} или просто
+ * строка. Мусор не роняет разбор: берём, что удалось, остальное пустое.
+ */
+function validationIssues(data: unknown): PayValidationIssue[] {
+    if (typeof data !== 'object' || data === null || !('detail' in data)) {
+        return [];
+    }
+    const { detail } = data;
+    if (typeof detail === 'string') return [{ loc: [], msg: detail, type: '' }];
+    if (!Array.isArray(detail)) {
+        return typeof detail === 'object' && detail !== null
+            ? [toIssue(detail)]
+            : [];
+    }
+    const list: unknown[] = detail;
+    return list.map(toIssue);
+}
+
+function toIssue(raw: unknown): PayValidationIssue {
+    if (typeof raw === 'string') return { loc: [], msg: raw, type: '' };
+    if (typeof raw !== 'object' || raw === null) {
+        return { loc: [], msg: 'причина не указана', type: '' };
+    }
+    const loc: unknown[] =
+        'loc' in raw && Array.isArray(raw.loc) ? raw.loc : [];
+    return {
+        loc: loc.filter(
+            (part): part is string | number =>
+                typeof part === 'string' || typeof part === 'number',
+        ),
+        msg:
+            'msg' in raw && typeof raw.msg === 'string' && raw.msg !== ''
+                ? raw.msg
+                : 'причина не указана',
+        type: 'type' in raw && typeof raw.type === 'string' ? raw.type : '',
+    };
 }
 
 function isTimeout(error: unknown): boolean {

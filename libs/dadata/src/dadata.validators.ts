@@ -1,10 +1,9 @@
-import {
-    BIC_LENGTH,
-    INN_LENGTHS,
-    KPP_LENGTH,
-    OGRN_LENGTHS,
-} from './dadata.constants';
+import { BIC_LENGTH, INN_LENGTHS, OGRN_LENGTHS } from './dadata.constants';
+import { isValidInn } from '@lib/portal-lib/pbx-duplicate/lib/normalize.util';
 import { DadataValidationError } from './dadata.errors';
+
+/** КПП: 4 цифры, затем 2 знака (цифры или заглавные латинские буквы), затем 3 цифры. */
+const KPP_RE = /^\d{4}[\dA-Z]{2}\d{3}$/;
 
 const digitsOnly = (value: string, lengths: readonly number[]): boolean =>
     /^\d+$/.test(value) && lengths.includes(value.length);
@@ -18,6 +17,11 @@ export function assertInn(value: string): string {
     if (!digitsOnly(inn, INN_LENGTHS)) {
         throw new DadataValidationError(
             'ИНН должен состоять из 10 или 12 цифр',
+        );
+    }
+    if (!isValidInn(inn)) {
+        throw new DadataValidationError(
+            'ИНН не прошёл проверку контрольной суммы',
         );
     }
     return inn;
@@ -42,9 +46,11 @@ export function assertBic(value: string): string {
 }
 
 export function assertKpp(value: string): string {
-    const kpp = normalizeDigits(value);
-    if (!digitsOnly(kpp, [KPP_LENGTH])) {
-        throw new DadataValidationError('КПП должен состоять из 9 цифр');
+    const kpp = normalizeDigits(value).toUpperCase();
+    if (!KPP_RE.test(kpp)) {
+        throw new DadataValidationError(
+            'КПП должен состоять из 9 знаков: 5-й и 6-й — цифры или заглавные латинские буквы, остальные — цифры',
+        );
     }
     return kpp;
 }

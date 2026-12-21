@@ -1,3 +1,9 @@
+import {
+    DADATA_API_KEY_KEY,
+    DADATA_SECRET_KEY_KEY,
+    DADATA_SETTING_KEYS,
+} from '@lib/vendor-settings';
+import { DADATA_CREDENTIAL_KEYS } from '../dadata.constants';
 import { ConfigService } from '@nestjs/config';
 import type { VendorSettingsReader } from '@lib/vendor-settings';
 import { DadataKeyNotConfiguredError } from '../dadata.errors';
@@ -57,5 +63,16 @@ describe('DadataSettingsService', () => {
         await expect(service.getCredentials()).resolves.toMatchObject({
             apiKey: 'env-key',
         });
+    });
+
+    it('имена ключей те же, что в реестре @lib/vendor-settings', () => {
+        expect(DADATA_CREDENTIAL_KEYS).toEqual({
+            apiKey: DADATA_API_KEY_KEY,
+            secretKey: DADATA_SECRET_KEY_KEY,
+        });
+        expect([...DADATA_SETTING_KEYS]).toEqual([
+            DADATA_CREDENTIAL_KEYS.apiKey,
+            DADATA_CREDENTIAL_KEYS.secretKey,
+        ]);
     });
 });

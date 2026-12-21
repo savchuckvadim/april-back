@@ -3323,6 +3323,21 @@ export const PORTAL_APP_SETTINGS_SCHEMA = {
             type: 'boolean',
             default: false,
         }),
+        requisitesLookupEnabled: setting({
+            code: 'requisites_lookup_enabled',
+            name: 'Реквизиты по ИНН (DaData)',
+            description:
+                'Кнопка «Заполнить по ИНН» и поиск банка по БИК в форме ' +
+                'реквизитов клиента в конструкторе. Включено: менеджер вводит ' +
+                'ИНН (или ОГРН), и название, КПП, ОГРН, адрес и руководитель ' +
+                'подставляются из открытого реестра через DaData; по БИК ' +
+                'подставляются название банка и корреспондентский счёт. ' +
+                'Ключ DaData общий на систему, задаётся в админке в настройках ' +
+                'приложения (группа «DaData»). Выключено: форма заполняется ' +
+                'вручную.',
+            type: 'boolean',
+            default: false,
+        }),
         onecInvoicesKeepIssuedMonths: setting({
             code: 'onec_invoices_keep_issued_months',
             name: 'Счета 1С: хранить неоплаченные, месяцев',
