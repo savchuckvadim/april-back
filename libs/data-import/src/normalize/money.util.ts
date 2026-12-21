@@ -76,3 +76,66 @@ export function parseAmount(raw: string | null | undefined): number | null {
     const value = Number(normalized);
     return Number.isFinite(value) ? value : Number.NaN;
 }
+
+/** Число с разделителями внутри значения: «1 200,50», «-267.435». */
+const NUMBER_GROUP = /-?\d[\d.,]*/g;
+
+export const AMOUNT_PARSE = {
+    /** Ячейка пустая. */
+    empty: "empty",
+    /** Число как есть. */
+    exact: "exact",
+    /** Число получилось после отбрасывания лишних знаков — сказать человеку. */
+    cleaned: "cleaned",
+    /** В ячейке несколько чисел — какое из них сумма, не знаем. */
+    ambiguous: "ambiguous",
+    /** Цифр нет вовсе. */
+    nonNumeric: "nonNumeric",
+} as const;
+
+export type AmountParseStatus =
+    (typeof AMOUNT_PARSE)[keyof typeof AMOUNT_PARSE];
+
+export interface AmountParseResult {
+    /** Сумма; null — грузить нечего. */
+    value: number | null;
+    status: AmountParseStatus;
+}
+
+/**
+ * Сумма из ячейки «как получится»: сначала строгий разбор
+ * ({@link parseAmount}), а если он не справился — отбрасываем всё, кроме
+ * одного числа, и говорим об этом замечанием.
+ *
+ * Зачем: клиент выгружает сумму вместе с чем угодно — знаком валюты,
+ * которого нет в кодировке файла («267 435 ?» вместо «267 435 ₽»),
+ * припиской «в год», «от». Терять из-за этого всю сумму хуже, чем
+ * загрузить число и предупредить.
+ *
+ * Два числа в ячейке («54 000 / 60 000») не спасаем: выбрать за человека
+ * нельзя. Так же и «12?34» — это два числа, а не одно.
+ */
+export function parseAmountFlexible(
+    raw: string | null | undefined,
+): AmountParseResult {
+    const strict = parseAmount(raw);
+    if (strict === null) return { value: null, status: AMOUNT_PARSE.empty };
+    if (!Number.isNaN(strict)) {
+        return { value: strict, status: AMOUNT_PARSE.exact };
+    }
+
+    const groups = String(raw ?? "")
+        .replace(/\s/g, "")
+        .match(NUMBER_GROUP);
+    if (!groups?.length) {
+        return { value: null, status: AMOUNT_PARSE.nonNumeric };
+    }
+    if (groups.length > 1) {
+        return { value: null, status: AMOUNT_PARSE.ambiguous };
+    }
+    const value = parseAmount(groups[0]);
+    return value === null || Number.isNaN(value)
+        ? { value: null, status: AMOUNT_PARSE.nonNumeric }
+        : { value, status: AMOUNT_PARSE.cleaned };
+}
+

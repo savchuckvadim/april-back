@@ -1,6 +1,11 @@
 import { parseEmailCell } from '../email-cell.util';
 import { parseInn } from '../inn.util';
-import { parseAmount, parseCurrency } from '../money.util';
+import {
+    AMOUNT_PARSE,
+    parseAmount,
+    parseAmountFlexible,
+    parseCurrency,
+} from '../money.util';
 import { parseIpName, parsePersonName } from '../person-name.util';
 import { isMobileKey, parsePhoneCell } from '../phone-cell.util';
 
@@ -207,3 +212,58 @@ describe('деньги', () => {
         expect(parseCurrency(raw)).toBe(expected);
     });
 });
+
+/*
+ * Клиент выгружает сумму с чем угодно рядом. Терять из-за приписки всю
+ * сумму хуже, чем загрузить число и предупредить (решение владельца
+ * 21.12.2026; повод — 485 компаний без суммы из-за «?» вместо «₽»).
+ */
+describe('parseAmountFlexible — сумма «как получится»', () => {
+    it.each([
+        ['267 435 ?', 267435],
+        ['54 000,00 ₽', 54000],
+        ['106171,8', 106171.8],
+        ['1.200.000', 1200000],
+        ['-5 000', -5000],
+    ])('«%s» — число как есть', (raw, value) => {
+        expect(parseAmountFlexible(raw)).toEqual({
+            value,
+            status: AMOUNT_PARSE.exact,
+        });
+    });
+
+    it.each([
+        ['от 54 000 в год', 54000],
+        ['54000 (в месяц)', 54000],
+    ])('«%s» — лишнее отбрасываем и предупреждаем', (raw, value) => {
+        expect(parseAmountFlexible(raw)).toEqual({
+            value,
+            status: AMOUNT_PARSE.cleaned,
+        });
+    });
+
+    it.each(['54 000 / 60 000', '12?34'])(
+        '«%s» — несколько чисел, выбирать за человека не будем',
+        raw => {
+            expect(parseAmountFlexible(raw)).toEqual({
+                value: null,
+                status: AMOUNT_PARSE.ambiguous,
+            });
+        },
+    );
+
+    it('без цифр — не сумма', () => {
+        expect(parseAmountFlexible('договорная')).toEqual({
+            value: null,
+            status: AMOUNT_PARSE.nonNumeric,
+        });
+    });
+
+    it.each(['', '   ', null, undefined])('пусто (%s) — грузить нечего', raw => {
+        expect(parseAmountFlexible(raw)).toEqual({
+            value: null,
+            status: AMOUNT_PARSE.empty,
+        });
+    });
+});
+
