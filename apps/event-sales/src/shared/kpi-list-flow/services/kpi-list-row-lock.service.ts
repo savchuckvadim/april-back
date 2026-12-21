@@ -8,15 +8,30 @@ import { RedisService } from '@lib/core/redis/redis.service';
  * Без замка два писателя одной строки теряют запись друг друга: дописка
  * ссылки смарта (SideFlowKpiRowBinderService) и «Изменить признаки»
  * читают строку, потом пишут её целиком — вторая запись затирает первую.
+ *
+ * Держатель может ждать Битрикс минутами (лимитер фоновых вызовов), поэтому
+ * замок продлевается, пока его держат (heartbeat), а перед каждой записью
+ * писатель проверяет, что замок всё ещё его ({@link KpiListRowLease.isHeld}):
+ * TTL только страхует от умершего процесса.
  */
 export const KPI_LIST_ROW_LOCK = {
     keyPrefix: 'kpi-list-row:lock',
-    /** Замок сам снимется, если писатель упал (запись строки — секунды). */
-    ttlMs: 30_000,
-    /** Сколько ждать занятый замок, прежде чем отказаться. */
+    /** Замок сам снимется, если держатель умер. */
+    ttlMs: 60_000,
+    /** Продление, пока держат: с запасом в несколько пропусков. */
+    renewMs: 15_000,
+    /** Сколько ждать занятый замок, прежде чем отказаться (правка признаков). */
     waitMs: 10_000,
     pollMs: 250,
 } as const;
+
+/** Продлить свой замок: ключ наш — новый TTL, иначе 0. */
+export const KPI_LIST_ROW_LOCK_RENEW_SCRIPT =
+    "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('pexpire', KEYS[1], ARGV[2]) else return 0 end";
+
+/** Снять только свой замок. */
+export const KPI_LIST_ROW_LOCK_RELEASE_SCRIPT =
+    "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) else return 0 end";
 
 /** Строка списка: инфоблок и элемент. */
 export interface KpiListRowRef {
@@ -26,19 +41,37 @@ export interface KpiListRowRef {
 
 /** Занятые замки; `release` снимает только свои. */
 export interface KpiListRowLease {
+    /**
+     * Замки всё ещё наши (проверка с продлением, Lua-сравнение токена).
+     * false — замок истёк или его перехватили: писать строку нельзя.
+     */
+    isHeld(): Promise<boolean>;
     release(): Promise<void>;
 }
 
-const NO_LOCK: KpiListRowLease = { release: () => Promise.resolve() };
+/** Redis недоступен — пишем без замка (держать нечего). */
+const NO_LOCK: KpiListRowLease = {
+    isHeld: () => Promise.resolve(true),
+    release: () => Promise.resolve(),
+};
 
 const sleep = (ms: number): Promise<void> =>
     new Promise(resolve => setTimeout(resolve, ms));
 
 /**
+ * Ключ замка строки — один у всех держателей: домен в одной форме
+ * (без пробелов, строчными), инфоблок и элемент.
+ */
+export function kpiListRowLockKey(domain: string, row: KpiListRowRef): string {
+    const normalized = domain.trim().toLowerCase();
+    return `${KPI_LIST_ROW_LOCK.keyPrefix}:${normalized}:${row.iblockId}:${row.elementId}`;
+}
+
+/**
  * Redis-замки строк по домену и элементу (`SET NX PX`). Несколько строк
  * берутся по порядку ключей — встречного ожидания двух писателей нет.
- * Redis недоступен — работаем без замка (предупреждение в журнал): запись
- * человека важнее страховки. Без bitrix-состояния.
+ * Redis недоступен при взятии — работаем без замка (предупреждение в
+ * журнал): запись человека важнее страховки. Без bitrix-состояния.
  */
 @Injectable()
 export class KpiListRowLock {
@@ -48,7 +81,7 @@ export class KpiListRowLock {
 
     /**
      * Занять замки всех строк; null — какую-то строку держат дольше
-     * {@link KPI_LIST_ROW_LOCK}.waitMs (занятые к этому моменту снимаются).
+     * `waitMs` (занятые к этому моменту снимаются).
      */
     async acquire(
         domain: string,
@@ -56,7 +89,7 @@ export class KpiListRowLock {
         waitMs: number = KPI_LIST_ROW_LOCK.waitMs,
     ): Promise<KpiListRowLease | null> {
         const keys = [
-            ...new Set(rows.map(row => this.key(domain, row))),
+            ...new Set(rows.map(row => kpiListRowLockKey(domain, row))),
         ].sort();
         const token = randomUUID();
         const taken: string[] = [];
@@ -76,7 +109,29 @@ export class KpiListRowLock {
             );
             return NO_LOCK;
         }
-        return { release: () => this.releaseKeys(taken, token) };
+        return this.leaseOf(taken, token);
+    }
+
+    /** Аренда: продление по таймеру, проверка перед записью, снятие. */
+    private leaseOf(keys: string[], token: string): KpiListRowLease {
+        let lost = false;
+        const timer = setInterval(() => {
+            void this.renewAll(keys, token).then(held => {
+                if (!held) lost = true;
+            });
+        }, KPI_LIST_ROW_LOCK.renewMs);
+        timer.unref?.();
+        return {
+            isHeld: async () => {
+                if (lost) return false;
+                lost = !(await this.renewAll(keys, token));
+                return !lost;
+            },
+            release: async () => {
+                clearInterval(timer);
+                await this.releaseKeys(keys, token);
+            },
+        };
     }
 
     private async take(
@@ -95,11 +150,40 @@ export class KpiListRowLock {
         }
     }
 
+    /**
+     * Продлить все свои ключи (по одному: ключи разных строк в кластере
+     * могут жить в разных слотах). Хоть один не наш — false. Redis не
+     * ответил — тоже false: владение не доказано, писать нельзя.
+     */
+    private async renewAll(keys: string[], token: string): Promise<boolean> {
+        try {
+            for (const key of keys) {
+                const renewed = await this.redis
+                    .getClient()
+                    .eval(
+                        KPI_LIST_ROW_LOCK_RENEW_SCRIPT,
+                        1,
+                        key,
+                        token,
+                        String(KPI_LIST_ROW_LOCK.ttlMs),
+                    );
+                if (Number(renewed) !== 1) return false;
+            }
+            return true;
+        } catch (error) {
+            this.logger.warn(
+                `замок строк не продлён: ${(error as Error).message}`,
+            );
+            return false;
+        }
+    }
+
     private async releaseKeys(keys: string[], token: string): Promise<void> {
         for (const key of keys) {
             try {
-                const client = this.redis.getClient();
-                if ((await client.get(key)) === token) await client.del(key);
+                await this.redis
+                    .getClient()
+                    .eval(KPI_LIST_ROW_LOCK_RELEASE_SCRIPT, 1, key, token);
             } catch (error) {
                 // Не смертельно: замок снимется сам по TTL.
                 this.logger.warn(
@@ -107,9 +191,5 @@ export class KpiListRowLock {
                 );
             }
         }
-    }
-
-    private key(domain: string, row: KpiListRowRef): string {
-        return `${KPI_LIST_ROW_LOCK.keyPrefix}:${domain}:${row.iblockId}:${row.elementId}`;
     }
 }

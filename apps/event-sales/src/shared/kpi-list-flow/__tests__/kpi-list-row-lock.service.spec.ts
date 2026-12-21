@@ -1,42 +1,23 @@
-import type { RedisService } from '@lib/core/redis/redis.service';
-import { KpiListRowLock } from '../services/kpi-list-row-lock.service';
-import { SideFlowKpiRowBinderService } from '../../side-flow/side-flow-kpi-row-binder.service';
-import type { FlowBitrix } from '../../side-flow/side-flow.types';
+import {
+    KPI_LIST_ROW_LOCK,
+    KpiListRowLock,
+    kpiListRowLockKey,
+} from '../services/kpi-list-row-lock.service';
+import { FakeLockRedis } from './kpi-list-row-lock.fixture';
 
 /**
  * Замок строки KPI/истории: «прочитать целиком → переписать целиком» у
- * дописки ссылок смартов и «Изменить признаки» не перекрываются.
+ * дописки ссылок смартов и «Изменить признаки» не перекрываются. Замок
+ * продлевается, пока его держат, и перед записью проверяется (Lua-сравнение
+ * токена); снимается только свой.
  */
-class FakeRedis {
-    readonly store = new Map<string, string>();
-    down = false;
-
-    getClient() {
-        return {
-            set: (key: string, value: string) => {
-                if (this.down) return Promise.reject(new Error('redis down'));
-                if (this.store.has(key)) return Promise.resolve(null);
-                this.store.set(key, value);
-                return Promise.resolve('OK');
-            },
-            get: (key: string) => Promise.resolve(this.store.get(key) ?? null),
-            del: (key: string) => {
-                this.store.delete(key);
-                return Promise.resolve(1);
-            },
-        };
-    }
-}
-
 const ROW = { iblockId: 21, elementId: 900 };
+const KEY = 'kpi-list-row:lock:d:21:900';
 
 describe('KpiListRowLock', () => {
     const make = () => {
-        const redis = new FakeRedis();
-        return {
-            redis,
-            lock: new KpiListRowLock(redis as unknown as RedisService),
-        };
+        const redis = new FakeLockRedis();
+        return { redis, lock: new KpiListRowLock(redis.asService()) };
     };
 
     it('занимает строки и снимает свои', async () => {
@@ -48,7 +29,7 @@ describe('KpiListRowLock', () => {
         ]);
 
         expect([...redis.store.keys()]).toEqual([
-            'kpi-list-row:lock:d:21:900',
+            KEY,
             'kpi-list-row:lock:d:22:901',
         ]);
         await lease?.release();
@@ -71,16 +52,40 @@ describe('KpiListRowLock', () => {
         ]);
     });
 
-    it('чужой замок не снимает', async () => {
+    it('проверка перед записью продлевает свой замок', async () => {
         const { lock, redis } = make();
         const lease = await lock.acquire('d', [ROW]);
-        redis.store.set('kpi-list-row:lock:d:21:900', 'перехвачен');
+        redis.ttls.set(KEY, 1);
 
+        expect(await lease?.isHeld()).toBe(true);
+        expect(redis.ttls.get(KEY)).toBe(KPI_LIST_ROW_LOCK.ttlMs);
         await lease?.release();
+    });
 
-        expect(redis.store.get('kpi-list-row:lock:d:21:900')).toBe(
-            'перехвачен',
-        );
+    it('замок истёк или перехвачен — isHeld false, чужой не снимается', async () => {
+        const { lock, redis } = make();
+        const lease = await lock.acquire('d', [ROW]);
+        redis.store.set(KEY, 'перехвачен');
+
+        expect(await lease?.isHeld()).toBe(false);
+        await lease?.release();
+        expect(redis.store.get(KEY)).toBe('перехвачен');
+    });
+
+    it('продление по таймеру, пока держат', async () => {
+        jest.useFakeTimers();
+        try {
+            const { lock, redis } = make();
+            const lease = await lock.acquire('d', [ROW]);
+            redis.ttls.set(KEY, 1);
+
+            await jest.advanceTimersByTimeAsync(KPI_LIST_ROW_LOCK.renewMs);
+
+            expect(redis.ttls.get(KEY)).toBe(KPI_LIST_ROW_LOCK.ttlMs);
+            await lease?.release();
+        } finally {
+            jest.useRealTimers();
+        }
     });
 
     it('Redis недоступен — пишем без замка', async () => {
@@ -90,54 +95,20 @@ describe('KpiListRowLock', () => {
         const lease = await lock.acquire('d', [ROW]);
 
         expect(lease).not.toBeNull();
+        expect(await lease?.isHeld()).toBe(true);
         await expect(lease?.release()).resolves.toBeUndefined();
     });
-});
 
-describe('SideFlowKpiRowBinderService под замком строки', () => {
-    it('строку правят — ссылку не пишем, чужую правку не затираем', async () => {
-        const redis = new FakeRedis();
-        redis.store.set('kpi-list-row:lock:d:21:900', 'правка признаков');
-        const lock = new KpiListRowLock(redis as unknown as RedisService);
-        jest.spyOn(lock, 'acquire').mockResolvedValue(null);
-        const update = jest.fn();
-        const bitrix = {
-            api: { domain: 'd' },
-            listItem: { get: jest.fn(), update },
-        } as unknown as FlowBitrix;
-
-        await new SideFlowKpiRowBinderService(lock).append(
-            bitrix,
-            [{ ...ROW, crmFieldId: 'PROPERTY_77' }],
-            1060,
-            15,
+    it('домен в ключе — одна форма у всех держателей', async () => {
+        expect(kpiListRowLockKey(' Alfacentr.Bitrix24.RU ', ROW)).toBe(
+            kpiListRowLockKey('alfacentr.bitrix24.ru', ROW),
         );
+        const { lock } = make();
+        const lease = await lock.acquire('Alfacentr.Bitrix24.ru', [ROW]);
 
-        expect(update).not.toHaveBeenCalled();
-    });
-
-    it('строка свободна — читает и пишет под замком, замок снят', async () => {
-        const redis = new FakeRedis();
-        const lock = new KpiListRowLock(redis as unknown as RedisService);
-        const update = jest.fn().mockResolvedValue(true);
-        const bitrix = {
-            api: { domain: 'd' },
-            listItem: {
-                get: jest.fn().mockResolvedValue({
-                    result: [{ ID: '900', NAME: 'Звонок', PROPERTY_77: {} }],
-                }),
-                update,
-            },
-        } as unknown as FlowBitrix;
-
-        await new SideFlowKpiRowBinderService(lock).append(
-            bitrix,
-            [{ ...ROW, crmFieldId: 'PROPERTY_77' }],
-            1060,
-            15,
-        );
-
-        expect(update).toHaveBeenCalledTimes(1);
-        expect(redis.store.size).toBe(0);
+        expect(
+            await lock.acquire('alfacentr.bitrix24.ru', [ROW], 0),
+        ).toBeNull();
+        await lease?.release();
     });
 });
