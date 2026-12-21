@@ -10,6 +10,7 @@ import {
     EventReportDealFlowService,
 } from '../../event-report/services/deal/event-report-deal-flow.service';
 import { SalesPresentationDealService } from '../../event-report/services/deal/sales-presentation-deal.service';
+import { BaseDealUpdateWriter } from '../../event-report/services/deal/base-deal-update/base-deal-update.writer';
 import { SalesXoDealService } from '../../event-report/services/deal/sales-xo-deal.service';
 import {
     EventReportKpiFlowService,
@@ -116,6 +117,15 @@ export class DeferredBatchRunner {
             // Ответ = флаши буфера + хвостовой вызов: KPI-команд может не
             // быть вовсе, и тогда весь cmdBatch уходит именно хвостом.
             batchResults = [...buffer.getResults(), ...tail];
+            // Существующая основная — своей пачкой, как в обычном flow.
+            // BaseDealUpdateWriter не бросает: итог — в лог, а окончательный
+            // отказ — тревогой. Шаги сделок презентаций и ХО из-за него НЕ
+            // роняются: их пачка уже записана (новая сделка-презентация,
+            // история ХО, счётчик движений), и повтор композита дренажем дал
+            // бы дубли — crm.deal.add без дедупа (ревью 17.12.2026).
+            await new BaseDealUpdateWriter(this.bitrix, ctx.domain).write(
+                deals.baseDealUpdate,
+            );
             // Уникальные KPI с кодом от сделки этой пачки — второй волной.
             await kpiFlow?.flushDeferredUnique(batchResults);
         } catch (error) {
@@ -148,7 +158,6 @@ export class DeferredBatchRunner {
                 failures.set(kind, describeFailure(failure));
             }
         }
-
         return {
             deals,
             kpiRows,

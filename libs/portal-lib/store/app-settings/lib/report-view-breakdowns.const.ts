@@ -70,6 +70,67 @@ export const REPORT_CLIENT_TYPE_COMMERCE_CODES: readonly string[] = [
     PBX_CLIENT_TYPE_CODE.layer,
 ];
 
+/**
+ * Коды колонок автоматических признаков KPI-отчёта (17.12.2026): «Взято в
+ * работу» (report_view_taken_to_work) и «На решение»
+ * (report_view_sent_to_decision). Это детализация отчёта, как подколонки:
+ * в рейтинги не входят, в Excel и объединённом отчёте — колонками.
+ */
+export const REPORT_TAG_INDICATOR_CODE = {
+    takenToWork: 'taken_to_work',
+    sentToDecision: 'sent_to_decision',
+} as const;
+export type ReportTagIndicatorCode =
+    (typeof REPORT_TAG_INDICATOR_CODE)[keyof typeof REPORT_TAG_INDICATOR_CODE];
+
+/** Колонка автоматического признака («всего», без корзин разреза). */
+export const isReportTagIndicatorCode = (
+    code: string,
+): code is ReportTagIndicatorCode =>
+    (Object.values(REPORT_TAG_INDICATOR_CODE) as readonly string[]).includes(
+        code,
+    );
+
+/**
+ * Корзины колонок «Взято в работу» (настройка report_view_taken_to_work):
+ * бюджет и коммерция; запись без типа входит только во «всего».
+ */
+export const REPORT_TAKEN_TO_WORK_BUCKETS = [
+    REPORT_CLIENT_TYPE_BUCKET.state,
+    REPORT_CLIENT_TYPE_BUCKET.commerc,
+] as const;
+export type ReportTakenToWorkBucket =
+    (typeof REPORT_TAKEN_TO_WORK_BUCKETS)[number];
+
+/** Подписи корзин колонок «Взято в работу». */
+export const REPORT_TAKEN_TO_WORK_BUCKET_NAMES: Readonly<
+    Record<ReportTakenToWorkBucket, string>
+> = {
+    state: 'бюджет',
+    commerc: 'коммерсы',
+};
+
+/**
+ * Типы клиента «коммерция» колонки «Взято в работу» из строки настройки
+ * report_view_taken_to_work_commerce_types (коды через запятую): только
+ * коды из {@link REPORT_CLIENT_TYPE_COMMERCE_CODES}, без повторов. Пусто,
+ * мусор или ни одного годного кода — все четыре (умолчание настройки).
+ */
+export function parseReportViewCommerceTypes(raw: unknown): string[] {
+    const codes =
+        typeof raw === 'string'
+            ? raw
+                  .split(',')
+                  .map(code => code.trim())
+                  .filter(code =>
+                      REPORT_CLIENT_TYPE_COMMERCE_CODES.includes(code),
+                  )
+            : [];
+    return codes.length
+        ? [...new Set(codes)]
+        : [...REPORT_CLIENT_TYPE_COMMERCE_CODES];
+}
+
 /** Подписи корзин в названиях подколонок. */
 export const REPORT_CLIENT_TYPE_BUCKET_NAMES: Readonly<
     Record<ReportClientTypeBucket, string>

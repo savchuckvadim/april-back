@@ -154,6 +154,11 @@ export type BaseFilterInnerCode =
     | 'ev_supply_done'
     | 'ev_success_done'
     | 'ev_fail_done'
+    // Записи с автоматическими признаками (17.12.2026): «Взято в работу»
+    // (report_view_taken_to_work, с разрезом `__ct__state`/`__ct__commerc`)
+    // и «На решение» (report_view_sent_to_decision).
+    | 'taken_to_work'
+    | 'sent_to_decision'
     // Просрочено по задачам группы обзвона (report_view_tasks_overdue).
     | 'tasks_overdue';
 

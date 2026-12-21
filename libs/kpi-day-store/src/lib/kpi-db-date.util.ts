@@ -26,5 +26,9 @@ export function isoDayToDb(day: string): Date {
     return new Date(Date.UTC(yyyy, mm - 1, dd));
 }
 
+/** DATETIME из БД → местное время `YYYY-MM-DD HH:mm:ss` (UTC-компоненты как есть). */
+export const dbToLocalDateTime = (value: Date): string =>
+    value.toISOString().slice(0, 19).replace('T', ' ');
+
 /** DATE из БД → `YYYY-MM-DD`. */
 export const dbToIsoDay = (value: Date): string => isoDayOfUtc(value);

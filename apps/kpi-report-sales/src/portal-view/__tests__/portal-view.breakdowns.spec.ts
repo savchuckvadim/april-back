@@ -32,6 +32,9 @@ describe('portal-view: состав колонок из настроек', () =>
             tasksOverdueEnabled: false,
             tagColumns: [],
             clientTypeSplit: [],
+            takenToWorkEnabled: false,
+            takenToWorkCommerceTypes: ['commerc', 'ip', 'fiz', 'layer'],
+            sentToDecisionEnabled: false,
         });
         expect(
             breakdownsViewFromSettings(
@@ -50,7 +53,28 @@ describe('portal-view: состав колонок из настроек', () =>
                 { tag: 'law_forum', indicators: ['presentation_done'] },
             ],
             clientTypeSplit: ['call_done'],
+            takenToWorkEnabled: false,
+            takenToWorkCommerceTypes: ['commerc', 'ip', 'fiz', 'layer'],
+            sentToDecisionEnabled: false,
         });
+    });
+
+    it('«Взято в работу», её коммерция и «На решение» — из своих ключей', () => {
+        expect(
+            breakdownsViewFromSettings(
+                settingValues({
+                    reportViewTakenToWork: true,
+                    reportViewTakenToWorkCommerceTypes: 'commerc, ip ,xx',
+                    reportViewSentToDecision: true,
+                }),
+            ),
+        ).toEqual(
+            expect.objectContaining({
+                takenToWorkEnabled: true,
+                takenToWorkCommerceTypes: ['commerc', 'ip'],
+                sentToDecisionEnabled: true,
+            }),
+        );
     });
 
     it('свои названия подколонок вне каталога отбрасываются, остальные — нет', () => {
@@ -142,6 +166,54 @@ describe('PortalViewUseCase: подколонки и просрочки', () => 
             DOMAIN,
             expect.objectContaining({
                 reportViewClientTypeCommerceMerge: false,
+            }),
+        );
+    });
+
+    it('save: «Взято в работу» и «На решение» пишутся в свои ключи, каталог — с флагами из запроса', async () => {
+        const { useCase, writer, indicators } = buildUseCase(GROUP_ACCESS);
+
+        await useCase.save(
+            saveRequest({
+                takenToWorkEnabled: true,
+                takenToWorkCommerceTypes: ['commerc', 'fiz', 'commerc'],
+                sentToDecisionEnabled: true,
+            }),
+        );
+
+        expect(writer.write).toHaveBeenCalledWith(
+            DOMAIN,
+            expect.objectContaining({
+                reportViewTakenToWork: true,
+                reportViewTakenToWorkCommerceTypes: 'commerc,fiz',
+                reportViewSentToDecision: true,
+            }),
+        );
+        expect(indicators.forDomain).toHaveBeenCalledWith(DOMAIN, {
+            takenToWorkEnabled: true,
+            takenToWorkCommerceTypes: ['commerc', 'fiz'],
+            sentToDecisionEnabled: true,
+        });
+    });
+
+    it('save: «На решение» выключается — своё название колонки и её плана отбрасывается без ошибки', async () => {
+        const { useCase, writer } = buildUseCase(GROUP_ACCESS);
+
+        await useCase.save(
+            saveRequest({
+                sentToDecisionEnabled: false,
+                labels: {
+                    'ev:sent_to_decision': 'Ушли на решение',
+                    'plan:sent_to_decision': 'План решений',
+                },
+            }),
+        );
+
+        expect(writer.write).toHaveBeenCalledWith(
+            DOMAIN,
+            expect.objectContaining({
+                reportViewSentToDecision: false,
+                reportViewLabels: '',
             }),
         );
     });

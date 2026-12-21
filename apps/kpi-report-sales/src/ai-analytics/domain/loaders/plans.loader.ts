@@ -7,9 +7,14 @@ import {
     PLAN_INDICATORS,
     PlanIndicatorCode,
     PlanIndicatorSetting,
+    PLAN_NORM_PERIOD_UNIT,
+    PlanPeriodService,
+    planNormPeriodOf,
     PlansConfigService,
     PlanTargetsService,
     PlanUserTargetsDto,
+    roundToCents,
+    type PlanUserValues,
 } from '../../../plans';
 import { buildReportUsersKey } from '../../../report';
 import {
@@ -19,6 +24,7 @@ import {
 import { ManagersLoader } from './managers.loader';
 import type {
     AiPlanManagerTargets,
+    AiPlanPeriod,
     AiPlansLoadOptions,
     AiPlansResult,
 } from './plans.types';
@@ -53,6 +59,28 @@ export function toManagerTargets(
     };
 }
 
+/**
+ * План по дням сотрудника → строка витрины: targets — план за период
+ * (до копеек, как прежний пересчёт), с пометкой периода.
+ */
+export function toDayPlanTargets(
+    managerId: number,
+    row: PlanUserValues | undefined,
+    config: readonly PlanIndicatorSetting[] | null,
+    period: AiPlanPeriod,
+): AiPlanManagerTargets {
+    const values: PlanUserTargetsDto['values'] = (row?.values ?? []).map(
+        value => ({
+            code: value.code,
+            value: value.plan === null ? null : roundToCents(value.plan),
+        }),
+    );
+    return {
+        ...toManagerTargets(managerId, { userId: managerId, values }, config),
+        planPeriod: { from: period.from, to: period.to },
+    };
+}
+
 /** Запись кэша в текущей форме (с конфигом портала), а не старая. */
 function hasPortalConfig(cached: AiPlansResult): boolean {
     return Array.isArray(cached.config);
@@ -66,6 +94,12 @@ function hasPortalConfig(cached: AiPlansResult): boolean {
  * `plans` на 1 час. Источник вспомогательный, поэтому fail-open: ошибка
  * Bitrix → пустые цели с ok=false, ошибка конфига → config = null (план на
  * период в строке не строится); такой результат не кэшируется.
+ *
+ * Планы по дням (настройка report_plans_by_day): поля пользователя не
+ * читаются — targets считает сервис планов (PlanPeriodService) за период
+ * потребителя, строка несёт planPeriod; свой кэш AI не используется (у
+ * сервиса планов — свой, со сбросом при правке). Выключено — как раньше
+ * (одно чтение настроек портала сверху).
  */
 @Injectable()
 export class PlansLoader {
@@ -76,6 +110,7 @@ export class PlansLoader {
         private readonly cache: AiAnalyticsCacheService,
         private readonly managers: ManagersLoader,
         private readonly prisma: PrismaService,
+        private readonly periods: PlanPeriodService,
     ) {}
 
     async loadPlans(
@@ -84,6 +119,9 @@ export class PlansLoader {
         options: AiPlansLoadOptions = {},
     ): Promise<AiPlansResult> {
         const ids = await this.managers.resolve(domain, managerIds);
+        if (await this.plansByDay(domain)) {
+            return this.loadByDay(domain, ids, options.period);
+        }
         const key = buildPlansKey(domain, buildReportUsersKey(ids));
 
         const cached = options.forceRefresh
@@ -114,6 +152,66 @@ export class PlansLoader {
             const message = (error as Error).message;
             this.logger.warn(
                 `Планы руководителя не прочитаны (${domain}): ${message}`,
+            );
+            return {
+                managerIds: ids,
+                fromCache: false,
+                ok: false,
+                error: message,
+                config,
+                managers: ids.map(id =>
+                    toManagerTargets(id, undefined, config),
+                ),
+            };
+        }
+    }
+
+    /** Настройка планов по дням; не прочиталась — прежний путь (fail-open). */
+    private async plansByDay(domain: string): Promise<boolean> {
+        try {
+            return await this.periods.enabled(domain);
+        } catch (error) {
+            this.logger.warn(
+                `Настройка планов по дням не прочитана (${domain}) — планы из полей: ${(error as Error).message}`,
+            );
+            return false;
+        }
+    }
+
+    /** Планы по дням за период (по умолчанию — текущий месяц портала). */
+    private async loadByDay(
+        domain: string,
+        ids: number[],
+        requested: AiPlanPeriod | undefined,
+    ): Promise<AiPlansResult> {
+        const period =
+            requested ??
+            planNormPeriodOf(
+                PLAN_NORM_PERIOD_UNIT.month,
+                this.periods.today(domain),
+            );
+        const config = await this.loadConfig(domain);
+        try {
+            const result = await this.periods.calculate(domain, {
+                userIds: ids,
+                from: period.from,
+                to: period.to,
+            });
+            const byId = new Map(result.users.map(row => [row.userId, row]));
+            return {
+                managerIds: ids,
+                fromCache: false,
+                ok: true,
+                error: null,
+                config,
+                managers: ids.map(id =>
+                    toDayPlanTargets(id, byId.get(id), config, period),
+                ),
+            };
+        } catch (error) {
+            const message = (error as Error).message;
+            this.logger.warn(
+                `Планы по дням не посчитаны (${domain}): ${message}`,
             );
             return {
                 managerIds: ids,

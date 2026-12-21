@@ -15,6 +15,8 @@
  * ключ другой). Хвост `:dc` — с отдельными колонками звонков по решению,
  * `:to` — с колонкой «Просрочено (задачи)», `:bd<хэш>` — с подколонками
  * признаков и типа клиента (хэш набора: другой набор — другой ключ),
+ * `:tw[-коды]` — с колонками «Взято в работу» (коды коммерции — только не
+ * по умолчанию), `:sd` — с колонкой «На решение»,
  * `:ds` — портал в режиме хранилища показателей по дням `on` (и у
  * статистики звонков): числа могут быть из хранилища.
  */
@@ -26,9 +28,12 @@ import {
     KPI_REPORT_KEY_VARIANT_BREAKDOWNS,
     KPI_REPORT_KEY_VARIANT_DECISION_CALLS,
     KPI_REPORT_KEY_VARIANT_DUE,
+    KPI_REPORT_KEY_VARIANT_SENT_TO_DECISION,
+    KPI_REPORT_KEY_VARIANT_TAKEN_TO_WORK,
     KPI_REPORT_KEY_VARIANT_TASKS_OVERDUE,
     REPORT_KEY_VARIANT_DAY_STORE,
 } from '../constants/report-queue.const';
+import { REPORT_CLIENT_TYPE_COMMERCE_CODES } from '@lib/portal-lib/store/app-settings';
 import {
     hasReportBreakdowns,
     resolveReportViewOptions,
@@ -78,6 +83,29 @@ const breakdownsSuffix = (variant: KpiReportKeyVariant): string => {
     return `:${KPI_REPORT_KEY_VARIANT_BREAKDOWNS}${hash}`;
 };
 
+/**
+ * Хвост колонок автоматических признаков: `:tw` (коммерция не по умолчанию
+ * — `:tw-<коды>`) и `:sd`; выключены — пусто, прежние ключи не меняются.
+ */
+const tagIndicatorsSuffix = (variant: KpiReportKeyVariant): string => {
+    const {
+        takenToWorkEnabled,
+        sentToDecisionEnabled,
+        takenToWorkCommerceTypes,
+    } = resolveReportViewOptions(variant);
+    const commerce = takenToWorkCommerceTypes.join('-');
+    const isDefault = commerce === REPORT_CLIENT_TYPE_COMMERCE_CODES.join('-');
+    return (
+        (takenToWorkEnabled
+            ? `:${KPI_REPORT_KEY_VARIANT_TAKEN_TO_WORK}` +
+              (isDefault ? '' : `-${commerce}`)
+            : '') +
+        (sentToDecisionEnabled
+            ? `:${KPI_REPORT_KEY_VARIANT_SENT_TO_DECISION}`
+            : '')
+    );
+};
+
 /** Хвост ключа: включённые варианты в постоянном порядке; нет — пусто. */
 const variantSuffix = (variant?: KpiReportKeyVariant): string =>
     (variant?.dueEnabled ? `:${KPI_REPORT_KEY_VARIANT_DUE}` : '') +
@@ -87,7 +115,7 @@ const variantSuffix = (variant?: KpiReportKeyVariant): string =>
     (variant?.tasksOverdueEnabled
         ? `:${KPI_REPORT_KEY_VARIANT_TASKS_OVERDUE}`
         : '') +
-    (variant ? breakdownsSuffix(variant) : '');
+    (variant ? breakdownsSuffix(variant) + tagIndicatorsSuffix(variant) : '');
 
 /** Хвост режима хранилища `on`; иначе пусто (ключи прежние). */
 const dayStoreSuffix = (dayStore: boolean): string =>

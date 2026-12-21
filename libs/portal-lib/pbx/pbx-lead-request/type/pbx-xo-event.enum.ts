@@ -101,7 +101,42 @@ export const XO_INTENT_FIELD_CODES = {
     isXo: 'op_xo_is_xo',
     /** Забрать клиента у другого сотрудника (`boolean`). */
     isForce: 'op_xo_is_force',
+    /**
+     * Клиент уже в работе: `take` | `skip` | `assign`; пусто → решает
+     * `force` (`string`, см. {@link XO_BUSY_MODES}).
+     */
+    busyMode: 'op_xo_busy_mode',
 } as const satisfies Record<string, PbxSalesEventFieldCode>;
+
+/**
+ * Значения `op_xo_busy_mode` — что делать холодному обзвону, когда у
+ * клиента есть открытая сделка «ОП Основная» (чья угодно, входная в том
+ * числе):
+ *  - `take` — забрать клиента, то же, что `force=Y`;
+ *  - `skip` — обойти: ничего не закрывать, не создавать и не
+ *    переназначать, задачу не ставить, в карточку запуска — пояснение;
+ *  - `assign` — поставить задачу и сделку ХО тому, кто ведёт клиента
+ *    (ответственному самой свежей открытой основной), его работу не трогать.
+ * Пусто — прежнее поведение: решает `force`. Решение владельца 16.12.2026
+ * (alfacentr: обзвон списком забрал 224 основные у коллег).
+ */
+export const XO_BUSY_MODES = ['take', 'skip', 'assign'] as const;
+export type XoBusyMode = (typeof XO_BUSY_MODES)[number];
+
+/**
+ * Разбор ЗНАЧЕНИЯ поля `op_xo_busy_mode` и query-параметра `busy`.
+ *
+ * @returns null, когда пусто или неизвестное значение — «робот не сказал»,
+ *   и тогда действует прежнее правило по `force`.
+ */
+export function toXoBusyMode(
+    raw: string | null | undefined,
+): XoBusyMode | null {
+    const text = (raw ?? '').trim().toLowerCase();
+    return (XO_BUSY_MODES as readonly string[]).includes(text)
+        ? (text as XoBusyMode)
+        : null;
+}
 
 /** Значения `op_xo_lead_stage_mode`. */
 export const XO_STAGE_MODES = ['cold', 'new'] as const;

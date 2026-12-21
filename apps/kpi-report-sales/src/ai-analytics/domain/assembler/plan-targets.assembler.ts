@@ -12,6 +12,10 @@
  *   calling вкладка AI не загружает — null;
  * - доля выполнения = факт / план (null без плана или факта).
  *
+ * - планы по дням (report_plans_by_day): targets — уже план за период
+ *   (planPeriod), не пересчитывается; период строки не совпал — плана нет
+ *   (пересчитывать готовый план по чужому периоду нельзя);
+ *
  * Отсюда же план на период по innerCode факта для ячеек типов звонков
  * (planHead): одна формула на строку и ячейки. Чистые функции.
  */
@@ -29,6 +33,7 @@ import {
 } from '../../../plans';
 import type { ClosedSalesTotalsDto } from '../../../sales-finance';
 import type { AiFinanceClosedTotals } from '../loaders/finance.types';
+import type { AiPlanPeriod } from '../loaders/plans.types';
 
 /** Ячейка «план руководителя против факта» (контракт AiPlanTargetCellDto). */
 export interface AiPlanTargetCell {
@@ -57,6 +62,8 @@ export interface PlanTargetsInput {
     /** Период обзора, yyyy-MM-dd включительно. */
     from: string;
     to: string;
+    /** Планы по дням: targets — готовый план за этот период. */
+    planPeriod?: AiPlanPeriod;
 }
 
 /** Поле итогов закрытых продаж (factKey каталога) → число AI-итогов. */
@@ -100,20 +107,35 @@ function factOf(
     }
 }
 
+/**
+ * План показателя за период: значение поля пересчитывается (planForRange),
+ * готовый план по дням берётся как есть — только за свой период. Не задан
+ * или ≤ 0 — плана нет.
+ */
+export function planForPeriod(
+    target: number | null,
+    periodType: PlanPeriodType,
+    from: string,
+    to: string,
+    planPeriod?: AiPlanPeriod,
+): number | null {
+    if (target === null || target <= 0) return null;
+    if (!planPeriod) return planForRange(target, periodType, from, to);
+    return planPeriod.from === from && planPeriod.to === to ? target : null;
+}
+
 /** План руководителя против факта по включённым показателям портала. */
 export function buildPlanTargets(input: PlanTargetsInput): AiPlanTargetCell[] {
     if (!input.config) return [];
     return enabledPlanIndicators(input.config).map(indicator => {
         const target = input.targets?.[indicator.code] ?? null;
-        const plan =
-            target === null || target <= 0
-                ? null
-                : planForRange(
-                      target,
-                      indicator.periodType,
-                      input.from,
-                      input.to,
-                  );
+        const plan = planForPeriod(
+            target,
+            indicator.periodType,
+            input.from,
+            input.to,
+            input.planPeriod,
+        );
         const fact = factOf(indicator, input);
         return {
             code: indicator.code,

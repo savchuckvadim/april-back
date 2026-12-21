@@ -55,7 +55,9 @@ export class OwnerReportCrmLoader {
                 ),
             ),
             this.safe(domain, 'планы руководителя', () =>
-                this.plans.loadPlans(domain, managerIds),
+                this.plans.loadPlans(domain, managerIds, {
+                    period: { from: bounds.from, to: bounds.to },
+                }),
             ),
         ]);
         return buildOwnerReportCrmFacts({

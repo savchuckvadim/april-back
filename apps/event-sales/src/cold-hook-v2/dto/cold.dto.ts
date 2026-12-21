@@ -1,6 +1,11 @@
 import { IsBxHookUserId } from '@/core/decorators/dto/bx-hook-user-id.decorator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsEnum, IsOptional, IsString } from 'class-validator';
+import { Transform } from 'class-transformer';
+import { IsEnum, IsIn, IsOptional, IsString } from 'class-validator';
+import {
+    XO_BUSY_MODES,
+    XoBusyMode,
+} from '@lib/portal-lib/pbx/pbx-lead-request/type/pbx-xo-event.enum';
 
 export enum EnumColdCallEntityType {
     COMPANY = 'company',
@@ -46,6 +51,10 @@ export const COLD_CALL_FORCE_DEFAULT = EnumColdCallForce.N;
  * обычный старт по `force`.
  *
  * Флага нет или `N` — поведение прежнее, без изменений (решение владельца).
+ *
+ * Устаревший синоним `busy=skip`: режим расширен до трёх исходов одним
+ * параметром `busy` и полем карточки «ОП ХО: клиент в работе»
+ * (см. {@link XO_BUSY_MODES}); флаг оставлен, чтобы БП с ним работали.
  */
 export enum EnumColdCallSkipBusy {
     Y = 'Y',
@@ -161,7 +170,8 @@ export class ColdCallQueryDto {
             'задачи не закрываются и не создаются, ответственные не ' +
             'меняются, в карточку запуска уходит пояснение; force при этом ' +
             'не учитывается. Открытой основной нет — обычный старт по force. ' +
-            'N или не передан — режим выключен, поведение прежнее.',
+            'N или не передан — режим выключен, поведение прежнее. ' +
+            'Устаревший синоним busy=skip: если передан busy, действует он.',
         example: EnumColdCallSkipBusy.N,
         enum: EnumColdCallSkipBusy,
         type: String,
@@ -171,4 +181,32 @@ export class ColdCallQueryDto {
     @IsOptional()
     @IsEnum(EnumColdCallSkipBusy)
     skipBusy?: EnumColdCallSkipBusy;
+
+    @ApiProperty({
+        description:
+            'Клиент уже в работе — у него есть открытая сделка «ОП ' +
+            'Основная», чья угодно. take — забрать клиента (то же, что ' +
+            'force=Y). skip — обойти: ничего не закрывать, не создавать и ' +
+            'не переназначать, задачу не ставить; в карточку запуска ' +
+            'уходит пояснение. assign — задачу и сделку ХО поставить ' +
+            'сотруднику, который ведёт основную сделку клиента, его работу ' +
+            'не трогать. Не передан — из поля карточки «ОП ХО: клиент в ' +
+            'работе» (op_xo_busy_mode), иначе решает force. Открытой ' +
+            'основной у клиента нет — обычный старт по force.',
+        example: 'skip',
+        enum: [...XO_BUSY_MODES],
+        type: String,
+        required: false,
+    })
+    // Терпимо к роботу Битрикса: `busy=Skip ` и пустой `busy=` из
+    // незаполненной переменной БП не должны ронять весь хук в 400 —
+    // регистр и пробелы снимаем, пусто = не передан.
+    @Transform(({ value }: { value: unknown }) =>
+        typeof value === 'string'
+            ? value.trim().toLowerCase() || undefined
+            : value,
+    )
+    @IsOptional()
+    @IsIn(XO_BUSY_MODES)
+    busy?: XoBusyMode;
 }

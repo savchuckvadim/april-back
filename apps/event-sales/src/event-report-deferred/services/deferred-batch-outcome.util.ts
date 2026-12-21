@@ -85,6 +85,9 @@ const STEP_CMD_MATCHERS: ReadonlyArray<{
     },
     {
         // Остальной deal-композит: база, ТМЦ, счётчик переносов.
+        // update_base_deal_* с 17.12.2026 уходит своей пачкой (сбой
+        // переводит шаги в упавшие в DeferredBatchRunner) — ключ оставлен
+        // для ответов, собранных до выкладки.
         matches: cmd =>
             cmd === 'set_base_deal' ||
             cmd.startsWith('update_base_deal_') ||

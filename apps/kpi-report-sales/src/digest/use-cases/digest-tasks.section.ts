@@ -8,6 +8,7 @@ import {
     digestPortalUserIds,
     requestedUsers,
 } from '../lib/digest-assemble.util';
+import { emptyDigestTasksStats, stopwatch } from '../lib/digest-timings.util';
 import type { DigestTasksSettingsPort } from '../services/digest-tasks-settings.reader';
 import type {
     DigestDayPartition,
@@ -15,6 +16,10 @@ import type {
     DigestPlannedPartition,
 } from '../types/digest-partition.type';
 import type { DigestTasksDay } from '../types/digest-tasks.type';
+import type {
+    DigestTasksSectionTimings,
+    DigestTasksStats,
+} from '../types/digest-timings.type';
 import {
     DigestOverdueTasksLoader,
     type DigestOverduePortal,
@@ -44,6 +49,8 @@ export interface DigestTasksSectionResult {
     /** Задачи дня по сотрудникам; null — выключены, нет группы или сбой. */
     tasks: DigestTasksDay | null;
     tasksMeta: KpiDigestTasksMetaDto;
+    /** Замер: «просрочено» и задачи дня (мс, задач и вызовов истории). */
+    timings: DigestTasksSectionTimings;
 }
 
 /** Метаданные задач дня у отчёта. */
@@ -64,7 +71,8 @@ export function digestTasksMeta(
  * рядом с «План CRM») — по запрошенным сотрудникам и всем ответственным дня
  * (база сводки). Вынесена из DigestUseCase, чтобы он не рос. Обе части
  * fail-open: недоступные задачи — предупреждение и null, события дня
- * отдаются. НЕ Injectable: инстанс Битрикса — в контексте.
+ * отдаются. Замер — мс каждой части и счётчики задач (строка «[digest]»).
+ * НЕ Injectable: инстанс Битрикса — в контексте.
  */
 export class DigestTasksSection {
     constructor(private readonly ctx: DigestTasksSectionContext) {}
@@ -82,19 +90,32 @@ export class DigestTasksSection {
                 ...digestPortalUserIds(day, planned).map(Number),
             ]),
         ];
+        const overdueMs = stopwatch();
         const overdue = await new DigestOverdueTasksLoader(
             this.ctx.bitrix,
             () => this.portal(),
             this.ctx.partitions,
             this.ctx.logger,
         ).loadForDay(date, userIds, { now, force }, warnings);
+        const overdueTiming = overdueMs();
+
+        const tasksMs = stopwatch();
+        const stats = emptyDigestTasksStats();
         const tasks = await this.loadTasks(
             date,
             userIds,
             { now, force },
             warnings,
+            stats,
         );
-        return { overdue, ...tasks };
+        return {
+            overdue,
+            ...tasks,
+            timings: {
+                overdueMs: overdueTiming,
+                tasks: { ms: tasksMs(), ...stats },
+            },
+        };
     }
 
     private async loadTasks(
@@ -102,6 +123,7 @@ export class DigestTasksSection {
         userIds: readonly number[],
         { now, force }: { now: Date; force: boolean },
         warnings: string[],
+        stats: DigestTasksStats,
     ): Promise<Pick<DigestTasksSectionResult, 'tasks' | 'tasksMeta'>> {
         const settings = await this.ctx.settings
             ?.read(this.ctx.domain)
@@ -117,7 +139,7 @@ export class DigestTasksSection {
         ).loadForDay(
             date,
             userIds,
-            { now, force, dayStartHour: settings.dayStartHour },
+            { now, force, dayStartHour: settings.dayStartHour, stats },
             warnings,
         );
         return { tasks, tasksMeta: digestTasksMeta(tasks, true) };

@@ -5,6 +5,7 @@ import {
     EVENT_REPORT_BITRIX_STAGE,
     EventReportBitrixError,
 } from './event-report-bitrix.error';
+import { findBatchRollback } from './event-report-batch-rollback';
 
 /**
  * Строгий режим ядра отчёта: упавший HTTP-чанк — исключение, а не
@@ -39,8 +40,9 @@ export class EventReportBatch {
      * пуст (KPI-команд нет) — flush no-op, и весь cmdBatch уходит хвостом.
      * Поэтому строгие ОБА (см. event-report-use-case-batch-seam.spec).
      *
-     * @throws EventReportBitrixError (запись) — Битрикс не выполнил чанк;
-     *   часть команд он мог успеть выполнить.
+     * @throws EventReportBitrixError (запись) — Битрикс не выполнил чанк
+     *   (часть команд он мог успеть выполнить) либо откатил его из-за ошибки
+     *   базы в одной из команд (см. findBatchRollback).
      */
     async send(): Promise<IBitrixBatchResponseResult[]> {
         // Сборка группы к Битриксу не обращается: буфер до неё пуст, поводу
@@ -52,7 +54,17 @@ export class EventReportBatch {
                 1,
                 REPORT_BATCH_STRICT,
             );
-            return [...this.buffer.getResults(), ...tail];
+            const results = [...this.buffer.getResults(), ...tail];
+            // Ошибка базы в одной команде откатывает записи всего чанка, хотя
+            // id в ответе выданы: «принятый» отчёт оказался бы пустым
+            // (garantservisvoronezh, сделка 143623, 15 и 17.12.2026).
+            const rollback = findBatchRollback(results);
+            if (rollback) {
+                throw new Error(
+                    `Битрикс откатил записи пачки: команда ${rollback.cmd} — ${rollback.text}`,
+                );
+            }
+            return results;
         } catch (error) {
             throw new EventReportBitrixError(
                 EVENT_REPORT_BITRIX_STAGE.write,

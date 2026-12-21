@@ -3,11 +3,14 @@ import {
     PortalModel,
 } from '@lib/portal-lib/portal/services/portal.model';
 import {
+    toXoBusyMode,
     toXoStageMode,
     XO_INTENT_FIELD_CODES,
+    XoBusyMode,
     XoStageMode,
 } from '@lib/portal-lib/pbx/pbx-lead-request/type/pbx-xo-event.enum';
 import { bxFieldBool, bxFieldText } from '@lib/shared/lib/utils';
+import { findPbxSalesEventField } from '@lib/portal-lib/pbx/domain/src/field/type/sales/event/pbx-sales-event-field.type';
 
 type BxRow = Record<string, unknown>;
 
@@ -31,6 +34,24 @@ export interface XoIntent {
     isXo: boolean | null;
     /** Забрать клиента у другого сотрудника; null — поле не заполнено. */
     isForce: boolean | null;
+    /**
+     * Клиент уже в работе: забрать / обойти / поставить работающему;
+     * null — поле не заполнено (или мусор), решает `force`.
+     */
+    busyMode: XoBusyMode | null;
+    /**
+     * `busyMode` прочитан по канонному имени поля (`UF_CRM_OP_XO_BUSY_MODE`),
+     * потому что в слепке портала поля нет — поставили руками, слепок не
+     * обновлён. Режим работает, но сброс и диагностика идут по слепку.
+     */
+    busyModeByCanonical: boolean;
+    /**
+     * В поле непустое, но нераспознанное значение (свободный ввод, опечатка:
+     * «обойти», «skip,»). Режим тогда — `skip`: не трогать работу безопаснее,
+     * чем молча забрать клиента по force из адреса. Здесь — что было в поле,
+     * для предупреждения.
+     */
+    busyModeUnknownValue: string | null;
 }
 
 /**
@@ -52,6 +73,11 @@ export class XoIntentModel {
 
     /** Намерение из строки Битрикса; незаполненные поля → null. */
     read(row: BxRow): XoIntent {
+        const busyRaw = bxFieldText(
+            this.valueOf(row, XO_INTENT_FIELD_CODES.busyMode) ??
+                this.canonicalValue(row, XO_INTENT_FIELD_CODES.busyMode),
+        );
+        const busyParsed = toXoBusyMode(busyRaw);
         return {
             stageMode: toXoStageMode(
                 bxFieldText(this.valueOf(row, XO_INTENT_FIELD_CODES.stageMode)),
@@ -60,6 +86,12 @@ export class XoIntentModel {
             isForce: bxFieldBool(
                 this.valueOf(row, XO_INTENT_FIELD_CODES.isForce),
             ),
+            busyMode: busyParsed ?? (busyRaw ? 'skip' : null),
+            busyModeUnknownValue: busyRaw && !busyParsed ? busyRaw : null,
+            busyModeByCanonical:
+                this.fieldName(XO_INTENT_FIELD_CODES.busyMode) === null &&
+                this.canonicalValue(row, XO_INTENT_FIELD_CODES.busyMode) !==
+                    undefined,
         };
     }
 
@@ -80,6 +112,42 @@ export class XoIntentModel {
     private valueOf(row: BxRow, code: string): unknown {
         const name = this.fieldName(code);
         return name ? row[name] : undefined;
+    }
+
+    /**
+     * Значение по КАНОННОМУ имени (`UF_CRM_<код из реестра>`), когда поля
+     * нет в слепке портала. Только для «ОП ХО: клиент в работе»: поле
+     * могли поставить руками, а слепок не обновить — режим из карточки
+     * тогда молча терялся бы, и хук шёл бы по force из адреса.
+     */
+    private canonicalValue(row: BxRow, code: string): unknown {
+        const key = this.canonicalKey(code);
+        return key ? row[key] : undefined;
+    }
+
+    /** Канонное UF-имя поля для сущности по реестру; null — у сущности поля нет. */
+    private canonicalKey(code: string): string | null {
+        const field = findPbxSalesEventField(
+            code as Parameters<typeof findPbxSalesEventField>[0],
+        ) as Record<string, unknown> | undefined;
+        const bitrixId = field?.[this.entityType];
+        return typeof bitrixId === 'string' && bitrixId
+            ? `UF_CRM_${bitrixId}`
+            : null;
+    }
+
+    /**
+     * Ключ поля «ОП ХО: клиент в работе» в строке Битрикса: по слепку, а без
+     * него — канонное имя, если оно есть в строке; null — поля нет нигде.
+     * Нужен, чтобы сбросить `take` после отработки и при устаревшем слепке —
+     * иначе он залипал бы в карточке и через месяцы реанимация отказников
+     * забрала бы клиента у коллеги.
+     */
+    busyModeFieldKey(row: BxRow): string | null {
+        const fromSnapshot = this.fieldName(XO_INTENT_FIELD_CODES.busyMode);
+        if (fromSnapshot) return fromSnapshot;
+        const canonical = this.canonicalKey(XO_INTENT_FIELD_CODES.busyMode);
+        return canonical && canonical in row ? canonical : null;
     }
 
     /** UF-имя поля портала по коду; null — поле не установлено. */

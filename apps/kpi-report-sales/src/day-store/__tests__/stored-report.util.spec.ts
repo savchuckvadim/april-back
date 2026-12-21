@@ -174,6 +174,7 @@ function storedFacts(rows: readonly ListElementRow[]): {
             ? [
                   {
                       elementId: fact.elementId,
+                      eventAt: fact.eventAt,
                       eventDay: fact.eventDay,
                       planDay: fact.planDay,
                       responsibleId: fact.responsibleId,
@@ -181,6 +182,9 @@ function storedFacts(rows: readonly ListElementRow[]): {
                       eventAction: fact.eventAction,
                       clientType: fact.clientType,
                       tags: fact.tags,
+                      companyId: fact.companyId,
+                      leadId: fact.leadId,
+                      dealId: fact.dealId,
                   },
               ]
             : [];
@@ -352,6 +356,126 @@ describe('buildStoredReport: счёт из хранилища = счёт отч�
         expect(count(anna, 'tasks_overdue')).toBe(0);
     });
 
+    it('«Взято в работу» и «На решение»: записи сотрудника с признаком за период, любой тип и действие', () => {
+        const tagPlan = buildReportColumnsPlan(
+            DAY_STORE_LIST_FIELDS,
+            resolveReportViewOptions({
+                takenToWorkEnabled: true,
+                sentToDecisionEnabled: true,
+            }),
+        );
+        const tagRows = [
+            ...RECORDS,
+            {
+                id: 30,
+                type: 'call',
+                action: 'done',
+                user: 7,
+                date: at(4),
+                tags: ['taken_to_work'],
+                clientType: 'state',
+                crm: ['CO_5'],
+            },
+            {
+                id: 31,
+                type: 'xo',
+                action: 'done',
+                user: 7,
+                date: at(5),
+                tags: ['taken_to_work'],
+                clientType: 'fiz',
+                crm: ['CO_6'],
+            },
+            // Тот же клиент второй записью — одна единица.
+            {
+                id: 35,
+                type: 'call',
+                action: 'plan',
+                user: 7,
+                date: at(5),
+                tags: ['taken_to_work'],
+                clientType: 'fiz',
+                crm: ['CO_6'],
+            },
+            {
+                id: 32,
+                type: 'call',
+                action: 'done',
+                user: 7,
+                date: at(6),
+                tags: ['taken_to_work'],
+            },
+            {
+                id: 33,
+                type: 'call_in_progress',
+                action: 'plan',
+                user: 7,
+                date: at(6),
+                tags: ['sent_to_decision'],
+                crm: ['CO_5', 'D_9'],
+            },
+            // Клиент CO_7: «бюджет» раньше, «коммерция» позже — коммерсы.
+            {
+                id: 37,
+                type: 'call',
+                action: 'done',
+                user: 7,
+                date: at(4),
+                tags: ['taken_to_work'],
+                clientType: 'state',
+                crm: ['CO_7'],
+            },
+            {
+                id: 38,
+                type: 'call',
+                action: 'done',
+                user: 7,
+                date: at(8),
+                tags: ['taken_to_work'],
+                clientType: 'commerc',
+                crm: ['CO_7'],
+            },
+            // Та же сделка — одна единица «На решение».
+            {
+                id: 36,
+                type: 'call_in_progress',
+                action: 'plan',
+                user: 7,
+                date: at(7),
+                tags: ['sent_to_decision'],
+                crm: ['CO_5', 'D_9'],
+            },
+            // Вне периода — не считается.
+            {
+                id: 34,
+                type: 'call',
+                action: 'done',
+                user: 7,
+                date: '15.12.2026 09:00:00',
+                tags: ['taken_to_work'],
+                clientType: 'state',
+            },
+        ] satisfies FixtureRecord[];
+        const [anna, boris] = buildStoredReport(
+            USER_IDS,
+            tagPlan,
+            storedFacts(tagRows.map(listRow)),
+        );
+        const count = (row: ReportData, code: string): number | undefined =>
+            row.kpi.find(kpi => kpi.id === code)?.count;
+
+        // Различные клиенты: CO_5, CO_6 (две записи), CO_7 (две) и запись без
+        // привязки; корзина — по последней записи клиента.
+        expect(count(anna, 'taken_to_work')).toBe(4);
+        expect(count(anna, 'taken_to_work__ct__state')).toBe(1);
+        // Физлицо — коммерция по умолчанию; CO_7 — по поздней записи;
+        // без типа — только во «всего».
+        expect(count(anna, 'taken_to_work__ct__commerc')).toBe(2);
+        // Различные сделки: D_9 (две записи).
+        expect(count(anna, 'sent_to_decision')).toBe(1);
+        expect(count(boris, 'taken_to_work')).toBe(0);
+    });
+
     it('строка с #<bitrixId> (пункта не было в слепке) сводится с пунктом после обновления слепка', () => {
         const fact = (
             elementId: number,
@@ -359,6 +483,7 @@ describe('buildStoredReport: счёт из хранилища = счёт отч�
             eventAction: string,
         ): KpiEventFactRecord => ({
             elementId,
+            eventAt: '2026-12-05 10:00:00',
             eventDay: '2026-12-05',
             planDay: null,
             responsibleId: 7,
@@ -366,6 +491,9 @@ describe('buildStoredReport: счёт из хранилища = счёт отч�
             eventAction,
             clientType: null,
             tags: [],
+            companyId: null,
+            leadId: null,
+            dealId: null,
         });
         const [byId] = buildStoredReport(USER_IDS, plan, {
             // 22 — «Звонок», 12 — «Факт» в нынешнем слепке.
@@ -389,6 +517,7 @@ describe('buildStoredReport: счёт из хранилища = счёт отч�
             eventAction: string,
         ): KpiEventFactRecord => ({
             elementId,
+            eventAt: '2026-11-28 10:00:00',
             eventDay: '2026-11-28',
             planDay: '2026-12-05',
             responsibleId: 7,
@@ -396,6 +525,9 @@ describe('buildStoredReport: счёт из хранилища = счёт отч�
             eventAction,
             clientType: null,
             tags: [],
+            companyId: null,
+            leadId: null,
+            dealId: null,
         });
         const [anna] = buildStoredReport(USER_IDS, plan, {
             events: [],

@@ -4,11 +4,16 @@ import {
     type ReportBreakdownFields,
 } from './report-breakdown.util';
 import type { ReportRowColumn } from './report-row.util';
+import {
+    tagIndicatorColumnsOf,
+    type ReportTagIndicatorsOptions,
+} from './report-tag-indicators.util';
 import type { ReportViewBreakdowns } from './report-view-options';
 
 /**
  * Дополнительные колонки строки KPI-отчёта по настройкам портала:
- * подколонки признаков и типа клиента и «Просрочено (задачи)». Порядок —
+ * подколонки признаков и типа клиента, колонки автоматических признаков
+ * («Взято в работу», «На решение») и «Просрочено (задачи)». Порядок —
  * общий для расчёта (`ReportKpiUseCase`) и каталога своих названий.
  */
 
@@ -30,10 +35,14 @@ export const REPORT_LOWER_IS_BETTER_CODES: ReadonlySet<string> = new Set([
 export const isLowerBetterKpiCode = (code: string): boolean =>
     REPORT_LOWER_IS_BETTER_CODES.has(code);
 
-/** Что добавить к колонкам строки: подколонки и колонку просрочек по задачам. */
+/**
+ * Что добавить к колонкам строки: подколонки, колонки автоматических
+ * признаков (не заданы — нет) и колонку просрочек по задачам.
+ */
 export interface ReportExtraColumnsOptions {
     breakdowns: ReportViewBreakdowns;
     fields: ReportBreakdownFields;
+    tagIndicators?: ReportTagIndicatorsOptions;
     tasksOverdue: boolean;
 }
 
@@ -90,6 +99,22 @@ export function withExtraColumns(
                 innerCode: breakdown.innerCode,
                 name: breakdown.name,
                 breakdown,
+            });
+        }
+    }
+    // Колонки автоматических признаков — в конце, перед просрочками; шаблон
+    // KPI — первая колонка строки (как у просрочек).
+    if (options.tagIndicators && columns.length) {
+        for (const indicator of tagIndicatorColumnsOf(
+            options.tagIndicators,
+            options.fields,
+        )) {
+            result.push({
+                kind: 'tag',
+                innerCode: indicator.innerCode,
+                name: indicator.name,
+                template: templateOf(columns[0]),
+                indicator,
             });
         }
     }

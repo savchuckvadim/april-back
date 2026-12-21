@@ -59,6 +59,7 @@ const batchChunk = (): IBitrixBatchResponseResult =>
 
 const record = (eventAction: string): KpiEventFactRecord => ({
     elementId: Math.floor(Math.random() * 1e6),
+    eventAt: '2026-06-10 10:00:00',
     eventDay: '2026-06-10',
     planDay: null,
     responsibleId: 1,
@@ -66,6 +67,9 @@ const record = (eventAction: string): KpiEventFactRecord => ({
     eventAction,
     clientType: null,
     tags: [],
+    companyId: null,
+    leadId: null,
+    dealId: null,
 });
 
 const FACTS: StoredReportFacts = {

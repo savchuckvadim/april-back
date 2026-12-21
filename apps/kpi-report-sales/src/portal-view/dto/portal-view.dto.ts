@@ -1,5 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
+    REPORT_CLIENT_TYPE_COMMERCE_CODES,
     REPORT_VIEW_COMMON_TAB_NAMES,
     REPORT_VIEW_LABEL_LIMITS,
     REPORT_VIEW_PLAN_COLUMN_CODES,
@@ -186,6 +187,38 @@ export class PortalViewStateDto implements PortalViewState {
         example: true,
     })
     clientTypeCommerceMerge?: boolean;
+
+    @ApiProperty({
+        description:
+            'Колонки «Взято в работу», «Взято в работу: бюджет» и «Взято в ' +
+            'работу: коммерсы» в конце таблицы событий — различные клиенты с ' +
+            'автоматическим признаком «Взят в работу» за период. Выключено — колонок и ' +
+            'планового показателя нет.',
+        type: Boolean,
+        example: false,
+    })
+    takenToWorkEnabled: boolean;
+
+    @ApiProperty({
+        description:
+            'Коды «Тип Клиента», которые «Взято в работу: коммерсы» считает ' +
+            'коммерцией (commerc, ip, fiz, layer).',
+        type: String,
+        isArray: true,
+        enum: [...REPORT_CLIENT_TYPE_COMMERCE_CODES],
+        example: ['commerc', 'ip', 'fiz', 'layer'],
+    })
+    takenToWorkCommerceTypes: string[];
+
+    @ApiProperty({
+        description:
+            'Колонка «На решение» в конце таблицы событий — различные сделки ' +
+            'с автоматическим признаком «На решение» за период. Выключено — колонки и ' +
+            'планового показателя нет.',
+        type: Boolean,
+        example: false,
+    })
+    sentToDecisionEnabled: boolean;
 
     @ApiProperty({
         description:

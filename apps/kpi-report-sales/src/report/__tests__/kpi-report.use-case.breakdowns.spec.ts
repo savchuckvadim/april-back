@@ -34,6 +34,7 @@ const LIST = {
         { code: 'sales_kpi_event_date', bitrixCamelId: 'PROPERTY_103' },
         { code: 'sales_kpi_tags', bitrixCamelId: 'PROPERTY_110' },
         { code: 'sales_kpi_client_type', bitrixCamelId: 'PROPERTY_111' },
+        { code: 'sales_kpi_crm', bitrixCamelId: 'PROPERTY_112' },
     ],
 };
 
@@ -54,6 +55,17 @@ const row = (
     ...(clientType ? { PROPERTY_111: { [`9${id}`]: clientType } } : {}),
 });
 
+/** Запись с привязками CRM (`CO_…`, `D_…`). */
+const bound = (
+    id: number,
+    tags: string[],
+    clientType: string | undefined,
+    refs: string[],
+): ListElementRow => ({
+    ...row(id, tags, clientType),
+    PROPERTY_112: Object.fromEntries(refs.map((ref, i) => [`${id}${i}`, ref])),
+});
+
 const ROWS: Record<string, ListElementRow[]> = {
     bd_user_1_call_done: [
         row(1, ['taken_to_work'], 'state'),
@@ -63,6 +75,27 @@ const ROWS: Record<string, ListElementRow[]> = {
     bd_user_1_presentation_done: [
         row(4, ['law_forum'], 'fiz'),
         row(5, [], undefined),
+    ],
+    // Записи сотрудника с автоматическими признаками (любой тип и действие).
+    tg_user_1: [
+        bound(6, ['taken_to_work'], 'state', ['CO_1']),
+        bound(7, ['taken_to_work'], 'ip', ['CO_2', 'D_3']),
+        // Тот же клиент второй записью (лид в работу + отчёт по ХО) — один.
+        bound(8, ['taken_to_work', 'law_forum'], 'layer', ['CO_2']),
+        row(9, ['taken_to_work'], undefined),
+        bound(10, ['sent_to_decision'], 'commerc', ['CO_1', 'D_5']),
+        bound(11, ['sent_to_decision'], 'state', ['CO_1', 'D_5']),
+        bound(12, ['sent_to_decision'], 'state', ['CO_4', 'D_6']),
+        // Клиент CO_9: «бюджет» раньше, «коммерция» позже (id меньше) —
+        // корзина по последней по времени записи: коммерсы.
+        {
+            ...bound(14, ['taken_to_work'], 'state', ['CO_9']),
+            PROPERTY_103: { '1': '10.06.2026 12:00:00' },
+        },
+        {
+            ...bound(13, ['taken_to_work'], 'commerc', ['CO_9']),
+            PROPERTY_103: { '1': '10.06.2026 15:00:00' },
+        },
     ],
 };
 
@@ -102,7 +135,7 @@ function createMocks() {
             const result: Record<string, unknown> = {};
             const totals: Record<string, number> = {};
             for (const key of keys) {
-                if (key.startsWith('bd_user_')) {
+                if (key.startsWith('bd_user_') || key.startsWith('tg_user_')) {
                     result[key] = ROWS[key] ?? [];
                     totals[key] = (ROWS[key] ?? []).length;
                 } else if (key.startsWith('tasks_user_')) {
@@ -230,6 +263,88 @@ describe('ReportKpiUseCase: подколонки признаков и типа 
             item => item.id === 'presentation_done__tag__law_forum',
         );
         expect(tagged?.action.name).toBe('Презентация в т. ч. Юрфорум');
+    });
+});
+
+describe('ReportKpiUseCase: «Взято в работу» и «На решение»', () => {
+    const TAG_VIEW: ReportViewOptions = {
+        takenToWorkEnabled: true,
+        sentToDecisionEnabled: true,
+    };
+
+    it('одна выборка на сотрудника по обоим признакам: сотрудник, период, признаки', async () => {
+        const mocks = createMocks();
+        await generate(mocks, TAG_VIEW);
+
+        const tg = mocks.api.addCmdBatch.mock.calls.filter(call =>
+            call[0].startsWith('tg_user_'),
+        );
+        expect(tg.map(call => call[0])).toEqual(['tg_user_1']);
+        const main = mocks.api.addCmdBatch.mock.calls.find(
+            call => call[0] === 'user_1_action_call_done',
+        )?.[2].filter as Record<string, unknown>;
+        expect(tg[0][2].filter).toEqual({
+            PROPERTY_102: main.PROPERTY_102,
+            '>PROPERTY_103': main['>PROPERTY_103'],
+            '<PROPERTY_103': main['<PROPERTY_103'],
+            '=PROPERTY_110': ['taken_to_work', 'sent_to_decision'],
+        });
+        expect(tg[0][2].select).toEqual([
+            'ID',
+            'PROPERTY_110',
+            'PROPERTY_111',
+            'PROPERTY_112',
+            'PROPERTY_103',
+        ]);
+    });
+
+    it('счёт: всего, бюджет, коммерция (ИП и адвокаты — коммерция), «На решение»; колонки в конце', async () => {
+        const kpi = await generate(createMocks(), {
+            ...TAG_VIEW,
+            tasksOverdueEnabled: true,
+        });
+        const count = new Map(kpi.map(item => [item.id, item.count]));
+
+        // Различные клиенты: CO_1, CO_2 (две записи), CO_9 (две), запись без
+        // привязки; корзина — по последней записи клиента.
+        expect(count.get('taken_to_work')).toBe(4);
+        expect(count.get('taken_to_work__ct__state')).toBe(1);
+        expect(count.get('taken_to_work__ct__commerc')).toBe(2);
+        // Различные сделки: D_5 (две записи) и D_6.
+        expect(count.get('sent_to_decision')).toBe(2);
+        expect(kpi.slice(-5).map(item => item.id)).toEqual([
+            'taken_to_work',
+            'taken_to_work__ct__state',
+            'taken_to_work__ct__commerc',
+            'sent_to_decision',
+            'tasks_overdue',
+        ]);
+        expect(
+            kpi.find(item => item.id === 'taken_to_work__ct__commerc')?.action
+                .name,
+        ).toBe('Взято в работу: коммерсы');
+    });
+
+    it('коммерция по настройке портала: только Коммерческие', async () => {
+        const kpi = await generate(createMocks(), {
+            takenToWorkEnabled: true,
+            takenToWorkCommerceTypes: ['commerc'],
+        });
+        const count = new Map(kpi.map(item => [item.id, item.count]));
+
+        // CO_2 (последняя — адвокаты) больше не коммерция; CO_9 — Коммерческие.
+        expect(count.get('taken_to_work__ct__commerc')).toBe(1);
+        expect(count.has('sent_to_decision')).toBe(false);
+    });
+
+    it('только «На решение» — без разреза и без колонок «Взято в работу»', async () => {
+        const kpi = await generate(createMocks(), {
+            sentToDecisionEnabled: true,
+        });
+        const ids = kpi.map(item => item.id);
+
+        expect(ids.filter(id => id.startsWith('taken_to_work'))).toEqual([]);
+        expect(ids[ids.length - 1]).toBe('sent_to_decision');
     });
 });
 

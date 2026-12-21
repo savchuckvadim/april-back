@@ -55,6 +55,7 @@ export function buildReportColumnsPlan(
     const columns = withExtraColumns(reportRowColumns(reported, dueColumns), {
         breakdowns: view,
         fields: found.breakdown,
+        tagIndicators: view,
         tasksOverdue: view.tasksOverdueEnabled,
     });
     return {

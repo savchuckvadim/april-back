@@ -3,6 +3,7 @@ import {
     KpiCallFactRepository,
     KpiEventFactRepository,
     type KpiCallCounts,
+    type KpiCallHourInput,
 } from '@lib/kpi-day-store';
 import { REPORT_DAY_STORE_MODE } from '@lib/portal-lib/store/app-settings';
 import {
@@ -37,6 +38,15 @@ export interface DayStoreReportQuery {
 /** Записи для отчёта: плюс коды действий «К исполнению» (нет колонок — null). */
 export interface DayStoreEventsQuery extends DayStoreReportQuery {
     dueActionCodes: readonly string[] | null;
+}
+
+/** Что просит дайджест: портал и один день — все сотрудники портала. */
+export interface DayStoreDayQuery {
+    domain: string;
+    /** День YYYY-MM-DD. */
+    day: string;
+    now?: Date;
+    label?: DayStoreReportLabel;
 }
 
 /** Причина отчёта из Битрикса: перечитка периода по «Пересчитать» ещё идёт. */
@@ -131,6 +141,33 @@ export class DayStoreReportSource {
                 to: query.to,
                 userIds: numericIds(query.userIds),
             });
+        });
+    }
+
+    /**
+     * Часы телефонии дня по всем сотрудникам портала (дайджест дня) или
+     * null — те же ворота, дочитка и строки журнала, что у сумм телефонии
+     * отчёта (период — один день).
+     */
+    async callHoursOfDay(
+        query: DayStoreDayQuery,
+    ): Promise<KpiCallHourInput[] | null> {
+        const period: DayStoreReportQuery = {
+            domain: query.domain,
+            from: query.day,
+            to: query.day,
+            userIds: [],
+            now: query.now,
+            label: query.label,
+        };
+        return this.safely(period, DAY_STORE_REPORT_KIND.calls, async () => {
+            const portalId = await this.ready(
+                period,
+                DAY_STORE_REPORT_KIND.calls,
+                0,
+            );
+            if (portalId === null) return null;
+            return this.calls.findDayHours(portalId, query.day);
         });
     }
 

@@ -67,7 +67,9 @@ export class AiPlanTargetCellDto implements AiPlanTargetCell {
     @ApiProperty({
         description:
             'Значение из поля «План: …» сотрудника, как его задал ' +
-            'руководитель (на periodType); null — план не задан.',
+            'руководитель (на periodType); null — план не задан. При ' +
+            'планах по дням (report_plans_by_day) — готовый план за период ' +
+            'обзора из норм (одного числа на periodType там нет).',
         type: Number,
         nullable: true,
         example: 30,
@@ -79,7 +81,9 @@ export class AiPlanTargetCellDto implements AiPlanTargetCell {
             'План на период обзора: значение приведено к месячной ставке и ' +
             'сложено по месяцам периода (неполный месяц — по доле дней), ' +
             'округлено до сотых — так же, как в блоке «Планы». null — план ' +
-            'не задан или не больше нуля.',
+            'не задан или не больше нуля. При планах по дням — сумма планов ' +
+            'дней периода (норма на рабочие дни графика портала × доля дня, ' +
+            'правки на дату), до копеек.',
         type: Number,
         nullable: true,
         example: 89.16,

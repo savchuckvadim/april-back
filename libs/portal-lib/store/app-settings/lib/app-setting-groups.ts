@@ -154,6 +154,15 @@ export const PORTAL_APP_SETTING_GROUPS = {
             'бейджи видны в списке «Разборы звонков».',
         links: [],
     },
+    kpi_plans: {
+        title: 'KPI-отчёт: планы по дням',
+        description:
+            'Планы сотрудников из норм в базе April: норма на день, неделю, ' +
+            'месяц, квартал или год, рабочие дни графика портала, доля дня ' +
+            'сотрудника и правки на дату вместо одного числа в поле ' +
+            'пользователя Битрикса.',
+        links: [LINK.departments],
+    },
     kpi_day_store: {
         title: 'KPI-отчёт: хранилище показателей по дням',
         description:
@@ -368,8 +377,10 @@ export const PORTAL_APP_SETTING_GROUPS = {
         title: 'Запуск холодного обзвона',
         description:
             'Какими создаются сделки при запуске холодного обзвона: как ' +
-            'назвать новую основную сделку и переходят ли компания и ' +
-            'контакты к ответственному обзвона.',
+            'назвать новую основную сделку, переходят ли компания и ' +
+            'контакты к ответственному обзвона, и что делать, когда клиент ' +
+            'уже в работе у сотрудника (забрать, обойти или поставить ' +
+            'задачу ему).',
         links: [LINK.dealFields],
     },
     xo_rescue: {
@@ -502,6 +513,7 @@ const GROUP_RULES: Record<EnumPortalAppCode, readonly GroupRule[]> = {
     [EnumPortalAppCode.kpiSales]: [
         { group: 'kpi_sales_visibility', prefixes: ['visibility_'] },
         { group: 'kpi_report_view', prefixes: ['report_view_'] },
+        { group: 'kpi_plans', prefixes: ['report_plans_'] },
         { group: 'kpi_day_store', prefixes: ['report_day_store_'] },
         { group: 'kpi_digest', prefixes: ['digest_'] },
         { group: 'kpi_call_view', prefixes: ['call_view_'] },
@@ -560,7 +572,12 @@ const GROUP_RULES: Record<EnumPortalAppCode, readonly GroupRule[]> = {
         },
         {
             group: 'calls_event_signs',
-            codes: ['event_tags', 'require_client_type'],
+            codes: [
+                'event_tags',
+                'require_client_type',
+                'kpi_history_signs_enabled',
+                'taken_to_work_pause_days',
+            ],
         },
         {
             group: 'calls_features',

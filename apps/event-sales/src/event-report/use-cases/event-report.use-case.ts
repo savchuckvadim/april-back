@@ -18,6 +18,7 @@ import { EventReportDealFlowService } from '../services/deal/event-report-deal-f
 import { EventReportTaskFlowService } from '../services/task/event-report-task-flow.service';
 import { EventReportKpiFlowService } from '../services/kpi-list/event-report-kpi-flow.service';
 import { resolveEventReportKpiSigns } from '../services/kpi-list/event-report-kpi-signs';
+import { EventReportKpiHistorySignsService } from '../services/kpi-list/history/kpi-history-signs.service';
 import { EventReportPostFailService } from '../services/post-fail/event-report-post-fail.service';
 import { opHistoryLegacyAuthor } from '../services/entity/op-history-legacy.util';
 import { EventReportSettingsResolver } from '../services/settings/event-report-settings.resolver';
@@ -27,6 +28,7 @@ import {
     resolveReportBaseDealId,
 } from '../services/lead/event-report-lead-closing.service';
 import { SET_BASE_DEAL_CMD } from '../services/deal/sales-base-deal.service';
+import { BaseDealUpdateWriter } from '../services/deal/base-deal-update/base-deal-update.writer';
 import { findBatchResult } from '../../shared/bitrix/prepare-batch-results.util';
 import { EventReportLeadRequestSyncService } from '../services/lead/event-report-lead-request-sync.service';
 import { EventReportReturnToTmcService } from '../services/return-to-tmc/event-report-return-to-tmc.service';
@@ -135,6 +137,13 @@ export class EventReportUseCase {
                 await this.settings.eventTags(dto.domain),
             ),
         );
+        // «Взят в работу» и «На решение» по истории клиента в «ОП KPI»
+        // (17.12.2026): одна читающая пачка на этом инстансе — до того, как
+        // отчёт начнёт копить свои команды. Сбой — без этих признаков.
+        await new EventReportKpiHistorySignsService(bitrix, portal).apply(ctx, {
+            enabled: () => this.settings.kpiHistorySignsEnabled(dto.domain),
+            pauseDays: () => this.settings.takenToWorkPauseDays(dto.domain),
+        });
         // Режим руководителя: пометка ставится до flow-сервисов — её читают
         // история карточки, таймлайн, описание задачи и KPI.
         ctx.setActingManager(await this.actingManager.resolve(dto));
@@ -218,6 +227,13 @@ export class EventReportUseCase {
         // ядра не выполняется. Полный ответ (флаши буфера + хвостовой вызов)
         // читает координатор сайд-очередей — id созданной план-задачи.
         const batchResults = await batch.send();
+        // Сделка-владелец и существующая основная — своей пачкой, до чтения
+        // стадии ниже (закрытие лидов): переполненная строка сделки больше не
+        // откатывает задачу и KPI отчёта, а запись повторяется урезанной.
+        await new BaseDealUpdateWriter(bitrix, dto.domain).writeAll([
+            entityFlow.pendingDealUpdate,
+            deals.baseDealUpdate,
+        ]);
         // Уникальные KPI с кодом от сделки, созданной этой пачкой, — второй
         // волной, с её реальным номером (см. flushDeferredUnique).
         await kpiFlow.flushDeferredUnique(batchResults);

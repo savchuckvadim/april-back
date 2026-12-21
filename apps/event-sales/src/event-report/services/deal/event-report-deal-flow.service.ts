@@ -10,6 +10,7 @@ import {
 } from './sales-presentation-deal.service';
 import { TmcDealService } from './tmc-deal.service';
 import { DealMoveCountService } from './deal-move-count.service';
+import { BaseDealUpdate } from './base-deal-update/base-deal-update.types';
 
 /**
  * Результат deal-flow — нужен таскам и спискам для привязки через `$result[...]`.
@@ -18,6 +19,12 @@ export interface DealFlowResult {
     baseDealId: string | null;
     newPlanPresDealId: string | null;
     newUnplannedPresDealId: string | null;
+    /**
+     * Обновление существующей «ОП Основная» — пишется ОТДЕЛЬНО после
+     * основной пачки (BaseDealUpdateWriter). Нет — сделку создаёт пачка
+     * либо двигать нечего.
+     */
+    baseDealUpdate?: BaseDealUpdate | null;
 }
 
 /**
@@ -64,6 +71,7 @@ export class EventReportDealFlowService {
             baseDealId,
             newPlanPresDealId: presResult.newPlanPresDealId,
             newUnplannedPresDealId: presResult.newUnplannedPresDealId,
+            baseDealUpdate: this.base.pendingUpdate,
         };
     }
 }

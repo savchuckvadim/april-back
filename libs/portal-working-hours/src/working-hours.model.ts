@@ -68,6 +68,26 @@ const toHour = (raw: string | number, fallback: number): number => {
         : fallback;
 };
 
+const HOLIDAY_RE = /^(\d{1,2})\.(\d{1,2})$/;
+
+/**
+ * Праздник «день.месяц» → ключ сравнения без ведущих нулей («01.01» и
+ * «1.1» → «1.1»); не дата (32.1, 1.13, текст) — null.
+ *
+ * Модель графика (`toPortalWorkingHours`) её НЕ зовёт: кроны ведут себя
+ * как на проде — праздник «01.01» в их сравнении (`${date}.${month}`) не
+ * совпадает. Нормализацию применяет только тот, кому она нужна явно
+ * (расчёт планов по дням, apps/kpi-report-sales/src/plans/by-day).
+ */
+export function normalizeYearHoliday(raw: string): string | null {
+    const match = HOLIDAY_RE.exec(raw.trim());
+    if (!match) return null;
+    const day = Number(match[1]);
+    const month = Number(match[2]);
+    if (day < 1 || day > 31 || month < 1 || month > 12) return null;
+    return `${day}.${month}`;
+}
+
 /**
  * Праздники года: портал отдаёт их одной строкой «1.1,7.1,23.2».
  * Пробелы и пустые куски встречаются — чистим, а не доверяем формату.

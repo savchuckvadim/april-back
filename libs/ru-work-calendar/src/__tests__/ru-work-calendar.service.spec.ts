@@ -81,4 +81,31 @@ describe('RuWorkCalendarService', () => {
         expect(y2025.source).toBe('fallback');
         expect(y2026.source).toBe('live');
     });
+
+    it('refreshFallback: запасной список из кэша не принимается — источники читаются заново; живой из кэша — как обычно', async () => {
+        let online = false;
+        const { service, fetcher } = makeService(() =>
+            online
+                ? Promise.resolve({ ok: true, text: XML_2026 })
+                : Promise.reject(new Error('timeout')),
+        );
+        expect((await service.year(2026)).source).toBe('fallback');
+        online = true;
+
+        // Без опции — запасной из кэша (час), в сеть не ходим.
+        const before = fetcher.mock.calls.length;
+        expect((await service.year(2026)).source).toBe('fallback');
+        expect(fetcher.mock.calls.length).toBe(before);
+
+        // Строго — в обход кэша: источник ожил, календарь живой.
+        const [fresh] = await service.years([2026], {
+            refreshFallback: true,
+        });
+        expect(fresh.source).toBe('live');
+        expect(fetcher.mock.calls.length).toBeGreaterThan(before);
+
+        const after = fetcher.mock.calls.length;
+        await service.year(2026, { refreshFallback: true });
+        expect(fetcher.mock.calls.length).toBe(after);
+    });
 });

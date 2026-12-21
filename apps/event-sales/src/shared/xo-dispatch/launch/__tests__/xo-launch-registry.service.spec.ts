@@ -70,6 +70,10 @@ const makeRedis = () => {
             pipeline: batch,
             mget: (...keys: string[]) =>
                 Promise.resolve(keys.map(key => strings.get(key) ?? null)),
+            get: (key: string) => Promise.resolve(strings.get(key) ?? null),
+            del: (key: string) => Promise.resolve(strings.delete(key) ? 1 : 0),
+            set: (key: string, value: string, px: 'PX', ms: number) =>
+                Promise.resolve(commands.set(key, value, px, ms)),
         },
     };
 };
@@ -165,5 +169,67 @@ describe('реестр запусков ХО (Redis)', () => {
         ).resolves.toBeUndefined();
         expect(await broken.pending(DOMAIN, ['company:1'])).toBeNull();
         expect((await broken.lastDone(DOMAIN, ['company:1'])).size).toBe(0);
+    });
+});
+
+/**
+ * Режим «клиент в работе» из запроса — для досылки подстраховкой (она читает
+ * только карточку): помнится неделю, читается по карточке, сбой Redis — null.
+ */
+describe('реестр запусков ХО — режим «клиент в работе»', () => {
+    const record = { busy: 'skip' as const, acceptedAt: 1_700_000_000_000 };
+
+    it('запомненный режим читается по карточке вместе со временем приёма и живёт неделю', async () => {
+        const redis = makeRedis();
+        const service = makeService(redis);
+
+        await service.rememberBusy(DOMAIN, 'company:117743', record);
+
+        expect(await service.recallBusy(DOMAIN, 'company:117743')).toEqual(
+            record,
+        );
+        expect(await service.recallBusy(DOMAIN, 'company:1')).toBeNull();
+        expect(redis.ttl.get(`xo2:launch:${DOMAIN}:company:117743:busy`)).toBe(
+            7 * 24 * 3_600_000,
+        );
+    });
+
+    it('запрос без режима стирает прежнюю запись — режим прошлого запуска не переживает новый', async () => {
+        const redis = makeRedis();
+        const service = makeService(redis);
+        await service.rememberBusy(DOMAIN, 'company:117743', record);
+
+        await service.rememberBusy(DOMAIN, 'company:117743', null);
+
+        expect(await service.recallBusy(DOMAIN, 'company:117743')).toBeNull();
+    });
+
+    it('мусор или неполная запись в Redis — null, как «не знаем»', async () => {
+        const redis = makeRedis();
+        redis.strings.set(`xo2:launch:${DOMAIN}:company:5:busy`, 'skip');
+        redis.strings.set(
+            `xo2:launch:${DOMAIN}:company:6:busy`,
+            '{"busy":"yes","acceptedAt":1}',
+        );
+        redis.strings.set(
+            `xo2:launch:${DOMAIN}:company:7:busy`,
+            '{"busy":"take"}',
+        );
+        const service = makeService(redis);
+        expect(await service.recallBusy(DOMAIN, 'company:5')).toBeNull();
+        expect(await service.recallBusy(DOMAIN, 'company:6')).toBeNull();
+        expect(await service.recallBusy(DOMAIN, 'company:7')).toBeNull();
+    });
+
+    it('Redis не ответил — запись молча пропущена, чтение даёт null', async () => {
+        const broken = new XoLaunchRegistryService({
+            getClient: () => {
+                throw new Error('ECONNREFUSED');
+            },
+        } as never);
+        await expect(
+            broken.rememberBusy(DOMAIN, 'company:1', record),
+        ).resolves.toBeUndefined();
+        expect(await broken.recallBusy(DOMAIN, 'company:1')).toBeNull();
     });
 });

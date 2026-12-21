@@ -76,10 +76,26 @@ export class ColdHookSilinceEndpointV2Service {
         await this.silentManager.handle<IColdCallData>(ddosItem);
         // Строго ПОСЛЕ постановки: не попал хук в окно — отметка не нужна,
         // иначе крон час не досылал бы карточку, которую никто не обработает.
-        await this.launches.markPending(
+        const entityKey = xoLaunchEntityKey(
+            coldCallData.entityType,
+            coldCallData.entityId,
+        );
+        await this.launches.markPending(domain, entityKey, launch);
+        /*
+         * Режим «клиент в работе» из запроса запоминаем на карточку: если окно
+         * упадёт и хук дошлёт подстраховка, она читает только карточку — без
+         * этой записи режим из адреса потерялся бы, и досылка пошла бы по
+         * force (alfacentr: force=Y — забрать). Устаревший skipBusy=Y — skip.
+         */
+        const busy =
+            coldCallData.busy ??
+            (String(coldCallData.skipBusy) === 'Y' ? 'skip' : null);
+        // Режима в адресе нет — прежняя запись стирается: иначе режим прошлого
+        // запуска (например, take) пережил бы новый запуск без режима.
+        await this.launches.rememberBusy(
             domain,
-            xoLaunchEntityKey(coldCallData.entityType, coldCallData.entityId),
-            launch,
+            entityKey,
+            busy ? { busy, acceptedAt: launch.acceptedAt } : null,
         );
         this.logger.log(
             `[DEADLINE][silent] createColdCallHook exit keyPrefix=${keyPrefix} ` +

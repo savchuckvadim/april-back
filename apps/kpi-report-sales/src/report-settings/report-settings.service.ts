@@ -1,5 +1,13 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+    BadRequestException,
+    Injectable,
+    NotFoundException,
+} from '@nestjs/common';
 import { PrismaService } from '@/core/prisma';
+import {
+    isReportSettingsUserId,
+    REPORT_SETTINGS_USER_ID_MESSAGE,
+} from './constants/report-settings.const';
 import {
     EReportFilterDateMode,
     REPORT_FILTER_VERSION,
@@ -53,7 +61,7 @@ export class ReportSettingsService {
         userId: number,
         filter: SavedReportFilterDto,
     ): Promise<void> {
-        const portal = await this.findPortal(domain);
+        const portal = await this.findPortal(domain, userId);
         const stored: SavedReportFilterDto = {
             ...filter,
             version: REPORT_FILTER_VERSION,
@@ -93,7 +101,7 @@ export class ReportSettingsService {
      * `other` (ui-настройки, конфиг планов) не трогается.
      */
     async resetFilter(domain: string, userId: number): Promise<boolean> {
-        const portal = await this.findPortal(domain);
+        const portal = await this.findPortal(domain, userId);
         const existing = await this.prisma.report_settings.findFirst({
             where: { portalId: Number(portal.id), bxUserId: userId },
         });
@@ -139,7 +147,7 @@ export class ReportSettingsService {
         userId: number,
         settingsBlob: string,
     ): Promise<void> {
-        const portal = await this.findPortal(domain);
+        const portal = await this.findPortal(domain, userId);
         const other = JSON.stringify({
             version: 1,
             updatedAt: new Date().toISOString(),
@@ -166,7 +174,16 @@ export class ReportSettingsService {
         }
     }
 
-    private async findPortal(domain: string) {
+    /**
+     * Портал строки пользователя. userId — только Bitrix ID (≥ 1): ноль и
+     * отрицательные — строки-сентинели портала (конфиг и состояние планов),
+     * их ни одна ручка настроек пользователя не читает и не перезаписывает
+     * (вторая линия после DTO).
+     */
+    private async findPortal(domain: string, userId: number) {
+        if (!isReportSettingsUserId(userId)) {
+            throw new BadRequestException(REPORT_SETTINGS_USER_ID_MESSAGE);
+        }
         const portal = await this.prisma.portal.findFirst({
             where: { domain },
         });
@@ -177,7 +194,7 @@ export class ReportSettingsService {
     }
 
     private async findSettings(domain: string, userId: number) {
-        const portal = await this.findPortal(domain);
+        const portal = await this.findPortal(domain, userId);
         return this.prisma.report_settings.findFirst({
             where: { portalId: Number(portal.id), bxUserId: userId },
         });

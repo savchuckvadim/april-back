@@ -46,6 +46,18 @@ import { markBitrixFailureReported } from '../failure/bitrix-failure-record.util
 
 export { TRANSIENT_BITRIX_STATUSES } from './bitrix-retry.util';
 
+/**
+ * Число повторов из контекста работы: только целое неотрицательное (0 —
+ * одна попытка). NaN, отрицательное, дробное и бесконечность — как не
+ * задано: повторы класса вызова, без риска бесконечного цикла.
+ */
+export const contextRetries = (
+    value: number | undefined,
+): number | undefined =>
+    value !== undefined && Number.isSafeInteger(value) && value >= 0
+        ? value
+        : undefined;
+
 export class BitrixCore {
     public readonly logger = new Logger(BitrixCore.name);
     protected readonly axiosInstance: AxiosInstance;
@@ -131,7 +143,9 @@ export class BitrixCore {
      * см. bitrix-call-context и bitrix-request-profile); `retries` задаёт
      * число повторов явно, если вызывающему нужно своё. Таймаут попытки
      * работа может задать сама (`requestTimeoutMs` контекста) — так очередь
-     * отчёта «Звонков» ждёт пачку записи дольше, чем открытие карточки.
+     * отчёта «Звонков» ждёт пачку записи дольше, чем открытие карточки; число
+     * повторов — тоже (`requestRetries` контекста; явный `retries` главнее):
+     * необязательное чтение не держит отчёт повторами.
      *
      * Каждая попытка заново проходит ограничитель и семафор. Слот семафора
      * освобождается ДО паузы перед повтором: раньше повтор вызывался
@@ -147,7 +161,10 @@ export class BitrixCore {
         const context = getBitrixCallContext();
         const profile = BITRIX_REQUEST_PROFILES[context.callClass];
         const timeoutMs = context.requestTimeoutMs ?? profile.timeoutMs;
-        let retriesLeft = retries ?? profile.retries;
+        let retriesLeft =
+            retries ??
+            contextRetries(context.requestRetries) ??
+            profile.retries;
         const totalAttempts = retriesLeft + 1;
         let attempt = 0;
 

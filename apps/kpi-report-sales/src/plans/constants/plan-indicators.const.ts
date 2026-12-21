@@ -63,6 +63,12 @@ export interface PlanIndicatorDef {
      * отчёта (без неё нет колонки факта); не задано — есть всегда.
      */
     requiresView?: keyof ReportViewFlags;
+    /**
+     * План показателя не зависит от отсутствий сотрудника (продажи,
+     * суммы, аванс): в планах по дням доля дня («не был», «полдня») его
+     * не уменьшает. Не задано — зависит.
+     */
+    absenceIndependent?: boolean;
 }
 
 /** Настройка показателя на портале (конфиг планов, строка-сентинел). */
@@ -118,6 +124,7 @@ export const PLAN_INDICATORS: readonly PlanIndicatorDef[] = [
         factSource: PLAN_FACT_SOURCE.kpi,
         factKey: kpiKey('ev_success_done'),
         defaultName: 'Продажи (шт)',
+        absenceIndependent: true,
     },
     {
         code: PLAN_INDICATOR_CODES.sales_monthly_amount,
@@ -125,6 +132,7 @@ export const PLAN_INDICATORS: readonly PlanIndicatorDef[] = [
         factSource: PLAN_FACT_SOURCE.finance,
         factKey: financeKey('monthlyAmount'),
         defaultName: 'Месячная сумма продаж',
+        absenceIndependent: true,
     },
     {
         code: PLAN_INDICATOR_CODES.advance_amount,
@@ -132,6 +140,7 @@ export const PLAN_INDICATORS: readonly PlanIndicatorDef[] = [
         factSource: PLAN_FACT_SOURCE.finance,
         factKey: financeKey('advanceAmount'),
         defaultName: 'Аванс',
+        absenceIndependent: true,
     },
     {
         code: PLAN_INDICATOR_CODES.airtime_minutes,
@@ -163,6 +172,26 @@ export const PLAN_INDICATORS: readonly PlanIndicatorDef[] = [
         factKey: kpiKey('call_in_progress_done'),
         defaultName: 'Звонки по решению',
         requiresView: 'decisionCallsEnabled',
+    },
+    // Факт — колонки «Взято в работу» (различные клиенты с автоматическим
+    // признаком за период) и «На решение» (различные сделки), 17.12.2026:
+    // есть только при своих настройках вида отчёта
+    // (report_view_taken_to_work / report_view_sent_to_decision).
+    {
+        code: PLAN_INDICATOR_CODES.taken_to_work,
+        unit: PLAN_UNIT.count,
+        factSource: PLAN_FACT_SOURCE.kpi,
+        factKey: kpiKey('taken_to_work'),
+        defaultName: 'Взято в работу',
+        requiresView: 'takenToWorkEnabled',
+    },
+    {
+        code: PLAN_INDICATOR_CODES.sent_to_decision,
+        unit: PLAN_UNIT.count,
+        factSource: PLAN_FACT_SOURCE.kpi,
+        factKey: kpiKey('sent_to_decision'),
+        defaultName: 'На решение',
+        requiresView: 'sentToDecisionEnabled',
     },
 ] as const;
 

@@ -1,5 +1,8 @@
 import type { CellValue, Row } from 'exceljs';
-import { isReportBreakdownColumnCode } from '@lib/portal-lib/store/app-settings';
+import {
+    isReportBreakdownColumnCode,
+    isReportTagIndicatorCode,
+} from '@lib/portal-lib/store/app-settings';
 import { isLowerBetterKpiCode } from '../../report/lib/report-extra-columns.util';
 
 /**
@@ -109,8 +112,9 @@ export interface ExcelRatingColumn {
 }
 
 /**
- * Колонки листов рейтингов: без плановых и без подколонок признаков и типа
- * клиента (детализация показателя), с местом колонки в строке отчёта.
+ * Колонки листов рейтингов: без плановых, без подколонок признаков и типа
+ * клиента и без колонок автоматических признаков (детализация отчёта), с
+ * местом колонки в строке отчёта.
  */
 export function ratingColumns(
     kpis: readonly (Pick<ExcelKpiColumn, 'kind' | 'action'> & {
@@ -119,7 +123,9 @@ export function ratingColumns(
 ): ExcelRatingColumn[] {
     return kpis.flatMap((kpi, index) => {
         const code = String(kpi.id ?? '');
-        return isPlanColumn(kpi) || isReportBreakdownColumnCode(code)
+        return isPlanColumn(kpi) ||
+            isReportBreakdownColumnCode(code) ||
+            isReportTagIndicatorCode(code)
             ? []
             : [
                   {

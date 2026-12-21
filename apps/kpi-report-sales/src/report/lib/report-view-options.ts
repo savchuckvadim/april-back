@@ -2,6 +2,7 @@ import {
     normalizeReportViewClientTypeSplit,
     normalizeReportViewTagColumns,
     parseReportViewClientTypeSplit,
+    parseReportViewCommerceTypes,
     parseReportViewTagColumns,
     type EnumPortalAppCode,
     type PortalAppSettingsValues,
@@ -26,6 +27,13 @@ export interface ReportViewFlags {
     decisionCallsEnabled?: boolean;
     /** Колонка «Просрочено (задачи)» (ключ портала report_view_tasks_overdue). */
     tasksOverdueEnabled?: boolean;
+    /**
+     * Колонки «Взято в работу»: всего, бюджет, коммерция — записи с
+     * автоматическим признаком (ключ портала report_view_taken_to_work).
+     */
+    takenToWorkEnabled?: boolean;
+    /** Колонка «На решение» (ключ портала report_view_sent_to_decision). */
+    sentToDecisionEnabled?: boolean;
 }
 
 /** Подколонка признака с названием признака для заголовка колонки. */
@@ -46,16 +54,31 @@ export interface ReportViewBreakdowns {
     clientTypeCommerceMerge?: boolean;
 }
 
+/** Колонки автоматических признаков: что считать коммерцией. */
+export interface ReportViewTagIndicators {
+    /**
+     * Ключ портала report_view_taken_to_work_commerce_types: коды «Тип
+     * Клиента» колонки «Взято в работу: коммерсы»; не задано — все четыре.
+     */
+    takenToWorkCommerceTypes?: readonly string[];
+}
+
 export interface ReportViewOptions
     extends ReportViewFlags,
-        ReportViewBreakdowns {}
+        ReportViewBreakdowns,
+        ReportViewTagIndicators {}
 
 /** Все поля заданы: только настоящее «да» включает, списки очищены. */
 export type ResolvedReportViewOptions = Required<ReportViewFlags> & {
     tagColumns: ReportViewTagColumnOption[];
     clientTypeSplit: string[];
     clientTypeCommerceMerge: boolean;
+    takenToWorkCommerceTypes: string[];
 };
+
+/** Коммерция колонки «Взято в работу»: годные коды, пусто — все четыре. */
+const commerceTypesOf = (types: readonly string[] | undefined): string[] =>
+    parseReportViewCommerceTypes((types ?? []).join(','));
 
 /** Код признака → название; нет названия — показывается код. */
 export type ReportTagTitles = Readonly<Record<string, string>>;
@@ -88,6 +111,11 @@ export const resolveReportViewOptions = (
             options?.clientTypeSplit ?? [],
         ),
         clientTypeCommerceMerge: options?.clientTypeCommerceMerge === true,
+        takenToWorkEnabled: options?.takenToWorkEnabled === true,
+        sentToDecisionEnabled: options?.sentToDecisionEnabled === true,
+        takenToWorkCommerceTypes: commerceTypesOf(
+            options?.takenToWorkCommerceTypes,
+        ),
     };
 };
 
@@ -104,8 +132,8 @@ type KpiSalesSettings = PortalAppSettingsValues<
 
 /**
  * Ключи kpiSales, из которых собираются опции вида отчёта. «В коммерцию»
- * необязателен: страница «Настроек отчёта» (portal-view) его пока не
- * читает — меняется в админке.
+ * и колонки автоматических признаков необязательны: не заданы — выключено
+ * (коммерция «Взято в работу» — все четыре типа).
  */
 export type ReportViewSettingValues = Pick<
     KpiSalesSettings,
@@ -115,7 +143,15 @@ export type ReportViewSettingValues = Pick<
     | 'reportViewTagColumns'
     | 'reportViewClientTypeSplit'
 > &
-    Partial<Pick<KpiSalesSettings, 'reportViewClientTypeCommerceMerge'>>;
+    Partial<
+        Pick<
+            KpiSalesSettings,
+            | 'reportViewClientTypeCommerceMerge'
+            | 'reportViewTakenToWork'
+            | 'reportViewSentToDecision'
+            | 'reportViewTakenToWorkCommerceTypes'
+        >
+    >;
 
 /**
  * Сохранённые настройки kpiSales → опции состава колонок. Названия
@@ -136,4 +172,9 @@ export const reportViewOptionsFromSettings = (
         values.reportViewClientTypeSplit,
     ),
     clientTypeCommerceMerge: values.reportViewClientTypeCommerceMerge === true,
+    takenToWorkEnabled: values.reportViewTakenToWork === true,
+    sentToDecisionEnabled: values.reportViewSentToDecision === true,
+    takenToWorkCommerceTypes: parseReportViewCommerceTypes(
+        values.reportViewTakenToWorkCommerceTypes,
+    ),
 });

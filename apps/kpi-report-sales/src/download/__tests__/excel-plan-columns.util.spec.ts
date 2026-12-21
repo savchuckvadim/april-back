@@ -72,6 +72,20 @@ describe('excel-plan-columns.util', () => {
         ]);
     });
 
+    it('ratingColumns: колонки автоматических признаков в рейтинг не идут, в листе остаются', () => {
+        expect(
+            ratingColumns([
+                { action: 'Звонок', id: 'call_done' },
+                { action: 'Взято в работу', id: 'taken_to_work' },
+                {
+                    action: 'Взято в работу: бюджет',
+                    id: 'taken_to_work__ct__state',
+                },
+                { action: 'На решение', id: 'sent_to_decision' },
+            ]),
+        ).toEqual([{ action: 'Звонок', index: 0, lowerIsBetter: false }]);
+    });
+
     it('ratingOrder: обычный показатель — по убыванию, «меньше — лучше» — по возрастанию', () => {
         const rows = [{ value: 2 }, { value: 5 }, { value: 0 }];
         expect([...rows].sort(ratingOrder(false))).toEqual([

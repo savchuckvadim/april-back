@@ -18,7 +18,12 @@ import { EnumColdCallForce } from '../dto/cold.dto';
  * с остальными (ревью 02.09: раньше её забирали молча).
  */
 
-export type ColdStartMode = 'proceed' | 'yield';
+/**
+ * `assign` — режим «клиент в работе → поставить работающему» (`busy=assign`,
+ * 16.12.2026): работа создаётся на ответственного открытой основной, чужое
+ * не закрывается и не переназначается (см. `cold-busy-mode`).
+ */
+export type ColdStartMode = 'proceed' | 'yield' | 'assign';
 
 /** Чужая открытая основная — адресат записи в таймлайн и push. */
 export interface ForeignOpenDeal {
@@ -34,6 +39,13 @@ export interface ColdStartDecisionInput {
     entryDealId: number | null;
     /** Открытые основные `sales_base` клиента (ColdRelations.openBaseDeals). */
     openBaseDeals: readonly Pick<IBXDeal, 'ID' | 'ASSIGNED_BY_ID' | 'CLOSED'>[];
+    /**
+     * Сотрудники, чьи основные — ничья работа (не работают: аккаунт
+     * выключен, отдел неработающих; режим `busy=assign`). Их сделки не
+     * считаются чужими: клиент свободен, при любом `force` — полный старт,
+     * без записей и push им.
+     */
+    ignoreResponsibleIds?: readonly number[];
 }
 
 export interface ColdStartDecision {
@@ -50,6 +62,11 @@ export interface ColdStartDecision {
      * «у вас забрали». null — входная своя, не основная или её нет.
      */
     takenEntry: ForeignOpenDeal | null;
+    /**
+     * Только `assign`: кому поставлен обзвон — ответственный самой свежей
+     * открытой основной и сама сделка. В остальных режимах отсутствует.
+     */
+    assigned?: ForeignOpenDeal;
     /** Причина для лога и таймлайна. */
     reason: string;
 }
@@ -71,8 +88,12 @@ export const decideColdStart = (
         .filter(
             deal =>
                 deal.dealId > 0 &&
-                // Без ответственного — ничья работа, отбирать не у кого.
+                // Без ответственного или на неработающем — ничья работа,
+                // отбирать не у кого.
                 deal.responsibleId > 0 &&
+                !(input.ignoreResponsibleIds ?? []).includes(
+                    deal.responsibleId,
+                ) &&
                 deal.responsibleId !== input.responsibleId,
         )
         .sort((a, b) => b.dealId - a.dealId);

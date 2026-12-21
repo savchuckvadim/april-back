@@ -50,7 +50,7 @@ describe('внутренняя документация категорий на�
      * отправила бы сотрудника искать несуществующую настройку.
      */
     const SETTING_ONLY_PREFIX =
-        /^(lead_intake_|lead_work_|lead_client_|xo_rescue_|tmc_approval_rescue_|init_deal_rescue_|reject_revive_|deal_audit_|deal_movement_|duplicate_report_|period_digest_|with_|checklist_|ai_analytics_|bitrix_|visibility_|report_view_|report_day_store_|digest_|call_view_|support_monitor_|call_transcription_|data_import_)[a-z0-9_]*[a-z0-9]$/;
+        /^(lead_intake_|lead_work_|lead_client_|xo_rescue_|tmc_approval_rescue_|init_deal_rescue_|reject_revive_|deal_audit_|deal_movement_|duplicate_report_|period_digest_|with_|checklist_|ai_analytics_|bitrix_|visibility_|report_view_|report_plans_|report_day_store_|digest_|call_view_|support_monitor_|call_transcription_|data_import_)[a-z0-9_]*[a-z0-9]$/;
 
     it.each(Object.entries(APP_SETTING_GROUP_DOCS))(
         '%s: упомянутые коды настроек существуют, клиентских оборотов нет',
@@ -116,6 +116,18 @@ describe('категории настроек приложений', () => {
         ).toBe('ai_analytics_main');
     });
 
+    it('планы по дням kpi-sales — своя группа рядом с видом отчёта', () => {
+        expect(
+            resolveAppSettingGroup(
+                EnumPortalAppCode.kpiSales,
+                'report_plans_by_day',
+            ),
+        ).toBe('kpi_plans');
+        expect(APP_SETTING_GROUP_DOCS.kpi_plans).toContain(
+            'report_plans_by_day',
+        );
+    });
+
     it('ключи раскладываются по смыслу', () => {
         const app = EnumPortalAppCode.eventSales;
         expect(resolveAppSettingGroup(app, 'xo_rescue_enabled')).toBe(
@@ -142,6 +154,12 @@ describe('категории настроек приложений', () => {
             'calls_event_signs',
         );
         expect(resolveAppSettingGroup(app, 'require_client_type')).toBe(
+            'calls_event_signs',
+        );
+        expect(resolveAppSettingGroup(app, 'taken_to_work_pause_days')).toBe(
+            'calls_event_signs',
+        );
+        expect(resolveAppSettingGroup(app, 'kpi_history_signs_enabled')).toBe(
             'calls_event_signs',
         );
         // Название основной — своя категория, не «Запуск ХО»: его создают
@@ -235,6 +253,9 @@ describe('категории настроек приложений', () => {
             'report_view_tag_columns',
             'report_view_client_type_split',
             'report_view_tasks_overdue',
+            'report_view_taken_to_work',
+            'report_view_taken_to_work_commerce_types',
+            'report_view_sent_to_decision',
             'report_view_table_groups',
             'report_view_quick_periods',
             'report_view_table_header',

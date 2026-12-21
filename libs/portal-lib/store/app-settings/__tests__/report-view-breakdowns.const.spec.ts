@@ -1,7 +1,9 @@
 import {
     clientTypeBucketOf,
     isReportBreakdownColumnCode,
+    isReportTagIndicatorCode,
     parseReportViewClientTypeSplit,
+    parseReportViewCommerceTypes,
     parseReportViewTagColumns,
     reportClientTypeColumnCode,
     reportTagColumnCode,
@@ -99,5 +101,30 @@ describe('report_view_client_type_split', () => {
         ).toEqual(['call_done', 'call_done__tag__law_forum']);
         expect(parseReportViewClientTypeSplit(5)).toEqual([]);
         expect(serializeReportViewClientTypeSplit(['a', 'a', 'b'])).toBe('a,b');
+    });
+});
+
+describe('колонки автоматических признаков', () => {
+    it('коды «Взято в работу» и «На решение» — свои колонки, не подколонки', () => {
+        expect(isReportTagIndicatorCode('taken_to_work')).toBe(true);
+        expect(isReportTagIndicatorCode('sent_to_decision')).toBe(true);
+        expect(isReportTagIndicatorCode('taken_to_work__ct__state')).toBe(
+            false,
+        );
+        expect(isReportBreakdownColumnCode('taken_to_work')).toBe(false);
+        expect(isReportViewLabelKey('ev:taken_to_work__ct__commerc')).toBe(
+            true,
+        );
+    });
+
+    it('коммерция «Взято в работу»: только коды коммерции без повторов; пусто и мусор — все четыре', () => {
+        const all = ['commerc', 'ip', 'fiz', 'layer'];
+        expect(parseReportViewCommerceTypes('ip, commerc,ip')).toEqual([
+            'ip',
+            'commerc',
+        ]);
+        expect(parseReportViewCommerceTypes('state')).toEqual(all);
+        expect(parseReportViewCommerceTypes('')).toEqual(all);
+        expect(parseReportViewCommerceTypes(undefined)).toEqual(all);
     });
 });

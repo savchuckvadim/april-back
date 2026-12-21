@@ -25,6 +25,7 @@ import {
     sideJobId,
 } from '../../event-report/services/post-flow/side-flow-job.base';
 import { EventReportBatch } from '../../event-report/lib/event-report-batch';
+import { BaseDealUpdateWriter } from '../../event-report/services/deal/base-deal-update/base-deal-update.writer';
 import { resolveTmcDeal, toTmcInitContext } from '../lib/tmc-init-context';
 import {
     SET_TMC_DEAL_CMD,
@@ -130,6 +131,11 @@ export class EventReportTmcUseCase {
         // Один HTTP-батч, строго: буфер KPI шлёт весь накопленный cmdBatch,
         // хвостовой вызов добирает остаток (см. EventReportBatch.send).
         const batchResults = await batch.send();
+        // Сделка-владелец (отчёт из сделки без компании) — своей пачкой
+        // после основной, с урезанными повторами (BaseDealUpdateWriter).
+        await new BaseDealUpdateWriter(bitrix, dto.domain).writeAll([
+            entityFlow.pendingDealUpdate,
+        ]);
         // Уникальные KPI с кодом от сделки этой пачки — второй волной.
         await kpiFlow.flushDeferredUnique(batchResults);
 

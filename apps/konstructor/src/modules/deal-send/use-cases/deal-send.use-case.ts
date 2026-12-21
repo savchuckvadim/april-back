@@ -26,6 +26,7 @@ import { DealFieldResolverService } from '../services/deal-field-resolver.servic
 import { DealSendJobDto } from '../dto/deal-send-job.dto';
 import { DealSendSupplyTextsService } from '../services/deal-send-supply-texts.service';
 import { resolveCreateStageId } from '../lib/deal-create-stage.util';
+import { withoutRetiredDealFields } from '../lib/deal-retired-fields.util';
 import {
     DEAL_SEND_JOB_OPTIONS,
     DEAL_SEND_LATEST_TTL_SEC,
@@ -95,7 +96,12 @@ export class DealSendUseCase {
                 `На портале ${dto.domain} нет pbx-схемы сделок — конструктор не может записать сделку`,
             );
         }
-        const { fields, skipped } = resolver.resolve(enrichedFields);
+        // «Примечание», «Примечание 3» и состав комплекта в сделку больше не
+        // пишутся: договор собирается из базы, а длинные тексты переполняли
+        // строку сделки (см. DEAL_RETIRED_FIELDS).
+        const { fields, skipped } = resolver.resolve(
+            withoutRetiredDealFields(enrichedFields),
+        );
 
         if (skipped.length) {
             const details = skipped

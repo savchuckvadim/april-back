@@ -5,6 +5,7 @@ import {
     EnumColdCallSkipBusy,
 } from '../dto/cold.dto';
 import { XoLaunch } from '../../shared/xo-dispatch/launch/xo-launch.rule';
+import { XoBusyMode } from '@lib/portal-lib/pbx/pbx-lead-request/type/pbx-xo-event.enum';
 
 export interface IColdHookSilenceHandlerData {
     collected: Record<string, IColdCallData>;
@@ -50,10 +51,14 @@ export interface IColdCallData {
     isTmc: EnumColdCallIsTmc;
     force?: EnumColdCallForce;
     /**
-     * Обход занятых клиентов (`cold-skip-busy`). Приходит только в запросе:
-     * поля карточки под него нет, поэтому досылка подстраховкой и
-     * реанимация отказников идут без него — как до появления режима.
+     * Клиент уже в работе: `take` | `skip` | `assign` (`cold-busy-mode`).
+     * Необязателен по той же причине, что `force`: нет в запросе — читается
+     * поле «ОП ХО: клиент в работе» (`op_xo_busy_mode`), которое БП
+     * заполняет перед вызовом; так подстраховка и реанимация отказников
+     * досылают обзвон в том же режиме. Слияние — `resolveColdCallData()`.
      */
+    busy?: XoBusyMode;
+    /** Устаревший синоним `busy=skip` (первая версия режима, 16.12.2026). */
     skipBusy?: EnumColdCallSkipBusy;
     /**
      * Отметка запуска — ставит приём хука (`createColdCallHook`). По ней
@@ -74,4 +79,10 @@ export interface IResolvedColdCallData extends IColdCallData {
     deadline: string;
     name: string;
     force: EnumColdCallForce;
+    /**
+     * Режим «клиент в работе» после слияния запроса и карточки; null —
+     * не задан, при открытой основной решает `force`. `take` уже
+     * превращён в `force=Y`.
+     */
+    busyMode: XoBusyMode | null;
 }

@@ -130,7 +130,10 @@ export class PortalViewIndicatorsService {
             switches.tasksOverdueEnabled !== undefined &&
             switches.tagColumns !== undefined &&
             switches.clientTypeSplit !== undefined &&
-            commerceMergeKnown(switches)
+            commerceMergeKnown(switches) &&
+            switches.takenToWorkEnabled !== undefined &&
+            switches.sentToDecisionEnabled !== undefined &&
+            switches.takenToWorkCommerceTypes !== undefined
         ) {
             return switches;
         }
@@ -147,6 +150,13 @@ export class PortalViewIndicatorsService {
             clientTypeCommerceMerge:
                 switches.clientTypeCommerceMerge ??
                 view.clientTypeCommerceMerge === true,
+            takenToWorkEnabled:
+                switches.takenToWorkEnabled ?? view.takenToWorkEnabled,
+            sentToDecisionEnabled:
+                switches.sentToDecisionEnabled ?? view.sentToDecisionEnabled,
+            takenToWorkCommerceTypes:
+                switches.takenToWorkCommerceTypes ??
+                view.takenToWorkCommerceTypes,
         };
     }
 }

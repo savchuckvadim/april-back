@@ -270,12 +270,14 @@ export const DAY_STORE_REPORT_LOG_TAG = '[day-store report]' as const;
 
 /**
  * Чей счёт в строках журнала отчёта: записи (отчёт KPI), звонки
- * (статистика звонков) или эфир (эфир читает те же суммы телефонии).
+ * (статистика звонков), эфир (эфир читает те же суммы телефонии) или
+ * дайджест дня (часы телефонии дня по всем сотрудникам).
  */
 export const DAY_STORE_REPORT_LABEL = {
     events: 'events',
     calls: 'calls',
     airtime: 'airtime',
+    digest: 'digest',
 } as const;
 export type DayStoreReportLabel =
     (typeof DAY_STORE_REPORT_LABEL)[keyof typeof DAY_STORE_REPORT_LABEL];

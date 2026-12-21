@@ -71,6 +71,10 @@ const viewSwitchesOf = (
         | 'tasksOverdueEnabled'
         | 'tagColumns'
         | 'clientTypeSplit'
+        | 'clientTypeCommerceMerge'
+        | 'takenToWorkEnabled'
+        | 'takenToWorkCommerceTypes'
+        | 'sentToDecisionEnabled'
     >,
 ): ReportViewOptions => ({
     ...(isGiven(request.dueEnabled) ? { dueEnabled: request.dueEnabled } : {}),
@@ -88,6 +92,9 @@ const viewSwitchesOfState = (view: PortalViewState): ReportViewOptions => ({
     tagColumns: withCodeTitles(view.tagColumns),
     clientTypeSplit: view.clientTypeSplit,
     clientTypeCommerceMerge: view.clientTypeCommerceMerge === true,
+    takenToWorkEnabled: view.takenToWorkEnabled,
+    takenToWorkCommerceTypes: view.takenToWorkCommerceTypes,
+    sentToDecisionEnabled: view.sentToDecisionEnabled,
 });
 
 const NO_BREAKDOWN_OPTIONS: PortalViewBreakdownOptions = {

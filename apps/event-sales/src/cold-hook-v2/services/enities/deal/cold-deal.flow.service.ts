@@ -6,6 +6,8 @@ import { PbxDealCategoryCodeEnum } from '@lib/portal-lib/portal/services/types/d
 import { SalesBatchGroupBuffer as ColdHookBatchGroupBuffer } from '../../../../shared/batch';
 import { IColdCallEventData } from '../entity/cold-call-bx-entity.flow.service';
 import { EventEntityModel } from '../entity/event-entity.model';
+import { KEEP_WORK_ENTITY_CODES } from '../entity/cold-entity.type';
+import { queueKeepWorkBase } from '../../../lib/cold-keep-work-base';
 import { EnumColdCallEntityType } from '../../../dto/cold.dto';
 import { dealLinkKey } from '../../../lib/deal-link-fields';
 import {
@@ -19,6 +21,10 @@ import {
     setDealAcceptedBy,
 } from '../../../../shared/lead-request/deal-work-timer.util';
 import { setManagerOp } from '../../../../shared/lead-request/manager-op.util';
+import {
+    COLD_FLOW_DEFAULT_OPTIONS,
+    ColdFlowOptions,
+} from '../../../lib/cold-flow-options';
 
 export interface IColdDealFlowResult {
     /**
@@ -59,6 +65,7 @@ export class ColdDealFlowService {
         baseDeal: IBXDeal | null,
         buffer: ColdHookBatchGroupBuffer,
         client: ColdNewDealClient = EMPTY_COLD_NEW_DEAL_CLIENT,
+        options: ColdFlowOptions = COLD_FLOW_DEFAULT_OPTIONS,
     ): IColdDealFlowResult {
         const baseDealId = this.prepareBaseDeal(
             data,
@@ -66,6 +73,7 @@ export class ColdDealFlowService {
             baseDeal,
             buffer,
             client,
+            options,
         );
         const xoDealId = this.createXoDeal(
             data,
@@ -87,6 +95,13 @@ export class ColdDealFlowService {
      * конфигурации не создаём и ссылку на неё не отдаём — `$result` на
      * команду, которой нет в батче, превратился бы в мусор в полях
      * ХО-сделки, задачи и KPI.
+     *
+     * `options.keepWork` («клиент в работе → поставить работающему»):
+     * существующая основная остаётся на своём ответственном, без принятия
+     * работы и `manager_op`; в «Холодные» уходит только по
+     * `options.resetBaseStage`; из полей события пишется лишь строка
+     * истории — ось планов и статусы работающего не трогаются. Писать
+     * нечего — обновления нет.
      */
     private prepareBaseDeal(
         data: IColdCallEventData,
@@ -94,6 +109,7 @@ export class ColdDealFlowService {
         baseDeal: IBXDeal | null,
         buffer: ColdHookBatchGroupBuffer,
         client: ColdNewDealClient,
+        options: ColdFlowOptions = COLD_FLOW_DEFAULT_OPTIONS,
     ): string | null {
         const key = ownerKey(owner);
         const { name, deadline, responsibleId, xoCreated } = data;
@@ -120,13 +136,28 @@ export class ColdDealFlowService {
             xoCreated,
             this.writeOpHistory,
         );
+        const stageFields: Partial<IBXDeal> = targetBase
+            ? {
+                  CATEGORY_ID: targetBase.categoryId,
+                  STAGE_ID: targetBase.stageId,
+              }
+            : {};
+        if (options.keepWork) {
+            const keepFields: Partial<IBXDeal> = {
+                ...(options.resetBaseStage ? stageFields : {}),
+                ...baseDealEntity.getNextValues(KEEP_WORK_ENTITY_CODES),
+            };
+            return queueKeepWorkBase({
+                bitrix: this.bitrix,
+                logger: this.logger,
+                buffer,
+                baseDeal,
+                fields: keepFields,
+                key,
+            });
+        }
         const fields: Partial<IBXDeal> = {
-            ...(targetBase
-                ? {
-                      CATEGORY_ID: targetBase.categoryId,
-                      STAGE_ID: targetBase.stageId,
-                  }
-                : {}),
+            ...stageFields,
             ASSIGNED_BY_ID: responsibleId.toString(),
             // Название — только новой: существующую не переименовываем.
             ...(baseDeal === null && client.baseDealTitle
