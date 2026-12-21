@@ -7,11 +7,8 @@ import { Portal } from 'generated/prisma';
 import { AdminPortalRepository } from '../repositories/portal.repository';
 import { CreatePortalDto } from '../dto/create-portal.dto';
 import { UpdatePortalDto } from '../dto/update-portal.dto';
-import {
-    AdminPortalWithRelationsResponseDto,
-    AdminPortalResponseDto,
-} from '../dto/portal-response.dto';
-import { AdminPortalWithRelations } from '../type/admin-portal.type';
+import { AdminPortalResponseDto } from '../dto/portal-response.dto';
+import { AdminPortalRow } from '../type/admin-portal.type';
 
 @Injectable()
 export class AdminPortalService {
@@ -45,6 +42,7 @@ export class AdminPortalService {
         }
     }
 
+    /** Карточка портала: только строка портала, без связанных таблиц. */
     async findById(id: number): Promise<AdminPortalResponseDto> {
         const portal = await this.repository.findById(id);
         if (!portal) {
@@ -81,10 +79,7 @@ export class AdminPortalService {
         id: number,
         dto: UpdatePortalDto,
     ): Promise<AdminPortalResponseDto> {
-        const portal = await this.repository.findById(id);
-        if (!portal) {
-            throw new NotFoundException(`Portal with id ${id} not found`);
-        }
+        await this.assertExists(id);
 
         const updateData: Partial<Portal> = {};
         if (dto.domain !== undefined) updateData.domain = dto.domain;
@@ -117,15 +112,18 @@ export class AdminPortalService {
     }
 
     async delete(id: number): Promise<void> {
-        const portal = await this.repository.findById(id);
-        if (!portal) {
-            throw new NotFoundException(`Portal with id ${id} not found`);
-        }
-
+        await this.assertExists(id);
         await this.repository.delete(id);
     }
 
-    private mapToResponseDto(portal: Portal): AdminPortalResponseDto {
+    /** Проверка «портал есть» одним id, без чтения строки и связей. */
+    private async assertExists(id: number): Promise<void> {
+        if (!(await this.repository.exists(id))) {
+            throw new NotFoundException(`Portal with id ${id} not found`);
+        }
+    }
+
+    private mapToResponseDto(portal: AdminPortalRow): AdminPortalResponseDto {
         return {
             id: Number(portal.id),
             domain: portal.domain,
@@ -140,10 +138,5 @@ export class AdminPortalService {
             member_id: portal.member_id,
             approval_status: portal.approval_status,
         };
-    }
-    private mapToWithRelationsResponseDto(
-        portal: AdminPortalWithRelations,
-    ): AdminPortalWithRelationsResponseDto {
-        return new AdminPortalWithRelationsResponseDto(portal);
     }
 }

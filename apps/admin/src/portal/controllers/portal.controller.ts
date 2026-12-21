@@ -9,7 +9,13 @@ import {
     Query,
     ParseIntPipe,
 } from '@nestjs/common';
-import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import {
+    ApiNotFoundResponse,
+    ApiOkResponse,
+    ApiOperation,
+    ApiResponse,
+    ApiTags,
+} from '@nestjs/swagger';
 import { AdminPortalService } from '../services/portal.service';
 import { CreatePortalDto } from '../dto/create-portal.dto';
 import { UpdatePortalDto } from '../dto/update-portal.dto';
@@ -38,16 +44,18 @@ export class AdminPortalController {
         return portal;
     }
 
-    @ApiOperation({ summary: 'Get portal by ID' })
-    @ApiResponse({
-        status: 200,
-        description: 'Portal found',
+    @ApiOperation({
+        summary: 'Портал по id',
+        description:
+            'Карточка портала для всех его страниц в админке: одна строка таблицы portals. ' +
+            'Связанные коллекции (смарты, договоры, расшифровки, сделки, btx_*) не отдаются — ' +
+            'у каждой своя ручка в админке.',
+    })
+    @ApiOkResponse({
+        description: 'Портал найден.',
         type: AdminPortalResponseDto,
     })
-    @ApiResponse({
-        status: 404,
-        description: 'Portal not found',
-    })
+    @ApiNotFoundResponse({ description: 'Портала с таким id нет.' })
     @Get(':id')
     async getPortalById(
         @Param('id', ParseIntPipe) id: number,

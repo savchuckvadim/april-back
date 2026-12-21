@@ -1,0 +1,121 @@
+import { NotFoundException } from '@nestjs/common';
+import { Portal } from 'generated/prisma';
+import { AdminPortalRepository } from '../repositories/portal.repository';
+import { AdminPortalService } from '../services/portal.service';
+import { AdminPortalRow } from '../type/admin-portal.type';
+import { FRONT_PORTAL_FIELDS, portalRow } from './admin-portal.fixture';
+
+function setup(found: AdminPortalRow | null, exists = found !== null) {
+    const repository = {
+        findById: jest.fn().mockResolvedValue(found),
+        exists: jest.fn().mockResolvedValue(exists),
+        update: jest
+            .fn()
+            .mockImplementation((_id: number, data: Partial<Portal>) =>
+                Promise.resolve({ ...portalRow(), ...data } as Portal),
+            ),
+        delete: jest.fn().mockResolvedValue(true),
+    };
+    const service = new AdminPortalService(
+        repository as unknown as AdminPortalRepository,
+    );
+    return { service, repository };
+}
+
+describe('AdminPortalService', () => {
+    describe('findById', () => {
+        it('отдаёт ровно поля карточки, которые читает фронт', async () => {
+            const { service } = setup(portalRow());
+
+            const result = await service.findById(7);
+
+            expect(Object.keys(result).sort()).toEqual(
+                [...FRONT_PORTAL_FIELDS].sort(),
+            );
+        });
+
+        it('переводит id и client_id из bigint в число', async () => {
+            const { service } = setup(portalRow());
+
+            const result = await service.findById(7);
+
+            expect(result).toEqual({
+                id: 7,
+                domain: 'april.bitrix24.ru',
+                key: 'legacy-key',
+                client_id: 3,
+                C_REST_CLIENT_ID: 'local.abc',
+                C_REST_CLIENT_SECRET: 'secret',
+                C_REST_WEB_HOOK_URL: 'https://april.bitrix24.ru/rest/1/hook/',
+                number: 12,
+                created_at: new Date('2025-01-01T00:00:00.000Z'),
+                updated_at: null,
+                member_id: 'member-1',
+                approval_status: 'approved',
+            });
+        });
+
+        it('портал без организации — client_id null', async () => {
+            const { service } = setup(portalRow({ client_id: null }));
+
+            const result = await service.findById(7);
+
+            expect(result.client_id).toBeNull();
+        });
+
+        it('нет портала — 404', async () => {
+            const { service } = setup(null);
+
+            await expect(service.findById(404)).rejects.toBeInstanceOf(
+                NotFoundException,
+            );
+        });
+    });
+
+    describe('update', () => {
+        it('проверяет портал через exists, карточку не читает', async () => {
+            const { service, repository } = setup(portalRow());
+
+            const result = await service.update(7, {
+                domain: 'new.bitrix24.ru',
+            });
+
+            expect(repository.exists).toHaveBeenCalledWith(7);
+            expect(repository.findById).not.toHaveBeenCalled();
+            expect(repository.update).toHaveBeenCalledWith(7, {
+                domain: 'new.bitrix24.ru',
+            });
+            expect(result.domain).toBe('new.bitrix24.ru');
+        });
+
+        it('нет портала — 404 и без записи', async () => {
+            const { service, repository } = setup(null);
+
+            await expect(
+                service.update(404, { domain: 'x.bitrix24.ru' }),
+            ).rejects.toBeInstanceOf(NotFoundException);
+            expect(repository.update).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('delete', () => {
+        it('проверяет портал через exists, карточку не читает', async () => {
+            const { service, repository } = setup(portalRow());
+
+            await service.delete(7);
+
+            expect(repository.exists).toHaveBeenCalledWith(7);
+            expect(repository.findById).not.toHaveBeenCalled();
+            expect(repository.delete).toHaveBeenCalledWith(7);
+        });
+
+        it('нет портала — 404 и без удаления', async () => {
+            const { service, repository } = setup(null);
+
+            await expect(service.delete(404)).rejects.toBeInstanceOf(
+                NotFoundException,
+            );
+            expect(repository.delete).not.toHaveBeenCalled();
+        });
+    });
+});
