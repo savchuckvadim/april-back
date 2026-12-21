@@ -1,19 +1,16 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { PBXService } from '@/modules/pbx';
 import { BxDepartmentStructureService } from '@lib/bx-department';
-import { EDepartamentGroup } from '@lib/portal-lib/portal/interfaces/portal.interface';
 import { shiftIsoDay, type IsoDayRange } from '@lib/kpi-day-store';
 import type { ReportGetFiltersDto } from '../../report/dto/kpi-report-request.dto';
 import { ReportViewSettingsReader } from '../../report/services/report-view-settings.reader';
 import { ReportKpiUseCase } from '../../report/use-cases/kpi-report.use-case';
 import type { BXUserDto } from '../../shared/dto/bx-user.dto';
+import { SalesRosterReader } from '../../shared/lib/sales-roster.reader';
 import { DAY_STORE_CHECK_LOG_TAG } from '../constants/day-store.const';
 import { toReportCounts } from '../lib/day-store-report-counts.util';
 import { DayStoreCallsCheckService } from '../calls/services/day-store-calls-check.service';
 import { DayStoreCheckService } from './day-store-check.service';
-
-/** Структура без привязки к пользователю: ростер от него не зависит. */
-const ROSTER_PROBE_USER_ID = 0;
 
 /**
  * Периоды самопроверки по местному «сегодня» портала: вчера, последние 7
@@ -69,7 +66,9 @@ export class DayStoreSelfCheckService {
         today: string,
         now: Date = new Date(),
     ): Promise<void> {
-        const departament = await this.salesUsers(domain);
+        const departament = await new SalesRosterReader(this.structure).users(
+            domain,
+        );
         if (!departament.length) {
             this.logger.warn(
                 `${DAY_STORE_CHECK_LOG_TAG} ${domain}: в отделах продаж нет сотрудников — самопроверки нет`,
@@ -158,29 +157,6 @@ export class DayStoreSelfCheckService {
                 );
             }
         }
-    }
-
-    /** Сотрудники всех отделов продаж портала (без повторов). */
-    private async salesUsers(domain: string): Promise<BXUserDto[]> {
-        const { salesDepartments } = await this.structure.getStructure(
-            domain,
-            EDepartamentGroup.sales,
-            ROSTER_PROBE_USER_ID,
-        );
-        const byId = new Map<string, BXUserDto>();
-        for (const sales of salesDepartments ?? []) {
-            for (const user of sales.allUsers ?? []) {
-                const id = String(user.ID);
-                if (!byId.has(id)) {
-                    byId.set(id, {
-                        ID: id,
-                        NAME: user.NAME ?? '',
-                        LAST_NAME: user.LAST_NAME ?? '',
-                    });
-                }
-            }
-        }
-        return [...byId.values()];
     }
 
     private filtersOf(

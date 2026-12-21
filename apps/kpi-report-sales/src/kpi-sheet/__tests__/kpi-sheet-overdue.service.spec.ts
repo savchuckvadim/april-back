@@ -1,0 +1,145 @@
+import { resolveReportSheetSettings } from '@lib/portal-lib/store/app-settings';
+import { KpiSheetOverdueService } from '../services/kpi-sheet-overdue.service';
+
+const mockCount = jest.fn<Promise<Map<string, number>>, [unknown, string]>();
+jest.mock('../../report', () => ({
+    KpiTasksCounter: jest.fn().mockImplementation(() => ({ count: mockCount })),
+}));
+
+const ACTIVE = resolveReportSheetSettings({
+    enabled: true,
+    spreadsheet: '1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789',
+    tabName: '',
+    todayHourly: false,
+    backfillDays: 3,
+});
+
+const setup = (
+    options: {
+        groupId?: number | undefined;
+        active?: boolean;
+        users?: unknown[];
+    } = {},
+) => {
+    const groupId = 'groupId' in options ? options.groupId : 15;
+    const pbx = {
+        init: jest.fn(() =>
+            Promise.resolve({
+                bitrix: { batch: {}, api: {} },
+                PortalModel: { getConfiguredSalesTaskGroupId: () => groupId },
+            }),
+        ),
+    };
+    const structure = {
+        getStructure: jest.fn(() =>
+            Promise.resolve({
+                salesDepartments: [
+                    {
+                        allUsers: options.users ?? [
+                            { ID: '7', NAME: 'Анна', LAST_NAME: 'Тестова' },
+                            { ID: '8', NAME: 'Пётр' },
+                        ],
+                    },
+                ],
+            }),
+        ),
+    };
+    const portals = { requirePortalId: jest.fn(() => Promise.resolve(5n)) };
+    const values = {
+        upsertDay: jest.fn(
+            (_p: bigint, _d: string, _c: string, map: Map<number, number>) =>
+                Promise.resolve(map.size),
+        ),
+    };
+    const settings = {
+        forDomain: jest.fn(() =>
+            Promise.resolve(
+                options.active === false
+                    ? { ...ACTIVE, enabled: false }
+                    : ACTIVE,
+            ),
+        ),
+    };
+    const service = new KpiSheetOverdueService(
+        pbx as never,
+        structure as never,
+        portals as never,
+        values as never,
+        settings as never,
+    );
+    return { service, pbx, values };
+};
+
+describe('KpiSheetOverdueService', () => {
+    beforeEach(() => {
+        mockCount.mockReset();
+        mockCount.mockResolvedValue(
+            new Map([
+                ['7', 3],
+                ['8', 0],
+            ]),
+        );
+    });
+
+    it('граница — начало следующего местного дня (Новосибирск), Z-формат; открытые задачи группы обзвона', async () => {
+        const { service, values } = setup();
+        const now = new Date('2026-12-20T16:50:00.000Z');
+        expect(
+            await service.snapshot('alfacentr.bitrix24.ru', '2026-12-20', now),
+        ).toBe(2);
+        expect(mockCount).toHaveBeenCalledWith(
+            expect.objectContaining({
+                domain: 'alfacentr.bitrix24.ru',
+                groupId: 15,
+                deadlineTo: '2026-12-20T17:00:00.000Z',
+                openOnly: true,
+                departament: [
+                    { ID: '7', NAME: 'Анна', LAST_NAME: 'Тестова' },
+                    { ID: '8', NAME: 'Пётр', LAST_NAME: '' },
+                ],
+            }),
+            'Google-таблица: просрочено на конец дня',
+        );
+        // Нули пишутся: «0» — снимок был, просрочек нет.
+        expect(values.upsertDay).toHaveBeenCalledWith(
+            5n,
+            '2026-12-20',
+            'tasks_open_overdue_eod',
+            new Map([
+                [7, 3],
+                [8, 0],
+            ]),
+            now,
+        );
+    });
+
+    it('Москва — граница 21:00 UTC', async () => {
+        const { service } = setup();
+        await service.snapshot('april-garant.bitrix24.ru', '2026-12-20');
+        expect(mockCount.mock.calls[0][0]).toEqual(
+            expect.objectContaining({ deadlineTo: '2026-12-20T21:00:00.000Z' }),
+        );
+    });
+
+    it('группа задач обзвона не задана — в Битрикс не ходим, снимка нет', async () => {
+        const { service, values } = setup({ groupId: undefined });
+        expect(
+            await service.snapshot('alfacentr.bitrix24.ru', '2026-12-20'),
+        ).toBeNull();
+        expect(mockCount).not.toHaveBeenCalled();
+        expect(values.upsertDay).not.toHaveBeenCalled();
+    });
+
+    it('запись в таблицу выключена или нет сотрудников — снимка нет', async () => {
+        const off = setup({ active: false });
+        expect(
+            await off.service.snapshot('alfacentr.bitrix24.ru', '2026-12-20'),
+        ).toBeNull();
+        expect(off.pbx.init).not.toHaveBeenCalled();
+        const empty = setup({ users: [] });
+        expect(
+            await empty.service.snapshot('alfacentr.bitrix24.ru', '2026-12-20'),
+        ).toBeNull();
+        expect(mockCount).not.toHaveBeenCalled();
+    });
+});
