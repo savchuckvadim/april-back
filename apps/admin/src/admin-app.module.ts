@@ -55,6 +55,7 @@ import { EventReportJournalAdminModule } from './event-report-journal/event-repo
 import { AiRagAdminModule } from '@lib/ai-rag';
 import { SalesAiAnalyticsAdminModule } from '@lib/sales-ai-analytics';
 import { KpiDayStoreAdminModule } from '@lib/kpi-day-store';
+import { KpiSheetAdminModule } from '@lib/kpi-sheet';
 import { AdminGarantPackageModule } from '@lib/garant/package';
 import { AdminGarantProfPriceModule } from '@lib/garant/price';
 // Легаси-контроллеры справочников Гаранта (`/region`, `/portal-region/*`,
@@ -173,6 +174,11 @@ import {
         // загрузка истории и перечитка через свою очередь kpi-day-store;
         // только SUPER_USER, грузит воркер kpi-report-sales.
         KpiDayStoreAdminModule,
+        // Запись KPI в Google-таблицу клиента: состояние дней, список
+        // порталов, «Проверить доступ», «Записать сейчас» (своя очередь
+        // kpi-google-sheet, пишет воркер kpi-report-sales); только
+        // SUPER_USER. Выкладывать вместе с kpi-report-sales.
+        KpiSheetAdminModule,
         // Гарант/портал: админ-контроллеры, вынесенные из сервисных модулей
         // (чтобы не протекали в Swagger konstructor).
         AdminGarantPackageModule,

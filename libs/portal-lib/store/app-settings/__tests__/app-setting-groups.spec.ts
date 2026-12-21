@@ -50,7 +50,7 @@ describe('внутренняя документация категорий на�
      * отправила бы сотрудника искать несуществующую настройку.
      */
     const SETTING_ONLY_PREFIX =
-        /^(lead_intake_|lead_work_|lead_client_|xo_rescue_|tmc_approval_rescue_|init_deal_rescue_|invoice_pay_link_|reject_revive_|deal_audit_|deal_movement_|duplicate_report_|period_digest_|with_|checklist_|ai_analytics_|bitrix_|visibility_|report_view_|report_plans_|report_day_store_|digest_|call_view_|support_monitor_|call_transcription_|data_import_)[a-z0-9_]*[a-z0-9]$/;
+        /^(lead_intake_|lead_work_|lead_client_|xo_rescue_|tmc_approval_rescue_|init_deal_rescue_|invoice_pay_link_|reject_revive_|deal_audit_|deal_movement_|duplicate_report_|period_digest_|with_|checklist_|ai_analytics_|bitrix_|visibility_|report_view_|report_plans_|report_day_store_|report_sheet_|digest_|call_view_|support_monitor_|call_transcription_|data_import_)[a-z0-9_]*[a-z0-9]$/;
 
     it.each(Object.entries(APP_SETTING_GROUP_DOCS))(
         '%s: упомянутые коды настроек существуют, клиентских оборотов нет',
@@ -114,6 +114,26 @@ describe('категории настроек приложений', () => {
                 'ai_analytics_digest_enabled',
             ),
         ).toBe('ai_analytics_main');
+    });
+
+    it('Google-таблица kpi-sales — своя группа сразу после хранилища, с документацией', () => {
+        const codes = [
+            'report_sheet_enabled',
+            'report_sheet_spreadsheet',
+            'report_sheet_tab',
+            'report_sheet_today_hourly',
+            'report_sheet_backfill_days',
+        ];
+        for (const code of codes) {
+            expect(
+                resolveAppSettingGroup(EnumPortalAppCode.kpiSales, code),
+            ).toBe('kpi_sheet');
+            expect(APP_SETTING_GROUP_DOCS.kpi_sheet).toContain(code);
+        }
+        const order = Object.keys(PORTAL_APP_SETTING_GROUPS);
+        expect(order.indexOf('kpi_sheet')).toBe(
+            order.indexOf('kpi_day_store') + 1,
+        );
     });
 
     it('планы по дням kpi-sales — своя группа рядом с видом отчёта', () => {
