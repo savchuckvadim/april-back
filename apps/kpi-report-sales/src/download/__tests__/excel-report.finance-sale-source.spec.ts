@@ -87,9 +87,13 @@ function dealsHeadNumber(sheet: Worksheet, title: string): number {
 }
 
 describe('ExcelReportService: источник продажи на листах «Финансы»', () => {
-    it('«Продажи»: колонка «Источник продажи» после «Тип договора», пусто — «—»', async () => {
+    it('«Продажи»: колонка «Источник продажи» после «Тип договора», несколько — через запятую, пусто — «—»', async () => {
         const workbook = await render(
-            dto([deal({ saleSourceName: 'ХО' }), deal()]),
+            dto([
+                deal({ saleSourceNames: ['Юрфорум', 'ХО'] }),
+                deal({ saleSourceNames: [] }),
+                deal(),
+            ]),
         );
         const sheet = workbook.getWorksheet('Финансы — Продажи')!;
         const head = dealsHeadNumber(sheet, 'Сделки');
@@ -101,12 +105,13 @@ describe('ExcelReportService: источник продажи на листах 
             'Источник продажи',
         ]);
         expect(headValues).toHaveLength(14);
-        expect(valuesOf(sheet, head + 1)[6]).toBe('ХО');
+        expect(valuesOf(sheet, head + 1)[6]).toBe('Юрфорум, ХО');
         expect(valuesOf(sheet, head + 2)[6]).toBe('—');
+        expect(valuesOf(sheet, head + 3)[6]).toBe('—');
     });
 
     it('«Продажи»: денежный формат — на сдвинутых колонках', async () => {
-        const workbook = await render(dto([deal({ saleSourceName: 'ХО' })]));
+        const workbook = await render(dto([deal({ saleSourceNames: ['ХО'] })]));
         const sheet = workbook.getWorksheet('Финансы — Продажи')!;
         const row = sheet.getRow(dealsHeadNumber(sheet, 'Сделки') + 1);
 

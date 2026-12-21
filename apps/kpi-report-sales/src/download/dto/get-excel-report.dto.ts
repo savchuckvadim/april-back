@@ -523,16 +523,17 @@ export class FinanceExcelDealRowDto {
 
     @ApiPropertyOptional({
         description:
-            'Источник продажи (название из каталога портала, иначе код); ' +
-            'колонка «Источник продажи» — только на листе «Финансы — ' +
-            'Продажи», у горячих не передаётся. Нет — «—».',
-        type: String,
-        nullable: true,
-        example: 'ХО',
+            'Источники продажи (названия из каталога портала, кода нет в ' +
+            'каталоге — код), в ячейке — через запятую; колонка «Источник ' +
+            'продажи» — только на листе «Финансы — Продажи», у горячих не ' +
+            'передаётся. Пусто — «—».',
+        type: [String],
+        example: ['Юрфорум', 'ХО'],
     })
     @IsOptional()
-    @IsString()
-    saleSourceName?: string | null;
+    @IsArray()
+    @IsString({ each: true })
+    saleSourceNames?: string[];
 
     @ApiProperty({
         description: 'Действие договора с (дд.мм.гггг)',

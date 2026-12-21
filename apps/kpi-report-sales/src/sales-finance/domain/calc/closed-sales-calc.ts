@@ -5,6 +5,7 @@
 import { IBXDeal } from '@/modules/bitrix';
 import { IBXProductRowRow } from '@/modules/bitrix/domain/crm/product-row/interface/bx-product-row.interface';
 import { countContractMonths, parseContractDate } from '@lib/shared/lib/date';
+import { parseSaleSourceField } from '@lib/shared/lib/deal-finance/sale-source-field';
 import { CompanyInfo } from '../services/sales-finance-company.service';
 import {
     roundMoney,
@@ -55,23 +56,18 @@ export function resolveContractType(
 }
 
 /**
- * Код источника продажи сделки (поле `op_sale_source`, строка с кодом из
- * каталога признаков портала). Поле не установлено или пусто — null.
+ * Коды источников продажи сделки (поле `op_sale_source` — коды каталога
+ * признаков через запятую, общий разбор `parseSaleSourceField`). Поле не
+ * установлено или пусто — [] («Не указан»).
  */
-export function resolveSaleSourceCode(
-    deal: IBXDeal,
-    ufKey: string,
-): string | null {
-    if (!ufKey) return null;
-    const raw = deal[ufKey];
-    const code = typeof raw === 'string' ? raw.trim() : '';
-    return code || null;
+export function resolveSaleSourceCodes(deal: IBXDeal, ufKey: string): string[] {
+    return ufKey ? parseSaleSourceField(deal[ufKey]) : [];
 }
 
 /**
- * Названия источников продажи — ПОСЛЕ кэша месяца (в сегменте лежит только
- * код: переименование источника в админке видно и в старых месяцах). Код
- * вне каталога — название null (показывается кодом).
+ * Названия источников продажи — ПОСЛЕ кэша месяца (в сегменте лежат только
+ * коды: переименование источника в админке видно и в старых месяцах).
+ * Список того же порядка и длины, что коды; кода нет в каталоге — сам код.
  */
 export function withSaleSourceNames(
     deals: readonly ClosedSalesDealDto[],
@@ -79,9 +75,7 @@ export function withSaleSourceNames(
 ): ClosedSalesDealDto[] {
     return deals.map(deal => ({
         ...deal,
-        saleSourceName: deal.saleSourceCode
-            ? (titles[deal.saleSourceCode] ?? null)
-            : null,
+        saleSourceNames: deal.saleSourceCodes.map(code => titles[code] ?? code),
     }));
 }
 
@@ -124,9 +118,9 @@ export function buildClosedSalesDeal(
         contractMonths,
         contractTypeCode: contractType?.code ?? null,
         contractTypeName: contractType?.name ?? null,
-        saleSourceCode: resolveSaleSourceCode(deal, uf.saleSource),
-        // Название — при отдаче (withSaleSourceNames), не в кэш месяца.
-        saleSourceName: null,
+        saleSourceCodes: resolveSaleSourceCodes(deal, uf.saleSource),
+        // Названия — при отдаче (withSaleSourceNames), не в кэш месяца.
+        saleSourceNames: [],
         expectedContractAmount: roundMoney(monthlyAmount * contractMonths),
         companyId,
         companyName: company?.title ?? null,

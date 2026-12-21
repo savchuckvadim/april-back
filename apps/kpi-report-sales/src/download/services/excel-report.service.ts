@@ -794,7 +794,9 @@ export class ExcelReportService {
                 deal.companyName ?? '—',
                 deal.clientTypeName ?? '—',
                 deal.contractTypeName ?? '—',
-                ...(withSaleSource ? [deal.saleSourceName ?? '—'] : []),
+                ...(withSaleSource
+                    ? [deal.saleSourceNames?.join(', ') || '—']
+                    : []),
                 deal.contractStart ?? '—',
                 deal.contractEnd ?? '—',
                 deal.monthlyAmount,

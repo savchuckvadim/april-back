@@ -21,7 +21,7 @@ import {
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { EVENT_REPORT_TAGS_MAX } from '@lib/portal-lib/store/app-settings/lib/event-tags.const';
+import { EVENT_TAG_LIMITS } from '@lib/portal-lib/store/app-settings/lib/event-tags.const';
 import { ContactDto } from './contact.dto';
 
 /** Runtime-списки кодов справочников отчёта (для @IsIn и Swagger enum). */
@@ -339,18 +339,14 @@ export class ReportDto {
             'Признаки события, отмеченные менеджером в блоке «Признаки» — ' +
             'коды из каталога портала (настройка event_tags). Коды вне ' +
             'каталога сервер отбрасывает; автоматические признаки ' +
-            '(«Взят в работу») ставит сам. При продаже сюда же едет код ' +
-            'источника продажи (запись каталога с группой sale_source): ' +
-            'ровно один, пишется только в запись «Продажа» и в поле ' +
-            'основной сделки; из нескольких сервер берёт первый по порядку ' +
-            'каталога. Не прислано — признаков нет.',
+            '(«Взят в работу») ставит сам. Не прислано — признаков нет.',
         type: [String],
-        example: ['law_forum', 'sale_src_xo'],
-        maxItems: EVENT_REPORT_TAGS_MAX,
+        example: ['law_forum'],
+        maxItems: EVENT_TAG_LIMITS.entries,
     })
     @IsOptional()
     @IsArray()
-    @ArrayMaxSize(EVENT_REPORT_TAGS_MAX)
+    @ArrayMaxSize(EVENT_TAG_LIMITS.entries)
     @IsString({ each: true })
     tags?: string[];
 }

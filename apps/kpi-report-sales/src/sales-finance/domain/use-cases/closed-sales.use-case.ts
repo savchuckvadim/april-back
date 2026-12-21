@@ -149,7 +149,7 @@ export class ClosedSalesUseCase {
         deals: ClosedSalesDealDto[],
     ): Promise<ClosedSalesDealDto[]> {
         if (!this.saleSourceTitles) return deals;
-        if (!deals.some(deal => deal.saleSourceCode)) return deals;
+        if (!deals.some(deal => deal.saleSourceCodes.length)) return deals;
         return withSaleSourceNames(
             deals,
             await this.saleSourceTitles.read(domain),

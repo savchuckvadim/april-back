@@ -115,7 +115,7 @@ function jobData(
 function cachedDeal(
     id: number,
     assignedId: number,
-    saleSourceCode: string | null = null,
+    saleSourceCodes: string[] = [],
 ): ClosedSalesDealDto {
     return {
         id,
@@ -132,8 +132,8 @@ function cachedDeal(
         contractMonths: 0,
         contractTypeCode: null,
         contractTypeName: null,
-        saleSourceCode,
-        saleSourceName: null,
+        saleSourceCodes,
+        saleSourceNames: [],
         expectedContractAmount: 0,
         companyId: null,
         companyName: null,
@@ -276,41 +276,38 @@ describe('ClosedSalesUseCase', () => {
         expect(cache.setJson).toHaveBeenCalledTimes(1); // только итог
     });
 
-    it('источник продажи: название из каталога ПОСЛЕ кэша; кода нет в каталоге — null', async () => {
+    it('источники продажи: названия из каталога ПОСЛЕ кэша; кода нет в каталоге — код', async () => {
         const cache = makeCacheMock([
-            cachedDeal(1, 10, 'sale_src_xo'),
-            cachedDeal(2, 10, 'sale_src_old'),
-            cachedDeal(3, 10, null),
+            cachedDeal(1, 10, ['sale_src_xo', 'law_forum']),
+            cachedDeal(2, 10, ['sale_src_old']),
+            cachedDeal(3, 10, []),
         ]);
-        const read = jest.fn().mockResolvedValue({ sale_src_xo: 'ХО' });
+        const read = jest
+            .fn()
+            .mockResolvedValue({ sale_src_xo: 'ХО', law_forum: 'Юрфорум' });
         const useCase = makeUseCase(jest.fn(), cache, { read });
 
         const report = await useCase.execute(jobData());
 
         expect(read).toHaveBeenCalledWith(DOMAIN);
         expect(
-            report.employees[0].deals.map(deal => [
-                deal.saleSourceCode,
-                deal.saleSourceName,
-            ]),
-        ).toEqual([
-            ['sale_src_xo', 'ХО'],
-            ['sale_src_old', null],
-            [null, null],
-        ]);
+            report.employees[0].deals.map(deal => deal.saleSourceNames),
+        ).toEqual([['ХО', 'Юрфорум'], ['sale_src_old'], []]);
     });
 
-    it('источник продажи: месяц из Bitrix читает поле сделки, в кэш месяца — только код', async () => {
+    it('источники продажи: месяц из Bitrix читает поле сделки, в кэш месяца — только коды', async () => {
         const dealAll = jest.fn().mockResolvedValue([
             {
                 ID: 5,
                 ASSIGNED_BY_ID: '10',
                 CLOSEDATE: '2026-03-10T10:00:00+03:00',
-                UF_CRM_OP_SALE_SOURCE: 'sale_src_xo',
+                UF_CRM_OP_SALE_SOURCE: 'law_forum,sale_src_xo',
             },
         ]);
         const cache = makeCacheMock(null);
-        const read = jest.fn().mockResolvedValue({ sale_src_xo: 'ХО' });
+        const read = jest
+            .fn()
+            .mockResolvedValue({ sale_src_xo: 'ХО', law_forum: 'Юрфорум' });
         const useCase = makeUseCase(dealAll, cache, { read });
 
         const report = await useCase.execute(jobData());
@@ -325,11 +322,14 @@ describe('ClosedSalesUseCase', () => {
         );
         expect(monthCall?.[1]).toEqual([
             expect.objectContaining({
-                saleSourceCode: 'sale_src_xo',
-                saleSourceName: null,
+                saleSourceCodes: ['law_forum', 'sale_src_xo'],
+                saleSourceNames: [],
             }),
         ]);
-        expect(report.employees[0].deals[0].saleSourceName).toBe('ХО');
+        expect(report.employees[0].deals[0].saleSourceNames).toEqual([
+            'Юрфорум',
+            'ХО',
+        ]);
     });
 
     it('источников у сделок нет — каталог не читается', async () => {

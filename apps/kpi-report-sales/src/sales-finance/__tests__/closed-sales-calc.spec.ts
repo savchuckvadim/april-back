@@ -3,7 +3,7 @@ import {
     aggregateClosedSales,
     buildClosedSalesDeal,
     filterDealsByAssignees,
-    resolveSaleSourceCode,
+    resolveSaleSourceCodes,
     withSaleSourceNames,
 } from '../domain/calc/closed-sales-calc';
 import { SalesFinanceUfFields } from '../domain/services/sales-finance-deal-query.service';
@@ -163,54 +163,53 @@ describe('buildClosedSalesDeal', () => {
     });
 });
 
-describe('источник продажи сделки', () => {
-    it('код из поля сделки; название в кэш не кладётся', () => {
+describe('источники продажи сделки', () => {
+    it('коды из поля сделки (через запятую); названия в кэш не кладутся', () => {
         const deal = buildClosedSalesDeal(
-            wonDeal({ UF_CRM_OP_SALE_SOURCE: ' sale_src_xo ' }),
+            wonDeal({ UF_CRM_OP_SALE_SOURCE: 'law_forum, sale_src_xo' }),
             [],
             UF,
             NO_COMPANIES,
             NO_ITEMS,
         );
-        expect(deal.saleSourceCode).toBe('sale_src_xo');
-        expect(deal.saleSourceName).toBeNull();
+        expect(deal.saleSourceCodes).toEqual(['law_forum', 'sale_src_xo']);
+        expect(deal.saleSourceNames).toEqual([]);
     });
 
-    it('пусто или поле не установлено — null («Не указан»)', () => {
-        expect(resolveSaleSourceCode(wonDeal(), UF.saleSource)).toBeNull();
+    it('пусто или поле не установлено — [] («Не указан»)', () => {
+        expect(resolveSaleSourceCodes(wonDeal(), UF.saleSource)).toEqual([]);
         expect(
-            resolveSaleSourceCode(
+            resolveSaleSourceCodes(
                 wonDeal({ UF_CRM_OP_SALE_SOURCE: '' }),
                 UF.saleSource,
             ),
-        ).toBeNull();
+        ).toEqual([]);
         expect(
-            resolveSaleSourceCode(
+            resolveSaleSourceCodes(
                 wonDeal({ UF_CRM_OP_SALE_SOURCE: 'sale_src_xo' }),
                 '',
             ),
-        ).toBeNull();
+        ).toEqual([]);
     });
 
-    it('название — из каталога при отдаче; кода нет в каталоге — null', () => {
-        const build = (code: string) =>
+    it('названия — из каталога при отдаче, порядок кодов; кода нет в каталоге — код', () => {
+        const build = (value: string) =>
             buildClosedSalesDeal(
-                wonDeal({ UF_CRM_OP_SALE_SOURCE: code }),
+                wonDeal({ UF_CRM_OP_SALE_SOURCE: value }),
                 [],
                 UF,
                 NO_COMPANIES,
                 NO_ITEMS,
             );
-        const deals = [build('sale_src_xo'), build('sale_src_old'), build('')];
-        const named = withSaleSourceNames(deals, { sale_src_xo: 'ХО' });
+        const deals = [build('law_forum,sale_src_old'), build('')];
+        const named = withSaleSourceNames(deals, { law_forum: 'Юрфорум' });
 
-        expect(named.map(deal => deal.saleSourceName)).toEqual([
-            'ХО',
-            null,
-            null,
+        expect(named.map(deal => deal.saleSourceNames)).toEqual([
+            ['Юрфорум', 'sale_src_old'],
+            [],
         ]);
         // Сегмент месяца из кэша не мутируется.
-        expect(deals[0].saleSourceName).toBeNull();
+        expect(deals[0].saleSourceNames).toEqual([]);
     });
 });
 
