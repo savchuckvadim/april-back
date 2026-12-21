@@ -40,17 +40,22 @@ describe('InvoicePayLinkViewService', () => {
         );
     });
 
-    it('настройка выключена: ни ссылок, ни кнопки, в базу ссылок не ходим', async () => {
+    it('настройка выключена: кнопки нет, а выданная ссылка видна (она ещё принимает оплату)', async () => {
         settings.read.mockResolvedValue({
             enabled: false,
             siteKeyOverrides: {},
         });
-        const result = await service.describe(DOMAIN, [payInvoice()]);
+        const linked = payInvoice({ id: 'linked-1' });
+        links.findByInvoices.mockResolvedValue(
+            new Map([[linked.id, link(linked.id)]]),
+        );
+        const result = await service.describe(DOMAIN, [payInvoice(), linked]);
         expect(result.get(payInvoice().id)).toEqual({
             payLink: null,
             payLinkAvailable: false,
         });
-        expect(links.findByInvoices).not.toHaveBeenCalled();
+        expect(result.get(linked.id)?.payLink?.payUrl).toBe('https://pay/x');
+        expect(result.get(linked.id)?.payLinkAvailable).toBe(false);
     });
 
     it('ссылки всех счетов одним запросом, кнопка по правилам каждого счёта', async () => {

@@ -49,7 +49,8 @@ export const toInvoiceItem = (
     cancelledAt: isoOrNull(invoice.cancelledAt),
     canCancel: actions.canCancel,
     canRestore: actions.canRestore,
-    canRemove: actions.canRemove,
+    // счёт с выданной ссылкой на оплату удалить нельзя (ссылка принимает деньги)
+    canRemove: actions.canRemove && payLink.payLink === null,
     payLink: payLink.payLink,
     payLinkAvailable: payLink.payLinkAvailable,
 });

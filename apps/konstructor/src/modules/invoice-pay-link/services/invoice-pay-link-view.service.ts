@@ -61,8 +61,9 @@ export class InvoicePayLinkViewService {
         for (const invoice of invoices) result.set(invoice.id, NONE);
         if (invoices.length === 0) return result;
 
+        // выданные ссылки видны и после выключения настройки: они продолжают
+        // принимать оплату; новая выдача — только при включённой настройке
         const settings = await this.settings.read(domain);
-        if (!settings.enabled) return result;
 
         const links = await this.links
             .findByInvoices(invoices.map(invoice => invoice.id))
@@ -73,10 +74,10 @@ export class InvoicePayLinkViewService {
                 payLink: link
                     ? toPayLinkView(link, isPayLinkStale(invoice))
                     : null,
-                payLinkAvailable: checkPayLinkEligibility(
-                    invoice,
-                    settings.siteKeyOverrides,
-                ).ok,
+                payLinkAvailable:
+                    settings.enabled &&
+                    checkPayLinkEligibility(invoice, settings.siteKeyOverrides)
+                        .ok,
             });
         }
         return result;
