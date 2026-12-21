@@ -1,0 +1,249 @@
+import { ApiProperty } from '@nestjs/swagger';
+import {
+    EVENT_TAG_GROUPS,
+    type EventTagGroup,
+} from '@lib/portal-lib/store/app-settings/lib/event-tags.const';
+import {
+    KPI_RECORD_LISTS,
+    KPI_RECORD_TAGS_ROLES,
+    type KpiRecordList,
+    type KpiRecordTagsRole,
+} from '../kpi-record-tags.const';
+
+/** Признак с названием. */
+export class KpiRecordTagDto {
+    @ApiProperty({
+        description: 'Код признака — так он лежит в записи.',
+        type: String,
+        example: 'taken_to_work',
+    })
+    code: string;
+
+    @ApiProperty({
+        description: 'Название признака для человека.',
+        type: String,
+        example: 'Взят в работу',
+    })
+    title: string;
+}
+
+/** Вариант правки: признак каталога, который можно отметить у записи. */
+export class KpiRecordTagOptionDto extends KpiRecordTagDto {
+    @ApiProperty({
+        description: 'Отмечен ли вариант у записи сейчас.',
+        type: Boolean,
+        example: true,
+    })
+    checked: boolean;
+
+    @ApiProperty({
+        description:
+            'Группа варианта: sale_source — источник продажи (выбирается ' +
+            'ровно один); null — обычный признак события (любое число).',
+        type: String,
+        enum: EVENT_TAG_GROUPS,
+        nullable: true,
+        example: null,
+    })
+    group: EventTagGroup | null;
+}
+
+/** Варианты правки признаков записи и право на неё. */
+export class KpiRecordTagsOptionsResponseDto {
+    @ApiProperty({
+        description:
+            'Можно ли менять признаки: есть право, запись — состоявшееся ' +
+            'событие, на портале есть поле «Признаки события».',
+        type: Boolean,
+        example: true,
+    })
+    editable: boolean;
+
+    @ApiProperty({
+        description: 'Почему нельзя — текст для человека; null — можно.',
+        type: String,
+        nullable: true,
+        example: null,
+    })
+    reason: string | null;
+
+    @ApiProperty({
+        description:
+            'Кем правящий приходится записи: self — свой отчёт (3 дня), ' +
+            'head — руководитель сотрудника, superuser — суперпользователь; ' +
+            'null — права нет.',
+        type: String,
+        enum: KPI_RECORD_TAGS_ROLES,
+        nullable: true,
+        example: 'self',
+    })
+    role: KpiRecordTagsRole | null;
+
+    @ApiProperty({
+        description:
+            'До какого момента правка открыта (ISO, только для своих записей ' +
+            'сотрудника); null — без срока.',
+        type: String,
+        nullable: true,
+        example: '2026-12-24T09:00:00.000Z',
+    })
+    editableUntil: string | null;
+
+    @ApiProperty({
+        description: 'ID записи «ОП KPI» события; null — не найдена.',
+        type: Number,
+        nullable: true,
+        example: 812300,
+    })
+    kpiElementId: number | null;
+
+    @ApiProperty({
+        description: 'ID строки «ОП История» события; null — нет пары.',
+        type: Number,
+        nullable: true,
+        example: 812301,
+    })
+    historyElementId: number | null;
+
+    @ApiProperty({
+        description:
+            'Запись — финал «Продажа»: только у неё варианты источника продажи.',
+        type: Boolean,
+        example: false,
+    })
+    isSaleFinal: boolean;
+
+    @ApiProperty({
+        description:
+            'Источник продажи обязателен (настройка «Обязательный «Источник ' +
+            'продажи»» и источники в каталоге есть) — снять его нельзя.',
+        type: Boolean,
+        example: false,
+    })
+    saleSourceRequired: boolean;
+
+    @ApiProperty({
+        description:
+            'Варианты правки: признаки каталога, подходящие типу события ' +
+            'записи, и источники продажи у финала «Продажа»; порядок — ' +
+            'каталога.',
+        type: [KpiRecordTagOptionDto],
+    })
+    options: KpiRecordTagOptionDto[];
+
+    @ApiProperty({
+        description:
+            'Автоматические признаки записи — показываются, не правятся ' +
+            '(ставит сервер).',
+        type: [KpiRecordTagDto],
+    })
+    autoTags: KpiRecordTagDto[];
+
+    @ApiProperty({
+        description:
+            'Прочие коды записи, недоступные правке (удалены из каталога или ' +
+            'не подходят типу события): сохраняются как есть.',
+        type: [String],
+        example: ['old_tag'],
+    })
+    keptTags: string[];
+}
+
+/** Итог записи одной строки списка. */
+export class KpiRecordTagsRowResultDto {
+    @ApiProperty({
+        description: 'Список строки: kpi — «ОП KPI», history — «ОП История».',
+        type: String,
+        enum: KPI_RECORD_LISTS,
+        example: 'kpi',
+    })
+    list: KpiRecordList;
+
+    @ApiProperty({
+        description: 'ID элемента строки в Битрикс24.',
+        type: Number,
+        example: 812300,
+    })
+    elementId: number;
+
+    @ApiProperty({
+        description: 'Записана ли строка.',
+        type: Boolean,
+        example: true,
+    })
+    written: boolean;
+
+    @ApiProperty({
+        description: 'Ошибка Битрикса; null — записано.',
+        type: String,
+        nullable: true,
+        example: null,
+    })
+    error: string | null;
+}
+
+/** Итог сохранения признаков. */
+export class KpiRecordTagsSaveResponseDto {
+    @ApiProperty({
+        description: 'ID записи «ОП KPI».',
+        type: Number,
+        example: 812300,
+    })
+    kpiElementId: number;
+
+    @ApiProperty({
+        description: 'ID строки «ОП История»; null — пары нет.',
+        type: Number,
+        nullable: true,
+        example: 812301,
+    })
+    historyElementId: number | null;
+
+    @ApiProperty({
+        description: 'ID копий уникальных презентаций, исправленных вместе.',
+        type: [Number],
+        example: [812302],
+    })
+    uniqElementIds: number[];
+
+    @ApiProperty({
+        description: 'Признаки записи KPI после правки (все коды).',
+        type: [String],
+        example: ['law_forum', 'taken_to_work'],
+    })
+    tags: string[];
+
+    @ApiProperty({
+        description: 'Строки по каждому списку: записана ли.',
+        type: [KpiRecordTagsRowResultDto],
+    })
+    rows: KpiRecordTagsRowResultDto[];
+
+    @ApiProperty({
+        description: 'Сколько строк хранилища показателей обновлено сразу.',
+        type: Number,
+        example: 1,
+    })
+    storeUpdated: number;
+
+    @ApiProperty({
+        description:
+            'ID основной сделки, в которой обновлён источник продажи; null — ' +
+            'источник не менялся, сделка или поле не найдены.',
+        type: Number,
+        nullable: true,
+        example: 105819,
+    })
+    saleSourceDealId: number | null;
+
+    @ApiProperty({
+        description:
+            'Подсказка для человека (например, «в отчёте за ноябрь 2026 ' +
+            'изменение будет видно после «Пересчитать»» или «не все строки ' +
+            'записаны»); null — подсказки нет.',
+        type: String,
+        nullable: true,
+        example: null,
+    })
+    notice: string | null;
+}

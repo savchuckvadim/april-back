@@ -32,6 +32,7 @@ import { DealMovementModule } from './deal-movement/deal-movement.module';
 import { PeriodDigestModule } from './period-digest/period-digest.module';
 import { InnModule } from './inn/inn.module';
 import { ClientTypeModule } from './client-type/client-type.module';
+import { KpiRecordTagsModule } from './kpi-record-tags/kpi-record-tags.module';
 import { DealOwnerModule } from './deal-owner/deal-owner.module';
 import { EventSalesCronRosterModule } from './cron-roster/event-sales-cron-roster.module';
 
@@ -85,6 +86,8 @@ import { EventSalesCronRosterModule } from './cron-roster/event-sales-cron-roste
         InnModule,
         // Тип клиента в шапке: один на сделку и компанию, как ИНН.
         ClientTypeModule,
+        // «Изменить признаки» уже отправленного отчёта (21.12.2026).
+        KpiRecordTagsModule,
         // Компания и контакты за ответственным своей сделки (22.10.2026).
         DealOwnerModule,
         // Чтение настроек приложений фронтами (замена хардкода domain-config)
