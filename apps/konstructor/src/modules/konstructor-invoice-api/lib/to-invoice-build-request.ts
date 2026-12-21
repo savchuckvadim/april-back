@@ -26,6 +26,9 @@ export const toInvoiceBuildRequest = (
     manager: dto.manager,
     complect: dto.complect,
     variantSmartId,
+    ...(dto.alternativeIndexes
+        ? { alternativeIndexes: dto.alternativeIndexes }
+        : {}),
     ...(dto.invoiceTemplateId
         ? { invoiceTemplateId: dto.invoiceTemplateId }
         : {}),

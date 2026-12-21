@@ -6,7 +6,7 @@ import type { KonstructorInvoiceGenerateResponseDto } from '../dto/invoice-gener
 const KEY_PREFIX = 'konstructor:invoice-generate:';
 
 /** Замок живёт дольше самой долгой выдачи, но не вечно: упавший процесс его не держит. */
-const LOCK_TTL_SEC = 120;
+const LOCK_TTL_SEC = 300;
 
 /** Готовый ответ хранится, чтобы повтор запроса получил тот же результат. */
 const RESULT_TTL_SEC = 15 * 60;

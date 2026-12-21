@@ -358,6 +358,22 @@ describe('KonstructorInvoiceGenerateUseCase', () => {
         );
     });
 
+    describe('наборы для сравнения по выбору', () => {
+        it('индекс вне присланных наборов: 400, ничего не собрано', async () => {
+            const ctx = await setup();
+            const run = ctx.useCase.execute(
+                makeDto({
+                    sets: { general: [set(45000)], alternative: [set(7000)] },
+                    invoice: { needGeneralInvoice: true, needManyInvoices: true },
+                    alternativeIndexes: [3],
+                }),
+                '447',
+            );
+            await expect(run).rejects.toBeInstanceOf(UserInputException);
+            await expect(run).rejects.toThrow('Набор для сравнения № 4 не найден в запросе');
+        });
+    });
+
     describe('word и шаблон', () => {
         it('шаблон подбирается один раз: в план и в сборку идёт один и тот же', async () => {
             const ctx = await setup();

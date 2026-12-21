@@ -97,6 +97,14 @@ export class KonstructorInvoiceGenerateUseCase {
     ): Promise<KonstructorInvoiceGenerateResponseDto> {
         const userId = positiveUserId(actorUserId);
         if (!userId) throw new UserInputException(NO_AUTHOR);
+        const missingSet = (dto.alternativeIndexes ?? []).find(
+            index => index >= (dto.sets.alternative ?? []).length,
+        );
+        if (missingSet !== undefined) {
+            throw new UserInputException(
+                `Набор для сравнения № ${missingSet + 1} не найден в запросе`,
+            );
+        }
 
         const key = {
             domain: dto.domain,

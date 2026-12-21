@@ -2,6 +2,7 @@ import { ApiProperty, ApiPropertyOptional, OmitType } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
     ArrayMaxSize,
+    ArrayUnique,
     IsArray,
     IsBoolean,
     IsDefined,
@@ -320,6 +321,25 @@ export class KonstructorInvoiceGenerateDto {
     @ArrayMaxSize(INVOICE_GENERATE_MAX_CANCEL)
     @IsUUID('4', { each: true })
     cancelInvoiceIds?: string[];
+
+    @ApiPropertyOptional({
+        description:
+            'Какие наборы для сравнения выставить: индексы в ' +
+            '`sets.alternative` (с нуля). Не задано — все наборы для ' +
+            'сравнения (при `invoice.needManyInvoices`). Присылайте все ' +
+            'наборы варианта и отмечайте нужные здесь: индекс набора в ' +
+            'журнале и номер счёта (N-1, N-2…) остаются исходными.',
+        type: [Number],
+        maxItems: INVOICE_GENERATE_MAX_ALTERNATIVE_SETS,
+        example: [1],
+    })
+    @IsOptional()
+    @IsArray()
+    @ArrayMaxSize(INVOICE_GENERATE_MAX_ALTERNATIVE_SETS)
+    @ArrayUnique()
+    @IsInt({ each: true })
+    @Min(0, { each: true })
+    alternativeIndexes?: number[];
 
     @SalesFlowProperty()
     salesFlow?: boolean;
