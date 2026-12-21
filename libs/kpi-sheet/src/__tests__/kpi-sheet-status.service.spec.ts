@@ -228,22 +228,35 @@ describe('KpiSheetStatusService', () => {
         ).rejects.toThrow('Период шире 400 дней');
     });
 
-    it('список: ошибка старого дня той же ночью, что записаны новые, — видна (по времени попытки, не по дню)', async () => {
+    it('список: неустранённые ошибки за 31 день — число и самая свежая; окно по местному дню портала', async () => {
         const night = '2026-12-23T00:30:00.000Z';
-        const { service, syncs } = setup({
-            okByDay: state('2026-12-22', 'ok', { attemptedAt: night }),
-            error: state('2026-12-20', 'error', {
-                error: 'День не готов',
-                attemptedAt: night,
-            }),
-        });
-        const [item] = (await service.list()).portals;
+        const { service, syncs } = setup(
+            {
+                okByDay: state('2026-12-22', 'ok', { attemptedAt: night }),
+                error: null,
+            },
+            [
+                state('2026-12-18', 'error', {
+                    error: 'нет доступа',
+                    attemptedAt: '2026-12-19T00:30:00.000Z',
+                }),
+                state('2026-12-20', 'error', {
+                    error: 'День не готов',
+                    attemptedAt: night,
+                }),
+                state('2026-12-21', 'ok', { attemptedAt: night }),
+                state('2026-12-22', 'ok', { attemptedAt: night }),
+            ],
+        );
+        // 23.12 08:00 Новосибирска.
+        const [item] = (await service.list(new Date(night))).portals;
         expect(item).toEqual(
             expect.objectContaining({
                 portalId: 12,
                 domain: DOMAIN,
                 lastWrittenDay: '2026-12-22',
                 lastWrittenNote: null,
+                errorDays: 2,
                 lastError: {
                     day: '2026-12-20',
                     at: night,
@@ -251,28 +264,52 @@ describe('KpiSheetStatusService', () => {
                 },
             }),
         );
+        expect(syncs.listRange).toHaveBeenCalledWith(
+            12n,
+            '2026-11-23',
+            '2026-12-23',
+            'sheet',
+        );
         expect(syncs.findLatest).toHaveBeenCalledWith(12n, 'sheet', {
             status: 'ok',
             by: 'day',
         });
-        expect(syncs.findLatest).toHaveBeenCalledWith(12n, 'sheet', {
-            status: 'error',
-            by: 'attempt',
-        });
     });
 
-    it('список: после ошибки была удачная запись — ошибки нет', async () => {
-        const { service } = setup({
-            okByDay: state('2026-12-20', 'ok'),
-            okByAttempt: state('2026-12-20', 'ok', {
-                attemptedAt: '2026-12-22T00:30:00.000Z',
-            }),
-            error: state('2026-12-21', 'error', {
-                error: 'нет доступа',
-                attemptedAt: '2026-12-21T22:30:00.000Z',
-            }),
-        });
-        const [item] = (await service.list()).portals;
+    it('список: удачная запись ДРУГОГО дня позже не гасит ошибку дня — день не записан, пока сам не записан', async () => {
+        const { service } = setup(
+            {
+                okByDay: state('2026-12-21', 'ok', {
+                    attemptedAt: '2026-12-22T02:00:00.000Z',
+                }),
+                error: null,
+            },
+            [
+                state('2026-12-20', 'error', {
+                    error: 'День не готов',
+                    attemptedAt: '2026-12-21T00:30:00.000Z',
+                }),
+                state('2026-12-21', 'ok', {
+                    attemptedAt: '2026-12-22T02:00:00.000Z',
+                }),
+            ],
+        );
+        const [item] = (
+            await service.list(new Date('2026-12-22T03:00:00.000Z'))
+        ).portals;
+        expect(item.errorDays).toBe(1);
+        expect(item.lastError?.day).toBe('2026-12-20');
+    });
+
+    it('список: ошибок в окне нет — 0 и null', async () => {
+        const { service } = setup(
+            { okByDay: state('2026-12-20', 'ok'), error: null },
+            [state('2026-12-20', 'ok')],
+        );
+        const [item] = (
+            await service.list(new Date('2026-12-21T03:00:00.000Z'))
+        ).portals;
+        expect(item.errorDays).toBe(0);
         expect(item.lastError).toBeNull();
     });
 
@@ -284,6 +321,7 @@ describe('KpiSheetStatusService', () => {
         const [item] = (await service.list()).portals;
         expect(item.lastWrittenDay).toBe('2026-12-20');
         expect(item.lastWrittenNote).toBe(KPI_SHEET_STATUS_NOTE.otherTarget);
+        expect(item.errorDays).toBe(0);
         expect(item.lastError).toBeNull();
     });
 });

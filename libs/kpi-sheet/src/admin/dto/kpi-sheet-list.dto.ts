@@ -118,7 +118,15 @@ export class KpiSheetPortalItemDto implements KpiSheetPortalItem {
 
     @ApiProperty({
         description:
-            'Последняя ошибка, если после неё (по времени попытки) не было удачной записи; иначе null.',
+            'Сколько дней за последние 31 день (включая сегодня) с неустранённой ошибкой записи: последняя попытка записи дня не прошла. Удачная запись другого дня их не гасит; день уходит из счёта, только когда сам записан.',
+        example: 1,
+        type: Number,
+    })
+    errorDays: number;
+
+    @ApiProperty({
+        description:
+            'Самая свежая из этих ошибок (по времени попытки): день, когда пробовали, текст; таких дней нет — null.',
         type: KpiSheetLastErrorDto,
         nullable: true,
     })

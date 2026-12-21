@@ -73,7 +73,7 @@ export interface KpiSheetStatus extends KpiSheetAccountView {
     days: KpiSheetDayStatus[];
 }
 
-/** Последняя ошибка портала (если после неё не было удачной записи). */
+/** Неустранённая ошибка дня: последняя попытка записи дня не прошла. */
 export interface KpiSheetLastError {
     day: string;
     /** Когда пробовали (ISO). */
@@ -96,6 +96,12 @@ export interface KpiSheetPortalItem {
     lastWrittenAt: string | null;
     /** Пометка к нему (записан в другой файл или лист); нет — null. */
     lastWrittenNote: string | null;
+    /**
+     * Дней с неустранённой ошибкой за последние 31 день (последняя попытка
+     * дня не прошла); удачная запись ДРУГОГО дня их не гасит.
+     */
+    errorDays: number;
+    /** Самая свежая из них (по времени попытки); нет — null. */
     lastError: KpiSheetLastError | null;
 }
 

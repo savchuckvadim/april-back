@@ -1,6 +1,6 @@
 /**
  * Состояние дня записи в Google-таблицу для админки (ревью 21.12,
- * surface#2–#4): куда записан день, последняя ошибка по времени попытки.
+ * surface#2–#4, admin#0): куда записан день, неустранённые ошибки дней.
  * Без состояния.
  */
 import {
@@ -74,23 +74,38 @@ export function kpiSheetDayStatus(
     };
 }
 
+/** Неустранённые ошибки портала за окно: сколько дней и самая свежая. */
+export interface KpiSheetUnresolvedErrors {
+    count: number;
+    newest: KpiSheetLastError | null;
+}
+
 /**
- * Последняя ошибка портала, если после неё не было удачной записи: по
- * моменту ПОПЫТКИ, а не по дню — ночь пишет несколько дней, и упавший
- * старый день не прячется за записанными новыми (одна ночь — один момент,
- * поэтому «не раньше»).
+ * Дни окна, последняя попытка записи которых не прошла (строка дня одна на
+ * портал и день: статус error — день не записан до сих пор). Удачная
+ * запись ДРУГОГО дня такую ошибку не гасит (ревью admin#0). Самая свежая —
+ * по моменту попытки, при равенстве — более поздний день.
  */
-export function kpiSheetLastError(
-    failed: KpiDaySyncState | null,
-    written: KpiDaySyncState | null,
-): KpiSheetLastError | null {
-    if (!failed) return null;
-    const failedAt = failed.attemptedAt?.getTime() ?? 0;
-    const writtenAt = written?.attemptedAt?.getTime() ?? 0;
-    if (written && writtenAt > failedAt) return null;
+export function kpiSheetUnresolvedErrors(
+    states: readonly KpiDaySyncState[],
+): KpiSheetUnresolvedErrors {
+    const failed = states
+        .filter(state => state.status === KPI_DAY_SYNC_STATUS.error)
+        .sort(
+            (a, b) =>
+                (b.attemptedAt?.getTime() ?? 0) -
+                    (a.attemptedAt?.getTime() ?? 0) ||
+                b.day.localeCompare(a.day),
+        );
+    const newest = failed[0];
     return {
-        day: failed.day,
-        at: failed.attemptedAt?.toISOString() ?? null,
-        error: failed.error ?? '',
+        count: failed.length,
+        newest: newest
+            ? {
+                  day: newest.day,
+                  at: newest.attemptedAt?.toISOString() ?? null,
+                  error: newest.error ?? '',
+              }
+            : null,
     };
 }

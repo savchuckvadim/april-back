@@ -9,12 +9,17 @@ import {
     KPI_DAY_VIEW_STATUS,
     KpiDayStorePortalResolver,
     KpiDaySyncRepository,
+    shiftIsoDay,
 } from '@lib/kpi-day-store';
-import { KPI_SHEET_STATUS_MAX_DAYS } from '../constants/kpi-sheet.const';
+import {
+    KPI_SHEET_ERROR_WINDOW_DAYS,
+    KPI_SHEET_STATUS_MAX_DAYS,
+} from '../constants/kpi-sheet.const';
 import { KPI_SHEET_STATUS_NOTE } from '../constants/kpi-sheet-messages.const';
+import { kpiSheetPortalToday } from '../lib/kpi-sheet-clock.util';
 import {
     kpiSheetDayStatus,
-    kpiSheetLastError,
+    kpiSheetUnresolvedErrors,
     writtenElsewhere,
 } from '../lib/kpi-sheet-day-status.util';
 import { accountView, settingsView } from '../lib/kpi-sheet-views.util';
@@ -81,7 +86,7 @@ export class KpiSheetStatusService {
     }
 
     /** Порталы, у которых запись включена или таблица указана. */
-    async list(): Promise<KpiSheetPortalList> {
+    async list(now: Date = new Date()): Promise<KpiSheetPortalList> {
         const configured = await this.settings.listConfigured();
         const portals: KpiSheetPortalItem[] = [];
         for (const item of configured) {
@@ -90,6 +95,7 @@ export class KpiSheetStatusService {
                     item.portalId,
                     item.domain,
                     item.settings,
+                    now,
                 ),
             );
         }
@@ -100,21 +106,24 @@ export class KpiSheetStatusService {
         portalId: number,
         domain: string,
         settings: ReportSheetSettings,
+        now: Date,
     ): Promise<KpiSheetPortalItem> {
         const id = BigInt(portalId);
-        const ok = KPI_DAY_SYNC_STATUS.ok;
         const written = await this.syncs.findLatest(id, SOURCE, {
-            status: ok,
+            status: KPI_DAY_SYNC_STATUS.ok,
             by: 'day',
         });
-        const lastAttemptOk = await this.syncs.findLatest(id, SOURCE, {
-            status: ok,
-            by: 'attempt',
-        });
-        const failed = await this.syncs.findLatest(id, SOURCE, {
-            status: KPI_DAY_SYNC_STATUS.error,
-            by: 'attempt',
-        });
+        // Неустранённые ошибки окна: строка дня в error — день не записан,
+        // что бы ни было с другими днями (ревью admin#0).
+        const today = kpiSheetPortalToday(domain, now);
+        const errors = kpiSheetUnresolvedErrors(
+            await this.syncs.listRange(
+                id,
+                shiftIsoDay(today, -(KPI_SHEET_ERROR_WINDOW_DAYS - 1)),
+                today,
+                SOURCE,
+            ),
+        );
         const view = settingsView(settings);
         return {
             portalId,
@@ -129,7 +138,8 @@ export class KpiSheetStatusService {
             lastWrittenNote: writtenElsewhere(written?.sheetWrite, view)
                 ? KPI_SHEET_STATUS_NOTE.otherTarget
                 : null,
-            lastError: kpiSheetLastError(failed, lastAttemptOk),
+            errorDays: errors.count,
+            lastError: errors.newest,
         };
     }
 }

@@ -65,6 +65,12 @@ export const KPI_SHEET_FIELDS = {
     hidden: 'hiddenByUser',
 } as const;
 
+/**
+ * Окно списка порталов: дни с неустранённой ошибкой записи (последняя
+ * попытка дня не прошла) за столько последних дней, включая сегодня.
+ */
+export const KPI_SHEET_ERROR_WINDOW_DAYS = 31;
+
 /** Предел дней одной записи «Записать сейчас». */
 export const KPI_SHEET_WRITE_MAX_DAYS = 62;
 
