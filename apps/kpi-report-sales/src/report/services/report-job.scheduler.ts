@@ -62,13 +62,26 @@ const isRecount = (job: Job): boolean => {
     );
 };
 
-/** Состояния задачи Bull, в которых она ещё будет (или уже) выполняться. */
-const ALIVE_JOB_STATES: readonly string[] = [
-    'waiting',
-    'active',
-    'delayed',
-    'paused',
-];
+/** Состояния задачи Bull, в которых она уже закончилась (выполнять её не будут). */
+const FINISHED_JOB_STATES: readonly string[] = ['completed', 'failed'];
+
+/**
+ * «Застряла» — getState Bull не атомарен и может так ответить живой задаче
+ * (она переходит между списками): перечитываем один раз.
+ */
+const STUCK_JOB_STATE = 'stuck';
+
+/**
+ * Задача закончилась (выполнять её не будут): completed/failed; «застряла»
+ * — только если повторилось при перечитывании (иначе — живая).
+ */
+async function isFinished(job: Job): Promise<boolean> {
+    const state = await job.getState();
+    if (state === STUCK_JOB_STATE) {
+        return (await job.getState()) === STUCK_JOB_STATE;
+    }
+    return FINISHED_JOB_STATES.includes(state);
+}
 
 /** id задачи пересчёта при идущей обычной. */
 const forceIdOf = (jobId: string): string => jobId + REPORT_JOB_ID_FORCE_SUFFIX;
@@ -166,10 +179,11 @@ export class ReportJobScheduler {
     }
 
     /**
-     * Идёт ли пересчёт своей задачей `:force`: жива (ждёт, выполняется,
-     * ждёт повтора) — да. Нет её (или закончилась), а отметка стоит —
+     * Идёт ли пересчёт своей задачей `:force`: есть и не закончилась (ждёт,
+     * выполняется, ждёт повтора) — да. Нет её (или закончилась), а отметка стоит —
      * отметка повисла (воркер упал, не сняв её): снимается своим токеном
-     * (id задачи пересчёта), пересчёта нет.
+     * (id задачи пересчёта) и только при том же поколении, что до проверки
+     * (`releaseStale`, атомарно), — пересчёта нет.
      */
     private async recountInFlight(
         at: ReportRecountKey,
@@ -177,14 +191,15 @@ export class ReportJobScheduler {
         marked: boolean,
     ): Promise<boolean> {
         const forceId = forceIdOf(jobId);
+        // Поколение — до проверки задачи: новое нажатие между проверкой и
+        // снятием сменит его, и чужая свежая отметка не снимется.
+        const generation = marked ? await this.recounts.generationOf(at) : null;
         const force = await this.queue.getJob(
             QueueNames.SALES_KPI_REPORT,
             forceId,
         );
-        if (force && ALIVE_JOB_STATES.includes(await force.getState())) {
-            return true;
-        }
-        if (marked) await this.recounts.release(at, forceId);
+        if (force && !(await isFinished(force))) return true;
+        if (marked) await this.recounts.releaseStale(at, forceId, generation);
         return false;
     }
 

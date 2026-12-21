@@ -58,6 +58,8 @@ describe('KpiDigestController: «Пересчитать»', () => {
             isMarked: jest.fn(() => Promise.resolve(marked)),
             begin: jest.fn(() => Promise.resolve()),
             release: jest.fn(() => Promise.resolve()),
+            generationOf: jest.fn(() => Promise.resolve(null)),
+            releaseStale: jest.fn(() => Promise.resolve()),
         };
         const resultCache = {
             getEnvelope: jest.fn(() => Promise.resolve(null)),

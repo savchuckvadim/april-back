@@ -1,6 +1,7 @@
 import { Logger } from '@nestjs/common';
 import {
     REPORT_RECOUNT_RELEASE_SCRIPT,
+    REPORT_RECOUNT_RELEASE_STALE_SCRIPT,
     REPORT_RECOUNT_RENEW_SCRIPT,
     ReportRecountMarkService,
 } from '../cache/report-recount-mark.service';
@@ -112,5 +113,44 @@ describe('ReportRecountMarkService: отметка «идёт пересчёт»
         client.exists.mockRejectedValue(new Error('Redis недоступен'));
         await expect(service.isMarked(AT)).resolves.toBe(false);
         expect(warn).toHaveBeenCalled();
+    });
+});
+
+describe('ReportRecountMarkService: снятие повисшей отметки', () => {
+    it('одним Lua: токен и поколение, прочитанное до проверки', async () => {
+        const { service, client } = setup({ generation: '1796900000000' });
+
+        expect(await service.generationOf(AT)).toBe('1796900000000');
+        await service.releaseStale(AT, TOKEN, '1796900000000');
+
+        expect(client.get).toHaveBeenCalledWith(GENERATION);
+        expect(client.eval).toHaveBeenCalledWith(
+            REPORT_RECOUNT_RELEASE_STALE_SCRIPT,
+            2,
+            MARK,
+            GENERATION,
+            TOKEN,
+            '1796900000000',
+        );
+    });
+
+    it('метки поколения нет — сравнивается с пустой строкой; сбой Redis — без исключения', async () => {
+        const { service, client } = setup();
+        client.eval.mockRejectedValueOnce(new Error('redis down'));
+        jest.spyOn(Logger.prototype, 'warn').mockImplementation(
+            () => undefined,
+        );
+
+        await expect(
+            service.releaseStale(AT, TOKEN, null),
+        ).resolves.toBeUndefined();
+        expect(client.eval).toHaveBeenCalledWith(
+            REPORT_RECOUNT_RELEASE_STALE_SCRIPT,
+            2,
+            MARK,
+            GENERATION,
+            TOKEN,
+            '',
+        );
     });
 });

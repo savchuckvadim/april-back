@@ -39,6 +39,8 @@ const createMocks = () => {
             isMarked: jest.fn(() => Promise.resolve(false)),
             begin: jest.fn(() => Promise.resolve(undefined)),
             release: jest.fn(() => Promise.resolve(undefined)),
+            generationOf: jest.fn(() => Promise.resolve(null)),
+            releaseStale: jest.fn(() => Promise.resolve(undefined)),
         },
         resultCache: {
             getEnvelope: jest.fn(() => Promise.resolve(null)),

@@ -20,6 +20,15 @@ export const REPORT_RECOUNT_RELEASE_SCRIPT =
     "if redis.call('get', KEYS[1]) == ARGV[1] then " +
     "return redis.call('del', KEYS[1]) else return 0 end";
 
+/**
+ * Снять отметку, только если она своя и поколение не менялось с проверки
+ * (нет метки поколения — сравнивается с пустой строкой).
+ */
+export const REPORT_RECOUNT_RELEASE_STALE_SCRIPT =
+    "if redis.call('get', KEYS[1]) == ARGV[1] and " +
+    "(redis.call('get', KEYS[2]) or '') == ARGV[2] then " +
+    "return redis.call('del', KEYS[1]) else return 0 end";
+
 /** Адрес отметки: пространство кэша, портал, ключ результата. */
 export interface ReportRecountKey {
     app: string;
@@ -75,6 +84,43 @@ export class ReportRecountMarkService {
         await this.redisService
             .getClient()
             .eval(REPORT_RECOUNT_RELEASE_SCRIPT, 1, this.markKey(at), token)
+            .catch((error: unknown) => this.warn(at, 'не снята', error));
+    }
+
+    /** Метка поколения ключа (момент последнего нажатия); нет или сбой — null. */
+    async generationOf(at: ReportRecountKey): Promise<string | null> {
+        try {
+            return await this.redisService
+                .getClient()
+                .get(this.generationKey(at));
+        } catch (error) {
+            this.warn(at, 'поколение не прочитано', error);
+            return null;
+        }
+    }
+
+    /**
+     * Снять повисшую отметку: только если она с этим токеном И поколение
+     * то же, что было при проверке (атомарно, Lua). Токен у всех пересчётов
+     * ключа один (id задачи `:force`), поэтому без поколения новое
+     * «Пересчитать», успевшее между проверкой и снятием, потеряло бы свою
+     * отметку.
+     */
+    async releaseStale(
+        at: ReportRecountKey,
+        token: string,
+        generation: string | null,
+    ): Promise<void> {
+        await this.redisService
+            .getClient()
+            .eval(
+                REPORT_RECOUNT_RELEASE_STALE_SCRIPT,
+                2,
+                this.markKey(at),
+                this.generationKey(at),
+                token,
+                generation ?? '',
+            )
             .catch((error: unknown) => this.warn(at, 'не снята', error));
     }
 

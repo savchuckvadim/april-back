@@ -1,6 +1,10 @@
 import { JobNames } from '@/modules/queue/constants/job-names.enum';
 import { QueueNames } from '@/modules/queue/constants/queue-names.enum';
 import {
+    REPORT_RECOUNT_RELEASE_STALE_SCRIPT,
+    ReportRecountMarkService,
+} from '../cache/report-recount-mark.service';
+import {
     REPORT_JOB_OPTIONS,
     ReportJobScheduler,
     type ReportJobRequest,
@@ -64,6 +68,8 @@ const setup = (
         isMarked: jest.fn(() => Promise.resolve(marked)),
         begin: jest.fn(() => Promise.resolve()),
         release: jest.fn(() => Promise.resolve()),
+        generationOf: jest.fn(() => Promise.resolve('G1')),
+        releaseStale: jest.fn(() => Promise.resolve()),
     };
     const scheduler = new ReportJobScheduler(queue as never, recounts as never);
     const jobIds = (): string[] => queue.dispatch.mock.calls.map(c => c[3]);
@@ -110,6 +116,7 @@ describe('ReportJobScheduler: режим on — «Пересчитать» бе�
         expect(recounts.isMarked).toHaveBeenCalledWith(AT);
         expect(queue.dispatch).not.toHaveBeenCalled();
         expect(recounts.release).not.toHaveBeenCalled();
+        expect(recounts.releaseStale).not.toHaveBeenCalled();
     });
 
     it('«Пересчитать» без задачи в очереди — тот же jobId, без отметки', async () => {
@@ -227,7 +234,11 @@ describe('ReportJobScheduler: повисшая отметка и второй п
         async (_title, job, at, jobId) => {
             const { scheduler, recounts, jobIds } = setup(null, true, null);
             await scheduler.schedule(job);
-            expect(recounts.release).toHaveBeenCalledWith(at, `${jobId}:force`);
+            expect(recounts.releaseStale).toHaveBeenCalledWith(
+                at,
+                `${jobId}:force`,
+                'G1',
+            );
             expect(jobIds()).toEqual([jobId]);
         },
     );
@@ -241,13 +252,35 @@ describe('ReportJobScheduler: повисшая отметка и второй п
                 queuedJob(state, { recount: true }),
             );
             await scheduler.schedule(request(false));
-            expect(recounts.release).toHaveBeenCalledWith(
+            expect(recounts.releaseStale).toHaveBeenCalledWith(
                 AT,
                 `${JOB_ID}:force`,
+                'G1',
             );
             expect(jobIds()).toEqual([JOB_ID]);
         },
     );
+
+    it('getState ответил «stuck», при перечитывании — «active»: задача :force жива, отметка не снимается', async () => {
+        const force = queuedJob('active', { recount: true });
+        force.getState
+            .mockResolvedValueOnce('stuck')
+            .mockResolvedValueOnce('active');
+        const { scheduler, queue, recounts } = setup(null, true, force);
+        await scheduler.schedule(request(false));
+        expect(force.getState).toHaveBeenCalledTimes(2);
+        expect(recounts.releaseStale).not.toHaveBeenCalled();
+        expect(queue.dispatch).not.toHaveBeenCalled();
+    });
+
+    it('«stuck» дважды — задача :force мертва: отметка снята, обычная ставится', async () => {
+        const force = queuedJob('stuck', { recount: true });
+        const { scheduler, recounts, jobIds } = setup(null, true, force);
+        await scheduler.schedule(request(false));
+        expect(force.getState).toHaveBeenCalledTimes(2);
+        expect(recounts.releaseStale).toHaveBeenCalled();
+        expect(jobIds()).toEqual([JOB_ID]);
+    });
 
     it.each([
         ['отчёт', request(true)],
@@ -280,7 +313,90 @@ describe('ReportJobScheduler: повисшая отметка и второй п
     it('«Пересчитать», отметка повисла, слот свободен — отметка снята, пересчёт тем же jobId', async () => {
         const { scheduler, recounts, jobIds } = setup(null, true, null);
         await scheduler.schedule(request(true));
-        expect(recounts.release).toHaveBeenCalledWith(AT, `${JOB_ID}:force`);
+        expect(recounts.releaseStale).toHaveBeenCalledWith(
+            AT,
+            `${JOB_ID}:force`,
+            'G1',
+        );
         expect(jobIds()).toEqual([JOB_ID]);
+    });
+});
+
+describe('ReportJobScheduler: гонка «сняли повисшую отметку» и нового «Пересчитать»', () => {
+    /** Redis в памяти: get/exists, транзакция set, Lua снятия отметок. */
+    const memoryRedis = () => {
+        const store = new Map<string, string>();
+        const transaction = {
+            set: (key: string, value: string) => {
+                store.set(key, value);
+                return transaction;
+            },
+            exec: () => Promise.resolve([]),
+        };
+        const client = {
+            get: (key: string) => Promise.resolve(store.get(key) ?? null),
+            exists: (key: string) => Promise.resolve(store.has(key) ? 1 : 0),
+            multi: () => transaction,
+            eval: (script: string, _keys: number, ...args: string[]) => {
+                if (script === REPORT_RECOUNT_RELEASE_STALE_SCRIPT) {
+                    const [mark, generation, token, expected] = args;
+                    const same =
+                        store.get(mark) === token &&
+                        (store.get(generation) ?? '') === expected;
+                    if (same) store.delete(mark);
+                    return Promise.resolve(same ? 1 : 0);
+                }
+                const [mark, token] = args;
+                if (store.get(mark) !== token) return Promise.resolve(0);
+                store.delete(mark);
+                return Promise.resolve(1);
+            },
+        };
+        return { getClient: () => client };
+    };
+
+    it('новое нажатие между проверкой :force и снятием — его отметка не снимается', async () => {
+        const marks = new ReportRecountMarkService(memoryRedis() as never);
+        const forceId = `${JOB_ID}:force`;
+        // Повисшая отметка прежнего пересчёта (задачи :force уже нет).
+        await marks.begin(AT, forceId, new Date('2026-12-21T09:00:00Z'));
+        const queue = {
+            dispatch: jest.fn(() => Promise.resolve(undefined)),
+            getJob: jest.fn(async (_queue: QueueNames, id: string) => {
+                if (id.endsWith(':force')) {
+                    // Пока проверяли задачу, пришло новое «Пересчитать».
+                    await marks.begin(
+                        AT,
+                        forceId,
+                        new Date('2026-12-21T09:05:00Z'),
+                    );
+                }
+                return null;
+            }),
+        };
+        const scheduler = new ReportJobScheduler(queue as never, marks);
+
+        await scheduler.schedule(request(false));
+
+        expect(await marks.isMarked(AT)).toBe(true);
+    });
+
+    it('без нового нажатия повисшая отметка снимается', async () => {
+        const marks = new ReportRecountMarkService(memoryRedis() as never);
+        await marks.begin(
+            AT,
+            `${JOB_ID}:force`,
+            new Date('2026-12-21T09:00:00Z'),
+        );
+        const queue = {
+            dispatch: jest.fn(() => Promise.resolve(undefined)),
+            getJob: jest.fn(() => Promise.resolve(null)),
+        };
+        const scheduler = new ReportJobScheduler(queue as never, marks);
+
+        await scheduler.schedule(request(false));
+
+        expect(await marks.isMarked(AT)).toBe(false);
+        expect(queue.dispatch).toHaveBeenCalledTimes(1);
     });
 });
