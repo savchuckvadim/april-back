@@ -1,0 +1,242 @@
+import {
+    KPI_SHEET_ERROR,
+    KpiSheetError,
+} from '../constants/kpi-sheet-messages.const';
+import { googleSerialDay } from '../lib/kpi-sheet-cells.util';
+import { KpiSheetTabService } from '../services/kpi-sheet-tab.service';
+import { KpiSheetWriter } from '../services/kpi-sheet-writer.service';
+import type {
+    KpiSheetColumn,
+    KpiSheetRow,
+    KpiSheetTable,
+} from '../types/kpi-sheet-table.type';
+import { FakeSheetSession } from './fake-sheet-session.fixture';
+
+const TAB = "April: Дарья's";
+
+const columns: KpiSheetColumn[] = [
+    { code: 'call:all', title: 'Наборов номера' },
+    { code: 'ev:presentation_done', title: 'Презентации' },
+];
+
+const row = (
+    day: string,
+    userId: number,
+    cells: Record<string, number | string>,
+): KpiSheetRow => ({
+    day,
+    userId,
+    userName: `Менеджер ${userId}`,
+    cells: new Map(Object.entries(cells)),
+});
+
+const table = (
+    rows: KpiSheetRow[],
+    cols: KpiSheetColumn[] = columns,
+): KpiSheetTable => ({ columns: cols, rows });
+
+const setup = () => {
+    const fake = new FakeSheetSession();
+    const writer = new KpiSheetWriter(new KpiSheetTabService());
+    return { fake, writer, session: fake.asSession() };
+};
+
+describe('KpiSheetWriter', () => {
+    it('нет листа — создаётся с шапкой; строки дописываются; шапка — подписи и коды', async () => {
+        const { fake, writer, session } = setup();
+        const summary = await writer.write(
+            session,
+            TAB,
+            table([
+                row('2026-12-19', 7, {
+                    'call:all': 12,
+                    'ev:presentation_done': 1,
+                }),
+                row('2026-12-19', 8, { 'call:all': 0 }),
+            ]),
+        );
+        const tab = fake.tab(TAB);
+        expect(summary).toEqual(
+            expect.objectContaining({
+                tabCreated: true,
+                updated: 0,
+                appended: 2,
+                columnsAdded: 2,
+            }),
+        );
+        expect(tab.cells[0]).toEqual([
+            'Ключ строки (служебная)',
+            'Дата',
+            'Менеджер',
+            'Наборов номера',
+            'Презентации',
+        ]);
+        expect(tab.cells[1]).toEqual([
+            'sheet:key',
+            'sheet:day',
+            'sheet:manager',
+            'call:all',
+            'ev:presentation_done',
+        ]);
+        expect(tab.cells[2]).toEqual([
+            '2026-12-19|7',
+            googleSerialDay('2026-12-19'),
+            'Менеджер 7',
+            12,
+            1,
+        ]);
+        // Нет значения — пустая ячейка, не 0.
+        expect(tab.cells[3]?.[4]).toBeUndefined();
+        expect(tab.hidden).toEqual(['ROWS:1', 'COLUMNS:0']);
+        expect(tab.dateCells.has('2:1')).toBe(true);
+    });
+
+    it('повтор той же таблицы — только обновление, дублей нет', async () => {
+        const { fake, writer, session } = setup();
+        const rows = [row('2026-12-19', 7, { 'call:all': 12 })];
+        await writer.write(session, TAB, table(rows));
+        const again = await writer.write(
+            session,
+            TAB,
+            table([row('2026-12-19', 7, { 'call:all': 15 })]),
+        );
+        expect(again).toEqual(
+            expect.objectContaining({
+                tabCreated: false,
+                updated: 1,
+                appended: 0,
+                columnsAdded: 0,
+            }),
+        );
+        const tab = fake.tab(TAB);
+        expect(tab.cells).toHaveLength(3);
+        expect(tab.cells[2]?.[3]).toBe(15);
+        expect(again.byDay.get('2026-12-19')).toEqual({
+            updated: 1,
+            appended: 0,
+        });
+    });
+
+    it('новый код — колонка справа; исчезнувший остаётся; чужая колонка не трогается', async () => {
+        const { fake, writer, session } = setup();
+        await writer.write(
+            session,
+            TAB,
+            table([
+                row('2026-12-19', 7, {
+                    'call:all': 3,
+                    'ev:presentation_done': 1,
+                }),
+            ]),
+        );
+        const tab = fake.tab(TAB);
+        // Клиент дописал свою колонку справа: подпись и значение.
+        tab.cells[0][5] = 'Комментарий Дарьи';
+        tab.cells[2][5] = 'перезвонить';
+        await writer.write(
+            session,
+            TAB,
+            table(
+                [
+                    row('2026-12-19', 7, {
+                        'call:all': 4,
+                        'plan:calls_done': 2.5,
+                    }),
+                    row('2026-12-20', 7, {
+                        'call:all': 1,
+                        'plan:calls_done': 2.5,
+                    }),
+                ],
+                [
+                    { code: 'call:all', title: 'Наборов' },
+                    { code: 'plan:calls_done', title: 'План: Звонки' },
+                ],
+            ),
+        );
+        expect(tab.cells[0]).toEqual([
+            'Ключ строки (служебная)',
+            'Дата',
+            'Менеджер',
+            'Наборов',
+            'Презентации',
+            'Комментарий Дарьи',
+            'План: Звонки',
+        ]);
+        expect(tab.cells[1][6]).toBe('plan:calls_done');
+        // Исчезнувший код (презентации) — значение прежнее, чужая колонка — тоже.
+        expect(tab.cells[2]).toEqual([
+            '2026-12-19|7',
+            googleSerialDay('2026-12-19'),
+            'Менеджер 7',
+            4,
+            1,
+            'перезвонить',
+            2.5,
+        ]);
+        expect(tab.cells[3]?.[0]).toBe('2026-12-20|7');
+        expect(tab.cells[3]?.[6]).toBe(2.5);
+    });
+
+    it('сетка уже колонок — расширяется до записи значений', async () => {
+        const { fake, writer, session } = setup();
+        await writer.write(session, TAB, table([row('2026-12-19', 7, {})]));
+        const tab = fake.tab(TAB);
+        tab.properties.gridProperties = {
+            ...tab.properties.gridProperties,
+            columnCount: 4,
+        };
+        await writer.write(
+            session,
+            TAB,
+            table([
+                row('2026-12-19', 7, {
+                    'call:all': 1,
+                    'ev:presentation_done': 2,
+                }),
+            ]),
+        );
+        expect(tab.properties.gridProperties?.columnCount).toBe(5);
+        expect(tab.cells[2]?.[4]).toBe(2);
+    });
+
+    it('колонку ключей сдвинули — ошибка раскладки, на лист ничего не пишется', async () => {
+        const { fake, writer, session } = setup();
+        await writer.write(
+            session,
+            TAB,
+            table([row('2026-12-19', 7, { 'call:all': 1 })]),
+        );
+        const tab = fake.tab(TAB);
+        tab.cells[1][0] = 'call:all';
+        const before = JSON.stringify(tab.cells);
+        const error = await writer
+            .write(
+                session,
+                TAB,
+                table([row('2026-12-19', 7, { 'call:all': 9 })]),
+            )
+            .catch((e: unknown) => e);
+        expect(error).toBeInstanceOf(KpiSheetError);
+        expect((error as KpiSheetError).code).toBe(
+            KPI_SHEET_ERROR.layoutBroken,
+        );
+        expect(JSON.stringify(tab.cells)).toBe(before);
+    });
+
+    it('запросы: свойства, одно чтение шапки и ключей, дописывание, одна запись значений', async () => {
+        const { fake, writer, session } = setup();
+        await writer.write(session, TAB, table([row('2026-12-19', 7, {})]));
+        fake.calls.length = 0;
+        await writer.write(
+            session,
+            TAB,
+            table([row('2026-12-19', 7, {}), row('2026-12-20', 7, {})]),
+        );
+        expect(fake.calls).toEqual([
+            'get',
+            'batchGet',
+            'appendRows',
+            'batchUpdateValues',
+        ]);
+    });
+});

@@ -1,0 +1,109 @@
+import { googleSerialDay, toGoogleCell } from '../lib/kpi-sheet-cells.util';
+import { planKpiSheetWrite } from '../lib/kpi-sheet-layout.util';
+import type { KpiSheetTable } from '../types/kpi-sheet-table.type';
+
+const FIXED_CODES = ['sheet:key', 'sheet:day', 'sheet:manager'];
+const FIXED_TITLES = ['Ключ строки (служебная)', 'Дата', 'Менеджер'];
+
+const table = (keys: [string, number][]): KpiSheetTable => ({
+    columns: [{ code: 'call:all', title: 'Наборов номера' }],
+    rows: keys.map(([day, userId]) => ({
+        day,
+        userId,
+        userName: 'Анна Тестова',
+        cells: new Map([['call:all', 5]]),
+    })),
+});
+
+describe('planKpiSheetWrite', () => {
+    it('пустой лист (шапку стёрли) — постоянные колонки с A, всё дописывается', () => {
+        const plan = planKpiSheetWrite(
+            { header: [], keys: [] },
+            table([['2026-12-20', 7]]),
+        );
+        expect(plan.width).toBe(4);
+        expect(plan.codes).toEqual([...FIXED_CODES, 'call:all']);
+        expect(plan.labels).toEqual([...FIXED_TITLES, 'Наборов номера']);
+        expect(plan.appends).toEqual([
+            {
+                day: '2026-12-20',
+                values: [
+                    '2026-12-20|7',
+                    googleSerialDay('2026-12-20'),
+                    'Анна Тестова',
+                    5,
+                ],
+            },
+        ]);
+        expect(plan.updates).toEqual([]);
+    });
+
+    it('ключ на листе дважды (дубль руками) — обновляются обе строки, строка дня одна', () => {
+        const plan = planKpiSheetWrite(
+            {
+                header: [FIXED_TITLES, FIXED_CODES],
+                keys: [
+                    ['2026-12-20|7'],
+                    [],
+                    ['2026-12-20|7'],
+                    ['2026-12-20|8'],
+                ],
+            },
+            table([
+                ['2026-12-20', 7],
+                ['2026-12-20', 9],
+            ]),
+        );
+        expect(plan.updates.map(update => update.row)).toEqual([3, 5]);
+        expect(plan.appends).toHaveLength(1);
+        expect(plan.byDay.get('2026-12-20')).toEqual({
+            updated: 1,
+            appended: 1,
+        });
+    });
+
+    it('повтор строки в таблице — одна запись', () => {
+        const plan = planKpiSheetWrite(
+            { header: [FIXED_TITLES, FIXED_CODES], keys: [] },
+            table([
+                ['2026-12-20', 7],
+                ['2026-12-20', 7],
+            ]),
+        );
+        expect(plan.appended).toBe(1);
+    });
+
+    it('шапка есть, а в A2 чужой код — ошибка раскладки', () => {
+        expect(() =>
+            planKpiSheetWrite(
+                { header: [['Дата'], ['sheet:day']], keys: [] },
+                table([['2026-12-20', 7]]),
+            ),
+        ).toThrow('колонку ключей сдвинули');
+    });
+});
+
+describe('ячейки листа', () => {
+    it('дата — серийный номер Google', () => {
+        expect(googleSerialDay('1899-12-31')).toBe(1);
+        expect(googleSerialDay('2026-01-01')).toBe(46023);
+        expect(googleSerialDay('2026-12-20')).toBe(46376);
+    });
+
+    it('новые ячейки: дата с форматом, числа, текст без формул, пусто', () => {
+        expect(toGoogleCell(46376, true)).toEqual({
+            userEnteredValue: { numberValue: 46376 },
+            userEnteredFormat: {
+                numberFormat: { type: 'DATE', pattern: 'dd.mm.yyyy' },
+            },
+        });
+        expect(toGoogleCell(0, false)).toEqual({
+            userEnteredValue: { numberValue: 0 },
+        });
+        expect(toGoogleCell('=SUM(A1)', false)).toEqual({
+            userEnteredValue: { stringValue: '=SUM(A1)' },
+        });
+        expect(toGoogleCell('', false)).toEqual({});
+        expect(toGoogleCell(null, false)).toEqual({});
+    });
+});

@@ -1,0 +1,70 @@
+/**
+ * Наш лист в Google-таблице клиента (@lib/kpi-sheet): строка 1 — подписи,
+ * строка 2 — коды колонок (служебная, скрыта), колонка A — ключ строки
+ * `YYYY-MM-DD|bitrixUserId` (скрыта), дальше «Дата» и «Менеджер». Колонки
+ * сопоставляются ПО КОДУ, а не по номеру. Константы раскладки, пределы и
+ * журнал — здесь; строк руками в остальном коде нет.
+ */
+
+/** Постоянные колонки листа: код (строка 2) и подпись (строка 1). */
+export const KPI_SHEET_FIXED_COLUMN = {
+    key: { code: 'sheet:key', title: 'Ключ строки (служебная)' },
+    day: { code: 'sheet:day', title: 'Дата' },
+    manager: { code: 'sheet:manager', title: 'Менеджер' },
+} as const;
+
+/** Постоянные колонки по порядку: ключ — всегда первая (A). */
+export const KPI_SHEET_FIXED_COLUMNS = [
+    KPI_SHEET_FIXED_COLUMN.key,
+    KPI_SHEET_FIXED_COLUMN.day,
+    KPI_SHEET_FIXED_COLUMN.manager,
+] as const;
+
+/** Строки листа (с 1): подписи, коды, первая строка данных. */
+export const KPI_SHEET_ROWS = {
+    labels: 1,
+    codes: 2,
+    firstData: 3,
+} as const;
+
+/** Разделитель ключа строки: `2026-12-20|1234`. */
+export const KPI_SHEET_KEY_SEPARATOR = '|';
+
+/** Ключ строки «день × сотрудник». */
+export const kpiSheetRowKey = (day: string, userId: number): string =>
+    `${day}${KPI_SHEET_KEY_SEPARATOR}${userId}`;
+
+/** Формат колонки «Дата» (дата пишется числом-серийником Google). */
+export const KPI_SHEET_DATE_FORMAT = {
+    type: 'DATE',
+    pattern: 'dd.mm.yyyy',
+} as const;
+
+/** Размер нового листа и сколько строк закрепить (подписи и коды). */
+export const KPI_SHEET_NEW_TAB_GRID = {
+    rowCount: 1_000,
+    columnCount: 40,
+    frozenRowCount: 2,
+} as const;
+
+/** Маски полей запросов структуры листа. */
+export const KPI_SHEET_FIELDS = {
+    value: 'userEnteredValue',
+    valueAndNumberFormat: 'userEnteredValue,userEnteredFormat.numberFormat',
+    numberFormat: 'userEnteredFormat.numberFormat',
+    hidden: 'hiddenByUser',
+} as const;
+
+/** Предел дней одной записи «Записать сейчас». */
+export const KPI_SHEET_WRITE_MAX_DAYS = 62;
+
+/** Предел диапазона ручки состояния. */
+export const KPI_SHEET_STATUS_MAX_DAYS = 400;
+
+/** Тег строк журнала. */
+export const KPI_SHEET_LOG_TAG = '[kpi-sheet]';
+
+/** Маркер «запись портала уже ставится» в Redis (двойной клик). */
+export const KPI_SHEET_ENQUEUE_MARKER_PREFIX =
+    'kpi-google-sheet:enqueue-marker';
+export const KPI_SHEET_ENQUEUE_MARKER_TTL_SECONDS = 60;
