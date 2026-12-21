@@ -246,6 +246,13 @@ export interface PortalAppSettingDescriptor<
      * не сохраняет неразбираемый JSON.
      */
     editor?: PortalAppSettingEditor;
+    /**
+     * Ключ только для админки: публичные ручки чтения настроек (фреймы
+     * event-sales, konstructor — без входа) его не отдают. Ставится на
+     * ссылки и ID чужих ресурсов (Google-таблица клиента), ревью 21.12,
+     * surface#0.
+     */
+    adminOnly?: boolean;
 }
 
 const setting = <TType extends PortalAppSettingType, TDefault>(
@@ -1335,10 +1342,12 @@ export const PORTAL_APP_SETTINGS_SCHEMA = {
                 'или сам ID. Клиент выдаёт адресу служебной учётной записи ' +
                 'April (показан в админке, раздел «Google-таблица») права ' +
                 '«Редактор» на файл. ВНИМАНИЕ: не давать файлу доступ «все, у ' +
-                'кого есть ссылка, — редактор» — ссылка видна по домену ' +
-                'портала, это право на запись для любого.',
+                'кого есть ссылка, — редактор»: такая ссылка — право на запись ' +
+                'для любого, у кого она окажется. Ссылку отдаёт только админка ' +
+                '(публичные ручки настроек её не показывают).',
             type: 'string',
             default: REPORT_SHEET_DEFAULTS.spreadsheet,
+            adminOnly: true,
         }),
         reportSheetTab: setting({
             code: 'report_sheet_tab',
@@ -1350,6 +1359,7 @@ export const PORTAL_APP_SETTINGS_SCHEMA = {
                 `«${REPORT_SHEET_DEFAULTS.tabName}».`,
             type: 'string',
             default: REPORT_SHEET_DEFAULTS.tabName,
+            adminOnly: true,
         }),
         reportSheetTodayHourly: setting({
             code: 'report_sheet_today_hourly',

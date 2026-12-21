@@ -62,12 +62,14 @@ export class KonstructorAppSettingsController {
         @Param('appCode') appCode: EnumPortalAppCode,
         @Query('domain') domain: string,
     ): Promise<KonstructorAppSettingsResolvedDto> {
-        const { values, storedKeys } = await this.service.resolveWithStored(
+        // Без ключей «только для админки» (ссылка на таблицу клиента и т. п.):
+        // ручка отвечает без входа по одному домену.
+        const { values, storedKeys } = await this.service.resolvePublic(
             domain,
             appCode,
         );
         return {
-            ...(values as Record<string, boolean | number | string>),
+            ...values,
             storedKeys,
         };
     }
