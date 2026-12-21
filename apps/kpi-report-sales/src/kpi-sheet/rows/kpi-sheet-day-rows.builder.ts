@@ -63,7 +63,7 @@ function plansOfDay(
     );
 }
 
-/** Кто работал в день вне ростера: записи или звонки. */
+/** Кто работал в день вне ростера: ответственные записей дня. */
 function activeExtras(facts: KpiSheetFacts, day: string): Set<number> {
     const extras = new Set(facts.extraUserIds);
     const active = new Set<number>();
@@ -71,9 +71,6 @@ function activeExtras(facts: KpiSheetFacts, day: string): Set<number> {
         if (record.responsibleId !== null && extras.has(record.responsibleId)) {
             active.add(record.responsibleId);
         }
-    }
-    for (const userId of facts.calls.get(day)?.keys() ?? []) {
-        if (extras.has(userId)) active.add(userId);
     }
     return active;
 }
@@ -102,6 +99,7 @@ export class KpiSheetDayRowsBuilder {
         domain: string,
         days: readonly string[],
         today: string,
+        now: Date = new Date(),
     ): Promise<KpiSheetBuild> {
         const ctx = await this.contexts.read(domain);
         const outcomes = new Map<string, KpiSheetDayOutcome>();
@@ -123,13 +121,15 @@ export class KpiSheetDayRowsBuilder {
             ctx.portalId,
             days,
             today,
+            now,
         );
         const readyDays = days.filter(day => ready.get(day)?.events);
         for (const day of days) {
-            if (!ready.get(day)?.events) {
+            const readiness = ready.get(day);
+            if (!readiness?.events) {
                 outcomes.set(day, {
                     ok: false,
-                    error: KPI_SHEET_ERROR.dayNotReady,
+                    error: readiness?.notReady ?? KPI_SHEET_ERROR.dayNotReady,
                 });
             }
         }

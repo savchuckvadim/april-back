@@ -1,7 +1,11 @@
 /**
  * Ячейки строки «день × сотрудник» по колонкам листа (чистые функции).
- * Нет данных — пустая ячейка (''), не 0: телефония дня не готова, план не
- * задан, снимка просрочек не было, «К исполнению» без 90 дней истории.
+ * «Данных нет» и «значения нет» — разное (ревью 21.12, rows#1):
+ *  - null — источник не готов (телефония дня, 90 дней истории для «К
+ *    исполнению») или снимка просрочек ещё не было: в существующей строке
+ *    ячейка НЕ трогается (там могут быть верные числа прошлой записи), в
+ *    новой — пустая;
+ *  - '' — значения действительно нет (план не задан): ячейка очищается.
  * Ноль — только когда данные есть и событий не было.
  */
 import type { KpiSheetCell } from '@lib/kpi-sheet';
@@ -17,7 +21,10 @@ const SECONDS_PER_MINUTE = 60;
 export const airtimeMinutes = (seconds: number): number =>
     Math.round((seconds / SECONDS_PER_MINUTE) * 10) / 10;
 
-const EMPTY: KpiSheetCell = '';
+/** Данных нет — ячейку не трогать. */
+const UNKNOWN: KpiSheetCell = null;
+/** Значения нет — ячейку очистить. */
+const NO_VALUE: KpiSheetCell = '';
 
 function cellOf(
     column: KpiSheetColumnSpec,
@@ -28,16 +35,16 @@ function cellOf(
         case 'call':
             return data.calls
                 ? data.calls[CALL_BUCKET_FIELDS[source.bucket]]
-                : EMPTY;
+                : UNKNOWN;
         case 'air':
-            return data.calls ? airtimeMinutes(data.calls.secondsAll) : EMPTY;
+            return data.calls ? airtimeMinutes(data.calls.secondsAll) : UNKNOWN;
         case 'event':
-            if (source.due && !data.dueReady) return EMPTY;
+            if (source.due && !data.dueReady) return UNKNOWN;
             return data.kpi.get(source.innerCode) ?? 0;
         case 'plan':
-            return data.plans.get(source.planCode) ?? EMPTY;
+            return data.plans.get(source.planCode) ?? NO_VALUE;
         case 'eod':
-            return data.overdueEod ?? EMPTY;
+            return data.overdueEod ?? UNKNOWN;
     }
 }
 

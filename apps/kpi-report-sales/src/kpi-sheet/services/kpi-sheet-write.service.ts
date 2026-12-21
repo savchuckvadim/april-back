@@ -1,15 +1,11 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { GoogleSheetsClient } from '@lib/google-sheets';
-import {
-    KPI_DAY_SYNC_SOURCE,
-    KPI_DAY_SYNC_STATUS,
-    KpiDayStorePortalResolver,
-    KpiDaySyncRepository,
-} from '@lib/kpi-day-store';
+import { KpiDayStorePortalResolver } from '@lib/kpi-day-store';
 import {
     KPI_SHEET_LOG_TAG,
     KPI_SHEET_WRITE_REASON,
     kpiSheetErrorCodeOf,
+    kpiSheetErrorMessage,
     kpiSheetErrorText,
     KpiSheetSettingsReader,
     KpiSheetWriter,
@@ -17,24 +13,43 @@ import {
     type KpiSheetWriteSummary,
 } from '@lib/kpi-sheet';
 import { portalToday } from '../../day-store/lib/day-store-clock.util';
+import {
+    kpiSheetPortalLockKey,
+    kpiSheetTargetLockKey,
+} from '../constants/kpi-sheet-app.const';
+import { KpiSheetDeferredError } from '../lib/kpi-sheet-deferred.error';
 import { kpiSheetJobDays, kpiSheetLogLine } from '../lib/kpi-sheet-days.util';
 import {
     KpiSheetDayRowsBuilder,
     type KpiSheetBuild,
 } from '../rows/kpi-sheet-day-rows.builder';
-import { KpiSheetLockService } from './kpi-sheet-lock.service';
+import { KpiSheetDayStateRecorder } from './kpi-sheet-day-state.recorder';
+import { KpiSheetDeferral } from './kpi-sheet-deferral.service';
+import {
+    KpiSheetLockService,
+    type KpiSheetLock,
+} from './kpi-sheet-lock.service';
 
-const SOURCE = KPI_DAY_SYNC_SOURCE.sheet;
+/** Итог записи на лист: сводка или текст причины для дней. */
+interface KpiSheetWritten {
+    summary: KpiSheetWriteSummary | null;
+    error: string | null;
+}
+
+/** Куда пишется: таблица и лист (в метку дня). */
+interface KpiSheetTarget {
+    spreadsheetId: string;
+    tabName: string;
+}
 
 /**
  * Джоба записи портала на лист: настройки (ночь и час — только при
- * включённой записи, кнопка — если таблица задана), свой замок портала,
- * дни (будущие — мимо), строки из хранилища (`KpiSheetDayRowsBuilder`),
- * запись (`KpiSheetWriter`), состояние каждого дня в kpi_day_sync
- * (`sheet`: строк, когда, ошибка, итог записи) и строка журнала: дни,
- * строк обновлено/дописано, мс, запросов к Google, через прокси ли.
- * Сбой Google — ошибка дней по-русски, джоба не падает (следующая ночь
- * повторит).
+ * включённой записи, кнопка — если таблица задана), замки портала и цели
+ * (таблица + лист), дни (будущие — мимо), строки из хранилища, запись,
+ * состояние каждого дня и строка журнала: дни, строк обновлено/дописано,
+ * мс, запросов к Google, через прокси ли. Портал занят (замок, перечитка
+ * хранилища) — джоба откладывается (`KpiSheetDeferral`), а не теряется.
+ * Сбой Google — ошибка дней по-русски, джоба не падает.
  */
 @Injectable()
 export class KpiSheetWriteService {
@@ -46,8 +61,9 @@ export class KpiSheetWriteService {
         private readonly builder: KpiSheetDayRowsBuilder,
         private readonly writer: KpiSheetWriter,
         private readonly client: GoogleSheetsClient,
-        private readonly syncs: KpiDaySyncRepository,
+        private readonly states: KpiSheetDayStateRecorder,
         private readonly locks: KpiSheetLockService,
+        private readonly deferral: KpiSheetDeferral,
     ) {}
 
     async run(job: KpiSheetWriteJob, now: Date = new Date()): Promise<void> {
@@ -60,96 +76,133 @@ export class KpiSheetWriteService {
             );
             return;
         }
-        const lock = await this.locks.acquire(domain);
-        if (!lock) {
-            this.logger.warn(
-                `${KPI_SHEET_LOG_TAG} ${domain}: лист пишет другая джоба дольше ожидания — пропуск (${job.reason})`,
+        const days = kpiSheetJobDays(job, settings, portalToday(domain, now));
+        if (!days.length) return;
+        const target = {
+            spreadsheetId: settings.spreadsheetId,
+            tabName: settings.tabName,
+        };
+        const locks = await this.takeLocks(domain, target);
+        if (!locks) {
+            await this.deferral.defer(
+                job,
+                days,
+                'лист или портал пишет другая задача',
+                now,
             );
             return;
         }
         try {
-            const today = portalToday(domain, now);
-            const days = kpiSheetJobDays(job, settings, today);
-            if (!days.length) return;
-            const portalId = await this.portals.requirePortalId(domain);
-            const build = await this.builder.build(domain, days, today);
-            const written = await this.write(
-                domain,
-                settings.spreadsheetId,
-                settings.tabName,
-                build,
-            );
-            await this.record(portalId, build, written, now);
-            const skipped = [...build.days.values()].filter(
-                day => !day.ok,
-            ).length;
-            this.logger.log(
-                `${KPI_SHEET_LOG_TAG} ${kpiSheetLogLine(domain, days, skipped, written.summary)}`,
-            );
+            await this.writeDays(domain, target, days, now);
+        } catch (error) {
+            if (!(error instanceof KpiSheetDeferredError)) throw error;
+            await this.deferral.defer(job, days, error.reason, now);
         } finally {
-            await this.locks.release(lock);
+            for (const lock of locks) await this.locks.release(lock);
         }
+    }
+
+    private async writeDays(
+        domain: string,
+        target: KpiSheetTarget,
+        days: readonly string[],
+        now: Date,
+    ): Promise<void> {
+        const portalId = await this.portals.requirePortalId(domain);
+        const build = await this.builder.build(
+            domain,
+            days,
+            portalToday(domain, now),
+            now,
+        );
+        const written = await this.write(domain, target, build);
+        await this.record(portalId, build, written, target, now);
+        const skipped = [...build.days.values()].filter(day => !day.ok).length;
+        this.logger.log(
+            `${KPI_SHEET_LOG_TAG} ${kpiSheetLogLine(domain, days, skipped, written.summary)}`,
+        );
+    }
+
+    /** Замки портала и цели записи; любой занят — null (свои сняты). */
+    private async takeLocks(
+        domain: string,
+        target: KpiSheetTarget,
+    ): Promise<KpiSheetLock[] | null> {
+        const taken: KpiSheetLock[] = [];
+        for (const key of [
+            kpiSheetPortalLockKey(domain),
+            kpiSheetTargetLockKey(target.spreadsheetId, target.tabName),
+        ]) {
+            const lock = await this.locks.acquire(key);
+            if (!lock) {
+                for (const own of taken) await this.locks.release(own);
+                return null;
+            }
+            taken.push(lock);
+        }
+        return taken;
     }
 
     /** Запись строк на лист; сбой — текст причины для дней. */
     private async write(
         domain: string,
-        spreadsheetId: string,
-        tabName: string,
+        target: KpiSheetTarget,
         build: KpiSheetBuild,
-    ): Promise<{ summary: KpiSheetWriteSummary | null; error: string | null }> {
+    ): Promise<KpiSheetWritten> {
         if (!build.table.rows.length) return { summary: null, error: null };
         try {
             const summary = await this.writer.write(
-                this.client.open(spreadsheetId),
-                tabName,
+                this.client.open(target.spreadsheetId),
+                target.tabName,
                 build.table,
+                domain,
             );
             return { summary, error: null };
         } catch (error) {
-            const code = kpiSheetErrorCodeOf(error);
             const account = await this.client.serviceAccount();
             this.logger.error(
-                `${KPI_SHEET_LOG_TAG} ${domain}: запись в таблицу не прошла (${code}) — ${(error as Error).message}`,
+                `${KPI_SHEET_LOG_TAG} ${domain}: запись в таблицу не прошла (${kpiSheetErrorCodeOf(error)}) — ${(error as Error).message}`,
                 { telegram: true, domain },
             );
             return {
                 summary: null,
-                error: kpiSheetErrorText(code, account.clientEmail),
+                error: kpiSheetErrorMessage(error, account.clientEmail),
             };
         }
     }
 
-    /** Состояние дней: записан (строк, итог) или почему нет. */
+    /** Состояние дней: записан (строк, итог, куда) или почему нет. */
     private async record(
         portalId: bigint,
         build: KpiSheetBuild,
-        written: { summary: KpiSheetWriteSummary | null; error: string | null },
+        written: KpiSheetWritten,
+        target: KpiSheetTarget,
         now: Date,
     ): Promise<void> {
         for (const [day, outcome] of build.days) {
-            const error = outcome.ok
-                ? written.error
-                : kpiSheetErrorText(outcome.error, null);
-            await this.syncs.upsertDay(portalId, day, SOURCE, {
-                status: error
-                    ? KPI_DAY_SYNC_STATUS.error
-                    : KPI_DAY_SYNC_STATUS.ok,
-                rowsCount: outcome.ok && !error ? outcome.rows : 0,
-                syncedAt: now,
-                error,
-            });
-            const counts = written.summary?.byDay.get(day);
-            if (outcome.ok && written.summary && counts) {
-                await this.syncs.setSheetWriteMark(portalId, day, {
-                    at: now.toISOString(),
-                    updated: counts.updated,
-                    appended: counts.appended,
-                    ms: written.summary.ms,
-                    requests: written.summary.requests,
-                    viaProxy: written.summary.viaProxy,
-                });
+            if (!outcome.ok || written.error) {
+                const error = outcome.ok
+                    ? (written.error ?? '')
+                    : kpiSheetErrorText(outcome.error, null);
+                await this.states.failed(portalId, day, error, now);
+                continue;
             }
+            const counts = written.summary?.byDay.get(day);
+            await this.states.written(
+                portalId,
+                day,
+                outcome.rows,
+                {
+                    at: now.toISOString(),
+                    updated: counts?.updated ?? 0,
+                    appended: counts?.appended ?? 0,
+                    ms: written.summary?.ms ?? 0,
+                    requests: written.summary?.requests ?? 0,
+                    viaProxy: written.summary?.viaProxy ?? false,
+                    ...target,
+                },
+                now,
+            );
         }
     }
 }

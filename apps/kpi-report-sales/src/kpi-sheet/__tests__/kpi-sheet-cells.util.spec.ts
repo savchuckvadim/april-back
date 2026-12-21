@@ -69,7 +69,7 @@ describe('kpiSheetCells', () => {
         });
     });
 
-    it('нет данных — пусто, не 0: телефония не готова, нет плана, нет снимка, нет истории «К исполнению»', () => {
+    it('нет данных — null (не трогать): телефония не готова, нет снимка, нет истории «К исполнению»; нет плана — пусто', () => {
         const cells = kpiSheetCells(
             COLUMNS,
             day({
@@ -81,13 +81,13 @@ describe('kpiSheetCells', () => {
             }),
         );
         expect(Object.fromEntries(cells)).toEqual({
-            'call:all': '',
-            'call:60': '',
-            'air:minutes': '',
+            'call:all': null,
+            'call:60': null,
+            'air:minutes': null,
             'plan:presentations_done': '',
             'ev:presentation_done': 0,
-            'ev:call_due': '',
-            'eod:tasks_open_overdue': '',
+            'ev:call_due': null,
+            'eod:tasks_open_overdue': null,
         });
     });
 

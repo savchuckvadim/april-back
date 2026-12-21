@@ -17,6 +17,8 @@ import { KpiSheetContextReader } from './rows/kpi-sheet-context.reader';
 import { KpiSheetDayDataReader } from './rows/kpi-sheet-day-data.reader';
 import { KpiSheetDayRowsBuilder } from './rows/kpi-sheet-day-rows.builder';
 import { KpiSheetReadinessService } from './rows/kpi-sheet-readiness.service';
+import { KpiSheetDayStateRecorder } from './services/kpi-sheet-day-state.recorder';
+import { KpiSheetDeferral } from './services/kpi-sheet-deferral.service';
 import { KpiSheetLockService } from './services/kpi-sheet-lock.service';
 import { KpiSheetOverdueService } from './services/kpi-sheet-overdue.service';
 import { KpiSheetWriteService } from './services/kpi-sheet-write.service';
@@ -59,6 +61,8 @@ import { KpiSheetWriteService } from './services/kpi-sheet-write.service';
         KpiSheetDayDataReader,
         KpiSheetDayRowsBuilder,
         KpiSheetLockService,
+        KpiSheetDayStateRecorder,
+        KpiSheetDeferral,
         KpiSheetWriteService,
         KpiSheetOverdueService,
         KpiSheetQueueProcessor,

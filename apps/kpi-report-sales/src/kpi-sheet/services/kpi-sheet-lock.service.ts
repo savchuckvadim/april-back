@@ -4,7 +4,6 @@ import { RedisService } from '@/core/redis/redis.service';
 import { KPI_SHEET_LOG_TAG } from '@lib/kpi-sheet';
 import {
     KPI_SHEET_LOCK_POLL_MS,
-    KPI_SHEET_LOCK_PREFIX,
     KPI_SHEET_LOCK_TTL_MS,
     KPI_SHEET_LOCK_WAIT_MS,
 } from '../constants/kpi-sheet-app.const';
@@ -37,11 +36,11 @@ const DEFAULT_WAIT: KpiSheetLockWait = {
 };
 
 /**
- * Свой замок записи портала в Google-таблицу (НЕ замок хранилища: запись
- * строк хранилища не трогает и не должна задерживать дочитку и отчёт):
- * SET NX PX с токеном, TTL 15 минут (запись умершего воркера отпускает
- * сама), снятие — Lua только своим токеном. Две джобы одного портала на
- * разных узлах не пишут лист одновременно: вторая ждёт до 2 минут.
+ * Свои замки записи в Google-таблицу (НЕ замок хранилища: запись строк
+ * хранилища не трогает и не должна задерживать дочитку и отчёт): по
+ * порталу и по цели (таблица + лист). SET NX PX с токеном, TTL 15 минут
+ * (запись умершего воркера отпускает сама), снятие — Lua только своим
+ * токеном. Занято дольше 15 с — null (джоба откладывается).
  */
 @Injectable()
 export class KpiSheetLockService {
@@ -49,12 +48,11 @@ export class KpiSheetLockService {
 
     constructor(private readonly redis: RedisService) {}
 
-    /** Взять замок портала; занят дольше ожидания — null. */
+    /** Взять замок по ключу; занят дольше ожидания — null. */
     async acquire(
-        domain: string,
+        key: string,
         wait: KpiSheetLockWait = DEFAULT_WAIT,
     ): Promise<KpiSheetLock | null> {
-        const key = `${KPI_SHEET_LOCK_PREFIX}:${domain}`;
         const token = randomUUID();
         for (let waited = 0; ; waited += wait.pollMs) {
             const result = await this.redis

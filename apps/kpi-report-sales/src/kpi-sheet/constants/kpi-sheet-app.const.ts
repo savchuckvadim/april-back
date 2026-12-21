@@ -5,8 +5,6 @@
  * дочитки, после которых сегодняшнему дню можно верить.
  */
 import type { AiLocalSlot } from '@lib/sales-ai-analytics';
-import { DAY_STORE_SYNC_OUTCOME } from '../../day-store/lib/day-store-sync.types';
-import type { DayStoreSyncOutcome } from '../../day-store/lib/day-store-sync.types';
 import type { FilterInnerCode } from '../../shared/dto/kpi.dto';
 
 /**
@@ -21,19 +19,40 @@ export const KPI_SHEET_HOURLY_CRON_NAME = 'kpi-google-sheet-hourly';
 export const KPI_SHEET_OVERDUE_SLOT: AiLocalSlot = { hour: 23, minute: 50 };
 export const KPI_SHEET_OVERDUE_CRON_NAME = 'kpi-google-sheet-overdue';
 
+/**
+ * Догоняющий снимок за вчера (если в 23:50 не сняли) — тем же тиком на :50
+ * в 00:50 и 01:50 местного времени, до 02:00 (ревью 21.12, schedule#0).
+ */
+export const KPI_SHEET_OVERDUE_CATCH_UP_SLOTS: readonly AiLocalSlot[] = [
+    { hour: 0, minute: 50 },
+    { hour: 1, minute: 50 },
+];
+
 /** Контекст сообщений о полноте батча счётчиков снимка. */
 export const KPI_SHEET_OVERDUE_BATCH_CONTEXT =
     'Google-таблица: просрочено на конец дня' as const;
 
 /**
- * Замок записи портала в таблицу (свой, не замок хранилища: запись строк
- * хранилища не трогает). TTL с запасом на запись 62 дней; ждущая джоба
- * опрашивает замок до 2 минут.
+ * Замки записи (свои, не замок хранилища: запись строк хранилища не
+ * трогает): по порталу и по цели — таблица + лист (два портала с одним
+ * листом не пишут его одновременно). TTL с запасом на запись 62 дней;
+ * занято — ждём до 15 с, дальше джоба откладывается (`KpiSheetDeferral`),
+ * а не держит очередь.
  */
 export const KPI_SHEET_LOCK_PREFIX = 'kpi-google-sheet:write-lock' as const;
 export const KPI_SHEET_LOCK_TTL_MS = 15 * 60 * 1000;
-export const KPI_SHEET_LOCK_WAIT_MS = 2 * 60 * 1000;
+export const KPI_SHEET_LOCK_WAIT_MS = 15 * 1000;
 export const KPI_SHEET_LOCK_POLL_MS = 5 * 1000;
+
+/** Ключ замка портала. */
+export const kpiSheetPortalLockKey = (domain: string): string =>
+    `${KPI_SHEET_LOCK_PREFIX}:${domain}`;
+
+/** Ключ замка цели записи: таблица и лист. */
+export const kpiSheetTargetLockKey = (
+    spreadsheetId: string,
+    tabName: string,
+): string => `${KPI_SHEET_LOCK_PREFIX}:target:${spreadsheetId}:${tabName}`;
 
 /** Колонки листа, которых нет в отчёте событий: код и подпись. */
 export const KPI_SHEET_EXTRA_COLUMN = {
@@ -66,23 +85,6 @@ export const KPI_SHEET_MERGED_EXCLUDED_CODES = [
     'call_pound',
     'call_act_noresult_fail',
 ] as const satisfies readonly FilterInnerCode[];
-
-/**
- * Исходы дочитки сегодняшнего дня, после которых хранилищу можно верить:
- * прошла, была меньше 5 минут назад, сделана полная загрузка, порции
- * кончились (остальное — следующим часом). У телефонии ещё «лимит
- * времени Битрикса» — данные прежней дочитки.
- */
-export const KPI_SHEET_TODAY_EVENTS_OUTCOMES: readonly DayStoreSyncOutcome[] = [
-    DAY_STORE_SYNC_OUTCOME.ok,
-    DAY_STORE_SYNC_OUTCOME.throttled,
-    DAY_STORE_SYNC_OUTCOME.fullLoad,
-    DAY_STORE_SYNC_OUTCOME.partial,
-];
-export const KPI_SHEET_TODAY_CALLS_OUTCOMES: readonly DayStoreSyncOutcome[] = [
-    ...KPI_SHEET_TODAY_EVENTS_OUTCOMES,
-    DAY_STORE_SYNC_OUTCOME.deferred,
-];
 
 /** Подпись сотрудника без имени в Битриксе. */
 export const kpiSheetUnnamedUser = (userId: number): string =>

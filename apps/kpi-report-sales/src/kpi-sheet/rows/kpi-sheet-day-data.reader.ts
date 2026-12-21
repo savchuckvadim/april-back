@@ -25,7 +25,11 @@ export interface KpiSheetFacts {
     overdue: KpiDayValuesByDay;
     /** Планы по дням; планов нет — null. */
     plans: PlanPeriodResult | null;
-    /** Сотрудники вне ростера с записями или звонками в эти дни. */
+    /**
+     * Сотрудники вне ростера — только ответственные записей «ОП KPI» в эти
+     * дни (уволенные и переведённые продавцы); звонки остальных сотрудников
+     * портала (поддержка, бухгалтерия) строк не дают.
+     */
     extraUserIds: number[];
 }
 
@@ -49,16 +53,18 @@ function groupBy(
     for (const record of records) {
         const day = dayOf(record);
         if (day === null) continue;
-        result.set(day, [...(result.get(day) ?? []), record]);
+        const list = result.get(day);
+        if (list) list.push(record);
+        else result.set(day, [record]);
     }
     return result;
 }
 
 /**
  * Чтение хранилища за дни листа — только база (и план из
- * `PlanPeriodService`): ответственные дней (уволенные и переведённые
- * тоже), записи по дню события, «К исполнению» по дню плана, звонки по
- * дням, снимки просрочек, планы по дням. Запросы — по одному, без
+ * `PlanPeriodService`): ответственные записей дней (уволенные и
+ * переведённые продавцы), записи по дню события, «К исполнению» по дню
+ * плана, звонки ростера и этих людей по дням, снимки просрочек, планы. Запросы — по одному, без
  * параллели.
  */
 @Injectable()
@@ -77,11 +83,9 @@ export class KpiSheetDayDataReader {
         const { portalId } = ctx;
         const { from, to } = rangeOf(input.days);
         const roster = new Set(ctx.roster.map(user => Number(user.ID)));
-        const active = new Set([
-            ...(await this.facts.responsibleIdsOfDays(portalId, from, to)),
-            ...(await this.callFacts.userIdsOfDays(portalId, from, to)),
-        ]);
-        const extraUserIds = [...active].filter(id => !roster.has(id));
+        const extraUserIds = (
+            await this.facts.responsibleIdsOfDays(portalId, from, to)
+        ).filter(id => !roster.has(id));
         const userIds = [...roster, ...extraUserIds];
         const query = { portalId, from, to, responsibleIds: userIds };
         const events = await this.facts.findByEventDays(query);

@@ -181,12 +181,13 @@ describe('KpiSheetDayRowsBuilder', () => {
         const petr = build.table.rows.find(
             row => row.day === '2026-12-19' && row.userId === 8,
         );
-        // Телефония дня готова, звонков нет — 0; план и снимок не заданы — пусто.
+        // Телефония дня готова, звонков нет — 0; плана нет — пусто;
+        // снимка нет — null (существующую ячейку не трогать).
         expect(Object.fromEntries(petr?.cells ?? [])).toEqual({
             'call:all': 0,
             'ev:presentation_done': 0,
             'plan:presentations_done': '',
-            'eod:tasks_open_overdue': '',
+            'eod:tasks_open_overdue': null,
         });
         expect(petr?.userName).toBe('Пётр');
         expect(build.days.get('2026-12-19')).toEqual({ ok: true, rows: 2 });
@@ -207,8 +208,8 @@ describe('KpiSheetDayRowsBuilder', () => {
         expect(ids('2026-12-20')).toEqual([7, 8, 9]);
         const fired = build.table.rows.find(row => row.userId === 9);
         expect(fired?.userName).toBe('Уволенный Сотрудник');
-        // Телефония дня не готова — звонки пустые.
-        expect(fired?.cells.get('call:all')).toBe('');
+        // Телефония дня не готова — звонки null (не трогать).
+        expect(fired?.cells.get('call:all')).toBeNull();
         expect(user.get).toHaveBeenCalledTimes(1);
     });
 
