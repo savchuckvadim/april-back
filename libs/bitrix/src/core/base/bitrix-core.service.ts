@@ -161,11 +161,11 @@ export class BitrixCore {
         const context = getBitrixCallContext();
         const profile = BITRIX_REQUEST_PROFILES[context.callClass];
         const timeoutMs = context.requestTimeoutMs ?? profile.timeoutMs;
-        let retriesLeft =
-            retries ??
-            contextRetries(context.requestRetries) ??
-            profile.retries;
-        const totalAttempts = retriesLeft + 1;
+        /** Явное число повторов (аргумент или контекст) сильнее профиля. */
+        const explicitRetries =
+            retries ?? contextRetries(context.requestRetries) ?? null;
+        let retriesLeft = explicitRetries ?? profile.retries;
+        let totalAttempts = retriesLeft + 1;
         let attempt = 0;
 
         for (;;) {
@@ -217,11 +217,31 @@ export class BitrixCore {
                     : BITRIX_REQUEST_RESULT.error,
                 startedAt,
             );
+            /*
+             * Сбой 5xx («Internal server error» облака) живёт всплесками по
+             * несколько минут, поэтому попыток у него БОЛЬШЕ, чем у прочих
+             * повторяемых сбоев, — но узнаём мы об этом только здесь, после
+             * первой неудачи. Поднимаем бюджет попыток один раз, и только
+             * если число повторов не задано явно вызовом или контекстом.
+             */
+            if (
+                explicitRetries === null &&
+                profile.transientRetries !== undefined &&
+                bitrixRetryKind(failure) === BITRIX_RETRY_KIND.transient
+            ) {
+                const transientTotal = Math.max(
+                    profile.transientRetries,
+                    totalAttempts,
+                );
+                retriesLeft += transientTotal - totalAttempts;
+                totalAttempts = transientTotal;
+            }
             const pauseMs = this.resolveRetryPause(
                 failure,
                 method,
                 retriesLeft,
                 profile,
+                attempt,
             );
             // Тревога — на каждую попытку, с пометкой «будет повтор» или
             // «попытки исчерпаны» (решение владельца 10.11.2026).
@@ -255,6 +275,7 @@ export class BitrixCore {
         method: string,
         retriesLeft: number,
         profile: BitrixRequestProfile,
+        attempt = 1,
     ): number | null {
         if (retriesLeft <= 0) return null;
 
@@ -277,12 +298,20 @@ export class BitrixCore {
                         `${profile.queryLimitPauseMs / 1000}s...`,
                 );
                 return profile.queryLimitPauseMs;
-            case BITRIX_RETRY_KIND.transient:
+            case BITRIX_RETRY_KIND.transient: {
+                // Паузы растут от попытки к попытке: всплеск 500 держится
+                // минутами, и повторять его каждые 10 секунд бессмысленно.
+                const pauses = profile.transientPausesMs;
+                const pause = pauses?.length
+                    ? (pauses[Math.min(attempt, pauses.length) - 1] ??
+                      profile.busyPauseMs)
+                    : profile.busyPauseMs;
                 this.logger.warn(
                     `Bitrix ${String((error as AxiosError).response?.status)} ` +
-                        `on ${method}, retrying in ${profile.busyPauseMs / 1000}s...`,
+                        `on ${method}, retrying in ${pause / 1000}s...`,
                 );
-                return profile.busyPauseMs;
+                return pause;
+            }
             case BITRIX_RETRY_KIND.diskSave:
                 this.logger.warn(
                     `Bitrix Disk could not save a file (${BITRIX_DISK_SAVE_FAILED}) ` +

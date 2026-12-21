@@ -8,7 +8,12 @@ import { BITRIX_CALL_CLASS } from '../../context/bitrix-call-context';
  */
 const profile = BITRIX_REQUEST_PROFILES[BITRIX_CALL_CLASS.interactive];
 const warn = jest.fn();
-const pause = (error: unknown, retriesLeft = 1): number | null =>
+const pause = (
+    error: unknown,
+    retriesLeft = 1,
+    attempt = 1,
+    useProfile: typeof profile = profile,
+): number | null =>
     (
         BitrixCore.prototype as unknown as {
             resolveRetryPause: (
@@ -16,6 +21,7 @@ const pause = (error: unknown, retriesLeft = 1): number | null =>
                 m: string,
                 r: number,
                 p: typeof profile,
+                a: number,
             ) => number | null;
         }
     ).resolveRetryPause.call(
@@ -23,7 +29,8 @@ const pause = (error: unknown, retriesLeft = 1): number | null =>
         error,
         'crm.item.list',
         retriesLeft,
-        profile,
+        useProfile,
+        attempt,
     ) as number | null;
 
 const http = (status: number) => ({ response: { status }, message: 'x' });
@@ -34,9 +41,9 @@ describe('BitrixCore — повтор запроса', () => {
     // garantservisvoronezh 09.11.2026 10:00:05: один 500 на crm.item.list
     // уронил окно холодного обзвона на 85 сделок — повторять обязаны.
     it.each([500, 502, 503, 504])(
-        'HTTP %s — повтор с паузой «портал занят»',
+        'HTTP %s — повтор с первой паузой для 5xx',
         status => {
-            expect(pause(http(status))).toBe(profile.busyPauseMs);
+            expect(pause(http(status))).toBe(profile.transientPausesMs?.[0]);
             expect(warn).toHaveBeenCalledTimes(1);
         },
     );
@@ -47,6 +54,58 @@ describe('BitrixCore — повтор запроса', () => {
 
     it('попытки кончились — не повторяем даже 500', () => {
         expect(pause(http(500), 0)).toBeNull();
+    });
+
+    /*
+     * gsv 21.12.2026: за сутки 25 запросов исчерпали попытки на 500, из них
+     * 4 на ЗАПИСЬ (две сделки, компания и ещё одна сделка). Всплеск 500
+     * держится минутами, поэтому у фона паузы растут, а попыток больше.
+     */
+    describe('всплеск 500 у фоновых вызовов', () => {
+        const background =
+            BITRIX_REQUEST_PROFILES[BITRIX_CALL_CLASS.background];
+
+        it('паузы растут от попытки к попытке', () => {
+            const pauses = background.transientPausesMs ?? [];
+            expect(pauses.length).toBeGreaterThan(1);
+            pauses.forEach((expected, index) => {
+                expect(pause(http(500), 3, index + 1, background)).toBe(
+                    expected,
+                );
+            });
+        });
+
+        it('паузы кончились — держим последнюю, а не возвращаемся к короткой', () => {
+            const pauses = background.transientPausesMs ?? [];
+            const last = pauses[pauses.length - 1];
+            expect(pause(http(500), 3, pauses.length + 5, background)).toBe(
+                last,
+            );
+        });
+
+        it('попыток на 5xx больше, чем на прочие повторяемые сбои', () => {
+            expect(background.transientRetries).toBeGreaterThan(
+                background.retries + 1,
+            );
+        });
+
+        it('суммарное ожидание перекрывает минуту всплеска', () => {
+            const total = (background.transientPausesMs ?? []).reduce(
+                (sum, ms) => sum + ms,
+                0,
+            );
+            expect(total).toBeGreaterThanOrEqual(60_000);
+        });
+
+        it('прочие повторяемые сбои растущих пауз не получают', () => {
+            const timeout = { code: 'ECONNABORTED', message: 'timeout of 1ms' };
+            expect(pause(timeout, 3, 1, background)).toBe(
+                background.timeoutPauseMs,
+            );
+            expect(pause(timeout, 3, 3, background)).toBe(
+                background.timeoutPauseMs,
+            );
+        });
     });
 
     // gsirk 26.11.2026: Диск отказал в сохранении файла, повтор прошёл.

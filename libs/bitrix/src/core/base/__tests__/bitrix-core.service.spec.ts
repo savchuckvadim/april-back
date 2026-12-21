@@ -25,6 +25,15 @@ import { BxAuthType } from '../bx-auth-type.enum';
 
 const DOMAIN = 'portal.bitrix24.ru';
 
+/**
+ * Пауза перед первым повтором после 5xx у интерактивного вызова. У 5xx
+ * своя лестница пауз (всплеск «Internal server error» держится минутами),
+ * поэтому она отличается от паузы «портал занят».
+ */
+const INTERACTIVE_TRANSIENT_PAUSE_MS =
+    BITRIX_REQUEST_PROFILES.interactive.transientPausesMs?.[0] ??
+    BITRIX_REQUEST_PROFILES.interactive.busyPauseMs;
+
 interface PostCall {
     url: string;
     timeout: number | undefined;
@@ -471,9 +480,7 @@ describe('BitrixCore.request', () => {
         const pending = runAsInteractive('route', () =>
             core.request<{ result: number }>('crm.item.list', {}),
         );
-        await jest.advanceTimersByTimeAsync(
-            BITRIX_REQUEST_PROFILES.interactive.busyPauseMs,
-        );
+        await jest.advanceTimersByTimeAsync(INTERACTIVE_TRANSIENT_PAUSE_MS);
         const response = await pending;
 
         expect(response.data).toEqual({ result: 1 });
@@ -508,9 +515,7 @@ describe('BitrixCore.request', () => {
         const assertion = expect(pending).rejects.toMatchObject({
             response: { status: 500 },
         });
-        await jest.advanceTimersByTimeAsync(
-            BITRIX_REQUEST_PROFILES.interactive.busyPauseMs,
-        );
+        await jest.advanceTimersByTimeAsync(INTERACTIVE_TRANSIENT_PAUSE_MS);
         await assertion;
 
         expect(calls).toHaveLength(2);
@@ -523,9 +528,7 @@ describe('BitrixCore.request', () => {
         const pending = runAsInteractive('route', () =>
             core.request('crm.item.list', {}),
         );
-        await jest.advanceTimersByTimeAsync(
-            BITRIX_REQUEST_PROFILES.interactive.busyPauseMs,
-        );
+        await jest.advanceTimersByTimeAsync(INTERACTIVE_TRANSIENT_PAUSE_MS);
         await pending;
 
         expect(alert).toHaveBeenCalledTimes(1);
@@ -546,9 +549,7 @@ describe('BitrixCore.request', () => {
         const assertion = expect(pending).rejects.toMatchObject({
             response: { status: 500 },
         });
-        await jest.advanceTimersByTimeAsync(
-            BITRIX_REQUEST_PROFILES.interactive.busyPauseMs,
-        );
+        await jest.advanceTimersByTimeAsync(INTERACTIVE_TRANSIENT_PAUSE_MS);
         await assertion;
 
         expect(alert).toHaveBeenCalledTimes(2);
