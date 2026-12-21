@@ -199,7 +199,11 @@ export class ERQDTO {
     }
 }
 
-export class RqResponseDto {
+/**
+ * Ответ rq/get_rq. Имя своё: у поставщика (portal-lib/konstructor) есть
+ * RqResponseDto другой формы, и Swagger сводил обе схемы под одно имя.
+ */
+export class GetRqResponseDto {
     constructor(data: ERQDTO) {
         this.rqs = data;
     }

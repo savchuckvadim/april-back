@@ -17,7 +17,7 @@ import {
     StoreRqRequestDto,
     UpdateAddressRequestDto,
 } from './dto/request.dto';
-import { RqResponseDto } from './dto/erq-item.dto';
+import { GetRqResponseDto } from './dto/erq-item.dto';
 import { RqCaseRequestDto, RqCaseResponseDto } from './dto/case.dto';
 import { RqCaseService } from './services/rq-case.service';
 
@@ -49,11 +49,11 @@ export class RqController {
         description:
             'domain (str): domain портала, company_id (int): id компании, iswait (bool): TRUE - внеочереди, FALSE - в очередь',
     })
-    @ApiOkResponse({ type: RqResponseDto })
-    async getRq(@Body() body: GetRqRequestDto): Promise<RqResponseDto> {
+    @ApiOkResponse({ type: GetRqResponseDto })
+    async getRq(@Body() body: GetRqRequestDto): Promise<GetRqResponseDto> {
         const result = await this.getRqUseCase.execute(body);
 
-        return new RqResponseDto(result);
+        return new GetRqResponseDto(result);
     }
 
     @Post('store_rq')
