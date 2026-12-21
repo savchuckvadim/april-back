@@ -123,3 +123,7 @@ export function digestDealSelect(fields: DigestDealFields): string[] {
         ...new Set(uf),
     ];
 }
+
+/** Значение поля сделки строкой: строка или число — как есть, иначе пусто. */
+export const dealText = (raw: unknown): string =>
+    typeof raw === 'string' || typeof raw === 'number' ? String(raw) : '';

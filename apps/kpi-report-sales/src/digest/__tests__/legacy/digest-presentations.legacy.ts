@@ -5,6 +5,7 @@
  * и названий по очереди. Только для тестов, не править: новый загрузчик
  * обязан давать на тех же ответах Битрикса те же числа.
  */
+/* eslint-disable @typescript-eslint/no-base-to-string -- эталон: код как был до 21.12 */
 import type { IsoDate } from '../../../shared/lib/month-segments.util';
 import {
     KPI_DIGEST_BATCH_CONTEXT,

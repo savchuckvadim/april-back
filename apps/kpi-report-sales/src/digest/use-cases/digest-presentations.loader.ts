@@ -15,6 +15,7 @@ import {
     type CursorListResult,
 } from '../lib/digest-cursor-lists.util';
 import {
+    dealText,
     digestDealSelect,
     type DigestDealFields,
 } from '../lib/digest-deal-fields.util';
@@ -178,9 +179,7 @@ export class DigestPresentationsLoader {
             for (const row of result.rows) {
                 // Битрикс молча игнорирует фильтр по неустановленному полю —
                 // повторная проверка воронки отсекает чужие сделки.
-                if (
-                    String(row.CATEGORY_ID ?? '') !== this.fields.presCategoryId
-                )
+                if (dealText(row.CATEGORY_ID) !== this.fields.presCategoryId)
                     continue;
                 rows.set(Number(row.ID), row);
             }
@@ -207,9 +206,7 @@ export class DigestPresentationsLoader {
         remember(modifiedAt, result.rows);
         const sales = result.rows
             .filter(
-                row =>
-                    String(row.CATEGORY_ID ?? '') ===
-                    this.fields.baseCategoryId,
+                row => dealText(row.CATEGORY_ID) === this.fields.baseCategoryId,
             )
             .map(row => mapSaleDeal(row, this.fields))
             .filter(sale => sale.dealId > 0);
@@ -251,7 +248,7 @@ export class DigestPresentationsLoader {
                 const sale = baseId ? byId.get(baseId) : undefined;
                 if (
                     !sale ||
-                    String(row.CATEGORY_ID ?? '') !== this.fields.presCategoryId
+                    dealText(row.CATEGORY_ID) !== this.fields.presCategoryId
                 )
                     continue;
                 const item = mapPresentationDeal(

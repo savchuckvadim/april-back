@@ -8,6 +8,7 @@ import type {
     KpiDigestSaleDto,
 } from '../dto/digest-presentations.dto';
 import { runBatch, type BatchCommand } from '../lib/digest-batch.util';
+import { dealText } from '../lib/digest-deal-fields.util';
 import type { ListElementsApi } from '../lib/digest-page-loader';
 import {
     readRefs,
@@ -33,9 +34,7 @@ function productNamesOf(payload: unknown): string[] {
             ?.productRows ?? [];
     return [
         ...new Set(
-            rows
-                .map(row => String(row.productName ?? '').trim())
-                .filter(Boolean),
+            rows.map(row => dealText(row.productName).trim()).filter(Boolean),
         ),
     ];
 }
