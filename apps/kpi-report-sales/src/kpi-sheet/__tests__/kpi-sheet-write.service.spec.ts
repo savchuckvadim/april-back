@@ -51,6 +51,7 @@ const BUILD: KpiSheetBuild = {
         ['2026-12-19', { ok: true, rows: 1 }],
         ['2026-12-20', { ok: true, rows: 1 }],
     ]),
+    retry: null,
 };
 
 /** Прежняя удачная запись дня (строки и момент остаются при ошибке). */
@@ -156,6 +157,7 @@ describe('KpiSheetWriteService', () => {
             ['2026-12-18', '2026-12-19', '2026-12-20'],
             '2026-12-21',
             NOW,
+            { retryFailedTopUp: true },
         );
         expect(writer.write).toHaveBeenCalledWith(
             {},
@@ -266,6 +268,7 @@ describe('KpiSheetWriteService', () => {
             ['2026-12-18', '2026-12-19', '2026-12-20'],
             '2026-12-21',
             NOW,
+            { retryFailedTopUp: true },
         );
     });
 
@@ -315,5 +318,63 @@ describe('KpiSheetWriteService', () => {
             'база недоступна',
         );
         expect(locks.release).toHaveBeenCalledTimes(2);
+    });
+
+    it('ежечасная сегодняшняя строка — без повтора при неудачной дочитке (повторит следующий час)', async () => {
+        const { service, builder } = setup();
+        await service.run(
+            job({
+                reason: 'today',
+                from: '2026-12-21',
+                to: '2026-12-21',
+                stamp: '2026-12-21:10',
+            }),
+            new Date('2026-12-21T03:30:00.000Z'),
+        );
+        expect(builder.build).toHaveBeenCalledWith(
+            DOMAIN,
+            ['2026-12-21'],
+            '2026-12-21',
+            new Date('2026-12-21T03:30:00.000Z'),
+            { retryFailedTopUp: false },
+        );
+    });
+
+    it('дочитка не удалась (кнопка по старым дням) — готовое записано, остальные дни — повтор джобы с кодом «дочитка не удалась»', async () => {
+        const { service, builder, writer, deferral, syncs } = setup();
+        const retry = {
+            days: ['2026-12-18'],
+            reason: 'дочитка (events) — partial',
+        };
+        builder.build.mockResolvedValueOnce({
+            ...BUILD,
+            days: new Map([
+                ['2026-12-18', { ok: false, error: 'store_top_up_failed' }],
+                ['2026-12-19', { ok: true, rows: 1 }],
+                ['2026-12-20', { ok: true, rows: 1 }],
+            ]),
+            retry,
+        } as KpiSheetBuild);
+        const manual = job({ reason: 'manual' });
+        await service.run(manual, NOW);
+        expect(writer.write).toHaveBeenCalled();
+        expect(syncs.upsertDay).toHaveBeenCalledWith(
+            5n,
+            '2026-12-18',
+            'sheet',
+            expect.objectContaining({
+                status: 'error',
+                error: expect.stringContaining(
+                    'Дочитка хранилища показателей не удалась',
+                ) as string,
+            }),
+        );
+        expect(deferral.defer).toHaveBeenCalledWith(
+            manual,
+            ['2026-12-18'],
+            'дочитка (events) — partial',
+            NOW,
+            'store_top_up_failed',
+        );
     });
 });

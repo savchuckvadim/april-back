@@ -11,16 +11,18 @@ import {
     kpiSheetErrorText,
     kpiSheetRetryJobId,
     kpiSheetWriteJobId,
+    type KpiSheetOwnErrorCode,
     type KpiSheetWriteJob,
 } from '@lib/kpi-sheet';
 import { KpiSheetDayStateRecorder } from './kpi-sheet-day-state.recorder';
 
 /**
  * Запись сейчас нельзя (портал или лист пишет другая джоба, хранилище
- * держит перечитка) — задача не теряется (ревью 21.12, schedule#2 и
- * rows#3): та же джоба ставится заново через 5 минут, не больше 3 раз; после
- * — ошибка «портал занят» у дней задачи (прежние числа и момент записи
- * остаются) и тревога.
+ * держит перечитка, дочитка не удалась) — задача не теряется (ревью 21.12,
+ * schedule#2, rows#3, numbers#0): та же джоба ставится заново через 5
+ * минут, не больше 3 раз; после — ошибка у дней (код `code`: «портал
+ * занят» или «дочитка не удалась»; прежние числа и момент записи остаются)
+ * и тревога.
  */
 @Injectable()
 export class KpiSheetDeferral {
@@ -38,6 +40,7 @@ export class KpiSheetDeferral {
         days: readonly string[],
         reason: string,
         now: Date,
+        code: KpiSheetOwnErrorCode = KPI_SHEET_ERROR.portalBusy,
     ): Promise<void> {
         const retry = (job.retry ?? 0) + 1;
         const baseJobId = kpiSheetWriteJobId(job);
@@ -59,7 +62,8 @@ export class KpiSheetDeferral {
             return;
         }
         const portalId = await this.portals.requirePortalId(job.domain);
-        const text = `${kpiSheetErrorText(KPI_SHEET_ERROR.portalBusy, null)} Причина: ${reason}.`;
+        const { attempts, delayMs } = KPI_SHEET_BUSY_RETRY;
+        const text = `${kpiSheetErrorText(code, null)} Запись повторялась ${attempts} раза через ${delayMs / 60_000} мин и не прошла (${reason}) — запишите дни ещё раз кнопкой «Записать сейчас».`;
         for (const day of days) {
             await this.states.failed(portalId, day, text, now);
         }

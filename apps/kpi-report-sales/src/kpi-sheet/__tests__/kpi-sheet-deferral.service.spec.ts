@@ -76,12 +76,38 @@ describe('KpiSheetDeferral', () => {
         expect(states.failed).toHaveBeenCalledWith(
             5n,
             '2026-12-19',
-            expect.stringContaining('Причина: хранилище перечитывается.'),
+            expect.stringMatching(
+                /^Портал занят .* Запись повторялась 3 раза через 5 мин и не прошла \(хранилище перечитывается\) — запишите дни ещё раз кнопкой «Записать сейчас»\.$/,
+            ),
             NOW,
         );
         expect(error).toHaveBeenCalledWith(
             expect.stringContaining('после 3 повторов'),
             { telegram: true, domain: DOMAIN },
         );
+    });
+
+    it('дочитка не удалась после повторов — ошибка «дочитка не удалась» у дней задачи и тревога', async () => {
+        const { deferral, dispatcher, states, error } = setup();
+        await deferral.defer(
+            job(3),
+            ['2026-12-19'],
+            'дочитка (events) — partial',
+            NOW,
+            'store_top_up_failed',
+        );
+        expect(dispatcher.dispatch).not.toHaveBeenCalled();
+        expect(states.failed).toHaveBeenCalledWith(
+            5n,
+            '2026-12-19',
+            expect.stringMatching(
+                /^Дочитка хранилища показателей не удалась.*не прошла \(дочитка \(events\) — partial\)/,
+            ),
+            NOW,
+        );
+        expect(error).toHaveBeenCalledWith(expect.any(String), {
+            telegram: true,
+            domain: DOMAIN,
+        });
     });
 });

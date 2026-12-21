@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { GoogleSheetsClient } from '@lib/google-sheets';
 import { KpiDayStorePortalResolver } from '@lib/kpi-day-store';
 import {
+    KPI_SHEET_ERROR,
     KPI_SHEET_LOG_TAG,
     KPI_SHEET_WRITE_REASON,
     kpiSheetErrorCodeOf,
@@ -48,7 +49,9 @@ interface KpiSheetTarget {
  * (таблица + лист), дни (будущие — мимо), строки из хранилища, запись,
  * состояние каждого дня и строка журнала: дни, строк обновлено/дописано,
  * мс, запросов к Google, через прокси ли. Портал занят (замок, перечитка
- * хранилища) — джоба откладывается (`KpiSheetDeferral`), а не теряется.
+ * хранилища) — джоба откладывается (`KpiSheetDeferral`), а не теряется;
+ * дочитка не удалась — записывается то, чему верим, а джоба повторяется
+ * (кроме ежечасной сегодняшней строки: её повторит следующий час).
  * Сбой Google — ошибка дней по-русски, джоба не падает.
  */
 @Injectable()
@@ -93,7 +96,7 @@ export class KpiSheetWriteService {
             return;
         }
         try {
-            await this.writeDays(domain, target, days, now);
+            await this.writeDays(job, target, days, now);
         } catch (error) {
             if (!(error instanceof KpiSheetDeferredError)) throw error;
             await this.deferral.defer(job, days, error.reason, now);
@@ -103,17 +106,19 @@ export class KpiSheetWriteService {
     }
 
     private async writeDays(
-        domain: string,
+        job: KpiSheetWriteJob,
         target: KpiSheetTarget,
         days: readonly string[],
         now: Date,
     ): Promise<void> {
+        const { domain } = job;
         const portalId = await this.portals.requirePortalId(domain);
         const build = await this.builder.build(
             domain,
             days,
             portalToday(domain, now),
             now,
+            { retryFailedTopUp: job.reason !== KPI_SHEET_WRITE_REASON.today },
         );
         const written = await this.write(domain, target, build);
         await this.record(portalId, build, written, target, now);
@@ -121,6 +126,15 @@ export class KpiSheetWriteService {
         this.logger.log(
             `${KPI_SHEET_LOG_TAG} ${kpiSheetLogLine(domain, days, skipped, written.summary)}`,
         );
+        if (build.retry) {
+            await this.deferral.defer(
+                job,
+                build.retry.days,
+                build.retry.reason,
+                now,
+                KPI_SHEET_ERROR.topUpFailed,
+            );
+        }
     }
 
     /** Замки портала и цели записи; любой занят — null (свои сняты). */

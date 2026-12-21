@@ -13,6 +13,8 @@ import type { KpiSheetColumnSpec } from '../types/kpi-sheet-app.type';
 
 const DOMAIN = 'alfacentr.bitrix24.ru';
 const TODAY = '2026-12-21';
+const NOW = new Date('2026-12-20T22:00:00.000Z');
+const RETRY = { retryFailedTopUp: true };
 
 /** Отчёт с одной колонкой — «Проведена презентация». */
 const presentation = {
@@ -75,7 +77,14 @@ const fact = (responsibleId: number, eventDay: string): KpiEventFactRecord => ({
     dealId: null,
 });
 
-const setup = (options: { storeEnabled?: boolean; ready?: string[] } = {}) => {
+const setup = (
+    options: {
+        storeEnabled?: boolean;
+        ready?: string[];
+        retry?: { days: string[]; reason: string };
+    } = {},
+) => {
+    const retry = options.retry;
     const ctx = {
         domain: DOMAIN,
         portalId: 1n,
@@ -127,18 +136,20 @@ const setup = (options: { storeEnabled?: boolean; ready?: string[] } = {}) => {
     const contexts = { read: jest.fn(() => Promise.resolve(ctx)) };
     const readiness = {
         check: jest.fn((_d: string, _p: bigint, days: readonly string[]) =>
-            Promise.resolve(
-                new Map(
+            Promise.resolve({
+                days: new Map(
                     days.map(day => [
                         day,
                         {
                             events: ready.has(day),
+                            notReady: ready.has(day) ? null : 'day_not_ready',
                             calls: day === '2026-12-19',
                             dueReady: true,
                         },
                     ]),
                 ),
-            ),
+                retry: retry ?? null,
+            }),
         ),
     };
     const data = { read: jest.fn(() => Promise.resolve(facts)) };
@@ -158,7 +169,7 @@ const setup = (options: { storeEnabled?: boolean; ready?: string[] } = {}) => {
         data as never,
         pbx as never,
     );
-    return { builder, data, user, pbx };
+    return { builder, data, user, pbx, readiness };
 };
 
 describe('KpiSheetDayRowsBuilder', () => {
@@ -168,6 +179,8 @@ describe('KpiSheetDayRowsBuilder', () => {
             DOMAIN,
             ['2026-12-19', '2026-12-20'],
             TODAY,
+            NOW,
+            RETRY,
         );
         const anna = build.table.rows.find(
             row => row.day === '2026-12-19' && row.userId === 7,
@@ -199,6 +212,8 @@ describe('KpiSheetDayRowsBuilder', () => {
             DOMAIN,
             ['2026-12-19', '2026-12-20'],
             TODAY,
+            NOW,
+            RETRY,
         );
         const ids = (day: string) =>
             build.table.rows
@@ -219,6 +234,8 @@ describe('KpiSheetDayRowsBuilder', () => {
             DOMAIN,
             ['2026-12-19', '2026-12-20'],
             TODAY,
+            NOW,
+            RETRY,
         );
         expect(build.days.get('2026-12-19')).toEqual({
             ok: false,
@@ -232,7 +249,13 @@ describe('KpiSheetDayRowsBuilder', () => {
 
     it('хранилище выключено — все дни с причиной, ничего не читается', async () => {
         const { builder, data } = setup({ storeEnabled: false });
-        const build = await builder.build(DOMAIN, ['2026-12-20'], TODAY);
+        const build = await builder.build(
+            DOMAIN,
+            ['2026-12-20'],
+            TODAY,
+            NOW,
+            RETRY,
+        );
         expect(build.table.rows).toEqual([]);
         expect(build.days.get('2026-12-20')).toEqual({
             ok: false,
@@ -254,6 +277,54 @@ describe('KpiSheetDayRowsBuilder', () => {
         ).toBe('Пётр');
         expect(kpiSheetUserName({ ID: '9', NAME: ' ', LAST_NAME: '' })).toBe(
             'Сотрудник 9',
+        );
+    });
+
+    it('дочитка не удалась — повтор из готовности передаётся в сборку, готовые дни собраны', async () => {
+        const retry = {
+            days: ['2026-12-19'],
+            reason: 'дочитка (events) — partial',
+        };
+        const { builder, data } = setup({ ready: ['2026-12-20'], retry });
+        const build = await builder.build(
+            DOMAIN,
+            ['2026-12-19', '2026-12-20'],
+            TODAY,
+            NOW,
+            RETRY,
+        );
+        expect(build.retry).toEqual(retry);
+        expect(build.days.get('2026-12-20')).toEqual({ ok: true, rows: 3 });
+        expect(data.read).toHaveBeenCalledWith(
+            expect.anything(),
+            expect.objectContaining({ days: ['2026-12-20'] }),
+        );
+        const none = setup({ ready: [], retry });
+        expect(
+            (
+                await none.builder.build(
+                    DOMAIN,
+                    ['2026-12-19'],
+                    TODAY,
+                    NOW,
+                    RETRY,
+                )
+            ).retry,
+        ).toEqual(retry);
+    });
+
+    it('параметры готовности уходят в проверку как есть', async () => {
+        const { builder, readiness } = setup();
+        await builder.build(DOMAIN, ['2026-12-20'], TODAY, NOW, {
+            retryFailedTopUp: false,
+        });
+        expect(readiness.check).toHaveBeenCalledWith(
+            DOMAIN,
+            1n,
+            ['2026-12-20'],
+            TODAY,
+            NOW,
+            { retryFailedTopUp: false },
         );
     });
 });

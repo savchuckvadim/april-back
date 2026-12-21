@@ -25,6 +25,8 @@ import {
 import {
     KpiSheetReadinessService,
     type KpiSheetDayReadiness,
+    type KpiSheetReadinessOptions,
+    type KpiSheetTopUpRetry,
 } from './kpi-sheet-readiness.service';
 import { KpiSheetUserNamesReader } from './kpi-sheet-user-names.reader';
 
@@ -37,6 +39,8 @@ export type KpiSheetDayOutcome =
 export interface KpiSheetBuild {
     table: KpiSheetTable;
     days: Map<string, KpiSheetDayOutcome>;
+    /** Дочитка не удалась — эти дни повторить джобой; нет — null. */
+    retry: KpiSheetTopUpRetry | null;
 }
 
 /** «Имя Фамилия»; пусто — «Сотрудник <id>» (без «undefined»). */
@@ -99,13 +103,15 @@ export class KpiSheetDayRowsBuilder {
         domain: string,
         days: readonly string[],
         today: string,
-        now: Date = new Date(),
+        now: Date,
+        options: KpiSheetReadinessOptions,
     ): Promise<KpiSheetBuild> {
         const ctx = await this.contexts.read(domain);
         const outcomes = new Map<string, KpiSheetDayOutcome>();
-        const empty = {
+        const empty: KpiSheetBuild = {
             table: { columns: ctx.columns, rows: [] },
             days: outcomes,
+            retry: null,
         };
         if (!ctx.storeEnabled) {
             for (const day of days) {
@@ -116,12 +122,13 @@ export class KpiSheetDayRowsBuilder {
             }
             return empty;
         }
-        const ready = await this.readiness.check(
+        const { days: ready, retry } = await this.readiness.check(
             domain,
             ctx.portalId,
             days,
             today,
             now,
+            options,
         );
         const readyDays = days.filter(day => ready.get(day)?.events);
         for (const day of days) {
@@ -133,7 +140,7 @@ export class KpiSheetDayRowsBuilder {
                 });
             }
         }
-        if (!readyDays.length) return empty;
+        if (!readyDays.length) return { ...empty, retry };
         const facts = await this.data.read(ctx, {
             days: readyDays,
             callDays: readyDays.filter(day => ready.get(day)?.calls),
@@ -152,7 +159,11 @@ export class KpiSheetDayRowsBuilder {
             rows.push(...dayRows);
             outcomes.set(day, { ok: true, rows: dayRows.length });
         }
-        return { table: { columns: ctx.columns, rows }, days: outcomes };
+        return {
+            table: { columns: ctx.columns, rows },
+            days: outcomes,
+            retry,
+        };
     }
 
     /** Ростер и сотрудники вне его (имена — из Битрикса, если есть такие). */

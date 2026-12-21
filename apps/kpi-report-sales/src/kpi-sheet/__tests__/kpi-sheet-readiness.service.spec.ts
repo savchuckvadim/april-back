@@ -81,6 +81,14 @@ const setup = (
 const history = (to: string): KpiDaySyncState[] =>
     enumerateIsoDays('2026-09-01', to).map(day => nightly(day, 'events'));
 
+/** Ночь и кнопка — повтор при неудачной дочитке; ежечасная строка — нет. */
+const RETRY = { retryFailedTopUp: true };
+const HOURLY = { retryFailedTopUp: false };
+
+/** Полночь 21.12 по Новосибирску — 20.12 17:00 UTC. */
+const AFTER_MIDNIGHT = '2026-12-20T19:30:00.000Z';
+const BEFORE_MIDNIGHT = '2026-12-20T16:30:00.000Z';
+
 describe('KpiSheetReadinessService', () => {
     it('прошлые дни: полная загрузка после конца дня — готов; до конца или ошибка — нет; одна дочитка событий за запуск', async () => {
         const events = [
@@ -100,19 +108,21 @@ describe('KpiSheetReadinessService', () => {
             ['2026-12-19', '2026-12-20'],
             TODAY,
             NOW,
+            RETRY,
         );
-        expect(result.get('2026-12-19')).toEqual({
+        expect(result.days.get('2026-12-19')).toEqual({
             events: true,
             notReady: null,
             calls: true,
             dueReady: true,
         });
-        expect(result.get('2026-12-20')).toEqual({
+        expect(result.days.get('2026-12-20')).toEqual({
             events: false,
             notReady: 'day_not_ready',
             calls: false,
             dueReady: true,
         });
+        expect(result.retry).toBeNull();
         expect(topUps.topUp).toHaveBeenCalledTimes(1);
         expect(topUps.topUp).toHaveBeenCalledWith(DOMAIN, { noLockWait: true });
         // Сегодня не пишется — звонки не дочитываются.
@@ -132,8 +142,9 @@ describe('KpiSheetReadinessService', () => {
             ['2026-12-19'],
             TODAY,
             NOW,
+            RETRY,
         );
-        expect(result.get('2026-12-19')).toEqual(
+        expect(result.days.get('2026-12-19')).toEqual(
             expect.objectContaining({ events: true, calls: false }),
         );
     });
@@ -149,8 +160,9 @@ describe('KpiSheetReadinessService', () => {
             ['2026-12-19'],
             TODAY,
             NOW,
+            RETRY,
         );
-        expect(result.get('2026-12-19')?.dueReady).toBe(false);
+        expect(result.days.get('2026-12-19')?.dueReady).toBe(false);
     });
 
     it('сегодня: throttled после удачной дочитки — верим; звонки с ошибкой — колонки звонков не трогаем', async () => {
@@ -162,20 +174,28 @@ describe('KpiSheetReadinessService', () => {
                 attempts: { topup: '2026-12-21T07:58:00.000Z' },
             },
         );
-        const result = await service.check(DOMAIN, 1n, [TODAY], TODAY, NOW);
+        const result = await service.check(
+            DOMAIN,
+            1n,
+            [TODAY],
+            TODAY,
+            NOW,
+            RETRY,
+        );
         expect(topUps.topUp).toHaveBeenCalledWith(DOMAIN, { noLockWait: true });
         expect(callsTopUps.topUp).toHaveBeenCalledWith(DOMAIN, {
             noLockWait: true,
         });
-        expect(result.get(TODAY)).toEqual({
+        expect(result.days.get(TODAY)).toEqual({
             events: true,
             notReady: null,
             calls: false,
             dueReady: true,
         });
+        expect(result.retry).toBeNull();
     });
 
-    it('throttled, но последняя попытка упала (или удачной сегодня не было) — не верим', async () => {
+    it('throttled, но последняя попытка упала (или удачной сегодня не было) — сегодня не верим', async () => {
         const failedLast = setup(history('2026-12-20'), [], {
             outcomes: { events: 'throttled' },
             attempts: {
@@ -186,50 +206,139 @@ describe('KpiSheetReadinessService', () => {
         const result = await failedLast.service.check(
             DOMAIN,
             1n,
-            [TODAY, '2026-12-20'],
+            [TODAY],
             TODAY,
             NOW,
+            HOURLY,
         );
-        expect(result.get(TODAY)).toEqual(
+        expect(result.days.get(TODAY)).toEqual(
             expect.objectContaining({
                 events: false,
                 notReady: 'store_top_up_failed',
             }),
         );
-        // Не верим дочитке — и прошлым дням тоже: правки прошлых записей не дочитаны.
-        expect(result.get('2026-12-20')?.events).toBe(false);
         const noSuccess = setup(history('2026-12-20'), [], {
             outcomes: { events: 'throttled' },
         });
         expect(
             (
-                await noSuccess.service.check(DOMAIN, 1n, [TODAY], TODAY, NOW)
-            ).get(TODAY)?.events,
+                await noSuccess.service.check(
+                    DOMAIN,
+                    1n,
+                    [TODAY],
+                    TODAY,
+                    NOW,
+                    HOURLY,
+                )
+            ).days.get(TODAY)?.events,
         ).toBe(false);
     });
 
     it.each(['partial', 'deferred', 'error', 'locked', 'unavailable'])(
-        'дочитка %s — не готово, строки не трогаются',
+        'ежечасная сегодняшняя строка, дочитка %s — не готово, без повтора (повторит следующий час)',
         async outcome => {
             const { service } = setup(history('2026-12-20'), [], {
                 outcomes: { events: outcome },
             });
-            const result = await service.check(DOMAIN, 1n, [TODAY], TODAY, NOW);
-            expect(result.get(TODAY)).toEqual(
+            const result = await service.check(
+                DOMAIN,
+                1n,
+                [TODAY],
+                TODAY,
+                NOW,
+                HOURLY,
+            );
+            expect(result.days.get(TODAY)).toEqual(
                 expect.objectContaining({
                     events: false,
                     notReady: 'store_top_up_failed',
                 }),
             );
+            expect(result.retry).toBeNull();
         },
     );
+
+    it('ночь, дочитка упала, полные загрузки дней — после местной полуночи (ночная перечитка) — дни пишутся, повтора нет', async () => {
+        const events = [
+            ...history('2026-12-17'),
+            state('2026-12-18', 'events', AFTER_MIDNIGHT),
+            state('2026-12-19', 'events', AFTER_MIDNIGHT),
+            state('2026-12-20', 'events', AFTER_MIDNIGHT),
+        ];
+        const { service } = setup(events, [], {
+            outcomes: { events: 'error' },
+        });
+        const result = await service.check(
+            DOMAIN,
+            1n,
+            ['2026-12-18', '2026-12-19', '2026-12-20'],
+            TODAY,
+            NOW,
+            RETRY,
+        );
+        expect([...result.days.values()].map(day => day.events)).toEqual([
+            true,
+            true,
+            true,
+        ]);
+        expect(result.retry).toBeNull();
+    });
+
+    it.each(['error', 'partial', 'deferred', 'unavailable', 'locked'])(
+        'кнопка по старым дням, дочитка %s — старым дням не верим, повтор джобы с причиной; свежий день пишется',
+        async outcome => {
+            const events = [
+                ...history('2026-11-30'),
+                state('2026-12-01', 'events', '2026-12-02T19:30:00.000Z'),
+                state('2026-12-02', 'events', BEFORE_MIDNIGHT),
+                state('2026-12-20', 'events', AFTER_MIDNIGHT),
+            ];
+            const { service } = setup(events, [], {
+                outcomes: { events: outcome },
+            });
+            const result = await service.check(
+                DOMAIN,
+                1n,
+                ['2026-12-01', '2026-12-02', '2026-12-20'],
+                TODAY,
+                NOW,
+                RETRY,
+            );
+            expect(result.days.get('2026-12-01')).toEqual(
+                expect.objectContaining({
+                    events: false,
+                    notReady: 'store_top_up_failed',
+                }),
+            );
+            expect(result.days.get('2026-12-20')?.events).toBe(true);
+            expect(result.retry).toEqual({
+                days: ['2026-12-01', '2026-12-02'],
+                reason: `дочитка (events) — ${outcome}`,
+            });
+        },
+    );
+
+    it('кнопка с сегодняшним днём, дочитка упала — сегодня в повторе', async () => {
+        const { service } = setup(history('2026-12-20'), [], {
+            outcomes: { events: 'partial' },
+        });
+        const result = await service.check(
+            DOMAIN,
+            1n,
+            [TODAY],
+            TODAY,
+            NOW,
+            RETRY,
+        );
+        expect(result.retry?.days).toEqual([TODAY]);
+    });
 
     it('замок записи хранилища занят (busy) — отложить запуск', async () => {
         const { service } = setup(history('2026-12-20'), [], {
             outcomes: { events: 'busy' },
         });
         await expect(
-            service.check(DOMAIN, 1n, [TODAY], TODAY, NOW),
+            service.check(DOMAIN, 1n, [TODAY], TODAY, NOW, RETRY),
         ).rejects.toBeInstanceOf(KpiSheetDeferredError);
     });
 
@@ -242,7 +351,7 @@ describe('KpiSheetReadinessService', () => {
                 },
             });
             const error = await service
-                .check(DOMAIN, 1n, ['2026-12-20'], TODAY, NOW)
+                .check(DOMAIN, 1n, ['2026-12-20'], TODAY, NOW, RETRY)
                 .catch((e: unknown) => e);
             expect(error).toBeInstanceOf(KpiSheetDeferredError);
             expect((error as KpiSheetDeferredError).reason).toContain(
@@ -255,13 +364,15 @@ describe('KpiSheetReadinessService', () => {
             holder: { kind: 'topup', startedAt: NOW },
         });
         await expect(
-            short.service.check(DOMAIN, 1n, ['2026-12-20'], TODAY, NOW),
-        ).resolves.toBeInstanceOf(Map);
+            short.service.check(DOMAIN, 1n, ['2026-12-20'], TODAY, NOW, RETRY),
+        ).resolves.toEqual(expect.objectContaining({ retry: null }));
     });
 
     it('дней нет — ничего не читается', async () => {
         const { service, topUps, syncs } = setup([], []);
-        expect((await service.check(DOMAIN, 1n, [], TODAY, NOW)).size).toBe(0);
+        const result = await service.check(DOMAIN, 1n, [], TODAY, NOW, RETRY);
+        expect(result.days.size).toBe(0);
+        expect(result.retry).toBeNull();
         expect(topUps.topUp).not.toHaveBeenCalled();
         expect(syncs.listRange).not.toHaveBeenCalled();
     });
