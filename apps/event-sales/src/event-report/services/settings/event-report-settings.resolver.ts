@@ -178,6 +178,19 @@ export class EventReportSettingsResolver {
     }
 
     /**
+     * Обязательный источник продажи (`require_sale_source`, по умолчанию
+     * ВЫКЛ). Настройки недоступны — не обязателен: правка признаков не
+     * должна вставать из-за упавшего сервиса настроек.
+     */
+    async requireSaleSource(domain: string): Promise<boolean> {
+        const settings = await this.read(
+            domain,
+            'источник продажи не обязателен',
+        );
+        return settings?.requireSaleSource === true;
+    }
+
+    /**
      * Рубильник автопризнаков по истории клиента
      * (`kpi_history_signs_enabled`, по умолчанию ВЫКЛ): недоступные настройки
      * — выключено, история не читается.

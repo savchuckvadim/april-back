@@ -53,6 +53,8 @@ const FRONT_DEFAULTS: Record<string, boolean | number | string> = {
     // Признаки событий и обязательный тип клиента (10.12.2026).
     eventTags: '',
     requireClientType: false,
+    // Обязательный источник продажи (21.12.2026).
+    requireSaleSource: false,
     taskGroupId: 1,
     bossId: 1,
 };

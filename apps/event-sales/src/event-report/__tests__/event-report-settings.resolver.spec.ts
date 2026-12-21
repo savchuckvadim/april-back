@@ -93,6 +93,18 @@ describe('EventReportSettingsResolver', () => {
         ).toEqual([]);
     });
 
+    it('обязательный источник продажи: только настоящее «да»; недоступные настройки — не обязателен', async () => {
+        expect(
+            await makeResolver({ requireSaleSource: true }).requireSaleSource(
+                'd',
+            ),
+        ).toBe(true);
+        expect(await makeResolver({}).requireSaleSource('d')).toBe(false);
+        expect(
+            await makeResolver(new Error('redis down')).requireSaleSource('d'),
+        ).toBe(false);
+    });
+
     it('автопризнаки по истории: только настоящее «да»; по умолчанию и при недоступных настройках — выключено', async () => {
         expect(
             await makeResolver({

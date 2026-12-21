@@ -1,6 +1,7 @@
 import {
     AUTO_EVENT_TAG_CODE,
     EventTagDefinition,
+    eventSignTags,
     eventTagAppliesTo,
     isAutoEventTagCode,
 } from '@lib/portal-lib/store/app-settings/lib/event-tags.const';
@@ -16,6 +17,7 @@ import type { EventReportContext } from '../context/event-report.context';
 import { EEventReportEntityType } from '../init/event-report-init.types';
 import type { KpiScenario } from './event-report-kpi-payload.builder';
 import type { EventReportKpiHistorySigns } from './history/kpi-history.types';
+import { reportSaleSource } from '../sale-source/sale-source';
 
 /**
  * Признаки записи KPI и «ОП История» (задача «Отчёт alfacentr», 10.12.2026):
@@ -179,9 +181,24 @@ export function uniqueRecordTags(
 }
 
 /**
- * Коды признаков записи: отмеченные менеджером (только из каталога портала
- * и только если тип события записи входит в `types` признака) плюс
- * автоматические: «Взят в работу» на одной записи «состоялся» отчёта
+ * Источник продажи на записи: только на финальной записи «Продажа» и без
+ * гейта по типу события (у быстрого итога без дела типа нет, а источник
+ * обязан доехать). Запись звонка и план источник не несут — иначе
+ * «Продажа, в т. ч. …» и «Звонок, в т. ч. …» посчитали бы его дважды.
+ */
+function saleSourceRecordTag(
+    ctx: EventReportContext,
+    scenario: KpiScenario,
+): string | null {
+    return scenario === 'final' ? reportSaleSource(ctx).code : null;
+}
+
+/**
+ * Коды признаков записи: отмеченные менеджером обычные признаки (только из
+ * каталога портала и только если тип события записи входит в `types`
+ * признака), источник продажи на финале продажи
+ * ({@link saleSourceRecordTag}) плюс автоматические: «Взят в работу» на
+ * одной записи «состоялся» отчёта
  * ({@link takenToWorkRecordScenario}; холодная работа или компания, новая
  * для менеджера по истории) и «На решение» на записи
  * плана «Звонок по решению» (первый в заходе по истории сделки). Нет ни
@@ -195,13 +212,15 @@ export function kpiRecordTags(
     const eventType = recordEventType(ctx, scenario);
     const chosen = new Set(ctx.dto.report?.tags ?? []);
     const tags = eventType
-        ? ctx.kpiSigns.tagCatalog
+        ? eventSignTags(ctx.kpiSigns.tagCatalog)
               .filter(
                   tag =>
                       chosen.has(tag.code) && eventTagAppliesTo(tag, eventType),
               )
               .map(tag => tag.code)
         : [];
+    const saleSource = saleSourceRecordTag(ctx, scenario);
+    if (saleSource) tags.push(saleSource);
     const history = ctx.kpiSigns.history;
     if (
         action === 'done' &&
