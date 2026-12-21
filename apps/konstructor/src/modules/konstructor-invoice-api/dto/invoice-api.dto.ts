@@ -6,6 +6,7 @@ import {
     InvoiceSetKind,
     InvoiceStatus,
 } from '@app/konstructor/modules/konstructor-invoice';
+import { InvoicePayLinkDto } from './invoice-pay-link.dto';
 
 /** Список счетов сделки (и варианта) для вкладки «Счета» конструктора. */
 export class KonstructorInvoiceListDto {
@@ -321,6 +322,40 @@ export class KonstructorInvoiceItemDto {
         example: false,
     })
     canRemove: boolean;
+
+    @ApiProperty({
+        description:
+            'Ссылка на оплату счёта, если её уже создавали; иначе null. ' +
+            'Поле заполнено, пока на портале включена настройка «Ссылка на ' +
+            'оплату счёта для физлиц».',
+        type: InvoicePayLinkDto,
+        nullable: true,
+    })
+    payLink: InvoicePayLinkDto | null;
+
+    @ApiProperty({
+        description:
+            'Можно ли показать кнопку «Ссылка на оплату»: настройка портала ' +
+            'включена, клиент — физлицо, статус «выдан» или «частично ' +
+            'оплачен», версия актуальная, поставщик сопоставлен с ' +
+            'организацией сервера оплат, остаток больше нуля.',
+        type: Boolean,
+        example: true,
+    })
+    payLinkAvailable: boolean;
+}
+
+/** Ответ аннулирования: счёт и предупреждения. */
+export class KonstructorInvoiceCancelResponseDto extends KonstructorInvoiceItemDto {
+    @ApiProperty({
+        description:
+            'Предупреждения. Если по счёту выдана ссылка на оплату, она ' +
+            'продолжает работать: менеджер предупреждает клиента. Пустой ' +
+            'массив, если предупреждений нет.',
+        type: [String],
+        example: [],
+    })
+    warnings: string[];
 }
 
 /** Счета сделки: свежие первыми, все версии. */

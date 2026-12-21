@@ -785,6 +785,24 @@ describe('KonstructorInvoiceGenerateUseCase', () => {
             expect(result.warnings).toEqual([]);
         });
 
+        it('аннулируемый счёт со ссылкой на оплату: предупреждение, что ссылка работает', async () => {
+            const ctx = await setup();
+            ctx.journal.findByDeal.mockResolvedValue(inDeal(old()));
+            (ctx.journal as Record<string, unknown>).payLinkedIds = jest
+                .fn()
+                .mockResolvedValue(new Set([OLD]));
+
+            const result = await ctx.useCase.execute(
+                makeDto({ cancelInvoiceIds: [OLD] }),
+                '447',
+            );
+
+            expect(ctx.journal.cancel).toHaveBeenCalledWith(OLD, 447);
+            expect(result.warnings).toEqual([
+                'По счёту № 112-500 выдана ссылка на оплату, она продолжает работать: предупредите клиента.',
+            ]);
+        });
+
         it('новый счёт записан в журнал не целиком: прежние не аннулируются', async () => {
             const ctx = await setup({
                 documents: [

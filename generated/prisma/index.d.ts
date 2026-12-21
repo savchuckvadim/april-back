@@ -203,6 +203,15 @@ export type Portal = $Result.DefaultSelection<Prisma.$PortalPayload>
  */
 export type KonstructorInvoice = $Result.DefaultSelection<Prisma.$KonstructorInvoicePayload>
 /**
+ * Model KonstructorInvoicePayLink
+ * Ссылка на оплату счёта физлица на сервере оплат (миграция 2026_12_21_120000).
+ * 
+ * Одна строка на версию счёта и сервис ссылок: повторный запрос того же
+ * счёта обновляет её (почта, ответ сервиса). external_id — id версии счёта
+ * в журнале: по нему сервис оплат возвращает ту же ссылку при повторе.
+ */
+export type KonstructorInvoicePayLink = $Result.DefaultSelection<Prisma.$KonstructorInvoicePayLinkPayload>
+/**
  * Model OnecPayment
  * Оплата или отмена оплаты, пришедшая из 1С (миграция 2026_12_05_120000).
  * 
@@ -1406,6 +1415,16 @@ export class PrismaClient<
     * ```
     */
   get konstructorInvoice(): Prisma.KonstructorInvoiceDelegate<ExtArgs, ClientOptions>;
+
+  /**
+   * `prisma.konstructorInvoicePayLink`: Exposes CRUD operations for the **KonstructorInvoicePayLink** model.
+    * Example usage:
+    * ```ts
+    * // Fetch zero or more KonstructorInvoicePayLinks
+    * const konstructorInvoicePayLinks = await prisma.konstructorInvoicePayLink.findMany()
+    * ```
+    */
+  get konstructorInvoicePayLink(): Prisma.KonstructorInvoicePayLinkDelegate<ExtArgs, ClientOptions>;
 
   /**
    * `prisma.onecPayment`: Exposes CRUD operations for the **OnecPayment** model.
@@ -2791,6 +2810,7 @@ export namespace Prisma {
     portal_measure: 'portal_measure',
     Portal: 'Portal',
     KonstructorInvoice: 'KonstructorInvoice',
+    KonstructorInvoicePayLink: 'KonstructorInvoicePayLink',
     OnecPayment: 'OnecPayment',
     OnecPaymentAllocation: 'OnecPaymentAllocation',
     OnecCatalogItem: 'OnecCatalogItem',
@@ -2900,7 +2920,7 @@ export namespace Prisma {
       omit: GlobalOmitOptions
     }
     meta: {
-      modelProps: "agents" | "bitrixfield_items" | "bitrixfields" | "bitrixlists" | "btx_categories" | "btx_companies" | "btx_deals" | "btx_leads" | "btx_rpas" | "btx_stages" | "callings" | "client" | "contracts" | "counters" | "deal_document_favorites" | "deal_document_options" | "deals" | "departaments" | "documents" | "f_items" | "failed_jobs" | "field" | "files" | "infoblock" | "info_groups" | "jobs" | "links" | "measures" | "migrations" | "offers" | "personal_access_tokens" | "portal_contracts" | "portal_measure" | "portal" | "konstructorInvoice" | "onecPayment" | "onecPaymentAllocation" | "onecCatalogItem" | "onecMapping" | "kpiEventFact" | "kpiCallFact" | "kpiDayValue" | "kpiDaySync" | "kpiPlanNorm" | "kpiPlanDay" | "kpiPlanOverride" | "portalUser" | "telegramBinding" | "supportDialog" | "portalAiSettings" | "portalAppSettings" | "vendorSuperUser" | "vendorSetting" | "aiMethodology" | "portalQuestionnaire" | "portalQuestionnaireItem" | "portalQuestionnaireItemOption" | "skapImportFile" | "skapImportItem" | "skapSession" | "skapSubscription" | "skapImportRun" | "price_row_cells" | "rq_counter" | "rqs" | "smarts" | "t_fields" | "telescope_entries" | "telescope_entries_tags" | "telescope_monitoring" | "template_counter" | "templateField" | "template" | "timezones" | "user" | "ai" | "bitrix_app_placements" | "bitrix_app_secrets" | "bitrix_apps" | "bitrix_settings" | "bitrix_tokens" | "btx_contacts" | "bxDocumentDeal" | "bx_rqs" | "complect_infoblock" | "complects" | "garant_packages" | "garant_prof_prices" | "google_tokens" | "infoblock_info_group" | "infoblock_package" | "offerTemplatePortal" | "offerTemplate" | "offer_zakupki_settings" | "provider_currents" | "report_settings" | "supplies" | "transcription" | "userSelectedTemplate" | "portal_region" | "regions" | "offerTemplateFont" | "offerTemplateImage" | "offerTemplatePageBlock" | "offerTemplatePageSticker" | "offerTemplatePage" | "roles" | "btxUser" | "invoiceTemplate" | "marketplace_installs" | "portal_products" | "marketplace_install_components" | "bitrix_app_events" | "portal_invites" | "appCache" | "shareLink" | "konstructorPublicLink" | "offerLetter" | "providerImage" | "contractTemplate" | "supplyReportTemplate" | "renewalOfferLink" | "siteMedia" | "siteArticle" | "siteArticleRevision" | "siteArticleMedia"
+      modelProps: "agents" | "bitrixfield_items" | "bitrixfields" | "bitrixlists" | "btx_categories" | "btx_companies" | "btx_deals" | "btx_leads" | "btx_rpas" | "btx_stages" | "callings" | "client" | "contracts" | "counters" | "deal_document_favorites" | "deal_document_options" | "deals" | "departaments" | "documents" | "f_items" | "failed_jobs" | "field" | "files" | "infoblock" | "info_groups" | "jobs" | "links" | "measures" | "migrations" | "offers" | "personal_access_tokens" | "portal_contracts" | "portal_measure" | "portal" | "konstructorInvoice" | "konstructorInvoicePayLink" | "onecPayment" | "onecPaymentAllocation" | "onecCatalogItem" | "onecMapping" | "kpiEventFact" | "kpiCallFact" | "kpiDayValue" | "kpiDaySync" | "kpiPlanNorm" | "kpiPlanDay" | "kpiPlanOverride" | "portalUser" | "telegramBinding" | "supportDialog" | "portalAiSettings" | "portalAppSettings" | "vendorSuperUser" | "vendorSetting" | "aiMethodology" | "portalQuestionnaire" | "portalQuestionnaireItem" | "portalQuestionnaireItemOption" | "skapImportFile" | "skapImportItem" | "skapSession" | "skapSubscription" | "skapImportRun" | "price_row_cells" | "rq_counter" | "rqs" | "smarts" | "t_fields" | "telescope_entries" | "telescope_entries_tags" | "telescope_monitoring" | "template_counter" | "templateField" | "template" | "timezones" | "user" | "ai" | "bitrix_app_placements" | "bitrix_app_secrets" | "bitrix_apps" | "bitrix_settings" | "bitrix_tokens" | "btx_contacts" | "bxDocumentDeal" | "bx_rqs" | "complect_infoblock" | "complects" | "garant_packages" | "garant_prof_prices" | "google_tokens" | "infoblock_info_group" | "infoblock_package" | "offerTemplatePortal" | "offerTemplate" | "offer_zakupki_settings" | "provider_currents" | "report_settings" | "supplies" | "transcription" | "userSelectedTemplate" | "portal_region" | "regions" | "offerTemplateFont" | "offerTemplateImage" | "offerTemplatePageBlock" | "offerTemplatePageSticker" | "offerTemplatePage" | "roles" | "btxUser" | "invoiceTemplate" | "marketplace_installs" | "portal_products" | "marketplace_install_components" | "bitrix_app_events" | "portal_invites" | "appCache" | "shareLink" | "konstructorPublicLink" | "offerLetter" | "providerImage" | "contractTemplate" | "supplyReportTemplate" | "renewalOfferLink" | "siteMedia" | "siteArticle" | "siteArticleRevision" | "siteArticleMedia"
       txIsolationLevel: Prisma.TransactionIsolationLevel
     }
     model: {
@@ -5211,6 +5231,72 @@ export namespace Prisma {
           count: {
             args: Prisma.KonstructorInvoiceCountArgs<ExtArgs>
             result: $Utils.Optional<KonstructorInvoiceCountAggregateOutputType> | number
+          }
+        }
+      }
+      KonstructorInvoicePayLink: {
+        payload: Prisma.$KonstructorInvoicePayLinkPayload<ExtArgs>
+        fields: Prisma.KonstructorInvoicePayLinkFieldRefs
+        operations: {
+          findUnique: {
+            args: Prisma.KonstructorInvoicePayLinkFindUniqueArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$KonstructorInvoicePayLinkPayload> | null
+          }
+          findUniqueOrThrow: {
+            args: Prisma.KonstructorInvoicePayLinkFindUniqueOrThrowArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$KonstructorInvoicePayLinkPayload>
+          }
+          findFirst: {
+            args: Prisma.KonstructorInvoicePayLinkFindFirstArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$KonstructorInvoicePayLinkPayload> | null
+          }
+          findFirstOrThrow: {
+            args: Prisma.KonstructorInvoicePayLinkFindFirstOrThrowArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$KonstructorInvoicePayLinkPayload>
+          }
+          findMany: {
+            args: Prisma.KonstructorInvoicePayLinkFindManyArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$KonstructorInvoicePayLinkPayload>[]
+          }
+          create: {
+            args: Prisma.KonstructorInvoicePayLinkCreateArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$KonstructorInvoicePayLinkPayload>
+          }
+          createMany: {
+            args: Prisma.KonstructorInvoicePayLinkCreateManyArgs<ExtArgs>
+            result: BatchPayload
+          }
+          delete: {
+            args: Prisma.KonstructorInvoicePayLinkDeleteArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$KonstructorInvoicePayLinkPayload>
+          }
+          update: {
+            args: Prisma.KonstructorInvoicePayLinkUpdateArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$KonstructorInvoicePayLinkPayload>
+          }
+          deleteMany: {
+            args: Prisma.KonstructorInvoicePayLinkDeleteManyArgs<ExtArgs>
+            result: BatchPayload
+          }
+          updateMany: {
+            args: Prisma.KonstructorInvoicePayLinkUpdateManyArgs<ExtArgs>
+            result: BatchPayload
+          }
+          upsert: {
+            args: Prisma.KonstructorInvoicePayLinkUpsertArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$KonstructorInvoicePayLinkPayload>
+          }
+          aggregate: {
+            args: Prisma.KonstructorInvoicePayLinkAggregateArgs<ExtArgs>
+            result: $Utils.Optional<AggregateKonstructorInvoicePayLink>
+          }
+          groupBy: {
+            args: Prisma.KonstructorInvoicePayLinkGroupByArgs<ExtArgs>
+            result: $Utils.Optional<KonstructorInvoicePayLinkGroupByOutputType>[]
+          }
+          count: {
+            args: Prisma.KonstructorInvoicePayLinkCountArgs<ExtArgs>
+            result: $Utils.Optional<KonstructorInvoicePayLinkCountAggregateOutputType> | number
           }
         }
       }
@@ -11351,6 +11437,7 @@ export namespace Prisma {
     portal_measure?: portal_measureOmit
     portal?: PortalOmit
     konstructorInvoice?: KonstructorInvoiceOmit
+    konstructorInvoicePayLink?: KonstructorInvoicePayLinkOmit
     onecPayment?: OnecPaymentOmit
     onecPaymentAllocation?: OnecPaymentAllocationOmit
     onecCatalogItem?: OnecCatalogItemOmit
@@ -12072,6 +12159,7 @@ export namespace Prisma {
     portalUsers: number
     telegramBindings: number
     konstructorInvoices: number
+    konstructorInvoicePayLinks: number
     onecPayments: number
     onecPaymentAllocations: number
     onecCatalogItems: number
@@ -12129,6 +12217,7 @@ export namespace Prisma {
     portalUsers?: boolean | PortalCountOutputTypeCountPortalUsersArgs
     telegramBindings?: boolean | PortalCountOutputTypeCountTelegramBindingsArgs
     konstructorInvoices?: boolean | PortalCountOutputTypeCountKonstructorInvoicesArgs
+    konstructorInvoicePayLinks?: boolean | PortalCountOutputTypeCountKonstructorInvoicePayLinksArgs
     onecPayments?: boolean | PortalCountOutputTypeCountOnecPaymentsArgs
     onecPaymentAllocations?: boolean | PortalCountOutputTypeCountOnecPaymentAllocationsArgs
     onecCatalogItems?: boolean | PortalCountOutputTypeCountOnecCatalogItemsArgs
@@ -12457,6 +12546,13 @@ export namespace Prisma {
   /**
    * PortalCountOutputType without action
    */
+  export type PortalCountOutputTypeCountKonstructorInvoicePayLinksArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    where?: KonstructorInvoicePayLinkWhereInput
+  }
+
+  /**
+   * PortalCountOutputType without action
+   */
   export type PortalCountOutputTypeCountOnecPaymentsArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
     where?: OnecPaymentWhereInput
   }
@@ -12539,11 +12635,13 @@ export namespace Prisma {
   export type KonstructorInvoiceCountOutputType = {
     payments: number
     allocations: number
+    payLinks: number
   }
 
   export type KonstructorInvoiceCountOutputTypeSelect<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
     payments?: boolean | KonstructorInvoiceCountOutputTypeCountPaymentsArgs
     allocations?: boolean | KonstructorInvoiceCountOutputTypeCountAllocationsArgs
+    payLinks?: boolean | KonstructorInvoiceCountOutputTypeCountPayLinksArgs
   }
 
   // Custom InputTypes
@@ -12569,6 +12667,13 @@ export namespace Prisma {
    */
   export type KonstructorInvoiceCountOutputTypeCountAllocationsArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
     where?: OnecPaymentAllocationWhereInput
+  }
+
+  /**
+   * KonstructorInvoiceCountOutputType without action
+   */
+  export type KonstructorInvoiceCountOutputTypeCountPayLinksArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    where?: KonstructorInvoicePayLinkWhereInput
   }
 
 
@@ -48429,6 +48534,7 @@ export namespace Prisma {
     portalUsers?: boolean | Portal$portalUsersArgs<ExtArgs>
     telegramBindings?: boolean | Portal$telegramBindingsArgs<ExtArgs>
     konstructorInvoices?: boolean | Portal$konstructorInvoicesArgs<ExtArgs>
+    konstructorInvoicePayLinks?: boolean | Portal$konstructorInvoicePayLinksArgs<ExtArgs>
     onecPayments?: boolean | Portal$onecPaymentsArgs<ExtArgs>
     onecPaymentAllocations?: boolean | Portal$onecPaymentAllocationsArgs<ExtArgs>
     onecCatalogItems?: boolean | Portal$onecCatalogItemsArgs<ExtArgs>
@@ -48522,6 +48628,7 @@ export namespace Prisma {
     portalUsers?: boolean | Portal$portalUsersArgs<ExtArgs>
     telegramBindings?: boolean | Portal$telegramBindingsArgs<ExtArgs>
     konstructorInvoices?: boolean | Portal$konstructorInvoicesArgs<ExtArgs>
+    konstructorInvoicePayLinks?: boolean | Portal$konstructorInvoicePayLinksArgs<ExtArgs>
     onecPayments?: boolean | Portal$onecPaymentsArgs<ExtArgs>
     onecPaymentAllocations?: boolean | Portal$onecPaymentAllocationsArgs<ExtArgs>
     onecCatalogItems?: boolean | Portal$onecCatalogItemsArgs<ExtArgs>
@@ -48584,6 +48691,7 @@ export namespace Prisma {
       portalUsers: Prisma.$PortalUserPayload<ExtArgs>[]
       telegramBindings: Prisma.$TelegramBindingPayload<ExtArgs>[]
       konstructorInvoices: Prisma.$KonstructorInvoicePayload<ExtArgs>[]
+      konstructorInvoicePayLinks: Prisma.$KonstructorInvoicePayLinkPayload<ExtArgs>[]
       onecPayments: Prisma.$OnecPaymentPayload<ExtArgs>[]
       onecPaymentAllocations: Prisma.$OnecPaymentAllocationPayload<ExtArgs>[]
       onecCatalogItems: Prisma.$OnecCatalogItemPayload<ExtArgs>[]
@@ -49012,6 +49120,7 @@ export namespace Prisma {
     portalUsers<T extends Portal$portalUsersArgs<ExtArgs> = {}>(args?: Subset<T, Portal$portalUsersArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$PortalUserPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
     telegramBindings<T extends Portal$telegramBindingsArgs<ExtArgs> = {}>(args?: Subset<T, Portal$telegramBindingsArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$TelegramBindingPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
     konstructorInvoices<T extends Portal$konstructorInvoicesArgs<ExtArgs> = {}>(args?: Subset<T, Portal$konstructorInvoicesArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$KonstructorInvoicePayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
+    konstructorInvoicePayLinks<T extends Portal$konstructorInvoicePayLinksArgs<ExtArgs> = {}>(args?: Subset<T, Portal$konstructorInvoicePayLinksArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$KonstructorInvoicePayLinkPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
     onecPayments<T extends Portal$onecPaymentsArgs<ExtArgs> = {}>(args?: Subset<T, Portal$onecPaymentsArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$OnecPaymentPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
     onecPaymentAllocations<T extends Portal$onecPaymentAllocationsArgs<ExtArgs> = {}>(args?: Subset<T, Portal$onecPaymentAllocationsArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$OnecPaymentAllocationPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
     onecCatalogItems<T extends Portal$onecCatalogItemsArgs<ExtArgs> = {}>(args?: Subset<T, Portal$onecCatalogItemsArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$OnecCatalogItemPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
@@ -50492,6 +50601,30 @@ export namespace Prisma {
   }
 
   /**
+   * Portal.konstructorInvoicePayLinks
+   */
+  export type Portal$konstructorInvoicePayLinksArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the KonstructorInvoicePayLink
+     */
+    select?: KonstructorInvoicePayLinkSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the KonstructorInvoicePayLink
+     */
+    omit?: KonstructorInvoicePayLinkOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: KonstructorInvoicePayLinkInclude<ExtArgs> | null
+    where?: KonstructorInvoicePayLinkWhereInput
+    orderBy?: KonstructorInvoicePayLinkOrderByWithRelationInput | KonstructorInvoicePayLinkOrderByWithRelationInput[]
+    cursor?: KonstructorInvoicePayLinkWhereUniqueInput
+    take?: number
+    skip?: number
+    distinct?: KonstructorInvoicePayLinkScalarFieldEnum | KonstructorInvoicePayLinkScalarFieldEnum[]
+  }
+
+  /**
    * Portal.onecPayments
    */
   export type Portal$onecPaymentsArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
@@ -51247,6 +51380,7 @@ export namespace Prisma {
     portal?: boolean | PortalDefaultArgs<ExtArgs>
     payments?: boolean | KonstructorInvoice$paymentsArgs<ExtArgs>
     allocations?: boolean | KonstructorInvoice$allocationsArgs<ExtArgs>
+    payLinks?: boolean | KonstructorInvoice$payLinksArgs<ExtArgs>
     _count?: boolean | KonstructorInvoiceCountOutputTypeDefaultArgs<ExtArgs>
   }, ExtArgs["result"]["konstructorInvoice"]>
 
@@ -51295,6 +51429,7 @@ export namespace Prisma {
     portal?: boolean | PortalDefaultArgs<ExtArgs>
     payments?: boolean | KonstructorInvoice$paymentsArgs<ExtArgs>
     allocations?: boolean | KonstructorInvoice$allocationsArgs<ExtArgs>
+    payLinks?: boolean | KonstructorInvoice$payLinksArgs<ExtArgs>
     _count?: boolean | KonstructorInvoiceCountOutputTypeDefaultArgs<ExtArgs>
   }
 
@@ -51304,6 +51439,7 @@ export namespace Prisma {
       portal: Prisma.$PortalPayload<ExtArgs>
       payments: Prisma.$OnecPaymentPayload<ExtArgs>[]
       allocations: Prisma.$OnecPaymentAllocationPayload<ExtArgs>[]
+      payLinks: Prisma.$KonstructorInvoicePayLinkPayload<ExtArgs>[]
     }
     scalars: $Extensions.GetPayloadResult<{
       id: string
@@ -51726,6 +51862,7 @@ export namespace Prisma {
     portal<T extends PortalDefaultArgs<ExtArgs> = {}>(args?: Subset<T, PortalDefaultArgs<ExtArgs>>): Prisma__PortalClient<$Result.GetResult<Prisma.$PortalPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | Null, Null, ExtArgs, GlobalOmitOptions>
     payments<T extends KonstructorInvoice$paymentsArgs<ExtArgs> = {}>(args?: Subset<T, KonstructorInvoice$paymentsArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$OnecPaymentPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
     allocations<T extends KonstructorInvoice$allocationsArgs<ExtArgs> = {}>(args?: Subset<T, KonstructorInvoice$allocationsArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$OnecPaymentAllocationPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
+    payLinks<T extends KonstructorInvoice$payLinksArgs<ExtArgs> = {}>(args?: Subset<T, KonstructorInvoice$payLinksArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$KonstructorInvoicePayLinkPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
     /**
      * Attaches callbacks for the resolution and/or rejection of the Promise.
      * @param onfulfilled The callback to execute when the Promise is resolved.
@@ -52181,6 +52318,30 @@ export namespace Prisma {
   }
 
   /**
+   * KonstructorInvoice.payLinks
+   */
+  export type KonstructorInvoice$payLinksArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the KonstructorInvoicePayLink
+     */
+    select?: KonstructorInvoicePayLinkSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the KonstructorInvoicePayLink
+     */
+    omit?: KonstructorInvoicePayLinkOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: KonstructorInvoicePayLinkInclude<ExtArgs> | null
+    where?: KonstructorInvoicePayLinkWhereInput
+    orderBy?: KonstructorInvoicePayLinkOrderByWithRelationInput | KonstructorInvoicePayLinkOrderByWithRelationInput[]
+    cursor?: KonstructorInvoicePayLinkWhereUniqueInput
+    take?: number
+    skip?: number
+    distinct?: KonstructorInvoicePayLinkScalarFieldEnum | KonstructorInvoicePayLinkScalarFieldEnum[]
+  }
+
+  /**
    * KonstructorInvoice without action
    */
   export type KonstructorInvoiceDefaultArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
@@ -52196,6 +52357,1092 @@ export namespace Prisma {
      * Choose, which related nodes to fetch as well
      */
     include?: KonstructorInvoiceInclude<ExtArgs> | null
+  }
+
+
+  /**
+   * Model KonstructorInvoicePayLink
+   */
+
+  export type AggregateKonstructorInvoicePayLink = {
+    _count: KonstructorInvoicePayLinkCountAggregateOutputType | null
+    _avg: KonstructorInvoicePayLinkAvgAggregateOutputType | null
+    _sum: KonstructorInvoicePayLinkSumAggregateOutputType | null
+    _min: KonstructorInvoicePayLinkMinAggregateOutputType | null
+    _max: KonstructorInvoicePayLinkMaxAggregateOutputType | null
+  }
+
+  export type KonstructorInvoicePayLinkAvgAggregateOutputType = {
+    portalId: number | null
+    amount: Decimal | null
+    createdByUserId: number | null
+  }
+
+  export type KonstructorInvoicePayLinkSumAggregateOutputType = {
+    portalId: bigint | null
+    amount: Decimal | null
+    createdByUserId: number | null
+  }
+
+  export type KonstructorInvoicePayLinkMinAggregateOutputType = {
+    id: string | null
+    createdAt: Date | null
+    updatedAt: Date | null
+    portalId: bigint | null
+    invoiceId: string | null
+    provider: string | null
+    siteKey: string | null
+    externalId: string | null
+    payUrl: string | null
+    qrUrl: string | null
+    status: string | null
+    customerEmail: string | null
+    amount: Decimal | null
+    createdByUserId: number | null
+  }
+
+  export type KonstructorInvoicePayLinkMaxAggregateOutputType = {
+    id: string | null
+    createdAt: Date | null
+    updatedAt: Date | null
+    portalId: bigint | null
+    invoiceId: string | null
+    provider: string | null
+    siteKey: string | null
+    externalId: string | null
+    payUrl: string | null
+    qrUrl: string | null
+    status: string | null
+    customerEmail: string | null
+    amount: Decimal | null
+    createdByUserId: number | null
+  }
+
+  export type KonstructorInvoicePayLinkCountAggregateOutputType = {
+    id: number
+    createdAt: number
+    updatedAt: number
+    portalId: number
+    invoiceId: number
+    provider: number
+    siteKey: number
+    externalId: number
+    payUrl: number
+    qrUrl: number
+    status: number
+    customerEmail: number
+    amount: number
+    createdByUserId: number
+    _all: number
+  }
+
+
+  export type KonstructorInvoicePayLinkAvgAggregateInputType = {
+    portalId?: true
+    amount?: true
+    createdByUserId?: true
+  }
+
+  export type KonstructorInvoicePayLinkSumAggregateInputType = {
+    portalId?: true
+    amount?: true
+    createdByUserId?: true
+  }
+
+  export type KonstructorInvoicePayLinkMinAggregateInputType = {
+    id?: true
+    createdAt?: true
+    updatedAt?: true
+    portalId?: true
+    invoiceId?: true
+    provider?: true
+    siteKey?: true
+    externalId?: true
+    payUrl?: true
+    qrUrl?: true
+    status?: true
+    customerEmail?: true
+    amount?: true
+    createdByUserId?: true
+  }
+
+  export type KonstructorInvoicePayLinkMaxAggregateInputType = {
+    id?: true
+    createdAt?: true
+    updatedAt?: true
+    portalId?: true
+    invoiceId?: true
+    provider?: true
+    siteKey?: true
+    externalId?: true
+    payUrl?: true
+    qrUrl?: true
+    status?: true
+    customerEmail?: true
+    amount?: true
+    createdByUserId?: true
+  }
+
+  export type KonstructorInvoicePayLinkCountAggregateInputType = {
+    id?: true
+    createdAt?: true
+    updatedAt?: true
+    portalId?: true
+    invoiceId?: true
+    provider?: true
+    siteKey?: true
+    externalId?: true
+    payUrl?: true
+    qrUrl?: true
+    status?: true
+    customerEmail?: true
+    amount?: true
+    createdByUserId?: true
+    _all?: true
+  }
+
+  export type KonstructorInvoicePayLinkAggregateArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Filter which KonstructorInvoicePayLink to aggregate.
+     */
+    where?: KonstructorInvoicePayLinkWhereInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/sorting Sorting Docs}
+     * 
+     * Determine the order of KonstructorInvoicePayLinks to fetch.
+     */
+    orderBy?: KonstructorInvoicePayLinkOrderByWithRelationInput | KonstructorInvoicePayLinkOrderByWithRelationInput[]
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination#cursor-based-pagination Cursor Docs}
+     * 
+     * Sets the start position
+     */
+    cursor?: KonstructorInvoicePayLinkWhereUniqueInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Take `±n` KonstructorInvoicePayLinks from the position of the cursor.
+     */
+    take?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Skip the first `n` KonstructorInvoicePayLinks.
+     */
+    skip?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+     * 
+     * Count returned KonstructorInvoicePayLinks
+    **/
+    _count?: true | KonstructorInvoicePayLinkCountAggregateInputType
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+     * 
+     * Select which fields to average
+    **/
+    _avg?: KonstructorInvoicePayLinkAvgAggregateInputType
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+     * 
+     * Select which fields to sum
+    **/
+    _sum?: KonstructorInvoicePayLinkSumAggregateInputType
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+     * 
+     * Select which fields to find the minimum value
+    **/
+    _min?: KonstructorInvoicePayLinkMinAggregateInputType
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+     * 
+     * Select which fields to find the maximum value
+    **/
+    _max?: KonstructorInvoicePayLinkMaxAggregateInputType
+  }
+
+  export type GetKonstructorInvoicePayLinkAggregateType<T extends KonstructorInvoicePayLinkAggregateArgs> = {
+        [P in keyof T & keyof AggregateKonstructorInvoicePayLink]: P extends '_count' | 'count'
+      ? T[P] extends true
+        ? number
+        : GetScalarType<T[P], AggregateKonstructorInvoicePayLink[P]>
+      : GetScalarType<T[P], AggregateKonstructorInvoicePayLink[P]>
+  }
+
+
+
+
+  export type KonstructorInvoicePayLinkGroupByArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    where?: KonstructorInvoicePayLinkWhereInput
+    orderBy?: KonstructorInvoicePayLinkOrderByWithAggregationInput | KonstructorInvoicePayLinkOrderByWithAggregationInput[]
+    by: KonstructorInvoicePayLinkScalarFieldEnum[] | KonstructorInvoicePayLinkScalarFieldEnum
+    having?: KonstructorInvoicePayLinkScalarWhereWithAggregatesInput
+    take?: number
+    skip?: number
+    _count?: KonstructorInvoicePayLinkCountAggregateInputType | true
+    _avg?: KonstructorInvoicePayLinkAvgAggregateInputType
+    _sum?: KonstructorInvoicePayLinkSumAggregateInputType
+    _min?: KonstructorInvoicePayLinkMinAggregateInputType
+    _max?: KonstructorInvoicePayLinkMaxAggregateInputType
+  }
+
+  export type KonstructorInvoicePayLinkGroupByOutputType = {
+    id: string
+    createdAt: Date | null
+    updatedAt: Date | null
+    portalId: bigint
+    invoiceId: string
+    provider: string
+    siteKey: string
+    externalId: string
+    payUrl: string
+    qrUrl: string | null
+    status: string
+    customerEmail: string
+    amount: Decimal
+    createdByUserId: number | null
+    _count: KonstructorInvoicePayLinkCountAggregateOutputType | null
+    _avg: KonstructorInvoicePayLinkAvgAggregateOutputType | null
+    _sum: KonstructorInvoicePayLinkSumAggregateOutputType | null
+    _min: KonstructorInvoicePayLinkMinAggregateOutputType | null
+    _max: KonstructorInvoicePayLinkMaxAggregateOutputType | null
+  }
+
+  type GetKonstructorInvoicePayLinkGroupByPayload<T extends KonstructorInvoicePayLinkGroupByArgs> = Prisma.PrismaPromise<
+    Array<
+      PickEnumerable<KonstructorInvoicePayLinkGroupByOutputType, T['by']> &
+        {
+          [P in ((keyof T) & (keyof KonstructorInvoicePayLinkGroupByOutputType))]: P extends '_count'
+            ? T[P] extends boolean
+              ? number
+              : GetScalarType<T[P], KonstructorInvoicePayLinkGroupByOutputType[P]>
+            : GetScalarType<T[P], KonstructorInvoicePayLinkGroupByOutputType[P]>
+        }
+      >
+    >
+
+
+  export type KonstructorInvoicePayLinkSelect<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetSelect<{
+    id?: boolean
+    createdAt?: boolean
+    updatedAt?: boolean
+    portalId?: boolean
+    invoiceId?: boolean
+    provider?: boolean
+    siteKey?: boolean
+    externalId?: boolean
+    payUrl?: boolean
+    qrUrl?: boolean
+    status?: boolean
+    customerEmail?: boolean
+    amount?: boolean
+    createdByUserId?: boolean
+    portal?: boolean | PortalDefaultArgs<ExtArgs>
+    invoice?: boolean | KonstructorInvoiceDefaultArgs<ExtArgs>
+  }, ExtArgs["result"]["konstructorInvoicePayLink"]>
+
+
+
+  export type KonstructorInvoicePayLinkSelectScalar = {
+    id?: boolean
+    createdAt?: boolean
+    updatedAt?: boolean
+    portalId?: boolean
+    invoiceId?: boolean
+    provider?: boolean
+    siteKey?: boolean
+    externalId?: boolean
+    payUrl?: boolean
+    qrUrl?: boolean
+    status?: boolean
+    customerEmail?: boolean
+    amount?: boolean
+    createdByUserId?: boolean
+  }
+
+  export type KonstructorInvoicePayLinkOmit<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetOmit<"id" | "createdAt" | "updatedAt" | "portalId" | "invoiceId" | "provider" | "siteKey" | "externalId" | "payUrl" | "qrUrl" | "status" | "customerEmail" | "amount" | "createdByUserId", ExtArgs["result"]["konstructorInvoicePayLink"]>
+  export type KonstructorInvoicePayLinkInclude<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    portal?: boolean | PortalDefaultArgs<ExtArgs>
+    invoice?: boolean | KonstructorInvoiceDefaultArgs<ExtArgs>
+  }
+
+  export type $KonstructorInvoicePayLinkPayload<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    name: "KonstructorInvoicePayLink"
+    objects: {
+      portal: Prisma.$PortalPayload<ExtArgs>
+      invoice: Prisma.$KonstructorInvoicePayload<ExtArgs>
+    }
+    scalars: $Extensions.GetPayloadResult<{
+      id: string
+      createdAt: Date | null
+      updatedAt: Date | null
+      portalId: bigint
+      invoiceId: string
+      /**
+       * Сервис ссылок: 'april_connect'
+       */
+      provider: string
+      /**
+       * Организация на сервере оплат: 'april' | 'kavkaz' | 'ip'
+       */
+      siteKey: string
+      externalId: string
+      payUrl: string
+      qrUrl: string | null
+      /**
+       * 'pending' | 'paid' | 'unknown': то, что вернул сервис при выдаче
+       */
+      status: string
+      customerEmail: string
+      /**
+       * Сумма, на которую выдана ссылка (остаток у частично оплаченного счёта)
+       */
+      amount: Prisma.Decimal
+      createdByUserId: number | null
+    }, ExtArgs["result"]["konstructorInvoicePayLink"]>
+    composites: {}
+  }
+
+  type KonstructorInvoicePayLinkGetPayload<S extends boolean | null | undefined | KonstructorInvoicePayLinkDefaultArgs> = $Result.GetResult<Prisma.$KonstructorInvoicePayLinkPayload, S>
+
+  type KonstructorInvoicePayLinkCountArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> =
+    Omit<KonstructorInvoicePayLinkFindManyArgs, 'select' | 'include' | 'distinct' | 'omit'> & {
+      select?: KonstructorInvoicePayLinkCountAggregateInputType | true
+    }
+
+  export interface KonstructorInvoicePayLinkDelegate<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs, GlobalOmitOptions = {}> {
+    [K: symbol]: { types: Prisma.TypeMap<ExtArgs>['model']['KonstructorInvoicePayLink'], meta: { name: 'KonstructorInvoicePayLink' } }
+    /**
+     * Find zero or one KonstructorInvoicePayLink that matches the filter.
+     * @param {KonstructorInvoicePayLinkFindUniqueArgs} args - Arguments to find a KonstructorInvoicePayLink
+     * @example
+     * // Get one KonstructorInvoicePayLink
+     * const konstructorInvoicePayLink = await prisma.konstructorInvoicePayLink.findUnique({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     */
+    findUnique<T extends KonstructorInvoicePayLinkFindUniqueArgs>(args: SelectSubset<T, KonstructorInvoicePayLinkFindUniqueArgs<ExtArgs>>): Prisma__KonstructorInvoicePayLinkClient<$Result.GetResult<Prisma.$KonstructorInvoicePayLinkPayload<ExtArgs>, T, "findUnique", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Find one KonstructorInvoicePayLink that matches the filter or throw an error with `error.code='P2025'`
+     * if no matches were found.
+     * @param {KonstructorInvoicePayLinkFindUniqueOrThrowArgs} args - Arguments to find a KonstructorInvoicePayLink
+     * @example
+     * // Get one KonstructorInvoicePayLink
+     * const konstructorInvoicePayLink = await prisma.konstructorInvoicePayLink.findUniqueOrThrow({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     */
+    findUniqueOrThrow<T extends KonstructorInvoicePayLinkFindUniqueOrThrowArgs>(args: SelectSubset<T, KonstructorInvoicePayLinkFindUniqueOrThrowArgs<ExtArgs>>): Prisma__KonstructorInvoicePayLinkClient<$Result.GetResult<Prisma.$KonstructorInvoicePayLinkPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Find the first KonstructorInvoicePayLink that matches the filter.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {KonstructorInvoicePayLinkFindFirstArgs} args - Arguments to find a KonstructorInvoicePayLink
+     * @example
+     * // Get one KonstructorInvoicePayLink
+     * const konstructorInvoicePayLink = await prisma.konstructorInvoicePayLink.findFirst({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     */
+    findFirst<T extends KonstructorInvoicePayLinkFindFirstArgs>(args?: SelectSubset<T, KonstructorInvoicePayLinkFindFirstArgs<ExtArgs>>): Prisma__KonstructorInvoicePayLinkClient<$Result.GetResult<Prisma.$KonstructorInvoicePayLinkPayload<ExtArgs>, T, "findFirst", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Find the first KonstructorInvoicePayLink that matches the filter or
+     * throw `PrismaKnownClientError` with `P2025` code if no matches were found.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {KonstructorInvoicePayLinkFindFirstOrThrowArgs} args - Arguments to find a KonstructorInvoicePayLink
+     * @example
+     * // Get one KonstructorInvoicePayLink
+     * const konstructorInvoicePayLink = await prisma.konstructorInvoicePayLink.findFirstOrThrow({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     */
+    findFirstOrThrow<T extends KonstructorInvoicePayLinkFindFirstOrThrowArgs>(args?: SelectSubset<T, KonstructorInvoicePayLinkFindFirstOrThrowArgs<ExtArgs>>): Prisma__KonstructorInvoicePayLinkClient<$Result.GetResult<Prisma.$KonstructorInvoicePayLinkPayload<ExtArgs>, T, "findFirstOrThrow", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Find zero or more KonstructorInvoicePayLinks that matches the filter.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {KonstructorInvoicePayLinkFindManyArgs} args - Arguments to filter and select certain fields only.
+     * @example
+     * // Get all KonstructorInvoicePayLinks
+     * const konstructorInvoicePayLinks = await prisma.konstructorInvoicePayLink.findMany()
+     * 
+     * // Get first 10 KonstructorInvoicePayLinks
+     * const konstructorInvoicePayLinks = await prisma.konstructorInvoicePayLink.findMany({ take: 10 })
+     * 
+     * // Only select the `id`
+     * const konstructorInvoicePayLinkWithIdOnly = await prisma.konstructorInvoicePayLink.findMany({ select: { id: true } })
+     * 
+     */
+    findMany<T extends KonstructorInvoicePayLinkFindManyArgs>(args?: SelectSubset<T, KonstructorInvoicePayLinkFindManyArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$KonstructorInvoicePayLinkPayload<ExtArgs>, T, "findMany", GlobalOmitOptions>>
+
+    /**
+     * Create a KonstructorInvoicePayLink.
+     * @param {KonstructorInvoicePayLinkCreateArgs} args - Arguments to create a KonstructorInvoicePayLink.
+     * @example
+     * // Create one KonstructorInvoicePayLink
+     * const KonstructorInvoicePayLink = await prisma.konstructorInvoicePayLink.create({
+     *   data: {
+     *     // ... data to create a KonstructorInvoicePayLink
+     *   }
+     * })
+     * 
+     */
+    create<T extends KonstructorInvoicePayLinkCreateArgs>(args: SelectSubset<T, KonstructorInvoicePayLinkCreateArgs<ExtArgs>>): Prisma__KonstructorInvoicePayLinkClient<$Result.GetResult<Prisma.$KonstructorInvoicePayLinkPayload<ExtArgs>, T, "create", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Create many KonstructorInvoicePayLinks.
+     * @param {KonstructorInvoicePayLinkCreateManyArgs} args - Arguments to create many KonstructorInvoicePayLinks.
+     * @example
+     * // Create many KonstructorInvoicePayLinks
+     * const konstructorInvoicePayLink = await prisma.konstructorInvoicePayLink.createMany({
+     *   data: [
+     *     // ... provide data here
+     *   ]
+     * })
+     *     
+     */
+    createMany<T extends KonstructorInvoicePayLinkCreateManyArgs>(args?: SelectSubset<T, KonstructorInvoicePayLinkCreateManyArgs<ExtArgs>>): Prisma.PrismaPromise<BatchPayload>
+
+    /**
+     * Delete a KonstructorInvoicePayLink.
+     * @param {KonstructorInvoicePayLinkDeleteArgs} args - Arguments to delete one KonstructorInvoicePayLink.
+     * @example
+     * // Delete one KonstructorInvoicePayLink
+     * const KonstructorInvoicePayLink = await prisma.konstructorInvoicePayLink.delete({
+     *   where: {
+     *     // ... filter to delete one KonstructorInvoicePayLink
+     *   }
+     * })
+     * 
+     */
+    delete<T extends KonstructorInvoicePayLinkDeleteArgs>(args: SelectSubset<T, KonstructorInvoicePayLinkDeleteArgs<ExtArgs>>): Prisma__KonstructorInvoicePayLinkClient<$Result.GetResult<Prisma.$KonstructorInvoicePayLinkPayload<ExtArgs>, T, "delete", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Update one KonstructorInvoicePayLink.
+     * @param {KonstructorInvoicePayLinkUpdateArgs} args - Arguments to update one KonstructorInvoicePayLink.
+     * @example
+     * // Update one KonstructorInvoicePayLink
+     * const konstructorInvoicePayLink = await prisma.konstructorInvoicePayLink.update({
+     *   where: {
+     *     // ... provide filter here
+     *   },
+     *   data: {
+     *     // ... provide data here
+     *   }
+     * })
+     * 
+     */
+    update<T extends KonstructorInvoicePayLinkUpdateArgs>(args: SelectSubset<T, KonstructorInvoicePayLinkUpdateArgs<ExtArgs>>): Prisma__KonstructorInvoicePayLinkClient<$Result.GetResult<Prisma.$KonstructorInvoicePayLinkPayload<ExtArgs>, T, "update", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Delete zero or more KonstructorInvoicePayLinks.
+     * @param {KonstructorInvoicePayLinkDeleteManyArgs} args - Arguments to filter KonstructorInvoicePayLinks to delete.
+     * @example
+     * // Delete a few KonstructorInvoicePayLinks
+     * const { count } = await prisma.konstructorInvoicePayLink.deleteMany({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     * 
+     */
+    deleteMany<T extends KonstructorInvoicePayLinkDeleteManyArgs>(args?: SelectSubset<T, KonstructorInvoicePayLinkDeleteManyArgs<ExtArgs>>): Prisma.PrismaPromise<BatchPayload>
+
+    /**
+     * Update zero or more KonstructorInvoicePayLinks.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {KonstructorInvoicePayLinkUpdateManyArgs} args - Arguments to update one or more rows.
+     * @example
+     * // Update many KonstructorInvoicePayLinks
+     * const konstructorInvoicePayLink = await prisma.konstructorInvoicePayLink.updateMany({
+     *   where: {
+     *     // ... provide filter here
+     *   },
+     *   data: {
+     *     // ... provide data here
+     *   }
+     * })
+     * 
+     */
+    updateMany<T extends KonstructorInvoicePayLinkUpdateManyArgs>(args: SelectSubset<T, KonstructorInvoicePayLinkUpdateManyArgs<ExtArgs>>): Prisma.PrismaPromise<BatchPayload>
+
+    /**
+     * Create or update one KonstructorInvoicePayLink.
+     * @param {KonstructorInvoicePayLinkUpsertArgs} args - Arguments to update or create a KonstructorInvoicePayLink.
+     * @example
+     * // Update or create a KonstructorInvoicePayLink
+     * const konstructorInvoicePayLink = await prisma.konstructorInvoicePayLink.upsert({
+     *   create: {
+     *     // ... data to create a KonstructorInvoicePayLink
+     *   },
+     *   update: {
+     *     // ... in case it already exists, update
+     *   },
+     *   where: {
+     *     // ... the filter for the KonstructorInvoicePayLink we want to update
+     *   }
+     * })
+     */
+    upsert<T extends KonstructorInvoicePayLinkUpsertArgs>(args: SelectSubset<T, KonstructorInvoicePayLinkUpsertArgs<ExtArgs>>): Prisma__KonstructorInvoicePayLinkClient<$Result.GetResult<Prisma.$KonstructorInvoicePayLinkPayload<ExtArgs>, T, "upsert", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+
+    /**
+     * Count the number of KonstructorInvoicePayLinks.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {KonstructorInvoicePayLinkCountArgs} args - Arguments to filter KonstructorInvoicePayLinks to count.
+     * @example
+     * // Count the number of KonstructorInvoicePayLinks
+     * const count = await prisma.konstructorInvoicePayLink.count({
+     *   where: {
+     *     // ... the filter for the KonstructorInvoicePayLinks we want to count
+     *   }
+     * })
+    **/
+    count<T extends KonstructorInvoicePayLinkCountArgs>(
+      args?: Subset<T, KonstructorInvoicePayLinkCountArgs>,
+    ): Prisma.PrismaPromise<
+      T extends $Utils.Record<'select', any>
+        ? T['select'] extends true
+          ? number
+          : GetScalarType<T['select'], KonstructorInvoicePayLinkCountAggregateOutputType>
+        : number
+    >
+
+    /**
+     * Allows you to perform aggregations operations on a KonstructorInvoicePayLink.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {KonstructorInvoicePayLinkAggregateArgs} args - Select which aggregations you would like to apply and on what fields.
+     * @example
+     * // Ordered by age ascending
+     * // Where email contains prisma.io
+     * // Limited to the 10 users
+     * const aggregations = await prisma.user.aggregate({
+     *   _avg: {
+     *     age: true,
+     *   },
+     *   where: {
+     *     email: {
+     *       contains: "prisma.io",
+     *     },
+     *   },
+     *   orderBy: {
+     *     age: "asc",
+     *   },
+     *   take: 10,
+     * })
+    **/
+    aggregate<T extends KonstructorInvoicePayLinkAggregateArgs>(args: Subset<T, KonstructorInvoicePayLinkAggregateArgs>): Prisma.PrismaPromise<GetKonstructorInvoicePayLinkAggregateType<T>>
+
+    /**
+     * Group by KonstructorInvoicePayLink.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {KonstructorInvoicePayLinkGroupByArgs} args - Group by arguments.
+     * @example
+     * // Group by city, order by createdAt, get count
+     * const result = await prisma.user.groupBy({
+     *   by: ['city', 'createdAt'],
+     *   orderBy: {
+     *     createdAt: true
+     *   },
+     *   _count: {
+     *     _all: true
+     *   },
+     * })
+     * 
+    **/
+    groupBy<
+      T extends KonstructorInvoicePayLinkGroupByArgs,
+      HasSelectOrTake extends Or<
+        Extends<'skip', Keys<T>>,
+        Extends<'take', Keys<T>>
+      >,
+      OrderByArg extends True extends HasSelectOrTake
+        ? { orderBy: KonstructorInvoicePayLinkGroupByArgs['orderBy'] }
+        : { orderBy?: KonstructorInvoicePayLinkGroupByArgs['orderBy'] },
+      OrderFields extends ExcludeUnderscoreKeys<Keys<MaybeTupleToUnion<T['orderBy']>>>,
+      ByFields extends MaybeTupleToUnion<T['by']>,
+      ByValid extends Has<ByFields, OrderFields>,
+      HavingFields extends GetHavingFields<T['having']>,
+      HavingValid extends Has<ByFields, HavingFields>,
+      ByEmpty extends T['by'] extends never[] ? True : False,
+      InputErrors extends ByEmpty extends True
+      ? `Error: "by" must not be empty.`
+      : HavingValid extends False
+      ? {
+          [P in HavingFields]: P extends ByFields
+            ? never
+            : P extends string
+            ? `Error: Field "${P}" used in "having" needs to be provided in "by".`
+            : [
+                Error,
+                'Field ',
+                P,
+                ` in "having" needs to be provided in "by"`,
+              ]
+        }[HavingFields]
+      : 'take' extends Keys<T>
+      ? 'orderBy' extends Keys<T>
+        ? ByValid extends True
+          ? {}
+          : {
+              [P in OrderFields]: P extends ByFields
+                ? never
+                : `Error: Field "${P}" in "orderBy" needs to be provided in "by"`
+            }[OrderFields]
+        : 'Error: If you provide "take", you also need to provide "orderBy"'
+      : 'skip' extends Keys<T>
+      ? 'orderBy' extends Keys<T>
+        ? ByValid extends True
+          ? {}
+          : {
+              [P in OrderFields]: P extends ByFields
+                ? never
+                : `Error: Field "${P}" in "orderBy" needs to be provided in "by"`
+            }[OrderFields]
+        : 'Error: If you provide "skip", you also need to provide "orderBy"'
+      : ByValid extends True
+      ? {}
+      : {
+          [P in OrderFields]: P extends ByFields
+            ? never
+            : `Error: Field "${P}" in "orderBy" needs to be provided in "by"`
+        }[OrderFields]
+    >(args: SubsetIntersection<T, KonstructorInvoicePayLinkGroupByArgs, OrderByArg> & InputErrors): {} extends InputErrors ? GetKonstructorInvoicePayLinkGroupByPayload<T> : Prisma.PrismaPromise<InputErrors>
+  /**
+   * Fields of the KonstructorInvoicePayLink model
+   */
+  readonly fields: KonstructorInvoicePayLinkFieldRefs;
+  }
+
+  /**
+   * The delegate class that acts as a "Promise-like" for KonstructorInvoicePayLink.
+   * Why is this prefixed with `Prisma__`?
+   * Because we want to prevent naming conflicts as mentioned in
+   * https://github.com/prisma/prisma-client-js/issues/707
+   */
+  export interface Prisma__KonstructorInvoicePayLinkClient<T, Null = never, ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs, GlobalOmitOptions = {}> extends Prisma.PrismaPromise<T> {
+    readonly [Symbol.toStringTag]: "PrismaPromise"
+    portal<T extends PortalDefaultArgs<ExtArgs> = {}>(args?: Subset<T, PortalDefaultArgs<ExtArgs>>): Prisma__PortalClient<$Result.GetResult<Prisma.$PortalPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | Null, Null, ExtArgs, GlobalOmitOptions>
+    invoice<T extends KonstructorInvoiceDefaultArgs<ExtArgs> = {}>(args?: Subset<T, KonstructorInvoiceDefaultArgs<ExtArgs>>): Prisma__KonstructorInvoiceClient<$Result.GetResult<Prisma.$KonstructorInvoicePayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | Null, Null, ExtArgs, GlobalOmitOptions>
+    /**
+     * Attaches callbacks for the resolution and/or rejection of the Promise.
+     * @param onfulfilled The callback to execute when the Promise is resolved.
+     * @param onrejected The callback to execute when the Promise is rejected.
+     * @returns A Promise for the completion of which ever callback is executed.
+     */
+    then<TResult1 = T, TResult2 = never>(onfulfilled?: ((value: T) => TResult1 | PromiseLike<TResult1>) | undefined | null, onrejected?: ((reason: any) => TResult2 | PromiseLike<TResult2>) | undefined | null): $Utils.JsPromise<TResult1 | TResult2>
+    /**
+     * Attaches a callback for only the rejection of the Promise.
+     * @param onrejected The callback to execute when the Promise is rejected.
+     * @returns A Promise for the completion of the callback.
+     */
+    catch<TResult = never>(onrejected?: ((reason: any) => TResult | PromiseLike<TResult>) | undefined | null): $Utils.JsPromise<T | TResult>
+    /**
+     * Attaches a callback that is invoked when the Promise is settled (fulfilled or rejected). The
+     * resolved value cannot be modified from the callback.
+     * @param onfinally The callback to execute when the Promise is settled (fulfilled or rejected).
+     * @returns A Promise for the completion of the callback.
+     */
+    finally(onfinally?: (() => void) | undefined | null): $Utils.JsPromise<T>
+  }
+
+
+
+
+  /**
+   * Fields of the KonstructorInvoicePayLink model
+   */
+  interface KonstructorInvoicePayLinkFieldRefs {
+    readonly id: FieldRef<"KonstructorInvoicePayLink", 'String'>
+    readonly createdAt: FieldRef<"KonstructorInvoicePayLink", 'DateTime'>
+    readonly updatedAt: FieldRef<"KonstructorInvoicePayLink", 'DateTime'>
+    readonly portalId: FieldRef<"KonstructorInvoicePayLink", 'BigInt'>
+    readonly invoiceId: FieldRef<"KonstructorInvoicePayLink", 'String'>
+    readonly provider: FieldRef<"KonstructorInvoicePayLink", 'String'>
+    readonly siteKey: FieldRef<"KonstructorInvoicePayLink", 'String'>
+    readonly externalId: FieldRef<"KonstructorInvoicePayLink", 'String'>
+    readonly payUrl: FieldRef<"KonstructorInvoicePayLink", 'String'>
+    readonly qrUrl: FieldRef<"KonstructorInvoicePayLink", 'String'>
+    readonly status: FieldRef<"KonstructorInvoicePayLink", 'String'>
+    readonly customerEmail: FieldRef<"KonstructorInvoicePayLink", 'String'>
+    readonly amount: FieldRef<"KonstructorInvoicePayLink", 'Decimal'>
+    readonly createdByUserId: FieldRef<"KonstructorInvoicePayLink", 'Int'>
+  }
+    
+
+  // Custom InputTypes
+  /**
+   * KonstructorInvoicePayLink findUnique
+   */
+  export type KonstructorInvoicePayLinkFindUniqueArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the KonstructorInvoicePayLink
+     */
+    select?: KonstructorInvoicePayLinkSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the KonstructorInvoicePayLink
+     */
+    omit?: KonstructorInvoicePayLinkOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: KonstructorInvoicePayLinkInclude<ExtArgs> | null
+    /**
+     * Filter, which KonstructorInvoicePayLink to fetch.
+     */
+    where: KonstructorInvoicePayLinkWhereUniqueInput
+  }
+
+  /**
+   * KonstructorInvoicePayLink findUniqueOrThrow
+   */
+  export type KonstructorInvoicePayLinkFindUniqueOrThrowArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the KonstructorInvoicePayLink
+     */
+    select?: KonstructorInvoicePayLinkSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the KonstructorInvoicePayLink
+     */
+    omit?: KonstructorInvoicePayLinkOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: KonstructorInvoicePayLinkInclude<ExtArgs> | null
+    /**
+     * Filter, which KonstructorInvoicePayLink to fetch.
+     */
+    where: KonstructorInvoicePayLinkWhereUniqueInput
+  }
+
+  /**
+   * KonstructorInvoicePayLink findFirst
+   */
+  export type KonstructorInvoicePayLinkFindFirstArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the KonstructorInvoicePayLink
+     */
+    select?: KonstructorInvoicePayLinkSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the KonstructorInvoicePayLink
+     */
+    omit?: KonstructorInvoicePayLinkOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: KonstructorInvoicePayLinkInclude<ExtArgs> | null
+    /**
+     * Filter, which KonstructorInvoicePayLink to fetch.
+     */
+    where?: KonstructorInvoicePayLinkWhereInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/sorting Sorting Docs}
+     * 
+     * Determine the order of KonstructorInvoicePayLinks to fetch.
+     */
+    orderBy?: KonstructorInvoicePayLinkOrderByWithRelationInput | KonstructorInvoicePayLinkOrderByWithRelationInput[]
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination#cursor-based-pagination Cursor Docs}
+     * 
+     * Sets the position for searching for KonstructorInvoicePayLinks.
+     */
+    cursor?: KonstructorInvoicePayLinkWhereUniqueInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Take `±n` KonstructorInvoicePayLinks from the position of the cursor.
+     */
+    take?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Skip the first `n` KonstructorInvoicePayLinks.
+     */
+    skip?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/distinct Distinct Docs}
+     * 
+     * Filter by unique combinations of KonstructorInvoicePayLinks.
+     */
+    distinct?: KonstructorInvoicePayLinkScalarFieldEnum | KonstructorInvoicePayLinkScalarFieldEnum[]
+  }
+
+  /**
+   * KonstructorInvoicePayLink findFirstOrThrow
+   */
+  export type KonstructorInvoicePayLinkFindFirstOrThrowArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the KonstructorInvoicePayLink
+     */
+    select?: KonstructorInvoicePayLinkSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the KonstructorInvoicePayLink
+     */
+    omit?: KonstructorInvoicePayLinkOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: KonstructorInvoicePayLinkInclude<ExtArgs> | null
+    /**
+     * Filter, which KonstructorInvoicePayLink to fetch.
+     */
+    where?: KonstructorInvoicePayLinkWhereInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/sorting Sorting Docs}
+     * 
+     * Determine the order of KonstructorInvoicePayLinks to fetch.
+     */
+    orderBy?: KonstructorInvoicePayLinkOrderByWithRelationInput | KonstructorInvoicePayLinkOrderByWithRelationInput[]
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination#cursor-based-pagination Cursor Docs}
+     * 
+     * Sets the position for searching for KonstructorInvoicePayLinks.
+     */
+    cursor?: KonstructorInvoicePayLinkWhereUniqueInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Take `±n` KonstructorInvoicePayLinks from the position of the cursor.
+     */
+    take?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Skip the first `n` KonstructorInvoicePayLinks.
+     */
+    skip?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/distinct Distinct Docs}
+     * 
+     * Filter by unique combinations of KonstructorInvoicePayLinks.
+     */
+    distinct?: KonstructorInvoicePayLinkScalarFieldEnum | KonstructorInvoicePayLinkScalarFieldEnum[]
+  }
+
+  /**
+   * KonstructorInvoicePayLink findMany
+   */
+  export type KonstructorInvoicePayLinkFindManyArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the KonstructorInvoicePayLink
+     */
+    select?: KonstructorInvoicePayLinkSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the KonstructorInvoicePayLink
+     */
+    omit?: KonstructorInvoicePayLinkOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: KonstructorInvoicePayLinkInclude<ExtArgs> | null
+    /**
+     * Filter, which KonstructorInvoicePayLinks to fetch.
+     */
+    where?: KonstructorInvoicePayLinkWhereInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/sorting Sorting Docs}
+     * 
+     * Determine the order of KonstructorInvoicePayLinks to fetch.
+     */
+    orderBy?: KonstructorInvoicePayLinkOrderByWithRelationInput | KonstructorInvoicePayLinkOrderByWithRelationInput[]
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination#cursor-based-pagination Cursor Docs}
+     * 
+     * Sets the position for listing KonstructorInvoicePayLinks.
+     */
+    cursor?: KonstructorInvoicePayLinkWhereUniqueInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Take `±n` KonstructorInvoicePayLinks from the position of the cursor.
+     */
+    take?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Skip the first `n` KonstructorInvoicePayLinks.
+     */
+    skip?: number
+    distinct?: KonstructorInvoicePayLinkScalarFieldEnum | KonstructorInvoicePayLinkScalarFieldEnum[]
+  }
+
+  /**
+   * KonstructorInvoicePayLink create
+   */
+  export type KonstructorInvoicePayLinkCreateArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the KonstructorInvoicePayLink
+     */
+    select?: KonstructorInvoicePayLinkSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the KonstructorInvoicePayLink
+     */
+    omit?: KonstructorInvoicePayLinkOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: KonstructorInvoicePayLinkInclude<ExtArgs> | null
+    /**
+     * The data needed to create a KonstructorInvoicePayLink.
+     */
+    data: XOR<KonstructorInvoicePayLinkCreateInput, KonstructorInvoicePayLinkUncheckedCreateInput>
+  }
+
+  /**
+   * KonstructorInvoicePayLink createMany
+   */
+  export type KonstructorInvoicePayLinkCreateManyArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * The data used to create many KonstructorInvoicePayLinks.
+     */
+    data: KonstructorInvoicePayLinkCreateManyInput | KonstructorInvoicePayLinkCreateManyInput[]
+    skipDuplicates?: boolean
+  }
+
+  /**
+   * KonstructorInvoicePayLink update
+   */
+  export type KonstructorInvoicePayLinkUpdateArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the KonstructorInvoicePayLink
+     */
+    select?: KonstructorInvoicePayLinkSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the KonstructorInvoicePayLink
+     */
+    omit?: KonstructorInvoicePayLinkOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: KonstructorInvoicePayLinkInclude<ExtArgs> | null
+    /**
+     * The data needed to update a KonstructorInvoicePayLink.
+     */
+    data: XOR<KonstructorInvoicePayLinkUpdateInput, KonstructorInvoicePayLinkUncheckedUpdateInput>
+    /**
+     * Choose, which KonstructorInvoicePayLink to update.
+     */
+    where: KonstructorInvoicePayLinkWhereUniqueInput
+  }
+
+  /**
+   * KonstructorInvoicePayLink updateMany
+   */
+  export type KonstructorInvoicePayLinkUpdateManyArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * The data used to update KonstructorInvoicePayLinks.
+     */
+    data: XOR<KonstructorInvoicePayLinkUpdateManyMutationInput, KonstructorInvoicePayLinkUncheckedUpdateManyInput>
+    /**
+     * Filter which KonstructorInvoicePayLinks to update
+     */
+    where?: KonstructorInvoicePayLinkWhereInput
+    /**
+     * Limit how many KonstructorInvoicePayLinks to update.
+     */
+    limit?: number
+  }
+
+  /**
+   * KonstructorInvoicePayLink upsert
+   */
+  export type KonstructorInvoicePayLinkUpsertArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the KonstructorInvoicePayLink
+     */
+    select?: KonstructorInvoicePayLinkSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the KonstructorInvoicePayLink
+     */
+    omit?: KonstructorInvoicePayLinkOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: KonstructorInvoicePayLinkInclude<ExtArgs> | null
+    /**
+     * The filter to search for the KonstructorInvoicePayLink to update in case it exists.
+     */
+    where: KonstructorInvoicePayLinkWhereUniqueInput
+    /**
+     * In case the KonstructorInvoicePayLink found by the `where` argument doesn't exist, create a new KonstructorInvoicePayLink with this data.
+     */
+    create: XOR<KonstructorInvoicePayLinkCreateInput, KonstructorInvoicePayLinkUncheckedCreateInput>
+    /**
+     * In case the KonstructorInvoicePayLink was found with the provided `where` argument, update it with this data.
+     */
+    update: XOR<KonstructorInvoicePayLinkUpdateInput, KonstructorInvoicePayLinkUncheckedUpdateInput>
+  }
+
+  /**
+   * KonstructorInvoicePayLink delete
+   */
+  export type KonstructorInvoicePayLinkDeleteArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the KonstructorInvoicePayLink
+     */
+    select?: KonstructorInvoicePayLinkSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the KonstructorInvoicePayLink
+     */
+    omit?: KonstructorInvoicePayLinkOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: KonstructorInvoicePayLinkInclude<ExtArgs> | null
+    /**
+     * Filter which KonstructorInvoicePayLink to delete.
+     */
+    where: KonstructorInvoicePayLinkWhereUniqueInput
+  }
+
+  /**
+   * KonstructorInvoicePayLink deleteMany
+   */
+  export type KonstructorInvoicePayLinkDeleteManyArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Filter which KonstructorInvoicePayLinks to delete
+     */
+    where?: KonstructorInvoicePayLinkWhereInput
+    /**
+     * Limit how many KonstructorInvoicePayLinks to delete.
+     */
+    limit?: number
+  }
+
+  /**
+   * KonstructorInvoicePayLink without action
+   */
+  export type KonstructorInvoicePayLinkDefaultArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the KonstructorInvoicePayLink
+     */
+    select?: KonstructorInvoicePayLinkSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the KonstructorInvoicePayLink
+     */
+    omit?: KonstructorInvoicePayLinkOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: KonstructorInvoicePayLinkInclude<ExtArgs> | null
   }
 
 
@@ -151718,6 +152965,26 @@ export namespace Prisma {
   export type KonstructorInvoiceScalarFieldEnum = (typeof KonstructorInvoiceScalarFieldEnum)[keyof typeof KonstructorInvoiceScalarFieldEnum]
 
 
+  export const KonstructorInvoicePayLinkScalarFieldEnum: {
+    id: 'id',
+    createdAt: 'createdAt',
+    updatedAt: 'updatedAt',
+    portalId: 'portalId',
+    invoiceId: 'invoiceId',
+    provider: 'provider',
+    siteKey: 'siteKey',
+    externalId: 'externalId',
+    payUrl: 'payUrl',
+    qrUrl: 'qrUrl',
+    status: 'status',
+    customerEmail: 'customerEmail',
+    amount: 'amount',
+    createdByUserId: 'createdByUserId'
+  };
+
+  export type KonstructorInvoicePayLinkScalarFieldEnum = (typeof KonstructorInvoicePayLinkScalarFieldEnum)[keyof typeof KonstructorInvoicePayLinkScalarFieldEnum]
+
+
   export const OnecPaymentScalarFieldEnum: {
     id: 'id',
     createdAt: 'createdAt',
@@ -154049,6 +155316,21 @@ export namespace Prisma {
   };
 
   export type KonstructorInvoiceOrderByRelevanceFieldEnum = (typeof KonstructorInvoiceOrderByRelevanceFieldEnum)[keyof typeof KonstructorInvoiceOrderByRelevanceFieldEnum]
+
+
+  export const KonstructorInvoicePayLinkOrderByRelevanceFieldEnum: {
+    id: 'id',
+    invoiceId: 'invoiceId',
+    provider: 'provider',
+    siteKey: 'siteKey',
+    externalId: 'externalId',
+    payUrl: 'payUrl',
+    qrUrl: 'qrUrl',
+    status: 'status',
+    customerEmail: 'customerEmail'
+  };
+
+  export type KonstructorInvoicePayLinkOrderByRelevanceFieldEnum = (typeof KonstructorInvoicePayLinkOrderByRelevanceFieldEnum)[keyof typeof KonstructorInvoicePayLinkOrderByRelevanceFieldEnum]
 
 
   export const OnecPaymentOrderByRelevanceFieldEnum: {
@@ -158387,6 +159669,7 @@ export namespace Prisma {
     portalUsers?: PortalUserListRelationFilter
     telegramBindings?: TelegramBindingListRelationFilter
     konstructorInvoices?: KonstructorInvoiceListRelationFilter
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkListRelationFilter
     onecPayments?: OnecPaymentListRelationFilter
     onecPaymentAllocations?: OnecPaymentAllocationListRelationFilter
     onecCatalogItems?: OnecCatalogItemListRelationFilter
@@ -158473,6 +159756,7 @@ export namespace Prisma {
     portalUsers?: PortalUserOrderByRelationAggregateInput
     telegramBindings?: TelegramBindingOrderByRelationAggregateInput
     konstructorInvoices?: KonstructorInvoiceOrderByRelationAggregateInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkOrderByRelationAggregateInput
     onecPayments?: OnecPaymentOrderByRelationAggregateInput
     onecPaymentAllocations?: OnecPaymentAllocationOrderByRelationAggregateInput
     onecCatalogItems?: OnecCatalogItemOrderByRelationAggregateInput
@@ -158563,6 +159847,7 @@ export namespace Prisma {
     portalUsers?: PortalUserListRelationFilter
     telegramBindings?: TelegramBindingListRelationFilter
     konstructorInvoices?: KonstructorInvoiceListRelationFilter
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkListRelationFilter
     onecPayments?: OnecPaymentListRelationFilter
     onecPaymentAllocations?: OnecPaymentAllocationListRelationFilter
     onecCatalogItems?: OnecCatalogItemListRelationFilter
@@ -158686,6 +159971,7 @@ export namespace Prisma {
     portal?: XOR<PortalScalarRelationFilter, PortalWhereInput>
     payments?: OnecPaymentListRelationFilter
     allocations?: OnecPaymentAllocationListRelationFilter
+    payLinks?: KonstructorInvoicePayLinkListRelationFilter
   }
 
   export type KonstructorInvoiceOrderByWithRelationInput = {
@@ -158727,6 +160013,7 @@ export namespace Prisma {
     portal?: PortalOrderByWithRelationInput
     payments?: OnecPaymentOrderByRelationAggregateInput
     allocations?: OnecPaymentAllocationOrderByRelationAggregateInput
+    payLinks?: KonstructorInvoicePayLinkOrderByRelationAggregateInput
     _relevance?: KonstructorInvoiceOrderByRelevanceInput
   }
 
@@ -158773,6 +160060,7 @@ export namespace Prisma {
     portal?: XOR<PortalScalarRelationFilter, PortalWhereInput>
     payments?: OnecPaymentListRelationFilter
     allocations?: OnecPaymentAllocationListRelationFilter
+    payLinks?: KonstructorInvoicePayLinkListRelationFilter
   }, "id" | "providerRqId_number_fingerprint">
 
   export type KonstructorInvoiceOrderByWithAggregationInput = {
@@ -158857,6 +160145,113 @@ export namespace Prisma {
     paidSum?: DecimalNullableWithAggregatesFilter<"KonstructorInvoice"> | Decimal | DecimalJsLike | number | string | null
     cancelledAt?: DateTimeNullableWithAggregatesFilter<"KonstructorInvoice"> | Date | string | null
     cancelledByUserId?: IntNullableWithAggregatesFilter<"KonstructorInvoice"> | number | null
+  }
+
+  export type KonstructorInvoicePayLinkWhereInput = {
+    AND?: KonstructorInvoicePayLinkWhereInput | KonstructorInvoicePayLinkWhereInput[]
+    OR?: KonstructorInvoicePayLinkWhereInput[]
+    NOT?: KonstructorInvoicePayLinkWhereInput | KonstructorInvoicePayLinkWhereInput[]
+    id?: StringFilter<"KonstructorInvoicePayLink"> | string
+    createdAt?: DateTimeNullableFilter<"KonstructorInvoicePayLink"> | Date | string | null
+    updatedAt?: DateTimeNullableFilter<"KonstructorInvoicePayLink"> | Date | string | null
+    portalId?: BigIntFilter<"KonstructorInvoicePayLink"> | bigint | number
+    invoiceId?: StringFilter<"KonstructorInvoicePayLink"> | string
+    provider?: StringFilter<"KonstructorInvoicePayLink"> | string
+    siteKey?: StringFilter<"KonstructorInvoicePayLink"> | string
+    externalId?: StringFilter<"KonstructorInvoicePayLink"> | string
+    payUrl?: StringFilter<"KonstructorInvoicePayLink"> | string
+    qrUrl?: StringNullableFilter<"KonstructorInvoicePayLink"> | string | null
+    status?: StringFilter<"KonstructorInvoicePayLink"> | string
+    customerEmail?: StringFilter<"KonstructorInvoicePayLink"> | string
+    amount?: DecimalFilter<"KonstructorInvoicePayLink"> | Decimal | DecimalJsLike | number | string
+    createdByUserId?: IntNullableFilter<"KonstructorInvoicePayLink"> | number | null
+    portal?: XOR<PortalScalarRelationFilter, PortalWhereInput>
+    invoice?: XOR<KonstructorInvoiceScalarRelationFilter, KonstructorInvoiceWhereInput>
+  }
+
+  export type KonstructorInvoicePayLinkOrderByWithRelationInput = {
+    id?: SortOrder
+    createdAt?: SortOrderInput | SortOrder
+    updatedAt?: SortOrderInput | SortOrder
+    portalId?: SortOrder
+    invoiceId?: SortOrder
+    provider?: SortOrder
+    siteKey?: SortOrder
+    externalId?: SortOrder
+    payUrl?: SortOrder
+    qrUrl?: SortOrderInput | SortOrder
+    status?: SortOrder
+    customerEmail?: SortOrder
+    amount?: SortOrder
+    createdByUserId?: SortOrderInput | SortOrder
+    portal?: PortalOrderByWithRelationInput
+    invoice?: KonstructorInvoiceOrderByWithRelationInput
+    _relevance?: KonstructorInvoicePayLinkOrderByRelevanceInput
+  }
+
+  export type KonstructorInvoicePayLinkWhereUniqueInput = Prisma.AtLeast<{
+    id?: string
+    invoiceId_provider?: KonstructorInvoicePayLinkInvoiceIdProviderCompoundUniqueInput
+    AND?: KonstructorInvoicePayLinkWhereInput | KonstructorInvoicePayLinkWhereInput[]
+    OR?: KonstructorInvoicePayLinkWhereInput[]
+    NOT?: KonstructorInvoicePayLinkWhereInput | KonstructorInvoicePayLinkWhereInput[]
+    createdAt?: DateTimeNullableFilter<"KonstructorInvoicePayLink"> | Date | string | null
+    updatedAt?: DateTimeNullableFilter<"KonstructorInvoicePayLink"> | Date | string | null
+    portalId?: BigIntFilter<"KonstructorInvoicePayLink"> | bigint | number
+    invoiceId?: StringFilter<"KonstructorInvoicePayLink"> | string
+    provider?: StringFilter<"KonstructorInvoicePayLink"> | string
+    siteKey?: StringFilter<"KonstructorInvoicePayLink"> | string
+    externalId?: StringFilter<"KonstructorInvoicePayLink"> | string
+    payUrl?: StringFilter<"KonstructorInvoicePayLink"> | string
+    qrUrl?: StringNullableFilter<"KonstructorInvoicePayLink"> | string | null
+    status?: StringFilter<"KonstructorInvoicePayLink"> | string
+    customerEmail?: StringFilter<"KonstructorInvoicePayLink"> | string
+    amount?: DecimalFilter<"KonstructorInvoicePayLink"> | Decimal | DecimalJsLike | number | string
+    createdByUserId?: IntNullableFilter<"KonstructorInvoicePayLink"> | number | null
+    portal?: XOR<PortalScalarRelationFilter, PortalWhereInput>
+    invoice?: XOR<KonstructorInvoiceScalarRelationFilter, KonstructorInvoiceWhereInput>
+  }, "id" | "invoiceId_provider">
+
+  export type KonstructorInvoicePayLinkOrderByWithAggregationInput = {
+    id?: SortOrder
+    createdAt?: SortOrderInput | SortOrder
+    updatedAt?: SortOrderInput | SortOrder
+    portalId?: SortOrder
+    invoiceId?: SortOrder
+    provider?: SortOrder
+    siteKey?: SortOrder
+    externalId?: SortOrder
+    payUrl?: SortOrder
+    qrUrl?: SortOrderInput | SortOrder
+    status?: SortOrder
+    customerEmail?: SortOrder
+    amount?: SortOrder
+    createdByUserId?: SortOrderInput | SortOrder
+    _count?: KonstructorInvoicePayLinkCountOrderByAggregateInput
+    _avg?: KonstructorInvoicePayLinkAvgOrderByAggregateInput
+    _max?: KonstructorInvoicePayLinkMaxOrderByAggregateInput
+    _min?: KonstructorInvoicePayLinkMinOrderByAggregateInput
+    _sum?: KonstructorInvoicePayLinkSumOrderByAggregateInput
+  }
+
+  export type KonstructorInvoicePayLinkScalarWhereWithAggregatesInput = {
+    AND?: KonstructorInvoicePayLinkScalarWhereWithAggregatesInput | KonstructorInvoicePayLinkScalarWhereWithAggregatesInput[]
+    OR?: KonstructorInvoicePayLinkScalarWhereWithAggregatesInput[]
+    NOT?: KonstructorInvoicePayLinkScalarWhereWithAggregatesInput | KonstructorInvoicePayLinkScalarWhereWithAggregatesInput[]
+    id?: StringWithAggregatesFilter<"KonstructorInvoicePayLink"> | string
+    createdAt?: DateTimeNullableWithAggregatesFilter<"KonstructorInvoicePayLink"> | Date | string | null
+    updatedAt?: DateTimeNullableWithAggregatesFilter<"KonstructorInvoicePayLink"> | Date | string | null
+    portalId?: BigIntWithAggregatesFilter<"KonstructorInvoicePayLink"> | bigint | number
+    invoiceId?: StringWithAggregatesFilter<"KonstructorInvoicePayLink"> | string
+    provider?: StringWithAggregatesFilter<"KonstructorInvoicePayLink"> | string
+    siteKey?: StringWithAggregatesFilter<"KonstructorInvoicePayLink"> | string
+    externalId?: StringWithAggregatesFilter<"KonstructorInvoicePayLink"> | string
+    payUrl?: StringWithAggregatesFilter<"KonstructorInvoicePayLink"> | string
+    qrUrl?: StringNullableWithAggregatesFilter<"KonstructorInvoicePayLink"> | string | null
+    status?: StringWithAggregatesFilter<"KonstructorInvoicePayLink"> | string
+    customerEmail?: StringWithAggregatesFilter<"KonstructorInvoicePayLink"> | string
+    amount?: DecimalWithAggregatesFilter<"KonstructorInvoicePayLink"> | Decimal | DecimalJsLike | number | string
+    createdByUserId?: IntNullableWithAggregatesFilter<"KonstructorInvoicePayLink"> | number | null
   }
 
   export type OnecPaymentWhereInput = {
@@ -172009,6 +173404,7 @@ export namespace Prisma {
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemCreateNestedManyWithoutPortalInput
@@ -172094,6 +173490,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemUncheckedCreateNestedManyWithoutPortalInput
@@ -172179,6 +173576,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUpdateManyWithoutPortalNestedInput
@@ -172264,6 +173662,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUncheckedUpdateManyWithoutPortalNestedInput
@@ -172404,6 +173803,7 @@ export namespace Prisma {
     portal: PortalCreateNestedOneWithoutKonstructorInvoicesInput
     payments?: OnecPaymentCreateNestedManyWithoutInvoiceInput
     allocations?: OnecPaymentAllocationCreateNestedManyWithoutInvoiceInput
+    payLinks?: KonstructorInvoicePayLinkCreateNestedManyWithoutInvoiceInput
   }
 
   export type KonstructorInvoiceUncheckedCreateInput = {
@@ -172444,6 +173844,7 @@ export namespace Prisma {
     cancelledByUserId?: number | null
     payments?: OnecPaymentUncheckedCreateNestedManyWithoutInvoiceInput
     allocations?: OnecPaymentAllocationUncheckedCreateNestedManyWithoutInvoiceInput
+    payLinks?: KonstructorInvoicePayLinkUncheckedCreateNestedManyWithoutInvoiceInput
   }
 
   export type KonstructorInvoiceUpdateInput = {
@@ -172484,6 +173885,7 @@ export namespace Prisma {
     portal?: PortalUpdateOneRequiredWithoutKonstructorInvoicesNestedInput
     payments?: OnecPaymentUpdateManyWithoutInvoiceNestedInput
     allocations?: OnecPaymentAllocationUpdateManyWithoutInvoiceNestedInput
+    payLinks?: KonstructorInvoicePayLinkUpdateManyWithoutInvoiceNestedInput
   }
 
   export type KonstructorInvoiceUncheckedUpdateInput = {
@@ -172524,6 +173926,7 @@ export namespace Prisma {
     cancelledByUserId?: NullableIntFieldUpdateOperationsInput | number | null
     payments?: OnecPaymentUncheckedUpdateManyWithoutInvoiceNestedInput
     allocations?: OnecPaymentAllocationUncheckedUpdateManyWithoutInvoiceNestedInput
+    payLinks?: KonstructorInvoicePayLinkUncheckedUpdateManyWithoutInvoiceNestedInput
   }
 
   export type KonstructorInvoiceCreateManyInput = {
@@ -172637,6 +174040,123 @@ export namespace Prisma {
     paidSum?: NullableDecimalFieldUpdateOperationsInput | Decimal | DecimalJsLike | number | string | null
     cancelledAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     cancelledByUserId?: NullableIntFieldUpdateOperationsInput | number | null
+  }
+
+  export type KonstructorInvoicePayLinkCreateInput = {
+    id: string
+    createdAt?: Date | string | null
+    updatedAt?: Date | string | null
+    provider: string
+    siteKey: string
+    externalId: string
+    payUrl: string
+    qrUrl?: string | null
+    status?: string
+    customerEmail: string
+    amount: Decimal | DecimalJsLike | number | string
+    createdByUserId?: number | null
+    portal: PortalCreateNestedOneWithoutKonstructorInvoicePayLinksInput
+    invoice: KonstructorInvoiceCreateNestedOneWithoutPayLinksInput
+  }
+
+  export type KonstructorInvoicePayLinkUncheckedCreateInput = {
+    id: string
+    createdAt?: Date | string | null
+    updatedAt?: Date | string | null
+    portalId: bigint | number
+    invoiceId: string
+    provider: string
+    siteKey: string
+    externalId: string
+    payUrl: string
+    qrUrl?: string | null
+    status?: string
+    customerEmail: string
+    amount: Decimal | DecimalJsLike | number | string
+    createdByUserId?: number | null
+  }
+
+  export type KonstructorInvoicePayLinkUpdateInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    createdAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    updatedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    provider?: StringFieldUpdateOperationsInput | string
+    siteKey?: StringFieldUpdateOperationsInput | string
+    externalId?: StringFieldUpdateOperationsInput | string
+    payUrl?: StringFieldUpdateOperationsInput | string
+    qrUrl?: NullableStringFieldUpdateOperationsInput | string | null
+    status?: StringFieldUpdateOperationsInput | string
+    customerEmail?: StringFieldUpdateOperationsInput | string
+    amount?: DecimalFieldUpdateOperationsInput | Decimal | DecimalJsLike | number | string
+    createdByUserId?: NullableIntFieldUpdateOperationsInput | number | null
+    portal?: PortalUpdateOneRequiredWithoutKonstructorInvoicePayLinksNestedInput
+    invoice?: KonstructorInvoiceUpdateOneRequiredWithoutPayLinksNestedInput
+  }
+
+  export type KonstructorInvoicePayLinkUncheckedUpdateInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    createdAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    updatedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    portalId?: BigIntFieldUpdateOperationsInput | bigint | number
+    invoiceId?: StringFieldUpdateOperationsInput | string
+    provider?: StringFieldUpdateOperationsInput | string
+    siteKey?: StringFieldUpdateOperationsInput | string
+    externalId?: StringFieldUpdateOperationsInput | string
+    payUrl?: StringFieldUpdateOperationsInput | string
+    qrUrl?: NullableStringFieldUpdateOperationsInput | string | null
+    status?: StringFieldUpdateOperationsInput | string
+    customerEmail?: StringFieldUpdateOperationsInput | string
+    amount?: DecimalFieldUpdateOperationsInput | Decimal | DecimalJsLike | number | string
+    createdByUserId?: NullableIntFieldUpdateOperationsInput | number | null
+  }
+
+  export type KonstructorInvoicePayLinkCreateManyInput = {
+    id: string
+    createdAt?: Date | string | null
+    updatedAt?: Date | string | null
+    portalId: bigint | number
+    invoiceId: string
+    provider: string
+    siteKey: string
+    externalId: string
+    payUrl: string
+    qrUrl?: string | null
+    status?: string
+    customerEmail: string
+    amount: Decimal | DecimalJsLike | number | string
+    createdByUserId?: number | null
+  }
+
+  export type KonstructorInvoicePayLinkUpdateManyMutationInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    createdAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    updatedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    provider?: StringFieldUpdateOperationsInput | string
+    siteKey?: StringFieldUpdateOperationsInput | string
+    externalId?: StringFieldUpdateOperationsInput | string
+    payUrl?: StringFieldUpdateOperationsInput | string
+    qrUrl?: NullableStringFieldUpdateOperationsInput | string | null
+    status?: StringFieldUpdateOperationsInput | string
+    customerEmail?: StringFieldUpdateOperationsInput | string
+    amount?: DecimalFieldUpdateOperationsInput | Decimal | DecimalJsLike | number | string
+    createdByUserId?: NullableIntFieldUpdateOperationsInput | number | null
+  }
+
+  export type KonstructorInvoicePayLinkUncheckedUpdateManyInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    createdAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    updatedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    portalId?: BigIntFieldUpdateOperationsInput | bigint | number
+    invoiceId?: StringFieldUpdateOperationsInput | string
+    provider?: StringFieldUpdateOperationsInput | string
+    siteKey?: StringFieldUpdateOperationsInput | string
+    externalId?: StringFieldUpdateOperationsInput | string
+    payUrl?: StringFieldUpdateOperationsInput | string
+    qrUrl?: NullableStringFieldUpdateOperationsInput | string | null
+    status?: StringFieldUpdateOperationsInput | string
+    customerEmail?: StringFieldUpdateOperationsInput | string
+    amount?: DecimalFieldUpdateOperationsInput | Decimal | DecimalJsLike | number | string
+    createdByUserId?: NullableIntFieldUpdateOperationsInput | number | null
   }
 
   export type OnecPaymentCreateInput = {
@@ -186573,6 +188093,12 @@ export namespace Prisma {
     none?: KonstructorInvoiceWhereInput
   }
 
+  export type KonstructorInvoicePayLinkListRelationFilter = {
+    every?: KonstructorInvoicePayLinkWhereInput
+    some?: KonstructorInvoicePayLinkWhereInput
+    none?: KonstructorInvoicePayLinkWhereInput
+  }
+
   export type OnecPaymentListRelationFilter = {
     every?: OnecPaymentWhereInput
     some?: OnecPaymentWhereInput
@@ -186792,6 +188318,10 @@ export namespace Prisma {
   }
 
   export type KonstructorInvoiceOrderByRelationAggregateInput = {
+    _count?: SortOrder
+  }
+
+  export type KonstructorInvoicePayLinkOrderByRelationAggregateInput = {
     _count?: SortOrder
   }
 
@@ -187200,6 +188730,85 @@ export namespace Prisma {
     _max?: NestedDecimalNullableFilter<$PrismaModel>
   }
 
+  export type KonstructorInvoiceScalarRelationFilter = {
+    is?: KonstructorInvoiceWhereInput
+    isNot?: KonstructorInvoiceWhereInput
+  }
+
+  export type KonstructorInvoicePayLinkOrderByRelevanceInput = {
+    fields: KonstructorInvoicePayLinkOrderByRelevanceFieldEnum | KonstructorInvoicePayLinkOrderByRelevanceFieldEnum[]
+    sort: SortOrder
+    search: string
+  }
+
+  export type KonstructorInvoicePayLinkInvoiceIdProviderCompoundUniqueInput = {
+    invoiceId: string
+    provider: string
+  }
+
+  export type KonstructorInvoicePayLinkCountOrderByAggregateInput = {
+    id?: SortOrder
+    createdAt?: SortOrder
+    updatedAt?: SortOrder
+    portalId?: SortOrder
+    invoiceId?: SortOrder
+    provider?: SortOrder
+    siteKey?: SortOrder
+    externalId?: SortOrder
+    payUrl?: SortOrder
+    qrUrl?: SortOrder
+    status?: SortOrder
+    customerEmail?: SortOrder
+    amount?: SortOrder
+    createdByUserId?: SortOrder
+  }
+
+  export type KonstructorInvoicePayLinkAvgOrderByAggregateInput = {
+    portalId?: SortOrder
+    amount?: SortOrder
+    createdByUserId?: SortOrder
+  }
+
+  export type KonstructorInvoicePayLinkMaxOrderByAggregateInput = {
+    id?: SortOrder
+    createdAt?: SortOrder
+    updatedAt?: SortOrder
+    portalId?: SortOrder
+    invoiceId?: SortOrder
+    provider?: SortOrder
+    siteKey?: SortOrder
+    externalId?: SortOrder
+    payUrl?: SortOrder
+    qrUrl?: SortOrder
+    status?: SortOrder
+    customerEmail?: SortOrder
+    amount?: SortOrder
+    createdByUserId?: SortOrder
+  }
+
+  export type KonstructorInvoicePayLinkMinOrderByAggregateInput = {
+    id?: SortOrder
+    createdAt?: SortOrder
+    updatedAt?: SortOrder
+    portalId?: SortOrder
+    invoiceId?: SortOrder
+    provider?: SortOrder
+    siteKey?: SortOrder
+    externalId?: SortOrder
+    payUrl?: SortOrder
+    qrUrl?: SortOrder
+    status?: SortOrder
+    customerEmail?: SortOrder
+    amount?: SortOrder
+    createdByUserId?: SortOrder
+  }
+
+  export type KonstructorInvoicePayLinkSumOrderByAggregateInput = {
+    portalId?: SortOrder
+    amount?: SortOrder
+    createdByUserId?: SortOrder
+  }
+
   export type KonstructorInvoiceNullableScalarRelationFilter = {
     is?: KonstructorInvoiceWhereInput | null
     isNot?: KonstructorInvoiceWhereInput | null
@@ -187291,11 +188900,6 @@ export namespace Prisma {
   export type OnecPaymentScalarRelationFilter = {
     is?: OnecPaymentWhereInput
     isNot?: OnecPaymentWhereInput
-  }
-
-  export type KonstructorInvoiceScalarRelationFilter = {
-    is?: KonstructorInvoiceWhereInput
-    isNot?: KonstructorInvoiceWhereInput
   }
 
   export type OnecPaymentAllocationOrderByRelevanceInput = {
@@ -196100,6 +197704,13 @@ export namespace Prisma {
     connect?: KonstructorInvoiceWhereUniqueInput | KonstructorInvoiceWhereUniqueInput[]
   }
 
+  export type KonstructorInvoicePayLinkCreateNestedManyWithoutPortalInput = {
+    create?: XOR<KonstructorInvoicePayLinkCreateWithoutPortalInput, KonstructorInvoicePayLinkUncheckedCreateWithoutPortalInput> | KonstructorInvoicePayLinkCreateWithoutPortalInput[] | KonstructorInvoicePayLinkUncheckedCreateWithoutPortalInput[]
+    connectOrCreate?: KonstructorInvoicePayLinkCreateOrConnectWithoutPortalInput | KonstructorInvoicePayLinkCreateOrConnectWithoutPortalInput[]
+    createMany?: KonstructorInvoicePayLinkCreateManyPortalInputEnvelope
+    connect?: KonstructorInvoicePayLinkWhereUniqueInput | KonstructorInvoicePayLinkWhereUniqueInput[]
+  }
+
   export type OnecPaymentCreateNestedManyWithoutPortalInput = {
     create?: XOR<OnecPaymentCreateWithoutPortalInput, OnecPaymentUncheckedCreateWithoutPortalInput> | OnecPaymentCreateWithoutPortalInput[] | OnecPaymentUncheckedCreateWithoutPortalInput[]
     connectOrCreate?: OnecPaymentCreateOrConnectWithoutPortalInput | OnecPaymentCreateOrConnectWithoutPortalInput[]
@@ -196482,6 +198093,13 @@ export namespace Prisma {
     connectOrCreate?: KonstructorInvoiceCreateOrConnectWithoutPortalInput | KonstructorInvoiceCreateOrConnectWithoutPortalInput[]
     createMany?: KonstructorInvoiceCreateManyPortalInputEnvelope
     connect?: KonstructorInvoiceWhereUniqueInput | KonstructorInvoiceWhereUniqueInput[]
+  }
+
+  export type KonstructorInvoicePayLinkUncheckedCreateNestedManyWithoutPortalInput = {
+    create?: XOR<KonstructorInvoicePayLinkCreateWithoutPortalInput, KonstructorInvoicePayLinkUncheckedCreateWithoutPortalInput> | KonstructorInvoicePayLinkCreateWithoutPortalInput[] | KonstructorInvoicePayLinkUncheckedCreateWithoutPortalInput[]
+    connectOrCreate?: KonstructorInvoicePayLinkCreateOrConnectWithoutPortalInput | KonstructorInvoicePayLinkCreateOrConnectWithoutPortalInput[]
+    createMany?: KonstructorInvoicePayLinkCreateManyPortalInputEnvelope
+    connect?: KonstructorInvoicePayLinkWhereUniqueInput | KonstructorInvoicePayLinkWhereUniqueInput[]
   }
 
   export type OnecPaymentUncheckedCreateNestedManyWithoutPortalInput = {
@@ -197181,6 +198799,20 @@ export namespace Prisma {
     update?: KonstructorInvoiceUpdateWithWhereUniqueWithoutPortalInput | KonstructorInvoiceUpdateWithWhereUniqueWithoutPortalInput[]
     updateMany?: KonstructorInvoiceUpdateManyWithWhereWithoutPortalInput | KonstructorInvoiceUpdateManyWithWhereWithoutPortalInput[]
     deleteMany?: KonstructorInvoiceScalarWhereInput | KonstructorInvoiceScalarWhereInput[]
+  }
+
+  export type KonstructorInvoicePayLinkUpdateManyWithoutPortalNestedInput = {
+    create?: XOR<KonstructorInvoicePayLinkCreateWithoutPortalInput, KonstructorInvoicePayLinkUncheckedCreateWithoutPortalInput> | KonstructorInvoicePayLinkCreateWithoutPortalInput[] | KonstructorInvoicePayLinkUncheckedCreateWithoutPortalInput[]
+    connectOrCreate?: KonstructorInvoicePayLinkCreateOrConnectWithoutPortalInput | KonstructorInvoicePayLinkCreateOrConnectWithoutPortalInput[]
+    upsert?: KonstructorInvoicePayLinkUpsertWithWhereUniqueWithoutPortalInput | KonstructorInvoicePayLinkUpsertWithWhereUniqueWithoutPortalInput[]
+    createMany?: KonstructorInvoicePayLinkCreateManyPortalInputEnvelope
+    set?: KonstructorInvoicePayLinkWhereUniqueInput | KonstructorInvoicePayLinkWhereUniqueInput[]
+    disconnect?: KonstructorInvoicePayLinkWhereUniqueInput | KonstructorInvoicePayLinkWhereUniqueInput[]
+    delete?: KonstructorInvoicePayLinkWhereUniqueInput | KonstructorInvoicePayLinkWhereUniqueInput[]
+    connect?: KonstructorInvoicePayLinkWhereUniqueInput | KonstructorInvoicePayLinkWhereUniqueInput[]
+    update?: KonstructorInvoicePayLinkUpdateWithWhereUniqueWithoutPortalInput | KonstructorInvoicePayLinkUpdateWithWhereUniqueWithoutPortalInput[]
+    updateMany?: KonstructorInvoicePayLinkUpdateManyWithWhereWithoutPortalInput | KonstructorInvoicePayLinkUpdateManyWithWhereWithoutPortalInput[]
+    deleteMany?: KonstructorInvoicePayLinkScalarWhereInput | KonstructorInvoicePayLinkScalarWhereInput[]
   }
 
   export type OnecPaymentUpdateManyWithoutPortalNestedInput = {
@@ -197949,6 +199581,20 @@ export namespace Prisma {
     deleteMany?: KonstructorInvoiceScalarWhereInput | KonstructorInvoiceScalarWhereInput[]
   }
 
+  export type KonstructorInvoicePayLinkUncheckedUpdateManyWithoutPortalNestedInput = {
+    create?: XOR<KonstructorInvoicePayLinkCreateWithoutPortalInput, KonstructorInvoicePayLinkUncheckedCreateWithoutPortalInput> | KonstructorInvoicePayLinkCreateWithoutPortalInput[] | KonstructorInvoicePayLinkUncheckedCreateWithoutPortalInput[]
+    connectOrCreate?: KonstructorInvoicePayLinkCreateOrConnectWithoutPortalInput | KonstructorInvoicePayLinkCreateOrConnectWithoutPortalInput[]
+    upsert?: KonstructorInvoicePayLinkUpsertWithWhereUniqueWithoutPortalInput | KonstructorInvoicePayLinkUpsertWithWhereUniqueWithoutPortalInput[]
+    createMany?: KonstructorInvoicePayLinkCreateManyPortalInputEnvelope
+    set?: KonstructorInvoicePayLinkWhereUniqueInput | KonstructorInvoicePayLinkWhereUniqueInput[]
+    disconnect?: KonstructorInvoicePayLinkWhereUniqueInput | KonstructorInvoicePayLinkWhereUniqueInput[]
+    delete?: KonstructorInvoicePayLinkWhereUniqueInput | KonstructorInvoicePayLinkWhereUniqueInput[]
+    connect?: KonstructorInvoicePayLinkWhereUniqueInput | KonstructorInvoicePayLinkWhereUniqueInput[]
+    update?: KonstructorInvoicePayLinkUpdateWithWhereUniqueWithoutPortalInput | KonstructorInvoicePayLinkUpdateWithWhereUniqueWithoutPortalInput[]
+    updateMany?: KonstructorInvoicePayLinkUpdateManyWithWhereWithoutPortalInput | KonstructorInvoicePayLinkUpdateManyWithWhereWithoutPortalInput[]
+    deleteMany?: KonstructorInvoicePayLinkScalarWhereInput | KonstructorInvoicePayLinkScalarWhereInput[]
+  }
+
   export type OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput = {
     create?: XOR<OnecPaymentCreateWithoutPortalInput, OnecPaymentUncheckedCreateWithoutPortalInput> | OnecPaymentCreateWithoutPortalInput[] | OnecPaymentUncheckedCreateWithoutPortalInput[]
     connectOrCreate?: OnecPaymentCreateOrConnectWithoutPortalInput | OnecPaymentCreateOrConnectWithoutPortalInput[]
@@ -198123,6 +199769,13 @@ export namespace Prisma {
     connect?: OnecPaymentAllocationWhereUniqueInput | OnecPaymentAllocationWhereUniqueInput[]
   }
 
+  export type KonstructorInvoicePayLinkCreateNestedManyWithoutInvoiceInput = {
+    create?: XOR<KonstructorInvoicePayLinkCreateWithoutInvoiceInput, KonstructorInvoicePayLinkUncheckedCreateWithoutInvoiceInput> | KonstructorInvoicePayLinkCreateWithoutInvoiceInput[] | KonstructorInvoicePayLinkUncheckedCreateWithoutInvoiceInput[]
+    connectOrCreate?: KonstructorInvoicePayLinkCreateOrConnectWithoutInvoiceInput | KonstructorInvoicePayLinkCreateOrConnectWithoutInvoiceInput[]
+    createMany?: KonstructorInvoicePayLinkCreateManyInvoiceInputEnvelope
+    connect?: KonstructorInvoicePayLinkWhereUniqueInput | KonstructorInvoicePayLinkWhereUniqueInput[]
+  }
+
   export type OnecPaymentUncheckedCreateNestedManyWithoutInvoiceInput = {
     create?: XOR<OnecPaymentCreateWithoutInvoiceInput, OnecPaymentUncheckedCreateWithoutInvoiceInput> | OnecPaymentCreateWithoutInvoiceInput[] | OnecPaymentUncheckedCreateWithoutInvoiceInput[]
     connectOrCreate?: OnecPaymentCreateOrConnectWithoutInvoiceInput | OnecPaymentCreateOrConnectWithoutInvoiceInput[]
@@ -198135,6 +199788,13 @@ export namespace Prisma {
     connectOrCreate?: OnecPaymentAllocationCreateOrConnectWithoutInvoiceInput | OnecPaymentAllocationCreateOrConnectWithoutInvoiceInput[]
     createMany?: OnecPaymentAllocationCreateManyInvoiceInputEnvelope
     connect?: OnecPaymentAllocationWhereUniqueInput | OnecPaymentAllocationWhereUniqueInput[]
+  }
+
+  export type KonstructorInvoicePayLinkUncheckedCreateNestedManyWithoutInvoiceInput = {
+    create?: XOR<KonstructorInvoicePayLinkCreateWithoutInvoiceInput, KonstructorInvoicePayLinkUncheckedCreateWithoutInvoiceInput> | KonstructorInvoicePayLinkCreateWithoutInvoiceInput[] | KonstructorInvoicePayLinkUncheckedCreateWithoutInvoiceInput[]
+    connectOrCreate?: KonstructorInvoicePayLinkCreateOrConnectWithoutInvoiceInput | KonstructorInvoicePayLinkCreateOrConnectWithoutInvoiceInput[]
+    createMany?: KonstructorInvoicePayLinkCreateManyInvoiceInputEnvelope
+    connect?: KonstructorInvoicePayLinkWhereUniqueInput | KonstructorInvoicePayLinkWhereUniqueInput[]
   }
 
   export type DecimalFieldUpdateOperationsInput = {
@@ -198189,6 +199849,20 @@ export namespace Prisma {
     deleteMany?: OnecPaymentAllocationScalarWhereInput | OnecPaymentAllocationScalarWhereInput[]
   }
 
+  export type KonstructorInvoicePayLinkUpdateManyWithoutInvoiceNestedInput = {
+    create?: XOR<KonstructorInvoicePayLinkCreateWithoutInvoiceInput, KonstructorInvoicePayLinkUncheckedCreateWithoutInvoiceInput> | KonstructorInvoicePayLinkCreateWithoutInvoiceInput[] | KonstructorInvoicePayLinkUncheckedCreateWithoutInvoiceInput[]
+    connectOrCreate?: KonstructorInvoicePayLinkCreateOrConnectWithoutInvoiceInput | KonstructorInvoicePayLinkCreateOrConnectWithoutInvoiceInput[]
+    upsert?: KonstructorInvoicePayLinkUpsertWithWhereUniqueWithoutInvoiceInput | KonstructorInvoicePayLinkUpsertWithWhereUniqueWithoutInvoiceInput[]
+    createMany?: KonstructorInvoicePayLinkCreateManyInvoiceInputEnvelope
+    set?: KonstructorInvoicePayLinkWhereUniqueInput | KonstructorInvoicePayLinkWhereUniqueInput[]
+    disconnect?: KonstructorInvoicePayLinkWhereUniqueInput | KonstructorInvoicePayLinkWhereUniqueInput[]
+    delete?: KonstructorInvoicePayLinkWhereUniqueInput | KonstructorInvoicePayLinkWhereUniqueInput[]
+    connect?: KonstructorInvoicePayLinkWhereUniqueInput | KonstructorInvoicePayLinkWhereUniqueInput[]
+    update?: KonstructorInvoicePayLinkUpdateWithWhereUniqueWithoutInvoiceInput | KonstructorInvoicePayLinkUpdateWithWhereUniqueWithoutInvoiceInput[]
+    updateMany?: KonstructorInvoicePayLinkUpdateManyWithWhereWithoutInvoiceInput | KonstructorInvoicePayLinkUpdateManyWithWhereWithoutInvoiceInput[]
+    deleteMany?: KonstructorInvoicePayLinkScalarWhereInput | KonstructorInvoicePayLinkScalarWhereInput[]
+  }
+
   export type OnecPaymentUncheckedUpdateManyWithoutInvoiceNestedInput = {
     create?: XOR<OnecPaymentCreateWithoutInvoiceInput, OnecPaymentUncheckedCreateWithoutInvoiceInput> | OnecPaymentCreateWithoutInvoiceInput[] | OnecPaymentUncheckedCreateWithoutInvoiceInput[]
     connectOrCreate?: OnecPaymentCreateOrConnectWithoutInvoiceInput | OnecPaymentCreateOrConnectWithoutInvoiceInput[]
@@ -198215,6 +199889,48 @@ export namespace Prisma {
     update?: OnecPaymentAllocationUpdateWithWhereUniqueWithoutInvoiceInput | OnecPaymentAllocationUpdateWithWhereUniqueWithoutInvoiceInput[]
     updateMany?: OnecPaymentAllocationUpdateManyWithWhereWithoutInvoiceInput | OnecPaymentAllocationUpdateManyWithWhereWithoutInvoiceInput[]
     deleteMany?: OnecPaymentAllocationScalarWhereInput | OnecPaymentAllocationScalarWhereInput[]
+  }
+
+  export type KonstructorInvoicePayLinkUncheckedUpdateManyWithoutInvoiceNestedInput = {
+    create?: XOR<KonstructorInvoicePayLinkCreateWithoutInvoiceInput, KonstructorInvoicePayLinkUncheckedCreateWithoutInvoiceInput> | KonstructorInvoicePayLinkCreateWithoutInvoiceInput[] | KonstructorInvoicePayLinkUncheckedCreateWithoutInvoiceInput[]
+    connectOrCreate?: KonstructorInvoicePayLinkCreateOrConnectWithoutInvoiceInput | KonstructorInvoicePayLinkCreateOrConnectWithoutInvoiceInput[]
+    upsert?: KonstructorInvoicePayLinkUpsertWithWhereUniqueWithoutInvoiceInput | KonstructorInvoicePayLinkUpsertWithWhereUniqueWithoutInvoiceInput[]
+    createMany?: KonstructorInvoicePayLinkCreateManyInvoiceInputEnvelope
+    set?: KonstructorInvoicePayLinkWhereUniqueInput | KonstructorInvoicePayLinkWhereUniqueInput[]
+    disconnect?: KonstructorInvoicePayLinkWhereUniqueInput | KonstructorInvoicePayLinkWhereUniqueInput[]
+    delete?: KonstructorInvoicePayLinkWhereUniqueInput | KonstructorInvoicePayLinkWhereUniqueInput[]
+    connect?: KonstructorInvoicePayLinkWhereUniqueInput | KonstructorInvoicePayLinkWhereUniqueInput[]
+    update?: KonstructorInvoicePayLinkUpdateWithWhereUniqueWithoutInvoiceInput | KonstructorInvoicePayLinkUpdateWithWhereUniqueWithoutInvoiceInput[]
+    updateMany?: KonstructorInvoicePayLinkUpdateManyWithWhereWithoutInvoiceInput | KonstructorInvoicePayLinkUpdateManyWithWhereWithoutInvoiceInput[]
+    deleteMany?: KonstructorInvoicePayLinkScalarWhereInput | KonstructorInvoicePayLinkScalarWhereInput[]
+  }
+
+  export type PortalCreateNestedOneWithoutKonstructorInvoicePayLinksInput = {
+    create?: XOR<PortalCreateWithoutKonstructorInvoicePayLinksInput, PortalUncheckedCreateWithoutKonstructorInvoicePayLinksInput>
+    connectOrCreate?: PortalCreateOrConnectWithoutKonstructorInvoicePayLinksInput
+    connect?: PortalWhereUniqueInput
+  }
+
+  export type KonstructorInvoiceCreateNestedOneWithoutPayLinksInput = {
+    create?: XOR<KonstructorInvoiceCreateWithoutPayLinksInput, KonstructorInvoiceUncheckedCreateWithoutPayLinksInput>
+    connectOrCreate?: KonstructorInvoiceCreateOrConnectWithoutPayLinksInput
+    connect?: KonstructorInvoiceWhereUniqueInput
+  }
+
+  export type PortalUpdateOneRequiredWithoutKonstructorInvoicePayLinksNestedInput = {
+    create?: XOR<PortalCreateWithoutKonstructorInvoicePayLinksInput, PortalUncheckedCreateWithoutKonstructorInvoicePayLinksInput>
+    connectOrCreate?: PortalCreateOrConnectWithoutKonstructorInvoicePayLinksInput
+    upsert?: PortalUpsertWithoutKonstructorInvoicePayLinksInput
+    connect?: PortalWhereUniqueInput
+    update?: XOR<XOR<PortalUpdateToOneWithWhereWithoutKonstructorInvoicePayLinksInput, PortalUpdateWithoutKonstructorInvoicePayLinksInput>, PortalUncheckedUpdateWithoutKonstructorInvoicePayLinksInput>
+  }
+
+  export type KonstructorInvoiceUpdateOneRequiredWithoutPayLinksNestedInput = {
+    create?: XOR<KonstructorInvoiceCreateWithoutPayLinksInput, KonstructorInvoiceUncheckedCreateWithoutPayLinksInput>
+    connectOrCreate?: KonstructorInvoiceCreateOrConnectWithoutPayLinksInput
+    upsert?: KonstructorInvoiceUpsertWithoutPayLinksInput
+    connect?: KonstructorInvoiceWhereUniqueInput
+    update?: XOR<XOR<KonstructorInvoiceUpdateToOneWithWhereWithoutPayLinksInput, KonstructorInvoiceUpdateWithoutPayLinksInput>, KonstructorInvoiceUncheckedUpdateWithoutPayLinksInput>
   }
 
   export type PortalCreateNestedOneWithoutOnecPaymentsInput = {
@@ -201779,6 +203495,7 @@ export namespace Prisma {
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemCreateNestedManyWithoutPortalInput
@@ -201863,6 +203580,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemUncheckedCreateNestedManyWithoutPortalInput
@@ -202114,6 +203832,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUpdateManyWithoutPortalNestedInput
@@ -202198,6 +203917,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUncheckedUpdateManyWithoutPortalNestedInput
@@ -202637,6 +204357,7 @@ export namespace Prisma {
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemCreateNestedManyWithoutPortalInput
@@ -202721,6 +204442,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemUncheckedCreateNestedManyWithoutPortalInput
@@ -202821,6 +204543,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUpdateManyWithoutPortalNestedInput
@@ -202905,6 +204628,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUncheckedUpdateManyWithoutPortalNestedInput
@@ -203055,6 +204779,7 @@ export namespace Prisma {
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemCreateNestedManyWithoutPortalInput
@@ -203139,6 +204864,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemUncheckedCreateNestedManyWithoutPortalInput
@@ -203239,6 +204965,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUpdateManyWithoutPortalNestedInput
@@ -203323,6 +205050,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUncheckedUpdateManyWithoutPortalNestedInput
@@ -203407,6 +205135,7 @@ export namespace Prisma {
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemCreateNestedManyWithoutPortalInput
@@ -203491,6 +205220,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemUncheckedCreateNestedManyWithoutPortalInput
@@ -203591,6 +205321,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUpdateManyWithoutPortalNestedInput
@@ -203675,6 +205406,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUncheckedUpdateManyWithoutPortalNestedInput
@@ -203759,6 +205491,7 @@ export namespace Prisma {
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemCreateNestedManyWithoutPortalInput
@@ -203843,6 +205576,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemUncheckedCreateNestedManyWithoutPortalInput
@@ -203943,6 +205677,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUpdateManyWithoutPortalNestedInput
@@ -204027,6 +205762,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUncheckedUpdateManyWithoutPortalNestedInput
@@ -204111,6 +205847,7 @@ export namespace Prisma {
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemCreateNestedManyWithoutPortalInput
@@ -204195,6 +205932,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemUncheckedCreateNestedManyWithoutPortalInput
@@ -204295,6 +206033,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUpdateManyWithoutPortalNestedInput
@@ -204379,6 +206118,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUncheckedUpdateManyWithoutPortalNestedInput
@@ -204547,6 +206287,7 @@ export namespace Prisma {
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemCreateNestedManyWithoutPortalInput
@@ -204631,6 +206372,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemUncheckedCreateNestedManyWithoutPortalInput
@@ -204731,6 +206473,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUpdateManyWithoutPortalNestedInput
@@ -204815,6 +206558,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUncheckedUpdateManyWithoutPortalNestedInput
@@ -204899,6 +206643,7 @@ export namespace Prisma {
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemCreateNestedManyWithoutPortalInput
@@ -204983,6 +206728,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemUncheckedCreateNestedManyWithoutPortalInput
@@ -205490,6 +207236,7 @@ export namespace Prisma {
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemCreateNestedManyWithoutPortalInput
@@ -205574,6 +207321,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemUncheckedCreateNestedManyWithoutPortalInput
@@ -205674,6 +207422,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUpdateManyWithoutPortalNestedInput
@@ -205758,6 +207507,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUncheckedUpdateManyWithoutPortalNestedInput
@@ -207927,6 +209677,7 @@ export namespace Prisma {
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemCreateNestedManyWithoutPortalInput
@@ -208011,6 +209762,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemUncheckedCreateNestedManyWithoutPortalInput
@@ -208232,6 +209984,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUpdateManyWithoutPortalNestedInput
@@ -208316,6 +210069,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUncheckedUpdateManyWithoutPortalNestedInput
@@ -208500,6 +210254,7 @@ export namespace Prisma {
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemCreateNestedManyWithoutPortalInput
@@ -208584,6 +210339,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemUncheckedCreateNestedManyWithoutPortalInput
@@ -208733,6 +210489,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUpdateManyWithoutPortalNestedInput
@@ -208817,6 +210574,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUncheckedUpdateManyWithoutPortalNestedInput
@@ -210671,6 +212429,7 @@ export namespace Prisma {
     cancelledByUserId?: number | null
     payments?: OnecPaymentCreateNestedManyWithoutInvoiceInput
     allocations?: OnecPaymentAllocationCreateNestedManyWithoutInvoiceInput
+    payLinks?: KonstructorInvoicePayLinkCreateNestedManyWithoutInvoiceInput
   }
 
   export type KonstructorInvoiceUncheckedCreateWithoutPortalInput = {
@@ -210710,6 +212469,7 @@ export namespace Prisma {
     cancelledByUserId?: number | null
     payments?: OnecPaymentUncheckedCreateNestedManyWithoutInvoiceInput
     allocations?: OnecPaymentAllocationUncheckedCreateNestedManyWithoutInvoiceInput
+    payLinks?: KonstructorInvoicePayLinkUncheckedCreateNestedManyWithoutInvoiceInput
   }
 
   export type KonstructorInvoiceCreateOrConnectWithoutPortalInput = {
@@ -210719,6 +212479,48 @@ export namespace Prisma {
 
   export type KonstructorInvoiceCreateManyPortalInputEnvelope = {
     data: KonstructorInvoiceCreateManyPortalInput | KonstructorInvoiceCreateManyPortalInput[]
+    skipDuplicates?: boolean
+  }
+
+  export type KonstructorInvoicePayLinkCreateWithoutPortalInput = {
+    id: string
+    createdAt?: Date | string | null
+    updatedAt?: Date | string | null
+    provider: string
+    siteKey: string
+    externalId: string
+    payUrl: string
+    qrUrl?: string | null
+    status?: string
+    customerEmail: string
+    amount: Decimal | DecimalJsLike | number | string
+    createdByUserId?: number | null
+    invoice: KonstructorInvoiceCreateNestedOneWithoutPayLinksInput
+  }
+
+  export type KonstructorInvoicePayLinkUncheckedCreateWithoutPortalInput = {
+    id: string
+    createdAt?: Date | string | null
+    updatedAt?: Date | string | null
+    invoiceId: string
+    provider: string
+    siteKey: string
+    externalId: string
+    payUrl: string
+    qrUrl?: string | null
+    status?: string
+    customerEmail: string
+    amount: Decimal | DecimalJsLike | number | string
+    createdByUserId?: number | null
+  }
+
+  export type KonstructorInvoicePayLinkCreateOrConnectWithoutPortalInput = {
+    where: KonstructorInvoicePayLinkWhereUniqueInput
+    create: XOR<KonstructorInvoicePayLinkCreateWithoutPortalInput, KonstructorInvoicePayLinkUncheckedCreateWithoutPortalInput>
+  }
+
+  export type KonstructorInvoicePayLinkCreateManyPortalInputEnvelope = {
+    data: KonstructorInvoicePayLinkCreateManyPortalInput | KonstructorInvoicePayLinkCreateManyPortalInput[]
     skipDuplicates?: boolean
   }
 
@@ -212711,6 +214513,42 @@ export namespace Prisma {
     cancelledByUserId?: IntNullableFilter<"KonstructorInvoice"> | number | null
   }
 
+  export type KonstructorInvoicePayLinkUpsertWithWhereUniqueWithoutPortalInput = {
+    where: KonstructorInvoicePayLinkWhereUniqueInput
+    update: XOR<KonstructorInvoicePayLinkUpdateWithoutPortalInput, KonstructorInvoicePayLinkUncheckedUpdateWithoutPortalInput>
+    create: XOR<KonstructorInvoicePayLinkCreateWithoutPortalInput, KonstructorInvoicePayLinkUncheckedCreateWithoutPortalInput>
+  }
+
+  export type KonstructorInvoicePayLinkUpdateWithWhereUniqueWithoutPortalInput = {
+    where: KonstructorInvoicePayLinkWhereUniqueInput
+    data: XOR<KonstructorInvoicePayLinkUpdateWithoutPortalInput, KonstructorInvoicePayLinkUncheckedUpdateWithoutPortalInput>
+  }
+
+  export type KonstructorInvoicePayLinkUpdateManyWithWhereWithoutPortalInput = {
+    where: KonstructorInvoicePayLinkScalarWhereInput
+    data: XOR<KonstructorInvoicePayLinkUpdateManyMutationInput, KonstructorInvoicePayLinkUncheckedUpdateManyWithoutPortalInput>
+  }
+
+  export type KonstructorInvoicePayLinkScalarWhereInput = {
+    AND?: KonstructorInvoicePayLinkScalarWhereInput | KonstructorInvoicePayLinkScalarWhereInput[]
+    OR?: KonstructorInvoicePayLinkScalarWhereInput[]
+    NOT?: KonstructorInvoicePayLinkScalarWhereInput | KonstructorInvoicePayLinkScalarWhereInput[]
+    id?: StringFilter<"KonstructorInvoicePayLink"> | string
+    createdAt?: DateTimeNullableFilter<"KonstructorInvoicePayLink"> | Date | string | null
+    updatedAt?: DateTimeNullableFilter<"KonstructorInvoicePayLink"> | Date | string | null
+    portalId?: BigIntFilter<"KonstructorInvoicePayLink"> | bigint | number
+    invoiceId?: StringFilter<"KonstructorInvoicePayLink"> | string
+    provider?: StringFilter<"KonstructorInvoicePayLink"> | string
+    siteKey?: StringFilter<"KonstructorInvoicePayLink"> | string
+    externalId?: StringFilter<"KonstructorInvoicePayLink"> | string
+    payUrl?: StringFilter<"KonstructorInvoicePayLink"> | string
+    qrUrl?: StringNullableFilter<"KonstructorInvoicePayLink"> | string | null
+    status?: StringFilter<"KonstructorInvoicePayLink"> | string
+    customerEmail?: StringFilter<"KonstructorInvoicePayLink"> | string
+    amount?: DecimalFilter<"KonstructorInvoicePayLink"> | Decimal | DecimalJsLike | number | string
+    createdByUserId?: IntNullableFilter<"KonstructorInvoicePayLink"> | number | null
+  }
+
   export type OnecPaymentUpsertWithWhereUniqueWithoutPortalInput = {
     where: OnecPaymentWhereUniqueInput
     update: XOR<OnecPaymentUpdateWithoutPortalInput, OnecPaymentUncheckedUpdateWithoutPortalInput>
@@ -213168,6 +215006,7 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserCreateNestedManyWithoutPortalInput
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemCreateNestedManyWithoutPortalInput
@@ -213252,6 +215091,7 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUncheckedCreateNestedManyWithoutPortalInput
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemUncheckedCreateNestedManyWithoutPortalInput
@@ -213356,6 +215196,48 @@ export namespace Prisma {
     skipDuplicates?: boolean
   }
 
+  export type KonstructorInvoicePayLinkCreateWithoutInvoiceInput = {
+    id: string
+    createdAt?: Date | string | null
+    updatedAt?: Date | string | null
+    provider: string
+    siteKey: string
+    externalId: string
+    payUrl: string
+    qrUrl?: string | null
+    status?: string
+    customerEmail: string
+    amount: Decimal | DecimalJsLike | number | string
+    createdByUserId?: number | null
+    portal: PortalCreateNestedOneWithoutKonstructorInvoicePayLinksInput
+  }
+
+  export type KonstructorInvoicePayLinkUncheckedCreateWithoutInvoiceInput = {
+    id: string
+    createdAt?: Date | string | null
+    updatedAt?: Date | string | null
+    portalId: bigint | number
+    provider: string
+    siteKey: string
+    externalId: string
+    payUrl: string
+    qrUrl?: string | null
+    status?: string
+    customerEmail: string
+    amount: Decimal | DecimalJsLike | number | string
+    createdByUserId?: number | null
+  }
+
+  export type KonstructorInvoicePayLinkCreateOrConnectWithoutInvoiceInput = {
+    where: KonstructorInvoicePayLinkWhereUniqueInput
+    create: XOR<KonstructorInvoicePayLinkCreateWithoutInvoiceInput, KonstructorInvoicePayLinkUncheckedCreateWithoutInvoiceInput>
+  }
+
+  export type KonstructorInvoicePayLinkCreateManyInvoiceInputEnvelope = {
+    data: KonstructorInvoicePayLinkCreateManyInvoiceInput | KonstructorInvoicePayLinkCreateManyInvoiceInput[]
+    skipDuplicates?: boolean
+  }
+
   export type PortalUpsertWithoutKonstructorInvoicesInput = {
     update: XOR<PortalUpdateWithoutKonstructorInvoicesInput, PortalUncheckedUpdateWithoutKonstructorInvoicesInput>
     create: XOR<PortalCreateWithoutKonstructorInvoicesInput, PortalUncheckedCreateWithoutKonstructorInvoicesInput>
@@ -213438,6 +215320,7 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUpdateManyWithoutPortalNestedInput
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUpdateManyWithoutPortalNestedInput
@@ -213522,6 +215405,7 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUncheckedUpdateManyWithoutPortalNestedInput
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUncheckedUpdateManyWithoutPortalNestedInput
@@ -213565,6 +215449,554 @@ export namespace Prisma {
   export type OnecPaymentAllocationUpdateManyWithWhereWithoutInvoiceInput = {
     where: OnecPaymentAllocationScalarWhereInput
     data: XOR<OnecPaymentAllocationUpdateManyMutationInput, OnecPaymentAllocationUncheckedUpdateManyWithoutInvoiceInput>
+  }
+
+  export type KonstructorInvoicePayLinkUpsertWithWhereUniqueWithoutInvoiceInput = {
+    where: KonstructorInvoicePayLinkWhereUniqueInput
+    update: XOR<KonstructorInvoicePayLinkUpdateWithoutInvoiceInput, KonstructorInvoicePayLinkUncheckedUpdateWithoutInvoiceInput>
+    create: XOR<KonstructorInvoicePayLinkCreateWithoutInvoiceInput, KonstructorInvoicePayLinkUncheckedCreateWithoutInvoiceInput>
+  }
+
+  export type KonstructorInvoicePayLinkUpdateWithWhereUniqueWithoutInvoiceInput = {
+    where: KonstructorInvoicePayLinkWhereUniqueInput
+    data: XOR<KonstructorInvoicePayLinkUpdateWithoutInvoiceInput, KonstructorInvoicePayLinkUncheckedUpdateWithoutInvoiceInput>
+  }
+
+  export type KonstructorInvoicePayLinkUpdateManyWithWhereWithoutInvoiceInput = {
+    where: KonstructorInvoicePayLinkScalarWhereInput
+    data: XOR<KonstructorInvoicePayLinkUpdateManyMutationInput, KonstructorInvoicePayLinkUncheckedUpdateManyWithoutInvoiceInput>
+  }
+
+  export type PortalCreateWithoutKonstructorInvoicePayLinksInput = {
+    id?: bigint | number
+    created_at?: Date | string | null
+    updated_at?: Date | string | null
+    domain?: string | null
+    key?: string | null
+    C_REST_CLIENT_ID?: string | null
+    C_REST_CLIENT_SECRET?: string | null
+    C_REST_WEB_HOOK_URL?: string | null
+    number: number
+    nestKey?: string | null
+    nestKonstructorKey?: string | null
+    nestReportKey?: string | null
+    nestEventsKey?: string | null
+    nestServiceKey?: string | null
+    nestWebhooksKey?: string | null
+    nestScheduleKey?: string | null
+    vibeKey?: string | null
+    onecKey?: string | null
+    llmKey?: string | null
+    llmBaseUrl?: string | null
+    llmModelName?: string | null
+    member_id?: string | null
+    source?: string
+    approval_status?: string | null
+    approved_at?: Date | string | null
+    approved_by?: string | null
+    bitrix_apps?: bitrix_appsCreateNestedManyWithoutPortalsInput
+    bitrixlists?: bitrixlistsCreateNestedManyWithoutPortalsInput
+    btx_companies?: btx_companiesCreateNestedManyWithoutPortalsInput
+    btx_contacts?: btx_contactsCreateNestedManyWithoutPortalsInput
+    btx_deals?: btx_dealsCreateNestedManyWithoutPortalsInput
+    btx_leads?: btx_leadsCreateNestedManyWithoutPortalsInput
+    btx_rpas?: btx_rpasCreateNestedManyWithoutPortalsInput
+    btx_users?: BtxUserCreateNestedManyWithoutPortalsInput
+    callings?: callingsCreateNestedManyWithoutPortalsInput
+    departaments?: departamentsCreateNestedManyWithoutPortalsInput
+    offerTemplateImages?: OfferTemplateImageCreateNestedManyWithoutPortalsInput
+    offerTemplatePortal?: OfferTemplatePortalCreateNestedManyWithoutPortalsInput
+    offer_zakupki_settings?: offer_zakupki_settingsCreateNestedManyWithoutPortalsInput
+    portal_contracts?: portal_contractsCreateNestedManyWithoutPortalsInput
+    portal_measure?: portal_measureCreateNestedManyWithoutPortalsInput
+    portal_region?: portal_regionCreateNestedManyWithoutPortalInput
+    clients?: ClientCreateNestedOneWithoutPortalsInput
+    smarts?: smartsCreateNestedManyWithoutPortalsInput
+    timezones?: timezonesCreateNestedManyWithoutPortalsInput
+    userSelectedTemplates?: UserSelectedTemplateCreateNestedManyWithoutPortalsInput
+    agents?: agentsCreateNestedManyWithoutPortalInput
+    templates?: TemplateCreateNestedManyWithoutPortalInput
+    invoiceTemplates?: InvoiceTemplateCreateNestedManyWithoutPortalInput
+    bxRqs?: bx_rqsCreateNestedManyWithoutPortalInput
+    marketplace_installs?: marketplace_installsCreateNestedManyWithoutPortalsInput
+    portal_products?: portal_productsCreateNestedManyWithoutPortalsInput
+    marketplace_install_components?: marketplace_install_componentsCreateNestedManyWithoutPortalsInput
+    portal_invites?: portal_invitesCreateNestedManyWithoutPortalsInput
+    appCaches?: AppCacheCreateNestedManyWithoutPortalInput
+    shareLinks?: ShareLinkCreateNestedManyWithoutPortalInput
+    konstructorPublicLinks?: KonstructorPublicLinkCreateNestedManyWithoutPortalInput
+    offerLetters?: OfferLetterCreateNestedManyWithoutPortalInput
+    aiSettings?: PortalAiSettingsCreateNestedOneWithoutPortalInput
+    appSettings?: PortalAppSettingsCreateNestedManyWithoutPortalInput
+    skapImportFiles?: SkapImportFileCreateNestedManyWithoutPortalInput
+    skapImportItems?: SkapImportItemCreateNestedManyWithoutPortalInput
+    skapSessions?: SkapSessionCreateNestedManyWithoutPortalInput
+    skapSubscriptions?: SkapSubscriptionCreateNestedManyWithoutPortalInput
+    skapImportRuns?: SkapImportRunCreateNestedManyWithoutPortalInput
+    questionnaires?: PortalQuestionnaireCreateNestedManyWithoutPortalInput
+    questionnaireItems?: PortalQuestionnaireItemCreateNestedManyWithoutPortalInput
+    vendorSuperUsers?: VendorSuperUserCreateNestedManyWithoutPortalInput
+    portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
+    telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
+    onecPaymentAllocations?: OnecPaymentAllocationCreateNestedManyWithoutPortalInput
+    onecCatalogItems?: OnecCatalogItemCreateNestedManyWithoutPortalInput
+    onecMappings?: OnecMappingCreateNestedManyWithoutPortalInput
+    kpiEventFacts?: KpiEventFactCreateNestedManyWithoutPortalInput
+    kpiCallFacts?: KpiCallFactCreateNestedManyWithoutPortalInput
+    kpiDayValues?: KpiDayValueCreateNestedManyWithoutPortalInput
+    kpiDaySyncs?: KpiDaySyncCreateNestedManyWithoutPortalInput
+    kpiPlanNorms?: KpiPlanNormCreateNestedManyWithoutPortalInput
+    kpiPlanDays?: KpiPlanDayCreateNestedManyWithoutPortalInput
+    kpiPlanOverrides?: KpiPlanOverrideCreateNestedManyWithoutPortalInput
+  }
+
+  export type PortalUncheckedCreateWithoutKonstructorInvoicePayLinksInput = {
+    id?: bigint | number
+    created_at?: Date | string | null
+    updated_at?: Date | string | null
+    domain?: string | null
+    key?: string | null
+    C_REST_CLIENT_ID?: string | null
+    C_REST_CLIENT_SECRET?: string | null
+    C_REST_WEB_HOOK_URL?: string | null
+    number: number
+    client_id?: bigint | number | null
+    nestKey?: string | null
+    nestKonstructorKey?: string | null
+    nestReportKey?: string | null
+    nestEventsKey?: string | null
+    nestServiceKey?: string | null
+    nestWebhooksKey?: string | null
+    nestScheduleKey?: string | null
+    vibeKey?: string | null
+    onecKey?: string | null
+    llmKey?: string | null
+    llmBaseUrl?: string | null
+    llmModelName?: string | null
+    member_id?: string | null
+    source?: string
+    approval_status?: string | null
+    approved_at?: Date | string | null
+    approved_by?: string | null
+    bitrix_apps?: bitrix_appsUncheckedCreateNestedManyWithoutPortalsInput
+    bitrixlists?: bitrixlistsUncheckedCreateNestedManyWithoutPortalsInput
+    btx_companies?: btx_companiesUncheckedCreateNestedManyWithoutPortalsInput
+    btx_contacts?: btx_contactsUncheckedCreateNestedManyWithoutPortalsInput
+    btx_deals?: btx_dealsUncheckedCreateNestedManyWithoutPortalsInput
+    btx_leads?: btx_leadsUncheckedCreateNestedManyWithoutPortalsInput
+    btx_rpas?: btx_rpasUncheckedCreateNestedManyWithoutPortalsInput
+    btx_users?: BtxUserUncheckedCreateNestedManyWithoutPortalsInput
+    callings?: callingsUncheckedCreateNestedManyWithoutPortalsInput
+    departaments?: departamentsUncheckedCreateNestedManyWithoutPortalsInput
+    offerTemplateImages?: OfferTemplateImageUncheckedCreateNestedManyWithoutPortalsInput
+    offerTemplatePortal?: OfferTemplatePortalUncheckedCreateNestedManyWithoutPortalsInput
+    offer_zakupki_settings?: offer_zakupki_settingsUncheckedCreateNestedManyWithoutPortalsInput
+    portal_contracts?: portal_contractsUncheckedCreateNestedManyWithoutPortalsInput
+    portal_measure?: portal_measureUncheckedCreateNestedManyWithoutPortalsInput
+    portal_region?: portal_regionUncheckedCreateNestedManyWithoutPortalInput
+    smarts?: smartsUncheckedCreateNestedManyWithoutPortalsInput
+    timezones?: timezonesUncheckedCreateNestedManyWithoutPortalsInput
+    userSelectedTemplates?: UserSelectedTemplateUncheckedCreateNestedManyWithoutPortalsInput
+    agents?: agentsUncheckedCreateNestedManyWithoutPortalInput
+    templates?: TemplateUncheckedCreateNestedManyWithoutPortalInput
+    invoiceTemplates?: InvoiceTemplateUncheckedCreateNestedManyWithoutPortalInput
+    bxRqs?: bx_rqsUncheckedCreateNestedManyWithoutPortalInput
+    marketplace_installs?: marketplace_installsUncheckedCreateNestedManyWithoutPortalsInput
+    portal_products?: portal_productsUncheckedCreateNestedManyWithoutPortalsInput
+    marketplace_install_components?: marketplace_install_componentsUncheckedCreateNestedManyWithoutPortalsInput
+    portal_invites?: portal_invitesUncheckedCreateNestedManyWithoutPortalsInput
+    appCaches?: AppCacheUncheckedCreateNestedManyWithoutPortalInput
+    shareLinks?: ShareLinkUncheckedCreateNestedManyWithoutPortalInput
+    konstructorPublicLinks?: KonstructorPublicLinkUncheckedCreateNestedManyWithoutPortalInput
+    offerLetters?: OfferLetterUncheckedCreateNestedManyWithoutPortalInput
+    aiSettings?: PortalAiSettingsUncheckedCreateNestedOneWithoutPortalInput
+    appSettings?: PortalAppSettingsUncheckedCreateNestedManyWithoutPortalInput
+    skapImportFiles?: SkapImportFileUncheckedCreateNestedManyWithoutPortalInput
+    skapImportItems?: SkapImportItemUncheckedCreateNestedManyWithoutPortalInput
+    skapSessions?: SkapSessionUncheckedCreateNestedManyWithoutPortalInput
+    skapSubscriptions?: SkapSubscriptionUncheckedCreateNestedManyWithoutPortalInput
+    skapImportRuns?: SkapImportRunUncheckedCreateNestedManyWithoutPortalInput
+    questionnaires?: PortalQuestionnaireUncheckedCreateNestedManyWithoutPortalInput
+    questionnaireItems?: PortalQuestionnaireItemUncheckedCreateNestedManyWithoutPortalInput
+    vendorSuperUsers?: VendorSuperUserUncheckedCreateNestedManyWithoutPortalInput
+    portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
+    telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
+    onecPaymentAllocations?: OnecPaymentAllocationUncheckedCreateNestedManyWithoutPortalInput
+    onecCatalogItems?: OnecCatalogItemUncheckedCreateNestedManyWithoutPortalInput
+    onecMappings?: OnecMappingUncheckedCreateNestedManyWithoutPortalInput
+    kpiEventFacts?: KpiEventFactUncheckedCreateNestedManyWithoutPortalInput
+    kpiCallFacts?: KpiCallFactUncheckedCreateNestedManyWithoutPortalInput
+    kpiDayValues?: KpiDayValueUncheckedCreateNestedManyWithoutPortalInput
+    kpiDaySyncs?: KpiDaySyncUncheckedCreateNestedManyWithoutPortalInput
+    kpiPlanNorms?: KpiPlanNormUncheckedCreateNestedManyWithoutPortalInput
+    kpiPlanDays?: KpiPlanDayUncheckedCreateNestedManyWithoutPortalInput
+    kpiPlanOverrides?: KpiPlanOverrideUncheckedCreateNestedManyWithoutPortalInput
+  }
+
+  export type PortalCreateOrConnectWithoutKonstructorInvoicePayLinksInput = {
+    where: PortalWhereUniqueInput
+    create: XOR<PortalCreateWithoutKonstructorInvoicePayLinksInput, PortalUncheckedCreateWithoutKonstructorInvoicePayLinksInput>
+  }
+
+  export type KonstructorInvoiceCreateWithoutPayLinksInput = {
+    id: string
+    createdAt?: Date | string | null
+    updatedAt?: Date | string | null
+    domain: string
+    dealId: number
+    variantSmartId?: number | null
+    userId?: number | null
+    providerRqId: bigint | number
+    providerName?: string | null
+    providerInn?: string | null
+    number: string
+    fingerprint?: string | null
+    version?: number
+    supersededAt?: Date | string | null
+    issuedAt: Date | string
+    clientInn?: string | null
+    clientName?: string | null
+    clientType?: string | null
+    sum: Decimal | DecimalJsLike | number | string
+    setKind?: string
+    setIndex?: number | null
+    complectCode?: string | null
+    complectTitle?: string | null
+    contractType?: string | null
+    supplyTitle?: string | null
+    rows?: NullableJsonNullValueInput | InputJsonValue
+    snapshot?: NullableJsonNullValueInput | InputJsonValue
+    fileUrl?: string | null
+    diskFileId?: bigint | number | null
+    status?: string
+    paidAt?: Date | string | null
+    paidSum?: Decimal | DecimalJsLike | number | string | null
+    cancelledAt?: Date | string | null
+    cancelledByUserId?: number | null
+    portal: PortalCreateNestedOneWithoutKonstructorInvoicesInput
+    payments?: OnecPaymentCreateNestedManyWithoutInvoiceInput
+    allocations?: OnecPaymentAllocationCreateNestedManyWithoutInvoiceInput
+  }
+
+  export type KonstructorInvoiceUncheckedCreateWithoutPayLinksInput = {
+    id: string
+    createdAt?: Date | string | null
+    updatedAt?: Date | string | null
+    portalId: bigint | number
+    domain: string
+    dealId: number
+    variantSmartId?: number | null
+    userId?: number | null
+    providerRqId: bigint | number
+    providerName?: string | null
+    providerInn?: string | null
+    number: string
+    fingerprint?: string | null
+    version?: number
+    supersededAt?: Date | string | null
+    issuedAt: Date | string
+    clientInn?: string | null
+    clientName?: string | null
+    clientType?: string | null
+    sum: Decimal | DecimalJsLike | number | string
+    setKind?: string
+    setIndex?: number | null
+    complectCode?: string | null
+    complectTitle?: string | null
+    contractType?: string | null
+    supplyTitle?: string | null
+    rows?: NullableJsonNullValueInput | InputJsonValue
+    snapshot?: NullableJsonNullValueInput | InputJsonValue
+    fileUrl?: string | null
+    diskFileId?: bigint | number | null
+    status?: string
+    paidAt?: Date | string | null
+    paidSum?: Decimal | DecimalJsLike | number | string | null
+    cancelledAt?: Date | string | null
+    cancelledByUserId?: number | null
+    payments?: OnecPaymentUncheckedCreateNestedManyWithoutInvoiceInput
+    allocations?: OnecPaymentAllocationUncheckedCreateNestedManyWithoutInvoiceInput
+  }
+
+  export type KonstructorInvoiceCreateOrConnectWithoutPayLinksInput = {
+    where: KonstructorInvoiceWhereUniqueInput
+    create: XOR<KonstructorInvoiceCreateWithoutPayLinksInput, KonstructorInvoiceUncheckedCreateWithoutPayLinksInput>
+  }
+
+  export type PortalUpsertWithoutKonstructorInvoicePayLinksInput = {
+    update: XOR<PortalUpdateWithoutKonstructorInvoicePayLinksInput, PortalUncheckedUpdateWithoutKonstructorInvoicePayLinksInput>
+    create: XOR<PortalCreateWithoutKonstructorInvoicePayLinksInput, PortalUncheckedCreateWithoutKonstructorInvoicePayLinksInput>
+    where?: PortalWhereInput
+  }
+
+  export type PortalUpdateToOneWithWhereWithoutKonstructorInvoicePayLinksInput = {
+    where?: PortalWhereInput
+    data: XOR<PortalUpdateWithoutKonstructorInvoicePayLinksInput, PortalUncheckedUpdateWithoutKonstructorInvoicePayLinksInput>
+  }
+
+  export type PortalUpdateWithoutKonstructorInvoicePayLinksInput = {
+    id?: BigIntFieldUpdateOperationsInput | bigint | number
+    created_at?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    updated_at?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    domain?: NullableStringFieldUpdateOperationsInput | string | null
+    key?: NullableStringFieldUpdateOperationsInput | string | null
+    C_REST_CLIENT_ID?: NullableStringFieldUpdateOperationsInput | string | null
+    C_REST_CLIENT_SECRET?: NullableStringFieldUpdateOperationsInput | string | null
+    C_REST_WEB_HOOK_URL?: NullableStringFieldUpdateOperationsInput | string | null
+    number?: IntFieldUpdateOperationsInput | number
+    nestKey?: NullableStringFieldUpdateOperationsInput | string | null
+    nestKonstructorKey?: NullableStringFieldUpdateOperationsInput | string | null
+    nestReportKey?: NullableStringFieldUpdateOperationsInput | string | null
+    nestEventsKey?: NullableStringFieldUpdateOperationsInput | string | null
+    nestServiceKey?: NullableStringFieldUpdateOperationsInput | string | null
+    nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
+    nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
+    vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
+    llmKey?: NullableStringFieldUpdateOperationsInput | string | null
+    llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
+    llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
+    member_id?: NullableStringFieldUpdateOperationsInput | string | null
+    source?: StringFieldUpdateOperationsInput | string
+    approval_status?: NullableStringFieldUpdateOperationsInput | string | null
+    approved_at?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    approved_by?: NullableStringFieldUpdateOperationsInput | string | null
+    bitrix_apps?: bitrix_appsUpdateManyWithoutPortalsNestedInput
+    bitrixlists?: bitrixlistsUpdateManyWithoutPortalsNestedInput
+    btx_companies?: btx_companiesUpdateManyWithoutPortalsNestedInput
+    btx_contacts?: btx_contactsUpdateManyWithoutPortalsNestedInput
+    btx_deals?: btx_dealsUpdateManyWithoutPortalsNestedInput
+    btx_leads?: btx_leadsUpdateManyWithoutPortalsNestedInput
+    btx_rpas?: btx_rpasUpdateManyWithoutPortalsNestedInput
+    btx_users?: BtxUserUpdateManyWithoutPortalsNestedInput
+    callings?: callingsUpdateManyWithoutPortalsNestedInput
+    departaments?: departamentsUpdateManyWithoutPortalsNestedInput
+    offerTemplateImages?: OfferTemplateImageUpdateManyWithoutPortalsNestedInput
+    offerTemplatePortal?: OfferTemplatePortalUpdateManyWithoutPortalsNestedInput
+    offer_zakupki_settings?: offer_zakupki_settingsUpdateManyWithoutPortalsNestedInput
+    portal_contracts?: portal_contractsUpdateManyWithoutPortalsNestedInput
+    portal_measure?: portal_measureUpdateManyWithoutPortalsNestedInput
+    portal_region?: portal_regionUpdateManyWithoutPortalNestedInput
+    clients?: ClientUpdateOneWithoutPortalsNestedInput
+    smarts?: smartsUpdateManyWithoutPortalsNestedInput
+    timezones?: timezonesUpdateManyWithoutPortalsNestedInput
+    userSelectedTemplates?: UserSelectedTemplateUpdateManyWithoutPortalsNestedInput
+    agents?: agentsUpdateManyWithoutPortalNestedInput
+    templates?: TemplateUpdateManyWithoutPortalNestedInput
+    invoiceTemplates?: InvoiceTemplateUpdateManyWithoutPortalNestedInput
+    bxRqs?: bx_rqsUpdateManyWithoutPortalNestedInput
+    marketplace_installs?: marketplace_installsUpdateManyWithoutPortalsNestedInput
+    portal_products?: portal_productsUpdateManyWithoutPortalsNestedInput
+    marketplace_install_components?: marketplace_install_componentsUpdateManyWithoutPortalsNestedInput
+    portal_invites?: portal_invitesUpdateManyWithoutPortalsNestedInput
+    appCaches?: AppCacheUpdateManyWithoutPortalNestedInput
+    shareLinks?: ShareLinkUpdateManyWithoutPortalNestedInput
+    konstructorPublicLinks?: KonstructorPublicLinkUpdateManyWithoutPortalNestedInput
+    offerLetters?: OfferLetterUpdateManyWithoutPortalNestedInput
+    aiSettings?: PortalAiSettingsUpdateOneWithoutPortalNestedInput
+    appSettings?: PortalAppSettingsUpdateManyWithoutPortalNestedInput
+    skapImportFiles?: SkapImportFileUpdateManyWithoutPortalNestedInput
+    skapImportItems?: SkapImportItemUpdateManyWithoutPortalNestedInput
+    skapSessions?: SkapSessionUpdateManyWithoutPortalNestedInput
+    skapSubscriptions?: SkapSubscriptionUpdateManyWithoutPortalNestedInput
+    skapImportRuns?: SkapImportRunUpdateManyWithoutPortalNestedInput
+    questionnaires?: PortalQuestionnaireUpdateManyWithoutPortalNestedInput
+    questionnaireItems?: PortalQuestionnaireItemUpdateManyWithoutPortalNestedInput
+    vendorSuperUsers?: VendorSuperUserUpdateManyWithoutPortalNestedInput
+    portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
+    telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
+    onecPaymentAllocations?: OnecPaymentAllocationUpdateManyWithoutPortalNestedInput
+    onecCatalogItems?: OnecCatalogItemUpdateManyWithoutPortalNestedInput
+    onecMappings?: OnecMappingUpdateManyWithoutPortalNestedInput
+    kpiEventFacts?: KpiEventFactUpdateManyWithoutPortalNestedInput
+    kpiCallFacts?: KpiCallFactUpdateManyWithoutPortalNestedInput
+    kpiDayValues?: KpiDayValueUpdateManyWithoutPortalNestedInput
+    kpiDaySyncs?: KpiDaySyncUpdateManyWithoutPortalNestedInput
+    kpiPlanNorms?: KpiPlanNormUpdateManyWithoutPortalNestedInput
+    kpiPlanDays?: KpiPlanDayUpdateManyWithoutPortalNestedInput
+    kpiPlanOverrides?: KpiPlanOverrideUpdateManyWithoutPortalNestedInput
+  }
+
+  export type PortalUncheckedUpdateWithoutKonstructorInvoicePayLinksInput = {
+    id?: BigIntFieldUpdateOperationsInput | bigint | number
+    created_at?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    updated_at?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    domain?: NullableStringFieldUpdateOperationsInput | string | null
+    key?: NullableStringFieldUpdateOperationsInput | string | null
+    C_REST_CLIENT_ID?: NullableStringFieldUpdateOperationsInput | string | null
+    C_REST_CLIENT_SECRET?: NullableStringFieldUpdateOperationsInput | string | null
+    C_REST_WEB_HOOK_URL?: NullableStringFieldUpdateOperationsInput | string | null
+    number?: IntFieldUpdateOperationsInput | number
+    client_id?: NullableBigIntFieldUpdateOperationsInput | bigint | number | null
+    nestKey?: NullableStringFieldUpdateOperationsInput | string | null
+    nestKonstructorKey?: NullableStringFieldUpdateOperationsInput | string | null
+    nestReportKey?: NullableStringFieldUpdateOperationsInput | string | null
+    nestEventsKey?: NullableStringFieldUpdateOperationsInput | string | null
+    nestServiceKey?: NullableStringFieldUpdateOperationsInput | string | null
+    nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
+    nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
+    vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
+    llmKey?: NullableStringFieldUpdateOperationsInput | string | null
+    llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
+    llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
+    member_id?: NullableStringFieldUpdateOperationsInput | string | null
+    source?: StringFieldUpdateOperationsInput | string
+    approval_status?: NullableStringFieldUpdateOperationsInput | string | null
+    approved_at?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    approved_by?: NullableStringFieldUpdateOperationsInput | string | null
+    bitrix_apps?: bitrix_appsUncheckedUpdateManyWithoutPortalsNestedInput
+    bitrixlists?: bitrixlistsUncheckedUpdateManyWithoutPortalsNestedInput
+    btx_companies?: btx_companiesUncheckedUpdateManyWithoutPortalsNestedInput
+    btx_contacts?: btx_contactsUncheckedUpdateManyWithoutPortalsNestedInput
+    btx_deals?: btx_dealsUncheckedUpdateManyWithoutPortalsNestedInput
+    btx_leads?: btx_leadsUncheckedUpdateManyWithoutPortalsNestedInput
+    btx_rpas?: btx_rpasUncheckedUpdateManyWithoutPortalsNestedInput
+    btx_users?: BtxUserUncheckedUpdateManyWithoutPortalsNestedInput
+    callings?: callingsUncheckedUpdateManyWithoutPortalsNestedInput
+    departaments?: departamentsUncheckedUpdateManyWithoutPortalsNestedInput
+    offerTemplateImages?: OfferTemplateImageUncheckedUpdateManyWithoutPortalsNestedInput
+    offerTemplatePortal?: OfferTemplatePortalUncheckedUpdateManyWithoutPortalsNestedInput
+    offer_zakupki_settings?: offer_zakupki_settingsUncheckedUpdateManyWithoutPortalsNestedInput
+    portal_contracts?: portal_contractsUncheckedUpdateManyWithoutPortalsNestedInput
+    portal_measure?: portal_measureUncheckedUpdateManyWithoutPortalsNestedInput
+    portal_region?: portal_regionUncheckedUpdateManyWithoutPortalNestedInput
+    smarts?: smartsUncheckedUpdateManyWithoutPortalsNestedInput
+    timezones?: timezonesUncheckedUpdateManyWithoutPortalsNestedInput
+    userSelectedTemplates?: UserSelectedTemplateUncheckedUpdateManyWithoutPortalsNestedInput
+    agents?: agentsUncheckedUpdateManyWithoutPortalNestedInput
+    templates?: TemplateUncheckedUpdateManyWithoutPortalNestedInput
+    invoiceTemplates?: InvoiceTemplateUncheckedUpdateManyWithoutPortalNestedInput
+    bxRqs?: bx_rqsUncheckedUpdateManyWithoutPortalNestedInput
+    marketplace_installs?: marketplace_installsUncheckedUpdateManyWithoutPortalsNestedInput
+    portal_products?: portal_productsUncheckedUpdateManyWithoutPortalsNestedInput
+    marketplace_install_components?: marketplace_install_componentsUncheckedUpdateManyWithoutPortalsNestedInput
+    portal_invites?: portal_invitesUncheckedUpdateManyWithoutPortalsNestedInput
+    appCaches?: AppCacheUncheckedUpdateManyWithoutPortalNestedInput
+    shareLinks?: ShareLinkUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorPublicLinks?: KonstructorPublicLinkUncheckedUpdateManyWithoutPortalNestedInput
+    offerLetters?: OfferLetterUncheckedUpdateManyWithoutPortalNestedInput
+    aiSettings?: PortalAiSettingsUncheckedUpdateOneWithoutPortalNestedInput
+    appSettings?: PortalAppSettingsUncheckedUpdateManyWithoutPortalNestedInput
+    skapImportFiles?: SkapImportFileUncheckedUpdateManyWithoutPortalNestedInput
+    skapImportItems?: SkapImportItemUncheckedUpdateManyWithoutPortalNestedInput
+    skapSessions?: SkapSessionUncheckedUpdateManyWithoutPortalNestedInput
+    skapSubscriptions?: SkapSubscriptionUncheckedUpdateManyWithoutPortalNestedInput
+    skapImportRuns?: SkapImportRunUncheckedUpdateManyWithoutPortalNestedInput
+    questionnaires?: PortalQuestionnaireUncheckedUpdateManyWithoutPortalNestedInput
+    questionnaireItems?: PortalQuestionnaireItemUncheckedUpdateManyWithoutPortalNestedInput
+    vendorSuperUsers?: VendorSuperUserUncheckedUpdateManyWithoutPortalNestedInput
+    portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
+    telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
+    onecPaymentAllocations?: OnecPaymentAllocationUncheckedUpdateManyWithoutPortalNestedInput
+    onecCatalogItems?: OnecCatalogItemUncheckedUpdateManyWithoutPortalNestedInput
+    onecMappings?: OnecMappingUncheckedUpdateManyWithoutPortalNestedInput
+    kpiEventFacts?: KpiEventFactUncheckedUpdateManyWithoutPortalNestedInput
+    kpiCallFacts?: KpiCallFactUncheckedUpdateManyWithoutPortalNestedInput
+    kpiDayValues?: KpiDayValueUncheckedUpdateManyWithoutPortalNestedInput
+    kpiDaySyncs?: KpiDaySyncUncheckedUpdateManyWithoutPortalNestedInput
+    kpiPlanNorms?: KpiPlanNormUncheckedUpdateManyWithoutPortalNestedInput
+    kpiPlanDays?: KpiPlanDayUncheckedUpdateManyWithoutPortalNestedInput
+    kpiPlanOverrides?: KpiPlanOverrideUncheckedUpdateManyWithoutPortalNestedInput
+  }
+
+  export type KonstructorInvoiceUpsertWithoutPayLinksInput = {
+    update: XOR<KonstructorInvoiceUpdateWithoutPayLinksInput, KonstructorInvoiceUncheckedUpdateWithoutPayLinksInput>
+    create: XOR<KonstructorInvoiceCreateWithoutPayLinksInput, KonstructorInvoiceUncheckedCreateWithoutPayLinksInput>
+    where?: KonstructorInvoiceWhereInput
+  }
+
+  export type KonstructorInvoiceUpdateToOneWithWhereWithoutPayLinksInput = {
+    where?: KonstructorInvoiceWhereInput
+    data: XOR<KonstructorInvoiceUpdateWithoutPayLinksInput, KonstructorInvoiceUncheckedUpdateWithoutPayLinksInput>
+  }
+
+  export type KonstructorInvoiceUpdateWithoutPayLinksInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    createdAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    updatedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    domain?: StringFieldUpdateOperationsInput | string
+    dealId?: IntFieldUpdateOperationsInput | number
+    variantSmartId?: NullableIntFieldUpdateOperationsInput | number | null
+    userId?: NullableIntFieldUpdateOperationsInput | number | null
+    providerRqId?: BigIntFieldUpdateOperationsInput | bigint | number
+    providerName?: NullableStringFieldUpdateOperationsInput | string | null
+    providerInn?: NullableStringFieldUpdateOperationsInput | string | null
+    number?: StringFieldUpdateOperationsInput | string
+    fingerprint?: NullableStringFieldUpdateOperationsInput | string | null
+    version?: IntFieldUpdateOperationsInput | number
+    supersededAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    issuedAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    clientInn?: NullableStringFieldUpdateOperationsInput | string | null
+    clientName?: NullableStringFieldUpdateOperationsInput | string | null
+    clientType?: NullableStringFieldUpdateOperationsInput | string | null
+    sum?: DecimalFieldUpdateOperationsInput | Decimal | DecimalJsLike | number | string
+    setKind?: StringFieldUpdateOperationsInput | string
+    setIndex?: NullableIntFieldUpdateOperationsInput | number | null
+    complectCode?: NullableStringFieldUpdateOperationsInput | string | null
+    complectTitle?: NullableStringFieldUpdateOperationsInput | string | null
+    contractType?: NullableStringFieldUpdateOperationsInput | string | null
+    supplyTitle?: NullableStringFieldUpdateOperationsInput | string | null
+    rows?: NullableJsonNullValueInput | InputJsonValue
+    snapshot?: NullableJsonNullValueInput | InputJsonValue
+    fileUrl?: NullableStringFieldUpdateOperationsInput | string | null
+    diskFileId?: NullableBigIntFieldUpdateOperationsInput | bigint | number | null
+    status?: StringFieldUpdateOperationsInput | string
+    paidAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    paidSum?: NullableDecimalFieldUpdateOperationsInput | Decimal | DecimalJsLike | number | string | null
+    cancelledAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    cancelledByUserId?: NullableIntFieldUpdateOperationsInput | number | null
+    portal?: PortalUpdateOneRequiredWithoutKonstructorInvoicesNestedInput
+    payments?: OnecPaymentUpdateManyWithoutInvoiceNestedInput
+    allocations?: OnecPaymentAllocationUpdateManyWithoutInvoiceNestedInput
+  }
+
+  export type KonstructorInvoiceUncheckedUpdateWithoutPayLinksInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    createdAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    updatedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    portalId?: BigIntFieldUpdateOperationsInput | bigint | number
+    domain?: StringFieldUpdateOperationsInput | string
+    dealId?: IntFieldUpdateOperationsInput | number
+    variantSmartId?: NullableIntFieldUpdateOperationsInput | number | null
+    userId?: NullableIntFieldUpdateOperationsInput | number | null
+    providerRqId?: BigIntFieldUpdateOperationsInput | bigint | number
+    providerName?: NullableStringFieldUpdateOperationsInput | string | null
+    providerInn?: NullableStringFieldUpdateOperationsInput | string | null
+    number?: StringFieldUpdateOperationsInput | string
+    fingerprint?: NullableStringFieldUpdateOperationsInput | string | null
+    version?: IntFieldUpdateOperationsInput | number
+    supersededAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    issuedAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    clientInn?: NullableStringFieldUpdateOperationsInput | string | null
+    clientName?: NullableStringFieldUpdateOperationsInput | string | null
+    clientType?: NullableStringFieldUpdateOperationsInput | string | null
+    sum?: DecimalFieldUpdateOperationsInput | Decimal | DecimalJsLike | number | string
+    setKind?: StringFieldUpdateOperationsInput | string
+    setIndex?: NullableIntFieldUpdateOperationsInput | number | null
+    complectCode?: NullableStringFieldUpdateOperationsInput | string | null
+    complectTitle?: NullableStringFieldUpdateOperationsInput | string | null
+    contractType?: NullableStringFieldUpdateOperationsInput | string | null
+    supplyTitle?: NullableStringFieldUpdateOperationsInput | string | null
+    rows?: NullableJsonNullValueInput | InputJsonValue
+    snapshot?: NullableJsonNullValueInput | InputJsonValue
+    fileUrl?: NullableStringFieldUpdateOperationsInput | string | null
+    diskFileId?: NullableBigIntFieldUpdateOperationsInput | bigint | number | null
+    status?: StringFieldUpdateOperationsInput | string
+    paidAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    paidSum?: NullableDecimalFieldUpdateOperationsInput | Decimal | DecimalJsLike | number | string | null
+    cancelledAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    cancelledByUserId?: NullableIntFieldUpdateOperationsInput | number | null
+    payments?: OnecPaymentUncheckedUpdateManyWithoutInvoiceNestedInput
+    allocations?: OnecPaymentAllocationUncheckedUpdateManyWithoutInvoiceNestedInput
   }
 
   export type PortalCreateWithoutOnecPaymentsInput = {
@@ -213639,6 +216071,7 @@ export namespace Prisma {
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemCreateNestedManyWithoutPortalInput
     onecMappings?: OnecMappingCreateNestedManyWithoutPortalInput
@@ -213723,6 +216156,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemUncheckedCreateNestedManyWithoutPortalInput
     onecMappings?: OnecMappingUncheckedCreateNestedManyWithoutPortalInput
@@ -213777,6 +216211,7 @@ export namespace Prisma {
     cancelledByUserId?: number | null
     portal: PortalCreateNestedOneWithoutKonstructorInvoicesInput
     allocations?: OnecPaymentAllocationCreateNestedManyWithoutInvoiceInput
+    payLinks?: KonstructorInvoicePayLinkCreateNestedManyWithoutInvoiceInput
   }
 
   export type KonstructorInvoiceUncheckedCreateWithoutPaymentsInput = {
@@ -213816,6 +216251,7 @@ export namespace Prisma {
     cancelledAt?: Date | string | null
     cancelledByUserId?: number | null
     allocations?: OnecPaymentAllocationUncheckedCreateNestedManyWithoutInvoiceInput
+    payLinks?: KonstructorInvoicePayLinkUncheckedCreateNestedManyWithoutInvoiceInput
   }
 
   export type KonstructorInvoiceCreateOrConnectWithoutPaymentsInput = {
@@ -213940,6 +216376,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUpdateManyWithoutPortalNestedInput
     onecMappings?: OnecMappingUpdateManyWithoutPortalNestedInput
@@ -214024,6 +216461,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUncheckedUpdateManyWithoutPortalNestedInput
     onecMappings?: OnecMappingUncheckedUpdateManyWithoutPortalNestedInput
@@ -214084,6 +216522,7 @@ export namespace Prisma {
     cancelledByUserId?: NullableIntFieldUpdateOperationsInput | number | null
     portal?: PortalUpdateOneRequiredWithoutKonstructorInvoicesNestedInput
     allocations?: OnecPaymentAllocationUpdateManyWithoutInvoiceNestedInput
+    payLinks?: KonstructorInvoicePayLinkUpdateManyWithoutInvoiceNestedInput
   }
 
   export type KonstructorInvoiceUncheckedUpdateWithoutPaymentsInput = {
@@ -214123,6 +216562,7 @@ export namespace Prisma {
     cancelledAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     cancelledByUserId?: NullableIntFieldUpdateOperationsInput | number | null
     allocations?: OnecPaymentAllocationUncheckedUpdateManyWithoutInvoiceNestedInput
+    payLinks?: KonstructorInvoicePayLinkUncheckedUpdateManyWithoutInvoiceNestedInput
   }
 
   export type OnecPaymentAllocationUpsertWithWhereUniqueWithoutOperationInput = {
@@ -214213,6 +216653,7 @@ export namespace Prisma {
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemCreateNestedManyWithoutPortalInput
     onecMappings?: OnecMappingCreateNestedManyWithoutPortalInput
@@ -214297,6 +216738,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemUncheckedCreateNestedManyWithoutPortalInput
     onecMappings?: OnecMappingUncheckedCreateNestedManyWithoutPortalInput
@@ -214398,6 +216840,7 @@ export namespace Prisma {
     cancelledByUserId?: number | null
     portal: PortalCreateNestedOneWithoutKonstructorInvoicesInput
     payments?: OnecPaymentCreateNestedManyWithoutInvoiceInput
+    payLinks?: KonstructorInvoicePayLinkCreateNestedManyWithoutInvoiceInput
   }
 
   export type KonstructorInvoiceUncheckedCreateWithoutAllocationsInput = {
@@ -214437,6 +216880,7 @@ export namespace Prisma {
     cancelledAt?: Date | string | null
     cancelledByUserId?: number | null
     payments?: OnecPaymentUncheckedCreateNestedManyWithoutInvoiceInput
+    payLinks?: KonstructorInvoicePayLinkUncheckedCreateNestedManyWithoutInvoiceInput
   }
 
   export type KonstructorInvoiceCreateOrConnectWithoutAllocationsInput = {
@@ -214527,6 +216971,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUpdateManyWithoutPortalNestedInput
     onecMappings?: OnecMappingUpdateManyWithoutPortalNestedInput
@@ -214611,6 +217056,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUncheckedUpdateManyWithoutPortalNestedInput
     onecMappings?: OnecMappingUncheckedUpdateManyWithoutPortalNestedInput
@@ -214724,6 +217170,7 @@ export namespace Prisma {
     cancelledByUserId?: NullableIntFieldUpdateOperationsInput | number | null
     portal?: PortalUpdateOneRequiredWithoutKonstructorInvoicesNestedInput
     payments?: OnecPaymentUpdateManyWithoutInvoiceNestedInput
+    payLinks?: KonstructorInvoicePayLinkUpdateManyWithoutInvoiceNestedInput
   }
 
   export type KonstructorInvoiceUncheckedUpdateWithoutAllocationsInput = {
@@ -214763,6 +217210,7 @@ export namespace Prisma {
     cancelledAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     cancelledByUserId?: NullableIntFieldUpdateOperationsInput | number | null
     payments?: OnecPaymentUncheckedUpdateManyWithoutInvoiceNestedInput
+    payLinks?: KonstructorInvoicePayLinkUncheckedUpdateManyWithoutInvoiceNestedInput
   }
 
   export type PortalCreateWithoutOnecCatalogItemsInput = {
@@ -214837,6 +217285,7 @@ export namespace Prisma {
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationCreateNestedManyWithoutPortalInput
     onecMappings?: OnecMappingCreateNestedManyWithoutPortalInput
@@ -214921,6 +217370,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedCreateNestedManyWithoutPortalInput
     onecMappings?: OnecMappingUncheckedCreateNestedManyWithoutPortalInput
@@ -215050,6 +217500,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUpdateManyWithoutPortalNestedInput
     onecMappings?: OnecMappingUpdateManyWithoutPortalNestedInput
@@ -215134,6 +217585,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedUpdateManyWithoutPortalNestedInput
     onecMappings?: OnecMappingUncheckedUpdateManyWithoutPortalNestedInput
@@ -215234,6 +217686,7 @@ export namespace Prisma {
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemCreateNestedManyWithoutPortalInput
@@ -215318,6 +217771,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemUncheckedCreateNestedManyWithoutPortalInput
@@ -215461,6 +217915,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUpdateManyWithoutPortalNestedInput
@@ -215545,6 +218000,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUncheckedUpdateManyWithoutPortalNestedInput
@@ -215678,6 +218134,7 @@ export namespace Prisma {
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemCreateNestedManyWithoutPortalInput
@@ -215762,6 +218219,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemUncheckedCreateNestedManyWithoutPortalInput
@@ -215862,6 +218320,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUpdateManyWithoutPortalNestedInput
@@ -215946,6 +218405,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUncheckedUpdateManyWithoutPortalNestedInput
@@ -216030,6 +218490,7 @@ export namespace Prisma {
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemCreateNestedManyWithoutPortalInput
@@ -216114,6 +218575,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemUncheckedCreateNestedManyWithoutPortalInput
@@ -216214,6 +218676,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUpdateManyWithoutPortalNestedInput
@@ -216298,6 +218761,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUncheckedUpdateManyWithoutPortalNestedInput
@@ -216382,6 +218846,7 @@ export namespace Prisma {
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemCreateNestedManyWithoutPortalInput
@@ -216466,6 +218931,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemUncheckedCreateNestedManyWithoutPortalInput
@@ -216566,6 +219032,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUpdateManyWithoutPortalNestedInput
@@ -216650,6 +219117,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUncheckedUpdateManyWithoutPortalNestedInput
@@ -216734,6 +219202,7 @@ export namespace Prisma {
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemCreateNestedManyWithoutPortalInput
@@ -216818,6 +219287,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemUncheckedCreateNestedManyWithoutPortalInput
@@ -216918,6 +219388,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUpdateManyWithoutPortalNestedInput
@@ -217002,6 +219473,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUncheckedUpdateManyWithoutPortalNestedInput
@@ -217086,6 +219558,7 @@ export namespace Prisma {
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemCreateNestedManyWithoutPortalInput
@@ -217170,6 +219643,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemUncheckedCreateNestedManyWithoutPortalInput
@@ -217270,6 +219744,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUpdateManyWithoutPortalNestedInput
@@ -217354,6 +219829,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUncheckedUpdateManyWithoutPortalNestedInput
@@ -217438,6 +219914,7 @@ export namespace Prisma {
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemCreateNestedManyWithoutPortalInput
@@ -217522,6 +219999,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemUncheckedCreateNestedManyWithoutPortalInput
@@ -217622,6 +220100,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUpdateManyWithoutPortalNestedInput
@@ -217706,6 +220185,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUncheckedUpdateManyWithoutPortalNestedInput
@@ -217790,6 +220270,7 @@ export namespace Prisma {
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemCreateNestedManyWithoutPortalInput
@@ -217874,6 +220355,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemUncheckedCreateNestedManyWithoutPortalInput
@@ -217974,6 +220456,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUpdateManyWithoutPortalNestedInput
@@ -218058,6 +220541,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUncheckedUpdateManyWithoutPortalNestedInput
@@ -218141,6 +220625,7 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemCreateNestedManyWithoutPortalInput
@@ -218225,6 +220710,7 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemUncheckedCreateNestedManyWithoutPortalInput
@@ -218368,6 +220854,7 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUpdateManyWithoutPortalNestedInput
@@ -218452,6 +220939,7 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUncheckedUpdateManyWithoutPortalNestedInput
@@ -218585,6 +221073,7 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserCreateNestedManyWithoutPortalInput
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemCreateNestedManyWithoutPortalInput
@@ -218669,6 +221158,7 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUncheckedCreateNestedManyWithoutPortalInput
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemUncheckedCreateNestedManyWithoutPortalInput
@@ -218812,6 +221302,7 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUpdateManyWithoutPortalNestedInput
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUpdateManyWithoutPortalNestedInput
@@ -218896,6 +221387,7 @@ export namespace Prisma {
     vendorSuperUsers?: VendorSuperUserUncheckedUpdateManyWithoutPortalNestedInput
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUncheckedUpdateManyWithoutPortalNestedInput
@@ -219029,6 +221521,7 @@ export namespace Prisma {
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemCreateNestedManyWithoutPortalInput
@@ -219113,6 +221606,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemUncheckedCreateNestedManyWithoutPortalInput
@@ -219213,6 +221707,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUpdateManyWithoutPortalNestedInput
@@ -219297,6 +221792,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUncheckedUpdateManyWithoutPortalNestedInput
@@ -219381,6 +221877,7 @@ export namespace Prisma {
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemCreateNestedManyWithoutPortalInput
@@ -219465,6 +221962,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemUncheckedCreateNestedManyWithoutPortalInput
@@ -219565,6 +222063,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUpdateManyWithoutPortalNestedInput
@@ -219649,6 +222148,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUncheckedUpdateManyWithoutPortalNestedInput
@@ -219733,6 +222233,7 @@ export namespace Prisma {
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemCreateNestedManyWithoutPortalInput
@@ -219817,6 +222318,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemUncheckedCreateNestedManyWithoutPortalInput
@@ -219917,6 +222419,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUpdateManyWithoutPortalNestedInput
@@ -220001,6 +222504,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUncheckedUpdateManyWithoutPortalNestedInput
@@ -220085,6 +222589,7 @@ export namespace Prisma {
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemCreateNestedManyWithoutPortalInput
@@ -220169,6 +222674,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemUncheckedCreateNestedManyWithoutPortalInput
@@ -220349,6 +222855,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUpdateManyWithoutPortalNestedInput
@@ -220433,6 +222940,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUncheckedUpdateManyWithoutPortalNestedInput
@@ -220584,6 +223092,7 @@ export namespace Prisma {
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemCreateNestedManyWithoutPortalInput
@@ -220668,6 +223177,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemUncheckedCreateNestedManyWithoutPortalInput
@@ -220861,6 +223371,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUpdateManyWithoutPortalNestedInput
@@ -220945,6 +223456,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUncheckedUpdateManyWithoutPortalNestedInput
@@ -221218,6 +223730,7 @@ export namespace Prisma {
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemCreateNestedManyWithoutPortalInput
@@ -221302,6 +223815,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemUncheckedCreateNestedManyWithoutPortalInput
@@ -221460,6 +223974,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUpdateManyWithoutPortalNestedInput
@@ -221544,6 +224059,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUncheckedUpdateManyWithoutPortalNestedInput
@@ -221644,6 +224160,7 @@ export namespace Prisma {
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemCreateNestedManyWithoutPortalInput
@@ -221728,6 +224245,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemUncheckedCreateNestedManyWithoutPortalInput
@@ -221973,6 +224491,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUpdateManyWithoutPortalNestedInput
@@ -222057,6 +224576,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUncheckedUpdateManyWithoutPortalNestedInput
@@ -222220,6 +224740,7 @@ export namespace Prisma {
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemCreateNestedManyWithoutPortalInput
@@ -222304,6 +224825,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemUncheckedCreateNestedManyWithoutPortalInput
@@ -222457,6 +224979,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUpdateManyWithoutPortalNestedInput
@@ -222541,6 +225064,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUncheckedUpdateManyWithoutPortalNestedInput
@@ -222684,6 +225208,7 @@ export namespace Prisma {
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemCreateNestedManyWithoutPortalInput
@@ -222768,6 +225293,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemUncheckedCreateNestedManyWithoutPortalInput
@@ -222921,6 +225447,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUpdateManyWithoutPortalNestedInput
@@ -223005,6 +225532,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUncheckedUpdateManyWithoutPortalNestedInput
@@ -223148,6 +225676,7 @@ export namespace Prisma {
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemCreateNestedManyWithoutPortalInput
@@ -223232,6 +225761,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemUncheckedCreateNestedManyWithoutPortalInput
@@ -223332,6 +225862,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUpdateManyWithoutPortalNestedInput
@@ -223416,6 +225947,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUncheckedUpdateManyWithoutPortalNestedInput
@@ -223928,6 +226460,7 @@ export namespace Prisma {
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemCreateNestedManyWithoutPortalInput
@@ -224012,6 +226545,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemUncheckedCreateNestedManyWithoutPortalInput
@@ -224112,6 +226646,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUpdateManyWithoutPortalNestedInput
@@ -224196,6 +226731,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUncheckedUpdateManyWithoutPortalNestedInput
@@ -224714,6 +227250,7 @@ export namespace Prisma {
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemCreateNestedManyWithoutPortalInput
@@ -224798,6 +227335,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemUncheckedCreateNestedManyWithoutPortalInput
@@ -224930,6 +227468,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUpdateManyWithoutPortalNestedInput
@@ -225014,6 +227553,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUncheckedUpdateManyWithoutPortalNestedInput
@@ -225098,6 +227638,7 @@ export namespace Prisma {
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemCreateNestedManyWithoutPortalInput
@@ -225182,6 +227723,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemUncheckedCreateNestedManyWithoutPortalInput
@@ -225282,6 +227824,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUpdateManyWithoutPortalNestedInput
@@ -225366,6 +227909,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUncheckedUpdateManyWithoutPortalNestedInput
@@ -225718,6 +228262,7 @@ export namespace Prisma {
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemCreateNestedManyWithoutPortalInput
@@ -225802,6 +228347,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemUncheckedCreateNestedManyWithoutPortalInput
@@ -226033,6 +228579,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUpdateManyWithoutPortalNestedInput
@@ -226117,6 +228664,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUncheckedUpdateManyWithoutPortalNestedInput
@@ -226318,6 +228866,7 @@ export namespace Prisma {
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemCreateNestedManyWithoutPortalInput
@@ -226402,6 +228951,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemUncheckedCreateNestedManyWithoutPortalInput
@@ -226502,6 +229052,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUpdateManyWithoutPortalNestedInput
@@ -226586,6 +229137,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUncheckedUpdateManyWithoutPortalNestedInput
@@ -226670,6 +229222,7 @@ export namespace Prisma {
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemCreateNestedManyWithoutPortalInput
@@ -226754,6 +229307,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemUncheckedCreateNestedManyWithoutPortalInput
@@ -226854,6 +229408,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUpdateManyWithoutPortalNestedInput
@@ -226938,6 +229493,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUncheckedUpdateManyWithoutPortalNestedInput
@@ -228767,6 +231323,7 @@ export namespace Prisma {
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemCreateNestedManyWithoutPortalInput
@@ -228851,6 +231408,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemUncheckedCreateNestedManyWithoutPortalInput
@@ -229036,6 +231594,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUpdateManyWithoutPortalNestedInput
@@ -229120,6 +231679,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUncheckedUpdateManyWithoutPortalNestedInput
@@ -229460,6 +232020,7 @@ export namespace Prisma {
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemCreateNestedManyWithoutPortalInput
@@ -229544,6 +232105,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemUncheckedCreateNestedManyWithoutPortalInput
@@ -229644,6 +232206,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUpdateManyWithoutPortalNestedInput
@@ -229728,6 +232291,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUncheckedUpdateManyWithoutPortalNestedInput
@@ -229953,6 +232517,7 @@ export namespace Prisma {
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemCreateNestedManyWithoutPortalInput
@@ -230037,6 +232602,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemUncheckedCreateNestedManyWithoutPortalInput
@@ -230222,6 +232788,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUpdateManyWithoutPortalNestedInput
@@ -230306,6 +232873,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUncheckedUpdateManyWithoutPortalNestedInput
@@ -230390,6 +232958,7 @@ export namespace Prisma {
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemCreateNestedManyWithoutPortalInput
@@ -230474,6 +233043,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemUncheckedCreateNestedManyWithoutPortalInput
@@ -230640,6 +233210,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUpdateManyWithoutPortalNestedInput
@@ -230724,6 +233295,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUncheckedUpdateManyWithoutPortalNestedInput
@@ -231134,6 +233706,7 @@ export namespace Prisma {
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemCreateNestedManyWithoutPortalInput
@@ -231218,6 +233791,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemUncheckedCreateNestedManyWithoutPortalInput
@@ -231406,6 +233980,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUpdateManyWithoutPortalNestedInput
@@ -231490,6 +234065,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUncheckedUpdateManyWithoutPortalNestedInput
@@ -232316,6 +234892,7 @@ export namespace Prisma {
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemCreateNestedManyWithoutPortalInput
@@ -232400,6 +234977,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemUncheckedCreateNestedManyWithoutPortalInput
@@ -232500,6 +235078,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUpdateManyWithoutPortalNestedInput
@@ -232584,6 +235163,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUncheckedUpdateManyWithoutPortalNestedInput
@@ -232699,6 +235279,7 @@ export namespace Prisma {
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemCreateNestedManyWithoutPortalInput
@@ -232783,6 +235364,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemUncheckedCreateNestedManyWithoutPortalInput
@@ -232920,6 +235502,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUpdateManyWithoutPortalNestedInput
@@ -233004,6 +235587,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUncheckedUpdateManyWithoutPortalNestedInput
@@ -233159,6 +235743,7 @@ export namespace Prisma {
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemCreateNestedManyWithoutPortalInput
@@ -233243,6 +235828,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemUncheckedCreateNestedManyWithoutPortalInput
@@ -233396,6 +235982,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUpdateManyWithoutPortalNestedInput
@@ -233480,6 +236067,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUncheckedUpdateManyWithoutPortalNestedInput
@@ -233564,6 +236152,7 @@ export namespace Prisma {
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemCreateNestedManyWithoutPortalInput
@@ -233648,6 +236237,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemUncheckedCreateNestedManyWithoutPortalInput
@@ -233748,6 +236338,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUpdateManyWithoutPortalNestedInput
@@ -233832,6 +236423,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUncheckedUpdateManyWithoutPortalNestedInput
@@ -233973,6 +236565,7 @@ export namespace Prisma {
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemCreateNestedManyWithoutPortalInput
@@ -234057,6 +236650,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemUncheckedCreateNestedManyWithoutPortalInput
@@ -234220,6 +236814,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUpdateManyWithoutPortalNestedInput
@@ -234304,6 +236899,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUncheckedUpdateManyWithoutPortalNestedInput
@@ -234417,6 +237013,7 @@ export namespace Prisma {
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemCreateNestedManyWithoutPortalInput
@@ -234501,6 +237098,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemUncheckedCreateNestedManyWithoutPortalInput
@@ -234636,6 +237234,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUpdateManyWithoutPortalNestedInput
@@ -234720,6 +237319,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUncheckedUpdateManyWithoutPortalNestedInput
@@ -234804,6 +237404,7 @@ export namespace Prisma {
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemCreateNestedManyWithoutPortalInput
@@ -234888,6 +237489,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemUncheckedCreateNestedManyWithoutPortalInput
@@ -234988,6 +237590,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUpdateManyWithoutPortalNestedInput
@@ -235072,6 +237675,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUncheckedUpdateManyWithoutPortalNestedInput
@@ -235156,6 +237760,7 @@ export namespace Prisma {
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemCreateNestedManyWithoutPortalInput
@@ -235240,6 +237845,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemUncheckedCreateNestedManyWithoutPortalInput
@@ -235340,6 +237946,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUpdateManyWithoutPortalNestedInput
@@ -235424,6 +238031,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUncheckedUpdateManyWithoutPortalNestedInput
@@ -235508,6 +238116,7 @@ export namespace Prisma {
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemCreateNestedManyWithoutPortalInput
@@ -235592,6 +238201,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemUncheckedCreateNestedManyWithoutPortalInput
@@ -235692,6 +238302,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUpdateManyWithoutPortalNestedInput
@@ -235776,6 +238387,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUncheckedUpdateManyWithoutPortalNestedInput
@@ -235860,6 +238472,7 @@ export namespace Prisma {
     portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemCreateNestedManyWithoutPortalInput
@@ -235944,6 +238557,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
     telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
     konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedCreateNestedManyWithoutPortalInput
     onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedCreateNestedManyWithoutPortalInput
     onecCatalogItems?: OnecCatalogItemUncheckedCreateNestedManyWithoutPortalInput
@@ -236044,6 +238658,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUpdateManyWithoutPortalNestedInput
@@ -236128,6 +238743,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUncheckedUpdateManyWithoutPortalNestedInput
@@ -237362,6 +239978,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUpdateManyWithoutPortalNestedInput
@@ -237446,6 +240063,7 @@ export namespace Prisma {
     portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
     telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
     konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedUpdateManyWithoutPortalNestedInput
     onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
     onecPaymentAllocations?: OnecPaymentAllocationUncheckedUpdateManyWithoutPortalNestedInput
     onecCatalogItems?: OnecCatalogItemUncheckedUpdateManyWithoutPortalNestedInput
@@ -239730,6 +242348,22 @@ export namespace Prisma {
     cancelledByUserId?: number | null
   }
 
+  export type KonstructorInvoicePayLinkCreateManyPortalInput = {
+    id: string
+    createdAt?: Date | string | null
+    updatedAt?: Date | string | null
+    invoiceId: string
+    provider: string
+    siteKey: string
+    externalId: string
+    payUrl: string
+    qrUrl?: string | null
+    status?: string
+    customerEmail: string
+    amount: Decimal | DecimalJsLike | number | string
+    createdByUserId?: number | null
+  }
+
   export type OnecPaymentCreateManyPortalInput = {
     id: string
     createdAt?: Date | string | null
@@ -241868,6 +244502,7 @@ export namespace Prisma {
     cancelledByUserId?: NullableIntFieldUpdateOperationsInput | number | null
     payments?: OnecPaymentUpdateManyWithoutInvoiceNestedInput
     allocations?: OnecPaymentAllocationUpdateManyWithoutInvoiceNestedInput
+    payLinks?: KonstructorInvoicePayLinkUpdateManyWithoutInvoiceNestedInput
   }
 
   export type KonstructorInvoiceUncheckedUpdateWithoutPortalInput = {
@@ -241907,6 +244542,7 @@ export namespace Prisma {
     cancelledByUserId?: NullableIntFieldUpdateOperationsInput | number | null
     payments?: OnecPaymentUncheckedUpdateManyWithoutInvoiceNestedInput
     allocations?: OnecPaymentAllocationUncheckedUpdateManyWithoutInvoiceNestedInput
+    payLinks?: KonstructorInvoicePayLinkUncheckedUpdateManyWithoutInvoiceNestedInput
   }
 
   export type KonstructorInvoiceUncheckedUpdateManyWithoutPortalInput = {
@@ -241944,6 +244580,54 @@ export namespace Prisma {
     paidSum?: NullableDecimalFieldUpdateOperationsInput | Decimal | DecimalJsLike | number | string | null
     cancelledAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     cancelledByUserId?: NullableIntFieldUpdateOperationsInput | number | null
+  }
+
+  export type KonstructorInvoicePayLinkUpdateWithoutPortalInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    createdAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    updatedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    provider?: StringFieldUpdateOperationsInput | string
+    siteKey?: StringFieldUpdateOperationsInput | string
+    externalId?: StringFieldUpdateOperationsInput | string
+    payUrl?: StringFieldUpdateOperationsInput | string
+    qrUrl?: NullableStringFieldUpdateOperationsInput | string | null
+    status?: StringFieldUpdateOperationsInput | string
+    customerEmail?: StringFieldUpdateOperationsInput | string
+    amount?: DecimalFieldUpdateOperationsInput | Decimal | DecimalJsLike | number | string
+    createdByUserId?: NullableIntFieldUpdateOperationsInput | number | null
+    invoice?: KonstructorInvoiceUpdateOneRequiredWithoutPayLinksNestedInput
+  }
+
+  export type KonstructorInvoicePayLinkUncheckedUpdateWithoutPortalInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    createdAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    updatedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    invoiceId?: StringFieldUpdateOperationsInput | string
+    provider?: StringFieldUpdateOperationsInput | string
+    siteKey?: StringFieldUpdateOperationsInput | string
+    externalId?: StringFieldUpdateOperationsInput | string
+    payUrl?: StringFieldUpdateOperationsInput | string
+    qrUrl?: NullableStringFieldUpdateOperationsInput | string | null
+    status?: StringFieldUpdateOperationsInput | string
+    customerEmail?: StringFieldUpdateOperationsInput | string
+    amount?: DecimalFieldUpdateOperationsInput | Decimal | DecimalJsLike | number | string
+    createdByUserId?: NullableIntFieldUpdateOperationsInput | number | null
+  }
+
+  export type KonstructorInvoicePayLinkUncheckedUpdateManyWithoutPortalInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    createdAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    updatedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    invoiceId?: StringFieldUpdateOperationsInput | string
+    provider?: StringFieldUpdateOperationsInput | string
+    siteKey?: StringFieldUpdateOperationsInput | string
+    externalId?: StringFieldUpdateOperationsInput | string
+    payUrl?: StringFieldUpdateOperationsInput | string
+    qrUrl?: NullableStringFieldUpdateOperationsInput | string | null
+    status?: StringFieldUpdateOperationsInput | string
+    customerEmail?: StringFieldUpdateOperationsInput | string
+    amount?: DecimalFieldUpdateOperationsInput | Decimal | DecimalJsLike | number | string
+    createdByUserId?: NullableIntFieldUpdateOperationsInput | number | null
   }
 
   export type OnecPaymentUpdateWithoutPortalInput = {
@@ -242479,6 +245163,22 @@ export namespace Prisma {
     releasedAt?: Date | string | null
   }
 
+  export type KonstructorInvoicePayLinkCreateManyInvoiceInput = {
+    id: string
+    createdAt?: Date | string | null
+    updatedAt?: Date | string | null
+    portalId: bigint | number
+    provider: string
+    siteKey: string
+    externalId: string
+    payUrl: string
+    qrUrl?: string | null
+    status?: string
+    customerEmail: string
+    amount: Decimal | DecimalJsLike | number | string
+    createdByUserId?: number | null
+  }
+
   export type OnecPaymentUpdateWithoutInvoiceInput = {
     id?: StringFieldUpdateOperationsInput | string
     createdAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -242575,6 +245275,54 @@ export namespace Prisma {
     sum?: DecimalFieldUpdateOperationsInput | Decimal | DecimalJsLike | number | string
     paymentDate?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     releasedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  }
+
+  export type KonstructorInvoicePayLinkUpdateWithoutInvoiceInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    createdAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    updatedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    provider?: StringFieldUpdateOperationsInput | string
+    siteKey?: StringFieldUpdateOperationsInput | string
+    externalId?: StringFieldUpdateOperationsInput | string
+    payUrl?: StringFieldUpdateOperationsInput | string
+    qrUrl?: NullableStringFieldUpdateOperationsInput | string | null
+    status?: StringFieldUpdateOperationsInput | string
+    customerEmail?: StringFieldUpdateOperationsInput | string
+    amount?: DecimalFieldUpdateOperationsInput | Decimal | DecimalJsLike | number | string
+    createdByUserId?: NullableIntFieldUpdateOperationsInput | number | null
+    portal?: PortalUpdateOneRequiredWithoutKonstructorInvoicePayLinksNestedInput
+  }
+
+  export type KonstructorInvoicePayLinkUncheckedUpdateWithoutInvoiceInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    createdAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    updatedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    portalId?: BigIntFieldUpdateOperationsInput | bigint | number
+    provider?: StringFieldUpdateOperationsInput | string
+    siteKey?: StringFieldUpdateOperationsInput | string
+    externalId?: StringFieldUpdateOperationsInput | string
+    payUrl?: StringFieldUpdateOperationsInput | string
+    qrUrl?: NullableStringFieldUpdateOperationsInput | string | null
+    status?: StringFieldUpdateOperationsInput | string
+    customerEmail?: StringFieldUpdateOperationsInput | string
+    amount?: DecimalFieldUpdateOperationsInput | Decimal | DecimalJsLike | number | string
+    createdByUserId?: NullableIntFieldUpdateOperationsInput | number | null
+  }
+
+  export type KonstructorInvoicePayLinkUncheckedUpdateManyWithoutInvoiceInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    createdAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    updatedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    portalId?: BigIntFieldUpdateOperationsInput | bigint | number
+    provider?: StringFieldUpdateOperationsInput | string
+    siteKey?: StringFieldUpdateOperationsInput | string
+    externalId?: StringFieldUpdateOperationsInput | string
+    payUrl?: StringFieldUpdateOperationsInput | string
+    qrUrl?: NullableStringFieldUpdateOperationsInput | string | null
+    status?: StringFieldUpdateOperationsInput | string
+    customerEmail?: StringFieldUpdateOperationsInput | string
+    amount?: DecimalFieldUpdateOperationsInput | Decimal | DecimalJsLike | number | string
+    createdByUserId?: NullableIntFieldUpdateOperationsInput | number | null
   }
 
   export type OnecPaymentAllocationCreateManyOperationInput = {

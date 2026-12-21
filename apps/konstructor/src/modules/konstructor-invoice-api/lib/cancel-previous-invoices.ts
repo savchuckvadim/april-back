@@ -1,4 +1,7 @@
-import { INVOICE_STATUS } from '@app/konstructor/modules/konstructor-invoice';
+import {
+    INVOICE_STATUS,
+    payLinkStillWorks,
+} from '@app/konstructor/modules/konstructor-invoice';
 import type {
     InvoiceActionFlags,
     IssuedInvoice,
@@ -12,6 +15,8 @@ export interface InvoiceCancelPort {
         dealId: number,
     ): Promise<Array<{ invoice: IssuedInvoice; actions: InvoiceActionFlags }>>;
     cancel(id: string, userId: number | null): Promise<IssuedInvoice>;
+    /** Какие из счетов имеют выданную ссылку на оплату. */
+    payLinkedIds?(ids: readonly string[]): Promise<Set<string>>;
 }
 
 export interface CancelPreviousContext {
@@ -46,6 +51,8 @@ export const cancelPreviousInvoices = async (
             ({ invoice }) => [invoice.id, invoice] as const,
         ),
     );
+    const linked = await (journal.payLinkedIds?.([...new Set(ids)]) ??
+        Promise.resolve(new Set<string>()));
     for (const id of new Set(ids)) {
         if (context.issuedIds.has(id)) {
             warnings.push(
@@ -61,6 +68,9 @@ export const cancelPreviousInvoices = async (
         if (invoice.status === INVOICE_STATUS.cancelled) continue;
         try {
             await journal.cancel(id, context.actorUserId);
+            if (linked.has(id)) {
+                warnings.push(payLinkStillWorks(invoice.number));
+            }
         } catch (error) {
             warnings.push(
                 `Счёт № ${invoice.number} не аннулирован: ${reasonOf(error)}`,

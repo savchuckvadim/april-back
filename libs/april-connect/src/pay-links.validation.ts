@@ -16,7 +16,7 @@ export const PAY_ITEM_LIMITS = {
  * local-part без точки в начале и конце и без «..», домен без запятых и
  * пробелов, метки без дефиса в начале и конце.
  */
-const EMAIL_RE =
+export const EMAIL_RE =
     /^[^\s@,.]+(\.[^\s@,.]+)*@[a-zA-Z0-9\u0400-\u04FF]([a-zA-Z0-9\u0400-\u04FF-]*[a-zA-Z0-9\u0400-\u04FF])?(\.[a-zA-Z0-9\u0400-\u04FF]([a-zA-Z0-9\u0400-\u04FF-]*[a-zA-Z0-9\u0400-\u04FF])?)+$/;
 
 /**

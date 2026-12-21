@@ -1,5 +1,6 @@
 import { ProviderService } from '@lib/portal-lib/konstructor/provider';
 import { ConflictException, Logger, NotFoundException } from '@nestjs/common';
+import { UserInputException } from '@lib/core/filters/user-input.exception';
 import { PortalAppSettingsService } from '@lib/portal-lib/store/app-settings';
 import { KonstructorInvoiceService } from '../services/konstructor-invoice.service';
 import { KonstructorInvoiceRepository } from '../repositories/konstructor-invoice.repository';
@@ -89,6 +90,7 @@ const makeMocks = () => ({
     remove: jest.fn(),
     findByDeal: jest.fn(),
     findPaymentFootprint: jest.fn(),
+    findPayLinkedIds: jest.fn().mockResolvedValue(new Set<string>()),
     setFingerprint: jest.fn(),
     findWithoutFingerprint: jest.fn(),
     findPaidByDeal: jest.fn(),
@@ -468,6 +470,42 @@ describe('KonstructorInvoiceService', () => {
                 'cancelled',
                 447,
             );
+        });
+
+        it('аннулирование счёта с выданной ссылкой на оплату: в комментарии предупреждение', async () => {
+            const row = cancelled();
+            repository.cancel.mockResolvedValue({ ok: true, invoice: row });
+            repository.findPayLinkedIds.mockResolvedValue(new Set([row.id]));
+
+            await service.cancel(row.id, 447);
+
+            expect(sideEffects.commentOnDeal).toHaveBeenCalledWith(
+                row,
+                'cancelled',
+                447,
+                expect.stringContaining(
+                    'ссылка на оплату, она продолжает работать',
+                ),
+            );
+        });
+
+        it('удаление счёта с выданной ссылкой на оплату: 400 с кодом, в журнале ничего не меняется', async () => {
+            const row = cancelled();
+            repository.findPayLinkedIds.mockResolvedValue(new Set([row.id]));
+
+            const caught: unknown = await service
+                .remove(row.id, 447)
+                .catch((e: unknown) => e);
+
+            expect(caught).toBeInstanceOf(UserInputException);
+            expect(caught).toMatchObject({
+                message:
+                    'По счёту выдана ссылка на оплату: удалить его нельзя, только аннулировать',
+                details: { code: 'INVOICE_HAS_PAY_LINK' },
+            });
+            expect(repository.remove).not.toHaveBeenCalled();
+            expect(sideEffects.deleteDiskFile).not.toHaveBeenCalled();
+            expect(sideEffects.commentOnDeal).not.toHaveBeenCalled();
         });
 
         it('аннулирование при оплате или долях платежей: 409, комментария нет', async () => {
