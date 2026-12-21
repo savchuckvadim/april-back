@@ -102,6 +102,12 @@ export class ColdDealFlowService {
      * `options.resetBaseStage`; из полей события пишется лишь строка
      * истории — ось планов и статусы работающего не трогаются. Писать
      * нечего — обновления нет.
+     *
+     * `options.baseStageTarget` (режим прозвона): основную ведём в ЭТУ
+     * стадию вместо «Холодных». Её код сгенерировал Битрикс и в каноне его
+     * нет, поэтому адрес приходит готовым из настройки портала — слепок для
+     * неё не спрашиваем. Отсутствие «Холодных» в слепке в этом режиме
+     * помехой не является: двигаем по заданному адресу.
      */
     private prepareBaseDeal(
         data: IColdCallEventData,
@@ -113,9 +119,11 @@ export class ColdDealFlowService {
     ): string | null {
         const key = ownerKey(owner);
         const { name, deadline, responsibleId, xoCreated } = data;
-        const targetBase = this.portlDealModel.getTargetStageBitrixId(
-            PbxDealCategoryCodeEnum.sales_base,
-        );
+        const targetBase =
+            options.baseStageTarget ??
+            this.portlDealModel.getTargetStageBitrixId(
+                PbxDealCategoryCodeEnum.sales_base,
+            );
         if (!targetBase) {
             this.logger.warn(
                 `[deal] owner=${key}: стадия «Холодные» воронки ОП не сопоставлена — ` +
@@ -146,6 +154,7 @@ export class ColdDealFlowService {
             const keepFields: Partial<IBXDeal> = {
                 ...(options.resetBaseStage ? stageFields : {}),
                 ...baseDealEntity.getNextValues(KEEP_WORK_ENTITY_CODES),
+                ...(options.baseDealExtraFields ?? {}),
             };
             return queueKeepWorkBase({
                 bitrix: this.bitrix,
@@ -165,6 +174,7 @@ export class ColdDealFlowService {
                 : {}),
             ...this.ownerFields(owner, baseDeal === null, client),
             ...baseDealEntity.getNextValues(),
+            ...(options.baseDealExtraFields ?? {}),
         };
         this.acceptWork(responsibleId, fields as Record<string, unknown>);
 

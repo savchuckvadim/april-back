@@ -46,6 +46,47 @@ describe('ColdStartSettingsReader', () => {
         expect(await r.baseDealTitleMode('d')).toBe('default');
     });
 
+    it('читает настройки прозвона: стадии адресами, исключения набором', async () => {
+        const r = reader({
+            xoStartPozvonStage: 'C97:UC_YJOC8K',
+            xoStartPozvonRestartStage: 'C97:UC_8144OL',
+            xoStartPozvonSkipStages: 'C97:UC_EEKDAI, C97:LOSE',
+        });
+
+        const options = await r.pozvonOptions('d');
+
+        expect(options.stage).toEqual({
+            categoryId: '97',
+            stageId: 'C97:UC_YJOC8K',
+        });
+        expect(options.restartStage).toEqual({
+            categoryId: '97',
+            stageId: 'C97:UC_8144OL',
+        });
+        expect([...options.skipStages].sort()).toEqual([
+            'C97:LOSE',
+            'C97:UC_EEKDAI',
+        ]);
+    });
+
+    it('стадия запуска не задана — прозвон выключен', async () => {
+        const r = reader({
+            xoStartPozvonStage: '',
+            xoStartPozvonRestartStage: 'C97:UC_8144OL',
+        });
+        expect((await r.pozvonOptions('d')).stage).toBeNull();
+    });
+
+    it('настройки прозвона не прочитались — режим выключен, а не «куда-нибудь»', async () => {
+        const r = reader(new Error('redis down'));
+
+        const options = await r.pozvonOptions('d');
+
+        expect(options.stage).toBeNull();
+        expect(options.restartStage).toBeNull();
+        expect(options.skipStages.size).toBe(0);
+    });
+
     it('мусор в настройке второй задачи — дефолт skip_xo', async () => {
         const r = reader({ xoStartBusyDuplicateTask: 'whatever' });
         expect((await r.busyClientOptions('d')).duplicateTask).toBe('skip_xo');
