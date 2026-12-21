@@ -1,8 +1,10 @@
+import { Logger } from '@nestjs/common';
 import {
     AprilConnectBadResponseError,
     AprilConnectEmptyRequestError,
     AprilConnectInvalidItemError,
 } from '../april-connect.errors';
+import { PAY_SITE_KEYS } from '../april-connect.constants';
 import * as contractCheck from '../pay.contract-check';
 import * as publicApi from '../index';
 import type { PayLinkBatchRequest } from '../pay.types';
@@ -93,29 +95,116 @@ describe('PayLinksClient', () => {
 
     describe('ответ не по контракту', () => {
         const good = payLink('a');
+        let warn: jest.SpyInstance;
+        beforeEach(() => {
+            warn = jest
+                .spyOn(Logger.prototype, 'warn')
+                .mockImplementation(() => undefined);
+        });
+        afterEach(() => warn.mockRestore());
+
         it.each([
             ['запись не объект', [null]],
             ['нет pay_url', [{ ...good, pay_url: '' }]],
             ['pay_url не строка', [{ ...good, pay_url: 5 }]],
-            ['нет token', [{ ...good, token: undefined }]],
             ['пустой external_id', [{ ...good, external_id: ' ' }]],
-            ['неизвестный status', [{ ...good, status: 'cancelled' }]],
-            ['status регистром', [{ ...good, status: 'PAID' }]],
-            ['нет status', [{ ...good, status: undefined }]],
-            ['qr_url не строка', [{ ...good, qr_url: 7 }]],
-        ])('%s — AprilConnectBadResponseError', async (_name, items) => {
-            const { client } = setup(() => ({ items }));
+        ])(
+            '%s: единственная запись негодна — AprilConnectBadResponseError',
+            async (_name, items) => {
+                const { client } = setup(() => ({ items }));
+                await expect(
+                    client.createPayLink(payItem('a')),
+                ).rejects.toBeInstanceOf(AprilConnectBadResponseError);
+            },
+        );
+
+        it('нет token — ссылка отдаётся с token null', async () => {
+            const { client } = setup(() => ({
+                items: [{ ...good, token: undefined }],
+            }));
             await expect(
                 client.createPayLink(payItem('a')),
-            ).rejects.toBeInstanceOf(AprilConnectBadResponseError);
+            ).resolves.toMatchObject({ token: null, pay_url: good.pay_url });
         });
 
-        it('в тексте ошибки статуса — полученное значение', async () => {
+        it.each([
+            ['cancelled', 'cancelled'],
+            ['PAID', 'PAID'],
+            ['нет status', undefined],
+        ])(
+            'неизвестный status (%s) — unknown и один warn на ответ',
+            async (_name, status) => {
+                const { client } = setup(() => ({
+                    items: [
+                        { ...good, status },
+                        { ...payLink('b'), status: 'refunded' },
+                    ],
+                }));
+                const links = await client.createPayLinks([
+                    payItem('a'),
+                    payItem('b'),
+                ]);
+                expect(links.map(link => link.status)).toEqual([
+                    'unknown',
+                    'unknown',
+                ]);
+                expect(warn).toHaveBeenCalledTimes(1);
+            },
+        );
+
+        it('известный статус не даёт warn', async () => {
             const { client } = setup(() => ({
-                items: [{ ...good, status: 'cancelled' }],
+                items: [{ ...good, status: 'paid' }],
             }));
+            await client.createPayLink(payItem('a'));
+            expect(warn).not.toHaveBeenCalled();
+        });
+
+        it('qr_url неверного типа — null', async () => {
+            const { client } = setup(() => ({
+                items: [{ ...good, qr_url: 7 }],
+            }));
+            await expect(
+                client.createPayLink(payItem('a')),
+            ).resolves.toMatchObject({ qr_url: null });
+        });
+
+        it('битая запись среди годных пропускается с warn, остальные отдаются', async () => {
+            const { client } = setup(() => ({
+                items: [
+                    { ...payLink('a'), pay_url: '' },
+                    null,
+                    payLink('b'),
+                    { unknown_field: 1, ...payLink('c') },
+                ],
+            }));
+            const links = await client.createPayLinks([
+                payItem('b'),
+                payItem('c'),
+            ]);
+            expect(links.map(link => link.external_id)).toEqual(['b', 'c']);
+            expect(warn).toHaveBeenCalledTimes(2);
+            expect((warn.mock.calls as unknown[][])[0][0]).toContain(
+                'Запись 1',
+            );
+            expect((warn.mock.calls as unknown[][])[1][0]).toContain(
+                'Запись 2',
+            );
+        });
+
+        it('битая запись нужного счёта — нет ссылки на счёт, ошибка контракта', async () => {
+            const { client } = setup(() => ({
+                items: [{ ...payLink('a'), pay_url: '' }, payLink('b')],
+            }));
+            await expect(
+                client.createPayLinks([payItem('a'), payItem('b')]),
+            ).rejects.toThrow('нет ссылки для счёта a');
+        });
+
+        it('пустой список items — не ошибка разбора, нет ссылки на счёт', async () => {
+            const { client } = setup(() => ({ items: [] }));
             await expect(client.createPayLink(payItem('a'))).rejects.toThrow(
-                /status.*"cancelled"/,
+                'нет ссылки для счёта a',
             );
         });
 
@@ -188,6 +277,16 @@ describe('PayLinksClient', () => {
             delete withoutDeal.deal_id;
             await expect(
                 client.createPayLink(withoutDeal),
+            ).resolves.toBeDefined();
+        });
+
+        it.each(PAY_SITE_KEYS)('организация %s принимается', async siteKey => {
+            const { client } = setup();
+            await expect(
+                client.createPayLink({
+                    ...payItem('org'),
+                    site_key: siteKey,
+                }),
             ).resolves.toBeDefined();
         });
 

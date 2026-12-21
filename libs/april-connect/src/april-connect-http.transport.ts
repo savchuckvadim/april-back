@@ -1,31 +1,61 @@
 import { HttpService } from '@nestjs/axios';
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { type AxiosResponse, isAxiosError } from 'axios';
 import { firstValueFrom } from 'rxjs';
 import {
     APRIL_CONNECT_API_KEY_HEADER,
-    APRIL_CONNECT_REQUEST_TIMEOUT_MS,
+    APRIL_CONNECT_RETRY_POLICY,
 } from './april-connect.constants';
 import {
     AprilConnectAuthError,
     AprilConnectNetworkError,
     AprilConnectRequestError,
+    type AprilConnectTransportCause,
     AprilConnectValidationError,
 } from './april-connect.errors';
+import {
+    APRIL_CONNECT_RETRY_RUNTIME,
+    DEFAULT_RETRY_RUNTIME,
+    parseRetryAfterMs,
+    type RetryDecision,
+    type RetryRuntime,
+    runWithRetry,
+} from './april-connect-retry';
 import { AprilConnectSettingsService } from './april-connect-settings.service';
 import type { PayValidationIssue } from './pay.types';
 
 const HTTP_UNAUTHORIZED = 401;
 const HTTP_FORBIDDEN = 403;
 const HTTP_UNPROCESSABLE = 422;
+const HTTP_TOO_MANY = 429;
+const HTTP_SERVER_ERROR = 500;
 const TIMEOUT_CODES = ['ECONNABORTED', 'ETIMEDOUT', 'ERR_CANCELED'];
+/** Сетевые сбои, при которых повтор не поможет: сломан сам запрос или адрес. */
+const NO_RETRY_CODES = [
+    'ERR_FR_TOO_MANY_REDIRECTS',
+    'ERR_BAD_OPTION',
+    'ERR_BAD_OPTION_VALUE',
+    'ERR_INVALID_URL',
+    'ERR_BAD_REQUEST',
+    'ERR_NOT_SUPPORT',
+];
 
-/** Единственное место, где мы ходим в сеть: POST к серверу оплат с ключом и разбором статусов. */
+/**
+ * Единственное место, где мы ходим в сеть: POST к серверу оплат с ключом и
+ * разбором статусов. Сервер идемпотентен по external_id (повтор отдаёт ту же
+ * ссылку), поэтому сетевой сбой, таймаут, 5xx и 429 повторяются (до 3 попыток
+ * в общем бюджете времени); 400/401/403/404/422 и неверная форма ответа нет.
+ */
 @Injectable()
 export class AprilConnectHttpTransport {
+    private readonly logger = new Logger(AprilConnectHttpTransport.name);
+
     constructor(
         private readonly http: HttpService,
         private readonly settings: AprilConnectSettingsService,
+        @Optional()
+        @Inject(APRIL_CONNECT_RETRY_RUNTIME)
+        private readonly runtime: RetryRuntime = DEFAULT_RETRY_RUNTIME,
     ) {}
 
     /**
@@ -34,20 +64,37 @@ export class AprilConnectHttpTransport {
      */
     async post(path: string, body: object): Promise<unknown> {
         const { baseUrl, apiKey } = await this.settings.getCredentials();
-        const response = await this.send(`${baseUrl}${path}`, body, apiKey);
-        assertOk(response);
-        return response.data;
+        return runWithRetry({
+            policy: APRIL_CONNECT_RETRY_POLICY,
+            runtime: this.runtime,
+            run: async timeoutMs => {
+                const response = await this.send(
+                    `${baseUrl}${path}`,
+                    body,
+                    apiKey,
+                    timeoutMs,
+                );
+                assertOk(response);
+                return response.data;
+            },
+            classify: classifyFailure,
+            onRetry: (attempt, reason) =>
+                this.logger.warn(
+                    `april-connect ${path}: повтор, попытка ${attempt} из ${APRIL_CONNECT_RETRY_POLICY.maxAttempts}, причина: ${reason}`,
+                ),
+        });
     }
 
     private async send(
         url: string,
         body: object,
         apiKey: string,
+        timeoutMs: number,
     ): Promise<AxiosResponse<unknown>> {
         try {
             return await firstValueFrom(
                 this.http.post<unknown>(url, body, {
-                    timeout: APRIL_CONNECT_REQUEST_TIMEOUT_MS,
+                    timeout: timeoutMs,
                     validateStatus: () => true,
                     // за редиректами не идём: ключ и тело не должны уйти на другой адрес
                     maxRedirects: 0,
@@ -73,7 +120,41 @@ function assertOk(response: AxiosResponse<unknown>): void {
     if (status === HTTP_UNPROCESSABLE) {
         throw new AprilConnectValidationError(validationIssues(response.data));
     }
-    throw new AprilConnectRequestError(status, stringDetail(response.data));
+    throw new AprilConnectRequestError(
+        status,
+        stringDetail(response.data),
+        parseRetryAfterMs(readHeader(response.headers, 'retry-after')),
+    );
+}
+
+/** Повтор помогает при сетевом сбое, таймауте, 5xx и 429; всё остальное сразу наружу. */
+function classifyFailure(error: unknown): RetryDecision {
+    if (error instanceof AprilConnectNetworkError) {
+        const code = (error.cause as AprilConnectTransportCause | undefined)
+            ?.code;
+        return {
+            retryable: code === undefined || !NO_RETRY_CODES.includes(code),
+            reason: error.timeout ? 'таймаут' : `сеть ${code ?? 'без кода'}`,
+        };
+    }
+    if (
+        error instanceof AprilConnectRequestError &&
+        (error.httpStatus === HTTP_TOO_MANY ||
+            error.httpStatus >= HTTP_SERVER_ERROR)
+    ) {
+        return {
+            retryable: true,
+            reason: `HTTP ${error.httpStatus}`,
+            retryAfterMs: error.retryAfterMs,
+        };
+    }
+    return { retryable: false, reason: 'без повтора' };
+}
+
+function readHeader(headers: unknown, name: string): unknown {
+    return typeof headers === 'object' && headers !== null
+        ? (headers as Record<string, unknown>)[name]
+        : undefined;
 }
 
 /** Текст detail, если сервер прислал его строкой (обычный HTTPException FastAPI); не длиннее 300 знаков. */

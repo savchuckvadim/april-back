@@ -43,7 +43,8 @@ export interface DadataPartyData {
     okpo?: string | null;
     oktmo?: string | null;
     okved?: string | null;
-    type: DadataOrgType;
+    /** Известные значения — DadataOrgType; в ответе может прийти и новое. */
+    type?: string | null;
     branch_type?: DadataBranchType | null;
     name?: {
         full_with_opf?: string | null;

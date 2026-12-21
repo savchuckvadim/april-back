@@ -46,7 +46,8 @@ export interface AddressParts {
 
 /** Реквизиты организации (юрлица или ИП) — наш доменный тип. */
 export interface OrganizationRequisites {
-    type: DadataOrgType;
+    /** null, если DaData прислала тип, которого мы не знаем. */
+    type: DadataOrgType | null;
     branchType: DadataBranchType | null;
     inn: string;
     kpp: string | null;

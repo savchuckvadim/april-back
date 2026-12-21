@@ -84,17 +84,22 @@ describe('DadataClient', () => {
         });
     });
 
-    it('записи без ИНН или с неизвестным типом пропускаются', async () => {
-        respond(
-            { type: 'LEGAL' },
-            { inn: '', type: 'LEGAL' },
-            { inn: '7719402047', type: 'WHAT' },
-            LEGAL_PARTY,
-        );
+    it('записи без ИНН пропускаются', async () => {
+        respond({ type: 'LEGAL' }, { inn: '', type: 'LEGAL' }, LEGAL_PARTY);
         const result = await client.findPartyByInn('7707083893');
         expect(result).toHaveLength(1);
         expect(result[0].inn).toBe('7719402047');
     });
+
+    it.each([['WHAT'], [undefined], [null], [5]])(
+        'запись с ИНН и неизвестным типом (%p) отдаётся с type null',
+        async type => {
+            respond({ ...LEGAL_PARTY, type }, LEGAL_PARTY);
+            const result = await client.findPartyByInn('7707083893');
+            expect(result.map(item => item.type)).toEqual([null, 'LEGAL']);
+            expect(result[0].inn).toBe('7719402047');
+        },
+    );
 
     it('непустой ответ без единой годной записи — DadataBadResponseError, пустой — «не найдено»', async () => {
         respond({ foo: 1 });

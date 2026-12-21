@@ -6,6 +6,7 @@ import {
     type DadataBankStatus,
     type DadataBranchType,
     type DadataOrgStatus,
+    type DadataOrgType,
 } from './dadata.constants';
 import type {
     AddressParts,
@@ -95,7 +96,7 @@ export function mapParty(data: DadataPartyData): OrganizationRequisites {
           }
         : null;
     return {
-        type: data.type,
+        type: oneOf<DadataOrgType>(DADATA_ORG_TYPES, data.type),
         branchType: oneOf<DadataBranchType>(
             DADATA_BRANCH_TYPES,
             data.branch_type,

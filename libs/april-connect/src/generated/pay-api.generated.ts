@@ -70,10 +70,10 @@ export interface components {
             deal_id?: string | null;
             /**
              * Site Key
-             * @description Ключ организации ('april' или 'kavkaz')
+             * @description Ключ организации ('april', 'kavkaz' или 'ip')
              * @enum {string}
              */
-            site_key: 'april' | 'kavkaz';
+            site_key: 'april' | 'kavkaz' | 'ip';
             /**
              * Invoice Number
              * @description Номер счёта
@@ -197,10 +197,10 @@ export interface components {
             deal_id?: string | null;
             /**
              * Site Key
-             * @description Ключ организации ('april' — ООО фирма «Апрель», 'kavkaz' — ООО «Гарант-Кавказ»)
+             * @description Ключ организации ('april' — ООО фирма «Апрель», 'kavkaz' — ООО «Гарант-Кавказ», 'ip' — ИП Савчук А.В.)
              * @enum {string}
              */
-            site_key: 'april' | 'kavkaz';
+            site_key: 'april' | 'kavkaz' | 'ip';
             /**
              * Invoice Number
              * @description Номер счёта

@@ -16,7 +16,7 @@ export class SomeModule {}
 // в сервисе
 const link = await this.payLinks.createPayLink({
     external_id: 'inv-2026-000145', // повтор с тем же id вернёт ту же ссылку
-    site_key: 'april', // 'april' | 'kavkaz'
+    site_key: 'april', // 'april' | 'kavkaz' | 'ip' (ИП Савчук А.В.)
     invoice_number: 'АПР-145/26',
     amount: 15400,
     customer_email: 'buh@client-company.ru',
@@ -51,6 +51,19 @@ VendorSettingsModule). Правка в админке действует без 
 счёт не прошёл проверку до запроса, небезопасный адрес сервера (`AprilConnectInsecureBaseUrlError`),
 прочий HTTP, ответ не по контракту, сеть/таймаут (в `cause` только текст и код исходной ошибки, без заголовков и ключа). За редиректами клиент не идёт (`maxRedirects: 0`), ответ 3xx — `AprilConnectRequestError`; строковый `detail` ответов 400/409 сохраняется в ошибке. Пробелы по краям e-mail обрезаются.
 
+### Повторы и терпимый разбор
+
+Сервер идемпотентен по `external_id` (описание `POST /api/pay/links/batch` в `openapi/pay.openapi.json`),
+поэтому транспорт повторяет запрос при сетевом сбое, таймауте, HTTP 5xx и 429 (всего 3 попытки,
+таймаут попытки 8 с, общий бюджет ~15 с, `Retry-After` не дольше 2 с, паузы ~300 и ~900 мс).
+400/401/403/404/422, редиректы и ответ не по контракту повторов не вызывают. Каждый повтор пишет
+одну строку warn без ключа и тела; итоговая ошибка того же класса.
+
+Ответ разбирается терпимо: обязательны только `external_id` и `pay_url`. `token` может быть `null`,
+`qr_url` неверного типа даёт `null`, неизвестный `status` даёт `'unknown'` (warn один раз на ответ).
+Запись без `external_id` или `pay_url` пропускается с warn; `AprilConnectBadResponseError` только если
+нет `items` или в непустом списке нет ни одной годной записи.
+
 ## Контракт и обновление типов
 
 - `openapi/pay.openapi.json` — копия нужной части схемы сервера
@@ -63,9 +76,31 @@ VendorSettingsModule). Правка в админке действует без 
   сгенерированном типе обязательный; `PaymentSucceededPayload` сделан по схеме (`event?`).
 - `src/pay.contract-check.ts` — сверка констант с контрактом на этапе компиляции, в публичный API не входит.
 
-Сервер поменял API → положить свежую нужную часть схемы в
-`openapi/pay.openapi.json` → `npm run april-connect:types` → `npm run typecheck`
-покажет все места, которые надо поправить.
+### Обновить копию контракта командой
+
+```
+npm run april-connect:contract            # скачать, записать, перегенерировать типы
+npm run april-connect:contract -- --check # только сравнить (код выхода 1, если копия устарела)
+```
+
+Скрипт `tools/fetch-contract.ts` берёт `${APRIL_CONNECT_PAY_BASE_URL}/openapi.json`
+(только https, по умолчанию `https://april-garant.ru`), оставляет нужную часть
+(путь `/api/pay/links/batch`, вебхук `payment.succeeded`, все схемы по `$ref`
+рекурсивно, `info`; схемы по алфавиту, чтобы дифф был читаемым), печатает сводку
+отличий от прежней копии, пишет `openapi/pay.openapi.json` и запускает
+`april-connect:types`. Логика выделения и сравнения — чистые функции в
+`tools/contract.ts` с тестами.
+
+Что нужно: сеть Tailscale (выходной узел `april-garant-beget`) и переменные
+`APRIL_CONNECT_DOCS_USER` / `APRIL_CONNECT_DOCS_PASSWORD` (Basic Auth документации;
+из окружения или из `.env` в корне, значения не печатаются). Адрес берётся из env,
+настройки из админки скрипт не читает. Редиректы не выполняются.
+Ошибки: 401 — неверный логин или пароль документации; 403 и сеть — документация
+доступна только из Tailscale.
+
+Запасной способ: положить свежую нужную часть схемы в `openapi/pay.openapi.json`
+руками → `npm run april-connect:types` → `npm run typecheck` покажет все места,
+которые надо поправить.
 
 ## Пока не сделано
 

@@ -26,10 +26,24 @@ export const APRIL_CONNECT_API_KEY_HEADER = 'X-API-Key';
 /** Сервер принимает в одном запросе от 1 до 50 счетов. */
 export const APRIL_CONNECT_PAY_BATCH_MAX = 50;
 
-export const APRIL_CONNECT_REQUEST_TIMEOUT_MS = 30_000;
+/** Таймаут одной попытки запроса к серверу оплат, мс. */
+export const APRIL_CONNECT_REQUEST_TIMEOUT_MS = 8_000;
+
+/**
+ * Повторы: всего 3 попытки, общий бюджет ~15 с. Повтор безопасен: сервер
+ * идемпотентен по external_id (openapi/pay.openapi.json, links/batch).
+ */
+export const APRIL_CONNECT_RETRY_POLICY = {
+    maxAttempts: 3,
+    backoffMs: [300, 900],
+    retryAfterCapMs: 2_000,
+    attemptTimeoutMs: APRIL_CONNECT_REQUEST_TIMEOUT_MS,
+    budgetMs: 15_000,
+    minAttemptMs: 2_000,
+} as const;
 
 /** Организация, от имени которой выставлен счёт. */
-export const PAY_SITE_KEYS = ['april', 'kavkaz'] as const;
+export const PAY_SITE_KEYS = ['april', 'kavkaz', 'ip'] as const;
 
 /** Статусы платёжной ссылки. */
 export const PAY_LINK_STATUSES = ['pending', 'paid'] as const;

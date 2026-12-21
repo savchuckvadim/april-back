@@ -10,11 +10,30 @@ type PaySchemas = components['schemas'];
 /** Один счёт для создания платёжной ссылки. */
 export type PayLinkRequestItem = PaySchemas['PayLinkBatchItemRequest'];
 
-/** Платёжная ссылка в ответе сервера. */
-export type PayLink = PaySchemas['PayLinkBatchItemResponse'];
+/** Платёжная ссылка в ответе сервера по контракту (то, что обещает схема). */
+type PayLinkContract = PaySchemas['PayLinkBatchItemResponse'];
+
+/** Статусы по контракту; сверяются с PAY_LINK_STATUSES в pay.contract-check.ts. */
+export type PayLinkContractStatus = PayLinkContract['status'];
+
+/**
+ * Статус ссылки для потребителя: известный из контракта или 'unknown', если
+ * сервер прислал новый статус (разбор ответа его не отбрасывает).
+ */
+export type PayLinkStatus = PayLinkContractStatus | 'unknown';
+
+/**
+ * Платёжная ссылка после терпимого разбора ответа: обязательны external_id и
+ * pay_url; token может отсутствовать (null), qr_url — null, статус — 'unknown'.
+ */
+export type PayLink = Omit<PayLinkContract, 'token' | 'qr_url' | 'status'> & {
+    token: string | null;
+    qr_url: string | null;
+    status: PayLinkStatus;
+};
 
 export type PayLinkBatchRequest = PaySchemas['PayLinkBatchRequest'];
-export type PayLinkBatchResponse = PaySchemas['PayLinkBatchResponse'];
+export type PayLinkBatchResponse = { items: PayLink[] };
 
 /**
  * Тело входящего вебхука payment.succeeded (Сервер 2 → мы).
@@ -33,4 +52,3 @@ export type PaymentSucceededPayload = Omit<
 export type PayValidationIssue = PaySchemas['ValidationError'];
 
 export type PaySiteKey = PayLinkRequestItem['site_key'];
-export type PayLinkStatus = PayLink['status'];
