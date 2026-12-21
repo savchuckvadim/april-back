@@ -216,6 +216,8 @@
       "^@lib/pdf-render(|/.*)$": "<rootDir>/libs/pdf-render/src/$1",
       "^@react-pdf/renderer$": "<rootDir>/libs/pdf-render/src/__tests__/react-pdf-renderer.stub.ts",
       "^@lib/egress-proxy(|/.*)$": "<rootDir>/libs/egress-proxy/src/$1",
+      "^@lib/google-sheets(|/.*)$": "<rootDir>/libs/google-sheets/src/$1",
+      "^@lib/kpi-sheet(|/.*)$": "<rootDir>/libs/kpi-sheet/src/$1",
       "^@lib/ai-presets(|/.*)$": "<rootDir>/libs/ai-presets/src/$1",
       "^@lib/vendor-settings(|/.*)$": "<rootDir>/libs/vendor-settings/src/$1",
       "^@lib/renewal-offer(|/.*)$": "<rootDir>/libs/renewal-offer/src/$1",
