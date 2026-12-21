@@ -1,6 +1,7 @@
 import type { BitrixService } from '@/modules/bitrix';
 import type { AppCacheService } from '@lib/app-cache';
 import type { PortalModel } from '@lib/portal-lib/portal/services/portal.model';
+import { ETimeZone } from '@lib/shared/lib/date';
 import {
     SaleSourceDealWriter,
     type SaleSourceDeal,
@@ -10,19 +11,23 @@ import { SaleSourceFinanceCacheService } from '../services/sale-source/sale-sour
 
 /**
  * Источник продажи в поле основной сделки вне отчёта («Изменить
- * признаки»): сделка — среди привязок записи, воронка «ОП Основная»,
- * выигранная первой; одно поле прямым update; затем сброс месяца
- * «Финансов» (адрес кэша — из lib, v9).
+ * признаки»): все сделки воронки «ОП Основная» среди привязок записи
+ * (стадия и день закрытия в поясе портала — для выбора); одно поле прямым
+ * update; затем сброс месяца «Финансов» (адрес кэша — из lib, v9).
  */
-const makePortal = (fieldId = 'UF_CRM_OP_SALE_SOURCE') =>
+const makePortal = (
+    fieldId = 'UF_CRM_OP_SALE_SOURCE',
+    zone: ETimeZone = ETimeZone.EUROPE_MOSCOW,
+) =>
     ({
         getDealFieldBitrixIdByCode: (code: string) =>
             code === 'op_sale_source' ? fieldId : '',
         getDealCategoryByCode: () => ({ bitrixId: 31 }),
+        getTimezone: () => zone,
     }) as unknown as PortalModel;
 
 describe('SaleSourceDealWriter', () => {
-    it('кандидаты: только D_-привязки и только выигранные основные', async () => {
+    it('кандидаты: только D_-привязки, все основные любой стадии', async () => {
         const all = jest.fn().mockResolvedValue([
             { ID: '77', STAGE_SEMANTIC_ID: 'P', CLOSEDATE: '' },
             {
@@ -50,12 +55,41 @@ describe('SaleSourceDealWriter', () => {
         );
         expect(deals).toEqual([
             {
+                id: 77,
+                won: false,
+                closeMonth: null,
+                closeDay: null,
+                current: [],
+            },
+            {
                 id: 50,
+                won: true,
                 closeMonth: '2026-11',
                 closeDay: '2026-11-15',
                 current: ['law_forum', 'sale_src_site'],
             },
         ]);
+    });
+
+    it('день закрытия — в поясе портала, а не как в строке Битрикса', async () => {
+        const all = jest.fn().mockResolvedValue([
+            {
+                ID: '50',
+                STAGE_SEMANTIC_ID: 'S',
+                CLOSEDATE: '2026-11-30T22:00:00+03:00',
+            },
+        ]);
+        const writer = new SaleSourceDealWriter(
+            { deal: { all } } as unknown as BitrixService,
+            makePortal('UF_CRM_OP_SALE_SOURCE', ETimeZone.ASIA_IRKUTSK),
+        );
+
+        const [deal] = await writer.findSaleDeals(['D_50']);
+
+        expect(deal).toMatchObject({
+            closeDay: '2026-12-01',
+            closeMonth: '2026-12',
+        });
     });
 
     it('без привязок к сделкам — запроса нет', async () => {
@@ -122,70 +156,125 @@ describe('SaleSourceFinanceCacheService', () => {
 });
 
 /**
- * Какую сделку писать (решение 21.12.2026): никогда не угадывать — у
- * повторной продажи к записи привязаны две выигранные основные.
+ * Какую сделку писать (решение 21.12.2026, окончательное): кандидаты —
+ * выигранные, закрытые в местный день события (нет — ±1 день); один — он;
+ * несколько — по источникам записи до правки; иначе — не пишем.
  */
 describe('pickSaleSourceDeal', () => {
     const deal = (
         id: number,
         closeDay: string,
         current: string[] = [],
+        won = true,
     ): SaleSourceDeal => ({
         id,
+        won,
         closeDay,
         closeMonth: closeDay.slice(0, 7),
         current,
     });
     const earlier = deal(40, '2026-03-10', ['sale_src_xo']);
-    const current = deal(50, '2026-11-15', ['sale_src_site']);
+    const own = deal(50, '2026-11-15', ['sale_src_site']);
 
-    it('1) сделка, в которой лежат источники записи до правки', () => {
+    it('единственная выигранная в день события — она', () => {
         expect(
             pickSaleSourceDeal({
-                candidates: [earlier, current],
-                before: ['sale_src_site'],
-                eventDay: '2026-03-10',
-            }),
-        ).toBe(current);
-    });
-
-    it('2) иначе — единственная закрытая в день события', () => {
-        expect(
-            pickSaleSourceDeal({
-                candidates: [earlier, deal(50, '2026-11-15')],
+                candidates: [earlier, own],
                 before: [],
                 eventDay: '2026-11-15',
-            })?.id,
-        ).toBe(50);
+            }),
+        ).toBe(own);
     });
 
-    it('3) иначе — единственная вообще', () => {
+    it('совпадение значения у прошлой сделки — не повод писать в неё', () => {
+        expect(
+            pickSaleSourceDeal({
+                candidates: [earlier, own],
+                before: ['sale_src_xo'],
+                eventDay: '2026-11-15',
+            }),
+        ).toBe(own);
+    });
+
+    it('постпродажа: привязана только прошлая выигранная — null', () => {
         expect(
             pickSaleSourceDeal({
                 candidates: [earlier],
-                before: ['sale_src_site'],
-                eventDay: null,
+                before: ['sale_src_xo'],
+                eventDay: '2026-11-15',
             }),
-        ).toBe(earlier);
+        ).toBeNull();
     });
 
-    it('несколько без признака или ни одной — null, не пишем в прошлую продажу', () => {
+    it('своя сделка проиграна, прошлая выиграна — null', () => {
         expect(
             pickSaleSourceDeal({
-                candidates: [deal(40, '2026-11-15'), deal(50, '2026-11-15')],
+                candidates: [earlier, deal(50, '2026-11-15', [], false)],
                 before: [],
                 eventDay: '2026-11-15',
             }),
         ).toBeNull();
+    });
+
+    it('две продажи в один день — по источникам до правки; не одна — null', () => {
+        const first = deal(51, '2026-11-15', ['sale_src_site']);
+        const second = deal(52, '2026-11-15', ['law_forum']);
+        const pick = (before: string[]) =>
+            pickSaleSourceDeal({
+                candidates: [first, second],
+                before,
+                eventDay: '2026-11-15',
+            });
+
+        expect(pick(['law_forum'])).toBe(second);
+        expect(pick([])).toBeNull();
+        expect(pick(['sale_src_xo'])).toBeNull();
         expect(
             pickSaleSourceDeal({
-                candidates: [earlier, current],
-                before: ['law_forum'],
-                eventDay: '2026-12-01',
+                candidates: [first, deal(52, '2026-11-15', ['sale_src_site'])],
+                before: ['sale_src_site'],
+                eventDay: '2026-11-15',
+            }),
+        ).toBeNull();
+    });
+
+    it('±1 день: граница пояса около полуночи', () => {
+        const pick = (closeDay: string) =>
+            pickSaleSourceDeal({
+                candidates: [deal(50, closeDay)],
+                before: [],
+                eventDay: '2026-11-30',
+            })?.id ?? null;
+
+        expect(pick('2026-12-01')).toBe(50);
+        expect(pick('2026-11-29')).toBe(50);
+        expect(pick('2026-12-02')).toBeNull();
+    });
+
+    it('точный день важнее соседнего', () => {
+        expect(
+            pickSaleSourceDeal({
+                candidates: [deal(49, '2026-11-14'), own],
+                before: [],
+                eventDay: '2026-11-15',
+            }),
+        ).toBe(own);
+    });
+
+    it('нет дня события или кандидатов — null', () => {
+        expect(
+            pickSaleSourceDeal({
+                candidates: [own],
+                before: [],
+                eventDay: null,
             }),
         ).toBeNull();
         expect(
-            pickSaleSourceDeal({ candidates: [], before: [], eventDay: null }),
+            pickSaleSourceDeal({
+                candidates: [],
+                before: ['sale_src_site'],
+                eventDay: '2026-11-15',
+            }),
         ).toBeNull();
     });
 });

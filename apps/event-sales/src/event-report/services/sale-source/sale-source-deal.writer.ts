@@ -2,19 +2,23 @@ import { BitrixService, IBXDeal } from '@/modules/bitrix';
 import { PortalModel } from '@lib/portal-lib/portal/services/portal.model';
 import { PbxDealCategoryCodeEnum } from '@lib/portal-lib/portal/services/types/deals/portal.deal.type';
 import { parseSaleSourceField } from '@lib/shared/lib/deal-finance/sale-source-field';
+import { PBXDateTime } from '@lib/portal-lib/pbx-domain/date/pbx-datetime';
 import { saleSourceDealFieldId, saleSourceDealFields } from './sale-source';
 
 /** Семантика стадии «успех» в crm.deal.list. */
 const STAGE_SEMANTIC_WON = 'S';
 const DEAL_LINK = /^D_(\d+)$/;
-const ISO_DAY = /^(\d{4}-\d{2}-\d{2})/;
+/** `DD.MM.YYYY` — день CRM-даты в поясе портала. */
+const CRM_DAY = /^(\d{2})\.(\d{2})\.(\d{4})$/;
 
-/** Выигранная основная сделка — кандидат на запись источников. */
+/** Основная сделка среди привязок записи — кандидат на запись источников. */
 export interface SaleSourceDeal {
     readonly id: number;
+    /** Сделка выиграна (стадия «успех»). */
+    readonly won: boolean;
     /** Месяц закрытия `YYYY-MM` (ключ месяца «Финансов»); нет — null. */
     readonly closeMonth: string | null;
-    /** День закрытия `YYYY-MM-DD` (как его отдал Битрикс); нет — null. */
+    /** День закрытия `YYYY-MM-DD` в поясе портала; нет — null. */
     readonly closeDay: string | null;
     /** Коды источников в поле сейчас; пусто — []. */
     readonly current: readonly string[];
@@ -41,8 +45,9 @@ export class SaleSourceDealWriter {
     }
 
     /**
-     * Кандидаты: выигранные сделки «ОП Основная» среди привязок записи
-     * (`D_…`). Привязок или воронки нет — пусто.
+     * Все сделки «ОП Основная» среди привязок записи (`D_…`), любой стадии,
+     * одним вызовом — выбирает {@link pickSaleSourceDeal}. Привязок или
+     * воронки нет — пусто.
      */
     async findSaleDeals(crm: readonly string[]): Promise<SaleSourceDeal[]> {
         const ids = crm
@@ -57,9 +62,7 @@ export class SaleSourceDealWriter {
             { '=ID': ids, CATEGORY_ID: String(category.bitrixId) },
             ['ID', 'CLOSEDATE', 'STAGE_SEMANTIC_ID', fieldId].filter(Boolean),
         );
-        return deals
-            .filter(deal => deal.STAGE_SEMANTIC_ID === STAGE_SEMANTIC_WON)
-            .map(deal => this.toDeal(deal, fieldId));
+        return deals.map(deal => this.toDeal(deal, fieldId));
     }
 
     /** Записать коды (пусто — очистить); поля нет — false, без запроса. */
@@ -71,13 +74,20 @@ export class SaleSourceDealWriter {
     }
 
     private toDeal(deal: IBXDeal, fieldId: string): SaleSourceDeal {
-        const closeDay =
-            ISO_DAY.exec(String(deal.CLOSEDATE ?? ''))?.[1] ?? null;
+        const closeDay = this.portalDay(deal.CLOSEDATE);
         return {
             id: Number(deal.ID),
+            won: deal.STAGE_SEMANTIC_ID === STAGE_SEMANTIC_WON,
             closeMonth: closeDay ? closeDay.slice(0, 7) : null,
             closeDay,
             current: fieldId ? parseSaleSourceField(deal[fieldId]) : [],
         };
+    }
+
+    /** CLOSEDATE (со смещением) → день `YYYY-MM-DD` в поясе портала. */
+    private portalDay(raw: unknown): string | null {
+        const day = new PBXDateTime(this.portal).fromField(raw)?.toCrmDate();
+        const parts = day ? CRM_DAY.exec(day) : null;
+        return parts ? `${parts[3]}-${parts[2]}-${parts[1]}` : null;
     }
 }

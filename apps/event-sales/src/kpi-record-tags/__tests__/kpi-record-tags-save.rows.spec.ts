@@ -13,7 +13,8 @@ import {
  * «Изменить признаки»: строки события по отдельности. Копии уникальных
  * презентаций правятся вместе с записью; сбой чтения связанной строки — не
  * «нет строки», а незаписанная строка в итоге; потерянный замок — 409;
- * повтор того же запроса — без 409; поле сделки выравнивается по записи.
+ * повтор того же запроса — без 409; поле сделки выравнивается по записи
+ * (какую сделку писать — kpi-record-tags-save.deal.spec.ts).
  */
 const PRESENTATION = { presentation: true, kpiTags: {} };
 const presentationDto = saveDto({ tags: ['vip'], expectedTags: [] });
@@ -231,82 +232,6 @@ describe('KpiRecordTagsSaveUseCase: строки события', () => {
         ).toEqual(['vip', 'taken_to_work']);
         expect(ctx.bitrix.deal.all).not.toHaveBeenCalled();
         expect(ctx.dealUpdates).toEqual([]);
-    });
-
-    it('повторная продажа: две выигранные сделки — пишем ту, что записала эта запись, не прошлую', async () => {
-        const ctx = setupSave({
-            deals: [
-                {
-                    ID: '40',
-                    CLOSEDATE: '2026-11-15T09:00:00+03:00',
-                    STAGE_SEMANTIC_ID: 'S',
-                    UF_CRM_OP_SALE_SOURCE: 'sale_src_xo,sale_src_site',
-                },
-                {
-                    ID: '50',
-                    CLOSEDATE: '2026-11-15T10:00:00+03:00',
-                    STAGE_SEMANTIC_ID: 'S',
-                    UF_CRM_OP_SALE_SOURCE: 'sale_src_site',
-                },
-            ],
-        });
-
-        await ctx.useCase.save(saveDto());
-
-        expect(ctx.dealUpdates).toEqual([
-            [50, { UF_CRM_OP_SALE_SOURCE: 'sale_src_xo' }],
-        ]);
-    });
-
-    it('две выигранные без своего значения — по дню закрытия; прошлая продажа другого дня не трогается', async () => {
-        const ctx = setupSave({
-            deals: [
-                {
-                    ID: '40',
-                    CLOSEDATE: '2026-03-10T10:00:00+03:00',
-                    STAGE_SEMANTIC_ID: 'S',
-                    UF_CRM_OP_SALE_SOURCE: '',
-                },
-                {
-                    ID: '50',
-                    CLOSEDATE: '2026-11-15T10:00:00+03:00',
-                    STAGE_SEMANTIC_ID: 'S',
-                    UF_CRM_OP_SALE_SOURCE: '',
-                },
-            ],
-        });
-
-        await ctx.useCase.save(saveDto());
-
-        expect(ctx.dealUpdates).toEqual([
-            [50, { UF_CRM_OP_SALE_SOURCE: 'sale_src_xo' }],
-        ]);
-    });
-
-    it('сделку не определить однозначно — не пишем, подсказка и журнал, кэш не трогаем', async () => {
-        const ctx = setupSave({
-            deals: ['40', '50'].map(ID => ({
-                ID,
-                CLOSEDATE: '2026-11-15T10:00:00+03:00',
-                STAGE_SEMANTIC_ID: 'S',
-                UF_CRM_OP_SALE_SOURCE: '',
-            })),
-        });
-
-        const response = await ctx.useCase.save(saveDto());
-
-        expect(ctx.dealUpdates).toEqual([]);
-        expect(ctx.financeCache.resetMonth).not.toHaveBeenCalled();
-        expect(response.saleSourceDealId).toBeNull();
-        expect(response.notice).toContain(
-            'Источник продажи в сделке не обновлён: не удалось однозначно определить сделку продажи',
-        );
-        const [, , entry] = ctx.journal.append.mock.calls[0] as [
-            string,
-            string,
-            { dealSync: string },
-        ];
-        expect(entry.dealSync).toBe('ambiguous');
     });
 
     it('история без KPI-пары (Битрикс: «not found») — «не нашлась запись KPI», не 503', async () => {
