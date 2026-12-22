@@ -129,3 +129,25 @@ describe('GlobalExceptionFilter: 404 отказа /api/metrics — тихий', 
         log.mockRestore();
     });
 });
+
+describe('GlobalExceptionFilter: регистр пути /API/METRICS', () => {
+    it('тоже тихий 404 (Express не различает регистр маршрутов)', async () => {
+        const { filter } = makeFilter();
+        const { host, status } = makeHost();
+        const log = jest.spyOn(console, 'log').mockImplementation();
+        const request = host
+            .switchToHttp()
+            .getRequest<{ url: string; method: string }>();
+        request.url = '/API/METRICS';
+        request.method = 'GET';
+
+        await filter.catch(
+            new NotFoundException('Cannot GET /API/METRICS'),
+            host,
+        );
+
+        expect(status).toHaveBeenCalledWith(404);
+        expect(log).not.toHaveBeenCalled();
+        log.mockRestore();
+    });
+});

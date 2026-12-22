@@ -1,6 +1,7 @@
 import {
     canReadMetrics,
     getMetricsDenyReason,
+    getMetricsDenyReasonKind,
     isInternalAddress,
     isInternalHostName,
     parseHostName,
@@ -93,8 +94,14 @@ describe('isInternalHostName', () => {
     it.each([
         ['back:3000', true],
         ['kpi-report-sales:3000', true],
-        ['localhost:3000', true],
-        ['LOCALHOST', true],
+        ['localhost:3000', false],
+        ['LOCALHOST', false],
+        ['fe80::1', false],
+        ['back:abc', false],
+        ['back:1:2', false],
+        ['back:', false],
+        ['back:70000', false],
+        ['back:0x10', false],
         ['Back', true],
         ['127.0.0.1:3005', false],
         ['api.kpi-sales.april-app.ru', false],
@@ -143,5 +150,13 @@ describe('getMetricsDenyReason', () => {
             host: 'x.'.repeat(200),
         });
         expect(reason).toBe(`Host ${JSON.stringify('x.'.repeat(50))}`);
+    });
+});
+
+describe('getMetricsDenyReasonKind', () => {
+    it('Host с любым значением — один тип причины (ключ лимита журнала)', () => {
+        expect(getMetricsDenyReasonKind('Host "a.ru"')).toBe('Host');
+        expect(getMetricsDenyReasonKind('Host "b.ru"')).toBe('Host');
+        expect(getMetricsDenyReasonKind('внешний адрес')).toBe('внешний адрес');
     });
 });

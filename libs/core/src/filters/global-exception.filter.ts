@@ -45,7 +45,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
         if (
             exception instanceof NotFoundException &&
             QUIET_NOT_FOUND_PREFIXES.some(prefix =>
-                request.url.startsWith(prefix),
+                request.url.toLowerCase().startsWith(prefix),
             )
         ) {
             this.logger.debug(

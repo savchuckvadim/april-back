@@ -9,7 +9,10 @@ import {
 import { PrometheusController } from '@willsoto/nestjs-prometheus';
 import { Request, Response } from 'express';
 import { Public } from '@lib/auth';
-import { getMetricsDenyReason } from './metrics-access';
+import {
+    getMetricsDenyReason,
+    getMetricsDenyReasonKind,
+} from './metrics-access';
 
 /** Не чаще раза в минуту на адрес пишем отказ в журнал. */
 const DENY_LOG_INTERVAL_MS = 60_000;
@@ -54,7 +57,8 @@ export class MetricsController extends PrometheusController {
 
     private logDenied(address: string | undefined, reason: string): void {
         const addr = address ?? UNKNOWN_ADDRESS;
-        const key = `${addr}|${reason}`;
+        // В ключе тип причины, а не Host: его присылает клиент, иначе лимит обойти.
+        const key = `${addr}|${getMetricsDenyReasonKind(reason)}`;
         const now = Date.now();
         const last = this.lastDenyLog.get(key);
         if (last !== undefined && now - last < DENY_LOG_INTERVAL_MS) return;

@@ -29,7 +29,7 @@ export interface MetricsModuleOptions {
  * Даёт:
  * - GET /api/metrics: @Public (мимо JWT), но отдаёт метрики только изнутри docker-сети —
  *   адрес сокета частный И нет заголовков прокси И Host — одна метка (имя сервиса
- *   compose). Снаружи через nginx Host содержит точку (домен или 127.0.0.1:PORT) -> 404.
+ *   compose). Снаружи через nginx Host обычно с точкой (домен или 127.0.0.1:PORT) -> 404; главная защита — заголовки прокси.
  *   Подробности: libs/metrics/README.md;
  * - системные метрики Node (heap, event loop, CPU) — defaultMetrics prom-client;
  * - HTTP-метрики через глобальный {@link MetricsInterceptor}:

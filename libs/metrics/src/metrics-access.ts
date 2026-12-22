@@ -57,6 +57,9 @@ export function hasProxyHeaders(headers: HeadersLike): boolean {
 
 const DNS_LABEL = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/;
 const MAX_LABEL_LENGTH = 63;
+const FORBIDDEN_LABELS: ReadonlySet<string> = new Set(['localhost']);
+const PORT_PATTERN = /^[0-9]{1,5}$/;
+const MAX_PORT = 65535;
 
 /** Имя хоста из заголовка Host: без порта, в нижнем регистре, IPv6 в скобках сохранён как есть. */
 export function parseHostName(
@@ -70,20 +73,27 @@ export function parseHostName(
         return end === -1 ? null : host.slice(0, end + 1);
     }
     const colon = host.indexOf(':');
-    const name = colon === -1 ? host : host.slice(0, colon);
-    return name || null;
+    if (colon === -1) return host;
+    const port = host.slice(colon + 1);
+    // Порт — только цифры 1-65535; fe80::1, back:abc, back:1:2, back: — отказ.
+    if (!PORT_PATTERN.test(port) || Number(port) > MAX_PORT) return null;
+    return host.slice(0, colon) || null;
 }
 
 /**
- * Host — одна DNS-метка без точек: имя сервиса compose (back, kpi-report-sales)
- * или localhost. Публичный домен, IP и [::1] — не метка.
+ * Host — одна DNS-метка без точек: имя сервиса compose (back, kpi-report-sales).
+ * localhost не разрешён: nginx с proxy_pass на localhost:PORT шлёт именно его.
+ * Публичный домен, IP и [::1] — не метка.
  */
 export function isInternalHostName(
     hostHeader: string | string[] | undefined,
 ): boolean {
     const name = parseHostName(hostHeader);
     return (
-        name !== null && name.length <= MAX_LABEL_LENGTH && DNS_LABEL.test(name)
+        name !== null &&
+        !FORBIDDEN_LABELS.has(name) &&
+        name.length <= MAX_LABEL_LENGTH &&
+        DNS_LABEL.test(name)
     );
 }
 
@@ -93,6 +103,10 @@ const MAX_REASON_HOST_LENGTH = 100;
  * Причина отказа для журнала (null — доступ разрешён). Адрес берём только из
  * сокета (не req.ip и не заголовки — их подделывают).
  */
+export function getMetricsDenyReasonKind(reason: string): string {
+    return reason.startsWith('Host ') ? 'Host' : reason;
+}
+
 export function getMetricsDenyReason(
     socketAddress: string | undefined,
     headers: HeadersLike,
