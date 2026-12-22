@@ -43,3 +43,11 @@ export const KPI_DIGEST_REFRESH_CALENDAR_CALL_SOURCE =
     'kpi-digest:refresh-schedule' as const;
 export const KPI_DIGEST_REFRESH_CALL_OPERATION =
     'Дайджест KPI продаж: обновление готовой копии';
+
+/**
+ * Фон считается живым, если удачное обновление портала было не позже
+ * стольких интервалов назад. Только тогда открытие человеком оставляет
+ * сегодняшние части жить до конца дня; иначе (вне рабочего окна, сбои,
+ * выключили в течение дня) части свежеют по-старому — коротким буфером.
+ */
+export const KPI_DIGEST_REFRESH_HEALTHY_INTERVALS = 3;

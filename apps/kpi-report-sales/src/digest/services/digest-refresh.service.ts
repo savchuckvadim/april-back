@@ -12,10 +12,7 @@ import { DayStoreReportSource } from '../../day-store/report-source/day-store-re
 import type { IsoDate } from '../../shared/lib/month-segments.util';
 import { SalesRosterReader } from '../../shared/lib/sales-roster.reader';
 import { DigestPartitionCacheService } from '../cache/digest-partition-cache.service';
-import {
-    KPI_DIGEST_CACHE_GROUPS,
-    KPI_DIGEST_LOG_TAG,
-} from '../constants/digest.const';
+import { KPI_DIGEST_LOG_TAG } from '../constants/digest.const';
 import {
     KPI_DIGEST_OVERDUE_ROSTER_INTERVALS,
     KPI_DIGEST_OVERDUE_ROSTER_MAX_TTL_SECONDS,
@@ -24,21 +21,18 @@ import {
     KPI_DIGEST_REFRESH_CALL_SOURCE,
     KPI_DIGEST_REFRESH_LEAD_MS,
     KPI_DIGEST_REFRESH_REUSE_MS,
-    KPI_DIGEST_REFRESH_STATE_KEY,
-    KPI_DIGEST_REFRESH_STATE_TTL_SECONDS,
     KPI_DIGEST_REFRESH_TICK_SLACK_MS,
 } from '../constants/digest-refresh.const';
+import {
+    readDigestRefreshState,
+    writeDigestRefreshState,
+} from '../lib/digest-refresh-state.util';
 import { DigestUseCase } from '../use-cases/digest.use-case';
 import { DigestBuildLockService } from './digest-build-lock.service';
 import { DigestRefreshSettingsReader } from './digest-refresh-settings.reader';
 import { DigestTasksSettingsReader } from './digest-tasks-settings.reader';
 
 const MINUTE_MS = 60 * 1000;
-
-/** Последняя попытка обновления портала (кластерное состояние в AppCache). */
-interface RefreshState {
-    at: string;
-}
 
 /**
  * Фоновое обновление готовой копии сегодняшнего дайджеста (решение
@@ -118,10 +112,7 @@ export class DigestRefreshService {
         intervalMin: number,
         now: Date,
     ): Promise<boolean> {
-        const state = await this.partitions.get<RefreshState>(
-            domain,
-            KPI_DIGEST_REFRESH_STATE_KEY,
-        );
+        const state = await readDigestRefreshState(this.partitions, domain);
         const last = state ? Date.parse(state.at) : NaN;
         if (!Number.isFinite(last)) return true;
         return (
@@ -135,13 +126,13 @@ export class DigestRefreshService {
         intervalMin: number,
         now: Date,
     ): Promise<void> {
-        await this.partitions.set(
-            domain,
-            KPI_DIGEST_REFRESH_STATE_KEY,
-            { at: now.toISOString() } satisfies RefreshState,
-            KPI_DIGEST_REFRESH_STATE_TTL_SECONDS,
-            KPI_DIGEST_CACHE_GROUPS.REFRESH,
-        );
+        // Попытка — в начале; удачное обновление (okAt) — в конце: по нему
+        // открытие человеком решает, жив ли фон (см. isDigestRefreshHealthy).
+        const previous = await readDigestRefreshState(this.partitions, domain);
+        await writeDigestRefreshState(this.partitions, domain, {
+            at: now.toISOString(),
+            okAt: previous?.okAt,
+        });
         await runAsCallSource(
             KPI_DIGEST_REFRESH_CALL_SOURCE,
             KPI_DIGEST_REFRESH_CALL_OPERATION,
@@ -171,5 +162,9 @@ export class DigestRefreshService {
                 });
             },
         );
+        await writeDigestRefreshState(this.partitions, domain, {
+            at: now.toISOString(),
+            okAt: new Date().toISOString(),
+        });
     }
 }

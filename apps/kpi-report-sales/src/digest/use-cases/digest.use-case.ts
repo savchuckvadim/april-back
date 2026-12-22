@@ -6,6 +6,7 @@ import { buildReportUsersKey, ReportResultCacheService } from '../../report';
 import type { PortalModel } from '@lib/portal-lib/portal/services/portal.model';
 import {
     KPI_DIGEST_CACHE_APP,
+    KPI_DIGEST_OPEN_DAY_TTL_SECONDS,
     KPI_DIGEST_RESULT_TTL_SECONDS,
 } from '../constants/digest.const';
 import type { KpiDigestFiltersDto } from '../dto/digest-request.dto';
@@ -25,7 +26,7 @@ import {
     DigestListFields,
     resolveDigestListFields,
 } from '../lib/digest-list-fields.util';
-import { assertIsoDate } from '../lib/digest-period.util';
+import { assertIsoDate, isClosedDay } from '../lib/digest-period.util';
 import {
     digestRunOf,
     formatDigestTimings,
@@ -155,9 +156,16 @@ export class DigestUseCase {
         const checkpoint = options.checkpoint ?? noDigestCheckpoint;
         const keepToday = options.keepToday === true;
 
+        // Без живого фона копия сегодняшнего дня, записанная раньше (когда
+        // фон работал), не берётся «как есть» старше обычного буфера.
+        const freshSince =
+            keepToday || isClosedDay(date, now)
+                ? undefined
+                : now.getTime() - KPI_DIGEST_OPEN_DAY_TTL_SECONDS * 1000;
+
         const parts = await new DigestDayPartitionsLoader(
             this.dayContext(exclusive, keepToday, checkpoint),
-        ).load(date, { now, force }, warnings);
+        ).load(date, { now, force, freshSince }, warnings);
         await checkpoint();
 
         const section = await new DigestTasksSection(
@@ -166,7 +174,7 @@ export class DigestUseCase {
             date,
             filters,
             [parts.day, parts.planned],
-            { now, force, keepToday },
+            { now, force, keepToday, freshSince },
             warnings,
         );
         await checkpoint();

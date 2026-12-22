@@ -74,9 +74,16 @@ export class DigestTodayRefresher {
         );
 
         const section = new DigestTasksSection(this.sectionContext);
-        const userIds = digestPortalUserIds(parts.day, parts.planned)
-            .map(Number)
-            .filter(id => Number.isFinite(id) && id > 0);
+        // Ответственные дня + весь ростер отделов продаж: открытие человеком
+        // берёт задачи выборки (отдел) ∪ ответственных; сотрудник без событий
+        // и плана (отпуск) иначе застыл бы на первом открытии до полуночи и
+        // тянул бы за собой «Данные на…».
+        const userIds = [
+            ...new Set([
+                ...digestPortalUserIds(parts.day, parts.planned).map(Number),
+                ...options.roster,
+            ]),
+        ].filter(id => Number.isFinite(id) && id > 0);
         const tasksStats = emptyDigestTasksStats();
         const { tasks } = await section.loadTasks(
             date,

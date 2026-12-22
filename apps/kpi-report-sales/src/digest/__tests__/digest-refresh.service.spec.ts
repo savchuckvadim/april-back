@@ -103,7 +103,12 @@ describe('DigestRefreshService (обновление готовой копии �
     it('интервал: попытка старше — запуск, моложе — пропуск; попытка пишется в начале', async () => {
         const old = setup({ attempts: { [A]: minutesAgo(16) } });
         expect(await old.service.runDue(NOW)).toEqual([A]);
-        expect(old.partitions.set).toHaveBeenCalledTimes(1);
+        // Попытка в начале + отметка удачного обновления в конце.
+        expect(old.partitions.set).toHaveBeenCalledTimes(2);
+        expect(old.partitions.set.mock.calls[0][2]).toEqual({
+            at: NOW.toISOString(),
+            okAt: undefined,
+        });
 
         const fresh = setup({ attempts: { [A]: minutesAgo(10) } });
         expect(await fresh.service.runDue(NOW)).toEqual([]);
@@ -165,6 +170,25 @@ describe('DigestRefreshService (обновление готовой копии �
         expect(await service.runDue(NOW)).toEqual([B]);
         expect(order).toEqual(['refresh']);
         expect(maxActive).toBe(1);
+    });
+
+    it('удачное обновление пишет okAt; упавшее — только попытку, okAt прежний', async () => {
+        const ok = setup();
+        await ok.service.runDue(NOW);
+        const last = ok.partitions.set.mock.calls.at(-1)?.[2] as {
+            at: string;
+            okAt?: string;
+        };
+        expect(last.at).toBe(NOW.toISOString());
+        expect(last.okAt).toEqual(expect.any(String));
+
+        initUseCase.mockRejectedValueOnce(new Error('сбой'));
+        const failed = setup();
+        await failed.service.runDue(NOW);
+        expect(failed.partitions.set).toHaveBeenCalledTimes(1);
+        expect(
+            (failed.partitions.set.mock.calls[0][2] as { okAt?: string }).okAt,
+        ).toBeUndefined();
     });
 
     it('работа — фон: без признака «ждёт человек»', async () => {

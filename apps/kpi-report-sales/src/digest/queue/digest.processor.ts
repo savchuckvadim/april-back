@@ -27,6 +27,7 @@ import { DayStoreReportSource } from '../../day-store/report-source/day-store-re
 import { DigestSupersededError } from '../lib/digest-superseded.error';
 import { digestRunOf, formatDigestRun } from '../lib/digest-timings.util';
 import { DigestBuildLockService } from '../services/digest-build-lock.service';
+import { isDigestRefreshHealthy } from '../lib/digest-refresh-state.util';
 import { DigestRefreshSettingsReader } from '../services/digest-refresh-settings.reader';
 import { DigestTasksSettingsReader } from '../services/digest-tasks-settings.reader';
 import { DigestUseCase } from '../use-cases/digest.use-case';
@@ -103,10 +104,17 @@ export class KpiDigestQueueProcessor {
         const recount = this.recountOf(job);
         try {
             await recount.start();
-            // Готовая копия: сегодняшние части живут до конца дня только там,
-            // где её обновляет фон (иначе цифры застыли бы на первом открытии).
-            const keepToday =
-                (await this.refreshSettings.intervalOfDomain(domain)) > 0;
+            // Готовая копия: сегодняшние части живут до конца дня только пока
+            // фон портала реально жив (удачное обновление не старше трёх
+            // интервалов); вне рабочего окна, при сбоях и после выключения
+            // части свежеют коротким буфером, а не застывают.
+            const interval =
+                await this.refreshSettings.intervalOfDomain(domain);
+            const keepToday = await isDigestRefreshHealthy(
+                this.partitionCache,
+                domain,
+                interval,
+            );
             const useCase = new DigestUseCase();
             await useCase.init(
                 domain,

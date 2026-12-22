@@ -113,6 +113,78 @@ describe('готовая копия сегодняшнего дайджеста'
     });
 });
 
+describe('открытие без живого фона (keepToday выключен)', () => {
+    const MINUTE = 60_000;
+    const realTimers = {
+        doNotFake: [
+            'setTimeout',
+            'clearTimeout',
+            'setInterval',
+            'clearInterval',
+            'setImmediate',
+            'clearImmediate',
+            'nextTick',
+            'queueMicrotask',
+        ] as const,
+    };
+    beforeEach(() => {
+        jest.useFakeTimers({
+            ...realTimers,
+            doNotFake: [...realTimers.doNotFake],
+            now: NOW,
+        });
+    });
+    afterEach(() => jest.useRealTimers());
+
+    it('копия, записанная пока фон жил, старше буфера не берётся «как есть» — пересобирается', async () => {
+        const { mocks, useCase } = await setup();
+        await useCase.generate(digestFilters(['42']), {
+            now: NOW,
+            keepToday: true,
+        });
+        const built = mocks.api.call.mock.calls.length;
+
+        jest.setSystemTime(new Date(NOW.getTime() + 10 * MINUTE));
+        await useCase.generate(digestFilters(['42']), {
+            now: new Date(NOW.getTime() + 10 * MINUTE),
+            keepToday: false,
+        });
+
+        expect(mocks.api.call.mock.calls.length).toBeGreaterThan(built);
+    });
+
+    it('копия моложе буфера берётся без сборки', async () => {
+        const { mocks, useCase } = await setup();
+        await useCase.generate(digestFilters(['42']), {
+            now: NOW,
+            keepToday: true,
+        });
+        const built = mocks.api.call.mock.calls.length;
+
+        jest.setSystemTime(new Date(NOW.getTime() + MINUTE));
+        await useCase.generate(digestFilters(['42']), {
+            now: new Date(NOW.getTime() + MINUTE),
+            keepToday: false,
+        });
+
+        expect(mocks.api.call.mock.calls.length).toBe(built);
+    });
+
+    it('закрытый день копией не ограничивается — берётся из кэша при любом возрасте', async () => {
+        const { mocks, useCase } = await setup();
+        const later = new Date(NOW.getTime() + 3 * 24 * 60 * MINUTE);
+        await useCase.generate(digestFilters(['42']), { now: later });
+        const built = mocks.api.call.mock.calls.length;
+
+        jest.setSystemTime(new Date(later.getTime() + 60 * MINUTE));
+        await useCase.generate(digestFilters(['42']), {
+            now: new Date(later.getTime() + 60 * MINUTE),
+        });
+
+        expect(mocks.api.call.mock.calls.length).toBe(built);
+    });
+});
+
 describe('фоновое обновление готовой копии (refreshToday)', () => {
     const refresh = (
         useCase: DigestUseCase,
