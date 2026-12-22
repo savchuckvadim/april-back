@@ -42,6 +42,17 @@ export const KPI_SHEET_KEY_SEPARATOR = '|';
 export const kpiSheetRowKey = (day: string, userId: number): string =>
     `${day}${KPI_SHEET_KEY_SEPARATOR}${userId}`;
 
+/** Ключ строки целиком: `YYYY-MM-DD|id` (чужой текст в колонке не наш). */
+const KPI_SHEET_ROW_KEY_PATTERN = /^(\d{4}-\d{2}-\d{2})\|(\d+)$/;
+
+/** Разбор ключа строки; не наш ключ (нет дня или id, мусор) — null. */
+export const parseKpiSheetRowKey = (
+    key: string,
+): { day: string; userId: number } | null => {
+    const match = KPI_SHEET_ROW_KEY_PATTERN.exec(key);
+    return match ? { day: match[1], userId: Number(match[2]) } : null;
+};
+
 /** Формат колонки «Дата» (дата пишется числом-серийником Google). */
 export const KPI_SHEET_DATE_FORMAT = {
     type: 'DATE',

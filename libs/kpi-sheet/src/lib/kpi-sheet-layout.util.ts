@@ -12,9 +12,9 @@ import type { GoogleCellValue, GoogleReadValue } from '@lib/google-sheets';
 import {
     KPI_SHEET_FIXED_COLUMN,
     KPI_SHEET_FIXED_COLUMNS,
-    KPI_SHEET_KEY_SEPARATOR,
     KPI_SHEET_ROWS,
     kpiSheetRowKey,
+    parseKpiSheetRowKey,
 } from '../constants/kpi-sheet.const';
 import type {
     KpiSheetColumn,
@@ -150,7 +150,7 @@ function rowsByKey(keys: KpiSheetSnapshot['keys']): Map<string, number[]> {
 /**
  * Строки листа, которых больше нет в наборе: ключ `день|id` ЭТИХ дней
  * записи, а такой строки в новом наборе нет. Строки других дней и чужие
- * (без нашего ключа) не трогаются.
+ * (без корректного ключа `день|id`) не трогаются.
  */
 function staleRows(
     sheetRows: ReadonlyMap<string, number[]>,
@@ -160,8 +160,9 @@ function staleRows(
     const days = new Set(table.rows.map(row => row.day));
     const stale: number[] = [];
     for (const [key, numbers] of sheetRows) {
-        const day = key.split(KPI_SHEET_KEY_SEPARATOR)[0];
-        if (days.has(day) && !fresh.has(key)) stale.push(...numbers);
+        const parsed = parseKpiSheetRowKey(key);
+        if (!parsed) continue;
+        if (days.has(parsed.day) && !fresh.has(key)) stale.push(...numbers);
     }
     return stale.sort((a, b) => a - b);
 }

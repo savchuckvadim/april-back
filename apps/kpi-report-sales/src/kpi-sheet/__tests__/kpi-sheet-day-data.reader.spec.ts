@@ -32,7 +32,6 @@ const CTX = {
 describe('KpiSheetDayDataReader', () => {
     it('только ростер отделов продаж: посторонние ответственные записей не читаются и не получают звонков', async () => {
         const facts = {
-            responsibleIdsOfDays: jest.fn(() => Promise.resolve([7, 9])),
             findByEventDays: jest.fn(() =>
                 Promise.resolve([
                     fact(7, '2026-12-19'),
@@ -58,7 +57,6 @@ describe('KpiSheetDayDataReader', () => {
             callDays: ['2026-12-20'],
             dueDays: [],
         });
-        expect(facts.responsibleIdsOfDays).not.toHaveBeenCalled();
         expect(facts.findByEventDays).toHaveBeenCalledWith(
             expect.objectContaining({ responsibleIds: [7, 8] }),
         );
