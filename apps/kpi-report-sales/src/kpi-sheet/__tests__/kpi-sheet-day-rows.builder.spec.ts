@@ -131,7 +131,6 @@ const setup = (
                 },
             ],
         },
-        extraUserIds: [9],
     };
     const contexts = { read: jest.fn(() => Promise.resolve(ctx)) };
     const readiness = {
@@ -153,23 +152,12 @@ const setup = (
         ),
     };
     const data = { read: jest.fn(() => Promise.resolve(facts)) };
-    const user = {
-        get: jest.fn(() =>
-            Promise.resolve({
-                result: [
-                    { ID: '9', NAME: 'Уволенный', LAST_NAME: 'Сотрудник' },
-                ],
-            }),
-        ),
-    };
-    const pbx = { init: jest.fn(() => Promise.resolve({ bitrix: { user } })) };
     const builder = new KpiSheetDayRowsBuilder(
         contexts as never,
         readiness as never,
         data as never,
-        pbx as never,
     );
-    return { builder, data, user, pbx, readiness };
+    return { builder, data, readiness };
 };
 
 describe('KpiSheetDayRowsBuilder', () => {
@@ -206,8 +194,8 @@ describe('KpiSheetDayRowsBuilder', () => {
         expect(build.days.get('2026-12-19')).toEqual({ ok: true, rows: 2 });
     });
 
-    it('уволенный (вне ростера) — только в день своей работы, имя из Битрикса', async () => {
-        const { builder, user } = setup();
+    it('посторонний (вне ростера отделов продаж) со своей записью KPI в лист не попадает, в Битрикс за именем не ходим', async () => {
+        const { builder } = setup();
         const build = await builder.build(
             DOMAIN,
             ['2026-12-19', '2026-12-20'],
@@ -220,12 +208,14 @@ describe('KpiSheetDayRowsBuilder', () => {
                 .filter(row => row.day === day)
                 .map(row => row.userId);
         expect(ids('2026-12-19')).toEqual([7, 8]);
-        expect(ids('2026-12-20')).toEqual([7, 8, 9]);
-        const fired = build.table.rows.find(row => row.userId === 9);
-        expect(fired?.userName).toBe('Уволенный Сотрудник');
+        // У 9-го в день 20-го есть запись KPI, но его нет в ростере.
+        expect(ids('2026-12-20')).toEqual([7, 8]);
         // Телефония дня не готова — звонки null (не трогать).
-        expect(fired?.cells.get('call:all')).toBeNull();
-        expect(user.get).toHaveBeenCalledTimes(1);
+        expect(
+            build.table.rows
+                .find(row => row.day === '2026-12-20' && row.userId === 7)
+                ?.cells.get('call:all'),
+        ).toBeNull();
     });
 
     it('день не готов — пропуск с причиной, в Битрикс за числами не ходим', async () => {
@@ -294,7 +284,7 @@ describe('KpiSheetDayRowsBuilder', () => {
             RETRY,
         );
         expect(build.retry).toEqual(retry);
-        expect(build.days.get('2026-12-20')).toEqual({ ok: true, rows: 3 });
+        expect(build.days.get('2026-12-20')).toEqual({ ok: true, rows: 2 });
         expect(data.read).toHaveBeenCalledWith(
             expect.anything(),
             expect.objectContaining({ days: ['2026-12-20'] }),

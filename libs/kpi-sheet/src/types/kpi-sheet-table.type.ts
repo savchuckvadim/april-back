@@ -49,6 +49,8 @@ export interface KpiSheetWriteSummary {
     /** Строк обновлено (ключ уже был) и дописано. */
     updated: number;
     appended: number;
+    /** Строк удалено: наши строки переписанных дней, которых нет в наборе. */
+    removed: number;
     /** Новых колонок справа (новые коды). */
     columnsAdded: number;
     /** По дням. */

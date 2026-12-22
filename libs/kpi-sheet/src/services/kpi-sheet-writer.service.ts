@@ -54,6 +54,22 @@ const updateWrites = (
         values: [update.values],
     }));
 
+/** Удаление строк листа (номера с 1, по возрастанию) — снизу вверх. */
+const removeRowsRequests = (
+    sheetId: number,
+    rows: readonly number[],
+): GoogleSheetsRequest[] =>
+    [...rows].reverse().map(row => ({
+        deleteDimension: {
+            range: {
+                sheetId,
+                dimension: 'ROWS' as const,
+                startIndex: row - 1,
+                endIndex: row,
+            },
+        },
+    }));
+
 /** Шапка листа уже такая, как в плане (наши позиции) — не переписывать. */
 function headerUnchanged(header: SheetRows, plan: KpiSheetWritePlan): boolean {
     const same = (
@@ -187,10 +203,19 @@ export class KpiSheetWriter {
         if (plan.updates.length) {
             await session.batchUpdateValues(updateWrites(tab.title, plan));
         }
+        // Удаление — ПОСЛЕДНИМ и снизу вверх: номера обновлений и дописанные
+        // строки (они ниже всех старых) от него не сдвигаются.
+        if (plan.removals.length) {
+            await session.batchUpdate(
+                removeRowsRequests(tab.sheetId, plan.removals),
+                'удаление строк, которых нет в наборе',
+            );
+        }
         return {
             tabCreated: tab.created,
             updated: plan.updated,
             appended: plan.appended,
+            removed: plan.removals.length,
             columnsAdded: plan.addedCodes.length,
             byDay: plan.byDay,
             requests: session.stats.requests,

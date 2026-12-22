@@ -12,6 +12,7 @@ import type { GoogleCellValue, GoogleReadValue } from '@lib/google-sheets';
 import {
     KPI_SHEET_FIXED_COLUMN,
     KPI_SHEET_FIXED_COLUMNS,
+    KPI_SHEET_KEY_SEPARATOR,
     KPI_SHEET_ROWS,
     kpiSheetRowKey,
 } from '../constants/kpi-sheet.const';
@@ -72,6 +73,12 @@ export interface KpiSheetWritePlan {
     codes: GoogleCellValue[];
     updates: KpiSheetRowUpdate[];
     appends: KpiSheetRowAppend[];
+    /**
+     * Номера строк листа (с 1) к удалению: наши строки переписываемых дней,
+     * ключей которых нет в новом наборе (раньше писали посторонних —
+     * решение владельца 22.12.2026). По возрастанию.
+     */
+    removals: number[];
     byDay: Map<string, KpiSheetDayWriteCounts>;
     updated: number;
     appended: number;
@@ -140,6 +147,25 @@ function rowsByKey(keys: KpiSheetSnapshot['keys']): Map<string, number[]> {
     return rows;
 }
 
+/**
+ * Строки листа, которых больше нет в наборе: ключ `день|id` ЭТИХ дней
+ * записи, а такой строки в новом наборе нет. Строки других дней и чужие
+ * (без нашего ключа) не трогаются.
+ */
+function staleRows(
+    sheetRows: ReadonlyMap<string, number[]>,
+    fresh: ReadonlySet<string>,
+    table: KpiSheetTable,
+): number[] {
+    const days = new Set(table.rows.map(row => row.day));
+    const stale: number[] = [];
+    for (const [key, numbers] of sheetRows) {
+        const day = key.split(KPI_SHEET_KEY_SEPARATOR)[0];
+        if (days.has(day) && !fresh.has(key)) stale.push(...numbers);
+    }
+    return stale.sort((a, b) => a - b);
+}
+
 /** Значения строки шириной `width` (null — чужая колонка). */
 function rowValues(
     row: KpiSheetRow,
@@ -205,6 +231,7 @@ export function planKpiSheetWrite(
         codes,
         updates: [],
         appends: [],
+        removals: staleRows(sheetRows, new Set(unique.keys()), table),
         byDay: new Map(),
         updated: 0,
         appended: 0,

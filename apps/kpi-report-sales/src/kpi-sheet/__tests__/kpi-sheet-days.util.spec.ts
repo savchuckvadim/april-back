@@ -48,6 +48,7 @@ describe('дни записи в таблицу', () => {
                     tabCreated: false,
                     updated: 18,
                     appended: 2,
+                    removed: 0,
                     columnsAdded: 1,
                     byDay: new Map(),
                     requests: 4,

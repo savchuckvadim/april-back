@@ -30,7 +30,7 @@ const CTX = {
 } as unknown as KpiSheetPortalContext;
 
 describe('KpiSheetDayDataReader', () => {
-    it('вне ростера — только ответственные записей «ОП KPI»; звонки — ростера и этих людей', async () => {
+    it('только ростер отделов продаж: посторонние ответственные записей не читаются и не получают звонков', async () => {
         const facts = {
             responsibleIdsOfDays: jest.fn(() => Promise.resolve([7, 9])),
             findByEventDays: jest.fn(() =>
@@ -58,16 +58,16 @@ describe('KpiSheetDayDataReader', () => {
             callDays: ['2026-12-20'],
             dueDays: [],
         });
-        expect(result.extraUserIds).toEqual([9]);
+        expect(facts.responsibleIdsOfDays).not.toHaveBeenCalled();
         expect(facts.findByEventDays).toHaveBeenCalledWith(
-            expect.objectContaining({ responsibleIds: [7, 8, 9] }),
+            expect.objectContaining({ responsibleIds: [7, 8] }),
         );
         expect(callFacts.sumByUsers).toHaveBeenCalledTimes(1);
         expect(callFacts.sumByUsers).toHaveBeenCalledWith({
             portalId: 1n,
             from: '2026-12-20',
             to: '2026-12-20',
-            userIds: [7, 8, 9],
+            userIds: [7, 8],
         });
         expect(result.events.get('2026-12-20')).toHaveLength(3);
         expect(result.events.get('2026-12-19')).toHaveLength(1);

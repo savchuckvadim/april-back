@@ -46,7 +46,8 @@ export function kpiSheetLogLine(
     if (!summary) return `${head}, на лист ничего не записано`;
     return (
         `${head}, строк ${summary.updated + summary.appended} ` +
-        `(обновлено ${summary.updated}, дописано ${summary.appended}), ` +
+        `(обновлено ${summary.updated}, дописано ${summary.appended}` +
+        `${summary.removed ? `, убрано лишних ${summary.removed}` : ''}), ` +
         `новых колонок ${summary.columnsAdded}${summary.tabCreated ? ', лист создан' : ''}, ` +
         `${summary.ms} мс, запросов к Google ${summary.requests}, ` +
         `через прокси: ${summary.viaProxy ? 'да' : 'нет'}`

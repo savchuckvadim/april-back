@@ -280,6 +280,12 @@ export class FakeSheetSession {
                 this.byId(range.sheetId).hidden.push(
                     `${range.dimension}:${range.startIndex}`,
                 );
+            } else if ('deleteDimension' in request) {
+                const { range } = request.deleteDimension;
+                this.byId(range.sheetId).cells.splice(
+                    range.startIndex,
+                    range.endIndex - range.startIndex,
+                );
             } else if ('appendDimension' in request) {
                 const grid =
                     this.byId(request.appendDimension.sheetId).properties

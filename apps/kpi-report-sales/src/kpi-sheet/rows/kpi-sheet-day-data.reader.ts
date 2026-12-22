@@ -25,12 +25,6 @@ export interface KpiSheetFacts {
     overdue: KpiDayValuesByDay;
     /** Планы по дням; планов нет — null. */
     plans: PlanPeriodResult | null;
-    /**
-     * Сотрудники вне ростера — только ответственные записей «ОП KPI» в эти
-     * дни (уволенные и переведённые продавцы); звонки остальных сотрудников
-     * портала (поддержка, бухгалтерия) строк не дают.
-     */
-    extraUserIds: number[];
 }
 
 /** Какие дни читать: записи, телефония, «К исполнению». */
@@ -62,9 +56,10 @@ function groupBy(
 
 /**
  * Чтение хранилища за дни листа — только база (и план из
- * `PlanPeriodService`): ответственные записей дней (уволенные и
- * переведённые продавцы), записи по дню события, «К исполнению» по дню
- * плана, звонки ростера и этих людей по дням, снимки просрочек, планы. Запросы — по одному, без
+ * `PlanPeriodService`): записи по дню события, «К исполнению» по дню
+ * плана, звонки ростера по дням, снимки просрочек, планы. Сотрудники —
+ * только ростер отделов продаж (решение владельца 22.12.2026: посторонних,
+ * у кого были записи KPI, в лист не пишем). Запросы — по одному, без
  * параллели.
  */
 @Injectable()
@@ -83,10 +78,7 @@ export class KpiSheetDayDataReader {
         const { portalId } = ctx;
         const { from, to } = rangeOf(input.days);
         const roster = new Set(ctx.roster.map(user => Number(user.ID)));
-        const extraUserIds = (
-            await this.facts.responsibleIdsOfDays(portalId, from, to)
-        ).filter(id => !roster.has(id));
-        const userIds = [...roster, ...extraUserIds];
+        const userIds = [...roster];
         const query = { portalId, from, to, responsibleIds: userIds };
         const events = await this.facts.findByEventDays(query);
         const planned =
@@ -129,7 +121,6 @@ export class KpiSheetDayDataReader {
                           byDay: true,
                       })
                     : null,
-            extraUserIds,
         };
     }
 }

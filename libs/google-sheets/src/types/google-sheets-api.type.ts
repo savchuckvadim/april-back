@@ -160,6 +160,16 @@ export type GoogleSheetsRequest =
           };
       }
     | {
+          deleteDimension: {
+              range: {
+                  sheetId: number;
+                  dimension: GoogleDimension;
+                  startIndex: number;
+                  endIndex: number;
+              };
+          };
+      }
+    | {
           createDeveloperMetadata: {
               developerMetadata: {
                   metadataKey: string;
