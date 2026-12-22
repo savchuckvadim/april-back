@@ -27,6 +27,7 @@ import { DayStoreReportSource } from '../../day-store/report-source/day-store-re
 import { DigestSupersededError } from '../lib/digest-superseded.error';
 import { digestRunOf, formatDigestRun } from '../lib/digest-timings.util';
 import { DigestBuildLockService } from '../services/digest-build-lock.service';
+import { DigestRefreshSettingsReader } from '../services/digest-refresh-settings.reader';
 import { DigestTasksSettingsReader } from '../services/digest-tasks-settings.reader';
 import { DigestUseCase } from '../use-cases/digest.use-case';
 
@@ -60,6 +61,7 @@ export class KpiDigestQueueProcessor {
         private readonly dayStore: DayStoreReportSource,
         private readonly buildLocks: DigestBuildLockService,
         private readonly recounts: ReportRecountMarkService,
+        private readonly refreshSettings: DigestRefreshSettingsReader,
     ) {}
 
     /**
@@ -101,6 +103,10 @@ export class KpiDigestQueueProcessor {
         const recount = this.recountOf(job);
         try {
             await recount.start();
+            // Готовая копия: сегодняшние части живут до конца дня только там,
+            // где её обновляет фон (иначе цифры застыли бы на первом открытии).
+            const keepToday =
+                (await this.refreshSettings.intervalOfDomain(domain)) > 0;
             const useCase = new DigestUseCase();
             await useCase.init(
                 domain,
@@ -116,6 +122,7 @@ export class KpiDigestQueueProcessor {
             const data = await useCase.generate(filters, {
                 forceRefresh,
                 attempt,
+                keepToday,
                 checkpoint: async () => {
                     if (await recount.superseded()) {
                         throw new DigestSupersededError(domain, filters.date);

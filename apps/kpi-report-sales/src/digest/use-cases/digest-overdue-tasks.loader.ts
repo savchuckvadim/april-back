@@ -4,7 +4,10 @@ import {
     KpiTasksCounter,
     type KpiTasksBitrix,
 } from '../../report';
-import { buildDigestOverdueKey } from '../cache/digest-cache-key.util';
+import {
+    buildDigestOverdueKey,
+    buildDigestOverdueRosterKey,
+} from '../cache/digest-cache-key.util';
 import {
     KPI_DIGEST_CACHE_GROUPS,
     KPI_DIGEST_OVERDUE_BATCH_CONTEXT,
@@ -16,6 +19,7 @@ import {
     runDigestPart,
     type DigestExclusive,
 } from '../lib/digest-exclusive.util';
+import { isBuiltBefore } from '../lib/digest-built-at.util';
 import type { DigestOverdueSnapshot } from '../types/digest-partition.type';
 import {
     toIsoDateOf,
@@ -77,12 +81,11 @@ export class DigestOverdueTasksLoader {
             return null;
         }
         try {
-            return await this.load(
-                { ...portal, taskGroupId: groupId },
-                userIds,
-                now,
-                force,
-            );
+            const target = { ...portal, taskGroupId: groupId };
+            const fromRoster = force
+                ? null
+                : await this.fromRoster(target, userIds, now);
+            return fromRoster ?? (await this.load(target, userIds, now, force));
         } catch (error) {
             const message =
                 error instanceof Error ? error.message : String(error);
@@ -90,6 +93,105 @@ export class DigestOverdueTasksLoader {
                 `[${portal.domain}] просрочки по задачам: ${message}`,
             );
             warnings.push(`Просроченные задачи недоступны: ${message}`);
+            return null;
+        }
+    }
+
+    /**
+     * Выборка человека из снимка по ростеру (его собирает фон): сотрудники
+     * снимка берутся из него, без запроса к Битриксу; кого в снимке нет
+     * (ответственный дня вне отделов продаж) — маленькая своя выборка. Нет
+     * снимка (фон выключен, истёк) — null: считаем как раньше.
+     */
+    private async fromRoster(
+        portal: DigestOverduePortal & { taskGroupId: number },
+        userIds: readonly number[],
+        now: Date,
+    ): Promise<DigestOverdueSnapshot | null> {
+        const roster = await this.partitions
+            .get<DigestOverdueSnapshot>(
+                portal.domain,
+                buildDigestOverdueRosterKey(),
+            )
+            .catch(() => null);
+        if (!roster?.covered) return null;
+        const covered = new Set(roster.covered);
+        const byUser: Record<string, number> = {};
+        for (const id of userIds) {
+            const count = covered.has(id) ? roster.byUser[String(id)] : 0;
+            if (count) byUser[String(id)] = count;
+        }
+        const rest = userIds.filter(id => !covered.has(id));
+        if (rest.length) {
+            Object.assign(
+                byUser,
+                (await this.load(portal, rest, now, false)).byUser,
+            );
+        }
+        return { byUser, builtAt: roster.builtAt };
+    }
+
+    /**
+     * Фон: снимок «просрочено сейчас» по всему ростеру отделов продаж.
+     * Снимок моложе порога свежести (собран только что соседним расчётом)
+     * не пересобирается. Под замком «уже считается», как остальные части.
+     * Fail-open: сбой — предупреждение и null (у людей остаётся свой расчёт).
+     */
+    async refreshRoster(
+        portal: DigestOverduePortal,
+        roster: readonly number[],
+        options: { now: Date; freshSince: number; ttlSeconds: number },
+        warnings: string[],
+    ): Promise<DigestOverdueSnapshot | null> {
+        if (portal.taskGroupId === undefined) {
+            this.logger.warn(
+                `[${portal.domain}] просрочки по ростеру: группа задач обзвона у портала не задана — не считаются`,
+            );
+            return null;
+        }
+        const target = { ...portal, taskGroupId: portal.taskGroupId };
+        const key = buildDigestOverdueRosterKey();
+        const cachedOf = async () => {
+            const hit = await this.partitions.get<DigestOverdueSnapshot>(
+                portal.domain,
+                key,
+            );
+            return hit && !isBuiltBefore(hit.builtAt, options.freshSince)
+                ? hit
+                : null;
+        };
+        try {
+            const fresh = await cachedOf();
+            if (fresh) return fresh;
+            return await runDigestPart(
+                this.exclusive,
+                key,
+                false,
+                cachedOf,
+                async () => {
+                    const snapshot = {
+                        ...(await this.read(target, roster, options.now)),
+                        covered: [...roster],
+                    };
+                    await this.partitions.set(
+                        portal.domain,
+                        key,
+                        snapshot,
+                        options.ttlSeconds,
+                        KPI_DIGEST_CACHE_GROUPS.OVERDUE,
+                    );
+                    return snapshot;
+                },
+            );
+        } catch (error) {
+            const message =
+                error instanceof Error ? error.message : String(error);
+            this.logger.warn(
+                `[${portal.domain}] просрочки по ростеру: ${message}`,
+            );
+            warnings.push(
+                `Просроченные задачи по ростеру недоступны: ${message}`,
+            );
             return null;
         }
     }

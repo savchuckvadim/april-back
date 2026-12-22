@@ -25,6 +25,7 @@ import type {
     DigestTasksSectionTimings,
     DigestTasksStats,
 } from '../types/digest-timings.type';
+import type { DigestGenerateTiming } from './digest-day-partitions.loader';
 import { DigestOverdueTasksLoader } from './digest-overdue-tasks.loader';
 import {
     DigestTasksLoader,
@@ -48,6 +49,12 @@ export interface DigestTasksSectionContext {
     /** Проверка между этапами (см. DigestDayPartitionsContext.checkpoint). */
     checkpoint?: DigestCheckpoint;
     logger: Logger;
+}
+
+/** Момент и режим сборки секции + готовая копия сегодняшних задач дня. */
+export interface DigestSectionTiming extends DigestGenerateTiming {
+    /** Сегодняшние партиции задач живут до конца местного дня. */
+    keepToday?: boolean;
 }
 
 export interface DigestTasksSectionResult {
@@ -90,9 +97,10 @@ export class DigestTasksSection {
         date: IsoDate,
         filters: KpiDigestFiltersDto,
         [day, planned]: [DigestDayPartition, DigestPlannedPartition],
-        { now, force }: { now: Date; force: boolean },
+        timing: DigestSectionTiming,
         warnings: string[],
     ): Promise<DigestTasksSectionResult> {
+        const { now, force } = timing;
         const userIds = [
             ...new Set([
                 ...requestedUsers(filters.departament).map(user => user.id),
@@ -116,7 +124,7 @@ export class DigestTasksSection {
         const tasks = await this.loadTasks(
             date,
             userIds,
-            { now, force },
+            timing,
             warnings,
             stats,
         );
@@ -131,10 +139,11 @@ export class DigestTasksSection {
         };
     }
 
-    private async loadTasks(
+    /** Задачи дня по сотрудникам (колонки рядом с «План CRM»); сбой — null. */
+    async loadTasks(
         date: IsoDate,
         userIds: readonly number[],
-        { now, force }: { now: Date; force: boolean },
+        { now, force, keepToday, freshSince }: DigestSectionTiming,
         warnings: string[],
         stats: DigestTasksStats,
     ): Promise<Pick<DigestTasksSectionResult, 'tasks' | 'tasksMeta'>> {
@@ -153,10 +162,35 @@ export class DigestTasksSection {
         ).loadForDay(
             date,
             userIds,
-            { now, force, dayStartHour: settings.dayStartHour, stats },
+            {
+                now,
+                force,
+                dayStartHour: settings.dayStartHour,
+                stats,
+                keepToday,
+                freshSince,
+            },
             warnings,
         );
         return { tasks, tasksMeta: digestTasksMeta(tasks, true) };
+    }
+
+    /**
+     * Фон: снимок «просрочено сейчас» по всему ростеру отделов продаж
+     * (выборка человека берёт из него своих сотрудников).
+     */
+    refreshOverdueRoster(
+        roster: readonly number[],
+        options: { now: Date; freshSince: number; ttlSeconds: number },
+        warnings: string[],
+    ): Promise<DigestOverdueSnapshot | null> {
+        return new DigestOverdueTasksLoader(
+            this.ctx.bitrix,
+            () => this.portal(),
+            this.ctx.partitions,
+            this.ctx.logger,
+            this.ctx.exclusive,
+        ).refreshRoster(this.portal(), roster, options, warnings);
     }
 
     /** Портал читается только когда задачи действительно считаются. */

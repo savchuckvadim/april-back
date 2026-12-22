@@ -17,6 +17,7 @@ import {
     runDigestDirectly,
     type DigestExclusive,
 } from '../lib/digest-exclusive.util';
+import { isBuiltBefore } from '../lib/digest-built-at.util';
 import { needsDigestTaskHistory } from '../lib/digest-task-classify.util';
 import { digestTaskCandidateOf } from '../lib/digest-task-candidate.mapper';
 import {
@@ -56,6 +57,13 @@ export interface DigestTasksLoadOptions {
     dayStartHour: number;
     /** Счётчики замера дайджеста: сюда добавляются задачи и вызовы истории. */
     stats?: DigestTasksStats;
+    /** Готовая копия: сегодняшние партиции живут до конца местного дня. */
+    keepToday?: boolean;
+    /**
+     * Фоновое обновление: партиции, собранные раньше этого момента (мс),
+     * считаются устаревшими и пересобираются (см. DigestGenerateTiming).
+     */
+    freshSince?: number;
 }
 
 /** Кэш дайджеста: партиции и история — пакетно (DigestPartitionCacheService). */
@@ -160,7 +168,12 @@ export class DigestTasksLoader {
         const ids = [...new Set(userIds)];
         const cached = options.force
             ? ids.map(() => null)
-            : await this.readPartitions(portal.domain, date, ids);
+            : await this.readPartitions(
+                  portal.domain,
+                  date,
+                  ids,
+                  options.freshSince,
+              );
         const byUser: Record<string, DigestTasksUserPartition> = {};
         const missing: number[] = [];
         ids.forEach((userId, index) => {
@@ -177,7 +190,12 @@ export class DigestTasksLoader {
                 nameOf: userId => buildDigestTasksKey(date, userId),
                 force: options.force,
                 read: users =>
-                    this.readPartitionMap(portal.domain, date, users),
+                    this.readPartitionMap(
+                        portal.domain,
+                        date,
+                        users,
+                        options.freshSince,
+                    ),
                 build: users =>
                     this.buildAndStore(portal, bounds, users, options),
             });
@@ -206,7 +224,9 @@ export class DigestTasksLoader {
         const built = await this.build(portal, bounds, userIds, options.stats);
         await this.cache.setMany(
             portal.domain,
-            built.map(partition => partitionEntry(partition, bounds)),
+            built.map(partition =>
+                partitionEntry(partition, bounds, options.keepToday === true),
+            ),
         );
         return new Map(built.map(partition => [partition.userId, partition]));
     }
@@ -216,8 +236,14 @@ export class DigestTasksLoader {
         domain: string,
         date: IsoDate,
         userIds: readonly number[],
+        freshSince?: number,
     ): Promise<Map<number, DigestTasksUserPartition>> {
-        const cached = await this.readPartitions(domain, date, userIds);
+        const cached = await this.readPartitions(
+            domain,
+            date,
+            userIds,
+            freshSince,
+        );
         const ready = new Map<number, DigestTasksUserPartition>();
         userIds.forEach((userId, index) => {
             const partition = cached[index];
@@ -297,11 +323,17 @@ export class DigestTasksLoader {
         domain: string,
         date: IsoDate,
         userIds: readonly number[],
+        freshSince?: number,
     ): Promise<(DigestTasksUserPartition | null)[]> {
         try {
-            return await this.cache.getMany<DigestTasksUserPartition>(
+            const cached = await this.cache.getMany<DigestTasksUserPartition>(
                 domain,
                 userIds.map(userId => buildDigestTasksKey(date, userId)),
+            );
+            return cached.map(partition =>
+                partition && isBuiltBefore(partition.computedAt, freshSince)
+                    ? null
+                    : partition,
             );
         } catch (error) {
             this.logger.warn(
@@ -315,11 +347,12 @@ export class DigestTasksLoader {
 function partitionEntry(
     partition: DigestTasksUserPartition,
     bounds: DigestTasksBounds,
+    keepToday: boolean,
 ): DigestCacheEntry {
     return {
         key: buildDigestTasksKey(partition.date, partition.userId),
         data: partition,
-        ttlSeconds: ttlForDigestTasks(bounds, partition.truncated),
+        ttlSeconds: ttlForDigestTasks(bounds, partition.truncated, keepToday),
         group: KPI_DIGEST_CACHE_GROUPS.TASKS,
     };
 }

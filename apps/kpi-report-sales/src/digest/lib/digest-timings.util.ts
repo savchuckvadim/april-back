@@ -83,6 +83,17 @@ const presentationsNote = (timings: DigestTimings): string =>
         ? ` (обращений ${timings.presentationsStats.requests}, из кэша ${timings.presentationsStats.cached})`
         : '';
 
+/** « готовая копия: из кэша K из N частей, возраст до M с» (нет данных — пусто). */
+const copyNote = (timings: DigestTimings): string => {
+    const { copy } = timings;
+    if (!copy) return '';
+    const age =
+        copy.oldestAgeMs === null
+            ? ''
+            : `, возраст до ${Math.round(copy.oldestAgeMs / 1000)} с`;
+    return `, готовая копия: из кэша ${copy.fromCache} из ${copy.parts} частей${age}`;
+};
+
 export function formatDigestTimings(
     domain: string,
     date: IsoDate,
@@ -98,6 +109,7 @@ export function formatDigestTimings(
         `просрочки ${timings.overdueMs} мс, ` +
         `презентации ${timings.presentationsMs} мс${presentationsNote(timings)}, ` +
         `всего ${timings.totalMs} мс` +
+        copyNote(timings) +
         (run ? `; ${formatDigestRun(run)}` : '')
     );
 }

@@ -421,6 +421,21 @@ export class KpiDigestReportDto {
     })
     generatedAt: string;
 
+    @ApiProperty({
+        description:
+            'На какое время цифры, ISO: самое раннее время сборки среди готовых ' +
+            'частей, вошедших в ответ (записи и план дня, звонки, презентации, ' +
+            'задачи). Если всё собрано заново в этом запросе — время этой сборки. ' +
+            'Готовые части сегодняшнего дня живут до конца дня и обновляются ' +
+            'фоном, поэтому оно может быть старше «Момента формирования». «Просрочено ' +
+            'сейчас» не учитывается: на экране его нет. Нет частей — null.',
+        example: '2026-10-14T11:45:00.000Z',
+        required: false,
+        nullable: true,
+        type: String,
+    })
+    dataAsOf?: string | null;
+
     @ApiProperty({ type: KpiDigestCatalogDto })
     catalog: KpiDigestCatalogDto;
 

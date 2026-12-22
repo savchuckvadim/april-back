@@ -4,12 +4,16 @@ import { QueueModule } from 'src/modules/queue/queue.module';
 import { WsModule } from '@/core/ws/ws.module';
 import { RedisModule } from '@/core/redis/redis.module';
 import { PortalSessionModule } from '@lib/auth';
+import { BxDepartmentModule } from '@lib/bx-department';
 import { PortalAppSettingsModule } from '@lib/portal-lib/store/app-settings';
 import { PortalWorkingHoursModule } from '@lib/portal-working-hours';
 import { ReportModule } from '../report';
 import { DayStoreReportSourceModule } from '../day-store/day-store-report-source.module';
 import { KpiDigestController } from './controllers/digest.controller';
 import { KpiDigestTasksController } from './controllers/digest-tasks.controller';
+import { DigestRefreshScheduler } from './cron/digest-refresh.scheduler';
+import { DigestRefreshService } from './services/digest-refresh.service';
+import { DigestRefreshSettingsReader } from './services/digest-refresh-settings.reader';
 import { KpiDigestQueueProcessor } from './queue/digest.processor';
 import { DigestPartitionCacheService } from './cache/digest-partition-cache.service';
 import { DigestTasksListService } from './services/digest-tasks-list.service';
@@ -31,6 +35,9 @@ import { DigestBuildLockService } from './services/digest-build-lock.service';
  * для ручки списка (PortalSessionModule — guard без контроллера). Звонки дня
  * в режиме портала `on` — из хранилища показателей по дням
  * (DayStoreReportSourceModule — то же решение, что у телефонии отчёта).
+ * Фоновое обновление готовой копии сегодняшнего дня — DigestRefreshScheduler
+ * (крон раз в минуту, один раз на кластер), BxDepartmentModule — ростер
+ * отделов продаж для снимка «просрочено».
  * Замки «уже считается» частей дня — Redis (RedisModule,
  * DigestBuildLockService).
  */
@@ -45,6 +52,7 @@ import { DigestBuildLockService } from './services/digest-build-lock.service';
         PortalAppSettingsModule,
         PortalWorkingHoursModule,
         PortalSessionModule,
+        BxDepartmentModule,
     ],
     controllers: [KpiDigestController, KpiDigestTasksController],
     providers: [
@@ -53,6 +61,9 @@ import { DigestBuildLockService } from './services/digest-build-lock.service';
         DigestTasksSettingsReader,
         DigestTasksListService,
         DigestBuildLockService,
+        DigestRefreshSettingsReader,
+        DigestRefreshService,
+        DigestRefreshScheduler,
     ],
 })
 export class DigestModule {}

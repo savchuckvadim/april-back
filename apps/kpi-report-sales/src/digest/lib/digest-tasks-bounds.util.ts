@@ -3,21 +3,13 @@
  * T0 = начало рабочего дня по графику портала, D1 = 00:00 следующего дня.
  * Чистые функции.
  */
-import dayjs from 'dayjs';
-import utc from 'dayjs/plugin/utc';
-import timezone from 'dayjs/plugin/timezone';
 import type { ETimeZone } from '@lib/shared/lib/date';
 import { workingDayStart } from '@lib/portal-working-hours';
 import { KPI_DIGEST_CLOSED_DAY_TTL_SECONDS } from '../constants/digest.const';
 import { KPI_DIGEST_TASKS_OPEN_DAY_TTL_SECONDS } from '../constants/digest-tasks.const';
 import { nextDay, type IsoDate } from '../../shared/lib/month-segments.util';
+import { MIN_KEEP_TTL_SECONDS, portalMidnight } from './digest-day-end.util';
 import type { DigestTasksBounds } from '../types/digest-tasks.type';
-
-dayjs.extend(utc);
-dayjs.extend(timezone);
-
-const midnight = (date: IsoDate, tz: ETimeZone): number =>
-    dayjs.tz(`${date}T00:00:00`, tz).valueOf();
 
 export function digestTasksBounds(
     date: IsoDate,
@@ -27,24 +19,30 @@ export function digestTasksBounds(
 ): DigestTasksBounds {
     return {
         date,
-        d0: midnight(date, tz),
+        d0: portalMidnight(date, tz),
         t0: workingDayStart({ startHour: dayStartHour }, date, tz).valueOf(),
-        d1: midnight(nextDay(date), tz),
+        d1: portalMidnight(nextDay(date), tz),
         now: now.valueOf(),
     };
 }
 
 /**
- * TTL партиции задач: закрытый день (наступил D1 по поясу портала) — долго,
- * сегодня/будущее и обрезанная партиция — 5 минут.
+ * TTL партиции задач: закрытый день (наступил D1 по поясу портала) — долго;
+ * обрезанная партиция — 5 минут; сегодняшняя — 5 минут, а при готовой копии
+ * (`keepToday`, решение владельца 22.12.2026) — до конца местного дня.
  */
 export function ttlForDigestTasks(
-    bounds: Pick<DigestTasksBounds, 'd1' | 'now'>,
+    bounds: Pick<DigestTasksBounds, 'd0' | 'd1' | 'now'>,
     truncated: boolean,
+    keepToday = false,
 ): number {
-    return !truncated && bounds.now >= bounds.d1
-        ? KPI_DIGEST_CLOSED_DAY_TTL_SECONDS
-        : KPI_DIGEST_TASKS_OPEN_DAY_TTL_SECONDS;
+    if (truncated) return KPI_DIGEST_TASKS_OPEN_DAY_TTL_SECONDS;
+    if (bounds.now >= bounds.d1) return KPI_DIGEST_CLOSED_DAY_TTL_SECONDS;
+    if (keepToday && bounds.now >= bounds.d0) {
+        const left = Math.ceil((bounds.d1 - bounds.now) / 1000);
+        return Math.max(MIN_KEEP_TTL_SECONDS, left);
+    }
+    return KPI_DIGEST_TASKS_OPEN_DAY_TTL_SECONDS;
 }
 
 /** Момент (мс) → ISO; нет момента — null. */

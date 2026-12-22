@@ -120,3 +120,38 @@ describe('formatDigestTimings: презентации', () => {
         ).toContain('презентации 4210 мс, всего');
     });
 });
+
+describe('formatDigestTimings: готовая копия', () => {
+    const base = {
+        records: { ms: 3, source: KPI_DIGEST_SOURCES.cache },
+        calls: { ms: 1, source: KPI_DIGEST_SOURCES.cache },
+        tasks: { ms: 0, ...emptyDigestTasksStats() },
+        overdueMs: 0,
+        presentationsMs: 1,
+        totalMs: 6,
+    };
+
+    it('сколько частей из кэша и возраст самой старой — в секундах', () => {
+        const line = formatDigestTimings(
+            'a.bitrix24.ru',
+            '2026-12-22' as IsoDate,
+            {
+                ...base,
+                copy: { parts: 30, fromCache: 28, oldestAgeMs: 14 * 60_000 },
+            },
+        );
+        expect(line).toContain(
+            'всего 6 мс, готовая копия: из кэша 28 из 30 частей, возраст до 840 с',
+        );
+    });
+
+    it('из кэша ничего — без возраста', () => {
+        const line = formatDigestTimings(
+            'a.bitrix24.ru',
+            '2026-12-22' as IsoDate,
+            { ...base, copy: { parts: 4, fromCache: 0, oldestAgeMs: null } },
+        );
+        expect(line).toContain('готовая копия: из кэша 0 из 4 частей');
+        expect(line).not.toContain('возраст');
+    });
+});

@@ -1,0 +1,175 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { PBXService } from '@/modules/pbx';
+import { BxDepartmentStructureService } from '@lib/bx-department';
+import { runAsBackground, runAsCallSource } from '@lib/core/call-context';
+import { PortalWorkingHoursService } from '@lib/portal-working-hours';
+import { DAY_STORE_TOP_UP_WINDOW } from '../../day-store/constants/day-store-gate.const';
+import {
+    portalHourOf,
+    portalToday,
+} from '../../day-store/lib/day-store-clock.util';
+import { DayStoreReportSource } from '../../day-store/report-source/day-store-report.source';
+import type { IsoDate } from '../../shared/lib/month-segments.util';
+import { SalesRosterReader } from '../../shared/lib/sales-roster.reader';
+import { DigestPartitionCacheService } from '../cache/digest-partition-cache.service';
+import {
+    KPI_DIGEST_CACHE_GROUPS,
+    KPI_DIGEST_LOG_TAG,
+} from '../constants/digest.const';
+import {
+    KPI_DIGEST_OVERDUE_ROSTER_INTERVALS,
+    KPI_DIGEST_OVERDUE_ROSTER_MAX_TTL_SECONDS,
+    KPI_DIGEST_REFRESH_CALENDAR_CALL_SOURCE,
+    KPI_DIGEST_REFRESH_CALL_OPERATION,
+    KPI_DIGEST_REFRESH_CALL_SOURCE,
+    KPI_DIGEST_REFRESH_LEAD_MS,
+    KPI_DIGEST_REFRESH_REUSE_MS,
+    KPI_DIGEST_REFRESH_STATE_KEY,
+    KPI_DIGEST_REFRESH_STATE_TTL_SECONDS,
+    KPI_DIGEST_REFRESH_TICK_SLACK_MS,
+} from '../constants/digest-refresh.const';
+import { DigestUseCase } from '../use-cases/digest.use-case';
+import { DigestBuildLockService } from './digest-build-lock.service';
+import { DigestRefreshSettingsReader } from './digest-refresh-settings.reader';
+import { DigestTasksSettingsReader } from './digest-tasks-settings.reader';
+
+const MINUTE_MS = 60 * 1000;
+
+/** Последняя попытка обновления портала (кластерное состояние в AppCache). */
+interface RefreshState {
+    at: string;
+}
+
+/**
+ * Фоновое обновление готовой копии сегодняшнего дайджеста (решение
+ * владельца 22.12.2026): порталам с режимом хранилища `on` и интервалом
+ * `digest_refresh_interval_min` больше 0 — в рабочее время портала и за час
+ * до его начала (грубо — окно дочитки хранилища по местному времени) раз в N
+ * минут пересобираются общие части дня, задачи по ответственным и снимок
+ * «просрочено» по ростеру. ФОН: с паузами, без признака «ждёт человек», не
+ * в очереди дайджеста (она одна на процесс для всех порталов). Порталы — по
+ * одному; ошибка портала не мешает остальным. Попытка (удачная или нет)
+ * фиксируется в начале — упавший портал не долбят каждую минуту.
+ * Без bitrix-состояния: Битрикс — через PBXService внутри DigestUseCase.
+ */
+@Injectable()
+export class DigestRefreshService {
+    private readonly logger = new Logger(DigestRefreshService.name);
+
+    constructor(
+        private readonly settings: DigestRefreshSettingsReader,
+        private readonly partitions: DigestPartitionCacheService,
+        private readonly pbx: PBXService,
+        private readonly structure: BxDepartmentStructureService,
+        private readonly workingHours: PortalWorkingHoursService,
+        private readonly tasksSettings: DigestTasksSettingsReader,
+        private readonly dayStore: DayStoreReportSource,
+        private readonly buildLocks: DigestBuildLockService,
+    ) {}
+
+    /** Обновляет порталы, которым пора; возвращает их домены. */
+    async runDue(now: Date = new Date()): Promise<string[]> {
+        const schedules = await this.settings.schedules();
+        const refreshed: string[] = [];
+        for (const { domain, intervalMin } of schedules) {
+            try {
+                if (!(await this.isDue(domain, intervalMin, now))) continue;
+                await this.refreshPortal(domain, intervalMin, now);
+                refreshed.push(domain);
+            } catch (error) {
+                this.logger.warn(
+                    `${KPI_DIGEST_LOG_TAG} ${domain}: обновление готовой копии не удалось — ${(error as Error).message}`,
+                );
+            }
+        }
+        return refreshed;
+    }
+
+    /** От дешёвого к дорогому: попытка старше интервала → окно часов → график. */
+    private async isDue(
+        domain: string,
+        intervalMin: number,
+        now: Date,
+    ): Promise<boolean> {
+        if (!(await this.attemptIsOld(domain, intervalMin, now))) return false;
+        const { hour } = portalHourOf(domain, now);
+        if (
+            hour < DAY_STORE_TOP_UP_WINDOW.fromHour ||
+            hour >= DAY_STORE_TOP_UP_WINDOW.toHour
+        ) {
+            return false;
+        }
+        return runAsBackground(
+            KPI_DIGEST_REFRESH_CALENDAR_CALL_SOURCE,
+            async () => {
+                const soon = new Date(
+                    now.getTime() + KPI_DIGEST_REFRESH_LEAD_MS,
+                );
+                return (
+                    (await this.workingHours.isWorkingTime(domain, now)) ||
+                    (await this.workingHours.isWorkingTime(domain, soon))
+                );
+            },
+        );
+    }
+
+    private async attemptIsOld(
+        domain: string,
+        intervalMin: number,
+        now: Date,
+    ): Promise<boolean> {
+        const state = await this.partitions.get<RefreshState>(
+            domain,
+            KPI_DIGEST_REFRESH_STATE_KEY,
+        );
+        const last = state ? Date.parse(state.at) : NaN;
+        if (!Number.isFinite(last)) return true;
+        return (
+            now.getTime() - last >=
+            intervalMin * MINUTE_MS - KPI_DIGEST_REFRESH_TICK_SLACK_MS
+        );
+    }
+
+    private async refreshPortal(
+        domain: string,
+        intervalMin: number,
+        now: Date,
+    ): Promise<void> {
+        await this.partitions.set(
+            domain,
+            KPI_DIGEST_REFRESH_STATE_KEY,
+            { at: now.toISOString() } satisfies RefreshState,
+            KPI_DIGEST_REFRESH_STATE_TTL_SECONDS,
+            KPI_DIGEST_CACHE_GROUPS.REFRESH,
+        );
+        await runAsCallSource(
+            KPI_DIGEST_REFRESH_CALL_SOURCE,
+            KPI_DIGEST_REFRESH_CALL_OPERATION,
+            async () => {
+                const roster = await new SalesRosterReader(
+                    this.structure,
+                ).users(domain);
+                const useCase = new DigestUseCase();
+                await useCase.init(
+                    domain,
+                    this.pbx,
+                    this.partitions,
+                    undefined,
+                    this.tasksSettings,
+                    this.dayStore,
+                    this.buildLocks,
+                );
+                await useCase.refreshToday({
+                    date: portalToday(domain, now) as IsoDate,
+                    now,
+                    freshSince: now.getTime() - KPI_DIGEST_REFRESH_REUSE_MS,
+                    roster: roster.map(user => Number(user.ID)),
+                    overdueTtlSeconds: Math.min(
+                        KPI_DIGEST_OVERDUE_ROSTER_MAX_TTL_SECONDS,
+                        intervalMin * 60 * KPI_DIGEST_OVERDUE_ROSTER_INTERVALS,
+                    ),
+                });
+            },
+        );
+    }
+}

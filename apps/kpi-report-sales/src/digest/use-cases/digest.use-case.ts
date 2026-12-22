@@ -17,7 +17,10 @@ import {
     resolveDigestDealFields,
     type DigestDealFields,
 } from '../lib/digest-deal-fields.util';
-import { digestExclusiveOf } from '../lib/digest-exclusive.util';
+import {
+    digestExclusiveOf,
+    type DigestExclusive,
+} from '../lib/digest-exclusive.util';
 import {
     DigestListFields,
     resolveDigestListFields,
@@ -35,9 +38,22 @@ import {
 import type { DigestBuildLockPort } from '../services/digest-build-lock.service';
 import type { DigestTasksSettingsPort } from '../services/digest-tasks-settings.reader';
 import type { DigestDayStorePort } from '../types/digest-day-store.type';
-import { DigestDayPartitionsLoader } from './digest-day-partitions.loader';
+import { digestCopyInfo } from '../lib/digest-copy.util';
+import { earliestBuiltAt } from '../lib/digest-built-at.util';
+import {
+    DigestDayPartitionsLoader,
+    type DigestDayPartitionsContext,
+} from './digest-day-partitions.loader';
 import type { DigestTasksBitrix } from './digest-tasks.loader';
-import { DigestTasksSection } from './digest-tasks.section';
+import {
+    DigestTodayRefresher,
+    type DigestTodayRefreshOptions,
+    type DigestTodayRefreshResult,
+} from './digest-today.refresher';
+import {
+    DigestTasksSection,
+    type DigestTasksSectionContext,
+} from './digest-tasks.section';
 
 export interface DigestGenerateOptions {
     /** Обойти чтение партиций и конверта (запись — всегда, write-through). */
@@ -51,6 +67,12 @@ export interface DigestGenerateOptions {
      * останавливается (DigestSupersededError), ничего не записав.
      */
     checkpoint?: DigestCheckpoint;
+    /**
+     * Готовая копия (решение владельца 22.12.2026): сегодняшние части живут
+     * до конца местного дня портала, а не короткий буфер. Включает воркер
+     * там, где копию обновляет фон; иначе части свежеют, как раньше.
+     */
+    keepToday?: boolean;
 }
 
 /**
@@ -131,34 +153,20 @@ export class DigestUseCase {
             this.logger,
         );
         const checkpoint = options.checkpoint ?? noDigestCheckpoint;
+        const keepToday = options.keepToday === true;
 
-        const parts = await new DigestDayPartitionsLoader({
-            domain: this.domain,
-            api: this.api,
-            fields: this.fields,
-            dealFields: this.dealFields,
-            cache: this.partitions,
-            store: this.dayStore,
-            exclusive,
-            checkpoint,
-            logger: this.logger,
-        }).load(date, { now, force }, warnings);
+        const parts = await new DigestDayPartitionsLoader(
+            this.dayContext(exclusive, keepToday, checkpoint),
+        ).load(date, { now, force }, warnings);
         await checkpoint();
 
-        const section = await new DigestTasksSection({
-            domain: this.domain,
-            bitrix: this.bitrix,
-            portalModel: this.portalModel,
-            partitions: this.partitions,
-            settings: this.tasksSettings,
-            exclusive,
-            checkpoint,
-            logger: this.logger,
-        }).load(
+        const section = await new DigestTasksSection(
+            this.sectionContext(exclusive, checkpoint),
+        ).load(
             date,
             filters,
             [parts.day, parts.planned],
-            { now, force },
+            { now, force, keepToday },
             warnings,
         );
         await checkpoint();
@@ -177,6 +185,13 @@ export class DigestUseCase {
             listId: this.fields.listId,
             warnings,
             generatedAt: new Date().toISOString(),
+            dataAsOf: earliestBuiltAt([
+                parts.day.builtAt,
+                parts.planned.builtAt,
+                parts.calls?.builtAt,
+                parts.presentations?.builtAt,
+                section.tasks?.computedAt,
+            ]),
         });
         await this.writeResult(date, filters, report);
         this.logger.log(
@@ -187,6 +202,12 @@ export class DigestUseCase {
                     ...parts.timings,
                     ...section.timings,
                     totalMs: totalMs(),
+                    copy: digestCopyInfo({
+                        parts,
+                        tasks: section.tasks,
+                        startedAt: now.getTime(),
+                        nowMs: Date.now(),
+                    }),
                 },
                 {
                     ...digestRunOf(filters.departament, force, options.attempt),
@@ -195,6 +216,64 @@ export class DigestUseCase {
             ),
         );
         return report;
+    }
+
+    /**
+     * Фоновое обновление готовой копии сегодняшнего дня (решение владельца
+     * 22.12.2026; зовёт DigestRefreshService в фоновом контексте вызова).
+     * Конверты результатов не трогает — только части дня, задачи и снимок
+     * «просрочено» по ростеру.
+     */
+    refreshToday(
+        options: DigestTodayRefreshOptions,
+    ): Promise<DigestTodayRefreshResult> {
+        const exclusive = digestExclusiveOf(
+            this.locks,
+            this.domain,
+            this.logger,
+        );
+        return new DigestTodayRefresher(
+            this.dayContext(exclusive, true),
+            this.sectionContext(exclusive),
+            this.logger,
+        ).run(options);
+    }
+
+    /** Контекст частей дня портала (общий у открытия и фонового обновления). */
+    private dayContext(
+        exclusive: DigestExclusive,
+        keepToday: boolean,
+        checkpoint?: DigestCheckpoint,
+    ): DigestDayPartitionsContext {
+        return {
+            domain: this.domain,
+            api: this.api,
+            fields: this.fields,
+            dealFields: this.dealFields,
+            cache: this.partitions,
+            store: this.dayStore,
+            exclusive,
+            checkpoint,
+            keepTodayTz: keepToday ? this.portalModel.getTimezone() : undefined,
+            logger: this.logger,
+        };
+    }
+
+    /** Контекст секции задач портала. */
+    private sectionContext(
+        exclusive: DigestExclusive,
+        checkpoint?: DigestCheckpoint,
+    ): DigestTasksSectionContext {
+        return {
+            domain: this.domain,
+            bitrix: this.bitrix,
+            portalModel: this.portalModel,
+            partitions: this.partitions,
+            settings: this.tasksSettings,
+            exclusive,
+            checkpoint,
+            logger: this.logger,
+        };
     }
 
     /** Write-through конверта результата по выборке (воркер, снапшот). */
