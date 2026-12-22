@@ -94,18 +94,25 @@ export class DigestRefreshService {
      * Проход портала под его фоновой полосой. Полоса занята или по порталу
      * идёт дочитка хранилища (любого вида: расписание, ворота отчёта,
      * открытие приложения, Google-таблица) — портал пропущен в этом тике БЕЗ
-     * записи попытки: следующий минутный тик попробует снова.
+     * записи попытки: следующий минутный тик попробует снова. Очерёдность:
+     * если дочитка по расписанию этого портала ждёт полосу (оставила метку),
+     * фон уступает ей — иначе при проходе, равном интервалу, дайджест брал бы
+     * полосу на каждом тике, а дочитка не шла бы никогда.
      */
     private async refreshInLane(
         domain: string,
         intervalMin: number,
         now: Date,
     ): Promise<boolean> {
-        const result = await this.lane.tryRun(domain, async () => {
-            if (this.topUps.hasRunning(domain)) return false;
-            await this.refreshPortal(domain, intervalMin, now);
-            return true;
-        });
+        const result = await this.lane.tryRun(
+            domain,
+            async () => {
+                if (this.topUps.hasRunning(domain)) return false;
+                await this.refreshPortal(domain, intervalMin, now);
+                return true;
+            },
+            { yieldToQueue: true },
+        );
         const done = result.ran && result.value;
         if (!done) {
             this.logger.debug(

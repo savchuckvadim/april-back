@@ -20,3 +20,22 @@ export const PORTAL_BACKGROUND_LANE_TTL_MS = 30 * 60_000;
 
 /** Продление полосы, пока проход идёт, мс (треть TTL). */
 export const PORTAL_BACKGROUND_LANE_RENEW_MS = 10 * 60_000;
+
+/**
+ * Предельный срок удержания полосы одним проходом, мс (2 × TTL, час): после
+ * него продление прекращается (с предупреждением) и полоса истекает сама —
+ * зависший в живом процессе проход не держит портал вечно.
+ */
+export const PORTAL_BACKGROUND_LANE_MAX_HOLD_MS =
+    2 * PORTAL_BACKGROUND_LANE_TTL_MS;
+
+/** Префикс метки «ждёт очереди» (метка стоит у стороны, которой полоса была занята). */
+export const PORTAL_BACKGROUND_LANE_WAITER_PREFIX =
+    'kpi-report-sales:background-lane-waiter' as const;
+
+/**
+ * Срок метки «ждёт очереди», мс (3 минуты — несколько минутных тиков): если
+ * ждавшая сторона больше не придёт (окно часов закрылось), метка истечёт сама
+ * и уступающая сторона вернётся к работе.
+ */
+export const PORTAL_BACKGROUND_LANE_WAITER_TTL_MS = 3 * 60_000;

@@ -234,7 +234,9 @@ describe('DigestRefreshService (обновление готовой копии �
     it('проход портала — под его фоновой полосой (ключ по домену)', async () => {
         const { service, lane } = setup();
         await service.runDue(() => NOW);
-        expect(lane.tryRun).toHaveBeenCalledWith(A, expect.any(Function));
+        expect(lane.tryRun).toHaveBeenCalledWith(A, expect.any(Function), {
+            yieldToQueue: true,
+        });
     });
 
     it('полоса занята — портал пропущен без записи попытки и без работы; следующий тик пробует снова', async () => {

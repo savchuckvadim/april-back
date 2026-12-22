@@ -12,12 +12,15 @@ import {
 
 const DOMAIN = 'garantservisvoronezh.bitrix24.ru';
 const KEY = `kpi-report-sales:background-lane:${DOMAIN}`;
+const WAITER_KEY = `kpi-report-sales:background-lane-waiter:${DOMAIN}`;
 
 interface Options {
     /** Ответ SET NX: 'OK' — взято, null — занято. */
     setReply?: 'OK' | null;
     setError?: Error;
     evalError?: Error;
+    /** Есть метка «ждёт очереди» (exists вернёт 1). */
+    waiter?: boolean;
 }
 
 const setup = (options: Options = {}) => {
@@ -33,9 +36,13 @@ const setup = (options: Options = {}) => {
             ? Promise.reject(options.evalError)
             : Promise.resolve(1),
     );
-    const redis = { getClient: () => ({ set, eval: evalScript }) };
+    const exists = jest.fn(() => Promise.resolve(options.waiter ? 1 : 0));
+    const del = jest.fn(() => Promise.resolve(1));
+    const redis = {
+        getClient: () => ({ set, eval: evalScript, exists, del }),
+    };
     const service = new PortalBackgroundLaneService(redis as never);
-    return { service, set, evalScript };
+    return { service, set, evalScript, exists, del };
 };
 
 describe('PortalBackgroundLaneService (фоновая полоса портала)', () => {
@@ -139,6 +146,85 @@ describe('PortalBackgroundLaneService (фоновая полоса портал�
         await running;
         evalScript.mockClear();
         await jest.advanceTimersByTimeAsync(30 * 60_000);
+        expect(evalScript).not.toHaveBeenCalled();
+    });
+
+    it('очерёдность: занято + queueIfBusy — оставляется метка «ждёт» на 3 минуты, работа не идёт', async () => {
+        const { service, set } = setup({ setReply: null });
+        const work = jest.fn(() => Promise.resolve(1));
+
+        const result = await service.tryRun(DOMAIN, work, {
+            queueIfBusy: true,
+        });
+
+        expect(result).toEqual({ ran: false });
+        expect(work).not.toHaveBeenCalled();
+        expect(set).toHaveBeenLastCalledWith(
+            WAITER_KEY,
+            expect.any(String),
+            'PX',
+            3 * 60_000,
+        );
+    });
+
+    it('очерёдность: занято без queueIfBusy — метки нет', async () => {
+        const { service, set } = setup({ setReply: null });
+        await service.tryRun(DOMAIN, () => Promise.resolve(1));
+        expect(set).toHaveBeenCalledTimes(1);
+    });
+
+    it('очерёдность: есть метка «ждёт» — уступающая сторона полосу не берёт (SET не вызывается)', async () => {
+        const { service, set, exists } = setup({ waiter: true });
+        const work = jest.fn(() => Promise.resolve(1));
+
+        const result = await service.tryRun(DOMAIN, work, {
+            yieldToQueue: true,
+        });
+
+        expect(result).toEqual({ ran: false });
+        expect(exists).toHaveBeenCalledWith(WAITER_KEY);
+        expect(set).not.toHaveBeenCalled();
+        expect(work).not.toHaveBeenCalled();
+    });
+
+    it('очерёдность: метки нет — уступающая сторона работает как обычно', async () => {
+        const { service } = setup();
+        const result = await service.tryRun(DOMAIN, () => Promise.resolve(5), {
+            yieldToQueue: true,
+        });
+        expect(result).toEqual({ ran: true, value: 5 });
+    });
+
+    it('очерёдность: ждавшая сторона, взяв полосу, снимает свою метку; без queueIfBusy метку не трогают', async () => {
+        const waiting = setup();
+        await waiting.service.tryRun(DOMAIN, () => Promise.resolve(1), {
+            queueIfBusy: true,
+        });
+        expect(waiting.del).toHaveBeenCalledWith(WAITER_KEY);
+
+        const plain = setup();
+        await plain.service.tryRun(DOMAIN, () => Promise.resolve(1));
+        expect(plain.del).not.toHaveBeenCalled();
+    });
+
+    it('предельный срок удержания: через час продление прекращается с предупреждением', async () => {
+        jest.useFakeTimers();
+        const warn = jest
+            .spyOn(Logger.prototype, 'warn')
+            .mockImplementation(() => undefined);
+        const { service, evalScript } = setup();
+        void service.tryRun(DOMAIN, () => new Promise(() => undefined));
+
+        await jest.advanceTimersByTimeAsync(50 * 60_000);
+        const renewals = evalScript.mock.calls.length;
+        expect(renewals).toBe(5);
+        await jest.advanceTimersByTimeAsync(10 * 60_000);
+
+        expect(warn).toHaveBeenCalledWith(
+            expect.stringContaining('предельного срока'),
+        );
+        evalScript.mockClear();
+        await jest.advanceTimersByTimeAsync(60 * 60_000);
         expect(evalScript).not.toHaveBeenCalled();
     });
 

@@ -75,14 +75,17 @@ export class DayStoreScheduledTopUpService {
     /**
      * Дочитка записей под фоновой полосой портала: полоса занята (идёт фон
      * дайджеста или другой фоновый проход) — портал пропущен в этом тике, её
-     * попытка не пишется, следующий тик попробует снова. Полоса держится до
+     * попытка не пишется, следующий тик попробует снова; при этом оставляется
+     * метка «жду» — фон дайджеста уступает ей полосу (очерёдность). Полоса держится до
      * конца полёта (`start` возвращает его промис — ждём в фоне) и
      * снимается в finally. Вид один (записи) — одновременных видов нет;
      * звонки по расписанию не дочитываются.
      */
     private async topUpInLane(domain: string): Promise<boolean> {
-        const result = await this.lane.tryRun(domain, () =>
-            this.registry.of(DAY_STORE_TOP_UP_KIND.events).start(domain),
+        const result = await this.lane.tryRun(
+            domain,
+            () => this.registry.of(DAY_STORE_TOP_UP_KIND.events).start(domain),
+            { queueIfBusy: true },
         );
         if (!result.ran) {
             this.logger.debug(

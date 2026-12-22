@@ -173,7 +173,9 @@ describe('DayStoreScheduledTopUpService (дочитка записей по ра
     it('запуск — под фоновой полосой портала, только вид «записи»', async () => {
         const { service, lane, registry } = setup();
         await service.runDue(NOW);
-        expect(lane.tryRun).toHaveBeenCalledWith(DOMAIN, expect.any(Function));
+        expect(lane.tryRun).toHaveBeenCalledWith(DOMAIN, expect.any(Function), {
+            queueIfBusy: true,
+        });
         expect(registry.of).toHaveBeenCalledTimes(1);
         expect(registry.of).toHaveBeenCalledWith('events');
     });

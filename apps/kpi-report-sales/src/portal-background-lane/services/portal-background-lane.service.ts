@@ -2,9 +2,12 @@ import { randomUUID } from 'crypto';
 import { Injectable, Logger, type OnModuleDestroy } from '@nestjs/common';
 import { RedisService } from '@/core/redis/redis.service';
 import {
+    PORTAL_BACKGROUND_LANE_MAX_HOLD_MS,
     PORTAL_BACKGROUND_LANE_PREFIX,
     PORTAL_BACKGROUND_LANE_RENEW_MS,
     PORTAL_BACKGROUND_LANE_TTL_MS,
+    PORTAL_BACKGROUND_LANE_WAITER_PREFIX,
+    PORTAL_BACKGROUND_LANE_WAITER_TTL_MS,
 } from '../constants/portal-background-lane.const';
 
 /** Итог попытки: полоса была занята (`ran: false`) или работа выполнена. */
@@ -22,6 +25,21 @@ export const PORTAL_LANE_RENEW_SCRIPT =
 
 /** Ответ SET NX при взятой полосе. */
 const REDIS_OK = 'OK';
+
+/**
+ * Очерёдность сторон. Сторона, которой полоса была занята, оставляет метку
+ * «ждёт» (`queueIfBusy`); уступающая сторона (`yieldToQueue`) при метке не
+ * берёт полосу, так что ждавшая получает её на ближайшем тике. Взяв полосу,
+ * ждавшая метку снимает.
+ */
+export interface PortalLaneOptions {
+    queueIfBusy?: boolean;
+    yieldToQueue?: boolean;
+}
+
+/** Ключ метки «ждёт очереди». */
+export const portalBackgroundLaneWaiterKey = (domain: string): string =>
+    `${PORTAL_BACKGROUND_LANE_WAITER_PREFIX}:${domain}`;
 
 /** Ключ полосы портала. */
 export const portalBackgroundLaneKey = (domain: string): string =>
@@ -50,13 +68,34 @@ export class PortalBackgroundLaneService implements OnModuleDestroy {
     async tryRun<T>(
         domain: string,
         work: () => Promise<T>,
+        options: PortalLaneOptions = {},
     ): Promise<PortalLaneResult<T>> {
         const key = portalBackgroundLaneKey(domain);
+        const waiterKey = portalBackgroundLaneWaiterKey(domain);
+        const client = this.redisService.getClient();
+        if (options.yieldToQueue && (await client.exists(waiterKey))) {
+            return { ran: false };
+        }
         const token = randomUUID();
-        const reply = await this.redisService
-            .getClient()
-            .set(key, token, 'PX', PORTAL_BACKGROUND_LANE_TTL_MS, 'NX');
-        if (reply !== REDIS_OK) return { ran: false };
+        const reply = await client.set(
+            key,
+            token,
+            'PX',
+            PORTAL_BACKGROUND_LANE_TTL_MS,
+            'NX',
+        );
+        if (reply !== REDIS_OK) {
+            if (options.queueIfBusy) {
+                await client.set(
+                    waiterKey,
+                    token,
+                    'PX',
+                    PORTAL_BACKGROUND_LANE_WAITER_TTL_MS,
+                );
+            }
+            return { ran: false };
+        }
+        if (options.queueIfBusy) await client.del(waiterKey);
         this.active.set(key, token);
         const timer = this.renew(key, token);
         try {
@@ -88,7 +127,15 @@ export class PortalBackgroundLaneService implements OnModuleDestroy {
     }
 
     private renew(key: string, token: string): ReturnType<typeof setInterval> {
+        const startedAt = Date.now();
         const timer = setInterval(() => {
+            if (Date.now() - startedAt >= PORTAL_BACKGROUND_LANE_MAX_HOLD_MS) {
+                clearInterval(timer);
+                this.logger.warn(
+                    `полоса ${key} держится дольше предельного срока — продление прекращено, полоса истечёт сама`,
+                );
+                return;
+            }
             this.redisService
                 .getClient()
                 .eval(
