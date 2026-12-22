@@ -120,7 +120,6 @@ export const KPI_DIGEST_RESULT_TTL_SECONDS = 180;
 /** TTL error-конверта: ломает вечный queued у поллинга. */
 export const KPI_DIGEST_RESULT_ERROR_TTL_SECONDS = 120;
 
-/** События WS на socketId клиента. */
 /** Источник и описание работы воркера дайджеста (журнал Битрикса, тревоги). */
 export const KPI_DIGEST_CALL_SOURCES = {
     /** Дайджест открыл человек: результат ждут — пауз нет вдали от лимита. */
@@ -131,6 +130,7 @@ export const KPI_DIGEST_CALL_SOURCES = {
 
 export const KPI_DIGEST_CALL_OPERATION = 'Дайджест KPI продаж';
 
+/** События WS на socketId клиента. */
 export const KPI_DIGEST_WS_EVENTS = {
     DONE: 'kpi-report:digest:done',
     ERROR: 'kpi-report:digest:error',

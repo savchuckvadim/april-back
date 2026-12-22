@@ -202,13 +202,18 @@ export class BitrixCore {
                 // Слот семафора уже свободен: пауза тяжёлого фона не держит
                 // остальные запросы этого экземпляра.
                 if (context.callClass === BITRIX_CALL_CLASS.background) {
+                    // operating нужен только работе, которую ждёт человек:
+                    // остальной фон паузу берёт по processing.
+                    const awaitedByPerson = context.awaitedByPerson === true;
                     const cooldown = backgroundPauseMs({
                         processingSec: readBitrixTime(
                             response.data,
                             'processing',
                         ),
-                        operatingSec: readBitrixMaxOperating(response.data),
-                        awaitedByPerson: context.awaitedByPerson === true,
+                        operatingSec: awaitedByPerson
+                            ? readBitrixMaxOperating(response.data)
+                            : null,
+                        awaitedByPerson,
                     });
                     if (cooldown) await delay(cooldown);
                 }

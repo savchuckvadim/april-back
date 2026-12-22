@@ -101,7 +101,10 @@ export class DigestOverdueTasksLoader {
         now: Date,
         force: boolean,
     ): Promise<DigestOverdueSnapshot> {
-        const key = buildDigestOverdueKey(buildReportUsersKey(userIds));
+        const key = buildDigestOverdueKey(
+            toIsoDateOf(now),
+            buildReportUsersKey(userIds),
+        );
         const cachedOf = () =>
             force
                 ? Promise.resolve(null)

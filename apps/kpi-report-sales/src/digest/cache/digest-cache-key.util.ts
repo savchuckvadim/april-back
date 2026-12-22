@@ -28,10 +28,13 @@ export const buildDigestPresentationsKey = (date: IsoDate): string =>
 
 /**
  * Снимок «просрочено сейчас» по выборке сотрудников (запрошенные и все
- * ответственные дня): от дня не зависит, короткий TTL.
+ * ответственные дня) на день портала: TTL у снимка 30 минут, и снятый около
+ * полуночи снимок не должен отдаваться дайджесту следующего дня.
  */
-export const buildDigestOverdueKey = (usersKey: string): string =>
-    `${V}:overdue:${usersKey}`;
+export const buildDigestOverdueKey = (
+    date: IsoDate,
+    usersKey: string,
+): string => `${V}:overdue:${date}:${usersKey}`;
 
 /** Партиция задач дня одного сотрудника (колонки рядом с «План CRM»). */
 export const buildDigestTasksKey = (date: IsoDate, userId: number): string =>

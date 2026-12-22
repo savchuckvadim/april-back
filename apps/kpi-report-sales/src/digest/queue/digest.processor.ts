@@ -69,14 +69,16 @@ export class KpiDigestQueueProcessor {
      */
     @Process(JobNames.SALES_DIGEST_GENERATE)
     handleDigest(job: Job<KpiDigestJob>): Promise<void> {
-        const run =
-            job.data.autoRefresh === true
-                ? runAsCallSource
-                : runAsAwaitedCallSource;
-        const source =
-            job.data.autoRefresh === true
-                ? KPI_DIGEST_CALL_SOURCES.autoRefresh
-                : KPI_DIGEST_CALL_SOURCES.person;
+        const auto = job.data.autoRefresh === true;
+        const { run, source } = auto
+            ? {
+                  run: runAsCallSource,
+                  source: KPI_DIGEST_CALL_SOURCES.autoRefresh,
+              }
+            : {
+                  run: runAsAwaitedCallSource,
+                  source: KPI_DIGEST_CALL_SOURCES.person,
+              };
         return run(source, KPI_DIGEST_CALL_OPERATION, () =>
             this.generateDigest(job),
         );
