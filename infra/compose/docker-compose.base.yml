@@ -122,7 +122,9 @@ services:
 
   # Метрики. Приложения в base-сценарии запущены локально — цели для их
   # скрейпа раскомментируйте в infra/prometheus/prometheus.yml (job apps-local,
-  # host.docker.internal). Цели apps-in-docker будут просто down — это ок.
+  # цель apps-host:PORT: псевдоним без точек из extra_hosts ниже; Host с точками,
+  # например host.docker.internal, @lib/metrics отклонит с 404).
+  # Цели apps-in-docker будут просто down — это ок.
   prometheus:
     image: prom/prometheus:v2.53.0
     container_name: prometheus
@@ -140,6 +142,7 @@ services:
       - app-network
     extra_hosts:
       - "host.docker.internal:host-gateway"
+      - "apps-host:host-gateway"
     healthcheck:
       test: ["CMD", "wget", "--spider", "-q", "http://localhost:9090/-/healthy"]
       interval: 15s

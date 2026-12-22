@@ -27,7 +27,10 @@ export interface MetricsModuleOptions {
  * ```
  *
  * Даёт:
- * - GET /api/metrics (открыт @Public — доступен Prometheus'у при включённой авторизации);
+ * - GET /api/metrics: @Public (мимо JWT), но отдаёт метрики только изнутри docker-сети —
+ *   адрес сокета частный И нет заголовков прокси И Host — одна метка (имя сервиса
+ *   compose). Снаружи через nginx Host обычно с точкой (домен или 127.0.0.1:PORT) -> 404; главная защита — заголовки прокси.
+ *   Подробности: libs/metrics/README.md;
  * - системные метрики Node (heap, event loop, CPU) — defaultMetrics prom-client;
  * - HTTP-метрики через глобальный {@link MetricsInterceptor}:
  *   http_requests_total{method,route,status}, http_requests_errors_total{method,route},

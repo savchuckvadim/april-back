@@ -21,8 +21,12 @@ import { UserInputException } from './user-input.exception';
  * favicon браузера). На такие 404 отвечаем тихо — одна debug-строка,
  * без развёрнутого разбора stack trace и БЕЗ уведомления в Telegram,
  * иначе каждый reconnect клиента спамит лог и чат алертов.
+ *
+ * /api/metrics — отказ внешним запросам (libs/metrics отвечает 404, причину
+ * пишет сам одной строкой не чаще раза в минуту); других маршрутов с этим
+ * префиксом на бэке нет.
  */
-const QUIET_NOT_FOUND_PREFIXES = ['/socket.io', '/favicon.ico'];
+const QUIET_NOT_FOUND_PREFIXES = ['/socket.io', '/favicon.ico', '/api/metrics'];
 
 @Catch()
 export class GlobalExceptionFilter implements ExceptionFilter {
@@ -41,7 +45,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
         if (
             exception instanceof NotFoundException &&
             QUIET_NOT_FOUND_PREFIXES.some(prefix =>
-                request.url.startsWith(prefix),
+                request.url.toLowerCase().startsWith(prefix),
             )
         ) {
             this.logger.debug(
