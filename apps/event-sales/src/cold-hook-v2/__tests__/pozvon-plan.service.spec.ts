@@ -150,7 +150,13 @@ describe('PozvonPlanService.loadClients', () => {
     });
     afterEach(() => jest.restoreAllMocks());
 
-    it('пачка: читает стадию прозвона, затем основные её компаний', async () => {
+    /*
+     * Пачка читает ДВЕ стадии: «Прозвон» и промежуточный «Дозвон» — в нём
+     * робот дозвонился, но клиента могли не взять неделями (решение
+     * 22.12.2026). Отсюда три вызова: стадия, стадия, затем основные
+     * найденных компаний.
+     */
+    it('пачка: читает обе стадии прозвона, затем основные их компаний', async () => {
         const { service, all } = makeService([
             {
                 ID: 20,
@@ -162,11 +168,33 @@ describe('PozvonPlanService.loadClients', () => {
 
         const clients = await service.loadClients(options(), {});
 
-        expect(all).toHaveBeenCalledTimes(2);
-        const stageFilter = all.mock.calls[0][0] as Record<string, unknown>;
-        expect(stageFilter.STAGE_ID).toBe(POZVON);
-        expect(stageFilter.CLOSED).toBe('N');
+        expect(all).toHaveBeenCalledTimes(3);
+        const first = all.mock.calls[0][0] as Record<string, unknown>;
+        const second = all.mock.calls[1][0] as Record<string, unknown>;
+        expect(first.STAGE_ID).toBe(POZVON);
+        expect(first.CLOSED).toBe('N');
+        expect(second.STAGE_ID).toBe(DOZVON);
+        expect(second.CLOSED).toBe('N');
         expect(clients.map(c => c.companyId)).toEqual([77]);
+    });
+
+    it('промежуточная стадия не задана — читается только стадия прозвона', async () => {
+        const { service, all } = makeService([
+            {
+                ID: 21,
+                STAGE_ID: POZVON,
+                COMPANY_ID: '78',
+                ASSIGNED_BY_ID: '643',
+            },
+        ]);
+
+        await service.loadClients(options({ restartStage: null }), {});
+
+        // Одна стадия + одно чтение основных по компаниям.
+        expect(all).toHaveBeenCalledTimes(2);
+        expect((all.mock.calls[0][0] as Record<string, unknown>).STAGE_ID).toBe(
+            POZVON,
+        );
     });
 
     it('прозвон выключен (стадии нет) — пачка пустая, Битрикс не дёргается', async () => {

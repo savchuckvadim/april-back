@@ -174,7 +174,17 @@ export const toXoStartBusyDuplicateTask = (
  * `bitrix-user` — один Bitrix-id (тип number, 0 — никто),
  * `bitrix-deal-fields` / `bitrix-company-fields` / `bitrix-lead-fields` —
  * имена пользовательских полей сущности портала (`UF_CRM_…`) через запятую
- * (тип string): админка рисует выбор из живых полей портала.
+ * (тип string): админка рисует выбор из живых полей портала,
+ * `bitrix-deal-stage` — ОДНА стадия воронки «ОП Основная» (`C97:UC_…`),
+ * `bitrix-deal-stages` — НЕСКОЛЬКО таких стадий через запятую: админка
+ * рисует выбор из живых стадий портала (ручка
+ * `admin/portal/:id/deal-stages`).
+ *
+ * Единственное и множественное число в коде выбора различаются намеренно,
+ * как у `bitrix-user` и `bitrix-users`: по нему админка решает, рисовать
+ * один вариант или отметки. Множественный выбор в одиночной настройке
+ * сохранил бы «C97:A,C97:B» одной строкой, а потребитель принял бы
+ * это за один несуществующий код стадии и молча не сдвинул сделку.
  */
 export const PORTAL_APP_SETTING_PICKS = [
     'bitrix-users',
@@ -182,6 +192,7 @@ export const PORTAL_APP_SETTING_PICKS = [
     'bitrix-deal-fields',
     'bitrix-company-fields',
     'bitrix-lead-fields',
+    'bitrix-deal-stage',
     'bitrix-deal-stages',
 ] as const;
 export type PortalAppSettingPick = (typeof PORTAL_APP_SETTING_PICKS)[number];
@@ -2744,7 +2755,7 @@ export const PORTAL_APP_SETTINGS_SCHEMA = {
                 'сделки не меняется, а в карточку уходит предупреждение.',
             type: 'string',
             default: '',
-            pick: 'bitrix-deal-stages',
+            pick: 'bitrix-deal-stage',
         }),
         xoStartPozvonRestartStage: setting({
             code: 'xo_start_pozvon_restart_stage',
@@ -2759,7 +2770,7 @@ export const PORTAL_APP_SETTINGS_SCHEMA = {
                 'прозвон при этом работает).',
             type: 'string',
             default: '',
-            pick: 'bitrix-deal-stages',
+            pick: 'bitrix-deal-stage',
         }),
         xoStartPozvonSkipStages: setting({
             code: 'xo_start_pozvon_skip_stages',

@@ -164,11 +164,21 @@ export const decidePozvonAction = (input: {
     openBaseDeals: readonly PozvonDeal[];
     pozvonStageId: string;
     skipStages: ReadonlySet<string>;
+    /**
+     * Промежуточная стадия перезапуска («Дозвон»): там робот УЖЕ дозвонился.
+     * Такой клиент тоже перезапускается, а не отправляется заново — иначе
+     * отправка сочла бы его новым, тронула дубли и переназначила
+     * ответственного, хотя сделку ведёт живой менеджер (решение 22.12.2026).
+     */
+    restartStageId?: string;
 }): PozvonAction => {
-    const { openBaseDeals, pozvonStageId, skipStages } = input;
+    const { openBaseDeals, pozvonStageId, skipStages, restartStageId } = input;
     const stages = openBaseDeals.map(deal => deal.stageId);
     if (stages.some(stage => skipStages.has(stage))) return 'skip';
-    return stages.includes(pozvonStageId) ? 'restart' : 'send';
+    if (stages.includes(pozvonStageId)) return 'restart';
+    return restartStageId && stages.includes(restartStageId)
+        ? 'restart'
+        : 'send';
 };
 
 /**

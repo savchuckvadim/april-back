@@ -140,4 +140,35 @@ describe('PozvonRestartWriter', () => {
             STAGE_ID: DOZVON.stageId,
         });
     });
+
+    /*
+     * Робот автодозвона звонит ТОЛЬКО по сделкам сотрудника-бота. Сделку из
+     * «Дозвона» ведёт живой менеджер, и без переназначения она вернулась бы в
+     * «Прозвон» на менеджере — молча не звонясь (урок 22.12.2026).
+     */
+    it('на возврате в прозвон ставит ответственного-бота', async () => {
+        const { writer, calls } = makeWriter();
+
+        await writer.restart([10], POZVON, DOZVON, 0, 643);
+
+        const stepOne = calls.find(
+            ([, data]) => data.STAGE_ID === DOZVON.stageId,
+        );
+        const stepTwo = calls.find(
+            ([, data]) => data.STAGE_ID === POZVON.stageId,
+        );
+        // Шаг 1 ответственного не трогает: сделка уходит ИЗ прозвона.
+        expect(stepOne?.[1].ASSIGNED_BY_ID).toBeUndefined();
+        expect(stepTwo?.[1].ASSIGNED_BY_ID).toBe('643');
+    });
+
+    it('бот не задан (0) — ответственный не меняется', async () => {
+        const { writer, calls } = makeWriter();
+
+        await writer.restart([10], POZVON, DOZVON, 0);
+
+        expect(
+            calls.every(([, data]) => data.ASSIGNED_BY_ID === undefined),
+        ).toBe(true);
+    });
 });

@@ -38,6 +38,9 @@ import { RedisModule } from '@lib/core/redis/redis.module';
         // «Клиент в работе → поставить работающему»: работает ли он.
         ActiveStaffModule,
         // Замок прогона прозвона (PozvonRunLock) держит Redis.
+        // RedisModule НЕ @Global — без явного импорта приложение не
+        // поднимается: «can't resolve dependencies of the PozvonRunLock»
+        // (прод, 21.12.2026).
         RedisModule,
     ],
     controllers: [EventSalesHookV2Controller, PozvonController],

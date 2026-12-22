@@ -121,6 +121,8 @@ export class PozvonRunService {
                     restartIds,
                     options.stage,
                     options.restartStage,
+                    undefined,
+                    botUserId,
                 );
                 if (result.stuck.length) {
                     warning =
