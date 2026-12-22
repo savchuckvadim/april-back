@@ -8,6 +8,8 @@ import {
     portalHourOf,
     portalToday,
 } from '../../day-store/lib/day-store-clock.util';
+import { DayStoreTopUpRegistry } from '../../day-store/services/day-store-top-up-registry.service';
+import { PortalBackgroundLaneService } from '../../portal-background-lane';
 import { DayStoreReportSource } from '../../day-store/report-source/day-store-report.source';
 import type { IsoDate } from '../../shared/lib/month-segments.util';
 import { SalesRosterReader } from '../../shared/lib/sales-roster.reader';
@@ -60,6 +62,8 @@ export class DigestRefreshService {
         private readonly tasksSettings: DigestTasksSettingsReader,
         private readonly dayStore: DayStoreReportSource,
         private readonly buildLocks: DigestBuildLockService,
+        private readonly lane: PortalBackgroundLaneService,
+        private readonly topUps: DayStoreTopUpRegistry,
     ) {}
 
     /**
@@ -74,8 +78,9 @@ export class DigestRefreshService {
             try {
                 const now = clock();
                 if (!(await this.isDue(domain, intervalMin, now))) continue;
-                await this.refreshPortal(domain, intervalMin, now);
-                refreshed.push(domain);
+                if (await this.refreshInLane(domain, intervalMin, now)) {
+                    refreshed.push(domain);
+                }
             } catch (error) {
                 this.logger.warn(
                     `${KPI_DIGEST_LOG_TAG} ${domain}: обновление готовой копии не удалось — ${(error as Error).message}`,
@@ -83,6 +88,31 @@ export class DigestRefreshService {
             }
         }
         return refreshed;
+    }
+
+    /**
+     * Проход портала под его фоновой полосой. Полоса занята или по порталу
+     * идёт дочитка хранилища (любого вида: расписание, ворота отчёта,
+     * открытие приложения, Google-таблица) — портал пропущен в этом тике БЕЗ
+     * записи попытки: следующий минутный тик попробует снова.
+     */
+    private async refreshInLane(
+        domain: string,
+        intervalMin: number,
+        now: Date,
+    ): Promise<boolean> {
+        const result = await this.lane.tryRun(domain, async () => {
+            if (this.topUps.hasRunning(domain)) return false;
+            await this.refreshPortal(domain, intervalMin, now);
+            return true;
+        });
+        const done = result.ran && result.value;
+        if (!done) {
+            this.logger.debug(
+                `${KPI_DIGEST_LOG_TAG} ${domain}: фоновая полоса или дочитка хранилища заняты, обновление копии в этом тике пропущено`,
+            );
+        }
+        return done;
     }
 
     /** От дешёвого к дорогому: попытка старше интервала → окно часов → график. */

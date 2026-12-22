@@ -7,6 +7,8 @@ import { PortalSessionModule } from '@lib/auth';
 import { BxDepartmentModule } from '@lib/bx-department';
 import { PortalAppSettingsModule } from '@lib/portal-lib/store/app-settings';
 import { PortalWorkingHoursModule } from '@lib/portal-working-hours';
+import { PortalBackgroundLaneModule } from '../portal-background-lane';
+import { DayStoreLoadModule } from '../day-store/day-store-load.module';
 import { ReportModule } from '../report';
 import { DayStoreReportSourceModule } from '../day-store/day-store-report-source.module';
 import { KpiDigestController } from './controllers/digest.controller';
@@ -49,6 +51,8 @@ import { DigestBuildLockService } from './services/digest-build-lock.service';
         RedisModule,
         ReportModule,
         DayStoreReportSourceModule,
+        DayStoreLoadModule,
+        PortalBackgroundLaneModule,
         PortalAppSettingsModule,
         PortalWorkingHoursModule,
         PortalSessionModule,

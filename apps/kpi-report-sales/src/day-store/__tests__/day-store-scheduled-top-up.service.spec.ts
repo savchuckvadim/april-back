@@ -12,6 +12,10 @@ interface SetupOptions {
     /** Моменты последней удачной и неудачной дочитки за сегодня. */
     success?: Date | null;
     failure?: Date | null;
+    /** Фоновая полоса портала занята соседом. */
+    laneBusy?: boolean;
+    /** Сколько ждёт полёт дочитки (по умолчанию — готов сразу). */
+    flight?: () => Promise<unknown>;
 }
 
 const setup = (options: SetupOptions = {}) => {
@@ -32,11 +36,21 @@ const setup = (options: SetupOptions = {}) => {
             return Promise.resolve(at ? { attemptedAt: at } : null);
         }),
     };
-    const start = jest.fn(() => Promise.resolve({}));
+    const start = jest.fn(() =>
+        (options.flight ?? (() => Promise.resolve({})))(),
+    );
     const registry = { of: jest.fn(() => ({ start })) };
     const workingHours = {
         isWorkingTime: jest.fn((_domain: string, at: Date) =>
             Promise.resolve(options.working ? options.working(at) : true),
+        ),
+    };
+    const lane = {
+        tryRun: jest.fn(
+            async (_domain: string, work: () => Promise<unknown>) =>
+                options.laneBusy
+                    ? { ran: false }
+                    : { ran: true, value: await work() },
         ),
     };
     const service = new DayStoreScheduledTopUpService(
@@ -45,8 +59,9 @@ const setup = (options: SetupOptions = {}) => {
         syncs as never,
         registry as never,
         workingHours as never,
+        lane as never,
     );
-    return { service, start, registry, workingHours, modes };
+    return { service, start, registry, workingHours, modes, lane };
 };
 
 const minutesAgo = (minutes: number): Date =>
@@ -153,6 +168,45 @@ describe('DayStoreScheduledTopUpService (дочитка записей по ра
         const soon = setup({ working });
         expect(await soon.service.runDue(early)).toEqual([DOMAIN]);
         expect(soon.start).toHaveBeenCalledTimes(1);
+    });
+
+    it('запуск — под фоновой полосой портала, только вид «записи»', async () => {
+        const { service, lane, registry } = setup();
+        await service.runDue(NOW);
+        expect(lane.tryRun).toHaveBeenCalledWith(DOMAIN, expect.any(Function));
+        expect(registry.of).toHaveBeenCalledTimes(1);
+        expect(registry.of).toHaveBeenCalledWith('events');
+    });
+
+    it('полоса занята — портал пропущен в этом тике: дочитка не запущена, в запущенные не попал', async () => {
+        const { service, start } = setup({ laneBusy: true });
+        expect(await service.runDue(NOW)).toEqual([]);
+        expect(start).not.toHaveBeenCalled();
+    });
+
+    it('полоса держится до конца полёта дочитки', async () => {
+        let finish: () => void = () => undefined;
+        const events: string[] = [];
+        const { service, lane } = setup({
+            flight: () =>
+                new Promise(resolve => {
+                    events.push('полёт идёт');
+                    finish = () => resolve({});
+                }),
+        });
+        lane.tryRun.mockImplementation(async (_d, work) => {
+            const value = await work();
+            events.push('полоса снята');
+            return { ran: true, value };
+        });
+
+        const running = service.runDue(NOW);
+        await new Promise(resolve => setImmediate(resolve));
+        expect(events).toEqual(['полёт идёт']);
+
+        finish();
+        expect(await running).toEqual([DOMAIN]);
+        expect(events).toEqual(['полёт идёт', 'полоса снята']);
     });
 
     it('порталы идут по одному, сбой одного не мешает остальным', async () => {

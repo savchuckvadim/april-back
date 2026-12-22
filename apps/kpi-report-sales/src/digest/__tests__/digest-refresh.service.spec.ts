@@ -30,6 +30,10 @@ interface Options {
     working?: (at: Date) => boolean;
     /** Сбой чтения структуры отделов (ростер). */
     structureError?: Error;
+    /** Фоновая полоса портала занята соседом. */
+    laneBusy?: boolean;
+    /** Домены, по которым идёт дочитка хранилища (любого вида). */
+    topUpRunning?: string[];
 }
 
 const setup = (options: Options = {}) => {
@@ -74,6 +78,19 @@ const setup = (options: Options = {}) => {
                   }),
         ),
     };
+    const lane = {
+        tryRun: jest.fn(
+            async (_domain: string, work: () => Promise<unknown>) =>
+                options.laneBusy
+                    ? { ran: false }
+                    : { ran: true, value: await work() },
+        ),
+    };
+    const topUps = {
+        hasRunning: jest.fn((domain: string) =>
+            (options.topUpRunning ?? []).includes(domain),
+        ),
+    };
     const service = new DigestRefreshService(
         settings as never,
         partitions as never,
@@ -83,8 +100,10 @@ const setup = (options: Options = {}) => {
         {} as never,
         {} as never,
         {} as never,
+        lane as never,
+        topUps as never,
     );
-    return { service, partitions, workingHours };
+    return { service, partitions, workingHours, lane, topUps };
 };
 
 const minutesAgo = (minutes: number) =>
@@ -210,6 +229,63 @@ describe('DigestRefreshService (обновление готовой копии �
         expect(context?.callClass).toBe('background');
         expect(context?.source).toBe('cron:kpi-digest-refresh');
         expect(context?.awaitedByPerson).toBeUndefined();
+    });
+
+    it('проход портала — под его фоновой полосой (ключ по домену)', async () => {
+        const { service, lane } = setup();
+        await service.runDue(() => NOW);
+        expect(lane.tryRun).toHaveBeenCalledWith(A, expect.any(Function));
+    });
+
+    it('полоса занята — портал пропущен без записи попытки и без работы; следующий тик пробует снова', async () => {
+        const debug = jest
+            .spyOn(Logger.prototype, 'debug')
+            .mockImplementation(() => undefined);
+        const busy = setup({ laneBusy: true });
+        expect(await busy.service.runDue(() => NOW)).toEqual([]);
+        expect(busy.partitions.set).not.toHaveBeenCalled();
+        expect(initUseCase).not.toHaveBeenCalled();
+        expect(debug).toHaveBeenCalledWith(expect.stringContaining(A));
+
+        const next = setup();
+        expect(await next.service.runDue(() => NOW)).toEqual([A]);
+        debug.mockRestore();
+    });
+
+    it('идёт дочитка хранилища портала (любой вид) — пропуск без записи попытки, полоса при этом освобождается', async () => {
+        const debug = jest
+            .spyOn(Logger.prototype, 'debug')
+            .mockImplementation(() => undefined);
+        const { service, partitions, topUps, lane } = setup({
+            topUpRunning: [A],
+        });
+        let released = false;
+        lane.tryRun.mockImplementation(async (_d, work) => {
+            const value = await work();
+            released = true;
+            return { ran: true, value };
+        });
+
+        expect(await service.runDue(() => NOW)).toEqual([]);
+
+        expect(topUps.hasRunning).toHaveBeenCalledWith(A);
+        expect(partitions.set).not.toHaveBeenCalled();
+        expect(refreshToday).not.toHaveBeenCalled();
+        expect(released).toBe(true);
+        expect(debug).toHaveBeenCalledWith(expect.stringContaining(A));
+        debug.mockRestore();
+    });
+
+    it('у одного портала занято, у другого свободно — второй обновляется', async () => {
+        const { service, lane } = setup({
+            schedules: [
+                { domain: A, intervalMin: 15 },
+                { domain: B, intervalMin: 15 },
+            ],
+            topUpRunning: [A],
+        });
+        expect(await service.runDue(() => NOW)).toEqual([B]);
+        expect(lane.tryRun).toHaveBeenCalledTimes(2);
     });
 
     it('сбой структуры отделов не срывает обновление: пустой ростер, предупреждение', async () => {
