@@ -22,6 +22,7 @@ scrape_configs:
           - event-service:3000
           - kpi-report-sales:3000
           - kpi-report-service:3000
+          - bitrix-app-client:3000
 
   # Фронты (Next): метрики браузеров — первая загрузка, доставка отчётов,
   # прямые вызовы Битрикса (event_sales_*). Фронт живёт в своей сети
@@ -29,7 +30,7 @@ scrape_configs:
   # контейнер виден отсюда: общий docker-сеть или порт хоста
   # (${PORT_EVENT_SALES}). Раскомментируйте и подставьте адрес.
   # Это Next-фронт, а не Nest-бэк: правило «Host — одна метка» из @lib/metrics
-  # его не касается; для локальной отладки используйте адрес без точек (apps-host, см. ниже).
+  # его не касается, поэтому host.docker.internal здесь работает.
   # - job_name: 'front'
   #   metrics_path: /api/metrics
   #   static_configs:

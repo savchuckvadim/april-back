@@ -153,15 +153,14 @@ Host). Рабочий вариант — псевдоним без точек: �
 
 ### Проверка после выкладки
 
-1. Каждый публичный API-домен бэка (список собран из репозитория:
-   `.env.example`, `apps/*/.env.example`, README приложений, `infra/mirror-host`):
-   `api.pbx`, `api.bot`, `api.event-sales`, `api.konstructor` (`.april-app.ru`) —
-   ждём `404`. Если появится новый публичный домен — добавьте его в список.
+1. Каждый публичный API-домен бэка (полный список — `infra/mirror/scripts/dokploy-domains.sh`,
+   режим `prod`: `api.<short>.april-app.ru`, 12 приложений) — ждём `404`:
 
 ```bash
-for d in api.pbx api.bot api.event-sales api.konstructor; do
-  printf '%s ' "$d"
-  curl -s -o /dev/null -w '%{http_code}\n' "https://$d.april-app.ru/api/metrics"
+for d in back kpi-sales install kpi-service admin event-sales event-service \
+         konstructor rq pbx bot cabinet; do
+  printf '%s ' "api.$d"
+  curl -s -o /dev/null -w '%{http_code}\n' "https://api.$d.april-app.ru/api/metrics"
 done
 ```
 
@@ -173,4 +172,10 @@ curl -sk https://api.kpi-sales.april-app.ru/api/metrics -H 'Host: back'
 curl -s  http://api.kpi-sales.april-app.ru/api/metrics -H 'Host: back'
 ```
 
-3. В Prometheus (Status → Targets) все цели job `apps` — `up`.
+3. Цели job `apps` в Prometheus — `up` (их 12, включая `bitrix-app-client`).
+   UI Prometheus на проде наружу не опубликован, поэтому читать из контейнера
+   (или в Grafana Explore):
+
+```bash
+docker exec mono-prometheus wget -qO- 'http://localhost:9090/api/v1/query?query=up{job="apps"}'
+```

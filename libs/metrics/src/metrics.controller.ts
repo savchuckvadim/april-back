@@ -47,11 +47,8 @@ export class MetricsController extends PrometheusController {
         const reason: MetricsDenyReason | null = request
             ? getMetricsDenyReason(address, request.headers)
             : { kind: DENY_KINDS.noRequest, detail: '' };
-        if (!request || reason !== null) {
-            this.logDenied(
-                address,
-                reason ?? { kind: DENY_KINDS.noRequest, detail: '' },
-            );
+        if (reason !== null) {
+            this.logDenied(address, reason);
             // Тот же текст, что Nest отдаёт для несуществующего маршрута.
             throw new NotFoundException(
                 `Cannot ${request?.method ?? 'GET'} ${request?.url ?? ''}`,

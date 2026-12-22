@@ -138,5 +138,14 @@ describe('MetricsController', () => {
             }
             expect(warn).toHaveBeenCalledTimes(3);
         });
+
+        it('вызов без request -> 404 и один warn с причиной «нет запроса»', async () => {
+            const controller = new MetricsController();
+            const warn = spyWarn(controller);
+            await expect(controller.index(response)).rejects.toBeInstanceOf(
+                NotFoundException,
+            );
+            expect(warn).toHaveBeenCalledTimes(1);
+        });
     });
 });
