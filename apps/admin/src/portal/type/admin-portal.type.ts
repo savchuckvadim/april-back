@@ -1,59 +1,31 @@
-import { PrismaService } from '@/core';
-import {
-    agents,
-    Ai,
-    bitrix_apps,
-    bitrixlists,
-    btx_companies,
-    btx_contacts,
-    btx_deals,
-    btx_leads,
-    btx_rpas,
-    bx_rqs,
-    BxDocumentDeal,
-    callings,
-    Client,
-    deals,
-    departaments,
-    offer_zakupki_settings,
-    OfferTemplatePortal,
-    Portal,
-    portal_contracts,
-    portal_measure,
-    portal_region,
-    provider_currents,
-    smarts,
-    Template,
-    timezones,
-    Transcription,
-} from 'generated/prisma';
+import type { Prisma } from 'generated/prisma';
 
-export interface AdminPortalWithRelations extends Portal {
-    agents?: agents[];
+/**
+ * Колонки портала для карточки админки (GET admin/portals/:id).
+ *
+ * Только строка `portals` — ровно то, что уходит в AdminPortalResponseDto.
+ * Связанные таблицы (расшифровки, сделки, звонки, btx_* и т.п.) сюда
+ * не входят: раньше карточка тянула их целиком на каждый заход в портал,
+ * и пять открытий страницы съели 1,3 ГБ памяти приложения (21.12.2026).
+ * У каждой коллекции своя ручка в админке. Ключи интеграций (nest*Key,
+ * llmKey, onecKey) тоже не читаются — карточке они не нужны.
+ */
+export const ADMIN_PORTAL_ROW_SELECT = {
+    id: true,
+    domain: true,
+    key: true,
+    client_id: true,
+    C_REST_CLIENT_ID: true,
+    C_REST_CLIENT_SECRET: true,
+    C_REST_WEB_HOOK_URL: true,
+    number: true,
+    created_at: true,
+    updated_at: true,
+    member_id: true,
+    approval_status: true,
+} as const satisfies Prisma.PortalSelect;
 
-    client?: Client | null;
-    portal_measures?: portal_measure[] | null;
-    portal_smarts?: smarts[] | null;
-    portal_timezones?: timezones[] | null;
-    portal_contracts?: portal_contracts[] | null;
-    portal_regions?: portal_region[] | null;
-    portal_templates?: Template[] | null;
-
-    bitrix_apps?: bitrix_apps[] | null;
-    bitrixlists?: bitrixlists[] | null;
-    btx_companies?: btx_companies[] | null;
-    btx_contacts?: btx_contacts[] | null;
-    btx_deals?: btx_deals[] | null;
-    btx_leads?: btx_leads[] | null;
-    btx_rpas?: btx_rpas[] | null;
-    callings?: callings[] | null;
-    departaments?: departaments[] | null;
-    offerTemplatePortal?: OfferTemplatePortal[] | null;
-    offer_zakupki_settings?: offer_zakupki_settings[] | null;
-    provider_currents?: provider_currents[] | null;
-    bx_document_deals?: BxDocumentDeal[] | null;
-    deals?: deals[] | null;
-    ais?: Ai[] | null;
-    bx_rqs?: bx_rqs[] | null;
-    transcriptions?: Transcription[] | null;
-}
+/** Строка портала в объёме карточки админки. */
+export type AdminPortalRow = Prisma.PortalGetPayload<{
+    select: typeof ADMIN_PORTAL_ROW_SELECT;
+}>;
