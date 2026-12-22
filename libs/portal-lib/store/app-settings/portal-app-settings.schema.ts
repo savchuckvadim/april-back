@@ -49,6 +49,7 @@ import {
     REPORT_VIEW_TABLE_DEFAULTS,
     REPORT_VIEW_TABLE_HEADER_OPTIONS,
 } from './lib/report-view-table.const';
+import { DIGEST_REFRESH_INTERVAL } from './lib/digest-refresh.const';
 import {
     REPORT_DAY_STORE_MODE,
     REPORT_DAY_STORE_MODE_OPTIONS,
@@ -1438,6 +1439,25 @@ export const PORTAL_APP_SETTINGS_SCHEMA = {
                 'не считаются и при включённой настройке.',
             type: 'boolean',
             default: false,
+        }),
+        // Готовая копия сегодняшнего дайджеста (решение владельца 22.12.2026):
+        // фоновое обновление читает DigestRefreshService (kpi-report-sales).
+        digestRefreshIntervalMin: setting({
+            code: 'digest_refresh_interval_min',
+            name: 'Дайджест: обновлять готовую копию сегодняшнего дня в рабочее время, мин',
+            description:
+                'Работает при режиме хранилища «Отчёт из хранилища». В рабочее ' +
+                'время портала (и за час до его начала) сервер сам пересобирает ' +
+                'сегодняшний дайджест — записи, звонки, презентации, задачи и ' +
+                'просроченные задачи — не чаще, чем раз в указанное число минут, ' +
+                'и держит готовую копию: дайджест открывается сразу и показывает, ' +
+                'на какое время цифры. Допустимо от ' +
+                `${DIGEST_REFRESH_INTERVAL.min} до ${DIGEST_REFRESH_INTERVAL.max}; ` +
+                `по умолчанию ${DIGEST_REFRESH_INTERVAL.default}. 0 — не ` +
+                'обновлять по расписанию (останется сборка при открытии и ' +
+                'кнопка «Пересчитать»).',
+            type: 'number',
+            default: DIGEST_REFRESH_INTERVAL.default,
         }),
         // --- Вид разбора звонка (страница звонка и список «Разборы
         // звонков»): что сервер убирает из ответа при показе. Дефолты — как
