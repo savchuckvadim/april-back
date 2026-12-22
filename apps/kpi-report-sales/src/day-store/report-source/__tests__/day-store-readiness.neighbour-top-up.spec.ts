@@ -26,6 +26,7 @@ import {
     DAY_STORE_LOCK_RELEASE_SCRIPT,
     DayStoreLockService,
 } from '../../services/day-store-lock.service';
+import { DayStoreTopUpRegistry } from '../../services/day-store-top-up-registry.service';
 import {
     DAY_STORE_REPORT_KIND,
     DayStoreReadinessGate,
@@ -205,8 +206,10 @@ const setup = () => {
             new DayStoreReadinessGate(
                 portals as never,
                 syncs as never,
-                topUpOf('events') as never,
-                topUpOf('calls') as never,
+                new DayStoreTopUpRegistry(
+                    topUpOf('events') as never,
+                    topUpOf('calls') as never,
+                ),
                 locks,
             ),
     );
@@ -219,6 +222,7 @@ const setup = () => {
             to: today,
             historyDays: 0,
             now: new Date(),
+            asker: 'report',
         });
     return { redis, syncs, prepare, reads, today };
 };

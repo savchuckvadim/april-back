@@ -52,6 +52,7 @@ import {
 import {
     REPORT_DAY_STORE_MODE,
     REPORT_DAY_STORE_MODE_OPTIONS,
+    REPORT_DAY_STORE_TOP_UP_INTERVAL,
 } from './lib/report-day-store.const';
 import {
     REPORT_SHEET_BACKFILL_DAYS_LIMITS,
@@ -1315,6 +1316,23 @@ export const PORTAL_APP_SETTINGS_SCHEMA = {
             type: 'string',
             default: REPORT_DAY_STORE_MODE.off,
             options: REPORT_DAY_STORE_MODE_OPTIONS,
+        }),
+        reportDayStoreTopUpIntervalMin: setting({
+            code: 'report_day_store_top_up_interval_min',
+            name: 'Хранилище: как часто подтягивать свежие записи в рабочее время, мин',
+            description:
+                'Работает при режиме «Отчёт из хранилища». В рабочее время ' +
+                'портала (и за час до его начала) сервер сам подтягивает новые и ' +
+                'исправленные записи «ОП KPI» не чаще, чем раз в указанное ' +
+                'число минут, — отчёт тогда открывается быстро и не ждёт ' +
+                'Битрикс. Допустимо от ' +
+                `${REPORT_DAY_STORE_TOP_UP_INTERVAL.min} до ` +
+                `${REPORT_DAY_STORE_TOP_UP_INTERVAL.max}; по умолчанию ` +
+                `${REPORT_DAY_STORE_TOP_UP_INTERVAL.default}. 0 — по ` +
+                'расписанию не подтягивать (останется подтяжка при открытии ' +
+                'отчёта и ночная).',
+            type: 'number',
+            default: REPORT_DAY_STORE_TOP_UP_INTERVAL.default,
         }),
         // Запись KPI в Google-таблицу клиента (решение владельца 21.12.2026,
         // alfacentr: Дарья не заполняет свою таблицу руками). Пишем на НАШ

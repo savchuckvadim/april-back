@@ -11,7 +11,6 @@ import {
     KPI_SHEET_LOG_TAG,
     type KpiSheetOwnErrorCode,
 } from '@lib/kpi-sheet';
-import { DayStoreCallsTopUpService } from '../../day-store/calls/services/day-store-calls-top-up.service';
 import {
     DAY_STORE_CALLS_READY_GRACE_MS,
     DAY_STORE_CHECK_DUE_HISTORY_DAYS,
@@ -30,7 +29,7 @@ import {
     type DayStoreTopUpKind,
 } from '../../day-store/lib/day-store-top-up-trust.util';
 import { DayStoreLockService } from '../../day-store/services/day-store-lock.service';
-import { DayStoreTopUpService } from '../../day-store/services/day-store-top-up.service';
+import { DayStoreTopUpRegistry } from '../../day-store/services/day-store-top-up-registry.service';
 import { KpiSheetDeferredError } from '../lib/kpi-sheet-deferred.error';
 
 /** Можно ли верить хранилищу за день. */
@@ -108,7 +107,9 @@ const freshDays = (
  * 21.12, rows#0 и rows#3):
  *  - перечитка «Пересчитать» держит замок хранилища — запись откладывается
  *    (`KpiSheetDeferredError`): числа в хранилище ещё старые;
- *  - за запуск — одна дочитка записей (правки прошлых записей), её исход —
+ *  - за запуск — одна дочитка записей (правки прошлых записей; через общий
+ *    реестр полётов — присоединяется к идущей дочитке отчёта или
+ *    расписания), её исход —
  *    по общему правилу `topUpVerdict` (partial, deferred, error, locked —
  *    не верим; throttled — только если последняя попытка удачна);
  *    хранилище занято — отложить;
@@ -128,8 +129,7 @@ export class KpiSheetReadinessService {
 
     constructor(
         private readonly syncs: KpiDaySyncRepository,
-        private readonly topUps: DayStoreTopUpService,
-        private readonly callsTopUps: DayStoreCallsTopUpService,
+        private readonly topUps: DayStoreTopUpRegistry,
         private readonly locks: DayStoreLockService,
     ) {}
 
@@ -171,7 +171,7 @@ export class KpiSheetReadinessService {
             portalId,
             today,
             DAY_STORE_TOP_UP_KIND.events,
-            await this.topUps.topUp(domain, { noLockWait: true }),
+            await this.topUps.of(DAY_STORE_TOP_UP_KIND.events).start(domain),
         );
         const callsToday = days.includes(today)
             ? (await this.distrust(
@@ -179,7 +179,9 @@ export class KpiSheetReadinessService {
                   portalId,
                   today,
                   DAY_STORE_TOP_UP_KIND.calls,
-                  await this.callsTopUps.topUp(domain, { noLockWait: true }),
+                  await this.topUps
+                      .of(DAY_STORE_TOP_UP_KIND.calls)
+                      .start(domain),
               )) === null
             : false;
         const fresh = freshDays(events, portalHourStart(domain, today, 0));

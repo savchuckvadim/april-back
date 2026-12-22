@@ -49,3 +49,29 @@ export const resolveReportDayStoreMode = (
 /** Хранилище наполняется (режим не off). */
 export const isReportDayStoreEnabled = (mode: ReportDayStoreMode): boolean =>
     mode !== REPORT_DAY_STORE_MODE.off;
+
+/**
+ * Как часто подтягивать свежие записи «ОП KPI» в рабочее время (настройка
+ * kpi-sales `report_day_store_top_up_interval_min`, решение владельца
+ * 22.12.2026), минут: 0 — выключено, иначе от 5 до 60; по умолчанию 10.
+ */
+export const REPORT_DAY_STORE_TOP_UP_INTERVAL = {
+    off: 0,
+    default: 10,
+    min: 5,
+    max: 60,
+} as const;
+
+/** Значение настройки → минуты; пусто и мусор — 10, 0 — выключено, остальное в пределах 5–60. */
+export const resolveReportDayStoreTopUpIntervalMin = (
+    value: unknown,
+): number => {
+    const limits = REPORT_DAY_STORE_TOP_UP_INTERVAL;
+    if (value === null || value === undefined || value === '') {
+        return limits.default;
+    }
+    const minutes = Number(value);
+    if (!Number.isFinite(minutes)) return limits.default;
+    if (minutes <= limits.off) return limits.off;
+    return Math.min(limits.max, Math.max(limits.min, Math.round(minutes)));
+};

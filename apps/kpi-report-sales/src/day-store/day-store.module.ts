@@ -1,11 +1,15 @@
 import { Module } from '@nestjs/common';
 import { PBXModule } from '@/modules/pbx/pbx.module';
 import { QueueModule } from '@/modules/queue/queue.module';
+import { PortalWorkingHoursModule } from '@lib/portal-working-hours';
 import { RedisModule } from '@/core/redis/redis.module';
 import { BxDepartmentModule } from '@lib/bx-department';
 import { KpiDayStoreModule } from '@lib/kpi-day-store';
 import { ReportModule } from '../report/report.module';
 import { DayStoreNightlyScheduler } from './cron/day-store-nightly.scheduler';
+import { DayStoreTopUpScheduler } from './cron/day-store-top-up.scheduler';
+import { DayStoreAppOpenListener } from './listeners/day-store-app-open.listener';
+import { DayStoreScheduledTopUpService } from './services/day-store-scheduled-top-up.service';
 import { DayStoreCheckDispatchModule } from './day-store-check-dispatch.module';
 import { DayStoreLoadModule } from './day-store-load.module';
 import { DayStoreQueueProcessor } from './queue/day-store.processor';
@@ -45,6 +49,7 @@ import { DayStoreSelfCheckService } from './services/day-store-self-check.servic
         DayStoreLoadModule,
         DayStoreCheckDispatchModule,
         ReportModule,
+        PortalWorkingHoursModule,
     ],
     providers: [
         DayStoreCheckService,
@@ -53,6 +58,9 @@ import { DayStoreSelfCheckService } from './services/day-store-self-check.servic
         DayStoreNightlyService,
         DayStoreQueueProcessor,
         DayStoreNightlyScheduler,
+        DayStoreScheduledTopUpService,
+        DayStoreTopUpScheduler,
+        DayStoreAppOpenListener,
     ],
 })
 export class DayStoreModule {}

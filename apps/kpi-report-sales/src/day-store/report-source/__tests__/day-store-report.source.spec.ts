@@ -75,6 +75,7 @@ describe('DayStoreReportSource', () => {
             to: '2026-12-10',
             historyDays: 90,
             now: NOW,
+            asker: 'report',
         });
         const query = {
             portalId: 1n,
@@ -298,6 +299,8 @@ describe('DayStoreReportSource', () => {
                 to: '2026-12-14',
                 historyDays: 0,
                 now: NOW,
+                // Дайджест ждёт дочитку коротко.
+                asker: 'digest',
             });
             expect(calls.findDayHours).toHaveBeenCalledWith(1n, '2026-12-14');
             expect(hours).toEqual([{ day: '2026-12-14', hour: 10, userId: 7 }]);
