@@ -64,10 +64,32 @@ VendorSettingsModule). Правка в админке действует без 
 Запись без `external_id` или `pay_url` пропускается с warn; `AprilConnectBadResponseError` только если
 нет `items` или в непустом списке нет ни одной годной записи.
 
+## Проверка здоровья сервера
+
+`AprilConnectHealthClient.check()` опрашивает параллельно `GET /api/health` (жив и принял ключ,
+без БД и ЮKassa) и `GET /api/ready` (настройки магазина, БД, ЮKassa для домена) с тем же
+`X-API-Key` и возвращает плоский отчёт `AprilConnectHealthReport`. Метод никогда не бросает:
+сбой — `ok: false` и причина по-русски. Ключа нет — запросов нет, `configured: false`.
+
+- Истина — HTTP-код. `/api/ready` отвечает 503 с тем же телом, если упала любая проверка: это
+  законный ответ, тело разбирается, повтора нет. 401/403 — «сервер не принял ключ».
+- Повторы: до 3 попыток на сеть, таймаут, 5xx и 429. Попытка health до 5 с (всего ~12 с),
+  ready до 10 с (всего ~22 с).
+- Тело разбирается терпимо (`src/health.response.ts`): `checks` — словарь или список, у проверки
+  имя, флаг `ok` (или статус строкой) и пояснение `detail`/`error`/`message` до 200 знаков; без
+  поля `checks` проверки ищутся на верхнем уровне. Мусор даёт пустой список.
+- В отчёте только хост сервера; ключ, присланный сервером эхом, заменяется на `***`.
+
+Потребители: кнопка в админке (`POST admin/vendor-settings/april-connect/check`) и крон
+конструктора `konstructor-april-connect-health` (раз в день в 09:00 МСК, при сбое — тревога в
+Telegram). Типы ответов сервера пока ручные (`src/health.types.ts`): пути уже в выборке
+контракта, после `npm run april-connect:contract` сверить разбор со сгенерированными типами.
+
 ## Контракт и обновление типов
 
 - `openapi/pay.openapi.json` — копия нужной части схемы сервера
-  (`POST /api/pay/links/batch` и вебхук `payment.succeeded`). Полная схема:
+  (`POST /api/pay/links/batch`, вебхук `payment.succeeded`; `GET /api/health` и `GET /api/ready`
+  берутся, если описаны в схеме сервера). Полная схема:
   `https://april-garant.ru/openapi.json` — закрыта фильтром по IP (Tailscale
   Exit Node `april-garant-beget`) и Basic Auth, поэтому в сборке не участвует.
 - `src/generated/pay-api.generated.ts` — типы из неё, руками не править.

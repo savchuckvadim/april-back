@@ -7,6 +7,13 @@ export type JsonObject = { [key: string]: unknown };
 
 /** Путь API, который нужен клиенту. */
 export const PAY_CONTRACT_PATH = '/api/pay/links/batch';
+/**
+ * Пути проверки здоровья (src/health.client.ts). Берутся, если есть в схеме:
+ * сервер может прятать служебные пути из документации, и команда из-за
+ * этого падать не должна. Пока их нет в копии, типы ответа ручные
+ * (src/health.types.ts).
+ */
+export const HEALTH_CONTRACT_PATHS = ['/api/health', '/api/ready'] as const;
 /** Схема тела вебхука, нужна всегда (даже если вебхук в схеме не описан). */
 export const PAY_WEBHOOK_SCHEMA = 'PaymentSucceededWebhookPayload';
 
@@ -61,11 +68,13 @@ function collectSecurityNames(value: unknown, into: Set<string>): void {
 }
 
 /**
- * Нужная клиенту часть полной схемы: путь /api/pay/links/batch, вебхук
+ * Нужная клиенту часть полной схемы: путь /api/pay/links/batch, пути
+ * проверки здоровья /api/health и /api/ready (если описаны), вебхук
  * payment.succeeded (если описан), все схемы, на которые они ссылаются
  * (транзитивно), и PaymentSucceededWebhookPayload. Порядок ключей
- * стабильный: разделы в фиксированном порядке, имена схем по алфавиту.
- * @throws Error в схеме нет нужного пути или схем
+ * стабильный: разделы в фиксированном порядке, пути — ссылки на оплату,
+ * затем health и ready, имена схем по алфавиту.
+ * @throws Error в схеме нет пути ссылок на оплату или схем
  */
 export function extractPayContract(full: unknown): JsonObject {
     const root = asObject(full, 'корень');
@@ -74,6 +83,10 @@ export function extractPayContract(full: unknown): JsonObject {
     if (!isObject(path)) {
         throw new Error(`В схеме нет пути ${PAY_CONTRACT_PATH}`);
     }
+    const picked: JsonObject = { [PAY_CONTRACT_PATH]: path };
+    for (const name of HEALTH_CONTRACT_PATHS) {
+        if (isObject(paths[name])) picked[name] = paths[name];
+    }
     const components = asObject(root.components, 'components');
     const allSchemas = asObject(components.schemas, 'components.schemas');
 
@@ -81,7 +94,7 @@ export function extractPayContract(full: unknown): JsonObject {
     const webhook = webhooks['payment.succeeded'];
 
     const wanted = new Set<string>([PAY_WEBHOOK_SCHEMA]);
-    collectRefs(path, wanted);
+    collectRefs(picked, wanted);
     collectRefs(webhook, wanted);
     const queue = [...wanted];
     while (queue.length > 0) {
@@ -104,7 +117,7 @@ export function extractPayContract(full: unknown): JsonObject {
     for (const name of [...wanted].sort()) schemas[name] = allSchemas[name];
 
     const securityNames = new Set<string>();
-    collectSecurityNames(path, securityNames);
+    collectSecurityNames(picked, securityNames);
     const allSecurity = isObject(components.securitySchemes)
         ? components.securitySchemes
         : {};
@@ -118,13 +131,19 @@ export function extractPayContract(full: unknown): JsonObject {
     const result: JsonObject = {
         openapi: root.openapi,
         info: root.info,
-        paths: { [PAY_CONTRACT_PATH]: path },
+        paths: picked,
     };
     if (webhook !== undefined) {
         result.webhooks = { 'payment.succeeded': webhook };
     }
     result.components = { schemas, securitySchemes };
     return result;
+}
+
+/** Пути проверки здоровья, которых нет в выделенной части схемы. */
+export function missingHealthPaths(contract: JsonObject): string[] {
+    const paths = isObject(contract.paths) ? contract.paths : {};
+    return HEALTH_CONTRACT_PATHS.filter(name => !isObject(paths[name]));
 }
 
 /** Одно отличие: путь в схеме и что было и стало (коротко). */
