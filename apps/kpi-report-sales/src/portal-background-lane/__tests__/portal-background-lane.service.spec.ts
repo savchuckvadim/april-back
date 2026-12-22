@@ -21,6 +21,8 @@ interface Options {
     evalError?: Error;
     /** Есть метка «ждёт очереди» (exists вернёт 1). */
     waiter?: boolean;
+    /** Сбой снятия метки «ждёт» (del бросает). */
+    delError?: Error;
 }
 
 const setup = (options: Options = {}) => {
@@ -37,7 +39,11 @@ const setup = (options: Options = {}) => {
             : Promise.resolve(1),
     );
     const exists = jest.fn(() => Promise.resolve(options.waiter ? 1 : 0));
-    const del = jest.fn(() => Promise.resolve(1));
+    const del = jest.fn(() =>
+        options.delError
+            ? Promise.reject(options.delError)
+            : Promise.resolve(1),
+    );
     const redis = {
         getClient: () => ({ set, eval: evalScript, exists, del }),
     };
@@ -205,6 +211,33 @@ describe('PortalBackgroundLaneService (фоновая полоса портал�
         const plain = setup();
         await plain.service.tryRun(DOMAIN, () => Promise.resolve(1));
         expect(plain.del).not.toHaveBeenCalled();
+    });
+
+    it('сбой снятия метки «ждёт» — предупреждение, работа идёт, полоса снята своим токеном', async () => {
+        const warn = jest
+            .spyOn(Logger.prototype, 'warn')
+            .mockImplementation(() => undefined);
+        const { service, evalScript, set } = setup({
+            delError: new Error('нет связи'),
+        });
+        const work = jest.fn(() => Promise.resolve(5));
+
+        const result = await service.tryRun(DOMAIN, work, {
+            queueIfBusy: true,
+        });
+
+        expect(result).toEqual({ ran: true, value: 5 });
+        expect(work).toHaveBeenCalledTimes(1);
+        expect(warn).toHaveBeenCalledWith(
+            expect.stringContaining('метка ожидания'),
+        );
+        const token = set.mock.calls[0][1];
+        expect(evalScript).toHaveBeenCalledWith(
+            PORTAL_LANE_RELEASE_SCRIPT,
+            1,
+            KEY,
+            token,
+        );
     });
 
     it('предельный срок удержания: через час продление прекращается с предупреждением', async () => {

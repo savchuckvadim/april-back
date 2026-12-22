@@ -95,14 +95,27 @@ export class PortalBackgroundLaneService implements OnModuleDestroy {
             }
             return { ran: false };
         }
-        if (options.queueIfBusy) await client.del(waiterKey);
+        // Всё после взятия полосы — под try/finally: на любом пути снимаем её своим токеном.
         this.active.set(key, token);
-        const timer = this.renew(key, token);
+        let timer: ReturnType<typeof setInterval> | undefined;
         try {
+            if (options.queueIfBusy) await this.clearWaiter(waiterKey);
+            timer = this.renew(key, token);
             return { ran: true, value: await work() };
         } finally {
-            clearInterval(timer);
+            if (timer) clearInterval(timer);
             await this.release(key, token);
+        }
+    }
+
+    /** Снять метку ожидания; сбой Redis — предупреждение (метка истечёт сама), работа продолжается. */
+    private async clearWaiter(waiterKey: string): Promise<void> {
+        try {
+            await this.redisService.getClient().del(waiterKey);
+        } catch (error) {
+            this.logger.warn(
+                `метка ожидания ${waiterKey} не снята (истечёт сама): ${(error as Error).message}`,
+            );
         }
     }
 
