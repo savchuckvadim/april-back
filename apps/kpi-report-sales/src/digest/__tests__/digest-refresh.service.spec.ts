@@ -47,7 +47,7 @@ const setup = (options: Options = {}) => {
         ),
     };
     const partitions = {
-        get: jest.fn((domain: string) =>
+        get: jest.fn<Promise<unknown>, [string, string?]>(domain =>
             Promise.resolve(state.get(domain) ?? null),
         ),
         set: jest.fn((domain: string, _key: string, data: unknown) => {
@@ -258,5 +258,31 @@ describe('DigestRefreshService (обновление готовой копии �
             superseded: unknown;
         };
         expect(typeof passed.superseded).toBe('function');
+    });
+
+    it('защита: пропуск записи, только если отметка по сегодняшнему дню портала новее начала прохода', async () => {
+        const { service, partitions } = setup();
+        await service.runDue(() => NOW);
+        const passed = initUseCase.mock.calls[0][2] as {
+            superseded: () => Promise<boolean>;
+        };
+        const stamps = new Map<string, number>();
+        partitions.get.mockImplementation((_d: string, key?: string) =>
+            Promise.resolve(
+                key !== undefined && stamps.has(key)
+                    ? { at: stamps.get(key) }
+                    : null,
+            ),
+        );
+
+        expect(await passed.superseded()).toBe(false);
+        // отметка по другому дню — не считается
+        stamps.set('recount:2026-12-21', NOW.getTime() + 1000);
+        expect(await passed.superseded()).toBe(false);
+        // отметка по сегодняшнему дню, но до начала прохода
+        stamps.set('recount:2026-12-22', NOW.getTime() - 1000);
+        expect(await passed.superseded()).toBe(false);
+        stamps.set('recount:2026-12-22', NOW.getTime() + 1000);
+        expect(await passed.superseded()).toBe(true);
     });
 });

@@ -26,6 +26,13 @@ export const KPI_DIGEST_REFRESH_TICK_SLACK_MS = 30 * 1000;
  */
 export const KPI_DIGEST_REFRESH_REUSE_MS = 3 * 60 * 1000;
 
+/**
+ * Запас на длительность сборки для порталов без живого фона: метки частей
+ * (builtAt/computedAt) ставятся в начале сборки, а срок жизни записи в кэше
+ * считается от её конца. Без запаса копия отвергалась бы раньше обычного TTL.
+ */
+export const KPI_DIGEST_BUILD_MARGIN_MS = 3 * 60 * 1000;
+
 /** Состояние попытки обновления портала (кластерное, AppCache). */
 export const KPI_DIGEST_REFRESH_STATE_KEY = 'refresh:last' as const;
 export const KPI_DIGEST_REFRESH_STATE_TTL_SECONDS = 24 * 60 * 60;

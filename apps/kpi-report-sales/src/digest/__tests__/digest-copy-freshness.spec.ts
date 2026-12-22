@@ -1,7 +1,10 @@
 import { Logger } from '@nestjs/common';
 import { ETimeZone } from '@lib/shared/lib/date';
 import type { IBitrixBatchResponseResult } from '@/modules/bitrix/core/interface/bitrix-api-http.intterface';
-import { KPI_DIGEST_COPY_MIN_MAX_AGE_MS } from '../constants/digest-refresh.const';
+import {
+    KPI_DIGEST_BUILD_MARGIN_MS,
+    KPI_DIGEST_COPY_MIN_MAX_AGE_MS,
+} from '../constants/digest-refresh.const';
 import {
     digestCopyMaxAgeMs,
     digestFreshSince,
@@ -41,14 +44,17 @@ describe('digestCopyMaxAgeMs / digestFreshSince', () => {
         ).toEqual({ parts: undefined, tasks: undefined });
     });
 
-    it('открытый день без копии — буферы частей (120 с) и задач (300 с) раздельно', () => {
+    it('открытый день без копии — буферы частей (120 с) и задач (300 с) раздельно, плюс запас на сборку', () => {
         expect(
             digestFreshSince({
                 closedDay: false,
                 nowMs: 1_000_000,
                 keepToday: false,
             }),
-        ).toEqual({ parts: 1_000_000 - 120_000, tasks: 1_000_000 - 300_000 });
+        ).toEqual({
+            parts: 1_000_000 - 120_000 - KPI_DIGEST_BUILD_MARGIN_MS,
+            tasks: 1_000_000 - 300_000 - KPI_DIGEST_BUILD_MARGIN_MS,
+        });
     });
 
     it('открытый день с копией — предельный возраст для обоих', () => {
@@ -173,7 +179,7 @@ describe('свежесть частей при открытии человеко
         return useCase.generate(digestFilters(['42']), { now, ...options });
     };
 
-    it('без фона: задачи 4 мин берутся из кэша, 6 мин пересобираются (как TTL 300 с)', async () => {
+    it('без фона: задачи 4 мин берутся из кэша, 9 мин пересобираются (TTL 300 с + запас на сборку)', async () => {
         const { useCase, getList } = await setup();
         await generate(useCase, NOW);
         const built = getList.mock.calls.length;
@@ -182,17 +188,17 @@ describe('свежесть частей при открытии человеко
         await generate(useCase, at(4));
         expect(getList.mock.calls.length).toBe(built);
 
-        await generate(useCase, at(6));
+        await generate(useCase, at(9));
         expect(getList.mock.calls.length).toBeGreaterThan(built);
     });
 
-    it('без фона: части дня старше 120 с пересобираются, задачи 2-4 мин — нет', async () => {
+    it('без фона: части дня старше 120 с + запас пересобираются, задачи 6 мин — нет', async () => {
         const { useCase, api, getList } = await setup();
         await generate(useCase, NOW);
         const apiCalls = api.call.mock.calls.length;
         const taskCalls = getList.mock.calls.length;
 
-        await generate(useCase, at(3));
+        await generate(useCase, at(6));
 
         expect(api.call.mock.calls.length).toBeGreaterThan(apiCalls);
         expect(getList.mock.calls.length).toBe(taskCalls);
@@ -277,6 +283,17 @@ describe('«данные на» (dataAsOf)', () => {
         const second = await run(useCase, at(20));
 
         expect(second.dataAsOf).toBe(NOW.toISOString());
+    });
+
+    it('без живого фона (keepToday=false) — null, даже если части из кэша', async () => {
+        const { useCase } = await setup();
+        withClock(NOW);
+        await useCase.generate(digestFilters(['42']), { now: NOW });
+        withClock(at(1));
+        const second = await useCase.generate(digestFilters(['42']), {
+            now: at(1),
+        });
+        expect(second.dataAsOf).toBeNull();
     });
 
     it('закрытый день — null, даже если части из кэша', async () => {

@@ -4,6 +4,7 @@
  */
 import {
     KPI_DIGEST_COPY_MAX_AGE_INTERVALS,
+    KPI_DIGEST_BUILD_MARGIN_MS,
     KPI_DIGEST_COPY_MIN_MAX_AGE_MS,
 } from '../constants/digest-refresh.const';
 import { KPI_DIGEST_OPEN_DAY_TTL_SECONDS } from '../constants/digest.const';
@@ -27,7 +28,8 @@ export interface DigestFreshSince {
 /**
  * Закрытый день — без порога. Открытый: с копией (живой фон) обе группы по
  * предельному возрасту; без неё — как у обычных TTL (части дня и задачи
- * отдельно), чтобы порталы без фона читали Битрикс не чаще прежнего.
+ * отдельно) плюс запас на длительность сборки: метки сборки — её начало, а
+ * TTL записи в кэше — от конца, поэтому свежую запись соседа не отвергаем.
  */
 export function digestFreshSince(input: {
     closedDay: boolean;
@@ -44,7 +46,13 @@ export function digestFreshSince(input: {
         return { parts: since, tasks: since };
     }
     return {
-        parts: input.nowMs - KPI_DIGEST_OPEN_DAY_TTL_SECONDS * 1000,
-        tasks: input.nowMs - KPI_DIGEST_TASKS_OPEN_DAY_TTL_SECONDS * 1000,
+        parts:
+            input.nowMs -
+            KPI_DIGEST_OPEN_DAY_TTL_SECONDS * 1000 -
+            KPI_DIGEST_BUILD_MARGIN_MS,
+        tasks:
+            input.nowMs -
+            KPI_DIGEST_TASKS_OPEN_DAY_TTL_SECONDS * 1000 -
+            KPI_DIGEST_BUILD_MARGIN_MS,
     };
 }

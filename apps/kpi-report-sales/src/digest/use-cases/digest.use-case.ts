@@ -177,14 +177,16 @@ export class DigestUseCase {
             listId: this.fields.listId,
             warnings,
             generatedAt: new Date().toISOString(),
-            // Подпись только про сегодня и только по частям из кэша.
-            dataAsOf: closedDay
-                ? null
-                : digestCopyAsOf({
-                      parts,
-                      tasks: section.tasks,
-                      startedAt: now.getTime(),
-                  }),
+            // Подпись только про сегодня, только при готовой копии (живой
+            // фон) и только по частям из кэша.
+            dataAsOf:
+                closedDay || !keepToday
+                    ? null
+                    : digestCopyAsOf({
+                          parts,
+                          tasks: section.tasks,
+                          startedAt: now.getTime(),
+                      }),
         });
         await this.writeResult(date, filters, report);
         this.logger.log(
