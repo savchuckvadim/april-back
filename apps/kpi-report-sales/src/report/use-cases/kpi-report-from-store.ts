@@ -1,4 +1,5 @@
 import { Logger } from '@nestjs/common';
+import type { DayStoreGateWait } from '../../day-store/constants/day-store-gate.const';
 import type {
     DayStoreEventsQuery,
     DayStoreReportQuery,
@@ -36,6 +37,8 @@ export interface KpiReportFromStoreInput {
      * перечитывается джобой своей очереди.
      */
     forceRefresh: boolean;
+    /** Сколько ждать идущую дочитку; не задано — коротко (HTTP). */
+    topUpWait?: DayStoreGateWait;
     /**
      * «Просрочено (задачи)» — по-прежнему живой запрос в Битрикс; идёт
      * параллельно с воротами и строками хранилища (`KpiTasksOverdueFlight`).
@@ -98,6 +101,7 @@ export class KpiReportFromStore {
                 ? dueActionCodes(plan)
                 : null,
             now: input.now,
+            topUpWait: input.topUpWait,
         });
         if (!facts) return null;
         const overdue = await overdueRead;

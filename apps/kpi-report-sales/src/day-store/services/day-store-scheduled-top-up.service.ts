@@ -3,10 +3,15 @@ import {
     KpiDaySyncRepository,
     KpiDayStorePortalResolver,
 } from '@lib/kpi-day-store';
+import { runAsBackground } from '@lib/core';
 import { PortalWorkingHoursService } from '@lib/portal-working-hours';
-import { DAY_STORE_TOP_UP_LEAD_MS } from '../constants/day-store-gate.const';
+import {
+    DAY_STORE_TOP_UP_CALENDAR_CALL_SOURCE,
+    DAY_STORE_TOP_UP_LEAD_MS,
+    DAY_STORE_TOP_UP_WINDOW,
+} from '../constants/day-store-gate.const';
 import { DAY_STORE_LOG_TAG } from '../constants/day-store.const';
-import { portalToday } from '../lib/day-store-clock.util';
+import { portalHourOf, portalToday } from '../lib/day-store-clock.util';
 import {
     DAY_STORE_TOP_UP_KIND,
     readTopUpAttempts,
@@ -16,9 +21,19 @@ import { DayStoreTopUpRegistry } from './day-store-top-up-registry.service';
 
 const MINUTE_MS = 60 * 1000;
 
+/** Местное время портала внутри грубого окна расписания. */
+const inCoarseWindow = (domain: string, now: Date): boolean => {
+    const { hour } = portalHourOf(domain, now);
+    return (
+        hour >= DAY_STORE_TOP_UP_WINDOW.fromHour &&
+        hour < DAY_STORE_TOP_UP_WINDOW.toHour
+    );
+};
+
 /**
  * Дочитка записей по расписанию (решение владельца 22.12.2026): порталам в
- * режиме `on` в рабочее время (и за час до его начала) раз в N минут
+ * режиме `on` в рабочее время (и за час до его начала; грубо — 05:00–23:00
+ * по поясу портала) раз в N минут
  * (настройка портала, 0 — выключено) подтягиваются свежие записи, чтобы
  * отчёт, открытый утром, не ждал дочитку. Идёт через общий реестр полётов
  * (отчёт присоединяется к идущей дочитке), не через очередь хранилища.
@@ -58,17 +73,41 @@ export class DayStoreScheduledTopUpService {
         return launched;
     }
 
-    /** Рабочее время (или час до него) и последняя попытка старше интервала. */
+    /**
+     * От дешёвого к дорогому: последняя попытка старше интервала (база) →
+     * местный час в грубом окне (без Битрикса) → рабочее время сейчас или
+     * через час (календарь Битрикса, фоновым классом).
+     */
     private async isDue(
         domain: string,
         intervalMin: number,
         now: Date,
     ): Promise<boolean> {
-        const soon = new Date(now.getTime() + DAY_STORE_TOP_UP_LEAD_MS);
-        const active =
-            (await this.workingHours.isWorkingTime(domain, now)) ||
-            (await this.workingHours.isWorkingTime(domain, soon));
-        if (!active) return false;
+        if (!(await this.attemptIsOld(domain, intervalMin, now))) return false;
+        if (!inCoarseWindow(domain, now)) return false;
+        return this.isActive(domain, now);
+    }
+
+    /** Рабочее время или час до него — вопрос календарю идёт фоновым классом. */
+    private isActive(domain: string, now: Date): Promise<boolean> {
+        return runAsBackground(
+            DAY_STORE_TOP_UP_CALENDAR_CALL_SOURCE,
+            async () => {
+                const soon = new Date(now.getTime() + DAY_STORE_TOP_UP_LEAD_MS);
+                return (
+                    (await this.workingHours.isWorkingTime(domain, now)) ||
+                    (await this.workingHours.isWorkingTime(domain, soon))
+                );
+            },
+        );
+    }
+
+    /** Последняя попытка (удачная или нет) старше интервала. */
+    private async attemptIsOld(
+        domain: string,
+        intervalMin: number,
+        now: Date,
+    ): Promise<boolean> {
         const portalId = await this.portals.requirePortalId(domain);
         const attempts = await readTopUpAttempts(
             this.syncs,

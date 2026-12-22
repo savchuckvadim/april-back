@@ -16,8 +16,9 @@ import {
 } from '../day-store-readiness.gate';
 
 /**
- * Ворота: отчёт ждёт идущую дочитку до 180 с и не пересчитывает месяц из
- * Битрикса, дайджест — как раньше (22.12.2026, решение владельца).
+ * Ворота: очередь отчёта (wait=long) ждёт идущую дочитку до 180 с и не
+ * пересчитывает месяц из Битрикса; HTTP, дайджест и всё остальное
+ * (wait=short) — как раньше: 20 с, закрытый период 90 с (22.12.2026).
  */
 const DOMAIN = 'april-garant.bitrix24.ru';
 const NOW = new Date('2026-12-14T12:00:00Z');
@@ -85,7 +86,7 @@ const input = (
     to: TODAY,
     historyDays: 0,
     now: NOW,
-    asker: 'report',
+    wait: 'long',
     ...overrides,
 });
 
@@ -134,10 +135,67 @@ describe('DayStoreReadinessGate: ожидание дочитки отчётом'
         });
     });
 
+    it('short: закрытый период ждёт, как раньше, 90 с', async () => {
+        jest.useFakeTimers({ now: NOW });
+        const { gate } = setup();
+        const pending = gate.prepare(
+            input({ wait: 'short', to: '2026-12-10' }),
+        );
+        await jest.advanceTimersByTimeAsync(90_000);
+        expect(await pending).toEqual({
+            ready: false,
+            reason: 'дочитка идёт дольше 90 с — досчитает в фоне',
+        });
+    });
+
+    it('short при занятом замке и короткой соседке: одно ожидание, причина «занято»', async () => {
+        const { gate, eventsTopUp, holder } = setup();
+        holder.value = holderOf(DAY_STORE_LOCK_KIND.topUp);
+        eventsTopUp.topUp.mockResolvedValue(
+            result(DAY_STORE_SYNC_OUTCOME.busy, 'идёт загрузка'),
+        );
+        expect(await gate.prepare(input({ wait: 'short' }))).toEqual({
+            ready: false,
+            reason: 'идёт загрузка',
+        });
+        expect(eventsTopUp.topUp).toHaveBeenCalledTimes(1);
+    });
+
+    it('соседка отпустила замок до проверки (держателя нет): повтор, а не уход в Битрикс', async () => {
+        jest.useFakeTimers({ now: NOW });
+        const { gate, eventsTopUp, holder } = setup();
+        holder.value = null;
+        eventsTopUp.topUp
+            .mockResolvedValueOnce(result(DAY_STORE_SYNC_OUTCOME.busy))
+            .mockResolvedValueOnce(result(DAY_STORE_SYNC_OUTCOME.throttled));
+        const pending = gate.prepare(input());
+        await jest.advanceTimersByTimeAsync(1_000);
+        expect(await pending).toEqual({
+            ready: false,
+            reason: 'дочитки за сегодня ещё не было',
+        });
+        expect(eventsTopUp.topUp).toHaveBeenCalledTimes(2);
+    });
+
+    it('замок «мигает» (занято, держателя нет) — повторов не больше двух, потом «идёт загрузка»', async () => {
+        jest.useFakeTimers({ now: NOW });
+        const { gate, eventsTopUp } = setup();
+        eventsTopUp.topUp.mockResolvedValue(
+            result(DAY_STORE_SYNC_OUTCOME.busy),
+        );
+        const pending = gate.prepare(input());
+        await jest.advanceTimersByTimeAsync(5_000);
+        expect(await pending).toEqual({
+            ready: false,
+            reason: 'идёт загрузка',
+        });
+        expect(eventsTopUp.topUp).toHaveBeenCalledTimes(3);
+    });
+
     it('дайджест ждёт, как раньше: 20 с', async () => {
         jest.useFakeTimers({ now: NOW });
         const { gate } = setup();
-        const pending = gate.prepare(input({ asker: 'digest' }));
+        const pending = gate.prepare(input({ wait: 'short' }));
         await jest.advanceTimersByTimeAsync(20_000);
         expect(await pending).toEqual({
             ready: false,
@@ -160,7 +218,7 @@ describe('DayStoreReadinessGate: ожидание дочитки отчётом'
                 after(1_000, result(DAY_STORE_SYNC_OUTCOME.ok)),
             );
         const pending = gate.prepare(input());
-        await jest.advanceTimersByTimeAsync(16_000);
+        await jest.advanceTimersByTimeAsync(17_000);
         expect(await pending).toEqual({ ready: true, portalId: 1n });
         expect(eventsTopUp.topUp).toHaveBeenCalledTimes(2);
     });
@@ -172,7 +230,9 @@ describe('DayStoreReadinessGate: ожидание дочитки отчётом'
         eventsTopUp.topUp
             .mockResolvedValueOnce(result(DAY_STORE_SYNC_OUTCOME.busy))
             .mockResolvedValueOnce(result(DAY_STORE_SYNC_OUTCOME.throttled));
-        const outcome = await gate.prepare(input());
+        const pending = gate.prepare(input());
+        await jest.advanceTimersByTimeAsync(1_000);
+        const outcome = await pending;
         // Удачной дочитки за сегодня нет — перепроверка не верит.
         expect(outcome).toEqual({
             ready: false,

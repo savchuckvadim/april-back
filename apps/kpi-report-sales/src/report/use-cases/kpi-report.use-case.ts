@@ -44,6 +44,7 @@ import {
     KpiReportExtrasLoader,
     type KpiReportExtrasBitrix,
 } from './kpi-report-extras.loader';
+import type { DayStoreGateWait } from '../../day-store/constants/day-store-gate.const';
 import { KpiTasksOverdueFlight } from './kpi-tasks-overdue.flight';
 import {
     KpiReportFromStore,
@@ -58,6 +59,8 @@ export interface KpiReportRequest {
     forceRefresh?: boolean;
     /** Режим `on` (из задачи); не задан — читается из настройки портала. */
     dayStore?: boolean;
+    /** Сколько ждать идущую дочитку; не задано — коротко (HTTP). */
+    topUpWait?: DayStoreGateWait;
 }
 
 /**
@@ -163,6 +166,7 @@ export class ReportKpiUseCase {
                       plan,
                       now,
                       forceRefresh: request.forceRefresh === true,
+                      topUpWait: request.topUpWait,
                       tasksOverdue: () => overdue.start(),
                   })
                 : null;

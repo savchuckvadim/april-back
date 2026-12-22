@@ -222,7 +222,7 @@ const setup = () => {
             to: today,
             historyDays: 0,
             now: new Date(),
-            asker: 'report',
+            wait: 'long',
         });
     return { redis, syncs, prepare, reads, today };
 };

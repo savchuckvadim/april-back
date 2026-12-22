@@ -5,10 +5,12 @@ import {
     shiftIsoDay,
 } from '@lib/kpi-day-store';
 import {
-    DAY_STORE_GATE_ASKER,
+    DAY_STORE_GATE_RELEASED_RETRIES,
     DAY_STORE_GATE_REPORT_WAIT_MS,
+    DAY_STORE_GATE_RETRY_PAUSE_MS,
+    DAY_STORE_GATE_WAIT,
     gateWaitExpiredReason,
-    type DayStoreGateAsker,
+    type DayStoreGateWait,
 } from '../constants/day-store-gate.const';
 import {
     DAY_STORE_BUSY_REASON,
@@ -52,8 +54,8 @@ export interface DayStoreGateInput {
     /** Сколько дней ДО начала периода тоже должны быть готовы («К исполнению»). */
     historyDays: number;
     now: Date;
-    /** Кто спрашивает: отчёт ждёт дочитку долго, дайджест — коротко. */
-    asker: DayStoreGateAsker;
+    /** Сколько ждать дочитку: долго — только очередь отчёта, иначе коротко. */
+    wait: DayStoreGateWait;
 }
 
 export type DayStoreGateResult =
@@ -132,8 +134,8 @@ export class DayStoreReadinessGate {
      * сегодня не старше 15 минут — верим сразу (старше 5 или после неё
      * недавняя неудача — дочитка в фоне для следующего отчёта); свежей нет
      * — ждём дочитку (свою или идущую): отчёт до 180 с (любой период:
-     * полный счёт месяца из Битрикса тяжелее ожидания), дайджест до 20 с
-     * (закрытый день — 90 с); не успела — из Битрикса, она доходит в фоне. Неудача последней попытки меньше 5
+     * полный счёт месяца из Битрикса тяжелее ожидания; только очередь
+     * отчёта), остальные до 20 с (закрытый день — 90 с); не успела — из Битрикса, она доходит в фоне. Неудача последней попытки меньше 5
      * минут назад без удачной за 15 минут — не верим. Замок занят долгой
      * работой — «идёт загрузка» (в причине — кто держит).
      */
@@ -181,10 +183,11 @@ export class DayStoreReadinessGate {
 
     /**
      * Ждёт дочитку (свою или идущую) не дольше `waitMs`; не успела — null.
-     * Отчёт: замок держит соседняя КОРОТКАЯ дочитка (Google-таблица, сверка,
-     * расписание) — это не отказ, а повод ждать дальше в пределах того же
-     * срока (потом ворота перепроверят попытки); держит долгая работа — исход
-     * «занято» остаётся («идёт загрузка»). Дайджест — одно ожидание.
+     * `long`: замок держит соседняя КОРОТКАЯ дочитка (Google-таблица, сверка,
+     * расписание) или уже никто (соседка отпустила замок, пока мы смотрели) —
+     * это не отказ, а повод ждать дальше в пределах того же срока (потом
+     * ворота перепроверят попытки); держит долгая работа — исход «занято»
+     * остаётся («идёт загрузка»). `short` — одно ожидание.
      */
     private async awaitTopUp(
         input: DayStoreGateInput,
@@ -193,23 +196,30 @@ export class DayStoreReadinessGate {
         const flights = this.registry.of(input.kind);
         const deadline = Date.now() + waitMs;
         let result = await flights.within(input.domain, waitMs);
+        let releasedRetries = 0;
         while (
             result !== null &&
-            input.asker === DAY_STORE_GATE_ASKER.report &&
-            topUpVerdict(result.outcome) === DAY_STORE_TOP_UP_VERDICT.busy &&
-            (await this.shortNeighbourHolds(input.domain))
+            input.wait === DAY_STORE_GATE_WAIT.long &&
+            topUpVerdict(result.outcome) === DAY_STORE_TOP_UP_VERDICT.busy
         ) {
-            const left = deadline - Date.now();
+            const holder = await this.locks.holder(input.domain);
+            if (holder && !DAY_STORE_LOCK_SHORT_KINDS.includes(holder.kind)) {
+                break;
+            }
+            // Замок уже свободен — соседка отпустила его до проверки: повтор,
+            // но не бесконечный (замок не должен «мигать» все 180 с).
+            if (
+                !holder &&
+                ++releasedRetries > DAY_STORE_GATE_RELEASED_RETRIES
+            ) {
+                break;
+            }
+            const left = deadline - Date.now() - DAY_STORE_GATE_RETRY_PAUSE_MS;
             if (left <= 0) return null;
+            await pause(DAY_STORE_GATE_RETRY_PAUSE_MS);
             result = await flights.within(input.domain, left);
         }
         return result;
-    }
-
-    /** Замок записи держит короткая дочитка соседки. */
-    private async shortNeighbourHolds(domain: string): Promise<boolean> {
-        const holder = await this.locks.holder(domain);
-        return !!holder && DAY_STORE_LOCK_SHORT_KINDS.includes(holder.kind);
     }
 
     /**
@@ -238,17 +248,21 @@ export class DayStoreReadinessGate {
 }
 
 /**
- * Сколько ждать дочитку: отчёт — 180 с для любого периода; дайджест — как
+ * Сколько ждать дочитку: `long` — 180 с для любого периода; `short` — как
  * раньше: открытый день 20 с, закрытый 90 с.
  */
 const reportWaitMs = (input: DayStoreGateInput, today: string): number => {
-    if (input.asker === DAY_STORE_GATE_ASKER.report) {
+    if (input.wait === DAY_STORE_GATE_WAIT.long) {
         return DAY_STORE_GATE_REPORT_WAIT_MS;
     }
     return input.to < today
         ? DAY_STORE_REPORT_CLOSED_TOP_UP_MAX_WAIT_MS
         : DAY_STORE_REPORT_TOP_UP_WAIT_MS;
 };
+
+/** Короткая пауза между повторами ожидания (замок не опрашиваем вхолостую). */
+const pause = (ms: number): Promise<void> =>
+    new Promise(resolve => setTimeout(resolve, ms));
 
 /** Исход дочитки словами: день (если есть), исход, сообщение. */
 const describe = (result: DayStoreDayResult): string =>

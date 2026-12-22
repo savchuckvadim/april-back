@@ -357,7 +357,7 @@ describe('SalesKpiReportQueueProcessor (WS-события готовности)'
         expect(mockGenerateKpiReport).toHaveBeenCalledWith(
             expect.anything(),
             expect.any(Date),
-            { forceRefresh: true, dayStore: true },
+            { forceRefresh: true, dayStore: true, topUpWait: 'long' },
         );
         expect(dayStoreChecks.enqueueFromReport).not.toHaveBeenCalled();
     });
@@ -447,7 +447,7 @@ describe('SalesKpiReportQueueProcessor (WS-события готовности)'
 
         expect(mockCallingGet).toHaveBeenCalledWith(
             { domain: DOMAIN, filters: job.data.filters },
-            { forceRefresh: true, dayStore: false },
+            { forceRefresh: true, dayStore: false, topUpWait: 'long' },
         );
     });
 });

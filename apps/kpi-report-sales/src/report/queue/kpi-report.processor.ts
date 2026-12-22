@@ -24,6 +24,7 @@ import {
     DayStoreCheckDispatcher,
     type DayStoreReportForCheck,
 } from '../../day-store/services/day-store-check-dispatcher.service';
+import { DAY_STORE_GATE_WAIT } from '../../day-store/constants/day-store-gate.const';
 import { DayStoreReportSource } from '../../day-store/report-source/day-store-report.source';
 import { ReportPlansAttacher } from '../services/report-plans.attacher';
 
@@ -86,6 +87,7 @@ export class SalesKpiReportQueueProcessor {
             const data = await useCase.generateKpiReport(filters, new Date(), {
                 forceRefresh: job.data.forceRefresh === true,
                 dayStore: job.data.dayStore === true,
+                topUpWait: DAY_STORE_GATE_WAIT.long,
             });
             if (await recount.superseded()) return;
             await recount.finish();
@@ -151,6 +153,7 @@ export class SalesKpiReportQueueProcessor {
                 {
                     forceRefresh: job.data.forceRefresh === true,
                     dayStore: job.data.dayStore === true,
+                    topUpWait: DAY_STORE_GATE_WAIT.long,
                 },
             );
             if (await recount.superseded()) return;

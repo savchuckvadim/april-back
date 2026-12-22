@@ -1,3 +1,4 @@
+import { CALL_CLASS, getCallContext } from '@lib/core';
 import { DayStoreScheduledTopUpService } from '../services/day-store-scheduled-top-up.service';
 
 /** Москва (UTC+3): 12:00 UTC = 15:00 местного. */
@@ -95,6 +96,39 @@ describe('DayStoreScheduledTopUpService (дочитка записей по ра
         expect(await service.runDue(NOW)).toEqual([]);
         expect(start).not.toHaveBeenCalled();
         expect(workingHours.isWorkingTime).not.toHaveBeenCalled();
+    });
+
+    it('ночью (вне окна 05:00–23:00 по поясу портала) календарь не спрашиваем', async () => {
+        const { service, start, workingHours } = setup();
+        const lateNight = new Date('2026-12-22T21:30:00Z'); // 00:30 МСК
+        const earlyNight = new Date('2026-12-22T01:00:00Z'); // 04:00 МСК
+        expect(await service.runDue(lateNight)).toEqual([]);
+        expect(await service.runDue(earlyNight)).toEqual([]);
+        expect(workingHours.isWorkingTime).not.toHaveBeenCalled();
+        expect(start).not.toHaveBeenCalled();
+    });
+
+    it('свежая попытка — календарь не спрашиваем', async () => {
+        const { service, workingHours } = setup({ success: minutesAgo(3) });
+        expect(await service.runDue(NOW)).toEqual([]);
+        expect(workingHours.isWorkingTime).not.toHaveBeenCalled();
+    });
+
+    it('в окне и попытка старая — календарь спрашиваем', async () => {
+        const { service, workingHours } = setup({ success: minutesAgo(30) });
+        expect(await service.runDue(NOW)).toEqual([DOMAIN]);
+        expect(workingHours.isWorkingTime).toHaveBeenCalled();
+    });
+
+    it('календарь спрашиваем фоновым классом', async () => {
+        const { service, workingHours } = setup();
+        let seen: string | undefined;
+        workingHours.isWorkingTime.mockImplementation(() => {
+            seen = getCallContext().callClass;
+            return Promise.resolve(true);
+        });
+        await service.runDue(NOW);
+        expect(seen).toBe(CALL_CLASS.background);
     });
 
     it('нет порталов в режиме on — ничего', async () => {

@@ -75,7 +75,8 @@ describe('DayStoreReportSource', () => {
             to: '2026-12-10',
             historyDays: 90,
             now: NOW,
-            asker: 'report',
+            // Без явного выбора очереди ждём коротко (HTTP).
+            wait: 'short',
         });
         const query = {
             portalId: 1n,
@@ -92,6 +93,22 @@ describe('DayStoreReportSource', () => {
             events: [{ elementId: 1 }],
             planned: [{ elementId: 2 }],
         });
+    });
+
+    it('topUpWait: long (обработчик очереди) доходит до ворот', async () => {
+        const { source, gate } = setup();
+        await source.eventFacts({
+            domain: DOMAIN,
+            from: '2026-12-01',
+            to: '2026-12-10',
+            userIds: [7],
+            dueActionCodes: null,
+            now: NOW,
+            topUpWait: 'long',
+        });
+        expect(gate.prepare).toHaveBeenCalledWith(
+            expect.objectContaining({ wait: 'long' }),
+        );
     });
 
     it('хранилищу нельзя верить — null и строка в журнал «почему», база не читается', async () => {
@@ -300,7 +317,7 @@ describe('DayStoreReportSource', () => {
                 historyDays: 0,
                 now: NOW,
                 // Дайджест ждёт дочитку коротко.
-                asker: 'digest',
+                wait: 'short',
             });
             expect(calls.findDayHours).toHaveBeenCalledWith(1n, '2026-12-14');
             expect(hours).toEqual([{ day: '2026-12-14', hour: 10, userId: 7 }]);

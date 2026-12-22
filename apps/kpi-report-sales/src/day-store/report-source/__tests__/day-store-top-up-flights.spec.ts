@@ -4,7 +4,7 @@ import {
     runAsInteractive,
     type CallContext,
 } from '@lib/core/call-context';
-import { DAY_STORE_REPORT_TOP_UP_CALL_SOURCE } from '../../constants/day-store.const';
+import { DAY_STORE_TOP_UP_CALL_SOURCE } from '../../constants/day-store.const';
 import {
     DAY_STORE_SYNC_OUTCOME,
     type DayStoreDayResult,
@@ -50,7 +50,7 @@ describe('дочитка, запущенная отчётом, — всегда 
         expect(seen).toEqual([
             {
                 callClass: CALL_CLASS.background,
-                source: DAY_STORE_REPORT_TOP_UP_CALL_SOURCE,
+                source: DAY_STORE_TOP_UP_CALL_SOURCE,
             },
         ]);
     });
@@ -103,7 +103,7 @@ describe('дочитка, запущенная отчётом, — всегда 
             to: TODAY,
             historyDays: 0,
             now: NOW,
-            asker: 'report' as const,
+            wait: 'long' as const,
         };
 
         await runAsInteractive(

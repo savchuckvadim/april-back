@@ -7,12 +7,11 @@ import {
 } from '@lib/kpi-day-store';
 import { REPORT_DAY_STORE_MODE } from '@lib/portal-lib/store/app-settings';
 import {
-    DAY_STORE_GATE_ASKER,
-    type DayStoreGateAsker,
+    DAY_STORE_GATE_WAIT,
+    type DayStoreGateWait,
 } from '../constants/day-store-gate.const';
 import {
     DAY_STORE_CHECK_DUE_HISTORY_DAYS,
-    DAY_STORE_REPORT_LABEL,
     DAY_STORE_REPORT_LOG_TAG,
     type DayStoreReportLabel,
 } from '../constants/day-store.const';
@@ -38,6 +37,11 @@ export interface DayStoreReportQuery {
     now?: Date;
     /** Кто спрашивает — в строках журнала; не задано — вид источника. */
     label?: DayStoreReportLabel;
+    /**
+     * Сколько ждать идущую дочитку. Не задано — `short` (20 с, закрытый день
+     * 90 с); `long` (180 с) — только обработчик очереди отчёта.
+     */
+    topUpWait?: DayStoreGateWait;
 }
 
 /** Записи для отчёта: плюс коды действий «К исполнению» (нет колонок — null). */
@@ -240,7 +244,7 @@ export class DayStoreReportSource {
             to: query.to,
             historyDays,
             now: query.now ?? new Date(),
-            asker: askerOf(query.label),
+            wait: query.topUpWait ?? DAY_STORE_GATE_WAIT.short,
         });
         if (result.ready) return result.portalId;
         this.logger.log(
@@ -249,12 +253,6 @@ export class DayStoreReportSource {
         return null;
     }
 }
-
-/** Дайджест ждёт дочитку коротко, всё остальное — как отчёт. */
-const askerOf = (label: DayStoreReportLabel | undefined): DayStoreGateAsker =>
-    label === DAY_STORE_REPORT_LABEL.digest
-        ? DAY_STORE_GATE_ASKER.digest
-        : DAY_STORE_GATE_ASKER.report;
 
 /** Начало строки журнала отчёта: тег, портал, кто спрашивает, период. */
 const head = (query: DayStoreReportQuery, kind: DayStoreReportKind): string =>

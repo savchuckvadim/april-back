@@ -110,7 +110,7 @@ const input = (
     to: '2026-12-10',
     historyDays: 0,
     now: NOW,
-    asker: 'report',
+    wait: 'long',
     ...overrides,
 });
 
@@ -285,7 +285,7 @@ describe('DayStoreReadinessGate', () => {
             eventsTopUp.topUp.mockImplementation(never);
             let settled = false;
             const pending = gate
-                .prepare(input({ to: TODAY, asker: 'digest' }))
+                .prepare(input({ to: TODAY, wait: 'short' }))
                 .then(result => {
                     settled = true;
                     return result;
@@ -469,7 +469,7 @@ describe('DayStoreReadinessGate', () => {
             const run = (gate: DayStoreReadinessGate) => {
                 const state = { settled: false };
                 const pending = gate
-                    .prepare(input({ to: '2026-12-10', asker: 'digest' }))
+                    .prepare(input({ to: '2026-12-10', wait: 'short' }))
                     .then(result => {
                         state.settled = true;
                         return result;
@@ -526,7 +526,7 @@ describe('DayStoreReadinessGate', () => {
                     after(60_000, DAY_STORE_SYNC_OUTCOME.ok),
                 );
                 const pending = gate.prepare(
-                    input({ to: TODAY, asker: 'digest' }),
+                    input({ to: TODAY, wait: 'short' }),
                 );
                 await jest.advanceTimersByTimeAsync(20_000);
                 expect(await pending).toEqual({

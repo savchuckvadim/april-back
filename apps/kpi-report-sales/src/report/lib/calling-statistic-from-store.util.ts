@@ -5,6 +5,7 @@
  * kpi_call_facts. Чистые функции.
  */
 import type { KpiCallCounts } from '@lib/kpi-day-store';
+import type { DayStoreGateWait } from '../../day-store/constants/day-store-gate.const';
 import type { IBXUser } from 'src/modules/bitrix/domain/interfaces/bitrix.interface';
 import type { DayStoreReportQuery } from '../../day-store/report-source/day-store-report.source';
 import { CALL_BUCKET_FIELDS } from '../../day-store/calls/lib/call-hour-rollup.util';
@@ -30,6 +31,8 @@ export interface CallsStoreRequest {
     forceRefresh?: boolean;
     /** Режим `on` (из задачи); не задан — читается из настройки портала. */
     dayStore?: boolean;
+    /** Сколько ждать идущую дочитку; не задано — коротко (HTTP). */
+    topUpWait?: DayStoreGateWait;
     now?: Date;
 }
 
@@ -54,7 +57,13 @@ export async function storedCallCounts(
         await store.requestReread(query, 'calls');
         return { dayStore, counts: null };
     }
-    return { dayStore, counts: await store.callCounts(query) };
+    return {
+        dayStore,
+        counts: await store.callCounts({
+            ...query,
+            topUpWait: request.topUpWait ?? query.topUpWait,
+        }),
+    };
 }
 
 /** Суммы по сотрудникам → результат статистики звонков (порядок отдела). */
