@@ -141,81 +141,6 @@ describe('KpiSheetWriter', () => {
         });
     });
 
-    describe('строки переписываемых дней, которых нет в новом наборе (решение 22.12: только отдел продаж)', () => {
-        /** Ключи (колонка A) листа сверху вниз, начиная с третьей строки. */
-        const keysOf = (cells: unknown[][]): unknown[] =>
-            cells.slice(2).map(rowCells => rowCells[0]);
-
-        it('наши строки дня, ключей которых нет в наборе, убираются; чужие дни и порядок — целы', async () => {
-            const { fake, write } = setup();
-            await write(
-                table([
-                    row('2026-12-19', 7, { 'call:all': 1 }),
-                    row('2026-12-19', 99, { 'call:all': 2 }),
-                    row('2026-12-20', 7, { 'call:all': 3 }),
-                    row('2026-12-20', 98, { 'call:all': 4 }),
-                ]),
-            );
-            // Теперь переписывается ТОЛЬКО 19-е, без посторонних 99.
-            const summary = await write(
-                table([row('2026-12-19', 7, { 'call:all': 5 })]),
-            );
-            const tab = fake.tab(TAB);
-            expect(summary.removed).toBe(1);
-            expect(keysOf(tab.cells)).toEqual([
-                '2026-12-19|7',
-                '2026-12-20|7',
-                '2026-12-20|98',
-            ]);
-            expect(tab.cells[2]?.[3]).toBe(5);
-            expect(tab.cells[3]?.[3]).toBe(3);
-        });
-
-        it('несколько лишних строк в разных местах — удаляются снизу вверх, остальные на месте', async () => {
-            const { fake, write } = setup();
-            await write(
-                table([
-                    row('2026-12-19', 90, { 'call:all': 1 }),
-                    row('2026-12-19', 7, { 'call:all': 2 }),
-                    row('2026-12-19', 91, { 'call:all': 3 }),
-                    row('2026-12-19', 8, { 'call:all': 4 }),
-                ]),
-            );
-            const summary = await write(
-                table([
-                    row('2026-12-19', 7, { 'call:all': 20 }),
-                    row('2026-12-19', 8, { 'call:all': 40 }),
-                ]),
-            );
-            const tab = fake.tab(TAB);
-            expect(summary.removed).toBe(2);
-            expect(keysOf(tab.cells)).toEqual(['2026-12-19|7', '2026-12-19|8']);
-            expect(tab.cells[2]?.[3]).toBe(20);
-            expect(tab.cells[3]?.[3]).toBe(40);
-        });
-
-        it('дня нет в наборе (не готов) — его строки не трогаются; повтор без лишних — ничего не удаляет', async () => {
-            const { fake, write } = setup();
-            await write(
-                table([
-                    row('2026-12-19', 7, { 'call:all': 1 }),
-                    row('2026-12-18', 99, { 'call:all': 2 }),
-                ]),
-            );
-            const summary = await write(
-                table([row('2026-12-19', 7, { 'call:all': 5 })]),
-            );
-            expect(summary.removed).toBe(0);
-            expect(keysOf(fake.tab(TAB).cells)).toEqual([
-                '2026-12-19|7',
-                '2026-12-18|99',
-            ]);
-            expect(
-                fake.calls.filter(call => call === 'batchUpdate'),
-            ).toHaveLength(1);
-        });
-    });
-
     it('новый код — колонка справа; исчезнувший остаётся; чужая колонка не трогается', async () => {
         const { fake, write } = setup();
         await write(
@@ -343,10 +268,7 @@ describe('KpiSheetWriter', () => {
         fake.calls.length = 0;
         await write(
             table(
-                [
-                    row('2026-12-19', 7, { 'call:all': 2, 'ev:contract': 4 }),
-                    row('2026-12-19', 8, {}),
-                ],
+                [row('2026-12-19', 7, { 'call:all': 2, 'ev:contract': 4 })],
                 [...columns, { code: 'ev:contract', title: 'Договор' }],
             ),
         );

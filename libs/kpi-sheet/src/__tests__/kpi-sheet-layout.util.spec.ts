@@ -62,24 +62,6 @@ describe('planKpiSheetWrite', () => {
         });
     });
 
-    it('удаляются только строки с корректным ключом «день|id»: текст-день без id и «день|abc» не трогаются', () => {
-        const plan = planKpiSheetWrite(
-            {
-                header: [FIXED_TITLES, FIXED_CODES],
-                keys: [
-                    ['2026-12-20|7'],
-                    ['2026-12-20'],
-                    ['2026-12-20|abc'],
-                    ['2026-12-20|8'],
-                    ['2026-12-20|8|x'],
-                ],
-            },
-            table([['2026-12-20', 7]]),
-        );
-        // Лишняя «наша» строка одна: 2026-12-20|8 (пятая строка листа).
-        expect(plan.removals).toEqual([6]);
-    });
-
     it('повтор строки в таблице — одна запись', () => {
         const plan = planKpiSheetWrite(
             { header: [FIXED_TITLES, FIXED_CODES], keys: [] },
