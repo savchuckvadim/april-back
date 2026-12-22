@@ -26,6 +26,7 @@ import {
     type RetryRuntime,
     runWithRetry,
 } from './april-connect-retry';
+import { secretRedactor, type SecretRedactor } from './april-connect-redact';
 import {
     type AprilConnectCredentials,
     AprilConnectSettingsService,
@@ -100,7 +101,7 @@ export class AprilConnectHttpTransport {
                     apiKey,
                     timeoutMs,
                 );
-                assertOk(response);
+                assertOk(response, secretRedactor(apiKey));
                 return response.data;
             },
             classify: classifyFailure,
@@ -135,7 +136,9 @@ export class AprilConnectHttpTransport {
                     apiKey,
                     timeoutMs,
                 );
-                if (!accept.includes(response.status)) assertOk(response);
+                if (!accept.includes(response.status)) {
+                    assertOk(response, secretRedactor(apiKey));
+                }
                 return { status: response.status, data: response.data };
             },
             classify: classifyFailure,
@@ -185,18 +188,33 @@ export class AprilConnectHttpTransport {
     }
 }
 
-function assertOk(response: AxiosResponse<unknown>): void {
+/**
+ * Не 2xx — ошибка нужного класса. Тексты сервера (detail, msg) идут в
+ * сообщение ошибки, поэтому ключ из них вычищается до обреза (redact).
+ */
+function assertOk(
+    response: AxiosResponse<unknown>,
+    redact: SecretRedactor,
+): void {
     const { status } = response;
     if (status >= 200 && status < 300) return;
     if (status === HTTP_UNAUTHORIZED || status === HTTP_FORBIDDEN) {
         throw new AprilConnectAuthError(status);
     }
     if (status === HTTP_UNPROCESSABLE) {
-        throw new AprilConnectValidationError(validationIssues(response.data));
+        throw new AprilConnectValidationError(
+            validationIssues(response.data).map(issue => ({
+                ...issue,
+                loc: issue.loc.map(part =>
+                    typeof part === 'string' ? redact(part) : part,
+                ),
+                msg: redact(issue.msg),
+            })),
+        );
     }
     throw new AprilConnectRequestError(
         status,
-        stringDetail(response.data),
+        stringDetail(response.data, redact),
         parseRetryAfterMs(readHeader(response.headers, 'retry-after')),
     );
 }
@@ -231,14 +249,22 @@ function readHeader(headers: unknown, name: string): unknown {
         : undefined;
 }
 
-/** Текст detail, если сервер прислал его строкой (обычный HTTPException FastAPI); не длиннее 300 знаков. */
-function stringDetail(data: unknown): string | undefined {
+/**
+ * Текст detail, если сервер прислал его строкой (обычный HTTPException
+ * FastAPI); без ключа и не длиннее 300 знаков. Ключ вычищается до обреза:
+ * обрезанный на середине его уже не найти.
+ */
+function stringDetail(
+    data: unknown,
+    redact: SecretRedactor,
+): string | undefined {
     if (typeof data !== 'object' || data === null || !('detail' in data)) {
         return undefined;
     }
     const { detail } = data;
-    if (typeof detail !== 'string' || detail.trim() === '') return undefined;
-    return detail.trim().slice(0, 300);
+    if (typeof detail !== 'string') return undefined;
+    const text = redact(detail).trim();
+    return text === '' ? undefined : text.slice(0, 300);
 }
 
 /**

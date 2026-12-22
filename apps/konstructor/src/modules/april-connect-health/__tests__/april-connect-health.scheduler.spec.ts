@@ -3,7 +3,10 @@ import type {
     AprilConnectHealthClient,
     AprilConnectHealthReport,
 } from '@lib/april-connect';
-import { formatAprilConnectHealthAlert } from '../april-connect-health.alert';
+import {
+    APRIL_CONNECT_HEALTH_RECHECK_HINT,
+    formatAprilConnectHealthAlert,
+} from '../april-connect-health.alert';
 import {
     APRIL_CONNECT_HEALTH_CRON,
     APRIL_CONNECT_HEALTH_CRON_NAME,
@@ -120,6 +123,10 @@ describe('AprilConnectHealthScheduler', () => {
         expect(message).toContain('HTTP 503');
         expect(message).toContain('yookassa: GET /v3/me: timeout 3s');
         expect(message).toContain('/api/health: в порядке');
+        expect(message).toContain(APRIL_CONNECT_HEALTH_RECHECK_HINT);
+        expect(APRIL_CONNECT_HEALTH_RECHECK_HINT).toBe(
+            'Повторить проверку: админка → Настройки → «Прокси и ключи AI» → «Сервер оплат СБП (april-garant.ru)».',
+        );
     });
 
     it('всё зелёное — тишина (только debug)', async () => {

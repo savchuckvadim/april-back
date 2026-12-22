@@ -3,6 +3,14 @@ import type {
     AprilConnectReadyCheck,
 } from '@lib/april-connect';
 
+/**
+ * Где в админке кнопка ручной проверки: верхнее меню «Настройки» → пункт
+ * «Прокси и ключи AI» (страница «Настройки приложения») → карточка
+ * «Сервер оплат СБП (april-garant.ru)».
+ */
+export const APRIL_CONNECT_HEALTH_RECHECK_HINT =
+    'Повторить проверку: админка → Настройки → «Прокси и ключи AI» → «Сервер оплат СБП (april-garant.ru)».';
+
 /** Время проверки для людей: по Москве. */
 function moscowTime(iso: string): string {
     const date = new Date(iso);
@@ -48,7 +56,8 @@ export function formatAprilConnectHealthAlert(
         }
     }
     lines.push(
-        'Пока сбой не устранён, ссылки на оплату счетов могут не создаваться. Повторить проверку можно из админки: настройки приложения, группа сервера оплат.',
+        'Пока сбой не устранён, ссылки на оплату счетов могут не создаваться.',
+        APRIL_CONNECT_HEALTH_RECHECK_HINT,
     );
     return lines.join('\n');
 }

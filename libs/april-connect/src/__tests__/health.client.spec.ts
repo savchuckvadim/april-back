@@ -273,7 +273,7 @@ describe('AprilConnectHealthClient', () => {
             ok: false,
             httpStatus: null,
             checks: [],
-            error: 'Сервер не ответил за 10 с',
+            error: 'Сервер не ответил вовремя (таймаут)',
         });
         expect(calls('/api/health')).toBe(3);
         expect(JSON.stringify(report)).not.toContain(KEY);
@@ -350,6 +350,90 @@ describe('AprilConnectHealthClient', () => {
         const report = await client.check();
         expect(JSON.stringify(report)).not.toContain(KEY);
         expect(report.ready.checks[0].detail).toBe('key=***');
+    });
+
+    describe('ключ на границе обреза: ни целиком, ни началом', () => {
+        /** Начало ключа: столько бы осталось, если бы обрез шёл до вычистки. */
+        const KEY_HEAD = KEY.slice(0, 4);
+        const expectNoKeyPart = (report: unknown) => {
+            const text = JSON.stringify(report);
+            expect(text).not.toContain(KEY);
+            expect(text).not.toContain(KEY_HEAD);
+            expect(inspect(report, { depth: 10 })).not.toContain(KEY_HEAD);
+        };
+
+        it('detail и error проверок (обрез 200), имя проверки, version и time (обрез 64)', async () => {
+            const { client } = setup({
+                health: [
+                    {
+                        status: 200,
+                        data: {
+                            version: `${'v'.repeat(55)}${KEY}`,
+                            time: `${'t'.repeat(60)}${KEY}`,
+                        },
+                    },
+                ],
+                ready: [
+                    {
+                        status: 503,
+                        data: {
+                            checks: [
+                                {
+                                    name: 'db',
+                                    ok: false,
+                                    detail: `${'d'.repeat(195)}${KEY}`,
+                                },
+                                {
+                                    name: 'yookassa',
+                                    ok: false,
+                                    error: `${'e'.repeat(190)}${KEY} хвост`,
+                                },
+                                {
+                                    name: `${'n'.repeat(60)}${KEY}`,
+                                    ok: false,
+                                },
+                            ],
+                        },
+                    },
+                ],
+            });
+
+            const report = await client.check();
+
+            expectNoKeyPart(report);
+            expect(report.health.version).toBe(`${'v'.repeat(55)}***`);
+            expect(report.health.serverTime).toBe(`${'t'.repeat(60)}***`);
+            expect(report.ready.checks[0].detail).toBe(`${'d'.repeat(195)}***`);
+            expect(report.ready.checks[1].detail).toBe(
+                `${'e'.repeat(190)}*** хвост`,
+            );
+            expect(report.ready.checks[2].name).toBe(`${'n'.repeat(60)}***`);
+            expect(report.ready.error).not.toContain(KEY_HEAD);
+        });
+
+        it('detail ответа с ошибкой (обрез в транспорте и в причине)', async () => {
+            const { client } = setup({
+                health: [
+                    {
+                        status: 500,
+                        data: { detail: `${'x'.repeat(150)}${KEY}` },
+                    },
+                ],
+                ready: [
+                    {
+                        status: 400,
+                        data: { detail: `${'y'.repeat(290)}${KEY}` },
+                    },
+                ],
+            });
+
+            const report = await client.check();
+
+            expectNoKeyPart(report);
+            expect(report.health.httpStatus).toBe(500);
+            expect(report.health.error).toContain('***');
+            expect(report.ready.httpStatus).toBe(400);
+        });
     });
 
     it('клиент и типы отчёта — в публичном API библиотеки', () => {

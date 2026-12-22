@@ -1,9 +1,11 @@
+import { NO_REDACTION, type SecretRedactor } from './april-connect-redact';
 import type { AprilConnectReadyCheck } from './health.types';
 
 /**
  * Терпимый разбор тел /api/health и /api/ready: форма известна только со
  * слов разработчика сервера (health.types.ts). Мусор не роняет разбор:
- * незнакомые поля пропускаются, чего нет — null или пустой список.
+ * незнакомые поля пропускаются, чего нет — null или пустой список. Ключ
+ * вычищается из каждого текста до обреза (redact).
  */
 
 /** Пояснения и ошибки обрезаются до этой длины. */
@@ -22,14 +24,22 @@ type JsonObject = Record<string, unknown>;
 const isObject = (value: unknown): value is JsonObject =>
     typeof value === 'object' && value !== null && !Array.isArray(value);
 
-/** Строка без пробелов по краям, не длиннее max; пустая — null. */
-export function clipText(value: unknown, max = HEALTH_TEXT_MAX): string | null {
-    const text =
+/**
+ * Строка без пробелов по краям и без ключа, не длиннее max; пустая — null.
+ * Ключ вычищается из сырого текста, обрез — после.
+ */
+export function clipText(
+    value: unknown,
+    max = HEALTH_TEXT_MAX,
+    redact: SecretRedactor = NO_REDACTION,
+): string | null {
+    const raw =
         typeof value === 'string'
-            ? value.trim()
+            ? value
             : typeof value === 'number' && Number.isFinite(value)
               ? String(value)
               : '';
+    const text = redact(raw).trim();
     if (text === '') return null;
     return text.length > max ? `${text.slice(0, max - 1)}…` : text;
 }
@@ -38,9 +48,10 @@ function firstText(
     source: JsonObject,
     fields: readonly string[],
     max: number,
+    redact: SecretRedactor,
 ): string | null {
     for (const field of fields) {
-        const text = clipText(source[field], max);
+        const text = clipText(source[field], max, redact);
         if (text !== null) return text;
     }
     return null;
@@ -56,55 +67,22 @@ function readOk(source: JsonObject): boolean | null {
 }
 
 /** Версия и время сервера из тела /api/health. */
-export function parseHealthBody(data: unknown): {
+export function parseHealthBody(
+    data: unknown,
+    redact: SecretRedactor = NO_REDACTION,
+): {
     version: string | null;
     serverTime: string | null;
 } {
     if (!isObject(data)) return { version: null, serverTime: null };
     return {
-        version: clipText(data.version, SHORT_TEXT_MAX),
+        version: clipText(data.version, SHORT_TEXT_MAX, redact),
         serverTime: firstText(
             data,
             ['time', 'server_time', 'timestamp'],
             SHORT_TEXT_MAX,
+            redact,
         ),
-    };
-}
-
-/** Запись словаря checks: значение — флаг, статус строкой или объект проверки. */
-function fromEntry(
-    name: string,
-    value: unknown,
-): AprilConnectReadyCheck | null {
-    const title = clipText(name, SHORT_TEXT_MAX);
-    if (title === null) return null;
-    if (typeof value === 'boolean') {
-        return { name: title, ok: value, detail: null };
-    }
-    if (typeof value === 'string') {
-        const ok = OK_WORDS.test(value.trim());
-        return { name: title, ok, detail: ok ? null : clipText(value) };
-    }
-    return isObject(value) ? fromObject(title, value) : null;
-}
-
-/** Элемент списка checks: имя и флаг внутри объекта. */
-function fromItem(item: unknown): AprilConnectReadyCheck | null {
-    if (!isObject(item)) return null;
-    const name = firstText(item, NAME_FIELDS, SHORT_TEXT_MAX);
-    return name === null ? null : fromObject(name, item);
-}
-
-function fromObject(
-    name: string,
-    source: JsonObject,
-): AprilConnectReadyCheck | null {
-    const ok = readOk(source);
-    if (ok === null) return null;
-    return {
-        name,
-        ok,
-        detail: firstText(source, DETAIL_FIELDS, HEALTH_TEXT_MAX),
     };
 }
 
@@ -113,8 +91,53 @@ function fromObject(
  * checks нет, ищем проверки на верхнем уровне (объекты с флагом ok или
  * статусом). Запись без имени или без понятного флага пропускается.
  */
-export function parseReadyChecks(data: unknown): AprilConnectReadyCheck[] {
+export function parseReadyChecks(
+    data: unknown,
+    redact: SecretRedactor = NO_REDACTION,
+): AprilConnectReadyCheck[] {
     if (!isObject(data)) return [];
+
+    const fromObject = (
+        name: string,
+        source: JsonObject,
+    ): AprilConnectReadyCheck | null => {
+        const ok = readOk(source);
+        if (ok === null) return null;
+        return {
+            name,
+            ok,
+            detail: firstText(source, DETAIL_FIELDS, HEALTH_TEXT_MAX, redact),
+        };
+    };
+
+    /** Запись словаря: значение — флаг, статус строкой или объект проверки. */
+    const fromEntry = (
+        name: string,
+        value: unknown,
+    ): AprilConnectReadyCheck | null => {
+        const title = clipText(name, SHORT_TEXT_MAX, redact);
+        if (title === null) return null;
+        if (typeof value === 'boolean') {
+            return { name: title, ok: value, detail: null };
+        }
+        if (typeof value === 'string') {
+            const ok = OK_WORDS.test(value.trim());
+            return {
+                name: title,
+                ok,
+                detail: ok ? null : clipText(value, HEALTH_TEXT_MAX, redact),
+            };
+        }
+        return isObject(value) ? fromObject(title, value) : null;
+    };
+
+    /** Элемент списка: имя и флаг внутри объекта. */
+    const fromItem = (item: unknown): AprilConnectReadyCheck | null => {
+        if (!isObject(item)) return null;
+        const name = firstText(item, NAME_FIELDS, SHORT_TEXT_MAX, redact);
+        return name === null ? null : fromObject(name, item);
+    };
+
     const source = data.checks;
     let checks: Array<AprilConnectReadyCheck | null>;
     if (Array.isArray(source)) {

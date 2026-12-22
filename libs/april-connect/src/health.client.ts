@@ -13,12 +13,17 @@ import {
     type AprilConnectTransportCause,
 } from './april-connect.errors';
 import { AprilConnectHttpTransport } from './april-connect-http.transport';
-import type { RetryPolicy } from './april-connect-retry';
+import { secretRedactor, type SecretRedactor } from './april-connect-redact';
 import {
     type AprilConnectCredentials,
     AprilConnectSettingsService,
 } from './april-connect-settings.service';
-import { clipText, parseHealthBody, parseReadyChecks } from './health.response';
+import {
+    clipText,
+    HEALTH_TEXT_MAX,
+    parseHealthBody,
+    parseReadyChecks,
+} from './health.response';
 import type {
     AprilConnectHealthProbe,
     AprilConnectHealthReport,
@@ -81,10 +86,10 @@ export class AprilConnectHealthClient {
                 },
             };
         }
-        const scrub = secretScrubber(credentials.apiKey);
+        const redact = secretRedactor(credentials.apiKey);
         const [health, ready] = await Promise.all([
-            this.probeHealth(credentials, scrub),
-            this.probeReady(credentials, scrub),
+            this.probeHealth(credentials, redact),
+            this.probeReady(credentials, redact),
         ]);
         return {
             checkedAt,
@@ -100,21 +105,20 @@ export class AprilConnectHealthClient {
 
     private async probeHealth(
         credentials: AprilConnectCredentials,
-        scrub: Scrub,
+        redact: SecretRedactor,
     ): Promise<AprilConnectHealthProbe> {
         const started = Date.now();
-        const policy = APRIL_CONNECT_HEALTH_RETRY_POLICY;
         try {
             const response = await this.transport.get(
                 APRIL_CONNECT_HEALTH_ENDPOINTS.health,
-                { credentials, policy },
+                { credentials, policy: APRIL_CONNECT_HEALTH_RETRY_POLICY },
             );
-            const body = parseHealthBody(response.data);
+            const body = parseHealthBody(response.data, redact);
             return {
                 ok: true,
                 httpStatus: response.status,
-                version: scrub(body.version),
-                serverTime: scrub(body.serverTime),
+                version: body.version,
+                serverTime: body.serverTime,
                 error: null,
                 durationMs: Date.now() - started,
             };
@@ -124,7 +128,7 @@ export class AprilConnectHealthClient {
                 httpStatus: httpStatusOf(error),
                 version: null,
                 serverTime: null,
-                error: scrub(describeFailure(error, policy)),
+                error: describeFailure(error, redact),
                 durationMs: Date.now() - started,
             };
         }
@@ -132,24 +136,19 @@ export class AprilConnectHealthClient {
 
     private async probeReady(
         credentials: AprilConnectCredentials,
-        scrub: Scrub,
+        redact: SecretRedactor,
     ): Promise<AprilConnectReadyProbe> {
         const started = Date.now();
-        const policy = APRIL_CONNECT_READY_RETRY_POLICY;
         try {
             const response = await this.transport.get(
                 APRIL_CONNECT_HEALTH_ENDPOINTS.ready,
                 {
                     credentials,
-                    policy,
+                    policy: APRIL_CONNECT_READY_RETRY_POLICY,
                     acceptStatuses: [HTTP_SERVICE_UNAVAILABLE],
                 },
             );
-            const checks = parseReadyChecks(response.data).map(check => ({
-                name: scrub(check.name) ?? check.name,
-                ok: check.ok,
-                detail: scrub(check.detail),
-            }));
+            const checks = parseReadyChecks(response.data, redact);
             const ok = response.status >= 200 && response.status < 300;
             return {
                 ok,
@@ -163,19 +162,11 @@ export class AprilConnectHealthClient {
                 ok: false,
                 httpStatus: httpStatusOf(error),
                 checks: [],
-                error: scrub(describeFailure(error, policy)),
+                error: describeFailure(error, redact),
                 durationMs: Date.now() - started,
             };
         }
     }
-}
-
-type Scrub = (text: string | null) => string | null;
-
-/** Убирает ключ из текстов ответа сервера: сервер мог вернуть его эхом. */
-function secretScrubber(secret: string): Scrub {
-    return text =>
-        text === null || secret === '' ? text : text.split(secret).join('***');
 }
 
 /** Хост сервера из адреса настроек; путь, логин и ключ не берутся. */
@@ -208,26 +199,34 @@ function httpStatusOf(error: unknown): number | null {
         : null;
 }
 
-/** Причина сбоя опроса по-русски, без заголовков запроса и ключа. */
-function describeFailure(error: unknown, policy: RetryPolicy): string {
+/**
+ * Причина сбоя опроса по-русски, без заголовков запроса и ключа. Текст
+ * ошибки может нести detail сервера: ключ вычищается до обреза.
+ */
+function describeFailure(error: unknown, redact: SecretRedactor): string {
     if (error instanceof AprilConnectAuthError) {
         return `Сервер не принял ключ (HTTP ${error.httpStatus})`;
     }
     if (error instanceof AprilConnectNetworkError) {
-        if (error.timeout) {
-            return `Сервер не ответил за ${policy.attemptTimeoutMs / 1000} с`;
-        }
+        // попытку мог урезать общий бюджет повторов: точную цифру не пишем
+        if (error.timeout) return 'Сервер не ответил вовремя (таймаут)';
         const code = (error.cause as AprilConnectTransportCause | undefined)
             ?.code;
         return `Сервер недоступен (сетевая ошибка${code ? ` ${code}` : ''})`;
     }
     if (error instanceof AprilConnectError) {
-        return clipText(error.message) ?? 'Ошибка запроса к серверу оплат';
+        return (
+            clipText(error.message, HEALTH_TEXT_MAX, redact) ??
+            'Ошибка запроса к серверу оплат'
+        );
     }
     const message = error instanceof Error ? error.message : '';
     return (
-        clipText(`Непредвиденная ошибка проверки: ${message}`) ??
-        'Непредвиденная ошибка проверки'
+        clipText(
+            `Непредвиденная ошибка проверки: ${message}`,
+            HEALTH_TEXT_MAX,
+            redact,
+        ) ?? 'Непредвиденная ошибка проверки'
     );
 }
 
