@@ -81,19 +81,39 @@ export class PozvonPlanService {
             return this.loadOneClient(categoryId, target);
         }
         if (!options.stage) return [];
-        const rows = await this.bitrix.deal.all(
-            {
-                CATEGORY_ID: categoryId,
-                STAGE_ID: options.stage.stageId,
-                CLOSED: 'N',
-            },
-            [...POZVON_DEAL_SELECT],
-        );
+        // Пачка берёт стадию прозвона И промежуточную («Дозвон»): там робот
+        // дозвонился, но клиента могли не взять неделями — владелец просил
+        // перезапускать и их (22.12.2026).
+        //
+        // Двумя чтениями, а не одним фильтром-массивом: `deal.all` принимает
+        // `Partial<IBXDeal>`, где STAGE_ID — строка, и массив прошёл бы только
+        // через приведение типа (в проекте запрещено). Заодно в журнале
+        // видно, сколько сделок пришло из каждой стадии.
+        const stageIds = [
+            options.stage.stageId,
+            ...(options.restartStage ? [options.restartStage.stageId] : []),
+        ];
+        const rows: IBXDeal[] = [];
+        for (const stageId of stageIds) {
+            const part = await this.bitrix.deal.all(
+                {
+                    CATEGORY_ID: categoryId,
+                    STAGE_ID: stageId,
+                    CLOSED: 'N',
+                },
+                [...POZVON_DEAL_SELECT],
+            );
+            this.logger.log(
+                `[pozvon] стадия ${stageId}: сделок ${part.length}`,
+            );
+            rows.push(...part);
+        }
         const companyIds = [
             ...new Set(rows.map(row => Number(row.COMPANY_ID ?? 0))),
         ];
         this.logger.log(
-            `[pozvon] стадия ${options.stage.stageId}: сделок ${rows.length}, компаний ${companyIds.length}`,
+            `[pozvon] пачка по стадиям ${stageIds.join(', ')}: ` +
+                `сделок ${rows.length}, компаний ${companyIds.length}`,
         );
         // По каждой компании читаем ВСЕ её открытые основные: в пачку
         // попала одна сделка клиента, а решение принимается по всем — иначе
@@ -112,6 +132,7 @@ export class PozvonPlanService {
                 openBaseDeals: client.openBaseDeals,
                 pozvonStageId: stageId,
                 skipStages: options.skipStages,
+                restartStageId: options.restartStage?.stageId,
             });
             const baseDeal = pickPozvonBaseDeal(client.openBaseDeals);
             const extraDeals =

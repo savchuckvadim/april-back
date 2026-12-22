@@ -25,6 +25,7 @@ const deal = (id: number, stage: string, assigned = 643): PozvonDeal => ({
 });
 
 const POZVON = 'C97:UC_YJOC8K';
+const DOZVON = 'C97:UC_8144OL';
 const NOT_TOUCH = 'C97:UC_EEKDAI';
 
 /** Слепок портала с полями следа; коды → UF-имена. */
@@ -117,6 +118,43 @@ describe('decidePozvonAction', () => {
                 skipStages: new Set([NOT_TOUCH]),
             }),
         ).toBe('send');
+    });
+
+    /*
+     * «Дозвон» = робот уже дозвонился. Такого клиента перезапускаем, а НЕ
+     * отправляем заново: отправка тронула бы дубли и переназначила
+     * ответственного, хотя сделку ведёт живой менеджер (решение 22.12.2026).
+     */
+    it('клиент в промежуточной стадии «Дозвон» — перезапуск, не отправка', () => {
+        expect(
+            decidePozvonAction({
+                openBaseDeals: [deal(1, DOZVON)],
+                pozvonStageId: POZVON,
+                skipStages: new Set(),
+                restartStageId: DOZVON,
+            }),
+        ).toBe('restart');
+    });
+
+    it('промежуточная стадия не задана — клиент из «Дозвона» уходит в отправку', () => {
+        expect(
+            decidePozvonAction({
+                openBaseDeals: [deal(1, DOZVON)],
+                pozvonStageId: POZVON,
+                skipStages: new Set(),
+            }),
+        ).toBe('send');
+    });
+
+    it('исключения сильнее «Дозвона»', () => {
+        expect(
+            decidePozvonAction({
+                openBaseDeals: [deal(1, DOZVON), deal(2, NOT_TOUCH)],
+                pozvonStageId: POZVON,
+                skipStages: new Set([NOT_TOUCH]),
+                restartStageId: DOZVON,
+            }),
+        ).toBe('skip');
     });
 });
 
