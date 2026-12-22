@@ -5,6 +5,7 @@ import {
     isBitrixNotFound,
     isBitrixQueryLimitExceeded,
     isBitrixTimeout,
+    readBitrixMaxOperating,
     readBitrixTime,
 } from '../bitrix-response.util';
 
@@ -223,6 +224,49 @@ describe('разбор ответов Битрикса', () => {
             expect(bitrixErrorText(new Error('socket hang up'))).toBe(
                 'socket hang up',
             );
+        });
+    });
+
+    describe('readBitrixMaxOperating', () => {
+        it('batch: максимум по командам, а не верхний operating', () => {
+            const body = {
+                result: {
+                    result_time: {
+                        a: { operating: 12.5 },
+                        b: { operating: 237 },
+                        c: { operating: 0 },
+                    },
+                },
+                time: { operating: 133 },
+            };
+
+            expect(readBitrixMaxOperating(body)).toBe(237);
+        });
+
+        it('нет времени по командам: верхний time.operating', () => {
+            expect(
+                readBitrixMaxOperating({
+                    result: { result: {} },
+                    time: { operating: 174 },
+                }),
+            ).toBe(174);
+            expect(
+                readBitrixMaxOperating({ result: [], time: { operating: 9 } }),
+            ).toBe(9);
+        });
+
+        it('по командам нули или мусор: верхний time.operating', () => {
+            expect(
+                readBitrixMaxOperating({
+                    result: { result_time: { a: { operating: 0 }, b: null } },
+                    time: { operating: 50 },
+                }),
+            ).toBe(50);
+        });
+
+        it('ничего нет — null', () => {
+            expect(readBitrixMaxOperating(null)).toBeNull();
+            expect(readBitrixMaxOperating({ result: {} })).toBeNull();
         });
     });
 });

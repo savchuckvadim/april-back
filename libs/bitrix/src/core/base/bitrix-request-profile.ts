@@ -112,6 +112,41 @@ export const backgroundCooldownMs = (processingSec: number | null): number =>
         : 0;
 
 /**
+ * Порог лимита времени метода, секунды: пока Битрикс отдаёт `operating`
+ * ниже, работе, которую ждёт человек, пауза после тяжёлого ответа не нужна.
+ * Лимит — 480 с за 10 минут на метод; порог — половина, до предела остаётся
+ * запас на всплеск (решение владельца 22.12.2026).
+ */
+export const AWAITED_COOLDOWN_OPERATING_SEC = 240;
+
+/** Что известно об ответе, чтобы решить, нужна ли пауза. */
+export interface BackgroundCooldownInput {
+    /** `time.processing` ответа, секунды. */
+    processingSec: number | null;
+    /** Самое большое `operating` ответа (по командам пачки), секунды. */
+    operatingSec: number | null;
+    /** Результат ждёт человек (`CallContext.awaitedByPerson`). */
+    awaitedByPerson: boolean;
+}
+
+/**
+ * Пауза после ответа на фоновый запрос. Прочей фоновой работе — как раньше
+ * (`backgroundCooldownMs`). Работе, которую ждёт человек, — только если
+ * Битрикс близок к лимиту времени метода (`operating` не ниже порога).
+ */
+export const backgroundPauseMs = ({
+    processingSec,
+    operatingSec,
+    awaitedByPerson,
+}: BackgroundCooldownInput): number => {
+    const cooldown = backgroundCooldownMs(processingSec);
+    if (!awaitedByPerson) return cooldown;
+    const nearLimit =
+        operatingSec !== null && operatingSec >= AWAITED_COOLDOWN_OPERATING_SEC;
+    return nearLimit ? cooldown : 0;
+};
+
+/**
  * Общий пул соединений с Битриксом — один на процесс.
  *
  * Раньше каждый `pbxService.init` (7–8 на одно открытие сделки) создавал
