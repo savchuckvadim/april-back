@@ -55,13 +55,69 @@ export function hasProxyHeaders(headers: HeadersLike): boolean {
     return PROXY_HEADERS.some(name => headers[name] !== undefined);
 }
 
+const DNS_LABEL = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/;
+const MAX_LABEL_LENGTH = 63;
+
+/** Имя хоста из заголовка Host: без порта, в нижнем регистре, IPv6 в скобках сохранён как есть. */
+export function parseHostName(
+    hostHeader: string | string[] | undefined,
+): string | null {
+    if (typeof hostHeader !== 'string') return null;
+    const host = hostHeader.trim().toLowerCase();
+    if (!host) return null;
+    if (host.startsWith('[')) {
+        const end = host.indexOf(']');
+        return end === -1 ? null : host.slice(0, end + 1);
+    }
+    const colon = host.indexOf(':');
+    const name = colon === -1 ? host : host.slice(0, colon);
+    return name || null;
+}
+
 /**
- * Можно ли отдать метрики: адрес сокета внутренний И заголовков прокси нет.
- * Адрес берём только из сокета (не req.ip и не заголовки — их подделывают).
+ * Host — одна DNS-метка без точек: имя сервиса compose (back, kpi-report-sales)
+ * или localhost. Публичный домен, IP и [::1] — не метка.
+ */
+export function isInternalHostName(
+    hostHeader: string | string[] | undefined,
+): boolean {
+    const name = parseHostName(hostHeader);
+    return (
+        name !== null && name.length <= MAX_LABEL_LENGTH && DNS_LABEL.test(name)
+    );
+}
+
+const MAX_REASON_HOST_LENGTH = 100;
+
+/**
+ * Причина отказа для журнала (null — доступ разрешён). Адрес берём только из
+ * сокета (не req.ip и не заголовки — их подделывают).
+ */
+export function getMetricsDenyReason(
+    socketAddress: string | undefined,
+    headers: HeadersLike,
+): string | null {
+    if (!isInternalAddress(socketAddress)) return 'внешний адрес';
+    const proxyHeader = PROXY_HEADERS.find(name => headers[name] !== undefined);
+    if (proxyHeader) return `заголовок прокси ${proxyHeader}`;
+    if (!isInternalHostName(headers['host'])) {
+        const raw = headers['host'];
+        const shown =
+            typeof raw === 'string'
+                ? JSON.stringify(raw.slice(0, MAX_REASON_HOST_LENGTH))
+                : '(нет)';
+        return `Host ${shown}`;
+    }
+    return null;
+}
+
+/**
+ * Можно ли отдать метрики: адрес сокета внутренний И заголовков прокси нет
+ * И Host — одна метка (запрос по имени сервиса docker-сети, а не по домену).
  */
 export function canReadMetrics(
     socketAddress: string | undefined,
     headers: HeadersLike,
 ): boolean {
-    return isInternalAddress(socketAddress) && !hasProxyHeaders(headers);
+    return getMetricsDenyReason(socketAddress, headers) === null;
 }

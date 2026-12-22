@@ -1,4 +1,12 @@
-import { canReadMetrics, isInternalAddress } from '../metrics-access';
+import {
+    canReadMetrics,
+    getMetricsDenyReason,
+    isInternalAddress,
+    isInternalHostName,
+    parseHostName,
+} from '../metrics-access';
+
+const LOCAL = { host: 'back:3000' };
 
 describe('canReadMetrics', () => {
     it('внешний IP -> нельзя', () => {
@@ -25,20 +33,38 @@ describe('canReadMetrics', () => {
         },
     );
 
-    it('частный адрес без заголовков -> можно', () => {
-        expect(canReadMetrics('172.18.0.5', {})).toBe(true);
+    it('частный адрес, без заголовков прокси, Host — имя сервиса -> можно', () => {
+        expect(canReadMetrics('172.18.0.5', { host: 'back:3000' })).toBe(true);
         expect(canReadMetrics('10.1.2.3', { host: 'back:3000' })).toBe(true);
-        expect(canReadMetrics('192.168.1.10', {})).toBe(true);
+        expect(canReadMetrics('192.168.1.10', { host: 'admin:3000' })).toBe(
+            true,
+        );
     });
 
     it('IPv4-mapped IPv6 -> можно', () => {
-        expect(canReadMetrics('::ffff:172.18.0.5', {})).toBe(true);
-        expect(canReadMetrics('::ffff:8.8.8.8', {})).toBe(false);
+        expect(canReadMetrics('::ffff:172.18.0.5', LOCAL)).toBe(true);
+        expect(canReadMetrics('::ffff:8.8.8.8', LOCAL)).toBe(false);
     });
 
     it('loopback -> можно', () => {
-        expect(canReadMetrics('127.0.0.1', {})).toBe(true);
-        expect(canReadMetrics('::1', {})).toBe(true);
+        expect(canReadMetrics('127.0.0.1', LOCAL)).toBe(true);
+        expect(canReadMetrics('::1', LOCAL)).toBe(true);
+    });
+
+    it('Host с точкой, IP, IPv6 или пустой/отсутствует -> нельзя', () => {
+        const from = (host: string | undefined) =>
+            canReadMetrics('172.18.0.5', host === undefined ? {} : { host });
+        expect(from('api.kpi-sales.april-app.ru')).toBe(false);
+        expect(from('127.0.0.1:3005')).toBe(false);
+        expect(from('[::1]:3000')).toBe(false);
+        expect(from('')).toBe(false);
+        expect(from(undefined)).toBe(false);
+    });
+
+    it('Host массивом (повтор заголовка) -> нельзя', () => {
+        expect(canReadMetrics('172.18.0.5', { host: ['back', 'back'] })).toBe(
+            false,
+        );
     });
 
     it('пустой или неизвестный адрес -> нельзя', () => {
@@ -60,5 +86,62 @@ describe('isInternalAddress', () => {
         expect(isInternalAddress('11.0.0.1')).toBe(false);
         expect(isInternalAddress('192.169.0.1')).toBe(false);
         expect(isInternalAddress('128.0.0.1')).toBe(false);
+    });
+});
+
+describe('isInternalHostName', () => {
+    it.each([
+        ['back:3000', true],
+        ['kpi-report-sales:3000', true],
+        ['localhost:3000', true],
+        ['LOCALHOST', true],
+        ['Back', true],
+        ['127.0.0.1:3005', false],
+        ['api.kpi-sales.april-app.ru', false],
+        ['[::1]:3000', false],
+        ['', false],
+        ['-bad', false],
+        [':3000', false],
+        ['[::1', false],
+        [undefined, false],
+    ])('%s -> %s', (host, expected) => {
+        expect(isInternalHostName(host)).toBe(expected);
+    });
+
+    it('слишком длинная метка (больше 63 символов) -> нельзя', () => {
+        expect(isInternalHostName('a'.repeat(64))).toBe(false);
+        expect(isInternalHostName('a'.repeat(63))).toBe(true);
+    });
+});
+
+describe('parseHostName', () => {
+    it('снимает порт, приводит регистр, сохраняет IPv6 в скобках', () => {
+        expect(parseHostName('Back:3000')).toBe('back');
+        expect(parseHostName(' [::1]:3000 ')).toBe('[::1]');
+        expect(parseHostName(undefined)).toBeNull();
+    });
+});
+
+describe('getMetricsDenyReason', () => {
+    it('называет причину отказа', () => {
+        expect(getMetricsDenyReason('8.8.8.8', LOCAL)).toBe('внешний адрес');
+        expect(
+            getMetricsDenyReason('172.18.0.5', {
+                host: 'back',
+                'x-real-ip': '1.1.1.1',
+            }),
+        ).toBe('заголовок прокси x-real-ip');
+        expect(
+            getMetricsDenyReason('172.18.0.5', { host: 'api.example.ru' }),
+        ).toBe('Host "api.example.ru"');
+        expect(getMetricsDenyReason('172.18.0.5', {})).toBe('Host (нет)');
+        expect(getMetricsDenyReason('172.18.0.5', LOCAL)).toBeNull();
+    });
+
+    it('обрезает Host до 100 символов', () => {
+        const reason = getMetricsDenyReason('172.18.0.5', {
+            host: 'x.'.repeat(200),
+        });
+        expect(reason).toBe(`Host ${JSON.stringify('x.'.repeat(50))}`);
     });
 });

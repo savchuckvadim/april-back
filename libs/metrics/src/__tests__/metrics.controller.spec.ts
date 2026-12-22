@@ -13,7 +13,7 @@ jest.mock('@lib/auth', () => ({ Public: () => () => undefined }));
 
 const makeRequest = (
     address: string | undefined,
-    headers: Record<string, string> = {},
+    headers: Record<string, string> = { host: 'back:3000' },
 ): Request =>
     ({ socket: { remoteAddress: address }, headers }) as unknown as Request;
 
@@ -39,12 +39,49 @@ describe('MetricsController', () => {
         await expect(
             controller.index(
                 response,
-                makeRequest('172.18.0.5', { 'x-forwarded-for': '1.1.1.1' }),
+                makeRequest('172.18.0.5', {
+                    host: 'back:3000',
+                    'x-forwarded-for': '1.1.1.1',
+                }),
             ),
         ).rejects.toBeInstanceOf(NotFoundException);
     });
 
-    it('отказ пишется в журнал не чаще раза в минуту на адрес', async () => {
+    it('публичный Host (через nginx) -> 404', async () => {
+        const controller = new MetricsController();
+        await expect(
+            controller.index(
+                response,
+                makeRequest('172.18.0.5', {
+                    host: 'api.kpi-sales.april-app.ru',
+                }),
+            ),
+        ).rejects.toBeInstanceOf(NotFoundException);
+    });
+
+    it('в журнал попадает причина отказа', async () => {
+        const controller = new MetricsController();
+        const warn = jest
+            .spyOn(
+                (controller as unknown as { logger: { warn: () => void } })
+                    .logger,
+                'warn',
+            )
+            .mockImplementation(() => undefined);
+        await controller
+            .index(
+                response,
+                makeRequest('172.18.0.5', {
+                    host: 'api.kpi-sales.april-app.ru',
+                }),
+            )
+            .catch(() => undefined);
+        expect(warn).toHaveBeenCalledWith(
+            expect.stringContaining('Host "api.kpi-sales.april-app.ru"'),
+        );
+    });
+
+    it('отказ пишется в журнал не чаще раза в минуту на адрес и причину', async () => {
         const controller = new MetricsController();
         const warn = jest
             .spyOn(

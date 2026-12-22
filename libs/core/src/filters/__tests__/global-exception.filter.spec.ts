@@ -1,4 +1,8 @@
-import { ArgumentsHost, BadRequestException } from '@nestjs/common';
+import {
+    ArgumentsHost,
+    BadRequestException,
+    NotFoundException,
+} from '@nestjs/common';
 import type { TelegramService } from '@lib/telegram/telegram.service';
 import { EResultCode } from '../../interfaces/response.interface';
 import { GlobalExceptionFilter } from '../global-exception.filter';
@@ -96,5 +100,32 @@ describe('GlobalExceptionFilter: обычная 400 валидации — ка�
             errors: ['values must be an object'],
         });
         expect(sendMessage).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('GlobalExceptionFilter: 404 отказа /api/metrics — тихий', () => {
+    it('тот же ответ, без тревоги в Telegram и без разбора stack trace', async () => {
+        const { filter, sendMessage } = makeFilter();
+        const { host, status, json } = makeHost();
+        const log = jest.spyOn(console, 'log').mockImplementation();
+        const request = host
+            .switchToHttp()
+            .getRequest<{ url: string; method: string }>();
+        request.url = '/api/metrics';
+        request.method = 'GET';
+
+        await filter.catch(
+            new NotFoundException('Cannot GET /api/metrics'),
+            host,
+        );
+
+        expect(status).toHaveBeenCalledWith(404);
+        expect(json).toHaveBeenCalledWith({
+            resultCode: EResultCode.ERROR,
+            message: 'Cannot GET /api/metrics',
+        });
+        expect(sendMessage).not.toHaveBeenCalled();
+        expect(log).not.toHaveBeenCalled();
+        log.mockRestore();
     });
 });
