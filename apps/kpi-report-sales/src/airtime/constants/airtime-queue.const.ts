@@ -129,3 +129,15 @@ export const AIRTIME_DURATION_MAX_SAMPLES = 20;
 
 /** TTL статистики длительностей сбора по домену. */
 export const AIRTIME_DURATION_STATS_TTL_SECONDS = 30 * 24 * 3600;
+
+/**
+ * Источники и описание работы воркера эфира для журнала Битрикса. Месяцы и
+ * промежутки собирает очередь по запросу человека (партиции его экрана),
+ * поэтому работа помечена «ждёт человек».
+ */
+export const AIRTIME_CALL_SOURCES = {
+    month: 'queue:kpi-airtime-month',
+    daySpan: 'queue:kpi-airtime-day-span',
+} as const;
+
+export const AIRTIME_CALL_OPERATION = 'Эфирное время KPI';

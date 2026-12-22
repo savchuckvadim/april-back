@@ -1,4 +1,6 @@
+import { getCallContext, type CallContext } from '@lib/core/call-context';
 import { AirtimeQueueProcessor } from '../queue/airtime-queue.processor';
+import { AIRTIME_CALL_SOURCES } from '../constants/airtime-queue.const';
 import type { AirtimeMonthJobData } from '../queue/airtime-job.dto';
 
 const DOMAIN = 'example.bitrix24.ru';
@@ -169,5 +171,30 @@ describe('AirtimeQueueProcessor', () => {
 
         expect(mocks.markerCache.setErrorMarker).not.toHaveBeenCalled();
         expect(mocks.ws.sendToClient).not.toHaveBeenCalled();
+    });
+});
+
+describe('AirtimeQueueProcessor: разметка работы', () => {
+    it('месяц запросил человек: источник подписан, признак «ждёт человек»', async () => {
+        const mocks = createMocks([{ result: [] }]);
+        const seen: CallContext[] = [];
+        mocks.pbx.init.mockImplementation(() => {
+            seen.push({ ...getCallContext() });
+            return Promise.resolve({
+                bitrix: {
+                    api: { call: jest.fn().mockResolvedValue({ result: [] }) },
+                },
+            });
+        });
+
+        await createProcessor(mocks).handleMonthPartition({
+            data: jobData,
+            opts: { attempts: 3 },
+            attemptsMade: 0,
+        } as never);
+
+        expect(seen).toHaveLength(1);
+        expect(seen[0].source).toBe(AIRTIME_CALL_SOURCES.month);
+        expect(seen[0].awaitedByPerson).toBe(true);
     });
 });
