@@ -50,12 +50,14 @@ export class PozvonRestartWriter {
      * @param pozvonStage стадия запуска автодозвона (куда возвращаем)
      * @param restartStage промежуточная стадия (куда уводим)
      * @param pauseMs пауза между шагами; 0 — без паузы (тесты)
+     * @param botUserId сотрудник-бот; 0 — ответственного не менять
      */
     async restart(
         dealIds: readonly number[],
         pozvonStage: ColdBaseStageTarget,
         restartStage: ColdBaseStageTarget,
         pauseMs: number = POZVON_RESTART_PAUSE_MS,
+        botUserId = 0,
     ): Promise<PozvonRestartResult> {
         if (!dealIds.length) {
             return { restarted: [], stuck: [], failed: [] };
@@ -77,7 +79,17 @@ export class PozvonRestartWriter {
 
         if (pauseMs > 0) await this.pause(pauseMs);
 
-        const movedBack = await this.moveAll(movedOut, pozvonStage, 'шаг 2');
+        // Ответственный-бот ставится на шаге 2, вместе с возвратом в стадию
+        // прозвона: робот автодозвона работает ТОЛЬКО по сделкам бота. Без
+        // этого сделка из «Дозвона» (её ведёт живой менеджер) вернулась бы в
+        // «Прозвон» на менеджере и молча не звонилась (урок 22.12.2026).
+        // На шаге 1 менять ответственного незачем: сделка уходит из прозвона.
+        const movedBack = await this.moveAll(
+            movedOut,
+            pozvonStage,
+            'шаг 2',
+            botUserId,
+        );
         const stuck = movedOut.filter(id => !movedBack.includes(id));
         if (stuck.length) {
             // Худший исход: сделка вне стадии прозвона, робот молчит.
@@ -107,6 +119,7 @@ export class PozvonRestartWriter {
         dealIds: readonly number[],
         stage: ColdBaseStageTarget,
         step: string,
+        botUserId = 0,
     ): Promise<number[]> {
         const moved: number[] = [];
         for (let i = 0; i < dealIds.length; i += POZVON_RESTART_CHUNK) {
@@ -117,6 +130,9 @@ export class PozvonRestartWriter {
                         this.bitrix.deal.update(id, {
                             CATEGORY_ID: stage.categoryId,
                             STAGE_ID: stage.stageId,
+                            ...(botUserId > 0
+                                ? { ASSIGNED_BY_ID: String(botUserId) }
+                                : {}),
                         }),
                     ),
                 );
@@ -130,7 +146,9 @@ export class PozvonRestartWriter {
                     { domain: this.domain },
                 );
                 for (const id of chunk) {
-                    if (await this.moveOne(id, stage, step)) moved.push(id);
+                    if (await this.moveOne(id, stage, step, botUserId)) {
+                        moved.push(id);
+                    }
                 }
             }
         }
@@ -142,11 +160,13 @@ export class PozvonRestartWriter {
         dealId: number,
         stage: ColdBaseStageTarget,
         step: string,
+        botUserId = 0,
     ): Promise<boolean> {
         try {
             await this.bitrix.deal.update(dealId, {
                 CATEGORY_ID: stage.categoryId,
                 STAGE_ID: stage.stageId,
+                ...(botUserId > 0 ? { ASSIGNED_BY_ID: String(botUserId) } : {}),
             });
             return true;
         } catch (error) {
