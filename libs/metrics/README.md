@@ -101,7 +101,8 @@ npx jest libs/metrics
    `forwarded`, `x-forwarded-host`, `x-forwarded-proto`);
 3. `Host` — **одна DNS-метка без точек** (порт отбрасывается, регистр не важен):
    имя сервиса compose (`back`, `admin`, `kpi-report-sales` …). `localhost`
-   **не** разрешён; порт — только цифры.
+   **не** разрешён; порт — число 1–65535 без ведущих нулей (`back:3000` можно,
+   `back:0`, `back:065535`, `back:65536` — нет).
 
 Иначе — `404` с тем же телом, что у несуществующей ручки (`Cannot GET /api/metrics`);
 в журнал уходит одна строка warn с причиной (внешний адрес / заголовок прокси
@@ -135,8 +136,12 @@ Prometheus
 До выкладки на проде: `grep -rn 'proxy_pass\|proxy_set_header\|default_server' /etc/nginx`. План «nginx внутри compose»: контейнер nginx обязан
 ставить `Host $host` (или оставлять публичный домен), иначе защита пропадёт.
 
-Цели с `host.docker.internal:PORT` (закомментированные в prometheus.yml) получат
-404 — они только для локальной отладки (используйте имя сервиса).
+Локальный скрейп (сценарий base, приложения запущены через `nest start`, а
+Prometheus — в контейнере): `host.docker.internal:PORT` получит 404 (точки в
+Host). Рабочий вариант — псевдоним без точек: у `prometheus` в
+`infra/compose/docker-compose.base.yml` есть `extra_hosts: apps-host:host-gateway`,
+а в `infra/prometheus/prometheus.yml` раскомментируйте job `apps-local` с целью
+`apps-host:PORT` (порт — `defaultPort` из `apps/<app>/src/main.ts`).
 
 ### Прочитать вручную / внешним Prometheus
 
@@ -148,8 +153,24 @@ Prometheus
 
 ### Проверка после выкладки
 
+1. Каждый публичный API-домен бэка (список собран из репозитория:
+   `.env.example`, `apps/*/.env.example`, README приложений, `infra/mirror-host`):
+   `api.pbx`, `api.bot`, `api.event-sales`, `api.konstructor` (`.april-app.ru`) —
+   ждём `404`. Если появится новый публичный домен — добавьте его в список.
+
 ```bash
-curl -s -o /dev/null -w '%{http_code}' https://api.kpi-sales.april-app.ru/api/metrics   # 404
+for d in api.pbx api.bot api.event-sales api.konstructor; do
+  printf '%s ' "$d"
+  curl -s -o /dev/null -w '%{http_code}\n' "https://$d.april-app.ru/api/metrics"
+done
 ```
 
-и в Prometheus (Status → Targets) цели job `apps` — `up`.
+2. Сервер nginx по умолчанию (запрос на домен прода с подменённым Host) — ждём
+   `404` или не метрики (`default_server` должен отвечать `444`/ошибкой):
+
+```bash
+curl -sk https://api.kpi-sales.april-app.ru/api/metrics -H 'Host: back'
+curl -s  http://api.kpi-sales.april-app.ru/api/metrics -H 'Host: back'
+```
+
+3. В Prometheus (Status → Targets) все цели job `apps` — `up`.

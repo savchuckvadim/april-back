@@ -1,7 +1,8 @@
 import {
     canReadMetrics,
     getMetricsDenyReason,
-    getMetricsDenyReasonKind,
+    DENY_KINDS,
+    formatMetricsDenyReason,
     isInternalAddress,
     isInternalHostName,
     parseHostName,
@@ -102,6 +103,12 @@ describe('isInternalHostName', () => {
         ['back:', false],
         ['back:70000', false],
         ['back:0x10', false],
+        ['back:0', false],
+        ['back:00000', false],
+        ['back:065535', false],
+        ['back:65536', false],
+        ['back:65535', true],
+        ['back:1', true],
         ['Back', true],
         ['127.0.0.1:3005', false],
         ['api.kpi-sales.april-app.ru', false],
@@ -130,18 +137,47 @@ describe('parseHostName', () => {
 });
 
 describe('getMetricsDenyReason', () => {
-    it('называет причину отказа', () => {
-        expect(getMetricsDenyReason('8.8.8.8', LOCAL)).toBe('внешний адрес');
-        expect(
-            getMetricsDenyReason('172.18.0.5', {
-                host: 'back',
-                'x-real-ip': '1.1.1.1',
-            }),
-        ).toBe('заголовок прокси x-real-ip');
-        expect(
-            getMetricsDenyReason('172.18.0.5', { host: 'api.example.ru' }),
-        ).toBe('Host "api.example.ru"');
-        expect(getMetricsDenyReason('172.18.0.5', {})).toBe('Host (нет)');
+    it('внешний адрес', () => {
+        const reason = getMetricsDenyReason('8.8.8.8', LOCAL);
+        expect(reason).toEqual({
+            kind: DENY_KINDS.externalAddress,
+            detail: '',
+        });
+        expect(formatMetricsDenyReason(reason!)).toBe('внешний адрес');
+    });
+
+    it('заголовок прокси', () => {
+        const reason = getMetricsDenyReason('172.18.0.5', {
+            host: 'back',
+            'x-real-ip': '1.1.1.1',
+        });
+        expect(reason).toEqual({
+            kind: DENY_KINDS.proxyHeader,
+            detail: 'x-real-ip',
+        });
+        expect(formatMetricsDenyReason(reason!)).toBe(
+            'заголовок прокси x-real-ip',
+        );
+    });
+
+    it('Host с точками и отсутствующий Host', () => {
+        const withDots = getMetricsDenyReason('172.18.0.5', {
+            host: 'api.example.ru',
+        });
+        expect(withDots).toEqual({
+            kind: DENY_KINDS.host,
+            detail: '"api.example.ru"',
+        });
+        expect(formatMetricsDenyReason(withDots!)).toBe(
+            'Host "api.example.ru"',
+        );
+        expect(getMetricsDenyReason('172.18.0.5', {})).toEqual({
+            kind: DENY_KINDS.host,
+            detail: '(нет)',
+        });
+    });
+
+    it('доступ разрешён -> null', () => {
         expect(getMetricsDenyReason('172.18.0.5', LOCAL)).toBeNull();
     });
 
@@ -149,14 +185,6 @@ describe('getMetricsDenyReason', () => {
         const reason = getMetricsDenyReason('172.18.0.5', {
             host: 'x.'.repeat(200),
         });
-        expect(reason).toBe(`Host ${JSON.stringify('x.'.repeat(50))}`);
-    });
-});
-
-describe('getMetricsDenyReasonKind', () => {
-    it('Host с любым значением — один тип причины (ключ лимита журнала)', () => {
-        expect(getMetricsDenyReasonKind('Host "a.ru"')).toBe('Host');
-        expect(getMetricsDenyReasonKind('Host "b.ru"')).toBe('Host');
-        expect(getMetricsDenyReasonKind('внешний адрес')).toBe('внешний адрес');
+        expect(reason?.detail).toBe(JSON.stringify('x.'.repeat(50)));
     });
 });

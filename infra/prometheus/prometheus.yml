@@ -29,7 +29,7 @@ scrape_configs:
   # контейнер виден отсюда: общий docker-сеть или порт хоста
   # (${PORT_EVENT_SALES}). Раскомментируйте и подставьте адрес.
   # Это Next-фронт, а не Nest-бэк: правило «Host — одна метка» из @lib/metrics
-  # его не касается; адрес host.docker.internal — только для локальной отладки.
+  # его не касается; для локальной отладки используйте адрес без точек (apps-host, см. ниже).
   # - job_name: 'front'
   #   metrics_path: /api/metrics
   #   static_configs:
@@ -55,12 +55,11 @@ scrape_configs:
   # Сценарий base (docker-compose.base.yml): приложения запущены ЛОКАЛЬНО
   # (nest start), а Prometheus — в контейнере. Раскомментируйте и перечислите
   # локальные порты нужных приложений (defaultPort из apps/<app>/src/main.ts).
-  # ВНИМАНИЕ: только для локальной отладки. Host вида host.docker.internal:PORT
-  # содержит точки, поэтому /api/metrics ответит 404 (см. libs/metrics/README.md):
-  # Рабочий вариант: у prometheus extra_hosts "apps-host:host-gateway" и цель
-  # apps-host:3000 (имя без точек); сервиса compose back в сценарии base нет.
+  # Цель — псевдоним без точек apps-host (extra_hosts "apps-host:host-gateway"
+  # у prometheus в docker-compose.base.yml). host.docker.internal содержит точки,
+  # и /api/metrics ответит на него 404 (см. libs/metrics/README.md).
   # - job_name: 'apps-local'
   #   metrics_path: /api/metrics
   #   static_configs:
   #     - targets:
-  #         - host.docker.internal:3000
+  #         - apps-host:3000

@@ -58,7 +58,8 @@ export function hasProxyHeaders(headers: HeadersLike): boolean {
 const DNS_LABEL = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/;
 const MAX_LABEL_LENGTH = 63;
 const FORBIDDEN_LABELS: ReadonlySet<string> = new Set(['localhost']);
-const PORT_PATTERN = /^[0-9]{1,5}$/;
+// 1-65535 без ведущих нулей: back:0, back:00000, back:065535 — отказ.
+const PORT_PATTERN = /^[1-9][0-9]{0,4}$/;
 const MAX_PORT = 65535;
 
 /** Имя хоста из заголовка Host: без порта, в нижнем регистре, IPv6 в скобках сохранён как есть. */
@@ -99,28 +100,53 @@ export function isInternalHostName(
 
 const MAX_REASON_HOST_LENGTH = 100;
 
-/**
- * Причина отказа для журнала (null — доступ разрешён). Адрес берём только из
- * сокета (не req.ip и не заголовки — их подделывают).
- */
-export function getMetricsDenyReasonKind(reason: string): string {
-    return reason.startsWith('Host ') ? 'Host' : reason;
+/** Тип причины отказа: ключ лимита журнала (значение от клиента в него не входит). */
+export const DENY_KINDS = {
+    noRequest: 'нет запроса',
+    externalAddress: 'внешний адрес',
+    proxyHeader: 'заголовок прокси',
+    host: 'Host',
+} as const;
+
+export type MetricsDenyKind = (typeof DENY_KINDS)[keyof typeof DENY_KINDS];
+
+export interface MetricsDenyReason {
+    kind: MetricsDenyKind;
+    /** Уточнение для журнала: имя заголовка / значение Host; у внешнего адреса пусто. */
+    detail: string;
 }
 
+/** Текст причины для журнала: «Host "a.ru"», «заголовок прокси x-real-ip». */
+export function formatMetricsDenyReason(reason: MetricsDenyReason): string {
+    return reason.detail ? `${reason.kind} ${reason.detail}` : reason.kind;
+}
+
+function formatHostDetail(raw: string | string[] | undefined): string {
+    return typeof raw === 'string'
+        ? JSON.stringify(raw.slice(0, MAX_REASON_HOST_LENGTH))
+        : '(нет)';
+}
+
+/**
+ * Причина отказа в метриках (null — доступ разрешён). Адрес берём только из
+ * сокета (не req.ip и не заголовки — их подделывают).
+ */
 export function getMetricsDenyReason(
     socketAddress: string | undefined,
     headers: HeadersLike,
-): string | null {
-    if (!isInternalAddress(socketAddress)) return 'внешний адрес';
+): MetricsDenyReason | null {
+    if (!isInternalAddress(socketAddress)) {
+        return { kind: DENY_KINDS.externalAddress, detail: '' };
+    }
     const proxyHeader = PROXY_HEADERS.find(name => headers[name] !== undefined);
-    if (proxyHeader) return `заголовок прокси ${proxyHeader}`;
+    if (proxyHeader) {
+        return { kind: DENY_KINDS.proxyHeader, detail: proxyHeader };
+    }
     if (!isInternalHostName(headers['host'])) {
-        const raw = headers['host'];
-        const shown =
-            typeof raw === 'string'
-                ? JSON.stringify(raw.slice(0, MAX_REASON_HOST_LENGTH))
-                : '(нет)';
-        return `Host ${shown}`;
+        return {
+            kind: DENY_KINDS.host,
+            detail: formatHostDetail(headers['host']),
+        };
     }
     return null;
 }

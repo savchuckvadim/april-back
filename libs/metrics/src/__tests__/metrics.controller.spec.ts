@@ -100,4 +100,43 @@ describe('MetricsController', () => {
             .catch(() => undefined);
         expect(warn).toHaveBeenCalledTimes(2);
     });
+
+    describe('лимит журнала отказов', () => {
+        const spyWarn = (controller: MetricsController): jest.SpyInstance =>
+            jest
+                .spyOn(
+                    (controller as unknown as { logger: { warn: () => void } })
+                        .logger,
+                    'warn',
+                )
+                .mockImplementation(() => undefined);
+
+        it('один адрес, разные Host -> один warn за окно', async () => {
+            const controller = new MetricsController();
+            const warn = spyWarn(controller);
+            for (const host of ['a.ru', 'b.ru', 'c.ru']) {
+                await controller
+                    .index(response, makeRequest('172.18.0.5', { host }))
+                    .catch(() => undefined);
+            }
+            expect(warn).toHaveBeenCalledTimes(1);
+        });
+
+        it('разные типы причин -> по warn на каждый', async () => {
+            const controller = new MetricsController();
+            const warn = spyWarn(controller);
+            const requests = [
+                makeRequest('172.18.0.5', { host: 'a.ru' }),
+                makeRequest('172.18.0.5', {
+                    host: 'back',
+                    'x-real-ip': '1.1.1.1',
+                }),
+                makeRequest('8.8.8.8'),
+            ];
+            for (const req of requests) {
+                await controller.index(response, req).catch(() => undefined);
+            }
+            expect(warn).toHaveBeenCalledTimes(3);
+        });
+    });
 });

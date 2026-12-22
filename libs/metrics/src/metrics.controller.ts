@@ -10,8 +10,10 @@ import { PrometheusController } from '@willsoto/nestjs-prometheus';
 import { Request, Response } from 'express';
 import { Public } from '@lib/auth';
 import {
+    DENY_KINDS,
+    formatMetricsDenyReason,
     getMetricsDenyReason,
-    getMetricsDenyReasonKind,
+    type MetricsDenyReason,
 } from './metrics-access';
 
 /** Не чаще раза в минуту на адрес пишем отказ в журнал. */
@@ -42,11 +44,14 @@ export class MetricsController extends PrometheusController {
         @Req() request?: Request,
     ): Promise<string> {
         const address = request?.socket?.remoteAddress;
-        const reason = request
+        const reason: MetricsDenyReason | null = request
             ? getMetricsDenyReason(address, request.headers)
-            : 'нет запроса';
+            : { kind: DENY_KINDS.noRequest, detail: '' };
         if (!request || reason !== null) {
-            this.logDenied(address, reason ?? 'нет запроса');
+            this.logDenied(
+                address,
+                reason ?? { kind: DENY_KINDS.noRequest, detail: '' },
+            );
             // Тот же текст, что Nest отдаёт для несуществующего маршрута.
             throw new NotFoundException(
                 `Cannot ${request?.method ?? 'GET'} ${request?.url ?? ''}`,
@@ -55,10 +60,13 @@ export class MetricsController extends PrometheusController {
         return super.index(response);
     }
 
-    private logDenied(address: string | undefined, reason: string): void {
+    private logDenied(
+        address: string | undefined,
+        reason: MetricsDenyReason,
+    ): void {
         const addr = address ?? UNKNOWN_ADDRESS;
         // В ключе тип причины, а не Host: его присылает клиент, иначе лимит обойти.
-        const key = `${addr}|${getMetricsDenyReasonKind(reason)}`;
+        const key = `${addr}|${reason.kind}`;
         const now = Date.now();
         const last = this.lastDenyLog.get(key);
         if (last !== undefined && now - last < DENY_LOG_INTERVAL_MS) return;
@@ -67,7 +75,7 @@ export class MetricsController extends PrometheusController {
         }
         this.lastDenyLog.set(key, now);
         this.logger.warn(
-            `Отказ в чтении метрик: адрес ${addr}, причина: ${reason}`,
+            `Отказ в чтении метрик: адрес ${addr}, причина: ${formatMetricsDenyReason(reason)}`,
         );
     }
 }
