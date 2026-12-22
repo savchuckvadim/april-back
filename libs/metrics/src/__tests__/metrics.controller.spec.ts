@@ -146,6 +146,9 @@ describe('MetricsController', () => {
                 NotFoundException,
             );
             expect(warn).toHaveBeenCalledTimes(1);
+            expect(warn).toHaveBeenCalledWith(
+                expect.stringContaining('адрес unknown, причина: нет запроса'),
+            );
         });
     });
 });

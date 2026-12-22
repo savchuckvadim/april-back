@@ -153,8 +153,8 @@ Host). Рабочий вариант — псевдоним без точек: �
 
 ### Проверка после выкладки
 
-1. Каждый публичный API-домен бэка (полный список — `infra/mirror/scripts/dokploy-domains.sh`,
-   режим `prod`: `api.<short>.april-app.ru`, 12 приложений) — ждём `404`:
+1. Каждый публичный API-домен бэка (12 приложений, `api.<short>.april-app.ru`; источник — `server_name` в nginx прода, перед проверкой сверить список командой
+   `grep -rhoE 'server_name[^;]+' /etc/nginx/sites-enabled/`, как в `infra/mirror-host/host/mirror.sh`) — ждём `404`:
 
 ```bash
 for d in back kpi-sales install kpi-service admin event-sales event-service \
