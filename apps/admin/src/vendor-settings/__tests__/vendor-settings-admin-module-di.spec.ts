@@ -4,7 +4,7 @@ import { PrismaService } from 'src/core/prisma';
 import { VendorSettingsAdminModule } from '../vendor-settings-admin.module';
 
 describe('DI-граф настроек приложения в админке', () => {
-    it('контроллер и проверка Telegram-ботов получают зависимости (HTTP, прокси, настройки)', () => {
+    it('контроллер, проверка Telegram-ботов и сервера оплат получают зависимости (HTTP, прокси, настройки)', () => {
         // ConfigModule и PrismaModule в приложении глобальные.
         expect(
             findMissingDependenciesDeep(VendorSettingsAdminModule, [

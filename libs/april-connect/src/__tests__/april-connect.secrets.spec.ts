@@ -85,6 +85,42 @@ describe('ошибки сервера оплат не несут ключ', () =
         },
     );
 
+    it.each([400, 409, 500, 307])(
+        'HTTP %i: ключ в detail на границе обреза 300 не уходит в ошибку и началом',
+        async status => {
+            const error = await setup({
+                status,
+                data: { detail: `${'x'.repeat(295)}${KEY}` },
+            })
+                .post('/x', {})
+                .catch((e: unknown) => e);
+            expectNoKey(error);
+            expect((error as Error).message).not.toContain(KEY.slice(0, 4));
+            expect((error as AprilConnectRequestError).detail).toBe(
+                `${'x'.repeat(295)}***`,
+            );
+        },
+    );
+
+    it('HTTP 422: ключ в msg и loc вычищен', async () => {
+        const error = await setup({
+            status: 422,
+            data: {
+                detail: [
+                    { loc: ['body', KEY], msg: `bad ${KEY}`, type: 'x' },
+                    `строкой ${KEY}`,
+                ],
+            },
+        })
+            .post('/x', {})
+            .catch((e: unknown) => e);
+        expectNoKey(error);
+        expect((error as AprilConnectValidationError).issues).toEqual([
+            { loc: ['body', '***'], msg: 'bad ***', type: 'x' },
+            { loc: [], msg: 'строкой ***', type: '' },
+        ]);
+    });
+
     it('остальные классы ошибок: ключа нет', () => {
         for (const error of [
             new AprilConnectAuthError(401),

@@ -1,6 +1,10 @@
 import { HttpService } from '@nestjs/axios';
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
-import { type AxiosResponse, isAxiosError } from 'axios';
+import {
+    type AxiosRequestConfig,
+    type AxiosResponse,
+    isAxiosError,
+} from 'axios';
 import { firstValueFrom } from 'rxjs';
 import {
     APRIL_CONNECT_API_KEY_HEADER,
@@ -18,10 +22,15 @@ import {
     DEFAULT_RETRY_RUNTIME,
     parseRetryAfterMs,
     type RetryDecision,
+    type RetryPolicy,
     type RetryRuntime,
     runWithRetry,
 } from './april-connect-retry';
-import { AprilConnectSettingsService } from './april-connect-settings.service';
+import { secretRedactor, type SecretRedactor } from './april-connect-redact';
+import {
+    type AprilConnectCredentials,
+    AprilConnectSettingsService,
+} from './april-connect-settings.service';
 import type { PayValidationIssue } from './pay.types';
 
 const HTTP_UNAUTHORIZED = 401;
@@ -40,11 +49,30 @@ const NO_RETRY_CODES = [
     'ERR_NOT_SUPPORT',
 ];
 
+/** Ответ сервера как есть: статус и тело (форму проверяет вызывающий). */
+export interface AprilConnectRawResponse {
+    status: number;
+    data: unknown;
+}
+
+export interface AprilConnectGetOptions {
+    /** Повторы и таймауты этого запроса. */
+    policy: RetryPolicy;
+    /** Адрес и ключ, уже прочитанные вызывающим; не заданы — из настроек. */
+    credentials?: AprilConnectCredentials;
+    /**
+     * Статусы кроме 2xx, которые считаются законным ответом: тело отдаётся
+     * вызывающему, повтора нет (503 у /api/ready).
+     */
+    acceptStatuses?: readonly number[];
+}
+
 /**
- * Единственное место, где мы ходим в сеть: POST к серверу оплат с ключом и
+ * Единственное место, где мы ходим в сеть: запросы к серверу оплат с ключом и
  * разбором статусов. Сервер идемпотентен по external_id (повтор отдаёт ту же
  * ссылку), поэтому сетевой сбой, таймаут, 5xx и 429 повторяются (до 3 попыток
  * в общем бюджете времени); 400/401/403/404/422 и неверная форма ответа нет.
+ * GET служебных проверок только читает, повторять его тоже безопасно.
  */
 @Injectable()
 export class AprilConnectHttpTransport {
@@ -69,41 +97,90 @@ export class AprilConnectHttpTransport {
             runtime: this.runtime,
             run: async timeoutMs => {
                 const response = await this.send(
-                    `${baseUrl}${path}`,
-                    body,
+                    { method: 'POST', url: `${baseUrl}${path}`, body },
                     apiKey,
                     timeoutMs,
                 );
-                assertOk(response);
+                assertOk(response, secretRedactor(apiKey));
                 return response.data;
             },
             classify: classifyFailure,
             onRetry: (attempt, reason) =>
-                this.logger.warn(
-                    `april-connect ${path}: повтор, попытка ${attempt} из ${APRIL_CONNECT_RETRY_POLICY.maxAttempts}, причина: ${reason}`,
+                this.logRetry(
+                    path,
+                    attempt,
+                    APRIL_CONNECT_RETRY_POLICY,
+                    reason,
                 ),
         });
     }
 
+    /**
+     * GET служебного пути (проверки здоровья) с повторами по `options.policy`.
+     * @returns статус и тело ответа 2xx или статуса из `acceptStatuses`;
+     *   ошибки — классы из april-connect.errors.ts
+     */
+    async get(
+        path: string,
+        options: AprilConnectGetOptions,
+    ): Promise<AprilConnectRawResponse> {
+        const { baseUrl, apiKey } =
+            options.credentials ?? (await this.settings.getCredentials());
+        const accept = options.acceptStatuses ?? [];
+        return runWithRetry({
+            policy: options.policy,
+            runtime: this.runtime,
+            run: async timeoutMs => {
+                const response = await this.send(
+                    { method: 'GET', url: `${baseUrl}${path}` },
+                    apiKey,
+                    timeoutMs,
+                );
+                if (!accept.includes(response.status)) {
+                    assertOk(response, secretRedactor(apiKey));
+                }
+                return { status: response.status, data: response.data };
+            },
+            classify: classifyFailure,
+            onRetry: (attempt, reason) =>
+                this.logRetry(path, attempt, options.policy, reason),
+        });
+    }
+
+    private logRetry(
+        path: string,
+        attempt: number,
+        policy: RetryPolicy,
+        reason: string,
+    ): void {
+        this.logger.warn(
+            `april-connect ${path}: повтор, попытка ${attempt} из ${policy.maxAttempts}, причина: ${reason}`,
+        );
+    }
+
     private async send(
-        url: string,
-        body: object,
+        request: { method: 'GET' | 'POST'; url: string; body?: object },
         apiKey: string,
         timeoutMs: number,
     ): Promise<AxiosResponse<unknown>> {
+        const config: AxiosRequestConfig = {
+            timeout: timeoutMs,
+            validateStatus: () => true,
+            // за редиректами не идём: ключ и тело не должны уйти на другой адрес
+            maxRedirects: 0,
+            headers: {
+                ...(request.method === 'POST'
+                    ? { 'Content-Type': 'application/json' }
+                    : {}),
+                Accept: 'application/json',
+                [APRIL_CONNECT_API_KEY_HEADER]: apiKey,
+            },
+        };
         try {
             return await firstValueFrom(
-                this.http.post<unknown>(url, body, {
-                    timeout: timeoutMs,
-                    validateStatus: () => true,
-                    // за редиректами не идём: ключ и тело не должны уйти на другой адрес
-                    maxRedirects: 0,
-                    headers: {
-                        'Content-Type': 'application/json',
-                        Accept: 'application/json',
-                        [APRIL_CONNECT_API_KEY_HEADER]: apiKey,
-                    },
-                }),
+                request.method === 'POST'
+                    ? this.http.post<unknown>(request.url, request.body, config)
+                    : this.http.get<unknown>(request.url, config),
             );
         } catch (error) {
             throw new AprilConnectNetworkError(isTimeout(error), error);
@@ -111,18 +188,33 @@ export class AprilConnectHttpTransport {
     }
 }
 
-function assertOk(response: AxiosResponse<unknown>): void {
+/**
+ * Не 2xx — ошибка нужного класса. Тексты сервера (detail, msg) идут в
+ * сообщение ошибки, поэтому ключ из них вычищается до обреза (redact).
+ */
+function assertOk(
+    response: AxiosResponse<unknown>,
+    redact: SecretRedactor,
+): void {
     const { status } = response;
     if (status >= 200 && status < 300) return;
     if (status === HTTP_UNAUTHORIZED || status === HTTP_FORBIDDEN) {
         throw new AprilConnectAuthError(status);
     }
     if (status === HTTP_UNPROCESSABLE) {
-        throw new AprilConnectValidationError(validationIssues(response.data));
+        throw new AprilConnectValidationError(
+            validationIssues(response.data).map(issue => ({
+                ...issue,
+                loc: issue.loc.map(part =>
+                    typeof part === 'string' ? redact(part) : part,
+                ),
+                msg: redact(issue.msg),
+            })),
+        );
     }
     throw new AprilConnectRequestError(
         status,
-        stringDetail(response.data),
+        stringDetail(response.data, redact),
         parseRetryAfterMs(readHeader(response.headers, 'retry-after')),
     );
 }
@@ -157,14 +249,22 @@ function readHeader(headers: unknown, name: string): unknown {
         : undefined;
 }
 
-/** Текст detail, если сервер прислал его строкой (обычный HTTPException FastAPI); не длиннее 300 знаков. */
-function stringDetail(data: unknown): string | undefined {
+/**
+ * Текст detail, если сервер прислал его строкой (обычный HTTPException
+ * FastAPI); без ключа и не длиннее 300 знаков. Ключ вычищается до обреза:
+ * обрезанный на середине его уже не найти.
+ */
+function stringDetail(
+    data: unknown,
+    redact: SecretRedactor,
+): string | undefined {
     if (typeof data !== 'object' || data === null || !('detail' in data)) {
         return undefined;
     }
     const { detail } = data;
-    if (typeof detail !== 'string' || detail.trim() === '') return undefined;
-    return detail.trim().slice(0, 300);
+    if (typeof detail !== 'string') return undefined;
+    const text = redact(detail).trim();
+    return text === '' ? undefined : text.slice(0, 300);
 }
 
 /**

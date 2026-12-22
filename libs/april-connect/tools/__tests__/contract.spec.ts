@@ -2,10 +2,24 @@ import {
     diffContracts,
     extractPayContract,
     formatDiffSummary,
+    missingHealthPaths,
     serializeContract,
 } from '../contract';
 
 const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` });
+
+/** GET с ключом и ответами по схемам (пути проверки здоровья). */
+const securedGet = (responses: Record<string, string>) => ({
+    get: {
+        security: [{ APIKeyHeader: [] }],
+        responses: Object.fromEntries(
+            Object.entries(responses).map(([status, schema]) => [
+                status,
+                { content: { 'application/json': { schema: ref(schema) } } },
+            ]),
+        ),
+    },
+});
 
 /** Урезанная полная схема сервера: нужное, лишнее и вложенные ссылки. */
 function fullSchema(siteKeys: string[] = ['april', 'kavkaz', 'ip']) {
@@ -16,6 +30,11 @@ function fullSchema(siteKeys: string[] = ['april', 'kavkaz', 'ip']) {
             '/api/other': {
                 get: { responses: { '200': { content: ref('Unused') } } },
             },
+            '/api/ready': securedGet({
+                '200': 'ReadyResponse',
+                '503': 'ReadyResponse',
+            }),
+            '/api/health': securedGet({ '200': 'HealthResponse' }),
             '/api/pay/links/batch': {
                 post: {
                     security: [{ APIKeyHeader: [] }],
@@ -62,6 +81,13 @@ function fullSchema(siteKeys: string[] = ['april', 'kavkaz', 'ip']) {
         components: {
             schemas: {
                 Unused: { type: 'object' },
+                HealthResponse: { type: 'object' },
+                ReadyResponse: {
+                    properties: {
+                        checks: { additionalProperties: ref('ReadyCheck') },
+                    },
+                },
+                ReadyCheck: { type: 'object' },
                 ValidationError: { type: 'object' },
                 PayLinkBatchRequest: {
                     properties: {
@@ -109,21 +135,43 @@ describe('extractPayContract', () => {
         info: unknown;
     };
 
-    it('оставляет только нужный путь и вебхук payment.succeeded', () => {
-        expect(Object.keys(result.paths)).toEqual(['/api/pay/links/batch']);
+    it('оставляет нужные пути (ссылки, затем health и ready) и вебхук payment.succeeded', () => {
+        expect(Object.keys(result.paths)).toEqual([
+            '/api/pay/links/batch',
+            '/api/health',
+            '/api/ready',
+        ]);
         expect(Object.keys(result.webhooks)).toEqual(['payment.succeeded']);
+        expect(missingHealthPaths(result)).toEqual([]);
     });
 
     it('берёт схемы по ссылкам рекурсивно, лишние отбрасывает, имена по алфавиту', () => {
         expect(Object.keys(result.components.schemas)).toEqual([
             'HTTPValidationError',
+            'HealthResponse',
             'PayLinkBatchItemRequest',
             'PayLinkBatchItemResponse',
             'PayLinkBatchRequest',
             'PayLinkBatchResponse',
             'PaymentSucceededWebhookPayload',
+            'ReadyCheck',
+            'ReadyResponse',
             'ValidationError',
         ]);
+    });
+
+    it('пути health и ready необязательны: нет в схеме — без ошибки, их видно в missingHealthPaths', () => {
+        const noHealth = fullSchema();
+        const paths = noHealth.paths as Record<string, unknown>;
+        delete paths['/api/health'];
+        delete paths['/api/ready'];
+        const out = extractPayContract(noHealth) as {
+            paths: Record<string, unknown>;
+            components: { schemas: Record<string, unknown> };
+        };
+        expect(Object.keys(out.paths)).toEqual(['/api/pay/links/batch']);
+        expect(out.components.schemas.ReadyResponse).toBeUndefined();
+        expect(missingHealthPaths(out)).toEqual(['/api/health', '/api/ready']);
     });
 
     it('сохраняет info, берёт только используемую схему безопасности', () => {

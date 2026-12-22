@@ -16,6 +16,7 @@ import {
     diffContracts,
     extractPayContract,
     formatDiffSummary,
+    missingHealthPaths,
     serializeContract,
 } from './contract';
 
@@ -110,6 +111,12 @@ async function main(): Promise<number> {
 
     const full = await download(url, user, password);
     const next = extractPayContract(full);
+    const missing = missingHealthPaths(next);
+    if (missing.length > 0) {
+        console.log(
+            `В схеме сервера нет путей ${missing.join(', ')}: типы ответов проверки здоровья остаются ручными (src/health.types.ts).`,
+        );
+    }
 
     let previous: unknown = {};
     try {
