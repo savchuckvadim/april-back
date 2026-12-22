@@ -55,6 +55,8 @@ export interface AssembleDigestInput {
     listId: string;
     warnings: readonly string[];
     generatedAt: string;
+    /** Самое раннее время сборки частей ответа (ISO); нет — null. */
+    dataAsOf?: string | null;
 }
 
 interface RequestedUser {
@@ -187,6 +189,7 @@ export function assembleDigest(input: AssembleDigestInput): KpiDigestReportDto {
     return {
         period: { kind: 'day', from: date, to: date },
         generatedAt: input.generatedAt,
+        dataAsOf: input.dataAsOf ?? null,
         catalog: input.catalog,
         listId: input.listId,
         employees,

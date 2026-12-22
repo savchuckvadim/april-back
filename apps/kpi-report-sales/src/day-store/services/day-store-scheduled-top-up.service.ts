@@ -11,6 +11,7 @@ import {
     DAY_STORE_TOP_UP_WINDOW,
 } from '../constants/day-store-gate.const';
 import { DAY_STORE_LOG_TAG } from '../constants/day-store.const';
+import { PortalBackgroundLaneService } from '../../portal-background-lane';
 import { portalHourOf, portalToday } from '../lib/day-store-clock.util';
 import {
     DAY_STORE_TOP_UP_KIND,
@@ -50,6 +51,7 @@ export class DayStoreScheduledTopUpService {
         private readonly syncs: KpiDaySyncRepository,
         private readonly registry: DayStoreTopUpRegistry,
         private readonly workingHours: PortalWorkingHoursService,
+        private readonly lane: PortalBackgroundLaneService,
     ) {}
 
     /** Запускает дочитку порталам, которым пора; возвращает их домены. */
@@ -60,10 +62,7 @@ export class DayStoreScheduledTopUpService {
             if (!intervalMin) continue;
             try {
                 if (!(await this.isDue(domain, intervalMin, now))) continue;
-                await this.registry
-                    .of(DAY_STORE_TOP_UP_KIND.events)
-                    .start(domain);
-                launched.push(domain);
+                if (await this.topUpInLane(domain)) launched.push(domain);
             } catch (error) {
                 this.logger.warn(
                     `${DAY_STORE_LOG_TAG} ${domain}: дочитка по расписанию не запущена — ${(error as Error).message}`,
@@ -71,6 +70,29 @@ export class DayStoreScheduledTopUpService {
             }
         }
         return launched;
+    }
+
+    /**
+     * Дочитка записей под фоновой полосой портала: полоса занята (идёт фон
+     * дайджеста или другой фоновый проход) — портал пропущен в этом тике, её
+     * попытка не пишется, следующий тик попробует снова; при этом оставляется
+     * метка «жду» — фон дайджеста уступает ей полосу (очерёдность). Полоса держится до
+     * конца полёта (`start` возвращает его промис — ждём в фоне) и
+     * снимается в finally. Вид один (записи) — одновременных видов нет;
+     * звонки по расписанию не дочитываются.
+     */
+    private async topUpInLane(domain: string): Promise<boolean> {
+        const result = await this.lane.tryRun(
+            domain,
+            () => this.registry.of(DAY_STORE_TOP_UP_KIND.events).start(domain),
+            { queueIfBusy: true },
+        );
+        if (!result.ran) {
+            this.logger.debug(
+                `${DAY_STORE_LOG_TAG} ${domain}: фоновая полоса занята, дочитка по расписанию в этом тике пропущена`,
+            );
+        }
+        return result.ran;
     }
 
     /**

@@ -5,6 +5,7 @@ import { PortalWorkingHoursModule } from '@lib/portal-working-hours';
 import { RedisModule } from '@/core/redis/redis.module';
 import { BxDepartmentModule } from '@lib/bx-department';
 import { KpiDayStoreModule } from '@lib/kpi-day-store';
+import { PortalBackgroundLaneModule } from '../portal-background-lane';
 import { ReportModule } from '../report/report.module';
 import { DayStoreNightlyScheduler } from './cron/day-store-nightly.scheduler';
 import { DayStoreTopUpScheduler } from './cron/day-store-top-up.scheduler';
@@ -50,6 +51,7 @@ import { DayStoreSelfCheckService } from './services/day-store-self-check.servic
         DayStoreCheckDispatchModule,
         ReportModule,
         PortalWorkingHoursModule,
+        PortalBackgroundLaneModule,
     ],
     providers: [
         DayStoreCheckService,

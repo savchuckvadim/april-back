@@ -17,12 +17,15 @@ import {
     resolveDigestDealFields,
     type DigestDealFields,
 } from '../lib/digest-deal-fields.util';
-import { digestExclusiveOf } from '../lib/digest-exclusive.util';
+import {
+    digestExclusiveOf,
+    type DigestExclusive,
+} from '../lib/digest-exclusive.util';
 import {
     DigestListFields,
     resolveDigestListFields,
 } from '../lib/digest-list-fields.util';
-import { assertIsoDate } from '../lib/digest-period.util';
+import { assertIsoDate, isClosedDay } from '../lib/digest-period.util';
 import {
     digestRunOf,
     formatDigestTimings,
@@ -34,24 +37,24 @@ import {
 } from '../lib/digest-superseded.error';
 import type { DigestBuildLockPort } from '../services/digest-build-lock.service';
 import type { DigestTasksSettingsPort } from '../services/digest-tasks-settings.reader';
+import type { DigestGenerateOptions } from '../types/digest-generate-options.type';
 import type { DigestDayStorePort } from '../types/digest-day-store.type';
-import { DigestDayPartitionsLoader } from './digest-day-partitions.loader';
+import { digestCopyAsOf, digestCopyInfo } from '../lib/digest-copy.util';
+import { digestFreshSince } from '../lib/digest-freshness.util';
+import {
+    DigestDayPartitionsLoader,
+    type DigestDayPartitionsContext,
+} from './digest-day-partitions.loader';
 import type { DigestTasksBitrix } from './digest-tasks.loader';
-import { DigestTasksSection } from './digest-tasks.section';
-
-export interface DigestGenerateOptions {
-    /** Обойти чтение партиций и конверта (запись — всегда, write-through). */
-    forceRefresh?: boolean;
-    /** «Сейчас» для TTL закрытого/открытого дня (тесты). */
-    now?: Date;
-    /** Попытка задачи очереди (строка замера): 1 — первая. */
-    attempt?: number;
-    /**
-     * Проверка между этапами: обычная задача при «Пересчитать» новее
-     * останавливается (DigestSupersededError), ничего не записав.
-     */
-    checkpoint?: DigestCheckpoint;
-}
+import {
+    DigestTodayRefresher,
+    type DigestTodayRefreshOptions,
+    type DigestTodayRefreshResult,
+} from './digest-today.refresher';
+import {
+    DigestTasksSection,
+    type DigestTasksSectionContext,
+} from './digest-tasks.section';
 
 /**
  * Дневной дайджест ОП: три партиции дня по всему порталу (события списка
@@ -131,34 +134,31 @@ export class DigestUseCase {
             this.logger,
         );
         const checkpoint = options.checkpoint ?? noDigestCheckpoint;
+        const keepToday = options.keepToday === true;
 
-        const parts = await new DigestDayPartitionsLoader({
-            domain: this.domain,
-            api: this.api,
-            fields: this.fields,
-            dealFields: this.dealFields,
-            cache: this.partitions,
-            store: this.dayStore,
-            exclusive,
-            checkpoint,
-            logger: this.logger,
-        }).load(date, { now, force }, warnings);
+        // Открытый день: копия старше порога пересобирается. С живым фоном
+        // порог — предельный возраст копии; без него — обычные буферы (части
+        // дня и задачи раздельно), долгие копии прежнего включения не берутся.
+        const closedDay = isClosedDay(date, now);
+        const freshSince = digestFreshSince({
+            closedDay,
+            nowMs: now.getTime(),
+            keepToday,
+            copyMaxAgeMs: options.copyMaxAgeMs,
+        });
+
+        const parts = await new DigestDayPartitionsLoader(
+            this.dayContext(exclusive, keepToday, checkpoint),
+        ).load(date, { now, force, freshSince: freshSince.parts }, warnings);
         await checkpoint();
 
-        const section = await new DigestTasksSection({
-            domain: this.domain,
-            bitrix: this.bitrix,
-            portalModel: this.portalModel,
-            partitions: this.partitions,
-            settings: this.tasksSettings,
-            exclusive,
-            checkpoint,
-            logger: this.logger,
-        }).load(
+        const section = await new DigestTasksSection(
+            this.sectionContext(exclusive, checkpoint),
+        ).load(
             date,
             filters,
             [parts.day, parts.planned],
-            { now, force },
+            { now, force, keepToday, freshSince: freshSince.tasks },
             warnings,
         );
         await checkpoint();
@@ -177,6 +177,16 @@ export class DigestUseCase {
             listId: this.fields.listId,
             warnings,
             generatedAt: new Date().toISOString(),
+            // Подпись только про сегодня, только при готовой копии (живой
+            // фон) и только по частям из кэша.
+            dataAsOf:
+                closedDay || !keepToday
+                    ? null
+                    : digestCopyAsOf({
+                          parts,
+                          tasks: section.tasks,
+                          startedAt: now.getTime(),
+                      }),
         });
         await this.writeResult(date, filters, report);
         this.logger.log(
@@ -187,6 +197,12 @@ export class DigestUseCase {
                     ...parts.timings,
                     ...section.timings,
                     totalMs: totalMs(),
+                    copy: digestCopyInfo({
+                        parts,
+                        tasks: section.tasks,
+                        startedAt: now.getTime(),
+                        nowMs: Date.now(),
+                    }),
                 },
                 {
                     ...digestRunOf(filters.departament, force, options.attempt),
@@ -195,6 +211,64 @@ export class DigestUseCase {
             ),
         );
         return report;
+    }
+
+    /**
+     * Фоновое обновление готовой копии сегодняшнего дня (решение владельца
+     * 22.12.2026; зовёт DigestRefreshService в фоновом контексте вызова).
+     * Конверты результатов не трогает — только части дня, задачи и снимок
+     * «просрочено» по ростеру.
+     */
+    refreshToday(
+        options: DigestTodayRefreshOptions,
+    ): Promise<DigestTodayRefreshResult> {
+        const exclusive = digestExclusiveOf(
+            this.locks,
+            this.domain,
+            this.logger,
+        );
+        return new DigestTodayRefresher(
+            this.dayContext(exclusive, true),
+            this.sectionContext(exclusive),
+            this.logger,
+        ).run(options);
+    }
+
+    /** Контекст частей дня портала (общий у открытия и фонового обновления). */
+    private dayContext(
+        exclusive: DigestExclusive,
+        keepToday: boolean,
+        checkpoint?: DigestCheckpoint,
+    ): DigestDayPartitionsContext {
+        return {
+            domain: this.domain,
+            api: this.api,
+            fields: this.fields,
+            dealFields: this.dealFields,
+            cache: this.partitions,
+            store: this.dayStore,
+            exclusive,
+            checkpoint,
+            keepTodayTz: keepToday ? this.portalModel.getTimezone() : undefined,
+            logger: this.logger,
+        };
+    }
+
+    /** Контекст секции задач портала. */
+    private sectionContext(
+        exclusive: DigestExclusive,
+        checkpoint?: DigestCheckpoint,
+    ): DigestTasksSectionContext {
+        return {
+            domain: this.domain,
+            bitrix: this.bitrix,
+            portalModel: this.portalModel,
+            partitions: this.partitions,
+            settings: this.tasksSettings,
+            exclusive,
+            checkpoint,
+            logger: this.logger,
+        };
     }
 
     /** Write-through конверта результата по выборке (воркер, снапшот). */

@@ -181,6 +181,12 @@ const CONTRACT: Record<
         type: 'boolean',
         default: false,
     },
+    // Фоновое обновление готовой копии дайджеста (22.12.2026) — раз в 15 минут.
+    digestRefreshIntervalMin: {
+        code: 'digest_refresh_interval_min',
+        type: 'number',
+        default: 15,
+    },
     // Планы по дням (15.12.2026) — выключено: план из полей, как раньше.
     reportPlansByDay: {
         code: 'report_plans_by_day',

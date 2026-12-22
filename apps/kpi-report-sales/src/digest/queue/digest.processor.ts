@@ -24,9 +24,14 @@ import {
 } from '../constants/digest.const';
 import type { KpiDigestJob } from '../dto/digest.job.dto';
 import { DayStoreReportSource } from '../../day-store/report-source/day-store-report.source';
+import { assertIsoDate } from '../lib/digest-period.util';
 import { DigestSupersededError } from '../lib/digest-superseded.error';
 import { digestRunOf, formatDigestRun } from '../lib/digest-timings.util';
 import { DigestBuildLockService } from '../services/digest-build-lock.service';
+import { digestCopyMaxAgeMs } from '../lib/digest-freshness.util';
+import { markDigestRecount } from '../lib/digest-recount-stamp.util';
+import { isDigestRefreshHealthy } from '../lib/digest-refresh-state.util';
+import { DigestRefreshSettingsReader } from '../services/digest-refresh-settings.reader';
 import { DigestTasksSettingsReader } from '../services/digest-tasks-settings.reader';
 import { DigestUseCase } from '../use-cases/digest.use-case';
 
@@ -60,6 +65,7 @@ export class KpiDigestQueueProcessor {
         private readonly dayStore: DayStoreReportSource,
         private readonly buildLocks: DigestBuildLockService,
         private readonly recounts: ReportRecountMarkService,
+        private readonly refreshSettings: DigestRefreshSettingsReader,
     ) {}
 
     /**
@@ -101,6 +107,26 @@ export class KpiDigestQueueProcessor {
         const recount = this.recountOf(job);
         try {
             await recount.start();
+            // «Пересчитать»: отметка по порталу и дню — фон, начавший проход
+            // раньше, не перезапишет части пересчёта.
+            if (forceRefresh === true) {
+                await markDigestRecount(
+                    this.partitionCache,
+                    domain,
+                    assertIsoDate(filters.date),
+                );
+            }
+            // Готовая копия: сегодняшние части живут до конца дня только пока
+            // фон портала реально жив (удачное обновление не старше трёх
+            // интервалов); вне рабочего окна, при сбоях и после выключения
+            // части свежеют коротким буфером, а не застывают.
+            const interval =
+                await this.refreshSettings.intervalOfDomain(domain);
+            const keepToday = await isDigestRefreshHealthy(
+                this.partitionCache,
+                domain,
+                interval,
+            );
             const useCase = new DigestUseCase();
             await useCase.init(
                 domain,
@@ -116,6 +142,10 @@ export class KpiDigestQueueProcessor {
             const data = await useCase.generate(filters, {
                 forceRefresh,
                 attempt,
+                keepToday,
+                copyMaxAgeMs: keepToday
+                    ? digestCopyMaxAgeMs(interval)
+                    : undefined,
                 checkpoint: async () => {
                     if (await recount.superseded()) {
                         throw new DigestSupersededError(domain, filters.date);

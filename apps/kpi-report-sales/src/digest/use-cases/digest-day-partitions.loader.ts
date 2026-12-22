@@ -1,5 +1,6 @@
 import type { Logger } from '@nestjs/common';
 import type { BitrixBaseApi } from '@lib/bitrix';
+import type { ETimeZone } from '@lib/shared/lib/date';
 import type { IsoDate } from '../../shared/lib/month-segments.util';
 import type { DigestPartitionCacheService } from '../cache/digest-partition-cache.service';
 import {
@@ -25,6 +26,7 @@ import {
     noDigestCheckpoint,
     type DigestCheckpoint,
 } from '../lib/digest-superseded.error';
+import { isBuiltBefore } from '../lib/digest-built-at.util';
 import { isClosedDay, ttlForDigestDay } from '../lib/digest-period.util';
 import { stopwatch } from '../lib/digest-timings.util';
 import type { DigestDayStorePort } from '../types/digest-day-store.type';
@@ -65,7 +67,21 @@ export interface DigestDayPartitionsContext {
      * бросает DigestSupersededError). Вне fail-open: не глотается.
      */
     checkpoint?: DigestCheckpoint;
+    /**
+     * Готовая копия (решение владельца 22.12.2026): сегодняшний день этого
+     * пояса живёт в кэше до конца местного дня, а не короткий буфер. Нет —
+     * как раньше.
+     */
+    keepTodayTz?: ETimeZone;
     logger: Logger;
+}
+
+/** Откуда взята каждая партиция дня (журнал: сколько частей из копии). */
+export interface DigestPartitionSources {
+    day: KpiDigestSource;
+    planned: KpiDigestSource;
+    calls: KpiDigestSource;
+    presentations: KpiDigestSource;
 }
 
 /** Партиции дня по всему порталу и замер их этапов. */
@@ -75,12 +91,20 @@ export interface DigestDayPartitions {
     calls: DigestCallsPartition | null;
     presentations: DigestPresentationsPartition | null;
     timings: DigestPartitionsTimings;
+    sources: DigestPartitionSources;
 }
 
-interface GenerateOptions {
+export interface DigestGenerateTiming {
     now: Date;
     force: boolean;
+    /**
+     * Фоновое обновление: части из кэша, собранные раньше этого момента (мс),
+     * считаются устаревшими и пересобираются; свежие берутся как есть.
+     */
+    freshSince?: number;
 }
+
+type GenerateOptions = DigestGenerateTiming;
 
 /** Партиция в кэше: ключ, группа и день (TTL закрытого/открытого дня). */
 interface PartitionSpec extends GenerateOptions {
@@ -167,6 +191,12 @@ export class DigestDayPartitionsLoader {
             planned: planned.value,
             calls: calls.value,
             presentations: presentations.value,
+            sources: {
+                day: day.source,
+                planned: planned.source,
+                calls: calls.source,
+                presentations: presentations.source,
+            },
             timings: {
                 records,
                 calls: callsTiming,
@@ -182,7 +212,7 @@ export class DigestDayPartitionsLoader {
      * собирает другой расчёт — ждём его и берём из кэша; «Пересчитать» не
      * ждёт.
      */
-    private async partition<T extends { truncated: boolean }>(
+    private async partition<T extends { truncated: boolean; builtAt: string }>(
         spec: PartitionSpec,
         build: () => Promise<DigestSourced<T>>,
     ): Promise<DigestSourced<T>> {
@@ -201,7 +231,11 @@ export class DigestDayPartitionsLoader {
                     built.value,
                     built.value.truncated
                         ? KPI_DIGEST_OPEN_DAY_TTL_SECONDS
-                        : ttlForDigestDay(spec.date, spec.now),
+                        : ttlForDigestDay(
+                              spec.date,
+                              spec.now,
+                              this.ctx.keepTodayTz,
+                          ),
                     spec.group,
                 );
                 return built;
@@ -215,14 +249,15 @@ export class DigestDayPartitionsLoader {
     }
 
     /** Партиция из кэша (forceRefresh — не читается). */
-    private async cached<T>(
+    private async cached<T extends { builtAt: string }>(
         spec: PartitionSpec,
     ): Promise<DigestSourced<T> | null> {
         if (spec.force) return null;
         const cached = await this.ctx.cache.get<T>(this.ctx.domain, spec.key);
-        return cached
-            ? { value: cached, source: KPI_DIGEST_SOURCES.cache }
-            : null;
+        if (!cached || isBuiltBefore(cached.builtAt, spec.freshSince)) {
+            return null;
+        }
+        return { value: cached, source: KPI_DIGEST_SOURCES.cache };
     }
 
     /** Звонки дня по всему порталу; недоступность телефонии — warning, не ошибка. */
@@ -259,6 +294,7 @@ export class DigestDayPartitionsLoader {
         warnings: string[],
     ): Promise<{
         value: DigestPresentationsPartition | null;
+        source: KpiDigestSource;
         /** Замер сборки; партиция из кэша (или сбой) — null. */
         stats: DigestPresentationsStats | null;
     }> {
@@ -266,7 +302,7 @@ export class DigestDayPartitionsLoader {
             stats: null,
         };
         try {
-            const { value } = await this.partition(spec, async () => {
+            const { value, source } = await this.partition(spec, async () => {
                 const loader = new DigestPresentationsLoader(
                     this.ctx.api,
                     this.ctx.dealFields,
@@ -283,13 +319,17 @@ export class DigestDayPartitionsLoader {
                 built.stats = loader.stats;
                 return { value: partition, source: KPI_DIGEST_SOURCES.bitrix };
             });
-            return { value, stats: built.stats };
+            return { value, source, stats: built.stats };
         } catch (error) {
             const message = this.fail('презентации', spec.date, error);
             warnings.push(
                 `Презентации и продажи за ${spec.date} недоступны: ${message}`,
             );
-            return { value: null, stats: null };
+            return {
+                value: null,
+                source: KPI_DIGEST_SOURCES.bitrix,
+                stats: null,
+            };
         }
     }
 

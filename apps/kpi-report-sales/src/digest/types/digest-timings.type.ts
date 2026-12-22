@@ -51,11 +51,24 @@ export interface DigestPartitionsTimings {
     presentationsStats?: DigestPresentationsStats | null;
 }
 
+/**
+ * Готовая копия: частей ответа всего (общие части дня и партиции задач
+ * сотрудников), из них взято из кэша без сборки и возраст самой старой из
+ * них (мс; из кэша ничего — null).
+ */
+export interface DigestCopyInfo {
+    parts: number;
+    fromCache: number;
+    oldestAgeMs: number | null;
+}
+
 /** Все этапы генерации. */
 export interface DigestTimings
     extends DigestPartitionsTimings,
         DigestTasksSectionTimings {
     totalMs: number;
+    /** Нет — строка без пометки о копии (старые вызовы, тесты). */
+    copy?: DigestCopyInfo;
 }
 
 /**

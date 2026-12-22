@@ -35,6 +35,11 @@ export class DayStoreTopUpFlights {
         private readonly logger: Pick<Logger, 'warn'>,
     ) {}
 
+    /** Идёт ли сейчас дочитка этого портала (в этом процессе). */
+    isRunning(domain: string): boolean {
+        return this.flights.has(domain);
+    }
+
     /** Запустить (или взять идущую) дочитку, не дожидаясь её. */
     start(domain: string): Promise<DayStoreDayResult> {
         const running = this.flights.get(domain);
