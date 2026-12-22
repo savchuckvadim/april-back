@@ -4,6 +4,10 @@ import { Job } from 'bull';
 import { QueueNames } from 'src/modules/queue/constants/queue-names.enum';
 import { JobNames } from 'src/modules/queue/constants/job-names.enum';
 import { WsService } from '@/core/ws';
+import {
+    runAsAwaitedCallSource,
+    runAsCallSource,
+} from '@lib/core/call-context';
 import { PBXService } from '@/modules/pbx';
 import {
     ReportRecountGuard,
@@ -13,6 +17,8 @@ import {
 import { DigestPartitionCacheService } from '../cache/digest-partition-cache.service';
 import {
     KPI_DIGEST_CACHE_APP,
+    KPI_DIGEST_CALL_OPERATION,
+    KPI_DIGEST_CALL_SOURCES,
     KPI_DIGEST_RESULT_ERROR_TTL_SECONDS,
     KPI_DIGEST_WS_EVENTS,
 } from '../constants/digest.const';
@@ -56,8 +62,27 @@ export class KpiDigestQueueProcessor {
         private readonly recounts: ReportRecountMarkService,
     ) {}
 
+    /**
+     * Точка входа: задачу открыл человек — работа помечена «ждёт человек»
+     * (без пауз вдали от лимита времени Битрикса); автообновление
+     * (`autoRefresh`) — обычный фон с паузами.
+     */
     @Process(JobNames.SALES_DIGEST_GENERATE)
-    async handleDigest(job: Job<KpiDigestJob>): Promise<void> {
+    handleDigest(job: Job<KpiDigestJob>): Promise<void> {
+        const run =
+            job.data.autoRefresh === true
+                ? runAsCallSource
+                : runAsAwaitedCallSource;
+        const source =
+            job.data.autoRefresh === true
+                ? KPI_DIGEST_CALL_SOURCES.autoRefresh
+                : KPI_DIGEST_CALL_SOURCES.person;
+        return run(source, KPI_DIGEST_CALL_OPERATION, () =>
+            this.generateDigest(job),
+        );
+    }
+
+    private async generateDigest(job: Job<KpiDigestJob>): Promise<void> {
         const { domain, filters, socketId, requestKey, forceRefresh } =
             job.data;
         const attempt = job.attemptsMade + 1;

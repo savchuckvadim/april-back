@@ -95,6 +95,21 @@ export class KpiDigestRequestDto {
     @IsOptional()
     @IsBoolean()
     forceRefresh?: boolean;
+
+    @ApiPropertyOptional({
+        description:
+            'Запрос сделан автообновлением, а не человеком: задача идёт ' +
+            'фоном, с паузами после тяжёлых ответов Битрикса. Без флага ' +
+            '(false) результат ждёт человек — пауз нет, пока лимит времени ' +
+            'Битрикса далёк от предела. На ключ кэша и дедупликацию задач ' +
+            'не влияет.',
+        type: Boolean,
+        default: false,
+        example: false,
+    })
+    @IsOptional()
+    @IsBoolean()
+    autoRefresh?: boolean;
 }
 
 /** Сброс кэша дайджеста по домену (все дни или один день). */

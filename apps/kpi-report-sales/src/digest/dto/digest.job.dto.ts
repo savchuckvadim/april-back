@@ -12,4 +12,6 @@ export interface KpiDigestJob {
     requestKey: string;
     resultKey: string;
     forceRefresh?: boolean;
+    /** Запрос автообновления: работа фоновая, с паузами (нет — ждёт человек). */
+    autoRefresh?: boolean;
 }

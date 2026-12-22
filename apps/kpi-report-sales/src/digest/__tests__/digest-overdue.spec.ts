@@ -2,6 +2,7 @@ import { Logger } from '@nestjs/common';
 import type { IBitrixBatchResponseResult } from '@/modules/bitrix/core/interface/bitrix-api-http.intterface';
 import type { IsoDate } from '../../shared/lib/month-segments.util';
 import type { DigestPartitionCacheService } from '../cache/digest-partition-cache.service';
+import { KPI_DIGEST_OVERDUE_TTL_SECONDS } from '../constants/digest.const';
 import { assembleDigest } from '../lib/digest-assemble.util';
 import type {
     DigestDayPartition,
@@ -127,7 +128,7 @@ describe('DigestOverdueTasksLoader: «просрочено сейчас»', () =
             PORTAL.domain,
             'v1:overdue:1_2',
             snapshot,
-            120,
+            KPI_DIGEST_OVERDUE_TTL_SECONDS,
             'overdue',
         );
 
