@@ -109,6 +109,7 @@ export class KpiDigestController {
             requestKey,
             resultKey,
             forceRefresh,
+            autoRefresh: dto.autoRefresh === true,
         };
         // «Пересчитать» — как у отчёта (ReportJobScheduler): ждущая обычная
         // задача удаляется, идущая обычная — отметка «идёт пересчёт» и своя

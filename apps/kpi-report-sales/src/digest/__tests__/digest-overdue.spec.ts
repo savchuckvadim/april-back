@@ -2,6 +2,7 @@ import { Logger } from '@nestjs/common';
 import type { IBitrixBatchResponseResult } from '@/modules/bitrix/core/interface/bitrix-api-http.intterface';
 import type { IsoDate } from '../../shared/lib/month-segments.util';
 import type { DigestPartitionCacheService } from '../cache/digest-partition-cache.service';
+import { KPI_DIGEST_OVERDUE_TTL_SECONDS } from '../constants/digest.const';
 import { assembleDigest } from '../lib/digest-assemble.util';
 import type {
     DigestDayPartition,
@@ -125,15 +126,33 @@ describe('DigestOverdueTasksLoader: «просрочено сейчас»', () =
         ]);
         expect(partitions.set).toHaveBeenCalledWith(
             PORTAL.domain,
-            'v1:overdue:1_2',
+            'v1:overdue:2026-12-10:1_2',
             snapshot,
-            120,
+            KPI_DIGEST_OVERDUE_TTL_SECONDS,
             'overdue',
         );
 
         // Повтор в пределах TTL — из кэша, без Битрикса.
         await loader.loadForDay(TODAY, [2, 1], { now: NOW, force: false }, []);
         expect(getList).toHaveBeenCalledTimes(2);
+    });
+
+    it('снимок около полуночи не отдаётся дайджесту нового дня: ключ включает день', async () => {
+        const { loader, getList } = createLoader({ [keyOf(1)]: 5 });
+        const lateNow = new Date(2026, 11, 10, 23, 50, 0);
+        const nextNow = new Date(2026, 11, 11, 0, 20, 0);
+
+        await loader.loadForDay(TODAY, [1], { now: lateNow, force: false }, []);
+        const next = await loader.loadForDay(
+            '2026-12-11' as IsoDate,
+            [1],
+            { now: nextNow, force: false },
+            [],
+        );
+
+        // Новый день — свой ключ: второй запрос идёт в Битрикс, а не в кэш.
+        expect(getList).toHaveBeenCalledTimes(2);
+        expect(next?.builtAt).toBe(nextNow.toISOString());
     });
 
     it('больше 50 сотрудников — две пачки последовательно (50 + остаток)', async () => {

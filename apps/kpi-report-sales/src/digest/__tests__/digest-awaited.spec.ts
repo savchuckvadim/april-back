@@ -1,0 +1,145 @@
+import 'reflect-metadata';
+import type { Job } from 'bull';
+import { plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
+import { getCallContext, type CallContext } from '@lib/core/call-context';
+import { CALL_CLASS } from '@lib/core/call-context';
+import {
+    KPI_DIGEST_CALL_OPERATION,
+    KPI_DIGEST_CALL_SOURCES,
+    KPI_DIGEST_OVERDUE_TTL_SECONDS,
+    KPI_DIGEST_OPEN_DAY_TTL_SECONDS,
+} from '../constants/digest.const';
+import { KpiDigestRequestDto } from '../dto/digest-request.dto';
+import type { KpiDigestJob } from '../dto/digest.job.dto';
+import { KpiDigestQueueProcessor } from '../queue/digest.processor';
+
+const mockInit = jest.fn();
+const mockGenerate = jest.fn();
+
+jest.mock('../use-cases/digest.use-case', () => ({
+    DigestUseCase: jest.fn().mockImplementation(() => ({
+        init: mockInit,
+        generate: mockGenerate,
+    })),
+}));
+
+const DOMAIN = 'example.bitrix24.ru';
+
+const createProcessor = () => {
+    const recounts = {
+        renew: jest.fn(() => Promise.resolve()),
+        release: jest.fn(() => Promise.resolve()),
+        supersedes: jest.fn(() => Promise.resolve(false)),
+    };
+    const ws = { sendToClient: jest.fn() };
+    return new KpiDigestQueueProcessor(
+        ws as never,
+        { init: jest.fn() } as never,
+        { guarded: jest.fn(() => ({})) } as never,
+        { guarded: jest.fn(() => ({})) } as never,
+        {} as never,
+        {} as never,
+        {} as never,
+        recounts as never,
+    );
+};
+
+const digestJob = (extra: Partial<KpiDigestJob> = {}): Job<KpiDigestJob> =>
+    ({
+        id: 'digest:1',
+        data: {
+            domain: DOMAIN,
+            filters: { kind: 'day', date: '2026-12-22', departament: [] },
+            socketId: 'socket-1',
+            requestKey: 'day|2026-12-22|all',
+            resultKey: 'v1:result:2026-12-22:all',
+            forceRefresh: false,
+            ...extra,
+        },
+        attemptsMade: 0,
+        opts: { attempts: 2 },
+    }) as unknown as Job<KpiDigestJob>;
+
+describe('KpiDigestQueueProcessor: «ждёт человек» и автообновление', () => {
+    const seen: CallContext[] = [];
+
+    beforeEach(() => {
+        seen.length = 0;
+        mockInit.mockReset().mockResolvedValue(undefined);
+        mockGenerate.mockReset().mockImplementation(() => {
+            seen.push({ ...getCallContext() });
+            return Promise.resolve({ rows: [] });
+        });
+    });
+
+    it('без autoRefresh: фоновый класс, источник подписан, «ждёт человек»', async () => {
+        await createProcessor().handleDigest(digestJob());
+
+        expect(seen).toEqual([
+            {
+                callClass: CALL_CLASS.background,
+                source: KPI_DIGEST_CALL_SOURCES.person,
+                operation: KPI_DIGEST_CALL_OPERATION,
+                awaitedByPerson: true,
+            },
+        ]);
+    });
+
+    it('autoRefresh: true: обычный фон, паузы остаются', async () => {
+        await createProcessor().handleDigest(digestJob({ autoRefresh: true }));
+
+        expect(seen).toHaveLength(1);
+        expect(seen[0].source).toBe(KPI_DIGEST_CALL_SOURCES.autoRefresh);
+        expect(seen[0].callClass).toBe(CALL_CLASS.background);
+        expect(seen[0].awaitedByPerson).toBeUndefined();
+    });
+
+    it('autoRefresh: false — то же, что без поля', async () => {
+        await createProcessor().handleDigest(digestJob({ autoRefresh: false }));
+
+        expect(seen[0].awaitedByPerson).toBe(true);
+    });
+
+    it('признак не протекает за пределы задачи', async () => {
+        await createProcessor().handleDigest(digestJob());
+
+        expect(getCallContext().awaitedByPerson).toBeUndefined();
+    });
+});
+
+describe('KpiDigestRequestDto.autoRefresh', () => {
+    const base = {
+        domain: DOMAIN,
+        filters: { kind: 'day', date: '2026-12-22', departament: [] },
+    };
+
+    it('необязательное: запрос без поля валиден', async () => {
+        const dto = plainToInstance(KpiDigestRequestDto, base);
+
+        expect(await validate(dto)).toHaveLength(0);
+        expect(dto.autoRefresh).toBeUndefined();
+    });
+
+    it('boolean принимается, не boolean — ошибка валидации', async () => {
+        const ok = plainToInstance(KpiDigestRequestDto, {
+            ...base,
+            autoRefresh: true,
+        });
+        const bad = plainToInstance(KpiDigestRequestDto, {
+            ...base,
+            autoRefresh: 'yes',
+        });
+
+        expect(await validate(ok)).toHaveLength(0);
+        const errors = await validate(bad);
+        expect(errors.map(error => error.property)).toEqual(['autoRefresh']);
+    });
+});
+
+describe('TTL «просрочено сейчас»', () => {
+    it('30 минут; TTL части открытого дня не менялся', () => {
+        expect(KPI_DIGEST_OVERDUE_TTL_SECONDS).toBe(30 * 60);
+        expect(KPI_DIGEST_OPEN_DAY_TTL_SECONDS).toBe(120);
+    });
+});

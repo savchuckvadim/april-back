@@ -107,16 +107,28 @@ export const KPI_DIGEST_TITLE_TTL_SECONDS = 24 * 60 * 60;
 
 /**
  * TTL снимка «просрочено сейчас» (открытые задачи группы обзвона со сроком
- * раньше момента запроса): короткий — снимок живой, но повторные запросы
- * дайджеста в пределах TTL Битрикс не дёргают.
+ * раньше момента запроса): 30 минут. Число на экране не показывается, оно
+ * влияет только на «Ø все», поэтому свежесть минутами не нужна, а повторные
+ * запросы дайджеста в пределах TTL Битрикс не дёргают (решение владельца
+ * 22.12.2026: «можно и дольше»; было 120 с).
  */
-export const KPI_DIGEST_OVERDUE_TTL_SECONDS = 120;
+export const KPI_DIGEST_OVERDUE_TTL_SECONDS = 30 * 60;
 
 /** TTL ready-конверта — транспортный буфер доставки очереди (как у отчёта). */
 export const KPI_DIGEST_RESULT_TTL_SECONDS = 180;
 
 /** TTL error-конверта: ломает вечный queued у поллинга. */
 export const KPI_DIGEST_RESULT_ERROR_TTL_SECONDS = 120;
+
+/** Источник и описание работы воркера дайджеста (журнал Битрикса, тревоги). */
+export const KPI_DIGEST_CALL_SOURCES = {
+    /** Дайджест открыл человек: результат ждут — пауз нет вдали от лимита. */
+    person: 'queue:kpi-digest',
+    /** Автообновление: фон с паузами. */
+    autoRefresh: 'queue:kpi-digest-auto',
+} as const;
+
+export const KPI_DIGEST_CALL_OPERATION = 'Дайджест KPI продаж';
 
 /** События WS на socketId клиента. */
 export const KPI_DIGEST_WS_EVENTS = {

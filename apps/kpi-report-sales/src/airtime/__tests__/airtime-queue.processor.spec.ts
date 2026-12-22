@@ -1,5 +1,10 @@
+import { getCallContext, type CallContext } from '@lib/core/call-context';
 import { AirtimeQueueProcessor } from '../queue/airtime-queue.processor';
-import type { AirtimeMonthJobData } from '../queue/airtime-job.dto';
+import { AIRTIME_CALL_SOURCES } from '../constants/airtime-queue.const';
+import type {
+    AirtimeDaySpanJobData,
+    AirtimeMonthJobData,
+} from '../queue/airtime-job.dto';
 
 const DOMAIN = 'example.bitrix24.ru';
 
@@ -169,5 +174,62 @@ describe('AirtimeQueueProcessor', () => {
 
         expect(mocks.markerCache.setErrorMarker).not.toHaveBeenCalled();
         expect(mocks.ws.sendToClient).not.toHaveBeenCalled();
+    });
+});
+
+describe('AirtimeQueueProcessor: разметка работы', () => {
+    it('месяц запросил человек: источник подписан, признак «ждёт человек»', async () => {
+        const mocks = createMocks([{ result: [] }]);
+        const seen: CallContext[] = [];
+        mocks.pbx.init.mockImplementation(() => {
+            seen.push({ ...getCallContext() });
+            return Promise.resolve({
+                bitrix: {
+                    api: { call: jest.fn().mockResolvedValue({ result: [] }) },
+                },
+            });
+        });
+
+        await createProcessor(mocks).handleMonthPartition({
+            data: jobData,
+            opts: { attempts: 3 },
+            attemptsMade: 0,
+        } as never);
+
+        expect(seen).toHaveLength(1);
+        expect(seen[0].source).toBe(AIRTIME_CALL_SOURCES.month);
+        expect(seen[0].awaitedByPerson).toBe(true);
+    });
+
+    it('отрезок дней запросил человек: источник отрезка, признак «ждёт человек»', async () => {
+        const mocks = createMocks([{ result: [] }]);
+        const seen: CallContext[] = [];
+        mocks.pbx.init.mockImplementation(() => {
+            seen.push({ ...getCallContext() });
+            return Promise.resolve({
+                bitrix: {
+                    api: { call: jest.fn().mockResolvedValue({ result: [] }) },
+                },
+            });
+        });
+        const processor = createProcessor(mocks);
+        const spanData: AirtimeDaySpanJobData = {
+            ...jobData,
+            from: '2026-06-01',
+            to: '2026-06-05',
+            forceRefresh: false,
+        };
+
+        await processor
+            .handleDaySpan({
+                data: spanData,
+                opts: { attempts: 3 },
+                attemptsMade: 0,
+            } as never)
+            .catch(() => undefined);
+
+        expect(seen).toHaveLength(1);
+        expect(seen[0].source).toBe(AIRTIME_CALL_SOURCES.daySpan);
+        expect(seen[0].awaitedByPerson).toBe(true);
     });
 });

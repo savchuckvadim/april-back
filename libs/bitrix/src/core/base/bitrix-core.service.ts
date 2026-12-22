@@ -26,13 +26,14 @@ import {
     BITRIX_REQUEST_PROFILES,
     BitrixRequestProfile,
     SLOW_BITRIX_REQUEST_MS,
-    backgroundCooldownMs,
+    backgroundPauseMs,
 } from './bitrix-request-profile';
 import { noteBitrixCallMethod } from './bitrix-error-method.util';
 import { redactBitrixPayload } from './bitrix-log-redact.util';
 import {
     BITRIX_DISK_SAVE_FAILED,
     isBitrixTimeout,
+    readBitrixMaxOperating,
     readBitrixTime,
 } from './bitrix-response.util';
 import {
@@ -201,9 +202,19 @@ export class BitrixCore {
                 // Слот семафора уже свободен: пауза тяжёлого фона не держит
                 // остальные запросы этого экземпляра.
                 if (context.callClass === BITRIX_CALL_CLASS.background) {
-                    const cooldown = backgroundCooldownMs(
-                        readBitrixTime(response.data, 'processing'),
-                    );
+                    // operating нужен только работе, которую ждёт человек:
+                    // остальной фон паузу берёт по processing.
+                    const awaitedByPerson = context.awaitedByPerson === true;
+                    const cooldown = backgroundPauseMs({
+                        processingSec: readBitrixTime(
+                            response.data,
+                            'processing',
+                        ),
+                        operatingSec: awaitedByPerson
+                            ? readBitrixMaxOperating(response.data)
+                            : null,
+                        awaitedByPerson,
+                    });
                     if (cooldown) await delay(cooldown);
                 }
                 return response;

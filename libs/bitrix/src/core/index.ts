@@ -8,6 +8,7 @@ export {
     isBitrixAccessDenied,
     isBitrixNotFound,
     readBitrixErrorBody,
+    readBitrixMaxOperating,
     readBitrixTime,
 } from './base/bitrix-response.util';
 export * from './http/bitrix-request-api.service';

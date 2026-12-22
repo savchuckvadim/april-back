@@ -4,11 +4,16 @@ import { Job } from 'bull';
 import { QueueNames } from 'src/modules/queue/constants/queue-names.enum';
 import { JobNames } from 'src/modules/queue/constants/job-names.enum';
 import { WsService } from '@/core/ws';
+import { runAsAwaitedCallSource } from '@lib/core/call-context';
 import { PBXService } from '@/modules/pbx';
 import type { IsoMonth } from '../../shared/lib/month-segments.util';
 import { AirtimeCacheService } from '../cache/airtime-cache.service';
 import { AirtimeMarkerCacheService } from '../cache/airtime-marker-cache.service';
-import { AIRTIME_WS_EVENTS } from '../constants/airtime-queue.const';
+import {
+    AIRTIME_CALL_OPERATION,
+    AIRTIME_CALL_SOURCES,
+    AIRTIME_WS_EVENTS,
+} from '../constants/airtime-queue.const';
 import { AirtimeAssemblyService } from '../services/airtime-assembly.service';
 import { AirtimeMonthCollectorUseCase } from '../use-cases/airtime-month-collector.use-case';
 import { AirtimeDaySpanCollectorUseCase } from '../use-cases/airtime-day-span-collector.use-case';
@@ -51,7 +56,15 @@ export class AirtimeQueueProcessor {
     ) {}
 
     @Process(JobNames.AIRTIME_MONTH_PARTITION)
-    async handleMonthPartition(job: Job<AirtimeMonthJobData>): Promise<void> {
+    handleMonthPartition(job: Job<AirtimeMonthJobData>): Promise<void> {
+        return runAsAwaitedCallSource(
+            AIRTIME_CALL_SOURCES.month,
+            AIRTIME_CALL_OPERATION,
+            () => this.collectMonth(job),
+        );
+    }
+
+    private async collectMonth(job: Job<AirtimeMonthJobData>): Promise<void> {
         const { domain, month } = job.data;
         this.logger.log(`AIRTIME_MONTH_PARTITION: ${domain} ${month}`);
         try {
@@ -72,7 +85,17 @@ export class AirtimeQueueProcessor {
     }
 
     @Process(JobNames.AIRTIME_DAY_SPAN)
-    async handleDaySpan(job: Job<AirtimeDaySpanJobData>): Promise<void> {
+    handleDaySpan(job: Job<AirtimeDaySpanJobData>): Promise<void> {
+        return runAsAwaitedCallSource(
+            AIRTIME_CALL_SOURCES.daySpan,
+            AIRTIME_CALL_OPERATION,
+            () => this.collectDaySpan(job),
+        );
+    }
+
+    private async collectDaySpan(
+        job: Job<AirtimeDaySpanJobData>,
+    ): Promise<void> {
         const { domain, from, to, forceRefresh, month } = job.data;
         this.logger.log(`AIRTIME_DAY_SPAN: ${domain} ${from}..${to}`);
         try {

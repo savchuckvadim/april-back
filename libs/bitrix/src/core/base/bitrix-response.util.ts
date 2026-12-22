@@ -175,3 +175,23 @@ export const readBitrixTime = (
         ? Number(value.toFixed(2))
         : null;
 };
+
+/**
+ * Самое большое `operating` ответа, секунды: у `batch` Битрикс отдаёт время
+ * по каждой команде (`result.result_time[команда].operating`), и лимит
+ * считается по методу, а не по пачке, — берём максимум по командам.
+ * Нет времени по командам (одиночный вызов, старый ответ) — `time.operating`
+ * верхнего уровня; нет и его — null.
+ */
+export const readBitrixMaxOperating = (body: unknown): number | null => {
+    const top = readBitrixTime(body, 'operating');
+    if (typeof body !== 'object' || body === null) return top;
+    const result = (body as { result?: unknown }).result;
+    if (typeof result !== 'object' || result === null) return top;
+    const perCommand = (result as { result_time?: unknown }).result_time;
+    if (typeof perCommand !== 'object' || perCommand === null) return top;
+    const values = Object.values(perCommand as Record<string, unknown>)
+        .map(entry => readBitrixTime({ time: entry }, 'operating'))
+        .filter((value): value is number => value !== null);
+    return values.length ? Math.max(...values) : top;
+};

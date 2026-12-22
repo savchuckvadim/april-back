@@ -75,6 +75,14 @@ export interface CallContext {
      * которым лучше не ждать (0 — одна попытка). Нет — повторы класса.
      */
     requestRetries?: number;
+    /**
+     * Результат фоновой по классу работы ждёт человек (отчёт, дайджест по
+     * кнопке). Класс, доля ограничителя, таймауты и повторы остаются
+     * фоновыми; признак читает ядро Битрикса: такой работе не нужна пауза
+     * после тяжёлого ответа, пока лимит времени метода далёк от предела.
+     * Нет признака — работа никого не ждёт.
+     */
+    awaitedByPerson?: boolean;
 }
 
 /** Настройки интерактивной работы. */
@@ -181,6 +189,24 @@ export const runAsCallSource = <T>(
     if (outer?.actor) context.actor = outer.actor;
     return runWithCallContext(context, work);
 };
+
+/**
+ * Точка входа фоновой по классу работы, результат которой ждёт человек
+ * (обработчик очереди его отчёта). Как `runAsCallSource` (описание работы
+ * берётся у внешнего контекста), плюс признак `awaitedByPerson`. Признак
+ * живёт только в этом контексте: вложенный `runAsCallSource` и соседние
+ * задачи его не наследуют.
+ */
+export const runAsAwaitedCallSource = <T>(
+    source: string,
+    operation: string | undefined,
+    work: () => T,
+): T =>
+    runAsCallSource(source, operation, () => {
+        const store = storage.getStore();
+        if (store) store.awaitedByPerson = true;
+        return work();
+    });
 
 /** Карточка для контекста; пустой или нулевой id — карточки нет. */
 export const callEntity = (

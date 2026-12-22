@@ -1,4 +1,5 @@
 import { TelegramService } from '@lib/telegram/telegram.service';
+import { runAsAwaitedCallSource } from '@lib/core/call-context';
 import {
     BITRIX_CALL_CLASS,
     getBitrixCallContext,
@@ -667,5 +668,86 @@ describe('BitrixCore: пауза после тяжёлого фонового з
 
         expect(interactiveDone).toBe(true);
         expect(lightDone).toBe(true);
+    });
+});
+
+describe('BitrixCore.request: пауза после тяжёлого ответа фона', () => {
+    beforeEach(() => jest.useFakeTimers());
+    afterEach(() => {
+        jest.useRealTimers();
+        jest.restoreAllMocks();
+    });
+
+    /** Тяжёлый ответ: 5 с работы Битрикса (порог паузы — 2 с). */
+    const heavy = (operating: number) => ({
+        result: {},
+        time: { processing: 5, operating },
+    });
+
+    /** Закончился ли вызов без единого шага таймера (паузы не было). */
+    const finishesWithoutPause = async (
+        run: (work: () => Promise<unknown>) => Promise<unknown>,
+        operating: number,
+    ): Promise<boolean> => {
+        const { core } = makeCore([heavy(operating)]);
+        let done = false;
+        const pending = run(() => core.request('batch', {})).then(() => {
+            done = true;
+        });
+        await jest.advanceTimersByTimeAsync(0);
+        const noPause = done;
+        await jest.advanceTimersByTimeAsync(10_000);
+        await pending;
+        return noPause;
+    };
+
+    const asBackground = (work: () => Promise<unknown>) =>
+        runAsBackground('cron', work);
+    const asAwaited = (work: () => Promise<unknown>) =>
+        runAsAwaitedCallSource('queue:kpi-report', undefined, work);
+
+    it('обычный фон: пауза остаётся при любом operating', async () => {
+        expect(await finishesWithoutPause(asBackground, 10)).toBe(false);
+        expect(await finishesWithoutPause(asBackground, 400)).toBe(false);
+    });
+
+    it('без разметки (unmarked): пауза как раньше', async () => {
+        expect(await finishesWithoutPause(work => work(), 10)).toBe(false);
+    });
+
+    it('ждёт человек, лимит далеко: без паузы', async () => {
+        expect(await finishesWithoutPause(asAwaited, 133)).toBe(true);
+    });
+
+    it('ждёт человек, лимит близко (operating >= 240): пауза', async () => {
+        expect(await finishesWithoutPause(asAwaited, 240)).toBe(false);
+    });
+
+    it('ждёт человек: класс остаётся фоновым — слот ограничителя фоновый', async () => {
+        const { core, acquire } = makeCore([heavy(10)]);
+
+        await asAwaited(async () => {
+            const call = core.request('batch', {});
+            await jest.advanceTimersByTimeAsync(0);
+            return call;
+        });
+
+        expect(acquire).toHaveBeenCalledWith(
+            DOMAIN,
+            expect.objectContaining({
+                callClass: 'background',
+                awaitedByPerson: true,
+            }),
+            undefined,
+        );
+    });
+
+    it('интерактив: паузы не было и нет', async () => {
+        expect(
+            await finishesWithoutPause(
+                work => runAsInteractive('route', work),
+                400,
+            ),
+        ).toBe(true);
     });
 });

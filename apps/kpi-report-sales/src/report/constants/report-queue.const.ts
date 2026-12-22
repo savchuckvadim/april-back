@@ -6,7 +6,23 @@
 
 /** Пространства AppCache (инспекция: POST /app-cache/list { app }). */
 export const KPI_REPORT_CACHE_APP = 'kpi-report' as const;
+
 export const CALLING_STAT_CACHE_APP = 'calling-stat' as const;
+
+/**
+ * Источники и описания работы очереди отчёта для журнала Битрикса и тревог.
+ * Результат ждёт человек (он нажал кнопку), поэтому паузу после тяжёлых
+ * ответов ядро делает только вблизи лимита времени метода.
+ */
+export const KPI_REPORT_CALL_SOURCES = {
+    report: 'queue:kpi-report',
+    calling: 'queue:kpi-calling-statistic',
+} as const;
+
+export const KPI_REPORT_CALL_OPERATIONS = {
+    report: 'Отчёт KPI продаж',
+    calling: 'Статистика звонков KPI',
+} as const;
 
 /**
  * Версия формата ключей — входит в ключ (дешёвая инвалидация).
