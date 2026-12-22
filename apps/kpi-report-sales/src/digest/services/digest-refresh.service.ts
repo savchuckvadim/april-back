@@ -27,6 +27,7 @@ import {
     readDigestRefreshState,
     writeDigestRefreshState,
 } from '../lib/digest-refresh-state.util';
+import { isDigestRecountAfter } from '../lib/digest-recount-stamp.util';
 import { DigestUseCase } from '../use-cases/digest.use-case';
 import { DigestBuildLockService } from './digest-build-lock.service';
 import { DigestRefreshSettingsReader } from './digest-refresh-settings.reader';
@@ -61,12 +62,17 @@ export class DigestRefreshService {
         private readonly buildLocks: DigestBuildLockService,
     ) {}
 
-    /** Обновляет порталы, которым пора; возвращает их домены. */
-    async runDue(now: Date = new Date()): Promise<string[]> {
+    /**
+     * Обновляет порталы, которым пора; возвращает их домены. Обход
+     * последовательный и долгий, поэтому «сейчас» берётся заново для каждого
+     * портала (`clock` — для тестов).
+     */
+    async runDue(clock: () => Date = () => new Date()): Promise<string[]> {
         const schedules = await this.settings.schedules();
         const refreshed: string[] = [];
         for (const { domain, intervalMin } of schedules) {
             try {
+                const now = clock();
                 if (!(await this.isDue(domain, intervalMin, now))) continue;
                 await this.refreshPortal(domain, intervalMin, now);
                 refreshed.push(domain);
@@ -137,24 +143,33 @@ export class DigestRefreshService {
             KPI_DIGEST_REFRESH_CALL_SOURCE,
             KPI_DIGEST_REFRESH_CALL_OPERATION,
             async () => {
-                const roster = await new SalesRosterReader(
-                    this.structure,
-                ).users(domain);
+                const roster = await this.rosterOf(domain);
                 const useCase = new DigestUseCase();
+                // Запись частей — под защитой «Пересчитать»: если по дню
+                // началась она после начала этого прохода, фон не пишет.
+                const date = portalToday(domain, now) as IsoDate;
+                const startedAt = now.getTime();
                 await useCase.init(
                     domain,
                     this.pbx,
-                    this.partitions,
+                    this.partitions.guarded(() =>
+                        isDigestRecountAfter(
+                            this.partitions,
+                            domain,
+                            date,
+                            startedAt,
+                        ),
+                    ),
                     undefined,
                     this.tasksSettings,
                     this.dayStore,
                     this.buildLocks,
                 );
                 await useCase.refreshToday({
-                    date: portalToday(domain, now) as IsoDate,
+                    date,
                     now,
                     freshSince: now.getTime() - KPI_DIGEST_REFRESH_REUSE_MS,
-                    roster: roster.map(user => Number(user.ID)),
+                    roster,
                     overdueTtlSeconds: Math.min(
                         KPI_DIGEST_OVERDUE_ROSTER_MAX_TTL_SECONDS,
                         intervalMin * 60 * KPI_DIGEST_OVERDUE_ROSTER_INTERVALS,
@@ -166,5 +181,24 @@ export class DigestRefreshService {
             at: now.toISOString(),
             okAt: new Date().toISOString(),
         });
+    }
+
+    /**
+     * Ростер отделов продаж; сбой структуры (мультирежим, Битрикс) не срывает
+     * обновление портала — пустой ростер: «просрочено» по ростеру
+     * пропускается, задачи — по ответственным дня.
+     */
+    private async rosterOf(domain: string): Promise<number[]> {
+        try {
+            const users = await new SalesRosterReader(this.structure).users(
+                domain,
+            );
+            return users.map(user => Number(user.ID));
+        } catch (error) {
+            this.logger.warn(
+                `${KPI_DIGEST_LOG_TAG} ${domain}: ростер отделов продаж не прочитан, обновление без него — ${(error as Error).message}`,
+            );
+            return [];
+        }
     }
 }

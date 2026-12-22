@@ -92,15 +92,18 @@ export class DigestTodayRefresher {
             warnings,
             tasksStats,
         );
-        const overdue = await section.refreshOverdueRoster(
-            options.roster,
-            {
-                now,
-                freshSince,
-                ttlSeconds: options.overdueTtlSeconds,
-            },
-            warnings,
-        );
+        // Ростер не прочитан (сбой структуры) — снимок «просрочено» пропускаем.
+        const overdue = options.roster.length
+            ? await section.refreshOverdueRoster(
+                  options.roster,
+                  {
+                      now,
+                      freshSince,
+                      ttlSeconds: options.overdueTtlSeconds,
+                  },
+                  warnings,
+              )
+            : null;
 
         const result = {
             parts,

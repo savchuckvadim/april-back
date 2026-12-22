@@ -9,6 +9,7 @@ const loadTasks = jest.fn<
     Promise<unknown>,
     [string, number[], TasksOptions, string[], unknown]
 >();
+const refreshOverdue = jest.fn<Promise<unknown>, unknown[]>();
 const loadParts = jest.fn<Promise<unknown>, unknown[]>();
 
 jest.mock('../use-cases/digest-day-partitions.loader', () => ({
@@ -21,7 +22,8 @@ jest.mock('../use-cases/digest-tasks.section', () => ({
         loadTasks: (
             ...args: [string, number[], TasksOptions, string[], unknown]
         ): Promise<unknown> => loadTasks(...args),
-        refreshOverdueRoster: jest.fn().mockResolvedValue(null),
+        refreshOverdueRoster: (...args: unknown[]): Promise<unknown> =>
+            refreshOverdue(...args),
     })),
 }));
 
@@ -40,6 +42,7 @@ describe('DigestTodayRefresher: кого обновляет фон в задач
     beforeEach(() => {
         loadParts.mockReset().mockResolvedValue(parts);
         loadTasks.mockReset().mockResolvedValue({ tasks: null });
+        refreshOverdue.mockReset().mockResolvedValue(null);
     });
 
     it('ответственные дня ∪ весь ростер: сотрудник без событий и плана (отпуск) не застывает', async () => {
@@ -59,5 +62,24 @@ describe('DigestTodayRefresher: кого обновляет фон в задач
         const [, userIds, options] = loadTasks.mock.calls[0];
         expect([...userIds].sort((a, b) => a - b)).toEqual([10, 11, 99, 100]);
         expect(options).toMatchObject({ keepToday: true });
+    });
+
+    it('ростер пуст (структура не прочиталась): снимок «просрочено» пропускается, задачи — по ответственным дня', async () => {
+        const logger = { log: jest.fn() } as unknown as Logger;
+        await new DigestTodayRefresher(
+            { domain: 'a.bitrix24.ru' } as never,
+            {} as never,
+            logger,
+        ).run({
+            date: '2026-12-22',
+            now: NOW,
+            freshSince: NOW.getTime() - 1000,
+            roster: [],
+            overdueTtlSeconds: 1800,
+        });
+
+        expect(refreshOverdue).not.toHaveBeenCalled();
+        const [, userIds] = loadTasks.mock.calls[0];
+        expect([...userIds].sort((a, b) => a - b)).toEqual([10, 11]);
     });
 });

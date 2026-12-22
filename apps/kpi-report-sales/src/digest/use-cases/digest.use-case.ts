@@ -6,7 +6,6 @@ import { buildReportUsersKey, ReportResultCacheService } from '../../report';
 import type { PortalModel } from '@lib/portal-lib/portal/services/portal.model';
 import {
     KPI_DIGEST_CACHE_APP,
-    KPI_DIGEST_OPEN_DAY_TTL_SECONDS,
     KPI_DIGEST_RESULT_TTL_SECONDS,
 } from '../constants/digest.const';
 import type { KpiDigestFiltersDto } from '../dto/digest-request.dto';
@@ -38,9 +37,10 @@ import {
 } from '../lib/digest-superseded.error';
 import type { DigestBuildLockPort } from '../services/digest-build-lock.service';
 import type { DigestTasksSettingsPort } from '../services/digest-tasks-settings.reader';
+import type { DigestGenerateOptions } from '../types/digest-generate-options.type';
 import type { DigestDayStorePort } from '../types/digest-day-store.type';
-import { digestCopyInfo } from '../lib/digest-copy.util';
-import { earliestBuiltAt } from '../lib/digest-built-at.util';
+import { digestCopyAsOf, digestCopyInfo } from '../lib/digest-copy.util';
+import { digestFreshSince } from '../lib/digest-freshness.util';
 import {
     DigestDayPartitionsLoader,
     type DigestDayPartitionsContext,
@@ -55,26 +55,6 @@ import {
     DigestTasksSection,
     type DigestTasksSectionContext,
 } from './digest-tasks.section';
-
-export interface DigestGenerateOptions {
-    /** Обойти чтение партиций и конверта (запись — всегда, write-through). */
-    forceRefresh?: boolean;
-    /** «Сейчас» для TTL закрытого/открытого дня (тесты). */
-    now?: Date;
-    /** Попытка задачи очереди (строка замера): 1 — первая. */
-    attempt?: number;
-    /**
-     * Проверка между этапами: обычная задача при «Пересчитать» новее
-     * останавливается (DigestSupersededError), ничего не записав.
-     */
-    checkpoint?: DigestCheckpoint;
-    /**
-     * Готовая копия (решение владельца 22.12.2026): сегодняшние части живут
-     * до конца местного дня портала, а не короткий буфер. Включает воркер
-     * там, где копию обновляет фон; иначе части свежеют, как раньше.
-     */
-    keepToday?: boolean;
-}
 
 /**
  * Дневной дайджест ОП: три партиции дня по всему порталу (события списка
@@ -156,16 +136,20 @@ export class DigestUseCase {
         const checkpoint = options.checkpoint ?? noDigestCheckpoint;
         const keepToday = options.keepToday === true;
 
-        // Без живого фона копия сегодняшнего дня, записанная раньше (когда
-        // фон работал), не берётся «как есть» старше обычного буфера.
-        const freshSince =
-            keepToday || isClosedDay(date, now)
-                ? undefined
-                : now.getTime() - KPI_DIGEST_OPEN_DAY_TTL_SECONDS * 1000;
+        // Открытый день: копия старше порога пересобирается. С живым фоном
+        // порог — предельный возраст копии; без него — обычные буферы (части
+        // дня и задачи раздельно), долгие копии прежнего включения не берутся.
+        const closedDay = isClosedDay(date, now);
+        const freshSince = digestFreshSince({
+            closedDay,
+            nowMs: now.getTime(),
+            keepToday,
+            copyMaxAgeMs: options.copyMaxAgeMs,
+        });
 
         const parts = await new DigestDayPartitionsLoader(
             this.dayContext(exclusive, keepToday, checkpoint),
-        ).load(date, { now, force, freshSince }, warnings);
+        ).load(date, { now, force, freshSince: freshSince.parts }, warnings);
         await checkpoint();
 
         const section = await new DigestTasksSection(
@@ -174,7 +158,7 @@ export class DigestUseCase {
             date,
             filters,
             [parts.day, parts.planned],
-            { now, force, keepToday, freshSince },
+            { now, force, keepToday, freshSince: freshSince.tasks },
             warnings,
         );
         await checkpoint();
@@ -193,13 +177,14 @@ export class DigestUseCase {
             listId: this.fields.listId,
             warnings,
             generatedAt: new Date().toISOString(),
-            dataAsOf: earliestBuiltAt([
-                parts.day.builtAt,
-                parts.planned.builtAt,
-                parts.calls?.builtAt,
-                parts.presentations?.builtAt,
-                section.tasks?.computedAt,
-            ]),
+            // Подпись только про сегодня и только по частям из кэша.
+            dataAsOf: closedDay
+                ? null
+                : digestCopyAsOf({
+                      parts,
+                      tasks: section.tasks,
+                      startedAt: now.getTime(),
+                  }),
         });
         await this.writeResult(date, filters, report);
         this.logger.log(

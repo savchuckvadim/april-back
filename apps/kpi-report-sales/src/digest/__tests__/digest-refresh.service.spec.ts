@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { getCallContext } from '@lib/core/call-context';
 import { DigestRefreshService } from '../services/digest-refresh.service';
 import type { DigestRefreshSchedule } from '../services/digest-refresh-settings.reader';
@@ -27,6 +28,8 @@ interface Options {
     /** Домен → время последней попытки. */
     attempts?: Record<string, Date>;
     working?: (at: Date) => boolean;
+    /** Сбой чтения структуры отделов (ростер). */
+    structureError?: Error;
 }
 
 const setup = (options: Options = {}) => {
@@ -51,6 +54,9 @@ const setup = (options: Options = {}) => {
             state.set(domain, data);
             return Promise.resolve();
         }),
+        guarded: jest.fn((superseded: () => Promise<boolean>) => ({
+            superseded,
+        })),
     };
     const workingHours = {
         isWorkingTime: jest.fn((_domain: string, at: Date) =>
@@ -59,11 +65,13 @@ const setup = (options: Options = {}) => {
     };
     const structure = {
         getStructure: jest.fn(() =>
-            Promise.resolve({
-                salesDepartments: [
-                    { allUsers: [{ ID: '1' }, { ID: '2' }, { ID: '1' }] },
-                ],
-            }),
+            options.structureError
+                ? Promise.reject(options.structureError)
+                : Promise.resolve({
+                      salesDepartments: [
+                          { allUsers: [{ ID: '1' }, { ID: '2' }, { ID: '1' }] },
+                      ],
+                  }),
         ),
     };
     const service = new DigestRefreshService(
@@ -90,7 +98,7 @@ beforeEach(() => {
 describe('DigestRefreshService (обновление готовой копии по расписанию)', () => {
     it('попыток не было — обновляет: день портала, ростер, порог свежести, TTL снимка', async () => {
         const { service } = setup();
-        expect(await service.runDue(NOW)).toEqual([A]);
+        expect(await service.runDue(() => NOW)).toEqual([A]);
         expect(refreshToday).toHaveBeenCalledWith({
             date: '2026-12-22',
             now: NOW,
@@ -102,7 +110,7 @@ describe('DigestRefreshService (обновление готовой копии �
 
     it('интервал: попытка старше — запуск, моложе — пропуск; попытка пишется в начале', async () => {
         const old = setup({ attempts: { [A]: minutesAgo(16) } });
-        expect(await old.service.runDue(NOW)).toEqual([A]);
+        expect(await old.service.runDue(() => NOW)).toEqual([A]);
         // Попытка в начале + отметка удачного обновления в конце.
         expect(old.partitions.set).toHaveBeenCalledTimes(2);
         expect(old.partitions.set.mock.calls[0][2]).toEqual({
@@ -111,7 +119,7 @@ describe('DigestRefreshService (обновление готовой копии �
         });
 
         const fresh = setup({ attempts: { [A]: minutesAgo(10) } });
-        expect(await fresh.service.runDue(NOW)).toEqual([]);
+        expect(await fresh.service.runDue(() => NOW)).toEqual([]);
         expect(fresh.partitions.set).not.toHaveBeenCalled();
     });
 
@@ -119,30 +127,30 @@ describe('DigestRefreshService (обновление готовой копии �
         const { service } = setup({
             schedules: [{ domain: A, intervalMin: 120 }],
         });
-        await service.runDue(NOW);
+        await service.runDue(() => NOW);
         expect(refreshToday.mock.calls[0][0].overdueTtlSeconds).toBe(2 * 3600);
     });
 
     it('нерабочее время — пропуск; за час до начала — запуск', async () => {
         const closed = setup({ working: () => false });
-        expect(await closed.service.runDue(NOW)).toEqual([]);
+        expect(await closed.service.runDue(() => NOW)).toEqual([]);
 
         const soon = setup({
             working: at => at.getTime() > NOW.getTime() + 30 * 60_000,
         });
-        expect(await soon.service.runDue(NOW)).toEqual([A]);
+        expect(await soon.service.runDue(() => NOW)).toEqual([A]);
     });
 
     it('вне грубого окна часов портала (ночь) — календарь даже не спрашивается', async () => {
         const night = new Date('2026-12-22T00:30:00Z'); // 03:30 МСК
         const { service, workingHours } = setup();
-        expect(await service.runDue(night)).toEqual([]);
+        expect(await service.runDue(() => night)).toEqual([]);
         expect(workingHours.isWorkingTime).not.toHaveBeenCalled();
     });
 
     it('портал без расписания (режим не on или интервал 0) в список не попадает — ничего не делается', async () => {
         const { service } = setup({ schedules: [] });
-        expect(await service.runDue(NOW)).toEqual([]);
+        expect(await service.runDue(() => NOW)).toEqual([]);
         expect(refreshToday).not.toHaveBeenCalled();
     });
 
@@ -167,14 +175,14 @@ describe('DigestRefreshService (обновление готовой копии �
             ],
         });
 
-        expect(await service.runDue(NOW)).toEqual([B]);
+        expect(await service.runDue(() => NOW)).toEqual([B]);
         expect(order).toEqual(['refresh']);
         expect(maxActive).toBe(1);
     });
 
     it('удачное обновление пишет okAt; упавшее — только попытку, okAt прежний', async () => {
         const ok = setup();
-        await ok.service.runDue(NOW);
+        await ok.service.runDue(() => NOW);
         const last = ok.partitions.set.mock.calls.at(-1)?.[2] as {
             at: string;
             okAt?: string;
@@ -184,7 +192,7 @@ describe('DigestRefreshService (обновление готовой копии �
 
         initUseCase.mockRejectedValueOnce(new Error('сбой'));
         const failed = setup();
-        await failed.service.runDue(NOW);
+        await failed.service.runDue(() => NOW);
         expect(failed.partitions.set).toHaveBeenCalledTimes(1);
         expect(
             (failed.partitions.set.mock.calls[0][2] as { okAt?: string }).okAt,
@@ -198,9 +206,57 @@ describe('DigestRefreshService (обновление готовой копии �
             return Promise.resolve({});
         });
         const { service } = setup();
-        await service.runDue(NOW);
+        await service.runDue(() => NOW);
         expect(context?.callClass).toBe('background');
         expect(context?.source).toBe('cron:kpi-digest-refresh');
         expect(context?.awaitedByPerson).toBeUndefined();
+    });
+
+    it('сбой структуры отделов не срывает обновление: пустой ростер, предупреждение', async () => {
+        const { service } = setup({
+            structureError: new Error('структура недоступна'),
+        });
+        const warn = jest
+            .spyOn(Logger.prototype, 'warn')
+            .mockImplementation(() => undefined);
+
+        expect(await service.runDue(() => NOW)).toEqual([A]);
+
+        expect(refreshToday.mock.calls[0][0]).toEqual(
+            expect.objectContaining({ roster: [] }),
+        );
+        expect(warn).toHaveBeenCalledWith(expect.stringContaining(A));
+        warn.mockRestore();
+    });
+
+    it('«сейчас» берётся заново для каждого портала', async () => {
+        const later = new Date(NOW.getTime() + 90_000);
+        const clock = jest
+            .fn<Date, []>()
+            .mockReturnValueOnce(NOW)
+            .mockReturnValue(later);
+        const { service } = setup({
+            schedules: [
+                { domain: A, intervalMin: 15 },
+                { domain: B, intervalMin: 15 },
+            ],
+        });
+
+        expect(await service.runDue(clock)).toEqual([A, B]);
+
+        const nows = refreshToday.mock.calls.map(
+            call => (call[0] as unknown as { now: Date }).now,
+        );
+        expect(nows).toEqual([NOW, later]);
+    });
+
+    it('фон пишет части через кэш под защитой «Пересчитать»', async () => {
+        const { service, partitions } = setup();
+        await service.runDue(() => NOW);
+        expect(partitions.guarded).toHaveBeenCalledTimes(1);
+        const passed = initUseCase.mock.calls[0][2] as {
+            superseded: unknown;
+        };
+        expect(typeof passed.superseded).toBe('function');
     });
 });

@@ -51,3 +51,22 @@ export const KPI_DIGEST_REFRESH_CALL_OPERATION =
  * выключили в течение дня) части свежеют по-старому — коротким буфером.
  */
 export const KPI_DIGEST_REFRESH_HEALTHY_INTERVALS = 3;
+
+/**
+ * Предельный возраст сегодняшней копии при открытии человеком, пока фон жив:
+ * `max(KPI_DIGEST_COPY_MAX_AGE_INTERVALS × интервал, KPI_DIGEST_COPY_MIN_MAX_AGE_MS)`.
+ * Часть или партиция задач старше (фон не успел, часть мягко не собралась,
+ * сотрудник вне ростера отделов продаж) пересобирается запросом человека,
+ * моложе — берётся как есть.
+ */
+export const KPI_DIGEST_COPY_MAX_AGE_INTERVALS = 2;
+export const KPI_DIGEST_COPY_MIN_MAX_AGE_MS = 10 * 60 * 1000;
+
+/**
+ * Отметка «началась «Пересчитать» по дню» (кластерная, AppCache): фон не
+ * пишет части, если после начала его прохода по порталу и дню начался
+ * принудительный пересчёт — иначе сборка фона, начатая раньше, затёрла бы
+ * более свежие части пересчёта.
+ */
+export const KPI_DIGEST_RECOUNT_STAMP_KEY_PREFIX = 'recount:' as const;
+export const KPI_DIGEST_RECOUNT_STAMP_TTL_SECONDS = 24 * 60 * 60;

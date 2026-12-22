@@ -81,7 +81,8 @@ describe('готовая копия сегодняшнего дайджеста'
         });
         const built = mocks.api.call.mock.calls.length;
         expect(built).toBeGreaterThan(0);
-        expect(first.dataAsOf).toEqual(expect.any(String));
+        // Всё собрано в этом запросе — подписи нет.
+        expect(first.dataAsOf).toBeNull();
 
         const second = await useCase.generate(digestFilters(['7']), {
             now: NOW,
@@ -89,10 +90,10 @@ describe('готовая копия сегодняшнего дайджеста'
         });
 
         expect(mocks.api.call.mock.calls.length).toBe(built);
-        expect(second.dataAsOf).toBe(first.dataAsOf);
+        expect(second.dataAsOf).toEqual(expect.any(String));
     });
 
-    it('«Пересчитать» собирает всё заново — «данные на» не старее прежнего', async () => {
+    it('«Пересчитать» собирает всё заново — подписи «данные на» нет', async () => {
         const { mocks, useCase } = await setup();
         const first = await useCase.generate(digestFilters(['42']), {
             now: NOW,
@@ -107,9 +108,8 @@ describe('готовая копия сегодняшнего дайджеста'
         });
 
         expect(mocks.api.call.mock.calls.length).toBeGreaterThan(built);
-        expect(Date.parse(forced.dataAsOf ?? '')).toBeGreaterThanOrEqual(
-            Date.parse(first.dataAsOf ?? ''),
-        );
+        expect(first.dataAsOf).toBeNull();
+        expect(forced.dataAsOf).toBeNull();
     });
 });
 

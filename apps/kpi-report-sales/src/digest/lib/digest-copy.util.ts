@@ -3,6 +3,7 @@
  * сборки и сколько им лет. Чистые функции.
  */
 import { KPI_DIGEST_SOURCES } from '../constants/digest.const';
+import { earliestBuiltAt } from './digest-built-at.util';
 import type { DigestDayPartitions } from '../use-cases/digest-day-partitions.loader';
 import type { DigestTasksDay } from '../types/digest-tasks.type';
 import type { DigestCopyInfo } from '../types/digest-timings.type';
@@ -48,17 +49,38 @@ function taskParts(tasks: DigestTasksDay | null, startedAt: number) {
     );
 }
 
-export function digestCopyInfo(input: {
+interface CopyInput {
     parts: DigestDayPartitions;
     tasks: DigestTasksDay | null;
-    /** Начало генерации и «сейчас», мс. */
+    /** Начало генерации, мс. */
     startedAt: number;
-    nowMs: number;
-}): DigestCopyInfo {
-    const all = [
-        ...dayParts(input.parts),
-        ...taskParts(input.tasks, input.startedAt),
-    ];
+}
+
+const allParts = (input: CopyInput): CopyPart[] => [
+    ...dayParts(input.parts),
+    ...taskParts(input.tasks, input.startedAt),
+];
+
+/**
+ * «Данные на»: самое раннее время сборки среди частей, взятых из кэша
+ * (собранных до начала генерации — тот же признак, что у «готовой копии» в
+ * журнале). Собранные в этом запросе не учитываются; из кэша ничего — null.
+ */
+export function digestCopyAsOf(input: CopyInput): string | null {
+    return earliestBuiltAt(
+        allParts(input)
+            .filter(part => part.cached)
+            .map(part => part.builtAt),
+    );
+}
+
+export function digestCopyInfo(
+    input: CopyInput & {
+        /** «Сейчас», мс. */
+        nowMs: number;
+    },
+): DigestCopyInfo {
+    const all = allParts(input);
     const cached = all.filter(part => part.cached);
     const builtMs = cached
         .map(part => Date.parse(part.builtAt ?? ''))
