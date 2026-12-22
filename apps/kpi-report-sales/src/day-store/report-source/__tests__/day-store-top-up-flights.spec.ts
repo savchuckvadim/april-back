@@ -4,11 +4,12 @@ import {
     runAsInteractive,
     type CallContext,
 } from '@lib/core/call-context';
-import { DAY_STORE_REPORT_TOP_UP_CALL_SOURCE } from '../../constants/day-store.const';
+import { DAY_STORE_TOP_UP_CALL_SOURCE } from '../../constants/day-store.const';
 import {
     DAY_STORE_SYNC_OUTCOME,
     type DayStoreDayResult,
 } from '../../lib/day-store-sync.types';
+import { DayStoreTopUpRegistry } from '../../services/day-store-top-up-registry.service';
 import { DayStoreReadinessGate } from '../day-store-readiness.gate';
 import { DayStoreTopUpFlights } from '../day-store-top-up-flights';
 
@@ -49,7 +50,7 @@ describe('дочитка, запущенная отчётом, — всегда 
         expect(seen).toEqual([
             {
                 callClass: CALL_CLASS.background,
-                source: DAY_STORE_REPORT_TOP_UP_CALL_SOURCE,
+                source: DAY_STORE_TOP_UP_CALL_SOURCE,
             },
         ]);
     });
@@ -92,8 +93,7 @@ describe('дочитка, запущенная отчётом, — всегда 
         const gate = new DayStoreReadinessGate(
             { requirePortalId: () => Promise.resolve(1n) } as never,
             { listRange: () => Promise.resolve([]), findDay } as never,
-            { topUp } as never,
-            { topUp } as never,
+            new DayStoreTopUpRegistry({ topUp } as never, { topUp } as never),
             { holder: () => Promise.resolve(null) } as never,
         );
         const input = {
@@ -103,6 +103,7 @@ describe('дочитка, запущенная отчётом, — всегда 
             to: TODAY,
             historyDays: 0,
             now: NOW,
+            wait: 'long' as const,
         };
 
         await runAsInteractive(

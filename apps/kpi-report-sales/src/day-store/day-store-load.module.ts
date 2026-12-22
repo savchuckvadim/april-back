@@ -9,6 +9,7 @@ import { DayStoreAppUserZoneStore } from './services/day-store-app-user-zone.sto
 import { DayStoreLockService } from './services/day-store-lock.service';
 import { DayStoreRereadMarkService } from './services/day-store-reread-mark.service';
 import { DayStoreSyncService } from './services/day-store-sync.service';
+import { DayStoreTopUpRegistry } from './services/day-store-top-up-registry.service';
 import { DayStoreTopUpService } from './services/day-store-top-up.service';
 import { DayStoreTopUpProgressStore } from './services/day-store-top-up-progress.store';
 
@@ -32,6 +33,7 @@ import { DayStoreTopUpProgressStore } from './services/day-store-top-up-progress
         DayStoreTopUpService,
         DayStoreCallsSyncService,
         DayStoreCallsTopUpService,
+        DayStoreTopUpRegistry,
     ],
     exports: [
         DayStoreLockService,
@@ -40,6 +42,7 @@ import { DayStoreTopUpProgressStore } from './services/day-store-top-up-progress
         DayStoreTopUpService,
         DayStoreCallsSyncService,
         DayStoreCallsTopUpService,
+        DayStoreTopUpRegistry,
     ],
 })
 export class DayStoreLoadModule {}

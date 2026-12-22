@@ -1,4 +1,5 @@
 import { enumerateIsoDays, type KpiDaySyncState } from '@lib/kpi-day-store';
+import { DayStoreTopUpRegistry } from '../../day-store/services/day-store-top-up-registry.service';
 import { KpiSheetDeferredError } from '../lib/kpi-sheet-deferred.error';
 import { KpiSheetReadinessService } from '../rows/kpi-sheet-readiness.service';
 
@@ -68,8 +69,7 @@ const setup = (
     return {
         service: new KpiSheetReadinessService(
             syncs as never,
-            topUps as never,
-            callsTopUps as never,
+            new DayStoreTopUpRegistry(topUps as never, callsTopUps as never),
             locks as never,
         ),
         syncs,

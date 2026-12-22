@@ -55,7 +55,11 @@ describe('DayStoreDayReader.readUpdates (дочитка порциями)', () =
 
         expect(mockLoad.mock.calls.map(call => call[1].filter)).toEqual([
             { '>ID': 100 },
-            { '>=TIMESTAMP_X': '14.12.2026 03:00:00', '>ID': 0 },
+            {
+                '>=TIMESTAMP_X': '14.12.2026 03:00:00',
+                '<=ID': 100,
+                '>ID': 0,
+            },
         ]);
         expect(
             written.flat().map(fact => [fact.elementId, fact.eventDay]),
@@ -120,6 +124,20 @@ describe('DayStoreDayReader.readUpdates (дочитка порциями)', () =
         expect(result.complete).toBe(true);
     });
 
+    it('правки в несколько порций: граница `<=ID` одна на весь запуск, а «после id» растёт', async () => {
+        mockLoad
+            .mockResolvedValueOnce(page([], false))
+            .mockResolvedValueOnce(page([10, 20], true))
+            .mockResolvedValueOnce(page([30], false));
+        await reader.readUpdates(QUERY, () => Promise.resolve());
+        expect(
+            mockLoad.mock.calls.slice(1).map(call => call[1].filter),
+        ).toEqual([
+            { '>=TIMESTAMP_X': '14.12.2026 03:00:00', '<=ID': 100, '>ID': 0 },
+            { '>=TIMESTAMP_X': '14.12.2026 03:00:00', '<=ID': 100, '>ID': 20 },
+        ]);
+    });
+
     it('не больше 5 порций за запуск — остальное в следующий, complete = false', async () => {
         mockLoad.mockImplementation((_api, query) =>
             Promise.resolve(page([Number(query.filter['>ID']) + 1], true)),
@@ -142,8 +160,11 @@ describe('DayStoreDayReader.readUpdates (дочитка порциями)', () =
             { ...QUERY, modifiedStartAfter: 777 },
             handler,
         );
+        // Продолжение окна: позиция 777 из Redis, граница `<=ID` — к началу
+        // ЭТОГО запуска (новые записи читает часть «новые»).
         expect(mockLoad.mock.calls[1][1].filter).toEqual({
             '>=TIMESTAMP_X': '14.12.2026 03:00:00',
+            '<=ID': 100,
             '>ID': 777,
         });
         expect(handler.mock.calls.map(call => call[1])).toEqual([

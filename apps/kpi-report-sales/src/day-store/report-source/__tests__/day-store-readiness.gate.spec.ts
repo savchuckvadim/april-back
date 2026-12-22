@@ -10,6 +10,7 @@ import {
     DAY_STORE_SYNC_OUTCOME,
     type DayStoreDayResult,
 } from '../../lib/day-store-sync.types';
+import { DayStoreTopUpRegistry } from '../../services/day-store-top-up-registry.service';
 import {
     DayStoreReadinessGate,
     type DayStoreGateInput,
@@ -94,8 +95,7 @@ const setup = (
     const gate = new DayStoreReadinessGate(
         portals as never,
         syncs as never,
-        eventsTopUp as never,
-        callsTopUp as never,
+        new DayStoreTopUpRegistry(eventsTopUp as never, callsTopUp as never),
         locks as never,
     );
     return { gate, syncs, eventsTopUp, callsTopUp, locks };
@@ -110,6 +110,7 @@ const input = (
     to: '2026-12-10',
     historyDays: 0,
     now: NOW,
+    wait: 'long',
     ...overrides,
 });
 
@@ -278,15 +279,17 @@ describe('DayStoreReadinessGate', () => {
             expect(eventsTopUp.topUp).toHaveBeenCalledTimes(1);
         });
 
-        it('удачной сегодня не было, дочитка идёт дольше 20 с — из Битрикса, без ожидания сверх 20 с', async () => {
+        it('дайджест: удачной сегодня не было, дочитка идёт дольше 20 с — из Битрикса, без ожидания сверх 20 с', async () => {
             jest.useFakeTimers({ now: NOW });
             const { gate, eventsTopUp } = setup(states);
             eventsTopUp.topUp.mockImplementation(never);
             let settled = false;
-            const pending = gate.prepare(input({ to: TODAY })).then(result => {
-                settled = true;
-                return result;
-            });
+            const pending = gate
+                .prepare(input({ to: TODAY, wait: 'short' }))
+                .then(result => {
+                    settled = true;
+                    return result;
+                });
             await jest.advanceTimersByTimeAsync(19_000);
             expect(settled).toBe(false);
             await jest.advanceTimersByTimeAsync(1_000);
@@ -442,7 +445,7 @@ describe('DayStoreReadinessGate', () => {
             });
         });
 
-        describe('закрытый период (конец раньше сегодня): ждём дочитку до 90 с, а не считаем из Битрикса', () => {
+        describe('дайджест, закрытый день: ждём дочитку до 90 с, а не считаем из Битрикса', () => {
             /** Дочитка закончится через `ms` с исходом `outcome`. */
             const after =
                 (ms: number, outcome: DayStoreDayResult['outcome']) =>
@@ -466,7 +469,7 @@ describe('DayStoreReadinessGate', () => {
             const run = (gate: DayStoreReadinessGate) => {
                 const state = { settled: false };
                 const pending = gate
-                    .prepare(input({ to: '2026-12-10' }))
+                    .prepare(input({ to: '2026-12-10', wait: 'short' }))
                     .then(result => {
                         state.settled = true;
                         return result;
@@ -516,13 +519,15 @@ describe('DayStoreReadinessGate', () => {
                 });
             });
 
-            it('период с сегодня — по-прежнему 20 с, затем из Битрикса', async () => {
+            it('день с сегодня — 20 с, затем из Битрикса', async () => {
                 jest.useFakeTimers({ now: NOW });
                 const { gate, eventsTopUp } = setup(states);
                 eventsTopUp.topUp.mockImplementation(
                     after(60_000, DAY_STORE_SYNC_OUTCOME.ok),
                 );
-                const pending = gate.prepare(input({ to: TODAY }));
+                const pending = gate.prepare(
+                    input({ to: TODAY, wait: 'short' }),
+                );
                 await jest.advanceTimersByTimeAsync(20_000);
                 expect(await pending).toEqual({
                     ready: false,

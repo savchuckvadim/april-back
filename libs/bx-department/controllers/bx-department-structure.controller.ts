@@ -1,4 +1,5 @@
-import { Body, Controller, HttpCode, Post } from '@nestjs/common';
+import { Body, Controller, HttpCode, Optional, Post } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import {
     ApiBody,
     ApiNotFoundResponse,
@@ -8,6 +9,10 @@ import {
 } from '@nestjs/swagger';
 import { BxDepartmentStructureService } from '../services/bx-department-structure.service';
 import {
+    BX_DEPARTMENT_STRUCTURE_REQUESTED_EVENT,
+    type BxDepartmentStructureRequestedEvent,
+} from '../lib/structure-requested.event';
+import {
     BxDepartmentStructureRequestDto,
     BxDepartmentStructureResponseDto,
 } from '../dto/bx-department-structure.dto';
@@ -15,7 +20,11 @@ import {
 @ApiTags('Bitrix Domain Department')
 @Controller('bx/department/structure')
 export class BxDepartmentStructureController {
-    constructor(private readonly service: BxDepartmentStructureService) {}
+    constructor(
+        private readonly service: BxDepartmentStructureService,
+        /** Нет в приложениях без EventEmitterModule — тогда событие не шлём. */
+        @Optional() private readonly events?: EventEmitter2,
+    ) {}
 
     @ApiOperation({
         summary:
@@ -41,6 +50,10 @@ export class BxDepartmentStructureController {
     async getStructure(
         @Body() dto: BxDepartmentStructureRequestDto,
     ): Promise<BxDepartmentStructureResponseDto> {
+        const event: BxDepartmentStructureRequestedEvent = {
+            domain: dto.domain,
+        };
+        this.events?.emit(BX_DEPARTMENT_STRUCTURE_REQUESTED_EVENT, event);
         return await this.service.getStructure(
             dto.domain,
             dto.department,

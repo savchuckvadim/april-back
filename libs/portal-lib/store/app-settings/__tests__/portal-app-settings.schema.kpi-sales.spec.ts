@@ -193,6 +193,12 @@ const CONTRACT: Record<
         type: 'string',
         default: 'off',
     },
+    // Дочитка записей по расписанию (22.12.2026) — раз в 10 минут.
+    reportDayStoreTopUpIntervalMin: {
+        code: 'report_day_store_top_up_interval_min',
+        type: 'number',
+        default: 10,
+    },
     // Запись KPI в Google-таблицу клиента (21.12.2026) — выключено.
     reportSheetEnabled: {
         code: 'report_sheet_enabled',
