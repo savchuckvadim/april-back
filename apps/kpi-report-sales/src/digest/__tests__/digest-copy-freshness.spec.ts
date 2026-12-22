@@ -110,24 +110,45 @@ const setup = async () => {
             ] as unknown as IBitrixBatchResponseResult[]);
         }),
     };
+    // Подменный кэш С УЧЁТОМ TTL, как AppCache на проде: запись живёт
+    // ttlSeconds от момента записи по тем же (фейковым) часам, что и тест.
     const store = new Map<string, unknown>();
+    const expiresAt = new Map<string, number>();
+    const put = (key: string, data: unknown, ttlSeconds: number): void => {
+        store.set(key, data);
+        expiresAt.set(key, Date.now() + ttlSeconds * 1000);
+    };
+    const read = (key: string): unknown => {
+        const expires = expiresAt.get(key);
+        if (expires !== undefined && expires <= Date.now()) {
+            store.delete(key);
+            expiresAt.delete(key);
+        }
+        return store.get(key) ?? null;
+    };
     const partitions = {
-        get: jest.fn((_d: string, key: string) =>
-            Promise.resolve(store.get(key) ?? null),
+        get: jest.fn((_d: string, key: string) => Promise.resolve(read(key))),
+        set: jest.fn(
+            (_d: string, key: string, data: unknown, ttlSeconds: number) => {
+                put(key, data, ttlSeconds);
+                return Promise.resolve();
+            },
         ),
-        set: jest.fn((_d: string, key: string, data: unknown) => {
-            store.set(key, data);
-            return Promise.resolve();
-        }),
         getMany: jest.fn((_d: string, keys: readonly string[]) =>
-            Promise.resolve(keys.map(key => store.get(key) ?? null)),
+            Promise.resolve(keys.map(key => read(key))),
         ),
         setMany: jest.fn(
             (
                 _d: string,
-                entries: readonly { key: string; data: unknown }[],
+                entries: readonly {
+                    key: string;
+                    data: unknown;
+                    ttlSeconds: number;
+                }[],
             ) => {
-                entries.forEach(entry => store.set(entry.key, entry.data));
+                entries.forEach(entry =>
+                    put(entry.key, entry.data, entry.ttlSeconds),
+                );
                 return Promise.resolve();
             },
         ),
@@ -179,7 +200,7 @@ describe('свежесть частей при открытии человеко
         return useCase.generate(digestFilters(['42']), { now, ...options });
     };
 
-    it('без фона: задачи 4 мин берутся из кэша, 9 мин пересобираются (TTL 300 с + запас на сборку)', async () => {
+    it('без фона: партиция задач 4 мин берётся из кэша, 6 мин пересобирается (запись истекла по TTL 300 с)', async () => {
         const { useCase, getList } = await setup();
         await generate(useCase, NOW);
         const built = getList.mock.calls.length;
@@ -188,20 +209,20 @@ describe('свежесть частей при открытии человеко
         await generate(useCase, at(4));
         expect(getList.mock.calls.length).toBe(built);
 
-        await generate(useCase, at(9));
+        await generate(useCase, at(6));
         expect(getList.mock.calls.length).toBeGreaterThan(built);
     });
 
-    it('без фона: части дня старше 120 с + запас пересобираются, задачи 6 мин — нет', async () => {
-        const { useCase, api, getList } = await setup();
+    it('без фона: части дня моложе TTL 120 с берутся из кэша, старше — пересобираются', async () => {
+        const { useCase, api } = await setup();
         await generate(useCase, NOW);
         const apiCalls = api.call.mock.calls.length;
-        const taskCalls = getList.mock.calls.length;
 
-        await generate(useCase, at(6));
+        await generate(useCase, at(1));
+        expect(api.call.mock.calls.length).toBe(apiCalls);
 
+        await generate(useCase, at(3));
         expect(api.call.mock.calls.length).toBeGreaterThan(apiCalls);
-        expect(getList.mock.calls.length).toBe(taskCalls);
     });
 
     it('с фоном: порог — предельный возраст; моложе — как есть, старше — пересборка', async () => {
