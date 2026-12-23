@@ -31,6 +31,12 @@ const INTERACTIVE: BitrixCallContext = {
     callClass: 'interactive',
     source: 'route',
 };
+/** Отчёт из очереди: фон по классу, результат ждёт человек. */
+const AWAITED: BitrixCallContext = {
+    callClass: 'background',
+    source: 'queue:kpi-report',
+    awaitedByPerson: true,
+};
 const TIMEOUT_MS = 30_000;
 
 const enterAs = (
@@ -152,6 +158,68 @@ describe('BitrixPortalLaneService', () => {
         expect(store.interactiveCount(DOMAIN)).toBe(0);
     });
 
+    it('отчёт, которого ждёт человек (awaitedByPerson), идёт сразу — мимо крона в очереди и при занятом месте', async () => {
+        const holder = await enterAs(lane, BACKGROUND);
+        const cron = tracked(enterAs(lane, BACKGROUND));
+        await jest.advanceTimersByTimeAsync(1_000);
+        expect(cron.done).toBe(false);
+
+        const report = tracked(enterAs(lane, AWAITED));
+        // Время не идёт: отчёт не ждёт ни места, ни крона впереди.
+        await jest.advanceTimersByTimeAsync(0);
+
+        expect(report.done).toBe(true);
+        expect(store.interactiveCount(DOMAIN)).toBe(1);
+        // Крон по-прежнему первый в очереди, отчёт в неё не вставал.
+        expect(store.queueLength(DOMAIN)).toBe(1);
+        await report.value?.release();
+        await holder.release();
+        await jest.advanceTimersByTimeAsync(400);
+        expect(cron.done).toBe(true);
+    });
+
+    it('пока летит отчёт, которого ждёт человек, обычный фон не начинает', async () => {
+        const report = await enterAs(lane, AWAITED);
+        const cron = tracked(enterAs(lane, BACKGROUND));
+
+        await jest.advanceTimersByTimeAsync(10_000);
+        expect(cron.done).toBe(false);
+
+        await report.release();
+        await jest.advanceTimersByTimeAsync(400);
+        expect(cron.done).toBe(true);
+    });
+
+    it('отчёт не уступает интерактиву — чтению задач того же отчёта (П17б)', async () => {
+        await enterAs(lane, INTERACTIVE);
+
+        const report = tracked(enterAs(lane, AWAITED));
+        await jest.advanceTimersByTimeAsync(0);
+
+        expect(report.done).toBe(true);
+        expect(store.interactiveCount(DOMAIN)).toBe(2);
+    });
+
+    it('фон, который стал нужен человеку посреди ожидания, выходит из очереди и идёт сразу', async () => {
+        await enterAs(lane, INTERACTIVE);
+        // Дочитка: обычный фон, но контекст — общий объект её работы.
+        const topUp: BitrixCallContext = { ...BACKGROUND };
+        const waiting = tracked(enterAs(lane, topUp));
+        await jest.advanceTimersByTimeAsync(1_000);
+        expect(waiting.done).toBe(false);
+        expect(store.queueLength(DOMAIN)).toBe(1);
+
+        // Отчёт присоединился к дочитке и ждёт её.
+        topUp.awaitedByPerson = true;
+        await jest.advanceTimersByTimeAsync(400);
+
+        expect(waiting.done).toBe(true);
+        expect(store.queueLength(DOMAIN)).toBe(0);
+        expect(store.interactiveCount(DOMAIN)).toBe(2);
+        await waiting.value?.release();
+        expect(store.interactiveCount(DOMAIN)).toBe(1);
+    });
+
     it('аренда протухает: место упавшего процесса освобождается само', async () => {
         // Первый занял место и «упал» — release не будет никогда.
         await enterAs(lane, BACKGROUND, 10_000);
@@ -246,6 +314,19 @@ describe('BitrixPortalLaneService', () => {
         store.failing = true;
         await jest.advanceTimersByTimeAsync(400);
         expect(waiting.done).toBe(true);
+    });
+
+    it('Redis упал посреди ожидания — уже прошедшее ожидание попадает в гистограмму', async () => {
+        await enterAs(lane, BACKGROUND);
+        const before = await waitCount();
+        const waiting = tracked(enterAs(lane, BACKGROUND));
+        await jest.advanceTimersByTimeAsync(4_000);
+
+        store.failing = true;
+        await jest.advanceTimersByTimeAsync(400);
+
+        expect(waiting.done).toBe(true);
+        expect(await waitCount()).toBe(before + 1);
     });
 
     it('ошибка Redis при снятии не ломает запрос; повторный release — без действий', async () => {

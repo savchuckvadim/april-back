@@ -1,8 +1,8 @@
 import { randomUUID } from 'crypto';
 import { Injectable, Logger } from '@nestjs/common';
 import {
-    BITRIX_CALL_CLASS,
     BitrixCallContext,
+    isAwaitedByPerson,
 } from '../context/bitrix-call-context';
 import {
     BITRIX_LANE_PASS_REASON,
@@ -40,13 +40,16 @@ const NO_LANE_PASS: BitrixLanePass = { release: () => Promise.resolve() };
  * (`usesBitrixPortalLane`); сюда приходят только тяжёлые вызовы портала с
  * включённой очередью.
  *
- *  - человек (класс interactive) идёт сразу, мест не берёт, но отмечается
- *    «в полёте у портала»: пока он летит, фон новые тяжёлые запросы не
- *    начинает;
- *  - фон ждёт своей очереди (FIFO), отсутствия человека в полёте и
- *    свободного места; место — аренда с токеном. Ждёт не дольше
- *    {@link BITRIX_LANE_MAX_WAIT_MS}, потом идёт без места с
- *    предупреждением: непрерывный поток людей не морит фон голодом;
+ *  - человек ждёт (`isAwaitedByPerson`: класс interactive или фон с
+ *    `awaitedByPerson` — отчёт, звонки, дайджест по кнопке) — идёт сразу,
+ *    мест не берёт и других людей не ждёт, но отмечается «в полёте у
+ *    портала»: пока он летит, фон новые тяжёлые запросы не начинает;
+ *  - фон, которого никто не ждёт, ждёт своей очереди (FIFO), отсутствия
+ *    человека в полёте и свободного места; место — аренда с токеном. Ждёт
+ *    не дольше {@link BITRIX_LANE_MAX_WAIT_MS}, потом идёт без места с
+ *    предупреждением: непрерывный поток людей не морит фон голодом. Стал
+ *    нужен человеку, пока ждал (отчёт присоединился к идущей дочитке), —
+ *    выходит из очереди и идёт как человек;
  *  - Redis недоступен — без очереди, как ограничитель.
  *
  * Состояния Битрикса здесь нет — только Redis; экземпляр общий на процесс.
@@ -58,12 +61,12 @@ export class BitrixPortalLaneService {
     constructor(private readonly store: BitrixLaneStore) {}
 
     enter(input: BitrixLaneEnterInput): Promise<BitrixLanePass> {
-        return input.context.callClass === BITRIX_CALL_CLASS.interactive
-            ? this.markInteractive(input)
+        return isAwaitedByPerson(input.context)
+            ? this.markPerson(input)
             : this.waitForSlot(input);
     }
 
-    private async markInteractive({
+    private async markPerson({
         domain,
         timeoutMs,
     }: BitrixLaneEnterInput): Promise<BitrixLanePass> {
@@ -82,11 +85,10 @@ export class BitrixPortalLaneService {
         return this.oncePass(() => this.store.unmarkInteractive(domain, token));
     }
 
-    private async waitForSlot({
-        domain,
-        context,
-        timeoutMs,
-    }: BitrixLaneEnterInput): Promise<BitrixLanePass> {
+    private async waitForSlot(
+        input: BitrixLaneEnterInput,
+    ): Promise<BitrixLanePass> {
+        const { domain, context, timeoutMs } = input;
         const token = randomUUID();
         const leaseMs = bitrixLaneLeaseMs(timeoutMs);
         const startedAt = Date.now();
@@ -104,6 +106,7 @@ export class BitrixPortalLaneService {
             } catch (error) {
                 // Ждущий в очереди вычеркнется сам, когда перестанет опрашивать.
                 this.redisFailed(domain, error);
+                observeLaneWait(domain, Date.now() - startedAt);
                 countLanePassed(
                     domain,
                     BITRIX_LANE_PASS_REASON.redisUnavailable,
@@ -122,7 +125,23 @@ export class BitrixPortalLaneService {
                 return this.passWithoutSlot(domain, context, token, waitedMs);
             }
             await this.sleep(Math.min(this.pollMs(), remainingMs));
+            // Контекст — один объект на всю работу: его могли пометить
+            // «ждёт человек», пока мы стояли в очереди.
+            if (isAwaitedByPerson(context)) {
+                return this.becomePerson(input, token, startedAt);
+            }
         }
+    }
+
+    /** Работу стал ждать человек: из очереди выходим, идём как человек. */
+    private async becomePerson(
+        input: BitrixLaneEnterInput,
+        token: string,
+        startedAt: number,
+    ): Promise<BitrixLanePass> {
+        observeLaneWait(input.domain, Date.now() - startedAt);
+        await this.store.leaveQueue(input.domain, token).catch(() => undefined);
+        return this.markPerson(input);
     }
 
     /** Предел ожидания вышел: идём без места, из очереди выходим. */

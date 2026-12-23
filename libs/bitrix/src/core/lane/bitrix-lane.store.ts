@@ -12,7 +12,7 @@ export const BITRIX_LANE_TAKE = {
     taken: 'taken',
     /** Впереди в очереди есть другой ждущий фон. */
     queued: 'queued',
-    /** У портала тяжёлый запрос человека в полёте — фон уступает. */
+    /** У портала в полёте тяжёлый запрос, которого ждёт человек, — фон уступает. */
     interactive: 'interactive',
     /** Место держит другой фоновый запрос. */
     busy: 'busy',
@@ -55,7 +55,10 @@ export abstract class BitrixLaneStore {
     /** Выйти из очереди, не дождавшись места. */
     abstract leaveQueue(domain: string, token: string): Promise<void>;
 
-    /** Отметить тяжёлый запрос человека в полёте. */
+    /**
+     * Отметить в полёте тяжёлый запрос, которого ждёт человек (интерактив
+     * или фон с `awaitedByPerson`).
+     */
     abstract markInteractive(input: BitrixLaneMarkInput): Promise<void>;
 
     /** Снять отметку запроса человека. */
