@@ -67,17 +67,42 @@ await this.cache.setMany(entries);
 
 ## Эндпоинты инспекции (`AppCacheModule`)
 
-| Ручка | Что делает |
-|---|---|
-| `POST /app-cache/list` | список записей под фильтром (app/domain/group/keyPrefix), с флагом `inRedis` |
-| `POST /app-cache/entry` | запись целиком (по id или адресу) |
-| `POST /app-cache/set` | записать (write-through) — можно дёргать и с фронта |
-| `POST /app-cache/delete` | удалить запись |
-| `POST /app-cache/reset` | пакетный сброс БД+Redis (фильтры app/domain/group/keyPrefix/keySuffix) |
-| `POST /app-cache/purge-expired` | почистить протухшие строки БД |
+| Ручка | Что делает | Кому |
+|---|---|---|
+| `POST /app-cache/list` | список записей под фильтром (app/domain/group/keyPrefix), с флагом `inRedis` | служебный доступ |
+| `POST /app-cache/entry` | запись целиком (по id или адресу) | служебный доступ; фрейм — своя настройка |
+| `POST /app-cache/set` | записать (write-through) | служебный доступ; фрейм — своя настройка |
+| `POST /app-cache/delete` | удалить запись | служебный доступ; фрейм — своя настройка |
+| `POST /app-cache/reset` | пакетный сброс БД+Redis (фильтры app/domain/group/keyPrefix/keySuffix) | служебный доступ |
+| `POST /app-cache/purge-expired` | почистить протухшие строки БД | служебный доступ |
 
 Протухшие строки БД чистятся и кроном (раз в час, если в приложении есть
 `ScheduleModule.forRoot()`).
+
+### Доступ (`access/`)
+
+Guard `AppCacheAccessGuard` стоит на всём контроллере и проверяет всегда:
+`AUTH_ENABLED`, `PORTAL_SESSION_GUARD_MODE` и `APRIL_INTERNAL_GUARD_MODE` его
+не ослабляют. Без токена и ключа — 401.
+
+- **Служебный доступ** — все ручки и любые записи: Bearer суперпользователя
+  (вход админки, тот же `AUTH_JWT_SECRET`) или служебный ключ в заголовке
+  `x-april-internal-key` (`APRIL_INTERNAL_API_KEY`; ключ на сервере не задан —
+  ключом не войти).
+- **Сессия портала** (Bearer из `POST auth/portal-session`) — только `entry`,
+  `set`, `delete` и только личная настройка владельца сессии: пространство из
+  `APP_CACHE_FRAME_APPS` (сейчас `konstructor`), `domain` сессии, `bxUserId`
+  пользователя сессии (не 0), адрес без `id`. Иначе 403 с причиной.
+
+Новое пространство личных настроек фрейма — добавить в `APP_CACHE_FRAME_APPS`.
+Серверные кэши в это пространство не кладём.
+
+```bash
+curl -X POST https://<api приложения>/api/app-cache/list \
+  -H 'Content-Type: application/json' \
+  -H "x-april-internal-key: $APRIL_INTERNAL_API_KEY" \
+  -d '{"app":"airtime","domain":"<портал>.bitrix24.ru"}'
+```
 
 ## Схема
 

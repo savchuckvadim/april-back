@@ -63,7 +63,8 @@ incoming{count,seconds}, outgoing{count,seconds}}`. Сырые строки зв
 
 Универсальная альтернатива: `POST /api/app-cache/reset { "app": "airtime",
 "domain": "..." }`. Инспекция: `POST /api/app-cache/list { "app": "airtime" }` —
-видно ячейки, `inRedis`, `expiredAt`.
+видно ячейки, `inRedis`, `expiredAt`. Обе ручки — только служебный доступ
+(токен суперпользователя или `x-april-internal-key`, см. `libs/app-cache/README.md`).
 
 ## На что обратить внимание
 
