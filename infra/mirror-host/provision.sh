@@ -31,10 +31,10 @@ if [ "$KIT_ONLY" = 1 ]; then
     echo "== скрипты зеркала из $BACK_REF"
     git -C "$BACK_REPO" fetch -q origin "${BACK_REF#origin/}"
     git -C "$BACK_REPO" archive "$BACK_REF" infra/mirror-host/host infra/mirror-host/stack \
-        infra/backup/pull/backup-pull.sh | tar -x -C "$TMP"
+        infra/backup/pull/backup-pull.sh infra/backup/pull/backup-offsite.sh | tar -x -C "$TMP"
     mkdir -p "$TMP/kit/backup"
     mv "$TMP/infra/mirror-host/host" "$TMP/infra/mirror-host/stack" "$TMP/kit/"
-    mv "$TMP/infra/backup/pull/backup-pull.sh" "$TMP/kit/backup/"
+    mv "$TMP/infra/backup/pull/backup-pull.sh" "$TMP/infra/backup/pull/backup-offsite.sh" "$TMP/kit/backup/"
     find "$TMP/kit" -type f \( -name '*.sh' -o -name '*.yml' -o -name '*.yaml' \) -exec sed -i 's/\r$//' {} +
     echo "== кладу на $HOST"
     # Пока идёт ночной цикл, скрипт не подменяем: bash дочитывает файл по ходу выполнения.
@@ -55,7 +55,7 @@ git -C "$BACK_REPO" fetch -q origin "${BACK_REF#origin/}"
 git -C "$FRONT_REPO" fetch -q origin "${FRONT_REF#origin/}"
 mkdir -p "$TMP/kit/backup" "$TMP/back" "$TMP/front"
 cp -r "$HERE/host" "$HERE/stack" "$TMP/kit/"
-cp "$BACK_REPO/infra/backup/pull/backup-pull.sh" "$TMP/kit/backup/"
+cp "$BACK_REPO/infra/backup/pull/backup-pull.sh" "$BACK_REPO/infra/backup/pull/backup-offsite.sh" "$TMP/kit/backup/"
 # compose бэка ссылается на infra/clickhouse, infra/prometheus, infra/grafana — берём infra/ целиком
 git -C "$BACK_REPO" archive "$BACK_REF" infra | tar -x -C "$TMP/back"
 git -C "$FRONT_REPO" archive "$FRONT_REF" docker-compose.prod.yml | tar -x -C "$TMP/front"

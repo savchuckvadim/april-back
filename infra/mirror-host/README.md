@@ -25,6 +25,17 @@
 - **Архив.** restic, пароль в `/etc/april-mirror/restic-password` (только на зеркале). Хранится
   3 дневных и 2 недельных снимка — долгий архив держит локальная машина владельца
   (`infra/backup`).
+- **Копия вне серверов.** Сразу после копии с прода `mirror offsite`
+  (`infra/backup/pull/backup-offsite.sh`) отправляет новые снимки во второй архив restic —
+  бакет Yandex Object Storage (каталог `april-backup`, бакет `april-app-backup`, доступ только с
+  ключом, версионирование). Настройки и ключ — `/etc/april-mirror/offsite.env` (600, образец
+  `infra/backup/pull/offsite.env.example`), пароль архива в бакете — свой,
+  `/etc/april-mirror/offsite-restic-password`, копия у владельца в менеджере паролей. В бакете
+  хранится больше: 7 дневных, 4 недельных, 12 месячных. Нет `offsite.env` — шаг пропускается;
+  сбой отправки ночной цикл не роняет, итог в Telegram помечается ⚠️.
+  Восстановить с любой машины: те же переменные из `offsite.env`, затем
+  `RESTIC_REPOSITORY=$OFFSITE_REPOSITORY RESTIC_PASSWORD_FILE=<файл с паролем> restic snapshots`
+  и `restic dump latest --tag db /mysql.sql`.
 - **Ночная проверка.** После копии: восстановить базу в свою MySQL, поднять бэк и фронт в
   режиме ожидания (`APP_ROLE=standby`: кроны и очереди стоят), проверить health всех
   приложений, остановить. Итог — в журнал и в Telegram, если он настроен. Так каждую ночь
@@ -87,10 +98,11 @@ ssh april-mirror2 'mirror nightly'   # ночной таймер включае�
 ```
 mirror status     роль, замок, дата последней копии, контейнеры
 mirror fetch      забрать копию с прода
+mirror offsite    отправить новые снимки в бакет Яндекса
 mirror restore    развернуть последнюю копию (приложения останавливаются)
 mirror up | down  поднять / остановить приложения
 mirror check      health всех приложений и фронтов
-mirror nightly    fetch → restore → up → check → down
+mirror nightly    fetch → offsite → restore → up → check → down
 mirror activate --yes [--force]
 mirror certs
 mirror standby
