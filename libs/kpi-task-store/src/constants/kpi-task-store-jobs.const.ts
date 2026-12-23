@@ -64,6 +64,11 @@ export interface KpiTaskStoreJob {
      * дочитки по расписанию — слот, у кнопки — время постановки (мс).
      */
     slot: string;
+    /**
+     * Повтор ночной джобы или кнопки после занятой фоновой полосы или
+     * замка портала (1, 2, …); у первой постановки нет.
+     */
+    attempt?: number;
 }
 
 /**
@@ -83,11 +88,13 @@ const JOB_ID_PREFIX = 'kpi-task-store';
 /**
  * jobId джобы. Ночь — одна на портал и местную дату, какой бы проход ни
  * выбрал тик (повторный тик дубля не даёт); остальные — по поставившему,
- * виду, порталу и метке.
+ * виду, порталу и метке. Повтор после занятой полосы — с номером попытки
+ * (первая джоба остаётся в очереди и новый тик её не дублирует).
  */
 export function kpiTaskStoreJobId(job: KpiTaskStoreJob): string {
+    const retry = job.attempt ? `:retry${job.attempt}` : '';
     if (job.trigger === KPI_TASK_STORE_TRIGGER.nightly) {
-        return `${JOB_ID_PREFIX}:${job.trigger}:${job.domain}:${job.slot}`;
+        return `${JOB_ID_PREFIX}:${job.trigger}:${job.domain}:${job.slot}${retry}`;
     }
-    return `${JOB_ID_PREFIX}:${job.trigger}:${job.kind}:${job.domain}:${job.slot}`;
+    return `${JOB_ID_PREFIX}:${job.trigger}:${job.kind}:${job.domain}:${job.slot}${retry}`;
 }

@@ -5,7 +5,9 @@
  * выполняет воркер kpi-report-sales (библиотека приложение импортировать
  * не может). Повторный клик в админке новую перечитку не ставит: маркер в
  * Redis (SET NX на портал, 60 с) и проверка ждущих и идущих перечиток
- * портала в очереди. Расписание дублей не даёт за счёт jobId.
+ * портала в очереди. Расписание дублей не даёт: ночь — jobId по местной
+ * дате (`enqueueOnce`), день — проверка ждущих и идущих проходов портала
+ * (`hasPendingJob`); повтор после занятой полосы — отложенной джобой.
  */
 import { Injectable, Logger } from '@nestjs/common';
 import { RedisService } from '@lib/core/redis/redis.service';
@@ -14,6 +16,7 @@ import { QueueDispatcherService } from '@lib/queue';
 import { KPI_TASK_STORE_LOG_TAG } from '../constants/kpi-task-store.const';
 import {
     KPI_TASK_STORE_JOB_KIND,
+    KPI_TASK_STORE_JOB_KINDS,
     KPI_TASK_STORE_JOB_NAME,
     KPI_TASK_STORE_JOB_OPTIONS,
     KPI_TASK_STORE_QUEUE,
@@ -121,21 +124,43 @@ export class KpiTaskStoreJobsService {
 
     /**
      * Поставить проход в очередь (расписание и кнопка): jobId — из джобы,
-     * повтор с тем же jobId Bull не примет. Вернуть jobId.
+     * повтор с тем же jobId Bull не примет. `delayMs` — отложить (повтор
+     * после занятой полосы портала). Вернуть jobId.
      */
-    async enqueue(job: KpiTaskStoreJob): Promise<string> {
+    async enqueue(job: KpiTaskStoreJob, delayMs?: number): Promise<string> {
         const jobId = kpiTaskStoreJobId(job);
         await this.dispatcher.dispatch<KpiTaskStoreJob>(
             KPI_TASK_STORE_QUEUE,
             KPI_TASK_STORE_JOB_NAME,
             job,
             jobId,
-            KPI_TASK_STORE_JOB_OPTIONS,
+            delayMs
+                ? { ...KPI_TASK_STORE_JOB_OPTIONS, delay: delayMs }
+                : KPI_TASK_STORE_JOB_OPTIONS,
         );
         this.logger.log(
             `${KPI_TASK_STORE_LOG_TAG} ${job.domain} ${job.kind} (${job.trigger}) → ${jobId}`,
         );
         return jobId;
+    }
+
+    /**
+     * Поставить, только если джобы с таким jobId в очереди ещё нет (в любом
+     * состоянии, в том числе выполненной): ночной тик раз в минуту не
+     * ставит и не пишет в журнал повтор. Поставлена — jobId, уже была — null.
+     */
+    async enqueueOnce(job: KpiTaskStoreJob): Promise<string | null> {
+        const queue = this.dispatcher.getQueue(KPI_TASK_STORE_QUEUE);
+        if (await queue.getJob(kpiTaskStoreJobId(job))) return null;
+        return this.enqueue(job);
+    }
+
+    /**
+     * Есть ли у портала ждущий, отложенный или идущий проход любого вида:
+     * дочитка по расписанию не ставится поверх него.
+     */
+    async hasPendingJob(domain: string): Promise<boolean> {
+        return this.hasBusyJob(domain, KPI_TASK_STORE_JOB_KINDS);
     }
 
     /** Маркер постановки на портал (SET NX EX); уже стоит — false. */
@@ -153,14 +178,22 @@ export class KpiTaskStoreJobsService {
     }
 
     /** Есть ли у портала ждущая или идущая перечитка (полная или открытых). */
-    private async hasBusyReload(domain: string): Promise<boolean> {
+    private hasBusyReload(domain: string): Promise<boolean> {
+        return this.hasBusyJob(domain, RELOAD_KINDS);
+    }
+
+    /** Есть ли у портала ждущая, отложенная или идущая джоба одного из видов. */
+    private async hasBusyJob(
+        domain: string,
+        kinds: readonly KpiTaskStoreJobKind[],
+    ): Promise<boolean> {
         const queue = this.dispatcher.getQueue(KPI_TASK_STORE_QUEUE);
         const jobs = await queue.getJobs([...BUSY_JOB_STATES]);
         return jobs.some(job => {
             const data = (job?.data ?? {}) as BusyJobData;
             return (
                 data.domain === domain &&
-                (RELOAD_KINDS as readonly unknown[]).includes(data.kind)
+                (kinds as readonly unknown[]).includes(data.kind)
             );
         });
     }
