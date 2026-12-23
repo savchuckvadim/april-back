@@ -5,6 +5,7 @@ import type {
     InvoiceAllocationInput,
     InvoicePaymentChange,
     IssuedInvoice,
+    IssuedNumberMatch,
     KonstructorInvoiceService,
 } from '@app/konstructor/modules/konstructor-invoice';
 import { InvoiceCancelledError } from '@app/konstructor/modules/konstructor-invoice';
@@ -12,7 +13,11 @@ import { resolveInvoicePaidStatus } from '@app/konstructor/modules/konstructor-i
 import { OnecPaymentMatchService } from '../services/onec-payment-match.service';
 import { OnecPaymentRepository } from '../repositories/onec-payment.repository';
 import { OnecInvoicePaymentPublisher } from '../services/onec-invoice-payment-publisher.service';
-import { extractInvoiceNumbers } from '../lib/extract-invoice-numbers';
+import { extractInvoiceNumberCandidates } from '../lib/extract-invoice-numbers';
+import {
+    longestDigitGroup,
+    normalizeInvoiceNumber,
+} from '@app/konstructor/modules/konstructor-invoice/lib/normalize-invoice-number';
 import {
     ONEC_MATCH_TYPE,
     ONEC_PAYMENT_STATE,
@@ -93,6 +98,8 @@ const record = (patch: Partial<OnecPaymentRecord> = {}): OnecPaymentRecord => ({
 class FakeJournal {
     invoices: IssuedInvoice[] = [];
     allocations: InvoiceAllocation[] = [];
+    /** Сколько раз номера оплаты сверялись с журналом. */
+    matchCalls = 0;
     private seq = 0;
     /** Что случается между выбором счёта и записью доли (параллельное действие менеджера). */
     beforeReallocate: (() => void) | null = null;
@@ -109,6 +116,52 @@ class FakeJournal {
 
     service(): KonstructorInvoiceService {
         return {
+            // как журнал: отбор по самой длинной группе цифр (короткие —
+            // точным значением), без аннулированных, сравнение normalizeInvoiceNumber
+            matchIssuedNumbers: (
+                _portalId: number,
+                candidates: readonly string[],
+            ) => {
+                this.matchCalls += 1;
+                const wanted = new Set(candidates.map(normalizeInvoiceNumber));
+                const digits = [...wanted]
+                    .map(longestDigitGroup)
+                    .filter(group => group.length >= 2);
+                const exact = candidates.flatMap(candidate => {
+                    const key = normalizeInvoiceNumber(candidate);
+                    return longestDigitGroup(key).length < 2
+                        ? [candidate.trim(), key]
+                        : [];
+                });
+                const matches = new Map<string, IssuedNumberMatch>();
+                for (const item of this.invoices) {
+                    const picked =
+                        item.status !== 'cancelled' &&
+                        (digits.some(group => item.number.includes(group)) ||
+                            exact.includes(item.number));
+                    const key = normalizeInvoiceNumber(item.number);
+                    if (picked && wanted.has(key)) {
+                        matches.set(`${item.number}|${item.providerInn}`, {
+                            key,
+                            number: item.number,
+                            providerInn: item.providerInn,
+                        });
+                    }
+                }
+                return Promise.resolve([...matches.values()]);
+            },
+            findByNumbers: (
+                _portalId: number,
+                numbers: readonly string[],
+                providerInn?: string | null,
+            ) =>
+                Promise.resolve(
+                    this.invoices.filter(
+                        item =>
+                            numbers.includes(item.number) &&
+                            (!providerInn || item.providerInn === providerInn),
+                    ),
+                ),
             findByNumber: (
                 _portalId: number,
                 number: string,
@@ -226,13 +279,13 @@ class FakeJournal {
     }
 }
 
-describe('extractInvoiceNumbers', () => {
+describe('extractInvoiceNumberCandidates', () => {
     it('номер из счетов 1С и из назначения платежа, без повторов', () => {
         expect(
-            extractInvoiceNumbers({
+            extractInvoiceNumberCandidates({
                 invoices: [{ number: '112-551' }, { number: ' 112-552 ' }],
                 purpose: 'Оплата по счетам № 112-551, №112-553; № 112-554.',
-            }),
+            }).map(candidate => candidate.number),
         ).toEqual(['112-551', '112-552', '112-553', '112-554']);
     });
 });
@@ -623,5 +676,195 @@ describe('OnecPaymentMatchService', () => {
 
         await service.releaseManually(payment.id, null);
         expect(journal.get('v2').status).toBe('issued');
+    });
+
+    describe('номер в назначении платежа', () => {
+        const byPurpose = (
+            purpose: string,
+            patch: Partial<OnecPaymentRecord> = {},
+        ) => record({ invoices: [], purpose, ...patch });
+
+        it.each([
+            'Оплата по счёту № Г1-15 от 01.12.2026',
+            'по сч.Г1-15',
+            'счет Г1-15',
+            'Г1-15 оплата за услуги',
+            'Оплата по счету № г1 - 15, НДС не облагается',
+        ])('«%s» — счёт Г1-15 найден по номеру', async purpose => {
+            journal.add(invoice('v1', 'Г1-15', 50432));
+
+            const result = await run(byPurpose(purpose));
+
+            expect(result).toEqual(
+                expect.objectContaining({
+                    state: ONEC_PAYMENT_STATE.matched,
+                    matchType: ONEC_MATCH_TYPE.number,
+                    invoiceId: 'v1',
+                }),
+            );
+            expect(journal.get('v1').status).toBe('paid');
+            // кандидаты сверены с журналом одним обращением
+            expect(journal.matchCalls).toBe(1);
+        });
+
+        it('номер с НДС в назначении: сумма НДС за номер не принимается, даже если такой номер выдан', async () => {
+            journal.add(
+                invoice('v1', '1012-5922', 64814.4),
+                invoice('v2', '10802-40', 64814.4),
+            );
+
+            const result = await run(
+                byPurpose(
+                    'Оплата по счету №1012-5922 от 22.12.2026, в т.ч. НДС 20% 10802-40',
+                    { sum: 64814.4 },
+                ),
+            );
+
+            expect(result.invoiceId).toBe('v1');
+            expect(journal.get('v2').status).toBe('issued');
+        });
+
+        it('«№ 312-8918.» с точкой в конце', async () => {
+            journal.add(invoice('v1', '312-8918', 50432));
+
+            const result = await run(byPurpose('Оплата по счету № 312-8918.'));
+
+            expect(result.invoiceId).toBe('v1');
+        });
+
+        it('латиница в назначении, кириллица в журнале', async () => {
+            journal.add(invoice('v1', 'СТ-15', 50432));
+
+            const result = await run(byPurpose('Оплата по сч. CT-15'));
+
+            expect(result.invoiceId).toBe('v1');
+            expect(journal.get('v1').status).toBe('paid');
+        });
+
+        it('номер не из журнала не мешает: счёт найден по ИНН и сумме', async () => {
+            journal.add(invoice('v1', '112-6813', 50432));
+
+            const result = await run(
+                byPurpose('Оплата по счету № 999-1 от 01.12.2026'),
+            );
+
+            expect(result.state).toBe(ONEC_PAYMENT_STATE.matched);
+            expect(result.matchType).toBe(ONEC_MATCH_TYPE.innSum);
+            expect(journal.get('v1').status).toBe('paid');
+        });
+
+        it('оплата третьим лицом: счёт найден по номеру, ИНН клиента другой — спор, на другой счёт плательщика не ложится', async () => {
+            journal.add(
+                invoice('other', 'Г1-15', 50432, { clientInn: '1111111111' }),
+                invoice('v1', '112-6813', 50432),
+            );
+
+            const result = await run(byPurpose('Оплата по счету № Г1-15'));
+
+            expect(result.state).toBe(ONEC_PAYMENT_STATE.unmatched);
+            expect(journal.allocations).toEqual([]);
+            expect(journal.get('other').status).toBe('issued');
+            expect(journal.get('v1').status).toBe('issued');
+            // к человеку: в сделку уходит «спорная оплата» с этим счётом
+            expect(publisher.publishUnmatched).toHaveBeenCalledWith(
+                expect.anything(),
+                [expect.objectContaining({ id: 'other' })],
+                expect.stringContaining('клиенту с другим ИНН'),
+                'april-garant.bitrix24.ru',
+            );
+        });
+
+        it('номер другого документа находит счёт, если выше ничего нет: «по договору № Г3-15»', async () => {
+            journal.add(
+                invoice('v1', 'Г3-15', 50432),
+                invoice('other', '112-7000', 50432),
+            );
+
+            const result = await run(byPurpose('Оплата по договору № Г3-15'));
+
+            expect(result.matchType).toBe(ONEC_MATCH_TYPE.number);
+            expect(result.invoiceId).toBe('v1');
+        });
+
+        it('организация-получатель первой: номер у её счёта, а не у счёта другой организации', async () => {
+            journal.add(
+                invoice('ours', 'Г1-15', 50432, { providerInn: '2629006843' }),
+                invoice('theirs', 'Г2-15', 50432, {
+                    providerInn: '7700000000',
+                }),
+            );
+
+            const result = await run(
+                byPurpose('Г1-15 оплата по счету № Г2-15', {
+                    orgInn: '2629006843',
+                }),
+            );
+
+            expect(result.invoiceId).toBe('ours');
+            expect(journal.get('theirs').status).toBe('issued');
+        });
+
+        it('короткий номер за признаком («№ 7») находится точным совпадением', async () => {
+            journal.add(
+                invoice('v7', '7', 50432),
+                invoice('other', '112-7000', 50432),
+            );
+
+            const result = await run(byPurpose('Оплата по счету № 7'));
+
+            expect(result.invoiceId).toBe('v7');
+        });
+
+        it('в расшифровке номера 1С, наш номер в назначении: счёт найден по назначению', async () => {
+            journal.add(invoice('v1', 'Г1-15', 50432));
+
+            const result = await run(
+                record({
+                    invoices: [{ number: 'БП00-000123', sum: 50432 }],
+                    purpose: 'Оплата по счёту № Г1-15',
+                }),
+            );
+
+            expect(result.matchType).toBe(ONEC_MATCH_TYPE.number);
+            expect(result.invoiceId).toBe('v1');
+        });
+
+        it.each([
+            ['15/12', 'Оплата по счету № 15/12'],
+            ['2026-15', 'Оплата по счёту 2026-15 за услуги'],
+            ['01.12.2026', 'Оплата по счету № 01.12.2026 за услуги'],
+        ])(
+            'ручной номер «%s» за признаком: выдан — найден по номеру',
+            async (number, purpose) => {
+                // второй счёт клиента на ту же сумму: по ИНН и сумме гадать нельзя
+                journal.add(
+                    invoice('manual', number, 50432),
+                    invoice('other', '112-7000', 50432),
+                );
+
+                const result = await run(byPurpose(purpose));
+
+                expect(result).toEqual(
+                    expect.objectContaining({
+                        state: ONEC_PAYMENT_STATE.matched,
+                        matchType: ONEC_MATCH_TYPE.number,
+                        invoiceId: 'manual',
+                    }),
+                );
+                expect(journal.get('other').status).toBe('issued');
+            },
+        );
+
+        it('номер-дата без признака не номер, даже если такой номер выдан', async () => {
+            journal.add(
+                invoice('manual', '01.12.2026', 50432),
+                invoice('other', '112-7000', 50432),
+            );
+
+            const result = await run(byPurpose('Оплата 01.12.2026 за услуги'));
+
+            expect(result.state).toBe(ONEC_PAYMENT_STATE.unmatched);
+            expect(journal.get('manual').status).toBe('issued');
+        });
     });
 });

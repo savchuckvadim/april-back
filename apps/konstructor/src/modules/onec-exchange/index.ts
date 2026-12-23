@@ -3,6 +3,7 @@ export { OnecPaymentService } from './services/onec-payment.service';
 export {
     OnecPaymentMatchService,
     type ManualAllocation,
+    type ResolvedPaymentRefs,
 } from './services/onec-payment-match.service';
 export { buildPaymentRefs, type PaymentRef } from './lib/payment-refs';
 export { onecTelegram } from './lib/onec-trace';

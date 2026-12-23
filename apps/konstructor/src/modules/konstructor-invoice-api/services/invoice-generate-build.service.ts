@@ -3,6 +3,7 @@ import dayjs from 'dayjs';
 import type { InvoiceTemplate } from 'generated/prisma';
 import { UserInputException } from '@lib/core/filters/user-input.exception';
 import {
+    ALLOCATED_NUMBER_SOURCE,
     DealNumberWrite,
     InvoiceJournalContext,
     InvoiceNumberDecision,
@@ -43,17 +44,20 @@ export interface InvoicePreparation {
     readonly planned: PlannedInvoice[];
 }
 
-/** Решение по номеру с признаком, что номер взят у нумератора вместо пустого. */
+/** Решение по номеру с признаком, что номер выдал сервер вместо пустого. */
 export interface InvoiceNumbering extends InvoiceNumberDecision {
-    /** Менеджер номер не указал: сервер взял следующий у нумератора. */
+    /**
+     * Менеджер номер не указал: сервер взял следующий у нумератора (без
+     * нумератора — запасной номер).
+     */
     readonly allocated: boolean;
 }
 
 const NOTHING_BUILT = 'по запросу нет ни одного счёта: проверьте флаги счёта';
 const TEMPLATE_NOT_FOUND = 'Шаблон счёта не найден';
 const NO_REQUISITES = 'Не найдены реквизиты поставщика: укажите номер счёта';
-const NO_COUNTER =
-    'У поставщика не настроен нумератор счетов: укажите номер счёта';
+const NO_FREE_NUMBER =
+    'Не удалось подобрать свободный номер счёта: укажите номер счёта';
 
 /**
  * Шаблон, план, номер и сборка счёта для ручки «только счёт»: те же сервисы,
@@ -99,7 +103,9 @@ export class InvoiceGenerateBuildService {
      * - Номер указан: занятый счётом с другим составом сторож меняет на
      *   следующий. Сбой плана номер не трогает: счёт важнее сверки.
      * - Номер пуст, журнал включён: следующий номер нумератора реквизитов
-     *   поставщика. Нет реквизитов или нумератора: 400.
+     *   поставщика; нумератора нет — запасной номер, сверенный с журналом
+     *   (правило КП, в поле 1С вместе с «-1», «-2»…). Свободного запасного
+     *   номера не нашлось или нет реквизитов поставщика: 400.
      * - Номер пуст, журнал выключен: как у КП, счёт без номера.
      *
      * В поле сделки номер здесь не пишется: см. `writeDealNumber`.
@@ -112,7 +118,7 @@ export class InvoiceGenerateBuildService {
     ): Promise<InvoiceNumbering> {
         const base = (request.invoice?.invoiceNumber ?? '').trim();
         if (!base && planned.length && journal.enabled) {
-            return this.allocate(journal);
+            return this.allocate(request.domain, dealId, planned, journal);
         }
         try {
             const decision = await this.numberGuard.decide({
@@ -173,21 +179,40 @@ export class InvoiceGenerateBuildService {
         return result.documents;
     }
 
+    /**
+     * Номер вместо пустого: у нумератора счетов, без нумератора — запасной
+     * (сверен с журналом портала). Ссылок журнала (`journal.refs`) нет, только
+     * если портал не найден в базе; ручка «только счёт» в этом случае отвечает
+     * 400 «Поставщик не найден на портале» ещё при чтении поставщика. Без
+     * портала запасной номер нечем сверить с журналом, поэтому здесь 400 с
+     * просьбой указать номер.
+     */
     private async allocate(
+        domain: string,
+        dealId: number,
+        planned: readonly PlannedInvoice[],
         journal: InvoiceJournalContext,
     ): Promise<InvoiceNumbering> {
         if (!journal.refs) {
             throw new UserInputException(NO_REQUISITES);
         }
-        const number = await this.numberGuard.allocate(journal.refs);
-        if (!number) {
-            throw new UserInputException(NO_COUNTER);
+        const allocated = await this.numberGuard.allocate(journal.refs, {
+            domain,
+            dealId,
+            planned,
+        });
+        if (!allocated) {
+            throw new UserInputException(NO_FREE_NUMBER);
         }
+        const { number } = allocated;
         return {
             number,
             renumbered: true,
             previousNumber: null,
-            warning: `Номер счёта не указан: взят следующий номер нумератора № ${number}`,
+            warning:
+                allocated.source === ALLOCATED_NUMBER_SOURCE.counter
+                    ? `Номер счёта не указан: взят следующий номер нумератора № ${number}`
+                    : `Номер счёта не указан, нумератор счетов у поставщика не настроен: выдан запасной номер № ${number}`,
             allocated: true,
         };
     }
