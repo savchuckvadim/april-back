@@ -2,6 +2,8 @@ import { Logger } from '@nestjs/common';
 import {
     CALL_CLASS,
     getCallContext,
+    runAsAwaitedCallSource,
+    runAsCallSource,
     type CallContext,
 } from '@lib/core/call-context';
 import type { KpiEventFactRecord } from '@lib/kpi-day-store';
@@ -244,7 +246,15 @@ describe('ReportKpiUseCase: «Просрочено (задачи)» на пут�
         });
         await withTasks.ready;
         withTasks.facts.resolve(FACTS);
-        await withTasks.useCase.generateKpiReport(filters());
+        // Отчёт ждёт человек: очередь его отчёта (как SalesKpiReportQueueProcessor).
+        const after = await runAsAwaitedCallSource(
+            'queue:kpi-report',
+            'Отчёт KPI',
+            async () => {
+                await withTasks.useCase.generateKpiReport(filters());
+                return { ...getCallContext() };
+            },
+        );
         expect(withTasks.pbx.init).toHaveBeenCalledTimes(2);
         expect(instanceOf(withTasks.tasks, 0)).toBe(2);
         expect(seen).toEqual([
@@ -255,7 +265,7 @@ describe('ReportKpiUseCase: «Просрочено (задачи)» на пут�
             },
         ]);
         // Сам отчёт после чтения задач — фон, как был.
-        expect(getCallContext().callClass).toBe(CALL_CLASS.background);
+        expect(after.callClass).toBe(CALL_CLASS.background);
         jest.restoreAllMocks();
 
         const without = setup(false);
@@ -263,6 +273,32 @@ describe('ReportKpiUseCase: «Просрочено (задачи)» на пут�
         without.facts.resolve(FACTS);
         await without.useCase.generateKpiReport(filters());
         expect(without.pbx.init).toHaveBeenCalledTimes(1);
+    });
+
+    it('снимок публичной ссылки (фон, никто не ждёт) — задачи в его фоновом контексте, мимо места фона не идут', async () => {
+        const { facts, tasks, useCase, ready } = setup();
+        const seen: CallContext[] = [];
+        tasks.mockImplementation(() => {
+            seen.push({ ...getCallContext() });
+            return Promise.resolve(overdueOf(3));
+        });
+        await ready;
+        facts.resolve(FACTS);
+
+        const report = await runAsCallSource(
+            'queue:kpi-share-link-refresh',
+            'Обновление публичной ссылки',
+            () => useCase.generateKpiReport(filters()),
+        );
+
+        expect(seen).toEqual([
+            {
+                callClass: CALL_CLASS.background,
+                source: 'queue:kpi-share-link-refresh',
+                operation: 'Обновление публичной ссылки',
+            },
+        ]);
+        expect(countsOf(report).get(TASKS)).toBe(3);
     });
 
     it('хранилищу нельзя верить — путь Битрикса фоном, даже пока идёт интерактивное чтение задач', async () => {
