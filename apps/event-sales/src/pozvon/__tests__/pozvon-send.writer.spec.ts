@@ -1,105 +1,25 @@
 import { Logger } from '@nestjs/common';
-import { BitrixService, IBXDeal } from '@/modules/bitrix';
-import { PortalModel } from '@lib/portal-lib/portal/services/portal.model';
 import {
     PozvonSendInput,
     PozvonSendWriter,
 } from '../services/pozvon-send.writer';
+import { fakeBitrix, fakePortal } from './fixtures/fake-bitrix';
 
 /**
- * Отправка клиента в прозвон. Главное, что проверяем: в режиме прозвона НЕ
- * создаётся ни задачи, ни сделки ХО, ни строк KPI (работу ведёт робот), а у
- * клиента остаётся одна открытая основная — лишние уходят в «Дубль».
+ * Отправка в прозвон. Главное: НЕ создаётся ни задачи, ни сделки ХО, ни
+ * строк KPI (звонит робот), у клиента остаётся одна основная, а запись идёт
+ * пакетами на всех клиентов сразу — и откат пакета ловится чтением.
  */
 
 const POZVON = { categoryId: '97', stageId: 'C97:UC_YJOC8K' };
 const BOT = 643;
-const NOW = '2026-12-21T10:00:00+03:00';
+const NOW = '2026-12-23T10:00:00+03:00';
 
 const deal = (dealId: number, stageId = 'C97:COLD') => ({
     dealId,
     stageId,
     responsibleId: 100,
 });
-
-/** Слепок портала: «Дубль» установлен, поля следа есть. */
-const portalModel = (over?: {
-    stages?: Array<{ code: string; bitrixId: string }>;
-    fields?: Record<string, string>;
-}): PortalModel => {
-    const fields = over?.fields ?? {
-        op_pozvon_last_at: 'POZVON_AT',
-        op_pozvon_count: 'POZVON_N',
-    };
-    return {
-        getDealCategoryByCode: () => ({
-            bitrixId: '97',
-            stages: over?.stages ?? [
-                { code: 'sales_duplicate', bitrixId: 'DUPLICATE' },
-                { code: 'sales_double', bitrixId: 'APOLOGY' },
-            ],
-        }),
-        getEntityFieldByCode: (_entity: string, code: string) =>
-            fields[code] ? { bitrixId: fields[code] } : undefined,
-    } as unknown as PortalModel;
-};
-
-type DealUpdate = [number | string, Partial<IBXDeal>];
-
-const makeWriter = (options?: {
-    portal?: PortalModel;
-    failDealUpdate?: number;
-    currentDeal?: Record<string, unknown>;
-    currentCompany?: Record<string, unknown>;
-}) => {
-    const dealUpdates: DealUpdate[] = [];
-    const dealSets: Partial<IBXDeal>[] = [];
-    const companyUpdates: Array<[number | string, unknown]> = [];
-    const taskAdd = jest.fn();
-    const listAdd = jest.fn();
-
-    const bitrix = {
-        deal: {
-            get: jest.fn(() =>
-                Promise.resolve(options?.currentDeal ?? { ID: 1 }),
-            ),
-            update: jest.fn((id: number | string, data: Partial<IBXDeal>) => {
-                dealUpdates.push([id, data]);
-                return Number(id) === options?.failDealUpdate
-                    ? Promise.reject(new Error('500'))
-                    : Promise.resolve({});
-            }),
-            set: jest.fn((data: Partial<IBXDeal>) => {
-                dealSets.push(data);
-                return Promise.resolve({ result: 777 });
-            }),
-        },
-        company: {
-            get: jest.fn(() =>
-                Promise.resolve(options?.currentCompany ?? { ID: 7 }),
-            ),
-            update: jest.fn((id: number | string, data: unknown) => {
-                companyUpdates.push([id, data]);
-                return Promise.resolve({});
-            }),
-        },
-        task: { add: taskAdd },
-        listItem: { add: listAdd },
-    } as unknown as BitrixService;
-
-    return {
-        writer: new PozvonSendWriter(
-            bitrix,
-            options?.portal ?? portalModel(),
-            'gsr.bitrix24.ru',
-        ),
-        dealUpdates,
-        dealSets,
-        companyUpdates,
-        taskAdd,
-        listAdd,
-    };
-};
 
 const input = (over?: Partial<PozvonSendInput>): PozvonSendInput => ({
     key: 'company:77',
@@ -109,157 +29,199 @@ const input = (over?: Partial<PozvonSendInput>): PozvonSendInput => ({
     ...over,
 });
 
+const base = {
+    ID: 224707,
+    STAGE_ID: 'C97:COLD',
+    COMPANY_ID: '77',
+    ASSIGNED_BY_ID: '100',
+};
+
+const send = (
+    fake: ReturnType<typeof fakeBitrix>,
+    items: PozvonSendInput[],
+    bot = BOT,
+    portal = fakePortal(),
+) =>
+    new PozvonSendWriter(fake.bitrix, portal, 'gsr.bitrix24.ru').send(
+        items,
+        POZVON,
+        bot,
+        NOW,
+    );
+
 describe('PozvonSendWriter', () => {
+    let errors: string[];
+
     beforeEach(() => {
+        errors = [];
         jest.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
         jest.spyOn(Logger.prototype, 'warn').mockImplementation(
             () => undefined,
         );
         jest.spyOn(Logger.prototype, 'error').mockImplementation(
-            () => undefined,
+            (message: unknown) => {
+                errors.push(String(message));
+            },
         );
     });
     afterEach(() => jest.restoreAllMocks());
 
     it('ведёт основную в стадию прозвона на бота и пишет след', async () => {
-        const { writer, dealUpdates } = makeWriter();
-
-        const [outcome] = await writer.send([input()], POZVON, BOT, NOW);
-
-        const [id, fields] = dealUpdates[0];
-        expect(Number(id)).toBe(224707);
-        expect(fields.STAGE_ID).toBe(POZVON.stageId);
-        expect(fields.CATEGORY_ID).toBe('97');
-        expect(fields.ASSIGNED_BY_ID).toBe('643');
-        expect(fields.UF_CRM_POZVON_AT).toBe(NOW);
-        expect(fields.UF_CRM_POZVON_N).toBe(1);
+        const fake = fakeBitrix({ deals: [base], companies: [{ ID: 77 }] });
+        const [outcome] = await send(fake, [input()]);
+        expect(fake.deal(224707)).toMatchObject({
+            STAGE_ID: POZVON.stageId,
+            ASSIGNED_BY_ID: '643',
+            UF_CRM_POZVON_AT: NOW,
+            UF_CRM_POZVON_N: 1,
+        });
         expect(outcome.dealId).toBe(224707);
     });
 
-    it('НЕ создаёт ни задачи, ни сделки ХО, ни строк KPI', async () => {
-        const { writer, taskAdd, listAdd, dealSets } = makeWriter();
-
-        await writer.send([input()], POZVON, BOT, NOW);
-
-        expect(taskAdd).not.toHaveBeenCalled();
-        expect(listAdd).not.toHaveBeenCalled();
-        // Новых сделок нет: основная у клиента уже была.
-        expect(dealSets).toEqual([]);
+    it('НЕ создаёт ни задачи, ни сделки ХО, ни строк KPI — только сделка и компания', async () => {
+        const fake = fakeBitrix({ deals: [base], companies: [{ ID: 77 }] });
+        await send(fake, [input()]);
+        expect(fake.writes.filter(write => write.kind === 'set')).toEqual([]);
+        expect(
+            new Set(fake.writes.map(write => `${write.entity}:${write.id}`)),
+        ).toEqual(new Set(['deal:224707', 'company:77']));
     });
 
     it('счётчик следа растёт от значения в сделке', async () => {
-        const { writer, dealUpdates } = makeWriter({
-            currentDeal: { ID: 224707, UF_CRM_POZVON_N: '4' },
+        const fake = fakeBitrix({
+            deals: [{ ...base, UF_CRM_POZVON_N: '4' }],
+            companies: [{ ID: 77 }],
         });
-
-        await writer.send([input()], POZVON, BOT, NOW);
-
-        expect(dealUpdates[0][1].UF_CRM_POZVON_N).toBe(5);
+        await send(fake, [input()]);
+        expect(fake.deal(224707)?.UF_CRM_POZVON_N).toBe(5);
     });
 
     it('лишние основные закрывает в «Дубль», оставляя одну', async () => {
-        const { writer, dealUpdates } = makeWriter();
-
-        const [outcome] = await writer.send(
-            [input({ extraDeals: [deal(10), deal(11)] })],
-            POZVON,
-            BOT,
-            NOW,
-        );
-
-        const closed = dealUpdates.filter(
-            ([, f]) => f.STAGE_ID === 'C97:DUPLICATE',
-        );
-        expect(closed.map(([id]) => Number(id))).toEqual([10, 11]);
+        const fake = fakeBitrix({
+            deals: [
+                base,
+                { ID: 10, STAGE_ID: 'C97:COLD' },
+                { ID: 11, STAGE_ID: 'C97:WARM' },
+            ],
+            companies: [{ ID: 77 }],
+        });
+        const [outcome] = await send(fake, [
+            input({ extraDeals: [deal(10), deal(11)] }),
+        ]);
+        expect([10, 11].map(id => fake.deal(id)?.STAGE_ID)).toEqual([
+            'C97:DUPLICATE',
+            'C97:DUPLICATE',
+        ]);
         expect(outcome.closed).toEqual([10, 11]);
         expect(outcome.note).toContain('Дубль');
     });
 
     it('«Дубля» нет на портале — закрывает в «Не состоялась»', async () => {
-        const { writer, dealUpdates } = makeWriter({
-            portal: portalModel({
+        const fake = fakeBitrix({
+            deals: [base, { ID: 10, STAGE_ID: 'C97:COLD' }],
+            companies: [{ ID: 77 }],
+        });
+        await send(
+            fake,
+            [input({ extraDeals: [deal(10)] })],
+            BOT,
+            fakePortal({
                 stages: [{ code: 'sales_double', bitrixId: 'APOLOGY' }],
             }),
-        });
-
-        await writer.send(
-            [input({ extraDeals: [deal(10)] })],
-            POZVON,
-            BOT,
-            NOW,
         );
-
-        expect(dealUpdates.some(([, f]) => f.STAGE_ID === 'C97:APOLOGY')).toBe(
-            true,
-        );
+        expect(fake.deal(10)?.STAGE_ID).toBe('C97:APOLOGY');
     });
 
-    it('открытой основной нет — создаёт новую сразу в прозвоне', async () => {
-        const { writer, dealSets } = makeWriter();
-
-        const [outcome] = await writer.send(
-            [input({ baseDeal: null })],
-            POZVON,
-            BOT,
-            NOW,
-        );
-
-        expect(dealSets).toHaveLength(1);
-        expect(dealSets[0]).toMatchObject({
+    it('открытой основной нет — создаёт новую сразу в прозвоне, без названия', async () => {
+        const fake = fakeBitrix({ companies: [{ ID: 77 }], nextDealId: 777 });
+        const [outcome] = await send(fake, [input({ baseDeal: null })]);
+        expect(outcome.dealId).toBe(777);
+        expect(fake.deal(777)).toMatchObject({
             CATEGORY_ID: '97',
             STAGE_ID: POZVON.stageId,
             COMPANY_ID: '77',
             ASSIGNED_BY_ID: '643',
         });
-        // Название не задаём: его решают общие настройки портала.
-        expect(dealSets[0].TITLE).toBeUndefined();
-        expect(outcome.dealId).toBe(777);
+        expect(fake.deal(777)?.TITLE).toBeUndefined();
         expect(outcome.note).toContain('создана новая');
     });
 
-    it('компанию переводит на бота — иначе менеджер не увидит клиента', async () => {
-        const { writer, companyUpdates } = makeWriter();
-
-        await writer.send([input()], POZVON, BOT, NOW);
-
-        expect(companyUpdates).toHaveLength(1);
-        const [companyId, fields] = companyUpdates[0];
-        expect(Number(companyId)).toBe(77);
-        expect(fields).toMatchObject({
+    it('компанию переводит на бота и пишет ей след', async () => {
+        const fake = fakeBitrix({
+            deals: [base],
+            companies: [{ ID: 77, ASSIGNED_BY_ID: '100' }],
+        });
+        await send(fake, [input()]);
+        expect(fake.company(77)).toMatchObject({
             ASSIGNED_BY_ID: '643',
             UF_CRM_POZVON_AT: NOW,
+            UF_CRM_POZVON_N: 1,
         });
     });
 
-    it('сделка не записалась — компанию не трогаем и говорим об этом', async () => {
-        const { writer, companyUpdates } = makeWriter({
-            failDealUpdate: 224707,
+    it('сделка не записалась ни пакетом, ни по одной — компанию не трогаем, тревога', async () => {
+        const fake = fakeBitrix({
+            deals: [base],
+            companies: [{ ID: 77, ASSIGNED_BY_ID: '100' }],
+            rollbackIf: command => command.id === 224707,
+            failSingleIf: command => command.id === 224707,
         });
-
-        const [outcome] = await writer.send([input()], POZVON, BOT, NOW);
-
+        const [outcome] = await send(fake, [input()]);
         expect(outcome.dealId).toBe(0);
         expect(outcome.note).toContain('не удалась');
-        expect(companyUpdates).toEqual([]);
+        expect(fake.company(77)?.ASSIGNED_BY_ID).toBe('100');
+        expect(errors.join(' ')).toContain('company:77');
+    });
+
+    it('пакет откатился — пойман чтением, клиент всё равно отправлен', async () => {
+        const fake = fakeBitrix({
+            deals: [base],
+            companies: [{ ID: 77 }],
+            rollbackIf: command => command.entity === 'deal',
+        });
+        const [outcome] = await send(fake, [input()]);
+        expect(outcome.dealId).toBe(224707);
+        expect(fake.deal(224707)?.STAGE_ID).toBe(POZVON.stageId);
+    });
+
+    it('сто клиентов — пакетами, а не сотнями одиночных запросов', async () => {
+        const ids = Array.from({ length: 100 }, (_, i) => i + 1);
+        const fake = fakeBitrix({
+            deals: ids.map(id => ({
+                ID: 1000 + id,
+                STAGE_ID: 'C97:COLD',
+                COMPANY_ID: String(id),
+            })),
+            companies: ids.map(id => ({ ID: id })),
+        });
+        const outcomes = await send(
+            fake,
+            ids.map(id =>
+                input({
+                    key: `company:${id}`,
+                    companyId: id,
+                    baseDeal: deal(1000 + id),
+                }),
+            ),
+        );
+        expect(outcomes.every(outcome => outcome.dealId > 0)).toBe(true);
+        expect(fake.counters.singleWrites).toBe(0);
+        // сделки — 2 пакета, компании — 2 пакета (по 50 команд)
+        expect(fake.counters.batchCalls).toBe(4);
     });
 
     it('бот не задан — ответственного не меняем, стадию двигаем', async () => {
-        const { writer, dealUpdates } = makeWriter();
-
-        await writer.send([input()], POZVON, 0, NOW);
-
-        expect(dealUpdates[0][1].ASSIGNED_BY_ID).toBeUndefined();
-        expect(dealUpdates[0][1].STAGE_ID).toBe(POZVON.stageId);
+        const fake = fakeBitrix({ deals: [base], companies: [{ ID: 77 }] });
+        await send(fake, [input()], 0);
+        expect(fake.deal(224707)?.ASSIGNED_BY_ID).toBe('100');
+        expect(fake.deal(224707)?.STAGE_ID).toBe(POZVON.stageId);
     });
 
     it('поля следа не установлены — пишем только стадию и бота', async () => {
-        const { writer, dealUpdates } = makeWriter({
-            portal: portalModel({ fields: {} }),
-        });
-
-        await writer.send([input()], POZVON, BOT, NOW);
-
-        expect(dealUpdates[0][1]).toEqual({
+        const fake = fakeBitrix({ deals: [base], companies: [{ ID: 77 }] });
+        await send(fake, [input()], BOT, fakePortal({ fields: {} }));
+        const write = fake.writes.find(entry => entry.entity === 'deal');
+        expect(write?.fields).toEqual({
             CATEGORY_ID: '97',
             STAGE_ID: POZVON.stageId,
             ASSIGNED_BY_ID: '643',
@@ -267,17 +229,11 @@ describe('PozvonSendWriter', () => {
     });
 
     it('клиент без компании и без основной — пропуск, ничего не создаём', async () => {
-        const { writer, dealSets, dealUpdates } = makeWriter();
-
-        const [outcome] = await writer.send(
-            [input({ companyId: 0, baseDeal: null })],
-            POZVON,
-            BOT,
-            NOW,
-        );
-
-        expect(dealSets).toEqual([]);
-        expect(dealUpdates).toEqual([]);
+        const fake = fakeBitrix();
+        const [outcome] = await send(fake, [
+            input({ companyId: 0, baseDeal: null }),
+        ]);
+        expect(fake.writes).toEqual([]);
         expect(outcome.dealId).toBe(0);
     });
 });

@@ -3,128 +3,73 @@ import { PBXService } from '@/modules/pbx';
 import { PortalAppSettingsService } from '@lib/portal-lib/store/app-settings';
 import { PozvonRunService } from '../services/pozvon-run.service';
 import { PozvonSettingsReader } from '../services/pozvon-settings.reader';
+import {
+    FakeBitrixOptions,
+    fakeBitrix,
+    fakePortal,
+    FakeRow,
+} from './fixtures/fake-bitrix';
 
 /**
  * Прогон прозвона по целям: разбор → запись → метка.
  *
- * Главное, что проверяем: выключенный прозвон ничего не пишет и говорит об
- * этом, `preview` не трогает Битрикс, а метка «поставлен в очередь»
- * стирается ТОЛЬКО у тех целей, по которым прозвон отработал, — упавшие
- * остаются подстраховке.
+ * Главное: выключенный прозвон ничего не пишет и говорит об этом, `preview`
+ * не трогает Битрикс, а метка «поставлен в очередь» стирается ТОЛЬКО у тех
+ * целей, по которым прозвон отработал, — упавшие остаются подстраховке.
  */
 
 const POZVON = 'C97:UC_YJOC8K';
 const DOZVON = 'C97:UC_8144OL';
-const QUEUED = 'UF_CRM_POZVON_Q';
+const MARK = '2026-12-23T09:00:00+03:00';
 
-interface Settings {
-    xoStartPozvonStage?: string;
-    xoStartPozvonRestartStage?: string;
-    xoStartPozvonSkipStages?: string;
-    xoStartBotUserIds?: string;
-}
-
-const ON: Settings = {
+const ON = {
     xoStartPozvonStage: POZVON,
     xoStartPozvonRestartStage: DOZVON,
     xoStartBotUserIds: '643',
 };
 
-type Row = Record<string, unknown>;
-
-const makeService = (options: {
-    settings?: Settings;
-    /** Ответ deal.all по фильтру. */
-    deals?: (filter: Row) => Row[];
-    failDealUpdate?: number;
-}) => {
-    const dealUpdates: Array<[number, Row]> = [];
-    const companyUpdates: Array<[number, Row]> = [];
-    const bitrix = {
-        deal: {
-            all: jest.fn((filter: Row) =>
-                Promise.resolve(options.deals?.(filter) ?? []),
-            ),
-            get: jest.fn(() => Promise.resolve({ ID: 1 })),
-            update: jest.fn((id: number | string, data: Row) => {
-                dealUpdates.push([Number(id), data]);
-                return Number(id) === options.failDealUpdate
-                    ? Promise.reject(new Error('Bitrix 500'))
-                    : Promise.resolve({});
-            }),
-            set: jest.fn(() => Promise.resolve({ result: 777 })),
-        },
-        company: {
-            get: jest.fn(() => Promise.resolve({ ID: 7 })),
-            update: jest.fn((id: number | string, data: Row) => {
-                companyUpdates.push([Number(id), data]);
-                return Promise.resolve({});
-            }),
-        },
-    };
-    const pbxService = {
+const make = (
+    data: FakeBitrixOptions,
+    settings: Record<string, unknown> = ON,
+) => {
+    const fake = fakeBitrix(data);
+    const pbx = {
         init: jest.fn(() =>
-            Promise.resolve({
-                bitrix,
-                PortalModel: {
-                    getDealCategoryByCode: () => ({
-                        bitrixId: '97',
-                        stages: [
-                            { code: 'sales_duplicate', bitrixId: 'DUPLICATE' },
-                        ],
-                    }),
-                    getEntityFieldByCode: (_entity: string, code: string) =>
-                        code === 'op_pozvon_queued_at'
-                            ? { bitrixId: 'POZVON_Q' }
-                            : undefined,
-                    getTimezone: () => 'Europe/Moscow',
-                },
-            }),
+            Promise.resolve({ bitrix: fake.bitrix, PortalModel: fakePortal() }),
         ),
     } as unknown as PBXService;
     const appSettings = {
-        resolve: jest.fn(() => Promise.resolve(options.settings ?? ON)),
+        resolve: jest.fn(() => Promise.resolve(settings)),
     } as unknown as PortalAppSettingsService;
-    const service = new PozvonRunService(
-        pbxService,
-        new PozvonSettingsReader(appSettings),
-    );
-    const stagesOf = (id: number): unknown[] =>
-        dealUpdates
-            .filter(([dealId]) => dealId === id)
-            .map(([, data]) => data.STAGE_ID);
-    const markerCleared = (kind: 'company' | 'deal', id: number): boolean =>
-        (kind === 'company' ? companyUpdates : dealUpdates).some(
-            ([entityId, data]) => entityId === id && data[QUEUED] === '',
-        );
     return {
-        service,
-        bitrix,
-        dealUpdates,
-        companyUpdates,
-        stagesOf,
-        markerCleared,
+        fake,
+        service: new PozvonRunService(
+            pbx,
+            new PozvonSettingsReader(appSettings),
+        ),
     };
 };
 
-/** Основные компании 77: в прозвоне — 10, свежая в «Переговорах» — 11. */
-const company77 = (filter: Row): Row[] =>
-    '=COMPANY_ID' in filter
-        ? [
-              {
-                  ID: 10,
-                  STAGE_ID: POZVON,
-                  COMPANY_ID: '77',
-                  ASSIGNED_BY_ID: '643',
-              },
-              {
-                  ID: 11,
-                  STAGE_ID: 'C97:PREPARATION',
-                  COMPANY_ID: '77',
-                  ASSIGNED_BY_ID: '5',
-              },
-          ]
-        : [];
+/** Компания 77 с меткой: в прозвоне — 10, свежая в «Переговорах» — 11. */
+const client77: FakeRow[] = [
+    {
+        ID: 10,
+        STAGE_ID: POZVON,
+        COMPANY_ID: '77',
+        CATEGORY_ID: '97',
+        ASSIGNED_BY_ID: '643',
+    },
+    {
+        ID: 11,
+        STAGE_ID: 'C97:PREPARATION',
+        COMPANY_ID: '77',
+        CATEGORY_ID: '97',
+        ASSIGNED_BY_ID: '5',
+    },
+];
+const company77: FakeRow[] = [
+    { ID: 77, ASSIGNED_BY_ID: '5', UF_CRM_POZVON_Q: MARK },
+];
 
 describe('PozvonRunService', () => {
     let errors: string[];
@@ -143,10 +88,11 @@ describe('PozvonRunService', () => {
     });
     afterEach(() => jest.restoreAllMocks());
 
-    it('прозвон выключен — ничего не пишет, тревожит и стирает метки, чтобы не досылать', async () => {
-        const { service, bitrix, markerCleared } = makeService({
-            settings: {},
-        });
+    it('прозвон выключен — сделок не трогает, тревожит и стирает метки, чтобы не досылать', async () => {
+        const { fake, service } = make(
+            { deals: client77, companies: company77 },
+            {},
+        );
         const result = await service.run(
             'gsr.bitrix24.ru',
             [{ companyId: 77 }],
@@ -156,27 +102,31 @@ describe('PozvonRunService', () => {
             },
         );
         expect(result.plan.warning).toContain('выключен');
-        expect(bitrix.deal.all).not.toHaveBeenCalled();
+        expect(fake.writes.filter(write => write.entity === 'deal')).toEqual(
+            [],
+        );
         expect(errors.join(' ')).toContain('прозвон выключен');
-        expect(markerCleared('company', 77)).toBe(true);
+        expect(fake.company(77)?.UF_CRM_POZVON_Q).toBe('');
     });
 
     it('preview разбирает, но в Битрикс не пишет', async () => {
-        const { service, bitrix } = makeService({ deals: company77 });
+        const { fake, service } = make({
+            deals: client77,
+            companies: company77,
+        });
         const plan = await service.preview('gsr.bitrix24.ru', [
             { companyId: 77 },
         ]);
         expect(plan.toRestart).toBe(1);
         expect(plan.rows[0].extraDealIds).toEqual([11]);
-        expect(bitrix.deal.update).not.toHaveBeenCalled();
-        expect(bitrix.company.update).not.toHaveBeenCalled();
+        expect(fake.writes).toEqual([]);
     });
 
     it('перезапуск: дубль в «Дубль», сделка робота по кругу, компания на бота, метка стёрта', async () => {
-        const { service, stagesOf, companyUpdates, markerCleared } =
-            makeService({
-                deals: company77,
-            });
+        const { fake, service } = make({
+            deals: client77,
+            companies: company77,
+        });
         const result = await service.run(
             'gsr.bitrix24.ru',
             [{ companyId: 77 }],
@@ -185,31 +135,26 @@ describe('PozvonRunService', () => {
                 clearMarkers: true,
             },
         );
-        expect(stagesOf(11)).toEqual(['C97:DUPLICATE']);
-        expect(stagesOf(10)).toEqual([DOZVON, POZVON]);
-        expect(
-            companyUpdates.some(
-                ([id, data]) => id === 77 && data.ASSIGNED_BY_ID === '643',
-            ),
-        ).toBe(true);
+        expect(fake.stageHistory.get(11)).toEqual(['C97:DUPLICATE']);
+        expect(fake.stageHistory.get(10)).toEqual([DOZVON, POZVON]);
+        expect(fake.company(77)?.ASSIGNED_BY_ID).toBe('643');
+        expect(fake.company(77)?.UF_CRM_POZVON_Q).toBe('');
         expect(result.settled).toEqual([{ companyId: 77 }]);
-        expect(markerCleared('company', 77)).toBe(true);
     });
 
-    it('отправка упала — цель в failed, метка остаётся для подстраховки', async () => {
-        const { service, markerCleared } = makeService({
-            deals: filter =>
-                '=COMPANY_ID' in filter
-                    ? [
-                          {
-                              ID: 20,
-                              STAGE_ID: 'C97:COLD',
-                              COMPANY_ID: '88',
-                              ASSIGNED_BY_ID: '5',
-                          },
-                      ]
-                    : [],
-            failDealUpdate: 20,
+    it('отправка не записалась — цель в failed, метка остаётся для подстраховки', async () => {
+        const { fake, service } = make({
+            deals: [
+                {
+                    ID: 20,
+                    STAGE_ID: 'C97:COLD',
+                    COMPANY_ID: '88',
+                    CATEGORY_ID: '97',
+                },
+            ],
+            companies: [{ ID: 88, UF_CRM_POZVON_Q: MARK }],
+            rollbackIf: command => command.id === 20,
+            failSingleIf: command => command.id === 20,
         });
         const result = await service.run(
             'gsr.bitrix24.ru',
@@ -221,46 +166,41 @@ describe('PozvonRunService', () => {
         );
         expect(result.failed).toEqual([{ companyId: 88 }]);
         expect(result.settled).toEqual([]);
-        expect(markerCleared('company', 88)).toBe(false);
+        expect(fake.company(88)?.UF_CRM_POZVON_Q).toBe(MARK);
     });
 
     it('сделка «Продаж» без компании — не трогаем, но метку стираем: делать нечего', async () => {
-        const { service, stagesOf, markerCleared } = makeService({
-            deals: filter =>
-                '=ID' in filter
-                    ? [
-                          {
-                              ID: 600,
-                              COMPANY_ID: '0',
-                              CATEGORY_ID: '0',
-                              STAGE_ID: 'NEW',
-                              CLOSED: 'N',
-                          },
-                      ]
-                    : [],
+        const { fake, service } = make({
+            deals: [
+                {
+                    ID: 600,
+                    COMPANY_ID: '0',
+                    CATEGORY_ID: '0',
+                    STAGE_ID: 'NEW',
+                    UF_CRM_POZVON_Q: MARK,
+                },
+            ],
         });
         const result = await service.run('gsr.bitrix24.ru', [{ dealId: 600 }], {
             label: 'окно',
             clearMarkers: true,
         });
-        expect(stagesOf(600).filter(stage => stage !== undefined)).toEqual([]);
+        expect(fake.deal(600)?.STAGE_ID).toBe('NEW');
+        expect(fake.deal(600)?.UF_CRM_POZVON_Q).toBe('');
         expect(result.settled).toEqual([{ dealId: 600 }]);
-        expect(markerCleared('deal', 600)).toBe(true);
     });
 
-    it('«перезапустить всех»: ушедшего из прозвона не отправляет и меток не трогает', async () => {
-        const { service, dealUpdates, companyUpdates } = makeService({
-            deals: filter =>
-                '=COMPANY_ID' in filter
-                    ? [
-                          {
-                              ID: 30,
-                              STAGE_ID: 'C97:PREPARATION',
-                              COMPANY_ID: '99',
-                              ASSIGNED_BY_ID: '5',
-                          },
-                      ]
-                    : [],
+    it('«перезапустить всех»: ушедшего из прозвона не отправляет и метки не трогает', async () => {
+        const { fake, service } = make({
+            deals: [
+                {
+                    ID: 30,
+                    STAGE_ID: 'C97:PREPARATION',
+                    COMPANY_ID: '99',
+                    CATEGORY_ID: '97',
+                },
+            ],
+            companies: [{ ID: 99, UF_CRM_POZVON_Q: MARK }],
         });
         const result = await service.run(
             'gsr.bitrix24.ru',
@@ -271,21 +211,20 @@ describe('PozvonRunService', () => {
             },
         );
         expect(result.plan.skipped).toBe(1);
-        expect(dealUpdates).toEqual([]);
-        expect(companyUpdates).toEqual([]);
+        expect(fake.writes).toEqual([]);
     });
 
     it('промежуточной стадии нет — перезапуск пропущен с тревогой', async () => {
-        const { service, stagesOf } = makeService({
-            settings: { xoStartPozvonStage: POZVON, xoStartBotUserIds: '643' },
-            deals: company77,
-        });
+        const { fake, service } = make(
+            { deals: client77, companies: company77 },
+            { xoStartPozvonStage: POZVON, xoStartBotUserIds: '643' },
+        );
         const result = await service.run(
             'gsr.bitrix24.ru',
             [{ companyId: 77 }],
             { label: 'окно' },
         );
-        expect(stagesOf(10)).toEqual([]);
+        expect(fake.stageHistory.get(10)).toBeUndefined();
         expect(result.plan.warning).toContain('промежуточная стадия');
         expect(errors.join(' ')).toContain('промежуточная стадия');
     });

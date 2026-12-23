@@ -2,12 +2,12 @@ import { Logger } from '@nestjs/common';
 import { BitrixService } from '@/modules/bitrix';
 import { PortalModel } from '@lib/portal-lib/portal/services/portal.model';
 import { PbxDealCategoryCodeEnum } from '@lib/portal-lib/portal/services/types/deals/portal.deal.type';
-import { getErrorDetails } from '@/shared';
 import {
     composeStageId,
     getDuplicateCloseStageCode,
 } from '../../event-report/services/deal/deal-target-stage.calculator';
 import { PozvonDeal } from '../lib/pozvon-decision';
+import { PozvonVerifiedWriter } from './pozvon-verified.writer';
 
 /**
  * Лишние открытые основные клиента — в «Дубль» (стадии нет на портале —
@@ -29,7 +29,10 @@ export class PozvonDuplicateWriter {
         private readonly domain: string,
     ) {}
 
-    /** Закрывает сделки; возвращает те, что действительно закрылись. */
+    /**
+     * Закрывает сделки одним пакетом с проверкой чтением. Возвращает те,
+     * что действительно закрылись.
+     */
     async close(extraDeals: readonly PozvonDeal[]): Promise<number[]> {
         if (!extraDeals.length) return [];
         const stageId = this.duplicateStageId();
@@ -41,26 +44,24 @@ export class PozvonDuplicateWriter {
             );
             return [];
         }
-        const closed: number[] = [];
-        for (const deal of extraDeals) {
-            try {
-                await this.bitrix.deal.update(deal.dealId, {
-                    STAGE_ID: stageId,
-                });
-                closed.push(deal.dealId);
-                this.logger.log(
-                    `[pozvon][дубли] ${this.domain}: сделка ${deal.dealId} закрыта в ${stageId}`,
-                    { domain: this.domain, dealId: deal.dealId },
-                );
-            } catch (error) {
-                this.logger.warn(
-                    `[pozvon][дубли] ${this.domain}: лишняя основная ${deal.dealId} не закрыта ` +
-                        `(${getErrorDetails(error).message})`,
-                    { domain: this.domain, dealId: deal.dealId },
-                );
-            }
+        const result = await new PozvonVerifiedWriter(
+            this.bitrix,
+            this.domain,
+        ).update(
+            'deal',
+            extraDeals.map(deal => ({
+                id: deal.dealId,
+                fields: { STAGE_ID: stageId },
+            })),
+            { verify: ['STAGE_ID'], label: 'дубли в «Дубль»' },
+        );
+        if (result.failed.length) {
+            this.logger.warn(
+                `[pozvon][дубли] ${this.domain}: лишние основные не закрыты — ${result.failed.join(', ')}`,
+                { domain: this.domain },
+            );
         }
-        return closed;
+        return result.ok;
     }
 
     /**

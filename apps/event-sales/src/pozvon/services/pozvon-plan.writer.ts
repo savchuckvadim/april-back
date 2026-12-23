@@ -93,7 +93,7 @@ export class PozvonPlanWriter {
             this.portal,
             this.domain,
         );
-        for (const item of items) await duplicates.close(item.extraDeals);
+        await duplicates.close(items.flatMap(item => item.extraDeals));
 
         const result = await new PozvonRestartWriter(
             this.bitrix,
@@ -106,21 +106,19 @@ export class PozvonPlanWriter {
             context,
         );
         const restarted = new Set(result.restarted);
-        const companies = new PozvonCompanyWriter(
+        for (const item of items) {
+            ok.set(item.key, restarted.has(Number(item.baseDeal?.dealId)));
+        }
+        await new PozvonCompanyWriter(
             this.bitrix,
             this.portal,
             this.domain,
+        ).markAll(
+            items
+                .filter(item => restarted.has(Number(item.baseDeal?.dealId)))
+                .map(item => item.companyId),
+            context.botUserId,
+            context.now,
         );
-        for (const item of items) {
-            const done = restarted.has(Number(item.baseDeal?.dealId));
-            ok.set(item.key, done);
-            if (done) {
-                await companies.mark(
-                    item.companyId,
-                    context.botUserId,
-                    context.now,
-                );
-            }
-        }
     }
 }
