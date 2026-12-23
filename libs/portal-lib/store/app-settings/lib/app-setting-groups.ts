@@ -180,6 +180,16 @@ export const PORTAL_APP_SETTING_GROUPS = {
             'трогаются.',
         links: [LINK.lists, LINK.callGroup],
     },
+    kpi_task_store: {
+        title: 'KPI-отчёт: задачи группы обзвона в базе April',
+        description:
+            'Копия задач группы обзвона в базе April — только номера, сроки, ' +
+            'даты и статусы, без названий и описаний: просрочки отчёта и ' +
+            'задачи дайджеста считаются из неё, а не перебором задач ' +
+            'Битрикса при каждом открытии. Загрузка и полная перечитка — ' +
+            'ночью, днём — дочитка изменений.',
+        links: [LINK.callGroup, LINK.tasks],
+    },
     kpi_digest: {
         title: 'KPI-отчёт: дневной дайджест',
         description:
@@ -534,6 +544,7 @@ const GROUP_RULES: Record<EnumPortalAppCode, readonly GroupRule[]> = {
         { group: 'kpi_plans', prefixes: ['report_plans_'] },
         { group: 'kpi_day_store', prefixes: ['report_day_store_'] },
         { group: 'kpi_sheet', prefixes: ['report_sheet_'] },
+        { group: 'kpi_task_store', prefixes: ['report_task_store_'] },
         { group: 'kpi_digest', prefixes: ['digest_'] },
         { group: 'kpi_call_view', prefixes: ['call_view_'] },
         { group: 'data_import', prefixes: ['data_import_'] },

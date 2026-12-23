@@ -205,6 +205,18 @@ const CONTRACT: Record<
         type: 'number',
         default: 10,
     },
+    // Задачи группы обзвона в базе (18.12 и 22.12.2026) — выключено,
+    // дочитка в рабочее время раз в 15 минут.
+    reportTaskStoreMode: {
+        code: 'report_task_store_mode',
+        type: 'string',
+        default: 'off',
+    },
+    reportTaskStoreRefreshIntervalMin: {
+        code: 'report_task_store_refresh_interval_min',
+        type: 'number',
+        default: 15,
+    },
     // Запись KPI в Google-таблицу клиента (21.12.2026) — выключено.
     reportSheetEnabled: {
         code: 'report_sheet_enabled',
