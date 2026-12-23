@@ -1,0 +1,30 @@
+# Compose-проект «cluster» голосующего узла: только MySQL и Sentinel.
+#
+# Голосующий узел — третий голос кластера на маленьком дешёвом сервере. На нём полная копия базы,
+# но нет Router, Redis и приложений: клиентов он не обслуживает. Нужен, чтобы при падении одного
+# из двух полных узлов у оставшегося было большинство (2 из 3) и запись не вставала.
+# Третий Sentinel нужен по той же причине: без него два Sentinel не выберут главный Redis,
+# когда один из полных узлов упал.
+#
+# Сервисы берутся из compose.yml без изменений (extends) — настройки MySQL и Sentinel те же,
+# что на полных узлах. Включается на узле одной строкой в .env:
+#
+#   COMPOSE_FILE=compose.voter.yml
+#
+# после неё обычные команды `docker compose …` в /opt/april/cluster работают с этим файлом.
+# Вес в выборах главного (0) задаётся не здесь, а при добавлении узла в кластер — README,
+# раздел «Голосующий узел».
+
+name: cluster
+
+services:
+  mysql:
+    extends: {file: compose.yml, service: mysql}
+  sentinel:
+    extends: {file: compose.yml, service: sentinel}
+  mysqld-exporter:
+    extends: {file: compose.yml, service: mysqld-exporter}
+
+volumes:
+  mysql-data: {}
+  sentinel-data: {}

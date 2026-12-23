@@ -2,6 +2,7 @@
 # Управление локальной лабораторией кластера (compose.yml рядом).
 #
 #   lab.sh up              поднять узлы, собрать InnoDB Cluster, подключить и запустить Router
+#   lab.sh up-voter        то же на чистую, но узел 3 — голосующий: вес 0 в выборах главного, Redis на нём нет
 #   lab.sh status          кто главный в MySQL и Redis
 #   lab.sh kill N | start N        жёстко погасить (SIGKILL, как авария) / поднять узел MySQL N (1–3)
 #   lab.sh stop N                  планово остановить узел (корректно выходит из группы)
@@ -20,6 +21,9 @@
 #   lab.sh test-big-tx             огромная транзакция против лимита Group Replication, затем пачками
 #   lab.sh test-redis-load [RPS]   падение главного Redis под нагрузкой k6
 #   lab.sh test-pitr               бэкап: копия + архив binlog, откат на момент перед ошибочным DELETE
+#   lab.sh test-voter              голосующий узел не становится главным; что делать, если стал
+#   lab.sh test-voter-delay [мс]   голосующий узел «в другом городе»: насколько медленнее запись
+#   lab.sh test-voter-alert        тревога «главным стал голосующий узел» (нужен obs-up)
 #   lab.sh down            остановить и удалить всё вместе с данными
 #
 # Пользователи как на проде: root — служебные операции на узле, clusteradmin — управление
@@ -41,6 +45,8 @@ ip() { echo "172.30.0.1$1"; }
 log() { echo "$(date +%T) $*"; }
 # итог тестов под нагрузкой словами: report_begin / ev / report_end
 . lib/report.sh
+# голосующий узел (узел 3 без Redis и приложений): up-voter, test-voter, test-voter-delay
+. lib/voter.sh
 
 # MySQL Shell внутри узла N от clusteradmin; JS-код вторым аргументом
 sh_js() { docker exec -e LC_ALL=C.UTF-8 "$(c "$1")" mysqlsh --js --quiet-start=2 --uri "$ADMIN:$ADMIN_PW@$(ip "$1"):3306" -e "$2"; }
@@ -66,9 +72,16 @@ primary() {
     echo ""
 }
 
+# cmd_up voter — узел 3 голосующий: Redis на нём нет, в кластер добавляется с весом 0
 cmd_up() {
+    local mode=${1:-} redis="redis1 redis2 redis3" opt3="recoveryMethod: 'clone'"
+    if [ "$mode" = voter ]; then
+        voter_need_clean
+        redis="redis1 redis2"; opt3="$opt3, memberWeight: 0"
+    fi
     log "узлы MySQL, Redis, Sentinel"
-    dc up -d --build mysql1 mysql2 mysql3 redis1 redis2 redis3 sentinel1 sentinel2 sentinel3
+    # shellcheck disable=SC2086
+    dc up -d --build mysql1 mysql2 mysql3 $redis sentinel1 sentinel2 sentinel3
     for n in 1 2 3; do wait_healthy "$(c "$n")"; done
     if [ -z "$(primary)" ] && [ "$(sql 1 "SELECT COUNT(*) FROM mysql_innodb_cluster_metadata.clusters" || echo 0)" -gt 0 ]; then
         # кластер уже был, но все узлы останавливались разом: сам он не соберётся,
@@ -89,7 +102,7 @@ cmd_up() {
         # clone перезапускает узел; контейнер поднимает Docker (restart: unless-stopped)
         sh_js 1 "var c = dba.createCluster('april', {consistency: 'BEFORE_ON_PRIMARY_FAILOVER', expelTimeout: 0, autoRejoinTries: 3, exitStateAction: 'OFFLINE_MODE'});
                  c.addInstance('$ADMIN:$ADMIN_PW@$(ip 2):3306', {recoveryMethod: 'clone'});
-                 c.addInstance('$ADMIN:$ADMIN_PW@$(ip 3):3306', {recoveryMethod: 'clone'});"
+                 c.addInstance('$ADMIN:$ADMIN_PW@$(ip 3):3306', {$opt3});"
         for n in 2 3; do wait_healthy "$(c "$n")"; done
     fi
     log "тестовая база и пользователь приложений"
@@ -130,6 +143,7 @@ cmd_up() {
     until docker run --rm --network "$NET" mysql:8.4 mysql -u"$APP" -p"$APP_PW" -h"$ROUTER" -P6446 -e 'SELECT 1' >/dev/null 2>&1; do
         sleep 2; t=$((t + 2)); [ $t -lt 120 ] || { log "Router не ответил"; exit 1; }
     done
+    [ "$mode" != voter ] || need_voter
     cmd_status
 }
 
@@ -273,6 +287,8 @@ redis_master() {
         [ -n "$out" ] && { echo "${out: -1}"; return; }
     done
 }
+# Номера узлов, на которых есть Redis: с голосующим узлом (up-voter) их два
+redis_nodes() { local n; for n in 1 2 3; do docker inspect "$(rc "$n")" >/dev/null 2>&1 && printf '%s ' "$n"; done; true; }
 redis_role() { docker exec "$(rc "$1")" redis-cli -a "$RPW" --no-auth-warning role 2>/dev/null | head -1; }
 
 # Пишет ключи в Redis так, как это делает клиент с Sentinel (ioredis): перед записью
@@ -320,7 +336,7 @@ cmd_test_redis_failover() {
     echo "-----"
     echo "подтверждено записей: $ok, отказов: $fail, пауза записи: ${gap:-0} с"
     echo "потеряно подтверждённых (асинхронная репликация Redis): $lost"
-    for n in 1 2 3; do echo "redis$n: $(redis_role "$n"), ключей $(docker exec "$(rc "$n")" redis-cli -a "$RPW" --no-auth-warning scard lab:ids 2>/dev/null)"; done
+    for n in $(redis_nodes); do echo "redis$n: $(redis_role "$n"), ключей $(docker exec "$(rc "$n")" redis-cli -a "$RPW" --no-auth-warning scard lab:ids 2>/dev/null)"; done
     docker rm -f ${P}-rwriter >/dev/null
 }
 
@@ -458,8 +474,12 @@ cmd_test_redis_load() {
 # ---------- мониторинг и нагрузка ----------
 cmd_obs_up() {
     log "тестовое приложение, сборщики метрик, Prometheus, Grafana"
-    dc --profile obs up -d --build
-    local t=0
+    # Лаборатория с голосующим узлом (up-voter): Redis на узле 3 нет. Обычный up завёл бы и его,
+    # и сборщик его метрик — поэтому оба сервиса выключаем явно, до запуска
+    local nodes skip="" t=0; nodes=" $(redis_nodes)"
+    case "$nodes" in *" 3 "*|" ") ;; *) skip="--scale redis3=0 --scale redis-exporter3=0" ;; esac
+    # shellcheck disable=SC2086
+    dc --profile obs up -d --build $skip
     until curl -s -m 2 http://127.0.0.1:13001/healthz >/dev/null; do
         sleep 2; t=$((t + 2)); [ $t -lt 120 ] || { log "приложение не ответило"; exit 1; }
     done
@@ -508,10 +528,11 @@ cmd_set_expel() {
     log "expelTimeout = $(sql "$p" "SELECT @@group_replication_member_expel_timeout")"
 }
 
-cmd_down() { dc --profile router --profile obs --profile load down -v; docker rm -f ${P}-writer ${P}-rwriter >/dev/null 2>&1 || true; }
+cmd_down() { dc --profile router --profile obs --profile load --profile backup down -v; docker rm -f ${P}-writer ${P}-rwriter >/dev/null 2>&1 || true; }
 
 case "${1:-}" in
     up|status|down) "cmd_$1" ;;
+    up-voter) cmd_up voter ;;
     kill|stop|start|cut|heal) "cmd_$1" "${2:?номер узла 1–3}" ;;
     test-failover) cmd_test_failover ;;
     test-partition) cmd_test_partition ;;
@@ -527,6 +548,9 @@ case "${1:-}" in
     test-big-tx) cmd_test_big_tx ;;
     test-redis-load) cmd_test_redis_load "${2:-50}" ;;
     test-pitr) cmd_test_pitr ;;
+    test-voter) cmd_test_voter ;;
+    test-voter-delay) cmd_test_voter_delay "${2:-10}" ;;
+    test-voter-alert) cmd_test_voter_alert ;;
     *)  # после cd выше относительный "$0" уже не найти — читаем скрипт по имени из его папки
         if [ -n "${1:-}" ]; then echo "незнакомая команда: $1" >&2; fi
         sed -n '/^set -euo/q; 2,$ s/^# \{0,1\}//p' "$(basename "$0")" >&2
