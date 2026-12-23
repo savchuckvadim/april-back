@@ -29,10 +29,12 @@ import {
     InvoiceStatus,
     IssuedInvoice,
     IssuedInvoiceInput,
+    IssuedNumberMatch,
+    JOURNAL_WRITE_OUTCOME,
 } from '../type/konstructor-invoice.type';
 import { fingerprintInvoice } from '../lib/invoice-fingerprint';
 import {
-    digitGroupsOf,
+    longestDigitGroup,
     normalizeInvoiceNumber,
 } from '../lib/normalize-invoice-number';
 import { describeJournalWrite } from '../lib/describe-journal-write';
@@ -43,6 +45,9 @@ import {
 } from '../lib/invoice-actions';
 import { InvoicesIssuedEvent } from '../events/invoice-issued.event';
 import { InvoiceSideEffectsService } from './invoice-side-effects.service';
+
+/** Короче группа цифр не годится для отбора подстрокой: «1» есть почти в каждом номере. */
+const MIN_DIGIT_GROUP = 2;
 
 const REMOVE_WITH_PAY_LINK_MESSAGE =
     'По счёту выдана ссылка на оплату: удалить его нельзя, только аннулировать';
@@ -148,10 +153,18 @@ export class KonstructorInvoiceService {
                 ...input,
                 fingerprint,
             });
-            this.logger.log(
-                `${input.domain}: журнал счетов — ${describeJournalWrite(result)}`,
-                { telegram: true, domain: input.domain, onec: true },
-            );
+            const text = `${input.domain}: журнал счетов — ${describeJournalWrite(result)}`;
+            const meta = { telegram: true, domain: input.domain, onec: true };
+            if (result.outcome === JOURNAL_WRITE_OUTCOME.taken) {
+                // строка другой сделки: этому счёту её id не отдаём
+                this.logger.warn(text, meta);
+                return null;
+            }
+            if (result.outcome === JOURNAL_WRITE_OUTCOME.conflict) {
+                this.logger.warn(text, meta);
+            } else {
+                this.logger.log(text, meta);
+            }
             return result.invoice;
         } catch (error) {
             this.logger.warn(
@@ -279,50 +292,67 @@ export class KonstructorInvoiceService {
     }
 
     /**
-     * Какие из номеров-кандидатов (из оплаты 1С) — номера выданных счетов
-     * портала. Номера сравниваются через `normalizeInvoiceNumber` (регистр,
-     * тире, пробелы у дефиса, похожие буквы кириллицы и латиницы).
-     * Аннулированные счета не в счёт; `clientInn` (ИНН плательщика)
-     * оставляет счета этого клиента и счета без ИНН.
+     * Какие из номеров-кандидатов (из оплаты 1С) — номера выданных
+     * неаннулированных счетов портала. Номера сравниваются через
+     * `normalizeInvoiceNumber` (регистр, тире, пробелы у дефиса, похожие
+     * буквы кириллицы и латиницы). ИНН клиента здесь не сужает: счёт,
+     * оплаченный третьим лицом, тоже найден, а сверку ИНН делает разбор
+     * оплаты (итог — спор, к человеку).
      *
-     * Один запрос на все кандидаты: журнал отбирает номера по группам цифр
-     * (их нормализация не меняет), точное сравнение — здесь.
-     *
-     * @returns нормализованный кандидат → номер, как он записан в журнале
+     * Один запрос на все кандидаты: журнал отбирает номера по самой длинной
+     * группе цифр кандидата (её нормализация не меняет); у кандидата без
+     * группы из 2 цифр («7», «Г1») — точным совпадением. Сверка — здесь.
+     * Разные написания одного номера возвращаются все, с ИНН организации.
      */
     async matchIssuedNumbers(
         portalId: number,
         candidates: readonly string[],
-        clientInn?: string | null,
-    ): Promise<Map<string, string>> {
-        const wanted = new Map<string, string[]>();
+    ): Promise<IssuedNumberMatch[]> {
+        const wanted = new Set<string>();
+        const digits = new Set<string>();
+        const exact = new Set<string>();
         for (const candidate of candidates) {
             const key = normalizeInvoiceNumber(candidate);
-            const digits = digitGroupsOf(key);
-            if (digits.length && !wanted.has(key)) {
-                wanted.set(key, digits);
+            if (!key || wanted.has(key)) {
+                continue;
+            }
+            wanted.add(key);
+            const longest = longestDigitGroup(key);
+            if (longest.length >= MIN_DIGIT_GROUP) {
+                digits.add(longest);
+            } else {
+                exact.add(candidate.trim());
+                exact.add(key);
             }
         }
-        const found = new Map<string, string>();
         if (!wanted.size) {
-            return found;
+            return [];
         }
-        const groups = new Map<string, string[]>();
-        for (const digits of wanted.values()) {
-            groups.set(digits.join('-'), digits);
-        }
-        const numbers = await this.repository.findIssuedNumbers(
-            portalId,
-            [...groups.values()],
-            clientInn?.trim() || null,
-        );
-        for (const number of numbers) {
-            const key = normalizeInvoiceNumber(number);
-            if (wanted.has(key) && !found.has(key)) {
-                found.set(key, number);
-            }
-        }
-        return found;
+        const rows = await this.repository.findIssuedNumbers(portalId, {
+            digits: [...digits],
+            exact: [...exact],
+        });
+        return rows.flatMap(row => {
+            const key = normalizeInvoiceNumber(row.number);
+            return wanted.has(key) ? [{ ...row, key }] : [];
+        });
+    }
+
+    /** Все версии счетов с одним из номеров; `providerInn` сужает до поставщика. */
+    async findByNumbers(
+        portalId: number,
+        numbers: readonly string[],
+        providerInn?: string | null,
+    ): Promise<IssuedInvoice[]> {
+        return this.repository.findByNumbers(portalId, numbers, providerInn);
+    }
+
+    /** Неоплаченные и частично оплаченные счета нескольких клиентов. */
+    async findOpenByClientInns(
+        portalId: number,
+        clientInns: readonly string[],
+    ): Promise<IssuedInvoice[]> {
+        return this.repository.findOpenByClientInns(portalId, clientInns);
     }
 
     /** Все версии номера у реквизитов, свежие первыми. */

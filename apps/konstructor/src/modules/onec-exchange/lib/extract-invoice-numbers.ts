@@ -9,6 +9,8 @@ export const NUMBER_CANDIDATE_TIER = {
     marked: 'marked',
     /** Назначение: прочие номероподобные токены (цифры вместе с буквами, дефисом или слэшем). */
     loose: 'loose',
+    /** Назначение: номер за словом другого документа («по договору № Г3-15»). */
+    foreign: 'foreign',
 } as const;
 
 export type NumberCandidateTier =
@@ -25,10 +27,11 @@ const TIER_RANK: Readonly<Record<NumberCandidateTier, number>> = {
     invoices: 0,
     marked: 1,
     loose: 2,
+    foreign: 3,
 };
 
 /** Хвостовая пунктуация номера: «№ 112-551.» → «112-551». */
-const trimNumber = (value: string): string =>
+export const trimNumber = (value: string): string =>
     value.trim().replace(/[.,;:)\]»"'!?/-]+$/u, '');
 
 // что вырезается из назначения до поиска прочих номероподобных токенов
@@ -48,8 +51,11 @@ const ISO_DATE = /(?<![\p{L}\p{N}])\d{4}-(\d{1,2})-(\d{1,2})(?![\p{N}])/gu;
 
 /** Дата словами и год: «1 декабря 2026 г.», «декабрь 2026», «2026 г.». */
 const WORD_DATES = [
-    new RegExp(String.raw`(?<![\p{N}])\d{1,2}\s+${MONTHS}(?:\s+\d{4})?`, 'giu'),
-    new RegExp(String.raw`${MONTHS}\s+\d{4}`, 'giu'),
+    new RegExp(
+        String.raw`(?<![\p{N}])\d{1,2}\s+${MONTHS}(?:\s+\d{4}(?![\p{N}]))?`,
+        'giu',
+    ),
+    new RegExp(String.raw`${MONTHS}\s+\d{4}(?![\p{N}])`, 'giu'),
     /(?<![\p{L}\p{N}])\d{4}\s*г(?:\.|од\p{L}*|(?![\p{L}]))/giu,
 ];
 
@@ -59,9 +65,12 @@ const PERCENT = /(?<![\p{N}.,])\d{1,3}(?:[.,]\d+)?\s*%/gu;
 /** Число суммы: «64 814», «64814». */
 const AMOUNT = String.raw`(?:\d{1,3}(?: \d{3})+|\d+)`;
 
-/** Сумма с копейками: «64 814,40», «64814.40», «8405,33». */
+/**
+ * Сумма с копейками: «64 814,40», «64814.40», «8405,33»; запятая или точка
+ * сразу за суммой (конец фразы, перечень) сумму не отменяет.
+ */
 const DECIMAL_SUM = new RegExp(
-    String.raw`(?<![\p{N}.,])${AMOUNT}[.,]\d{1,2}(?![\p{N}.,])`,
+    String.raw`(?<![\p{N}.,])${AMOUNT}[.,]\d{1,2}(?![\p{N}]|[.,]\p{N})`,
     'gu',
 );
 
@@ -175,6 +184,13 @@ const LIST_GAP = /^(?:[\s,;]|(?<![\p{L}])(?:и|от)(?![\p{L}]))*$/iu;
 const SPACED_DASH_GAP = /^\s*-\s*$/;
 const HAS_SPACE = /\s/;
 
+/**
+ * Префикс номера без дефиса («Г1», «СЧ7»): перед «- 15» это начало номера
+ * «Г1-15», отдельно он не кандидат. У «112-6813 - …» и чисел обе части
+ * остаются кандидатами: за дефисом может идти сумма.
+ */
+const PREFIX_ONLY = /^(?=.*\p{L})[\p{L}\p{N}]+$/u;
+
 type TokenKind = 'marked' | 'loose' | 'foreign';
 
 interface Token {
@@ -224,38 +240,41 @@ const kindAt = (
     return FOREIGN_BEFORE_NUMBER.test(context) ? 'foreign' : 'loose';
 };
 
-/** Годится ли токен без признака в кандидаты: на реквизиты и количество не похож. */
+/** Годится ли токен в кандидаты: на реквизиты и количество не похож. */
 const acceptable = (number: string, kind: TokenKind): boolean =>
     !REQUISITE_DIGITS.test(number) &&
-    // одни цифры без признака: скорее количество, год или сумма
-    !(kind === 'loose' && ONLY_DIGITS.test(number));
+    // одни цифры без признака счёта: скорее количество, год или сумма
+    !(kind !== 'marked' && ONLY_DIGITS.test(number));
 
 /**
  * Номер сразу за признаком счёта, как написан: менеджер мог выдать номер
  * руками в любом виде («15/12», «2026-15», «01.12.2026»), поэтому без
  * фильтров формы; решает сверка с журналом. «№» после договора, акта,
- * счёта-фактуры, платёжного поручения пропускается.
+ * счёта-фактуры, платёжного поручения даёт уровень `foreign`.
  */
 const numbersAfterMarkers = (text: string, masked: string): Located[] => {
     const found: Located[] = [];
     // признаки ищутся по исходному тексту: на месте вырезанной даты пробелы,
     // и признак «съел» бы их вместе с номером; позиции у текстов общие
     for (const marker of text.matchAll(MARKERS)) {
-        if (!marker.groups?.word && isForeignSign(masked, marker.index)) {
-            continue;
-        }
+        const tier: NumberCandidateTier =
+            !marker.groups?.word && isForeignSign(masked, marker.index)
+                ? NUMBER_CANDIDATE_TIER.foreign
+                : NUMBER_CANDIDATE_TIER.marked;
         const at = marker.index + marker[0].length;
         const raw = RAW_NUMBER.exec(text.slice(at));
         if (!raw) {
             continue;
         }
         const number = trimNumber(raw[1]);
-        found.push({ number, tier: 'marked', at });
         const spaced = RAW_SPACED_TAIL.exec(text.slice(at + raw[0].length));
+        if (!spaced || !PREFIX_ONLY.test(number)) {
+            found.push({ number, tier, at });
+        }
         if (spaced) {
             found.push({
                 number: `${number}-${trimNumber(spaced[1])}`,
-                tier: 'marked',
+                tier,
                 at,
             });
         }
@@ -265,8 +284,8 @@ const numbersAfterMarkers = (text: string, masked: string): Located[] => {
 
 /**
  * Прочие токены: по назначению без дат, процентов и сумм. За признаком и в
- * перечне за ним — `marked`, иначе `loose`; номер другого документа
- * отбрасывается.
+ * перечне за ним — `marked`, за словом другого документа — `foreign`,
+ * иначе `loose`.
  */
 const numbersInText = (masked: string): Located[] => {
     const tokens: Token[] = [...masked.matchAll(TOKEN)].map(match => ({
@@ -276,7 +295,7 @@ const numbersInText = (masked: string): Located[] => {
     }));
     const found: Located[] = [];
     const push = (number: string, kind: TokenKind, at: number): void => {
-        if (kind !== 'foreign' && acceptable(number, kind)) {
+        if (acceptable(number, kind)) {
             found.push({ number, tier: kind, at });
         }
     };
@@ -285,12 +304,12 @@ const numbersInText = (masked: string): Located[] => {
     tokens.forEach((token, index) => {
         const next = tokens[index + 1];
         const gap = next ? masked.slice(token.end, next.start) : '';
-        if (
-            next &&
+        const joined =
+            !!next &&
             STARTS_WITH_DIGIT.test(next.text) &&
             SPACED_DASH_GAP.test(gap) &&
-            HAS_SPACE.test(gap)
-        ) {
+            HAS_SPACE.test(gap);
+        if (joined) {
             push(
                 `${token.text}-${next.text}`,
                 kindAt(masked, token.start, previous),
@@ -301,7 +320,9 @@ const numbersInText = (masked: string): Located[] => {
             return;
         }
         const kind = kindAt(masked, token.start, previous);
-        push(token.text, kind, token.start);
+        if (!joined || !PREFIX_ONLY.test(token.text)) {
+            push(token.text, kind, token.start);
+        }
         // реквизиты обрывают перечень номеров
         previous = REQUISITE_DIGITS.test(token.text)
             ? null
@@ -316,16 +337,17 @@ const numbersInText = (masked: string): Located[] => {
  *
  * - Сразу за «№», «N», «No», «#», «сч.», «счёт…» — номер как написан, без
  *   фильтров формы: даже похожий на дату, сумму или ИНН (ручной номер
- *   менеджера). «Г1 - 15» даёт ещё и «Г1-15».
+ *   менеджера). «Г1 - 15» склеивается в «Г1-15».
  * - Остальное ищется по тексту без дат (01.12.2026, 2026-12-01, «1 декабря
  *   2026 г.»), процентов («НДС 20%») и сумм («64 814,40», «НДС 10802-40»,
  *   «50432-00 руб.»): токены из букв и цифр с дефисами и слэшами. В перечне
  *   за признаком (через запятую, «и», «от <дата>») — `marked`, иначе `loose`,
  *   если кроме цифр в токене есть буква, дефис или слэш; 9 и больше цифр
  *   подряд (ИНН, КПП, БИК, расчётный счёт) — не номер.
- * - «№» после договора, акта, счёта-фактуры, платёжного поручения и других
- *   документов номер счёта не открывает, как и само слово такого документа
- *   прямо перед номером («счёт-договор» — это счёт).
+ * - Номер за «№» после договора, акта, счёта-фактуры, платёжного поручения
+ *   и других документов или прямо за словом такого документа — последний
+ *   уровень `foreign`: он тоже сверяется с журналом, но только если выше
+ *   ничего не нашлось («счёт-договор» — это счёт).
  */
 export const extractPurposeNumbers = (
     purpose: string | null | undefined,

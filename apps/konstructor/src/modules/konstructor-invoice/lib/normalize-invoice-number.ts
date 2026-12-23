@@ -42,9 +42,12 @@ export const normalizeInvoiceNumber = (
         .replace(LOOKALIKE_LETTERS, letter => LOOKALIKES[letter] ?? letter);
 
 /**
- * Группы цифр номера по порядку. Нормализация цифр не трогает, поэтому у
- * совпадающих номеров группы одни и те же: по ним журнал отбирает
- * кандидатов одним запросом.
+ * Самая длинная группа цифр номера (первая из равных); нет цифр — пустая
+ * строка. Нормализация цифр не трогает, поэтому у совпадающих номеров
+ * группы одни и те же: по ней журнал отбирает кандидатов одним запросом.
  */
-export const digitGroupsOf = (value: string): string[] =>
-    value.match(/\d+/g) ?? [];
+export const longestDigitGroup = (value: string): string =>
+    (value.match(/\d+/g) ?? []).reduce(
+        (longest, group) => (group.length > longest.length ? group : longest),
+        '',
+    );

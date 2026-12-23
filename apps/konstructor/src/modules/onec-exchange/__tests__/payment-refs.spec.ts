@@ -1,4 +1,5 @@
 import { normalizeInvoiceNumber } from '@app/konstructor/modules/konstructor-invoice/lib/normalize-invoice-number';
+import type { IssuedNumberMatch } from '@app/konstructor/modules/konstructor-invoice/type/konstructor-invoice.type';
 import { buildPaymentRefs } from '../lib/payment-refs';
 import { samePaymentPayload } from '../lib/same-payment-payload';
 import { paymentStatusOf } from '../services/onec-invoice-payment-publisher.service';
@@ -7,9 +8,13 @@ import type {
     IssuedInvoice,
 } from '@app/konstructor/modules/konstructor-invoice';
 
-/** Выданные счета журнала: нормализованный номер → номер, как записан. */
-const issuedOf = (...numbers: string[]) =>
-    new Map(numbers.map(number => [normalizeInvoiceNumber(number), number]));
+/** Выданные счета журнала, как их находит сверка (`matchIssuedNumbers`). */
+const issuedOf = (...numbers: string[]): IssuedNumberMatch[] =>
+    numbers.map(number => ({
+        key: normalizeInvoiceNumber(number),
+        number,
+        providerInn: null,
+    }));
 
 describe('buildPaymentRefs', () => {
     it('расшифровка 1С: номер, сумма и дата; строки одного счёта складываются', () => {
@@ -143,6 +148,51 @@ describe('buildPaymentRefs', () => {
         ).toEqual([
             { number: 'Г1-15', sum: 100, date: null, source: 'purpose' },
         ]);
+    });
+
+    it('номер другого документа — только если выше ничего не нашлось', () => {
+        const purpose = 'Оплата по договору № Г3-15 по счету № 312-8918';
+
+        expect(
+            buildPaymentRefs(
+                { sum: 100, purpose, invoices: [] },
+                issuedOf('Г3-15', '312-8918'),
+            ).map(ref => ref.number),
+        ).toEqual(['312-8918']);
+        expect(
+            buildPaymentRefs(
+                { sum: 100, purpose, invoices: [] },
+                issuedOf('Г3-15'),
+            ).map(ref => ref.number),
+        ).toEqual(['Г3-15']);
+    });
+
+    it('сначала счета организации-получателя, весь портал — запасной уровень', () => {
+        const issued: IssuedNumberMatch[] = [
+            { key: '312-8918', number: '312-8918', providerInn: '7700000000' },
+            { key: 'Г1-15', number: 'Г1-15', providerInn: '2629006843' },
+        ];
+        const record = {
+            sum: 100,
+            purpose: 'Г1-15 оплата по счету № 312-8918',
+            invoices: [],
+        };
+
+        // у нашей организации только Г1-15: он важнее «№ 312-8918» другой организации
+        expect(
+            buildPaymentRefs({ ...record, orgInn: '2629006843' }, issued).map(
+                ref => ref.number,
+            ),
+        ).toEqual(['Г1-15']);
+        // у организации ничего: весь портал, номер за «№» первым
+        expect(
+            buildPaymentRefs({ ...record, orgInn: '5555555555' }, issued).map(
+                ref => ref.number,
+            ),
+        ).toEqual(['312-8918']);
+        expect(buildPaymentRefs(record, issued).map(ref => ref.number)).toEqual(
+            ['312-8918'],
+        );
     });
 
     it('латиница вместо кириллицы в назначении: номер — как записан в журнале', () => {

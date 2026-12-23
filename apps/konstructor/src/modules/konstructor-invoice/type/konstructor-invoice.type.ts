@@ -94,6 +94,29 @@ export interface IssuedInvoiceInput {
  * домену, реквизиты по `providerId` запроса через `ProviderService`, как их
  * берут КП и счёт.
  */
+/** Номер выданного счёта с ИНН нашей организации: для сверки номеров из оплат 1С. */
+export interface IssuedNumberRow {
+    /** Номер, как он записан в журнале. */
+    readonly number: string;
+    /** ИНН организации-поставщика счёта. */
+    readonly providerInn: string | null;
+}
+
+/** Номер выданного счёта, совпавший с кандидатом из оплаты 1С. */
+export interface IssuedNumberMatch extends IssuedNumberRow {
+    /** Номер в виде `normalizeInvoiceNumber`: общий у кандидата и журнала. */
+    readonly key: string;
+}
+
+/**
+ * Чем отбирать номера журнала: подстрока из цифр (самая длинная группа
+ * кандидата) или точное значение (у кандидата нет группы из 2 цифр).
+ */
+export interface IssuedNumberQuery {
+    readonly digits: readonly string[];
+    readonly exact: readonly string[];
+}
+
 export interface InvoiceProviderRefs {
     readonly portalId: number;
     readonly providerRqId: number;
@@ -176,6 +199,17 @@ export const JOURNAL_WRITE_OUTCOME = {
     restored: 'restored',
     /** Номер уже был с другим составом: новая версия, прежние помечены заменёнными. */
     version: 'version',
+    /**
+     * Номер уже выдан по другой сделке: новая строка записана отдельно,
+     * счета другой сделки заменёнными не помечаются. Конфликт номера: в лог
+     * и Telegram, при оплате обе версии — кандидаты.
+     */
+    conflict: 'conflict',
+    /**
+     * Тот же номер и тот же состав уже выданы по другой сделке: строка
+     * другой сделки не тронута, этот счёт в журнал не записан.
+     */
+    taken: 'taken',
 } as const;
 
 export type JournalWriteOutcome =

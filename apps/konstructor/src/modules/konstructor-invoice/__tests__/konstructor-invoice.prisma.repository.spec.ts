@@ -75,6 +75,7 @@ const makePrisma = () => {
     const prisma = {
         konstructorInvoice: {
             findMany: jest.fn(),
+            groupBy: jest.fn().mockResolvedValue([]),
             count: jest.fn().mockResolvedValue(0),
             findUnique: jest.fn(),
             findFirst: jest.fn().mockResolvedValue(null),
@@ -114,70 +115,127 @@ describe('KonstructorInvoicePrismaRepository', () => {
         );
     });
 
-    describe('номера выданных счетов по группам цифр', () => {
-        it('один запрос: портал, без аннулированных, все группы набора, клиент или без ИНН; только номер', async () => {
-            prisma.konstructorInvoice.findMany.mockResolvedValue([
-                { number: 'Г1-15' },
-                { number: 'Г1-15' },
-                { number: '112-6813' },
+    describe('номера выданных счетов для сверки оплат 1С', () => {
+        it('один запрос GROUP BY номер и ИНН организации: портал, без аннулированных, подстрока цифр или точное значение', async () => {
+            prisma.konstructorInvoice.groupBy.mockResolvedValue([
+                { number: 'Г1-15', providerInn: '2629006843' },
+                { number: '7', providerInn: null },
             ]);
 
-            const numbers = await repository.findIssuedNumbers(
-                1,
-                [['1', '15'], ['112', '6813'], []],
-                '7708450296',
-            );
+            const rows = await repository.findIssuedNumbers(1, {
+                digits: ['15', '6813'],
+                exact: ['7'],
+            });
 
-            expect(numbers).toEqual(['Г1-15', '112-6813']);
-            expect(prisma.konstructorInvoice.findMany).toHaveBeenCalledTimes(1);
-            const [[args]] = prisma.konstructorInvoice.findMany.mock
+            expect(rows).toEqual([
+                { number: 'Г1-15', providerInn: '2629006843' },
+                { number: '7', providerInn: null },
+            ]);
+            expect(prisma.konstructorInvoice.groupBy).toHaveBeenCalledTimes(1);
+            expect(prisma.konstructorInvoice.findMany).not.toHaveBeenCalled();
+            const [[args]] = prisma.konstructorInvoice.groupBy.mock
                 .calls as Array<
-                [{ where: Record<string, unknown>; select: unknown }]
+                [{ by: string[]; where: Record<string, unknown> }]
             >;
-            expect(args.select).toEqual({ number: true });
+            expect(args.by).toEqual(['number', 'providerInn']);
+            // ИНН клиента не сужает: оплата третьим лицом разбирается дальше
             expect(args.where).toEqual({
                 portalId: BigInt(1),
                 status: { not: INVOICE_STATUS.cancelled },
-                AND: [
-                    {
-                        OR: [
-                            {
-                                AND: [
-                                    { number: { contains: '1' } },
-                                    { number: { contains: '15' } },
-                                ],
-                            },
-                            {
-                                AND: [
-                                    { number: { contains: '112' } },
-                                    { number: { contains: '6813' } },
-                                ],
-                            },
-                        ],
-                    },
-                    {
-                        OR: [
-                            { clientInn: '7708450296' },
-                            { clientInn: null },
-                            { clientInn: '' },
-                        ],
-                    },
+                OR: [
+                    { number: { contains: '15' } },
+                    { number: { contains: '6813' } },
+                    { number: { in: ['7'] } },
                 ],
             });
         });
 
-        it('без ИНН плательщика фильтра по клиенту нет; без групп запроса нет', async () => {
-            prisma.konstructorInvoice.findMany.mockResolvedValue([]);
-
-            await repository.findIssuedNumbers(1, [['551']], null);
+        it('отбирать нечем — запроса нет', async () => {
             await expect(
-                repository.findIssuedNumbers(1, [[]], null),
+                repository.findIssuedNumbers(1, { digits: [], exact: [] }),
             ).resolves.toEqual([]);
+            expect(prisma.konstructorInvoice.groupBy).not.toHaveBeenCalled();
+        });
 
-            expect(prisma.konstructorInvoice.findMany).toHaveBeenCalledTimes(1);
-            const [[args]] = prisma.konstructorInvoice.findMany.mock
-                .calls as Array<[{ where: { AND: unknown[] } }]>;
-            expect(args.where.AND).toHaveLength(1);
+        it('счета по нескольким номерам одним запросом, с поставщиком и без', async () => {
+            prisma.konstructorInvoice.findMany.mockResolvedValue([row()]);
+
+            await repository.findByNumbers(1, ['СТ-15', 'CT-15', 'СТ-15']);
+            await repository.findByNumbers(1, ['СТ-15'], '2626006843');
+            await expect(repository.findByNumbers(1, [])).resolves.toEqual([]);
+
+            const calls = prisma.konstructorInvoice.findMany.mock
+                .calls as Array<[{ where: Record<string, unknown> }]>;
+            expect(calls).toHaveLength(2);
+            expect(calls[0][0].where).toEqual({
+                portalId: BigInt(1),
+                number: { in: ['СТ-15', 'CT-15'] },
+            });
+            expect(calls[1][0].where).toEqual({
+                portalId: BigInt(1),
+                number: { in: ['СТ-15'] },
+                providerInn: '2626006843',
+            });
+        });
+    });
+
+    describe('номер уже выдан по другой сделке', () => {
+        it('другой состав: новая строка, версии другой сделки заменёнными не помечаются, исход conflict', async () => {
+            prisma.konstructorInvoice.findMany.mockResolvedValue([
+                row({ dealId: 111111 }),
+            ]);
+            prisma.konstructorInvoice.create.mockResolvedValue(
+                row({ id: 'new', version: 2, fingerprint: 'e'.repeat(64) }),
+            );
+
+            const result = await repository.saveIssued(
+                input({ fingerprint: 'e'.repeat(64) }),
+            );
+
+            expect(result.outcome).toBe(JOURNAL_WRITE_OUTCOME.conflict);
+            expect(prisma.konstructorInvoice.create).toHaveBeenCalledTimes(1);
+            expect(prisma.konstructorInvoice.updateMany).not.toHaveBeenCalled();
+        });
+
+        it('другой состав, есть версии и своей сделки: заменёнными помечаются только свои', async () => {
+            prisma.konstructorInvoice.findMany.mockResolvedValue([
+                row({ id: 'own', version: 2 }),
+                row({
+                    id: 'other',
+                    dealId: 111111,
+                    fingerprint: 'd'.repeat(64),
+                }),
+            ]);
+            prisma.konstructorInvoice.create.mockResolvedValue(
+                row({ id: 'new', version: 3, fingerprint: 'e'.repeat(64) }),
+            );
+            prisma.konstructorInvoice.updateMany.mockResolvedValue({
+                count: 1,
+            });
+
+            const result = await repository.saveIssued(
+                input({ fingerprint: 'e'.repeat(64) }),
+            );
+
+            expect(result.outcome).toBe(JOURNAL_WRITE_OUTCOME.conflict);
+            const [[args]] = prisma.konstructorInvoice.updateMany.mock
+                .calls as Array<[{ where: Record<string, unknown> }]>;
+            expect(args.where).toEqual(
+                expect.objectContaining({ dealId: 220625, supersededAt: null }),
+            );
+        });
+
+        it('тот же состав у другой сделки: строка не переносится, исход taken', async () => {
+            prisma.konstructorInvoice.findMany.mockResolvedValue([
+                row({ dealId: 111111 }),
+            ]);
+
+            const result = await repository.saveIssued(input());
+
+            expect(result.outcome).toBe(JOURNAL_WRITE_OUTCOME.taken);
+            expect(result.invoice.dealId).toBe(111111);
+            expect(prisma.konstructorInvoice.updateMany).not.toHaveBeenCalled();
+            expect(prisma.konstructorInvoice.create).not.toHaveBeenCalled();
         });
     });
 

@@ -5,9 +5,20 @@ import { CounterType } from '../lib/counter-type.enum';
 import {
     formatDocumentNumber,
     fallbackDocumentNumber,
+    fallbackInvoiceNumber,
     nextCounterValue,
     ONEC_DOCUMENT_NUMBER_MAX_LENGTH,
 } from '../lib/counter-format.util';
+
+/**
+ * Запасной номер без нумератора: у счёта — с местом под «-9» и в пределах
+ * поля номера 1С (`fallbackInvoiceNumber`), у КП-предложения и договора —
+ * прежний вид (`fallbackDocumentNumber`).
+ */
+const fallbackFor = (rqId: number, type: CounterType): string =>
+    type === CounterType.INVOICE
+        ? fallbackInvoiceNumber(rqId)
+        : fallbackDocumentNumber(rqId);
 
 @Injectable()
 export class CounterNumberService {
@@ -24,7 +35,7 @@ export class CounterNumberService {
         const pivot = await this.repo.findPivot(rqId, type);
 
         if (!pivot) {
-            return fallbackDocumentNumber(rqId);
+            return fallbackFor(rqId, type);
         }
 
         return this.issue(rqId, type, pivot);
@@ -47,12 +58,13 @@ export class CounterNumberService {
     }
 
     /**
-     * Запасной номер тем же правилом, что `getNextNumber` без нумератора
-     * (`fallbackDocumentNumber`). `maxLength` — сколько знаков номеру можно
-     * занять (по умолчанию поле номера счёта 1С). Счётчик не трогается.
+     * Запасной номер счёта тем же правилом, что `getNextNumber` без
+     * нумератора счетов (`fallbackInvoiceNumber`). `maxLength` — сколько
+     * знаков номеру можно занять (по умолчанию 9: место под «-9»). Счётчик
+     * не трогается.
      */
-    fallbackNumber(rqId: number, maxLength?: number): string {
-        return fallbackDocumentNumber(rqId, maxLength);
+    fallbackInvoiceNumber(rqId: number, maxLength?: number): string {
+        return fallbackInvoiceNumber(rqId, maxLength);
     }
 
     /**
@@ -92,7 +104,7 @@ export class CounterNumberService {
         const pivot = await this.repo.findPivot(rqId, type);
 
         if (!pivot) {
-            return fallbackDocumentNumber(rqId);
+            return fallbackFor(rqId, type);
         }
 
         return formatDocumentNumber(pivot, pivot.count);
@@ -108,7 +120,7 @@ export class CounterNumberService {
         const pivot = await this.repo.findPivot(rqId, type);
 
         if (!pivot) {
-            return fallbackDocumentNumber(rqId);
+            return fallbackFor(rqId, type);
         }
 
         return formatDocumentNumber(
@@ -133,7 +145,7 @@ export class CounterNumberService {
 
         if (!pivot) {
             //если не находим -
-            return fallbackDocumentNumber(rqId);
+            return fallbackFor(rqId, type);
         }
 
         const newCount = await this.repo.setCurrent(

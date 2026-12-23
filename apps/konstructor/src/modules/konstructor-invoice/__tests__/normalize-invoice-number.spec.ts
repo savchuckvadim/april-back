@@ -1,5 +1,5 @@
 import {
-    digitGroupsOf,
+    longestDigitGroup,
     normalizeInvoiceNumber,
 } from '../lib/normalize-invoice-number';
 
@@ -44,10 +44,11 @@ describe('normalizeInvoiceNumber', () => {
     });
 });
 
-describe('digitGroupsOf', () => {
-    it('группы цифр по порядку', () => {
-        expect(digitGroupsOf('Г1-15')).toEqual(['1', '15']);
-        expect(digitGroupsOf('112-6813-1')).toEqual(['112', '6813', '1']);
-        expect(digitGroupsOf('ABC')).toEqual([]);
+describe('longestDigitGroup', () => {
+    it('самая длинная группа цифр, из равных — первая; без цифр — пусто', () => {
+        expect(longestDigitGroup('Г1-15')).toBe('15');
+        expect(longestDigitGroup('112-6813-1')).toBe('6813');
+        expect(longestDigitGroup('15/12')).toBe('15');
+        expect(longestDigitGroup('ABC')).toBe('');
     });
 });

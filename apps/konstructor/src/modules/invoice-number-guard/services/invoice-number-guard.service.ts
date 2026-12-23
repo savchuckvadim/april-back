@@ -179,6 +179,16 @@ export class InvoiceNumberGuardService {
         if (!enabled) {
             return keep(base);
         }
+        const decision = await this.renumberIfBusy(request, base);
+        this.warnTooLong(request, decision.number);
+        return decision;
+    }
+
+    /** Номер занят счётом с другим составом — новый у нумератора или запасной. */
+    private async renumberIfBusy(
+        request: InvoiceNumberRequest,
+        base: string,
+    ): Promise<InvoiceNumberDecision> {
         const refs = request.journal
             ? request.journal.refs
             : await this.invoices.resolveProviderRefs(
@@ -188,12 +198,10 @@ export class InvoiceNumberGuardService {
         if (!refs) {
             return keep(base);
         }
-        const versionsOf = this.versionsOf(refs);
-
         const conflicts = await findNumberConflicts(
             base,
             request.planned,
-            versionsOf,
+            this.versionsOf(refs, ALLOCATED_NUMBER_SOURCE.counter),
         );
         if (!conflicts.length) {
             return keep(base);
@@ -206,12 +214,12 @@ export class InvoiceNumberGuardService {
             const busy = await findNumberConflicts(
                 next.number,
                 request.planned,
-                versionsOf,
+                this.versionsOf(refs, next.source),
             );
             if (busy.length) {
                 continue;
             }
-            this.reportIssued(request, refs, next);
+            this.reportFallback(request, refs, next);
             this.logger.log(
                 `${request.domain}: номер счёта ${base} занят другим составом — выдан новый № ${next.number} (сделка ${request.dealId}, реквизиты ${refs.providerRqId}, попытка ${attempt})` +
                     `\nконфликт: ${describeConflicts(conflicts)}`,
@@ -241,9 +249,10 @@ export class InvoiceNumberGuardService {
      *
      * - У реквизитов поставщика есть нумератор счетов: его следующий номер
      *   (с журналом не сверяется, как и раньше).
-     * - Нумератора нет: запасной номер тем же правилом, что у КП, с местом
-     *   под «-1», «-2»… всех счетов генерации. Номера генерации сверяются с
-     *   журналом так же, как при перенумерации; занят — берётся новый
+     * - Нумератора нет: запасной номер счёта тем же правилом, что у КП
+     *   (`fallbackInvoiceNumber`), с местом под «-1», «-2»… всех счетов
+     *   генерации. Номера генерации сверяются с журналом так же, как при
+     *   перенумерации, по всем реквизитам портала; занят — берётся новый
      *   запасной, до `MAX_FALLBACK_ATTEMPTS` раз. Сверка упала — номер
      *   выдаётся без неё: счёт важнее.
      *
@@ -256,11 +265,11 @@ export class InvoiceNumberGuardService {
     ): Promise<AllocatedInvoiceNumber | null> {
         const first = await this.draw(refs, request.planned);
         if (first.source === ALLOCATED_NUMBER_SOURCE.counter) {
-            this.reportIssued(request, refs, first);
+            this.warnTooLong(request, first.number);
             return first;
         }
 
-        const versionsOf = this.versionsOf(refs);
+        const versionsOf = this.versionsOf(refs, first.source);
         const tried: string[] = [];
         let next = first;
         for (let attempt = 1; attempt <= MAX_FALLBACK_ATTEMPTS; attempt++) {
@@ -280,11 +289,11 @@ export class InvoiceNumberGuardService {
                     `${request.domain}: запасной номер счёта № ${next.number} не сверен с журналом, выдан без сверки: ${reasonOf(error)}`,
                     { telegram: true, domain: request.domain, onec: true },
                 );
-                this.reportIssued(request, refs, next);
+                this.reportFallback(request, refs, next);
                 return next;
             }
             if (!busy.length) {
-                this.reportIssued(request, refs, next);
+                this.reportFallback(request, refs, next);
                 return next;
             }
         }
@@ -321,7 +330,7 @@ export class InvoiceNumberGuardService {
         planned: readonly PlannedInvoice[],
     ): AllocatedInvoiceNumber {
         return {
-            number: this.counter.fallbackNumber(
+            number: this.counter.fallbackInvoiceNumber(
                 refs.providerRqId,
                 baseNumberBudget(planned),
             ),
@@ -329,50 +338,65 @@ export class InvoiceNumberGuardService {
         };
     }
 
-    private versionsOf(refs: InvoiceProviderRefs): VersionsOfNumber {
-        return (number: string) =>
-            this.invoices.findByRqNumber(refs.providerRqId, number);
+    /**
+     * Версии номера в журнале. Номер нумератора считается по реквизитам. У
+     * запасного номера — по всем реквизитам портала: обрезанный длинный
+     * rqId мог дать номер других реквизитов.
+     */
+    private versionsOf(
+        refs: InvoiceProviderRefs,
+        source: AllocatedNumberSource,
+    ): VersionsOfNumber {
+        return source === ALLOCATED_NUMBER_SOURCE.fallback
+            ? (number: string) =>
+                  this.invoices.findByNumber(refs.portalId, number)
+            : (number: string) =>
+                  this.invoices.findByRqNumber(refs.providerRqId, number);
     }
 
     /**
-     * Лог о выданном сервером номере.
-     *
-     * - Запасной номер: warn «у реквизитов нет нумератора», в Telegram не
-     *   чаще раза в сутки на реквизиты.
-     * - Номер нумератора укладывается в поле 1С, номера N-1, N-2… генерации
-     *   длиннее: warn владельцу. Длинный сам номер называет нумератор при
-     *   выдаче.
+     * Запасной номер выдан: warn «у реквизитов нет нумератора», в Telegram не
+     * чаще раза в сутки на реквизиты.
      */
-    private reportIssued(
+    private reportFallback(
+        request: Pick<InvoiceAllocationRequest, 'domain' | 'dealId'>,
+        refs: InvoiceProviderRefs,
+        issued: AllocatedInvoiceNumber,
+    ): void {
+        if (issued.source !== ALLOCATED_NUMBER_SOURCE.fallback) {
+            return;
+        }
+        const meta = { domain: request.domain, onec: true };
+        const alert = this.fallbackAlerts.allow(
+            String(refs.providerRqId),
+            Date.now(),
+        );
+        this.logger.warn(
+            `${request.domain}: у реквизитов ${refs.providerRqId} нет нумератора счетов, выдан запасной номер № ${issued.number} (сделка ${request.dealId}). Нумератор счетов настраивается в админке, в нумераторах реквизитов`,
+            alert ? { ...meta, telegram: true } : meta,
+        );
+    }
+
+    /**
+     * Номер счёта генерации (N, N-1, N-2…) длиннее поля номера 1С: номер
+     * выдаётся без сокращения, владельцу warn. Номер мог прийти от
+     * нумератора, с экрана КП или руками.
+     */
+    private warnTooLong(
         request: Pick<
             InvoiceAllocationRequest,
             'domain' | 'dealId' | 'planned'
         >,
-        refs: InvoiceProviderRefs,
-        issued: AllocatedInvoiceNumber,
+        number: string,
     ): void {
-        if (issued.source === ALLOCATED_NUMBER_SOURCE.fallback) {
-            const meta = { domain: request.domain, onec: true };
-            const alert = this.fallbackAlerts.allow(
-                String(refs.providerRqId),
-                Date.now(),
-            );
-            this.logger.warn(
-                `${request.domain}: у реквизитов ${refs.providerRqId} нет нумератора счетов, выдан запасной номер № ${issued.number} (сделка ${request.dealId}). Нумератор счетов настраивается в админке, в нумераторах реквизитов`,
-                alert ? { ...meta, telegram: true } : meta,
-            );
+        const longest = longestPlannedNumber(number, request.planned);
+        if (!number || longest.length <= ONEC_DOCUMENT_NUMBER_MAX_LENGTH) {
             return;
         }
-        if (issued.number.length > ONEC_DOCUMENT_NUMBER_MAX_LENGTH) {
-            return;
-        }
-        const longest = longestPlannedNumber(issued.number, request.planned);
-        if (longest.length > ONEC_DOCUMENT_NUMBER_MAX_LENGTH) {
-            this.logger.warn(
-                `${request.domain}: счета генерации с номером № ${issued.number} получат номера до № ${longest} (${longest.length} знаков), в 1С номер счёта вмещает ${ONEC_DOCUMENT_NUMBER_MAX_LENGTH}: реквизиты ${refs.providerRqId}, сделка ${request.dealId}. Укоротите формат нумератора счетов в админке`,
-                { domain: request.domain, onec: true },
-            );
-        }
+        this.logger.warn(
+            `${request.domain}: номер счёта № ${number}${longest === number ? '' : ` (в генерации до № ${longest})`} длиннее ${ONEC_DOCUMENT_NUMBER_MAX_LENGTH} знаков: в 1С его не ввести целиком, сделка ${request.dealId}. Номер выдан без сокращения; номер нумератора укорачивается в его настройке в админке`,
+            { domain: request.domain, onec: true },
+        );
     }
 
     /**

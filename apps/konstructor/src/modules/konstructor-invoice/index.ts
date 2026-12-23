@@ -7,7 +7,7 @@ export { KonstructorInvoiceRepository } from './repositories/konstructor-invoice
 export { InvoiceCancelledError } from './lib/invoice-cancelled.error';
 export { describeIssuedInvoice } from './lib/describe-issued-invoice';
 export {
-    digitGroupsOf,
+    longestDigitGroup,
     normalizeInvoiceNumber,
 } from './lib/normalize-invoice-number';
 export {
@@ -42,6 +42,9 @@ export {
     type InvoiceAllocationInput,
     type InvoicePaymentChange,
     type InvoiceProviderRefs,
+    type IssuedNumberMatch,
+    type IssuedNumberQuery,
+    type IssuedNumberRow,
     type InvoiceSnapshot,
     type InvoiceDealGroup,
     type InvoiceFilter,

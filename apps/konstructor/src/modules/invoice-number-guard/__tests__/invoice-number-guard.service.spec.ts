@@ -111,6 +111,10 @@ const setup = async (
         findByRqNumber: jest.fn((_rqId: number, number: string) =>
             Promise.resolve(options.versions ? options.versions(number) : []),
         ),
+        // запасной номер сверяется по всем реквизитам портала
+        findByNumber: jest.fn((_portalId: number, number: string) =>
+            Promise.resolve(options.versions ? options.versions(number) : []),
+        ),
     };
     const fallbacks = [...(options.fallbacks ?? ['71223-5523'])];
     const counter = {
@@ -121,7 +125,7 @@ const setup = async (
                     ? '112-6814'
                     : options.counterNumber,
             ),
-        fallbackNumber: jest.fn(() =>
+        fallbackInvoiceNumber: jest.fn(() =>
             fallbacks.length > 1 ? (fallbacks.shift() ?? '') : fallbacks[0],
         ),
     };
@@ -198,7 +202,7 @@ describe('InvoiceNumberGuardService.decide', () => {
             warning: null,
         });
         expect(ctx.counter.getNextNumberIfConfigured).not.toHaveBeenCalled();
-        expect(ctx.counter.fallbackNumber).not.toHaveBeenCalled();
+        expect(ctx.counter.fallbackInvoiceNumber).not.toHaveBeenCalled();
         expect(ctx.dealUpdate).not.toHaveBeenCalled();
     });
 
@@ -222,7 +226,7 @@ describe('InvoiceNumberGuardService.decide', () => {
             7,
             CounterType.INVOICE,
         );
-        expect(ctx.counter.fallbackNumber).not.toHaveBeenCalled();
+        expect(ctx.counter.fallbackInvoiceNumber).not.toHaveBeenCalled();
         // запись поля сделки отдельный вызов после сборки
         expect(ctx.pbx.init).not.toHaveBeenCalled();
         expect(ctx.dealUpdate).not.toHaveBeenCalled();
@@ -244,7 +248,7 @@ describe('InvoiceNumberGuardService.decide', () => {
                 previousNumber: '112-6813',
             }),
         );
-        expect(ctx.counter.fallbackNumber).toHaveBeenCalledWith(7, 11);
+        expect(ctx.counter.fallbackInvoiceNumber).toHaveBeenCalledWith(7, 11);
         expect(warnings(warn)).toEqual([
             expect.objectContaining({
                 text: expect.stringContaining(
@@ -252,6 +256,39 @@ describe('InvoiceNumberGuardService.decide', () => {
                 ) as string,
             }),
         ]);
+    });
+
+    it('номер свободен, но номер второго счёта генерации длиннее 11: warn, номер без сокращения', async () => {
+        const ctx = await setup();
+
+        const decision = await ctx.guard.decide(
+            input({ baseNumber: 'Г1-123-2026', planned: plannedTwo }),
+        );
+
+        expect(decision).toEqual(
+            expect.objectContaining({
+                number: 'Г1-123-2026',
+                renumbered: false,
+            }),
+        );
+        expect(warnings(warn)).toEqual([
+            {
+                text: expect.stringContaining(
+                    '(в генерации до № Г1-123-2026-1) длиннее 11 знаков',
+                ) as string,
+                telegram: false,
+            },
+        ]);
+    });
+
+    it('журнал выключен: длину номера не проверяем, 1С его не увидит', async () => {
+        const ctx = await setup({ enabled: false });
+
+        await ctx.guard.decide(
+            input({ baseNumber: 'Г1-123-2026', planned: plannedTwo }),
+        );
+
+        expect(warn).not.toHaveBeenCalled();
     });
 
     it('журнал и реквизиты из контекста не читаются повторно', async () => {
@@ -317,7 +354,7 @@ describe('InvoiceNumberGuardService.allocate', () => {
             7,
             CounterType.INVOICE,
         );
-        expect(ctx.counter.fallbackNumber).not.toHaveBeenCalled();
+        expect(ctx.counter.fallbackInvoiceNumber).not.toHaveBeenCalled();
         expect(ctx.invoices.findByRqNumber).not.toHaveBeenCalled();
         expect(warn).not.toHaveBeenCalled();
     });
@@ -329,11 +366,9 @@ describe('InvoiceNumberGuardService.allocate', () => {
             number: '71223-5523',
             source: ALLOCATED_NUMBER_SOURCE.fallback,
         });
-        expect(ctx.counter.fallbackNumber).toHaveBeenCalledWith(7, 11);
-        expect(ctx.invoices.findByRqNumber).toHaveBeenCalledWith(
-            7,
-            '71223-5523',
-        );
+        expect(ctx.counter.fallbackInvoiceNumber).toHaveBeenCalledWith(7, 11);
+        expect(ctx.invoices.findByNumber).toHaveBeenCalledWith(1, '71223-5523');
+        expect(ctx.invoices.findByRqNumber).not.toHaveBeenCalled();
     });
 
     it('запасной номер занят другим составом: берётся следующий запасной', async () => {
@@ -347,7 +382,7 @@ describe('InvoiceNumberGuardService.allocate', () => {
         const allocated = await ctx.guard.allocate(REFS, target());
 
         expect(allocated?.number).toBe('71223-1723');
-        expect(ctx.counter.fallbackNumber).toHaveBeenCalledTimes(2);
+        expect(ctx.counter.fallbackInvoiceNumber).toHaveBeenCalledTimes(2);
     });
 
     it('несколько счетов в генерации: место под «-1», сверяются все номера генерации', async () => {
@@ -358,8 +393,8 @@ describe('InvoiceNumberGuardService.allocate', () => {
 
         await ctx.guard.allocate(REFS, target({ planned: plannedTwo }));
 
-        expect(ctx.counter.fallbackNumber).toHaveBeenCalledWith(7, 9);
-        const checked = ctx.invoices.findByRqNumber.mock.calls.map(
+        expect(ctx.counter.fallbackInvoiceNumber).toHaveBeenCalledWith(7, 9);
+        const checked = ctx.invoices.findByNumber.mock.calls.map(
             ([, number]) => number,
         );
         expect(checked).toEqual(['712-55', '712-55-1']);
@@ -373,7 +408,7 @@ describe('InvoiceNumberGuardService.allocate', () => {
         });
 
         await expect(ctx.guard.allocate(REFS, target())).resolves.toBeNull();
-        expect(ctx.counter.fallbackNumber).toHaveBeenCalledTimes(10);
+        expect(ctx.counter.fallbackInvoiceNumber).toHaveBeenCalledTimes(10);
         expect(warnings(warn)).toEqual([
             {
                 text: expect.stringContaining(
@@ -386,7 +421,7 @@ describe('InvoiceNumberGuardService.allocate', () => {
 
     it('сверка с журналом упала: запасной номер выдаётся без неё', async () => {
         const ctx = await setup({ counterNumber: null });
-        ctx.invoices.findByRqNumber.mockRejectedValue(new Error('БД'));
+        ctx.invoices.findByNumber.mockRejectedValue(new Error('БД'));
 
         await expect(ctx.guard.allocate(REFS, target())).resolves.toEqual({
             number: '71223-5523',
@@ -434,7 +469,7 @@ describe('InvoiceNumberGuardService.allocate', () => {
         expect(warnings(warn)).toEqual([
             {
                 text: expect.stringContaining(
-                    'получат номера до № Г1-123-2026-1 (13 знаков)',
+                    'номер счёта № Г1-123-2026 (в генерации до № Г1-123-2026-1) длиннее 11 знаков',
                 ) as string,
                 telegram: false,
             },

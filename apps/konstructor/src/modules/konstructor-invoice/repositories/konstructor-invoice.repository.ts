@@ -10,6 +10,8 @@ import {
     InvoiceStatus,
     IssuedInvoice,
     IssuedInvoiceInput,
+    IssuedNumberQuery,
+    IssuedNumberRow,
     JournalWriteResult,
 } from '../type/konstructor-invoice.type';
 
@@ -25,9 +27,12 @@ export abstract class KonstructorInvoiceRepository {
      * Записать выданный счёт как версию номера. Ключ версии — «реквизиты +
      * номер + отпечаток состава». Тот же состав — та же строка (обновляются
      * файл и время), другой состав под тем же номером — новая строка
-     * `version = max + 1`, прежние версии получают `superseded_at`. Строки
-     * до 14.12 без отпечатка сравниваются по отпечатку, посчитанному из
-     * их полей, и получают его при совпадении.
+     * `version = max + 1`, прежние версии этой же сделки получают
+     * `superseded_at`. Номер уже выдан по другой сделке: её версии не
+     * трогаются, исход `conflict` (новая строка) или `taken` (тот же состав:
+     * строка другой сделки не переносится, счёт не записан). Строки до 14.12
+     * без отпечатка сравниваются по отпечатку, посчитанному из их полей, и
+     * получают его при совпадении.
      */
     abstract saveIssued(
         input: IssuedInvoiceInput & { readonly fingerprint: string },
@@ -56,16 +61,32 @@ export abstract class KonstructorInvoiceRepository {
     ): Promise<IssuedInvoice[]>;
 
     /**
-     * Номера неаннулированных счетов портала, в которых есть все группы цифр
-     * хотя бы одного набора из `digitGroups` (как подстроки). Только колонка
-     * номера, без строк и снимка: дальше номера сравнивает вызывающий.
-     * `clientInn` сужает до счетов этого клиента и счетов без ИНН.
+     * Номера неаннулированных счетов портала, в которых есть хотя бы одна
+     * подстрока `query.digits` или которые равны одному из `query.exact`.
+     * Только номер и ИНН организации, без повторов (GROUP BY): дальше номера
+     * сравнивает вызывающий. Один запрос.
      */
     abstract findIssuedNumbers(
         portalId: number,
-        digitGroups: readonly (readonly string[])[],
-        clientInn: string | null,
-    ): Promise<string[]>;
+        query: IssuedNumberQuery,
+    ): Promise<IssuedNumberRow[]>;
+
+    /**
+     * Все версии счетов портала с одним из номеров (разные написания одного
+     * номера, номера страницы админки). `providerInn` сужает до поставщика.
+     * Один запрос.
+     */
+    abstract findByNumbers(
+        portalId: number,
+        numbers: readonly string[],
+        providerInn?: string | null,
+    ): Promise<IssuedInvoice[]>;
+
+    /** Неоплаченные и частично оплаченные счета нескольких клиентов: один запрос. */
+    abstract findOpenByClientInns(
+        portalId: number,
+        clientInns: readonly string[],
+    ): Promise<IssuedInvoice[]>;
 
     /**
      * Неоплаченные и частично оплаченные счета клиента: запасной способ найти

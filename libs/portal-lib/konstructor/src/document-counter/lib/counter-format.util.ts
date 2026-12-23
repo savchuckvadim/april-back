@@ -46,11 +46,30 @@ export function formatDocumentNumber(
 }
 
 /**
+ * Запасной номер КП-предложения и договора, когда у реквизитов нет
+ * нумератора этого типа: `${rqId}${месяц}-${случайное 1–99}${день}`, как
+ * было всегда. Для счетов — `fallbackInvoiceNumber`.
+ */
+export function fallbackDocumentNumber(rqId: number): string {
+    const now = new Date();
+    const day = now.getDate();
+    const month = now.getMonth() + 1;
+    const random = Math.floor(Math.random() * 99) + 1;
+    return `${rqId}${month}-${random}${day}`;
+}
+
+/**
  * Длина поля «Номер» документа «Счёт на оплату» в 1С: Бухгалтерии. Бухгалтер
- * вводит туда наш номер счёта, поэтому запасной номер в неё укладывается
- * всегда. Номер нумератора длиннее поля уходит в лог.
+ * вводит туда наш номер счёта, поэтому запасной номер счёта в неё
+ * укладывается всегда. Номер нумератора длиннее поля уходит в лог.
  */
 export const ONEC_DOCUMENT_NUMBER_MAX_LENGTH = 11;
+
+/**
+ * Место под запасной номер счёта, когда число счетов генерации неизвестно
+ * (экран КП берёт номер заранее): 11 знаков 1С минус «-9».
+ */
+export const INVOICE_FALLBACK_BASE_MAX_LENGTH = 9;
 
 /**
  * Меньше места запасному номеру не отводится: под «-1», «-2»… счетов одной
@@ -58,48 +77,43 @@ export const ONEC_DOCUMENT_NUMBER_MAX_LENGTH = 11;
  */
 const FALLBACK_MIN_LENGTH = 8;
 
-/** Хвост обычного запасного номера в худшем случае: месяц 2, «-», случайное 2, день 2. */
-const CLASSIC_TAIL_MAX_LENGTH = 7;
+/** Шире случайная часть не нужна: 10⁶ значений на реквизиты. */
+const FALLBACK_RANDOM_MAX_WIDTH = 6;
 
-/** Месяц (до 2 знаков) и «-» номера без дня. */
-const MONTH_AND_DASH_MAX_LENGTH = 3;
+/** Случайная часть — меньше двух цифр не бывает. */
+const FALLBACK_RANDOM_MIN_WIDTH = 2;
 
-/** Случайное число от 1 до наибольшего из `width` цифр: 99 при двух. */
-const randomUpTo = (width: number): number =>
-    Math.floor(Math.random() * (10 ** width - 1)) + 1;
+/** Случайные цифры заданной ширины, с ведущими нулями: «0042». */
+const randomDigits = (width: number): string =>
+    String(Math.floor(Math.random() * 10 ** width)).padStart(width, '0');
 
 /**
- * Запасной номер документа, когда у реквизитов нет нумератора этого типа.
+ * Запасной номер счёта, когда у реквизитов нет нумератора счетов:
+ * `${rqId}-${случайные цифры}`. Дефис отделяет rqId, поэтому номера разных
+ * реквизитов не совпадают; случайная часть занимает всё оставшееся место
+ * (до 6 цифр, с ведущими нулями).
  *
- * Обычный вид `${rqId}${месяц}-${случайное}${день}`: случайное от 1 до 99,
- * месяц и день без ведущего нуля. Худший случай при rqId из 4 знаков:
- * 4 + 2 + 1 + 2 + 2 = 11, ровно поле номера счёта 1С.
+ * `maxLength` — сколько знаков номеру можно занять (не меньше 8). По
+ * умолчанию 9: экран КП не знает, сколько счетов будет в генерации, и место
+ * под «-9» остаётся всегда. Ручка «только счёт» знает план и отводит 11 на
+ * один счёт, 9 до десяти. Худший случай при rqId из 4 знаков: `1234-5678`
+ * (9 знаков, с «-9» — 11) и `1234-567890` (11) для одного счёта.
  *
- * `maxLength` — сколько знаков номеру можно занять (не меньше 8): генерация
- * с несколькими счетами пристраивает к номеру «-1», «-2»… и оставляет под
- * них место. Худший случай обычного вида не влезает — номер без дня,
- * случайная часть занимает остаток места, не меньше двух цифр
- * (`${rqId}${месяц}-${случайное}`). Не влезает и так (rqId длиннее, чем
- * позволяет место) — вместо rqId его последние цифры. Совпадение с уже
- * выданным номером ловит сверка с журналом у вызывающего.
+ * rqId длиннее, чем позволяет место (от 6 знаков при 9): вместо rqId его
+ * последние цифры, тогда занятость номера вызывающий сверяет по всем
+ * реквизитам портала. Совпадение с уже выданным номером ловит сверка с
+ * журналом у вызывающего.
  */
-export function fallbackDocumentNumber(
+export function fallbackInvoiceNumber(
     rqId: number,
-    maxLength: number = ONEC_DOCUMENT_NUMBER_MAX_LENGTH,
+    maxLength: number = INVOICE_FALLBACK_BASE_MAX_LENGTH,
 ): string {
-    const now = new Date();
-    const day = now.getDate();
-    const month = now.getMonth() + 1;
     const limit = Math.max(maxLength, FALLBACK_MIN_LENGTH);
     const rq = String(rqId);
-
-    if (rq.length + CLASSIC_TAIL_MAX_LENGTH <= limit) {
-        return `${rq}${month}-${randomUpTo(2)}${day}`;
+    const room = limit - rq.length - 1;
+    if (room >= FALLBACK_RANDOM_MIN_WIDTH) {
+        return `${rq}-${randomDigits(Math.min(room, FALLBACK_RANDOM_MAX_WIDTH))}`;
     }
-    const width = limit - rq.length - MONTH_AND_DASH_MAX_LENGTH;
-    if (width >= 2) {
-        return `${rq}${month}-${randomUpTo(width)}`;
-    }
-    const tail = rq.slice(-(limit - MONTH_AND_DASH_MAX_LENGTH - 2));
-    return `${tail}${month}-${randomUpTo(2)}`;
+    const tail = rq.slice(-(limit - 1 - FALLBACK_RANDOM_MIN_WIDTH));
+    return `${tail}-${randomDigits(FALLBACK_RANDOM_MIN_WIDTH)}`;
 }

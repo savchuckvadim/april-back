@@ -163,17 +163,57 @@ describe('CounterNumberService', () => {
         });
     });
 
-    describe('fallbackNumber', () => {
-        it('запасной номер тем же правилом, что getNextNumber без нумератора; счётчик не трогается', () => {
-            const plain = service.fallbackNumber(9999);
-            const short = service.fallbackNumber(9999, 9);
+    describe('fallbackInvoiceNumber', () => {
+        it('запасной номер счёта; счётчик не трогается', () => {
+            const plain = service.fallbackInvoiceNumber(9999);
+            const wide = service.fallbackInvoiceNumber(9999, 11);
 
-            expect(plain.startsWith('9999')).toBe(true);
-            expect(plain.length).toBeLessThanOrEqual(11);
-            expect(short.startsWith('9999')).toBe(true);
-            expect(short.length).toBeLessThanOrEqual(9);
+            expect(plain).toMatch(/^9999-\d{4}$/);
+            expect(wide).toMatch(/^9999-\d{6}$/);
             expect(repo.findPivot).not.toHaveBeenCalled();
             expect(repo.incrementAndGet).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('путь экрана КП без нумератора: длина номера', () => {
+        it('счёт: запасной номер с местом под «-9», вместе с ним не длиннее 11', async () => {
+            repo.findPivot.mockResolvedValue(null);
+
+            for (const rqId of [7, 112, 9999, 99999]) {
+                const next = await service.getNextNumber(
+                    rqId,
+                    CounterType.INVOICE,
+                );
+                const peek = await service.peekCurrentNumber(
+                    rqId,
+                    CounterType.INVOICE,
+                );
+                const preview = await service.previewNextNumber(
+                    rqId,
+                    CounterType.INVOICE,
+                );
+                for (const number of [next, peek, preview]) {
+                    expect(number.length).toBeLessThanOrEqual(9);
+                    expect(`${number}-9`.length).toBeLessThanOrEqual(11);
+                }
+                expect(next.startsWith(`${rqId}-`)).toBe(true);
+            }
+        });
+
+        it('КП-предложение и договор: прежний вид запасного номера', async () => {
+            repo.findPivot.mockResolvedValue(null);
+
+            const offer = await service.getNextNumber(
+                123456,
+                CounterType.OFFER,
+            );
+            const contract = await service.getNextNumber(
+                123456,
+                CounterType.CONTRACT,
+            );
+
+            expect(offer).toMatch(/^123456\d{1,2}-\d{2,4}$/);
+            expect(contract).toMatch(/^123456\d{1,2}-\d{2,4}$/);
         });
     });
 
