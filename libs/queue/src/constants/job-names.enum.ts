@@ -69,6 +69,11 @@ export enum JobNames {
     //история цепочкой, ночная задача, сверка; вид задачи — в data.kind,
     //один обработчик — одна задача за раз на инстанс
     KPI_DAY_STORE_TASK = 'kpi-day-store-task',
+    //хранилище задач группы обзвона (очередь KPI_TASK_STORE, воркер в
+    //kpi-report-sales/task-store): одно имя на все проходы — дочитка
+    //(delta), перечитка открытых (open-reload), полная (full-reload); вид
+    //прохода — в data.kind, один обработчик — одна задача за раз на инстанс
+    KPI_TASK_STORE_TASK = 'kpi-task-store-task',
     //запись KPI в Google-таблицу клиента (очередь KPI_GOOGLE_SHEET, воркер в
     //kpi-report-sales/kpi-sheet): одно имя на запись дней и снимок
     //«просрочено на конец дня»; вид задачи — в data.kind
