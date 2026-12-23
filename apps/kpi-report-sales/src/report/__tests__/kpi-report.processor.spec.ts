@@ -13,6 +13,10 @@ import type {
     CallingStatisticJob,
     ReportKpiJob,
 } from '../dto/report-kpi.job.dto';
+import {
+    MemoryReportWaiters,
+    notifierFor,
+} from './fixtures/report-waiters.fixture';
 
 const mockReportInit = jest.fn();
 const mockGenerateKpiReport = jest.fn();
@@ -69,8 +73,9 @@ const createProcessor = (recounting = false) => {
         ),
     };
     const taskStore = { begin: jest.fn() };
+    const waiters = new MemoryReportWaiters();
     const processor = new SalesKpiReportQueueProcessor(
-        ws as never,
+        notifierFor(ws, waiters),
         pbx as never,
         resultCache as never,
         dayStoreChecks as never,
@@ -90,6 +95,7 @@ const createProcessor = (recounting = false) => {
         dayStoreChecks,
         dayStore,
         taskStore,
+        waiters,
     };
 };
 

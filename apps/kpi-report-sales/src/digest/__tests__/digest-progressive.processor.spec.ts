@@ -11,6 +11,10 @@ import {
     digestFilters,
     mockVoxRows,
 } from './digest-use-case.fixture';
+import {
+    MemoryReportWaiters,
+    notifierFor,
+} from '../../report/__tests__/fixtures/report-waiters.fixture';
 
 // Окно «следующая часть успела» — 0: части, которые ждут таймера, «не
 // успевают», мгновенные (моки) — успевают.
@@ -87,8 +91,9 @@ function setup(options: { recountClickedOnTasks?: boolean } = {}) {
         supersedes: jest.fn(() => Promise.resolve(state.recount)),
     };
     const ws = { sendToClient: jest.fn() };
+    const waiters = new MemoryReportWaiters();
     const processor = new KpiDigestQueueProcessor(
-        ws as never,
+        notifierFor(ws, waiters),
         mocks.pbx as never,
         new ReportResultCacheService(appCache as never),
         new DigestPartitionCacheService(appCache as never),
@@ -97,6 +102,7 @@ function setup(options: { recountClickedOnTasks?: boolean } = {}) {
         undefined as never,
         recounts as never,
         { intervalOfDomain: jest.fn(() => Promise.resolve(0)) } as never,
+        undefined as never,
     );
     const job = (extra: Partial<KpiDigestJob> = {}) =>
         ({
@@ -124,7 +130,7 @@ function setup(options: { recountClickedOnTasks?: boolean } = {}) {
         (ws.sendToClient.mock.calls as [string, { event: string }][]).map(
             ([socket, message]) => `${socket} ${message.event}`,
         );
-    return { processor, job, ws, envelopes, events, state };
+    return { processor, job, ws, envelopes, events, state, waiters };
 }
 
 describe('KpiDigestQueueProcessor: дайджест по частям', () => {
@@ -165,6 +171,23 @@ describe('KpiDigestQueueProcessor: дайджест по частям', () => {
             presentations: 'pending',
         });
         expect(partial.data.data.summary.usersCount).toBeNull();
+    });
+
+    it('«готово» всем вкладкам: partial и done — всем сокетам, ждущим ключ; после итога набор пуст', async () => {
+        const { processor, job, events, waiters } = setup();
+        const at = { app: 'kpi-digest', domain: DOMAIN, resultKey: RESULT_KEY };
+        await waiters.add(at, 'socket-1');
+        await waiters.add(at, 'socket-2');
+
+        await processor.handleDigest(job({ progressive: true }));
+
+        expect(events()).toEqual([
+            'socket-1 kpi-report:digest:partial',
+            'socket-2 kpi-report:digest:partial',
+            'socket-1 kpi-report:digest:done',
+            'socket-2 kpi-report:digest:done',
+        ]);
+        expect([...waiters.of(at)]).toEqual([]);
     });
 
     it('без progressive (старый фронт) — ни конверта partial, ни WS partial: только итог', async () => {

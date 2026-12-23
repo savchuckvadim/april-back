@@ -7,6 +7,10 @@ import { KpiDigestRequestDto } from '../dto/digest-request.dto';
 import type { KpiDigestReportDto } from '../dto/digest-response.dto';
 import type { KpiDigestJob } from '../dto/digest.job.dto';
 import { DIGEST_DAY, digestFilters } from './digest-use-case.fixture';
+import {
+    MemoryReportWaiters,
+    notifierFor,
+} from '../../report/__tests__/fixtures/report-waiters.fixture';
 
 /**
  * Контроллер дайджеста по частям: конверт `partial` отдаётся только запросу
@@ -31,10 +35,12 @@ function setup(envelope: ReportResultEnvelope<KpiDigestReportDto> | null) {
         getEnvelope: jest.fn(() => Promise.resolve(envelope)),
         drop: jest.fn(() => Promise.resolve()),
     };
+    const waiters = new MemoryReportWaiters();
     const controller = new KpiDigestController(
         jobs as never,
         resultCache as never,
         {} as never,
+        notifierFor({ sendToClient: jest.fn() }, waiters),
     );
     const request = (extra: Partial<KpiDigestRequestDto> = {}) =>
         controller.getDigest({
@@ -43,7 +49,7 @@ function setup(envelope: ReportResultEnvelope<KpiDigestReportDto> | null) {
             socketId: 'socket-1',
             ...extra,
         });
-    return { jobs, resultCache, request };
+    return { jobs, resultCache, request, waiters };
 }
 
 const partialEnvelope: ReportResultEnvelope<KpiDigestReportDto> = {
@@ -107,6 +113,21 @@ describe('KpiDigestController: промежуточный конверт', () =>
             RESULT_KEY,
         );
         expect(resultCache.getEnvelope).not.toHaveBeenCalled();
+    });
+
+    it('«готово» всем вкладкам: сокет запроса без итога — в набор ждущих ключа; итог из кэша — без записи', async () => {
+        const at = { app: 'kpi-digest', domain: DOMAIN, resultKey: RESULT_KEY };
+        const waiting = setup(partialEnvelope);
+        await waiting.request({ progressive: true });
+        expect([...waiting.waiters.of(at)]).toEqual(['socket-1']);
+
+        const ready = setup({
+            status: 'ready',
+            data,
+            generatedAt: data.generatedAt,
+        });
+        await ready.request({ progressive: true });
+        expect(ready.waiters.add).not.toHaveBeenCalled();
     });
 });
 

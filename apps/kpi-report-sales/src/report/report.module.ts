@@ -16,6 +16,8 @@ import { ReportViewSettingsReader } from './services/report-view-settings.reader
 import { EventTagTitlesReader } from './services/event-tag-titles.reader';
 import { KpiReportQueueService } from './services/kpi-report-queue.service';
 import { ReportPlansAttacher } from './services/report-plans.attacher';
+import { ReportWaitersStore } from './services/report-waiters.store';
+import { ReportWaitersNotifier } from './services/report-waiters.notifier';
 import { PlanDaysModule } from '../plans/by-day/plan-days.module';
 import { KpiTaskStoreSourceModule } from '../task-store/source';
 
@@ -44,7 +46,8 @@ import { KpiTaskStoreSourceModule } from '../task-store/source';
         PBXModule,
         QueueModule,
         WsModule,
-        // Отметка «идёт пересчёт» (Redis) — «Пересчитать» без двойного расчёта.
+        // Отметка «идёт пересчёт» и сокеты, ждущие ключ (Redis) —
+        // «Пересчитать» без двойного расчёта, «готово» всем вкладкам.
         RedisModule,
         PortalAppSettingsModule,
         DayStoreCheckDispatchModule,
@@ -66,12 +69,16 @@ import { KpiTaskStoreSourceModule } from '../task-store/source';
         EventTagTitlesReader,
         ReportViewSettingsReader,
         ReportPlansAttacher,
+        ReportWaitersStore,
+        ReportWaitersNotifier,
     ],
     exports: [
         ReportResultCacheService,
         // «Пересчитать» без двойного расчёта — и у дневного дайджеста.
         ReportJobScheduler,
         ReportRecountMarkService,
+        // «Готово» всем вкладкам — и у дневного дайджеста.
+        ReportWaitersNotifier,
         ReportViewSettingsReader,
         EventTagTitlesReader,
     ],

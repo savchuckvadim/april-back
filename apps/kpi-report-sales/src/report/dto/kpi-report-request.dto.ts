@@ -150,4 +150,22 @@ export class ReportGetRequestDto {
     @IsOptional()
     @IsBoolean()
     forceRefresh?: boolean;
+
+    @ApiPropertyOptional({
+        description:
+            'Отчёт по частям (режим queue): клиент умеет показывать ' +
+            'предварительные цифры. Тогда, пока итог считается, может прийти ' +
+            'status partial — WS-событием kpi-report:partial и на повторный ' +
+            'POST: цифры хранилища на момент dataAsOf и/или без колонок из ' +
+            'pending (их число не показывать нулём). Итог, как раньше, — ' +
+            'kpi-report:done или status ready; опрос гасить только на нём. ' +
+            'Без флага (false) — только итог, пока он не готов, ответ ' +
+            'queued. На ключ кэша и дедупликацию задач не влияет.',
+        type: Boolean,
+        default: false,
+        example: true,
+    })
+    @IsOptional()
+    @IsBoolean()
+    progressive?: boolean;
 }

@@ -6,6 +6,7 @@ import type { GetCallingStatisticDto } from '../dto/calling-statistic.dto';
 import type { ReportGetRequestDto } from '../dto/kpi-report-request.dto';
 import { QueueNames } from '@/modules/queue/constants/queue-names.enum';
 import { JobNames } from '@/modules/queue/constants/job-names.enum';
+import { notifierFor } from './fixtures/report-waiters.fixture';
 
 const DOMAIN = 'example.bitrix24.ru';
 
@@ -90,6 +91,7 @@ const createController = (mocks: ReturnType<typeof createMocks>) =>
             mocks.viewSettings as never,
             mocks.dayStore as never,
             mocks.plans as never,
+            notifierFor({ sendToClient: jest.fn() }),
         ),
     );
 

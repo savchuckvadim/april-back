@@ -14,6 +14,10 @@ export type { ReportResultEnvelope } from './cache/report-result-cache.service';
 export { ReportJobScheduler } from './services/report-job.scheduler';
 export { ReportRecountMarkService } from './cache/report-recount-mark.service';
 export { ReportRecountGuard } from './queue/report-recount.guard';
+// «Готово» всем вкладкам: сокеты, ждущие ключ результата (Redis), — общее
+// с дневным дайджестом.
+export { ReportWaitersNotifier } from './services/report-waiters.notifier';
+export type { ReportWaitKey } from './services/report-waiters.store';
 export {
     buildReportUsersKey,
     buildKpiReportResultKey,

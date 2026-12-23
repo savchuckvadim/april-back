@@ -3,7 +3,6 @@ import { Logger } from '@nestjs/common';
 import { Job } from 'bull';
 import { QueueNames } from 'src/modules/queue/constants/queue-names.enum';
 import { JobNames } from 'src/modules/queue/constants/job-names.enum';
-import { WsService } from '@/core/ws';
 import {
     runAsAwaitedCallSource,
     runAsCallSource,
@@ -13,6 +12,8 @@ import {
     ReportRecountGuard,
     ReportRecountMarkService,
     ReportResultCacheService,
+    ReportWaitersNotifier,
+    type ReportWaitKey,
 } from '../../report';
 import { DigestPartitionCacheService } from '../cache/digest-partition-cache.service';
 import {
@@ -37,11 +38,18 @@ import { DigestTasksSettingsReader } from '../services/digest-tasks-settings.rea
 import { DigestUseCase } from '../use-cases/digest.use-case';
 import { KpiTaskStoreSource } from '../../task-store/source';
 
+/** Чей результат ждут сокеты: дайджест портала по ключу результата. */
+const waitKeyOf = (job: Job<KpiDigestJob>): ReportWaitKey => ({
+    app: KPI_DIGEST_CACHE_APP,
+    domain: job.data.domain,
+    resultKey: job.data.resultKey,
+});
+
 /**
  * Воркер дневного дайджеста (очередь SALES_KPI_REPORT, паттерн —
  * SalesKpiReportQueueProcessor). Весь compute здесь: bitrix per-job через
  * pbx.init(domain), результат пишется в кэш use-case'ом (write-through) и
- * уходит клиенту по WS на socketId.
+ * уходит по WS всем сокетам, ждущим ключ результата (`ReportWaitersNotifier`).
  *
  * «Пересчитать» — как у отчёта (`ReportRecountGuard`, защита всегда):
  * задача пересчёта продлевает и снимает свою отметку; обычная задача, по
@@ -51,7 +59,8 @@ import { KpiTaskStoreSource } from '../../task-store/source';
  *
  * Дайджест по частям (`progressive` в задаче): промежуточные ответы пишутся
  * конвертом `partial` (под той же защитой) и уходят WS
- * `kpi-report:digest:partial` на socketId запроса; `done` — только итог.
+ * `kpi-report:digest:partial` всем ждущим сокетам ключа; `done` — только
+ * итог.
  *
  * Ошибка: Bull ретраит (attempts/backoff из контроллера); на ФИНАЛЬНОЙ
  * попытке — error-конверт в кэш (короткий TTL: поллинг получает status
@@ -63,7 +72,7 @@ export class KpiDigestQueueProcessor {
     private readonly logger = new Logger(KpiDigestQueueProcessor.name);
 
     constructor(
-        private readonly ws: WsService,
+        private readonly waiters: ReportWaitersNotifier,
         private readonly pbx: PBXService,
         private readonly resultCache: ReportResultCacheService,
         private readonly partitionCache: DigestPartitionCacheService,
@@ -165,18 +174,21 @@ export class KpiDigestQueueProcessor {
                 // задачи клиенту не уходит.
                 onPartial: async report => {
                     if (await recount.supersedes()) return;
-                    this.notify(socketId, KPI_DIGEST_WS_EVENTS.PARTIAL, {
-                        requestKey,
-                        status: KPI_DIGEST_PARTIAL_STATUS,
-                        data: report,
+                    await this.waiters.progress(waitKeyOf(job), socketId, {
+                        event: KPI_DIGEST_WS_EVENTS.PARTIAL,
+                        data: {
+                            requestKey,
+                            status: KPI_DIGEST_PARTIAL_STATUS,
+                            data: report,
+                        },
                     });
                 },
             });
             if (await recount.superseded()) return;
             await recount.finish();
-            this.notify(socketId, KPI_DIGEST_WS_EVENTS.DONE, {
-                requestKey,
-                data,
+            await this.waiters.finish(waitKeyOf(job), socketId, {
+                event: KPI_DIGEST_WS_EVENTS.DONE,
+                data: { requestKey, data },
             });
         } catch (error) {
             // Остановлена «Пересчитать»: не сбой — без ретрая и error-конверта.
@@ -199,15 +211,6 @@ export class KpiDigestQueueProcessor {
             KPI_DIGEST_CACHE_APP,
             true,
         );
-    }
-
-    private notify(
-        socketId: string | undefined,
-        event: string,
-        data: unknown,
-    ): void {
-        if (!socketId) return;
-        this.ws.sendToClient(socketId, { event, data });
     }
 
     private async handleFailure(
@@ -234,9 +237,9 @@ export class KpiDigestQueueProcessor {
             message,
             KPI_DIGEST_RESULT_ERROR_TTL_SECONDS,
         );
-        this.notify(socketId, KPI_DIGEST_WS_EVENTS.ERROR, {
-            requestKey,
-            message,
+        await this.waiters.finish(waitKeyOf(job), socketId, {
+            event: KPI_DIGEST_WS_EVENTS.ERROR,
+            data: { requestKey, message },
         });
     }
 }

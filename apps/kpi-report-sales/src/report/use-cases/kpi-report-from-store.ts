@@ -14,6 +14,7 @@ import type { NormalizedReportPeriod } from '../../shared/lib/date-util';
 import type { BXUserDto } from '../dto/kpi-report-request.dto';
 import type { ReportColumnsPlan } from '../lib/report-columns-plan.util';
 import { buildReportRow } from '../lib/report-row.util';
+import type { KpiReportPartials } from './kpi-report-partials';
 
 /** Источник чисел из хранилища показателей по дням (DayStoreReportSource). */
 export interface KpiReportStorePort {
@@ -44,6 +45,12 @@ export interface KpiReportFromStoreInput {
      * параллельно с воротами и строками хранилища (`KpiTasksOverdueFlight`).
      */
     tasksOverdue: () => Promise<ReadonlyMap<string, number>>;
+    /**
+     * Промежуточные ответы расчёта (контракт partial): предварительные
+     * цифры — только через них, конвертом `partial`, никогда как итог.
+     * Выключены (`enabled` false) у клиента без `progressive`.
+     */
+    partials?: KpiReportPartials;
 }
 
 /**

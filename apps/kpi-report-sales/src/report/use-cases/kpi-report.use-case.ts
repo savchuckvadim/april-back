@@ -18,7 +18,10 @@ import {
     NormalizedReportPeriod,
 } from '../../shared/lib/date-util';
 import { ReportResultCacheService } from '../cache/report-result-cache.service';
-import { writeKpiReportResult } from '../cache/kpi-report-result.writer';
+import {
+    writeKpiReportResult,
+    type KpiReportResultTarget,
+} from '../cache/kpi-report-result.writer';
 import type { ReportResultSource } from '../cache/report-cache-ttl.util';
 import { KPI_REPORT_BATCH_CONTEXT } from '../constants/report-queue.const';
 import {
@@ -51,6 +54,8 @@ import {
     KpiReportFromStore,
     type KpiReportStorePort,
 } from './kpi-report-from-store';
+import { KpiReportPartials } from './kpi-report-partials';
+import type { KpiReportPartialListener } from '../types/kpi-report-partial.type';
 
 /** Что ещё считать (настройки вида отчёта портала, прочитаны вызывающим). */
 export type ReportKpiOptions = ReportViewOptions;
@@ -62,6 +67,12 @@ export interface KpiReportRequest {
     dayStore?: boolean;
     /** Сколько ждать идущую дочитку; не задано — коротко (HTTP). */
     topUpWait?: DayStoreGateWait;
+    /**
+     * Клиент показывает промежуточные ответы (`progressive` задачи): сюда —
+     * предварительные цифры после записи конверта `partial`. Не задан —
+     * только итог, как раньше.
+     */
+    onPartial?: KpiReportPartialListener;
 }
 
 /**
@@ -84,6 +95,9 @@ export interface KpiReportRequest {
  * можно верить (`KpiReportFromStore`), иначе — как раньше. Самопроверка
  * store не передаёт. «Просрочено (задачи)» — из хранилища задач по режиму
  * портала (`taskStore` передан, `KpiTasksOverdueReads`), иначе из Битрикса.
+ * Отчёт по частям (`onPartial` запроса): предварительные цифры пути
+ * хранилища — только через `KpiReportPartials` (конверт `partial`), итог —
+ * как раньше.
  * НЕ Injectable: `new` + init(...) per-domain.
  */
 export class ReportKpiUseCase {
@@ -174,6 +188,17 @@ export class ReportKpiUseCase {
                       forceRefresh: request.forceRefresh === true,
                       topUpWait: request.topUpWait,
                       tasksOverdue: () => overdue.start(),
+                      // Промежуточные ответы пути хранилища: тем же кэшем
+                      // и в тот же ключ, что итог из хранилища.
+                      partials: new KpiReportPartials(
+                          this.cache,
+                          this.targetOf(period, departament, {
+                              dayStore,
+                              fromStore: true,
+                          }),
+                          request.onPartial,
+                          this.logger,
+                      ),
                   })
                 : null;
         if (stored) {
@@ -322,6 +347,16 @@ export class ReportKpiUseCase {
         };
     }
 
+    /** Куда пишется результат расчёта (итог и промежуточные). */
+    private targetOf(
+        period: NormalizedReportPeriod,
+        departament: BXUserDto[],
+        source: ReportResultSource,
+    ): KpiReportResultTarget {
+        const { domain, view } = this;
+        return { domain, view, period, departament, source };
+    }
+
     /** Write-through конверта результата (воркер, легаси-sync, снапшот). */
     private async writeCache(
         period: NormalizedReportPeriod,
@@ -330,10 +365,9 @@ export class ReportKpiUseCase {
         source: ReportResultSource,
     ): Promise<void> {
         if (!this.cache) return;
-        const { domain, view } = this;
         await writeKpiReportResult(
             this.cache,
-            { domain, view, period, departament, source },
+            this.targetOf(period, departament, source),
             report,
         );
     }

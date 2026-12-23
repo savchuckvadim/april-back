@@ -175,9 +175,14 @@ export const KPI_CLOSED_PERIOD_TTL_SECONDS = 180 * 24 * 3600;
 /** TTL error-конверта: ломает вечный queued у поллинга, гасит crash-loop. */
 export const KPI_RESULT_ERROR_TTL_SECONDS = 120;
 
-/** События WS (kpi-report:done — имя, исторически ожидаемое фронтом). */
+/**
+ * События WS (kpi-report:done — имя, исторически ожидаемое фронтом).
+ * kpi-report:partial — промежуточный ответ отчёта (только задаче с
+ * `progressive`): тело как у done, плюс status, dataAsOf и pending.
+ */
 export const KPI_REPORT_WS_EVENTS = {
     REPORT_DONE: 'kpi-report:done',
+    REPORT_PARTIAL: 'kpi-report:partial',
     REPORT_ERROR: 'kpi-report:error',
     CALLING_DONE: 'kpi-report:calling-statistic:done',
     CALLING_ERROR: 'kpi-report:calling-statistic:error',
@@ -232,3 +237,19 @@ export const REPORT_RECOUNT_MARK_TTL_MS =
     KPI_JOB_ATTEMPTS *
     (REPORT_RECOUNT_COMPUTE_MAX_MS + KPI_JOB_BACKOFF_DELAY_MS);
 export const REPORT_RECOUNT_GENERATION_TTL_MS = 2 * REPORT_RECOUNT_MARK_TTL_MS;
+
+/**
+ * Набор сокетов, ждущих результат ключа (отчёт, звонки, дайджест): одинаковые
+ * запросы схлопываются в одну задачу, а «готово» нужно всем вкладкам.
+ * Сортированное множество Redis (общее для всех узлов): член — id сокета,
+ * вес — когда он перестаёт считаться ждущим. Ключ —
+ * `<приставка>:<пространство кэша>:<портал>:<ключ результата>`.
+ */
+export const REPORT_WAITERS_PREFIX = 'kpi-report:waiters' as const;
+
+/**
+ * Сколько сокет считается ждущим после запроса: на все попытки задачи
+ * (расчёт и пауза повтора), как отметка пересчёта. Каждый опрос того же
+ * сокета продлевает срок.
+ */
+export const REPORT_WAITERS_TTL_MS = REPORT_RECOUNT_MARK_TTL_MS;
