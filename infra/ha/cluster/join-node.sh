@@ -151,7 +151,7 @@ if [ "$VOTER" = 1 ]; then
 elif docker compose -p cluster run --rm --no-deps -T --entrypoint test mysql-router -f /router/mysqlrouter.conf 2>/dev/null; then
     echo "Router уже настроен — пропускаю bootstrap-router.sh"
 else
-    ./bootstrap-router.sh "$VIA"
+    bash ./bootstrap-router.sh "$VIA"
 fi
 show_status "$VIA"
 [ "$VOTER" = 1 ] || echo "Дальше (README): бэк — node/deploy-back.sh, затем фронт, nginx и DNS; вес узла — setInstanceOption(..., 'memberWeight', N)."

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Сертификат Let's Encrypt на все домены из таблицы, проверка DNS-01 через Yandex Cloud DNS (acme.sh).
-# Запускается на узле от root. Повторный запуск безопасен: пока сертификат свежий и список доменов
+# Сертификат Let's Encrypt на все имена из таблиц (включая alias=), проверка DNS-01 через Yandex Cloud DNS (acme.sh).
+# Запускается на узле от root. Повторный запуск безопасен: пока сертификат свежий и список имён
 # не менялся, ничего не выпускается.
 #
 #   cert.sh issue     поставить acme.sh, выпустить (или перевыпустить при смене списка доменов)
@@ -45,13 +45,13 @@ install_acme() {
 }
 
 # Перевыпуск нужен, если список доменов изменился: acme.sh сам сравнивает не всегда, поэтому помним сами
-domains_hash() { printf '%s\n' "${D_NAME[@]}" | sort | sha256sum | cut -d' ' -f1; }
+domains_hash() { printf '%s\n' "${CERT_NAMES[@]}" | sort | sha256sum | cut -d' ' -f1; }
 
 issue() {
-    load_domains
+    load_sites
     install_acme
     local args=() d force=() rc=0
-    for d in "${D_NAME[@]}"; do args+=(-d "$d"); done
+    for d in "${CERT_NAMES[@]}"; do args+=(-d "$d"); done
     if [ ! -f "$HASH_FILE" ] || [ "$(cat "$HASH_FILE")" != "$(domains_hash)" ]; then
         force=(--force); echo "список доменов новый или изменился — выпускаю заново"
     fi
@@ -60,12 +60,12 @@ issue() {
     # код 2 у acme.sh — «пока не пора продлевать», это не ошибка
     [ "$rc" = 0 ] || [ "$rc" = 2 ] || die "acme.sh не выпустил сертификат (код $rc) — см. вывод выше"
     install -d -m 700 "$CERT_DIR"
-    "$ACME" --home "$ACME_HOME" --install-cert --ecc -d "${D_NAME[0]}" \
+    "$ACME" --home "$ACME_HOME" --install-cert --ecc -d "${CERT_NAMES[0]}" \
         --fullchain-file "$CERT_FULLCHAIN" --key-file "$CERT_KEY" \
-        --reloadcmd "$SELF_DIR/render.sh"
+        --reloadcmd "bash $SELF_DIR/render.sh"
     chmod 600 "$CERT_KEY"
     domains_hash > "$HASH_FILE"
-    echo "сертификат на ${#D_NAME[@]} доменов лежит в $CERT_DIR"
+    echo "сертификат на ${#CERT_NAMES[@]} имён лежит в $CERT_DIR"
 }
 
 renew() {

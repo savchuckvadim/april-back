@@ -102,8 +102,8 @@ groups:
             Запаса нет: следующий отказ остановит запись. Узел обычно возвращается сам (autoRejoin). Не вернулся за 5 минут — rejoinInstance
             или замена узла по регламенту.
 
-      - uid: ha-mysql-voter-primary
-        title: MySQL — главным стал голосующий узел
+      - uid: ha-mysql-primary-not-preferred
+        title: MySQL — главный не на предпочтительном узле
         condition: B
         data:
           - refId: A
@@ -111,11 +111,13 @@ groups:
             datasourceUid: prometheus
             model:
               refId: A
-              # Узел с весом 0 (голосующий) открыт на запись — значит, главный сейчас он.
-              # У реплики и у узла вне группы super_read_only = 1; у полных узлов вес 50.
+              # Главный (открыт на запись, super_read_only = 0) стоит на узле, у которого вес меньше
+              # наибольшего в группе. Вес задаёт join-node.sh --weight: наибольший — у узла с самым
+              # быстрым диском. Веса равны — тревога не срабатывает никогда (предпочтения нет).
               expr: >-
-                max by (node) (mysql_global_variables_group_replication_member_weight == bool 0)
-                * on (node) max by (node) (mysql_global_variables_super_read_only == bool 0)
+                max by (node) (mysql_global_variables_super_read_only == bool 0)
+                * on (node) (max by (node) (mysql_global_variables_group_replication_member_weight)
+                < bool scalar(max(mysql_global_variables_group_replication_member_weight)))
               instant: true
               range: false
           - refId: B
@@ -129,13 +131,14 @@ groups:
                 - evaluator: {type: gt, params: [0]}
         noDataState: OK
         execErrState: KeepLast
-        for: 30s
+        for: 30m
         labels: {kind: warn}
         annotations:
           summary: '{{ $labels.node }}'
           description: >-
-            Приложения работают, но вся запись идёт через маленький сервер. Сам главный обратно не перейдёт: в тихое время
-            вернуть его на полный узел — setPrimaryInstance (infra/ha/README.md, «Голосующий узел»).
+            Приложения работают, но главный узел базы сейчас на сервере с более медленным диском.
+            Сам главный обратно не перейдёт: в тихое время вернуть его на узел с наибольшим весом —
+            setPrimaryInstance (infra/ha/README.md).
 
       - uid: ha-redis-primary-changed
         title: Redis — сменился главный
