@@ -1,6 +1,7 @@
 import {
     CALL_CLASS,
     getCallContext,
+    isAwaitedByPerson,
     runAsAwaitedCallSource,
     runAsCallSource,
     runAsInteractive,
@@ -59,5 +60,41 @@ describe('runAsAwaitedCallSource — работа, результат котор
 
         expect(nested.awaitedByPerson).toBeUndefined();
         expect(nested.operation).toBe('Отчёт');
+    });
+});
+
+describe('isAwaitedByPerson — ждёт ли результат человек', () => {
+    it('интерактив и фон с признаком — да; обычный фон и работа без разметки — нет', () => {
+        expect(runAsInteractive('GET /card', () => isAwaitedByPerson())).toBe(
+            true,
+        );
+        expect(
+            runAsAwaitedCallSource('queue:kpi-report', undefined, () =>
+                isAwaitedByPerson(),
+            ),
+        ).toBe(true);
+        expect(
+            runAsCallSource('cron:digest', undefined, () =>
+                isAwaitedByPerson(),
+            ),
+        ).toBe(false);
+        expect(isAwaitedByPerson()).toBe(false);
+    });
+
+    it('принимает и явный контекст', () => {
+        expect(
+            isAwaitedByPerson({
+                callClass: CALL_CLASS.background,
+                source: 'queue',
+                awaitedByPerson: true,
+            }),
+        ).toBe(true);
+        expect(
+            isAwaitedByPerson({
+                callClass: CALL_CLASS.background,
+                source: 'queue',
+                awaitedByPerson: false,
+            }),
+        ).toBe(false);
     });
 });

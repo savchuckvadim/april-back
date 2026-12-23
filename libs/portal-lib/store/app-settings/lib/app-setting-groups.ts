@@ -121,8 +121,9 @@ export const PORTAL_APP_SETTING_GROUPS = {
     portal_bitrix_limits: {
         title: 'Лимиты запросов к Битрикс24',
         description:
-            'Очередь запросов к порталу: тариф, доля для фоновых задач и ' +
-            'сколько ждать. Защищает портал от перегрузки нашими запросами.',
+            'Очередь запросов к порталу: тариф, доля для фоновых задач, ' +
+            'сколько ждать и тяжёлый фон по одному запросу. Защищает портал ' +
+            'от перегрузки нашими запросами.',
         links: [],
     },
     support_monitor: {
@@ -404,6 +405,15 @@ export const PORTAL_APP_SETTING_GROUPS = {
             'задачу ему).',
         links: [LINK.dealFields],
     },
+    pozvon: {
+        title: 'Прозвон роботом',
+        description:
+            'Обзвон роботом автодозвона (gsr, «Бот Манго»): в какую стадию ' +
+            'вести сделку, чтобы робот начал звонить, через какую стадию ' +
+            'перезапускать его, каких клиентов не трогать и включена ли ' +
+            'подстраховка недошедших запусков.',
+        links: [LINK.dealFields],
+    },
     xo_rescue: {
         title: 'Подстраховка ХО',
         description:
@@ -566,6 +576,8 @@ const GROUP_RULES: Record<EnumPortalAppCode, readonly GroupRule[]> = {
             prefixes: ['report_takeover_', 'xo_start_bot_'],
         },
         { group: 'base_deal', prefixes: ['base_deal_'] },
+        // Раньше общего xo_start_: первое совпавшее правило решает.
+        { group: 'pozvon', prefixes: ['xo_start_pozvon_'] },
         { group: 'xo_start', prefixes: ['xo_start_'] },
         { group: 'tmc_approval_rescue', prefixes: ['tmc_approval_rescue_'] },
         { group: 'lead_sla', prefixes: ['lead_intake_sla_'] },

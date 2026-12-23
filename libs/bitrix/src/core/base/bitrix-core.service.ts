@@ -44,6 +44,15 @@ import {
 } from './bitrix-retry.util';
 import { BitrixFailureReporter } from '../failure/bitrix-failure.reporter';
 import { markBitrixFailureReported } from '../failure/bitrix-failure-record.util';
+import type {
+    BitrixLanePass,
+    BitrixPortalLaneService,
+} from '../lane/bitrix-portal-lane.service';
+import { usesBitrixPortalLane } from '../lane/bitrix-portal-lane.config';
+import {
+    BitrixOperationLimitAttempt,
+    BitrixOperationLimitPolicy,
+} from '../operation-limit/bitrix-operation-limit.policy';
 
 export { TRANSIENT_BITRIX_STATUSES } from './bitrix-retry.util';
 
@@ -64,6 +73,8 @@ export class BitrixCore {
     protected readonly axiosInstance: AxiosInstance;
     /** Подпись тревог («Где», «Команды») и журнал окончательных сбоев. */
     protected readonly failures = new BitrixFailureReporter(this);
+    /** Лимит времени метода (OPERATION_TIME_LIMIT) — см. core/operation-limit. */
+    protected readonly operationLimit = new BitrixOperationLimitPolicy(this);
 
     public domain = '';
     public apiKey = '';
@@ -80,6 +91,8 @@ export class BitrixCore {
         private readonly rateLimiter: BitrixRateLimiterService,
         // Лимит портала из его настроек (тариф, доля фона, ожидание).
         private readonly rateLimit?: BitrixRateLimitOverrides,
+        // Место фона портала: тяжёлый фон по одному, человек — сразу.
+        private readonly lane?: BitrixPortalLaneService,
     ) {
         this.semaphore = new Semaphore(10);
         this.domain = domain;
@@ -148,10 +161,15 @@ export class BitrixCore {
      * повторов — тоже (`requestRetries` контекста; явный `retries` главнее):
      * необязательное чтение не держит отчёт повторами.
      *
-     * Каждая попытка заново проходит ограничитель и семафор. Слот семафора
-     * освобождается ДО паузы перед повтором: раньше повтор вызывался
+     * Каждая попытка заново проходит ограничитель, место фона портала (если
+     * оно включено, см. core/lane) и семафор. Слот семафора и место фона
+     * освобождаются ДО паузы перед повтором: раньше повтор вызывался
      * рекурсивно изнутри catch и держал 2–3 слота сразу, а десять
      * одновременных повторов на одном экземпляре блокировали друг друга.
+     *
+     * Лимит времени метода (OPERATION_TIME_LIMIT, в том числе у всех команд
+     * пачки) — свой вид сбоя, см. core/operation-limit. Ждать сброса окна
+     * фон может только на портале с местом фона и один раз на вызов.
      */
     public async request<T = any>(
         method: string,
@@ -168,6 +186,16 @@ export class BitrixCore {
         let retriesLeft = explicitRetries ?? profile.retries;
         let totalAttempts = retriesLeft + 1;
         let attempt = 0;
+        /** Пауза до сброса лимита времени метода — одна на вызов. */
+        let waitedForReset = false;
+        const limitAttempt = (): BitrixOperationLimitAttempt => ({
+            context,
+            retriesLeft,
+            // Ждать сброса и отказывать пачке — только на портале с местом
+            // фона; без настройки поведение прежнее (задача 9).
+            enabled: this.rateLimit?.backgroundLaneEnabled === true,
+            waitedForReset,
+        });
 
         for (;;) {
             attempt += 1;
@@ -176,6 +204,17 @@ export class BitrixCore {
                 context,
                 this.rateLimit,
             );
+            // Место фона — ПОСЛЕ слота ограничителя (фон ждёт слот до 10
+            // минут и не должен всё это время держать портал). Выключено на
+            // портале или метод лёгкий — шага нет вовсе, как раньше.
+            const lanePass: BitrixLanePass | null =
+                this.lane && usesBitrixPortalLane(method, this.rateLimit)
+                    ? await this.lane.enter({
+                          domain: this.domain,
+                          context,
+                          timeoutMs,
+                      })
+                    : null;
             await this.semaphore.acquire();
 
             const startedAt = Date.now();
@@ -196,9 +235,31 @@ export class BitrixCore {
                 failure = error;
             } finally {
                 this.semaphore.release();
+                // Как слот семафора: до паузы фона и до паузы перед повтором.
+                if (lanePass) await lanePass.release();
             }
 
             if (response) {
+                this.operationLimit.noteResponse(method, data, response.data);
+                // Все команды пачки отказаны по лимиту времени метода: фон
+                // ждёт сброса окна и повторяет пачку целиком, нельзя ждать —
+                // отказ вместо тихого пустого ответа.
+                const blocked = this.operationLimit.blockedBatch(
+                    method,
+                    data,
+                    response.data,
+                    limitAttempt(),
+                );
+                if (blocked) {
+                    if (blocked.pauseMs === null) {
+                        noteBitrixCallMethod(blocked.error, method);
+                        throw blocked.error;
+                    }
+                    retriesLeft -= 1;
+                    waitedForReset = true;
+                    await delay(blocked.pauseMs);
+                    continue;
+                }
                 // Слот семафора уже свободен: пауза тяжёлого фона не держит
                 // остальные запросы этого экземпляра.
                 if (context.callClass === BITRIX_CALL_CLASS.background) {
@@ -228,6 +289,14 @@ export class BitrixCore {
                     : BITRIX_REQUEST_RESULT.error,
                 startedAt,
             );
+            // Лимит времени метода: своя ошибка с текстом для людей и своя
+            // пауза — до сброса окна (только фону) или без повтора.
+            const busy = this.operationLimit.onFailure(
+                method,
+                failure,
+                limitAttempt(),
+            );
+            if (busy) failure = busy.error;
             /*
              * Сбой 5xx («Internal server error» облака) живёт всплесками по
              * несколько минут, поэтому попыток у него БОЛЬШЕ, чем у прочих
@@ -247,20 +316,26 @@ export class BitrixCore {
                 retriesLeft += transientTotal - totalAttempts;
                 totalAttempts = transientTotal;
             }
-            const pauseMs = this.resolveRetryPause(
-                failure,
-                method,
-                retriesLeft,
-                profile,
-                attempt,
-            );
+            const pauseMs = busy
+                ? busy.pauseMs
+                : this.resolveRetryPause(
+                      failure,
+                      method,
+                      retriesLeft,
+                      profile,
+                      attempt,
+                  );
             // Тревога — на каждую попытку, с пометкой «будет повтор» или
-            // «попытки исчерпаны» (решение владельца 10.11.2026).
+            // «попытки исчерпаны» (решение владельца 10.11.2026). Лимит
+            // времени без повтора — без пометки: текст ошибки сам говорит
+            // «повторите позже».
             this.reportError(failure, method, data, {
                 attempt,
                 total: totalAttempts,
                 retryInMs: pauseMs,
-                retryable: bitrixRetryKind(failure) !== null,
+                retryable: busy
+                    ? pauseMs !== null
+                    : bitrixRetryKind(failure) !== null,
             });
             if (pauseMs === null) {
                 // код выше узнаёт по метке, что ошибка из вызова Битрикса и
@@ -270,6 +345,7 @@ export class BitrixCore {
             }
 
             retriesLeft -= 1;
+            if (busy) waitedForReset = true;
             await delay(pauseMs);
         }
     }

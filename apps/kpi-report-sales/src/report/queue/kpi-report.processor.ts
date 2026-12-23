@@ -3,7 +3,10 @@ import { Logger } from '@nestjs/common';
 import { Job } from 'bull';
 import { QueueNames } from 'src/modules/queue/constants/queue-names.enum';
 import { JobNames } from 'src/modules/queue/constants/job-names.enum';
-import { runAsAwaitedCallSource } from '@lib/core/call-context';
+import {
+    annotateCallContext,
+    runAsAwaitedCallSource,
+} from '@lib/core/call-context';
 import { PBXService } from '@/modules/pbx';
 import { ReportKpiUseCase } from '../use-cases/kpi-report.use-case';
 import { CallingStatisticUseCase } from '../use-cases/kpi-calling-statistic.use-case';
@@ -98,7 +101,10 @@ export class SalesKpiReportQueueProcessor {
         return runAsAwaitedCallSource(
             KPI_REPORT_CALL_SOURCES.report,
             KPI_REPORT_CALL_OPERATIONS.report,
-            () => this.generateReport(job),
+            () => {
+                annotateCallContext({ domain: job.data.domain });
+                return this.generateReport(job);
+            },
         );
     }
 
@@ -178,7 +184,10 @@ export class SalesKpiReportQueueProcessor {
         return runAsAwaitedCallSource(
             KPI_REPORT_CALL_SOURCES.calling,
             KPI_REPORT_CALL_OPERATIONS.calling,
-            () => this.generateCallingStatistic(job),
+            () => {
+                annotateCallContext({ domain: job.data.domain });
+                return this.generateCallingStatistic(job);
+            },
         );
     }
 

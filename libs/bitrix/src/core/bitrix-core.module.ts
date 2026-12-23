@@ -6,6 +6,9 @@ import { TelegramModule } from '@lib/telegram/telegram.module';
 import { HttpModule } from '@nestjs/axios';
 import { BitrixApiFactoryService } from './queue/bitrix-api.factory.service';
 import { BitrixRateLimiterService } from './rate-limit/bitrix-rate-limiter.service';
+import { BitrixPortalLaneService } from './lane/bitrix-portal-lane.service';
+import { BitrixLaneStore } from './lane/bitrix-lane.store';
+import { RedisBitrixLaneStore } from './lane/redis-bitrix-lane.store';
 
 @Module({
     imports: [
@@ -15,7 +18,13 @@ import { BitrixRateLimiterService } from './rate-limit/bitrix-rate-limiter.servi
         HttpModule,
         // BitrixSetupAppModule,
     ],
-    providers: [BitrixApiFactoryService, BitrixRateLimiterService],
+    providers: [
+        BitrixApiFactoryService,
+        BitrixRateLimiterService,
+        // Место фона портала: порт хранилища — Redis.
+        { provide: BitrixLaneStore, useClass: RedisBitrixLaneStore },
+        BitrixPortalLaneService,
+    ],
     exports: [BitrixApiFactoryService],
     //     // {
     //     //     provide: BitrixAuthService,

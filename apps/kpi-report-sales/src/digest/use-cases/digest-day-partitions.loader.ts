@@ -15,6 +15,10 @@ import {
     KPI_DIGEST_SOURCES,
     type KpiDigestSource,
 } from '../constants/digest.const';
+import {
+    KPI_DIGEST_PRESENTATIONS_MODE,
+    type KpiDigestPresentationsMode,
+} from '../constants/digest-presentations-mode.const';
 import type { DigestDealFields } from '../lib/digest-deal-fields.util';
 import {
     runDigestDirectly,
@@ -111,6 +115,11 @@ export interface DigestDayPresentations {
     ms: number;
     /** Замер сборки; партиция из кэша (или сбой) — null. */
     stats: DigestPresentationsStats | null;
+    /**
+     * По требованию (`onDemand`) готовых в кэше не было — не считались
+     * (value — null, раздел `deferred`); нет — посчитаны или взяты из кэша.
+     */
+    deferred?: boolean;
 }
 
 /** Все партиции дня из основы и презентаций. */
@@ -128,6 +137,7 @@ export function withDigestPresentations(
             ...base.timings,
             presentationsMs: presentations.ms,
             presentationsStats: presentations.stats,
+            ...(presentations.deferred ? { presentationsDeferred: true } : {}),
         },
     };
 }
@@ -257,22 +267,26 @@ export class DigestDayPartitionsLoader {
     /**
      * Презентации и продажи дня (часть C, последняя) — fail-open:
      * недоступные сделки не должны прятать события дня (warning + null).
+     * `onDemand` — только готовая из кэша, иначе не считаются (`deferred`);
+     * по умолчанию (фон готовой копии, `load`) — `now`: из кэша или сборка.
      */
     async loadPresentations(
         date: IsoDate,
         options: GenerateOptions,
         warnings: string[],
+        mode: KpiDigestPresentationsMode = KPI_DIGEST_PRESENTATIONS_MODE.now,
     ): Promise<DigestDayPresentations> {
         const presentationsMs = stopwatch();
-        const presentations = await this.presentations(
-            this.spec(
-                date,
-                options,
-                buildDigestPresentationsKey(date),
-                KPI_DIGEST_CACHE_GROUPS.PRESENTATIONS,
-            ),
-            warnings,
+        const spec = this.spec(
+            date,
+            options,
+            buildDigestPresentationsKey(date),
+            KPI_DIGEST_CACHE_GROUPS.PRESENTATIONS,
         );
+        const presentations =
+            mode === KPI_DIGEST_PRESENTATIONS_MODE.onDemand
+                ? await this.readyPresentations(spec)
+                : await this.presentations(spec, warnings);
         return { ...presentations, ms: presentationsMs() };
     }
 
@@ -402,6 +416,28 @@ export class DigestDayPartitionsLoader {
                 stats: null,
             };
         }
+    }
+
+    /**
+     * По требованию: готовая партиция из кэша (тот же порог свежести, что у
+     * сборки) как есть; нет её или кэш недоступен — не считаем, `deferred`.
+     */
+    private async readyPresentations(
+        spec: PartitionSpec,
+    ): Promise<Omit<DigestDayPresentations, 'ms'>> {
+        try {
+            const hit = await this.cached<DigestPresentationsPartition>(spec);
+            if (hit) return { ...hit, stats: null };
+        } catch (error) {
+            this.fail('готовые презентации', spec.date, error);
+        }
+        // Битрикс и хранилище не читались.
+        return {
+            value: null,
+            source: KPI_DIGEST_SOURCES.cache,
+            stats: null,
+            deferred: true,
+        };
     }
 
     /** Сбой fail-open партиции: warn в журнал, текст — для предупреждения. */

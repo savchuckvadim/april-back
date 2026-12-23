@@ -16,6 +16,8 @@ import { SettingsLoader } from '../domain/loaders/settings.loader';
 import { AiSnapshotJobData } from '../dto/ai-snapshot.dto';
 import { dueLocalClock } from './local-hour.util';
 import { CronOncePerCluster } from '@lib/core/schedule';
+import { KPI_WORK } from '../../shared/constants/kpi-work.const';
+import { KpiCallSource } from '../../shared/lib/kpi-call-source.decorator';
 
 /** jobId снапшот-джобы: дедуп по виду, домену и месяцу запуска. */
 export function buildSnapshotJobId(
@@ -50,6 +52,7 @@ export class AiAnalyticsAuditScheduler {
 
     @CronOncePerCluster('ai-analytics-audit')
     @Cron(AI_ANALYTICS_AUDIT_CRON)
+    @KpiCallSource(KPI_WORK.aiAudit)
     async tick(): Promise<void> {
         await this.dispatchAll();
     }

@@ -31,7 +31,8 @@ tar -C "$TMP" -czf - infra | ssh -o BatchMode=yes "$HOST" 'set -e
     rm -rf /opt/april/back/infra && mv /opt/april/back/infra.new /opt/april/back/infra
     # cluster: файлы из репозитория обновляются, .env узла остаётся
     cp -a /opt/april/back/infra/ha/cluster/. /opt/april/cluster/
-    chmod +x /opt/april/cluster/*.sh
+    # бит исполнения из git с Windows приезжает не у всех скриптов
+    find /opt/april/cluster /opt/april/back/infra -name "*.sh" -exec chmod +x {} +
     docker network inspect april >/dev/null 2>&1 || docker network create april >/dev/null
     echo "готово: /opt/april/cluster, /opt/april/back/infra; сеть april есть"
     [ -f /opt/april/cluster/.env ] || echo "ДАЛЬШЕ: /opt/april/cluster/.env по .env.example (права 600), затем README «Узел: первый запуск»"'

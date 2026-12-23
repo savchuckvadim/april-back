@@ -14,6 +14,8 @@ import {
 import { ClosedSalesUseCase } from '../domain/use-cases/closed-sales.use-case';
 import { HotClientsUseCase } from '../domain/use-cases/hot-clients.use-case';
 import { EventTagTitlesReader } from '../../report/services/event-tag-titles.reader';
+import { KPI_WORK } from '../../shared/constants/kpi-work.const';
+import { KpiCallSource } from '../../shared/lib/kpi-call-source.decorator';
 
 /**
  * Воркер финансовой аналитики отдела продаж. Третий процессор на очереди
@@ -34,6 +36,7 @@ export class SalesFinanceQueueProcessor {
     ) {}
 
     @Process(JobNames.SALES_FINANCE_CLOSED_SALES)
+    @KpiCallSource(KPI_WORK.salesFinanceClosed)
     async handleClosedSales(job: Job<ClosedSalesJobData>): Promise<void> {
         const { socketId, domain } = job.data;
         this.logger.log(`SALES_FINANCE_CLOSED_SALES: ${domain}`);
@@ -59,6 +62,7 @@ export class SalesFinanceQueueProcessor {
     }
 
     @Process(JobNames.SALES_FINANCE_HOT_CLIENTS)
+    @KpiCallSource(KPI_WORK.salesFinanceHot)
     async handleHotClients(job: Job<HotClientsJobData>): Promise<void> {
         const { socketId, domain } = job.data;
         this.logger.log(`SALES_FINANCE_HOT_CLIENTS: ${domain}`);

@@ -1,5 +1,6 @@
 # Compose-проект «cluster» одного узла: MySQL (узел InnoDB Cluster), MySQL Router,
-# Redis и Sentinel. Одинаковый на всех трёх узлах; своё у узла — только в .env.
+# Redis и Sentinel. Одинаковый на всех полных узлах; своё у узла — только в .env.
+# Голосующий узел (только MySQL и Sentinel) берёт сервисы отсюда через compose.voter.yml.
 # Сборка кластера и порядок первого запуска — infra/ha/README.md.
 #
 # Сеть. MySQL, Redis и Sentinel работают в сети хоста (network_mode: host):
@@ -91,6 +92,33 @@ services:
       interval: 10s
       timeout: 3s
       retries: 3
+
+  # Сборщики метрик для Prometheus на сервере мониторинга (infra/ha/monitoring). Слушают только
+  # адрес WireGuard — снаружи не видны. Пользователь exporter в базе создаётся один раз
+  # (README, «Сервер мониторинга»); по его данным считается состав группы и кто главный.
+  mysqld-exporter:
+    image: mirror.gcr.io/prom/mysqld-exporter:v0.17.2
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      MYSQLD_EXPORTER_PASSWORD: ${MYSQL_EXPORTER_PASSWORD:?задай в .env}
+    command:
+      - --web.listen-address=${WG_IP}:9104
+      - --mysqld.address=127.0.0.1:3306
+      - --mysqld.username=exporter
+      - --collect.perf_schema.replication_group_members
+      - --collect.perf_schema.replication_group_member_stats
+    mem_limit: 128m
+
+  redis-exporter:
+    image: mirror.gcr.io/oliver006/redis_exporter:v1.76.0
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      REDIS_ADDR: redis://127.0.0.1:6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+      REDIS_EXPORTER_WEB_LISTEN_ADDRESS: ${WG_IP}:9121
+    mem_limit: 128m
 
 networks:
   april:

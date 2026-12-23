@@ -10,6 +10,7 @@ import { formatRu } from '@lib/shared/lib/date/format-ru';
 import dayjs from 'dayjs';
 import customParseFormat from 'dayjs/plugin/customParseFormat';
 import localizedFormat from 'dayjs/plugin/localizedFormat';
+import { roundMoney } from '../../../document-generate/lib/money.util';
 import { formatRuble } from '../../../document-generate/lib/rubles.util';
 import { ClientTypeEnum } from '../../../document-generate/type/client.type';
 import {
@@ -265,22 +266,25 @@ export class SupplyReportDataService {
     }
 
     /**
-     * Вычисляет итоговые суммы
+     * Вычисляет итоговые суммы. Сумма строк округляется до копеек и после
+     * сложения: копеечные слагаемые дают хвост плавающей точки
+     * (21604.8 + 43209.6 = 64814.399999999994), а он печатается в отчёте.
      */
     private calculateTotals(
         arows: ProductRowDto[],
         total: ProductRowDto | undefined,
     ): { totalSum: number; totalMonth: number; quantity: number } {
-        let totalSum = 0;
+        let sum = 0;
 
         for (const arow of arows) {
-            totalSum += Math.round((arow.price?.sum || 0) * 100) / 100;
+            sum += roundMoney(Number(arow.price?.sum) || 0);
         }
 
+        const totalSum = roundMoney(sum);
         const quantity =
             (total?.product?.contractCoefficient || 1) *
             (total?.price?.quantity || 1);
-        const totalMonth = Math.round((totalSum / quantity) * 100) / 100;
+        const totalMonth = roundMoney(totalSum / quantity);
 
         return { totalSum, totalMonth, quantity };
     }
@@ -655,11 +659,7 @@ export class SupplyReportDataService {
 
         const contractSum = toMoneyString(total.price?.sum);
         const totalSumMonth = toMoneyString(
-            Math.round(
-                ((Number(total.price?.current) || 0) /
-                    productContractCoefficient) *
-                    100,
-            ) / 100,
+            (Number(total.price?.current) || 0) / productContractCoefficient,
         );
 
         const totalQuantityString = getMonthTitleAccusative(totalQuantity);

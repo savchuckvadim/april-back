@@ -102,6 +102,7 @@ function setup(options: { recountClickedOnTasks?: boolean } = {}) {
         undefined as never,
         recounts as never,
         { intervalOfDomain: jest.fn(() => Promise.resolve(0)) } as never,
+        // Хранилище задач (задача 5) нет — задачи только из Битрикса.
         undefined as never,
     );
     const job = (extra: Partial<KpiDigestJob> = {}) =>

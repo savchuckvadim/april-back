@@ -55,6 +55,15 @@ export interface AuthForRootOptions {
 const DEV_INSECURE_SECRET = 'dev-insecure-auth-secret-change-me';
 
 /**
+ * Подпись идёт запасным секретом разработки: ни AUTH_JWT_SECRET, ни
+ * APP_SECRET_KEY не заданы. Такой токен может выпустить кто угодно, поэтому
+ * потребители с повышенными правами (служебный доступ) проверяют это сами.
+ */
+export function isDevInsecureAuthSecret(secret: string): boolean {
+    return secret === DEV_INSECURE_SECRET;
+}
+
+/**
  * Собирает итоговые опции: env-значения как база, `override` — поверх них.
  * Вызывается синхронно в момент `AuthModule.forRoot()`.
  */

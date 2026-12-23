@@ -199,6 +199,31 @@ describe('KonstructorInvoicePrismaRepository', () => {
         });
     });
 
+    describe('запись нового счёта', () => {
+        it('сумма и суммы строк пишутся до копеек, половина копейки — вверх', async () => {
+            prisma.konstructorInvoice.findMany.mockResolvedValue([]);
+            prisma.konstructorInvoice.create.mockResolvedValue(row());
+
+            await repository.saveIssued(
+                input({
+                    sum: 64814.399999999994,
+                    rows: [
+                        { name: 'ГАРАНТ-Офис', quantity: 1, sum: 43209.6 },
+                        { name: 'LT', quantity: 1, sum: 1.005 },
+                    ],
+                }),
+            );
+
+            const [[args]] = prisma.konstructorInvoice.create.mock
+                .calls as Array<[{ data: Record<string, unknown> }]>;
+            expect(args.data.sum).toBe(64814.4);
+            expect(args.data.rows).toEqual([
+                { name: 'ГАРАНТ-Офис', quantity: 1, sum: 43209.6 },
+                { name: 'LT', quantity: 1, sum: 1.01 },
+            ]);
+        });
+    });
+
     describe('повторная выдача того же состава', () => {
         const cancelledRow = () =>
             row({

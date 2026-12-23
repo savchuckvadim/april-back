@@ -7,6 +7,8 @@ import {
     KPI_TASK_STORE_CRON_NAME,
 } from '../constants/task-store.const';
 import { KpiTaskStoreScheduleService } from '../services/task-store-schedule.service';
+import { KPI_WORK } from '../../shared/constants/kpi-work.const';
+import { KpiCallSource } from '../../shared/lib/kpi-call-source.decorator';
 
 /**
  * Тик хранилища задач — раз в минуту; кому и какой проход — решает
@@ -23,6 +25,7 @@ export class KpiTaskStoreScheduler {
 
     @CronOncePerCluster(KPI_TASK_STORE_CRON_NAME)
     @Cron(KPI_TASK_STORE_CRON, { name: KPI_TASK_STORE_CRON_NAME })
+    @KpiCallSource(KPI_WORK.taskStoreTick)
     async tick(): Promise<void> {
         if (this.running) return;
         this.running = true;

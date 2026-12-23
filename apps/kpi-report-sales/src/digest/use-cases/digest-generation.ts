@@ -26,6 +26,7 @@ import {
     type DigestStage,
     type DigestStageFrame,
 } from '../lib/digest-stage.util';
+import { digestPresentationsModeOf } from '../lib/digest-presentations-mode.util';
 import { noDigestCheckpoint } from '../lib/digest-superseded.error';
 import {
     digestRunOf,
@@ -60,9 +61,10 @@ export interface DigestGenerationContext {
  * не рос). Части строго по очереди, к Битриксу ничего параллельного:
  * A — основа (записи и план дня, звонки), B — задачи дня, затем «просрочено
  * сейчас» (последним: от него зависит только состав «Ø все»), C —
- * презентации и продажи. С `progressive` после A и после B клиент получает
- * промежуточный ответ (`partial`), если следующая часть не успела за окно
- * (`DigestProgress`); итог — как раньше (`ready`). Между частями — проверка
+ * презентации и продажи (с `presentations: onDemand` — только готовые из
+ * кэша, иначе раздел `deferred`). С `progressive` после A и после B клиент
+ * получает промежуточный ответ (`partial`), если следующая часть не успела
+ * за окно (`DigestProgress`); итог — как раньше (`ready`). Между частями — проверка
  * «Пересчитать» новее. Не Injectable: живёт одну генерацию.
  */
 export class DigestGeneration {
@@ -132,9 +134,16 @@ export class DigestGeneration {
         );
         await checkpoint();
 
+        // По требованию — только готовая из кэша, иначе `deferred`.
         const presentations = await progress.stage(
             snapshot({ base, tasks, presentations: null }),
-            () => loader.loadPresentations(date, partsTiming, warnings),
+            () =>
+                loader.loadPresentations(
+                    date,
+                    partsTiming,
+                    warnings,
+                    digestPresentationsModeOf(options),
+                ),
         );
         await checkpoint();
 

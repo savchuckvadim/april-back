@@ -4,6 +4,7 @@ import { Job } from 'bull';
 import { QueueNames } from 'src/modules/queue/constants/queue-names.enum';
 import { JobNames } from 'src/modules/queue/constants/job-names.enum';
 import {
+    annotateCallContext,
     runAsAwaitedCallSource,
     runAsCallSource,
 } from '@lib/core/call-context';
@@ -101,9 +102,10 @@ export class KpiDigestQueueProcessor {
                   run: runAsAwaitedCallSource,
                   source: KPI_DIGEST_CALL_SOURCES.person,
               };
-        return run(source, KPI_DIGEST_CALL_OPERATION, () =>
-            this.generateDigest(job),
-        );
+        return run(source, KPI_DIGEST_CALL_OPERATION, () => {
+            annotateCallContext({ domain: job.data.domain });
+            return this.generateDigest(job);
+        });
     }
 
     private async generateDigest(job: Job<KpiDigestJob>): Promise<void> {
@@ -169,6 +171,7 @@ export class KpiDigestQueueProcessor {
                     }
                 },
                 progressive: job.data.progressive === true,
+                presentations: job.data.presentations,
                 // Конверт `partial` уже записан (у обычной задачи — под
                 // защитой «Пересчитать»); промежуточный ответ устаревшей
                 // задачи клиенту не уходит.

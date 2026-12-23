@@ -3,6 +3,10 @@ import {
     KPI_DIGEST_SECTION_STATUSES,
     type KpiDigestSectionStatus,
 } from '../constants/digest-progressive.const';
+import {
+    KPI_DIGEST_PRESENTATIONS_SECTION_STATUSES,
+    type KpiDigestPresentationsSectionStatus,
+} from '../constants/digest-presentations-mode.const';
 
 /**
  * Состояние разделов дайджеста, которые считаются после основы (записи и
@@ -31,10 +35,14 @@ export class KpiDigestSectionsDto {
             'Презентации и продажи дня (presentations) — считаются последними. ' +
             'ready — посчитаны; pending — ещё считаются (только в ' +
             'промежуточном ответе, presentations — null); failed — выборка ' +
-            'сделок недоступна, причина в warnings; off — раздел выключен.',
+            'сделок недоступна, причина в warnings; off — раздел выключен; ' +
+            'deferred — запрос с presentations: onDemand, готовых в кэше не ' +
+            'было, и они не считались (presentations — null, бывает и в ' +
+            'итоге): чтобы получить их, повторить запрос с presentations: now ' +
+            '(основа и задачи возьмутся из кэша частей).',
         type: String,
-        enum: KPI_DIGEST_SECTION_STATUSES,
+        enum: KPI_DIGEST_PRESENTATIONS_SECTION_STATUSES,
         example: 'ready',
     })
-    presentations: KpiDigestSectionStatus;
+    presentations: KpiDigestPresentationsSectionStatus;
 }

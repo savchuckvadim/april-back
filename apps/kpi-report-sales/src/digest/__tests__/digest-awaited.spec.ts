@@ -80,7 +80,7 @@ describe('KpiDigestQueueProcessor: «ждёт человек» и автообн
         });
     });
 
-    it('без autoRefresh: фоновый класс, источник подписан, «ждёт человек»', async () => {
+    it('без autoRefresh: фоновый класс, источник и портал подписаны, «ждёт человек»', async () => {
         await createProcessor().handleDigest(digestJob());
 
         expect(seen).toEqual([
@@ -88,6 +88,7 @@ describe('KpiDigestQueueProcessor: «ждёт человек» и автообн
                 callClass: CALL_CLASS.background,
                 source: KPI_DIGEST_CALL_SOURCES.person,
                 operation: KPI_DIGEST_CALL_OPERATION,
+                domain: DOMAIN,
                 awaitedByPerson: true,
             },
         ]);

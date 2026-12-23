@@ -4,7 +4,10 @@ import { Job } from 'bull';
 import { QueueNames } from 'src/modules/queue/constants/queue-names.enum';
 import { JobNames } from 'src/modules/queue/constants/job-names.enum';
 import { WsService } from '@/core/ws';
-import { runAsAwaitedCallSource } from '@lib/core/call-context';
+import {
+    annotateCallContext,
+    runAsAwaitedCallSource,
+} from '@lib/core/call-context';
 import { PBXService } from '@/modules/pbx';
 import type { IsoMonth } from '../../shared/lib/month-segments.util';
 import { AirtimeCacheService } from '../cache/airtime-cache.service';
@@ -33,8 +36,10 @@ import type {
  * через pbx.init(domain) — в this только bitrix-stateless инфраструктура
  * (правило CLAUDE.md про race condition).
  *
- * Concurrency Bull по умолчанию (1 на имя job'а): месяцы собираются
- * последовательно — рейт-лимитер Битрикса не перегружается. Доставка:
+ * Concurrency Bull по умолчанию — 1 на имя job'а, но циклы ВСЕХ
+ * именованных обработчиков очереди SALES_KPI_REPORT складываются: месяцы
+ * и куски дней эфира могут идти параллельно друг с другом и с отчётом,
+ * дайджестом и прочими задачами очереди (разбор 22.12.2026, П4). Доставка:
  * progress/done/error адресно на socketId ПЕРВОГО запросившего; остальные
  * подписчики того же jobId доезжают поллингом (повторный POST).
  *
@@ -60,7 +65,10 @@ export class AirtimeQueueProcessor {
         return runAsAwaitedCallSource(
             AIRTIME_CALL_SOURCES.month,
             AIRTIME_CALL_OPERATION,
-            () => this.collectMonth(job),
+            () => {
+                annotateCallContext({ domain: job.data.domain });
+                return this.collectMonth(job);
+            },
         );
     }
 
@@ -89,7 +97,10 @@ export class AirtimeQueueProcessor {
         return runAsAwaitedCallSource(
             AIRTIME_CALL_SOURCES.daySpan,
             AIRTIME_CALL_OPERATION,
-            () => this.collectDaySpan(job),
+            () => {
+                annotateCallContext({ domain: job.data.domain });
+                return this.collectDaySpan(job);
+            },
         );
     }
 

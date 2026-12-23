@@ -1,4 +1,5 @@
 import { Global, Module } from '@nestjs/common';
+import { AuthModule } from '@lib/auth';
 import { RedisModule } from '@/core/redis/redis.module';
 import { AppCacheService } from './services/app-cache.service';
 import { AppCacheController } from './controllers/app-cache.controller';
@@ -25,9 +26,13 @@ export class AppCacheServiceModule {}
 /**
  * Полный модуль центрального кэша: сервис + эндпоинты инспекции
  * (POST /app-cache/list|entry|set|delete|reset|purge-expired).
+ *
+ * AuthModule.forIssuer() — проверка токенов на общем секрете для guard'а
+ * ручек (AppCacheAccessGuard), без контроллеров и глобальных гардов:
+ * модуль самодостаточен в любом приложении.
  */
 @Module({
-    imports: [AppCacheServiceModule],
+    imports: [AppCacheServiceModule, AuthModule.forIssuer()],
     controllers: [AppCacheController],
 })
 export class AppCacheModule {}

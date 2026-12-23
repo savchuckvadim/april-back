@@ -8,6 +8,8 @@ import {
     type KpiTaskStoreJob,
 } from '@lib/kpi-task-store';
 import { KpiTaskStoreJobRunner } from '../services/task-store-job.runner';
+import { KPI_WORK } from '../../shared/constants/kpi-work.const';
+import { KpiCallSource } from '../../shared/lib/kpi-call-source.decorator';
 
 /**
  * Воркер очереди хранилища задач (`QueueNames.KPI_TASK_STORE`, только
@@ -24,6 +26,7 @@ export class KpiTaskStoreQueueProcessor {
     constructor(private readonly runner: KpiTaskStoreJobRunner) {}
 
     @Process({ name: KPI_TASK_STORE_JOB_NAME, concurrency: 1 })
+    @KpiCallSource(KPI_WORK.taskStore)
     async handle(job: Job<KpiTaskStoreJob>): Promise<void> {
         try {
             await this.runner.run(job.data);

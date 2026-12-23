@@ -1,0 +1,45 @@
+# Получатели тревог сервера мониторинга. Правила — общие с лабораторией: ../../../alerting/ha-rules.yml.
+# Telegram из России доступен только через исходящий прокси с токеном, Grafana так не умеет — поэтому
+# тревоги уходят вебхуком в админку (POST /api/telegram/grafana-alert), а она шлёт их общим
+# TelegramService. Адрес админки публичный: запрос попадёт на любой живой узел.
+# Если лежат ВСЕ узлы, этот путь не работает — о такой аварии сообщают сторожа, у них свой Telegram.
+# Значения в кавычках: подставленное число YAML прочёл бы как число, и Grafana не стартует.
+apiVersion: 1
+
+contactPoints:
+  - orgId: 1
+    name: Телеграм April
+    receivers:
+      - uid: april-telegram
+        type: webhook
+        settings:
+          url: "${GRAFANA_ALERT_WEBHOOK_URL}"
+          httpMethod: POST
+          authorization_scheme: Bearer
+          authorization_credentials: "${GRAFANA_ALERT_WEBHOOK_TOKEN}"
+        disableResolveMessage: false
+  # События (смена главного) — одно сообщение, без «прошло»
+  - orgId: 1
+    name: Телеграм April — события
+    receivers:
+      - uid: april-telegram-events
+        type: webhook
+        settings:
+          url: "${GRAFANA_ALERT_WEBHOOK_URL}"
+          httpMethod: POST
+          authorization_scheme: Bearer
+          authorization_credentials: "${GRAFANA_ALERT_WEBHOOK_TOKEN}"
+        disableResolveMessage: true
+
+policies:
+  - orgId: 1
+    receiver: Телеграм April
+    # каждый узел — отдельное сообщение, сразу, без накопления
+    group_by: ['alertname', 'member_host', 'node', 'target']
+    group_wait: 1s
+    group_interval: 10s
+    repeat_interval: 4h
+    routes:
+      - receiver: Телеграм April — события
+        object_matchers:
+          - ['kind', '=', 'event']

@@ -10,12 +10,6 @@ import {
     COLD_BUSY_CLIENT_DEFAULT_OPTIONS,
     ColdBusyClientOptions,
 } from './cold-busy-client.step';
-import {
-    COLD_POZVON_DEFAULT_OPTIONS,
-    ColdPozvonOptions,
-    parseBaseStageTarget,
-    parseSkipStages,
-} from '../../lib/cold-pozvon';
 
 /**
  * Настройки портала, которые читает окно холодного старта (группа
@@ -90,35 +84,6 @@ export class ColdStartSettingsReader {
                 { domain },
             );
             return COLD_BUSY_CLIENT_DEFAULT_OPTIONS;
-        }
-    }
-
-    /**
-     * Настройки режима прозвона (`xo_start_pozvon_*`): куда вести основную,
-     * через какую стадию перезапускать робота и каких клиентов не трогать.
-     *
-     * Стадии приходят готовыми адресами Битрикса (`C97:UC_YJOC8K`): их коды
-     * сгенерированы на портале и в каноне portal-lib их нет. Стадия запуска
-     * не задана — режим прозвона на портале выключен (`stage: null`), и
-     * ручка прозвона ничего не делает. Настройки не прочитались — тоже
-     * выключен: молча звонить клиентам «куда-нибудь» нельзя.
-     */
-    async pozvonOptions(domain: string): Promise<ColdPozvonOptions> {
-        try {
-            const settings = await this.resolve(domain);
-            return {
-                stage: parseBaseStageTarget(settings.xoStartPozvonStage),
-                restartStage: parseBaseStageTarget(
-                    settings.xoStartPozvonRestartStage,
-                ),
-                skipStages: parseSkipStages(settings.xoStartPozvonSkipStages),
-            };
-        } catch (error) {
-            this.logger.warn(
-                `[v2] настройки прозвона не прочитаны — режим выключен (${getErrorDetails(error).message})`,
-                { domain },
-            );
-            return COLD_POZVON_DEFAULT_OPTIONS;
         }
     }
 
