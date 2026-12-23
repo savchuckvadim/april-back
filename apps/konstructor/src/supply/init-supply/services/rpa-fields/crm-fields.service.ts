@@ -12,9 +12,11 @@ export class InitSupplyRpaCrmFieldsService {
      * Поля CRM заявки: компания, базовая сделка, менеджер ОП, контакты,
      * лиды компании, сервисное предложение.
      *
-     * Менеджер ОС (`manager_os`) конструктор не заполняет: его назначают уже
-     * в заявке, на него заводится следующая сделка. Поле в запрос не идёт,
-     * поэтому при обновлении заявки назначенный менеджер ОС не стирается.
+     * Менеджер ОС (`manager_os`) назначают в самой заявке, на него заводится
+     * следующая сделка. Новая заявка получает его по умолчанию — того, кто её
+     * запустил, как раньше: пустое поле отдало бы сервисную сделку
+     * пользователю 1 (init-deal, `responsibleId || 1`). При обновлении заявки
+     * поле не передаётся, назначенный в заявке менеджер ОС не стирается.
      */
     public async get(
         dto: InitSupplyDto,
@@ -38,6 +40,10 @@ export class InitSupplyRpaCrmFieldsService {
         const managerOpFieldBitrixId = PortalModel.getRpaFieldBitrixIdByCode(
             'supply',
             'manager_op',
+        );
+        const managerOsFieldBitrixId = PortalModel.getRpaFieldBitrixIdByCode(
+            'supply',
+            'manager_os',
         );
         const contactsFieldBitrixId = PortalModel.getRpaFieldBitrixIdByCode(
             'supply',
@@ -66,6 +72,10 @@ export class InitSupplyRpaCrmFieldsService {
             [`${companyFieldBitrixId}`]: dto.companyId,
             [`${baseDealFieldBitrixId}`]: dto.dealId,
             [`${managerOpFieldBitrixId}`]: managerOpId,
+            // только новой заявке (без rpa_id): обновление не трогает назначенного
+            ...(!dto.rpa_id && managerOsFieldBitrixId
+                ? { [`${managerOsFieldBitrixId}`]: dto.userId }
+                : {}),
             [`${contactsFieldBitrixId}`]: contactIds
                 ? contactIds.map(id => String(id))
                 : dto.bxContacts.map(contact => contact.ID),
