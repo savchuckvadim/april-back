@@ -1,7 +1,13 @@
 import { Logger } from '@nestjs/common';
-import { BitrixService } from '@/modules/bitrix';
+import { BitrixService, IBXDeal } from '@/modules/bitrix';
+import { PortalModel } from '@lib/portal-lib/portal/services/portal.model';
 import { getErrorDetails } from '@/shared';
-import { ColdBaseStageTarget } from '../../lib/cold-flow-options';
+import { PozvonStageTarget } from '../lib/pozvon-options';
+import {
+    POZVON_FIELD_CODES,
+    pozvonFieldKey,
+    pozvonTraceFields,
+} from '../lib/pozvon-trace';
 
 /** Пауза между шагами перезапуска, мс. */
 export const POZVON_RESTART_PAUSE_MS = 1000;
@@ -17,6 +23,16 @@ export interface PozvonRestartResult {
     stuck: number[];
     /** Сделки, которые не сдвинулись вовсе. */
     failed: number[];
+}
+
+/** Как перезапускать. */
+export interface PozvonRestartOptions {
+    /** Сотрудник-бот; 0 — ответственного не менять. */
+    botUserId: number;
+    /** Отметка времени следа (локаль портала). */
+    now: string;
+    /** Пауза между шагами; 0 — без паузы (тесты). */
+    pauseMs?: number;
 }
 
 /**
@@ -42,36 +58,39 @@ export class PozvonRestartWriter {
 
     constructor(
         private readonly bitrix: BitrixService,
+        private readonly portal: PortalModel,
         private readonly domain: string,
     ) {}
 
     /**
-     * @param dealIds сделки в стадии прозвона
+     * @param dealIds сделки в стадии прозвона или «Дозвона»
      * @param pozvonStage стадия запуска автодозвона (куда возвращаем)
      * @param restartStage промежуточная стадия (куда уводим)
-     * @param pauseMs пауза между шагами; 0 — без паузы (тесты)
-     * @param botUserId сотрудник-бот; 0 — ответственного не менять
      */
     async restart(
         dealIds: readonly number[],
-        pozvonStage: ColdBaseStageTarget,
-        restartStage: ColdBaseStageTarget,
-        pauseMs: number = POZVON_RESTART_PAUSE_MS,
-        botUserId = 0,
+        pozvonStage: PozvonStageTarget,
+        restartStage: PozvonStageTarget,
+        options: PozvonRestartOptions,
     ): Promise<PozvonRestartResult> {
-        if (!dealIds.length) {
-            return { restarted: [], stuck: [], failed: [] };
-        }
+        if (!dealIds.length) return { restarted: [], stuck: [], failed: [] };
+        const pauseMs = options.pauseMs ?? POZVON_RESTART_PAUSE_MS;
         this.logger.log(
-            `[pozvon][restart] ${this.domain}: сделок ${dealIds.length}, ` +
+            `[pozvon][перезапуск] ${this.domain}: сделок ${dealIds.length}, ` +
                 `${restartStage.stageId} → пауза ${pauseMs}мс → ${pozvonStage.stageId}`,
+            { domain: this.domain },
         );
 
-        const movedOut = await this.moveAll(dealIds, restartStage, 'шаг 1');
+        const movedOut = await this.moveAll(
+            dealIds,
+            restartStage,
+            'шаг 1',
+            () => ({}),
+        );
         const failed = dealIds.filter(id => !movedOut.includes(id));
         if (failed.length) {
             this.logger.warn(
-                `[pozvon][restart] ${this.domain}: не ушли в промежуточную стадию — ${failed.join(', ')}`,
+                `[pozvon][перезапуск] ${this.domain}: не ушли в промежуточную стадию — ${failed.join(', ')}`,
                 { domain: this.domain },
             );
         }
@@ -83,43 +102,104 @@ export class PozvonRestartWriter {
         // прозвона: робот автодозвона работает ТОЛЬКО по сделкам бота. Без
         // этого сделка из «Дозвона» (её ведёт живой менеджер) вернулась бы в
         // «Прозвон» на менеджере и молча не звонилась (урок 22.12.2026).
-        // На шаге 1 менять ответственного незачем: сделка уходит из прозвона.
+        // Там же — след: дата и счётчик растут и при перезапуске (до
+        // 23.12.2026 перезапуск их не писал, и счётчик считал только отправки).
+        const trace = await this.traceOf(movedOut, options.now);
         const movedBack = await this.moveAll(
             movedOut,
             pozvonStage,
             'шаг 2',
-            botUserId,
+            id => ({
+                ...(options.botUserId > 0
+                    ? { ASSIGNED_BY_ID: String(options.botUserId) }
+                    : {}),
+                ...trace(id),
+            }),
         );
         const stuck = movedOut.filter(id => !movedBack.includes(id));
         if (stuck.length) {
             // Худший исход: сделка вне стадии прозвона, робот молчит.
             // Тревога обязательна — иначе клиент просто перестанет звониться.
             this.logger.error(
-                `[pozvon][restart] ${this.domain}: сделки застряли в стадии ` +
+                `[pozvon][перезапуск] ${this.domain}: сделки застряли в стадии ` +
                     `${restartStage.stageId} и НЕ вернулись в прозвон — ${stuck.join(', ')}. ` +
                     'Робот автодозвона по ним не работает, нужен ручной возврат.',
                 { telegram: true, domain: this.domain },
             );
         }
         this.logger.log(
-            `[pozvon][restart] ${this.domain}: перезапущено ${movedBack.length}, ` +
+            `[pozvon][перезапуск] ${this.domain}: перезапущено ${movedBack.length}, ` +
                 `застряло ${stuck.length}, не сдвинулось ${failed.length}`,
+            { domain: this.domain },
         );
         return { restarted: movedBack, stuck, failed };
     }
 
     /**
-     * Переводит сделки в стадию пачками. Возвращает те, что действительно
+     * След по каждой сделке: дата и счётчик от ТЕКУЩЕГО значения. Счётчик
+     * не прочитался — пишем только дату: иначе он молча сбросился бы в 1.
+     */
+    private async traceOf(
+        dealIds: readonly number[],
+        now: string,
+    ): Promise<(dealId: number) => Record<string, string | number>> {
+        const countKey = pozvonFieldKey(
+            this.portal,
+            'deal',
+            POZVON_FIELD_CODES.count,
+        );
+        if (!countKey) {
+            return () => pozvonTraceFields(this.portal, 'deal', null, now);
+        }
+        try {
+            const rows = await this.bitrix.deal.all(
+                { '=ID': [...dealIds] } as never,
+                ['ID', countKey],
+            );
+            const byId = new Map(
+                rows.map(row => [
+                    Number(row.ID),
+                    row as unknown as Record<string, unknown>,
+                ]),
+            );
+            return id =>
+                pozvonTraceFields(
+                    this.portal,
+                    'deal',
+                    byId.get(id) ?? null,
+                    now,
+                );
+        } catch (error) {
+            this.logger.warn(
+                `[pozvon][перезапуск] ${this.domain}: счётчик сделок не прочитан ` +
+                    `(${getErrorDetails(error).message}) — пишу только дату запуска`,
+                { domain: this.domain },
+            );
+            return () => {
+                const fields = pozvonTraceFields(
+                    this.portal,
+                    'deal',
+                    null,
+                    now,
+                );
+                delete fields[countKey];
+                return fields;
+            };
+        }
+    }
+
+    /**
+     * Переводит сделки в стадию частями. Возвращает те, что действительно
      * сдвинулись: по ним и только по ним пойдёт следующий шаг.
      *
-     * Пачка на 25 команд: ошибка в одной откатывает всю, поэтому мельче
-     * пачка — меньше сделок теряет шаг из-за соседа.
+     * Часть на 25 команд: ошибка в одной откатывает всю, поэтому мельче
+     * часть — меньше сделок теряет шаг из-за соседа.
      */
     private async moveAll(
         dealIds: readonly number[],
-        stage: ColdBaseStageTarget,
+        stage: PozvonStageTarget,
         step: string,
-        botUserId = 0,
+        extra: (dealId: number) => Record<string, string | number>,
     ): Promise<number[]> {
         const moved: number[] = [];
         for (let i = 0; i < dealIds.length; i += POZVON_RESTART_CHUNK) {
@@ -127,28 +207,24 @@ export class PozvonRestartWriter {
             try {
                 await Promise.all(
                     chunk.map(id =>
-                        this.bitrix.deal.update(id, {
-                            CATEGORY_ID: stage.categoryId,
-                            STAGE_ID: stage.stageId,
-                            ...(botUserId > 0
-                                ? { ASSIGNED_BY_ID: String(botUserId) }
-                                : {}),
-                        }),
+                        this.bitrix.deal.update(
+                            id,
+                            this.fieldsOf(stage, extra(id)),
+                        ),
                     ),
                 );
                 moved.push(...chunk);
             } catch (error) {
-                // Пачка упала целиком — проверяем сделки поштучно, иначе
+                // Часть упала целиком — проверяем сделки поштучно, иначе
                 // из-за одной плохой сделки шаг потеряли бы все 25.
                 this.logger.warn(
-                    `[pozvon][restart] ${this.domain} ${step}: пачка упала ` +
+                    `[pozvon][перезапуск] ${this.domain} ${step}: часть упала ` +
                         `(${getErrorDetails(error).message}) — перебираю по одной`,
                     { domain: this.domain },
                 );
                 for (const id of chunk) {
-                    if (await this.moveOne(id, stage, step, botUserId)) {
+                    if (await this.moveOne(id, stage, step, extra(id)))
                         moved.push(id);
-                    }
                 }
             }
         }
@@ -158,25 +234,32 @@ export class PozvonRestartWriter {
     /** Одна сделка: true — стадия записана. */
     private async moveOne(
         dealId: number,
-        stage: ColdBaseStageTarget,
+        stage: PozvonStageTarget,
         step: string,
-        botUserId = 0,
+        extra: Record<string, string | number>,
     ): Promise<boolean> {
         try {
-            await this.bitrix.deal.update(dealId, {
-                CATEGORY_ID: stage.categoryId,
-                STAGE_ID: stage.stageId,
-                ...(botUserId > 0 ? { ASSIGNED_BY_ID: String(botUserId) } : {}),
-            });
+            await this.bitrix.deal.update(dealId, this.fieldsOf(stage, extra));
             return true;
         } catch (error) {
             this.logger.warn(
-                `[pozvon][restart] ${this.domain} ${step}: сделка ${dealId} не сдвинулась ` +
+                `[pozvon][перезапуск] ${this.domain} ${step}: сделка ${dealId} не сдвинулась ` +
                     `(${getErrorDetails(error).message})`,
-                { domain: this.domain },
+                { domain: this.domain, dealId },
             );
             return false;
         }
+    }
+
+    private fieldsOf(
+        stage: PozvonStageTarget,
+        extra: Record<string, string | number>,
+    ): Partial<IBXDeal> {
+        return {
+            CATEGORY_ID: stage.categoryId,
+            STAGE_ID: stage.stageId,
+            ...extra,
+        };
     }
 
     private pause(ms: number): Promise<void> {

@@ -2,13 +2,13 @@ import { PortalModel } from '@lib/portal-lib/portal/services/portal.model';
 import {
     decidePozvonAction,
     extraBaseDeals,
-    parseBaseStageTarget,
-    parseSkipStages,
     pickPozvonBaseDeal,
+    pickRestartDeal,
     PozvonDeal,
-    pozvonTraceFields,
     toPozvonDeal,
-} from '../lib/cold-pozvon';
+} from '../lib/pozvon-decision';
+import { parseSkipStages, parseStageTarget } from '../lib/pozvon-options';
+import { pozvonTraceFields } from '../lib/pozvon-trace';
 
 /**
  * Чистые функции режима прозвона (gsr, Бот Манго).
@@ -37,33 +37,33 @@ const portalWithFields = (
             map[code] ? { bitrixId: map[code] } : undefined,
     }) as unknown as PortalModel;
 
-describe('parseBaseStageTarget', () => {
+describe('parseStageTarget', () => {
     it('адрес стадии непервой воронки → воронка из адреса', () => {
-        expect(parseBaseStageTarget(POZVON)).toEqual({
+        expect(parseStageTarget(POZVON)).toEqual({
             categoryId: '97',
             stageId: 'C97:UC_YJOC8K',
         });
     });
 
     it('стадия общей воронки — без префикса, воронка 0', () => {
-        expect(parseBaseStageTarget('NEW')).toEqual({
+        expect(parseStageTarget('NEW')).toEqual({
             categoryId: '0',
             stageId: 'NEW',
         });
     });
 
     it('пробелы по краям не мешают', () => {
-        expect(parseBaseStageTarget('  C97:COLD  ')?.stageId).toBe('C97:COLD');
+        expect(parseStageTarget('  C97:COLD  ')?.stageId).toBe('C97:COLD');
     });
 
     it('пусто и мусор → null (режим выключен, а не «куда-нибудь»)', () => {
-        expect(parseBaseStageTarget('')).toBeNull();
-        expect(parseBaseStageTarget(null)).toBeNull();
-        expect(parseBaseStageTarget(undefined)).toBeNull();
-        expect(parseBaseStageTarget('   ')).toBeNull();
-        expect(parseBaseStageTarget('C97:')).toBeNull();
-        expect(parseBaseStageTarget('C97:UC YJOC8K')).toBeNull();
-        expect(parseBaseStageTarget('ну какая-то стадия')).toBeNull();
+        expect(parseStageTarget('')).toBeNull();
+        expect(parseStageTarget(null)).toBeNull();
+        expect(parseStageTarget(undefined)).toBeNull();
+        expect(parseStageTarget('   ')).toBeNull();
+        expect(parseStageTarget('C97:')).toBeNull();
+        expect(parseStageTarget('C97:UC YJOC8K')).toBeNull();
+        expect(parseStageTarget('ну какая-то стадия')).toBeNull();
     });
 });
 
@@ -260,5 +260,46 @@ describe('pozvonTraceFields', () => {
                 'now',
             ),
         ).toEqual({ UF_CRM_POZVON_AT: 'now' });
+    });
+});
+
+describe('pickRestartDeal', () => {
+    const POZVON = 'C97:UC_YJOC8K';
+    const DOZVON = 'C97:UC_8144OL';
+
+    it('берёт сделку из стадии прозвона, а не самую свежую открытую', () => {
+        // Урок 23.12.2026: свежая сделка в «Переговорах» уходила по кругу
+        // вместо сделки, по которой звонит робот.
+        const picked = pickRestartDeal(
+            [deal(100, POZVON), deal(200, 'C97:PREPARATION')],
+            POZVON,
+            DOZVON,
+        );
+        expect(picked?.dealId).toBe(100);
+    });
+
+    it('в прозвоне нет — берёт сделку из «Дозвона»', () => {
+        const picked = pickRestartDeal(
+            [deal(100, DOZVON), deal(200, 'C97:PREPARATION')],
+            POZVON,
+            DOZVON,
+        );
+        expect(picked?.dealId).toBe(100);
+    });
+
+    it('из нескольких в прозвоне — самая свежая', () => {
+        const picked = pickRestartDeal(
+            [deal(100, POZVON), deal(150, POZVON)],
+            POZVON,
+            DOZVON,
+        );
+        expect(picked?.dealId).toBe(150);
+    });
+
+    it('ни в одной из стадий — null', () => {
+        expect(
+            pickRestartDeal([deal(100, 'C97:NEW')], POZVON, DOZVON),
+        ).toBeNull();
+        expect(pickRestartDeal([deal(100, DOZVON)], POZVON)).toBeNull();
     });
 });

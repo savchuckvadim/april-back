@@ -1,6 +1,7 @@
 import { Logger } from '@nestjs/common';
 import { BitrixService, IBXDeal } from '@/modules/bitrix';
-import { PozvonRestartWriter } from '../services/pozvon/pozvon-restart.writer';
+import { PortalModel } from '@lib/portal-lib/portal/services/portal.model';
+import { PozvonRestartWriter } from '../services/pozvon-restart.writer';
 
 /**
  * Перезапуск робота автодозвона: сделка уходит в промежуточную стадию и
@@ -16,7 +17,18 @@ const DOZVON = { categoryId: '97', stageId: 'C97:UC_8144OL' };
 
 type UpdateCall = [number | string, Partial<IBXDeal>];
 
-const makeWriter = (fail?: (dealId: number, stageId: string) => boolean) => {
+/** Портал с полями следа (или без них) — UF-ключи `UF_CRM_<bitrixId>`. */
+const portalWith = (fields: Record<string, string>): PortalModel =>
+    ({
+        getEntityFieldByCode: (_entity: string, code: string) =>
+            fields[code] ? { bitrixId: fields[code] } : undefined,
+    }) as unknown as PortalModel;
+
+const makeWriter = (
+    fail?: (dealId: number, stageId: string) => boolean,
+    portal: PortalModel = portalWith({}),
+    counts: Record<number, number> = {},
+) => {
     const calls: UpdateCall[] = [];
     const update = jest.fn(
         (dealId: number | string, data: Partial<IBXDeal>) => {
@@ -27,9 +39,17 @@ const makeWriter = (fail?: (dealId: number, stageId: string) => boolean) => {
             return Promise.resolve({});
         },
     );
-    const bitrix = { deal: { update } } as unknown as BitrixService;
+    const all = jest.fn(() =>
+        Promise.resolve(
+            Object.entries(counts).map(([id, count]) => ({
+                ID: Number(id),
+                UF_CRM_POZVON_N: count,
+            })),
+        ),
+    );
+    const bitrix = { deal: { update, all } } as unknown as BitrixService;
     return {
-        writer: new PozvonRestartWriter(bitrix, 'gsr.bitrix24.ru'),
+        writer: new PozvonRestartWriter(bitrix, portal, 'gsr.bitrix24.ru'),
         calls,
         update,
     };
@@ -61,7 +81,11 @@ describe('PozvonRestartWriter', () => {
     it('двигает в промежуточную стадию, затем обратно в прозвон', async () => {
         const { writer, calls } = makeWriter();
 
-        const result = await writer.restart([10, 11], POZVON, DOZVON, 0);
+        const result = await writer.restart([10, 11], POZVON, DOZVON, {
+            botUserId: 0,
+            now: 'NOW',
+            pauseMs: 0,
+        });
 
         expect(movedTo(calls, DOZVON.stageId)).toEqual([10, 11]);
         expect(movedTo(calls, POZVON.stageId)).toEqual([10, 11]);
@@ -71,7 +95,11 @@ describe('PozvonRestartWriter', () => {
     it('порядок шагов: сперва ВСЕ в промежуточную, потом обратно', async () => {
         const { writer, calls } = makeWriter();
 
-        await writer.restart([10, 11], POZVON, DOZVON, 0);
+        await writer.restart([10, 11], POZVON, DOZVON, {
+            botUserId: 0,
+            now: 'NOW',
+            pauseMs: 0,
+        });
 
         const stages = calls.map(([, data]) => String(data.STAGE_ID));
         expect(stages).toEqual([
@@ -87,7 +115,11 @@ describe('PozvonRestartWriter', () => {
             (id, stage) => id === 11 && stage === DOZVON.stageId,
         );
 
-        const result = await writer.restart([10, 11], POZVON, DOZVON, 0);
+        const result = await writer.restart([10, 11], POZVON, DOZVON, {
+            botUserId: 0,
+            now: 'NOW',
+            pauseMs: 0,
+        });
 
         expect(result.failed).toEqual([11]);
         expect(result.restarted).toEqual([10]);
@@ -99,7 +131,11 @@ describe('PozvonRestartWriter', () => {
             (id, stage) => id === 11 && stage === POZVON.stageId,
         );
 
-        const result = await writer.restart([10, 11], POZVON, DOZVON, 0);
+        const result = await writer.restart([10, 11], POZVON, DOZVON, {
+            botUserId: 0,
+            now: 'NOW',
+            pauseMs: 0,
+        });
 
         expect(result.stuck).toEqual([11]);
         expect(result.restarted).toEqual([10]);
@@ -111,7 +147,11 @@ describe('PozvonRestartWriter', () => {
             (_id, stage) => stage === DOZVON.stageId,
         );
 
-        const result = await writer.restart([10, 11], POZVON, DOZVON, 0);
+        const result = await writer.restart([10, 11], POZVON, DOZVON, {
+            botUserId: 0,
+            now: 'NOW',
+            pauseMs: 0,
+        });
 
         expect(result).toEqual({
             restarted: [],
@@ -124,7 +164,11 @@ describe('PozvonRestartWriter', () => {
     it('пустой список — Битрикс не дёргается', async () => {
         const { writer, update } = makeWriter();
 
-        const result = await writer.restart([], POZVON, DOZVON, 0);
+        const result = await writer.restart([], POZVON, DOZVON, {
+            botUserId: 0,
+            now: 'NOW',
+            pauseMs: 0,
+        });
 
         expect(update).not.toHaveBeenCalled();
         expect(result).toEqual({ restarted: [], stuck: [], failed: [] });
@@ -133,7 +177,11 @@ describe('PozvonRestartWriter', () => {
     it('пишет воронку вместе со стадией', async () => {
         const { writer, calls } = makeWriter();
 
-        await writer.restart([10], POZVON, DOZVON, 0);
+        await writer.restart([10], POZVON, DOZVON, {
+            botUserId: 0,
+            now: 'NOW',
+            pauseMs: 0,
+        });
 
         expect(calls[0][1]).toEqual({
             CATEGORY_ID: '97',
@@ -149,7 +197,11 @@ describe('PozvonRestartWriter', () => {
     it('на возврате в прозвон ставит ответственного-бота', async () => {
         const { writer, calls } = makeWriter();
 
-        await writer.restart([10], POZVON, DOZVON, 0, 643);
+        await writer.restart([10], POZVON, DOZVON, {
+            botUserId: 643,
+            now: 'NOW',
+            pauseMs: 0,
+        });
 
         const stepOne = calls.find(
             ([, data]) => data.STAGE_ID === DOZVON.stageId,
@@ -165,10 +217,77 @@ describe('PozvonRestartWriter', () => {
     it('бот не задан (0) — ответственный не меняется', async () => {
         const { writer, calls } = makeWriter();
 
-        await writer.restart([10], POZVON, DOZVON, 0);
+        await writer.restart([10], POZVON, DOZVON, {
+            botUserId: 0,
+            now: 'NOW',
+            pauseMs: 0,
+        });
 
         expect(
             calls.every(([, data]) => data.ASSIGNED_BY_ID === undefined),
         ).toBe(true);
+    });
+
+    it('на возврате пишет след: дату и счётчик от текущего значения', async () => {
+        // До 23.12.2026 перезапуск следа не писал, и «сколько раз» считал
+        // только отправки.
+        const { writer, calls } = makeWriter(
+            undefined,
+            portalWith({
+                op_pozvon_last_at: 'POZVON_AT',
+                op_pozvon_count: 'POZVON_N',
+            }),
+            { 10: 4 },
+        );
+        await writer.restart([10, 11], POZVON, DOZVON, {
+            botUserId: 643,
+            now: 'NOW',
+            pauseMs: 0,
+        });
+        const back = calls.filter(
+            ([, data]) => data.STAGE_ID === POZVON.stageId,
+        );
+        const byId = new Map(
+            back.map(([id, data]) => [
+                Number(id),
+                data as Record<string, unknown>,
+            ]),
+        );
+        expect(byId.get(10)?.UF_CRM_POZVON_N).toBe(5);
+        expect(byId.get(11)?.UF_CRM_POZVON_N).toBe(1);
+        expect(byId.get(10)?.UF_CRM_POZVON_AT).toBe('NOW');
+        // На уводе в «Дозвон» следа нет.
+        const out = calls.filter(
+            ([, data]) => data.STAGE_ID === DOZVON.stageId,
+        );
+        expect(out.every(([, data]) => !('UF_CRM_POZVON_N' in data))).toBe(
+            true,
+        );
+    });
+
+    it('счётчик не прочитался — пишем только дату, а не сбрасываем в 1', async () => {
+        const update = jest.fn(() => Promise.resolve({}));
+        const all = jest.fn(() => Promise.reject(new Error('Bitrix 500')));
+        const bitrix = { deal: { update, all } } as unknown as BitrixService;
+        const writer = new PozvonRestartWriter(
+            bitrix,
+            portalWith({
+                op_pozvon_last_at: 'POZVON_AT',
+                op_pozvon_count: 'POZVON_N',
+            }),
+            'gsr.bitrix24.ru',
+        );
+        await writer.restart([10], POZVON, DOZVON, {
+            botUserId: 0,
+            now: 'NOW',
+            pauseMs: 0,
+        });
+        const back = update.mock.calls.find(
+            call =>
+                (call as unknown as [number, Record<string, unknown>])[1]
+                    .STAGE_ID === POZVON.stageId,
+        ) as unknown as [number, Record<string, unknown>];
+        expect(back[1].UF_CRM_POZVON_AT).toBe('NOW');
+        expect('UF_CRM_POZVON_N' in back[1]).toBe(false);
     });
 });

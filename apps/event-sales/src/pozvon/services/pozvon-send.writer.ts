@@ -1,17 +1,17 @@
 import { Logger } from '@nestjs/common';
 import { BitrixService, IBXDeal } from '@/modules/bitrix';
 import { PortalModel } from '@lib/portal-lib/portal/services/portal.model';
-import { PbxDealCategoryCodeEnum } from '@lib/portal-lib/portal/services/types/deals/portal.deal.type';
 import { getErrorDetails } from '@/shared';
-import {
-    composeStageId,
-    getDuplicateCloseStageCode,
-} from '../../../event-report/services/deal/deal-target-stage.calculator';
-import { ColdBaseStageTarget } from '../../lib/cold-flow-options';
-import { pozvonTraceFields, PozvonDeal } from '../../lib/cold-pozvon';
+import { PozvonDeal } from '../lib/pozvon-decision';
+import { PozvonStageTarget } from '../lib/pozvon-options';
+import { pozvonTraceFields } from '../lib/pozvon-trace';
+import { PozvonCompanyWriter } from './pozvon-company.writer';
+import { PozvonDuplicateWriter } from './pozvon-duplicate.writer';
 
 /** Итог отправки одного клиента. */
 export interface PozvonSendOutcome {
+    /** Ключ клиента из разбора (`company:<id>` / `deal:<id>`). */
+    key: string;
     companyId: number;
     /** Сделка, уехавшая в стадию прозвона; 0 — не записалась. */
     dealId: number;
@@ -23,6 +23,7 @@ export interface PozvonSendOutcome {
 
 /** Что отправить в прозвон по одному клиенту. */
 export interface PozvonSendInput {
+    key: string;
     companyId: number;
     /** Основная, которую ведём в прозвон; null — создаём новую. */
     baseDeal: PozvonDeal | null;
@@ -34,23 +35,26 @@ export interface PozvonSendInput {
  * Отправка клиента в прозвон: основная уходит в стадию запуска автодозвона
  * на сотрудника-бота, лишние основные закрываются, пишется след для фильтров.
  *
- * Почему не через `ColdCallV2UseCase.flow`: тот поток всегда создаёт задачу,
+ * Своя запись, а не поток холодного обзвона: тот всегда создаёт задачу,
  * сделку ХО и строки KPI, а в режиме прозвона не нужно ничего из этого —
- * работу ведёт робот, ставить ему задачу незачем (решение владельца 21.12).
- * Протаскивать через весь поток флаги «ничего не создавать» значило бы
- * трогать живые пути обычного обзвона ради режима одного портала.
+ * работу ведёт робот (решение владельца 21.12).
  *
  * НЕ `@Injectable`: инстанс Битрикса приходит параметром на один прогон
  * портала (CLAUDE.md — иначе гонка между порталами).
  */
 export class PozvonSendWriter {
     private readonly logger = new Logger(PozvonSendWriter.name);
+    private readonly duplicates: PozvonDuplicateWriter;
+    private readonly companies: PozvonCompanyWriter;
 
     constructor(
         private readonly bitrix: BitrixService,
         private readonly portal: PortalModel,
         private readonly domain: string,
-    ) {}
+    ) {
+        this.duplicates = new PozvonDuplicateWriter(bitrix, portal, domain);
+        this.companies = new PozvonCompanyWriter(bitrix, portal, domain);
+    }
 
     /**
      * @param items клиенты пачки (действие `send`)
@@ -60,7 +64,7 @@ export class PozvonSendWriter {
      */
     async send(
         items: readonly PozvonSendInput[],
-        stage: ColdBaseStageTarget,
+        stage: PozvonStageTarget,
         botUserId: number,
         now: string,
     ): Promise<PozvonSendOutcome[]> {
@@ -73,21 +77,28 @@ export class PozvonSendWriter {
 
     private async sendOne(
         item: PozvonSendInput,
-        stage: ColdBaseStageTarget,
+        stage: PozvonStageTarget,
         botUserId: number,
         now: string,
     ): Promise<PozvonSendOutcome> {
-        const closed = await this.closeExtras(item.extraDeals);
+        const closed = await this.duplicates.close(item.extraDeals);
         const dealId = item.baseDeal
             ? await this.moveBaseDeal(item, stage, botUserId, now)
             : await this.createBaseDeal(item, stage, botUserId, now);
-        if (dealId > 0) await this.markCompany(item.companyId, botUserId, now);
-        return {
+        if (dealId > 0)
+            await this.companies.mark(item.companyId, botUserId, now);
+        const outcome: PozvonSendOutcome = {
+            key: item.key,
             companyId: item.companyId,
             dealId,
             closed,
             note: this.noteOf(item, dealId, closed),
         };
+        this.logger.log(
+            `[pozvon][отправка] ${this.domain} ${item.key}: ${outcome.note}`,
+            { domain: this.domain, companyId: item.companyId, dealId },
+        );
+        return outcome;
     }
 
     /**
@@ -97,7 +108,7 @@ export class PozvonSendWriter {
      */
     private async moveBaseDeal(
         item: PozvonSendInput,
-        stage: ColdBaseStageTarget,
+        stage: PozvonStageTarget,
         botUserId: number,
         now: string,
     ): Promise<number> {
@@ -116,7 +127,7 @@ export class PozvonSendWriter {
             return dealId;
         } catch (error) {
             this.logger.error(
-                `[pozvon][send] ${this.domain}: сделка ${dealId} не ушла в прозвон ` +
+                `[pozvon][отправка] ${this.domain}: сделка ${dealId} не ушла в прозвон ` +
                     `(${getErrorDetails(error).message})`,
                 { telegram: true, domain: this.domain, dealId },
             );
@@ -126,19 +137,18 @@ export class PozvonSendWriter {
 
     /**
      * Открытой основной у клиента нет — заводим новую сразу в стадии
-     * прозвона. Название не задаём: его решают общие настройки названий
-     * портала, как у обычного обзвона (на gsr они выключены, и Битрикс
-     * ставит «Сделка #N»).
+     * прозвона. Название не задаём: на gsr названия по клиенту выключены
+     * (`base_deal_title_assign`), и Битрикс ставит «Сделка #N».
      */
     private async createBaseDeal(
         item: PozvonSendInput,
-        stage: ColdBaseStageTarget,
+        stage: PozvonStageTarget,
         botUserId: number,
         now: string,
     ): Promise<number> {
         if (!item.companyId) {
             this.logger.warn(
-                `[pozvon][send] ${this.domain}: клиент без компании и без открытой основной — пропущен`,
+                `[pozvon][отправка] ${this.domain}: клиент без компании и без открытой основной — пропущен`,
                 { domain: this.domain },
             );
             return 0;
@@ -159,103 +169,16 @@ export class PozvonSendWriter {
             return Number.isFinite(dealId) && dealId > 0 ? dealId : 0;
         } catch (error) {
             this.logger.error(
-                `[pozvon][send] ${this.domain}: новая основная компании ${item.companyId} не создана ` +
+                `[pozvon][отправка] ${this.domain}: новая основная компании ${item.companyId} не создана ` +
                     `(${getErrorDetails(error).message})`,
-                { telegram: true, domain: this.domain },
+                {
+                    telegram: true,
+                    domain: this.domain,
+                    companyId: item.companyId,
+                },
             );
             return 0;
         }
-    }
-
-    /**
-     * Лишние открытые основные — в «Дубль» (стадии нет на портале —
-     * в «Не состоялась»): иначе у клиента останется несколько основных, а
-     * владелец просил «администрировать одну ОП Основная».
-     */
-    private async closeExtras(
-        extraDeals: readonly PozvonDeal[],
-    ): Promise<number[]> {
-        if (!extraDeals.length) return [];
-        const stageId = this.duplicateStageId();
-        if (!stageId) {
-            this.logger.warn(
-                `[pozvon][send] ${this.domain}: ни «Дубль», ни «Не состоялась» не сопоставлены — ` +
-                    'лишние основные оставлены как есть',
-                { domain: this.domain },
-            );
-            return [];
-        }
-        const closed: number[] = [];
-        for (const deal of extraDeals) {
-            try {
-                await this.bitrix.deal.update(deal.dealId, {
-                    STAGE_ID: stageId,
-                });
-                closed.push(deal.dealId);
-            } catch (error) {
-                this.logger.warn(
-                    `[pozvon][send] ${this.domain}: лишняя основная ${deal.dealId} не закрыта ` +
-                        `(${getErrorDetails(error).message})`,
-                    { domain: this.domain },
-                );
-            }
-        }
-        return closed;
-    }
-
-    /**
-     * Компания клиента: ответственный-бот и след прозвона. На портале права
-     * настроены так, что менеджер видит клиента по компании, поэтому
-     * компания идёт за ботом вместе со сделкой (решение владельца 21.12).
-     */
-    private async markCompany(
-        companyId: number,
-        botUserId: number,
-        now: string,
-    ): Promise<void> {
-        if (!companyId) return;
-        try {
-            const current = (await this.bitrix.company.get(
-                companyId,
-            )) as unknown as Record<string, unknown> | undefined;
-            const fields = {
-                ...(botUserId > 0 ? { ASSIGNED_BY_ID: String(botUserId) } : {}),
-                ...pozvonTraceFields(
-                    this.portal,
-                    'company',
-                    current ?? null,
-                    now,
-                ),
-            };
-            if (!Object.keys(fields).length) return;
-            await this.bitrix.company.update(companyId, fields as never);
-        } catch (error) {
-            this.logger.warn(
-                `[pozvon][send] ${this.domain}: компания ${companyId} не обновлена ` +
-                    `(${getErrorDetails(error).message})`,
-                { domain: this.domain },
-            );
-        }
-    }
-
-    /**
-     * Стадия закрытия дубля: «Дубль», иначе «Не состоялась».
-     *
-     * `getDuplicateCloseStageCode` отдаёт ГОЛЫЙ `bitrixId` стадии
-     * («DUPLICATE»), а `crm.deal.update` ждёт полный адрес с воронкой
-     * («C97:DUPLICATE»), — поэтому префикс добавляем здесь. У общей воронки
-     * (0) префикса нет.
-     */
-    private duplicateStageId(): string | null {
-        const category = this.portal.getDealCategoryByCode(
-            PbxDealCategoryCodeEnum.sales_base,
-        );
-        if (!category) return null;
-        const bitrixId = getDuplicateCloseStageCode(category, 'base');
-        if (!bitrixId) return null;
-        return String(category.bitrixId) === '0'
-            ? bitrixId
-            : composeStageId(category.bitrixId, bitrixId);
     }
 
     private noteOf(

@@ -63,6 +63,7 @@ const EVENT_SALES_CRONS = [
     'event-sales-period-digest',
     'lead-intake-rescue',
     'lead-request-sla',
+    'pozvon-rescue',
     'presentation-audit',
     'reject-revive',
     'tmc-approval-rescue',

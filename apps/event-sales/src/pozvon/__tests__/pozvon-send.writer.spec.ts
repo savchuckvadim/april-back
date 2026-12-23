@@ -4,7 +4,7 @@ import { PortalModel } from '@lib/portal-lib/portal/services/portal.model';
 import {
     PozvonSendInput,
     PozvonSendWriter,
-} from '../services/pozvon/pozvon-send.writer';
+} from '../services/pozvon-send.writer';
 
 /**
  * Отправка клиента в прозвон. Главное, что проверяем: в режиме прозвона НЕ
@@ -102,6 +102,7 @@ const makeWriter = (options?: {
 };
 
 const input = (over?: Partial<PozvonSendInput>): PozvonSendInput => ({
+    key: 'company:77',
     companyId: 77,
     baseDeal: deal(224707),
     extraDeals: [],

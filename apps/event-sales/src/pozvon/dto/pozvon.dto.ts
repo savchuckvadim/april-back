@@ -15,17 +15,16 @@ export const POZVON_RUN_MODES = ['preview', 'write'] as const;
 export type PozvonRunMode = (typeof POZVON_RUN_MODES)[number];
 
 /**
- * Запрос прозвона: один клиент или вся стадия прозвона разом.
- *
- * Без `companyId` и `dealId` — прогон ПО ВСЕЙ стадии прозвона портала
- * («перезапустить всех»). Это главный сценарий: на gsr в стадии прозвона
- * висит под полторы сотни сделок, и перезапускают их пачкой.
+ * Запуск прозвона из сущности — то, что шлёт БП на компании или сделке.
+ * Нужно что-то одно: компания или сделка. Перезапуск всех — другой ручкой
+ * (`pozvon-restart-all`), чтобы запуск из БП без параметров случайно не
+ * погнал по кругу всю стадию прозвона.
  */
-export class PozvonQueryDto {
+export class PozvonEntityQueryDto {
     @ApiPropertyOptional({
         description:
-            'Компания клиента. Вместе с `dealId` не нужна — достаточно ' +
-            'одного. Ни того, ни другого — прогон по всей стадии прозвона.',
+            'Компания клиента (БП на компании). Вместе с `dealId` не нужна — ' +
+            'достаточно одного; ни того, ни другого — ошибка 400.',
         type: Number,
         example: 125786,
     })
@@ -37,7 +36,9 @@ export class PozvonQueryDto {
 
     @ApiPropertyOptional({
         description:
-            'Сделка клиента, если прозвон запускают из карточки сделки.',
+            'Сделка клиента (БП на сделке). Решение принимается по всем ' +
+            'открытым основным её компании; сделка без компании берётся, ' +
+            'только если она открыта и стоит в «ОП Основная».',
         type: Number,
         example: 224707,
     })
@@ -49,11 +50,27 @@ export class PozvonQueryDto {
 
     @ApiPropertyOptional({
         description:
-            'Что делать: `preview` — только посчитать и показать, что ' +
-            'произойдёт, ничего не записывая; `write` — выполнить. По ' +
-            'умолчанию `write`: робота портала не заставляют слать два ' +
-            'запроса. Для пачки в сотни сделок `preview` стоит прогнать ' +
-            'руками перед первым боевым запуском.',
+            'Что делать: `preview` — разобрать клиента и показать, что ' +
+            'произойдёт, ничего не записывая; `write` — поставить запуск в ' +
+            'очередь. По умолчанию `write`: БП шлёт один запрос.',
+        enum: POZVON_RUN_MODES,
+        example: 'write',
+    })
+    @IsOptional()
+    @IsIn(POZVON_RUN_MODES, {
+        message: 'mode: допустимы preview и write',
+    })
+    mode?: PozvonRunMode;
+}
+
+/** «Перезапустить всех»: вся стадия прозвона и «Дозвон» портала. */
+export class PozvonRestartAllQueryDto {
+    @ApiPropertyOptional({
+        description:
+            'Что делать: `preview` — разобрать всю пачку и показать, что ' +
+            'произойдёт, ничего не записывая (на тысячах сделок ответ может ' +
+            'идти минуты); `write` — поставить пачку в очередь. По умолчанию ' +
+            '`write`. Перед первым боевым запуском прогоните `preview` руками.',
         enum: POZVON_RUN_MODES,
         example: 'write',
     })
@@ -109,8 +126,8 @@ export class PozvonPlanRowDto {
     note!: string;
 }
 
-/** Ответ ручки прозвона: принято в очередь либо разбор без записи. */
-export class PozvonResponseDto {
+/** Разбор прозвона: кого отправим, перезапустим, пропустим. */
+export class PozvonPlanDto {
     @ApiProperty({
         description: 'Портал, на котором идёт прозвон.',
         type: String,
@@ -121,7 +138,7 @@ export class PozvonResponseDto {
     @ApiProperty({
         description:
             'Режим прогона: `preview` — только разбор, ничего не записано; ' +
-            '`write` — работа поставлена в очередь.',
+            '`write` — разбор боевого прогона.',
         enum: POZVON_RUN_MODES,
         example: 'write',
     })
@@ -173,4 +190,58 @@ export class PozvonResponseDto {
         example: null,
     })
     warning!: string | null;
+}
+
+/**
+ * Ответ ручек прозвона. `write` — факт приёма: запуск лёг в окно тишины
+ * (из сущности) или пачка встала в очередь (перезапустить всех); итог — в
+ * журнале `[pozvon]`. `preview` — разбор сразу, без записи.
+ */
+export class PozvonLaunchResponseDto {
+    @ApiProperty({
+        description:
+            'Принят ли запуск. false — отклонён: «перезапустить всех» уже ' +
+            'идёт по порталу; пояснение в `message`.',
+        type: Boolean,
+        example: true,
+    })
+    accepted!: boolean;
+
+    @ApiProperty({
+        description: 'Портал, на котором идёт прозвон.',
+        type: String,
+        example: 'gsr.bitrix24.ru',
+    })
+    domain!: string;
+
+    @ApiProperty({
+        description: 'Режим: `preview` — только разбор; `write` — запуск.',
+        enum: POZVON_RUN_MODES,
+        example: 'write',
+    })
+    mode!: PozvonRunMode;
+
+    @ApiProperty({
+        description: 'Пояснение на русском: что принято и где смотреть итог.',
+        type: String,
+        example: 'Запуск прозвона принят и поставлен в очередь портала.',
+    })
+    message!: string;
+
+    @ApiProperty({
+        description:
+            'Номер запуска — по нему запуск ищется в журнале `[pozvon]` ' +
+            'от приёма до записи. null — в режиме `preview` и при отказе.',
+        type: String,
+        nullable: true,
+        example: '6f1c2a9e-3b7d-4a51-9a0e-1c2d3e4f5a6b',
+    })
+    launchId!: string | null;
+
+    @ApiProperty({
+        description: 'Разбор — только в режиме `preview`; иначе null.',
+        type: PozvonPlanDto,
+        nullable: true,
+    })
+    plan!: PozvonPlanDto | null;
 }
