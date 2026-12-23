@@ -13,6 +13,11 @@ export interface InvoicesIssuedSource {
     readonly domain: string;
     readonly dealId: string | number;
     readonly userId?: number | null;
+    /**
+     * Менеджер из подписи счёта (ответственный сделки), поле запроса
+     * `managerUserId`. Число или строка цифр; иначе null.
+     */
+    readonly managerUserId?: number | string | null;
     readonly providerId: number;
     /** Участники КП: счета идут по открытому варианту, он участник один. */
     readonly variants?: ReadonlyArray<{
@@ -74,6 +79,7 @@ export const buildInvoicesIssuedEvent = (
         domain: source.domain,
         dealId,
         userId: positiveInt(source.userId),
+        managerUserId: positiveInt(source.managerUserId),
         providerId: source.providerId,
         variantSmartId: variantOf(source),
         issuedAt,

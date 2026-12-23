@@ -232,6 +232,7 @@ export class KonstructorInvoiceService {
                 dealId: event.dealId,
                 variantSmartId: draft.variantSmartId ?? event.variantSmartId,
                 userId: event.userId,
+                managerUserId: event.managerUserId ?? null,
                 issuedAt: event.issuedAt,
             });
             if (invoice) {

@@ -294,7 +294,37 @@ describe('POST konstructor/invoices/generate', () => {
         });
 
         it.each([
+            ['числом', 501],
+            ['строкой цифр', '501'],
+        ])(
+            'managerUserId %s доходит до use-case числом',
+            async (_name, managerUserId) => {
+                generateUseCase.execute.mockResolvedValue({ invoices: [] });
+
+                await post(validBody({ managerUserId })).expect(200);
+
+                const [dto] = generateUseCase.execute.mock.calls[0] as [
+                    Record<string, any>,
+                ];
+                expect(dto.managerUserId).toBe(501);
+            },
+        );
+
+        it('без managerUserId тело проходит, как у старого фронта', async () => {
+            generateUseCase.execute.mockResolvedValue({ invoices: [] });
+
+            await post(validBody()).expect(200);
+
+            const [dto] = generateUseCase.execute.mock.calls[0] as [
+                Record<string, any>,
+            ];
+            expect(dto.managerUserId).toBeUndefined();
+        });
+
+        it.each([
             ['без operationId', { operationId: undefined }],
+            ['managerUserId ноль', { managerUserId: 0 }],
+            ['managerUserId не число', { managerUserId: 'Петров' }],
             ['operationId не UUID', { operationId: 'abc' }],
             ['providerId ноль', { providerId: 0 }],
             ['providerId дробный', { providerId: 1.5 }],

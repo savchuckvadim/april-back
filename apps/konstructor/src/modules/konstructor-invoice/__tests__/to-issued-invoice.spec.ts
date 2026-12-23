@@ -18,6 +18,7 @@ const row = (patch: Partial<KonstructorInvoice> = {}): KonstructorInvoice =>
         dealId: 220625,
         variantSmartId: null,
         userId: 1,
+        managerUserId: null,
         providerRqId: BigInt(15),
         providerName: 'ООО фирма «Апрель»',
         providerInn: '2626006843',
@@ -60,6 +61,14 @@ describe('toIssuedInvoice', () => {
 
         expect(invoice.cancelledAt).toBe(at);
         expect(invoice.cancelledByUserId).toBe(447);
+    });
+
+    it('менеджер счёта читается отдельно от того, кто выставил', () => {
+        expect(toIssuedInvoice(row({ managerUserId: 501 }))).toMatchObject({
+            userId: 1,
+            managerUserId: 501,
+        });
+        expect(toIssuedInvoice(row()).managerUserId).toBeNull();
     });
 
     it('bigint и Decimal приводятся к обычным числам', () => {

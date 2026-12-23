@@ -19,6 +19,7 @@ const invoice = (patch: Partial<IssuedInvoice> = {}): IssuedInvoice => ({
     dealId: 105819,
     variantSmartId: 5231,
     userId: 447,
+    managerUserId: null,
     providerRqId: 15,
     providerName: 'ООО «Гарант-Офис»',
     providerInn: '7701234567',

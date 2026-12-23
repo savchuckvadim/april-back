@@ -423,6 +423,8 @@ export class KonstructorInvoiceGenerateUseCase {
                     domain: dto.domain,
                     dealId: dto.dealId,
                     userId,
+                    // чьё имя в счёте (ответственный сделки): менеджер для 1С
+                    managerUserId: dto.managerUserId,
                     providerId: dto.providerId,
                     variants: context.variantSmartId
                         ? [{ variantSmartId: context.variantSmartId }]

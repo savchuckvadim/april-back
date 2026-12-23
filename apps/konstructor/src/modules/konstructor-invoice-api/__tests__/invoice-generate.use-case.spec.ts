@@ -774,6 +774,28 @@ describe('KonstructorInvoiceGenerateUseCase', () => {
             ]);
         });
 
+        it('менеджер из подписи (ответственный сделки) идёт в журнал рядом с автором из сессии', async () => {
+            const ctx = await setup();
+
+            await ctx.useCase.execute(makeDto({ managerUserId: 501 }), '447');
+
+            const [event] = ctx.journal.registerIssuedWithRefs.mock.calls[0];
+            expect(event).toEqual(
+                expect.objectContaining({ userId: 447, managerUserId: 501 }),
+            );
+        });
+
+        it('старый фронт без managerUserId: менеджер в журнале не задан', async () => {
+            const ctx = await setup();
+
+            await ctx.useCase.execute(makeDto(), '447');
+
+            const [event] = ctx.journal.registerIssuedWithRefs.mock.calls[0];
+            expect(event).toEqual(
+                expect.objectContaining({ userId: 447, managerUserId: null }),
+            );
+        });
+
         it('без variantSmartId стадия не ставится, вариант не проверяется', async () => {
             const ctx = await setup();
 

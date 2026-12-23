@@ -262,6 +262,28 @@ describe('buildInvoicesIssuedEvent', () => {
         ]);
     });
 
+    it('менеджер из подписи счёта идёт в событие отдельно от того, кто выставил', () => {
+        expect(
+            buildInvoicesIssuedEvent(source({ managerUserId: 501 }), [
+                file('1'),
+            ]),
+        ).toMatchObject({ userId: 7, managerUserId: 501 });
+        expect(
+            buildInvoicesIssuedEvent(source({ managerUserId: '501' }), [
+                file('1'),
+            ])?.managerUserId,
+        ).toBe(501);
+    });
+
+    it('менеджера нет или он не id — null: менеджером останется выставивший', () => {
+        for (const managerUserId of [undefined, null, 0, 'abc', '']) {
+            expect(
+                buildInvoicesIssuedEvent(source({ managerUserId }), [file('1')])
+                    ?.managerUserId,
+            ).toBeNull();
+        }
+    });
+
     it('вариант известен, только когда участник КП один', () => {
         expect(
             buildInvoicesIssuedEvent(source({ variants: [] }), [file('1')])

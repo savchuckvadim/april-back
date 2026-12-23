@@ -753,7 +753,11 @@ model KonstructorInvoice {
   dealId         Int  @map("deal_id") @db.UnsignedInt
   /// Элемент смарта «Варианты комплекта», по которому выставлен счёт
   variantSmartId Int? @map("variant_smart_id") @db.UnsignedInt
+  /// Кто нажал «Выставить» (пользователь сессии портала)
   userId         Int? @map("user_id") @db.UnsignedInt
+  /// Менеджер, чьё имя в счёте: ответственный сделки (миграция 2026_12_23_140000).
+  /// Пусто у строк до неё и у старых фронтов: менеджером считается user_id
+  managerUserId  Int? @map("manager_user_id") @db.UnsignedInt
 
   /// Реквизиты поставщика (`rqs.id`): счётчик номеров считает по ним
   providerRqId BigInt  @map("provider_rq_id") @db.UnsignedBigInt

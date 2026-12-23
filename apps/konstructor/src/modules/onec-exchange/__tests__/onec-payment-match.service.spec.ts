@@ -37,6 +37,7 @@ const invoice = (
     dealId: 37898,
     variantSmartId: null,
     userId: 1,
+    managerUserId: null,
     providerRqId: 5,
     providerName: 'ООО фирма «Апрель»',
     providerInn: '2629006843',
