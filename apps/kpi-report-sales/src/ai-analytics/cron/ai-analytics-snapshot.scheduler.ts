@@ -29,6 +29,8 @@ import {
 } from '../steps/step.types';
 import { dueLocalClock } from './local-hour.util';
 import { CronOncePerCluster } from '@lib/core/schedule';
+import { KPI_WORK } from '../../shared/constants/kpi-work.const';
+import { KpiCallSource } from '../../shared/lib/kpi-call-source.decorator';
 
 /**
  * Тик планировщика: три ритма пересчёта плюс снимок планов 1-го числа.
@@ -107,24 +109,28 @@ export class AiAnalyticsSnapshotScheduler {
 
     @CronOncePerCluster('ai-analytics-snapshot-nightly')
     @Cron(AI_PIPELINE_CRON.NIGHTLY)
+    @KpiCallSource(KPI_WORK.aiSnapshotNightly)
     async nightly(): Promise<void> {
         await this.dispatchAll('nightly');
     }
 
     @CronOncePerCluster('ai-analytics-snapshot-weekly')
     @Cron(AI_PIPELINE_CRON.WEEKLY)
+    @KpiCallSource(KPI_WORK.aiSnapshotWeekly)
     async weekly(): Promise<void> {
         await this.dispatchAll('weekly');
     }
 
     @CronOncePerCluster('ai-analytics-snapshot-monthly')
     @Cron(AI_PIPELINE_CRON.MONTHLY)
+    @KpiCallSource(KPI_WORK.aiSnapshotMonthly)
     async monthly(): Promise<void> {
         await this.dispatchAll('monthly');
     }
 
     @CronOncePerCluster('ai-analytics-snapshot-plans')
     @Cron(AI_PIPELINE_CRON.PLANS)
+    @KpiCallSource(KPI_WORK.aiSnapshotPlans)
     async plans(): Promise<void> {
         await this.dispatchAll('plans');
     }

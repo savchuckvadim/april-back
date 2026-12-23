@@ -5,6 +5,7 @@ import { QueueNames } from 'src/modules/queue/constants/queue-names.enum';
 import { JobNames } from 'src/modules/queue/constants/job-names.enum';
 import { WsService } from '@/core/ws';
 import {
+    annotateCallContext,
     runAsAwaitedCallSource,
     runAsCallSource,
 } from '@lib/core/call-context';
@@ -92,9 +93,10 @@ export class KpiDigestQueueProcessor {
                   run: runAsAwaitedCallSource,
                   source: KPI_DIGEST_CALL_SOURCES.person,
               };
-        return run(source, KPI_DIGEST_CALL_OPERATION, () =>
-            this.generateDigest(job),
-        );
+        return run(source, KPI_DIGEST_CALL_OPERATION, () => {
+            annotateCallContext({ domain: job.data.domain });
+            return this.generateDigest(job);
+        });
     }
 
     private async generateDigest(job: Job<KpiDigestJob>): Promise<void> {

@@ -97,6 +97,27 @@ export const isBitrixDiskSaveFailed = (error: unknown): boolean => {
     return status === 400 && code === BITRIX_DISK_SAVE_FAILED;
 };
 
+/**
+ * Код ошибки Битрикса «метод заблокирован по лимиту времени» — HTTP 429
+ * (документация: «Error Codes», «REST API Limits»). Внутри пачки та же
+ * ошибка команды приходит в `result.result_error` при HTTP 200.
+ */
+export const BITRIX_OPERATION_TIME_LIMIT = 'OPERATION_TIME_LIMIT';
+
+/**
+ * Метод заблокирован по лимиту времени (OPERATION_TIME_LIMIT). Распознаём
+ * по коду в теле, а не по статусу — так советует документация; лимит
+ * запросов (QUERY_LIMIT_EXCEEDED, 503) — другой сбой.
+ */
+export const isBitrixOperationTimeLimit = (error: unknown): boolean =>
+    readBitrixErrorBody(error).code === BITRIX_OPERATION_TIME_LIMIT;
+
+/** Ошибка команды пачки (`result_error[ключ]`) — лимит времени метода. */
+export const isBitrixOperationTimeLimitCommand = (error: unknown): boolean =>
+    typeof error === 'object' &&
+    error !== null &&
+    (error as { error?: unknown }).error === BITRIX_OPERATION_TIME_LIMIT;
+
 /** Битрикс ответил «превышен лимит запросов» — строкой или JSON-ом. */
 export const isBitrixQueryLimitExceeded = (error: unknown): boolean => {
     const body = (error as AxiosError | null)?.response?.data;
@@ -174,6 +195,21 @@ export const readBitrixTime = (
     return Number.isFinite(value) && value > 0
         ? Number(value.toFixed(2))
         : null;
+};
+
+/**
+ * `time.operating_reset_at` в миллисекундах: когда из окна лимита уйдёт
+ * самая старая минутная корзина метода (Битрикс отдаёт unix-секунды). Нет
+ * поля, не число, ноль — null.
+ */
+export const readBitrixOperatingResetAt = (body: unknown): number | null => {
+    if (typeof body !== 'object' || body === null) return null;
+    const time = (body as { time?: unknown }).time;
+    if (typeof time !== 'object' || time === null) return null;
+    const value = Number(
+        (time as { operating_reset_at?: unknown }).operating_reset_at,
+    );
+    return Number.isFinite(value) && value > 0 ? value * 1000 : null;
 };
 
 /**

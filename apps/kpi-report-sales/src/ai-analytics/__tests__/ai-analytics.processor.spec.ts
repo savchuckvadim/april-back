@@ -1,4 +1,6 @@
 import { Logger } from '@nestjs/common';
+import { CallContext, getCallContext } from '@lib/core/call-context';
+import { KPI_WORK } from '../../shared/constants/kpi-work.const';
 import type { AiBriefDto, AiBriefJobData } from '../dto/ai-brief.dto';
 import type { AiOverviewJobData } from '../dto/ai-overview-request.dto';
 import type { AiPushJobData } from '../dto/ai-push.dto';
@@ -284,5 +286,33 @@ describe('AiAnalyticsQueueProcessor: срез не подключён сборк
             } as never),
         ).resolves.toEqual({ calls: 5, analyzed: 4 });
         expect(audit.execute).toHaveBeenCalledTimes(1);
+    });
+});
+
+/*
+ * Задача 9, пункт 3: в журнале Битрикса работа очереди видна по имени, а не
+ * как «unmarked»; класс — фон, как и без подписи.
+ */
+describe('AiAnalyticsQueueProcessor: подпись работы', () => {
+    it('push идёт в контексте queue:kpi-ai-push с описанием и порталом', async () => {
+        const { processor, push } = makeProcessor();
+        let seen: CallContext | null = null;
+        push.execute.mockImplementation(() => {
+            seen = { ...getCallContext() };
+            return Promise.resolve({
+                status: 'sent',
+                reason: null,
+                delivered: [1],
+            });
+        });
+
+        await processor.handlePush({ data: pushJob } as never);
+
+        expect(seen).toEqual({
+            callClass: 'background',
+            source: KPI_WORK.aiPush.source,
+            operation: KPI_WORK.aiPush.operation,
+            domain: DOMAIN,
+        });
     });
 });

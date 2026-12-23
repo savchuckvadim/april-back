@@ -6,6 +6,7 @@ import {
     CALL_CLASS,
     getCallContext,
     runAsBackground,
+    runAsCallSource,
     runAsInteractive,
 } from '../call-context';
 import { interactiveCallContextMiddleware } from '../call-context.middleware';
@@ -168,7 +169,42 @@ describe('BackgroundCallsInterceptor', () => {
         expect(seen).toEqual({
             callClass: CALL_CLASS.background,
             source: 'POST /api/event-sales-hook/cold-call',
+            // Соединение ждёт ответа: ядро Битрикса не ставит долгих пауз.
+            answersHttpRequest: true,
         });
+    });
+
+    it('помеченный метод внутри хука помнит, что соединение ждёт ответа', async () => {
+        const interceptor = new BackgroundCallsInterceptor();
+        let nested: ReturnType<typeof getCallContext> | null = null;
+        const handler: CallHandler = {
+            handle: () =>
+                defer(() =>
+                    Promise.resolve(
+                        runAsCallSource('cron:manual', 'Крон', () => {
+                            nested = getCallContext();
+                            return 'ok';
+                        }),
+                    ),
+                ),
+        };
+
+        await lastValueFrom(
+            interceptor.intercept(
+                httpContext('POST', '/api/cron/run'),
+                handler,
+            ),
+        );
+
+        expect(nested).toMatchObject({
+            source: 'cron:manual',
+            answersHttpRequest: true,
+        });
+        // Крон без HTTP признака не получает.
+        expect(
+            runAsCallSource('cron:x', undefined, () => getCallContext())
+                .answersHttpRequest,
+        ).toBeUndefined();
     });
 
     it('ошибка обработчика доходит до вызывающего', async () => {
