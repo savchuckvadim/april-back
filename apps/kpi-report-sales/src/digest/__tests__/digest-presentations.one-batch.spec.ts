@@ -5,7 +5,9 @@ import { DigestPresentationsLoader } from '../use-cases/digest-presentations.loa
 import { DEAL_PORTAL } from './digest-deal-portal.fixture';
 import {
     FakeDealsBitrix,
+    memoryRefsStore,
     presDeal,
+    PRODUCT_ROWS_NO_OWNER_ERROR,
     type FakeDealsData,
     type FakeRow,
 } from './digest-fake-deals.fixture';
@@ -13,12 +15,16 @@ import { portalModelMock } from './digest-list-fields.fixture';
 import { LegacyDigestPresentationsLoader } from './legacy/digest-presentations.legacy';
 
 /**
- * «Презентации продаж», основные сделки с названиями и товарные строки —
- * ОДНОЙ пачкой после списков (решение 23.12): товарные строки читаются для
- * всех возможных владельцев, чьи показывать — решается после пачки. Числа
- * те же, что у эталона прежнего пути: своя сделка с комплектом и без, сумма
- * 0, основная с комплектом и суммой и без, продажа как основная сделка,
- * потолок 200 сделок с товарами.
+ * «Презентации продаж», основные сделки с названиями и товарные строки
+ * сделок из списков дня — ОДНОЙ пачкой после списков (решение 23.12):
+ * строки читаются для всех возможных владельцев из списков, чьи показывать —
+ * решается после пачки. Строки основных сделок не из списков — после пачки
+ * и только у настоящих владельцев: удалённая или слитая основная (ссылка
+ * to_base_sales осталась) по `crm.item.productrow.list` отвечает
+ * ACCESS_DENIED и уронила бы strict-пачку, прежний путь её строк не просил.
+ * Числа те же, что у эталона прежнего пути: своя сделка с комплектом и без,
+ * сумма 0, основная с комплектом и суммой и без, основная не нашлась,
+ * продажа как основная сделка, потолок 200 сделок с товарами.
  */
 
 const DAY = '2026-10-14' as IsoDate;
@@ -34,11 +40,14 @@ const comparable = (partition: DigestPresentationsPartition) => ({
     builtAt: '',
 });
 
-async function bothPaths(data: FakeDealsData) {
-    const legacy = await new LegacyDigestPresentationsLoader(
+const legacyOf = (data: FakeDealsData) =>
+    new LegacyDigestPresentationsLoader(
         new FakeDealsBitrix(data).api as never,
         fields,
     ).load(DAY);
+
+async function bothPaths(data: FakeDealsData) {
+    const legacy = await legacyOf(data);
     const bitrix = new FakeDealsBitrix(data);
     const next = await new DigestPresentationsLoader(
         bitrix.api as never,
@@ -177,27 +186,55 @@ describe('Презентации дня: одна пачка после спис
         expect(items.get(1002)?.complectName).toBe('Базовый 2');
     });
 
-    it('всё после списков — одной пачкой: презентации продаж, основные сделки, названия, товарные строки', async () => {
+    it('после списков — одна пачка: презентации продаж, основные сделки, названия, строки сделок из списков; строки основных не из списков — после неё, только у владельцев', async () => {
         const { bitrix } = await bothPaths(grid());
 
-        expect(bitrix.batches).toHaveLength(2);
-        const [, details] = bitrix.batches;
+        expect(bitrix.batches).toHaveLength(3);
+        const [, details, late] = bitrix.batches;
         expect(details.filter(key => key.startsWith('salepres'))).toEqual([
             'salepres0_0',
         ]);
         expect(details).toEqual(expect.arrayContaining(['base_0', 'co_0']));
         const rows = details.filter(key => key.startsWith('rows_'));
-        // Возможные владельцы: свои (1001–1004, 1010 — комплект без суммы и
-        // без основной не нужен), основные без своего комплекта, продажа с
-        // суммой; 1002 — и своя, и основная (решается после пачки).
+        // Возможные владельцы из списков дня: свои (1001–1005; 1010 —
+        // комплект без суммы и без основной не нужен), продажи — и как
+        // основная (8001), и с суммой (8002); 1002 — и своя, и основная
+        // (решается после пачки).
         expect(rows.sort()).toEqual(
-            [
-                1001, 1002, 1003, 1004, 1005, 8001, 8002, 9102, 9103, 9106,
-                9107, 9999,
-            ]
+            [1001, 1002, 1003, 1004, 1005, 8001, 8002]
                 .map(id => `rows_${id}`)
                 .sort(),
         );
+        // Основные не из списков — только настоящие владельцы: 9102
+        // (комплект), 9106 (сумма); 9103 и 9107 — нет, 9999 не нашлась.
+        expect([...late].sort()).toEqual(['rows_9102', 'rows_9106']);
+    });
+
+    it('основная удалена или слита — её строк не просим (Битрикс ответил бы ACCESS_DENIED и уронил бы пачку), числа как у эталона', async () => {
+        const data = grid();
+        const { legacy, next, bitrix } = await bothPaths(data);
+
+        expect(comparable(next)).toEqual(comparable(legacy));
+        expect(bitrix.commands.map(([key]) => key)).not.toContain('rows_9999');
+        const deleted = next.items.find(item => item.dealId === 1008);
+        expect(deleted?.baseDeal?.id).toBe(9999);
+        expect(deleted?.productNames).toEqual([]);
+        // Подделка отвечает как Битрикс: строки несуществующей сделки —
+        // ошибка команды, ключа в ответе нет (strict-пачка бы упала).
+        const probe = new FakeDealsBitrix(data);
+        probe.api.addCmdBatch('rows_9999', 'crm.item.productrow.list', {
+            filter: { '=ownerType': 'D', '=ownerId': 9999 },
+            start: -1,
+        });
+        const [chunk] =
+            (await probe.api.callBatchWithConcurrency()) as unknown as {
+                result: Record<string, unknown>;
+                result_error: Record<string, unknown>;
+            }[];
+        expect(chunk.result).toEqual({});
+        expect(chunk.result_error).toEqual({
+            rows_9999: PRODUCT_ROWS_NO_OWNER_ERROR,
+        });
     });
 
     it('ровно 200 возможных владельцев — строки в той же пачке, числа те же', async () => {
@@ -243,5 +280,83 @@ describe('Презентации дня: одна пачка после спис
         const rows = bitrix.batches[bitrix.batches.length - 1];
         expect(rows).toHaveLength(150);
         expect(rows.every(key => Number(key.slice(5)) > 100_000)).toBe(true);
+    });
+});
+
+describe('Презентации дня: сколько обращений после списков', () => {
+    it('основные сделки — только продажи дня: одна пачка после списков (2 обращения)', async () => {
+        const data: FakeDealsData = {
+            lists: {
+                plan: [
+                    pres(1101, { base: 8002 }),
+                    pres(1102, { complect: 'Свой', sum: 1000 }),
+                ],
+                sales: [sale(8002, 50_000)],
+            },
+            companies: [{ ID: '38947', TITLE: 'ООО Ромашка' }],
+            productRows: rowsOf([1102, 8002]),
+        };
+
+        const { legacy, next, bitrix } = await bothPaths(data);
+
+        expect(comparable(next)).toEqual(comparable(legacy));
+        expect(bitrix.requests()).toBe(2);
+        expect(productNamesById(next).get(1101)).toEqual(['Товар 8002']);
+    });
+
+    it('основных-владельцев не из списков нет (не нашлась; без комплекта и суммы) — 2 обращения, числа как у эталона', async () => {
+        const data: FakeDealsData = {
+            lists: {
+                plan: [pres(1201, { base: 9999 }), pres(1202, { base: 9107 })],
+            },
+            deals: [baseDeal(9107, '', 0)],
+            companies: [{ ID: '38947', TITLE: 'ООО Ромашка' }],
+            productRows: rowsOf([1201, 1202, 9107]),
+        };
+
+        const { legacy, next, bitrix } = await bothPaths(data);
+
+        expect(comparable(next)).toEqual(comparable(legacy));
+        expect(bitrix.requests()).toBe(2);
+        expect(
+            bitrix.commands.some(
+                ([, method]) => method === 'crm.item.productrow.list',
+            ),
+        ).toBe(false);
+    });
+
+    it('основная не из списков стала владельцем — её строки третьим обращением (сегодня, «Пересчитать»)', async () => {
+        const { bitrix } = await bothPaths(grid());
+
+        expect(bitrix.requests()).toBe(3);
+    });
+
+    it('закрытый день с кэшем справочников: холодный — 3 обращения (строки основных после пачки), тёплый — 2, числа как у эталона', async () => {
+        const data = grid();
+        const refs = { domain: 'a.bitrix24.ru', store: memoryRefsStore() };
+        const closed = (bitrix: FakeDealsBitrix) =>
+            new DigestPresentationsLoader(bitrix.api as never, fields, {
+                refs: refs as never,
+                closedDay: true,
+            }).load(DAY);
+        const coldBitrix = new FakeDealsBitrix(data);
+        const cold = await closed(coldBitrix);
+        const warmBitrix = new FakeDealsBitrix(data);
+        const warm = await closed(warmBitrix);
+
+        const legacy = await legacyOf(data);
+        expect(comparable(cold)).toEqual(comparable(legacy));
+        expect(comparable(warm)).toEqual(comparable(legacy));
+        expect(coldBitrix.requests()).toBe(3);
+        expect(coldBitrix.batches[2]?.sort()).toEqual([
+            'rows_9102',
+            'rows_9106',
+        ]);
+        expect(warmBitrix.requests()).toBe(2);
+        expect(
+            warmBitrix.commands.some(
+                ([, method]) => method === 'crm.item.productrow.list',
+            ),
+        ).toBe(false);
     });
 });

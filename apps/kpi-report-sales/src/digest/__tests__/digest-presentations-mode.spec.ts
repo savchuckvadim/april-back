@@ -5,6 +5,7 @@ import {
     ReportResultCacheService,
     type ReportResultEnvelope,
 } from '../../report';
+import { buildDigestPresentationsKey } from '../cache/digest-cache-key.util';
 import { DigestPartitionCacheService } from '../cache/digest-partition-cache.service';
 import { KpiDigestController } from '../controllers/digest.controller';
 import { KpiDigestRequestDto } from '../dto/digest-request.dto';
@@ -13,6 +14,7 @@ import type { KpiDigestJob } from '../dto/digest.job.dto';
 import {
     digestDeferredAsPending,
     digestPresentationsModeOf,
+    isDigestPresentationsBuiltSince,
     servesDigestPresentationsMode,
 } from '../lib/digest-presentations-mode.util';
 import { KpiDigestQueueProcessor } from '../queue/digest.processor';
@@ -23,8 +25,9 @@ import { DIGEST_DAY, digestFilters } from './digest-use-case.fixture';
  * Презентации по требованию на входе: флаг запроса (по умолчанию now),
  * режим части C (у «Пересчитать» — всегда now), итог без презентаций
  * (deferred) запросу now не отдаётся как полный — ставится расчёт, с
- * progressive — промежуточный ответ; без флага — как раньше; воркер
- * передаёт флаг генерации.
+ * progressive — промежуточный ответ; запросу onDemand — тоже, если часть C
+ * дня собрана позже него; без флага — как раньше; воркер передаёт флаг
+ * генерации.
  */
 
 const DOMAIN = 'example.bitrix24.ru';
@@ -47,7 +50,13 @@ const ready = (
     generatedAt: data.generatedAt,
 });
 
-function controllerOf(envelope: ReportResultEnvelope<KpiDigestReportDto>) {
+/** Партиция презентаций дня в кэше: момент сборки, нет или сбой чтения. */
+type PartitionRead = { builtAt: string } | null | Error;
+
+function controllerOf(
+    envelope: ReportResultEnvelope<KpiDigestReportDto>,
+    partition: PartitionRead = null,
+) {
     const jobs = {
         schedule: jest.fn<Promise<void>, [{ data: KpiDigestJob }]>(() =>
             Promise.resolve(),
@@ -57,10 +66,17 @@ function controllerOf(envelope: ReportResultEnvelope<KpiDigestReportDto>) {
         getEnvelope: jest.fn(() => Promise.resolve(envelope)),
         drop: jest.fn(() => Promise.resolve()),
     };
+    const partitionCache = {
+        get: jest.fn(() =>
+            partition instanceof Error
+                ? Promise.reject(partition)
+                : Promise.resolve(partition),
+        ),
+    };
     const controller = new KpiDigestController(
         jobs as never,
         resultCache as never,
-        {} as never,
+        partitionCache as never,
     );
     const request = (extra: Partial<KpiDigestRequestDto> = {}) =>
         controller.getDigest({
@@ -69,7 +85,7 @@ function controllerOf(envelope: ReportResultEnvelope<KpiDigestReportDto>) {
             socketId: 'socket-1',
             ...extra,
         });
-    return { jobs, request };
+    return { jobs, request, partitionCache };
 }
 
 describe('KpiDigestRequestDto.presentations', () => {
@@ -125,17 +141,106 @@ describe('digestPresentationsModeOf', () => {
             sections: { tasks: 'ready', presentations: 'pending' },
         });
     });
+
+    it.each([
+        ['собрана после итога', '2026-12-23T09:19:30.000Z', true],
+        [
+            'начата до итога в пределах запаса на сборку (записана после)',
+            '2026-12-23T09:17:30.000Z',
+            true,
+        ],
+        [
+            'старше запаса — для того расчёта уже несвежая',
+            '2026-12-23T09:15:00.000Z',
+            false,
+        ],
+        ['дата не читается', 'вчера', false],
+    ])(
+        'часть C дня собрана позже итога без неё: %s — %s',
+        (_title, builtAt, expected) => {
+            expect(
+                isDigestPresentationsBuiltSince(reportOf('deferred'), {
+                    builtAt,
+                }),
+            ).toBe(expected);
+        },
+    );
+
+    it('партиции нет — итог без презентаций не устарел', () => {
+        expect(
+            isDigestPresentationsBuiltSince(reportOf('deferred'), null),
+        ).toBe(false);
+    });
 });
 
 describe('KpiDigestController: презентации по требованию', () => {
     it('итог без презентаций, запрос onDemand — ready как есть, без постановки', async () => {
         const data = reportOf('deferred');
-        const { jobs, request } = controllerOf(ready(data));
+        const { jobs, request, partitionCache } = controllerOf(ready(data));
 
         await expect(
             request({ presentations: 'onDemand', progressive: true }),
         ).resolves.toEqual({ status: 'ready', data, requestKey: REQUEST_KEY });
         expect(jobs.schedule).not.toHaveBeenCalled();
+        expect(partitionCache.get).toHaveBeenCalledWith(
+            DOMAIN,
+            buildDigestPresentationsKey(DIGEST_DAY),
+        );
+    });
+
+    it('итог без презентаций, запрос onDemand, а часть C дня собрана позже (фон) — расчёт: partial, презентации pending, C — из кэша', async () => {
+        const data = reportOf('deferred');
+        const { jobs, request } = controllerOf(ready(data), {
+            builtAt: '2026-12-23T09:19:30.000Z',
+        });
+
+        await expect(
+            request({ presentations: 'onDemand', progressive: true }),
+        ).resolves.toEqual({
+            status: 'partial',
+            data: {
+                ...data,
+                sections: { tasks: 'ready', presentations: 'pending' },
+            },
+            requestKey: REQUEST_KEY,
+        });
+        expect(jobs.schedule).toHaveBeenCalledTimes(1);
+        expect(jobs.schedule.mock.calls[0][0].data.presentations).toBe(
+            'onDemand',
+        );
+    });
+
+    it.each([
+        [
+            'часть C старше итога (для него уже несвежая)',
+            { builtAt: '2026-12-23T09:10:00.000Z' },
+        ],
+        ['сбой чтения кэша', new Error('redis down')],
+    ])(
+        'итог без презентаций, запрос onDemand: %s — ready как есть',
+        async (_title, partition: PartitionRead) => {
+            const data = reportOf('deferred');
+            const { jobs, request } = controllerOf(ready(data), partition);
+
+            await expect(
+                request({ presentations: 'onDemand', progressive: true }),
+            ).resolves.toEqual({
+                status: 'ready',
+                data,
+                requestKey: REQUEST_KEY,
+            });
+            expect(jobs.schedule).not.toHaveBeenCalled();
+        },
+    );
+
+    it('полный итог, запрос onDemand — кэш презентаций не читается', async () => {
+        const { request, partitionCache } = controllerOf(
+            ready(reportOf('ready')),
+        );
+
+        await request({ presentations: 'onDemand' });
+
+        expect(partitionCache.get).not.toHaveBeenCalled();
     });
 
     it('итог без презентаций, запрос без флага (старый фронт) — не полный: queued и расчёт с now', async () => {

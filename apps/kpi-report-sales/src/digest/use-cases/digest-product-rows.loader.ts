@@ -43,16 +43,18 @@ const rowsCommand = (dealId: number): BatchCommand => ({
 
 /**
  * Товарные строки презентаций и продаж дня — названия комплектов. Сделок не
- * больше 200 за день, команды — без подсчёта total. Строки идут в общую
- * пачку с основными сделками (`prepare` до пачки — все возможные владельцы,
- * `finish` после — чьи строки показывать, как раньше); возможных владельцев
+ * больше 200 за день, команды — без подсчёта total. Строки сделок из списков
+ * дня (свои, продажи) идут в общую пачку с основными сделками (`prepare` до
+ * пачки — все возможные владельцы, `finish` после — чьи строки показывать,
+ * как раньше). Основные сделки не из списков — после пачки и только у
+ * настоящих владельцев: есть ли они, видно только из неё (на удалённую или
+ * слитую `crm.item.productrow.list` отвечает ACCESS_DENIED — strict-пачка
+ * упала бы целиком, а прежний путь её строк не просил). Возможных владельцев
  * больше потолка — строки отдельной пачкой после неё по настоящим (числа и
  * потолок те же). Кэш по id сделки и её DATE_MODIFY (сделка изменилась —
  * новый ключ; живёт как закрытый день): листание прошлых дней читает строки
- * только изменённых сделок. У основной сделки DATE_MODIFY приходит той же
- * пачкой — при чтении кэша её строки берутся после пачки (из кэша, промахи —
- * дочиткой). Сегодняшний день и «Пересчитать» из кэша не читают (только
- * пишут) — см. `readCache`. Нет DATE_MODIFY — без кэша.
+ * только изменённых сделок. Сегодняшний день и «Пересчитать» из кэша не
+ * читают (только пишут) — см. `readCache`. Нет DATE_MODIFY — без кэша.
  * НЕ Injectable: api портала — параметр; живёт одну сборку.
  */
 export class DigestProductRowsLoader {
@@ -64,7 +66,11 @@ export class DigestProductRowsLoader {
     private readonly hits = new Map<number, string[]>();
     /** Строки в общей пачке. */
     private early: number[] = [];
-    /** Ключ кэша узнаем только из пачки (основные сделки) — после неё. */
+    /**
+     * После пачки, только у настоящих владельцев: основные сделки не из
+     * списков (есть ли они, видно только из пачки) и, при чтении кэша,
+     * сделки без DATE_MODIFY до пачки (ключ кэша узнаем только из неё).
+     */
     private late: number[] = [];
 
     constructor(
@@ -78,32 +84,32 @@ export class DigestProductRowsLoader {
         private readonly readCache = true,
     ) {}
 
-    /** Команды строк в общую пачку: возможные владельцы без кэша. */
+    /** Команды строк в общую пачку: возможные владельцы из списков дня. */
     async prepare(
         items: readonly KpiDigestPresentationDto[],
         sales: readonly KpiDigestSaleDto[],
         modifiedAt: ReadonlyMap<number, number>,
     ): Promise<BatchCommand[]> {
-        const candidates = productRowCandidatesOf(items, sales);
-        if (candidates.length > PRODUCT_ROWS_CAP) {
+        const { listed, unlisted } = productRowCandidatesOf(items, sales);
+        if (listed.length + unlisted.length > PRODUCT_ROWS_CAP) {
             this.overflow = true;
             return [];
         }
+        this.late = [...unlisted];
         if (this.readCache && this.cache) {
-            this.late = candidates.filter(id => !modifiedAt.has(id));
-            const cached = await this.readCached(candidates, modifiedAt);
+            this.late.push(...listed.filter(id => !modifiedAt.has(id)));
+            const cached = await this.readCached(listed, modifiedAt);
             for (const [id, names] of cached) this.hits.set(id, names);
         }
         const late = new Set(this.late);
-        this.early = candidates.filter(
-            id => !this.hits.has(id) && !late.has(id),
-        );
+        this.early = listed.filter(id => !this.hits.has(id) && !late.has(id));
         return this.early.map(rowsCommand);
     }
 
     /**
      * Ответ пачки (основные сделки уже применены): чьи строки показывать —
-     * как раньше; поздние — из кэша, промахи — дочиткой; прочитанное — в кэш.
+     * как раньше; поздние — только у настоящих владельцев: из кэша, промахи
+     * — одной пачкой; прочитанное — в кэш.
      */
     async finish(
         items: KpiDigestPresentationDto[],

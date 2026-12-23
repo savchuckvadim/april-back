@@ -1,6 +1,7 @@
 import { Body, Controller, HttpCode, Post } from '@nestjs/common';
 import { ApiBody, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { JobNames } from '@/modules/queue/constants/job-names.enum';
+import type { IsoDate } from '../../shared/lib/month-segments.util';
 import {
     buildReportUsersKey,
     ReportJobScheduler,
@@ -9,6 +10,7 @@ import {
 import { DigestPartitionCacheService } from '../cache/digest-partition-cache.service';
 import {
     buildDigestJobId,
+    buildDigestPresentationsKey,
     buildDigestRequestKey,
     buildDigestResultKey,
 } from '../cache/digest-cache-key.util';
@@ -27,13 +29,19 @@ import {
     KpiDigestResponseDto,
 } from '../dto/digest-response.dto';
 import { KPI_DIGEST_PARTIAL_STATUS } from '../constants/digest-progressive.const';
-import { KPI_DIGEST_PRESENTATIONS_MODE } from '../constants/digest-presentations-mode.const';
+import {
+    KPI_DIGEST_PRESENTATIONS_MODE,
+    type KpiDigestPresentationsMode,
+} from '../constants/digest-presentations-mode.const';
 import type { KpiDigestJob } from '../dto/digest.job.dto';
 import { digestDateOr400 } from '../lib/digest-date-request.util';
 import {
     digestDeferredAsPending,
+    isDigestPresentationsBuiltSince,
+    isDigestPresentationsDeferred,
     servesDigestPresentationsMode,
 } from '../lib/digest-presentations-mode.util';
+import type { DigestPresentationsPartition } from '../types/digest-presentations.type';
 
 /**
  * Дневной дайджест ОП — только режим очереди («кэш-синхронно + очередь при
@@ -70,7 +78,12 @@ export class KpiDigestController {
             'presentations: onDemand презентации и продажи берутся только ' +
             'готовыми из кэша (иначе data.sections.presentations = deferred); ' +
             'такой итог запросу с now готовым не отдаётся — ставится расчёт ' +
-            'презентаций (с progressive — status partial). Партиции дня ' +
+            'презентаций (с progressive — status partial), а запросу onDemand ' +
+            '— тоже нет, если презентации дня собраны позже него (расчёт, ' +
+            'они — из кэша). Исключение — WS: запрос с now, пришедший, пока ' +
+            'ждёт или идёт задача onDemand той же выборки, схлопывается в неё ' +
+            '(режим не входит в ключ задачи), и событие done может принести ' +
+            'итог с deferred — тогда повторить запрос с now. Партиции дня ' +
             'кэшируются: закрытый день — 30 дней, сегодня — 120 с (при ' +
             'фоновом обновлении — до конца дня).',
     })
@@ -110,10 +123,19 @@ export class KpiDigestController {
                     resultKey,
                 );
             if (envelope?.status === 'ready') {
-                if (servesDigestPresentationsMode(envelope.data, presentations))
+                if (
+                    await this.servesReady(
+                        dto.domain,
+                        date,
+                        envelope.data,
+                        presentations,
+                    )
+                ) {
                     return { status: 'ready', data: envelope.data, requestKey };
-                // Итог без презентаций (по требованию) запросу `now` — не
-                // полный: ставим расчёт (основа и задачи — из кэша частей).
+                }
+                // Итог без презентаций запросу `now` — не полный, запросу
+                // `onDemand` — устарел (они уже собраны): ставим расчёт
+                // (основа, задачи и готовые презентации — из кэша частей).
                 partial = digestDeferredAsPending(envelope.data);
             }
             if (envelope?.status === 'error') {
@@ -164,6 +186,35 @@ export class KpiDigestController {
             };
         }
         return { status: 'queued', requestKey };
+    }
+
+    /**
+     * Отдать ли готовый итог как есть: `now` — только с презентациями;
+     * `onDemand` — любой, кроме итога без них (`deferred`), если часть C
+     * дня собрана позже него (`isDigestPresentationsBuiltSince`): тогда —
+     * расчёт, она берётся из кэша. Сбой чтения кэша — итог как есть.
+     */
+    private async servesReady(
+        domain: string,
+        date: IsoDate,
+        report: KpiDigestReportDto,
+        mode: KpiDigestPresentationsMode,
+    ): Promise<boolean> {
+        if (!servesDigestPresentationsMode(report, mode)) return false;
+        if (
+            mode !== KPI_DIGEST_PRESENTATIONS_MODE.onDemand ||
+            !isDigestPresentationsDeferred(report)
+        ) {
+            return true;
+        }
+        try {
+            const partition = await this.partitionCache.get<
+                Pick<DigestPresentationsPartition, 'builtAt'>
+            >(domain, buildDigestPresentationsKey(date));
+            return !isDigestPresentationsBuiltSince(report, partition);
+        } catch {
+            return true;
+        }
     }
 
     @Post('cache/reset')

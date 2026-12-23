@@ -7,6 +7,7 @@ import {
     KPI_DIGEST_PRESENTATIONS_SECTION_STATUS,
     type KpiDigestPresentationsMode,
 } from '../constants/digest-presentations-mode.const';
+import { KPI_DIGEST_BUILD_MARGIN_MS } from '../constants/digest-refresh.const';
 import type { KpiDigestReportDto } from '../dto/digest-response.dto';
 
 /**
@@ -41,6 +42,29 @@ export const servesDigestPresentationsMode = (
 ): boolean =>
     mode === KPI_DIGEST_PRESENTATIONS_MODE.onDemand ||
     !isDigestPresentationsDeferred(report);
+
+/**
+ * Часть C дня могла появиться в кэше после итога без неё (фон готовой копии,
+ * расчёт `now` другой выборки) — запросу `onDemand` такой итог уже не полный.
+ * Метка партиции (`builtAt`) — начало сборки, поэтому сравнение с запасом на
+ * её длительность (KPI_DIGEST_BUILD_MARGIN_MS): сборка, начатая до итога, а
+ * записанная после, тоже считается. Партиция старше — для того расчёта она
+ * была уже несвежей (порог свежести всегда старше запаса), повторный расчёт
+ * дал бы тот же итог: нет. Нет партиции или даты не читаются — нет.
+ */
+export const isDigestPresentationsBuiltSince = (
+    report: Pick<KpiDigestReportDto, 'generatedAt'>,
+    partition: { builtAt?: unknown } | null,
+): boolean => {
+    if (typeof partition?.builtAt !== 'string') return false;
+    const builtAt = Date.parse(partition.builtAt);
+    const generatedAt = Date.parse(report.generatedAt);
+    return (
+        Number.isFinite(builtAt) &&
+        Number.isFinite(generatedAt) &&
+        builtAt > generatedAt - KPI_DIGEST_BUILD_MARGIN_MS
+    );
+};
 
 /**
  * Итог без презентаций для запроса `now`, пока часть C считается: основа и

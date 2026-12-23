@@ -191,7 +191,7 @@ describe('Презентации дня: старый путь = новый', ()
         expect(next.items.length).toBeGreaterThan(0);
     });
 
-    it('примерный день: те же числа, обращений 9 → 2 (списки и одна пачка после них)', async () => {
+    it('примерный день: те же числа, обращений 9 → 3 (списки, одна пачка после них, строки основных сделок)', async () => {
         const { legacy, next, legacyBitrix, nextBitrix, loader } =
             await bothPaths(typicalDay());
 
@@ -199,8 +199,8 @@ describe('Презентации дня: старый путь = новый', ()
         expect(next.sales).toHaveLength(5);
         expect(next.items.some(item => item.sum > 0)).toBe(true);
         expect(legacyBitrix.requests()).toBe(9);
-        expect(nextBitrix.requests()).toBe(2);
-        expect(loader.stats).toEqual({ requests: 2, cached: 0 });
+        expect(nextBitrix.requests()).toBe(3);
+        expect(loader.stats).toEqual({ requests: 3, cached: 0 });
         // Первые страницы всех выборок и продаж — одной пачкой, без total.
         expect(nextBitrix.calls).toEqual([]);
         expect(nextBitrix.batches[0]).toEqual([
@@ -210,10 +210,11 @@ describe('Презентации дня: старый путь = новый', ()
             'pres3_0',
             'sales_0',
         ]);
-        // Презентации продаж, основные сделки, названия и товарные строки —
-        // одной пачкой после списков.
-        expect(nextBitrix.batches).toHaveLength(2);
-        const [, details] = nextBitrix.batches;
+        // Презентации продаж, основные сделки, названия и товарные строки
+        // сделок из списков — одной пачкой после списков; строки основных
+        // сделок (их нет в списках дня) — после неё, у настоящих владельцев.
+        expect(nextBitrix.batches).toHaveLength(3);
+        const [, details, baseRows] = nextBitrix.batches;
         expect(details.slice(0, 4)).toEqual([
             'salepres0_0',
             'base_0',
@@ -222,6 +223,11 @@ describe('Презентации дня: старый путь = новый', ()
         ]);
         expect(details.slice(4).every(key => key.startsWith('rows_'))).toBe(
             true,
+        );
+        expect([...baseRows].sort()).toEqual(
+            range(9000, 8)
+                .map(id => `rows_${id}`)
+                .sort(),
         );
         expect(
             nextBitrix.commands
@@ -355,7 +361,8 @@ describe('Презентации дня: кэш справочников', () =>
         expect(refs.store.getMany).not.toHaveBeenCalled();
         expect(refs.store.setMany).toHaveBeenCalled();
         expect(loader.stats.cached).toBe(0);
-        expect(bitrix.requests()).toBe(2);
+        // Строки основных сделок — после пачки, как у сегодняшнего дня.
+        expect(bitrix.requests()).toBe(3);
     });
 
     it('сегодняшний день: товарные строки не из кэша (запись — да), названия — из кэша', async () => {

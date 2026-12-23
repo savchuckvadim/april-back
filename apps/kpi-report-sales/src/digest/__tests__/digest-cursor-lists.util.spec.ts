@@ -143,7 +143,8 @@ describe('loadCursorListsWith: первый раунд — вместе с пр�
     it('прочие команды — в первой пачке со списками, дальше — только курсоры полных; их ответы — по ключам', async () => {
         const bitrix = new FakeDealsBitrix({
             lists: { plan: range(100, 60).map(id => presDeal(id)) },
-            productRows: { '7': [{ productName: 'Юрист' }] },
+            // Сделка 8 — без товаров (есть, но строк нет).
+            productRows: { '7': [{ productName: 'Юрист' }], '8': [] },
         });
 
         const { lists, extra } = await loadCursorListsWith(
@@ -162,7 +163,10 @@ describe('loadCursorListsWith: первый раунд — вместе с пр�
     });
 
     it('списков нет — одна пачка из прочих команд; нет ничего — без обращений', async () => {
-        const bitrix = new FakeDealsBitrix({ lists: {} });
+        const bitrix = new FakeDealsBitrix({
+            lists: {},
+            productRows: { '7': [] },
+        });
 
         const only = await loadCursorListsWith(
             bitrix.api as never,
