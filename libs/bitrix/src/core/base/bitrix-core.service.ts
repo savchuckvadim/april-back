@@ -49,6 +49,7 @@ import type {
     BitrixPortalLaneService,
 } from '../lane/bitrix-portal-lane.service';
 import { usesBitrixPortalLane } from '../lane/bitrix-portal-lane.config';
+import { BitrixOperationLimitPolicy } from '../operation-limit/bitrix-operation-limit.policy';
 
 export { TRANSIENT_BITRIX_STATUSES } from './bitrix-retry.util';
 
@@ -69,6 +70,8 @@ export class BitrixCore {
     protected readonly axiosInstance: AxiosInstance;
     /** Подпись тревог («Где», «Команды») и журнал окончательных сбоев. */
     protected readonly failures = new BitrixFailureReporter(this);
+    /** Лимит времени метода (OPERATION_TIME_LIMIT) — см. core/operation-limit. */
+    protected readonly operationLimit = new BitrixOperationLimitPolicy(this);
 
     public domain = '';
     public apiKey = '';
@@ -160,6 +163,9 @@ export class BitrixCore {
      * освобождаются ДО паузы перед повтором: раньше повтор вызывался
      * рекурсивно изнутри catch и держал 2–3 слота сразу, а десять
      * одновременных повторов на одном экземпляре блокировали друг друга.
+     *
+     * Лимит времени метода (OPERATION_TIME_LIMIT, в том числе у всех команд
+     * пачки) — свой вид сбоя, см. core/operation-limit.
      */
     public async request<T = any>(
         method: string,
@@ -220,6 +226,21 @@ export class BitrixCore {
             }
 
             if (response) {
+                this.operationLimit.noteResponse(method, data, response.data);
+                // Все команды пачки отказаны по лимиту времени метода: фон
+                // ждёт сброса окна и повторяет пачку целиком.
+                const blockedPauseMs = this.operationLimit.blockedBatchPauseMs(
+                    method,
+                    data,
+                    response.data,
+                    context,
+                    retriesLeft,
+                );
+                if (blockedPauseMs !== null) {
+                    retriesLeft -= 1;
+                    await delay(blockedPauseMs);
+                    continue;
+                }
                 // Слот семафора уже свободен: пауза тяжёлого фона не держит
                 // остальные запросы этого экземпляра.
                 if (context.callClass === BITRIX_CALL_CLASS.background) {
@@ -249,6 +270,15 @@ export class BitrixCore {
                     : BITRIX_REQUEST_RESULT.error,
                 startedAt,
             );
+            // Лимит времени метода: своя ошибка с текстом для людей и своя
+            // пауза — до сброса окна (только фону) или без повтора.
+            const busy = this.operationLimit.onFailure(
+                method,
+                failure,
+                context,
+                retriesLeft,
+            );
+            if (busy) failure = busy.error;
             /*
              * Сбой 5xx («Internal server error» облака) живёт всплесками по
              * несколько минут, поэтому попыток у него БОЛЬШЕ, чем у прочих
@@ -268,20 +298,26 @@ export class BitrixCore {
                 retriesLeft += transientTotal - totalAttempts;
                 totalAttempts = transientTotal;
             }
-            const pauseMs = this.resolveRetryPause(
-                failure,
-                method,
-                retriesLeft,
-                profile,
-                attempt,
-            );
+            const pauseMs = busy
+                ? busy.pauseMs
+                : this.resolveRetryPause(
+                      failure,
+                      method,
+                      retriesLeft,
+                      profile,
+                      attempt,
+                  );
             // Тревога — на каждую попытку, с пометкой «будет повтор» или
-            // «попытки исчерпаны» (решение владельца 10.11.2026).
+            // «попытки исчерпаны» (решение владельца 10.11.2026). Лимит
+            // времени без повтора — без пометки: текст ошибки сам говорит
+            // «повторите позже».
             this.reportError(failure, method, data, {
                 attempt,
                 total: totalAttempts,
                 retryInMs: pauseMs,
-                retryable: bitrixRetryKind(failure) !== null,
+                retryable: busy
+                    ? pauseMs !== null
+                    : bitrixRetryKind(failure) !== null,
             });
             if (pauseMs === null) {
                 // код выше узнаёт по метке, что ошибка из вызова Битрикса и

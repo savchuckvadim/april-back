@@ -32,6 +32,35 @@ describe('bitrixRetryKind — какой сбой лечится повторо�
         ).toBe(BITRIX_RETRY_KIND.connectionReset);
     });
 
+    // Документация Битрикса («Error Codes»): 429 OPERATION_TIME_LIMIT —
+    // метод закрыт до сброса окна; это не перегрузка облака.
+    it.each([429, 503])(
+        'OPERATION_TIME_LIMIT (HTTP %s) — свой вид, раньше 5xx',
+        status => {
+            expect(
+                bitrixRetryKind({
+                    message: 'x',
+                    response: {
+                        status,
+                        data: { error: 'OPERATION_TIME_LIMIT' },
+                    },
+                }),
+            ).toBe(BITRIX_RETRY_KIND.operationTimeLimit);
+        },
+    );
+
+    it('QUERY_LIMIT_EXCEEDED не задет — по-прежнему лимит запросов', () => {
+        expect(
+            bitrixRetryKind({
+                message: 'x',
+                response: {
+                    status: 503,
+                    data: { error: 'QUERY_LIMIT_EXCEEDED' },
+                },
+            }),
+        ).toBe(BITRIX_RETRY_KIND.queryLimit);
+    });
+
     it('пустая ошибка — не повторяется и не падает', () => {
         expect(bitrixRetryKind(null)).toBeNull();
         expect(bitrixRetryKind(undefined)).toBeNull();
