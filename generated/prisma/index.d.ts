@@ -292,6 +292,21 @@ export type KpiPlanDay = $Result.DefaultSelection<Prisma.$KpiPlanDayPayload>
  */
 export type KpiPlanOverride = $Result.DefaultSelection<Prisma.$KpiPlanOverridePayload>
 /**
+ * Model KpiTaskFact
+ * Копия задач группы обзвона портала (миграция online
+ * 2026_12_18_130000_create_kpi_task_facts). Одна строка на задачу Битрикса;
+ * только номера, даты и статус — названий, описаний и привязок CRM нет.
+ * ВСЕ даты — UTC (момент времени), в отличие от kpi_event_facts.
+ */
+export type KpiTaskFact = $Result.DefaultSelection<Prisma.$KpiTaskFactPayload>
+/**
+ * Model KpiTaskSync
+ * Состояние загрузки задач портала (миграции 2026_12_18_130000 и
+ * 2026_12_23_100000_add_open_reloaded_at_to_kpi_task_sync): одна строка на
+ * портал — группа, курсор дочитки, отметки проходов, статус, ошибка.
+ */
+export type KpiTaskSync = $Result.DefaultSelection<Prisma.$KpiTaskSyncPayload>
+/**
  * Model PortalUser
  * Членство учётной записи кабинета клиента (`users`) в портале (libs/cabinet):
  * `role` owner — корневой пользователь организации (доступы, передача прав),
@@ -1535,6 +1550,26 @@ export class PrismaClient<
     * ```
     */
   get kpiPlanOverride(): Prisma.KpiPlanOverrideDelegate<ExtArgs, ClientOptions>;
+
+  /**
+   * `prisma.kpiTaskFact`: Exposes CRUD operations for the **KpiTaskFact** model.
+    * Example usage:
+    * ```ts
+    * // Fetch zero or more KpiTaskFacts
+    * const kpiTaskFacts = await prisma.kpiTaskFact.findMany()
+    * ```
+    */
+  get kpiTaskFact(): Prisma.KpiTaskFactDelegate<ExtArgs, ClientOptions>;
+
+  /**
+   * `prisma.kpiTaskSync`: Exposes CRUD operations for the **KpiTaskSync** model.
+    * Example usage:
+    * ```ts
+    * // Fetch zero or more KpiTaskSyncs
+    * const kpiTaskSyncs = await prisma.kpiTaskSync.findMany()
+    * ```
+    */
+  get kpiTaskSync(): Prisma.KpiTaskSyncDelegate<ExtArgs, ClientOptions>;
 
   /**
    * `prisma.portalUser`: Exposes CRUD operations for the **PortalUser** model.
@@ -2822,6 +2857,8 @@ export namespace Prisma {
     KpiPlanNorm: 'KpiPlanNorm',
     KpiPlanDay: 'KpiPlanDay',
     KpiPlanOverride: 'KpiPlanOverride',
+    KpiTaskFact: 'KpiTaskFact',
+    KpiTaskSync: 'KpiTaskSync',
     PortalUser: 'PortalUser',
     TelegramBinding: 'TelegramBinding',
     SupportDialog: 'SupportDialog',
@@ -2920,7 +2957,7 @@ export namespace Prisma {
       omit: GlobalOmitOptions
     }
     meta: {
-      modelProps: "agents" | "bitrixfield_items" | "bitrixfields" | "bitrixlists" | "btx_categories" | "btx_companies" | "btx_deals" | "btx_leads" | "btx_rpas" | "btx_stages" | "callings" | "client" | "contracts" | "counters" | "deal_document_favorites" | "deal_document_options" | "deals" | "departaments" | "documents" | "f_items" | "failed_jobs" | "field" | "files" | "infoblock" | "info_groups" | "jobs" | "links" | "measures" | "migrations" | "offers" | "personal_access_tokens" | "portal_contracts" | "portal_measure" | "portal" | "konstructorInvoice" | "konstructorInvoicePayLink" | "onecPayment" | "onecPaymentAllocation" | "onecCatalogItem" | "onecMapping" | "kpiEventFact" | "kpiCallFact" | "kpiDayValue" | "kpiDaySync" | "kpiPlanNorm" | "kpiPlanDay" | "kpiPlanOverride" | "portalUser" | "telegramBinding" | "supportDialog" | "portalAiSettings" | "portalAppSettings" | "vendorSuperUser" | "vendorSetting" | "aiMethodology" | "portalQuestionnaire" | "portalQuestionnaireItem" | "portalQuestionnaireItemOption" | "skapImportFile" | "skapImportItem" | "skapSession" | "skapSubscription" | "skapImportRun" | "price_row_cells" | "rq_counter" | "rqs" | "smarts" | "t_fields" | "telescope_entries" | "telescope_entries_tags" | "telescope_monitoring" | "template_counter" | "templateField" | "template" | "timezones" | "user" | "ai" | "bitrix_app_placements" | "bitrix_app_secrets" | "bitrix_apps" | "bitrix_settings" | "bitrix_tokens" | "btx_contacts" | "bxDocumentDeal" | "bx_rqs" | "complect_infoblock" | "complects" | "garant_packages" | "garant_prof_prices" | "google_tokens" | "infoblock_info_group" | "infoblock_package" | "offerTemplatePortal" | "offerTemplate" | "offer_zakupki_settings" | "provider_currents" | "report_settings" | "supplies" | "transcription" | "userSelectedTemplate" | "portal_region" | "regions" | "offerTemplateFont" | "offerTemplateImage" | "offerTemplatePageBlock" | "offerTemplatePageSticker" | "offerTemplatePage" | "roles" | "btxUser" | "invoiceTemplate" | "marketplace_installs" | "portal_products" | "marketplace_install_components" | "bitrix_app_events" | "portal_invites" | "appCache" | "shareLink" | "konstructorPublicLink" | "offerLetter" | "providerImage" | "contractTemplate" | "supplyReportTemplate" | "renewalOfferLink" | "siteMedia" | "siteArticle" | "siteArticleRevision" | "siteArticleMedia"
+      modelProps: "agents" | "bitrixfield_items" | "bitrixfields" | "bitrixlists" | "btx_categories" | "btx_companies" | "btx_deals" | "btx_leads" | "btx_rpas" | "btx_stages" | "callings" | "client" | "contracts" | "counters" | "deal_document_favorites" | "deal_document_options" | "deals" | "departaments" | "documents" | "f_items" | "failed_jobs" | "field" | "files" | "infoblock" | "info_groups" | "jobs" | "links" | "measures" | "migrations" | "offers" | "personal_access_tokens" | "portal_contracts" | "portal_measure" | "portal" | "konstructorInvoice" | "konstructorInvoicePayLink" | "onecPayment" | "onecPaymentAllocation" | "onecCatalogItem" | "onecMapping" | "kpiEventFact" | "kpiCallFact" | "kpiDayValue" | "kpiDaySync" | "kpiPlanNorm" | "kpiPlanDay" | "kpiPlanOverride" | "kpiTaskFact" | "kpiTaskSync" | "portalUser" | "telegramBinding" | "supportDialog" | "portalAiSettings" | "portalAppSettings" | "vendorSuperUser" | "vendorSetting" | "aiMethodology" | "portalQuestionnaire" | "portalQuestionnaireItem" | "portalQuestionnaireItemOption" | "skapImportFile" | "skapImportItem" | "skapSession" | "skapSubscription" | "skapImportRun" | "price_row_cells" | "rq_counter" | "rqs" | "smarts" | "t_fields" | "telescope_entries" | "telescope_entries_tags" | "telescope_monitoring" | "template_counter" | "templateField" | "template" | "timezones" | "user" | "ai" | "bitrix_app_placements" | "bitrix_app_secrets" | "bitrix_apps" | "bitrix_settings" | "bitrix_tokens" | "btx_contacts" | "bxDocumentDeal" | "bx_rqs" | "complect_infoblock" | "complects" | "garant_packages" | "garant_prof_prices" | "google_tokens" | "infoblock_info_group" | "infoblock_package" | "offerTemplatePortal" | "offerTemplate" | "offer_zakupki_settings" | "provider_currents" | "report_settings" | "supplies" | "transcription" | "userSelectedTemplate" | "portal_region" | "regions" | "offerTemplateFont" | "offerTemplateImage" | "offerTemplatePageBlock" | "offerTemplatePageSticker" | "offerTemplatePage" | "roles" | "btxUser" | "invoiceTemplate" | "marketplace_installs" | "portal_products" | "marketplace_install_components" | "bitrix_app_events" | "portal_invites" | "appCache" | "shareLink" | "konstructorPublicLink" | "offerLetter" | "providerImage" | "contractTemplate" | "supplyReportTemplate" | "renewalOfferLink" | "siteMedia" | "siteArticle" | "siteArticleRevision" | "siteArticleMedia"
       txIsolationLevel: Prisma.TransactionIsolationLevel
     }
     model: {
@@ -6023,6 +6060,138 @@ export namespace Prisma {
           count: {
             args: Prisma.KpiPlanOverrideCountArgs<ExtArgs>
             result: $Utils.Optional<KpiPlanOverrideCountAggregateOutputType> | number
+          }
+        }
+      }
+      KpiTaskFact: {
+        payload: Prisma.$KpiTaskFactPayload<ExtArgs>
+        fields: Prisma.KpiTaskFactFieldRefs
+        operations: {
+          findUnique: {
+            args: Prisma.KpiTaskFactFindUniqueArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$KpiTaskFactPayload> | null
+          }
+          findUniqueOrThrow: {
+            args: Prisma.KpiTaskFactFindUniqueOrThrowArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$KpiTaskFactPayload>
+          }
+          findFirst: {
+            args: Prisma.KpiTaskFactFindFirstArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$KpiTaskFactPayload> | null
+          }
+          findFirstOrThrow: {
+            args: Prisma.KpiTaskFactFindFirstOrThrowArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$KpiTaskFactPayload>
+          }
+          findMany: {
+            args: Prisma.KpiTaskFactFindManyArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$KpiTaskFactPayload>[]
+          }
+          create: {
+            args: Prisma.KpiTaskFactCreateArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$KpiTaskFactPayload>
+          }
+          createMany: {
+            args: Prisma.KpiTaskFactCreateManyArgs<ExtArgs>
+            result: BatchPayload
+          }
+          delete: {
+            args: Prisma.KpiTaskFactDeleteArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$KpiTaskFactPayload>
+          }
+          update: {
+            args: Prisma.KpiTaskFactUpdateArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$KpiTaskFactPayload>
+          }
+          deleteMany: {
+            args: Prisma.KpiTaskFactDeleteManyArgs<ExtArgs>
+            result: BatchPayload
+          }
+          updateMany: {
+            args: Prisma.KpiTaskFactUpdateManyArgs<ExtArgs>
+            result: BatchPayload
+          }
+          upsert: {
+            args: Prisma.KpiTaskFactUpsertArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$KpiTaskFactPayload>
+          }
+          aggregate: {
+            args: Prisma.KpiTaskFactAggregateArgs<ExtArgs>
+            result: $Utils.Optional<AggregateKpiTaskFact>
+          }
+          groupBy: {
+            args: Prisma.KpiTaskFactGroupByArgs<ExtArgs>
+            result: $Utils.Optional<KpiTaskFactGroupByOutputType>[]
+          }
+          count: {
+            args: Prisma.KpiTaskFactCountArgs<ExtArgs>
+            result: $Utils.Optional<KpiTaskFactCountAggregateOutputType> | number
+          }
+        }
+      }
+      KpiTaskSync: {
+        payload: Prisma.$KpiTaskSyncPayload<ExtArgs>
+        fields: Prisma.KpiTaskSyncFieldRefs
+        operations: {
+          findUnique: {
+            args: Prisma.KpiTaskSyncFindUniqueArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$KpiTaskSyncPayload> | null
+          }
+          findUniqueOrThrow: {
+            args: Prisma.KpiTaskSyncFindUniqueOrThrowArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$KpiTaskSyncPayload>
+          }
+          findFirst: {
+            args: Prisma.KpiTaskSyncFindFirstArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$KpiTaskSyncPayload> | null
+          }
+          findFirstOrThrow: {
+            args: Prisma.KpiTaskSyncFindFirstOrThrowArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$KpiTaskSyncPayload>
+          }
+          findMany: {
+            args: Prisma.KpiTaskSyncFindManyArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$KpiTaskSyncPayload>[]
+          }
+          create: {
+            args: Prisma.KpiTaskSyncCreateArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$KpiTaskSyncPayload>
+          }
+          createMany: {
+            args: Prisma.KpiTaskSyncCreateManyArgs<ExtArgs>
+            result: BatchPayload
+          }
+          delete: {
+            args: Prisma.KpiTaskSyncDeleteArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$KpiTaskSyncPayload>
+          }
+          update: {
+            args: Prisma.KpiTaskSyncUpdateArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$KpiTaskSyncPayload>
+          }
+          deleteMany: {
+            args: Prisma.KpiTaskSyncDeleteManyArgs<ExtArgs>
+            result: BatchPayload
+          }
+          updateMany: {
+            args: Prisma.KpiTaskSyncUpdateManyArgs<ExtArgs>
+            result: BatchPayload
+          }
+          upsert: {
+            args: Prisma.KpiTaskSyncUpsertArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$KpiTaskSyncPayload>
+          }
+          aggregate: {
+            args: Prisma.KpiTaskSyncAggregateArgs<ExtArgs>
+            result: $Utils.Optional<AggregateKpiTaskSync>
+          }
+          groupBy: {
+            args: Prisma.KpiTaskSyncGroupByArgs<ExtArgs>
+            result: $Utils.Optional<KpiTaskSyncGroupByOutputType>[]
+          }
+          count: {
+            args: Prisma.KpiTaskSyncCountArgs<ExtArgs>
+            result: $Utils.Optional<KpiTaskSyncCountAggregateOutputType> | number
           }
         }
       }
@@ -11449,6 +11618,8 @@ export namespace Prisma {
     kpiPlanNorm?: KpiPlanNormOmit
     kpiPlanDay?: KpiPlanDayOmit
     kpiPlanOverride?: KpiPlanOverrideOmit
+    kpiTaskFact?: KpiTaskFactOmit
+    kpiTaskSync?: KpiTaskSyncOmit
     portalUser?: PortalUserOmit
     telegramBinding?: TelegramBindingOmit
     supportDialog?: SupportDialogOmit
@@ -12171,6 +12342,7 @@ export namespace Prisma {
     kpiPlanNorms: number
     kpiPlanDays: number
     kpiPlanOverrides: number
+    kpiTaskFacts: number
   }
 
   export type PortalCountOutputTypeSelect<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
@@ -12229,6 +12401,7 @@ export namespace Prisma {
     kpiPlanNorms?: boolean | PortalCountOutputTypeCountKpiPlanNormsArgs
     kpiPlanDays?: boolean | PortalCountOutputTypeCountKpiPlanDaysArgs
     kpiPlanOverrides?: boolean | PortalCountOutputTypeCountKpiPlanOverridesArgs
+    kpiTaskFacts?: boolean | PortalCountOutputTypeCountKpiTaskFactsArgs
   }
 
   // Custom InputTypes
@@ -12625,6 +12798,13 @@ export namespace Prisma {
    */
   export type PortalCountOutputTypeCountKpiPlanOverridesArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
     where?: KpiPlanOverrideWhereInput
+  }
+
+  /**
+   * PortalCountOutputType without action
+   */
+  export type PortalCountOutputTypeCountKpiTaskFactsArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    where?: KpiTaskFactWhereInput
   }
 
 
@@ -48546,6 +48726,8 @@ export namespace Prisma {
     kpiPlanNorms?: boolean | Portal$kpiPlanNormsArgs<ExtArgs>
     kpiPlanDays?: boolean | Portal$kpiPlanDaysArgs<ExtArgs>
     kpiPlanOverrides?: boolean | Portal$kpiPlanOverridesArgs<ExtArgs>
+    kpiTaskFacts?: boolean | Portal$kpiTaskFactsArgs<ExtArgs>
+    kpiTaskSync?: boolean | Portal$kpiTaskSyncArgs<ExtArgs>
     _count?: boolean | PortalCountOutputTypeDefaultArgs<ExtArgs>
   }, ExtArgs["result"]["portal"]>
 
@@ -48640,6 +48822,8 @@ export namespace Prisma {
     kpiPlanNorms?: boolean | Portal$kpiPlanNormsArgs<ExtArgs>
     kpiPlanDays?: boolean | Portal$kpiPlanDaysArgs<ExtArgs>
     kpiPlanOverrides?: boolean | Portal$kpiPlanOverridesArgs<ExtArgs>
+    kpiTaskFacts?: boolean | Portal$kpiTaskFactsArgs<ExtArgs>
+    kpiTaskSync?: boolean | Portal$kpiTaskSyncArgs<ExtArgs>
     _count?: boolean | PortalCountOutputTypeDefaultArgs<ExtArgs>
   }
 
@@ -48703,6 +48887,8 @@ export namespace Prisma {
       kpiPlanNorms: Prisma.$KpiPlanNormPayload<ExtArgs>[]
       kpiPlanDays: Prisma.$KpiPlanDayPayload<ExtArgs>[]
       kpiPlanOverrides: Prisma.$KpiPlanOverridePayload<ExtArgs>[]
+      kpiTaskFacts: Prisma.$KpiTaskFactPayload<ExtArgs>[]
+      kpiTaskSync: Prisma.$KpiTaskSyncPayload<ExtArgs> | null
     }
     scalars: $Extensions.GetPayloadResult<{
       id: bigint
@@ -49132,6 +49318,8 @@ export namespace Prisma {
     kpiPlanNorms<T extends Portal$kpiPlanNormsArgs<ExtArgs> = {}>(args?: Subset<T, Portal$kpiPlanNormsArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$KpiPlanNormPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
     kpiPlanDays<T extends Portal$kpiPlanDaysArgs<ExtArgs> = {}>(args?: Subset<T, Portal$kpiPlanDaysArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$KpiPlanDayPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
     kpiPlanOverrides<T extends Portal$kpiPlanOverridesArgs<ExtArgs> = {}>(args?: Subset<T, Portal$kpiPlanOverridesArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$KpiPlanOverridePayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
+    kpiTaskFacts<T extends Portal$kpiTaskFactsArgs<ExtArgs> = {}>(args?: Subset<T, Portal$kpiTaskFactsArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$KpiTaskFactPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
+    kpiTaskSync<T extends Portal$kpiTaskSyncArgs<ExtArgs> = {}>(args?: Subset<T, Portal$kpiTaskSyncArgs<ExtArgs>>): Prisma__KpiTaskSyncClient<$Result.GetResult<Prisma.$KpiTaskSyncPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
     /**
      * Attaches callbacks for the resolution and/or rejection of the Promise.
      * @param onfulfilled The callback to execute when the Promise is resolved.
@@ -50886,6 +51074,49 @@ export namespace Prisma {
     take?: number
     skip?: number
     distinct?: KpiPlanOverrideScalarFieldEnum | KpiPlanOverrideScalarFieldEnum[]
+  }
+
+  /**
+   * Portal.kpiTaskFacts
+   */
+  export type Portal$kpiTaskFactsArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the KpiTaskFact
+     */
+    select?: KpiTaskFactSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the KpiTaskFact
+     */
+    omit?: KpiTaskFactOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: KpiTaskFactInclude<ExtArgs> | null
+    where?: KpiTaskFactWhereInput
+    orderBy?: KpiTaskFactOrderByWithRelationInput | KpiTaskFactOrderByWithRelationInput[]
+    cursor?: KpiTaskFactWhereUniqueInput
+    take?: number
+    skip?: number
+    distinct?: KpiTaskFactScalarFieldEnum | KpiTaskFactScalarFieldEnum[]
+  }
+
+  /**
+   * Portal.kpiTaskSync
+   */
+  export type Portal$kpiTaskSyncArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the KpiTaskSync
+     */
+    select?: KpiTaskSyncSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the KpiTaskSync
+     */
+    omit?: KpiTaskSyncOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: KpiTaskSyncInclude<ExtArgs> | null
+    where?: KpiTaskSyncWhereInput
   }
 
   /**
@@ -65304,6 +65535,2126 @@ export namespace Prisma {
      * Choose, which related nodes to fetch as well
      */
     include?: KpiPlanOverrideInclude<ExtArgs> | null
+  }
+
+
+  /**
+   * Model KpiTaskFact
+   */
+
+  export type AggregateKpiTaskFact = {
+    _count: KpiTaskFactCountAggregateOutputType | null
+    _avg: KpiTaskFactAvgAggregateOutputType | null
+    _sum: KpiTaskFactSumAggregateOutputType | null
+    _min: KpiTaskFactMinAggregateOutputType | null
+    _max: KpiTaskFactMaxAggregateOutputType | null
+  }
+
+  export type KpiTaskFactAvgAggregateOutputType = {
+    portalId: number | null
+    taskId: number | null
+    groupId: number | null
+    responsibleId: number | null
+    status: number | null
+  }
+
+  export type KpiTaskFactSumAggregateOutputType = {
+    portalId: bigint | null
+    taskId: bigint | null
+    groupId: number | null
+    responsibleId: number | null
+    status: number | null
+  }
+
+  export type KpiTaskFactMinAggregateOutputType = {
+    id: string | null
+    portalId: bigint | null
+    taskId: bigint | null
+    groupId: number | null
+    responsibleId: number | null
+    status: number | null
+    taskCreatedAt: Date | null
+    deadlineAt: Date | null
+    closedAt: Date | null
+    changedAt: Date | null
+    syncedAt: Date | null
+  }
+
+  export type KpiTaskFactMaxAggregateOutputType = {
+    id: string | null
+    portalId: bigint | null
+    taskId: bigint | null
+    groupId: number | null
+    responsibleId: number | null
+    status: number | null
+    taskCreatedAt: Date | null
+    deadlineAt: Date | null
+    closedAt: Date | null
+    changedAt: Date | null
+    syncedAt: Date | null
+  }
+
+  export type KpiTaskFactCountAggregateOutputType = {
+    id: number
+    portalId: number
+    taskId: number
+    groupId: number
+    responsibleId: number
+    status: number
+    taskCreatedAt: number
+    deadlineAt: number
+    closedAt: number
+    changedAt: number
+    syncedAt: number
+    _all: number
+  }
+
+
+  export type KpiTaskFactAvgAggregateInputType = {
+    portalId?: true
+    taskId?: true
+    groupId?: true
+    responsibleId?: true
+    status?: true
+  }
+
+  export type KpiTaskFactSumAggregateInputType = {
+    portalId?: true
+    taskId?: true
+    groupId?: true
+    responsibleId?: true
+    status?: true
+  }
+
+  export type KpiTaskFactMinAggregateInputType = {
+    id?: true
+    portalId?: true
+    taskId?: true
+    groupId?: true
+    responsibleId?: true
+    status?: true
+    taskCreatedAt?: true
+    deadlineAt?: true
+    closedAt?: true
+    changedAt?: true
+    syncedAt?: true
+  }
+
+  export type KpiTaskFactMaxAggregateInputType = {
+    id?: true
+    portalId?: true
+    taskId?: true
+    groupId?: true
+    responsibleId?: true
+    status?: true
+    taskCreatedAt?: true
+    deadlineAt?: true
+    closedAt?: true
+    changedAt?: true
+    syncedAt?: true
+  }
+
+  export type KpiTaskFactCountAggregateInputType = {
+    id?: true
+    portalId?: true
+    taskId?: true
+    groupId?: true
+    responsibleId?: true
+    status?: true
+    taskCreatedAt?: true
+    deadlineAt?: true
+    closedAt?: true
+    changedAt?: true
+    syncedAt?: true
+    _all?: true
+  }
+
+  export type KpiTaskFactAggregateArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Filter which KpiTaskFact to aggregate.
+     */
+    where?: KpiTaskFactWhereInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/sorting Sorting Docs}
+     * 
+     * Determine the order of KpiTaskFacts to fetch.
+     */
+    orderBy?: KpiTaskFactOrderByWithRelationInput | KpiTaskFactOrderByWithRelationInput[]
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination#cursor-based-pagination Cursor Docs}
+     * 
+     * Sets the start position
+     */
+    cursor?: KpiTaskFactWhereUniqueInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Take `±n` KpiTaskFacts from the position of the cursor.
+     */
+    take?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Skip the first `n` KpiTaskFacts.
+     */
+    skip?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+     * 
+     * Count returned KpiTaskFacts
+    **/
+    _count?: true | KpiTaskFactCountAggregateInputType
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+     * 
+     * Select which fields to average
+    **/
+    _avg?: KpiTaskFactAvgAggregateInputType
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+     * 
+     * Select which fields to sum
+    **/
+    _sum?: KpiTaskFactSumAggregateInputType
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+     * 
+     * Select which fields to find the minimum value
+    **/
+    _min?: KpiTaskFactMinAggregateInputType
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+     * 
+     * Select which fields to find the maximum value
+    **/
+    _max?: KpiTaskFactMaxAggregateInputType
+  }
+
+  export type GetKpiTaskFactAggregateType<T extends KpiTaskFactAggregateArgs> = {
+        [P in keyof T & keyof AggregateKpiTaskFact]: P extends '_count' | 'count'
+      ? T[P] extends true
+        ? number
+        : GetScalarType<T[P], AggregateKpiTaskFact[P]>
+      : GetScalarType<T[P], AggregateKpiTaskFact[P]>
+  }
+
+
+
+
+  export type KpiTaskFactGroupByArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    where?: KpiTaskFactWhereInput
+    orderBy?: KpiTaskFactOrderByWithAggregationInput | KpiTaskFactOrderByWithAggregationInput[]
+    by: KpiTaskFactScalarFieldEnum[] | KpiTaskFactScalarFieldEnum
+    having?: KpiTaskFactScalarWhereWithAggregatesInput
+    take?: number
+    skip?: number
+    _count?: KpiTaskFactCountAggregateInputType | true
+    _avg?: KpiTaskFactAvgAggregateInputType
+    _sum?: KpiTaskFactSumAggregateInputType
+    _min?: KpiTaskFactMinAggregateInputType
+    _max?: KpiTaskFactMaxAggregateInputType
+  }
+
+  export type KpiTaskFactGroupByOutputType = {
+    id: string
+    portalId: bigint
+    taskId: bigint
+    groupId: number | null
+    responsibleId: number | null
+    status: number
+    taskCreatedAt: Date | null
+    deadlineAt: Date | null
+    closedAt: Date | null
+    changedAt: Date | null
+    syncedAt: Date | null
+    _count: KpiTaskFactCountAggregateOutputType | null
+    _avg: KpiTaskFactAvgAggregateOutputType | null
+    _sum: KpiTaskFactSumAggregateOutputType | null
+    _min: KpiTaskFactMinAggregateOutputType | null
+    _max: KpiTaskFactMaxAggregateOutputType | null
+  }
+
+  type GetKpiTaskFactGroupByPayload<T extends KpiTaskFactGroupByArgs> = Prisma.PrismaPromise<
+    Array<
+      PickEnumerable<KpiTaskFactGroupByOutputType, T['by']> &
+        {
+          [P in ((keyof T) & (keyof KpiTaskFactGroupByOutputType))]: P extends '_count'
+            ? T[P] extends boolean
+              ? number
+              : GetScalarType<T[P], KpiTaskFactGroupByOutputType[P]>
+            : GetScalarType<T[P], KpiTaskFactGroupByOutputType[P]>
+        }
+      >
+    >
+
+
+  export type KpiTaskFactSelect<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetSelect<{
+    id?: boolean
+    portalId?: boolean
+    taskId?: boolean
+    groupId?: boolean
+    responsibleId?: boolean
+    status?: boolean
+    taskCreatedAt?: boolean
+    deadlineAt?: boolean
+    closedAt?: boolean
+    changedAt?: boolean
+    syncedAt?: boolean
+    portal?: boolean | PortalDefaultArgs<ExtArgs>
+  }, ExtArgs["result"]["kpiTaskFact"]>
+
+
+
+  export type KpiTaskFactSelectScalar = {
+    id?: boolean
+    portalId?: boolean
+    taskId?: boolean
+    groupId?: boolean
+    responsibleId?: boolean
+    status?: boolean
+    taskCreatedAt?: boolean
+    deadlineAt?: boolean
+    closedAt?: boolean
+    changedAt?: boolean
+    syncedAt?: boolean
+  }
+
+  export type KpiTaskFactOmit<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetOmit<"id" | "portalId" | "taskId" | "groupId" | "responsibleId" | "status" | "taskCreatedAt" | "deadlineAt" | "closedAt" | "changedAt" | "syncedAt", ExtArgs["result"]["kpiTaskFact"]>
+  export type KpiTaskFactInclude<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    portal?: boolean | PortalDefaultArgs<ExtArgs>
+  }
+
+  export type $KpiTaskFactPayload<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    name: "KpiTaskFact"
+    objects: {
+      portal: Prisma.$PortalPayload<ExtArgs>
+    }
+    scalars: $Extensions.GetPayloadResult<{
+      id: string
+      portalId: bigint
+      /**
+       * id задачи в Битриксе
+       */
+      taskId: bigint
+      groupId: number | null
+      responsibleId: number | null
+      /**
+       * REAL_STATUS задачи Битрикса (1..7; 4 и 5 — завершена)
+       */
+      status: number
+      taskCreatedAt: Date | null
+      deadlineAt: Date | null
+      closedAt: Date | null
+      /**
+       * CHANGED_DATE Битрикса — по нему идёт дочитка
+       */
+      changedAt: Date | null
+      syncedAt: Date | null
+    }, ExtArgs["result"]["kpiTaskFact"]>
+    composites: {}
+  }
+
+  type KpiTaskFactGetPayload<S extends boolean | null | undefined | KpiTaskFactDefaultArgs> = $Result.GetResult<Prisma.$KpiTaskFactPayload, S>
+
+  type KpiTaskFactCountArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> =
+    Omit<KpiTaskFactFindManyArgs, 'select' | 'include' | 'distinct' | 'omit'> & {
+      select?: KpiTaskFactCountAggregateInputType | true
+    }
+
+  export interface KpiTaskFactDelegate<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs, GlobalOmitOptions = {}> {
+    [K: symbol]: { types: Prisma.TypeMap<ExtArgs>['model']['KpiTaskFact'], meta: { name: 'KpiTaskFact' } }
+    /**
+     * Find zero or one KpiTaskFact that matches the filter.
+     * @param {KpiTaskFactFindUniqueArgs} args - Arguments to find a KpiTaskFact
+     * @example
+     * // Get one KpiTaskFact
+     * const kpiTaskFact = await prisma.kpiTaskFact.findUnique({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     */
+    findUnique<T extends KpiTaskFactFindUniqueArgs>(args: SelectSubset<T, KpiTaskFactFindUniqueArgs<ExtArgs>>): Prisma__KpiTaskFactClient<$Result.GetResult<Prisma.$KpiTaskFactPayload<ExtArgs>, T, "findUnique", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Find one KpiTaskFact that matches the filter or throw an error with `error.code='P2025'`
+     * if no matches were found.
+     * @param {KpiTaskFactFindUniqueOrThrowArgs} args - Arguments to find a KpiTaskFact
+     * @example
+     * // Get one KpiTaskFact
+     * const kpiTaskFact = await prisma.kpiTaskFact.findUniqueOrThrow({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     */
+    findUniqueOrThrow<T extends KpiTaskFactFindUniqueOrThrowArgs>(args: SelectSubset<T, KpiTaskFactFindUniqueOrThrowArgs<ExtArgs>>): Prisma__KpiTaskFactClient<$Result.GetResult<Prisma.$KpiTaskFactPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Find the first KpiTaskFact that matches the filter.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {KpiTaskFactFindFirstArgs} args - Arguments to find a KpiTaskFact
+     * @example
+     * // Get one KpiTaskFact
+     * const kpiTaskFact = await prisma.kpiTaskFact.findFirst({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     */
+    findFirst<T extends KpiTaskFactFindFirstArgs>(args?: SelectSubset<T, KpiTaskFactFindFirstArgs<ExtArgs>>): Prisma__KpiTaskFactClient<$Result.GetResult<Prisma.$KpiTaskFactPayload<ExtArgs>, T, "findFirst", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Find the first KpiTaskFact that matches the filter or
+     * throw `PrismaKnownClientError` with `P2025` code if no matches were found.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {KpiTaskFactFindFirstOrThrowArgs} args - Arguments to find a KpiTaskFact
+     * @example
+     * // Get one KpiTaskFact
+     * const kpiTaskFact = await prisma.kpiTaskFact.findFirstOrThrow({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     */
+    findFirstOrThrow<T extends KpiTaskFactFindFirstOrThrowArgs>(args?: SelectSubset<T, KpiTaskFactFindFirstOrThrowArgs<ExtArgs>>): Prisma__KpiTaskFactClient<$Result.GetResult<Prisma.$KpiTaskFactPayload<ExtArgs>, T, "findFirstOrThrow", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Find zero or more KpiTaskFacts that matches the filter.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {KpiTaskFactFindManyArgs} args - Arguments to filter and select certain fields only.
+     * @example
+     * // Get all KpiTaskFacts
+     * const kpiTaskFacts = await prisma.kpiTaskFact.findMany()
+     * 
+     * // Get first 10 KpiTaskFacts
+     * const kpiTaskFacts = await prisma.kpiTaskFact.findMany({ take: 10 })
+     * 
+     * // Only select the `id`
+     * const kpiTaskFactWithIdOnly = await prisma.kpiTaskFact.findMany({ select: { id: true } })
+     * 
+     */
+    findMany<T extends KpiTaskFactFindManyArgs>(args?: SelectSubset<T, KpiTaskFactFindManyArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$KpiTaskFactPayload<ExtArgs>, T, "findMany", GlobalOmitOptions>>
+
+    /**
+     * Create a KpiTaskFact.
+     * @param {KpiTaskFactCreateArgs} args - Arguments to create a KpiTaskFact.
+     * @example
+     * // Create one KpiTaskFact
+     * const KpiTaskFact = await prisma.kpiTaskFact.create({
+     *   data: {
+     *     // ... data to create a KpiTaskFact
+     *   }
+     * })
+     * 
+     */
+    create<T extends KpiTaskFactCreateArgs>(args: SelectSubset<T, KpiTaskFactCreateArgs<ExtArgs>>): Prisma__KpiTaskFactClient<$Result.GetResult<Prisma.$KpiTaskFactPayload<ExtArgs>, T, "create", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Create many KpiTaskFacts.
+     * @param {KpiTaskFactCreateManyArgs} args - Arguments to create many KpiTaskFacts.
+     * @example
+     * // Create many KpiTaskFacts
+     * const kpiTaskFact = await prisma.kpiTaskFact.createMany({
+     *   data: [
+     *     // ... provide data here
+     *   ]
+     * })
+     *     
+     */
+    createMany<T extends KpiTaskFactCreateManyArgs>(args?: SelectSubset<T, KpiTaskFactCreateManyArgs<ExtArgs>>): Prisma.PrismaPromise<BatchPayload>
+
+    /**
+     * Delete a KpiTaskFact.
+     * @param {KpiTaskFactDeleteArgs} args - Arguments to delete one KpiTaskFact.
+     * @example
+     * // Delete one KpiTaskFact
+     * const KpiTaskFact = await prisma.kpiTaskFact.delete({
+     *   where: {
+     *     // ... filter to delete one KpiTaskFact
+     *   }
+     * })
+     * 
+     */
+    delete<T extends KpiTaskFactDeleteArgs>(args: SelectSubset<T, KpiTaskFactDeleteArgs<ExtArgs>>): Prisma__KpiTaskFactClient<$Result.GetResult<Prisma.$KpiTaskFactPayload<ExtArgs>, T, "delete", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Update one KpiTaskFact.
+     * @param {KpiTaskFactUpdateArgs} args - Arguments to update one KpiTaskFact.
+     * @example
+     * // Update one KpiTaskFact
+     * const kpiTaskFact = await prisma.kpiTaskFact.update({
+     *   where: {
+     *     // ... provide filter here
+     *   },
+     *   data: {
+     *     // ... provide data here
+     *   }
+     * })
+     * 
+     */
+    update<T extends KpiTaskFactUpdateArgs>(args: SelectSubset<T, KpiTaskFactUpdateArgs<ExtArgs>>): Prisma__KpiTaskFactClient<$Result.GetResult<Prisma.$KpiTaskFactPayload<ExtArgs>, T, "update", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Delete zero or more KpiTaskFacts.
+     * @param {KpiTaskFactDeleteManyArgs} args - Arguments to filter KpiTaskFacts to delete.
+     * @example
+     * // Delete a few KpiTaskFacts
+     * const { count } = await prisma.kpiTaskFact.deleteMany({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     * 
+     */
+    deleteMany<T extends KpiTaskFactDeleteManyArgs>(args?: SelectSubset<T, KpiTaskFactDeleteManyArgs<ExtArgs>>): Prisma.PrismaPromise<BatchPayload>
+
+    /**
+     * Update zero or more KpiTaskFacts.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {KpiTaskFactUpdateManyArgs} args - Arguments to update one or more rows.
+     * @example
+     * // Update many KpiTaskFacts
+     * const kpiTaskFact = await prisma.kpiTaskFact.updateMany({
+     *   where: {
+     *     // ... provide filter here
+     *   },
+     *   data: {
+     *     // ... provide data here
+     *   }
+     * })
+     * 
+     */
+    updateMany<T extends KpiTaskFactUpdateManyArgs>(args: SelectSubset<T, KpiTaskFactUpdateManyArgs<ExtArgs>>): Prisma.PrismaPromise<BatchPayload>
+
+    /**
+     * Create or update one KpiTaskFact.
+     * @param {KpiTaskFactUpsertArgs} args - Arguments to update or create a KpiTaskFact.
+     * @example
+     * // Update or create a KpiTaskFact
+     * const kpiTaskFact = await prisma.kpiTaskFact.upsert({
+     *   create: {
+     *     // ... data to create a KpiTaskFact
+     *   },
+     *   update: {
+     *     // ... in case it already exists, update
+     *   },
+     *   where: {
+     *     // ... the filter for the KpiTaskFact we want to update
+     *   }
+     * })
+     */
+    upsert<T extends KpiTaskFactUpsertArgs>(args: SelectSubset<T, KpiTaskFactUpsertArgs<ExtArgs>>): Prisma__KpiTaskFactClient<$Result.GetResult<Prisma.$KpiTaskFactPayload<ExtArgs>, T, "upsert", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+
+    /**
+     * Count the number of KpiTaskFacts.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {KpiTaskFactCountArgs} args - Arguments to filter KpiTaskFacts to count.
+     * @example
+     * // Count the number of KpiTaskFacts
+     * const count = await prisma.kpiTaskFact.count({
+     *   where: {
+     *     // ... the filter for the KpiTaskFacts we want to count
+     *   }
+     * })
+    **/
+    count<T extends KpiTaskFactCountArgs>(
+      args?: Subset<T, KpiTaskFactCountArgs>,
+    ): Prisma.PrismaPromise<
+      T extends $Utils.Record<'select', any>
+        ? T['select'] extends true
+          ? number
+          : GetScalarType<T['select'], KpiTaskFactCountAggregateOutputType>
+        : number
+    >
+
+    /**
+     * Allows you to perform aggregations operations on a KpiTaskFact.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {KpiTaskFactAggregateArgs} args - Select which aggregations you would like to apply and on what fields.
+     * @example
+     * // Ordered by age ascending
+     * // Where email contains prisma.io
+     * // Limited to the 10 users
+     * const aggregations = await prisma.user.aggregate({
+     *   _avg: {
+     *     age: true,
+     *   },
+     *   where: {
+     *     email: {
+     *       contains: "prisma.io",
+     *     },
+     *   },
+     *   orderBy: {
+     *     age: "asc",
+     *   },
+     *   take: 10,
+     * })
+    **/
+    aggregate<T extends KpiTaskFactAggregateArgs>(args: Subset<T, KpiTaskFactAggregateArgs>): Prisma.PrismaPromise<GetKpiTaskFactAggregateType<T>>
+
+    /**
+     * Group by KpiTaskFact.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {KpiTaskFactGroupByArgs} args - Group by arguments.
+     * @example
+     * // Group by city, order by createdAt, get count
+     * const result = await prisma.user.groupBy({
+     *   by: ['city', 'createdAt'],
+     *   orderBy: {
+     *     createdAt: true
+     *   },
+     *   _count: {
+     *     _all: true
+     *   },
+     * })
+     * 
+    **/
+    groupBy<
+      T extends KpiTaskFactGroupByArgs,
+      HasSelectOrTake extends Or<
+        Extends<'skip', Keys<T>>,
+        Extends<'take', Keys<T>>
+      >,
+      OrderByArg extends True extends HasSelectOrTake
+        ? { orderBy: KpiTaskFactGroupByArgs['orderBy'] }
+        : { orderBy?: KpiTaskFactGroupByArgs['orderBy'] },
+      OrderFields extends ExcludeUnderscoreKeys<Keys<MaybeTupleToUnion<T['orderBy']>>>,
+      ByFields extends MaybeTupleToUnion<T['by']>,
+      ByValid extends Has<ByFields, OrderFields>,
+      HavingFields extends GetHavingFields<T['having']>,
+      HavingValid extends Has<ByFields, HavingFields>,
+      ByEmpty extends T['by'] extends never[] ? True : False,
+      InputErrors extends ByEmpty extends True
+      ? `Error: "by" must not be empty.`
+      : HavingValid extends False
+      ? {
+          [P in HavingFields]: P extends ByFields
+            ? never
+            : P extends string
+            ? `Error: Field "${P}" used in "having" needs to be provided in "by".`
+            : [
+                Error,
+                'Field ',
+                P,
+                ` in "having" needs to be provided in "by"`,
+              ]
+        }[HavingFields]
+      : 'take' extends Keys<T>
+      ? 'orderBy' extends Keys<T>
+        ? ByValid extends True
+          ? {}
+          : {
+              [P in OrderFields]: P extends ByFields
+                ? never
+                : `Error: Field "${P}" in "orderBy" needs to be provided in "by"`
+            }[OrderFields]
+        : 'Error: If you provide "take", you also need to provide "orderBy"'
+      : 'skip' extends Keys<T>
+      ? 'orderBy' extends Keys<T>
+        ? ByValid extends True
+          ? {}
+          : {
+              [P in OrderFields]: P extends ByFields
+                ? never
+                : `Error: Field "${P}" in "orderBy" needs to be provided in "by"`
+            }[OrderFields]
+        : 'Error: If you provide "skip", you also need to provide "orderBy"'
+      : ByValid extends True
+      ? {}
+      : {
+          [P in OrderFields]: P extends ByFields
+            ? never
+            : `Error: Field "${P}" in "orderBy" needs to be provided in "by"`
+        }[OrderFields]
+    >(args: SubsetIntersection<T, KpiTaskFactGroupByArgs, OrderByArg> & InputErrors): {} extends InputErrors ? GetKpiTaskFactGroupByPayload<T> : Prisma.PrismaPromise<InputErrors>
+  /**
+   * Fields of the KpiTaskFact model
+   */
+  readonly fields: KpiTaskFactFieldRefs;
+  }
+
+  /**
+   * The delegate class that acts as a "Promise-like" for KpiTaskFact.
+   * Why is this prefixed with `Prisma__`?
+   * Because we want to prevent naming conflicts as mentioned in
+   * https://github.com/prisma/prisma-client-js/issues/707
+   */
+  export interface Prisma__KpiTaskFactClient<T, Null = never, ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs, GlobalOmitOptions = {}> extends Prisma.PrismaPromise<T> {
+    readonly [Symbol.toStringTag]: "PrismaPromise"
+    portal<T extends PortalDefaultArgs<ExtArgs> = {}>(args?: Subset<T, PortalDefaultArgs<ExtArgs>>): Prisma__PortalClient<$Result.GetResult<Prisma.$PortalPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | Null, Null, ExtArgs, GlobalOmitOptions>
+    /**
+     * Attaches callbacks for the resolution and/or rejection of the Promise.
+     * @param onfulfilled The callback to execute when the Promise is resolved.
+     * @param onrejected The callback to execute when the Promise is rejected.
+     * @returns A Promise for the completion of which ever callback is executed.
+     */
+    then<TResult1 = T, TResult2 = never>(onfulfilled?: ((value: T) => TResult1 | PromiseLike<TResult1>) | undefined | null, onrejected?: ((reason: any) => TResult2 | PromiseLike<TResult2>) | undefined | null): $Utils.JsPromise<TResult1 | TResult2>
+    /**
+     * Attaches a callback for only the rejection of the Promise.
+     * @param onrejected The callback to execute when the Promise is rejected.
+     * @returns A Promise for the completion of the callback.
+     */
+    catch<TResult = never>(onrejected?: ((reason: any) => TResult | PromiseLike<TResult>) | undefined | null): $Utils.JsPromise<T | TResult>
+    /**
+     * Attaches a callback that is invoked when the Promise is settled (fulfilled or rejected). The
+     * resolved value cannot be modified from the callback.
+     * @param onfinally The callback to execute when the Promise is settled (fulfilled or rejected).
+     * @returns A Promise for the completion of the callback.
+     */
+    finally(onfinally?: (() => void) | undefined | null): $Utils.JsPromise<T>
+  }
+
+
+
+
+  /**
+   * Fields of the KpiTaskFact model
+   */
+  interface KpiTaskFactFieldRefs {
+    readonly id: FieldRef<"KpiTaskFact", 'String'>
+    readonly portalId: FieldRef<"KpiTaskFact", 'BigInt'>
+    readonly taskId: FieldRef<"KpiTaskFact", 'BigInt'>
+    readonly groupId: FieldRef<"KpiTaskFact", 'Int'>
+    readonly responsibleId: FieldRef<"KpiTaskFact", 'Int'>
+    readonly status: FieldRef<"KpiTaskFact", 'Int'>
+    readonly taskCreatedAt: FieldRef<"KpiTaskFact", 'DateTime'>
+    readonly deadlineAt: FieldRef<"KpiTaskFact", 'DateTime'>
+    readonly closedAt: FieldRef<"KpiTaskFact", 'DateTime'>
+    readonly changedAt: FieldRef<"KpiTaskFact", 'DateTime'>
+    readonly syncedAt: FieldRef<"KpiTaskFact", 'DateTime'>
+  }
+    
+
+  // Custom InputTypes
+  /**
+   * KpiTaskFact findUnique
+   */
+  export type KpiTaskFactFindUniqueArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the KpiTaskFact
+     */
+    select?: KpiTaskFactSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the KpiTaskFact
+     */
+    omit?: KpiTaskFactOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: KpiTaskFactInclude<ExtArgs> | null
+    /**
+     * Filter, which KpiTaskFact to fetch.
+     */
+    where: KpiTaskFactWhereUniqueInput
+  }
+
+  /**
+   * KpiTaskFact findUniqueOrThrow
+   */
+  export type KpiTaskFactFindUniqueOrThrowArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the KpiTaskFact
+     */
+    select?: KpiTaskFactSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the KpiTaskFact
+     */
+    omit?: KpiTaskFactOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: KpiTaskFactInclude<ExtArgs> | null
+    /**
+     * Filter, which KpiTaskFact to fetch.
+     */
+    where: KpiTaskFactWhereUniqueInput
+  }
+
+  /**
+   * KpiTaskFact findFirst
+   */
+  export type KpiTaskFactFindFirstArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the KpiTaskFact
+     */
+    select?: KpiTaskFactSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the KpiTaskFact
+     */
+    omit?: KpiTaskFactOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: KpiTaskFactInclude<ExtArgs> | null
+    /**
+     * Filter, which KpiTaskFact to fetch.
+     */
+    where?: KpiTaskFactWhereInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/sorting Sorting Docs}
+     * 
+     * Determine the order of KpiTaskFacts to fetch.
+     */
+    orderBy?: KpiTaskFactOrderByWithRelationInput | KpiTaskFactOrderByWithRelationInput[]
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination#cursor-based-pagination Cursor Docs}
+     * 
+     * Sets the position for searching for KpiTaskFacts.
+     */
+    cursor?: KpiTaskFactWhereUniqueInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Take `±n` KpiTaskFacts from the position of the cursor.
+     */
+    take?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Skip the first `n` KpiTaskFacts.
+     */
+    skip?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/distinct Distinct Docs}
+     * 
+     * Filter by unique combinations of KpiTaskFacts.
+     */
+    distinct?: KpiTaskFactScalarFieldEnum | KpiTaskFactScalarFieldEnum[]
+  }
+
+  /**
+   * KpiTaskFact findFirstOrThrow
+   */
+  export type KpiTaskFactFindFirstOrThrowArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the KpiTaskFact
+     */
+    select?: KpiTaskFactSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the KpiTaskFact
+     */
+    omit?: KpiTaskFactOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: KpiTaskFactInclude<ExtArgs> | null
+    /**
+     * Filter, which KpiTaskFact to fetch.
+     */
+    where?: KpiTaskFactWhereInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/sorting Sorting Docs}
+     * 
+     * Determine the order of KpiTaskFacts to fetch.
+     */
+    orderBy?: KpiTaskFactOrderByWithRelationInput | KpiTaskFactOrderByWithRelationInput[]
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination#cursor-based-pagination Cursor Docs}
+     * 
+     * Sets the position for searching for KpiTaskFacts.
+     */
+    cursor?: KpiTaskFactWhereUniqueInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Take `±n` KpiTaskFacts from the position of the cursor.
+     */
+    take?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Skip the first `n` KpiTaskFacts.
+     */
+    skip?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/distinct Distinct Docs}
+     * 
+     * Filter by unique combinations of KpiTaskFacts.
+     */
+    distinct?: KpiTaskFactScalarFieldEnum | KpiTaskFactScalarFieldEnum[]
+  }
+
+  /**
+   * KpiTaskFact findMany
+   */
+  export type KpiTaskFactFindManyArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the KpiTaskFact
+     */
+    select?: KpiTaskFactSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the KpiTaskFact
+     */
+    omit?: KpiTaskFactOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: KpiTaskFactInclude<ExtArgs> | null
+    /**
+     * Filter, which KpiTaskFacts to fetch.
+     */
+    where?: KpiTaskFactWhereInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/sorting Sorting Docs}
+     * 
+     * Determine the order of KpiTaskFacts to fetch.
+     */
+    orderBy?: KpiTaskFactOrderByWithRelationInput | KpiTaskFactOrderByWithRelationInput[]
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination#cursor-based-pagination Cursor Docs}
+     * 
+     * Sets the position for listing KpiTaskFacts.
+     */
+    cursor?: KpiTaskFactWhereUniqueInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Take `±n` KpiTaskFacts from the position of the cursor.
+     */
+    take?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Skip the first `n` KpiTaskFacts.
+     */
+    skip?: number
+    distinct?: KpiTaskFactScalarFieldEnum | KpiTaskFactScalarFieldEnum[]
+  }
+
+  /**
+   * KpiTaskFact create
+   */
+  export type KpiTaskFactCreateArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the KpiTaskFact
+     */
+    select?: KpiTaskFactSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the KpiTaskFact
+     */
+    omit?: KpiTaskFactOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: KpiTaskFactInclude<ExtArgs> | null
+    /**
+     * The data needed to create a KpiTaskFact.
+     */
+    data: XOR<KpiTaskFactCreateInput, KpiTaskFactUncheckedCreateInput>
+  }
+
+  /**
+   * KpiTaskFact createMany
+   */
+  export type KpiTaskFactCreateManyArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * The data used to create many KpiTaskFacts.
+     */
+    data: KpiTaskFactCreateManyInput | KpiTaskFactCreateManyInput[]
+    skipDuplicates?: boolean
+  }
+
+  /**
+   * KpiTaskFact update
+   */
+  export type KpiTaskFactUpdateArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the KpiTaskFact
+     */
+    select?: KpiTaskFactSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the KpiTaskFact
+     */
+    omit?: KpiTaskFactOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: KpiTaskFactInclude<ExtArgs> | null
+    /**
+     * The data needed to update a KpiTaskFact.
+     */
+    data: XOR<KpiTaskFactUpdateInput, KpiTaskFactUncheckedUpdateInput>
+    /**
+     * Choose, which KpiTaskFact to update.
+     */
+    where: KpiTaskFactWhereUniqueInput
+  }
+
+  /**
+   * KpiTaskFact updateMany
+   */
+  export type KpiTaskFactUpdateManyArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * The data used to update KpiTaskFacts.
+     */
+    data: XOR<KpiTaskFactUpdateManyMutationInput, KpiTaskFactUncheckedUpdateManyInput>
+    /**
+     * Filter which KpiTaskFacts to update
+     */
+    where?: KpiTaskFactWhereInput
+    /**
+     * Limit how many KpiTaskFacts to update.
+     */
+    limit?: number
+  }
+
+  /**
+   * KpiTaskFact upsert
+   */
+  export type KpiTaskFactUpsertArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the KpiTaskFact
+     */
+    select?: KpiTaskFactSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the KpiTaskFact
+     */
+    omit?: KpiTaskFactOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: KpiTaskFactInclude<ExtArgs> | null
+    /**
+     * The filter to search for the KpiTaskFact to update in case it exists.
+     */
+    where: KpiTaskFactWhereUniqueInput
+    /**
+     * In case the KpiTaskFact found by the `where` argument doesn't exist, create a new KpiTaskFact with this data.
+     */
+    create: XOR<KpiTaskFactCreateInput, KpiTaskFactUncheckedCreateInput>
+    /**
+     * In case the KpiTaskFact was found with the provided `where` argument, update it with this data.
+     */
+    update: XOR<KpiTaskFactUpdateInput, KpiTaskFactUncheckedUpdateInput>
+  }
+
+  /**
+   * KpiTaskFact delete
+   */
+  export type KpiTaskFactDeleteArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the KpiTaskFact
+     */
+    select?: KpiTaskFactSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the KpiTaskFact
+     */
+    omit?: KpiTaskFactOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: KpiTaskFactInclude<ExtArgs> | null
+    /**
+     * Filter which KpiTaskFact to delete.
+     */
+    where: KpiTaskFactWhereUniqueInput
+  }
+
+  /**
+   * KpiTaskFact deleteMany
+   */
+  export type KpiTaskFactDeleteManyArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Filter which KpiTaskFacts to delete
+     */
+    where?: KpiTaskFactWhereInput
+    /**
+     * Limit how many KpiTaskFacts to delete.
+     */
+    limit?: number
+  }
+
+  /**
+   * KpiTaskFact without action
+   */
+  export type KpiTaskFactDefaultArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the KpiTaskFact
+     */
+    select?: KpiTaskFactSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the KpiTaskFact
+     */
+    omit?: KpiTaskFactOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: KpiTaskFactInclude<ExtArgs> | null
+  }
+
+
+  /**
+   * Model KpiTaskSync
+   */
+
+  export type AggregateKpiTaskSync = {
+    _count: KpiTaskSyncCountAggregateOutputType | null
+    _avg: KpiTaskSyncAvgAggregateOutputType | null
+    _sum: KpiTaskSyncSumAggregateOutputType | null
+    _min: KpiTaskSyncMinAggregateOutputType | null
+    _max: KpiTaskSyncMaxAggregateOutputType | null
+  }
+
+  export type KpiTaskSyncAvgAggregateOutputType = {
+    portalId: number | null
+    groupId: number | null
+    rowsCount: number | null
+  }
+
+  export type KpiTaskSyncSumAggregateOutputType = {
+    portalId: bigint | null
+    groupId: number | null
+    rowsCount: number | null
+  }
+
+  export type KpiTaskSyncMinAggregateOutputType = {
+    id: string | null
+    createdAt: Date | null
+    updatedAt: Date | null
+    portalId: bigint | null
+    groupId: number | null
+    cursorChangedAt: Date | null
+    fullLoadedAt: Date | null
+    openReloadedAt: Date | null
+    deltaAt: Date | null
+    status: string | null
+    rowsCount: number | null
+    error: string | null
+  }
+
+  export type KpiTaskSyncMaxAggregateOutputType = {
+    id: string | null
+    createdAt: Date | null
+    updatedAt: Date | null
+    portalId: bigint | null
+    groupId: number | null
+    cursorChangedAt: Date | null
+    fullLoadedAt: Date | null
+    openReloadedAt: Date | null
+    deltaAt: Date | null
+    status: string | null
+    rowsCount: number | null
+    error: string | null
+  }
+
+  export type KpiTaskSyncCountAggregateOutputType = {
+    id: number
+    createdAt: number
+    updatedAt: number
+    portalId: number
+    groupId: number
+    cursorChangedAt: number
+    fullLoadedAt: number
+    openReloadedAt: number
+    deltaAt: number
+    status: number
+    rowsCount: number
+    error: number
+    _all: number
+  }
+
+
+  export type KpiTaskSyncAvgAggregateInputType = {
+    portalId?: true
+    groupId?: true
+    rowsCount?: true
+  }
+
+  export type KpiTaskSyncSumAggregateInputType = {
+    portalId?: true
+    groupId?: true
+    rowsCount?: true
+  }
+
+  export type KpiTaskSyncMinAggregateInputType = {
+    id?: true
+    createdAt?: true
+    updatedAt?: true
+    portalId?: true
+    groupId?: true
+    cursorChangedAt?: true
+    fullLoadedAt?: true
+    openReloadedAt?: true
+    deltaAt?: true
+    status?: true
+    rowsCount?: true
+    error?: true
+  }
+
+  export type KpiTaskSyncMaxAggregateInputType = {
+    id?: true
+    createdAt?: true
+    updatedAt?: true
+    portalId?: true
+    groupId?: true
+    cursorChangedAt?: true
+    fullLoadedAt?: true
+    openReloadedAt?: true
+    deltaAt?: true
+    status?: true
+    rowsCount?: true
+    error?: true
+  }
+
+  export type KpiTaskSyncCountAggregateInputType = {
+    id?: true
+    createdAt?: true
+    updatedAt?: true
+    portalId?: true
+    groupId?: true
+    cursorChangedAt?: true
+    fullLoadedAt?: true
+    openReloadedAt?: true
+    deltaAt?: true
+    status?: true
+    rowsCount?: true
+    error?: true
+    _all?: true
+  }
+
+  export type KpiTaskSyncAggregateArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Filter which KpiTaskSync to aggregate.
+     */
+    where?: KpiTaskSyncWhereInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/sorting Sorting Docs}
+     * 
+     * Determine the order of KpiTaskSyncs to fetch.
+     */
+    orderBy?: KpiTaskSyncOrderByWithRelationInput | KpiTaskSyncOrderByWithRelationInput[]
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination#cursor-based-pagination Cursor Docs}
+     * 
+     * Sets the start position
+     */
+    cursor?: KpiTaskSyncWhereUniqueInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Take `±n` KpiTaskSyncs from the position of the cursor.
+     */
+    take?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Skip the first `n` KpiTaskSyncs.
+     */
+    skip?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+     * 
+     * Count returned KpiTaskSyncs
+    **/
+    _count?: true | KpiTaskSyncCountAggregateInputType
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+     * 
+     * Select which fields to average
+    **/
+    _avg?: KpiTaskSyncAvgAggregateInputType
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+     * 
+     * Select which fields to sum
+    **/
+    _sum?: KpiTaskSyncSumAggregateInputType
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+     * 
+     * Select which fields to find the minimum value
+    **/
+    _min?: KpiTaskSyncMinAggregateInputType
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+     * 
+     * Select which fields to find the maximum value
+    **/
+    _max?: KpiTaskSyncMaxAggregateInputType
+  }
+
+  export type GetKpiTaskSyncAggregateType<T extends KpiTaskSyncAggregateArgs> = {
+        [P in keyof T & keyof AggregateKpiTaskSync]: P extends '_count' | 'count'
+      ? T[P] extends true
+        ? number
+        : GetScalarType<T[P], AggregateKpiTaskSync[P]>
+      : GetScalarType<T[P], AggregateKpiTaskSync[P]>
+  }
+
+
+
+
+  export type KpiTaskSyncGroupByArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    where?: KpiTaskSyncWhereInput
+    orderBy?: KpiTaskSyncOrderByWithAggregationInput | KpiTaskSyncOrderByWithAggregationInput[]
+    by: KpiTaskSyncScalarFieldEnum[] | KpiTaskSyncScalarFieldEnum
+    having?: KpiTaskSyncScalarWhereWithAggregatesInput
+    take?: number
+    skip?: number
+    _count?: KpiTaskSyncCountAggregateInputType | true
+    _avg?: KpiTaskSyncAvgAggregateInputType
+    _sum?: KpiTaskSyncSumAggregateInputType
+    _min?: KpiTaskSyncMinAggregateInputType
+    _max?: KpiTaskSyncMaxAggregateInputType
+  }
+
+  export type KpiTaskSyncGroupByOutputType = {
+    id: string
+    createdAt: Date | null
+    updatedAt: Date | null
+    portalId: bigint
+    groupId: number | null
+    cursorChangedAt: Date | null
+    fullLoadedAt: Date | null
+    openReloadedAt: Date | null
+    deltaAt: Date | null
+    status: string
+    rowsCount: number
+    error: string | null
+    _count: KpiTaskSyncCountAggregateOutputType | null
+    _avg: KpiTaskSyncAvgAggregateOutputType | null
+    _sum: KpiTaskSyncSumAggregateOutputType | null
+    _min: KpiTaskSyncMinAggregateOutputType | null
+    _max: KpiTaskSyncMaxAggregateOutputType | null
+  }
+
+  type GetKpiTaskSyncGroupByPayload<T extends KpiTaskSyncGroupByArgs> = Prisma.PrismaPromise<
+    Array<
+      PickEnumerable<KpiTaskSyncGroupByOutputType, T['by']> &
+        {
+          [P in ((keyof T) & (keyof KpiTaskSyncGroupByOutputType))]: P extends '_count'
+            ? T[P] extends boolean
+              ? number
+              : GetScalarType<T[P], KpiTaskSyncGroupByOutputType[P]>
+            : GetScalarType<T[P], KpiTaskSyncGroupByOutputType[P]>
+        }
+      >
+    >
+
+
+  export type KpiTaskSyncSelect<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetSelect<{
+    id?: boolean
+    createdAt?: boolean
+    updatedAt?: boolean
+    portalId?: boolean
+    groupId?: boolean
+    cursorChangedAt?: boolean
+    fullLoadedAt?: boolean
+    openReloadedAt?: boolean
+    deltaAt?: boolean
+    status?: boolean
+    rowsCount?: boolean
+    error?: boolean
+    portal?: boolean | PortalDefaultArgs<ExtArgs>
+  }, ExtArgs["result"]["kpiTaskSync"]>
+
+
+
+  export type KpiTaskSyncSelectScalar = {
+    id?: boolean
+    createdAt?: boolean
+    updatedAt?: boolean
+    portalId?: boolean
+    groupId?: boolean
+    cursorChangedAt?: boolean
+    fullLoadedAt?: boolean
+    openReloadedAt?: boolean
+    deltaAt?: boolean
+    status?: boolean
+    rowsCount?: boolean
+    error?: boolean
+  }
+
+  export type KpiTaskSyncOmit<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetOmit<"id" | "createdAt" | "updatedAt" | "portalId" | "groupId" | "cursorChangedAt" | "fullLoadedAt" | "openReloadedAt" | "deltaAt" | "status" | "rowsCount" | "error", ExtArgs["result"]["kpiTaskSync"]>
+  export type KpiTaskSyncInclude<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    portal?: boolean | PortalDefaultArgs<ExtArgs>
+  }
+
+  export type $KpiTaskSyncPayload<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    name: "KpiTaskSync"
+    objects: {
+      portal: Prisma.$PortalPayload<ExtArgs>
+    }
+    scalars: $Extensions.GetPayloadResult<{
+      id: string
+      createdAt: Date | null
+      updatedAt: Date | null
+      portalId: bigint
+      /**
+       * группа обзвона, для которой загружены задачи
+       */
+      groupId: number | null
+      /**
+       * до какого CHANGED_DATE дочитано (UTC)
+       */
+      cursorChangedAt: Date | null
+      /**
+       * конец последней удачной полной перечитки
+       */
+      fullLoadedAt: Date | null
+      /**
+       * конец последней удачной ночной перечитки открытых задач
+       */
+      openReloadedAt: Date | null
+      /**
+       * конец последней удачной дочитки
+       */
+      deltaAt: Date | null
+      /**
+       * ok | error | loading
+       */
+      status: string
+      rowsCount: number
+      error: string | null
+    }, ExtArgs["result"]["kpiTaskSync"]>
+    composites: {}
+  }
+
+  type KpiTaskSyncGetPayload<S extends boolean | null | undefined | KpiTaskSyncDefaultArgs> = $Result.GetResult<Prisma.$KpiTaskSyncPayload, S>
+
+  type KpiTaskSyncCountArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> =
+    Omit<KpiTaskSyncFindManyArgs, 'select' | 'include' | 'distinct' | 'omit'> & {
+      select?: KpiTaskSyncCountAggregateInputType | true
+    }
+
+  export interface KpiTaskSyncDelegate<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs, GlobalOmitOptions = {}> {
+    [K: symbol]: { types: Prisma.TypeMap<ExtArgs>['model']['KpiTaskSync'], meta: { name: 'KpiTaskSync' } }
+    /**
+     * Find zero or one KpiTaskSync that matches the filter.
+     * @param {KpiTaskSyncFindUniqueArgs} args - Arguments to find a KpiTaskSync
+     * @example
+     * // Get one KpiTaskSync
+     * const kpiTaskSync = await prisma.kpiTaskSync.findUnique({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     */
+    findUnique<T extends KpiTaskSyncFindUniqueArgs>(args: SelectSubset<T, KpiTaskSyncFindUniqueArgs<ExtArgs>>): Prisma__KpiTaskSyncClient<$Result.GetResult<Prisma.$KpiTaskSyncPayload<ExtArgs>, T, "findUnique", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Find one KpiTaskSync that matches the filter or throw an error with `error.code='P2025'`
+     * if no matches were found.
+     * @param {KpiTaskSyncFindUniqueOrThrowArgs} args - Arguments to find a KpiTaskSync
+     * @example
+     * // Get one KpiTaskSync
+     * const kpiTaskSync = await prisma.kpiTaskSync.findUniqueOrThrow({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     */
+    findUniqueOrThrow<T extends KpiTaskSyncFindUniqueOrThrowArgs>(args: SelectSubset<T, KpiTaskSyncFindUniqueOrThrowArgs<ExtArgs>>): Prisma__KpiTaskSyncClient<$Result.GetResult<Prisma.$KpiTaskSyncPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Find the first KpiTaskSync that matches the filter.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {KpiTaskSyncFindFirstArgs} args - Arguments to find a KpiTaskSync
+     * @example
+     * // Get one KpiTaskSync
+     * const kpiTaskSync = await prisma.kpiTaskSync.findFirst({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     */
+    findFirst<T extends KpiTaskSyncFindFirstArgs>(args?: SelectSubset<T, KpiTaskSyncFindFirstArgs<ExtArgs>>): Prisma__KpiTaskSyncClient<$Result.GetResult<Prisma.$KpiTaskSyncPayload<ExtArgs>, T, "findFirst", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Find the first KpiTaskSync that matches the filter or
+     * throw `PrismaKnownClientError` with `P2025` code if no matches were found.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {KpiTaskSyncFindFirstOrThrowArgs} args - Arguments to find a KpiTaskSync
+     * @example
+     * // Get one KpiTaskSync
+     * const kpiTaskSync = await prisma.kpiTaskSync.findFirstOrThrow({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     */
+    findFirstOrThrow<T extends KpiTaskSyncFindFirstOrThrowArgs>(args?: SelectSubset<T, KpiTaskSyncFindFirstOrThrowArgs<ExtArgs>>): Prisma__KpiTaskSyncClient<$Result.GetResult<Prisma.$KpiTaskSyncPayload<ExtArgs>, T, "findFirstOrThrow", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Find zero or more KpiTaskSyncs that matches the filter.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {KpiTaskSyncFindManyArgs} args - Arguments to filter and select certain fields only.
+     * @example
+     * // Get all KpiTaskSyncs
+     * const kpiTaskSyncs = await prisma.kpiTaskSync.findMany()
+     * 
+     * // Get first 10 KpiTaskSyncs
+     * const kpiTaskSyncs = await prisma.kpiTaskSync.findMany({ take: 10 })
+     * 
+     * // Only select the `id`
+     * const kpiTaskSyncWithIdOnly = await prisma.kpiTaskSync.findMany({ select: { id: true } })
+     * 
+     */
+    findMany<T extends KpiTaskSyncFindManyArgs>(args?: SelectSubset<T, KpiTaskSyncFindManyArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$KpiTaskSyncPayload<ExtArgs>, T, "findMany", GlobalOmitOptions>>
+
+    /**
+     * Create a KpiTaskSync.
+     * @param {KpiTaskSyncCreateArgs} args - Arguments to create a KpiTaskSync.
+     * @example
+     * // Create one KpiTaskSync
+     * const KpiTaskSync = await prisma.kpiTaskSync.create({
+     *   data: {
+     *     // ... data to create a KpiTaskSync
+     *   }
+     * })
+     * 
+     */
+    create<T extends KpiTaskSyncCreateArgs>(args: SelectSubset<T, KpiTaskSyncCreateArgs<ExtArgs>>): Prisma__KpiTaskSyncClient<$Result.GetResult<Prisma.$KpiTaskSyncPayload<ExtArgs>, T, "create", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Create many KpiTaskSyncs.
+     * @param {KpiTaskSyncCreateManyArgs} args - Arguments to create many KpiTaskSyncs.
+     * @example
+     * // Create many KpiTaskSyncs
+     * const kpiTaskSync = await prisma.kpiTaskSync.createMany({
+     *   data: [
+     *     // ... provide data here
+     *   ]
+     * })
+     *     
+     */
+    createMany<T extends KpiTaskSyncCreateManyArgs>(args?: SelectSubset<T, KpiTaskSyncCreateManyArgs<ExtArgs>>): Prisma.PrismaPromise<BatchPayload>
+
+    /**
+     * Delete a KpiTaskSync.
+     * @param {KpiTaskSyncDeleteArgs} args - Arguments to delete one KpiTaskSync.
+     * @example
+     * // Delete one KpiTaskSync
+     * const KpiTaskSync = await prisma.kpiTaskSync.delete({
+     *   where: {
+     *     // ... filter to delete one KpiTaskSync
+     *   }
+     * })
+     * 
+     */
+    delete<T extends KpiTaskSyncDeleteArgs>(args: SelectSubset<T, KpiTaskSyncDeleteArgs<ExtArgs>>): Prisma__KpiTaskSyncClient<$Result.GetResult<Prisma.$KpiTaskSyncPayload<ExtArgs>, T, "delete", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Update one KpiTaskSync.
+     * @param {KpiTaskSyncUpdateArgs} args - Arguments to update one KpiTaskSync.
+     * @example
+     * // Update one KpiTaskSync
+     * const kpiTaskSync = await prisma.kpiTaskSync.update({
+     *   where: {
+     *     // ... provide filter here
+     *   },
+     *   data: {
+     *     // ... provide data here
+     *   }
+     * })
+     * 
+     */
+    update<T extends KpiTaskSyncUpdateArgs>(args: SelectSubset<T, KpiTaskSyncUpdateArgs<ExtArgs>>): Prisma__KpiTaskSyncClient<$Result.GetResult<Prisma.$KpiTaskSyncPayload<ExtArgs>, T, "update", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Delete zero or more KpiTaskSyncs.
+     * @param {KpiTaskSyncDeleteManyArgs} args - Arguments to filter KpiTaskSyncs to delete.
+     * @example
+     * // Delete a few KpiTaskSyncs
+     * const { count } = await prisma.kpiTaskSync.deleteMany({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     * 
+     */
+    deleteMany<T extends KpiTaskSyncDeleteManyArgs>(args?: SelectSubset<T, KpiTaskSyncDeleteManyArgs<ExtArgs>>): Prisma.PrismaPromise<BatchPayload>
+
+    /**
+     * Update zero or more KpiTaskSyncs.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {KpiTaskSyncUpdateManyArgs} args - Arguments to update one or more rows.
+     * @example
+     * // Update many KpiTaskSyncs
+     * const kpiTaskSync = await prisma.kpiTaskSync.updateMany({
+     *   where: {
+     *     // ... provide filter here
+     *   },
+     *   data: {
+     *     // ... provide data here
+     *   }
+     * })
+     * 
+     */
+    updateMany<T extends KpiTaskSyncUpdateManyArgs>(args: SelectSubset<T, KpiTaskSyncUpdateManyArgs<ExtArgs>>): Prisma.PrismaPromise<BatchPayload>
+
+    /**
+     * Create or update one KpiTaskSync.
+     * @param {KpiTaskSyncUpsertArgs} args - Arguments to update or create a KpiTaskSync.
+     * @example
+     * // Update or create a KpiTaskSync
+     * const kpiTaskSync = await prisma.kpiTaskSync.upsert({
+     *   create: {
+     *     // ... data to create a KpiTaskSync
+     *   },
+     *   update: {
+     *     // ... in case it already exists, update
+     *   },
+     *   where: {
+     *     // ... the filter for the KpiTaskSync we want to update
+     *   }
+     * })
+     */
+    upsert<T extends KpiTaskSyncUpsertArgs>(args: SelectSubset<T, KpiTaskSyncUpsertArgs<ExtArgs>>): Prisma__KpiTaskSyncClient<$Result.GetResult<Prisma.$KpiTaskSyncPayload<ExtArgs>, T, "upsert", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+
+    /**
+     * Count the number of KpiTaskSyncs.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {KpiTaskSyncCountArgs} args - Arguments to filter KpiTaskSyncs to count.
+     * @example
+     * // Count the number of KpiTaskSyncs
+     * const count = await prisma.kpiTaskSync.count({
+     *   where: {
+     *     // ... the filter for the KpiTaskSyncs we want to count
+     *   }
+     * })
+    **/
+    count<T extends KpiTaskSyncCountArgs>(
+      args?: Subset<T, KpiTaskSyncCountArgs>,
+    ): Prisma.PrismaPromise<
+      T extends $Utils.Record<'select', any>
+        ? T['select'] extends true
+          ? number
+          : GetScalarType<T['select'], KpiTaskSyncCountAggregateOutputType>
+        : number
+    >
+
+    /**
+     * Allows you to perform aggregations operations on a KpiTaskSync.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {KpiTaskSyncAggregateArgs} args - Select which aggregations you would like to apply and on what fields.
+     * @example
+     * // Ordered by age ascending
+     * // Where email contains prisma.io
+     * // Limited to the 10 users
+     * const aggregations = await prisma.user.aggregate({
+     *   _avg: {
+     *     age: true,
+     *   },
+     *   where: {
+     *     email: {
+     *       contains: "prisma.io",
+     *     },
+     *   },
+     *   orderBy: {
+     *     age: "asc",
+     *   },
+     *   take: 10,
+     * })
+    **/
+    aggregate<T extends KpiTaskSyncAggregateArgs>(args: Subset<T, KpiTaskSyncAggregateArgs>): Prisma.PrismaPromise<GetKpiTaskSyncAggregateType<T>>
+
+    /**
+     * Group by KpiTaskSync.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {KpiTaskSyncGroupByArgs} args - Group by arguments.
+     * @example
+     * // Group by city, order by createdAt, get count
+     * const result = await prisma.user.groupBy({
+     *   by: ['city', 'createdAt'],
+     *   orderBy: {
+     *     createdAt: true
+     *   },
+     *   _count: {
+     *     _all: true
+     *   },
+     * })
+     * 
+    **/
+    groupBy<
+      T extends KpiTaskSyncGroupByArgs,
+      HasSelectOrTake extends Or<
+        Extends<'skip', Keys<T>>,
+        Extends<'take', Keys<T>>
+      >,
+      OrderByArg extends True extends HasSelectOrTake
+        ? { orderBy: KpiTaskSyncGroupByArgs['orderBy'] }
+        : { orderBy?: KpiTaskSyncGroupByArgs['orderBy'] },
+      OrderFields extends ExcludeUnderscoreKeys<Keys<MaybeTupleToUnion<T['orderBy']>>>,
+      ByFields extends MaybeTupleToUnion<T['by']>,
+      ByValid extends Has<ByFields, OrderFields>,
+      HavingFields extends GetHavingFields<T['having']>,
+      HavingValid extends Has<ByFields, HavingFields>,
+      ByEmpty extends T['by'] extends never[] ? True : False,
+      InputErrors extends ByEmpty extends True
+      ? `Error: "by" must not be empty.`
+      : HavingValid extends False
+      ? {
+          [P in HavingFields]: P extends ByFields
+            ? never
+            : P extends string
+            ? `Error: Field "${P}" used in "having" needs to be provided in "by".`
+            : [
+                Error,
+                'Field ',
+                P,
+                ` in "having" needs to be provided in "by"`,
+              ]
+        }[HavingFields]
+      : 'take' extends Keys<T>
+      ? 'orderBy' extends Keys<T>
+        ? ByValid extends True
+          ? {}
+          : {
+              [P in OrderFields]: P extends ByFields
+                ? never
+                : `Error: Field "${P}" in "orderBy" needs to be provided in "by"`
+            }[OrderFields]
+        : 'Error: If you provide "take", you also need to provide "orderBy"'
+      : 'skip' extends Keys<T>
+      ? 'orderBy' extends Keys<T>
+        ? ByValid extends True
+          ? {}
+          : {
+              [P in OrderFields]: P extends ByFields
+                ? never
+                : `Error: Field "${P}" in "orderBy" needs to be provided in "by"`
+            }[OrderFields]
+        : 'Error: If you provide "skip", you also need to provide "orderBy"'
+      : ByValid extends True
+      ? {}
+      : {
+          [P in OrderFields]: P extends ByFields
+            ? never
+            : `Error: Field "${P}" in "orderBy" needs to be provided in "by"`
+        }[OrderFields]
+    >(args: SubsetIntersection<T, KpiTaskSyncGroupByArgs, OrderByArg> & InputErrors): {} extends InputErrors ? GetKpiTaskSyncGroupByPayload<T> : Prisma.PrismaPromise<InputErrors>
+  /**
+   * Fields of the KpiTaskSync model
+   */
+  readonly fields: KpiTaskSyncFieldRefs;
+  }
+
+  /**
+   * The delegate class that acts as a "Promise-like" for KpiTaskSync.
+   * Why is this prefixed with `Prisma__`?
+   * Because we want to prevent naming conflicts as mentioned in
+   * https://github.com/prisma/prisma-client-js/issues/707
+   */
+  export interface Prisma__KpiTaskSyncClient<T, Null = never, ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs, GlobalOmitOptions = {}> extends Prisma.PrismaPromise<T> {
+    readonly [Symbol.toStringTag]: "PrismaPromise"
+    portal<T extends PortalDefaultArgs<ExtArgs> = {}>(args?: Subset<T, PortalDefaultArgs<ExtArgs>>): Prisma__PortalClient<$Result.GetResult<Prisma.$PortalPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | Null, Null, ExtArgs, GlobalOmitOptions>
+    /**
+     * Attaches callbacks for the resolution and/or rejection of the Promise.
+     * @param onfulfilled The callback to execute when the Promise is resolved.
+     * @param onrejected The callback to execute when the Promise is rejected.
+     * @returns A Promise for the completion of which ever callback is executed.
+     */
+    then<TResult1 = T, TResult2 = never>(onfulfilled?: ((value: T) => TResult1 | PromiseLike<TResult1>) | undefined | null, onrejected?: ((reason: any) => TResult2 | PromiseLike<TResult2>) | undefined | null): $Utils.JsPromise<TResult1 | TResult2>
+    /**
+     * Attaches a callback for only the rejection of the Promise.
+     * @param onrejected The callback to execute when the Promise is rejected.
+     * @returns A Promise for the completion of the callback.
+     */
+    catch<TResult = never>(onrejected?: ((reason: any) => TResult | PromiseLike<TResult>) | undefined | null): $Utils.JsPromise<T | TResult>
+    /**
+     * Attaches a callback that is invoked when the Promise is settled (fulfilled or rejected). The
+     * resolved value cannot be modified from the callback.
+     * @param onfinally The callback to execute when the Promise is settled (fulfilled or rejected).
+     * @returns A Promise for the completion of the callback.
+     */
+    finally(onfinally?: (() => void) | undefined | null): $Utils.JsPromise<T>
+  }
+
+
+
+
+  /**
+   * Fields of the KpiTaskSync model
+   */
+  interface KpiTaskSyncFieldRefs {
+    readonly id: FieldRef<"KpiTaskSync", 'String'>
+    readonly createdAt: FieldRef<"KpiTaskSync", 'DateTime'>
+    readonly updatedAt: FieldRef<"KpiTaskSync", 'DateTime'>
+    readonly portalId: FieldRef<"KpiTaskSync", 'BigInt'>
+    readonly groupId: FieldRef<"KpiTaskSync", 'Int'>
+    readonly cursorChangedAt: FieldRef<"KpiTaskSync", 'DateTime'>
+    readonly fullLoadedAt: FieldRef<"KpiTaskSync", 'DateTime'>
+    readonly openReloadedAt: FieldRef<"KpiTaskSync", 'DateTime'>
+    readonly deltaAt: FieldRef<"KpiTaskSync", 'DateTime'>
+    readonly status: FieldRef<"KpiTaskSync", 'String'>
+    readonly rowsCount: FieldRef<"KpiTaskSync", 'Int'>
+    readonly error: FieldRef<"KpiTaskSync", 'String'>
+  }
+    
+
+  // Custom InputTypes
+  /**
+   * KpiTaskSync findUnique
+   */
+  export type KpiTaskSyncFindUniqueArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the KpiTaskSync
+     */
+    select?: KpiTaskSyncSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the KpiTaskSync
+     */
+    omit?: KpiTaskSyncOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: KpiTaskSyncInclude<ExtArgs> | null
+    /**
+     * Filter, which KpiTaskSync to fetch.
+     */
+    where: KpiTaskSyncWhereUniqueInput
+  }
+
+  /**
+   * KpiTaskSync findUniqueOrThrow
+   */
+  export type KpiTaskSyncFindUniqueOrThrowArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the KpiTaskSync
+     */
+    select?: KpiTaskSyncSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the KpiTaskSync
+     */
+    omit?: KpiTaskSyncOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: KpiTaskSyncInclude<ExtArgs> | null
+    /**
+     * Filter, which KpiTaskSync to fetch.
+     */
+    where: KpiTaskSyncWhereUniqueInput
+  }
+
+  /**
+   * KpiTaskSync findFirst
+   */
+  export type KpiTaskSyncFindFirstArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the KpiTaskSync
+     */
+    select?: KpiTaskSyncSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the KpiTaskSync
+     */
+    omit?: KpiTaskSyncOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: KpiTaskSyncInclude<ExtArgs> | null
+    /**
+     * Filter, which KpiTaskSync to fetch.
+     */
+    where?: KpiTaskSyncWhereInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/sorting Sorting Docs}
+     * 
+     * Determine the order of KpiTaskSyncs to fetch.
+     */
+    orderBy?: KpiTaskSyncOrderByWithRelationInput | KpiTaskSyncOrderByWithRelationInput[]
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination#cursor-based-pagination Cursor Docs}
+     * 
+     * Sets the position for searching for KpiTaskSyncs.
+     */
+    cursor?: KpiTaskSyncWhereUniqueInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Take `±n` KpiTaskSyncs from the position of the cursor.
+     */
+    take?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Skip the first `n` KpiTaskSyncs.
+     */
+    skip?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/distinct Distinct Docs}
+     * 
+     * Filter by unique combinations of KpiTaskSyncs.
+     */
+    distinct?: KpiTaskSyncScalarFieldEnum | KpiTaskSyncScalarFieldEnum[]
+  }
+
+  /**
+   * KpiTaskSync findFirstOrThrow
+   */
+  export type KpiTaskSyncFindFirstOrThrowArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the KpiTaskSync
+     */
+    select?: KpiTaskSyncSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the KpiTaskSync
+     */
+    omit?: KpiTaskSyncOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: KpiTaskSyncInclude<ExtArgs> | null
+    /**
+     * Filter, which KpiTaskSync to fetch.
+     */
+    where?: KpiTaskSyncWhereInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/sorting Sorting Docs}
+     * 
+     * Determine the order of KpiTaskSyncs to fetch.
+     */
+    orderBy?: KpiTaskSyncOrderByWithRelationInput | KpiTaskSyncOrderByWithRelationInput[]
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination#cursor-based-pagination Cursor Docs}
+     * 
+     * Sets the position for searching for KpiTaskSyncs.
+     */
+    cursor?: KpiTaskSyncWhereUniqueInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Take `±n` KpiTaskSyncs from the position of the cursor.
+     */
+    take?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Skip the first `n` KpiTaskSyncs.
+     */
+    skip?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/distinct Distinct Docs}
+     * 
+     * Filter by unique combinations of KpiTaskSyncs.
+     */
+    distinct?: KpiTaskSyncScalarFieldEnum | KpiTaskSyncScalarFieldEnum[]
+  }
+
+  /**
+   * KpiTaskSync findMany
+   */
+  export type KpiTaskSyncFindManyArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the KpiTaskSync
+     */
+    select?: KpiTaskSyncSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the KpiTaskSync
+     */
+    omit?: KpiTaskSyncOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: KpiTaskSyncInclude<ExtArgs> | null
+    /**
+     * Filter, which KpiTaskSyncs to fetch.
+     */
+    where?: KpiTaskSyncWhereInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/sorting Sorting Docs}
+     * 
+     * Determine the order of KpiTaskSyncs to fetch.
+     */
+    orderBy?: KpiTaskSyncOrderByWithRelationInput | KpiTaskSyncOrderByWithRelationInput[]
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination#cursor-based-pagination Cursor Docs}
+     * 
+     * Sets the position for listing KpiTaskSyncs.
+     */
+    cursor?: KpiTaskSyncWhereUniqueInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Take `±n` KpiTaskSyncs from the position of the cursor.
+     */
+    take?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Skip the first `n` KpiTaskSyncs.
+     */
+    skip?: number
+    distinct?: KpiTaskSyncScalarFieldEnum | KpiTaskSyncScalarFieldEnum[]
+  }
+
+  /**
+   * KpiTaskSync create
+   */
+  export type KpiTaskSyncCreateArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the KpiTaskSync
+     */
+    select?: KpiTaskSyncSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the KpiTaskSync
+     */
+    omit?: KpiTaskSyncOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: KpiTaskSyncInclude<ExtArgs> | null
+    /**
+     * The data needed to create a KpiTaskSync.
+     */
+    data: XOR<KpiTaskSyncCreateInput, KpiTaskSyncUncheckedCreateInput>
+  }
+
+  /**
+   * KpiTaskSync createMany
+   */
+  export type KpiTaskSyncCreateManyArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * The data used to create many KpiTaskSyncs.
+     */
+    data: KpiTaskSyncCreateManyInput | KpiTaskSyncCreateManyInput[]
+    skipDuplicates?: boolean
+  }
+
+  /**
+   * KpiTaskSync update
+   */
+  export type KpiTaskSyncUpdateArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the KpiTaskSync
+     */
+    select?: KpiTaskSyncSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the KpiTaskSync
+     */
+    omit?: KpiTaskSyncOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: KpiTaskSyncInclude<ExtArgs> | null
+    /**
+     * The data needed to update a KpiTaskSync.
+     */
+    data: XOR<KpiTaskSyncUpdateInput, KpiTaskSyncUncheckedUpdateInput>
+    /**
+     * Choose, which KpiTaskSync to update.
+     */
+    where: KpiTaskSyncWhereUniqueInput
+  }
+
+  /**
+   * KpiTaskSync updateMany
+   */
+  export type KpiTaskSyncUpdateManyArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * The data used to update KpiTaskSyncs.
+     */
+    data: XOR<KpiTaskSyncUpdateManyMutationInput, KpiTaskSyncUncheckedUpdateManyInput>
+    /**
+     * Filter which KpiTaskSyncs to update
+     */
+    where?: KpiTaskSyncWhereInput
+    /**
+     * Limit how many KpiTaskSyncs to update.
+     */
+    limit?: number
+  }
+
+  /**
+   * KpiTaskSync upsert
+   */
+  export type KpiTaskSyncUpsertArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the KpiTaskSync
+     */
+    select?: KpiTaskSyncSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the KpiTaskSync
+     */
+    omit?: KpiTaskSyncOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: KpiTaskSyncInclude<ExtArgs> | null
+    /**
+     * The filter to search for the KpiTaskSync to update in case it exists.
+     */
+    where: KpiTaskSyncWhereUniqueInput
+    /**
+     * In case the KpiTaskSync found by the `where` argument doesn't exist, create a new KpiTaskSync with this data.
+     */
+    create: XOR<KpiTaskSyncCreateInput, KpiTaskSyncUncheckedCreateInput>
+    /**
+     * In case the KpiTaskSync was found with the provided `where` argument, update it with this data.
+     */
+    update: XOR<KpiTaskSyncUpdateInput, KpiTaskSyncUncheckedUpdateInput>
+  }
+
+  /**
+   * KpiTaskSync delete
+   */
+  export type KpiTaskSyncDeleteArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the KpiTaskSync
+     */
+    select?: KpiTaskSyncSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the KpiTaskSync
+     */
+    omit?: KpiTaskSyncOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: KpiTaskSyncInclude<ExtArgs> | null
+    /**
+     * Filter which KpiTaskSync to delete.
+     */
+    where: KpiTaskSyncWhereUniqueInput
+  }
+
+  /**
+   * KpiTaskSync deleteMany
+   */
+  export type KpiTaskSyncDeleteManyArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Filter which KpiTaskSyncs to delete
+     */
+    where?: KpiTaskSyncWhereInput
+    /**
+     * Limit how many KpiTaskSyncs to delete.
+     */
+    limit?: number
+  }
+
+  /**
+   * KpiTaskSync without action
+   */
+  export type KpiTaskSyncDefaultArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the KpiTaskSync
+     */
+    select?: KpiTaskSyncSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the KpiTaskSync
+     */
+    omit?: KpiTaskSyncOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: KpiTaskSyncInclude<ExtArgs> | null
   }
 
 
@@ -153195,6 +155546,41 @@ export namespace Prisma {
   export type KpiPlanOverrideScalarFieldEnum = (typeof KpiPlanOverrideScalarFieldEnum)[keyof typeof KpiPlanOverrideScalarFieldEnum]
 
 
+  export const KpiTaskFactScalarFieldEnum: {
+    id: 'id',
+    portalId: 'portalId',
+    taskId: 'taskId',
+    groupId: 'groupId',
+    responsibleId: 'responsibleId',
+    status: 'status',
+    taskCreatedAt: 'taskCreatedAt',
+    deadlineAt: 'deadlineAt',
+    closedAt: 'closedAt',
+    changedAt: 'changedAt',
+    syncedAt: 'syncedAt'
+  };
+
+  export type KpiTaskFactScalarFieldEnum = (typeof KpiTaskFactScalarFieldEnum)[keyof typeof KpiTaskFactScalarFieldEnum]
+
+
+  export const KpiTaskSyncScalarFieldEnum: {
+    id: 'id',
+    createdAt: 'createdAt',
+    updatedAt: 'updatedAt',
+    portalId: 'portalId',
+    groupId: 'groupId',
+    cursorChangedAt: 'cursorChangedAt',
+    fullLoadedAt: 'fullLoadedAt',
+    openReloadedAt: 'openReloadedAt',
+    deltaAt: 'deltaAt',
+    status: 'status',
+    rowsCount: 'rowsCount',
+    error: 'error'
+  };
+
+  export type KpiTaskSyncScalarFieldEnum = (typeof KpiTaskSyncScalarFieldEnum)[keyof typeof KpiTaskSyncScalarFieldEnum]
+
+
   export const PortalUserScalarFieldEnum: {
     id: 'id',
     portalId: 'portalId',
@@ -155452,6 +157838,22 @@ export namespace Prisma {
   };
 
   export type KpiPlanOverrideOrderByRelevanceFieldEnum = (typeof KpiPlanOverrideOrderByRelevanceFieldEnum)[keyof typeof KpiPlanOverrideOrderByRelevanceFieldEnum]
+
+
+  export const KpiTaskFactOrderByRelevanceFieldEnum: {
+    id: 'id'
+  };
+
+  export type KpiTaskFactOrderByRelevanceFieldEnum = (typeof KpiTaskFactOrderByRelevanceFieldEnum)[keyof typeof KpiTaskFactOrderByRelevanceFieldEnum]
+
+
+  export const KpiTaskSyncOrderByRelevanceFieldEnum: {
+    id: 'id',
+    status: 'status',
+    error: 'error'
+  };
+
+  export type KpiTaskSyncOrderByRelevanceFieldEnum = (typeof KpiTaskSyncOrderByRelevanceFieldEnum)[keyof typeof KpiTaskSyncOrderByRelevanceFieldEnum]
 
 
   export const PortalUserOrderByRelevanceFieldEnum: {
@@ -159681,6 +162083,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormListRelationFilter
     kpiPlanDays?: KpiPlanDayListRelationFilter
     kpiPlanOverrides?: KpiPlanOverrideListRelationFilter
+    kpiTaskFacts?: KpiTaskFactListRelationFilter
+    kpiTaskSync?: XOR<KpiTaskSyncNullableScalarRelationFilter, KpiTaskSyncWhereInput> | null
   }
 
   export type PortalOrderByWithRelationInput = {
@@ -159768,6 +162172,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormOrderByRelationAggregateInput
     kpiPlanDays?: KpiPlanDayOrderByRelationAggregateInput
     kpiPlanOverrides?: KpiPlanOverrideOrderByRelationAggregateInput
+    kpiTaskFacts?: KpiTaskFactOrderByRelationAggregateInput
+    kpiTaskSync?: KpiTaskSyncOrderByWithRelationInput
     _relevance?: PortalOrderByRelevanceInput
   }
 
@@ -159859,6 +162265,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormListRelationFilter
     kpiPlanDays?: KpiPlanDayListRelationFilter
     kpiPlanOverrides?: KpiPlanOverrideListRelationFilter
+    kpiTaskFacts?: KpiTaskFactListRelationFilter
+    kpiTaskSync?: XOR<KpiTaskSyncNullableScalarRelationFilter, KpiTaskSyncWhereInput> | null
   }, "id" | "member_id">
 
   export type PortalOrderByWithAggregationInput = {
@@ -161362,6 +163770,188 @@ export namespace Prisma {
     value?: DecimalWithAggregatesFilter<"KpiPlanOverride"> | Decimal | DecimalJsLike | number | string
     comment?: StringNullableWithAggregatesFilter<"KpiPlanOverride"> | string | null
     updatedBy?: IntNullableWithAggregatesFilter<"KpiPlanOverride"> | number | null
+  }
+
+  export type KpiTaskFactWhereInput = {
+    AND?: KpiTaskFactWhereInput | KpiTaskFactWhereInput[]
+    OR?: KpiTaskFactWhereInput[]
+    NOT?: KpiTaskFactWhereInput | KpiTaskFactWhereInput[]
+    id?: StringFilter<"KpiTaskFact"> | string
+    portalId?: BigIntFilter<"KpiTaskFact"> | bigint | number
+    taskId?: BigIntFilter<"KpiTaskFact"> | bigint | number
+    groupId?: IntNullableFilter<"KpiTaskFact"> | number | null
+    responsibleId?: IntNullableFilter<"KpiTaskFact"> | number | null
+    status?: IntFilter<"KpiTaskFact"> | number
+    taskCreatedAt?: DateTimeNullableFilter<"KpiTaskFact"> | Date | string | null
+    deadlineAt?: DateTimeNullableFilter<"KpiTaskFact"> | Date | string | null
+    closedAt?: DateTimeNullableFilter<"KpiTaskFact"> | Date | string | null
+    changedAt?: DateTimeNullableFilter<"KpiTaskFact"> | Date | string | null
+    syncedAt?: DateTimeNullableFilter<"KpiTaskFact"> | Date | string | null
+    portal?: XOR<PortalScalarRelationFilter, PortalWhereInput>
+  }
+
+  export type KpiTaskFactOrderByWithRelationInput = {
+    id?: SortOrder
+    portalId?: SortOrder
+    taskId?: SortOrder
+    groupId?: SortOrderInput | SortOrder
+    responsibleId?: SortOrderInput | SortOrder
+    status?: SortOrder
+    taskCreatedAt?: SortOrderInput | SortOrder
+    deadlineAt?: SortOrderInput | SortOrder
+    closedAt?: SortOrderInput | SortOrder
+    changedAt?: SortOrderInput | SortOrder
+    syncedAt?: SortOrderInput | SortOrder
+    portal?: PortalOrderByWithRelationInput
+    _relevance?: KpiTaskFactOrderByRelevanceInput
+  }
+
+  export type KpiTaskFactWhereUniqueInput = Prisma.AtLeast<{
+    id?: string
+    portalId_taskId?: KpiTaskFactPortalIdTaskIdCompoundUniqueInput
+    AND?: KpiTaskFactWhereInput | KpiTaskFactWhereInput[]
+    OR?: KpiTaskFactWhereInput[]
+    NOT?: KpiTaskFactWhereInput | KpiTaskFactWhereInput[]
+    portalId?: BigIntFilter<"KpiTaskFact"> | bigint | number
+    taskId?: BigIntFilter<"KpiTaskFact"> | bigint | number
+    groupId?: IntNullableFilter<"KpiTaskFact"> | number | null
+    responsibleId?: IntNullableFilter<"KpiTaskFact"> | number | null
+    status?: IntFilter<"KpiTaskFact"> | number
+    taskCreatedAt?: DateTimeNullableFilter<"KpiTaskFact"> | Date | string | null
+    deadlineAt?: DateTimeNullableFilter<"KpiTaskFact"> | Date | string | null
+    closedAt?: DateTimeNullableFilter<"KpiTaskFact"> | Date | string | null
+    changedAt?: DateTimeNullableFilter<"KpiTaskFact"> | Date | string | null
+    syncedAt?: DateTimeNullableFilter<"KpiTaskFact"> | Date | string | null
+    portal?: XOR<PortalScalarRelationFilter, PortalWhereInput>
+  }, "id" | "portalId_taskId">
+
+  export type KpiTaskFactOrderByWithAggregationInput = {
+    id?: SortOrder
+    portalId?: SortOrder
+    taskId?: SortOrder
+    groupId?: SortOrderInput | SortOrder
+    responsibleId?: SortOrderInput | SortOrder
+    status?: SortOrder
+    taskCreatedAt?: SortOrderInput | SortOrder
+    deadlineAt?: SortOrderInput | SortOrder
+    closedAt?: SortOrderInput | SortOrder
+    changedAt?: SortOrderInput | SortOrder
+    syncedAt?: SortOrderInput | SortOrder
+    _count?: KpiTaskFactCountOrderByAggregateInput
+    _avg?: KpiTaskFactAvgOrderByAggregateInput
+    _max?: KpiTaskFactMaxOrderByAggregateInput
+    _min?: KpiTaskFactMinOrderByAggregateInput
+    _sum?: KpiTaskFactSumOrderByAggregateInput
+  }
+
+  export type KpiTaskFactScalarWhereWithAggregatesInput = {
+    AND?: KpiTaskFactScalarWhereWithAggregatesInput | KpiTaskFactScalarWhereWithAggregatesInput[]
+    OR?: KpiTaskFactScalarWhereWithAggregatesInput[]
+    NOT?: KpiTaskFactScalarWhereWithAggregatesInput | KpiTaskFactScalarWhereWithAggregatesInput[]
+    id?: StringWithAggregatesFilter<"KpiTaskFact"> | string
+    portalId?: BigIntWithAggregatesFilter<"KpiTaskFact"> | bigint | number
+    taskId?: BigIntWithAggregatesFilter<"KpiTaskFact"> | bigint | number
+    groupId?: IntNullableWithAggregatesFilter<"KpiTaskFact"> | number | null
+    responsibleId?: IntNullableWithAggregatesFilter<"KpiTaskFact"> | number | null
+    status?: IntWithAggregatesFilter<"KpiTaskFact"> | number
+    taskCreatedAt?: DateTimeNullableWithAggregatesFilter<"KpiTaskFact"> | Date | string | null
+    deadlineAt?: DateTimeNullableWithAggregatesFilter<"KpiTaskFact"> | Date | string | null
+    closedAt?: DateTimeNullableWithAggregatesFilter<"KpiTaskFact"> | Date | string | null
+    changedAt?: DateTimeNullableWithAggregatesFilter<"KpiTaskFact"> | Date | string | null
+    syncedAt?: DateTimeNullableWithAggregatesFilter<"KpiTaskFact"> | Date | string | null
+  }
+
+  export type KpiTaskSyncWhereInput = {
+    AND?: KpiTaskSyncWhereInput | KpiTaskSyncWhereInput[]
+    OR?: KpiTaskSyncWhereInput[]
+    NOT?: KpiTaskSyncWhereInput | KpiTaskSyncWhereInput[]
+    id?: StringFilter<"KpiTaskSync"> | string
+    createdAt?: DateTimeNullableFilter<"KpiTaskSync"> | Date | string | null
+    updatedAt?: DateTimeNullableFilter<"KpiTaskSync"> | Date | string | null
+    portalId?: BigIntFilter<"KpiTaskSync"> | bigint | number
+    groupId?: IntNullableFilter<"KpiTaskSync"> | number | null
+    cursorChangedAt?: DateTimeNullableFilter<"KpiTaskSync"> | Date | string | null
+    fullLoadedAt?: DateTimeNullableFilter<"KpiTaskSync"> | Date | string | null
+    openReloadedAt?: DateTimeNullableFilter<"KpiTaskSync"> | Date | string | null
+    deltaAt?: DateTimeNullableFilter<"KpiTaskSync"> | Date | string | null
+    status?: StringFilter<"KpiTaskSync"> | string
+    rowsCount?: IntFilter<"KpiTaskSync"> | number
+    error?: StringNullableFilter<"KpiTaskSync"> | string | null
+    portal?: XOR<PortalScalarRelationFilter, PortalWhereInput>
+  }
+
+  export type KpiTaskSyncOrderByWithRelationInput = {
+    id?: SortOrder
+    createdAt?: SortOrderInput | SortOrder
+    updatedAt?: SortOrderInput | SortOrder
+    portalId?: SortOrder
+    groupId?: SortOrderInput | SortOrder
+    cursorChangedAt?: SortOrderInput | SortOrder
+    fullLoadedAt?: SortOrderInput | SortOrder
+    openReloadedAt?: SortOrderInput | SortOrder
+    deltaAt?: SortOrderInput | SortOrder
+    status?: SortOrder
+    rowsCount?: SortOrder
+    error?: SortOrderInput | SortOrder
+    portal?: PortalOrderByWithRelationInput
+    _relevance?: KpiTaskSyncOrderByRelevanceInput
+  }
+
+  export type KpiTaskSyncWhereUniqueInput = Prisma.AtLeast<{
+    id?: string
+    portalId?: bigint | number
+    AND?: KpiTaskSyncWhereInput | KpiTaskSyncWhereInput[]
+    OR?: KpiTaskSyncWhereInput[]
+    NOT?: KpiTaskSyncWhereInput | KpiTaskSyncWhereInput[]
+    createdAt?: DateTimeNullableFilter<"KpiTaskSync"> | Date | string | null
+    updatedAt?: DateTimeNullableFilter<"KpiTaskSync"> | Date | string | null
+    groupId?: IntNullableFilter<"KpiTaskSync"> | number | null
+    cursorChangedAt?: DateTimeNullableFilter<"KpiTaskSync"> | Date | string | null
+    fullLoadedAt?: DateTimeNullableFilter<"KpiTaskSync"> | Date | string | null
+    openReloadedAt?: DateTimeNullableFilter<"KpiTaskSync"> | Date | string | null
+    deltaAt?: DateTimeNullableFilter<"KpiTaskSync"> | Date | string | null
+    status?: StringFilter<"KpiTaskSync"> | string
+    rowsCount?: IntFilter<"KpiTaskSync"> | number
+    error?: StringNullableFilter<"KpiTaskSync"> | string | null
+    portal?: XOR<PortalScalarRelationFilter, PortalWhereInput>
+  }, "id" | "portalId">
+
+  export type KpiTaskSyncOrderByWithAggregationInput = {
+    id?: SortOrder
+    createdAt?: SortOrderInput | SortOrder
+    updatedAt?: SortOrderInput | SortOrder
+    portalId?: SortOrder
+    groupId?: SortOrderInput | SortOrder
+    cursorChangedAt?: SortOrderInput | SortOrder
+    fullLoadedAt?: SortOrderInput | SortOrder
+    openReloadedAt?: SortOrderInput | SortOrder
+    deltaAt?: SortOrderInput | SortOrder
+    status?: SortOrder
+    rowsCount?: SortOrder
+    error?: SortOrderInput | SortOrder
+    _count?: KpiTaskSyncCountOrderByAggregateInput
+    _avg?: KpiTaskSyncAvgOrderByAggregateInput
+    _max?: KpiTaskSyncMaxOrderByAggregateInput
+    _min?: KpiTaskSyncMinOrderByAggregateInput
+    _sum?: KpiTaskSyncSumOrderByAggregateInput
+  }
+
+  export type KpiTaskSyncScalarWhereWithAggregatesInput = {
+    AND?: KpiTaskSyncScalarWhereWithAggregatesInput | KpiTaskSyncScalarWhereWithAggregatesInput[]
+    OR?: KpiTaskSyncScalarWhereWithAggregatesInput[]
+    NOT?: KpiTaskSyncScalarWhereWithAggregatesInput | KpiTaskSyncScalarWhereWithAggregatesInput[]
+    id?: StringWithAggregatesFilter<"KpiTaskSync"> | string
+    createdAt?: DateTimeNullableWithAggregatesFilter<"KpiTaskSync"> | Date | string | null
+    updatedAt?: DateTimeNullableWithAggregatesFilter<"KpiTaskSync"> | Date | string | null
+    portalId?: BigIntWithAggregatesFilter<"KpiTaskSync"> | bigint | number
+    groupId?: IntNullableWithAggregatesFilter<"KpiTaskSync"> | number | null
+    cursorChangedAt?: DateTimeNullableWithAggregatesFilter<"KpiTaskSync"> | Date | string | null
+    fullLoadedAt?: DateTimeNullableWithAggregatesFilter<"KpiTaskSync"> | Date | string | null
+    openReloadedAt?: DateTimeNullableWithAggregatesFilter<"KpiTaskSync"> | Date | string | null
+    deltaAt?: DateTimeNullableWithAggregatesFilter<"KpiTaskSync"> | Date | string | null
+    status?: StringWithAggregatesFilter<"KpiTaskSync"> | string
+    rowsCount?: IntWithAggregatesFilter<"KpiTaskSync"> | number
+    error?: StringNullableWithAggregatesFilter<"KpiTaskSync"> | string | null
   }
 
   export type PortalUserWhereInput = {
@@ -173416,6 +176006,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncCreateNestedOneWithoutPortalInput
   }
 
   export type PortalUncheckedCreateInput = {
@@ -173502,6 +176094,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncUncheckedCreateNestedOneWithoutPortalInput
   }
 
   export type PortalUpdateInput = {
@@ -173588,6 +176182,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUpdateOneWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateInput = {
@@ -173674,6 +176270,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUncheckedUpdateOneWithoutPortalNestedInput
   }
 
   export type PortalCreateManyInput = {
@@ -175386,6 +177984,207 @@ export namespace Prisma {
     value?: DecimalFieldUpdateOperationsInput | Decimal | DecimalJsLike | number | string
     comment?: NullableStringFieldUpdateOperationsInput | string | null
     updatedBy?: NullableIntFieldUpdateOperationsInput | number | null
+  }
+
+  export type KpiTaskFactCreateInput = {
+    id: string
+    taskId: bigint | number
+    groupId?: number | null
+    responsibleId?: number | null
+    status: number
+    taskCreatedAt?: Date | string | null
+    deadlineAt?: Date | string | null
+    closedAt?: Date | string | null
+    changedAt?: Date | string | null
+    syncedAt?: Date | string | null
+    portal: PortalCreateNestedOneWithoutKpiTaskFactsInput
+  }
+
+  export type KpiTaskFactUncheckedCreateInput = {
+    id: string
+    portalId: bigint | number
+    taskId: bigint | number
+    groupId?: number | null
+    responsibleId?: number | null
+    status: number
+    taskCreatedAt?: Date | string | null
+    deadlineAt?: Date | string | null
+    closedAt?: Date | string | null
+    changedAt?: Date | string | null
+    syncedAt?: Date | string | null
+  }
+
+  export type KpiTaskFactUpdateInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    taskId?: BigIntFieldUpdateOperationsInput | bigint | number
+    groupId?: NullableIntFieldUpdateOperationsInput | number | null
+    responsibleId?: NullableIntFieldUpdateOperationsInput | number | null
+    status?: IntFieldUpdateOperationsInput | number
+    taskCreatedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    deadlineAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    closedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    changedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    syncedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    portal?: PortalUpdateOneRequiredWithoutKpiTaskFactsNestedInput
+  }
+
+  export type KpiTaskFactUncheckedUpdateInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    portalId?: BigIntFieldUpdateOperationsInput | bigint | number
+    taskId?: BigIntFieldUpdateOperationsInput | bigint | number
+    groupId?: NullableIntFieldUpdateOperationsInput | number | null
+    responsibleId?: NullableIntFieldUpdateOperationsInput | number | null
+    status?: IntFieldUpdateOperationsInput | number
+    taskCreatedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    deadlineAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    closedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    changedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    syncedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  }
+
+  export type KpiTaskFactCreateManyInput = {
+    id: string
+    portalId: bigint | number
+    taskId: bigint | number
+    groupId?: number | null
+    responsibleId?: number | null
+    status: number
+    taskCreatedAt?: Date | string | null
+    deadlineAt?: Date | string | null
+    closedAt?: Date | string | null
+    changedAt?: Date | string | null
+    syncedAt?: Date | string | null
+  }
+
+  export type KpiTaskFactUpdateManyMutationInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    taskId?: BigIntFieldUpdateOperationsInput | bigint | number
+    groupId?: NullableIntFieldUpdateOperationsInput | number | null
+    responsibleId?: NullableIntFieldUpdateOperationsInput | number | null
+    status?: IntFieldUpdateOperationsInput | number
+    taskCreatedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    deadlineAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    closedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    changedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    syncedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  }
+
+  export type KpiTaskFactUncheckedUpdateManyInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    portalId?: BigIntFieldUpdateOperationsInput | bigint | number
+    taskId?: BigIntFieldUpdateOperationsInput | bigint | number
+    groupId?: NullableIntFieldUpdateOperationsInput | number | null
+    responsibleId?: NullableIntFieldUpdateOperationsInput | number | null
+    status?: IntFieldUpdateOperationsInput | number
+    taskCreatedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    deadlineAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    closedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    changedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    syncedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  }
+
+  export type KpiTaskSyncCreateInput = {
+    id: string
+    createdAt?: Date | string | null
+    updatedAt?: Date | string | null
+    groupId?: number | null
+    cursorChangedAt?: Date | string | null
+    fullLoadedAt?: Date | string | null
+    openReloadedAt?: Date | string | null
+    deltaAt?: Date | string | null
+    status: string
+    rowsCount?: number
+    error?: string | null
+    portal: PortalCreateNestedOneWithoutKpiTaskSyncInput
+  }
+
+  export type KpiTaskSyncUncheckedCreateInput = {
+    id: string
+    createdAt?: Date | string | null
+    updatedAt?: Date | string | null
+    portalId: bigint | number
+    groupId?: number | null
+    cursorChangedAt?: Date | string | null
+    fullLoadedAt?: Date | string | null
+    openReloadedAt?: Date | string | null
+    deltaAt?: Date | string | null
+    status: string
+    rowsCount?: number
+    error?: string | null
+  }
+
+  export type KpiTaskSyncUpdateInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    createdAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    updatedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    groupId?: NullableIntFieldUpdateOperationsInput | number | null
+    cursorChangedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    fullLoadedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    openReloadedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    deltaAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    status?: StringFieldUpdateOperationsInput | string
+    rowsCount?: IntFieldUpdateOperationsInput | number
+    error?: NullableStringFieldUpdateOperationsInput | string | null
+    portal?: PortalUpdateOneRequiredWithoutKpiTaskSyncNestedInput
+  }
+
+  export type KpiTaskSyncUncheckedUpdateInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    createdAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    updatedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    portalId?: BigIntFieldUpdateOperationsInput | bigint | number
+    groupId?: NullableIntFieldUpdateOperationsInput | number | null
+    cursorChangedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    fullLoadedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    openReloadedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    deltaAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    status?: StringFieldUpdateOperationsInput | string
+    rowsCount?: IntFieldUpdateOperationsInput | number
+    error?: NullableStringFieldUpdateOperationsInput | string | null
+  }
+
+  export type KpiTaskSyncCreateManyInput = {
+    id: string
+    createdAt?: Date | string | null
+    updatedAt?: Date | string | null
+    portalId: bigint | number
+    groupId?: number | null
+    cursorChangedAt?: Date | string | null
+    fullLoadedAt?: Date | string | null
+    openReloadedAt?: Date | string | null
+    deltaAt?: Date | string | null
+    status: string
+    rowsCount?: number
+    error?: string | null
+  }
+
+  export type KpiTaskSyncUpdateManyMutationInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    createdAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    updatedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    groupId?: NullableIntFieldUpdateOperationsInput | number | null
+    cursorChangedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    fullLoadedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    openReloadedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    deltaAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    status?: StringFieldUpdateOperationsInput | string
+    rowsCount?: IntFieldUpdateOperationsInput | number
+    error?: NullableStringFieldUpdateOperationsInput | string | null
+  }
+
+  export type KpiTaskSyncUncheckedUpdateManyInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    createdAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    updatedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    portalId?: BigIntFieldUpdateOperationsInput | bigint | number
+    groupId?: NullableIntFieldUpdateOperationsInput | number | null
+    cursorChangedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    fullLoadedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    openReloadedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    deltaAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    status?: StringFieldUpdateOperationsInput | string
+    rowsCount?: IntFieldUpdateOperationsInput | number
+    error?: NullableStringFieldUpdateOperationsInput | string | null
   }
 
   export type PortalUserCreateInput = {
@@ -188165,6 +190964,17 @@ export namespace Prisma {
     none?: KpiPlanOverrideWhereInput
   }
 
+  export type KpiTaskFactListRelationFilter = {
+    every?: KpiTaskFactWhereInput
+    some?: KpiTaskFactWhereInput
+    none?: KpiTaskFactWhereInput
+  }
+
+  export type KpiTaskSyncNullableScalarRelationFilter = {
+    is?: KpiTaskSyncWhereInput | null
+    isNot?: KpiTaskSyncWhereInput | null
+  }
+
   export type bitrix_appsOrderByRelationAggregateInput = {
     _count?: SortOrder
   }
@@ -188366,6 +191176,10 @@ export namespace Prisma {
   }
 
   export type KpiPlanOverrideOrderByRelationAggregateInput = {
+    _count?: SortOrder
+  }
+
+  export type KpiTaskFactOrderByRelationAggregateInput = {
     _count?: SortOrder
   }
 
@@ -189628,6 +192442,138 @@ export namespace Prisma {
     userId?: SortOrder
     value?: SortOrder
     updatedBy?: SortOrder
+  }
+
+  export type KpiTaskFactOrderByRelevanceInput = {
+    fields: KpiTaskFactOrderByRelevanceFieldEnum | KpiTaskFactOrderByRelevanceFieldEnum[]
+    sort: SortOrder
+    search: string
+  }
+
+  export type KpiTaskFactPortalIdTaskIdCompoundUniqueInput = {
+    portalId: bigint | number
+    taskId: bigint | number
+  }
+
+  export type KpiTaskFactCountOrderByAggregateInput = {
+    id?: SortOrder
+    portalId?: SortOrder
+    taskId?: SortOrder
+    groupId?: SortOrder
+    responsibleId?: SortOrder
+    status?: SortOrder
+    taskCreatedAt?: SortOrder
+    deadlineAt?: SortOrder
+    closedAt?: SortOrder
+    changedAt?: SortOrder
+    syncedAt?: SortOrder
+  }
+
+  export type KpiTaskFactAvgOrderByAggregateInput = {
+    portalId?: SortOrder
+    taskId?: SortOrder
+    groupId?: SortOrder
+    responsibleId?: SortOrder
+    status?: SortOrder
+  }
+
+  export type KpiTaskFactMaxOrderByAggregateInput = {
+    id?: SortOrder
+    portalId?: SortOrder
+    taskId?: SortOrder
+    groupId?: SortOrder
+    responsibleId?: SortOrder
+    status?: SortOrder
+    taskCreatedAt?: SortOrder
+    deadlineAt?: SortOrder
+    closedAt?: SortOrder
+    changedAt?: SortOrder
+    syncedAt?: SortOrder
+  }
+
+  export type KpiTaskFactMinOrderByAggregateInput = {
+    id?: SortOrder
+    portalId?: SortOrder
+    taskId?: SortOrder
+    groupId?: SortOrder
+    responsibleId?: SortOrder
+    status?: SortOrder
+    taskCreatedAt?: SortOrder
+    deadlineAt?: SortOrder
+    closedAt?: SortOrder
+    changedAt?: SortOrder
+    syncedAt?: SortOrder
+  }
+
+  export type KpiTaskFactSumOrderByAggregateInput = {
+    portalId?: SortOrder
+    taskId?: SortOrder
+    groupId?: SortOrder
+    responsibleId?: SortOrder
+    status?: SortOrder
+  }
+
+  export type KpiTaskSyncOrderByRelevanceInput = {
+    fields: KpiTaskSyncOrderByRelevanceFieldEnum | KpiTaskSyncOrderByRelevanceFieldEnum[]
+    sort: SortOrder
+    search: string
+  }
+
+  export type KpiTaskSyncCountOrderByAggregateInput = {
+    id?: SortOrder
+    createdAt?: SortOrder
+    updatedAt?: SortOrder
+    portalId?: SortOrder
+    groupId?: SortOrder
+    cursorChangedAt?: SortOrder
+    fullLoadedAt?: SortOrder
+    openReloadedAt?: SortOrder
+    deltaAt?: SortOrder
+    status?: SortOrder
+    rowsCount?: SortOrder
+    error?: SortOrder
+  }
+
+  export type KpiTaskSyncAvgOrderByAggregateInput = {
+    portalId?: SortOrder
+    groupId?: SortOrder
+    rowsCount?: SortOrder
+  }
+
+  export type KpiTaskSyncMaxOrderByAggregateInput = {
+    id?: SortOrder
+    createdAt?: SortOrder
+    updatedAt?: SortOrder
+    portalId?: SortOrder
+    groupId?: SortOrder
+    cursorChangedAt?: SortOrder
+    fullLoadedAt?: SortOrder
+    openReloadedAt?: SortOrder
+    deltaAt?: SortOrder
+    status?: SortOrder
+    rowsCount?: SortOrder
+    error?: SortOrder
+  }
+
+  export type KpiTaskSyncMinOrderByAggregateInput = {
+    id?: SortOrder
+    createdAt?: SortOrder
+    updatedAt?: SortOrder
+    portalId?: SortOrder
+    groupId?: SortOrder
+    cursorChangedAt?: SortOrder
+    fullLoadedAt?: SortOrder
+    openReloadedAt?: SortOrder
+    deltaAt?: SortOrder
+    status?: SortOrder
+    rowsCount?: SortOrder
+    error?: SortOrder
+  }
+
+  export type KpiTaskSyncSumOrderByAggregateInput = {
+    portalId?: SortOrder
+    groupId?: SortOrder
+    rowsCount?: SortOrder
   }
 
   export type UserScalarRelationFilter = {
@@ -197788,6 +200734,19 @@ export namespace Prisma {
     connect?: KpiPlanOverrideWhereUniqueInput | KpiPlanOverrideWhereUniqueInput[]
   }
 
+  export type KpiTaskFactCreateNestedManyWithoutPortalInput = {
+    create?: XOR<KpiTaskFactCreateWithoutPortalInput, KpiTaskFactUncheckedCreateWithoutPortalInput> | KpiTaskFactCreateWithoutPortalInput[] | KpiTaskFactUncheckedCreateWithoutPortalInput[]
+    connectOrCreate?: KpiTaskFactCreateOrConnectWithoutPortalInput | KpiTaskFactCreateOrConnectWithoutPortalInput[]
+    createMany?: KpiTaskFactCreateManyPortalInputEnvelope
+    connect?: KpiTaskFactWhereUniqueInput | KpiTaskFactWhereUniqueInput[]
+  }
+
+  export type KpiTaskSyncCreateNestedOneWithoutPortalInput = {
+    create?: XOR<KpiTaskSyncCreateWithoutPortalInput, KpiTaskSyncUncheckedCreateWithoutPortalInput>
+    connectOrCreate?: KpiTaskSyncCreateOrConnectWithoutPortalInput
+    connect?: KpiTaskSyncWhereUniqueInput
+  }
+
   export type bitrix_appsUncheckedCreateNestedManyWithoutPortalsInput = {
     create?: XOR<bitrix_appsCreateWithoutPortalsInput, bitrix_appsUncheckedCreateWithoutPortalsInput> | bitrix_appsCreateWithoutPortalsInput[] | bitrix_appsUncheckedCreateWithoutPortalsInput[]
     connectOrCreate?: bitrix_appsCreateOrConnectWithoutPortalsInput | bitrix_appsCreateOrConnectWithoutPortalsInput[]
@@ -198177,6 +201136,19 @@ export namespace Prisma {
     connectOrCreate?: KpiPlanOverrideCreateOrConnectWithoutPortalInput | KpiPlanOverrideCreateOrConnectWithoutPortalInput[]
     createMany?: KpiPlanOverrideCreateManyPortalInputEnvelope
     connect?: KpiPlanOverrideWhereUniqueInput | KpiPlanOverrideWhereUniqueInput[]
+  }
+
+  export type KpiTaskFactUncheckedCreateNestedManyWithoutPortalInput = {
+    create?: XOR<KpiTaskFactCreateWithoutPortalInput, KpiTaskFactUncheckedCreateWithoutPortalInput> | KpiTaskFactCreateWithoutPortalInput[] | KpiTaskFactUncheckedCreateWithoutPortalInput[]
+    connectOrCreate?: KpiTaskFactCreateOrConnectWithoutPortalInput | KpiTaskFactCreateOrConnectWithoutPortalInput[]
+    createMany?: KpiTaskFactCreateManyPortalInputEnvelope
+    connect?: KpiTaskFactWhereUniqueInput | KpiTaskFactWhereUniqueInput[]
+  }
+
+  export type KpiTaskSyncUncheckedCreateNestedOneWithoutPortalInput = {
+    create?: XOR<KpiTaskSyncCreateWithoutPortalInput, KpiTaskSyncUncheckedCreateWithoutPortalInput>
+    connectOrCreate?: KpiTaskSyncCreateOrConnectWithoutPortalInput
+    connect?: KpiTaskSyncWhereUniqueInput
   }
 
   export type bitrix_appsUpdateManyWithoutPortalsNestedInput = {
@@ -198969,6 +201941,30 @@ export namespace Prisma {
     deleteMany?: KpiPlanOverrideScalarWhereInput | KpiPlanOverrideScalarWhereInput[]
   }
 
+  export type KpiTaskFactUpdateManyWithoutPortalNestedInput = {
+    create?: XOR<KpiTaskFactCreateWithoutPortalInput, KpiTaskFactUncheckedCreateWithoutPortalInput> | KpiTaskFactCreateWithoutPortalInput[] | KpiTaskFactUncheckedCreateWithoutPortalInput[]
+    connectOrCreate?: KpiTaskFactCreateOrConnectWithoutPortalInput | KpiTaskFactCreateOrConnectWithoutPortalInput[]
+    upsert?: KpiTaskFactUpsertWithWhereUniqueWithoutPortalInput | KpiTaskFactUpsertWithWhereUniqueWithoutPortalInput[]
+    createMany?: KpiTaskFactCreateManyPortalInputEnvelope
+    set?: KpiTaskFactWhereUniqueInput | KpiTaskFactWhereUniqueInput[]
+    disconnect?: KpiTaskFactWhereUniqueInput | KpiTaskFactWhereUniqueInput[]
+    delete?: KpiTaskFactWhereUniqueInput | KpiTaskFactWhereUniqueInput[]
+    connect?: KpiTaskFactWhereUniqueInput | KpiTaskFactWhereUniqueInput[]
+    update?: KpiTaskFactUpdateWithWhereUniqueWithoutPortalInput | KpiTaskFactUpdateWithWhereUniqueWithoutPortalInput[]
+    updateMany?: KpiTaskFactUpdateManyWithWhereWithoutPortalInput | KpiTaskFactUpdateManyWithWhereWithoutPortalInput[]
+    deleteMany?: KpiTaskFactScalarWhereInput | KpiTaskFactScalarWhereInput[]
+  }
+
+  export type KpiTaskSyncUpdateOneWithoutPortalNestedInput = {
+    create?: XOR<KpiTaskSyncCreateWithoutPortalInput, KpiTaskSyncUncheckedCreateWithoutPortalInput>
+    connectOrCreate?: KpiTaskSyncCreateOrConnectWithoutPortalInput
+    upsert?: KpiTaskSyncUpsertWithoutPortalInput
+    disconnect?: KpiTaskSyncWhereInput | boolean
+    delete?: KpiTaskSyncWhereInput | boolean
+    connect?: KpiTaskSyncWhereUniqueInput
+    update?: XOR<XOR<KpiTaskSyncUpdateToOneWithWhereWithoutPortalInput, KpiTaskSyncUpdateWithoutPortalInput>, KpiTaskSyncUncheckedUpdateWithoutPortalInput>
+  }
+
   export type bitrix_appsUncheckedUpdateManyWithoutPortalsNestedInput = {
     create?: XOR<bitrix_appsCreateWithoutPortalsInput, bitrix_appsUncheckedCreateWithoutPortalsInput> | bitrix_appsCreateWithoutPortalsInput[] | bitrix_appsUncheckedCreateWithoutPortalsInput[]
     connectOrCreate?: bitrix_appsCreateOrConnectWithoutPortalsInput | bitrix_appsCreateOrConnectWithoutPortalsInput[]
@@ -199749,6 +202745,30 @@ export namespace Prisma {
     deleteMany?: KpiPlanOverrideScalarWhereInput | KpiPlanOverrideScalarWhereInput[]
   }
 
+  export type KpiTaskFactUncheckedUpdateManyWithoutPortalNestedInput = {
+    create?: XOR<KpiTaskFactCreateWithoutPortalInput, KpiTaskFactUncheckedCreateWithoutPortalInput> | KpiTaskFactCreateWithoutPortalInput[] | KpiTaskFactUncheckedCreateWithoutPortalInput[]
+    connectOrCreate?: KpiTaskFactCreateOrConnectWithoutPortalInput | KpiTaskFactCreateOrConnectWithoutPortalInput[]
+    upsert?: KpiTaskFactUpsertWithWhereUniqueWithoutPortalInput | KpiTaskFactUpsertWithWhereUniqueWithoutPortalInput[]
+    createMany?: KpiTaskFactCreateManyPortalInputEnvelope
+    set?: KpiTaskFactWhereUniqueInput | KpiTaskFactWhereUniqueInput[]
+    disconnect?: KpiTaskFactWhereUniqueInput | KpiTaskFactWhereUniqueInput[]
+    delete?: KpiTaskFactWhereUniqueInput | KpiTaskFactWhereUniqueInput[]
+    connect?: KpiTaskFactWhereUniqueInput | KpiTaskFactWhereUniqueInput[]
+    update?: KpiTaskFactUpdateWithWhereUniqueWithoutPortalInput | KpiTaskFactUpdateWithWhereUniqueWithoutPortalInput[]
+    updateMany?: KpiTaskFactUpdateManyWithWhereWithoutPortalInput | KpiTaskFactUpdateManyWithWhereWithoutPortalInput[]
+    deleteMany?: KpiTaskFactScalarWhereInput | KpiTaskFactScalarWhereInput[]
+  }
+
+  export type KpiTaskSyncUncheckedUpdateOneWithoutPortalNestedInput = {
+    create?: XOR<KpiTaskSyncCreateWithoutPortalInput, KpiTaskSyncUncheckedCreateWithoutPortalInput>
+    connectOrCreate?: KpiTaskSyncCreateOrConnectWithoutPortalInput
+    upsert?: KpiTaskSyncUpsertWithoutPortalInput
+    disconnect?: KpiTaskSyncWhereInput | boolean
+    delete?: KpiTaskSyncWhereInput | boolean
+    connect?: KpiTaskSyncWhereUniqueInput
+    update?: XOR<XOR<KpiTaskSyncUpdateToOneWithWhereWithoutPortalInput, KpiTaskSyncUpdateWithoutPortalInput>, KpiTaskSyncUncheckedUpdateWithoutPortalInput>
+  }
+
   export type PortalCreateNestedOneWithoutKonstructorInvoicesInput = {
     create?: XOR<PortalCreateWithoutKonstructorInvoicesInput, PortalUncheckedCreateWithoutKonstructorInvoicesInput>
     connectOrCreate?: PortalCreateOrConnectWithoutKonstructorInvoicesInput
@@ -200227,6 +203247,34 @@ export namespace Prisma {
     upsert?: PortalUpsertWithoutKpiPlanOverridesInput
     connect?: PortalWhereUniqueInput
     update?: XOR<XOR<PortalUpdateToOneWithWhereWithoutKpiPlanOverridesInput, PortalUpdateWithoutKpiPlanOverridesInput>, PortalUncheckedUpdateWithoutKpiPlanOverridesInput>
+  }
+
+  export type PortalCreateNestedOneWithoutKpiTaskFactsInput = {
+    create?: XOR<PortalCreateWithoutKpiTaskFactsInput, PortalUncheckedCreateWithoutKpiTaskFactsInput>
+    connectOrCreate?: PortalCreateOrConnectWithoutKpiTaskFactsInput
+    connect?: PortalWhereUniqueInput
+  }
+
+  export type PortalUpdateOneRequiredWithoutKpiTaskFactsNestedInput = {
+    create?: XOR<PortalCreateWithoutKpiTaskFactsInput, PortalUncheckedCreateWithoutKpiTaskFactsInput>
+    connectOrCreate?: PortalCreateOrConnectWithoutKpiTaskFactsInput
+    upsert?: PortalUpsertWithoutKpiTaskFactsInput
+    connect?: PortalWhereUniqueInput
+    update?: XOR<XOR<PortalUpdateToOneWithWhereWithoutKpiTaskFactsInput, PortalUpdateWithoutKpiTaskFactsInput>, PortalUncheckedUpdateWithoutKpiTaskFactsInput>
+  }
+
+  export type PortalCreateNestedOneWithoutKpiTaskSyncInput = {
+    create?: XOR<PortalCreateWithoutKpiTaskSyncInput, PortalUncheckedCreateWithoutKpiTaskSyncInput>
+    connectOrCreate?: PortalCreateOrConnectWithoutKpiTaskSyncInput
+    connect?: PortalWhereUniqueInput
+  }
+
+  export type PortalUpdateOneRequiredWithoutKpiTaskSyncNestedInput = {
+    create?: XOR<PortalCreateWithoutKpiTaskSyncInput, PortalUncheckedCreateWithoutKpiTaskSyncInput>
+    connectOrCreate?: PortalCreateOrConnectWithoutKpiTaskSyncInput
+    upsert?: PortalUpsertWithoutKpiTaskSyncInput
+    connect?: PortalWhereUniqueInput
+    update?: XOR<XOR<PortalUpdateToOneWithWhereWithoutKpiTaskSyncInput, PortalUpdateWithoutKpiTaskSyncInput>, PortalUncheckedUpdateWithoutKpiTaskSyncInput>
   }
 
   export type PortalCreateNestedOneWithoutPortalUsersInput = {
@@ -203507,6 +206555,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncCreateNestedOneWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutAgentsInput = {
@@ -203592,6 +206642,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncUncheckedCreateNestedOneWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutAgentsInput = {
@@ -203844,6 +206896,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUpdateOneWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutAgentsInput = {
@@ -203929,6 +206983,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUncheckedUpdateOneWithoutPortalNestedInput
   }
 
   export type rqsUpsertWithoutAgentsInput = {
@@ -204369,6 +207425,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncCreateNestedOneWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutBitrixlistsInput = {
@@ -204454,6 +207512,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncUncheckedCreateNestedOneWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutBitrixlistsInput = {
@@ -204555,6 +207615,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUpdateOneWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutBitrixlistsInput = {
@@ -204640,6 +207702,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUncheckedUpdateOneWithoutPortalNestedInput
   }
 
   export type btx_stagesCreateWithoutBtx_categoriesInput = {
@@ -204791,6 +207855,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncCreateNestedOneWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutBtx_companiesInput = {
@@ -204876,6 +207942,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncUncheckedCreateNestedOneWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutBtx_companiesInput = {
@@ -204977,6 +208045,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUpdateOneWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutBtx_companiesInput = {
@@ -205062,6 +208132,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUncheckedUpdateOneWithoutPortalNestedInput
   }
 
   export type PortalCreateWithoutBtx_dealsInput = {
@@ -205147,6 +208219,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncCreateNestedOneWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutBtx_dealsInput = {
@@ -205232,6 +208306,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncUncheckedCreateNestedOneWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutBtx_dealsInput = {
@@ -205333,6 +208409,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUpdateOneWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutBtx_dealsInput = {
@@ -205418,6 +208496,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUncheckedUpdateOneWithoutPortalNestedInput
   }
 
   export type PortalCreateWithoutBtx_leadsInput = {
@@ -205503,6 +208583,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncCreateNestedOneWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutBtx_leadsInput = {
@@ -205588,6 +208670,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncUncheckedCreateNestedOneWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutBtx_leadsInput = {
@@ -205689,6 +208773,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUpdateOneWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutBtx_leadsInput = {
@@ -205774,6 +208860,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUncheckedUpdateOneWithoutPortalNestedInput
   }
 
   export type PortalCreateWithoutBtx_rpasInput = {
@@ -205859,6 +208947,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncCreateNestedOneWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutBtx_rpasInput = {
@@ -205944,6 +209034,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncUncheckedCreateNestedOneWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutBtx_rpasInput = {
@@ -206045,6 +209137,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUpdateOneWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutBtx_rpasInput = {
@@ -206130,6 +209224,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUncheckedUpdateOneWithoutPortalNestedInput
   }
 
   export type btx_categoriesCreateWithoutBtx_stagesInput = {
@@ -206299,6 +209395,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncCreateNestedOneWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutCallingsInput = {
@@ -206384,6 +209482,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncUncheckedCreateNestedOneWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutCallingsInput = {
@@ -206485,6 +209585,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUpdateOneWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutCallingsInput = {
@@ -206570,6 +209672,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUncheckedUpdateOneWithoutPortalNestedInput
   }
 
   export type PortalCreateWithoutClientsInput = {
@@ -206655,6 +209759,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncCreateNestedOneWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutClientsInput = {
@@ -206740,6 +209846,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncUncheckedCreateNestedOneWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutClientsInput = {
@@ -207248,6 +210356,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncCreateNestedOneWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutDepartamentsInput = {
@@ -207333,6 +210443,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncUncheckedCreateNestedOneWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutDepartamentsInput = {
@@ -207434,6 +210546,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUpdateOneWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutDepartamentsInput = {
@@ -207519,6 +210633,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUncheckedUpdateOneWithoutPortalNestedInput
   }
 
   export type TemplateFieldCreateWithoutFieldsInput = {
@@ -209689,6 +212805,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncCreateNestedOneWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutPortal_contractsInput = {
@@ -209774,6 +212892,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncUncheckedCreateNestedOneWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutPortal_contractsInput = {
@@ -209996,6 +213116,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUpdateOneWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutPortal_contractsInput = {
@@ -210081,6 +213203,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUncheckedUpdateOneWithoutPortalNestedInput
   }
 
   export type portal_measureUpsertWithoutPortal_contractsInput = {
@@ -210266,6 +213390,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncCreateNestedOneWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutPortal_measureInput = {
@@ -210351,6 +213477,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncUncheckedCreateNestedOneWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutPortal_measureInput = {
@@ -210501,6 +213629,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUpdateOneWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutPortal_measureInput = {
@@ -210586,6 +213716,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUncheckedUpdateOneWithoutPortalNestedInput
   }
 
   export type bitrix_appsCreateWithoutPortalsInput = {
@@ -212969,6 +216101,75 @@ export namespace Prisma {
     skipDuplicates?: boolean
   }
 
+  export type KpiTaskFactCreateWithoutPortalInput = {
+    id: string
+    taskId: bigint | number
+    groupId?: number | null
+    responsibleId?: number | null
+    status: number
+    taskCreatedAt?: Date | string | null
+    deadlineAt?: Date | string | null
+    closedAt?: Date | string | null
+    changedAt?: Date | string | null
+    syncedAt?: Date | string | null
+  }
+
+  export type KpiTaskFactUncheckedCreateWithoutPortalInput = {
+    id: string
+    taskId: bigint | number
+    groupId?: number | null
+    responsibleId?: number | null
+    status: number
+    taskCreatedAt?: Date | string | null
+    deadlineAt?: Date | string | null
+    closedAt?: Date | string | null
+    changedAt?: Date | string | null
+    syncedAt?: Date | string | null
+  }
+
+  export type KpiTaskFactCreateOrConnectWithoutPortalInput = {
+    where: KpiTaskFactWhereUniqueInput
+    create: XOR<KpiTaskFactCreateWithoutPortalInput, KpiTaskFactUncheckedCreateWithoutPortalInput>
+  }
+
+  export type KpiTaskFactCreateManyPortalInputEnvelope = {
+    data: KpiTaskFactCreateManyPortalInput | KpiTaskFactCreateManyPortalInput[]
+    skipDuplicates?: boolean
+  }
+
+  export type KpiTaskSyncCreateWithoutPortalInput = {
+    id: string
+    createdAt?: Date | string | null
+    updatedAt?: Date | string | null
+    groupId?: number | null
+    cursorChangedAt?: Date | string | null
+    fullLoadedAt?: Date | string | null
+    openReloadedAt?: Date | string | null
+    deltaAt?: Date | string | null
+    status: string
+    rowsCount?: number
+    error?: string | null
+  }
+
+  export type KpiTaskSyncUncheckedCreateWithoutPortalInput = {
+    id: string
+    createdAt?: Date | string | null
+    updatedAt?: Date | string | null
+    groupId?: number | null
+    cursorChangedAt?: Date | string | null
+    fullLoadedAt?: Date | string | null
+    openReloadedAt?: Date | string | null
+    deltaAt?: Date | string | null
+    status: string
+    rowsCount?: number
+    error?: string | null
+  }
+
+  export type KpiTaskSyncCreateOrConnectWithoutPortalInput = {
+    where: KpiTaskSyncWhereUniqueInput
+    create: XOR<KpiTaskSyncCreateWithoutPortalInput, KpiTaskSyncUncheckedCreateWithoutPortalInput>
+  }
+
   export type bitrix_appsUpsertWithWhereUniqueWithoutPortalsInput = {
     where: bitrix_appsWhereUniqueInput
     update: XOR<bitrix_appsUpdateWithoutPortalsInput, bitrix_appsUncheckedUpdateWithoutPortalsInput>
@@ -214935,6 +218136,78 @@ export namespace Prisma {
     updatedBy?: IntNullableFilter<"KpiPlanOverride"> | number | null
   }
 
+  export type KpiTaskFactUpsertWithWhereUniqueWithoutPortalInput = {
+    where: KpiTaskFactWhereUniqueInput
+    update: XOR<KpiTaskFactUpdateWithoutPortalInput, KpiTaskFactUncheckedUpdateWithoutPortalInput>
+    create: XOR<KpiTaskFactCreateWithoutPortalInput, KpiTaskFactUncheckedCreateWithoutPortalInput>
+  }
+
+  export type KpiTaskFactUpdateWithWhereUniqueWithoutPortalInput = {
+    where: KpiTaskFactWhereUniqueInput
+    data: XOR<KpiTaskFactUpdateWithoutPortalInput, KpiTaskFactUncheckedUpdateWithoutPortalInput>
+  }
+
+  export type KpiTaskFactUpdateManyWithWhereWithoutPortalInput = {
+    where: KpiTaskFactScalarWhereInput
+    data: XOR<KpiTaskFactUpdateManyMutationInput, KpiTaskFactUncheckedUpdateManyWithoutPortalInput>
+  }
+
+  export type KpiTaskFactScalarWhereInput = {
+    AND?: KpiTaskFactScalarWhereInput | KpiTaskFactScalarWhereInput[]
+    OR?: KpiTaskFactScalarWhereInput[]
+    NOT?: KpiTaskFactScalarWhereInput | KpiTaskFactScalarWhereInput[]
+    id?: StringFilter<"KpiTaskFact"> | string
+    portalId?: BigIntFilter<"KpiTaskFact"> | bigint | number
+    taskId?: BigIntFilter<"KpiTaskFact"> | bigint | number
+    groupId?: IntNullableFilter<"KpiTaskFact"> | number | null
+    responsibleId?: IntNullableFilter<"KpiTaskFact"> | number | null
+    status?: IntFilter<"KpiTaskFact"> | number
+    taskCreatedAt?: DateTimeNullableFilter<"KpiTaskFact"> | Date | string | null
+    deadlineAt?: DateTimeNullableFilter<"KpiTaskFact"> | Date | string | null
+    closedAt?: DateTimeNullableFilter<"KpiTaskFact"> | Date | string | null
+    changedAt?: DateTimeNullableFilter<"KpiTaskFact"> | Date | string | null
+    syncedAt?: DateTimeNullableFilter<"KpiTaskFact"> | Date | string | null
+  }
+
+  export type KpiTaskSyncUpsertWithoutPortalInput = {
+    update: XOR<KpiTaskSyncUpdateWithoutPortalInput, KpiTaskSyncUncheckedUpdateWithoutPortalInput>
+    create: XOR<KpiTaskSyncCreateWithoutPortalInput, KpiTaskSyncUncheckedCreateWithoutPortalInput>
+    where?: KpiTaskSyncWhereInput
+  }
+
+  export type KpiTaskSyncUpdateToOneWithWhereWithoutPortalInput = {
+    where?: KpiTaskSyncWhereInput
+    data: XOR<KpiTaskSyncUpdateWithoutPortalInput, KpiTaskSyncUncheckedUpdateWithoutPortalInput>
+  }
+
+  export type KpiTaskSyncUpdateWithoutPortalInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    createdAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    updatedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    groupId?: NullableIntFieldUpdateOperationsInput | number | null
+    cursorChangedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    fullLoadedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    openReloadedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    deltaAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    status?: StringFieldUpdateOperationsInput | string
+    rowsCount?: IntFieldUpdateOperationsInput | number
+    error?: NullableStringFieldUpdateOperationsInput | string | null
+  }
+
+  export type KpiTaskSyncUncheckedUpdateWithoutPortalInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    createdAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    updatedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    groupId?: NullableIntFieldUpdateOperationsInput | number | null
+    cursorChangedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    fullLoadedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    openReloadedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    deltaAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    status?: StringFieldUpdateOperationsInput | string
+    rowsCount?: IntFieldUpdateOperationsInput | number
+    error?: NullableStringFieldUpdateOperationsInput | string | null
+  }
+
   export type PortalCreateWithoutKonstructorInvoicesInput = {
     id?: bigint | number
     created_at?: Date | string | null
@@ -215018,6 +218291,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncCreateNestedOneWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutKonstructorInvoicesInput = {
@@ -215103,6 +218378,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncUncheckedCreateNestedOneWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutKonstructorInvoicesInput = {
@@ -215332,6 +218609,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUpdateOneWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutKonstructorInvoicesInput = {
@@ -215417,6 +218696,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUncheckedUpdateOneWithoutPortalNestedInput
   }
 
   export type OnecPaymentUpsertWithWhereUniqueWithoutInvoiceInput = {
@@ -215550,6 +218831,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncCreateNestedOneWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutKonstructorInvoicePayLinksInput = {
@@ -215635,6 +218918,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncUncheckedCreateNestedOneWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutKonstructorInvoicePayLinksInput = {
@@ -215821,6 +219106,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUpdateOneWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutKonstructorInvoicePayLinksInput = {
@@ -215906,6 +219193,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUncheckedUpdateOneWithoutPortalNestedInput
   }
 
   export type KonstructorInvoiceUpsertWithoutPayLinksInput = {
@@ -216082,6 +219371,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncCreateNestedOneWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutOnecPaymentsInput = {
@@ -216167,6 +219458,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncUncheckedCreateNestedOneWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutOnecPaymentsInput = {
@@ -216387,6 +219680,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUpdateOneWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutOnecPaymentsInput = {
@@ -216472,6 +219767,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUncheckedUpdateOneWithoutPortalNestedInput
   }
 
   export type KonstructorInvoiceUpsertWithoutPaymentsInput = {
@@ -216664,6 +219961,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncCreateNestedOneWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutOnecPaymentAllocationsInput = {
@@ -216749,6 +220048,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncUncheckedCreateNestedOneWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutOnecPaymentAllocationsInput = {
@@ -216982,6 +220283,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUpdateOneWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutOnecPaymentAllocationsInput = {
@@ -217067,6 +220370,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUncheckedUpdateOneWithoutPortalNestedInput
   }
 
   export type OnecPaymentUpsertWithoutAllocationsInput = {
@@ -217296,6 +220601,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncCreateNestedOneWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutOnecCatalogItemsInput = {
@@ -217381,6 +220688,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncUncheckedCreateNestedOneWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutOnecCatalogItemsInput = {
@@ -217511,6 +220820,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUpdateOneWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutOnecCatalogItemsInput = {
@@ -217596,6 +220907,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUncheckedUpdateOneWithoutPortalNestedInput
   }
 
   export type OnecMappingUpsertWithWhereUniqueWithoutItemInput = {
@@ -217697,6 +221010,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncCreateNestedOneWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutOnecMappingsInput = {
@@ -217782,6 +221097,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncUncheckedCreateNestedOneWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutOnecMappingsInput = {
@@ -217926,6 +221243,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUpdateOneWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutOnecMappingsInput = {
@@ -218011,6 +221330,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUncheckedUpdateOneWithoutPortalNestedInput
   }
 
   export type OnecCatalogItemUpsertWithoutMappingsInput = {
@@ -218145,6 +221466,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncCreateNestedOneWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutKpiEventFactsInput = {
@@ -218230,6 +221553,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncUncheckedCreateNestedOneWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutKpiEventFactsInput = {
@@ -218331,6 +221656,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUpdateOneWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutKpiEventFactsInput = {
@@ -218416,6 +221743,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUncheckedUpdateOneWithoutPortalNestedInput
   }
 
   export type PortalCreateWithoutKpiCallFactsInput = {
@@ -218501,6 +221830,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncCreateNestedOneWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutKpiCallFactsInput = {
@@ -218586,6 +221917,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncUncheckedCreateNestedOneWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutKpiCallFactsInput = {
@@ -218687,6 +222020,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUpdateOneWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutKpiCallFactsInput = {
@@ -218772,6 +222107,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUncheckedUpdateOneWithoutPortalNestedInput
   }
 
   export type PortalCreateWithoutKpiDayValuesInput = {
@@ -218857,6 +222194,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncCreateNestedOneWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutKpiDayValuesInput = {
@@ -218942,6 +222281,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncUncheckedCreateNestedOneWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutKpiDayValuesInput = {
@@ -219043,6 +222384,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUpdateOneWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutKpiDayValuesInput = {
@@ -219128,6 +222471,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUncheckedUpdateOneWithoutPortalNestedInput
   }
 
   export type PortalCreateWithoutKpiDaySyncsInput = {
@@ -219213,6 +222558,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncCreateNestedOneWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutKpiDaySyncsInput = {
@@ -219298,6 +222645,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncUncheckedCreateNestedOneWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutKpiDaySyncsInput = {
@@ -219399,6 +222748,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUpdateOneWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutKpiDaySyncsInput = {
@@ -219484,6 +222835,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUncheckedUpdateOneWithoutPortalNestedInput
   }
 
   export type PortalCreateWithoutKpiPlanNormsInput = {
@@ -219569,6 +222922,8 @@ export namespace Prisma {
     kpiDaySyncs?: KpiDaySyncCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncCreateNestedOneWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutKpiPlanNormsInput = {
@@ -219654,6 +223009,8 @@ export namespace Prisma {
     kpiDaySyncs?: KpiDaySyncUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncUncheckedCreateNestedOneWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutKpiPlanNormsInput = {
@@ -219755,6 +223112,8 @@ export namespace Prisma {
     kpiDaySyncs?: KpiDaySyncUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUpdateOneWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutKpiPlanNormsInput = {
@@ -219840,6 +223199,8 @@ export namespace Prisma {
     kpiDaySyncs?: KpiDaySyncUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUncheckedUpdateOneWithoutPortalNestedInput
   }
 
   export type PortalCreateWithoutKpiPlanDaysInput = {
@@ -219925,6 +223286,8 @@ export namespace Prisma {
     kpiDaySyncs?: KpiDaySyncCreateNestedManyWithoutPortalInput
     kpiPlanNorms?: KpiPlanNormCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncCreateNestedOneWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutKpiPlanDaysInput = {
@@ -220010,6 +223373,8 @@ export namespace Prisma {
     kpiDaySyncs?: KpiDaySyncUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanNorms?: KpiPlanNormUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncUncheckedCreateNestedOneWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutKpiPlanDaysInput = {
@@ -220111,6 +223476,8 @@ export namespace Prisma {
     kpiDaySyncs?: KpiDaySyncUpdateManyWithoutPortalNestedInput
     kpiPlanNorms?: KpiPlanNormUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUpdateOneWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutKpiPlanDaysInput = {
@@ -220196,6 +223563,8 @@ export namespace Prisma {
     kpiDaySyncs?: KpiDaySyncUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanNorms?: KpiPlanNormUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUncheckedUpdateOneWithoutPortalNestedInput
   }
 
   export type PortalCreateWithoutKpiPlanOverridesInput = {
@@ -220281,6 +223650,8 @@ export namespace Prisma {
     kpiDaySyncs?: KpiDaySyncCreateNestedManyWithoutPortalInput
     kpiPlanNorms?: KpiPlanNormCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncCreateNestedOneWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutKpiPlanOverridesInput = {
@@ -220366,6 +223737,8 @@ export namespace Prisma {
     kpiDaySyncs?: KpiDaySyncUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanNorms?: KpiPlanNormUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncUncheckedCreateNestedOneWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutKpiPlanOverridesInput = {
@@ -220467,6 +223840,8 @@ export namespace Prisma {
     kpiDaySyncs?: KpiDaySyncUpdateManyWithoutPortalNestedInput
     kpiPlanNorms?: KpiPlanNormUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUpdateOneWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutKpiPlanOverridesInput = {
@@ -220552,6 +223927,736 @@ export namespace Prisma {
     kpiDaySyncs?: KpiDaySyncUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanNorms?: KpiPlanNormUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUncheckedUpdateOneWithoutPortalNestedInput
+  }
+
+  export type PortalCreateWithoutKpiTaskFactsInput = {
+    id?: bigint | number
+    created_at?: Date | string | null
+    updated_at?: Date | string | null
+    domain?: string | null
+    key?: string | null
+    C_REST_CLIENT_ID?: string | null
+    C_REST_CLIENT_SECRET?: string | null
+    C_REST_WEB_HOOK_URL?: string | null
+    number: number
+    nestKey?: string | null
+    nestKonstructorKey?: string | null
+    nestReportKey?: string | null
+    nestEventsKey?: string | null
+    nestServiceKey?: string | null
+    nestWebhooksKey?: string | null
+    nestScheduleKey?: string | null
+    vibeKey?: string | null
+    onecKey?: string | null
+    llmKey?: string | null
+    llmBaseUrl?: string | null
+    llmModelName?: string | null
+    member_id?: string | null
+    source?: string
+    approval_status?: string | null
+    approved_at?: Date | string | null
+    approved_by?: string | null
+    bitrix_apps?: bitrix_appsCreateNestedManyWithoutPortalsInput
+    bitrixlists?: bitrixlistsCreateNestedManyWithoutPortalsInput
+    btx_companies?: btx_companiesCreateNestedManyWithoutPortalsInput
+    btx_contacts?: btx_contactsCreateNestedManyWithoutPortalsInput
+    btx_deals?: btx_dealsCreateNestedManyWithoutPortalsInput
+    btx_leads?: btx_leadsCreateNestedManyWithoutPortalsInput
+    btx_rpas?: btx_rpasCreateNestedManyWithoutPortalsInput
+    btx_users?: BtxUserCreateNestedManyWithoutPortalsInput
+    callings?: callingsCreateNestedManyWithoutPortalsInput
+    departaments?: departamentsCreateNestedManyWithoutPortalsInput
+    offerTemplateImages?: OfferTemplateImageCreateNestedManyWithoutPortalsInput
+    offerTemplatePortal?: OfferTemplatePortalCreateNestedManyWithoutPortalsInput
+    offer_zakupki_settings?: offer_zakupki_settingsCreateNestedManyWithoutPortalsInput
+    portal_contracts?: portal_contractsCreateNestedManyWithoutPortalsInput
+    portal_measure?: portal_measureCreateNestedManyWithoutPortalsInput
+    portal_region?: portal_regionCreateNestedManyWithoutPortalInput
+    clients?: ClientCreateNestedOneWithoutPortalsInput
+    smarts?: smartsCreateNestedManyWithoutPortalsInput
+    timezones?: timezonesCreateNestedManyWithoutPortalsInput
+    userSelectedTemplates?: UserSelectedTemplateCreateNestedManyWithoutPortalsInput
+    agents?: agentsCreateNestedManyWithoutPortalInput
+    templates?: TemplateCreateNestedManyWithoutPortalInput
+    invoiceTemplates?: InvoiceTemplateCreateNestedManyWithoutPortalInput
+    bxRqs?: bx_rqsCreateNestedManyWithoutPortalInput
+    marketplace_installs?: marketplace_installsCreateNestedManyWithoutPortalsInput
+    portal_products?: portal_productsCreateNestedManyWithoutPortalsInput
+    marketplace_install_components?: marketplace_install_componentsCreateNestedManyWithoutPortalsInput
+    portal_invites?: portal_invitesCreateNestedManyWithoutPortalsInput
+    appCaches?: AppCacheCreateNestedManyWithoutPortalInput
+    shareLinks?: ShareLinkCreateNestedManyWithoutPortalInput
+    konstructorPublicLinks?: KonstructorPublicLinkCreateNestedManyWithoutPortalInput
+    offerLetters?: OfferLetterCreateNestedManyWithoutPortalInput
+    aiSettings?: PortalAiSettingsCreateNestedOneWithoutPortalInput
+    appSettings?: PortalAppSettingsCreateNestedManyWithoutPortalInput
+    skapImportFiles?: SkapImportFileCreateNestedManyWithoutPortalInput
+    skapImportItems?: SkapImportItemCreateNestedManyWithoutPortalInput
+    skapSessions?: SkapSessionCreateNestedManyWithoutPortalInput
+    skapSubscriptions?: SkapSubscriptionCreateNestedManyWithoutPortalInput
+    skapImportRuns?: SkapImportRunCreateNestedManyWithoutPortalInput
+    questionnaires?: PortalQuestionnaireCreateNestedManyWithoutPortalInput
+    questionnaireItems?: PortalQuestionnaireItemCreateNestedManyWithoutPortalInput
+    vendorSuperUsers?: VendorSuperUserCreateNestedManyWithoutPortalInput
+    portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
+    telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
+    onecPaymentAllocations?: OnecPaymentAllocationCreateNestedManyWithoutPortalInput
+    onecCatalogItems?: OnecCatalogItemCreateNestedManyWithoutPortalInput
+    onecMappings?: OnecMappingCreateNestedManyWithoutPortalInput
+    kpiEventFacts?: KpiEventFactCreateNestedManyWithoutPortalInput
+    kpiCallFacts?: KpiCallFactCreateNestedManyWithoutPortalInput
+    kpiDayValues?: KpiDayValueCreateNestedManyWithoutPortalInput
+    kpiDaySyncs?: KpiDaySyncCreateNestedManyWithoutPortalInput
+    kpiPlanNorms?: KpiPlanNormCreateNestedManyWithoutPortalInput
+    kpiPlanDays?: KpiPlanDayCreateNestedManyWithoutPortalInput
+    kpiPlanOverrides?: KpiPlanOverrideCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncCreateNestedOneWithoutPortalInput
+  }
+
+  export type PortalUncheckedCreateWithoutKpiTaskFactsInput = {
+    id?: bigint | number
+    created_at?: Date | string | null
+    updated_at?: Date | string | null
+    domain?: string | null
+    key?: string | null
+    C_REST_CLIENT_ID?: string | null
+    C_REST_CLIENT_SECRET?: string | null
+    C_REST_WEB_HOOK_URL?: string | null
+    number: number
+    client_id?: bigint | number | null
+    nestKey?: string | null
+    nestKonstructorKey?: string | null
+    nestReportKey?: string | null
+    nestEventsKey?: string | null
+    nestServiceKey?: string | null
+    nestWebhooksKey?: string | null
+    nestScheduleKey?: string | null
+    vibeKey?: string | null
+    onecKey?: string | null
+    llmKey?: string | null
+    llmBaseUrl?: string | null
+    llmModelName?: string | null
+    member_id?: string | null
+    source?: string
+    approval_status?: string | null
+    approved_at?: Date | string | null
+    approved_by?: string | null
+    bitrix_apps?: bitrix_appsUncheckedCreateNestedManyWithoutPortalsInput
+    bitrixlists?: bitrixlistsUncheckedCreateNestedManyWithoutPortalsInput
+    btx_companies?: btx_companiesUncheckedCreateNestedManyWithoutPortalsInput
+    btx_contacts?: btx_contactsUncheckedCreateNestedManyWithoutPortalsInput
+    btx_deals?: btx_dealsUncheckedCreateNestedManyWithoutPortalsInput
+    btx_leads?: btx_leadsUncheckedCreateNestedManyWithoutPortalsInput
+    btx_rpas?: btx_rpasUncheckedCreateNestedManyWithoutPortalsInput
+    btx_users?: BtxUserUncheckedCreateNestedManyWithoutPortalsInput
+    callings?: callingsUncheckedCreateNestedManyWithoutPortalsInput
+    departaments?: departamentsUncheckedCreateNestedManyWithoutPortalsInput
+    offerTemplateImages?: OfferTemplateImageUncheckedCreateNestedManyWithoutPortalsInput
+    offerTemplatePortal?: OfferTemplatePortalUncheckedCreateNestedManyWithoutPortalsInput
+    offer_zakupki_settings?: offer_zakupki_settingsUncheckedCreateNestedManyWithoutPortalsInput
+    portal_contracts?: portal_contractsUncheckedCreateNestedManyWithoutPortalsInput
+    portal_measure?: portal_measureUncheckedCreateNestedManyWithoutPortalsInput
+    portal_region?: portal_regionUncheckedCreateNestedManyWithoutPortalInput
+    smarts?: smartsUncheckedCreateNestedManyWithoutPortalsInput
+    timezones?: timezonesUncheckedCreateNestedManyWithoutPortalsInput
+    userSelectedTemplates?: UserSelectedTemplateUncheckedCreateNestedManyWithoutPortalsInput
+    agents?: agentsUncheckedCreateNestedManyWithoutPortalInput
+    templates?: TemplateUncheckedCreateNestedManyWithoutPortalInput
+    invoiceTemplates?: InvoiceTemplateUncheckedCreateNestedManyWithoutPortalInput
+    bxRqs?: bx_rqsUncheckedCreateNestedManyWithoutPortalInput
+    marketplace_installs?: marketplace_installsUncheckedCreateNestedManyWithoutPortalsInput
+    portal_products?: portal_productsUncheckedCreateNestedManyWithoutPortalsInput
+    marketplace_install_components?: marketplace_install_componentsUncheckedCreateNestedManyWithoutPortalsInput
+    portal_invites?: portal_invitesUncheckedCreateNestedManyWithoutPortalsInput
+    appCaches?: AppCacheUncheckedCreateNestedManyWithoutPortalInput
+    shareLinks?: ShareLinkUncheckedCreateNestedManyWithoutPortalInput
+    konstructorPublicLinks?: KonstructorPublicLinkUncheckedCreateNestedManyWithoutPortalInput
+    offerLetters?: OfferLetterUncheckedCreateNestedManyWithoutPortalInput
+    aiSettings?: PortalAiSettingsUncheckedCreateNestedOneWithoutPortalInput
+    appSettings?: PortalAppSettingsUncheckedCreateNestedManyWithoutPortalInput
+    skapImportFiles?: SkapImportFileUncheckedCreateNestedManyWithoutPortalInput
+    skapImportItems?: SkapImportItemUncheckedCreateNestedManyWithoutPortalInput
+    skapSessions?: SkapSessionUncheckedCreateNestedManyWithoutPortalInput
+    skapSubscriptions?: SkapSubscriptionUncheckedCreateNestedManyWithoutPortalInput
+    skapImportRuns?: SkapImportRunUncheckedCreateNestedManyWithoutPortalInput
+    questionnaires?: PortalQuestionnaireUncheckedCreateNestedManyWithoutPortalInput
+    questionnaireItems?: PortalQuestionnaireItemUncheckedCreateNestedManyWithoutPortalInput
+    vendorSuperUsers?: VendorSuperUserUncheckedCreateNestedManyWithoutPortalInput
+    portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
+    telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
+    onecPaymentAllocations?: OnecPaymentAllocationUncheckedCreateNestedManyWithoutPortalInput
+    onecCatalogItems?: OnecCatalogItemUncheckedCreateNestedManyWithoutPortalInput
+    onecMappings?: OnecMappingUncheckedCreateNestedManyWithoutPortalInput
+    kpiEventFacts?: KpiEventFactUncheckedCreateNestedManyWithoutPortalInput
+    kpiCallFacts?: KpiCallFactUncheckedCreateNestedManyWithoutPortalInput
+    kpiDayValues?: KpiDayValueUncheckedCreateNestedManyWithoutPortalInput
+    kpiDaySyncs?: KpiDaySyncUncheckedCreateNestedManyWithoutPortalInput
+    kpiPlanNorms?: KpiPlanNormUncheckedCreateNestedManyWithoutPortalInput
+    kpiPlanDays?: KpiPlanDayUncheckedCreateNestedManyWithoutPortalInput
+    kpiPlanOverrides?: KpiPlanOverrideUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncUncheckedCreateNestedOneWithoutPortalInput
+  }
+
+  export type PortalCreateOrConnectWithoutKpiTaskFactsInput = {
+    where: PortalWhereUniqueInput
+    create: XOR<PortalCreateWithoutKpiTaskFactsInput, PortalUncheckedCreateWithoutKpiTaskFactsInput>
+  }
+
+  export type PortalUpsertWithoutKpiTaskFactsInput = {
+    update: XOR<PortalUpdateWithoutKpiTaskFactsInput, PortalUncheckedUpdateWithoutKpiTaskFactsInput>
+    create: XOR<PortalCreateWithoutKpiTaskFactsInput, PortalUncheckedCreateWithoutKpiTaskFactsInput>
+    where?: PortalWhereInput
+  }
+
+  export type PortalUpdateToOneWithWhereWithoutKpiTaskFactsInput = {
+    where?: PortalWhereInput
+    data: XOR<PortalUpdateWithoutKpiTaskFactsInput, PortalUncheckedUpdateWithoutKpiTaskFactsInput>
+  }
+
+  export type PortalUpdateWithoutKpiTaskFactsInput = {
+    id?: BigIntFieldUpdateOperationsInput | bigint | number
+    created_at?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    updated_at?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    domain?: NullableStringFieldUpdateOperationsInput | string | null
+    key?: NullableStringFieldUpdateOperationsInput | string | null
+    C_REST_CLIENT_ID?: NullableStringFieldUpdateOperationsInput | string | null
+    C_REST_CLIENT_SECRET?: NullableStringFieldUpdateOperationsInput | string | null
+    C_REST_WEB_HOOK_URL?: NullableStringFieldUpdateOperationsInput | string | null
+    number?: IntFieldUpdateOperationsInput | number
+    nestKey?: NullableStringFieldUpdateOperationsInput | string | null
+    nestKonstructorKey?: NullableStringFieldUpdateOperationsInput | string | null
+    nestReportKey?: NullableStringFieldUpdateOperationsInput | string | null
+    nestEventsKey?: NullableStringFieldUpdateOperationsInput | string | null
+    nestServiceKey?: NullableStringFieldUpdateOperationsInput | string | null
+    nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
+    nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
+    vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
+    llmKey?: NullableStringFieldUpdateOperationsInput | string | null
+    llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
+    llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
+    member_id?: NullableStringFieldUpdateOperationsInput | string | null
+    source?: StringFieldUpdateOperationsInput | string
+    approval_status?: NullableStringFieldUpdateOperationsInput | string | null
+    approved_at?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    approved_by?: NullableStringFieldUpdateOperationsInput | string | null
+    bitrix_apps?: bitrix_appsUpdateManyWithoutPortalsNestedInput
+    bitrixlists?: bitrixlistsUpdateManyWithoutPortalsNestedInput
+    btx_companies?: btx_companiesUpdateManyWithoutPortalsNestedInput
+    btx_contacts?: btx_contactsUpdateManyWithoutPortalsNestedInput
+    btx_deals?: btx_dealsUpdateManyWithoutPortalsNestedInput
+    btx_leads?: btx_leadsUpdateManyWithoutPortalsNestedInput
+    btx_rpas?: btx_rpasUpdateManyWithoutPortalsNestedInput
+    btx_users?: BtxUserUpdateManyWithoutPortalsNestedInput
+    callings?: callingsUpdateManyWithoutPortalsNestedInput
+    departaments?: departamentsUpdateManyWithoutPortalsNestedInput
+    offerTemplateImages?: OfferTemplateImageUpdateManyWithoutPortalsNestedInput
+    offerTemplatePortal?: OfferTemplatePortalUpdateManyWithoutPortalsNestedInput
+    offer_zakupki_settings?: offer_zakupki_settingsUpdateManyWithoutPortalsNestedInput
+    portal_contracts?: portal_contractsUpdateManyWithoutPortalsNestedInput
+    portal_measure?: portal_measureUpdateManyWithoutPortalsNestedInput
+    portal_region?: portal_regionUpdateManyWithoutPortalNestedInput
+    clients?: ClientUpdateOneWithoutPortalsNestedInput
+    smarts?: smartsUpdateManyWithoutPortalsNestedInput
+    timezones?: timezonesUpdateManyWithoutPortalsNestedInput
+    userSelectedTemplates?: UserSelectedTemplateUpdateManyWithoutPortalsNestedInput
+    agents?: agentsUpdateManyWithoutPortalNestedInput
+    templates?: TemplateUpdateManyWithoutPortalNestedInput
+    invoiceTemplates?: InvoiceTemplateUpdateManyWithoutPortalNestedInput
+    bxRqs?: bx_rqsUpdateManyWithoutPortalNestedInput
+    marketplace_installs?: marketplace_installsUpdateManyWithoutPortalsNestedInput
+    portal_products?: portal_productsUpdateManyWithoutPortalsNestedInput
+    marketplace_install_components?: marketplace_install_componentsUpdateManyWithoutPortalsNestedInput
+    portal_invites?: portal_invitesUpdateManyWithoutPortalsNestedInput
+    appCaches?: AppCacheUpdateManyWithoutPortalNestedInput
+    shareLinks?: ShareLinkUpdateManyWithoutPortalNestedInput
+    konstructorPublicLinks?: KonstructorPublicLinkUpdateManyWithoutPortalNestedInput
+    offerLetters?: OfferLetterUpdateManyWithoutPortalNestedInput
+    aiSettings?: PortalAiSettingsUpdateOneWithoutPortalNestedInput
+    appSettings?: PortalAppSettingsUpdateManyWithoutPortalNestedInput
+    skapImportFiles?: SkapImportFileUpdateManyWithoutPortalNestedInput
+    skapImportItems?: SkapImportItemUpdateManyWithoutPortalNestedInput
+    skapSessions?: SkapSessionUpdateManyWithoutPortalNestedInput
+    skapSubscriptions?: SkapSubscriptionUpdateManyWithoutPortalNestedInput
+    skapImportRuns?: SkapImportRunUpdateManyWithoutPortalNestedInput
+    questionnaires?: PortalQuestionnaireUpdateManyWithoutPortalNestedInput
+    questionnaireItems?: PortalQuestionnaireItemUpdateManyWithoutPortalNestedInput
+    vendorSuperUsers?: VendorSuperUserUpdateManyWithoutPortalNestedInput
+    portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
+    telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
+    onecPaymentAllocations?: OnecPaymentAllocationUpdateManyWithoutPortalNestedInput
+    onecCatalogItems?: OnecCatalogItemUpdateManyWithoutPortalNestedInput
+    onecMappings?: OnecMappingUpdateManyWithoutPortalNestedInput
+    kpiEventFacts?: KpiEventFactUpdateManyWithoutPortalNestedInput
+    kpiCallFacts?: KpiCallFactUpdateManyWithoutPortalNestedInput
+    kpiDayValues?: KpiDayValueUpdateManyWithoutPortalNestedInput
+    kpiDaySyncs?: KpiDaySyncUpdateManyWithoutPortalNestedInput
+    kpiPlanNorms?: KpiPlanNormUpdateManyWithoutPortalNestedInput
+    kpiPlanDays?: KpiPlanDayUpdateManyWithoutPortalNestedInput
+    kpiPlanOverrides?: KpiPlanOverrideUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUpdateOneWithoutPortalNestedInput
+  }
+
+  export type PortalUncheckedUpdateWithoutKpiTaskFactsInput = {
+    id?: BigIntFieldUpdateOperationsInput | bigint | number
+    created_at?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    updated_at?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    domain?: NullableStringFieldUpdateOperationsInput | string | null
+    key?: NullableStringFieldUpdateOperationsInput | string | null
+    C_REST_CLIENT_ID?: NullableStringFieldUpdateOperationsInput | string | null
+    C_REST_CLIENT_SECRET?: NullableStringFieldUpdateOperationsInput | string | null
+    C_REST_WEB_HOOK_URL?: NullableStringFieldUpdateOperationsInput | string | null
+    number?: IntFieldUpdateOperationsInput | number
+    client_id?: NullableBigIntFieldUpdateOperationsInput | bigint | number | null
+    nestKey?: NullableStringFieldUpdateOperationsInput | string | null
+    nestKonstructorKey?: NullableStringFieldUpdateOperationsInput | string | null
+    nestReportKey?: NullableStringFieldUpdateOperationsInput | string | null
+    nestEventsKey?: NullableStringFieldUpdateOperationsInput | string | null
+    nestServiceKey?: NullableStringFieldUpdateOperationsInput | string | null
+    nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
+    nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
+    vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
+    llmKey?: NullableStringFieldUpdateOperationsInput | string | null
+    llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
+    llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
+    member_id?: NullableStringFieldUpdateOperationsInput | string | null
+    source?: StringFieldUpdateOperationsInput | string
+    approval_status?: NullableStringFieldUpdateOperationsInput | string | null
+    approved_at?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    approved_by?: NullableStringFieldUpdateOperationsInput | string | null
+    bitrix_apps?: bitrix_appsUncheckedUpdateManyWithoutPortalsNestedInput
+    bitrixlists?: bitrixlistsUncheckedUpdateManyWithoutPortalsNestedInput
+    btx_companies?: btx_companiesUncheckedUpdateManyWithoutPortalsNestedInput
+    btx_contacts?: btx_contactsUncheckedUpdateManyWithoutPortalsNestedInput
+    btx_deals?: btx_dealsUncheckedUpdateManyWithoutPortalsNestedInput
+    btx_leads?: btx_leadsUncheckedUpdateManyWithoutPortalsNestedInput
+    btx_rpas?: btx_rpasUncheckedUpdateManyWithoutPortalsNestedInput
+    btx_users?: BtxUserUncheckedUpdateManyWithoutPortalsNestedInput
+    callings?: callingsUncheckedUpdateManyWithoutPortalsNestedInput
+    departaments?: departamentsUncheckedUpdateManyWithoutPortalsNestedInput
+    offerTemplateImages?: OfferTemplateImageUncheckedUpdateManyWithoutPortalsNestedInput
+    offerTemplatePortal?: OfferTemplatePortalUncheckedUpdateManyWithoutPortalsNestedInput
+    offer_zakupki_settings?: offer_zakupki_settingsUncheckedUpdateManyWithoutPortalsNestedInput
+    portal_contracts?: portal_contractsUncheckedUpdateManyWithoutPortalsNestedInput
+    portal_measure?: portal_measureUncheckedUpdateManyWithoutPortalsNestedInput
+    portal_region?: portal_regionUncheckedUpdateManyWithoutPortalNestedInput
+    smarts?: smartsUncheckedUpdateManyWithoutPortalsNestedInput
+    timezones?: timezonesUncheckedUpdateManyWithoutPortalsNestedInput
+    userSelectedTemplates?: UserSelectedTemplateUncheckedUpdateManyWithoutPortalsNestedInput
+    agents?: agentsUncheckedUpdateManyWithoutPortalNestedInput
+    templates?: TemplateUncheckedUpdateManyWithoutPortalNestedInput
+    invoiceTemplates?: InvoiceTemplateUncheckedUpdateManyWithoutPortalNestedInput
+    bxRqs?: bx_rqsUncheckedUpdateManyWithoutPortalNestedInput
+    marketplace_installs?: marketplace_installsUncheckedUpdateManyWithoutPortalsNestedInput
+    portal_products?: portal_productsUncheckedUpdateManyWithoutPortalsNestedInput
+    marketplace_install_components?: marketplace_install_componentsUncheckedUpdateManyWithoutPortalsNestedInput
+    portal_invites?: portal_invitesUncheckedUpdateManyWithoutPortalsNestedInput
+    appCaches?: AppCacheUncheckedUpdateManyWithoutPortalNestedInput
+    shareLinks?: ShareLinkUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorPublicLinks?: KonstructorPublicLinkUncheckedUpdateManyWithoutPortalNestedInput
+    offerLetters?: OfferLetterUncheckedUpdateManyWithoutPortalNestedInput
+    aiSettings?: PortalAiSettingsUncheckedUpdateOneWithoutPortalNestedInput
+    appSettings?: PortalAppSettingsUncheckedUpdateManyWithoutPortalNestedInput
+    skapImportFiles?: SkapImportFileUncheckedUpdateManyWithoutPortalNestedInput
+    skapImportItems?: SkapImportItemUncheckedUpdateManyWithoutPortalNestedInput
+    skapSessions?: SkapSessionUncheckedUpdateManyWithoutPortalNestedInput
+    skapSubscriptions?: SkapSubscriptionUncheckedUpdateManyWithoutPortalNestedInput
+    skapImportRuns?: SkapImportRunUncheckedUpdateManyWithoutPortalNestedInput
+    questionnaires?: PortalQuestionnaireUncheckedUpdateManyWithoutPortalNestedInput
+    questionnaireItems?: PortalQuestionnaireItemUncheckedUpdateManyWithoutPortalNestedInput
+    vendorSuperUsers?: VendorSuperUserUncheckedUpdateManyWithoutPortalNestedInput
+    portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
+    telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
+    onecPaymentAllocations?: OnecPaymentAllocationUncheckedUpdateManyWithoutPortalNestedInput
+    onecCatalogItems?: OnecCatalogItemUncheckedUpdateManyWithoutPortalNestedInput
+    onecMappings?: OnecMappingUncheckedUpdateManyWithoutPortalNestedInput
+    kpiEventFacts?: KpiEventFactUncheckedUpdateManyWithoutPortalNestedInput
+    kpiCallFacts?: KpiCallFactUncheckedUpdateManyWithoutPortalNestedInput
+    kpiDayValues?: KpiDayValueUncheckedUpdateManyWithoutPortalNestedInput
+    kpiDaySyncs?: KpiDaySyncUncheckedUpdateManyWithoutPortalNestedInput
+    kpiPlanNorms?: KpiPlanNormUncheckedUpdateManyWithoutPortalNestedInput
+    kpiPlanDays?: KpiPlanDayUncheckedUpdateManyWithoutPortalNestedInput
+    kpiPlanOverrides?: KpiPlanOverrideUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUncheckedUpdateOneWithoutPortalNestedInput
+  }
+
+  export type PortalCreateWithoutKpiTaskSyncInput = {
+    id?: bigint | number
+    created_at?: Date | string | null
+    updated_at?: Date | string | null
+    domain?: string | null
+    key?: string | null
+    C_REST_CLIENT_ID?: string | null
+    C_REST_CLIENT_SECRET?: string | null
+    C_REST_WEB_HOOK_URL?: string | null
+    number: number
+    nestKey?: string | null
+    nestKonstructorKey?: string | null
+    nestReportKey?: string | null
+    nestEventsKey?: string | null
+    nestServiceKey?: string | null
+    nestWebhooksKey?: string | null
+    nestScheduleKey?: string | null
+    vibeKey?: string | null
+    onecKey?: string | null
+    llmKey?: string | null
+    llmBaseUrl?: string | null
+    llmModelName?: string | null
+    member_id?: string | null
+    source?: string
+    approval_status?: string | null
+    approved_at?: Date | string | null
+    approved_by?: string | null
+    bitrix_apps?: bitrix_appsCreateNestedManyWithoutPortalsInput
+    bitrixlists?: bitrixlistsCreateNestedManyWithoutPortalsInput
+    btx_companies?: btx_companiesCreateNestedManyWithoutPortalsInput
+    btx_contacts?: btx_contactsCreateNestedManyWithoutPortalsInput
+    btx_deals?: btx_dealsCreateNestedManyWithoutPortalsInput
+    btx_leads?: btx_leadsCreateNestedManyWithoutPortalsInput
+    btx_rpas?: btx_rpasCreateNestedManyWithoutPortalsInput
+    btx_users?: BtxUserCreateNestedManyWithoutPortalsInput
+    callings?: callingsCreateNestedManyWithoutPortalsInput
+    departaments?: departamentsCreateNestedManyWithoutPortalsInput
+    offerTemplateImages?: OfferTemplateImageCreateNestedManyWithoutPortalsInput
+    offerTemplatePortal?: OfferTemplatePortalCreateNestedManyWithoutPortalsInput
+    offer_zakupki_settings?: offer_zakupki_settingsCreateNestedManyWithoutPortalsInput
+    portal_contracts?: portal_contractsCreateNestedManyWithoutPortalsInput
+    portal_measure?: portal_measureCreateNestedManyWithoutPortalsInput
+    portal_region?: portal_regionCreateNestedManyWithoutPortalInput
+    clients?: ClientCreateNestedOneWithoutPortalsInput
+    smarts?: smartsCreateNestedManyWithoutPortalsInput
+    timezones?: timezonesCreateNestedManyWithoutPortalsInput
+    userSelectedTemplates?: UserSelectedTemplateCreateNestedManyWithoutPortalsInput
+    agents?: agentsCreateNestedManyWithoutPortalInput
+    templates?: TemplateCreateNestedManyWithoutPortalInput
+    invoiceTemplates?: InvoiceTemplateCreateNestedManyWithoutPortalInput
+    bxRqs?: bx_rqsCreateNestedManyWithoutPortalInput
+    marketplace_installs?: marketplace_installsCreateNestedManyWithoutPortalsInput
+    portal_products?: portal_productsCreateNestedManyWithoutPortalsInput
+    marketplace_install_components?: marketplace_install_componentsCreateNestedManyWithoutPortalsInput
+    portal_invites?: portal_invitesCreateNestedManyWithoutPortalsInput
+    appCaches?: AppCacheCreateNestedManyWithoutPortalInput
+    shareLinks?: ShareLinkCreateNestedManyWithoutPortalInput
+    konstructorPublicLinks?: KonstructorPublicLinkCreateNestedManyWithoutPortalInput
+    offerLetters?: OfferLetterCreateNestedManyWithoutPortalInput
+    aiSettings?: PortalAiSettingsCreateNestedOneWithoutPortalInput
+    appSettings?: PortalAppSettingsCreateNestedManyWithoutPortalInput
+    skapImportFiles?: SkapImportFileCreateNestedManyWithoutPortalInput
+    skapImportItems?: SkapImportItemCreateNestedManyWithoutPortalInput
+    skapSessions?: SkapSessionCreateNestedManyWithoutPortalInput
+    skapSubscriptions?: SkapSubscriptionCreateNestedManyWithoutPortalInput
+    skapImportRuns?: SkapImportRunCreateNestedManyWithoutPortalInput
+    questionnaires?: PortalQuestionnaireCreateNestedManyWithoutPortalInput
+    questionnaireItems?: PortalQuestionnaireItemCreateNestedManyWithoutPortalInput
+    vendorSuperUsers?: VendorSuperUserCreateNestedManyWithoutPortalInput
+    portalUsers?: PortalUserCreateNestedManyWithoutPortalInput
+    telegramBindings?: TelegramBindingCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentCreateNestedManyWithoutPortalInput
+    onecPaymentAllocations?: OnecPaymentAllocationCreateNestedManyWithoutPortalInput
+    onecCatalogItems?: OnecCatalogItemCreateNestedManyWithoutPortalInput
+    onecMappings?: OnecMappingCreateNestedManyWithoutPortalInput
+    kpiEventFacts?: KpiEventFactCreateNestedManyWithoutPortalInput
+    kpiCallFacts?: KpiCallFactCreateNestedManyWithoutPortalInput
+    kpiDayValues?: KpiDayValueCreateNestedManyWithoutPortalInput
+    kpiDaySyncs?: KpiDaySyncCreateNestedManyWithoutPortalInput
+    kpiPlanNorms?: KpiPlanNormCreateNestedManyWithoutPortalInput
+    kpiPlanDays?: KpiPlanDayCreateNestedManyWithoutPortalInput
+    kpiPlanOverrides?: KpiPlanOverrideCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactCreateNestedManyWithoutPortalInput
+  }
+
+  export type PortalUncheckedCreateWithoutKpiTaskSyncInput = {
+    id?: bigint | number
+    created_at?: Date | string | null
+    updated_at?: Date | string | null
+    domain?: string | null
+    key?: string | null
+    C_REST_CLIENT_ID?: string | null
+    C_REST_CLIENT_SECRET?: string | null
+    C_REST_WEB_HOOK_URL?: string | null
+    number: number
+    client_id?: bigint | number | null
+    nestKey?: string | null
+    nestKonstructorKey?: string | null
+    nestReportKey?: string | null
+    nestEventsKey?: string | null
+    nestServiceKey?: string | null
+    nestWebhooksKey?: string | null
+    nestScheduleKey?: string | null
+    vibeKey?: string | null
+    onecKey?: string | null
+    llmKey?: string | null
+    llmBaseUrl?: string | null
+    llmModelName?: string | null
+    member_id?: string | null
+    source?: string
+    approval_status?: string | null
+    approved_at?: Date | string | null
+    approved_by?: string | null
+    bitrix_apps?: bitrix_appsUncheckedCreateNestedManyWithoutPortalsInput
+    bitrixlists?: bitrixlistsUncheckedCreateNestedManyWithoutPortalsInput
+    btx_companies?: btx_companiesUncheckedCreateNestedManyWithoutPortalsInput
+    btx_contacts?: btx_contactsUncheckedCreateNestedManyWithoutPortalsInput
+    btx_deals?: btx_dealsUncheckedCreateNestedManyWithoutPortalsInput
+    btx_leads?: btx_leadsUncheckedCreateNestedManyWithoutPortalsInput
+    btx_rpas?: btx_rpasUncheckedCreateNestedManyWithoutPortalsInput
+    btx_users?: BtxUserUncheckedCreateNestedManyWithoutPortalsInput
+    callings?: callingsUncheckedCreateNestedManyWithoutPortalsInput
+    departaments?: departamentsUncheckedCreateNestedManyWithoutPortalsInput
+    offerTemplateImages?: OfferTemplateImageUncheckedCreateNestedManyWithoutPortalsInput
+    offerTemplatePortal?: OfferTemplatePortalUncheckedCreateNestedManyWithoutPortalsInput
+    offer_zakupki_settings?: offer_zakupki_settingsUncheckedCreateNestedManyWithoutPortalsInput
+    portal_contracts?: portal_contractsUncheckedCreateNestedManyWithoutPortalsInput
+    portal_measure?: portal_measureUncheckedCreateNestedManyWithoutPortalsInput
+    portal_region?: portal_regionUncheckedCreateNestedManyWithoutPortalInput
+    smarts?: smartsUncheckedCreateNestedManyWithoutPortalsInput
+    timezones?: timezonesUncheckedCreateNestedManyWithoutPortalsInput
+    userSelectedTemplates?: UserSelectedTemplateUncheckedCreateNestedManyWithoutPortalsInput
+    agents?: agentsUncheckedCreateNestedManyWithoutPortalInput
+    templates?: TemplateUncheckedCreateNestedManyWithoutPortalInput
+    invoiceTemplates?: InvoiceTemplateUncheckedCreateNestedManyWithoutPortalInput
+    bxRqs?: bx_rqsUncheckedCreateNestedManyWithoutPortalInput
+    marketplace_installs?: marketplace_installsUncheckedCreateNestedManyWithoutPortalsInput
+    portal_products?: portal_productsUncheckedCreateNestedManyWithoutPortalsInput
+    marketplace_install_components?: marketplace_install_componentsUncheckedCreateNestedManyWithoutPortalsInput
+    portal_invites?: portal_invitesUncheckedCreateNestedManyWithoutPortalsInput
+    appCaches?: AppCacheUncheckedCreateNestedManyWithoutPortalInput
+    shareLinks?: ShareLinkUncheckedCreateNestedManyWithoutPortalInput
+    konstructorPublicLinks?: KonstructorPublicLinkUncheckedCreateNestedManyWithoutPortalInput
+    offerLetters?: OfferLetterUncheckedCreateNestedManyWithoutPortalInput
+    aiSettings?: PortalAiSettingsUncheckedCreateNestedOneWithoutPortalInput
+    appSettings?: PortalAppSettingsUncheckedCreateNestedManyWithoutPortalInput
+    skapImportFiles?: SkapImportFileUncheckedCreateNestedManyWithoutPortalInput
+    skapImportItems?: SkapImportItemUncheckedCreateNestedManyWithoutPortalInput
+    skapSessions?: SkapSessionUncheckedCreateNestedManyWithoutPortalInput
+    skapSubscriptions?: SkapSubscriptionUncheckedCreateNestedManyWithoutPortalInput
+    skapImportRuns?: SkapImportRunUncheckedCreateNestedManyWithoutPortalInput
+    questionnaires?: PortalQuestionnaireUncheckedCreateNestedManyWithoutPortalInput
+    questionnaireItems?: PortalQuestionnaireItemUncheckedCreateNestedManyWithoutPortalInput
+    vendorSuperUsers?: VendorSuperUserUncheckedCreateNestedManyWithoutPortalInput
+    portalUsers?: PortalUserUncheckedCreateNestedManyWithoutPortalInput
+    telegramBindings?: TelegramBindingUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedCreateNestedManyWithoutPortalInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedCreateNestedManyWithoutPortalInput
+    onecPayments?: OnecPaymentUncheckedCreateNestedManyWithoutPortalInput
+    onecPaymentAllocations?: OnecPaymentAllocationUncheckedCreateNestedManyWithoutPortalInput
+    onecCatalogItems?: OnecCatalogItemUncheckedCreateNestedManyWithoutPortalInput
+    onecMappings?: OnecMappingUncheckedCreateNestedManyWithoutPortalInput
+    kpiEventFacts?: KpiEventFactUncheckedCreateNestedManyWithoutPortalInput
+    kpiCallFacts?: KpiCallFactUncheckedCreateNestedManyWithoutPortalInput
+    kpiDayValues?: KpiDayValueUncheckedCreateNestedManyWithoutPortalInput
+    kpiDaySyncs?: KpiDaySyncUncheckedCreateNestedManyWithoutPortalInput
+    kpiPlanNorms?: KpiPlanNormUncheckedCreateNestedManyWithoutPortalInput
+    kpiPlanDays?: KpiPlanDayUncheckedCreateNestedManyWithoutPortalInput
+    kpiPlanOverrides?: KpiPlanOverrideUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactUncheckedCreateNestedManyWithoutPortalInput
+  }
+
+  export type PortalCreateOrConnectWithoutKpiTaskSyncInput = {
+    where: PortalWhereUniqueInput
+    create: XOR<PortalCreateWithoutKpiTaskSyncInput, PortalUncheckedCreateWithoutKpiTaskSyncInput>
+  }
+
+  export type PortalUpsertWithoutKpiTaskSyncInput = {
+    update: XOR<PortalUpdateWithoutKpiTaskSyncInput, PortalUncheckedUpdateWithoutKpiTaskSyncInput>
+    create: XOR<PortalCreateWithoutKpiTaskSyncInput, PortalUncheckedCreateWithoutKpiTaskSyncInput>
+    where?: PortalWhereInput
+  }
+
+  export type PortalUpdateToOneWithWhereWithoutKpiTaskSyncInput = {
+    where?: PortalWhereInput
+    data: XOR<PortalUpdateWithoutKpiTaskSyncInput, PortalUncheckedUpdateWithoutKpiTaskSyncInput>
+  }
+
+  export type PortalUpdateWithoutKpiTaskSyncInput = {
+    id?: BigIntFieldUpdateOperationsInput | bigint | number
+    created_at?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    updated_at?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    domain?: NullableStringFieldUpdateOperationsInput | string | null
+    key?: NullableStringFieldUpdateOperationsInput | string | null
+    C_REST_CLIENT_ID?: NullableStringFieldUpdateOperationsInput | string | null
+    C_REST_CLIENT_SECRET?: NullableStringFieldUpdateOperationsInput | string | null
+    C_REST_WEB_HOOK_URL?: NullableStringFieldUpdateOperationsInput | string | null
+    number?: IntFieldUpdateOperationsInput | number
+    nestKey?: NullableStringFieldUpdateOperationsInput | string | null
+    nestKonstructorKey?: NullableStringFieldUpdateOperationsInput | string | null
+    nestReportKey?: NullableStringFieldUpdateOperationsInput | string | null
+    nestEventsKey?: NullableStringFieldUpdateOperationsInput | string | null
+    nestServiceKey?: NullableStringFieldUpdateOperationsInput | string | null
+    nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
+    nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
+    vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
+    llmKey?: NullableStringFieldUpdateOperationsInput | string | null
+    llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
+    llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
+    member_id?: NullableStringFieldUpdateOperationsInput | string | null
+    source?: StringFieldUpdateOperationsInput | string
+    approval_status?: NullableStringFieldUpdateOperationsInput | string | null
+    approved_at?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    approved_by?: NullableStringFieldUpdateOperationsInput | string | null
+    bitrix_apps?: bitrix_appsUpdateManyWithoutPortalsNestedInput
+    bitrixlists?: bitrixlistsUpdateManyWithoutPortalsNestedInput
+    btx_companies?: btx_companiesUpdateManyWithoutPortalsNestedInput
+    btx_contacts?: btx_contactsUpdateManyWithoutPortalsNestedInput
+    btx_deals?: btx_dealsUpdateManyWithoutPortalsNestedInput
+    btx_leads?: btx_leadsUpdateManyWithoutPortalsNestedInput
+    btx_rpas?: btx_rpasUpdateManyWithoutPortalsNestedInput
+    btx_users?: BtxUserUpdateManyWithoutPortalsNestedInput
+    callings?: callingsUpdateManyWithoutPortalsNestedInput
+    departaments?: departamentsUpdateManyWithoutPortalsNestedInput
+    offerTemplateImages?: OfferTemplateImageUpdateManyWithoutPortalsNestedInput
+    offerTemplatePortal?: OfferTemplatePortalUpdateManyWithoutPortalsNestedInput
+    offer_zakupki_settings?: offer_zakupki_settingsUpdateManyWithoutPortalsNestedInput
+    portal_contracts?: portal_contractsUpdateManyWithoutPortalsNestedInput
+    portal_measure?: portal_measureUpdateManyWithoutPortalsNestedInput
+    portal_region?: portal_regionUpdateManyWithoutPortalNestedInput
+    clients?: ClientUpdateOneWithoutPortalsNestedInput
+    smarts?: smartsUpdateManyWithoutPortalsNestedInput
+    timezones?: timezonesUpdateManyWithoutPortalsNestedInput
+    userSelectedTemplates?: UserSelectedTemplateUpdateManyWithoutPortalsNestedInput
+    agents?: agentsUpdateManyWithoutPortalNestedInput
+    templates?: TemplateUpdateManyWithoutPortalNestedInput
+    invoiceTemplates?: InvoiceTemplateUpdateManyWithoutPortalNestedInput
+    bxRqs?: bx_rqsUpdateManyWithoutPortalNestedInput
+    marketplace_installs?: marketplace_installsUpdateManyWithoutPortalsNestedInput
+    portal_products?: portal_productsUpdateManyWithoutPortalsNestedInput
+    marketplace_install_components?: marketplace_install_componentsUpdateManyWithoutPortalsNestedInput
+    portal_invites?: portal_invitesUpdateManyWithoutPortalsNestedInput
+    appCaches?: AppCacheUpdateManyWithoutPortalNestedInput
+    shareLinks?: ShareLinkUpdateManyWithoutPortalNestedInput
+    konstructorPublicLinks?: KonstructorPublicLinkUpdateManyWithoutPortalNestedInput
+    offerLetters?: OfferLetterUpdateManyWithoutPortalNestedInput
+    aiSettings?: PortalAiSettingsUpdateOneWithoutPortalNestedInput
+    appSettings?: PortalAppSettingsUpdateManyWithoutPortalNestedInput
+    skapImportFiles?: SkapImportFileUpdateManyWithoutPortalNestedInput
+    skapImportItems?: SkapImportItemUpdateManyWithoutPortalNestedInput
+    skapSessions?: SkapSessionUpdateManyWithoutPortalNestedInput
+    skapSubscriptions?: SkapSubscriptionUpdateManyWithoutPortalNestedInput
+    skapImportRuns?: SkapImportRunUpdateManyWithoutPortalNestedInput
+    questionnaires?: PortalQuestionnaireUpdateManyWithoutPortalNestedInput
+    questionnaireItems?: PortalQuestionnaireItemUpdateManyWithoutPortalNestedInput
+    vendorSuperUsers?: VendorSuperUserUpdateManyWithoutPortalNestedInput
+    portalUsers?: PortalUserUpdateManyWithoutPortalNestedInput
+    telegramBindings?: TelegramBindingUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUpdateManyWithoutPortalNestedInput
+    onecPaymentAllocations?: OnecPaymentAllocationUpdateManyWithoutPortalNestedInput
+    onecCatalogItems?: OnecCatalogItemUpdateManyWithoutPortalNestedInput
+    onecMappings?: OnecMappingUpdateManyWithoutPortalNestedInput
+    kpiEventFacts?: KpiEventFactUpdateManyWithoutPortalNestedInput
+    kpiCallFacts?: KpiCallFactUpdateManyWithoutPortalNestedInput
+    kpiDayValues?: KpiDayValueUpdateManyWithoutPortalNestedInput
+    kpiDaySyncs?: KpiDaySyncUpdateManyWithoutPortalNestedInput
+    kpiPlanNorms?: KpiPlanNormUpdateManyWithoutPortalNestedInput
+    kpiPlanDays?: KpiPlanDayUpdateManyWithoutPortalNestedInput
+    kpiPlanOverrides?: KpiPlanOverrideUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUpdateManyWithoutPortalNestedInput
+  }
+
+  export type PortalUncheckedUpdateWithoutKpiTaskSyncInput = {
+    id?: BigIntFieldUpdateOperationsInput | bigint | number
+    created_at?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    updated_at?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    domain?: NullableStringFieldUpdateOperationsInput | string | null
+    key?: NullableStringFieldUpdateOperationsInput | string | null
+    C_REST_CLIENT_ID?: NullableStringFieldUpdateOperationsInput | string | null
+    C_REST_CLIENT_SECRET?: NullableStringFieldUpdateOperationsInput | string | null
+    C_REST_WEB_HOOK_URL?: NullableStringFieldUpdateOperationsInput | string | null
+    number?: IntFieldUpdateOperationsInput | number
+    client_id?: NullableBigIntFieldUpdateOperationsInput | bigint | number | null
+    nestKey?: NullableStringFieldUpdateOperationsInput | string | null
+    nestKonstructorKey?: NullableStringFieldUpdateOperationsInput | string | null
+    nestReportKey?: NullableStringFieldUpdateOperationsInput | string | null
+    nestEventsKey?: NullableStringFieldUpdateOperationsInput | string | null
+    nestServiceKey?: NullableStringFieldUpdateOperationsInput | string | null
+    nestWebhooksKey?: NullableStringFieldUpdateOperationsInput | string | null
+    nestScheduleKey?: NullableStringFieldUpdateOperationsInput | string | null
+    vibeKey?: NullableStringFieldUpdateOperationsInput | string | null
+    onecKey?: NullableStringFieldUpdateOperationsInput | string | null
+    llmKey?: NullableStringFieldUpdateOperationsInput | string | null
+    llmBaseUrl?: NullableStringFieldUpdateOperationsInput | string | null
+    llmModelName?: NullableStringFieldUpdateOperationsInput | string | null
+    member_id?: NullableStringFieldUpdateOperationsInput | string | null
+    source?: StringFieldUpdateOperationsInput | string
+    approval_status?: NullableStringFieldUpdateOperationsInput | string | null
+    approved_at?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    approved_by?: NullableStringFieldUpdateOperationsInput | string | null
+    bitrix_apps?: bitrix_appsUncheckedUpdateManyWithoutPortalsNestedInput
+    bitrixlists?: bitrixlistsUncheckedUpdateManyWithoutPortalsNestedInput
+    btx_companies?: btx_companiesUncheckedUpdateManyWithoutPortalsNestedInput
+    btx_contacts?: btx_contactsUncheckedUpdateManyWithoutPortalsNestedInput
+    btx_deals?: btx_dealsUncheckedUpdateManyWithoutPortalsNestedInput
+    btx_leads?: btx_leadsUncheckedUpdateManyWithoutPortalsNestedInput
+    btx_rpas?: btx_rpasUncheckedUpdateManyWithoutPortalsNestedInput
+    btx_users?: BtxUserUncheckedUpdateManyWithoutPortalsNestedInput
+    callings?: callingsUncheckedUpdateManyWithoutPortalsNestedInput
+    departaments?: departamentsUncheckedUpdateManyWithoutPortalsNestedInput
+    offerTemplateImages?: OfferTemplateImageUncheckedUpdateManyWithoutPortalsNestedInput
+    offerTemplatePortal?: OfferTemplatePortalUncheckedUpdateManyWithoutPortalsNestedInput
+    offer_zakupki_settings?: offer_zakupki_settingsUncheckedUpdateManyWithoutPortalsNestedInput
+    portal_contracts?: portal_contractsUncheckedUpdateManyWithoutPortalsNestedInput
+    portal_measure?: portal_measureUncheckedUpdateManyWithoutPortalsNestedInput
+    portal_region?: portal_regionUncheckedUpdateManyWithoutPortalNestedInput
+    smarts?: smartsUncheckedUpdateManyWithoutPortalsNestedInput
+    timezones?: timezonesUncheckedUpdateManyWithoutPortalsNestedInput
+    userSelectedTemplates?: UserSelectedTemplateUncheckedUpdateManyWithoutPortalsNestedInput
+    agents?: agentsUncheckedUpdateManyWithoutPortalNestedInput
+    templates?: TemplateUncheckedUpdateManyWithoutPortalNestedInput
+    invoiceTemplates?: InvoiceTemplateUncheckedUpdateManyWithoutPortalNestedInput
+    bxRqs?: bx_rqsUncheckedUpdateManyWithoutPortalNestedInput
+    marketplace_installs?: marketplace_installsUncheckedUpdateManyWithoutPortalsNestedInput
+    portal_products?: portal_productsUncheckedUpdateManyWithoutPortalsNestedInput
+    marketplace_install_components?: marketplace_install_componentsUncheckedUpdateManyWithoutPortalsNestedInput
+    portal_invites?: portal_invitesUncheckedUpdateManyWithoutPortalsNestedInput
+    appCaches?: AppCacheUncheckedUpdateManyWithoutPortalNestedInput
+    shareLinks?: ShareLinkUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorPublicLinks?: KonstructorPublicLinkUncheckedUpdateManyWithoutPortalNestedInput
+    offerLetters?: OfferLetterUncheckedUpdateManyWithoutPortalNestedInput
+    aiSettings?: PortalAiSettingsUncheckedUpdateOneWithoutPortalNestedInput
+    appSettings?: PortalAppSettingsUncheckedUpdateManyWithoutPortalNestedInput
+    skapImportFiles?: SkapImportFileUncheckedUpdateManyWithoutPortalNestedInput
+    skapImportItems?: SkapImportItemUncheckedUpdateManyWithoutPortalNestedInput
+    skapSessions?: SkapSessionUncheckedUpdateManyWithoutPortalNestedInput
+    skapSubscriptions?: SkapSubscriptionUncheckedUpdateManyWithoutPortalNestedInput
+    skapImportRuns?: SkapImportRunUncheckedUpdateManyWithoutPortalNestedInput
+    questionnaires?: PortalQuestionnaireUncheckedUpdateManyWithoutPortalNestedInput
+    questionnaireItems?: PortalQuestionnaireItemUncheckedUpdateManyWithoutPortalNestedInput
+    vendorSuperUsers?: VendorSuperUserUncheckedUpdateManyWithoutPortalNestedInput
+    portalUsers?: PortalUserUncheckedUpdateManyWithoutPortalNestedInput
+    telegramBindings?: TelegramBindingUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoices?: KonstructorInvoiceUncheckedUpdateManyWithoutPortalNestedInput
+    konstructorInvoicePayLinks?: KonstructorInvoicePayLinkUncheckedUpdateManyWithoutPortalNestedInput
+    onecPayments?: OnecPaymentUncheckedUpdateManyWithoutPortalNestedInput
+    onecPaymentAllocations?: OnecPaymentAllocationUncheckedUpdateManyWithoutPortalNestedInput
+    onecCatalogItems?: OnecCatalogItemUncheckedUpdateManyWithoutPortalNestedInput
+    onecMappings?: OnecMappingUncheckedUpdateManyWithoutPortalNestedInput
+    kpiEventFacts?: KpiEventFactUncheckedUpdateManyWithoutPortalNestedInput
+    kpiCallFacts?: KpiCallFactUncheckedUpdateManyWithoutPortalNestedInput
+    kpiDayValues?: KpiDayValueUncheckedUpdateManyWithoutPortalNestedInput
+    kpiDaySyncs?: KpiDaySyncUncheckedUpdateManyWithoutPortalNestedInput
+    kpiPlanNorms?: KpiPlanNormUncheckedUpdateManyWithoutPortalNestedInput
+    kpiPlanDays?: KpiPlanDayUncheckedUpdateManyWithoutPortalNestedInput
+    kpiPlanOverrides?: KpiPlanOverrideUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUncheckedUpdateManyWithoutPortalNestedInput
   }
 
   export type PortalCreateWithoutPortalUsersInput = {
@@ -220637,6 +224742,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncCreateNestedOneWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutPortalUsersInput = {
@@ -220722,6 +224829,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncUncheckedCreateNestedOneWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutPortalUsersInput = {
@@ -220866,6 +224975,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUpdateOneWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutPortalUsersInput = {
@@ -220951,6 +225062,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUncheckedUpdateOneWithoutPortalNestedInput
   }
 
   export type UserUpsertWithoutPortalUsersInput = {
@@ -221085,6 +225198,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncCreateNestedOneWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutTelegramBindingsInput = {
@@ -221170,6 +225285,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncUncheckedCreateNestedOneWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutTelegramBindingsInput = {
@@ -221314,6 +225431,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUpdateOneWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutTelegramBindingsInput = {
@@ -221399,6 +225518,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUncheckedUpdateOneWithoutPortalNestedInput
   }
 
   export type UserUpsertWithoutTelegramBindingsInput = {
@@ -221533,6 +225654,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncCreateNestedOneWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutAiSettingsInput = {
@@ -221618,6 +225741,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncUncheckedCreateNestedOneWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutAiSettingsInput = {
@@ -221719,6 +225844,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUpdateOneWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutAiSettingsInput = {
@@ -221804,6 +225931,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUncheckedUpdateOneWithoutPortalNestedInput
   }
 
   export type PortalCreateWithoutAppSettingsInput = {
@@ -221889,6 +226018,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncCreateNestedOneWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutAppSettingsInput = {
@@ -221974,6 +226105,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncUncheckedCreateNestedOneWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutAppSettingsInput = {
@@ -222075,6 +226208,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUpdateOneWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutAppSettingsInput = {
@@ -222160,6 +226295,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUncheckedUpdateOneWithoutPortalNestedInput
   }
 
   export type PortalCreateWithoutVendorSuperUsersInput = {
@@ -222245,6 +226382,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncCreateNestedOneWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutVendorSuperUsersInput = {
@@ -222330,6 +226469,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncUncheckedCreateNestedOneWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutVendorSuperUsersInput = {
@@ -222431,6 +226572,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUpdateOneWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutVendorSuperUsersInput = {
@@ -222516,6 +226659,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUncheckedUpdateOneWithoutPortalNestedInput
   }
 
   export type PortalCreateWithoutQuestionnairesInput = {
@@ -222601,6 +226746,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncCreateNestedOneWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutQuestionnairesInput = {
@@ -222686,6 +226833,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncUncheckedCreateNestedOneWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutQuestionnairesInput = {
@@ -222867,6 +227016,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUpdateOneWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutQuestionnairesInput = {
@@ -222952,6 +227103,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUncheckedUpdateOneWithoutPortalNestedInput
   }
 
   export type PortalQuestionnaireItemUpsertWithWhereUniqueWithoutQuestionnaireInput = {
@@ -223104,6 +227257,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncCreateNestedOneWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutQuestionnaireItemsInput = {
@@ -223189,6 +227344,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncUncheckedCreateNestedOneWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutQuestionnaireItemsInput = {
@@ -223383,6 +227540,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUpdateOneWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutQuestionnaireItemsInput = {
@@ -223468,6 +227627,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUncheckedUpdateOneWithoutPortalNestedInput
   }
 
   export type PortalQuestionnaireItemOptionUpsertWithWhereUniqueWithoutItemInput = {
@@ -223742,6 +227903,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncCreateNestedOneWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutSkapImportFilesInput = {
@@ -223827,6 +227990,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncUncheckedCreateNestedOneWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutSkapImportFilesInput = {
@@ -223986,6 +228151,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUpdateOneWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutSkapImportFilesInput = {
@@ -224071,6 +228238,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUncheckedUpdateOneWithoutPortalNestedInput
   }
 
   export type SkapImportItemUpsertWithWhereUniqueWithoutFileInput = {
@@ -224172,6 +228341,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncCreateNestedOneWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutSkapImportItemsInput = {
@@ -224257,6 +228428,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncUncheckedCreateNestedOneWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutSkapImportItemsInput = {
@@ -224503,6 +228676,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUpdateOneWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutSkapImportItemsInput = {
@@ -224588,6 +228763,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUncheckedUpdateOneWithoutPortalNestedInput
   }
 
   export type SkapImportFileUpsertWithoutItemsInput = {
@@ -224752,6 +228929,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncCreateNestedOneWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutSkapSessionsInput = {
@@ -224837,6 +229016,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncUncheckedCreateNestedOneWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutSkapSessionsInput = {
@@ -224991,6 +229172,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUpdateOneWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutSkapSessionsInput = {
@@ -225076,6 +229259,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUncheckedUpdateOneWithoutPortalNestedInput
   }
 
   export type SkapImportItemUpsertWithoutSessionsInput = {
@@ -225220,6 +229405,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncCreateNestedOneWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutSkapSubscriptionsInput = {
@@ -225305,6 +229492,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncUncheckedCreateNestedOneWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutSkapSubscriptionsInput = {
@@ -225459,6 +229648,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUpdateOneWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutSkapSubscriptionsInput = {
@@ -225544,6 +229735,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUncheckedUpdateOneWithoutPortalNestedInput
   }
 
   export type SkapImportItemUpsertWithoutSubscriptionsInput = {
@@ -225688,6 +229881,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncCreateNestedOneWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutSkapImportRunsInput = {
@@ -225773,6 +229968,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncUncheckedCreateNestedOneWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutSkapImportRunsInput = {
@@ -225874,6 +230071,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUpdateOneWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutSkapImportRunsInput = {
@@ -225959,6 +230158,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUncheckedUpdateOneWithoutPortalNestedInput
   }
 
   export type countersCreateWithoutRq_counterInput = {
@@ -226472,6 +230673,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncCreateNestedOneWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutSmartsInput = {
@@ -226557,6 +230760,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncUncheckedCreateNestedOneWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutSmartsInput = {
@@ -226658,6 +230863,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUpdateOneWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutSmartsInput = {
@@ -226743,6 +230950,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUncheckedUpdateOneWithoutPortalNestedInput
   }
 
   export type telescope_entries_tagsCreateWithoutTelescope_entriesInput = {
@@ -227262,6 +231471,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncCreateNestedOneWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutTemplatesInput = {
@@ -227347,6 +231558,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncUncheckedCreateNestedOneWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutTemplatesInput = {
@@ -227480,6 +231693,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUpdateOneWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutTemplatesInput = {
@@ -227565,6 +231780,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUncheckedUpdateOneWithoutPortalNestedInput
   }
 
   export type PortalCreateWithoutTimezonesInput = {
@@ -227650,6 +231867,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncCreateNestedOneWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutTimezonesInput = {
@@ -227735,6 +231954,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncUncheckedCreateNestedOneWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutTimezonesInput = {
@@ -227836,6 +232057,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUpdateOneWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutTimezonesInput = {
@@ -227921,6 +232144,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUncheckedUpdateOneWithoutPortalNestedInput
   }
 
   export type ClientCreateWithoutUsersInput = {
@@ -228274,6 +232499,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncCreateNestedOneWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutBitrix_appsInput = {
@@ -228359,6 +232586,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncUncheckedCreateNestedOneWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutBitrix_appsInput = {
@@ -228591,6 +232820,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUpdateOneWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutBitrix_appsInput = {
@@ -228676,6 +232907,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUncheckedUpdateOneWithoutPortalNestedInput
   }
 
   export type bitrix_tokensUpsertWithWhereUniqueWithoutBitrix_appsInput = {
@@ -228878,6 +233111,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncCreateNestedOneWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutBtx_contactsInput = {
@@ -228963,6 +233198,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncUncheckedCreateNestedOneWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutBtx_contactsInput = {
@@ -229064,6 +233301,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUpdateOneWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutBtx_contactsInput = {
@@ -229149,6 +233388,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUncheckedUpdateOneWithoutPortalNestedInput
   }
 
   export type PortalCreateWithoutBxRqsInput = {
@@ -229234,6 +233475,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncCreateNestedOneWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutBxRqsInput = {
@@ -229319,6 +233562,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncUncheckedCreateNestedOneWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutBxRqsInput = {
@@ -229420,6 +233665,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUpdateOneWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutBxRqsInput = {
@@ -229505,6 +233752,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUncheckedUpdateOneWithoutPortalNestedInput
   }
 
   export type complectsCreateWithoutComplect_infoblockInput = {
@@ -231335,6 +235584,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncCreateNestedOneWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutOfferTemplatePortalInput = {
@@ -231420,6 +235671,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncUncheckedCreateNestedOneWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutOfferTemplatePortalInput = {
@@ -231606,6 +235859,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUpdateOneWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutOfferTemplatePortalInput = {
@@ -231691,6 +235946,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUncheckedUpdateOneWithoutPortalNestedInput
   }
 
   export type OfferTemplateFontCreateWithoutOffer_templatesInput = {
@@ -232032,6 +236289,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncCreateNestedOneWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutOffer_zakupki_settingsInput = {
@@ -232117,6 +236376,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncUncheckedCreateNestedOneWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutOffer_zakupki_settingsInput = {
@@ -232218,6 +236479,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUpdateOneWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutOffer_zakupki_settingsInput = {
@@ -232303,6 +236566,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUncheckedUpdateOneWithoutPortalNestedInput
   }
 
   export type garant_prof_pricesCreateWithoutSuppliesInput = {
@@ -232529,6 +236794,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncCreateNestedOneWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutUserSelectedTemplatesInput = {
@@ -232614,6 +236881,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncUncheckedCreateNestedOneWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutUserSelectedTemplatesInput = {
@@ -232800,6 +237069,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUpdateOneWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutUserSelectedTemplatesInput = {
@@ -232885,6 +237156,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUncheckedUpdateOneWithoutPortalNestedInput
   }
 
   export type PortalCreateWithoutPortal_regionInput = {
@@ -232970,6 +237243,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncCreateNestedOneWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutPortal_regionInput = {
@@ -233055,6 +237330,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncUncheckedCreateNestedOneWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutPortal_regionInput = {
@@ -233222,6 +237499,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUpdateOneWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutPortal_regionInput = {
@@ -233307,6 +237586,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUncheckedUpdateOneWithoutPortalNestedInput
   }
 
   export type regionsUpsertWithoutPortal_regionInput = {
@@ -233718,6 +237999,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncCreateNestedOneWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutOfferTemplateImagesInput = {
@@ -233803,6 +238086,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncUncheckedCreateNestedOneWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutOfferTemplateImagesInput = {
@@ -233992,6 +238277,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUpdateOneWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutOfferTemplateImagesInput = {
@@ -234077,6 +238364,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUncheckedUpdateOneWithoutPortalNestedInput
   }
 
   export type OfferTemplatePageBlockUpsertWithWhereUniqueWithoutOfferTemplateImageInput = {
@@ -234904,6 +239193,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncCreateNestedOneWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutBtx_usersInput = {
@@ -234989,6 +239280,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncUncheckedCreateNestedOneWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutBtx_usersInput = {
@@ -235090,6 +239383,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUpdateOneWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutBtx_usersInput = {
@@ -235175,6 +239470,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUncheckedUpdateOneWithoutPortalNestedInput
   }
 
   export type agentsCreateWithoutInvoiceTemplatesInput = {
@@ -235291,6 +239588,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncCreateNestedOneWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutInvoiceTemplatesInput = {
@@ -235376,6 +239675,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncUncheckedCreateNestedOneWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutInvoiceTemplatesInput = {
@@ -235514,6 +239815,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUpdateOneWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutInvoiceTemplatesInput = {
@@ -235599,6 +239902,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUncheckedUpdateOneWithoutPortalNestedInput
   }
 
   export type marketplace_install_componentsCreateWithoutMarketplace_installsInput = {
@@ -235755,6 +240060,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncCreateNestedOneWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutMarketplace_installsInput = {
@@ -235840,6 +240147,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncUncheckedCreateNestedOneWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutMarketplace_installsInput = {
@@ -235994,6 +240303,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUpdateOneWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutMarketplace_installsInput = {
@@ -236079,6 +240390,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUncheckedUpdateOneWithoutPortalNestedInput
   }
 
   export type PortalCreateWithoutPortal_productsInput = {
@@ -236164,6 +240477,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncCreateNestedOneWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutPortal_productsInput = {
@@ -236249,6 +240564,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncUncheckedCreateNestedOneWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutPortal_productsInput = {
@@ -236350,6 +240667,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUpdateOneWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutPortal_productsInput = {
@@ -236435,6 +240754,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUncheckedUpdateOneWithoutPortalNestedInput
   }
 
   export type marketplace_installsCreateWithoutMarketplace_install_componentsInput = {
@@ -236577,6 +240898,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncCreateNestedOneWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutMarketplace_install_componentsInput = {
@@ -236662,6 +240985,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncUncheckedCreateNestedOneWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutMarketplace_install_componentsInput = {
@@ -236826,6 +241151,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUpdateOneWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutMarketplace_install_componentsInput = {
@@ -236911,6 +241238,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUncheckedUpdateOneWithoutPortalNestedInput
   }
 
   export type ClientCreateWithoutPortal_invitesInput = {
@@ -237025,6 +241354,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncCreateNestedOneWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutPortal_invitesInput = {
@@ -237110,6 +241441,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncUncheckedCreateNestedOneWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutPortal_invitesInput = {
@@ -237246,6 +241579,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUpdateOneWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutPortal_invitesInput = {
@@ -237331,6 +241666,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUncheckedUpdateOneWithoutPortalNestedInput
   }
 
   export type PortalCreateWithoutAppCachesInput = {
@@ -237416,6 +241753,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncCreateNestedOneWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutAppCachesInput = {
@@ -237501,6 +241840,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncUncheckedCreateNestedOneWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutAppCachesInput = {
@@ -237602,6 +241943,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUpdateOneWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutAppCachesInput = {
@@ -237687,6 +242030,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUncheckedUpdateOneWithoutPortalNestedInput
   }
 
   export type PortalCreateWithoutShareLinksInput = {
@@ -237772,6 +242117,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncCreateNestedOneWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutShareLinksInput = {
@@ -237857,6 +242204,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncUncheckedCreateNestedOneWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutShareLinksInput = {
@@ -237958,6 +242307,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUpdateOneWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutShareLinksInput = {
@@ -238043,6 +242394,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUncheckedUpdateOneWithoutPortalNestedInput
   }
 
   export type PortalCreateWithoutKonstructorPublicLinksInput = {
@@ -238128,6 +242481,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncCreateNestedOneWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutKonstructorPublicLinksInput = {
@@ -238213,6 +242568,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncUncheckedCreateNestedOneWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutKonstructorPublicLinksInput = {
@@ -238314,6 +242671,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUpdateOneWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutKonstructorPublicLinksInput = {
@@ -238399,6 +242758,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUncheckedUpdateOneWithoutPortalNestedInput
   }
 
   export type PortalCreateWithoutOfferLettersInput = {
@@ -238484,6 +242845,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncCreateNestedOneWithoutPortalInput
   }
 
   export type PortalUncheckedCreateWithoutOfferLettersInput = {
@@ -238569,6 +242932,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanDays?: KpiPlanDayUncheckedCreateNestedManyWithoutPortalInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskFacts?: KpiTaskFactUncheckedCreateNestedManyWithoutPortalInput
+    kpiTaskSync?: KpiTaskSyncUncheckedCreateNestedOneWithoutPortalInput
   }
 
   export type PortalCreateOrConnectWithoutOfferLettersInput = {
@@ -238670,6 +243035,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUpdateOneWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutOfferLettersInput = {
@@ -238755,6 +243122,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUncheckedUpdateOneWithoutPortalNestedInput
   }
 
   export type rqsCreateWithoutProviderImagesInput = {
@@ -239990,6 +244359,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUpdateOneWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateWithoutClientsInput = {
@@ -240075,6 +244446,8 @@ export namespace Prisma {
     kpiPlanNorms?: KpiPlanNormUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanDays?: KpiPlanDayUncheckedUpdateManyWithoutPortalNestedInput
     kpiPlanOverrides?: KpiPlanOverrideUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskFacts?: KpiTaskFactUncheckedUpdateManyWithoutPortalNestedInput
+    kpiTaskSync?: KpiTaskSyncUncheckedUpdateOneWithoutPortalNestedInput
   }
 
   export type PortalUncheckedUpdateManyWithoutClientsInput = {
@@ -242528,6 +246901,19 @@ export namespace Prisma {
     value: Decimal | DecimalJsLike | number | string
     comment?: string | null
     updatedBy?: number | null
+  }
+
+  export type KpiTaskFactCreateManyPortalInput = {
+    id: string
+    taskId: bigint | number
+    groupId?: number | null
+    responsibleId?: number | null
+    status: number
+    taskCreatedAt?: Date | string | null
+    deadlineAt?: Date | string | null
+    closedAt?: Date | string | null
+    changedAt?: Date | string | null
+    syncedAt?: Date | string | null
   }
 
   export type bitrix_appsUpdateWithoutPortalsInput = {
@@ -245129,6 +249515,45 @@ export namespace Prisma {
     value?: DecimalFieldUpdateOperationsInput | Decimal | DecimalJsLike | number | string
     comment?: NullableStringFieldUpdateOperationsInput | string | null
     updatedBy?: NullableIntFieldUpdateOperationsInput | number | null
+  }
+
+  export type KpiTaskFactUpdateWithoutPortalInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    taskId?: BigIntFieldUpdateOperationsInput | bigint | number
+    groupId?: NullableIntFieldUpdateOperationsInput | number | null
+    responsibleId?: NullableIntFieldUpdateOperationsInput | number | null
+    status?: IntFieldUpdateOperationsInput | number
+    taskCreatedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    deadlineAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    closedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    changedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    syncedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  }
+
+  export type KpiTaskFactUncheckedUpdateWithoutPortalInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    taskId?: BigIntFieldUpdateOperationsInput | bigint | number
+    groupId?: NullableIntFieldUpdateOperationsInput | number | null
+    responsibleId?: NullableIntFieldUpdateOperationsInput | number | null
+    status?: IntFieldUpdateOperationsInput | number
+    taskCreatedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    deadlineAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    closedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    changedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    syncedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  }
+
+  export type KpiTaskFactUncheckedUpdateManyWithoutPortalInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    taskId?: BigIntFieldUpdateOperationsInput | bigint | number
+    groupId?: NullableIntFieldUpdateOperationsInput | number | null
+    responsibleId?: NullableIntFieldUpdateOperationsInput | number | null
+    status?: IntFieldUpdateOperationsInput | number
+    taskCreatedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    deadlineAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    closedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    changedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    syncedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   }
 
   export type OnecPaymentCreateManyInvoiceInput = {
