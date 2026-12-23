@@ -295,6 +295,15 @@
         "tsConfigPath": "libs/kpi-day-store/tsconfig.lib.json"
       }
     },
+    "kpi-task-store": {
+      "type": "library",
+      "root": "libs/kpi-task-store",
+      "entryFile": "index",
+      "sourceRoot": "libs/kpi-task-store/src",
+      "compilerOptions": {
+        "tsConfigPath": "libs/kpi-task-store/tsconfig.lib.json"
+      }
+    },
     "bitrix-auth": {
       "type": "library",
       "root": "libs/bitrix-auth",

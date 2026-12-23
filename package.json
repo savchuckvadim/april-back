@@ -230,6 +230,7 @@
       "^@lib/pbx-user-fields(|/.*)$": "<rootDir>/libs/pbx-user-fields/src/$1",
       "^@lib/sales-ai-analytics(|/.*)$": "<rootDir>/libs/sales-ai-analytics/src/$1",
       "^@lib/kpi-day-store(|/.*)$": "<rootDir>/libs/kpi-day-store/src/$1",
+      "^@lib/kpi-task-store(|/.*)$": "<rootDir>/libs/kpi-task-store/src/$1",
       "^@lib/event-report-flow(|/.*)$": "<rootDir>/libs/event-report-flow/src/$1",
       "^@lib/data-import(|/.*)$": "<rootDir>/libs/data-import/src/$1",
       "^@lib/pbx(|/.*)$": "<rootDir>/libs/pbx/src/$1",
