@@ -44,6 +44,11 @@ import {
 } from './bitrix-retry.util';
 import { BitrixFailureReporter } from '../failure/bitrix-failure.reporter';
 import { markBitrixFailureReported } from '../failure/bitrix-failure-record.util';
+import type {
+    BitrixLanePass,
+    BitrixPortalLaneService,
+} from '../lane/bitrix-portal-lane.service';
+import { usesBitrixPortalLane } from '../lane/bitrix-portal-lane.config';
 
 export { TRANSIENT_BITRIX_STATUSES } from './bitrix-retry.util';
 
@@ -80,6 +85,8 @@ export class BitrixCore {
         private readonly rateLimiter: BitrixRateLimiterService,
         // Лимит портала из его настроек (тариф, доля фона, ожидание).
         private readonly rateLimit?: BitrixRateLimitOverrides,
+        // Место фона портала: тяжёлый фон по одному, человек — сразу.
+        private readonly lane?: BitrixPortalLaneService,
     ) {
         this.semaphore = new Semaphore(10);
         this.domain = domain;
@@ -148,8 +155,9 @@ export class BitrixCore {
      * повторов — тоже (`requestRetries` контекста; явный `retries` главнее):
      * необязательное чтение не держит отчёт повторами.
      *
-     * Каждая попытка заново проходит ограничитель и семафор. Слот семафора
-     * освобождается ДО паузы перед повтором: раньше повтор вызывался
+     * Каждая попытка заново проходит ограничитель, место фона портала (если
+     * оно включено, см. core/lane) и семафор. Слот семафора и место фона
+     * освобождаются ДО паузы перед повтором: раньше повтор вызывался
      * рекурсивно изнутри catch и держал 2–3 слота сразу, а десять
      * одновременных повторов на одном экземпляре блокировали друг друга.
      */
@@ -176,6 +184,17 @@ export class BitrixCore {
                 context,
                 this.rateLimit,
             );
+            // Место фона — ПОСЛЕ слота ограничителя (фон ждёт слот до 10
+            // минут и не должен всё это время держать портал). Выключено на
+            // портале или метод лёгкий — шага нет вовсе, как раньше.
+            const lanePass: BitrixLanePass | null =
+                this.lane && usesBitrixPortalLane(method, this.rateLimit)
+                    ? await this.lane.enter({
+                          domain: this.domain,
+                          context,
+                          timeoutMs,
+                      })
+                    : null;
             await this.semaphore.acquire();
 
             const startedAt = Date.now();
@@ -196,6 +215,8 @@ export class BitrixCore {
                 failure = error;
             } finally {
                 this.semaphore.release();
+                // Как слот семафора: до паузы фона и до паузы перед повтором.
+                if (lanePass) await lanePass.release();
             }
 
             if (response) {
