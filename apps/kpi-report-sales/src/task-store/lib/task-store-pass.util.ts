@@ -61,9 +61,23 @@ export interface KpiTaskStoreReloadReading {
 }
 
 /**
+ * Причина сбоя прохода, у которого в ответе Битрикса есть строки без
+ * номера или статуса задачи: такую строку не записать, а пропустить молча
+ * нельзя — полная и ночная перечитки удалили бы её как пропавшую, дочитка
+ * потеряла бы правку.
+ */
+export const unparsedRowsFailure = (
+    skipped: number,
+    consequence: string,
+): string =>
+    `у ${skipped} строк ответа Битрикса не разобран номер или статус задачи — ${consequence}`;
+
+/**
  * Читатель под вид прохода: ночные перечитки — с защитой по лимиту
- * времени метода (`bitrixOperatingGuard`) и паузой между страницами;
- * дочитка (один-два запроса) — без.
+ * времени метода (`bitrixOperatingGuard`, фон ждёт сброса окна) и паузой
+ * между страницами; дочитка — без паузы, но с той же защитой без ожидания:
+ * метод выбрал окно — «повторить позже» (дочитка не держит полосу и замок
+ * минутами, человек не ждёт сброса окна).
  */
 export function createPassReader(
     bitrix: KpiTaskStoreBitrix,
@@ -72,7 +86,12 @@ export function createPassReader(
     reading: KpiTaskStoreReloadReading,
 ): KpiTaskStoreReader {
     if (kind === KPI_TASK_STORE_JOB_KIND.delta) {
-        return new KpiTaskStoreReader(bitrix, timezone);
+        return new KpiTaskStoreReader(bitrix, timezone, {
+            onResponse: bitrixOperatingGuard(
+                KPI_TASK_STORE_TASKS_METHOD,
+                false,
+            ),
+        });
     }
     return new KpiTaskStoreReader(bitrix, timezone, {
         onResponse: bitrixOperatingGuard(

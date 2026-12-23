@@ -18,13 +18,17 @@ export const KPI_TASK_STORE_TASKS_METHOD = 'tasks.task.list' as const;
 
 /**
  * Поля задачи в хранилище — только номера, даты и статус: без TITLE,
- * DESCRIPTION и UF_CRM_TASK (тексты клиента в базе не храним).
+ * DESCRIPTION и UF_CRM_TASK (тексты клиента в базе не храним). STATUS —
+ * запасной ключ статуса, как в прежних путях отчёта и дайджеста: снятые
+ * ответы `tasks.task.list` несут `status`, а есть ли в них `realStatus`,
+ * не проверено — без статуса строку не записать.
  */
 export const KPI_TASK_STORE_SELECT: readonly string[] = [
     'ID',
     'GROUP_ID',
     'RESPONSIBLE_ID',
     'REAL_STATUS',
+    'STATUS',
     'CREATED_DATE',
     'DEADLINE',
     'CLOSED_DATE',
@@ -48,12 +52,21 @@ export const KPI_TASK_STORE_DELTA_MARGIN_MS = 10 * 60 * 1000;
 export const KPI_TASK_STORE_FULL_CURSOR_MARGIN_MS = 10 * 60 * 1000;
 
 /**
- * Предохранитель дочитки: 100 страниц (5000 изменённых задач). Упёрлись —
- * курсор не двигаем, статус «ошибка», ночью — полная перечитка.
+ * Предохранитель дочитки по расписанию: 100 страниц (5000 изменённых
+ * задач). Упёрлись — курсор СБРАСЫВАЕТСЯ (пустой курсор при полной загрузке
+ * = «курсор отстал»): до полной перечитки дочиток нет ни по расписанию, ни
+ * на входе, потребители сразу идут прежним путём, ночью — полная.
  */
 export const KPI_TASK_STORE_DELTA_MAX_PAGES = 100;
 
-/** Начало текста ошибки дочитки, упёршейся в предохранитель (по нему ночь выбирает полную). */
+/**
+ * Предохранитель короткой дочитки на входе: 20 страниц (1000 изменённых
+ * задач, ≈10 с — в 15 с ожидания человека). Упёрлась — «не удалась», курсор
+ * не трогаем: дочитает фон по расписанию со своим пределом.
+ */
+export const KPI_TASK_STORE_ENTRY_DELTA_MAX_PAGES = 20;
+
+/** Начало текста ошибки дочитки, упёршейся в предохранитель. */
 export const KPI_TASK_STORE_DELTA_OVERFLOW_ERROR =
     'дочитка упёрлась в предохранитель страниц' as const;
 
@@ -88,6 +101,16 @@ export const KPI_TASK_STORE_TRIGGER_TITLES: Record<
     [KPI_TASK_STORE_TRIGGER.nightly]: 'ночь',
     [KPI_TASK_STORE_TRIGGER.admin]: 'из админки',
 };
+
+/**
+ * Метка последней дочитки по расписанию в Redis: интервал считается от неё,
+ * а не от любой записи строки состояния — дочитки на входе не отодвигают
+ * дочитку по расписанию (и прогрев истории после неё), пропуск тоже
+ * попытка. Живёт двое суток (интервал — не больше суток).
+ */
+export const KPI_TASK_STORE_SCHEDULE_MARK_PREFIX =
+    'kpi-task-store:scheduled-delta' as const;
+export const KPI_TASK_STORE_SCHEDULE_MARK_TTL_MS = 2 * 24 * 60 * 60 * 1000;
 
 /** Тик расписания — раз в минуту, один раз на кластер. */
 export const KPI_TASK_STORE_CRON = '* * * * *' as const;

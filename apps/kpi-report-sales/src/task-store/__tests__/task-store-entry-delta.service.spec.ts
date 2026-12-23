@@ -48,7 +48,7 @@ const setup = (run: () => Promise<KpiTaskStorePassResult>) => {
 describe('KpiTaskStoreEntryDeltaService (короткая дочитка на входе)', () => {
     afterEach(() => jest.useRealTimers());
 
-    it('удалась — ok и новая отметка delta_at; интерактив, без полосы, замок ждёт только соседнюю дочитку', async () => {
+    it('удалась — ok и новая отметка delta_at; интерактив, без полосы, свой предел 20 страниц, замок ждёт только соседнюю дочитку', async () => {
         const { service, passes, seen } = setup(() => Promise.resolve(done));
         expect(await service.refresh(DOMAIN)).toEqual({
             ok: true,
@@ -63,6 +63,7 @@ describe('KpiTaskStoreEntryDeltaService (короткая дочитка на в
         expect(seen.callClass).toBe(CALL_CLASS.interactive);
         expect(seen.options).toEqual({
             waitForLimit: false,
+            entryPageCap: 20,
             lockWait: { waitMs: 12_000, pollMs: 250, whileHeldBy: ['delta'] },
         });
         expect(service.isRunning(DOMAIN)).toBe(false);

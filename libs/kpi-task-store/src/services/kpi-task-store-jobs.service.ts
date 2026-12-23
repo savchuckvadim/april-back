@@ -138,9 +138,14 @@ export class KpiTaskStoreJobsService {
                 ? { ...KPI_TASK_STORE_JOB_OPTIONS, delay: delayMs }
                 : KPI_TASK_STORE_JOB_OPTIONS,
         );
-        this.logger.log(
-            `${KPI_TASK_STORE_LOG_TAG} ${job.domain} ${job.kind} (${job.trigger}) → ${jobId}`,
-        );
+        // Дочитка по расписанию ставится каждый интервал у каждого портала —
+        // в журнал она идёт своей строкой итога, постановка — только debug.
+        const line = `${KPI_TASK_STORE_LOG_TAG} ${job.domain} ${job.kind} (${job.trigger}) → ${jobId}`;
+        if (job.trigger === KPI_TASK_STORE_TRIGGER.schedule) {
+            this.logger.debug(line);
+        } else {
+            this.logger.log(line);
+        }
         return jobId;
     }
 

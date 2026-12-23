@@ -15,6 +15,8 @@ interface SetupOptions {
     working?: (at: Date) => boolean;
     pending?: boolean;
     findError?: Error;
+    /** Прошлая дочитка по расписанию (метка в Redis); по умолчанию — 16 мин назад. */
+    lastScheduled?: Date | null;
 }
 
 const setup = (options: SetupOptions = {}) => {
@@ -62,22 +64,33 @@ const setup = (options: SetupOptions = {}) => {
         ),
         hasPendingJob: jest.fn(() => Promise.resolve(options.pending === true)),
     };
+    const marks = {
+        lastScheduledDelta: jest.fn(() =>
+            Promise.resolve(
+                'lastScheduled' in options
+                    ? (options.lastScheduled ?? null)
+                    : new Date(DAY.getTime() - 16 * 60_000),
+            ),
+        ),
+    };
     const service = new KpiTaskStoreScheduleService(
         settings as never,
         portals as never,
         syncs as never,
         workingHours as never,
         jobs as never,
+        marks as never,
     );
-    return { service, jobs, workingHours, syncs, calendarClasses };
+    return { service, jobs, workingHours, syncs, calendarClasses, marks };
 };
 
 const at = (iso: string) => () => new Date(iso);
 
 /** Последняя попытка — вчера вечером (интервал точно прошёл). */
+const YESTERDAY_AT = new Date('2026-12-23T16:00:00Z');
 const YESTERDAY = syncState({
-    deltaAt: new Date('2026-12-23T16:00:00Z'),
-    updatedAt: new Date('2026-12-23T16:00:00Z'),
+    deltaAt: YESTERDAY_AT,
+    updatedAt: YESTERDAY_AT,
 });
 
 describe('KpiTaskStoreScheduleService (тик раз в минуту)', () => {
@@ -101,6 +114,45 @@ describe('KpiTaskStoreScheduleService (тик раз в минуту)', () => {
         expect(calendarClasses).toEqual([CALL_CLASS.background]);
     });
 
+    it('дочитки на входе (свежие delta_at и updated_at) дочитку по расписанию не отодвигают: интервал — от метки расписания', async () => {
+        const { service, jobs, marks } = setup({
+            sync: syncState({
+                deltaAt: new Date(DAY.getTime() - 60_000),
+                updatedAt: new Date(DAY.getTime() - 60_000),
+            }),
+        });
+        expect(await service.runDue(() => DAY)).toHaveLength(1);
+        expect(marks.lastScheduledDelta).toHaveBeenCalledWith(DOMAIN);
+        expect(jobs.enqueue).toHaveBeenCalledTimes(1);
+    });
+
+    it('с прошлой дочитки по расписанию 5 мин (пропуск при смене группы тоже попытка) — ничего', async () => {
+        const { service, jobs } = setup({
+            lastScheduled: new Date(DAY.getTime() - 5 * 60_000),
+        });
+        expect(await service.runDue(() => DAY)).toEqual([]);
+        expect(jobs.enqueue).not.toHaveBeenCalled();
+    });
+
+    it('курсор дочитки отстал (упёрлась в предохранитель) — днём дочитку не ставим до полной перечитки', async () => {
+        const { service, jobs } = setup({
+            sync: syncState({ cursorChangedAt: null, status: 'error' }),
+            lastScheduled: null,
+        });
+        expect(await service.runDue(() => DAY)).toEqual([]);
+        expect(jobs.enqueue).not.toHaveBeenCalled();
+    });
+
+    it('курсор отстал — ночью полная, а не перечитка открытых', async () => {
+        const { service, jobs } = setup({
+            sync: syncState({ cursorChangedAt: null }),
+        });
+        await service.runDue(at('2026-12-24T00:30:00Z'));
+        expect(jobs.enqueueOnce).toHaveBeenCalledWith(
+            expect.objectContaining({ kind: 'full-reload' }),
+        );
+    });
+
     it('интервал портала не прошёл — ничего, календарь не спрашиваем', async () => {
         const { service, jobs, workingHours } = setup({
             portals: [{ domain: DOMAIN, refreshIntervalMin: 30 }],
@@ -114,11 +166,19 @@ describe('KpiTaskStoreScheduleService (тик раз в минуту)', () => {
         const startsAt = new Date('2026-12-24T06:00:00Z'); // 09:00 МСК
         const working = (moment: Date) =>
             moment.getTime() >= startsAt.getTime();
-        const early = setup({ working, sync: YESTERDAY });
+        const early = setup({
+            working,
+            sync: YESTERDAY,
+            lastScheduled: YESTERDAY_AT,
+        });
         expect(
             await early.service.runDue(at('2026-12-24T05:10:00Z')),
         ).toHaveLength(1);
-        const tooEarly = setup({ working, sync: YESTERDAY });
+        const tooEarly = setup({
+            working,
+            sync: YESTERDAY,
+            lastScheduled: YESTERDAY_AT,
+        });
         expect(
             await tooEarly.service.runDue(at('2026-12-24T04:50:00Z')),
         ).toEqual([]);
@@ -189,7 +249,10 @@ describe('KpiTaskStoreScheduleService (тик раз в минуту)', () => {
     });
 
     it('до 03:30 ночи — ничего; глубокой ночью календарь не спрашиваем', async () => {
-        const { service, jobs, workingHours } = setup({ sync: YESTERDAY });
+        const { service, jobs, workingHours } = setup({
+            sync: YESTERDAY,
+            lastScheduled: YESTERDAY_AT,
+        });
         expect(await service.runDue(at('2026-12-24T00:29:00Z'))).toEqual([]);
         expect(jobs.enqueueOnce).not.toHaveBeenCalled();
         expect(workingHours.isWorkingTime).not.toHaveBeenCalled();

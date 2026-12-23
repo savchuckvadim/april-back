@@ -23,6 +23,7 @@ import {
     type KpiTaskStorePassResult,
 } from '../lib/task-store-pass.types';
 import { KpiTaskHistoryWarmUpService } from './task-history-warm-up.service';
+import { KpiTaskStoreScheduleMarkService } from './task-store-schedule-mark.service';
 import {
     KpiTaskStorePassService,
     type KpiTaskStorePassOptions,
@@ -49,13 +50,20 @@ export type KpiTaskStoreJobResult =
           retried: boolean;
       };
 
+/** Дочитка по расписанию (метка расписания и прогрев истории — только у неё). */
+const isScheduledDelta = (job: KpiTaskStoreJob): boolean =>
+    job.trigger === KPI_TASK_STORE_TRIGGER.schedule &&
+    job.kind === KPI_TASK_STORE_JOB_KIND.delta;
+
 /**
  * Джоба очереди хранилища задач: режим портала (кнопка админки идёт и при
  * «Выключено» — базу можно загрузить заранее), фоновая полоса портала
  * (`queueIfBusy`: занята — метка «жду» даёт приоритет перед фоном
  * дайджеста), фоновый класс вызовов, проход. Полоса или замок заняты:
  * дочитка по расписанию пропускается до следующего тика, ночной проход и
- * кнопка — повтор отложенной джобой через минуту (до 30 раз). После
+ * кнопка — повтор отложенной джобой через минуту (до 30 раз). Дочитка по
+ * расписанию, которая отработала (удачно, со сбоем или пропуском), ставит
+ * метку расписания — интервал до следующей считается от неё. После
  * удачной дочитки по расписанию — прогрев истории задач для дайджеста тем
  * же инстансом и под той же полосой. Без bitrix-состояния.
  */
@@ -69,6 +77,7 @@ export class KpiTaskStoreJobRunner {
         private readonly passes: KpiTaskStorePassService,
         private readonly jobs: KpiTaskStoreJobsService,
         private readonly warmUp: KpiTaskHistoryWarmUpService,
+        private readonly marks: KpiTaskStoreScheduleMarkService,
     ) {}
 
     async run(job: KpiTaskStoreJob): Promise<KpiTaskStoreJobResult> {
@@ -102,6 +111,9 @@ export class KpiTaskStoreJobRunner {
         if (pass.outcome === KPI_TASK_STORE_PASS_OUTCOME.locked) {
             return this.busy(job, head, pass.reason ?? 'замок занят');
         }
+        if (isScheduledDelta(job)) {
+            await this.marks.markScheduledDelta(job.domain, new Date());
+        }
         if (pass.outcome === KPI_TASK_STORE_PASS_OUTCOME.skipped) {
             const line = `${head}: пропуск — ${pass.reason ?? ''}`;
             if (job.trigger === KPI_TASK_STORE_TRIGGER.schedule)
@@ -112,9 +124,7 @@ export class KpiTaskStoreJobRunner {
     }
 
     private optionsOf(job: KpiTaskStoreJob): KpiTaskStorePassOptions {
-        const scheduledDelta =
-            job.trigger === KPI_TASK_STORE_TRIGGER.schedule &&
-            job.kind === KPI_TASK_STORE_JOB_KIND.delta;
+        const scheduledDelta = isScheduledDelta(job);
         return {
             // Фон: лимит времени метода — ждать сброса окна.
             waitForLimit: true,

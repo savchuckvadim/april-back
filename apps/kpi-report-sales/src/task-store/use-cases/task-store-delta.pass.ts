@@ -1,3 +1,4 @@
+import { BITRIX_LIST_PAGE_SIZE } from '../../shared/lib/list-elements-batch.util';
 import {
     KPI_TASK_STORE_DELTA_MARGIN_MS,
     KPI_TASK_STORE_DELTA_MAX_PAGES,
@@ -10,17 +11,48 @@ import type {
     KpiTaskStorePassContext,
     KpiTaskStorePassReport,
 } from '../lib/task-store-pass.types';
+import { unparsedRowsFailure } from '../lib/task-store-pass.util';
 import { KpiTaskStoreWriteBuffer } from '../lib/task-store-write-buffer';
+
+/** Упёрлась в предохранитель: фон сбрасывает курсор, вход — только «не удалась». */
+function overflowReport(
+    context: KpiTaskStorePassContext,
+    counts: Pick<KpiTaskStorePassReport, 'read' | 'written' | 'deleted'>,
+    cursor: Date,
+): KpiTaskStorePassReport {
+    const cap = context.entryPageCap;
+    if (cap !== undefined) {
+        return {
+            ...counts,
+            marks: {},
+            failure:
+                `${KPI_TASK_STORE_DELTA_OVERFLOW_ERROR} на входе (${cap} страниц, изменено больше ` +
+                `${cap * BITRIX_LIST_PAGE_SIZE} задач) — курсор не сдвинут, дочитает фон по расписанию`,
+        };
+    }
+    return {
+        ...counts,
+        marks: {},
+        cursorLost: true,
+        failure:
+            `${KPI_TASK_STORE_DELTA_OVERFLOW_ERROR} (${KPI_TASK_STORE_DELTA_MAX_PAGES} страниц, ` +
+            `изменено больше ${counts.read} задач) — курсор (был ${cursor.toISOString()}) сброшен: ` +
+            'до полной перечитки дочиток нет, считаем из Битрикса, ночью — полная перечитка',
+    };
+}
 
 /**
  * Дочитка (днём по интервалу, «Пересчитать», перед снимком листа, на
  * входе отчёта и дайджеста): `>=CHANGED_DATE` от курсора минус запас, БЕЗ
  * фильтра группы, курсор `>ID`. Задача своей группы — upsert, чужой —
  * удалить строку, если была. Курсор = max(старый, max changed_at
- * прочитанного), но не дальше начала прохода. Упёрлась в предохранитель страниц — курсор не двигаем,
- * «ошибка» с понятной причиной (ночью — полная перечитка). Что дочитка
- * вообще допустима (есть полная загрузка той же группы), решает сервис
- * прохода до замка строки. Не Injectable.
+ * прочитанного), но не дальше начала прохода. Упёрлась в предохранитель
+ * страниц: по расписанию — курсор сброшен («курсор отстал»: дочиток нет до
+ * полной перечитки, потребители идут прежним путём), на входе — свой малый
+ * предел, «не удалась» без сброса (дочитает фон). Строки ответа без номера
+ * или статуса — сбой, курсор не сдвинут (правку иначе потеряли бы). Что
+ * дочитка вообще допустима (полная загрузка той же группы, курсор не
+ * отстал), решает сервис прохода до замка строки. Не Injectable.
  */
 export class KpiTaskStoreDeltaPass implements KpiTaskStorePass {
     constructor(private readonly facts: KpiTaskStoreFacts) {}
@@ -63,24 +95,20 @@ export class KpiTaskStoreDeltaPass implements KpiTaskStorePass {
                     );
                 }
             },
-            KPI_TASK_STORE_DELTA_MAX_PAGES,
+            context.entryPageCap ?? KPI_TASK_STORE_DELTA_MAX_PAGES,
         );
         await buffer.flush();
-        if (!walk.complete) {
+        const counts = { read, written: buffer.written, deleted };
+        if (!walk.complete) return overflowReport(context, counts, cursor);
+        if (walk.skipped > 0) {
             return {
-                read,
-                written: buffer.written,
-                deleted,
+                ...counts,
                 marks: {},
-                failure:
-                    `${KPI_TASK_STORE_DELTA_OVERFLOW_ERROR} (${KPI_TASK_STORE_DELTA_MAX_PAGES} ` +
-                    `страниц, изменено больше ${read} задач) — курсор не сдвинут, ночью — полная перечитка`,
+                failure: unparsedRowsFailure(walk.skipped, 'курсор не сдвинут'),
             };
         }
         return {
-            read,
-            written: buffer.written,
-            deleted,
+            ...counts,
             marks: {
                 // Не дальше начала прохода: часы Битрикса впереди или мусорная
                 // дата в задаче не уводят курсор в будущее (иначе следующие

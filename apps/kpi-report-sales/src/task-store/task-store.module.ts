@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { QueueModule } from '@/modules/queue/queue.module';
+import { RedisModule } from '@/core/redis/redis.module';
 import { KpiDayStoreModule } from '@lib/kpi-day-store';
 import { KpiTaskStoreModule } from '@lib/kpi-task-store';
 import { PortalAppSettingsModule } from '@lib/portal-lib/store/app-settings';
@@ -10,6 +11,7 @@ import { KpiTaskStoreScheduler } from './cron/task-store.scheduler';
 import { KpiTaskStoreQueueProcessor } from './queue/task-store.processor';
 import { KpiTaskHistoryWarmUpService } from './services/task-history-warm-up.service';
 import { KpiTaskStoreJobRunner } from './services/task-store-job.runner';
+import { KpiTaskStoreScheduleMarkService } from './services/task-store-schedule-mark.service';
 import { KpiTaskStoreScheduleService } from './services/task-store-schedule.service';
 import { KpiTaskStoreLoadModule } from './task-store-load.module';
 
@@ -30,6 +32,7 @@ import { KpiTaskStoreLoadModule } from './task-store-load.module';
 @Module({
     imports: [
         QueueModule,
+        RedisModule,
         KpiDayStoreModule,
         KpiTaskStoreModule,
         KpiTaskStoreLoadModule,
@@ -42,6 +45,7 @@ import { KpiTaskStoreLoadModule } from './task-store-load.module';
         KpiTaskHistoryWarmUpService,
         KpiTaskStoreJobRunner,
         KpiTaskStoreQueueProcessor,
+        KpiTaskStoreScheduleMarkService,
         KpiTaskStoreScheduleService,
         KpiTaskStoreScheduler,
     ],

@@ -43,7 +43,7 @@ describe('KpiTaskStoreFullPass (полная перечитка группы)', 
         );
     });
 
-    it('курсор — момент НАЧАЛА прохода минус 10 минут; отметки полной и открытых — конец; группа прохода', async () => {
+    it('курсор — момент НАЧАЛА прохода минус 10 минут; отметки полной и открытых — конец; свежесть базы — начало; группа прохода', async () => {
         const facts = new MemoryFacts();
         const report = await new KpiTaskStoreFullPass(facts).run(
             contextOf(new FakeTaskBitrix(rawTasks(3))),
@@ -53,7 +53,40 @@ describe('KpiTaskStoreFullPass (полная перечитка группы)', 
             cursorChangedAt: new Date('2026-12-27T00:20:00Z'),
             fullLoadedAt: END,
             openReloadedAt: END,
+            deltaAt: STARTED,
         });
+    });
+
+    it('первая загрузка, у всех строк не разобран статус — «ошибка», а не удачная пустая база', async () => {
+        const facts = new MemoryFacts();
+        const report = await new KpiTaskStoreFullPass(facts).run(
+            contextOf(
+                new FakeTaskBitrix(rawTasks(120, () => ({ realStatus: '' }))),
+            ),
+        );
+        expect(report.failure).toBe(
+            'у 120 строк ответа Битрикса не разобран номер или статус задачи — полная перечитка не удалила ни одной строки',
+        );
+        expect(report.marks).toEqual({});
+        expect(facts.rows.size).toBe(0);
+    });
+
+    it('у части строк не разобран статус — ничего не удалено (неразобранная задача не «пропавшая»), отметок нет', async () => {
+        const facts = new MemoryFacts([factRow(3), factRow(900)]);
+        const report = await new KpiTaskStoreFullPass(facts).run(
+            contextOf(
+                new FakeTaskBitrix(
+                    rawTasks(5, id => (id === 3 ? { realStatus: '' } : {})),
+                ),
+            ),
+        );
+        expect(report.failure).toContain(
+            'у 1 строк ответа Битрикса не разобран',
+        );
+        expect(report.deleted).toBe(0);
+        expect(report.marks).toEqual({});
+        expect(facts.rows.has(3)).toBe(true);
+        expect(facts.rows.has(900)).toBe(true);
     });
 
     it('сбой посередине (третья страница) — ничего не удалено, ошибка летит дальше', async () => {

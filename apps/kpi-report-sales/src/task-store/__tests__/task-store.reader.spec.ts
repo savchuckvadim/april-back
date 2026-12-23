@@ -68,6 +68,57 @@ describe('KpiTaskStoreReader (страницы по одной, курсор >ID
         expect(bitrix.calls[1]['>ID']).toBe(50);
     });
 
+    it('ответ без realStatus (как снятый: только status и subStatus) — строка разобрана по STATUS из select', async () => {
+        // Битрикс отдаёт только поля из select (ключи camelCase).
+        const answer: Record<string, string | null> = {
+            id: '7',
+            groupId: String(GROUP),
+            responsibleId: '12',
+            status: '5',
+            subStatus: '5',
+            createdDate: '2026-12-01T10:00:00+03:00',
+            deadline: '2026-12-20T18:00:00+03:00',
+            closedDate: '2026-12-19T12:00:00+03:00',
+            changedDate: '2026-12-19T12:00:00+03:00',
+        };
+        const upper = (key: string): string =>
+            key.replace(/[A-Z]/g, letter => `_${letter}`).toUpperCase();
+        const selects: string[][] = [];
+        const bitrix = {
+            task: {
+                getList: (_filter?: unknown, select: string[] = []) => {
+                    selects.push(select);
+                    const task = Object.fromEntries(
+                        Object.entries(answer).filter(([key]) =>
+                            select.includes(upper(key)),
+                        ),
+                    );
+                    return Promise.resolve({ result: { tasks: [task] } });
+                },
+            },
+        };
+        const reader = new KpiTaskStoreReader(bitrix, MSK);
+        const pages: KpiTaskStorePage[] = [];
+        const walk = await reader.walk(
+            {},
+            page => {
+                pages.push(page);
+                return Promise.resolve();
+            },
+            10,
+        );
+        expect(selects[0]).toEqual(
+            expect.arrayContaining(['REAL_STATUS', 'STATUS']),
+        );
+        expect(selects[0]).not.toEqual(
+            expect.arrayContaining(['TITLE', 'DESCRIPTION', 'UF_CRM_TASK']),
+        );
+        expect(walk.skipped).toBe(0);
+        expect(pages[0].rows).toEqual([
+            expect.objectContaining({ taskId: 7, status: 5 }),
+        ]);
+    });
+
     it('проверка ответа (лимит времени метода) — на каждую страницу; пауза — между страницами', async () => {
         const bitrix = new FakeTaskBitrix(rawTasks(60));
         const onResponse = jest.fn(() => Promise.resolve());

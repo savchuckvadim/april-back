@@ -1,4 +1,5 @@
 import {
+    isDeltaCursorLost,
     isDeltaDue,
     minuteSlot,
     nightlyPassKind,
@@ -45,17 +46,39 @@ describe('nightlyPassKind (что делать ночью)', () => {
         ).toBe('open-reload');
     });
 
-    it('днём дочитка упёрлась в предохранитель — ночью полная (курсор отстал)', () => {
-        const overflowed = syncState({
-            status: 'error',
-            error: 'дочитка упёрлась в предохранитель страниц (100 страниц) — курсор не сдвинут',
-        });
-        expect(nightlyPassKind(overflowed, THURSDAY, NOW)).toBe('full-reload');
+    it('днём дочитка упёрлась в предохранитель (курсор сброшен) — ночью полная, даже если последняя ошибка уже другая или статус ok', () => {
+        const lost = (patch = {}) =>
+            syncState({ cursorChangedAt: null, ...patch });
+        expect(nightlyPassKind(lost(), THURSDAY, NOW)).toBe('full-reload');
+        expect(
+            nightlyPassKind(
+                lost({ status: 'error', error: 'OPERATION_TIME_LIMIT' }),
+                THURSDAY,
+                NOW,
+            ),
+        ).toBe('full-reload');
+        // Кнопка «открытые» в админке поставила ok — метка всё равно жива.
+        expect(
+            nightlyPassKind(lost({ status: 'ok', error: null }), THURSDAY, NOW),
+        ).toBe('full-reload');
         const otherError = syncState({
             status: 'error',
             error: 'Битрикс: таймаут',
         });
         expect(nightlyPassKind(otherError, THURSDAY, NOW)).toBe('open-reload');
+    });
+
+    it('«курсор отстал» — только при полной загрузке без курсора', () => {
+        expect(isDeltaCursorLost(syncState({ cursorChangedAt: null }))).toBe(
+            true,
+        );
+        expect(isDeltaCursorLost(syncState())).toBe(false);
+        expect(
+            isDeltaCursorLost(
+                syncState({ fullLoadedAt: null, cursorChangedAt: null }),
+            ),
+        ).toBe(false);
+        expect(isDeltaCursorLost(null)).toBe(false);
     });
 });
 
@@ -75,6 +98,30 @@ describe('resolvePassKind и passSkipReason (решение воркера)', ()
             'open-reload',
         );
         expect(resolvePassKind('delta', changed, GROUP, true)).toBe('delta');
+        const lost = syncState({ cursorChangedAt: null });
+        expect(resolvePassKind('open-reload', lost, GROUP, true)).toBe(
+            'full-reload',
+        );
+        expect(resolvePassKind('open-reload', lost, GROUP, false)).toBe(
+            'open-reload',
+        );
+    });
+
+    it('курсор отстал — дочитка (по расписанию и на входе) пропускается до полной перечитки', () => {
+        expect(
+            passSkipReason(
+                'delta',
+                syncState({ cursorChangedAt: null }),
+                GROUP,
+            ),
+        ).toContain('курсор сброшен — дочитка не делается до полной перечитки');
+        expect(
+            passSkipReason(
+                'full-reload',
+                syncState({ cursorChangedAt: null }),
+                GROUP,
+            ),
+        ).toBeNull();
     });
 
     it('дочитка без полной загрузки или при смене группы — пропуск с причиной; перечитки — всегда', () => {
@@ -95,36 +142,36 @@ describe('isDeltaDue (пора ли дочитка по интервалу)', ()
     const minutesAgo = (minutes: number): Date =>
         new Date(at.getTime() - minutes * 60_000);
 
-    it('прошёл интервал с последней попытки — пора; моложе — нет', () => {
-        const sync = syncState({
-            deltaAt: minutesAgo(16),
-            updatedAt: minutesAgo(16),
-        });
-        expect(isDeltaDue(sync, 15, at)).toBe(true);
-        expect(isDeltaDue(sync, 30, at)).toBe(false);
+    it('с прошлой дочитки по расписанию прошёл интервал — пора; меньше — нет', () => {
+        expect(isDeltaDue(syncState(), 15, at, minutesAgo(16))).toBe(true);
+        expect(isDeltaDue(syncState(), 30, at, minutesAgo(16))).toBe(false);
     });
 
-    it('неудачная попытка тоже попытка: свежий updated_at при старом delta_at — не пора', () => {
+    it('дочитки на входе (свежие delta_at и updated_at) дочитку по расписанию не отодвигают', () => {
         const sync = syncState({
-            deltaAt: minutesAgo(90),
-            updatedAt: minutesAgo(3),
+            deltaAt: minutesAgo(1),
+            updatedAt: minutesAgo(1),
         });
-        expect(isDeltaDue(sync, 15, at)).toBe(false);
+        expect(isDeltaDue(sync, 15, at, minutesAgo(16))).toBe(true);
     });
 
-    it('без полной загрузки дочитки по расписанию нет', () => {
-        expect(isDeltaDue(null, 15, at)).toBe(false);
-        expect(isDeltaDue(syncState({ fullLoadedAt: null }), 15, at)).toBe(
-            false,
-        );
+    it('метки расписания нет (первый тик, Redis очищен) — пора', () => {
+        expect(isDeltaDue(syncState(), 15, at, null)).toBe(true);
+    });
+
+    it('без полной загрузки или с отставшим курсором дочитки по расписанию нет', () => {
+        expect(isDeltaDue(null, 15, at, null)).toBe(false);
+        expect(
+            isDeltaDue(syncState({ fullLoadedAt: null }), 15, at, null),
+        ).toBe(false);
+        expect(
+            isDeltaDue(syncState({ cursorChangedAt: null }), 15, at, null),
+        ).toBe(false);
     });
 
     it('тик пришёл на несколько секунд раньше интервала — всё равно пора', () => {
-        const sync = syncState({
-            deltaAt: new Date(at.getTime() - 15 * 60_000 + 5_000),
-            updatedAt: new Date(at.getTime() - 15 * 60_000 + 5_000),
-        });
-        expect(isDeltaDue(sync, 15, at)).toBe(true);
+        const last = new Date(at.getTime() - 15 * 60_000 + 5_000);
+        expect(isDeltaDue(syncState(), 15, at, last)).toBe(true);
     });
 
     it('слот — минута тика (UTC)', () => {

@@ -54,6 +54,8 @@ export interface KpiTaskStorePassOptions {
     upgradeOpenToFull?: boolean;
     /** После удачного прохода, уже без замка; сбой не роняет проход. */
     afterDone?: (after: KpiTaskStoreAfterPass) => Promise<void>;
+    /** Короткая дочитка на входе: свой малый предел страниц (упёрлась — «не удалась»). */
+    entryPageCap?: number;
     pagePauseMs?: number;
     now?: () => Date;
 }
@@ -194,6 +196,9 @@ export class KpiTaskStorePassService {
                 reader,
                 startedAt,
                 now,
+                ...(options.entryPageCap !== undefined
+                    ? { entryPageCap: options.entryPageCap }
+                    : {}),
             });
             return await this.finish({
                 target,
@@ -212,7 +217,11 @@ export class KpiTaskStorePassService {
         }
     }
 
-    /** Итог прохода — в строку состояния (число строк, отметки или текст причины) и журнал. */
+    /**
+     * Итог прохода — в строку состояния (число строк, отметки или текст
+     * причины; дочитка, упёршаяся в предохранитель, сбрасывает курсор) и
+     * журнал.
+     */
     private async finish(finish: PassFinish): Promise<KpiTaskStorePassResult> {
         const { target, kind, sync, report, now } = finish;
         const { domain, portalId } = target;
@@ -232,6 +241,7 @@ export class KpiTaskStorePassService {
                     status: KPI_TASK_SYNC_STATUS.error,
                     error: report.failure,
                     rowsCount,
+                    ...(report.cursorLost ? { cursorChangedAt: null } : {}),
                 },
                 now(),
             );

@@ -3,6 +3,7 @@ import {
     KPI_TASK_STORE_RELOAD_MAX_PAGES,
 } from '../constants/task-store.const';
 import { fullReloadFilter } from '../lib/task-store-filters.util';
+import { unparsedRowsFailure } from '../lib/task-store-pass.util';
 import type {
     KpiTaskStoreFacts,
     KpiTaskStorePass,
@@ -17,8 +18,11 @@ import { KpiTaskStoreWriteBuffer } from '../lib/task-store-write-buffer';
  * ходу, увиденные id — в памяти. Только после УСПЕШНОГО прохода удаляются
  * строки портала, которых не было (и строки чужой группы); сбой или
  * предохранитель посередине ничего не удаляют. Пустая выгрузка при
- * непустой базе — ошибка (сбойная выгрузка не стирает хранилище).
- * Курсор — момент НАЧАЛА прохода минус запас. Не Injectable.
+ * непустой базе и строки ответа без номера или статуса — ошибка (сбойная
+ * выгрузка не стирает хранилище: неразобранная задача иначе ушла бы в
+ * «пропавшие»). Курсор — момент НАЧАЛА прохода минус запас; база полная на
+ * момент начала прохода (delta_at) — правки задач, которые проход уже
+ * миновал, подберёт ближайшая дочитка. Не Injectable.
  */
 export class KpiTaskStoreFullPass implements KpiTaskStorePass {
     constructor(private readonly facts: KpiTaskStoreFacts) {}
@@ -62,6 +66,15 @@ export class KpiTaskStoreFullPass implements KpiTaskStorePass {
                     'страниц — строки хранилища не удалены',
             };
         }
+        if (walk.skipped > 0) {
+            return {
+                ...partial,
+                failure: unparsedRowsFailure(
+                    walk.skipped,
+                    'полная перечитка не удалила ни одной строки',
+                ),
+            };
+        }
         if (!seen.size && stored > 0) {
             return {
                 ...partial,
@@ -85,6 +98,10 @@ export class KpiTaskStoreFullPass implements KpiTaskStorePass {
                 ),
                 fullLoadedAt: end,
                 openReloadedAt: end,
+                // Свежесть базы — начало прохода, не конец: ранние id
+                // прочитаны в начале (потребитель с базой старше 2 мин сам
+                // дочитает правки, сделанные во время прохода).
+                deltaAt: startedAt,
             },
         };
     }

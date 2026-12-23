@@ -22,6 +22,7 @@ const END = new Date('2026-12-23T06:15:02Z');
 const contextOf = (
     bitrix: FakeTaskBitrix,
     sync: KpiTaskSyncState = syncState({ cursorChangedAt: CURSOR }),
+    entryPageCap?: number,
 ): KpiTaskStorePassContext => ({
     domain: DOMAIN,
     portalId: 1n,
@@ -30,6 +31,7 @@ const contextOf = (
     reader: new KpiTaskStoreReader(bitrix, ETimeZone.EUROPE_MOSCOW),
     startedAt: STARTED,
     now: () => END,
+    ...(entryPageCap !== undefined ? { entryPageCap } : {}),
 });
 
 describe('KpiTaskStoreDeltaPass (дочитка по CHANGED_DATE)', () => {
@@ -98,7 +100,7 @@ describe('KpiTaskStoreDeltaPass (дочитка по CHANGED_DATE)', () => {
         expect(report.marks.cursorChangedAt).toEqual(STARTED);
     });
 
-    it('предохранитель 100 страниц: упёрлись — курсор НЕ сдвинут, понятная причина, записанное остаётся', async () => {
+    it('предохранитель 100 страниц (фон): упёрлись — курсор СБРОШЕН («курсор отстал»), понятная причина, записанное остаётся', async () => {
         const changed = '2026-12-23T09:10:00+03:00';
         const facts = new MemoryFacts();
         const bitrix = new FakeTaskBitrix(
@@ -109,9 +111,47 @@ describe('KpiTaskStoreDeltaPass (дочитка по CHANGED_DATE)', () => {
         );
         expect(bitrix.calls).toHaveLength(100);
         expect(report.marks).toEqual({});
+        expect(report.cursorLost).toBe(true);
         expect(report.failure).toMatch(
-            /^дочитка упёрлась в предохранитель страниц.*курсор не сдвинут/,
+            /^дочитка упёрлась в предохранитель страниц /,
+        );
+        expect(report.failure).toContain(
+            'курсор (был 2026-12-23T06:00:00.000Z) сброшен: до полной перечитки дочиток нет',
         );
         expect(facts.rows.size).toBe(5000);
+    });
+
+    it('дочитка на входе — свой малый предел страниц: упёрлась — «не удалась», курсор НЕ сброшен (дочитает фон)', async () => {
+        const changed = '2026-12-23T09:10:00+03:00';
+        const bitrix = new FakeTaskBitrix(
+            rawTasks(20 * 50 + 1, () => ({ changedDate: changed })),
+        );
+        const report = await new KpiTaskStoreDeltaPass(new MemoryFacts()).run(
+            contextOf(bitrix, undefined, 20),
+        );
+        expect(bitrix.calls).toHaveLength(20);
+        expect(report.marks).toEqual({});
+        expect(report.cursorLost).toBeUndefined();
+        expect(report.failure).toContain(
+            'на входе (20 страниц, изменено больше 1000 задач) — курсор не сдвинут, дочитает фон',
+        );
+    });
+
+    it('строка ответа с неразобранным статусом — «ошибка», курсор не сдвинут (правку не теряем)', async () => {
+        const report = await new KpiTaskStoreDeltaPass(new MemoryFacts()).run(
+            contextOf(
+                new FakeTaskBitrix([
+                    rawTask(40, {
+                        realStatus: '',
+                        changedDate: '2026-12-23T09:10:00+03:00',
+                    }),
+                ]),
+            ),
+        );
+        expect(report.marks).toEqual({});
+        expect(report.cursorLost).toBeUndefined();
+        expect(report.failure).toBe(
+            'у 1 строк ответа Битрикса не разобран номер или статус задачи — курсор не сдвинут',
+        );
     });
 });

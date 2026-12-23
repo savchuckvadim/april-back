@@ -28,6 +28,7 @@ import {
     minuteSlot,
     nightlyPassKind,
 } from '../lib/task-store-plan.util';
+import { KpiTaskStoreScheduleMarkService } from './task-store-schedule-mark.service';
 
 /** Местное время портала внутри грубого окна дня (без Битрикса). */
 const inDayWindow = (domain: string, now: Date): boolean => {
@@ -42,12 +43,14 @@ const inDayWindow = (domain: string, now: Date): boolean => {
  * Расписание хранилища задач (тик раз в минуту, порталы с режимом не
  * «Выключено», по одному; работа — в воркере очереди):
  *  - ночь, 03:30 по поясу портала: полная перечитка (нет полной, ночь на
- *    воскресенье, полная старше 7 суток, дочитка упёрлась в предохранитель;
- *    смену группы видит воркер) или перечитка открытых; jobId — портал +
- *    местная дата, повторный тик не ставит и не пишет в журнал;
- *  - день: есть полная загрузка, с последней попытки прошёл интервал
- *    портала, рабочее время портала или час до его начала — дочитка;
- *    jobId — портал + минута, поверх ждущего прохода портала не ставится.
+ *    воскресенье, полная старше 7 суток, курсор дочитки отстал; смену
+ *    группы видит воркер) или перечитка открытых; jobId — портал + местная
+ *    дата, повторный тик не ставит и не пишет в журнал;
+ *  - день: есть полная загрузка, курсор не отстал, с прошлой дочитки по
+ *    расписанию (метка в Redis, дочитки на входе её не трогают) прошёл
+ *    интервал портала, рабочее время портала или час до его начала —
+ *    дочитка; jobId — портал + минута, поверх ждущего прохода портала не
+ *    ставится.
  * Первая загрузка — только ночью (или кнопкой в админке). Без
  * bitrix-состояния: календарь портала — через PortalWorkingHoursService.
  */
@@ -61,6 +64,7 @@ export class KpiTaskStoreScheduleService {
         private readonly syncs: KpiTaskSyncRepository,
         private readonly workingHours: PortalWorkingHoursService,
         private readonly jobs: KpiTaskStoreJobsService,
+        private readonly marks: KpiTaskStoreScheduleMarkService,
     ) {}
 
     /** Ставит проходы порталам, которым пора; возвращает jobId. */
@@ -103,7 +107,10 @@ export class KpiTaskStoreScheduleService {
                 slot: night.date,
             });
         }
-        if (!isDeltaDue(sync, portal.refreshIntervalMin, now)) return null;
+        const lastScheduled = await this.marks.lastScheduledDelta(domain);
+        if (!isDeltaDue(sync, portal.refreshIntervalMin, now, lastScheduled)) {
+            return null;
+        }
         if (!inDayWindow(domain, now)) return null;
         if (!(await this.isActive(domain, now))) return null;
         if (await this.jobs.hasPendingJob(domain)) return null;

@@ -85,6 +85,42 @@ describe('KpiTaskStoreOpenPass (ночная перечитка открытых
         expect(report.marks).toEqual({ openReloadedAt: END });
     });
 
+    it('в проходе строка с неразобранным статусом — «ошибка»: пропавшие не дочитываются и не удаляются', async () => {
+        const facts = new MemoryFacts([factRow(2), factRow(4)]);
+        const bitrix = new FakeTaskBitrix([
+            rawTask(1),
+            rawTask(2, { realStatus: '' }),
+        ]);
+        const report = await new KpiTaskStoreOpenPass(facts).run(
+            contextOf(bitrix),
+        );
+        expect(report.failure).toContain(
+            'у 1 строк ответа Битрикса не разобран номер или статус задачи',
+        );
+        expect(report.marks).toEqual({});
+        expect(report.deleted).toBe(0);
+        expect(bitrix.calls.some(call => Array.isArray(call['ID']))).toBe(
+            false,
+        );
+        expect(facts.rows.has(2)).toBe(true);
+        expect(facts.rows.has(4)).toBe(true);
+    });
+
+    it('пропавшая открытая пришла по номеру с неразобранным статусом — «ошибка», ничего не удалено', async () => {
+        const facts = new MemoryFacts([factRow(2), factRow(4)]);
+        const bitrix = new FakeTaskBitrix([
+            rawTask(1),
+            rawTask(2, { groupId: '7', realStatus: '' }),
+        ]);
+        const report = await new KpiTaskStoreOpenPass(facts).run(
+            contextOf(bitrix),
+        );
+        expect(report.failure).toContain('пропавшие открытые не удалены');
+        expect(report.marks).toEqual({});
+        expect(facts.rows.has(2)).toBe(true);
+        expect(facts.rows.has(4)).toBe(true);
+    });
+
     it('сбой посередине — пропавшие не дочитываются и не удаляются', async () => {
         const facts = new MemoryFacts([factRow(900)]);
         const bitrix = new FakeTaskBitrix(

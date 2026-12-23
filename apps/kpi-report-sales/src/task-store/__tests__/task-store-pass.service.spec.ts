@@ -281,6 +281,86 @@ describe('KpiTaskStorePassService (проход портала: замок, ст
         expect(error).not.toHaveBeenCalled();
     });
 
+    it('дочитка по расписанию упёрлась в 100 страниц — error с причиной и СБРОШЕННЫМ курсором (метка «курсор отстал»)', async () => {
+        const changed = '2026-12-23T09:10:00+03:00';
+        const { service, syncs, bitrix } = setup({
+            tasks: rawTasks(100 * 50 + 1, () => ({ changedDate: changed })),
+        });
+        const result = await service.run(DOMAIN, 'delta', {
+            waitForLimit: true,
+            now,
+        });
+        expect(result.outcome).toBe('error');
+        expect(bitrix.calls).toHaveLength(100);
+        expect(syncs.write).toHaveBeenCalledWith(
+            1n,
+            {
+                status: 'error',
+                error: expect.stringContaining(
+                    'дочитка упёрлась в предохранитель страниц',
+                ) as unknown,
+                rowsCount: 5000,
+                cursorChangedAt: null,
+            },
+            NOW,
+        );
+    });
+
+    it('курсор отстал — следующая дочитка (по расписанию или на входе) пропускается без Битрикса и без записи в строку', async () => {
+        const { service, syncs, bitrix } = setup({
+            sync: syncState({ cursorChangedAt: null, status: 'error' }),
+            tasks: rawTasks(3),
+        });
+        const result = await service.run(DOMAIN, 'delta', {
+            waitForLimit: false,
+            now,
+        });
+        expect(result.outcome).toBe('skipped');
+        expect(result.reason).toContain('курсор сброшен');
+        expect(bitrix.calls).toHaveLength(0);
+        expect(syncs.markLoading).not.toHaveBeenCalled();
+    });
+
+    it('дочитка на входе — свой предел страниц: упёрлась — error, курсор НЕ сброшен', async () => {
+        const changed = '2026-12-23T09:10:00+03:00';
+        const { service, syncs, bitrix } = setup({
+            tasks: rawTasks(20 * 50 + 1, () => ({ changedDate: changed })),
+        });
+        const result = await service.run(DOMAIN, 'delta', {
+            waitForLimit: false,
+            entryPageCap: 20,
+            now,
+        });
+        expect(result.outcome).toBe('error');
+        expect(bitrix.calls).toHaveLength(20);
+        expect(syncs.write).toHaveBeenCalledWith(
+            1n,
+            {
+                status: 'error',
+                error: expect.stringContaining('дочитает фон') as unknown,
+                rowsCount: 1000,
+            },
+            NOW,
+        );
+    });
+
+    it('дочитка — тоже под защитой лимита времени метода (без ожидания): «повторить позже», без тревоги', async () => {
+        const { service, bitrix } = setup({
+            tasks: [rawTask(5, { changedDate: '2026-12-23T09:10:00+03:00' })],
+        });
+        bitrix.time = {
+            operating: 400,
+            operating_reset_at: NOW.getTime() / 1000 + 60,
+        };
+        const result = await service.run(DOMAIN, 'delta', {
+            waitForLimit: true,
+            now,
+        });
+        expect(result.outcome).toBe('error');
+        expect(result.reason).toContain('повторить позже');
+        expect(error).not.toHaveBeenCalled();
+    });
+
     it('после удачного прохода — работа тем же инстансом уже без замка; её сбой проход не роняет', async () => {
         const { service, bitrix, locks } = setup();
         const order: string[] = [];

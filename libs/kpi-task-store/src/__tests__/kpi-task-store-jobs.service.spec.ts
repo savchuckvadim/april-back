@@ -1,4 +1,4 @@
-import { NotFoundException } from '@nestjs/common';
+import { Logger, NotFoundException } from '@nestjs/common';
 import { JobNames, QueueNames } from '@lib/queue';
 import {
     KPI_TASK_STORE_JOB_OPTIONS,
@@ -154,6 +154,34 @@ describe('KpiTaskStoreJobsService.enqueue и jobId', () => {
             jobId,
             KPI_TASK_STORE_JOB_OPTIONS,
         );
+    });
+
+    it('постановка дочитки по расписанию — строкой debug (каждый интервал у каждого портала), ночь и кнопка — log', async () => {
+        const log = jest.spyOn(Logger.prototype, 'log').mockImplementation();
+        const debug = jest
+            .spyOn(Logger.prototype, 'debug')
+            .mockImplementation();
+        const { service } = setup();
+        await service.enqueue({
+            kind: 'delta',
+            domain: DOMAIN,
+            trigger: 'schedule',
+            slot: '2026-12-23T09:15',
+        });
+        expect(debug).toHaveBeenCalledWith(
+            expect.stringContaining('delta (schedule) →'),
+        );
+        expect(log).not.toHaveBeenCalled();
+        await service.enqueue({
+            kind: 'open-reload',
+            domain: DOMAIN,
+            trigger: 'nightly',
+            slot: '2026-12-24',
+        });
+        expect(log).toHaveBeenCalledWith(
+            expect.stringContaining('open-reload (nightly) →'),
+        );
+        jest.restoreAllMocks();
     });
 
     it('ночь — один jobId на портал и местную дату, какой бы проход ни выбрал тик', () => {

@@ -1,5 +1,6 @@
 import { KPI_TASK_STORE_RELOAD_MAX_PAGES } from '../constants/task-store.const';
 import { openReloadFilter } from '../lib/task-store-filters.util';
+import { unparsedRowsFailure } from '../lib/task-store-pass.util';
 import type {
     KpiTaskStoreFacts,
     KpiTaskStorePass,
@@ -14,7 +15,9 @@ import { KpiTaskStoreWriteBuffer } from '../lib/task-store-write-buffer';
  * прохода — строки, которые в базе открыты, но в проходе не встретились
  * (закрылись, удалены, ушли из группы), дочитываются по номерам без
  * фильтра группы: нашлась в группе — upsert, не нашлась или в другой
- * группе — удалить. Курсор дочитки не трогаем. Не Injectable.
+ * группе — удалить. Строки ответа без номера или статуса — сбой прохода
+ * без удалений (неразобранная задача иначе ушла бы в «пропавшие»). Курсор
+ * дочитки не трогаем. Не Injectable.
  */
 export class KpiTaskStoreOpenPass implements KpiTaskStorePass {
     constructor(private readonly facts: KpiTaskStoreFacts) {}
@@ -40,17 +43,28 @@ export class KpiTaskStoreOpenPass implements KpiTaskStorePass {
             },
             KPI_TASK_STORE_RELOAD_MAX_PAGES,
         );
+        const failed = (failure: string): KpiTaskStorePassReport => ({
+            read,
+            written: buffer.written,
+            deleted: 0,
+            marks: {},
+            failure,
+        });
         if (!walk.complete) {
             await buffer.flush();
-            return {
-                read,
-                written: buffer.written,
-                deleted: 0,
-                marks: {},
-                failure:
-                    `перечитка открытых упёрлась в предохранитель ${KPI_TASK_STORE_RELOAD_MAX_PAGES} ` +
+            return failed(
+                `перечитка открытых упёрлась в предохранитель ${KPI_TASK_STORE_RELOAD_MAX_PAGES} ` +
                     'страниц — пропавшие открытые не дочитаны',
-            };
+            );
+        }
+        if (walk.skipped > 0) {
+            await buffer.flush();
+            return failed(
+                unparsedRowsFailure(
+                    walk.skipped,
+                    'пропавшие открытые не дочитаны, строки не удалены',
+                ),
+            );
         }
         const missing = (await this.facts.listOpenTaskIds(portalId)).filter(
             id => !seen.has(id),
@@ -60,6 +74,14 @@ export class KpiTaskStoreOpenPass implements KpiTaskStorePass {
         const stillOwn = found.rows.filter(row => row.groupId === groupId);
         await buffer.add(stillOwn);
         await buffer.flush();
+        if (found.skipped > 0) {
+            return failed(
+                unparsedRowsFailure(
+                    found.skipped,
+                    'пропавшие открытые не удалены',
+                ),
+            );
+        }
         const kept = new Set(stillOwn.map(row => row.taskId));
         const deleted = await this.facts.deleteByTaskIds(
             portalId,

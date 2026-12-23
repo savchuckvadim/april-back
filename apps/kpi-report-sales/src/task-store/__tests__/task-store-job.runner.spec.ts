@@ -73,14 +73,20 @@ const setup = (options: SetupOptions = {}) => {
     };
     const jobs = { enqueue: jest.fn(() => Promise.resolve('retry-job')) };
     const warmUp = { warm: jest.fn(() => Promise.resolve(null)) };
+    const marks = {
+        markScheduledDelta: jest.fn<Promise<void>, [string, Date]>(() =>
+            Promise.resolve(),
+        ),
+    };
     const runner = new KpiTaskStoreJobRunner(
         settings as never,
         lane as never,
         passes as never,
         jobs as never,
         warmUp as never,
+        marks as never,
     );
-    return { runner, settings, lane, passes, jobs, warmUp, seen };
+    return { runner, settings, lane, passes, jobs, warmUp, seen, marks };
 };
 
 const optionsOf = (
@@ -136,6 +142,39 @@ describe('KpiTaskStoreJobRunner (джоба очереди: режим, поло
         });
         expect(passes.run).not.toHaveBeenCalled();
         expect(jobs.enqueue).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ['удачная', passResult('done')],
+        ['упавшая', passResult('error', 'Битрикс: таймаут')],
+        [
+            'пропущенная (сменилась группа)',
+            passResult('skipped', 'сменилась группа обзвона (41 → 89)'),
+        ],
+    ])(
+        'дочитка по расписанию %s — метка расписания поставлена (интервал до следующей — от неё)',
+        async (_name, pass) => {
+            const { runner, marks } = setup({ pass });
+            await runner.run(DELTA);
+            expect(marks.markScheduledDelta).toHaveBeenCalledWith(
+                DOMAIN,
+                expect.any(Date),
+            );
+        },
+    );
+
+    it('метку расписания не ставят: полоса или замок заняты (следующий тик), ночь и кнопка', async () => {
+        const busy = setup({ laneBusy: true });
+        await busy.runner.run(DELTA);
+        const locked = setup({ pass: passResult('locked', 'замок занят') });
+        await locked.runner.run(DELTA);
+        const night = setup();
+        await night.runner.run(NIGHT);
+        const admin = setup();
+        await admin.runner.run(ADMIN);
+        for (const { marks } of [busy, locked, night, admin]) {
+            expect(marks.markScheduledDelta).not.toHaveBeenCalled();
+        }
     });
 
     it('полоса занята ночью — повтор отложенной джобой через минуту (попытка 1)', async () => {

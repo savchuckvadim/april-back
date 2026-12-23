@@ -3,6 +3,7 @@ import { runAsInteractive } from '@lib/core/call-context';
 import { KPI_TASK_STORE_JOB_KIND } from '@lib/kpi-task-store';
 import {
     KPI_TASK_STORE_ENTRY_CALL_SOURCE,
+    KPI_TASK_STORE_ENTRY_DELTA_MAX_PAGES,
     KPI_TASK_STORE_ENTRY_LOCK_POLL_MS,
     KPI_TASK_STORE_ENTRY_LOCK_WAIT_MS,
     KPI_TASK_STORE_ENTRY_WAIT_MS,
@@ -37,8 +38,10 @@ const timeoutResult = (waitMs: number): KpiTaskStoreEntryDelta => ({
  * дочитка — ждём её, идёт перечитка — сразу «не удалось»). Одна на процесс
  * и портал: отчёт, дайджест и лист, пришедшие разом, делят один полёт.
  * Вызывающий ждёт не дольше 15 с; полёт, не уложившийся в срок, доходит
- * сам (замок снимется в конце). Решение «можно ли брать базу» — у
- * потребителя. @Injectable без bitrix-состояния.
+ * сам (замок снимется в конце), но не дальше своего малого предела страниц
+ * (20): изменений больше — «не удалась», дочитает фон, а полёт не читает
+ * портал минутами рядом с прежним путём потребителя. Решение «можно ли
+ * брать базу» — у потребителя. @Injectable без bitrix-состояния.
  */
 @Injectable()
 export class KpiTaskStoreEntryDeltaService {
@@ -75,6 +78,7 @@ export class KpiTaskStoreEntryDeltaService {
         const flight = runAsInteractive(KPI_TASK_STORE_ENTRY_CALL_SOURCE, () =>
             this.passes.run(domain, KPI_TASK_STORE_JOB_KIND.delta, {
                 waitForLimit: false,
+                entryPageCap: KPI_TASK_STORE_ENTRY_DELTA_MAX_PAGES,
                 lockWait: {
                     waitMs: KPI_TASK_STORE_ENTRY_LOCK_WAIT_MS,
                     pollMs: KPI_TASK_STORE_ENTRY_LOCK_POLL_MS,
