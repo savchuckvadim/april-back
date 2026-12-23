@@ -2,6 +2,10 @@
  * Строка `tasks.task.list` (ответ camelCase, select дайджеста) → кандидат
  * дня; событие `tasks.task.history.list` → событие линии. Чистые функции.
  */
+import {
+    isKpiTaskClosedStatus,
+    type KpiTaskFactRow,
+} from '@lib/kpi-task-store';
 import { parseBitrixField, type ETimeZone } from '@lib/shared/lib/date';
 import { reportTaskRowOf } from '../../report';
 import {
@@ -59,6 +63,30 @@ export function digestTaskCandidateOf(
         closedAt: base.closed ? (base.closedAt ?? changedAt) : null,
         closed: base.closed,
         crm: crmOf(row['ufCrmTask'] ?? row['UF_CRM_TASK']),
+    };
+}
+
+/**
+ * Строка хранилища задач → кандидат дня тем же правилом, что строка
+ * Битрикса (`digestTaskCandidateOf`): закрыта без даты закрытия — момент
+ * последнего изменения, у открытой даты закрытия нет. Названий и привязок
+ * CRM в базе нет (тексты клиента не храним): title — '', crm — пусто.
+ */
+export function digestTaskCandidateOfFact(
+    row: KpiTaskFactRow,
+): DigestTaskCandidate {
+    const closed = isKpiTaskClosedStatus(row.status);
+    const changedAt = row.changedAt?.getTime() ?? null;
+    return {
+        id: row.taskId,
+        responsibleId: row.responsibleId ?? 0,
+        title: '',
+        createdAt: row.createdAt?.getTime() ?? null,
+        changedAt,
+        deadlineAt: row.deadlineAt?.getTime() ?? null,
+        closedAt: closed ? (row.closedAt?.getTime() ?? changedAt) : null,
+        closed,
+        crm: [],
     };
 }
 
