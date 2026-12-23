@@ -1,6 +1,8 @@
 import type { AuthJwtPayload } from '@lib/auth';
 import {
-    APP_CACHE_FRAME_APPS,
+    APP_CACHE_FRAME_DATA_MAX_BYTES,
+    APP_CACHE_FRAME_FORBIDDEN_FIELDS,
+    APP_CACHE_FRAME_KEYS,
     type AppCacheFrameRejection,
 } from './app-cache-access.const';
 
@@ -29,12 +31,26 @@ const bitrixIdOf = (value: unknown): string | null => {
 const isPresent = (value: unknown): boolean =>
     value !== undefined && value !== null;
 
+/** Ключи личных настроек пространства; не пространство фрейма — null. */
+const frameKeysOf = (app: string | null): readonly string[] | null =>
+    app !== null && Object.hasOwn(APP_CACHE_FRAME_KEYS, app)
+        ? APP_CACHE_FRAME_KEYS[app]
+        : null;
+
+/** Размер `data` сериализованным JSON в байтах UTF-8 (тело пришло JSON-ом). */
+const dataBytes = (data: unknown): number =>
+    Buffer.byteLength(JSON.stringify(data) ?? '', 'utf8');
+
 /**
  * Сессия портала на ручках фрейма (entry, set, delete): запрос обязан
  * адресовать личную настройку владельца сессии. Тело сырое (guard идёт
  * раньше ValidationPipe), поэтому типы проверяются здесь же.
  *
- * null — можно; иначе причина отказа (тексты — APP_CACHE_FRAME_REJECTIONS).
+ * `id`: любой заданный, в том числе пустая строка, — адрес по id, сессии он
+ * не положен; null и отсутствие — «нет поля».
+ *
+ * null — можно; иначе причина отказа (тексты — APP_CACHE_FRAME_REJECTIONS;
+ * `dataTooLarge` отвечается 413, остальное — 403).
  */
 export function frameAccessRejection(
     session: AuthJwtPayload,
@@ -45,10 +61,10 @@ export function frameAccessRejection(
 
     if (isPresent(body.id)) return 'byId';
 
-    const app = textOf(body.app);
-    if (app === null || !APP_CACHE_FRAME_APPS.includes(app)) {
-        return 'foreignApp';
-    }
+    const keys = frameKeysOf(textOf(body.app));
+    if (keys === null) return 'foreignApp';
+    const key = textOf(body.key);
+    if (key === null || !keys.includes(key)) return 'foreignKey';
 
     const domain = textOf(body.domain);
     if (
@@ -62,6 +78,18 @@ export function frameAccessRejection(
     const user = bitrixIdOf(body.bxUserId);
     if (user === null || user === '0' || user !== sessionUser) {
         return 'userMismatch';
+    }
+
+    if (
+        APP_CACHE_FRAME_FORBIDDEN_FIELDS.some(field => isPresent(body[field]))
+    ) {
+        return 'serverFields';
+    }
+    if (
+        isPresent(body.data) &&
+        dataBytes(body.data) > APP_CACHE_FRAME_DATA_MAX_BYTES
+    ) {
+        return 'dataTooLarge';
     }
     return null;
 }

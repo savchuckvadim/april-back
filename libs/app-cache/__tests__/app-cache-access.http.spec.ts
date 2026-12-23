@@ -1,27 +1,36 @@
 import 'reflect-metadata';
 import { type INestApplication } from '@nestjs/common';
-import { Test } from '@nestjs/testing';
-import request from 'supertest';
-import type { App } from 'supertest/types';
-import { type AuthJwtPayload, AuthTokenService, Role } from '@lib/auth';
-import { createGlobalValidationPipe } from '@lib/core/bootstrap/global-validation-pipe';
-import { GlobalExceptionFilter } from '@lib/core/filters/global-exception.filter';
-import { ResponseInterceptor } from '@lib/core/interceptors/response.interceptor';
-import { APRIL_INTERNAL_KEY_HEADER } from '@lib/core/internal-key';
-import { AppCacheController } from '../controllers/app-cache.controller';
-import { AppCacheService } from '../services/app-cache.service';
-import { APP_CACHE_FRAME_REJECTIONS } from '../access/app-cache-access.const';
+import {
+    AUTH_OPTIONS,
+    type AuthJwtPayload,
+    AuthTokenService,
+    Role,
+} from '@lib/auth';
+import {
+    APP_CACHE_FRAME_DATA_MAX_BYTES,
+    APP_CACHE_FRAME_REJECTIONS,
+    type AppCacheFrameRejection,
+} from '../access/app-cache-access.const';
+import {
+    createAppCacheApp,
+    createServiceMock,
+    DOMAIN,
+    expectNothingCalled,
+    INTERNAL_KEY,
+    OTHER_DOMAIN,
+    OWN,
+    postTo,
+    resetServiceMock,
+    restoreEnv,
+    saveEnv,
+    USER,
+    type EnvSnapshot,
+} from './app-cache-access.fixture';
 
 /**
- * Ручки /app-cache/* через HTTP с настоящими фильтром, интерцептором и
- * ValidationPipe приложения. Токены подменены: строка Bearer → payload.
- * Сервис кэша — мок: проверяем, дошёл ли запрос до него.
+ * Правила доступа /app-cache/* через HTTP. Токены подменены: строка
+ * Bearer → payload (настоящая подпись — app-cache-access.real-token.spec).
  */
-const DOMAIN = 'april-garant.bitrix24.ru';
-const OTHER_DOMAIN = 'gsr.bitrix24.ru';
-const USER = '447';
-const INTERNAL_KEY = 'test-internal-key';
-
 const SESSION: AuthJwtPayload = {
     sub: `portal:${DOMAIN}:${USER}`,
     login: `${USER}@${DOMAIN}`,
@@ -38,39 +47,25 @@ const TOKENS: Record<string, AuthJwtPayload> = {
     service: { sub: 'bot', login: 'bot', role: Role.SERVICE },
 };
 
-const OWN = {
-    app: 'konstructor',
-    domain: DOMAIN,
-    key: 'document-provider',
-    bxUserId: 447,
-};
-
-const ENV_KEYS = [
-    'APRIL_INTERNAL_API_KEY',
-    'APRIL_INTERNAL_GUARD_MODE',
-    'PORTAL_SESSION_GUARD_MODE',
-    'AUTH_ENABLED',
-] as const;
+const ROUTES: Array<[string, Record<string, unknown>]> = [
+    ['list', { app: 'konstructor' }],
+    ['entry', OWN],
+    ['set', { ...OWN, data: { providerId: 'p1' } }],
+    ['delete', OWN],
+    ['reset', { app: 'airtime', domain: DOMAIN }],
+    ['purge-expired', {}],
+];
 
 describe('/app-cache: доступ', () => {
-    const service = {
-        list: jest.fn(),
-        getEntry: jest.fn(),
-        set: jest.fn(),
-        delete: jest.fn(),
-        deleteById: jest.fn(),
-        reset: jest.fn(),
-        purgeExpired: jest.fn(),
-    };
-    const savedEnv: Partial<Record<(typeof ENV_KEYS)[number], string>> = {};
+    const service = createServiceMock();
+    let env: EnvSnapshot;
     let app: INestApplication;
+    let post: ReturnType<typeof postTo>;
 
     beforeAll(async () => {
-        for (const key of ENV_KEYS) savedEnv[key] = process.env[key];
-        const moduleRef = await Test.createTestingModule({
-            controllers: [AppCacheController],
+        env = saveEnv();
+        ({ app } = await createAppCacheApp(service, {
             providers: [
-                { provide: AppCacheService, useValue: service },
                 {
                     provide: AuthTokenService,
                     useValue: {
@@ -81,77 +76,31 @@ describe('/app-cache: доступ', () => {
                         },
                     },
                 },
+                {
+                    provide: AUTH_OPTIONS,
+                    useValue: { jwt: { secret: 'unit-test-secret' } },
+                },
             ],
-        }).compile();
-        app = moduleRef.createNestApplication();
-        app.useGlobalInterceptors(new ResponseInterceptor());
-        app.useGlobalFilters(new GlobalExceptionFilter());
-        app.useGlobalPipes(createGlobalValidationPipe());
-        await app.init();
+        }));
+        post = postTo(app);
     });
 
     afterAll(async () => {
-        for (const key of ENV_KEYS) {
-            if (savedEnv[key] === undefined) delete process.env[key];
-            else process.env[key] = savedEnv[key];
-        }
+        restoreEnv(env);
         await app.close();
     });
 
     beforeEach(() => {
-        for (const key of ENV_KEYS) delete process.env[key];
         process.env.APRIL_INTERNAL_API_KEY = INTERNAL_KEY;
-        service.list.mockReset().mockResolvedValue({ items: [], total: 0 });
-        service.getEntry.mockReset().mockResolvedValue({ id: 'e1', data: {} });
-        service.set.mockReset().mockResolvedValue({
-            id: 'e1',
-            checksum: 'c',
-            expiredAt: null,
-        });
-        service.delete.mockReset().mockResolvedValue(true);
-        service.deleteById.mockReset().mockResolvedValue(true);
-        service.reset.mockReset().mockResolvedValue({
-            deletedDb: 0,
-            deletedRedis: 0,
-        });
-        service.purgeExpired.mockReset().mockResolvedValue(0);
+        resetServiceMock(service);
     });
-
-    const post = (
-        route: string,
-        body: Record<string, unknown>,
-        auth: { bearer?: string; key?: string } = {},
-    ) => {
-        const req = request(app.getHttpServer() as App).post(
-            `/app-cache/${route}`,
-        );
-        if (auth.bearer) req.set('Authorization', `Bearer ${auth.bearer}`);
-        if (auth.key !== undefined)
-            req.set(APRIL_INTERNAL_KEY_HEADER, auth.key);
-        return req.send(body);
-    };
-
-    const nothingCalled = () => {
-        for (const fn of Object.values(service)) {
-            expect(fn).not.toHaveBeenCalled();
-        }
-    };
-
-    const ROUTES: Array<[string, Record<string, unknown>]> = [
-        ['list', { app: 'konstructor' }],
-        ['entry', OWN],
-        ['set', { ...OWN, data: { providerId: 'p1' } }],
-        ['delete', OWN],
-        ['reset', { app: 'airtime', domain: DOMAIN }],
-        ['purge-expired', {}],
-    ];
 
     describe('без доступа', () => {
         it.each(ROUTES)('%s без токена и ключа — 401', async (route, body) => {
             const res = await post(route, body);
             expect(res.status).toBe(401);
             expect(res.body).toMatchObject({ resultCode: 1 });
-            nothingCalled();
+            expectNothingCalled(service);
         });
 
         it.each(ROUTES)(
@@ -159,17 +108,20 @@ describe('/app-cache: доступ', () => {
             async (route, body) => {
                 const res = await post(route, body, { bearer: 'forged' });
                 expect(res.status).toBe(401);
-                nothingCalled();
+                expectNothingCalled(service);
             },
         );
 
-        it('выключатели окружения ручки не открывают', async () => {
-            process.env.AUTH_ENABLED = 'false';
-            process.env.PORTAL_SESSION_GUARD_MODE = 'off';
-            process.env.APRIL_INTERNAL_GUARD_MODE = 'off';
-            const res = await post('entry', OWN);
+        it('пустой служебный ключ без Bearer — ключа нет, 401', async () => {
+            const res = await post('list', {}, { key: '' });
             expect(res.status).toBe(401);
-            nothingCalled();
+            expectNothingCalled(service);
+        });
+
+        it('Authorization без схемы Bearer — 401', async () => {
+            const res = await post('entry', OWN, { authorization: 'session' });
+            expect(res.status).toBe(401);
+            expectNothingCalled(service);
         });
     });
 
@@ -186,17 +138,20 @@ describe('/app-cache: доступ', () => {
             );
         });
 
-        it('пишет свою настройку', async () => {
-            const res = await post(
-                'set',
-                { ...OWN, data: { providerId: 'p1' } },
-                { bearer: 'session' },
-            );
-            expect(res.status).toBe(200);
-            expect(service.set).toHaveBeenCalledWith(
-                expect.objectContaining({ ...OWN, data: { providerId: 'p1' } }),
-            );
-        });
+        it.each(['document-provider', 'offer-pdf', 'composition-view'])(
+            'пишет свою настройку %s',
+            async key => {
+                const res = await post(
+                    'set',
+                    { ...OWN, key, data: { providerId: 'p1' } },
+                    { bearer: 'session' },
+                );
+                expect(res.status).toBe(200);
+                expect(service.set).toHaveBeenCalledWith(
+                    expect.objectContaining({ ...OWN, key }),
+                );
+            },
+        );
 
         it('удаляет свою настройку по адресу', async () => {
             const res = await post('delete', OWN, { bearer: 'session' });
@@ -222,13 +177,39 @@ describe('/app-cache: доступ', () => {
             expect(res.status).toBe(200);
         });
 
-        it.each<
-            [
-                string,
-                Record<string, unknown>,
-                keyof typeof APP_CACHE_FRAME_REJECTIONS,
-            ]
-        >([
+        it('схема bearer в нижнем регистре — своя настройка', async () => {
+            const res = await post('entry', OWN, {
+                authorization: 'bearer session',
+            });
+            expect(res.status).toBe(200);
+        });
+
+        it('id: null — «нет поля», адрес как обычно', async () => {
+            const res = await post(
+                'entry',
+                { ...OWN, id: null },
+                { bearer: 'session' },
+            );
+            expect(res.status).toBe(200);
+        });
+
+        it('служебные поля null — «нет поля»', async () => {
+            const res = await post(
+                'set',
+                {
+                    ...OWN,
+                    data: { providerId: 'p1' },
+                    ttlSeconds: null,
+                    group: null,
+                    tags: null,
+                    meta: null,
+                },
+                { bearer: 'session' },
+            );
+            expect(res.status).toBe(200);
+        });
+
+        it.each<[string, Record<string, unknown>, AppCacheFrameRejection]>([
             [
                 'чужой портал',
                 { ...OWN, domain: OTHER_DOMAIN },
@@ -258,16 +239,81 @@ describe('/app-cache: доступ', () => {
                 'userMismatch',
             ],
             ['чужое пространство', { ...OWN, app: 'airtime' }, 'foreignApp'],
+            [
+                'пространство-свойство Object',
+                { ...OWN, app: 'constructor' },
+                'foreignApp',
+            ],
             ['без пространства', { ...OWN, app: undefined }, 'foreignApp'],
+            [
+                'неизвестный ключ',
+                { ...OWN, key: 'composition-view-2' },
+                'foreignKey',
+            ],
+            ['ключ не строкой', { ...OWN, key: ['offer-pdf'] }, 'foreignKey'],
             ['по id', { id: 'e1' }, 'byId'],
             ['по id вместе с адресом', { ...OWN, id: 'e1' }, 'byId'],
+            ['id пустой строкой', { ...OWN, id: '' }, 'byId'],
         ])('entry: %s — 403', async (_name, body, reason) => {
             const res = await post('entry', body, { bearer: 'session' });
             expect(res.status).toBe(403);
             expect(res.body).toMatchObject({
                 message: APP_CACHE_FRAME_REJECTIONS[reason],
             });
-            nothingCalled();
+            expectNothingCalled(service);
+        });
+
+        it.each([
+            ['ttlSeconds', 60],
+            ['group', 'closed-sales'],
+            ['tags', ['x']],
+            ['meta', { a: 1 }],
+        ])('set с полем %s — 403', async (field, value) => {
+            const res = await post(
+                'set',
+                { ...OWN, data: { providerId: 'p1' }, [field]: value },
+                { bearer: 'session' },
+            );
+            expect(res.status).toBe(403);
+            expect(res.body).toMatchObject({
+                message: APP_CACHE_FRAME_REJECTIONS.serverFields,
+            });
+            expectNothingCalled(service);
+        });
+
+        it('set больше предела — 413', async () => {
+            const res = await post(
+                'set',
+                { ...OWN, data: 'x'.repeat(APP_CACHE_FRAME_DATA_MAX_BYTES) },
+                { bearer: 'session' },
+            );
+            expect(res.status).toBe(413);
+            expect(res.body).toMatchObject({
+                message: APP_CACHE_FRAME_REJECTIONS.dataTooLarge,
+            });
+            expectNothingCalled(service);
+        });
+
+        it('set ровно в предел — проходит', async () => {
+            // строка JSON — со своими кавычками
+            const data = 'x'.repeat(APP_CACHE_FRAME_DATA_MAX_BYTES - 2);
+            const res = await post(
+                'set',
+                { ...OWN, data },
+                { bearer: 'session' },
+            );
+            expect(res.status).toBe(200);
+        });
+
+        it('предел считается в байтах UTF-8', async () => {
+            // кириллица — 2 байта на знак: знаков вдвое меньше предела
+            const data = 'я'.repeat(APP_CACHE_FRAME_DATA_MAX_BYTES / 2);
+            const res = await post(
+                'set',
+                { ...OWN, data },
+                { bearer: 'session' },
+            );
+            expect(res.status).toBe(413);
         });
 
         it.each(['set', 'delete'])('%s чужого портала — 403', async route => {
@@ -277,7 +323,7 @@ describe('/app-cache: доступ', () => {
                 { bearer: 'session' },
             );
             expect(res.status).toBe(403);
-            nothingCalled();
+            expectNothingCalled(service);
         });
 
         it('delete по id — 403', async () => {
@@ -287,7 +333,7 @@ describe('/app-cache: доступ', () => {
                 { bearer: 'session' },
             );
             expect(res.status).toBe(403);
-            nothingCalled();
+            expectNothingCalled(service);
         });
 
         it('сессия без домена и пользователя — 403', async () => {
@@ -298,7 +344,7 @@ describe('/app-cache: доступ', () => {
             expect(res.body).toMatchObject({
                 message: APP_CACHE_FRAME_REJECTIONS.noSessionOwner,
             });
-            nothingCalled();
+            expectNothingCalled(service);
         });
 
         it.each([
@@ -308,7 +354,7 @@ describe('/app-cache: доступ', () => {
         ])('служебная ручка %s — 403', async (route, body) => {
             const res = await post(route, body, { bearer: 'session' });
             expect(res.status).toBe(403);
-            nothingCalled();
+            expectNothingCalled(service);
         });
     });
 
@@ -319,7 +365,7 @@ describe('/app-cache: доступ', () => {
             expect(res.body).toMatchObject({ resultCode: 0 });
         });
 
-        it('суперпользователь читает и удаляет по id', async () => {
+        it('суперпользователь читает и удаляет по id, пишет с полями сервера', async () => {
             const entry = await post(
                 'entry',
                 { id: 'e1' },
@@ -333,6 +379,12 @@ describe('/app-cache: доступ', () => {
             );
             expect(removed.status).toBe(200);
             expect(service.deleteById).toHaveBeenCalledWith('e1');
+            const written = await post(
+                'set',
+                { ...OWN, key: 'any', data: 1, ttlSeconds: 60, group: 'g' },
+                { bearer: 'super' },
+            );
+            expect(written.status).toBe(200);
         });
 
         it.each(ROUTES)('%s со служебным ключом — 200', async (route, body) => {
@@ -343,14 +395,14 @@ describe('/app-cache: доступ', () => {
         it('неверный ключ — 403', async () => {
             const res = await post('list', {}, { key: 'wrong' });
             expect(res.status).toBe(403);
-            nothingCalled();
+            expectNothingCalled(service);
         });
 
         it('ключ на сервере не задан — ключ не подходит никому', async () => {
             delete process.env.APRIL_INTERNAL_API_KEY;
             const res = await post('list', {}, { key: INTERNAL_KEY });
             expect(res.status).toBe(403);
-            nothingCalled();
+            expectNothingCalled(service);
         });
 
         it('неверный ключ не мешает токену суперпользователя', async () => {
@@ -365,7 +417,7 @@ describe('/app-cache: доступ', () => {
         it('машинный токен (role=service) — 403', async () => {
             const res = await post('list', {}, { bearer: 'service' });
             expect(res.status).toBe(403);
-            nothingCalled();
+            expectNothingCalled(service);
         });
     });
 });

@@ -2,6 +2,7 @@ import { applyDecorators, SetMetadata, UseGuards } from '@nestjs/common';
 import {
     ApiBearerAuth,
     ApiForbiddenResponse,
+    ApiPayloadTooLargeResponse,
     ApiSecurity,
     ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
@@ -9,6 +10,7 @@ import { APRIL_INTERNAL_KEY_SECURITY } from '@lib/core/internal-key';
 import {
     APP_CACHE_FORBIDDEN_DESCRIPTION,
     APP_CACHE_FRAME_ACCESS_KEY,
+    APP_CACHE_FRAME_REJECTIONS,
     APP_CACHE_UNAUTHORIZED_DESCRIPTION,
 } from './app-cache-access.const';
 import { AppCacheAccessGuard } from './app-cache-access.guard';
@@ -35,5 +37,10 @@ export function AppCacheProtected(): ClassDecorator {
  * (правило — app-cache-frame-policy). Служебный доступ проходит и сюда.
  */
 export function AppCacheFrameAccess(): MethodDecorator {
-    return SetMetadata(APP_CACHE_FRAME_ACCESS_KEY, true);
+    return applyDecorators(
+        SetMetadata(APP_CACHE_FRAME_ACCESS_KEY, true),
+        ApiPayloadTooLargeResponse({
+            description: APP_CACHE_FRAME_REJECTIONS.dataTooLarge,
+        }),
+    );
 }
