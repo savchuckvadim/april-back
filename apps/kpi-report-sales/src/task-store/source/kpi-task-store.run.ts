@@ -5,6 +5,7 @@ import {
     KPI_TASK_STORE_LOG_TAG,
     KPI_TASK_STORE_SCHEMA_MISSING_MESSAGE,
     type KpiTaskFactRepository,
+    type KpiTaskStoreSettings,
     type KpiTaskStoreSettingsReader,
     type KpiTaskSyncRepository,
 } from '@lib/kpi-task-store';
@@ -79,6 +80,7 @@ const { bitrix: FROM_BITRIX, store: FROM_STORE } = KPI_TASK_STORE_VALUE_SOURCE;
  */
 export class KpiTaskStoreRun implements KpiTaskStoreRunPort {
     private decision: Promise<KpiTaskStoreAccess> | null = null;
+    private settingsRead: Promise<KpiTaskStoreSettings | null> | null = null;
     private readonly now: Date;
 
     constructor(
@@ -121,6 +123,17 @@ export class KpiTaskStoreRun implements KpiTaskStoreRunPort {
         return this.shadow(consumer, spec, reads, access.freshAt);
     }
 
+    async servesFromStore(): Promise<boolean> {
+        // Режим не `on` — ответ сразу, без готовности базы и дочитки на
+        // входе (у `shadow` она нужна только сверке).
+        const settings = await this.settings();
+        if (settings?.mode !== REPORT_TASK_STORE_MODE.on) return false;
+        const access = await this.access();
+        return (
+            access.kind === 'store' && access.mode === REPORT_TASK_STORE_MODE.on
+        );
+    }
+
     /** Сверка: база — сразу после дочитки, потом Битрикс; отдаём Битрикс. */
     private async shadow<T>(
         consumer: KpiTaskStoreConsumer,
@@ -159,11 +172,17 @@ export class KpiTaskStoreRun implements KpiTaskStoreRunPort {
         return this.decision;
     }
 
+    /** Настройки портала — одно чтение на счёт; сбой чтения — null (как `off`). */
+    private settings(): Promise<KpiTaskStoreSettings | null> {
+        this.settingsRead ??= this.deps.settings
+            .forDomain(this.target.domain)
+            .catch(() => null);
+        return this.settingsRead;
+    }
+
     private async decide(): Promise<KpiTaskStoreAccess> {
         const { domain } = this.target;
-        const settings = await this.deps.settings
-            .forDomain(domain)
-            .catch(() => null);
+        const settings = await this.settings();
         if (!settings || settings.mode === REPORT_TASK_STORE_MODE.off) {
             return { kind: 'off' };
         }

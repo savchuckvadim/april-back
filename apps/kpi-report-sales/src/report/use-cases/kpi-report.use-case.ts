@@ -47,7 +47,6 @@ import {
     type KpiReportExtrasPortal,
 } from './kpi-report-extras.loader';
 import type { DayStoreGateWait } from '../../day-store/constants/day-store-gate.const';
-import type { KpiTasksOverdueFlight } from './kpi-tasks-overdue.flight';
 import { KpiTasksOverdueReads } from './kpi-tasks-overdue.reads';
 import type { KpiTaskStoreSourcePort } from '../../task-store/source';
 import {
@@ -96,8 +95,9 @@ export interface KpiReportRequest {
  * store не передаёт. «Просрочено (задачи)» — из хранилища задач по режиму
  * портала (`taskStore` передан, `KpiTasksOverdueReads`), иначе из Битрикса.
  * Отчёт по частям (`onPartial` запроса): предварительные цифры пути
- * хранилища — только через `KpiReportPartials` (конверт `partial`), итог —
- * как раньше.
+ * хранилища — только через `KpiReportPartials` (конверт `partial`): числа
+ * последней удачной дочитки, пока идёт свежая (1б), и первые цифры без
+ * «Просрочено (задачи)», пока она читается из Битрикса; итог — как раньше.
  * НЕ Injectable: `new` + init(...) per-domain.
  */
 export class ReportKpiUseCase {
@@ -167,13 +167,14 @@ export class ReportKpiUseCase {
             this.portalKPIList?.bitrixfields,
             this.view,
         );
-        const overdue = this.tasksOverdue(
+        const overdueReads = this.tasksOverdue(
             departament,
             period,
             plan,
             now,
             request.forceRefresh === true,
         );
+        const overdue = overdueReads.flight();
         // Режим хранилища — из задачи (воркер), иначе — из настройки портала.
         const dayStore =
             request.dayStore ?? (await this.store?.isOn(this.domain)) ?? false;
@@ -188,6 +189,7 @@ export class ReportKpiUseCase {
                       forceRefresh: request.forceRefresh === true,
                       topUpWait: request.topUpWait,
                       tasksOverdue: () => overdue.start(),
+                      tasksOverdueFromStore: () => overdueReads.fromStore(),
                       // Промежуточные ответы пути хранилища: тем же кэшем
                       // и в тот же ключ, что итог из хранилища.
                       partials: new KpiReportPartials(
@@ -301,7 +303,8 @@ export class ReportKpiUseCase {
      * СВОИМ экземпляром: путь Битрикса может начаться, пока чтение идёт, и
      * пачки батча одного экземпляра смешались бы (колонки нет — без init).
      * Путь Битрикса — как на проде: основной экземпляр, после батча.
-     * Закрытый период — из своего кэша (`KpiTasksOverdueCache`).
+     * Закрытый период — из своего кэша (`KpiTasksOverdueCache`). Чтение —
+     * `flight()`; придёт ли колонка из базы задач — `fromStore()`.
      */
     private tasksOverdue(
         departament: readonly BXUserDto[],
@@ -309,7 +312,7 @@ export class ReportKpiUseCase {
         plan: ReportColumnsPlan,
         now: Date,
         force: boolean,
-    ): KpiTasksOverdueFlight {
+    ): KpiTasksOverdueReads {
         return new KpiTasksOverdueReads({
             departament,
             period,
@@ -326,7 +329,7 @@ export class ReportKpiUseCase {
             loaderOf: bitrix => this.extrasLoader(bitrix),
             truncated: this.truncated,
             logger: this.logger,
-        }).flight();
+        });
     }
 
     private extrasLoader(bitrix: KpiReportExtrasBitrix): KpiReportExtrasLoader {

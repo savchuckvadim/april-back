@@ -89,6 +89,11 @@ export interface KpiTaskStoreRunPort {
         consumer: KpiTaskStoreConsumer,
         spec: KpiTaskStoreCompute<T>,
     ): Promise<KpiTaskStoreSourced<T>>;
+    /**
+     * Счёт возьмёт число из базы, без Битрикса: режим `on` и база готова —
+     * то же решение, что у `compute` (одно на счёт). Не бросает.
+     */
+    servesFromStore(): Promise<boolean>;
 }
 
 /** Источник для потребителей: начать счёт портала. */

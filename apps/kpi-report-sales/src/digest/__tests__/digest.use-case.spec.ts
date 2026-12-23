@@ -265,7 +265,10 @@ describe('DigestUseCase', () => {
                 PortalModel: portalModel,
             }),
         );
-        const begin = jest.fn(() => ({ compute: jest.fn() }));
+        const begin = jest.fn(() => ({
+            compute: jest.fn(),
+            servesFromStore: jest.fn(() => Promise.resolve(false)),
+        }));
         const useCase = new DigestUseCase();
         await useCase.init(
             'example.bitrix24.ru',

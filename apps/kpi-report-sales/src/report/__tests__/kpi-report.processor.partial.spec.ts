@@ -113,7 +113,16 @@ const setup = (
     const message = (index: number) =>
         (ws.sendToClient.mock.calls as [string, { data: unknown }][])[index][1]
             .data;
-    return { processor, job, waiters, plans, resultCache, sentTo, message };
+    return {
+        processor,
+        job,
+        waiters,
+        plans,
+        resultCache,
+        recounts,
+        sentTo,
+        message,
+    };
 };
 
 /** Расчёт, который отдаёт промежуточный ответ, а потом итог. */
@@ -222,6 +231,25 @@ describe('SalesKpiReportQueueProcessor: отчёт по частям и «гот
         await processor.handleReport(job({ progressive: true }));
 
         expect(sentTo()).toEqual([]);
+        // Ждущие остаются — итог им пришлёт задача пересчёта.
+        expect([...waiters.of(AT)]).toEqual(['tab-2']);
+    });
+
+    it('«Пересчитать» нажали во время досылки: partial ушёл, итог обычной задачи — никому', async () => {
+        const { processor, job, waiters, recounts, sentTo } = setup();
+        withPartial();
+        // Промежуточный — до нажатия, итог — после.
+        recounts.supersedes
+            .mockResolvedValueOnce(false)
+            .mockResolvedValue(true);
+        await waiters.add(AT, 'tab-2');
+
+        await processor.handleReport(job({ progressive: true }));
+
+        expect(sentTo()).toEqual([
+            'tab-1 kpi-report:partial',
+            'tab-2 kpi-report:partial',
+        ]);
         // Ждущие остаются — итог им пришлёт задача пересчёта.
         expect([...waiters.of(AT)]).toEqual(['tab-2']);
     });
