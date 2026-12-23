@@ -1,0 +1,150 @@
+/**
+ * Загрузка хранилища задач группы обзвона из Битрикса (задача 5, часть B;
+ * решения владельца 18.12 и 22.12.2026): три прохода (полная перечитка раз
+ * в неделю ночью, перечитка открытых каждую ночь, дочитка днём по
+ * интервалу), замок портала, расписание, повторы после занятой полосы.
+ * Никаких чисел и строк руками в остальном коде модуля.
+ */
+import type { AiLocalSlot } from '@lib/sales-ai-analytics';
+import {
+    KPI_TASK_STORE_JOB_KIND,
+    KPI_TASK_STORE_TRIGGER,
+    type KpiTaskStoreJobKind,
+    type KpiTaskStoreTrigger,
+} from '@lib/kpi-task-store';
+
+/** Метод списка задач (для защиты по лимиту времени метода и журнала). */
+export const KPI_TASK_STORE_TASKS_METHOD = 'tasks.task.list' as const;
+
+/**
+ * Поля задачи в хранилище — только номера, даты и статус: без TITLE,
+ * DESCRIPTION и UF_CRM_TASK (тексты клиента в базе не храним).
+ */
+export const KPI_TASK_STORE_SELECT: readonly string[] = [
+    'ID',
+    'GROUP_ID',
+    'RESPONSIBLE_ID',
+    'REAL_STATUS',
+    'CREATED_DATE',
+    'DEADLINE',
+    'CLOSED_DATE',
+    'CHANGED_DATE',
+];
+
+/** Сколько id в одном фильтре `ID: [...]` (страница Битрикса — 50). */
+export const KPI_TASK_STORE_BY_ID_CHUNK = 50;
+
+/**
+ * Запас дочитки: `>=CHANGED_DATE` берётся от курсора минус 10 минут —
+ * правки, записанные Битриксом с запозданием, не теряются.
+ */
+export const KPI_TASK_STORE_DELTA_MARGIN_MS = 10 * 60 * 1000;
+
+/**
+ * Запас курсора после полной перечитки: курсор = момент НАЧАЛА прохода
+ * минус 10 минут (проход идёт минуты — правки ранних id за это время
+ * иначе потерялись бы).
+ */
+export const KPI_TASK_STORE_FULL_CURSOR_MARGIN_MS = 10 * 60 * 1000;
+
+/**
+ * Предохранитель дочитки: 100 страниц (5000 изменённых задач). Упёрлись —
+ * курсор не двигаем, статус «ошибка», ночью — полная перечитка.
+ */
+export const KPI_TASK_STORE_DELTA_MAX_PAGES = 100;
+
+/** Начало текста ошибки дочитки, упёршейся в предохранитель (по нему ночь выбирает полную). */
+export const KPI_TASK_STORE_DELTA_OVERFLOW_ERROR =
+    'дочитка упёрлась в предохранитель страниц' as const;
+
+/**
+ * Предохранитель полной перечитки и перечитки открытых: 4000 страниц
+ * (200 тысяч задач — в разы больше самого большого портала). Упёрлись —
+ * ничего не удаляем, статус «ошибка».
+ */
+export const KPI_TASK_STORE_RELOAD_MAX_PAGES = 4_000;
+
+/** Пауза между страницами ночных перечиток, мс: фон уступает людям. */
+export const KPI_TASK_STORE_RELOAD_PAGE_PAUSE_MS = 300;
+
+/** Замок записи портала в Redis: SET NX PX с продлением, снятие своим токеном. */
+export const KPI_TASK_STORE_LOCK_PREFIX = 'kpi-task-store:lock' as const;
+export const KPI_TASK_STORE_LOCK_TTL_MS = 2 * 60 * 1000;
+export const KPI_TASK_STORE_LOCK_RENEW_MS = 30 * 1000;
+
+/** Кто держит замок — словами для журнала. */
+export const KPI_TASK_STORE_KIND_TITLES: Record<KpiTaskStoreJobKind, string> = {
+    [KPI_TASK_STORE_JOB_KIND.delta]: 'дочитка',
+    [KPI_TASK_STORE_JOB_KIND.openReload]: 'перечитка открытых',
+    [KPI_TASK_STORE_JOB_KIND.fullReload]: 'полная перечитка',
+};
+
+/** Кто поставил проход — словами для журнала. */
+export const KPI_TASK_STORE_TRIGGER_TITLES: Record<
+    KpiTaskStoreTrigger,
+    string
+> = {
+    [KPI_TASK_STORE_TRIGGER.schedule]: 'по расписанию',
+    [KPI_TASK_STORE_TRIGGER.nightly]: 'ночь',
+    [KPI_TASK_STORE_TRIGGER.admin]: 'из админки',
+};
+
+/** Тик расписания — раз в минуту, один раз на кластер. */
+export const KPI_TASK_STORE_CRON = '* * * * *' as const;
+export const KPI_TASK_STORE_CRON_NAME = 'kpi-task-store-tick' as const;
+
+/**
+ * Ночной проход — 03:30 по поясу портала (после ночной задачи хранилища
+ * дней в 02:30).
+ */
+export const KPI_TASK_STORE_NIGHT_SLOT: AiLocalSlot = { hour: 3, minute: 30 };
+
+/** Ночь на воскресенье (ISO-день недели 7) — полная перечитка. */
+export const KPI_TASK_STORE_FULL_WEEKDAY = 7;
+
+/** Полная перечитка старше 7 суток — ночью снова полная. */
+export const KPI_TASK_STORE_FULL_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** Дочитка начинается за час до начала рабочего дня портала. */
+export const KPI_TASK_STORE_DAY_LEAD_MS = 60 * 60 * 1000;
+
+/**
+ * Запас на «дрейф» минутного тика: попытка в 10:00:05, тик 10:15:00 пришёл
+ * чуть раньше интервала — не ждём лишнюю минуту.
+ */
+export const KPI_TASK_STORE_TICK_SLACK_MS = 30 * 1000;
+
+/**
+ * Повтор ночного прохода и кнопки админки, если фоновая полоса или замок
+ * портала заняты: через минуту, не больше 30 раз (полчаса).
+ */
+export const KPI_TASK_STORE_BUSY_RETRY_DELAY_MS = 60 * 1000;
+export const KPI_TASK_STORE_BUSY_RETRY_MAX = 30;
+
+/** Источники и описание вызовов Битрикса (фон и вход человека). */
+export const KPI_TASK_STORE_CALL_SOURCE = 'queue:kpi-task-store' as const;
+export const KPI_TASK_STORE_CALL_OPERATION =
+    'Хранилище задач KPI: загрузка задач группы обзвона';
+export const KPI_TASK_STORE_CALENDAR_CALL_SOURCE =
+    'kpi-task-store:schedule' as const;
+export const KPI_TASK_STORE_ENTRY_CALL_SOURCE =
+    'kpi-task-store:entry-delta' as const;
+
+/**
+ * Прогрев истории задач для дайджеста после дочитки по расписанию: не
+ * больше 200 вызовов истории за раз (4 пачки); остаток — следующей
+ * дочиткой (прочитанное уже в кэше).
+ */
+export const KPI_TASK_STORE_WARM_UP_HISTORY_CAP = 200;
+
+/** Короткая дочитка на входе (отчёт, дайджест, лист): ждём не дольше 15 с. */
+export const KPI_TASK_STORE_ENTRY_WAIT_MS = 15 * 1000;
+
+/**
+ * Сколько короткая дочитка ждёт замок, пока его держит соседняя дочитка: 12 с
+ * — из 15 с ожидания человека остаётся время на свой запрос.
+ */
+export const KPI_TASK_STORE_ENTRY_LOCK_WAIT_MS = 12 * 1000;
+
+/** Как часто короткая дочитка спрашивает замок, пока его держит другая дочитка. */
+export const KPI_TASK_STORE_ENTRY_LOCK_POLL_MS = 250;
