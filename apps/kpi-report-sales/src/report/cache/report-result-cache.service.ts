@@ -67,7 +67,9 @@ export class ReportResultCacheService {
 
     /**
      * Промежуточный конверт: данные есть, часть разделов ещё считается.
-     * Итог (`setReady`) перезапишет его по тому же ключу.
+     * Итог (`setReady`) перезапишет его по тому же ключу. `generatedAt`
+     * задаёт вызывающий, когда то же время уходит ещё и событием WS (у
+     * KPI-отчёта): фронт узнаёт одну и ту же запись по равенству времени.
      */
     async setPartial<T>(
         app: string,
@@ -75,10 +77,11 @@ export class ReportResultCacheService {
         key: string,
         data: T,
         ttlSeconds: number,
+        generatedAt: Date = new Date(),
     ): Promise<void> {
         await this.write(
             { app, domain, key },
-            { status: 'partial', data, generatedAt: new Date().toISOString() },
+            { status: 'partial', data, generatedAt: generatedAt.toISOString() },
             ttlSeconds,
         );
     }
@@ -150,8 +153,9 @@ class GuardedReportResultCache extends ReportResultCacheService {
         key: string,
         data: T,
         ttlSeconds: number,
+        generatedAt: Date = new Date(),
     ): Promise<void> {
         if (await this.superseded()) return;
-        await super.setPartial(app, domain, key, data, ttlSeconds);
+        await super.setPartial(app, domain, key, data, ttlSeconds, generatedAt);
     }
 }

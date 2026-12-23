@@ -45,11 +45,18 @@ export class KpiReportPartials {
     async publish(partial: KpiReportPartialResult): Promise<void> {
         const listener = this.listener;
         if (!listener) return;
+        // Одно время на конверт и на WS: фронт узнаёт ту же запись.
+        const generatedAt = new Date();
         try {
             if (this.cache) {
-                await writeKpiReportPartial(this.cache, this.target, partial);
+                await writeKpiReportPartial(
+                    this.cache,
+                    this.target,
+                    partial,
+                    generatedAt,
+                );
             }
-            await listener(partial);
+            await listener(partial, generatedAt);
         } catch (error) {
             const message =
                 error instanceof Error ? error.message : String(error);

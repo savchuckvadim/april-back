@@ -17,11 +17,17 @@ import type { KpiReportPartialResult } from '../types/kpi-report-partial.type';
  * События WS одной задачи KPI-отчёта: промежуточный ответ
  * (`kpi-report:partial`) и итог (`kpi-report:done`) — одно и то же тело
  * (данные, generatedAt, closedPeriod, планы), у промежуточного ещё статус,
- * `dataAsOf` и `pending`. Планы по дням (флаг задачи `plansByDay`) считаются
- * один раз — к первому событию. Не Injectable: живёт одну задачу.
+ * `dataAsOf` и `pending`. generatedAt промежуточного — время записи его
+ * конверта (то же отдаёт опрос), итога — время отправки.
+ *
+ * Планы по дням (флаг задачи `plansByDay`): промежуточные ответы берут
+ * одни на всех (считаются к первому), итог считает заново — как ответ
+ * опроса со статусом ready: правка нормы во время расчёта попадает в итог,
+ * а сбой расчёта планов на промежуточном не оставляет итог без планов.
+ * Не Injectable: живёт одну задачу.
  */
 export class KpiReportJobEvents {
-    private planFields: Promise<ReportPlansField> | null = null;
+    private partialPlans: Promise<ReportPlansField> | null = null;
 
     constructor(
         private readonly job: ReportKpiJob,
@@ -29,7 +35,11 @@ export class KpiReportJobEvents {
         private readonly plans: Pick<ReportPlansAttacher, 'attach'>,
     ) {}
 
-    async partial(partial: KpiReportPartialResult): Promise<ReportWsMessage> {
+    async partial(
+        partial: KpiReportPartialResult,
+        generatedAt: Date,
+    ): Promise<ReportWsMessage> {
+        this.partialPlans ??= this.plansField();
         return {
             event: KPI_REPORT_WS_EVENTS.REPORT_PARTIAL,
             data: {
@@ -37,9 +47,9 @@ export class KpiReportJobEvents {
                     this.job.requestKey,
                     partial,
                     this.period.toIsoInclusive,
-                    new Date(),
+                    generatedAt,
                 ),
-                ...(await this.plansField()),
+                ...(await this.partialPlans),
             },
         };
     }
@@ -61,12 +71,11 @@ export class KpiReportJobEvents {
 
     private plansField(): Promise<ReportPlansField> {
         if (this.job.plansByDay !== true) return Promise.resolve({});
-        this.planFields ??= this.plans.attach(
+        return this.plans.attach(
             this.job.domain,
             this.job.filters.departament.map(user => user.ID),
             this.period.fromIso,
             this.period.toIsoInclusive,
         );
-        return this.planFields;
     }
 }

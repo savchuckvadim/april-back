@@ -59,11 +59,13 @@ export async function writeKpiReportResult(
  * Промежуточный конверт KPI-отчёта (`partial`, короткий TTL) в тот же ключ:
  * итог (`writeKpiReportResult`) ляжет поверх. Промежуточное НИКОГДА не
  * пишется как ready — второй зритель или опрос получил бы его за итог.
+ * `generatedAt` — время записи: то же уходит в WS `kpi-report:partial`.
  */
 export async function writeKpiReportPartial(
     cache: ReportResultCacheService,
     target: KpiReportResultTarget,
     partial: KpiReportPartialResult,
+    generatedAt: Date,
 ): Promise<void> {
     await cache.setPartial(
         KPI_REPORT_CACHE_APP,
@@ -71,5 +73,6 @@ export async function writeKpiReportPartial(
         resultKeyOf(target),
         partial,
         KPI_REPORT_PARTIAL_TTL_SECONDS,
+        generatedAt,
     );
 }

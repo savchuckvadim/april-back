@@ -45,6 +45,8 @@ const RESULT_KEY = 'v3:result:2026-12-01_2026-12-23:1:ds';
 const REQUEST_KEY = '2026-12-01|2026-12-23|1';
 const AT = { app: 'kpi-report', domain: DOMAIN, resultKey: RESULT_KEY };
 const FIXED_NOW = new Date('2026-12-23T09:00:00.000Z');
+/** Время записи конверта partial — раньше отправки WS (FIXED_NOW). */
+const WRITTEN_AT = new Date('2026-12-23T08:59:59.700Z');
 const ROWS = [{ id: 1 }];
 const PARTIAL: KpiReportPartialResult = {
     report: [{ id: 1, partial: true }] as never,
@@ -58,7 +60,7 @@ const setup = (
     const ws = { sendToClient: jest.fn(), isConnected: () => true };
     const waiters = new MemoryReportWaiters();
     const plans = {
-        attach: jest.fn(() =>
+        attach: jest.fn<Promise<{ plans?: unknown }>, unknown[]>(() =>
             Promise.resolve({
                 plans: { from: '2026-12-01', to: '2026-12-23', users: [] },
             }),
@@ -125,11 +127,13 @@ const setup = (
     };
 };
 
-/** Расчёт, который отдаёт промежуточный ответ, а потом итог. */
-const withPartial = () =>
+/** Расчёт, который отдаёт промежуточные ответы (по умолчанию один), а потом итог. */
+const withPartial = (count = 1) =>
     mockGenerateKpiReport.mockImplementation(
         async (_filters, _now, request) => {
-            await request.onPartial?.(PARTIAL);
+            for (let index = 0; index < count; index += 1) {
+                await request.onPartial?.(PARTIAL, WRITTEN_AT);
+            }
             return ROWS;
         },
     );
@@ -159,7 +163,8 @@ describe('SalesKpiReportQueueProcessor: отчёт по частям и «гот
         expect(message(0)).toEqual({
             requestKey: REQUEST_KEY,
             data: PARTIAL.report,
-            generatedAt: FIXED_NOW.toISOString(),
+            // Время записи конверта, а не отправки: опрос отдаёт то же.
+            generatedAt: WRITTEN_AT.toISOString(),
             closedPeriod: false,
             status: 'partial',
             dataAsOf: '2026-12-23T06:31:00.000Z',
@@ -195,7 +200,7 @@ describe('SalesKpiReportQueueProcessor: отчёт по частям и «гот
         mockGenerateKpiReport.mockImplementation(
             async (_filters, _now, request) => {
                 nowPlus(2_100);
-                await request.onPartial?.(PARTIAL);
+                await request.onPartial?.(PARTIAL, WRITTEN_AT);
                 nowPlus(48_000);
                 return ROWS;
             },
@@ -254,14 +259,15 @@ describe('SalesKpiReportQueueProcessor: отчёт по частям и «гот
         expect([...waiters.of(AT)]).toEqual(['tab-2']);
     });
 
-    it('планы по дням — в partial и done, считаются один раз', async () => {
+    it('планы по дням — в partial и done: промежуточные считают один раз на всех, итог — заново', async () => {
         const { processor, job, plans, message } = setup({ plansByDay: true });
-        withPartial();
+        withPartial(2);
 
         await processor.handleReport(job({ progressive: true }));
 
-        expect(plans.attach).toHaveBeenCalledTimes(1);
-        expect(plans.attach).toHaveBeenCalledWith(
+        expect(plans.attach).toHaveBeenCalledTimes(2);
+        expect(plans.attach).toHaveBeenNthCalledWith(
+            2,
             DOMAIN,
             ['1'],
             '2026-12-01',
@@ -272,6 +278,24 @@ describe('SalesKpiReportQueueProcessor: отчёт по частям и «гот
         };
         expect(message(0)).toMatchObject(plansField);
         expect(message(1)).toMatchObject(plansField);
+        expect(message(2)).toMatchObject(plansField);
+    });
+
+    it('планы не посчитались к промежуточному — итог всё равно с планами (неудача не запоминается)', async () => {
+        const { processor, job, plans, message } = setup({ plansByDay: true });
+        withPartial();
+        const fresh = {
+            plans: { from: '2026-12-01', to: '2026-12-23', users: [] },
+        };
+        // Сбой сервиса планов attach гасит сам и отдаёт {}.
+        plans.attach
+            .mockImplementationOnce(() => Promise.resolve({}))
+            .mockImplementationOnce(() => Promise.resolve(fresh));
+
+        await processor.handleReport(job({ progressive: true }));
+
+        expect(message(0)).not.toHaveProperty('plans');
+        expect(message(1)).toMatchObject(fresh);
     });
 
     it('финальная ошибка — kpi-report:error всем ждущим ключа', async () => {

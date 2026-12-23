@@ -135,7 +135,10 @@ export class SalesKpiReportQueueProcessor {
                 this.taskStore,
             );
             const events = new KpiReportJobEvents(job.data, period, this.plans);
-            const onPartial: KpiReportPartialListener = async partial => {
+            const onPartial: KpiReportPartialListener = async (
+                partial,
+                generatedAt,
+            ) => {
                 // Конверт `partial` уже записан (у обычной задачи — под
                 // защитой «Пересчитать»); промежуточный ответ устаревшей
                 // задачи никому не уходит.
@@ -144,7 +147,7 @@ export class SalesKpiReportQueueProcessor {
                 await this.waiters.progress(
                     at,
                     socketId,
-                    await events.partial(partial),
+                    await events.partial(partial, generatedAt),
                 );
             };
             const data = await useCase.generateKpiReport(filters, new Date(), {

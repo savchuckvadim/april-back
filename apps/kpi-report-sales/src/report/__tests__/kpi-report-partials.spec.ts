@@ -69,7 +69,23 @@ describe('KpiReportPartials', () => {
             data: { status: 'partial', data: PARTIAL },
         });
         expect(KPI_REPORT_PARTIAL_TTL_SECONDS).toBe(600);
-        expect(listener).toHaveBeenCalledWith(PARTIAL);
+        expect(listener).toHaveBeenCalledWith(PARTIAL, expect.any(Date));
+    });
+
+    it('слушатель получает ровно время, записанное в конверт (WS и опрос — одна запись)', async () => {
+        const { appCache, listener, logger, cache } = setup();
+        const partials = new KpiReportPartials(cache, TARGET, listener, logger);
+
+        await partials.publish(PARTIAL);
+
+        const [[write]] = appCache.set.mock.calls as unknown as [
+            [{ data: { generatedAt: string } }],
+        ];
+        const [[, writtenAt]] = listener.mock.calls as unknown as [
+            [KpiReportPartialResult, Date],
+        ];
+        expect(writtenAt).toBeInstanceOf(Date);
+        expect(writtenAt.toISOString()).toBe(write.data.generatedAt);
     });
 
     it('без слушателя (клиент без progressive) — выключен: ни конверта, ни отправки', async () => {

@@ -23,8 +23,11 @@ export interface KpiReportPartialResult {
 
 /**
  * Куда отдать промежуточный результат после записи конверта (воркер — WS
- * всем сокетам, ждущим ключ).
+ * всем сокетам, ждущим ключ). `generatedAt` — время, записанное в конверт:
+ * WS несёт его же, иначе фронт не узнал бы в ответе опроса ту же запись
+ * (сравнивает время на равенство) и держал бы отчёт в «грузится».
  */
 export type KpiReportPartialListener = (
     partial: KpiReportPartialResult,
+    generatedAt: Date,
 ) => Promise<void>;
