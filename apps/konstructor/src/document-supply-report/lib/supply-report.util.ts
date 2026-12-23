@@ -1,3 +1,4 @@
+import { roundMoney } from '../../document-generate/lib/money.util';
 import { ClientTypeEnum } from '../../document-generate/type/client.type';
 
 /**
@@ -24,9 +25,12 @@ export const getMonthTitleAccusative = (quantity: number): string => {
     return `${value} месяцев`;
 };
 
-/** «8008.00» — денежный формат Laravel `number_format($v, 2, '.', '')`. */
+/**
+ * «8008.00» — денежный формат Laravel `number_format($v, 2, '.', '')`: как и
+ * PHP, половину копейки округляет вверх (у `toFixed` 1.005 даёт «1.00»).
+ */
 export const toMoneyString = (value: unknown): string =>
-    (Number(value) || 0).toFixed(2);
+    roundMoney(Number(value) || 0).toFixed(2);
 
 /**
  * Тип клиента к коду.

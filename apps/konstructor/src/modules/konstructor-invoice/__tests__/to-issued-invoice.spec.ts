@@ -101,6 +101,23 @@ describe('toIssuedInvoice', () => {
         ]);
     });
 
+    it('старая строка с хвостом в сумме читается до копеек', () => {
+        const invoice = toIssuedInvoice(
+            row({
+                rows: [
+                    {
+                        name: 'ГАРАНТ-Офис',
+                        quantity: 1,
+                        sum: 64814.399999999994,
+                    },
+                    { name: 'LT', quantity: 1, sum: '1.005' },
+                ],
+            } as unknown as Partial<KonstructorInvoice>),
+        );
+
+        expect(invoice.rows.map(entry => entry.sum)).toEqual([64814.4, 1.01]);
+    });
+
     it('неизвестные значения статуса и набора берут безопасное умолчание', () => {
         const invoice = toIssuedInvoice(
             row({
