@@ -47,6 +47,7 @@ const createProcessor = () => {
         {} as never,
         recounts as never,
         { intervalOfDomain: jest.fn(() => Promise.resolve(0)) } as never,
+        undefined as never,
     );
 };
 
@@ -142,6 +143,7 @@ describe('KpiDigestQueueProcessor: свежесть копии и «Пересч
             {
                 intervalOfDomain: jest.fn(() => Promise.resolve(interval)),
             } as never,
+            undefined as never,
         );
         return {
             processor,

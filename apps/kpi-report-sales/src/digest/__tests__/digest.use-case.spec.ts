@@ -251,6 +251,46 @@ describe('DigestUseCase', () => {
         expect(mocks.partitions.set).toHaveBeenCalledTimes(4);
     });
 
+    it('хранилище задач: одно решение на сборку; «Пересчитать» — с короткой дочиткой, обычное открытие — по свежести', async () => {
+        voxRows([]);
+        const mocks = createMocks();
+        const portalModel = {
+            ...portalModelMock(),
+            getConfiguredSalesTaskGroupId: () => 89,
+        };
+        mocks.pbx.init.mockImplementation(() =>
+            Promise.resolve({
+                portal: { id: 1 },
+                bitrix: { api: mocks.api },
+                PortalModel: portalModel,
+            }),
+        );
+        const begin = jest.fn(() => ({ compute: jest.fn() }));
+        const useCase = new DigestUseCase();
+        await useCase.init(
+            'example.bitrix24.ru',
+            mocks.pbx as never,
+            mocks.partitions as never,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            { begin },
+        );
+
+        await useCase.generate(filters(['42']), { forceRefresh: true });
+        await useCase.generate(filters(['42']));
+
+        expect(begin.mock.calls.map(call => (call as unknown[])[0])).toEqual([
+            expect.objectContaining({
+                domain: 'example.bitrix24.ru',
+                groupId: 89,
+                refresh: 'force',
+            }),
+            expect.objectContaining({ groupId: 89, refresh: 'auto' }),
+        ]);
+    });
+
     it('недоступная телефония — warning и calls: null, события дня отдаются', async () => {
         jest.spyOn(voximplant, 'fetchAirtimeRows').mockRejectedValue(
             new Error('vox down'),

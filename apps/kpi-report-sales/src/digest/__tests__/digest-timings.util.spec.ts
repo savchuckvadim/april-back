@@ -1,6 +1,8 @@
 import type { IsoDate } from '../../shared/lib/month-segments.util';
 import { KPI_DIGEST_SOURCES } from '../constants/digest.const';
+import type { DigestTasksStats } from '../types/digest-timings.type';
 import {
+    addDigestTasksSource,
     digestRunOf,
     digestUsersHash,
     emptyDigestTasksStats,
@@ -34,6 +36,30 @@ describe('formatDigestTimings', () => {
                 'задачи 9310 мс (задач 412, история 118), просрочки 2205 мс, ' +
                 'презентации 640 мс, всего 14020 мс',
         );
+    });
+
+    it('источник частей задач (база/Битрикс) — в скобках задач и у просрочек', () => {
+        const stats: DigestTasksStats = { tasks: 412, history: 3 };
+        addDigestTasksSource(stats, 'база');
+        addDigestTasksSource(stats, 'база');
+        const line = formatDigestTimings(
+            'garantservisvoronezh.bitrix24.ru',
+            '2026-12-16' as IsoDate,
+            {
+                records: { ms: 1840, source: KPI_DIGEST_SOURCES.store },
+                calls: { ms: 12, source: KPI_DIGEST_SOURCES.store },
+                tasks: { ms: 41, ...stats },
+                overdueMs: 7,
+                overdueSource: 'база',
+                presentationsMs: 640,
+                totalMs: 2600,
+            },
+        );
+        expect(line).toContain(
+            'задачи 41 мс (задач 412, история 3, база), просрочки 7 мс (база), ',
+        );
+        addDigestTasksSource(stats, 'Битрикс');
+        expect(stats.source).toBe('база, Битрикс');
     });
 
     it('кэш — своим словом; секундомер не уходит в минус; счётчики задач с нуля', () => {

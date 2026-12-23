@@ -1,4 +1,9 @@
 import { Logger } from '@nestjs/common';
+import { REPORT_TASK_STORE_MODE } from '@lib/portal-lib/store/app-settings';
+import { KPI_TASK_STORE_REFRESH } from '../../task-store/source';
+import { kpiTaskFactRowOf } from '../../task-store/lib/task-store-row.mapper';
+import { taskStoreFixture } from '../../task-store/source/__tests__/task-store-source.fixture';
+import type { DigestTasksStats } from '../types/digest-timings.type';
 import type { IBitrixBatchResponseResult } from '@/modules/bitrix/core/interface/bitrix-api-http.intterface';
 import type { IsoDate } from '../../shared/lib/month-segments.util';
 import type { DigestCacheEntry } from '../cache/digest-partition-cache.service';
@@ -202,6 +207,56 @@ describe('кандидаты дня', () => {
 });
 
 describe('DigestTasksLoader', () => {
+    it('режим on — партиция из базы: те же строки и числа, что из Битрикса (без текстов), список задач в Битрикс не ходит', async () => {
+        const portal = { ...PORTAL, taskGroupId: 89 };
+        const fromBitrix = await loaderOf(createBitrix(), createCache()).load(
+            portal,
+            DAY,
+            [42],
+            OPTIONS,
+        );
+        const store = taskStoreFixture({
+            mode: REPORT_TASK_STORE_MODE.on,
+            rows: Object.values(TASKS)
+                .flat()
+                .flatMap(raw => {
+                    const fact = kpiTaskFactRowOf(
+                        { ...raw, groupId: '89', responsibleId: '42' },
+                        TZ,
+                    );
+                    return fact ? [fact] : [];
+                }),
+        });
+        const mocks = createBitrix();
+        const stats: DigestTasksStats = { tasks: 0, history: 0 };
+        const fromStore = await new DigestTasksLoader(
+            mocks.bitrix,
+            () => PORTAL,
+            createCache() as never,
+            new Logger('test'),
+            undefined,
+            store.source.begin({
+                domain: PORTAL.domain,
+                groupId: 89,
+                refresh: KPI_TASK_STORE_REFRESH.auto,
+                now: PAST_NOW,
+            }),
+        ).load(portal, DAY, [42], { ...OPTIONS, stats });
+
+        const bitrixPartition = fromBitrix.byUser['42'];
+        const storePartition = fromStore.byUser['42'];
+        expect(storePartition.rows).toEqual(
+            bitrixPartition.rows.map(row => ({ ...row, title: '', crm: [] })),
+        );
+        expect(countDigestTasks(storePartition)).toEqual(
+            countDigestTasks(bitrixPartition),
+        );
+        expect(storePartition.textless).toBe(true);
+        expect(bitrixPartition.textless).toBeUndefined();
+        expect(mocks.getList).not.toHaveBeenCalled();
+        expect(stats).toMatchObject({ tasks: 5, source: 'база' });
+    });
+
     it('сборка: выборки одним проходом, история только тем, кто менялся в день, партиция в кэш', async () => {
         const mocks = createBitrix();
         const cache = createCache();
@@ -294,7 +349,7 @@ describe('DigestTasksLoader', () => {
 
         const built = { tasks: 0, history: 0 };
         await loader.load(portal, DAY, [42], { ...OPTIONS, stats: built });
-        expect(built).toEqual({ tasks: 5, history: 2 });
+        expect(built).toEqual({ tasks: 5, history: 2, source: 'Битрикс' });
 
         const cached = { tasks: 0, history: 0 };
         await loader.load(portal, DAY, [42], { ...OPTIONS, stats: cached });

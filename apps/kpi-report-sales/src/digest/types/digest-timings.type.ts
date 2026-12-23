@@ -26,6 +26,11 @@ export interface DigestStageTiming {
 export interface DigestTasksStats {
     tasks: number;
     history: number;
+    /**
+     * Откуда собраны партиции: база задач, Битрикс (или оба, если сборок
+     * было несколько); ничего не собиралось — нет.
+     */
+    source?: string;
 }
 
 /** Задачи дня: мс и счётчики. */
@@ -36,6 +41,8 @@ export interface DigestTasksTiming extends DigestTasksStats {
 /** Этапы секции задач: «просрочено сейчас» и задачи дня. */
 export interface DigestTasksSectionTimings {
     overdueMs: number;
+    /** Откуда «просрочено сейчас»: база, Битрикс, кэш; не считалось — нет. */
+    overdueSource?: string;
     tasks: DigestTasksTiming;
 }
 

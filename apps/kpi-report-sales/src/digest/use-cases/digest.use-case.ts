@@ -5,6 +5,12 @@ import type { IsoDate } from '../../shared/lib/month-segments.util';
 import { buildReportUsersKey, ReportResultCacheService } from '../../report';
 import type { PortalModel } from '@lib/portal-lib/portal/services/portal.model';
 import {
+    KPI_TASK_STORE_REFRESH,
+    type KpiTaskStoreRefresh,
+    type KpiTaskStoreRunPort,
+    type KpiTaskStoreSourcePort,
+} from '../../task-store/source';
+import {
     KPI_DIGEST_CACHE_APP,
     KPI_DIGEST_RESULT_TTL_SECONDS,
 } from '../constants/digest.const';
@@ -71,7 +77,9 @@ import {
  * журнала «[digest] …» на генерацию. Части дня общие для всех выборок —
  * собираются под замком «уже считается» (`locks`): одновременная генерация
  * того же дня ждёт соседа и берёт часть из кэша, а не читает Битрикс вторым
- * потоком.
+ * потоком. «Просрочено сейчас» и задачи дня — из хранилища задач по
+ * режиму портала (`taskStore`, решение о базе — одно на сборку), иначе из
+ * Битрикса.
  *
  * НЕ Injectable: `new DigestUseCase()` + init(domain, pbx, …) per-domain
  * (правило CLAUDE.md про race condition инстансов битрикса).
@@ -89,11 +97,13 @@ export class DigestUseCase {
     private tasksSettings?: DigestTasksSettingsPort;
     private dayStore?: DigestDayStorePort;
     private locks?: DigestBuildLockPort;
+    private taskStore?: KpiTaskStoreSourcePort;
 
     /**
      * `tasksSettings` нет — задачи дня выключены (tasks: null); `dayStore`
      * нет — звонки только из Битрикса; `locks` нет — части дня собираются
-     * без замка «уже считается».
+     * без замка «уже считается»; `taskStore` нет — задачи только из
+     * Битрикса.
      */
     async init(
         domain: string,
@@ -103,6 +113,7 @@ export class DigestUseCase {
         tasksSettings?: DigestTasksSettingsPort,
         dayStore?: DigestDayStorePort,
         locks?: DigestBuildLockPort,
+        taskStore?: KpiTaskStoreSourcePort,
     ): Promise<void> {
         const { portal, PortalModel, bitrix } = await pbx.init(domain);
         if (!portal) throw new Error('Portal not found');
@@ -115,6 +126,7 @@ export class DigestUseCase {
         this.tasksSettings = tasksSettings;
         this.dayStore = dayStore;
         this.locks = locks;
+        this.taskStore = taskStore;
         this.fields = resolveDigestListFields(PortalModel);
         this.dealFields = resolveDigestDealFields(PortalModel);
     }
@@ -152,8 +164,13 @@ export class DigestUseCase {
         ).load(date, { now, force, freshSince: freshSince.parts }, warnings);
         await checkpoint();
 
+        // «Пересчитать» — короткая дочитка задач перед счётом.
+        const taskStore = this.taskStoreRun(
+            force ? KPI_TASK_STORE_REFRESH.force : KPI_TASK_STORE_REFRESH.auto,
+            now,
+        );
         const section = await new DigestTasksSection(
-            this.sectionContext(exclusive, checkpoint),
+            this.sectionContext(exclusive, checkpoint, taskStore),
         ).load(
             date,
             filters,
@@ -227,9 +244,14 @@ export class DigestUseCase {
             this.domain,
             this.logger,
         );
+        // Фон: без дочитки на входе — база берётся, если не старше предела.
+        const taskStore = this.taskStoreRun(
+            KPI_TASK_STORE_REFRESH.none,
+            options.now,
+        );
         return new DigestTodayRefresher(
             this.dayContext(exclusive, true),
-            this.sectionContext(exclusive),
+            this.sectionContext(exclusive, undefined, taskStore),
             this.logger,
         ).run(options);
     }
@@ -254,10 +276,27 @@ export class DigestUseCase {
         };
     }
 
+    /** Счёт хранилища задач сборки; нет порта или группы обзвона — без него. */
+    private taskStoreRun(
+        refresh: KpiTaskStoreRefresh,
+        now: Date,
+    ): KpiTaskStoreRunPort | undefined {
+        if (!this.taskStore) return undefined;
+        const groupId = this.portalModel.getConfiguredSalesTaskGroupId();
+        if (groupId === undefined) return undefined;
+        return this.taskStore.begin({
+            domain: this.domain,
+            groupId,
+            refresh,
+            now,
+        });
+    }
+
     /** Контекст секции задач портала. */
     private sectionContext(
         exclusive: DigestExclusive,
         checkpoint?: DigestCheckpoint,
+        taskStore?: KpiTaskStoreRunPort,
     ): DigestTasksSectionContext {
         return {
             domain: this.domain,
@@ -267,6 +306,7 @@ export class DigestUseCase {
             settings: this.tasksSettings,
             exclusive,
             checkpoint,
+            taskStore,
             logger: this.logger,
         };
     }

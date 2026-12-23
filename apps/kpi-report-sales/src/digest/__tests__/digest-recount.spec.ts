@@ -169,6 +169,7 @@ describe('KpiDigestQueueProcessor: обычная задача при «Пере
             undefined as never,
             recounts as never,
             { intervalOfDomain: jest.fn(() => Promise.resolve(0)) } as never,
+            undefined as never,
         );
         const job = (forceRefresh: boolean) =>
             ({

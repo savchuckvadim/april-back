@@ -1,5 +1,6 @@
 import type { Logger } from '@nestjs/common';
 import type { PortalModel } from '@lib/portal-lib/portal/services/portal.model';
+import type { KpiTaskStoreRunPort } from '../../task-store/source';
 import type { IsoDate } from '../../shared/lib/month-segments.util';
 import type { DigestPartitionCacheService } from '../cache/digest-partition-cache.service';
 import type { KpiDigestFiltersDto } from '../dto/digest-request.dto';
@@ -48,6 +49,11 @@ export interface DigestTasksSectionContext {
     exclusive?: DigestExclusive;
     /** Проверка между этапами (см. DigestDayPartitionsContext.checkpoint). */
     checkpoint?: DigestCheckpoint;
+    /**
+     * Счёт хранилища задач на эту сборку (режим портала: база, Битрикс или
+     * сверка); нет — только Битрикс, как раньше.
+     */
+    taskStore?: KpiTaskStoreRunPort;
     logger: Logger;
 }
 
@@ -108,13 +114,13 @@ export class DigestTasksSection {
             ]),
         ];
         const overdueMs = stopwatch();
-        const overdue = await new DigestOverdueTasksLoader(
-            this.ctx.bitrix,
-            () => this.portal(),
-            this.ctx.partitions,
-            this.ctx.logger,
-            this.ctx.exclusive,
-        ).loadForDay(date, userIds, { now, force }, warnings);
+        const overdueLoader = this.overdueLoader();
+        const overdue = await overdueLoader.loadForDay(
+            date,
+            userIds,
+            { now, force },
+            warnings,
+        );
         const overdueTiming = overdueMs();
         // Между этапами — вне fail-open загрузчиков: остановка не глотается.
         await (this.ctx.checkpoint ?? noDigestCheckpoint)();
@@ -133,6 +139,9 @@ export class DigestTasksSection {
             ...tasks,
             timings: {
                 overdueMs: overdueTiming,
+                ...(overdueLoader.source
+                    ? { overdueSource: overdueLoader.source }
+                    : {}),
                 tasks: { ms: tasksMs(), ...stats },
             },
             userCount: userIds.length,
@@ -159,6 +168,7 @@ export class DigestTasksSection {
             this.ctx.partitions,
             this.ctx.logger,
             this.ctx.exclusive,
+            this.ctx.taskStore,
         ).loadForDay(
             date,
             userIds,
@@ -184,13 +194,23 @@ export class DigestTasksSection {
         options: { now: Date; freshSince: number; ttlSeconds: number },
         warnings: string[],
     ): Promise<DigestOverdueSnapshot | null> {
+        return this.overdueLoader().refreshRoster(
+            this.portal(),
+            roster,
+            options,
+            warnings,
+        );
+    }
+
+    private overdueLoader(): DigestOverdueTasksLoader {
         return new DigestOverdueTasksLoader(
             this.ctx.bitrix,
             () => this.portal(),
             this.ctx.partitions,
             this.ctx.logger,
             this.ctx.exclusive,
-        ).refreshRoster(this.portal(), roster, options, warnings);
+            this.ctx.taskStore,
+        );
     }
 
     /** Портал читается только когда задачи действительно считаются. */

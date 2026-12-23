@@ -102,6 +102,7 @@ const setup = (options: Options = {}) => {
         {} as never,
         lane as never,
         topUps as never,
+        undefined as never,
     );
     return { service, partitions, workingHours, lane, topUps };
 };

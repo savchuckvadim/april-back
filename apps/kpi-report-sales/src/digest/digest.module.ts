@@ -11,6 +11,7 @@ import { PortalBackgroundLaneModule } from '../portal-background-lane';
 import { DayStoreLoadModule } from '../day-store/day-store-load.module';
 import { ReportModule } from '../report';
 import { DayStoreReportSourceModule } from '../day-store/day-store-report-source.module';
+import { KpiTaskStoreSourceModule } from '../task-store/source';
 import { KpiDigestController } from './controllers/digest.controller';
 import { KpiDigestTasksController } from './controllers/digest-tasks.controller';
 import { DigestRefreshScheduler } from './cron/digest-refresh.scheduler';
@@ -41,7 +42,9 @@ import { DigestBuildLockService } from './services/digest-build-lock.service';
  * (крон раз в минуту, один раз на кластер), BxDepartmentModule — ростер
  * отделов продаж для снимка «просрочено».
  * Замки «уже считается» частей дня — Redis (RedisModule,
- * DigestBuildLockService).
+ * DigestBuildLockService). «Просрочено сейчас», задачи дня и список за
+ * числом — из хранилища задач по режиму портала (KpiTaskStoreSourceModule —
+ * порт без контроллеров).
  */
 @Module({
     imports: [
@@ -57,6 +60,7 @@ import { DigestBuildLockService } from './services/digest-build-lock.service';
         PortalWorkingHoursModule,
         PortalSessionModule,
         BxDepartmentModule,
+        KpiTaskStoreSourceModule,
     ],
     controllers: [KpiDigestController, KpiDigestTasksController],
     providers: [

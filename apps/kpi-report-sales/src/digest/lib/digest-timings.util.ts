@@ -33,6 +33,15 @@ export const emptyDigestTasksStats = (): DigestTasksStats => ({
     history: 0,
 });
 
+/** Запомнить, откуда собраны партиции (несколько сборок — через запятую). */
+export function addDigestTasksSource(
+    stats: DigestTasksStats,
+    source: string,
+): void {
+    const known = stats.source ? stats.source.split(', ') : [];
+    if (!known.includes(source)) stats.source = [...known, source].join(', ');
+}
+
 /** Короткий хэш итогового набора сотрудников (usersKey) для журнала. */
 export const digestUsersHash = (usersKey: string): string =>
     createHash('sha1')
@@ -74,8 +83,9 @@ export function formatDigestRun(run: DigestRunInfo): string {
 
 /**
  * Строка замера: «[digest] <портал> <день>: записи N мс (источник),
- * звонки N мс (источник), задачи N мс (задач K, история M), просрочки
- * N мс, презентации N мс, всего N мс[; запуск — см. formatDigestRun]».
+ * звонки N мс (источник), задачи N мс (задач K, история M[, база|Битрикс]),
+ * просрочки N мс[ (база|Битрикс|кэш)], презентации N мс, всего N мс[;
+ * запуск — см. formatDigestRun]».
  */
 /** Сборка презентаций: « (обращений K, из кэша M)»; из кэша партиции — пусто. */
 const presentationsNote = (timings: DigestTimings): string =>
@@ -105,8 +115,10 @@ export function formatDigestTimings(
         `${KPI_DIGEST_LOG_TAG} ${domain} ${date}: ` +
         `записи ${records.ms} мс (${records.source}), ` +
         `звонки ${calls.ms} мс (${calls.source}), ` +
-        `задачи ${tasks.ms} мс (задач ${tasks.tasks}, история ${tasks.history}), ` +
-        `просрочки ${timings.overdueMs} мс, ` +
+        `задачи ${tasks.ms} мс (задач ${tasks.tasks}, история ${tasks.history}` +
+        `${tasks.source ? `, ${tasks.source}` : ''}), ` +
+        `просрочки ${timings.overdueMs} мс` +
+        `${timings.overdueSource ? ` (${timings.overdueSource})` : ''}, ` +
         `презентации ${timings.presentationsMs} мс${presentationsNote(timings)}, ` +
         `всего ${timings.totalMs} мс` +
         copyNote(timings) +
