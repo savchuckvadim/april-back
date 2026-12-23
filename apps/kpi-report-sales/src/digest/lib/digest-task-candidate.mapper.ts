@@ -66,6 +66,27 @@ export function digestTaskCandidateOf(
     };
 }
 
+/** Название и привязки CRM задачи (список за числом из базы). */
+export interface DigestTaskText {
+    title: string;
+    crm: string[];
+}
+
+/** Строка `tasks.task.list` (select ID, TITLE, UF_CRM_TASK) → номер и тексты; без id — null. */
+export function digestTaskTextOf(
+    row: Readonly<Record<string, unknown>>,
+): { id: number; text: DigestTaskText } | null {
+    const id = Number(row['id'] ?? row['ID'] ?? 0);
+    if (!Number.isSafeInteger(id) || id <= 0) return null;
+    return {
+        id,
+        text: {
+            title: textOf(row['title'] ?? row['TITLE']).trim(),
+            crm: crmOf(row['ufCrmTask'] ?? row['UF_CRM_TASK']),
+        },
+    };
+}
+
 /**
  * Строка хранилища задач → кандидат дня тем же правилом, что строка
  * Битрикса (`digestTaskCandidateOf`): закрыта без даты закрытия — момент
