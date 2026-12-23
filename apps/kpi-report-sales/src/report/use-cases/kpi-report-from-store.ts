@@ -40,7 +40,7 @@ export interface KpiReportFromStoreInput {
     /** Сколько ждать идущую дочитку; не задано — коротко (HTTP). */
     topUpWait?: DayStoreGateWait;
     /**
-     * «Просрочено (задачи)» — по-прежнему живой запрос в Битрикс; идёт
+     * «Просрочено (задачи)» — хранилище задач или Битрикс (по режиму); идёт
      * параллельно с воротами и строками хранилища (`KpiTasksOverdueFlight`).
      */
     tasksOverdue: () => Promise<ReadonlyMap<string, number>>;

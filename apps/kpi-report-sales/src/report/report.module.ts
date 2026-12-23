@@ -17,6 +17,7 @@ import { EventTagTitlesReader } from './services/event-tag-titles.reader';
 import { KpiReportQueueService } from './services/kpi-report-queue.service';
 import { ReportPlansAttacher } from './services/report-plans.attacher';
 import { PlanDaysModule } from '../plans/by-day/plan-days.module';
+import { KpiTaskStoreSourceModule } from '../task-store/source';
 
 /**
  * KPI-отчёт отдела продаж (тег Swagger «Sales Report»): расчёт показателей
@@ -51,6 +52,9 @@ import { PlanDaysModule } from '../plans/by-day/plan-days.module';
         // Планы по дням: готовые планы периода в ответе отчёта (сервисы без
         // контроллеров; ReportModule не импортирует — цикла нет).
         PlanDaysModule,
+        // «Просрочено (задачи)» из хранилища задач по режиму портала (порт
+        // без контроллеров; цикла нет — он не импортирует отчёт).
+        KpiTaskStoreSourceModule,
     ],
     controllers: [KpiReportController],
     providers: [
