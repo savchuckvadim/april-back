@@ -162,6 +162,7 @@ export class KpiDigestQueueProcessor {
                     }
                 },
                 progressive: job.data.progressive === true,
+                presentations: job.data.presentations,
                 // Конверт `partial` уже записан (у обычной задачи — под
                 // защитой «Пересчитать»); промежуточный ответ устаревшей
                 // задачи клиенту не уходит.

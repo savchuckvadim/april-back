@@ -6,6 +6,10 @@
 import type { IsoDate } from '../../shared/lib/month-segments.util';
 import type { BXUserDto } from '../../shared/dto/bx-user.dto';
 import { KPI_DIGEST_SECTION_STATUS } from '../constants/digest-progressive.const';
+import {
+    KPI_DIGEST_PRESENTATIONS_SECTION_STATUS,
+    type KpiDigestPresentationsSectionStatus,
+} from '../constants/digest-presentations-mode.const';
 import type {
     KpiDigestCatalogDto,
     KpiDigestReportDto,
@@ -27,7 +31,10 @@ export interface DigestStage {
     base: DigestDayBase;
     /** Часть B (задачи дня и «просрочено»); null — ещё считается. */
     tasks: DigestTasksSectionResult | null;
-    /** Часть C (презентации и продажи); null — ещё считается. */
+    /**
+     * Часть C (презентации и продажи); null — ещё считается; `deferred` —
+     * по требованию не считалась.
+     */
     presentations: DigestDayPresentations | null;
 }
 
@@ -52,15 +59,23 @@ export function digestStageParts(stage: DigestStage): DigestCopyDayParts {
 
 /** Состояние разделов задач и презентаций на этом шаге. */
 export function digestSectionsOf(stage: DigestStage): KpiDigestSectionsDto {
-    const { presentations } = stage;
     return {
         tasks: stage.tasks?.status ?? KPI_DIGEST_SECTION_STATUS.pending,
-        presentations: !presentations
-            ? KPI_DIGEST_SECTION_STATUS.pending
-            : presentations.value
-              ? KPI_DIGEST_SECTION_STATUS.ready
-              : KPI_DIGEST_SECTION_STATUS.failed,
+        presentations: presentationsStatusOf(stage.presentations),
     };
+}
+
+/** Ещё считаются, отложены (по требованию), посчитаны или сбой. */
+function presentationsStatusOf(
+    presentations: DigestDayPresentations | null,
+): KpiDigestPresentationsSectionStatus {
+    if (!presentations) return KPI_DIGEST_PRESENTATIONS_SECTION_STATUS.pending;
+    if (presentations.deferred) {
+        return KPI_DIGEST_PRESENTATIONS_SECTION_STATUS.deferred;
+    }
+    return presentations.value
+        ? KPI_DIGEST_PRESENTATIONS_SECTION_STATUS.ready
+        : KPI_DIGEST_PRESENTATIONS_SECTION_STATUS.failed;
 }
 
 /**

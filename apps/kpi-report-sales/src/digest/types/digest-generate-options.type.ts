@@ -1,3 +1,4 @@
+import type { KpiDigestPresentationsMode } from '../constants/digest-presentations-mode.const';
 import type { KpiDigestReportDto } from '../dto/digest-response.dto';
 import type { DigestCheckpoint } from '../lib/digest-superseded.error';
 
@@ -39,4 +40,10 @@ export interface DigestGenerateOptions {
     onPartial?: (report: KpiDigestReportDto) => Promise<void>;
     /** Окно «следующая часть успела» (мс); нет — KPI_DIGEST_PARTIAL_GRACE_MS. */
     partialGraceMs?: number;
+    /**
+     * Когда считать презентации и продажи (часть C): `onDemand` — только
+     * готовые из кэша, иначе раздел `deferred`; нет или `now` — как раньше.
+     * «Пересчитать» считает их при любом значении.
+     */
+    presentations?: KpiDigestPresentationsMode;
 }

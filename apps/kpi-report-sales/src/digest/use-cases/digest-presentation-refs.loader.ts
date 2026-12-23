@@ -1,19 +1,13 @@
 import { buildDigestEntityTitleKey } from '../cache/digest-cache-key.util';
-import {
-    KPI_DIGEST_BATCH_CONTEXT,
-    KPI_DIGEST_TITLE_TTL_SECONDS,
-} from '../constants/digest.const';
+import { KPI_DIGEST_TITLE_TTL_SECONDS } from '../constants/digest.const';
 import type {
     KpiDigestEntityRefDto,
     KpiDigestPresentationDto,
     KpiDigestSaleDto,
 } from '../dto/digest-presentations.dto';
-import { chunk, runBatch, type BatchCommand } from '../lib/digest-batch.util';
+import { chunk, type BatchCommand } from '../lib/digest-batch.util';
 import type { DigestDealFields } from '../lib/digest-deal-fields.util';
-import type {
-    ListElementRow,
-    ListElementsApi,
-} from '../lib/digest-page-loader';
+import type { ListElementRow } from '../lib/digest-page-loader';
 import { firstScalar, scalarsOf } from '../lib/digest-record.mapper';
 import {
     modifiedAtOf,
@@ -79,62 +73,75 @@ const titleOf = (kind: TitleKind, row: ListElementRow): string =>
           : '';
 
 /**
- * Справочники презентаций и продаж дня — одной пачкой: основные сделки
- * презентаций (название, сумма, комплект; DATE_MODIFY — для кэша
- * товарных строк) и названия компаний, контактов, лидов. Основные сделки
- * не кэшируются: от них зависят суммы, а признак изменения (DATE_MODIFY)
- * без того же запроса не узнать. Названия — кэш на сутки (на числа не
- * влияют). НЕ Injectable: api портала — параметр.
+ * Справочники презентаций и продаж дня: основные сделки презентаций
+ * (название, сумма, комплект; DATE_MODIFY — для кэша товарных строк) и
+ * названия компаний, контактов, лидов. Команды (`prepare`) уходят общей
+ * пачкой с презентациями продаж и товарными строками, ответ — в `apply`.
+ * Основные сделки не кэшируются: от них зависят суммы, а признак изменения
+ * (DATE_MODIFY) без того же запроса не узнать. Названия — кэш на сутки (на
+ * числа не влияют). НЕ Injectable: к Битриксу сам не ходит (пачку шлёт
+ * загрузчик презентаций); живёт одну сборку.
  */
 export class DigestPresentationRefsLoader {
     /** Названий, взятых из кэша. */
     cached = 0;
+    /** Основные сделки: известные из продаж дня и прочитанные пачкой. */
+    private readonly known = new Map<number, BaseDealInfo>();
+    private readonly titles = new Map<TitleKind, Map<number, string>>(
+        TITLE_SPECS.map(spec => [spec.kind, new Map()]),
+    );
+    /** Названия из Битрикса — в кэш на сутки после пачки. */
+    private readonly fetchedTitles: TitleEntry[] = [];
+    private commands: RefCommand[] = [];
 
     constructor(
-        private readonly api: ListElementsApi,
         private readonly fields: DigestDealFields,
         private readonly cache: DigestRefsCache | undefined,
         /** Читать названия из кэша; «Пересчитать» — нет (запись остаётся). */
         private readonly readCache = true,
     ) {}
 
-    /** Заполнить основные сделки и названия; `modifiedAt` — пополняется. */
-    async fill(
+    /**
+     * Команды пачки: недостающие основные сделки и названия (названия из
+     * кэша — сразу). `modifiedAt` пополнится DATE_MODIFY основных сделок в
+     * `apply`.
+     */
+    async prepare(
+        items: readonly KpiDigestPresentationDto[],
+        sales: readonly KpiDigestSaleDto[],
+        modifiedAt: Map<number, number>,
+    ): Promise<BatchCommand[]> {
+        for (const sale of sales) {
+            this.known.set(sale.dealId, {
+                title: sale.title,
+                opportunity: sale.opportunity,
+                complectName: sale.complectName,
+            });
+        }
+        this.commands = [
+            ...this.baseCommands(items, this.known, modifiedAt),
+            ...(await this.titleCommands(
+                [...items, ...sales],
+                this.titles,
+                this.fetchedTitles,
+            )),
+        ];
+        return this.commands;
+    }
+
+    /** Ответ пачки → основные сделки и названия; названия — в кэш. */
+    async apply(
         items: KpiDigestPresentationDto[],
         sales: KpiDigestSaleDto[],
-        modifiedAt: Map<number, number>,
+        result: Readonly<Record<string, unknown>>,
     ): Promise<void> {
-        const known = new Map<number, BaseDealInfo>(
-            sales.map(sale => [
-                sale.dealId,
-                {
-                    title: sale.title,
-                    opportunity: sale.opportunity,
-                    complectName: sale.complectName,
-                },
-            ]),
-        );
-        const titles = new Map<TitleKind, Map<number, string>>(
-            TITLE_SPECS.map(spec => [spec.kind, new Map()]),
-        );
-        const refs: KpiDigestRef[] = [...items, ...sales];
-        const fetchedTitles: TitleEntry[] = [];
-        const commands = [
-            ...this.baseCommands(items, known, modifiedAt),
-            ...(await this.titleCommands(refs, titles, fetchedTitles)),
-        ];
-        const result = await runBatch(
-            this.api,
-            commands,
-            `${KPI_DIGEST_BATCH_CONTEXT}: основные сделки и названия`,
-        );
-        for (const command of commands) {
+        for (const command of this.commands) {
             const rows = result[command.key];
             if (Array.isArray(rows)) command.take(rows as ListElementRow[]);
         }
-        await writeRefs(this.cache, fetchedTitles);
-        applyBaseDeals(items, known);
-        applyTitles(refs, titles);
+        await writeRefs(this.cache, this.fetchedTitles);
+        applyBaseDeals(items, this.known);
+        applyTitles([...items, ...sales], this.titles);
     }
 
     private baseCommands(

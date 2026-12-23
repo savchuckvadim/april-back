@@ -494,8 +494,9 @@ export class KpiDigestReportDto {
     @ApiProperty({
         description:
             'Презентации (сделки «ОП Презентации») и продажи дня; null — ' +
-            'выборка сделок недоступна (причина в warnings) или ещё ' +
-            'считается (sections.presentations = pending).',
+            'выборка сделок недоступна (причина в warnings), ещё ' +
+            'считается (sections.presentations = pending) или по ' +
+            'требованию не считалась (sections.presentations = deferred).',
         type: KpiDigestPresentationsDto,
         nullable: true,
     })
@@ -506,7 +507,8 @@ export class KpiDigestReportDto {
             'Что из разделов, которые считаются после основы, уже готово: ' +
             'задачи и презентации. В итоговом ответе pending не бывает; в ' +
             'промежуточном (status partial) по нему фронт отличает «ещё ' +
-            'считается» от «выключено» и «сбой».',
+            'считается» от «выключено» и «сбой». Презентации deferred (запрос ' +
+            'с presentations: onDemand) бывают и в итоге — их не считали.',
         type: KpiDigestSectionsDto,
     })
     sections: KpiDigestSectionsDto;
