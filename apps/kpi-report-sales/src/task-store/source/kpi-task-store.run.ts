@@ -13,7 +13,10 @@ import {
     type ReportTaskStoreMode,
 } from '@lib/portal-lib/store/app-settings';
 import type { KpiTaskStoreEntryDeltaService } from '../services/task-store-entry-delta.service';
-import { formatTaskStoreCheckLine } from './task-store-check.util';
+import {
+    formatTaskStoreCheckLine,
+    formatTaskStoreNoCheckLine,
+} from './task-store-check.util';
 import {
     isStoreStale,
     isStoreUsable,
@@ -48,7 +51,7 @@ export interface KpiTaskStoreRunDeps {
 /** Решение «откуда считать» на весь счёт. */
 type KpiTaskStoreAccess =
     | { kind: 'off' }
-    | { kind: 'bitrix'; mode: ReportTaskStoreMode; reason: string }
+    | { kind: 'bitrix'; reason: string }
     | {
           kind: 'store';
           mode: ReportTaskStoreMode;
@@ -91,13 +94,12 @@ export class KpiTaskStoreRun implements KpiTaskStoreRunPort {
     ): Promise<KpiTaskStoreSourced<T>> {
         const access = await this.access();
         if (access.kind === 'off') {
-            const value = await spec.bitrix(REPORT_TASK_STORE_MODE.off);
-            return { value, source: FROM_BITRIX };
+            return { value: await spec.bitrix(), source: FROM_BITRIX };
         }
         if (access.kind === 'bitrix') {
             this.fallback(consumer, access.reason);
             return {
-                value: await spec.bitrix(access.mode),
+                value: await spec.bitrix(),
                 source: FROM_BITRIX,
             };
         }
@@ -111,7 +113,7 @@ export class KpiTaskStoreRun implements KpiTaskStoreRunPort {
                     `база задач не прочиталась — ${messageOf(error)}`,
                 );
                 return {
-                    value: await spec.bitrix(access.mode),
+                    value: await spec.bitrix(),
                     source: FROM_BITRIX,
                 };
             }
@@ -130,19 +132,23 @@ export class KpiTaskStoreRun implements KpiTaskStoreRunPort {
             value => ({ ok: true as const, value }),
             (error: unknown) => ({ ok: false as const, error }),
         );
-        const value = await spec.bitrix(REPORT_TASK_STORE_MODE.shadow);
+        const value = await spec.bitrix();
         const { domain } = this.target;
         if (!stored.ok) {
             this.deps.logger.warn(
                 `${KPI_TASK_STORE_LOG_TAG} ${domain} ${consumer}: сверки нет — база задач не прочиталась: ${messageOf(stored.error)}`,
             );
         } else if (spec.check) {
+            const head = { domain, consumer, period: spec.period };
+            const check = spec.check(value, stored.value);
             this.deps.logger.log(
-                formatTaskStoreCheckLine(
-                    { domain, consumer, period: spec.period },
-                    spec.check(value, stored.value),
-                    storeAgeText(freshAt, this.now),
-                ),
+                'unchecked' in check
+                    ? formatTaskStoreNoCheckLine(head, check)
+                    : formatTaskStoreCheckLine(
+                          head,
+                          check,
+                          storeAgeText(freshAt, this.now),
+                      ),
             );
         }
         return { value, source: FROM_BITRIX };
@@ -171,7 +177,7 @@ export class KpiTaskStoreRun implements KpiTaskStoreRunPort {
                 this.now,
             );
             if (problem || !sync) {
-                return { kind: 'bitrix', mode, reason: problem ?? '' };
+                return { kind: 'bitrix', reason: problem ?? '' };
             }
             const ready = (freshAt: Date | null): KpiTaskStoreAccess => ({
                 kind: 'store',
@@ -186,7 +192,6 @@ export class KpiTaskStoreRun implements KpiTaskStoreRunPort {
                     ? ready(freshAt)
                     : {
                           kind: 'bitrix',
-                          mode,
                           reason: `${storeAgeText(freshAt, this.now)} — старше предела`,
                       };
             }
@@ -208,13 +213,11 @@ export class KpiTaskStoreRun implements KpiTaskStoreRunPort {
             }
             return {
                 kind: 'bitrix',
-                mode,
                 reason: `дочитка задач на входе не удалась (${entry.reason ?? '—'}), ${age} — старше предела`,
             };
         } catch (error) {
             return {
                 kind: 'bitrix',
-                mode,
                 reason: `база задач недоступна — ${messageOf(error)}`,
             };
         }

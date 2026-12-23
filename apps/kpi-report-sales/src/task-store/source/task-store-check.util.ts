@@ -10,6 +10,7 @@ import { KPI_TASK_STORE_CHECK_SAMPLE_IDS } from './task-store-source.const';
 import type {
     KpiTaskStoreCheck,
     KpiTaskStoreCheckSample,
+    KpiTaskStoreNoCheck,
 } from './task-store-source.types';
 
 /** Что и по кому сравнивать. */
@@ -103,14 +104,32 @@ const sampleText = (sample: KpiTaskStoreCheckSample): string =>
         ? ` (не совпали задачи ${sample.differentIds.join(', ')})`
         : '');
 
+/** Заголовок строки сверки: портал, потребитель, период. */
+export interface KpiTaskStoreCheckHead {
+    domain: string;
+    consumer: string;
+    period: string;
+}
+
+const checkHead = (head: KpiTaskStoreCheckHead): string =>
+    `${KPI_TASK_STORE_CHECK_LOG_TAG} ${head.domain} ${head.consumer} ${head.period}`;
+
+/** Сверки нет: число Битрикса не живое (кэш закрытых месяцев) — с причиной. */
+export function formatTaskStoreNoCheckLine(
+    head: KpiTaskStoreCheckHead,
+    noCheck: KpiTaskStoreNoCheck,
+): string {
+    return `${checkHead(head)}: сверки нет — ${noCheck.unchecked}`;
+}
+
 /** Строка сверки; `freshness` — на какой момент база (журнал читают люди). */
 export function formatTaskStoreCheckLine(
-    head: { domain: string; consumer: string; period: string },
+    head: KpiTaskStoreCheckHead,
     check: KpiTaskStoreCheck,
     freshness: string,
 ): string {
     return (
-        `${KPI_TASK_STORE_CHECK_LOG_TAG} ${head.domain} ${head.consumer} ${head.period}: ` +
+        `${checkHead(head)}: ` +
         `совпало ${check.matched}, расхождений ${check.mismatched}` +
         (check.sample ? `, пример: ${sampleText(check.sample)}` : '') +
         (check.skipped

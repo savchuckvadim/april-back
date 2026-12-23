@@ -1,9 +1,6 @@
 import { Prisma } from 'generated/prisma';
 import { KPI_TASK_STORE_SCHEMA_MISSING_MESSAGE } from '@lib/kpi-task-store';
-import {
-    REPORT_TASK_STORE_MODE,
-    type ReportTaskStoreMode,
-} from '@lib/portal-lib/store/app-settings';
+import { REPORT_TASK_STORE_MODE } from '@lib/portal-lib/store/app-settings';
 import {
     KPI_TASK_STORE_CONSUMER,
     KPI_TASK_STORE_REFRESH,
@@ -33,8 +30,8 @@ const setup = (
         ...options,
     });
     const order: string[] = [];
-    const bitrix = jest.fn((mode: ReportTaskStoreMode) => {
-        order.push(`bitrix:${mode}`);
+    const bitrix = jest.fn(() => {
+        order.push('bitrix');
         return Promise.resolve(new Map([['7', 4]]));
     });
     const spec: KpiTaskStoreCompute<Map<string, number>> = {
@@ -135,11 +132,38 @@ describe('KpiTaskStoreRun: можно ли брать базу задач', () =
             entry: { ok: false, deltaAt: null, reason: 'ошибка Битрикса' },
         });
         expect((await run.compute(CONSUMER, spec)).source).toBe('Битрикс');
-        expect(bitrix).toHaveBeenCalledWith('on');
+        expect(bitrix).toHaveBeenCalledTimes(1);
         expect(facts.countByResponsible).not.toHaveBeenCalled();
         expect(lines()).toEqual([
             `[task-store] ${DOMAIN} ${CONSUMER}: считаем из Битрикса — дочитка задач на входе не удалась (ошибка Битрикса), база на ${minutesAgo(120).toISOString()} (120 мин назад) — старше предела`,
         ]);
+    });
+
+    it('курсор отстал — и фон (refresh none), и «Пересчитать» сразу прежним путём, без 15-секундной дочитки', async () => {
+        for (const refresh of [
+            KPI_TASK_STORE_REFRESH.none,
+            KPI_TASK_STORE_REFRESH.force,
+        ]) {
+            const { run, spec, entry } = setup({
+                mode: REPORT_TASK_STORE_MODE.on,
+                refresh,
+                sync: readySync({ cursorChangedAt: null }),
+            });
+            expect((await run.compute(CONSUMER, spec)).source).toBe('Битрикс');
+            expect(entry.refresh).not.toHaveBeenCalled();
+        }
+    });
+
+    it('свежесть — delta_at, а не конец полной перечитки: полная минуту назад, delta_at (её начало) 20 мин назад — дочитка на входе', async () => {
+        const { run, spec, entry } = setup({
+            mode: REPORT_TASK_STORE_MODE.on,
+            sync: readySync({
+                fullLoadedAt: minutesAgo(1),
+                deltaAt: minutesAgo(20),
+            }),
+        });
+        expect((await run.compute(CONSUMER, spec)).source).toBe('база');
+        expect(entry.refresh).toHaveBeenCalledWith(DOMAIN);
     });
 
     it('предел без дочитки — max(2 × интервал, 30 мин): интервал 60 — база 90 мин назад ещё годится', async () => {
@@ -173,17 +197,25 @@ describe('KpiTaskStoreRun: можно ли брать базу задач', () =
             readySync({ groupId: 41 }),
             'в базе задачи другой группы обзвона (41, сейчас 89) — ждём полную перечитку',
         ],
-    ])('%s — прежний путь с причиной', async (_name, sync, reason) => {
-        const { run, spec, entry, lines } = setup({
-            mode: REPORT_TASK_STORE_MODE.on,
-            sync,
-        });
-        expect((await run.compute(CONSUMER, spec)).source).toBe('Битрикс');
-        expect(entry.refresh).not.toHaveBeenCalled();
-        expect(lines()).toEqual([
-            `[task-store] ${DOMAIN} ${CONSUMER}: считаем из Битрикса — ${reason}`,
-        ]);
-    });
+        [
+            'курсор дочитки отстал (упёрлась в предохранитель)',
+            readySync({ cursorChangedAt: null, deltaAt: minutesAgo(40) }),
+            'дочитка задач упёрлась в предохранитель страниц — до ночной полной перечитки считаем из Битрикса',
+        ],
+    ])(
+        '%s — прежний путь с причиной, без дочитки на входе',
+        async (_name, sync, reason) => {
+            const { run, spec, entry, lines } = setup({
+                mode: REPORT_TASK_STORE_MODE.on,
+                sync,
+            });
+            expect((await run.compute(CONSUMER, spec)).source).toBe('Битрикс');
+            expect(entry.refresh).not.toHaveBeenCalled();
+            expect(lines()).toEqual([
+                `[task-store] ${DOMAIN} ${CONSUMER}: считаем из Битрикса — ${reason}`,
+            ]);
+        },
+    );
 
     it('нет таблиц (Prisma P2021) — отчёт не падает: прежний путь с понятной причиной', async () => {
         const { run, spec, lines } = setup({
@@ -253,9 +285,20 @@ describe('KpiTaskStoreRun: режим shadow (сверка)', () => {
             value: new Map([['7', 4]]),
             source: 'Битрикс',
         });
-        expect(order).toEqual(['store', 'bitrix:shadow']);
+        expect(order).toEqual(['store', 'bitrix']);
         expect(lines()).toEqual([
             `[task-store check] ${DOMAIN} ${CONSUMER} 2026-12-01…2026-12-31: совпало 0, расхождений 1, пример: сотрудник 7 — Битрикс 4 → база 3; база на 2026-12-23T06:59:30.000Z (1 мин назад)`,
+        ]);
+    });
+
+    it('число Битрикса не живое (кэш закрытых месяцев) — «сверки нет» с причиной, без расхождений', async () => {
+        const { run, spec, lines } = setup({
+            mode: REPORT_TASK_STORE_MODE.shadow,
+        });
+        spec.check = () => ({ unchecked: 'число Битрикса из кэша' });
+        expect((await run.compute(CONSUMER, spec)).source).toBe('Битрикс');
+        expect(lines()).toEqual([
+            `[task-store check] ${DOMAIN} ${CONSUMER} 2026-12-01…2026-12-31: сверки нет — число Битрикса из кэша`,
         ]);
     });
 

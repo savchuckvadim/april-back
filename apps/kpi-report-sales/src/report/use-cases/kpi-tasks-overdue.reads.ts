@@ -1,5 +1,4 @@
 import type { Logger } from '@nestjs/common';
-import { REPORT_TASK_STORE_MODE } from '@lib/portal-lib/store/app-settings';
 import {
     compareTaskStoreCounts,
     KPI_TASK_STORE_CONSUMER,
@@ -13,6 +12,7 @@ import type { BXUserDto } from '../../shared/dto/bx-user.dto';
 import type { NormalizedReportPeriod } from '../../shared/lib/date-util';
 import {
     KpiTasksOverdueCache,
+    type KpiTasksOverdueLookup,
     type KpiTasksOverdueReadResult,
 } from '../cache/kpi-tasks-overdue.cache';
 import type { ReportResultCacheService } from '../cache/report-result-cache.service';
@@ -36,6 +36,10 @@ import {
     type KpiTasksOverdueCounts,
 } from './kpi-report-extras.loader';
 import { KpiTasksOverdueFlight } from './kpi-tasks-overdue.flight';
+
+/** Почему число из кэша закрытых месяцев не сверяем с базой на сейчас. */
+const cachedOverdueNoCheck = (generatedAt: string): string =>
+    `число Битрикса из кэша закрытых месяцев (записано ${generatedAt || 'когда — неизвестно'}) — «Пересчитать» сверит заново`;
 
 /** Всё, что нужно «Просрочено (задачи)» одного расчёта отчёта. */
 export interface KpiTasksOverdueReadsInput {
@@ -65,7 +69,9 @@ export interface KpiTasksOverdueReadsInput {
  * `on`, база готова и свежая) — строки базы тем же правилом
  * `isReportTaskOverdue`, без предохранителя и без кэша закрытых месяцев
  * (там число из Битрикса); `shadow` — оба, отдаём Битрикс, расхождения в
- * журнал; иначе — как раньше (Битрикс, кэш закрытых месяцев). Решение о
+ * журнал (число Битрикса из кэша закрытых месяцев с базой на сейчас не
+ * сравниваем — «сверки нет»); иначе, в том числе когда база не готова в
+ * `on`, — как раньше (Битрикс, кэш закрытых месяцев). Решение о
  * базе — одно на расчёт (путь хранилища и путь Битрикса делят его).
  * Строка журнала `[report] <домен> просрочки задач N мс (база|Битрикс)`.
  * НЕ Injectable: создаётся расчётом отчёта.
@@ -126,19 +132,20 @@ export class KpiTasksOverdueReads {
         const { period, departament, now } = this.input;
         const userIds = departament.map(user => String(user.ID));
         let truncatedUserIds: string[] = [];
+        let cached: KpiTasksOverdueLookup['cached'] = null;
         return run.compute(KPI_TASK_STORE_CONSUMER.reportOverdue, {
             period: `${period.fromIso}…${period.toIsoInclusive}`,
-            bitrix: async mode => {
-                const read = async () => {
+            // Прежний путь целиком, с кэшем закрытых месяцев: зовётся только
+            // при off, неготовой базе и числом людям в shadow — путь из базы
+            // (store) кэш не читает и не пишет.
+            bitrix: async () => {
+                const lookup = await this.cached.lookup(async () => {
                     const result = await this.fromBitrix(bitrixOf);
                     truncatedUserIds = result.truncatedUserIds;
                     return result;
-                };
-                // В режиме `on` кэш закрытых месяцев не читаем и не пишем:
-                // там число из Битрикса, а считаем мы из базы.
-                return mode === REPORT_TASK_STORE_MODE.on
-                    ? (await read()).counts
-                    : this.cached.through(read);
+                });
+                cached = lookup.cached;
+                return lookup.counts;
             },
             store: async reads =>
                 countReportTasksOverdue(
@@ -152,10 +159,12 @@ export class KpiTasksOverdueReads {
                     now.valueOf(),
                 ),
             check: (bitrix, store) =>
-                compareTaskStoreCounts(bitrix, store, {
-                    userIds,
-                    skipUserIds: truncatedUserIds,
-                }),
+                cached
+                    ? { unchecked: cachedOverdueNoCheck(cached.generatedAt) }
+                    : compareTaskStoreCounts(bitrix, store, {
+                          userIds,
+                          skipUserIds: truncatedUserIds,
+                      }),
         });
     }
 

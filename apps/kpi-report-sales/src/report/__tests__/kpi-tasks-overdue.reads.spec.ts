@@ -165,6 +165,70 @@ describe('KpiTasksOverdueReads: «Просрочено (задачи)» отчё
         expect(cache.setReady).not.toHaveBeenCalled();
     });
 
+    it('режим on, база не готова, закрытый месяц — прежний путь целиком: кэш закрытых месяцев читается и пишется', async () => {
+        const { reads, tasksOverdue, cache, lines } = setup({
+            mode: REPORT_TASK_STORE_MODE.on,
+            sync: null,
+            from: '2026-06-01',
+            to: '2026-06-30',
+        });
+        expect(await reads.flight().get()).toEqual(
+            new Map([
+                ['7', 2],
+                ['8', 5],
+            ]),
+        );
+        expect(tasksOverdue).toHaveBeenCalledTimes(1);
+        expect(cache.getEnvelope).toHaveBeenCalledTimes(1);
+        expect(cache.setReady).toHaveBeenCalledTimes(1);
+        expect(lines()).toContainEqual(
+            expect.stringContaining(
+                'считаем из Битрикса — задачи портала в базу ещё не загружались',
+            ),
+        );
+    });
+
+    it('shadow, закрытый месяц из кэша — число людям из кэша, с базой на сейчас не сравниваем («сверки нет»)', async () => {
+        const { reads, tasksOverdue, cache, lines } = setup({
+            mode: REPORT_TASK_STORE_MODE.shadow,
+            from: '2026-06-01',
+            to: '2026-06-30',
+        });
+        cache.getEnvelope.mockResolvedValueOnce({
+            status: 'ready',
+            data: { '7': 45, '8': 0 },
+            generatedAt: '2026-07-01T05:00:00.000Z',
+        } as never);
+        expect(await reads.flight().get()).toEqual(
+            new Map([
+                ['7', 45],
+                ['8', 0],
+            ]),
+        );
+        expect(tasksOverdue).not.toHaveBeenCalled();
+        const checks = lines().filter(line =>
+            line.startsWith('[task-store check]'),
+        );
+        expect(checks).toEqual([
+            `[task-store check] ${DOMAIN} отчёт «Просрочено (задачи)» 2026-06-01…2026-06-30: сверки нет — число Битрикса из кэша закрытых месяцев (записано 2026-07-01T05:00:00.000Z) — «Пересчитать» сверит заново`,
+        ]);
+    });
+
+    it('shadow, закрытый месяц без кэша — число Битрикса живое, сверка как обычно (и запись в кэш)', async () => {
+        const { reads, cache, lines } = setup({
+            mode: REPORT_TASK_STORE_MODE.shadow,
+            from: '2026-06-01',
+            to: '2026-06-30',
+        });
+        await reads.flight().get();
+        expect(cache.setReady).toHaveBeenCalledTimes(1);
+        expect(lines()).toContainEqual(
+            expect.stringMatching(
+                /^\[task-store check\] .* 2026-06-01…2026-06-30: совпало \d+, расхождений \d+/,
+            ),
+        );
+    });
+
     it('режим off, закрытый месяц — как раньше: Битрикс и кэш закрытых месяцев', async () => {
         const { reads, tasksOverdue, cache, logger, syncs } = setup({
             from: '2026-06-01',

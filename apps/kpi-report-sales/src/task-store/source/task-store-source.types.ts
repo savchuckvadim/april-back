@@ -5,7 +5,6 @@
  * отдать (режим портала, готовность и свежесть базы).
  */
 import type { KpiTaskFactRange, KpiTaskFactRow } from '@lib/kpi-task-store';
-import type { ReportTaskStoreMode } from '@lib/portal-lib/store/app-settings';
 import type {
     KpiTaskStoreConsumer,
     KpiTaskStoreRefresh,
@@ -45,6 +44,14 @@ export interface KpiTaskStoreCheck {
     sample: KpiTaskStoreCheckSample | null;
 }
 
+/**
+ * Сверки нет: число Битрикса не живое (кэш закрытых месяцев) — сравнение
+ * с базой на сейчас показало бы расхождения кэша, а не базы.
+ */
+export interface KpiTaskStoreNoCheck {
+    unchecked: string;
+}
+
 export interface KpiTaskStoreCheckSample {
     userId: string;
     bitrix: number;
@@ -57,11 +64,17 @@ export interface KpiTaskStoreCheckSample {
 export interface KpiTaskStoreCompute<T> {
     /** Подпись периода в строке сверки (`2026-12-01…2026-12-31`, «сейчас»). */
     period: string;
-    /** Прежний путь; `mode` — режим портала (в `on` отчёт не берёт свой кэш). */
-    bitrix: (mode: ReportTaskStoreMode) => Promise<T>;
+    /**
+     * Прежний путь целиком (со своими кэшами): режим off, база не готова или
+     * не прочиталась, число людям в shadow. Из базы — только `store`.
+     */
+    bitrix: () => Promise<T>;
     store: (reads: KpiTaskStoreReads) => Promise<T>;
-    /** Сверка в режиме shadow; не задана — без строки сверки. */
-    check?: (bitrix: T, store: T) => KpiTaskStoreCheck;
+    /**
+     * Сверка в режиме shadow; не задана — без строки сверки. Число Битрикса
+     * не живое — `{ unchecked: причина }`, строка «сверки нет».
+     */
+    check?: (bitrix: T, store: T) => KpiTaskStoreCheck | KpiTaskStoreNoCheck;
 }
 
 /** Отданное значение и откуда оно. */

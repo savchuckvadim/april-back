@@ -38,6 +38,12 @@ export interface KpiTasksOverdueReadResult {
     truncated: boolean;
 }
 
+/** Число и откуда оно: из кэша закрытых месяцев — запись (с моментом, ISO), прочитано — null. */
+export interface KpiTasksOverdueLookup {
+    counts: KpiTasksOverdueCounts;
+    cached: { generatedAt: string } | null;
+}
+
 /**
  * «Просрочено (задачи)» закрытых месяцев — своя запись кэша, отдельно от
  * конверта отчёта: конверт из хранилища живёт буфером (числа событий
@@ -64,18 +70,42 @@ export class KpiTasksOverdueCache {
     async through(
         read: () => Promise<KpiTasksOverdueReadResult>,
     ): Promise<KpiTasksOverdueCounts> {
+        return (await this.lookup(read)).counts;
+    }
+
+    /**
+     * То же, что `through`, и откуда число: из кэша — момент записи
+     * (сверка shadow такое число с базой на сейчас не сравнивает).
+     */
+    async lookup(
+        read: () => Promise<KpiTasksOverdueReadResult>,
+    ): Promise<KpiTasksOverdueLookup> {
         const key = this.cache ? this.key() : null;
-        if (!this.cache || !key) return (await read()).counts;
+        if (!this.cache || !key) {
+            return { counts: (await read()).counts, cached: null };
+        }
         const { domain, force } = this.target;
         if (!force) {
             const hit = await this.cache
                 .getEnvelope<StoredCounts>(KPI_REPORT_CACHE_APP, domain, key)
                 .catch(() => null);
-            if (hit?.status === 'ready')
-                return new Map(Object.entries(hit.data));
+            if (hit?.status === 'ready') {
+                return {
+                    counts: new Map(Object.entries(hit.data)),
+                    cached: { generatedAt: hit.generatedAt },
+                };
+            }
         }
+        return { counts: await this.readAndStore(read, key), cached: null };
+    }
+
+    private async readAndStore(
+        read: () => Promise<KpiTasksOverdueReadResult>,
+        key: string,
+    ): Promise<KpiTasksOverdueCounts> {
+        const { domain } = this.target;
         const { counts, truncated } = await read();
-        if (truncated) return counts;
+        if (truncated || !this.cache) return counts;
         await this.cache
             .setReady<StoredCounts>(
                 KPI_REPORT_CACHE_APP,
