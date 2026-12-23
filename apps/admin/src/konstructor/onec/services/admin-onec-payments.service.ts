@@ -5,7 +5,6 @@ import {
     KonstructorInvoiceService,
 } from '@app/konstructor/modules/konstructor-invoice';
 import {
-    buildPaymentRefs,
     ManualAllocation,
     OnecPaymentFilter,
     OnecPaymentMatchService,
@@ -98,7 +97,7 @@ export class AdminOnecPaymentsService {
     private async toAdmin(
         record: OnecPaymentRecord,
     ): Promise<AdminOnecPaymentDto> {
-        const refs = buildPaymentRefs(record);
+        const refs = await this.matcher.paymentRefs(record);
         const found = new Map<string, IssuedInvoice>();
         for (const ref of refs) {
             for (const invoice of await this.invoices.findByNumber(

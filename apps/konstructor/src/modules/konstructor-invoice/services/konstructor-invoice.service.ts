@@ -31,6 +31,10 @@ import {
     IssuedInvoiceInput,
 } from '../type/konstructor-invoice.type';
 import { fingerprintInvoice } from '../lib/invoice-fingerprint';
+import {
+    digitGroupsOf,
+    normalizeInvoiceNumber,
+} from '../lib/normalize-invoice-number';
 import { describeJournalWrite } from '../lib/describe-journal-write';
 import { groupInvoiceDeal } from '../lib/group-invoice-deal';
 import {
@@ -272,6 +276,53 @@ export class KonstructorInvoiceService {
         providerInn?: string | null,
     ): Promise<IssuedInvoice[]> {
         return this.repository.findByNumber(portalId, number, providerInn);
+    }
+
+    /**
+     * Какие из номеров-кандидатов (из оплаты 1С) — номера выданных счетов
+     * портала. Номера сравниваются через `normalizeInvoiceNumber` (регистр,
+     * тире, пробелы у дефиса, похожие буквы кириллицы и латиницы).
+     * Аннулированные счета не в счёт; `clientInn` (ИНН плательщика)
+     * оставляет счета этого клиента и счета без ИНН.
+     *
+     * Один запрос на все кандидаты: журнал отбирает номера по группам цифр
+     * (их нормализация не меняет), точное сравнение — здесь.
+     *
+     * @returns нормализованный кандидат → номер, как он записан в журнале
+     */
+    async matchIssuedNumbers(
+        portalId: number,
+        candidates: readonly string[],
+        clientInn?: string | null,
+    ): Promise<Map<string, string>> {
+        const wanted = new Map<string, string[]>();
+        for (const candidate of candidates) {
+            const key = normalizeInvoiceNumber(candidate);
+            const digits = digitGroupsOf(key);
+            if (digits.length && !wanted.has(key)) {
+                wanted.set(key, digits);
+            }
+        }
+        const found = new Map<string, string>();
+        if (!wanted.size) {
+            return found;
+        }
+        const groups = new Map<string, string[]>();
+        for (const digits of wanted.values()) {
+            groups.set(digits.join('-'), digits);
+        }
+        const numbers = await this.repository.findIssuedNumbers(
+            portalId,
+            [...groups.values()],
+            clientInn?.trim() || null,
+        );
+        for (const number of numbers) {
+            const key = normalizeInvoiceNumber(number);
+            if (wanted.has(key) && !found.has(key)) {
+                found.set(key, number);
+            }
+        }
+        return found;
     }
 
     /** Все версии номера у реквизитов, свежие первыми. */

@@ -56,6 +56,18 @@ export abstract class KonstructorInvoiceRepository {
     ): Promise<IssuedInvoice[]>;
 
     /**
+     * Номера неаннулированных счетов портала, в которых есть все группы цифр
+     * хотя бы одного набора из `digitGroups` (как подстроки). Только колонка
+     * номера, без строк и снимка: дальше номера сравнивает вызывающий.
+     * `clientInn` сужает до счетов этого клиента и счетов без ИНН.
+     */
+    abstract findIssuedNumbers(
+        portalId: number,
+        digitGroups: readonly (readonly string[])[],
+        clientInn: string | null,
+    ): Promise<string[]>;
+
+    /**
      * Неоплаченные и частично оплаченные счета клиента: запасной способ найти
      * счёт, когда в оплате нет номера (сумму сверяет вызывающий).
      */

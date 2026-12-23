@@ -333,6 +333,46 @@ export class KonstructorInvoicePrismaRepository
         return rows.map(toIssuedInvoice);
     }
 
+    async findIssuedNumbers(
+        portalId: number,
+        digitGroups: readonly (readonly string[])[],
+        clientInn: string | null,
+    ): Promise<string[]> {
+        const sets = digitGroups.filter(groups => groups.length);
+        if (!sets.length) {
+            return [];
+        }
+        const rows = await this.prisma.konstructorInvoice.findMany({
+            where: {
+                portalId: convertToBigint(portalId),
+                status: { not: INVOICE_STATUS.cancelled },
+                AND: [
+                    {
+                        // группы цифр — только цифры: подстановочных знаков LIKE в них нет
+                        OR: sets.map(groups => ({
+                            AND: groups.map(digits => ({
+                                number: { contains: digits },
+                            })),
+                        })),
+                    },
+                    ...(clientInn
+                        ? [
+                              {
+                                  OR: [
+                                      { clientInn },
+                                      { clientInn: null },
+                                      { clientInn: '' },
+                                  ],
+                              },
+                          ]
+                        : []),
+                ],
+            },
+            select: { number: true },
+        });
+        return [...new Set(rows.map(row => row.number))];
+    }
+
     async findOpenByClientInn(
         portalId: number,
         clientInn: string,

@@ -1,3 +1,4 @@
+import { normalizeInvoiceNumber } from '@app/konstructor/modules/konstructor-invoice/lib/normalize-invoice-number';
 import { buildPaymentRefs } from '../lib/payment-refs';
 import { samePaymentPayload } from '../lib/same-payment-payload';
 import { paymentStatusOf } from '../services/onec-invoice-payment-publisher.service';
@@ -6,22 +7,29 @@ import type {
     IssuedInvoice,
 } from '@app/konstructor/modules/konstructor-invoice';
 
+/** Выданные счета журнала: нормализованный номер → номер, как записан. */
+const issuedOf = (...numbers: string[]) =>
+    new Map(numbers.map(number => [normalizeInvoiceNumber(number), number]));
+
 describe('buildPaymentRefs', () => {
     it('расшифровка 1С: номер, сумма и дата; строки одного счёта складываются', () => {
         expect(
-            buildPaymentRefs({
-                sum: 70000,
-                purpose: 'Оплата по счёту № 999',
-                invoices: [
-                    {
-                        number: '112-6813',
-                        sum: 50000,
-                        date: '2026-12-13T00:00:00',
-                    },
-                    { number: '112-6813', sum: 10000 },
-                    { number: '112-7000', sum: 10000 },
-                ],
-            }),
+            buildPaymentRefs(
+                {
+                    sum: 70000,
+                    purpose: 'Оплата по счёту № 999',
+                    invoices: [
+                        {
+                            number: '112-6813',
+                            sum: 50000,
+                            date: '2026-12-13T00:00:00',
+                        },
+                        { number: '112-6813', sum: 10000 },
+                        { number: '112-7000', sum: 10000 },
+                    ],
+                },
+                issuedOf('112-6813', '112-7000', '999'),
+            ),
         ).toEqual([
             {
                 number: '112-6813',
@@ -33,23 +41,123 @@ describe('buildPaymentRefs', () => {
         ]);
     });
 
+    it('в расшифровке есть выданный счёт: берутся все её строки, номер — как в журнале', () => {
+        expect(
+            buildPaymentRefs(
+                {
+                    sum: 300,
+                    purpose: null,
+                    invoices: [
+                        { number: 'ст-15', sum: 100 },
+                        { number: 'БП00-000123', sum: 200 },
+                    ],
+                },
+                issuedOf('СТ-15'),
+            ),
+        ).toEqual([
+            { number: 'СТ-15', sum: 100, date: null, source: 'invoices' },
+            {
+                number: 'БП00-000123',
+                sum: 200,
+                date: null,
+                source: 'invoices',
+            },
+        ]);
+    });
+
+    it('в расшифровке только номера 1С, наших нет: номер из назначения', () => {
+        expect(
+            buildPaymentRefs(
+                {
+                    sum: 50432,
+                    purpose: 'Оплата по счёту № Г1-15 от 01.12.2026',
+                    invoices: [{ number: 'БП00-000123', sum: 50432 }],
+                },
+                issuedOf('Г1-15'),
+            ),
+        ).toEqual([
+            { number: 'Г1-15', sum: 50432, date: null, source: 'purpose' },
+        ]);
+    });
+
     it('без расшифровки — номер из назначения; один номер получает всю сумму', () => {
         expect(
-            buildPaymentRefs({
-                sum: 50432,
-                purpose: 'Оплата по счёту № 112-6813.',
-                invoices: [],
-            }),
+            buildPaymentRefs(
+                {
+                    sum: 50432,
+                    purpose: 'Оплата по счёту № 112-6813.',
+                    invoices: [],
+                },
+                issuedOf('112-6813'),
+            ),
         ).toEqual([
             { number: '112-6813', sum: 50432, date: null, source: 'purpose' },
         ]);
         expect(
-            buildPaymentRefs({
-                sum: 50432,
-                purpose: 'по счетам № 1, № 2',
-                invoices: [],
-            }).map(ref => ref.sum),
+            buildPaymentRefs(
+                {
+                    sum: 50432,
+                    purpose: 'по счетам № 1, № 2',
+                    invoices: [],
+                },
+                issuedOf('1', '2'),
+            ).map(ref => ref.sum),
         ).toEqual([null, null]);
+    });
+
+    it('номер не из журнала не ссылка: пусто, дальше ИНН и сумма', () => {
+        expect(
+            buildPaymentRefs(
+                {
+                    sum: 50432,
+                    purpose: 'Оплата по счёту № 999-1 за услуги',
+                    invoices: [],
+                },
+                issuedOf('112-6813'),
+            ),
+        ).toEqual([]);
+    });
+
+    it('номер за «№» важнее прочих токенов; прочие — когда за признаками наших нет', () => {
+        const issued = issuedOf('312-8918', 'Г1-15');
+
+        expect(
+            buildPaymentRefs(
+                {
+                    sum: 100,
+                    purpose: 'Г1-15 оплата по счету № 312-8918',
+                    invoices: [],
+                },
+                issued,
+            ).map(ref => ref.number),
+        ).toEqual(['312-8918']);
+        expect(
+            buildPaymentRefs(
+                {
+                    sum: 100,
+                    purpose: 'Г1-15 оплата по счету № 777-1',
+                    invoices: [],
+                },
+                issued,
+            ),
+        ).toEqual([
+            { number: 'Г1-15', sum: 100, date: null, source: 'purpose' },
+        ]);
+    });
+
+    it('латиница вместо кириллицы в назначении: номер — как записан в журнале', () => {
+        expect(
+            buildPaymentRefs(
+                {
+                    sum: 100,
+                    purpose: 'по сч. CT-15',
+                    invoices: [],
+                },
+                issuedOf('СТ-15'),
+            ),
+        ).toEqual([
+            { number: 'СТ-15', sum: 100, date: null, source: 'purpose' },
+        ]);
     });
 });
 

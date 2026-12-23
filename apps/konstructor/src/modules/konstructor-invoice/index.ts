@@ -7,6 +7,10 @@ export { KonstructorInvoiceRepository } from './repositories/konstructor-invoice
 export { InvoiceCancelledError } from './lib/invoice-cancelled.error';
 export { describeIssuedInvoice } from './lib/describe-issued-invoice';
 export {
+    digitGroupsOf,
+    normalizeInvoiceNumber,
+} from './lib/normalize-invoice-number';
+export {
     fingerprintInvoice,
     fingerprintOf,
     type InvoiceFingerprintSource,

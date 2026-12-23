@@ -80,6 +80,7 @@ const makeMocks = () => ({
     findByRqNumber: jest.fn().mockResolvedValue([]),
     findPortalId: jest.fn(),
     findByNumber: jest.fn(),
+    findIssuedNumbers: jest.fn().mockResolvedValue([]),
     findOpenByClientInn: jest.fn(),
     reallocate: jest.fn(),
     findAllocations: jest.fn(),
@@ -182,6 +183,50 @@ describe('KonstructorInvoiceService', () => {
             '112-551',
             '2626006843',
         );
+    });
+
+    describe('сверка номеров из оплаты 1С с журналом', () => {
+        it('один запрос по группам цифр, сравнение без регистра, пробелов у дефиса и похожих букв', async () => {
+            repository.findIssuedNumbers.mockResolvedValue([
+                'Г1-15',
+                'СТ-15',
+                'Г1-150',
+            ]);
+
+            const found = await service.matchIssuedNumbers(
+                1,
+                ['г1 - 15', 'CT-15', 'Г1-15', 'Г1-16', 'оплата'],
+                ' 7708450296 ',
+            );
+
+            expect(repository.findIssuedNumbers).toHaveBeenCalledTimes(1);
+            expect(repository.findIssuedNumbers).toHaveBeenCalledWith(
+                1,
+                [['1', '15'], ['15'], ['1', '16']],
+                '7708450296',
+            );
+            expect([...found.entries()]).toEqual([
+                ['Г1-15', 'Г1-15'],
+                ['CT-15', 'СТ-15'],
+            ]);
+        });
+
+        it('кандидатов с цифрами нет: журнал не читается', async () => {
+            const found = await service.matchIssuedNumbers(1, ['оплата', '']);
+
+            expect(found.size).toBe(0);
+            expect(repository.findIssuedNumbers).not.toHaveBeenCalled();
+        });
+
+        it('ИНН плательщика не пришёл: без фильтра по клиенту', async () => {
+            await service.matchIssuedNumbers(1, ['112-551'], null);
+
+            expect(repository.findIssuedNumbers).toHaveBeenCalledWith(
+                1,
+                [['112', '551']],
+                null,
+            );
+        });
     });
 
     it('перераспределение оплаты идёт в репозиторий одной операцией', async () => {

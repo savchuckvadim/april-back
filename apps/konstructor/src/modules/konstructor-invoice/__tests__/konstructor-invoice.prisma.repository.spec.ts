@@ -114,6 +114,73 @@ describe('KonstructorInvoicePrismaRepository', () => {
         );
     });
 
+    describe('номера выданных счетов по группам цифр', () => {
+        it('один запрос: портал, без аннулированных, все группы набора, клиент или без ИНН; только номер', async () => {
+            prisma.konstructorInvoice.findMany.mockResolvedValue([
+                { number: 'Г1-15' },
+                { number: 'Г1-15' },
+                { number: '112-6813' },
+            ]);
+
+            const numbers = await repository.findIssuedNumbers(
+                1,
+                [['1', '15'], ['112', '6813'], []],
+                '7708450296',
+            );
+
+            expect(numbers).toEqual(['Г1-15', '112-6813']);
+            expect(prisma.konstructorInvoice.findMany).toHaveBeenCalledTimes(1);
+            const [[args]] = prisma.konstructorInvoice.findMany.mock
+                .calls as Array<
+                [{ where: Record<string, unknown>; select: unknown }]
+            >;
+            expect(args.select).toEqual({ number: true });
+            expect(args.where).toEqual({
+                portalId: BigInt(1),
+                status: { not: INVOICE_STATUS.cancelled },
+                AND: [
+                    {
+                        OR: [
+                            {
+                                AND: [
+                                    { number: { contains: '1' } },
+                                    { number: { contains: '15' } },
+                                ],
+                            },
+                            {
+                                AND: [
+                                    { number: { contains: '112' } },
+                                    { number: { contains: '6813' } },
+                                ],
+                            },
+                        ],
+                    },
+                    {
+                        OR: [
+                            { clientInn: '7708450296' },
+                            { clientInn: null },
+                            { clientInn: '' },
+                        ],
+                    },
+                ],
+            });
+        });
+
+        it('без ИНН плательщика фильтра по клиенту нет; без групп запроса нет', async () => {
+            prisma.konstructorInvoice.findMany.mockResolvedValue([]);
+
+            await repository.findIssuedNumbers(1, [['551']], null);
+            await expect(
+                repository.findIssuedNumbers(1, [[]], null),
+            ).resolves.toEqual([]);
+
+            expect(prisma.konstructorInvoice.findMany).toHaveBeenCalledTimes(1);
+            const [[args]] = prisma.konstructorInvoice.findMany.mock
+                .calls as Array<[{ where: { AND: unknown[] } }]>;
+            expect(args.where.AND).toHaveLength(1);
+        });
+    });
+
     describe('счета сделки', () => {
         it('фильтр по сделке и варианту, свежие первыми, один запрос', async () => {
             prisma.konstructorInvoice.findMany.mockResolvedValue([row()]);

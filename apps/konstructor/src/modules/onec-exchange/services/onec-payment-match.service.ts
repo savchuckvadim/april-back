@@ -11,6 +11,7 @@ import {
     InvoicePaymentChange,
     IssuedInvoice,
     KonstructorInvoiceService,
+    normalizeInvoiceNumber,
     roundMoney,
     sameMoney,
 } from '@app/konstructor/modules/konstructor-invoice';
@@ -23,6 +24,7 @@ import {
     OnecPaymentResult,
 } from '../type/onec-payment.type';
 import { buildPaymentRefs, PaymentRef } from '../lib/payment-refs';
+import { extractInvoiceNumberCandidates } from '../lib/extract-invoice-numbers';
 import {
     chooseInvoiceVersion,
     VersionChoice,
@@ -97,7 +99,10 @@ const mergeAllocations = (
  * 1. Прежние доли этого платежа (перепроведение, исправленный документ)
  *    снимаются, платёж раскладывается заново.
  * 2. Ссылки на счета — из расшифровки 1С (`invoices[]`: номер и сумма), без
- *    неё — номера из назначения платежа.
+ *    неё — номера из назначения платежа (за «№», «сч.», «счёт…», затем
+ *    прочие номероподобные токены). Номером считается только номер
+ *    выданного счёта: кандидаты сверяются с журналом одним запросом
+ *    (`paymentRefs`).
  * 3. По каждой ссылке кандидаты — все версии номера (сужаются по ИНН нашей
  *    организации и ИНН клиента), версию выбирает `chooseInvoiceVersion`:
  *    совпадение суммы с остатком, дата счёта, единственная версия
@@ -218,10 +223,10 @@ export class OnecPaymentMatchService {
                         (priorByInvoice.get(invoice.id) ?? 0)),
             );
 
-        const refs = buildPaymentRefs(record);
+        const refs = await this.paymentRefs(record, trail);
         if (!refs.length) {
             trail.push(
-                'номера счёта нет ни в счетах 1С, ни в назначении после «№»',
+                'номеров выданных счетов нет ни в расшифровке 1С, ни в назначении платежа',
             );
             return this.payByInnSum(
                 record,
@@ -570,6 +575,38 @@ export class OnecPaymentMatchService {
         return hadPrior
             ? this.invoices.reallocate({ paymentId: record.paymentId }, [])
             : [];
+    }
+
+    /**
+     * Ссылки платежа на счета журнала. Номера-кандидаты из расшифровки 1С и
+     * назначения (за «№»-подобными признаками и прочие номероподобные токены)
+     * сверяются с журналом одним запросом: номером счёта считается только
+     * номер выданного неаннулированного счёта, у которого ИНН клиента пуст
+     * или равен ИНН плательщика. Остальные кандидаты пропускаются, они идут
+     * в журнал обработки (`trail`).
+     */
+    async paymentRefs(
+        record: OnecPaymentRecord,
+        trail?: string[],
+    ): Promise<PaymentRef[]> {
+        const candidates = extractInvoiceNumberCandidates(record);
+        if (!candidates.length) {
+            return [];
+        }
+        const issued = await this.invoices.matchIssuedNumbers(
+            record.portalId,
+            candidates.map(candidate => candidate.number),
+            record.inn,
+        );
+        const skipped = candidates.filter(
+            candidate => !issued.has(normalizeInvoiceNumber(candidate.number)),
+        );
+        if (trail && skipped.length) {
+            trail.push(
+                `не номера выданных счетов, пропущены: ${skipped.map(candidate => candidate.number).join(', ')}`,
+            );
+        }
+        return buildPaymentRefs(record, issued, candidates);
     }
 
     /**
