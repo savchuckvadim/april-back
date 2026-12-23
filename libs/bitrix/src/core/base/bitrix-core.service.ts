@@ -49,7 +49,10 @@ import type {
     BitrixPortalLaneService,
 } from '../lane/bitrix-portal-lane.service';
 import { usesBitrixPortalLane } from '../lane/bitrix-portal-lane.config';
-import { BitrixOperationLimitPolicy } from '../operation-limit/bitrix-operation-limit.policy';
+import {
+    BitrixOperationLimitAttempt,
+    BitrixOperationLimitPolicy,
+} from '../operation-limit/bitrix-operation-limit.policy';
 
 export { TRANSIENT_BITRIX_STATUSES } from './bitrix-retry.util';
 
@@ -165,7 +168,8 @@ export class BitrixCore {
      * одновременных повторов на одном экземпляре блокировали друг друга.
      *
      * Лимит времени метода (OPERATION_TIME_LIMIT, в том числе у всех команд
-     * пачки) — свой вид сбоя, см. core/operation-limit.
+     * пачки) — свой вид сбоя, см. core/operation-limit. Ждать сброса окна
+     * фон может только на портале с местом фона и один раз на вызов.
      */
     public async request<T = any>(
         method: string,
@@ -182,6 +186,16 @@ export class BitrixCore {
         let retriesLeft = explicitRetries ?? profile.retries;
         let totalAttempts = retriesLeft + 1;
         let attempt = 0;
+        /** Пауза до сброса лимита времени метода — одна на вызов. */
+        let waitedForReset = false;
+        const limitAttempt = (): BitrixOperationLimitAttempt => ({
+            context,
+            retriesLeft,
+            // Ждать сброса и отказывать пачке — только на портале с местом
+            // фона; без настройки поведение прежнее (задача 9).
+            enabled: this.rateLimit?.backgroundLaneEnabled === true,
+            waitedForReset,
+        });
 
         for (;;) {
             attempt += 1;
@@ -228,17 +242,22 @@ export class BitrixCore {
             if (response) {
                 this.operationLimit.noteResponse(method, data, response.data);
                 // Все команды пачки отказаны по лимиту времени метода: фон
-                // ждёт сброса окна и повторяет пачку целиком.
-                const blockedPauseMs = this.operationLimit.blockedBatchPauseMs(
+                // ждёт сброса окна и повторяет пачку целиком, нельзя ждать —
+                // отказ вместо тихого пустого ответа.
+                const blocked = this.operationLimit.blockedBatch(
                     method,
                     data,
                     response.data,
-                    context,
-                    retriesLeft,
+                    limitAttempt(),
                 );
-                if (blockedPauseMs !== null) {
+                if (blocked) {
+                    if (blocked.pauseMs === null) {
+                        noteBitrixCallMethod(blocked.error, method);
+                        throw blocked.error;
+                    }
                     retriesLeft -= 1;
-                    await delay(blockedPauseMs);
+                    waitedForReset = true;
+                    await delay(blocked.pauseMs);
                     continue;
                 }
                 // Слот семафора уже свободен: пауза тяжёлого фона не держит
@@ -275,8 +294,7 @@ export class BitrixCore {
             const busy = this.operationLimit.onFailure(
                 method,
                 failure,
-                context,
-                retriesLeft,
+                limitAttempt(),
             );
             if (busy) failure = busy.error;
             /*
@@ -327,6 +345,7 @@ export class BitrixCore {
             }
 
             retriesLeft -= 1;
+            if (busy) waitedForReset = true;
             await delay(pauseMs);
         }
     }

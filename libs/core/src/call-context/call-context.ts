@@ -84,6 +84,13 @@ export interface CallContext {
      * Нет признака — работа никого не ждёт.
      */
     awaitedByPerson?: boolean;
+    /**
+     * Фоновая работа — ответ на HTTP-запрос (ручка с `@BackgroundCalls`):
+     * соединение открыто, пока она идёт, и прокси оборвёт его через
+     * несколько минут. Долгих пауз такой работе нельзя — ядро Битрикса не
+     * ждёт ей сброса лимита времени метода. Нет признака — не HTTP.
+     */
+    answersHttpRequest?: boolean;
 }
 
 /** Настройки интерактивной работы. */
@@ -200,6 +207,8 @@ export const runAsCallSource = <T>(
     if (outer?.domain) context.domain = outer.domain;
     if (outer?.entity) context.entity = outer.entity;
     if (outer?.actor) context.actor = outer.actor;
+    // Ручной запуск крона из HTTP: соединение по-прежнему ждёт ответа.
+    if (outer?.answersHttpRequest) context.answersHttpRequest = true;
     return runWithCallContext(context, work);
 };
 

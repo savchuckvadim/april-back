@@ -7,7 +7,11 @@ import {
 } from '@nestjs/common';
 import { Request } from 'express';
 import { Observable } from 'rxjs';
-import { runAsBackground } from './call-context';
+import {
+    CALL_CLASS,
+    type CallContext,
+    runWithCallContext,
+} from './call-context';
 
 /**
  * Понижает класс работы до фонового для HTTP-ручек, за которыми НЕ стоит
@@ -29,9 +33,16 @@ export class BackgroundCallsInterceptor implements NestInterceptor {
         next: CallHandler,
     ): Observable<unknown> {
         const request = context.switchToHttp().getRequest<Request>();
-        const source = `${request.method} ${request.path}`;
+        const background: CallContext = {
+            callClass: CALL_CLASS.background,
+            source: `${request.method} ${request.path}`,
+            // Соединение открыто, пока идёт обработчик: долгих пауз нельзя.
+            answersHttpRequest: true,
+        };
         return new Observable(subscriber =>
-            runAsBackground(source, () => next.handle().subscribe(subscriber)),
+            runWithCallContext(background, () =>
+                next.handle().subscribe(subscriber),
+            ),
         );
     }
 }

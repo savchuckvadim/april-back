@@ -1,7 +1,7 @@
 import type { Logger } from '@nestjs/common';
 import {
-    BITRIX_CALL_CLASS,
     BitrixCallContext,
+    isAwaitedByPerson,
 } from '../context/bitrix-call-context';
 import {
     isBitrixOperationTimeLimit,
@@ -30,7 +30,26 @@ export interface BitrixOperationLimitHost {
     readonly logger: Pick<Logger, 'warn'>;
 }
 
-/** Одиночный вызов упал с OPERATION_TIME_LIMIT. */
+/**
+ * Попытка вызова глазами политики: кто ждёт, сколько повторов осталось,
+ * включено ли ожидание сброса на портале и ждал ли уже этот вызов.
+ */
+export interface BitrixOperationLimitAttempt {
+    context: BitrixCallContext;
+    /** Сколько повторов осталось у вызова. */
+    retriesLeft: number;
+    /**
+     * Портал включил место фона (`bitrix_background_lane_enabled`): фон
+     * ждёт сброса окна, пачка без единой выполненной команды — отказ.
+     * Выключено (по умолчанию) — как раньше: одиночный вызов — отказ сразу
+     * (только текст понятнее), пачка — ответ как есть.
+     */
+    enabled: boolean;
+    /** Вызов уже ждал сброса: вторая пауза не положена (всего ≤ 10 минут). */
+    waitedForReset: boolean;
+}
+
+/** Решение по лимиту времени метода: ждать сброса и повторить или отказ. */
 export interface BitrixOperationLimitFailure {
     /** Ошибка с текстом для людей — её и бросать. */
     error: BitrixMethodBusyError;
@@ -42,14 +61,20 @@ export interface BitrixOperationLimitFailure {
  * Лимит времени метода (OPERATION_TIME_LIMIT) — отдельный вид сбоя
  * (план 22.12.2026, шаг 8; задача 9, пункт 4).
  *
- * - Человек ждёт (`interactive` или фон с `awaitedByPerson`) — без повтора,
- *   сразу понятный текст «Метод Битрикса занят до ЧЧ:ММ МСК».
- * - Прочий фон — пауза до сброса окна, если он известен и не дальше
- *   10 минут, затем повтор; иначе отказ «повторите позже». Лестницы
- *   10/30/60 с по закрытому методу больше нет.
- * - Пачка, в которой ни одна команда не выполнилась из-за лимита, —
- *   так же; частично выполненная пачка не повторяется (запись не
- *   задвоится), её ошибки команд уходят вызывающему, как раньше.
+ * - Человек ждёт (`isAwaitedByPerson`: интерактив или фон с
+ *   `awaitedByPerson`) — без повтора, сразу понятный текст «Метод Битрикса
+ *   занят до ЧЧ:ММ МСК».
+ * - Прочий фон на портале с местом фона — одна пауза до сброса окна, если
+ *   он известен и не дальше 10 минут, затем повтор; иначе отказ «повторите
+ *   позже». Фон, который держит HTTP-соединение (`answersHttpRequest`), не
+ *   ждёт: прокси оборвёт ответ раньше. Лестницы 10/30/60 с по закрытому
+ *   методу нет.
+ * - Пачка, в которой ни одна команда не выполнилась из-за лимита, на
+ *   портале с местом фона — так же, а без паузы — отказ
+ *   `BitrixMethodBusyError` вместо тихого пустого ответа; частично
+ *   выполненная пачка не повторяется (запись не задвоится), её ошибки
+ *   команд уходят вызывающему, как раньше.
+ * - Без настройки портала поведение прежнее: отказ сразу, пачка как есть.
  *
  * Момент сброса — из ответа-отказа, а нет его там — из книги сбросов
  * (последний удачный ответ того же метода портала, как велит документация).
@@ -90,8 +115,7 @@ export class BitrixOperationLimitPolicy {
     onFailure(
         method: string,
         error: unknown,
-        context: BitrixCallContext,
-        retriesLeft: number,
+        attempt: BitrixOperationLimitAttempt,
     ): BitrixOperationLimitFailure | null {
         if (!isBitrixOperationTimeLimit(error)) return null;
         const body = (error as { response?: { data?: unknown } }).response
@@ -101,23 +125,24 @@ export class BitrixOperationLimitPolicy {
             this.book.upcoming(this.host.domain, method, this.now());
         return {
             error: new BitrixMethodBusyError(method, resetAt, error),
-            pauseMs: this.pauseMs(resetAt, context, retriesLeft),
+            pauseMs: this.pauseMs(resetAt, attempt),
         };
     }
 
     /**
      * Пачка, где ВСЕ команды отказаны по лимиту времени (ни одна не
-     * выполнилась — повтор целиком безопасен): пауза до сброса перед
-     * повтором; null — вернуть ответ как есть (ошибки команд разберёт
-     * слой пачки).
+     * выполнилась — повтор целиком безопасен), на портале с местом фона:
+     * пауза до сброса и повтор, а нельзя ждать — отказ (бросать `error`).
+     * null — не наш случай или настройка выключена: ответ как есть, ошибки
+     * команд разберёт слой пачки.
      */
-    blockedBatchPauseMs(
+    blockedBatch(
         method: string,
         data: unknown,
         body: unknown,
-        context: BitrixCallContext,
-        retriesLeft: number,
-    ): number | null {
+        attempt: BitrixOperationLimitAttempt,
+    ): BitrixOperationLimitFailure | null {
+        if (!attempt.enabled) return null;
         const blocked = failOpen(
             () => this.blockedBatchMethods(method, data, body),
             null,
@@ -131,15 +156,18 @@ export class BitrixOperationLimitPolicy {
         // пачка, неизвестно.
         const resetAt =
             resets.length === blocked.length ? Math.max(...resets) : null;
-        const pauseMs = this.pauseMs(resetAt, context, retriesLeft);
-        if (pauseMs !== null) {
-            this.host.logger.warn(
-                `Bitrix [batch] ${this.host.domain}: все команды отказаны по ` +
-                    `лимиту времени метода (${blocked.join(', ')}) — пачка ` +
-                    `повторится после сброса через ${Math.ceil(pauseMs / 1000)} с`,
-            );
-        }
-        return pauseMs;
+        const pauseMs = this.pauseMs(resetAt, attempt);
+        this.host.logger.warn(
+            `Bitrix [batch] ${this.host.domain}: все команды отказаны по ` +
+                `лимиту времени метода (${blocked.join(', ')}) — ` +
+                (pauseMs === null
+                    ? 'отказ «повторите позже»'
+                    : `пачка повторится после сброса через ${Math.ceil(pauseMs / 1000)} с`),
+        );
+        return {
+            error: new BitrixMethodBusyError(blocked.join(', '), resetAt, null),
+            pauseMs,
+        };
     }
 
     /** Методы команд пачки, если отказаны все её команды; иначе null. */
@@ -161,16 +189,23 @@ export class BitrixOperationLimitPolicy {
         return [...new Set(methods.values())];
     }
 
-    /** Пауза до сброса: только фону, которого никто не ждёт, и не дальше 10 минут. */
+    /**
+     * Пауза до сброса: только на портале с местом фона, только фону,
+     * которого никто не ждёт и который не держит HTTP-соединение, один раз
+     * на вызов и не дальше 10 минут.
+     */
     private pauseMs(
         resetAt: number | null,
-        context: BitrixCallContext,
-        retriesLeft: number,
+        attempt: BitrixOperationLimitAttempt,
     ): number | null {
-        const personWaits =
-            context.callClass === BITRIX_CALL_CLASS.interactive ||
-            context.awaitedByPerson === true;
-        if (personWaits || retriesLeft <= 0 || resetAt === null) return null;
+        const { context } = attempt;
+        const mayWait =
+            attempt.enabled &&
+            !attempt.waitedForReset &&
+            attempt.retriesLeft > 0 &&
+            !isAwaitedByPerson(context) &&
+            context.answersHttpRequest !== true;
+        if (!mayWait || resetAt === null) return null;
         const pause = Math.max(
             0,
             resetAt - this.now() + BITRIX_OPERATION_LIMIT_RESET_MARGIN_MS,

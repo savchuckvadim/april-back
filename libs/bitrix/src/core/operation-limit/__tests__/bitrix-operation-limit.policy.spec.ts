@@ -1,6 +1,9 @@
 import type { BitrixCallContext } from '../../context/bitrix-call-context';
 import { BitrixOperatingResetBook } from '../bitrix-operating-reset.book';
-import { BitrixOperationLimitPolicy } from '../bitrix-operation-limit.policy';
+import {
+    BitrixOperationLimitAttempt,
+    BitrixOperationLimitPolicy,
+} from '../bitrix-operation-limit.policy';
 import {
     BITRIX_OPERATION_LIMIT_MAX_WAIT_MS,
     BITRIX_OPERATION_LIMIT_RESET_MARGIN_MS,
@@ -9,8 +12,10 @@ import { BitrixMethodBusyError } from '../bitrix-method-busy.error';
 
 /**
  * Лимит времени метода (OPERATION_TIME_LIMIT): человек — без повтора,
- * фон — пауза до известного сброса не дольше 10 минут, иначе отказ;
- * пачка повторяется, только если не выполнилась ни одна её команда.
+ * фон — одна пауза до известного сброса не дольше 10 минут, иначе отказ;
+ * пачка повторяется, только если не выполнилась ни одна её команда, а
+ * ждать нельзя — отказ. Ожидание и отказ пачки — только на портале с
+ * местом фона: без настройки поведение прежнее.
  */
 
 const DOMAIN = 'garantservisvoronezh.bitrix24.ru';
@@ -26,6 +31,19 @@ const INTERACTIVE: BitrixCallContext = {
     callClass: 'interactive',
     source: 'GET /report',
 };
+
+/** Попытка на портале с местом фона; `extra` — что поменять. */
+const attemptOf = (
+    context: BitrixCallContext,
+    retriesLeft = 2,
+    extra: Partial<BitrixOperationLimitAttempt> = {},
+): BitrixOperationLimitAttempt => ({
+    context,
+    retriesLeft,
+    enabled: true,
+    waitedForReset: false,
+    ...extra,
+});
 
 const makePolicy = () => {
     const book = new BitrixOperatingResetBook();
@@ -75,7 +93,7 @@ describe('BitrixOperationLimitPolicy.onFailure — одиночный вызов
         };
 
         expect(
-            policy.onFailure('crm.item.list', other, BACKGROUND, 2),
+            policy.onFailure('crm.item.list', other, attemptOf(BACKGROUND, 2)),
         ).toBeNull();
     });
 
@@ -86,8 +104,7 @@ describe('BitrixOperationLimitPolicy.onFailure — одиночный вызов
         const decision = policy.onFailure(
             'crm.item.list',
             limitError(),
-            INTERACTIVE,
-            1,
+            attemptOf(INTERACTIVE, 1),
         );
 
         expect(decision?.pauseMs).toBeNull();
@@ -102,8 +119,11 @@ describe('BitrixOperationLimitPolicy.onFailure — одиночный вызов
         book.remember(DOMAIN, 'crm.item.list', NOW + 60 * SEC);
 
         expect(
-            policy.onFailure('crm.item.list', limitError(), AWAITED, 2)
-                ?.pauseMs,
+            policy.onFailure(
+                'crm.item.list',
+                limitError(),
+                attemptOf(AWAITED, 2),
+            )?.pauseMs,
         ).toBeNull();
     });
 
@@ -114,8 +134,7 @@ describe('BitrixOperationLimitPolicy.onFailure — одиночный вызов
         const decision = policy.onFailure(
             'crm.item.list',
             limitError(),
-            BACKGROUND,
-            2,
+            attemptOf(BACKGROUND, 2),
         );
 
         expect(decision?.pauseMs).toBe(
@@ -131,8 +150,7 @@ describe('BitrixOperationLimitPolicy.onFailure — одиночный вызов
         const decision = policy.onFailure(
             'crm.item.list',
             limitError({ operating_reset_at: unixSec(NOW + 30 * SEC) }),
-            BACKGROUND,
-            2,
+            attemptOf(BACKGROUND, 2),
         );
 
         expect(decision?.error.resetAt).toBe(NOW + 30 * SEC);
@@ -145,8 +163,7 @@ describe('BitrixOperationLimitPolicy.onFailure — одиночный вызов
         const decision = policy.onFailure(
             'crm.item.list',
             limitError({ operating_reset_at: unixSec(NOW - 5 * SEC) }),
-            BACKGROUND,
-            2,
+            attemptOf(BACKGROUND, 2),
         );
 
         expect(decision?.error.resetAt).toBe(NOW + 45 * SEC);
@@ -158,8 +175,7 @@ describe('BitrixOperationLimitPolicy.onFailure — одиночный вызов
         const decision = policy.onFailure(
             'crm.item.list',
             limitError(),
-            BACKGROUND,
-            2,
+            attemptOf(BACKGROUND, 2),
         );
 
         expect(decision?.pauseMs).toBeNull();
@@ -177,8 +193,11 @@ describe('BitrixOperationLimitPolicy.onFailure — одиночный вызов
         );
 
         expect(
-            policy.onFailure('crm.item.list', limitError(), BACKGROUND, 2)
-                ?.pauseMs,
+            policy.onFailure(
+                'crm.item.list',
+                limitError(),
+                attemptOf(BACKGROUND, 2),
+            )?.pauseMs,
         ).toBeNull();
     });
 
@@ -187,7 +206,56 @@ describe('BitrixOperationLimitPolicy.onFailure — одиночный вызов
         book.remember(DOMAIN, 'crm.item.list', NOW + 60 * SEC);
 
         expect(
-            policy.onFailure('crm.item.list', limitError(), BACKGROUND, 0)
+            policy.onFailure(
+                'crm.item.list',
+                limitError(),
+                attemptOf(BACKGROUND, 0),
+            )?.pauseMs,
+        ).toBeNull();
+    });
+});
+
+describe('BitrixOperationLimitPolicy.onFailure — когда ждать нельзя', () => {
+    it('настройка портала выключена — отказ сразу, как раньше (текст понятнее)', () => {
+        const { policy, book } = makePolicy();
+        book.remember(DOMAIN, 'crm.item.list', NOW + 60 * SEC);
+
+        const decision = policy.onFailure(
+            'crm.item.list',
+            limitError(),
+            attemptOf(BACKGROUND, 2, { enabled: false }),
+        );
+
+        expect(decision?.pauseMs).toBeNull();
+        expect(decision?.error.message).toBe(
+            'Метод Битрикса занят до 10:06 МСК — повторите позже',
+        );
+    });
+
+    it('вызов уже ждал сброса — вторая пауза не положена', () => {
+        const { policy, book } = makePolicy();
+        book.remember(DOMAIN, 'crm.item.list', NOW + 60 * SEC);
+
+        expect(
+            policy.onFailure(
+                'crm.item.list',
+                limitError(),
+                attemptOf(BACKGROUND, 2, { waitedForReset: true }),
+            )?.pauseMs,
+        ).toBeNull();
+    });
+
+    it('фон держит HTTP-соединение (хук с @BackgroundCalls) — без паузы', () => {
+        const { policy, book } = makePolicy();
+        book.remember(DOMAIN, 'crm.item.list', NOW + 60 * SEC);
+        const hook: BitrixCallContext = {
+            callClass: 'background',
+            source: 'POST /event-sales-hook/pozvon-v2',
+            answersHttpRequest: true,
+        };
+
+        expect(
+            policy.onFailure('crm.item.list', limitError(), attemptOf(hook))
                 ?.pauseMs,
         ).toBeNull();
     });
@@ -254,7 +322,7 @@ describe('BitrixOperationLimitPolicy.noteResponse — книга сбросов'
 
         expect(() => policy.noteResponse('batch', CMD, broken)).not.toThrow();
         expect(
-            policy.blockedBatchPauseMs('batch', CMD, broken, BACKGROUND, 2),
+            policy.blockedBatch('batch', CMD, broken, attemptOf(BACKGROUND)),
         ).toBeNull();
         expect(book.upcoming(DOMAIN, 'crm.item.list', NOW)).toBeNull();
     });
@@ -269,20 +337,24 @@ describe('BitrixOperationLimitPolicy.noteResponse — книга сбросов'
     });
 });
 
-describe('BitrixOperationLimitPolicy.blockedBatchPauseMs — пачка', () => {
+describe('BitrixOperationLimitPolicy.blockedBatch — пачка', () => {
+    const allBlocked = () =>
+        batchBody({ page_0: COMMAND_LIMIT, page_1: COMMAND_LIMIT });
+
     it('все команды отказаны, сброс известен, фон — пауза до сброса', () => {
         const { policy, book, warn } = makePolicy();
         book.remember(DOMAIN, 'crm.item.list', NOW + 40 * SEC);
 
-        const pauseMs = policy.blockedBatchPauseMs(
+        const decision = policy.blockedBatch(
             'batch',
             CMD,
-            batchBody({ page_0: COMMAND_LIMIT, page_1: COMMAND_LIMIT }),
-            BACKGROUND,
-            2,
+            allBlocked(),
+            attemptOf(BACKGROUND),
         );
 
-        expect(pauseMs).toBe(40 * SEC + BITRIX_OPERATION_LIMIT_RESET_MARGIN_MS);
+        expect(decision?.pauseMs).toBe(
+            40 * SEC + BITRIX_OPERATION_LIMIT_RESET_MARGIN_MS,
+        );
         expect(warn).toHaveBeenCalledWith(
             expect.stringContaining('пачка повторится после сброса через 41 с'),
         );
@@ -300,30 +372,108 @@ describe('BitrixOperationLimitPolicy.blockedBatchPauseMs — пачка', () => 
         };
 
         expect(
-            policy.blockedBatchPauseMs(
+            policy.blockedBatch(
                 'batch',
                 data,
                 batchBody({ deals: COMMAND_LIMIT, tasks: COMMAND_LIMIT }),
-                BACKGROUND,
-                2,
-            ),
+                attemptOf(BACKGROUND),
+            )?.pauseMs,
         ).toBe(70 * SEC + BITRIX_OPERATION_LIMIT_RESET_MARGIN_MS);
     });
 
-    it('сброс известен не у всех закрытых методов — без повтора', () => {
-        const { policy, book } = makePolicy();
+    it('сброс известен не у всех закрытых методов — отказ «повторите позже», а не пустой ответ', () => {
+        const { policy, book, warn } = makePolicy();
         book.remember(DOMAIN, 'crm.item.list', NOW + 40 * SEC);
         const data = {
             cmd: { deals: 'crm.item.list', tasks: 'tasks.task.list' },
         };
 
-        expect(
-            policy.blockedBatchPauseMs(
+        const decision = policy.blockedBatch(
+            'batch',
+            data,
+            batchBody({ deals: COMMAND_LIMIT, tasks: COMMAND_LIMIT }),
+            attemptOf(BACKGROUND),
+        );
+
+        expect(decision?.pauseMs).toBeNull();
+        expect(decision?.error).toBeInstanceOf(BitrixMethodBusyError);
+        expect(decision?.error.message).toBe(
+            'Метод Битрикса временно занят — повторите позже',
+        );
+        expect(warn).toHaveBeenCalledWith(
+            expect.stringContaining('отказ «повторите позже»'),
+        );
+    });
+
+    it('фон: сброс неизвестен (книга пуста после перезапуска) — отказ', () => {
+        const { policy } = makePolicy();
+
+        const decision = policy.blockedBatch(
+            'batch',
+            CMD,
+            allBlocked(),
+            attemptOf(BACKGROUND),
+        );
+
+        expect(decision?.pauseMs).toBeNull();
+        expect(decision?.error).toBeInstanceOf(BitrixMethodBusyError);
+    });
+
+    it('фон: сброс дальше 10 минут — отказ со временем сброса', () => {
+        const { policy, book } = makePolicy();
+        book.remember(
+            DOMAIN,
+            'crm.item.list',
+            NOW + BITRIX_OPERATION_LIMIT_MAX_WAIT_MS + 5 * SEC,
+        );
+
+        const decision = policy.blockedBatch(
+            'batch',
+            CMD,
+            allBlocked(),
+            attemptOf(BACKGROUND),
+        );
+
+        expect(decision?.pauseMs).toBeNull();
+        expect(decision?.error.message).toBe(
+            'Метод Битрикса занят до 10:15 МСК — повторите позже',
+        );
+    });
+
+    it.each<[string, BitrixCallContext]>([
+        ['человек', INTERACTIVE],
+        ['фон, который ждёт человек', AWAITED],
+    ])(
+        '%s: все команды отказаны — без повтора, понятный отказ со временем сброса',
+        (_name, context) => {
+            const { policy, book } = makePolicy();
+            book.remember(DOMAIN, 'crm.item.list', NOW + 600 * SEC);
+
+            const decision = policy.blockedBatch(
                 'batch',
-                data,
-                batchBody({ deals: COMMAND_LIMIT, tasks: COMMAND_LIMIT }),
-                BACKGROUND,
-                2,
+                CMD,
+                allBlocked(),
+                attemptOf(context),
+            );
+
+            expect(decision?.pauseMs).toBeNull();
+            expect(decision?.error.message).toBe(
+                'Метод Битрикса занят до 10:15 МСК — повторите позже',
+            );
+            expect(decision?.error.method).toBe('crm.item.list');
+        },
+    );
+
+    it('настройка портала выключена — ответ как есть, как раньше', () => {
+        const { policy, book } = makePolicy();
+        book.remember(DOMAIN, 'crm.item.list', NOW + 40 * SEC);
+
+        expect(
+            policy.blockedBatch(
+                'batch',
+                CMD,
+                allBlocked(),
+                attemptOf(BACKGROUND, 2, { enabled: false }),
             ),
         ).toBeNull();
     });
@@ -333,12 +483,11 @@ describe('BitrixOperationLimitPolicy.blockedBatchPauseMs — пачка', () => 
         book.remember(DOMAIN, 'crm.item.list', NOW + 40 * SEC);
 
         expect(
-            policy.blockedBatchPauseMs(
+            policy.blockedBatch(
                 'batch',
                 CMD,
                 batchBody({ page_1: COMMAND_LIMIT }, { page_0: [] }),
-                BACKGROUND,
-                2,
+                attemptOf(BACKGROUND),
             ),
         ).toBeNull();
     });
@@ -349,12 +498,11 @@ describe('BitrixOperationLimitPolicy.blockedBatchPauseMs — пачка', () => 
         const notFound = { error: '', error_description: 'Not found' };
 
         expect(
-            policy.blockedBatchPauseMs(
+            policy.blockedBatch(
                 'batch',
                 CMD,
                 batchBody({ page_0: COMMAND_LIMIT, page_1: notFound }),
-                BACKGROUND,
-                2,
+                attemptOf(BACKGROUND),
             ),
         ).toBeNull();
     });
@@ -363,39 +511,19 @@ describe('BitrixOperationLimitPolicy.blockedBatchPauseMs — пачка', () => 
         const { policy } = makePolicy();
 
         expect(
-            policy.blockedBatchPauseMs(
+            policy.blockedBatch(
                 'batch',
                 CMD,
                 batchBody([]),
-                BACKGROUND,
-                2,
+                attemptOf(BACKGROUND),
             ),
         ).toBeNull();
         expect(
-            policy.blockedBatchPauseMs(
+            policy.blockedBatch(
                 'crm.item.list',
                 CMD,
                 batchBody({ page_0: COMMAND_LIMIT }),
-                BACKGROUND,
-                2,
-            ),
-        ).toBeNull();
-    });
-
-    it.each<[string, BitrixCallContext]>([
-        ['человек', INTERACTIVE],
-        ['фон, который ждёт человек', AWAITED],
-    ])('%s — без повтора, ответ как есть', (_name, context) => {
-        const { policy, book } = makePolicy();
-        book.remember(DOMAIN, 'crm.item.list', NOW + 40 * SEC);
-
-        expect(
-            policy.blockedBatchPauseMs(
-                'batch',
-                CMD,
-                batchBody({ page_0: COMMAND_LIMIT, page_1: COMMAND_LIMIT }),
-                context,
-                2,
+                attemptOf(BACKGROUND),
             ),
         ).toBeNull();
     });
