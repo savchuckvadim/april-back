@@ -1,5 +1,5 @@
 import { Logger } from '@nestjs/common';
-import { Prisma } from 'generated/prisma';
+import { Prisma, PrismaClient } from 'generated/prisma';
 import {
     CATALOG_VERSION_KEY,
     CATALOG_VERSION_TTL_SEC,
@@ -7,18 +7,52 @@ import {
     type CatalogVersionRedis,
 } from '../catalog-version';
 import {
+    afterCatalogWrite,
     CATALOG_VERSION_MODELS,
-    catalogVersionQuery,
-    isCatalogWrite,
+    catalogVersionExtension,
 } from '../catalog-version.extension';
 
 /**
  * Prisma-расширение версии каталога: запись в таблицу каталога после успеха
- * поднимает версию; чтение и чужие таблицы версию не трогают; ни сбой
- * записи, ни сбой Redis не меняют того, что видит вызывающий.
+ * поднимает версию; чтение, сырой SQL и чужие таблицы версию не трогают; ни
+ * сбой записи, ни сбой Redis не меняют того, что видит вызывающий.
+ *
+ * Проверка идёт через настоящий `$extends`: под расширением стоит
+ * расширение-«движок», которое отвечает вместо базы. Prisma вызывает
+ * расширения в порядке подключения, поэтому до базы запрос не доходит и
+ * движок Prisma не запускается. Интерактивную `$transaction` так проверить
+ * нельзя: она открывает транзакцию в движке ещё до первого запроса.
  */
 
 const flush = () => new Promise(resolve => setImmediate(resolve));
+
+/** Что «движок» получил: операция и модель каждого дошедшего до него запроса */
+interface EngineCall {
+    model?: string;
+    operation: string;
+}
+
+const makeClient = (fail?: Error) => {
+    const calls: EngineCall[] = [];
+    const engine = Prisma.defineExtension({
+        name: 'test-engine',
+        query: {
+            $allOperations({ model, operation }) {
+                calls.push({ model, operation });
+                if (fail) return Promise.reject(fail);
+                return Promise.resolve(
+                    operation.startsWith('find') ? [] : { id: BigInt(1) },
+                );
+            },
+        },
+    });
+    // адрес недостижим: если запрос дойдёт до движка, тест упадёт
+    const base = new PrismaClient({
+        datasourceUrl: 'mysql://test:test@127.0.0.1:1/none',
+    });
+    const client = base.$extends(catalogVersionExtension).$extends(engine);
+    return { client, calls };
+};
 
 describe('catalog-version: Prisma-расширение', () => {
     const set = jest.fn();
@@ -38,18 +72,13 @@ describe('catalog-version: Prisma-расширение', () => {
         jest.restoreAllMocks();
     });
 
-    it('запись модели каталога поднимает версию после успеха', async () => {
-        const query = jest.fn().mockResolvedValue({ id: 1n });
+    it('запись Infoblock через клиент Prisma поднимает версию после успеха', async () => {
+        const { client, calls } = makeClient();
 
-        const result = await catalogVersionQuery({
-            model: Prisma.ModelName.complects,
-            operation: 'update',
-            args: { where: { id: 1n } },
-            query,
-        });
+        const created = await client.infoblock.create({ data: {} as never });
 
-        expect(result).toEqual({ id: 1n });
-        expect(query).toHaveBeenCalledWith({ where: { id: 1n } });
+        expect(created).toEqual({ id: BigInt(1) });
+        expect(calls).toEqual([{ model: 'Infoblock', operation: 'create' }]);
         expect(set).toHaveBeenCalledTimes(1);
         expect(set).toHaveBeenCalledWith(
             CATALOG_VERSION_KEY,
@@ -60,86 +89,107 @@ describe('catalog-version: Prisma-расширение', () => {
     });
 
     it.each([
-        ['Infoblock', 'create'],
-        ['garant_prof_prices', 'createMany'],
-        ['portal_region', 'upsert'],
-        ['infoblock_package', 'deleteMany'],
-        ['bitrixfield_items', 'updateMany'],
-    ])('%s.%s — подъём', async (model, operation) => {
-        await catalogVersionQuery({
-            model,
-            operation,
-            args: {},
-            query: () => Promise.resolve(null),
-        });
+        ['garant_prof_prices.createMany', 'createMany'],
+        ['portal_region.upsert', 'upsert'],
+        ['infoblock_package.deleteMany', 'deleteMany'],
+        ['bitrixfield_items.updateMany', 'updateMany'],
+        ['complects.delete', 'delete'],
+        ['regions.update', 'update'],
+    ])('%s — подъём', async (_name, operation) => {
+        const { client } = makeClient();
+        const args = { data: {}, where: {}, create: {}, update: {} } as never;
+
+        switch (operation) {
+            case 'createMany':
+                await client.garant_prof_prices.createMany(args);
+                break;
+            case 'upsert':
+                await client.portal_region.upsert(args);
+                break;
+            case 'deleteMany':
+                await client.infoblock_package.deleteMany(args);
+                break;
+            case 'updateMany':
+                await client.bitrixfield_items.updateMany(args);
+                break;
+            case 'delete':
+                await client.complects.delete(args);
+                break;
+            default:
+                await client.regions.update(args);
+        }
+
         expect(set).toHaveBeenCalledTimes(1);
     });
 
-    it('чтение модели каталога версию не трогает', async () => {
-        for (const operation of ['findMany', 'findFirst', 'count']) {
-            await catalogVersionQuery({
-                model: Prisma.ModelName.complects,
-                operation,
-                args: {},
-                query: () => Promise.resolve([]),
-            });
-        }
-        expect(set).not.toHaveBeenCalled();
-    });
+    it('чтение модели каталога, сырой SQL и чужая модель версию не трогают', async () => {
+        const { client, calls } = makeClient();
 
-    it('запись чужой модели и сырой запрос версию не трогают', async () => {
-        await catalogVersionQuery({
-            model: Prisma.ModelName.BxDocumentDeal,
-            operation: 'update',
-            args: {},
-            query: () => Promise.resolve({}),
+        await client.complects.findMany();
+        await client.infoblock.count();
+        await client.$executeRaw`UPDATE infoblocks SET name = name`;
+        await client.bxDocumentDeal.update({
+            where: { id: BigInt(1) },
+            data: {},
         });
-        await catalogVersionQuery({
-            operation: '$executeRaw',
-            args: {},
-            query: () => Promise.resolve(1),
-        });
+
+        expect(calls.map(call => call.operation)).toEqual([
+            'findMany',
+            'count',
+            '$executeRaw',
+            'update',
+        ]);
         expect(set).not.toHaveBeenCalled();
     });
 
     it('запись упала — ошибка уходит вызывающему, версия не поднимается', async () => {
+        const { client } = makeClient(new Error('Deadlock'));
+
         await expect(
-            catalogVersionQuery({
-                model: Prisma.ModelName.regions,
-                operation: 'update',
-                args: {},
-                query: () => Promise.reject(new Error('Deadlock')),
-            }),
+            client.regions.update({ where: { id: BigInt(1) }, data: {} }),
         ).rejects.toThrow('Deadlock');
         expect(set).not.toHaveBeenCalled();
     });
 
-    it('Redis упал — запись всё равно успешна', async () => {
-        set.mockRejectedValue(new Error('ECONNREFUSED'));
+    it('Redis упал — запись успешна, необработанных отказов нет', async () => {
+        const unhandled: unknown[] = [];
+        const onUnhandled = (reason: unknown) => unhandled.push(reason);
+        process.on('unhandledRejection', onUnhandled);
+        try {
+            set.mockRejectedValue(new Error('ECONNREFUSED'));
+            const { client } = makeClient();
 
-        await expect(
-            catalogVersionQuery({
-                model: Prisma.ModelName.supplies,
-                operation: 'update',
-                args: {},
-                query: () => Promise.resolve({ id: 5n }),
-            }),
-        ).resolves.toEqual({ id: 5n });
-        await flush();
+            await expect(
+                client.supplies.update({ where: { id: BigInt(5) }, data: {} }),
+            ).resolves.toEqual({ id: BigInt(1) });
+            await flush();
+            await flush();
+
+            expect(set).toHaveBeenCalledTimes(1);
+            expect(unhandled).toEqual([]);
+        } finally {
+            process.off('unhandledRejection', onUnhandled);
+        }
     });
 
     it('Redis не зарегистрирован (приложение без Redis) — запись как обычно', async () => {
         registerCatalogVersionRedis(null);
+        const { client } = makeClient();
 
         await expect(
-            catalogVersionQuery({
-                model: Prisma.ModelName.contracts,
-                operation: 'create',
-                args: {},
-                query: () => Promise.resolve({ id: 2n }),
-            }),
-        ).resolves.toEqual({ id: 2n });
+            client.contracts.create({ data: {} as never }),
+        ).resolves.toEqual({ id: BigInt(1) });
         expect(set).not.toHaveBeenCalled();
+    });
+
+    it('afterCatalogWrite: чужая модель — тот же промис без обработчика', async () => {
+        const pending = Promise.resolve(1);
+        expect(afterCatalogWrite('BxDocumentDeal', pending)).toBe(pending);
+
+        const wrapped = afterCatalogWrite('complects', pending);
+        expect(wrapped).not.toBe(pending);
+        await expect(wrapped).resolves.toBe(1);
+        expect(set).toHaveBeenCalledTimes(1);
     });
 
     it('все модели каталога есть в схеме Prisma', () => {
@@ -147,6 +197,5 @@ describe('catalog-version: Prisma-расширение', () => {
         for (const model of CATALOG_VERSION_MODELS) {
             expect(models.has(model)).toBe(true);
         }
-        expect(isCatalogWrite(undefined, 'update')).toBe(false);
     });
 });

@@ -138,6 +138,7 @@ describe('POST konstructor/init/data: только сессия портала',
                 200,
             );
             expect(response.body).toEqual({ version: 'v1' });
+            expect(version).toHaveBeenCalledWith(DOMAIN);
         });
     });
 

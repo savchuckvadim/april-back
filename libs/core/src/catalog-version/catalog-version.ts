@@ -9,16 +9,18 @@ import { withRedisTimeout } from '../redis/redis-timeout';
  * Зачем: каталог (`konstructor/init/data`) собирается из полутора десятков
  * таблиц и весит сотни килобайт, а меняется редко — правкой в админке или
  * загрузкой книги цен. Любая запись в таблицы каталога ставит новый токен
- * (Prisma-расширение catalog-version.extension.ts). Конструктор держит
- * собранный каталог в Redis под тем токеном, при котором собрал, а фронт по
- * нему понимает, что его копия устарела.
+ * (Prisma-расширение catalog-version.extension.ts), и конструктор понимает,
+ * что его кэш каталога устарел. Фронту токен не виден: он сравнивает
+ * отпечаток содержимого каталога (init-catalog-version.ts конструктора).
  *
  * Токен случайный. Счётчик после потери данных Redis начался бы заново и
- * повторил прежние номера: старая копия на фронте сошла бы за свежую.
+ * повторил прежние номера: старая запись кэша сошла бы за свежую.
  *
- * Redis необязателен. Клиент регистрирует RedisService при создании:
- * Prisma-расширению DI недоступен. Нет клиента — подъём молча пропускается;
- * Redis недоступен — подъём повторяется по таймеру, чтение отдаёт null.
+ * Redis необязателен. Клиент регистрирует RedisService при создании и
+ * снимает при закрытии: Prisma-расширению DI недоступен. Нет клиента —
+ * подъём молча пропускается; Redis недоступен — подъём повторяется по
+ * таймеру, чтение отдаёт null; Redis только для чтения (реплика зеркала) —
+ * запись в него приостанавливается на 10 минут.
  */
 
 /** Ключ версии: один на все порталы и все приложения. */
@@ -39,49 +41,111 @@ export const CATALOG_VERSION_TTL_SEC = 30 * 24 * 60 * 60;
  */
 export const CATALOG_VERSION_REBUMP_MS = 4_000;
 
+/**
+ * Немедленный подъём — не чаще раза в столько мс: импорт книги цен пишет
+ * тысячи строк подряд, и без этого слал бы столько же SET. Пропущенные
+ * подъёмы закрывает повторный через паузу.
+ */
+export const CATALOG_VERSION_BUMP_MIN_INTERVAL_MS = 100;
+
 /** Сколько раз повторять подъём, если Redis не принял его (≈10 минут). */
 export const CATALOG_VERSION_RETRY_LIMIT = 150;
 
 /** Сколько ждать версию при чтении, мс: дольше — дешевле собрать каталог из базы. */
 export const CATALOG_VERSION_READ_TIMEOUT_MS = 300;
 
+/**
+ * Пауза записи в Redis после ответа READONLY, мс. Так отвечает реплика
+ * (зеркало): писать в неё бесполезно, а без паузы каждый подъём и каждая
+ * пересборка каталога давали бы предупреждение в лог.
+ */
+export const CATALOG_REDIS_READONLY_PAUSE_MS = 10 * 60 * 1000;
+
 /** Команды Redis, которыми пользуется версия каталога. */
 export type CatalogVersionRedis = Pick<Redis, 'get' | 'set' | 'status'>;
 
-type RedisSource = () => CatalogVersionRedis;
+export type CatalogVersionRedisSource = () => CatalogVersionRedis;
 
 const logger = new Logger('CatalogVersion');
 /** Предупреждение о сбое Redis — не чаще раза в минуту, иначе импорт засыплет лог. */
 const WARN_INTERVAL_MS = 60_000;
 
-let redisSource: RedisSource | null = null;
+let redisSource: CatalogVersionRedisSource | null = null;
 let rebumpTimer: NodeJS.Timeout | null = null;
 let failedRebumps = 0;
 let lastWarnAt = 0;
+let lastBumpAt = Number.NEGATIVE_INFINITY;
+let writesPausedUntil = 0;
 
 /**
  * Клиент Redis для подъёма версии. Регистрирует RedisService при создании.
- * null — сбросить вместе с отложенным повтором (тесты).
+ * null — снять клиент вместе с отложенным повтором: после закрытия
+ * приложения повторы в Redis не стучатся. Состояние (пауза записи,
+ * троттлинг, счётчик повторов) сбрасывается.
  */
 export const registerCatalogVersionRedis = (
-    source: RedisSource | null,
+    source: CatalogVersionRedisSource | null,
 ): void => {
     redisSource = source;
-    if (!source && rebumpTimer) {
+    if (rebumpTimer) {
         clearTimeout(rebumpTimer);
         rebumpTimer = null;
     }
     failedRebumps = 0;
+    lastWarnAt = 0;
+    lastBumpAt = Number.NEGATIVE_INFINITY;
+    writesPausedUntil = 0;
 };
 
 /**
- * Каталог изменился: новый токен сразу и ещё раз через паузу. Не ждёт Redis
- * и не бросает: запись в базу уже прошла, её результат важнее кэша.
+ * Снять клиент, если зарегистрирован именно он (RedisService.onModuleDestroy):
+ * закрытие одного экземпляра не снимает чужой.
+ */
+export const unregisterCatalogVersionRedis = (
+    source: CatalogVersionRedisSource,
+): void => {
+    if (redisSource === source) registerCatalogVersionRedis(null);
+};
+
+/** Запись в Redis приостановлена: он ответил READONLY меньше 10 минут назад. */
+export const catalogRedisWritesPaused = (now: number = Date.now()): boolean =>
+    now < writesPausedUntil;
+
+/**
+ * Разбор ошибки записи в Redis — для версии и для кэша каталога. READONLY —
+ * одно предупреждение и пауза записи; остальное — предупреждение не чаще
+ * раза в минуту.
+ */
+export function noteCatalogRedisWriteError(error: unknown): void {
+    const text = errorText(error);
+    if (text.includes('READONLY')) {
+        if (!catalogRedisWritesPaused()) {
+            logger.warn(
+                `Redis только для чтения (реплика): запись версии и кэша каталога приостановлена на ${CATALOG_REDIS_READONLY_PAUSE_MS / 60_000} мин`,
+            );
+        }
+        writesPausedUntil = Date.now() + CATALOG_REDIS_READONLY_PAUSE_MS;
+        return;
+    }
+    const now = Date.now();
+    if (now - lastWarnAt < WARN_INTERVAL_MS) return;
+    lastWarnAt = now;
+    logger.warn(`Запись каталога в Redis не прошла: ${text}`);
+}
+
+/**
+ * Каталог изменился: новый токен сразу (не чаще раза в 100 мс) и ещё раз
+ * через паузу. Не ждёт Redis и не бросает: запись в базу уже прошла, её
+ * результат важнее кэша.
  */
 export function bumpCatalogVersion(): void {
     if (!redisSource) return;
     failedRebumps = 0;
-    void writeToken();
+    const now = Date.now();
+    if (now - lastBumpAt >= CATALOG_VERSION_BUMP_MIN_INTERVAL_MS) {
+        lastBumpAt = now;
+        void writeToken();
+    }
     scheduleRebump();
 }
 
@@ -102,15 +166,21 @@ export async function readCatalogVersion(
 async function ensureToken(redis: CatalogVersionRedis): Promise<string | null> {
     const current = await redis.get(CATALOG_VERSION_KEY);
     if (current) return current;
+    if (catalogRedisWritesPaused()) return null;
     const token = randomUUID();
-    const created = await redis.set(
-        CATALOG_VERSION_KEY,
-        token,
-        'EX',
-        CATALOG_VERSION_TTL_SEC,
-        'NX',
-    );
-    if (created === 'OK') return token;
+    try {
+        const created = await redis.set(
+            CATALOG_VERSION_KEY,
+            token,
+            'EX',
+            CATALOG_VERSION_TTL_SEC,
+            'NX',
+        );
+        if (created === 'OK') return token;
+    } catch (error) {
+        noteCatalogRedisWriteError(error);
+        return null;
+    }
     return redis.get(CATALOG_VERSION_KEY);
 }
 
@@ -123,10 +193,14 @@ function scheduleRebump(): void {
                 failedRebumps = 0;
                 return;
             }
-            // Redis не принял: без повтора копии, собранные до записи,
-            // продержались бы до конца срока (6 ч)
+            // Redis не принял: без повтора записи кэша, собранные до правки,
+            // продержались бы до конца срока
             failedRebumps += 1;
-            if (failedRebumps < CATALOG_VERSION_RETRY_LIMIT && !rebumpTimer) {
+            if (
+                redisSource &&
+                failedRebumps < CATALOG_VERSION_RETRY_LIMIT &&
+                !rebumpTimer
+            ) {
                 scheduleRebump();
             }
         });
@@ -139,6 +213,7 @@ function scheduleRebump(): void {
 async function writeToken(): Promise<boolean> {
     const source = redisSource;
     if (!source) return true;
+    if (catalogRedisWritesPaused()) return false;
     try {
         await source().set(
             CATALOG_VERSION_KEY,
@@ -148,15 +223,10 @@ async function writeToken(): Promise<boolean> {
         );
         return true;
     } catch (error) {
-        warnThrottled(error);
+        noteCatalogRedisWriteError(error);
         return false;
     }
 }
 
-function warnThrottled(error: unknown): void {
-    const now = Date.now();
-    if (now - lastWarnAt < WARN_INTERVAL_MS) return;
-    lastWarnAt = now;
-    const text = error instanceof Error ? error.message : String(error);
-    logger.warn(`Версия каталога не поднята, повтор по таймеру: ${text}`);
-}
+const errorText = (error: unknown): string =>
+    error instanceof Error ? error.message : String(error);

@@ -444,11 +444,10 @@ export class KonstructorInitDataDto implements IKonstruktorInit {
 }
 
 const CATALOG_VERSION_DESCRIPTION =
-    'Версия каталога: непрозрачная строка, меняется при любой правке ' +
-    'каталога в админке, при выкладке нового кода и при смене коэффициента ' +
-    'НДС рабса. Совпала с ответом POST konstructor/init/version — копия ' +
-    'актуальна. null — версия неизвестна (кэш недоступен): копию считать ' +
-    'устаревшей.';
+    'Версия каталога — отпечаток его содержимого: непрозрачная строка, ' +
+    'меняется тогда, когда меняется сам каталог (правка в админке, ручная ' +
+    'правка базы, новый код, коэффициент НДС рабса). Совпала с ответом ' +
+    'POST konstructor/init/version — копия актуальна.';
 
 /**
  * Ответ POST konstructor/init/data: каталог и его версия. Версия последним
@@ -459,8 +458,10 @@ export class KonstructorInitDataResponseDto extends KonstructorInitDataDto {
     @ApiProperty({
         description:
             CATALOG_VERSION_DESCRIPTION +
-            ' Может отставать от текущей: устаревшую запись сервер отдаёт ' +
-            'сразу и пересобирает в фоне, следующее открытие получит новую.',
+            ' Устаревшую запись сервер отдаёт сразу со своей версией и ' +
+            'пересобирает в фоне, следующее открытие получит новую. null — ' +
+            'каталог собран не полностью (раздел не прочитался из базы): ' +
+            'копию не сохранять.',
         type: String,
         nullable: true,
     })
@@ -470,10 +471,12 @@ export class KonstructorInitDataResponseDto extends KonstructorInitDataDto {
 /** Ответ POST konstructor/init/version: дешёвая проверка «каталог не менялся» */
 export class KonstructorInitVersionDto {
     @ApiProperty({
-        description: CATALOG_VERSION_DESCRIPTION,
+        description:
+            CATALOG_VERSION_DESCRIPTION +
+            ' null — записи кэша нет или кэш недоступен: запросить init/data.',
         type: String,
         nullable: true,
-        example: 'c1.k2l9x0.3f0c2b8e-6a51-4f0e-9f77-0d1f2b3c4d5e.1.22',
+        example: 'c1.3f0c2b8e6a514f0e',
     })
     version: string | null;
 }

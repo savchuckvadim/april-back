@@ -13,7 +13,9 @@ import { bumpCatalogVersion } from './catalog-version';
  * только модель верхнего уровня.
  *
  * Коэффициент НДС рабса (vendor_settings) здесь намеренно не отслеживается:
- * он входит в строку версии ответа конструктора (init-catalog-version.ts).
+ * он входит в источник версии кэша конструктора (init-catalog-version.ts).
+ * Правки мимо Prisma (ручной SQL, установка полей из Laravel) версию не
+ * поднимают — их ловит отпечаток содержимого при плановой пересборке.
  */
 export const CATALOG_VERSION_MODELS: ReadonlySet<string> = new Set<string>([
     Prisma.ModelName.complects,
@@ -33,46 +35,17 @@ export const CATALOG_VERSION_MODELS: ReadonlySet<string> = new Set<string>([
     Prisma.ModelName.bitrixfield_items,
 ]);
 
-/** Операции Prisma, которые меняют строки. */
-export const CATALOG_WRITE_OPERATIONS: ReadonlySet<string> = new Set<string>([
-    'create',
-    'createMany',
-    'createManyAndReturn',
-    'update',
-    'updateMany',
-    'updateManyAndReturn',
-    'upsert',
-    'delete',
-    'deleteMany',
-]);
-
-export const isCatalogWrite = (
-    model: string | undefined,
-    operation: string,
-): boolean =>
-    model !== undefined &&
-    CATALOG_VERSION_MODELS.has(model) &&
-    CATALOG_WRITE_OPERATIONS.has(operation);
-
-/** Один запрос Prisma, как его видит query-расширение. */
-export interface CatalogVersionQueryCall<A, R> {
-    model?: string;
-    operation: string;
-    args: A;
-    query: (args: A) => Promise<R>;
-}
-
 /**
- * Запрос как есть; запись в таблицу каталога после успеха поднимает версию.
- * Подъём не ждётся и не бросает (bumpCatalogVersion), ошибка самой записи
- * уходит вызывающему без подъёма.
+ * Запись модели завершилась: модель каталога после успеха поднимает версию.
+ * Подъём не ждётся и не бросает (bumpCatalogVersion); ошибка самой записи
+ * уходит вызывающему без подъёма. Чужая модель — запрос как есть.
  */
-export function catalogVersionQuery<A, R>(
-    call: CatalogVersionQueryCall<A, R>,
+export function afterCatalogWrite<R>(
+    model: string,
+    pending: Promise<R>,
 ): Promise<R> {
-    const { model, operation, args, query } = call;
-    if (!isCatalogWrite(model, operation)) return query(args);
-    return query(args).then(result => {
+    if (!CATALOG_VERSION_MODELS.has(model)) return pending;
+    return pending.then(result => {
         bumpCatalogVersion();
         return result;
     });
@@ -82,14 +55,38 @@ export function catalogVersionQuery<A, R>(
  * Расширение Prisma: запись в таблицы каталога поднимает версию каталога
  * (catalog-version.ts). Подключено в PrismaService — общей точке всех
  * приложений, поэтому правка из админки, загрузка книги цен и установка
- * полей видны конструктору без отдельных вызовов. Сырой SQL расширение не
+ * полей видны конструктору без отдельных вызовов.
+ *
+ * Обработчики висят только на операциях записи моделей: чтения и сырые
+ * запросы всех приложений идут мимо расширения. createManyAndReturn и
+ * updateManyAndReturn в клиенте для MySQL нет. Сырой SQL расширение не
  * видит: там подъём вызывается явно (InfoblockPrismaRepository.create).
  */
 export const catalogVersionExtension = Prisma.defineExtension({
     name: 'catalog-version',
     query: {
-        $allOperations(call) {
-            return catalogVersionQuery(call);
+        $allModels: {
+            create({ model, args, query }) {
+                return afterCatalogWrite(model, query(args));
+            },
+            createMany({ model, args, query }) {
+                return afterCatalogWrite(model, query(args));
+            },
+            update({ model, args, query }) {
+                return afterCatalogWrite(model, query(args));
+            },
+            updateMany({ model, args, query }) {
+                return afterCatalogWrite(model, query(args));
+            },
+            upsert({ model, args, query }) {
+                return afterCatalogWrite(model, query(args));
+            },
+            delete({ model, args, query }) {
+                return afterCatalogWrite(model, query(args));
+            },
+            deleteMany({ model, args, query }) {
+                return afterCatalogWrite(model, query(args));
+            },
         },
     },
 });

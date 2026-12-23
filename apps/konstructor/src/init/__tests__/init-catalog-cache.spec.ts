@@ -1,5 +1,9 @@
 import { Logger } from '@nestjs/common';
-import { CATALOG_VERSION_KEY } from '@lib/core/catalog-version';
+import {
+    CATALOG_REDIS_READONLY_PAUSE_MS,
+    CATALOG_VERSION_KEY,
+    registerCatalogVersionRedis,
+} from '@lib/core/catalog-version';
 import type { RedisService } from '@lib/core/redis/redis.service';
 import {
     createInMemoryRedis,
@@ -14,18 +18,23 @@ import type {
 import {
     INIT_CATALOG_CACHE_TTL_SEC,
     INIT_CATALOG_FRESH_MS,
+    INIT_CATALOG_PAUSED_REFRESH_MS,
     initCatalogCacheKey,
     type InitCatalogCacheEntry,
 } from '../lib/init-catalog-cache';
-import { composeInitCatalogVersion } from '../lib/init-catalog-version';
+import {
+    composeInitCatalogSource,
+    initCatalogContentVersion,
+} from '../lib/init-catalog-version';
 import { InitCatalogCacheService } from '../services/init-catalog-cache.service';
 
 /**
  * Кэш каталога init/data — stale-while-revalidate: свежая запись отдаётся
- * как есть; устаревшая (другая версия или старше 6 ч) отдаётся сразу, а
- * каталог пересобирается в фоне; записи нет — сборка в запросе. В кэш
- * попадает только полная сборка, версия которой не сменилась за время
- * сборки. Любая беда с Redis — сборка из базы, version: null.
+ * как есть; устаревшая (другой источник или старше 6 ч) отдаётся сразу, а
+ * каталог пересобирается в фоне; записи нет — сборка в запросе. Версия для
+ * фронта — отпечаток содержимого; init/version отдаёт версию записи и сам
+ * каталог не собирает. В кэш попадает только полная сборка, источник
+ * которой не сменился за время сборки. Любая беда с Redis — сборка из базы.
  */
 
 const DOMAIN = 'april-garant.bitrix24.ru';
@@ -47,8 +56,12 @@ const catalog = (mark: number): KonstructorInitDataDto => ({
 const markOf = (value: { contracts: { current: number[] } }): number =>
     value.contracts.current[0];
 
-const versionOf = (token: string, vat: number = VAT): string =>
-    composeInitCatalogVersion(token, vat);
+const sourceOf = (token: string, vat: number = VAT): string =>
+    composeInitCatalogSource(token, vat);
+
+/** Версия, которую получит фронт за каталог с этой меткой */
+const versionOf = (mark: number): string =>
+    initCatalogContentVersion(JSON.stringify(catalog(mark)));
 
 /** Отложенный ответ: тест сам решает, когда «база» ответит */
 const deferred = <T>() => {
@@ -80,8 +93,21 @@ const setup = (redis?: RedisService) => {
         { coefficient } as unknown as RabsVatService,
         redis ?? memory.redis,
     );
-    const putEntry = (entry: InitCatalogCacheEntry) =>
+    /** Запись кэша: каталог с меткой, собранный при источнике token */
+    const putEntry = (
+        mark: number,
+        token: string,
+        builtAt: number = Date.now() - 1000,
+        version: string = versionOf(mark),
+    ) => {
+        const entry: InitCatalogCacheEntry = {
+            version,
+            source: sourceOf(token),
+            builtAt,
+            catalog: catalog(mark),
+        };
         memory.store.set(KEY, JSON.stringify(entry));
+    };
     const readEntry = (): InitCatalogCacheEntry | undefined => {
         const raw = memory.store.get(KEY);
         return raw ? (JSON.parse(raw) as InitCatalogCacheEntry) : undefined;
@@ -91,16 +117,18 @@ const setup = (redis?: RedisService) => {
 
 describe('init/data: кэш каталога', () => {
     beforeEach(() => {
+        registerCatalogVersionRedis(null);
         jest.spyOn(Logger.prototype, 'warn').mockImplementation(
             () => undefined,
         );
     });
 
     afterEach(() => {
+        registerCatalogVersionRedis(null);
         jest.restoreAllMocks();
     });
 
-    it('записи нет — сборка в запросе, запись кладётся под текущей версией', async () => {
+    it('записи нет — сборка в запросе, запись кладётся с отпечатком содержимого', async () => {
         const { memory, assemble, service, readEntry } = setup();
         memory.store.set(CATALOG_VERSION_KEY, 'tok-1');
         assemble.mockResolvedValue(assembly(1));
@@ -109,55 +137,82 @@ describe('init/data: кэш каталога', () => {
         await settle();
 
         expect(markOf(response)).toBe(1);
-        expect(response.version).toBe(versionOf('tok-1'));
+        expect(response.version).toBe(versionOf(1));
         expect(assemble).toHaveBeenCalledTimes(1);
         expect(assemble).toHaveBeenCalledWith(DOMAIN);
         expect(readEntry()).toMatchObject({
-            version: versionOf('tok-1'),
+            version: versionOf(1),
+            source: sourceOf('tok-1'),
             catalog: { contracts: { current: [1] } },
         });
         expect(memory.ttlByKey.get(KEY)).toBe(INIT_CATALOG_CACHE_TTL_SEC);
     });
 
-    it('версия ответа совпадает с init/version, пока каталог не менялся', async () => {
+    it('отпечаток содержимого: тот же каталог — та же версия, другой — новая', () => {
+        expect(versionOf(1)).toBe(versionOf(1));
+        expect(versionOf(1)).not.toBe(versionOf(2));
+        expect(versionOf(1)).toMatch(/^c1\.[0-9a-f]{16}$/);
+    });
+
+    it('init/data и init/version при одной записи дают одну строку', async () => {
         const { memory, assemble, service } = setup();
+        memory.store.set(CATALOG_VERSION_KEY, 'tok-1');
         assemble.mockResolvedValue(assembly(1));
 
         const response = await service.data(DOMAIN);
+        await settle();
 
-        expect(response.version).not.toBeNull();
-        await expect(service.version()).resolves.toBe(response.version);
-        // ключа не было — токен поставлен при первом чтении и не менялся
-        expect(memory.store.get(CATALOG_VERSION_KEY)).toEqual(
-            expect.any(String),
-        );
+        await expect(service.version(DOMAIN)).resolves.toBe(response.version);
     });
 
-    it('свежая запись с текущей версией — отдаётся без сборки', async () => {
+    it('init/version без записи — null, каталог синхронно не собирается', async () => {
+        const { memory, assemble, service } = setup();
+        memory.store.set(CATALOG_VERSION_KEY, 'tok-1');
+
+        await expect(service.version(DOMAIN)).resolves.toBeNull();
+        await settle();
+        expect(assemble).not.toHaveBeenCalled();
+    });
+
+    it('init/version на устаревшей записи — её версия и одна фоновая пересборка', async () => {
+        const { memory, assemble, service, putEntry, readEntry } = setup();
+        memory.store.set(CATALOG_VERSION_KEY, 'tok-2');
+        putEntry(1, 'tok-1');
+        const fresh = deferred<KonstructorInitAssembly>();
+        assemble.mockReturnValue(fresh.promise);
+
+        const [first, second] = await Promise.all([
+            service.version(DOMAIN),
+            service.version(DOMAIN),
+        ]);
+        expect(first).toBe(versionOf(1));
+        expect(second).toBe(versionOf(1));
+        await settle();
+        expect(assemble).toHaveBeenCalledTimes(1);
+
+        fresh.resolve(assembly(2));
+        await settle();
+        expect(readEntry()?.version).toBe(versionOf(2));
+        await expect(service.version(DOMAIN)).resolves.toBe(versionOf(2));
+    });
+
+    it('свежая запись с текущим источником — отдаётся без сборки', async () => {
         const { memory, assemble, service, putEntry } = setup();
         memory.store.set(CATALOG_VERSION_KEY, 'tok-1');
-        putEntry({
-            version: versionOf('tok-1'),
-            builtAt: Date.now() - 1000,
-            catalog: catalog(7),
-        });
+        putEntry(7, 'tok-1');
 
         const response = await service.data(DOMAIN);
         await settle();
 
         expect(markOf(response)).toBe(7);
-        expect(response.version).toBe(versionOf('tok-1'));
+        expect(response.version).toBe(versionOf(7));
         expect(assemble).not.toHaveBeenCalled();
     });
 
-    it('версия сменилась — сразу отдана старая запись, фоновая пересборка запущена один раз', async () => {
+    it('источник сменился — сразу отдана старая запись, фоновая пересборка запущена один раз', async () => {
         const { memory, assemble, service, putEntry, readEntry } = setup();
         memory.store.set(CATALOG_VERSION_KEY, 'tok-2');
-        putEntry({
-            version: versionOf('tok-1'),
-            builtAt: Date.now() - 1000,
-            catalog: catalog(1),
-        });
+        putEntry(1, 'tok-1');
         const fresh = deferred<KonstructorInitAssembly>();
         assemble.mockReturnValue(fresh.promise);
 
@@ -168,7 +223,7 @@ describe('init/data: кэш каталога', () => {
         ]);
 
         expect(markOf(first)).toBe(1);
-        expect(first.version).toBe(versionOf('tok-1'));
+        expect(first.version).toBe(versionOf(1));
         expect(markOf(second)).toBe(1);
         await settle();
         expect(assemble).toHaveBeenCalledTimes(1);
@@ -177,25 +232,39 @@ describe('init/data: кэш каталога', () => {
         await settle();
 
         expect(readEntry()).toMatchObject({
-            version: versionOf('tok-2'),
+            version: versionOf(2),
+            source: sourceOf('tok-2'),
             catalog: { contracts: { current: [2] } },
         });
         // следующее открытие — уже новый каталог без ожидания
         const next = await service.data(DOMAIN);
         expect(markOf(next)).toBe(2);
-        expect(next.version).toBe(versionOf('tok-2'));
+        expect(next.version).toBe(versionOf(2));
         expect(assemble).toHaveBeenCalledTimes(1);
     });
 
-    it('запись старше 6 ч — сразу отдана, пересобрана в фоне один раз', async () => {
+    it('пересборка с тем же содержимым оставляет ту же версию: фронт не перекачивает', async () => {
+        const { memory, assemble, service, putEntry, readEntry } = setup();
+        memory.store.set(CATALOG_VERSION_KEY, 'tok-2');
+        putEntry(1, 'tok-1');
+        assemble.mockResolvedValue(assembly(1));
+
+        await service.data(DOMAIN);
+        await settle();
+
+        expect(assemble).toHaveBeenCalledTimes(1);
+        expect(readEntry()).toMatchObject({
+            version: versionOf(1),
+            source: sourceOf('tok-2'),
+        });
+    });
+
+    it('запись старше 6 ч — сразу отдана, пересобрана в фоне; новое содержимое даёт новую версию', async () => {
         const { memory, assemble, service, putEntry, readEntry } = setup();
         memory.store.set(CATALOG_VERSION_KEY, 'tok-1');
+        // правка мимо Prisma: токен не менялся, содержимое в базе другое
         const agedAt = Date.now() - INIT_CATALOG_FRESH_MS - 1000;
-        putEntry({
-            version: versionOf('tok-1'),
-            builtAt: agedAt,
-            catalog: catalog(1),
-        });
+        putEntry(1, 'tok-1', agedAt);
         const fresh = deferred<KonstructorInitAssembly>();
         assemble.mockReturnValue(fresh.promise);
 
@@ -206,7 +275,7 @@ describe('init/data: кэш каталога', () => {
 
         expect(markOf(first)).toBe(1);
         expect(markOf(second)).toBe(1);
-        expect(first.version).toBe(versionOf('tok-1'));
+        expect(first.version).toBe(versionOf(1));
         await settle();
         expect(assemble).toHaveBeenCalledTimes(1);
 
@@ -216,16 +285,13 @@ describe('init/data: кэш каталога', () => {
         const entry = readEntry();
         expect(entry?.builtAt).toBeGreaterThan(agedAt);
         expect(entry && markOf(entry.catalog)).toBe(2);
+        await expect(service.version(DOMAIN)).resolves.toBe(versionOf(2));
     });
 
     it('смена коэффициента НДС рабса делает запись устаревшей', async () => {
         const { memory, assemble, coefficient, service, putEntry } = setup();
         memory.store.set(CATALOG_VERSION_KEY, 'tok-1');
-        putEntry({
-            version: versionOf('tok-1', 1.22),
-            builtAt: Date.now(),
-            catalog: catalog(1),
-        });
+        putEntry(1, 'tok-1', Date.now());
         coefficient.mockResolvedValue(1.2);
         assemble.mockResolvedValue(assembly(2));
 
@@ -234,7 +300,6 @@ describe('init/data: кэш каталога', () => {
 
         expect(markOf(response)).toBe(1);
         expect(assemble).toHaveBeenCalledTimes(1);
-        await expect(service.version()).resolves.toBe(versionOf('tok-1', 1.2));
     });
 
     it('одновременные промахи одного домена ждут одну сборку', async () => {
@@ -255,7 +320,7 @@ describe('init/data: кэш каталога', () => {
         expect(responses.map(markOf)).toEqual([1, 1, 1]);
     });
 
-    it('неполная сборка отдаётся, в кэш не кладётся', async () => {
+    it('неполная сборка отдаётся с version: null, в кэш не кладётся', async () => {
         const { memory, assemble, service, readEntry } = setup();
         memory.store.set(CATALOG_VERSION_KEY, 'tok-1');
         assemble.mockResolvedValue(assembly(1, false));
@@ -264,26 +329,23 @@ describe('init/data: кэш каталога', () => {
         await settle();
 
         expect(markOf(response)).toBe(1);
+        expect(response.version).toBeNull();
         expect(readEntry()).toBeUndefined();
     });
 
     it('неполная фоновая пересборка не затирает старую запись', async () => {
         const { memory, assemble, service, putEntry, readEntry } = setup();
         memory.store.set(CATALOG_VERSION_KEY, 'tok-2');
-        putEntry({
-            version: versionOf('tok-1'),
-            builtAt: Date.now(),
-            catalog: catalog(1),
-        });
+        putEntry(1, 'tok-1');
         assemble.mockResolvedValue(assembly(2, false));
 
         await service.data(DOMAIN);
         await settle();
 
-        expect(readEntry()).toMatchObject({ version: versionOf('tok-1') });
+        expect(readEntry()).toMatchObject({ version: versionOf(1) });
     });
 
-    it('версия сменилась во время сборки — в кэш не кладётся', async () => {
+    it('источник сменился во время сборки — в кэш не кладётся', async () => {
         const { memory, assemble, service, readEntry } = setup();
         memory.store.set(CATALOG_VERSION_KEY, 'tok-1');
         assemble.mockImplementation(() => {
@@ -295,20 +357,26 @@ describe('init/data: кэш каталога', () => {
         const response = await service.data(DOMAIN);
         await settle();
 
-        // версия ответа — та, с которой сборка началась: фронт её перепроверит
-        expect(response.version).toBe(versionOf('tok-1'));
+        expect(response.version).toBe(versionOf(1));
         expect(readEntry()).toBeUndefined();
+    });
+
+    it('источник при сборке в запросе не читается второй раз в начале сборки', async () => {
+        const { memory, assemble, coefficient, service } = setup();
+        memory.store.set(CATALOG_VERSION_KEY, 'tok-1');
+        assemble.mockResolvedValue(assembly(1));
+
+        await service.data(DOMAIN);
+
+        // до сборки (вместе с записью) и после неё
+        expect(coefficient).toHaveBeenCalledTimes(2);
     });
 
     it('фоновая пересборка упала — ошибка только в лог, ответ уже отдан', async () => {
         const { memory, assemble, service, putEntry, readEntry } = setup();
         const warn = jest.spyOn(Logger.prototype, 'warn');
         memory.store.set(CATALOG_VERSION_KEY, 'tok-2');
-        putEntry({
-            version: versionOf('tok-1'),
-            builtAt: Date.now(),
-            catalog: catalog(1),
-        });
+        putEntry(1, 'tok-1');
         assemble.mockRejectedValue(new Error('база недоступна'));
 
         const response = await service.data(DOMAIN);
@@ -318,7 +386,7 @@ describe('init/data: кэш каталога', () => {
         expect(warn).toHaveBeenCalledWith(
             expect.stringContaining('база недоступна'),
         );
-        expect(readEntry()).toMatchObject({ version: versionOf('tok-1') });
+        expect(readEntry()).toMatchObject({ version: versionOf(1) });
     });
 
     it('сборка в запросе упала — ошибка уходит наверх, как раньше', async () => {
@@ -328,16 +396,82 @@ describe('init/data: кэш каталога', () => {
         await expect(service.data(DOMAIN)).rejects.toThrow('Portal not found');
     });
 
-    it('битая запись в Redis — как будто записи нет', async () => {
+    it('запись прошлой формы (без источника) — как будто записи нет', async () => {
         const { memory, assemble, service } = setup();
         memory.store.set(CATALOG_VERSION_KEY, 'tok-1');
-        memory.store.set(KEY, JSON.stringify({ version: versionOf('tok-1') }));
+        memory.store.set(
+            KEY,
+            JSON.stringify({
+                version: 'old',
+                builtAt: Date.now(),
+                catalog: catalog(1),
+            }),
+        );
         assemble.mockResolvedValue(assembly(3));
 
         const response = await service.data(DOMAIN);
 
         expect(markOf(response)).toBe(3);
         expect(assemble).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('init/data: Redis только для чтения (зеркало)', () => {
+    beforeEach(() => {
+        jest.useFakeTimers({ doNotFake: ['setImmediate'] });
+        registerCatalogVersionRedis(null);
+    });
+
+    afterEach(() => {
+        registerCatalogVersionRedis(null);
+        jest.useRealTimers();
+        jest.restoreAllMocks();
+    });
+
+    it('READONLY — один warn, запись приостановлена, пересборка устаревшей записи не чаще раза в 10 мин', async () => {
+        const warn = jest
+            .spyOn(Logger.prototype, 'warn')
+            .mockImplementation(() => undefined);
+        const { memory, assemble, service, putEntry } = setup();
+        memory.store.set(CATALOG_VERSION_KEY, 'tok-2');
+        putEntry(1, 'tok-1');
+        const client = memory.redis.getClient();
+        const set = jest
+            .spyOn(client, 'set')
+            .mockRejectedValue(
+                new Error(
+                    "READONLY You can't write against a read only replica.",
+                ),
+            );
+        assemble.mockResolvedValue(assembly(2));
+
+        await service.data(DOMAIN);
+        await settle();
+        expect(assemble).toHaveBeenCalledTimes(1);
+        expect(set).toHaveBeenCalledTimes(1);
+
+        // ещё открытия в ту же минуту: пересборок и записей нет
+        await service.data(DOMAIN);
+        await service.version(DOMAIN);
+        await settle();
+        expect(assemble).toHaveBeenCalledTimes(1);
+        expect(set).toHaveBeenCalledTimes(1);
+        expect(
+            warn.mock.calls.filter(([text]) =>
+                String(text).includes('только для чтения'),
+            ),
+        ).toHaveLength(1);
+
+        // через 10 минут — снова одна пересборка
+        jest.advanceTimersByTime(
+            Math.max(
+                INIT_CATALOG_PAUSED_REFRESH_MS,
+                CATALOG_REDIS_READONLY_PAUSE_MS,
+            ) + 1000,
+        );
+        await service.data(DOMAIN);
+        await settle();
+        expect(assemble).toHaveBeenCalledTimes(2);
     });
 });
 
@@ -355,7 +489,7 @@ describe('init/data: Redis недоступен — сборка из базы',
     const redisWith = (client: Record<string, unknown>): RedisService =>
         ({ getClient: () => client }) as unknown as RedisService;
 
-    it('Redis бросает — каталог из базы, version: null', async () => {
+    it('Redis бросает — каталог из базы с версией содержимого, init/version: null', async () => {
         const failing = () => Promise.reject(new Error('ECONNREFUSED'));
         const { assemble, service } = setup(
             redisWith({ status: 'ready', get: failing, set: failing }),
@@ -365,11 +499,11 @@ describe('init/data: Redis недоступен — сборка из базы',
         const response = await service.data(DOMAIN);
 
         expect(markOf(response)).toBe(1);
-        expect(response.version).toBeNull();
-        await expect(service.version()).resolves.toBeNull();
+        expect(response.version).toBe(versionOf(1));
+        await expect(service.version(DOMAIN)).resolves.toBeNull();
     });
 
-    it('Redis висит — по таймауту каталог из базы, version: null', async () => {
+    it('Redis висит — по таймауту каталог из базы', async () => {
         const hanging = () => new Promise(() => undefined);
         const { assemble, service } = setup(
             redisWith({ status: 'ready', get: hanging, set: hanging }),
@@ -380,7 +514,6 @@ describe('init/data: Redis недоступен — сборка из базы',
         const response = await service.data(DOMAIN);
 
         expect(markOf(response)).toBe(1);
-        expect(response.version).toBeNull();
         expect(Date.now() - startedAt).toBeLessThan(3000);
     });
 
@@ -393,7 +526,8 @@ describe('init/data: Redis недоступен — сборка из базы',
 
         const response = await service.data(DOMAIN);
 
-        expect(response.version).toBeNull();
+        expect(markOf(response)).toBe(1);
+        await expect(service.version(DOMAIN)).resolves.toBeNull();
         expect(get).not.toHaveBeenCalled();
     });
 });

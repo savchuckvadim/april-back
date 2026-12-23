@@ -1,5 +1,5 @@
 import { Body, Controller, HttpCode, Post } from '@nestjs/common';
-import { ApiBody, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { PortalSessionProtected } from '@lib/auth';
 import {
     KonstructorInitDataResponseDto,
@@ -29,8 +29,9 @@ export class KonstructorInitController {
         description:
             'Нужен Bearer сессии портала (POST auth/portal-session), домен ' +
             'сессии должен совпадать с domain тела. Каталог отдаётся из ' +
-            'кэша сразу; устаревшая запись пересобирается в фоне, поэтому ' +
-            '`version` ответа может отставать от POST konstructor/init/version.',
+            'кэша сразу; устаревшая запись пересобирается в фоне, и новое ' +
+            'содержимое придёт со следующим открытием. `version` ответа — ' +
+            'отпечаток содержимого, его же отдаёт POST konstructor/init/version.',
     })
     @ApiResponse({
         status: 200,
@@ -49,19 +50,21 @@ export class KonstructorInitController {
     @ApiOperation({
         summary: 'Версия каталога конструктора',
         description:
-            'Дешёвая проверка копии каталога на фронте: совпала с `version` ' +
-            'сохранённого ответа POST konstructor/init/data — каталог не ' +
-            'менялся, скачивать заново не нужно. Не совпала или null — ' +
-            'запросить init/data. Сессия та же, что у init/data.',
+            'Дешёвая проверка копии каталога на фронте: версия записи кэша ' +
+            'портала, та же строка, что отдаст init/data. Совпала с `version` ' +
+            'сохранённого ответа — содержимое не менялось, скачивать заново ' +
+            'не нужно. Не совпала или null (записи нет, кэш недоступен) — ' +
+            'запросить init/data. Устаревшая запись заодно пересобирается в ' +
+            'фоне; синхронно каталог здесь не собирается. Сессия та же, что у init/data.',
     })
-    // domain тела читает guard сессии портала; сама версия общая для всех порталов
-    @ApiBody({ type: GetInitDataDto })
     @ApiResponse({
         status: 200,
         description: 'Текущая версия каталога',
         type: KonstructorInitVersionDto,
     })
-    async version(): Promise<KonstructorInitVersionDto> {
-        return { version: await this.catalog.version() };
+    async version(
+        @Body() body: GetInitDataDto,
+    ): Promise<KonstructorInitVersionDto> {
+        return { version: await this.catalog.version(body.domain) };
     }
 }
