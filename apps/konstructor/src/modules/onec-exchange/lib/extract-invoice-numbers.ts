@@ -250,7 +250,10 @@ const acceptable = (number: string, kind: TokenKind): boolean =>
  * Номер сразу за признаком счёта, как написан: менеджер мог выдать номер
  * руками в любом виде («15/12», «2026-15», «01.12.2026»), поэтому без
  * фильтров формы; решает сверка с журналом. «№» после договора, акта,
- * счёта-фактуры, платёжного поручения даёт уровень `foreign`.
+ * счёта-фактуры, платёжного поручения даёт уровень `foreign`, и там номер
+ * проходит те же фильтры, что в тексте: одни цифры за «договор №», «акт №»,
+ * «п/п №» — номер того документа; совпав со счётом журнала, он увёл бы
+ * оплату на чужой счёт. «договор № Г3-15» остаётся кандидатом.
  */
 const numbersAfterMarkers = (text: string, masked: string): Located[] => {
     const found: Located[] = [];
@@ -268,15 +271,15 @@ const numbersAfterMarkers = (text: string, masked: string): Located[] => {
         }
         const number = trimNumber(raw[1]);
         const spaced = RAW_SPACED_TAIL.exec(text.slice(at + raw[0].length));
-        if (!spaced || !PREFIX_ONLY.test(number)) {
+        const keep = (value: string): boolean =>
+            tier !== NUMBER_CANDIDATE_TIER.foreign ||
+            acceptable(value, 'foreign');
+        if ((!spaced || !PREFIX_ONLY.test(number)) && keep(number)) {
             found.push({ number, tier, at });
         }
-        if (spaced) {
-            found.push({
-                number: `${number}-${trimNumber(spaced[1])}`,
-                tier,
-                at,
-            });
+        const joined = spaced ? `${number}-${trimNumber(spaced[1])}` : null;
+        if (joined && keep(joined)) {
+            found.push({ number: joined, tier, at });
         }
     }
     return found;
@@ -347,7 +350,8 @@ const numbersInText = (masked: string): Located[] => {
  * - Номер за «№» после договора, акта, счёта-фактуры, платёжного поручения
  *   и других документов или прямо за словом такого документа — последний
  *   уровень `foreign`: он тоже сверяется с журналом, но только если выше
- *   ничего не нашлось («счёт-договор» — это счёт).
+ *   ничего не нашлось («счёт-договор» — это счёт). Одни цифры такого уровня
+ *   не кандидаты: «договор № 15», «п/п № 245» — номера тех документов.
  */
 export const extractPurposeNumbers = (
     purpose: string | null | undefined,
