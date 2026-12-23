@@ -68,6 +68,10 @@ export const KPI_WORK = {
         source: 'cron:kpi-day-store-top-up',
         operation: 'Крон: дочитка хранилища KPI по расписанию',
     },
+    taskStoreTick: {
+        source: 'cron:kpi-task-store',
+        operation: 'Крон: расписание хранилища задач',
+    },
     kpiSheetHourly: {
         source: 'cron:kpi-sheet-hourly',
         operation: 'Крон: запись KPI в Google-таблицу',
@@ -133,6 +137,10 @@ export const KPI_WORK = {
     dayStore: {
         source: 'queue:kpi-day-store',
         operation: 'Очередь: хранилище KPI по дням',
+    },
+    taskStore: {
+        source: 'queue:kpi-task-store',
+        operation: 'Очередь: хранилище задач',
     },
     kpiSheet: {
         source: 'queue:kpi-google-sheet',
