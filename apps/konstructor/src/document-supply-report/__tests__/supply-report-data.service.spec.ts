@@ -144,6 +144,21 @@ describe('SupplyReportDataService.prepareTemplateData', () => {
         );
     });
 
+    it('сумма строк до копеек: хвост сложения в отчёт не печатается', () => {
+        // три строки по 21604.8 в сумме дают 64814.399999999994
+        const rowOf = (name: string) => ({
+            ...arow,
+            name,
+            price: { ...arow.price, current: 21604.8, sum: 21604.8 },
+        });
+        const data = service.prepareTemplateData(
+            dto({ arows: [rowOf('Гарант-Юрист'), rowOf('LT'), rowOf('ПК')] }),
+        );
+
+        expect(data.total_sum).toBe(64814.4);
+        expect(data.prepayment_sum).toBe(5401.2);
+    });
+
     it('форму отчёта раскладывает по кодам, у селекта берёт название пункта', () => {
         const data = service.prepareTemplateData(dto());
 

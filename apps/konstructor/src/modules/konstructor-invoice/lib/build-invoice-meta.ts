@@ -2,6 +2,7 @@ import { collectSetRows } from '@app/konstructor/offer-word/lib/collect-set-rows
 import { PreparedInvoiceMeta } from '@app/konstructor/offer-word/interface/document.interface';
 import { ProductRowSetDto } from '@app/konstructor/document-generate/dto/product-row-set/product-row-set.dto';
 import { InvoiceSnapshot } from '../type/konstructor-invoice.type';
+import { roundMoney } from './invoice-paid-status';
 
 /** Что собранный счёт знает о себе: запрос, из которого он построен. */
 export interface InvoiceMetaSource {
@@ -50,10 +51,11 @@ export const buildInvoiceMeta = (
         return null;
     }
     const setRows = collectSetRows(set.rows);
+    // суммы в журнал — до копеек: сложение строк оставляет хвост плавающей точки
     const rows = setRows.map(row => ({
         name: row.name,
         quantity: row.price?.quantity ?? 0,
-        sum: row.price?.sum ?? 0,
+        sum: roundMoney(Number(row.price?.sum ?? 0)),
     }));
     const total = set.total?.[0]?.price?.sum;
     // главная строка набора — комплект, как он назван в счёте
@@ -65,10 +67,11 @@ export const buildInvoiceMeta = (
         ...(variantSmartId ? { variantSmartId } : {}),
         setKind,
         setIndex,
-        sum:
+        sum: roundMoney(
             typeof total === 'number'
                 ? total
                 : rows.reduce((acc, row) => acc + row.sum, 0),
+        ),
         rows,
         complectCode: trimmedOrNull(main?.complect?.type),
         complectTitle: trimmedOrNull(main?.name),

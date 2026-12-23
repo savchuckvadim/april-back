@@ -45,12 +45,18 @@ import {
 } from '../lib/invoice-paid-status';
 import { KonstructorInvoiceRepository } from './konstructor-invoice.repository';
 
-/** Строки счёта в колонку json: пустой список кладём как null. */
+/**
+ * Строки счёта в колонку json: пустой список кладём как null. Суммы строк —
+ * до копеек и здесь: json хранит число как есть, с хвостом плавающей точки.
+ */
 const toRowsJson = (
     input: IssuedInvoiceInput,
 ): Prisma.InputJsonValue | undefined =>
     input.rows?.length
-        ? (input.rows as unknown as Prisma.InputJsonValue)
+        ? (input.rows.map(row => ({
+              ...row,
+              sum: roundMoney(row.sum),
+          })) as unknown as Prisma.InputJsonValue)
         : undefined;
 
 const toSnapshotJson = (
@@ -79,8 +85,8 @@ const toWritableFields = (input: IssuedInvoiceInput) => ({
     clientInn: input.clientInn ?? null,
     clientName: input.clientName ?? null,
     clientType: input.clientType ?? null,
-    // Decimal-колонка: Prisma принимает обычное число
-    sum: input.sum,
+    // Decimal-колонка: Prisma принимает обычное число; копейки — половина вверх
+    sum: roundMoney(input.sum),
     setKind: input.setKind ?? INVOICE_SET_KIND.general,
     setIndex: input.setIndex ?? null,
     complectCode: input.complectCode ?? null,

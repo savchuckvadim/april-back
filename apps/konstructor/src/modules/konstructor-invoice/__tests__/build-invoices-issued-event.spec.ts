@@ -154,6 +154,60 @@ describe('buildInvoiceMeta', () => {
             )?.sum,
         ).toBe(45000);
     });
+
+    it('суммы в журнал — до копеек: хвост сложения строк не записывается', () => {
+        // три строки по 21604.8 в сумме дают 64814.399999999994
+        const noTotal = {
+            ...set(
+                [
+                    row('ГАРАНТ-Офис', 1, 21604.8, 'office'),
+                    row('LT', 1, 21604.8),
+                    row('Консалтинг', 1, 21604.8),
+                ],
+                0,
+            ),
+            total: [],
+        } as unknown as ProductRowSetDto;
+
+        const meta = buildInvoiceMeta(
+            request({ sets: { general: [noTotal] } }),
+            '1',
+            'general',
+            0,
+        );
+
+        expect(meta?.sum).toBe(64814.4);
+    });
+
+    it('строка «итого» и строки с хвостом округляются, половина копейки — вверх', () => {
+        const meta = buildInvoiceMeta(
+            request({
+                sets: {
+                    general: [
+                        set(
+                            [
+                                row(
+                                    'ГАРАНТ-Офис',
+                                    1,
+                                    64814.399999999994,
+                                    'office',
+                                ),
+                            ],
+                            1.005,
+                        ),
+                    ],
+                },
+            }),
+            '1',
+            'general',
+            0,
+        );
+
+        expect(meta?.sum).toBe(1.01);
+        expect(meta?.rows).toEqual([
+            { name: 'ГАРАНТ-Офис', quantity: 1, sum: 64814.4 },
+        ]);
+    });
 });
 
 const source = (
