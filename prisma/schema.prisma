@@ -2175,6 +2175,9 @@ model BxDocumentDeal {
 
   @@index([portalId, kind, isArchived], map: "bx_document_deals_kind_index")
   @@index([parentId], map: "bx_document_deals_parent_id_index")
+  // слепок и варианты сделки ищутся по (dealId, domain); индекс на проде
+  // с 21.12 — миграция online 2026_12_21_200000_add_deal_domain_index_to_bx_document_deals_table
+  @@index([dealId, domain], map: "bx_document_deals_deal_domain_index")
   @@map("bx_document_deals")
 }
 

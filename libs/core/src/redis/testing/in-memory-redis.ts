@@ -23,6 +23,8 @@ export const createInMemoryRedis = (): InMemoryRedis => {
     const calls = { get: 0, set: 0, del: 0 };
 
     const client = {
+        // как у подключённого ioredis: кэши с проверкой готовности идут в Redis
+        status: 'ready',
         get: (key: string): Promise<string | null> => {
             calls.get += 1;
             return Promise.resolve(store.get(key) ?? null);

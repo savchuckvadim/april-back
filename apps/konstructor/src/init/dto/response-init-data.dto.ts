@@ -442,3 +442,38 @@ export class KonstructorInitDataDto implements IKonstruktorInit {
     })
     measures: MeasureInitDto[];
 }
+
+const CATALOG_VERSION_DESCRIPTION =
+    'Версия каталога: непрозрачная строка, меняется при любой правке ' +
+    'каталога в админке, при выкладке нового кода и при смене коэффициента ' +
+    'НДС рабса. Совпала с ответом POST konstructor/init/version — копия ' +
+    'актуальна. null — версия неизвестна (кэш недоступен): копию считать ' +
+    'устаревшей.';
+
+/**
+ * Ответ POST konstructor/init/data: каталог и его версия. Версия последним
+ * полем — старые фронты её не читают. Публичная ссылка отдаёт каталог без
+ * версии (KonstructorInitDataDto).
+ */
+export class KonstructorInitDataResponseDto extends KonstructorInitDataDto {
+    @ApiProperty({
+        description:
+            CATALOG_VERSION_DESCRIPTION +
+            ' Может отставать от текущей: устаревшую запись сервер отдаёт ' +
+            'сразу и пересобирает в фоне, следующее открытие получит новую.',
+        type: String,
+        nullable: true,
+    })
+    version: string | null;
+}
+
+/** Ответ POST konstructor/init/version: дешёвая проверка «каталог не менялся» */
+export class KonstructorInitVersionDto {
+    @ApiProperty({
+        description: CATALOG_VERSION_DESCRIPTION,
+        type: String,
+        nullable: true,
+        example: 'c1.k2l9x0.3f0c2b8e-6a51-4f0e-9f77-0d1f2b3c4d5e.1.22',
+    })
+    version: string | null;
+}

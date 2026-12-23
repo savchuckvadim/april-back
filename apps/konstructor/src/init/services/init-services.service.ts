@@ -10,6 +10,7 @@ import { ComplectProductTypeEnum } from '@lib/garant/complect/types/complect.typ
 import { PackageService } from '@lib/garant/package';
 import { PackageEntityDto } from '@lib/garant/package/dto/package-entity.dto';
 import { PackageProductTypeEnum } from '@lib/garant/package/types/package.type';
+import type { InitSection } from '../lib/init-section';
 
 /**
  * Дополнительные сервисы конструктора: продукты и пакеты Legal Tech,
@@ -53,18 +54,39 @@ export class InitServicesService {
      * читаются одновременно.
      */
     async get(preloaded?: ComplectEntity[] | null): Promise<IKServices> {
+        return (await this.read(preloaded)).value;
+    }
+
+    /** Сервисы и признак полноты: комплекты, пакеты и группы прочитались */
+    async read(
+        preloaded?: ComplectEntity[] | null,
+    ): Promise<InitSection<IKServices>> {
         const [loadedComplects, loadedPackages, loadedGroups] =
             await Promise.all([
                 preloaded === undefined
                     ? this.complectService.findAll()
                     : preloaded,
-                this.packageService.findAll(),
+                this.packageService.findAllOrNull(),
                 this.infogroupService.findMany(),
             ]);
-        const complects = loadedComplects || [];
-        const packages = loadedPackages || [];
-        const groups = loadedGroups || [];
+        return {
+            value: this.build(
+                loadedComplects || [],
+                loadedPackages || [],
+                loadedGroups || [],
+            ),
+            complete:
+                loadedComplects !== null &&
+                loadedPackages !== null &&
+                loadedGroups !== null,
+        };
+    }
 
+    private build(
+        complects: ComplectEntity[],
+        packages: PackageEntityDto[],
+        groups: InfogroupEntity[],
+    ): IKServices {
         return {
             lt: this.ltServices(groups),
             ltPackages: this.fromPackages(packages, PackageProductTypeEnum.LT),

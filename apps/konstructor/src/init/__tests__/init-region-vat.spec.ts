@@ -192,7 +192,7 @@ describe('вес региона', () => {
             } as never,
             { findMany: async () => [] } as never,
             { findMany: async () => [] } as never,
-            { get: async () => ({}) } as never,
+            { read: async () => ({ value: {}, complete: true }) } as never,
             { findMany: async () => [] } as never,
             { findByPortalId: async () => [] } as never,
             { findAll: async () => [] } as never,

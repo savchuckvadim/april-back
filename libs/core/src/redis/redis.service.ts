@@ -4,6 +4,7 @@ import Redis from 'ioredis';
 import { ConfigService } from '@nestjs/config';
 import { createRedisOptions } from './redis.config';
 import { registerCronClaimRedis } from '../schedule/cron-run-claim';
+import { registerCatalogVersionRedis } from '../catalog-version/catalog-version';
 
 @Injectable()
 export class RedisService implements OnModuleDestroy {
@@ -44,6 +45,8 @@ export class RedisService implements OnModuleDestroy {
 
         // Кроны под @CronOncePerCluster берут запуск через этот клиент (DI им недоступен)
         registerCronClaimRedis(() => this.client);
+        // Prisma-расширение версии каталога поднимает её через этот клиент (DI ему недоступен)
+        registerCatalogVersionRedis(() => this.client);
     }
 
     getClient(): Redis {

@@ -11,7 +11,7 @@ import {
 import { AUTH_OPTIONS } from '@lib/auth/config/auth.constants';
 import type { PortalSessionGuardMode } from '@lib/auth/portal-session/portal-session.const';
 import { KonstructorInitController } from '../konstructor-init.controller';
-import { KonstructorInitUseCase } from '../konstructor-init.use-case';
+import { InitCatalogCacheService } from '../services/init-catalog-cache.service';
 
 /**
  * Каталог с ценами — только сессии своего портала. Без этого его получал
@@ -19,7 +19,7 @@ import { KonstructorInitUseCase } from '../konstructor-init.use-case';
  * ничего не закрывал.
  */
 const DOMAIN = 'april-garant.bitrix24.ru';
-const CATALOG = { prices: [{ id: 1, value: 100 }] };
+const CATALOG = { prices: [{ id: 1, value: 100 }], version: 'v1' };
 
 const SESSIONS: Record<string, AuthJwtPayload> = {
     'own-portal': {
@@ -49,6 +49,7 @@ const verify = (token: string): AuthJwtPayload => {
 
 describe('POST konstructor/init/data: только сессия портала', () => {
     const init = jest.fn().mockResolvedValue(CATALOG);
+    const version = jest.fn().mockResolvedValue('v1');
 
     const makeApp = async (
         guardMode: PortalSessionGuardMode,
@@ -57,7 +58,10 @@ describe('POST konstructor/init/data: только сессия портала',
             controllers: [KonstructorInitController],
             providers: [
                 PortalSessionGuard,
-                { provide: KonstructorInitUseCase, useValue: { init } },
+                {
+                    provide: InitCatalogCacheService,
+                    useValue: { data: init, version },
+                },
                 { provide: AuthTokenService, useValue: { verify } },
                 {
                     provide: AUTH_OPTIONS,
@@ -70,9 +74,13 @@ describe('POST konstructor/init/data: только сессия портала',
         return app;
     };
 
-    const post = (app: INestApplication, token?: string) => {
+    const post = (
+        app: INestApplication,
+        token?: string,
+        path: 'data' | 'version' = 'data',
+    ) => {
         const call = request(app.getHttpServer() as App)
-            .post('/konstructor/init/data')
+            .post(`/konstructor/init/${path}`)
             .send({ domain: DOMAIN });
         return token ? call.set('Authorization', `Bearer ${token}`) : call;
     };
@@ -88,7 +96,10 @@ describe('POST konstructor/init/data: только сессия портала',
             await app.close();
         });
 
-        beforeEach(() => init.mockClear());
+        beforeEach(() => {
+            init.mockClear();
+            version.mockClear();
+        });
 
         it('без токена — 401, каталог не считается', async () => {
             await post(app).expect(401);
@@ -114,6 +125,19 @@ describe('POST konstructor/init/data: только сессия портала',
             const response = await post(app, 'own-portal').expect(201);
             expect(response.body).toEqual(CATALOG);
             expect(init).toHaveBeenCalledWith(DOMAIN);
+        });
+
+        it('версия каталога — под тем же guard: без токена 401, чужой портал 403', async () => {
+            await post(app, undefined, 'version').expect(401);
+            await post(app, 'other-portal', 'version').expect(403);
+            expect(version).not.toHaveBeenCalled();
+        });
+
+        it('сессия своего портала получает версию (200)', async () => {
+            const response = await post(app, 'own-portal', 'version').expect(
+                200,
+            );
+            expect(response.body).toEqual({ version: 'v1' });
         });
     });
 
