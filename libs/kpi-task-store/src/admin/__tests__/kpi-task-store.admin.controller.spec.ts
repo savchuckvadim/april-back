@@ -1,3 +1,4 @@
+import { DECORATORS } from '@nestjs/swagger/dist/constants';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { Role } from '@lib/auth';
@@ -46,6 +47,24 @@ describe('KpiTaskStoreAdminController', () => {
             domain: DOMAIN,
             scope: 'open',
         });
+    });
+
+    it('Swagger: 400 у состояния — только «домен не задан» (поля «что перечитать» у него нет), у перечитки — и про full/open', () => {
+        const badRequestOf = (
+            name: 'status' | 'reload',
+        ): string | undefined => {
+            const handler = Reflect.get(
+                KpiTaskStoreAdminController.prototype,
+                name,
+            ) as object;
+            const responses = Reflect.getMetadata(
+                DECORATORS.API_RESPONSE,
+                handler,
+            ) as Record<string, { description?: string }> | undefined;
+            return responses?.['400']?.description;
+        };
+        expect(badRequestOf('status')).toBe('Домен не задан.');
+        expect(badRequestOf('reload')).toContain('не full и не open');
     });
 
     it('доступ — только суперпользователь', () => {

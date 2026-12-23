@@ -31,7 +31,8 @@ import {
 } from './dto/kpi-task-store-response.dto';
 
 const NO_PORTAL = 'Портал с таким доменом не найден.';
-const BAD_INPUT = 'Домен не задан или «что перечитать» не full и не open.';
+const NO_DOMAIN = 'Домен не задан.';
+const BAD_RELOAD = 'Домен не задан или «что перечитать» не full и не open.';
 
 /**
  * Хранилище задач группы обзвона: состояние загрузки и перечитка. Только
@@ -65,7 +66,7 @@ export class KpiTaskStoreAdminController {
         description: 'Настройки, строка загрузки и числа базы.',
         type: KpiTaskStoreStatusResponseDto,
     })
-    @ApiBadRequestResponse({ description: BAD_INPUT })
+    @ApiBadRequestResponse({ description: NO_DOMAIN })
     @ApiNotFoundResponse({ description: NO_PORTAL })
     @ApiServiceUnavailableResponse({
         description: KPI_TASK_STORE_SCHEMA_MISSING_MESSAGE,
@@ -100,7 +101,7 @@ export class KpiTaskStoreAdminController {
         description: 'Поставлен ли проход и какой (или почему нет).',
         type: KpiTaskStoreReloadResponseDto,
     })
-    @ApiBadRequestResponse({ description: BAD_INPUT })
+    @ApiBadRequestResponse({ description: BAD_RELOAD })
     @ApiNotFoundResponse({ description: NO_PORTAL })
     @HttpCode(200)
     @Post('reload')

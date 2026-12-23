@@ -43,7 +43,10 @@ export class KpiTaskStoreSyncDto implements KpiTaskStoreSyncView {
     @ApiProperty({
         description:
             'До какого времени изменения задач дочитано (ISO, UTC): дочитка ' +
-            'берёт задачи, изменённые позже этого момента (с запасом).',
+            'берёт задачи, изменённые позже этого момента (с запасом). Пусто ' +
+            'при выполненной полной перечитке — дочитка упёрлась в ' +
+            'предохранитель страниц (текст — в error): до следующей полной ' +
+            'перечитки дочиток нет, числа считаются из Битрикса.',
         example: '2026-12-23T06:45:00.000Z',
         type: String,
         nullable: true,
@@ -71,7 +74,10 @@ export class KpiTaskStoreSyncDto implements KpiTaskStoreSyncView {
     openReloadedAt: string | null;
 
     @ApiProperty({
-        description: 'Конец последней удачной дочитки (ISO); не было — null.',
+        description:
+            'На какой момент база полная (ISO): конец последней удачной ' +
+            'дочитки, а после полной перечитки — её начало (правки, сделанные ' +
+            'во время прохода, подберёт ближайшая дочитка); не было — null.',
         example: '2026-12-23T06:46:01.000Z',
         type: String,
         nullable: true,
