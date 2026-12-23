@@ -1,5 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { KpiDigestPresentationsDto } from './digest-presentations.dto';
+import { KpiDigestSectionsDto } from './digest-sections.dto';
 import {
     KpiDigestTasksCountersDto,
     KpiDigestTasksMetaDto,
@@ -251,7 +252,9 @@ export class KpiDigestCountersDto {
         description:
             'Просрочено сейчас: открытые задачи группы обзвона сотрудника со ' +
             'сроком раньше момента запроса (снимок; только у сегодняшнего ' +
-            'дня, у прошедших — 0). По типам не делится.',
+            'дня, у прошедших — 0). По типам не делится. В промежуточном ' +
+            'ответе, пока раздел задач ещё считается (sections.tasks = ' +
+            'pending), — нули.',
         type: KpiDigestCountDto,
     })
     expired: KpiDigestCountDto;
@@ -326,10 +329,18 @@ export class KpiDigestEmployeeDto extends KpiDigestCountersDto {
 /** Сводка по всем ответственным портала за день (база для «Ø все»). */
 export class KpiDigestSummaryDto {
     @ApiProperty({
-        description: 'Сотрудников портала с активностью/планом за день.',
+        description:
+            'Сотрудников портала с активностью/планом за день или с ' +
+            'просроченными задачами — делитель «Ø все» (кроме звонков). ' +
+            'null — только в промежуточном ответе, пока раздел задач ещё ' +
+            'считается (sections.tasks = pending): состав зависит от ' +
+            '«Просрочено сейчас», значение до него было бы другим, чем в ' +
+            'итоге. В итоговом ответе — всегда число.',
+        type: Number,
+        nullable: true,
         example: 18,
     })
-    usersCount: number;
+    usersCount: number | null;
 
     @ApiProperty({
         description: 'Суммарные счётчики по всем сотрудникам портала.',
@@ -483,20 +494,35 @@ export class KpiDigestReportDto {
     @ApiProperty({
         description:
             'Презентации (сделки «ОП Презентации») и продажи дня; null — ' +
-            'выборка сделок недоступна (причина в warnings).',
+            'выборка сделок недоступна (причина в warnings) или ещё ' +
+            'считается (sections.presentations = pending).',
         type: KpiDigestPresentationsDto,
         nullable: true,
     })
     presentations: KpiDigestPresentationsDto | null;
+
+    @ApiProperty({
+        description:
+            'Что из разделов, которые считаются после основы, уже готово: ' +
+            'задачи и презентации. В итоговом ответе pending не бывает; в ' +
+            'промежуточном (status partial) по нему фронт отличает «ещё ' +
+            'считается» от «выключено» и «сбой».',
+        type: KpiDigestSectionsDto,
+    })
+    sections: KpiDigestSectionsDto;
 }
 
 /** Конверт POST /kpi-report/digest/get (режим очереди). */
 export class KpiDigestResponseDto {
     @ApiProperty({
         description:
-            'ready — дайджест готов (data); queued — считается, результат ' +
-            'придёт WS-событием kpi-report:digest:done либо повторным POST; ' +
-            'error — расчёт упал (message), повтор — forceRefresh.',
+            'ready — дайджест готов (data); partial — только для запроса с ' +
+            'progressive: часть разделов готова (data, что ещё считается — ' +
+            'data.sections), итог придёт WS-событием ' +
+            'kpi-report:digest:done либо повторным POST — опрос продолжать; ' +
+            'queued — считается, результат придёт WS-событием ' +
+            'kpi-report:digest:done либо повторным POST; error — расчёт ' +
+            'упал (message), повтор — forceRefresh.',
         enum: KPI_DIGEST_RESPONSE_STATUSES,
         example: 'ready',
     })

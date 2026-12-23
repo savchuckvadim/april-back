@@ -94,6 +94,44 @@ export interface DigestDayPartitions {
     sources: DigestPartitionSources;
 }
 
+/** Основа дня (часть A дайджеста): записи и план дня, звонки. */
+export interface DigestDayBase {
+    day: DigestDayPartition;
+    planned: DigestPlannedPartition;
+    calls: DigestCallsPartition | null;
+    timings: Pick<DigestPartitionsTimings, 'records' | 'calls'>;
+    sources: Pick<DigestPartitionSources, 'day' | 'planned' | 'calls'>;
+}
+
+/** Презентации и продажи дня (часть C): партиция, источник и замер. */
+export interface DigestDayPresentations {
+    /** null — выборка сделок недоступна (предупреждение уже добавлено). */
+    value: DigestPresentationsPartition | null;
+    source: KpiDigestSource;
+    ms: number;
+    /** Замер сборки; партиция из кэша (или сбой) — null. */
+    stats: DigestPresentationsStats | null;
+}
+
+/** Все партиции дня из основы и презентаций. */
+export function withDigestPresentations(
+    base: DigestDayBase,
+    presentations: DigestDayPresentations,
+): DigestDayPartitions {
+    return {
+        day: base.day,
+        planned: base.planned,
+        calls: base.calls,
+        presentations: presentations.value,
+        sources: { ...base.sources, presentations: presentations.source },
+        timings: {
+            ...base.timings,
+            presentationsMs: presentations.ms,
+            presentationsStats: presentations.stats,
+        },
+    };
+}
+
 export interface DigestGenerateTiming {
     now: Date;
     force: boolean;
@@ -128,35 +166,56 @@ const stageSource = (sources: readonly KpiDigestSource[]): KpiDigestSource =>
  * нет); звонки дня — хранилище или Битрикс (`DigestCallsSource`);
  * презентации и продажи дня. Каждая — из кэша либо сборка + write-through
  * (truncated — короткий TTL). Звонки и презентации — fail-open (warning и
- * null). Замер: мс и источник каждого этапа.
+ * null). Замер: мс и источник каждого этапа. Основа (`loadBase`) и
+ * презентации (`loadPresentations`) грузятся отдельно: дайджест по частям
+ * считает между ними задачи и отдаёт промежуточные ответы.
  * НЕ Injectable: инстанс api портала — в контексте.
  */
 export class DigestDayPartitionsLoader {
     constructor(private readonly ctx: DigestDayPartitionsContext) {}
 
+    /** Все партиции дня подряд: основа, затем презентации (фоновое обновление). */
     async load(
         date: IsoDate,
         options: GenerateOptions,
         warnings: string[],
     ): Promise<DigestDayPartitions> {
-        const spec = (key: string, group: string): PartitionSpec => ({
-            key,
-            group,
-            date,
-            ...options,
-        });
+        const base = await this.loadBase(date, options, warnings);
+        await this.checkpoint();
+        return withDigestPresentations(
+            base,
+            await this.loadPresentations(date, options, warnings),
+        );
+    }
+
+    /** Основа дня (часть A): записи и план дня, затем звонки. */
+    async loadBase(
+        date: IsoDate,
+        options: GenerateOptions,
+        warnings: string[],
+    ): Promise<DigestDayBase> {
         const builder = this.builder();
 
         const recordsMs = stopwatch();
         const day = await this.partition(
-            spec(buildDigestDayKey(date), KPI_DIGEST_CACHE_GROUPS.DAY),
+            this.spec(
+                date,
+                options,
+                buildDigestDayKey(date),
+                KPI_DIGEST_CACHE_GROUPS.DAY,
+            ),
             async () => ({
                 value: await builder.buildDay(date),
                 source: KPI_DIGEST_SOURCES.bitrix,
             }),
         );
         const planned = await this.partition(
-            spec(buildDigestPlannedKey(date), KPI_DIGEST_CACHE_GROUPS.PLANNED),
+            this.spec(
+                date,
+                options,
+                buildDigestPlannedKey(date),
+                KPI_DIGEST_CACHE_GROUPS.PLANNED,
+            ),
             async () => ({
                 value: await builder.buildPlanned(date, warnings),
                 source: KPI_DIGEST_SOURCES.bitrix,
@@ -170,40 +229,60 @@ export class DigestDayPartitionsLoader {
 
         const callsMs = stopwatch();
         const calls = await this.loadCalls(
-            spec(buildDigestCallsKey(date), KPI_DIGEST_CACHE_GROUPS.CALLS),
+            this.spec(
+                date,
+                options,
+                buildDigestCallsKey(date),
+                KPI_DIGEST_CACHE_GROUPS.CALLS,
+            ),
             builder,
             warnings,
         );
-        const callsTiming = { ms: callsMs(), source: calls.source };
-        await this.checkpoint();
+        return {
+            day: day.value,
+            planned: planned.value,
+            calls: calls.value,
+            sources: {
+                day: day.source,
+                planned: planned.source,
+                calls: calls.source,
+            },
+            timings: {
+                records,
+                calls: { ms: callsMs(), source: calls.source },
+            },
+        };
+    }
 
+    /**
+     * Презентации и продажи дня (часть C, последняя) — fail-open:
+     * недоступные сделки не должны прятать события дня (warning + null).
+     */
+    async loadPresentations(
+        date: IsoDate,
+        options: GenerateOptions,
+        warnings: string[],
+    ): Promise<DigestDayPresentations> {
         const presentationsMs = stopwatch();
-        const presentations = await this.loadPresentations(
-            spec(
+        const presentations = await this.presentations(
+            this.spec(
+                date,
+                options,
                 buildDigestPresentationsKey(date),
                 KPI_DIGEST_CACHE_GROUPS.PRESENTATIONS,
             ),
             warnings,
         );
+        return { ...presentations, ms: presentationsMs() };
+    }
 
-        return {
-            day: day.value,
-            planned: planned.value,
-            calls: calls.value,
-            presentations: presentations.value,
-            sources: {
-                day: day.source,
-                planned: planned.source,
-                calls: calls.source,
-                presentations: presentations.source,
-            },
-            timings: {
-                records,
-                calls: callsTiming,
-                presentationsMs: presentationsMs(),
-                presentationsStats: presentations.stats,
-            },
-        };
+    private spec(
+        date: IsoDate,
+        options: GenerateOptions,
+        key: string,
+        group: string,
+    ): PartitionSpec {
+        return { key, group, date, ...options };
     }
 
     /**
@@ -285,19 +364,11 @@ export class DigestDayPartitionsLoader {
         }
     }
 
-    /**
-     * Презентации и продажи дня (сделки) — fail-open: недоступные сделки не
-     * должны прятать события дня (warning + presentations: null).
-     */
-    private async loadPresentations(
+    /** Партиция презентаций (сделки) из кэша или сборка; сбой — null. */
+    private async presentations(
         spec: PartitionSpec,
         warnings: string[],
-    ): Promise<{
-        value: DigestPresentationsPartition | null;
-        source: KpiDigestSource;
-        /** Замер сборки; партиция из кэша (или сбой) — null. */
-        stats: DigestPresentationsStats | null;
-    }> {
+    ): Promise<Omit<DigestDayPresentations, 'ms'>> {
         const built: { stats: DigestPresentationsStats | null } = {
             stats: null,
         };

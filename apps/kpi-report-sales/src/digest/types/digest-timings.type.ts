@@ -69,6 +69,11 @@ export interface DigestTimings
     totalMs: number;
     /** Нет — строка без пометки о копии (старые вызовы, тесты). */
     copy?: DigestCopyInfo;
+    /**
+     * Дайджест по частям: когда ушли промежуточные ответы (мс от начала
+     * генерации). Пусто или нет — строка без пометки.
+     */
+    partialsMs?: readonly number[];
 }
 
 /**

@@ -1,18 +1,11 @@
 import { Logger } from '@nestjs/common';
 import { BitrixBaseApi } from '@lib/bitrix';
 import { PBXService } from '@/modules/pbx';
-import type { IsoDate } from '../../shared/lib/month-segments.util';
-import { buildReportUsersKey, ReportResultCacheService } from '../../report';
+import { ReportResultCacheService } from '../../report';
 import type { PortalModel } from '@lib/portal-lib/portal/services/portal.model';
-import {
-    KPI_DIGEST_CACHE_APP,
-    KPI_DIGEST_RESULT_TTL_SECONDS,
-} from '../constants/digest.const';
 import type { KpiDigestFiltersDto } from '../dto/digest-request.dto';
 import type { KpiDigestReportDto } from '../dto/digest-response.dto';
 import { DigestPartitionCacheService } from '../cache/digest-partition-cache.service';
-import { buildDigestResultKey } from '../cache/digest-cache-key.util';
-import { assembleDigest } from '../lib/digest-assemble.util';
 import {
     resolveDigestDealFields,
     type DigestDealFields,
@@ -25,12 +18,6 @@ import {
     DigestListFields,
     resolveDigestListFields,
 } from '../lib/digest-list-fields.util';
-import { assertIsoDate, isClosedDay } from '../lib/digest-period.util';
-import {
-    digestRunOf,
-    formatDigestTimings,
-    stopwatch,
-} from '../lib/digest-timings.util';
 import {
     noDigestCheckpoint,
     type DigestCheckpoint,
@@ -39,12 +26,11 @@ import type { DigestBuildLockPort } from '../services/digest-build-lock.service'
 import type { DigestTasksSettingsPort } from '../services/digest-tasks-settings.reader';
 import type { DigestGenerateOptions } from '../types/digest-generate-options.type';
 import type { DigestDayStorePort } from '../types/digest-day-store.type';
-import { digestCopyAsOf, digestCopyInfo } from '../lib/digest-copy.util';
-import { digestFreshSince } from '../lib/digest-freshness.util';
 import {
     DigestDayPartitionsLoader,
     type DigestDayPartitionsContext,
 } from './digest-day-partitions.loader';
+import { DigestGeneration } from './digest-generation';
 import type { DigestTasksBitrix } from './digest-tasks.loader';
 import {
     DigestTodayRefresher,
@@ -119,98 +105,37 @@ export class DigestUseCase {
         this.dealFields = resolveDigestDealFields(PortalModel);
     }
 
-    async generate(
+    /**
+     * Генерация по выборке: части A → B → C подряд, промежуточные ответы
+     * при `progressive` (`DigestGeneration`). Замки и проверка «Пересчитать»
+     * новее — общие у всех частей этой генерации.
+     */
+    generate(
         filters: KpiDigestFiltersDto,
         options: DigestGenerateOptions = {},
     ): Promise<KpiDigestReportDto> {
-        const totalMs = stopwatch();
-        const date = assertIsoDate(filters.date);
-        const now = options.now ?? new Date();
-        const force = options.forceRefresh === true;
-        const warnings: string[] = [];
         const exclusive = digestExclusiveOf(
             this.locks,
             this.domain,
             this.logger,
         );
         const checkpoint = options.checkpoint ?? noDigestCheckpoint;
-        const keepToday = options.keepToday === true;
-
-        // Открытый день: копия старше порога пересобирается. С живым фоном
-        // порог — предельный возраст копии; без него — обычные буферы (части
-        // дня и задачи раздельно), долгие копии прежнего включения не берутся.
-        const closedDay = isClosedDay(date, now);
-        const freshSince = digestFreshSince({
-            closedDay,
-            nowMs: now.getTime(),
-            keepToday,
-            copyMaxAgeMs: options.copyMaxAgeMs,
-        });
-
-        const parts = await new DigestDayPartitionsLoader(
-            this.dayContext(exclusive, keepToday, checkpoint),
-        ).load(date, { now, force, freshSince: freshSince.parts }, warnings);
-        await checkpoint();
-
-        const section = await new DigestTasksSection(
-            this.sectionContext(exclusive, checkpoint),
-        ).load(
-            date,
-            filters,
-            [parts.day, parts.planned],
-            { now, force, keepToday, freshSince: freshSince.tasks },
-            warnings,
-        );
-        await checkpoint();
-
-        const report = assembleDigest({
-            date,
-            departament: filters.departament,
-            day: parts.day,
-            planned: parts.planned,
-            calls: parts.calls,
-            presentations: parts.presentations,
-            overdue: section.overdue,
-            tasks: section.tasks,
-            tasksMeta: section.tasksMeta,
-            catalog: this.fields.catalog,
-            listId: this.fields.listId,
-            warnings,
-            generatedAt: new Date().toISOString(),
-            // Подпись только про сегодня, только при готовой копии (живой
-            // фон) и только по частям из кэша.
-            dataAsOf:
-                closedDay || !keepToday
-                    ? null
-                    : digestCopyAsOf({
-                          parts,
-                          tasks: section.tasks,
-                          startedAt: now.getTime(),
-                      }),
-        });
-        await this.writeResult(date, filters, report);
-        this.logger.log(
-            formatDigestTimings(
-                this.domain,
-                date,
-                {
-                    ...parts.timings,
-                    ...section.timings,
-                    totalMs: totalMs(),
-                    copy: digestCopyInfo({
-                        parts,
-                        tasks: section.tasks,
-                        startedAt: now.getTime(),
-                        nowMs: Date.now(),
-                    }),
-                },
-                {
-                    ...digestRunOf(filters.departament, force, options.attempt),
-                    tasksUsers: section.userCount,
-                },
+        return new DigestGeneration({
+            domain: this.domain,
+            fields: this.fields,
+            results: this.results,
+            loader: new DigestDayPartitionsLoader(
+                this.dayContext(
+                    exclusive,
+                    options.keepToday === true,
+                    checkpoint,
+                ),
             ),
-        );
-        return report;
+            section: new DigestTasksSection(
+                this.sectionContext(exclusive, checkpoint),
+            ),
+            logger: this.logger,
+        }).run(filters, options);
     }
 
     /**
@@ -269,24 +194,5 @@ export class DigestUseCase {
             checkpoint,
             logger: this.logger,
         };
-    }
-
-    /** Write-through конверта результата по выборке (воркер, снапшот). */
-    private async writeResult(
-        date: IsoDate,
-        filters: KpiDigestFiltersDto,
-        report: KpiDigestReportDto,
-    ): Promise<void> {
-        if (!this.results) return;
-        const usersKey = buildReportUsersKey(
-            filters.departament.map(user => user.ID),
-        );
-        await this.results.setReady(
-            KPI_DIGEST_CACHE_APP,
-            this.domain,
-            buildDigestResultKey(date, usersKey),
-            report,
-            KPI_DIGEST_RESULT_TTL_SECONDS,
-        );
     }
 }

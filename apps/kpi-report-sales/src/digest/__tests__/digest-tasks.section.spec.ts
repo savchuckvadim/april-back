@@ -6,14 +6,20 @@ import type {
     DigestDayPartition,
     DigestPlannedPartition,
 } from '../types/digest-partition.type';
+import { DigestSupersededError } from '../lib/digest-superseded.error';
+import { DigestOverdueTasksLoader } from '../use-cases/digest-overdue-tasks.loader';
+import { DigestTasksLoader } from '../use-cases/digest-tasks.loader';
 import { DigestTasksSection } from '../use-cases/digest-tasks.section';
 import { TZ } from './digest-tasks.fixture';
 
 /**
  * Секция задач дайджеста: выключено — ни одного запроса задач; нет группы
  * обзвона — null без запросов; включено — задачи дня по запрошенным и всем
- * ответственным дня.
+ * ответственным дня. Часть B дайджеста по частям: задачи дня — раньше
+ * «просрочено сейчас»; состояние раздела — ready / off / failed.
  */
+
+afterEach(() => jest.restoreAllMocks());
 
 const DAY = '2026-12-11' as IsoDate;
 const NOW = new Date('2026-12-12T10:00:00+03:00');
@@ -42,6 +48,7 @@ const planned: DigestPlannedPartition = {
 function createContext(options: {
     settings?: DigestTasksSettingsPort;
     groupId?: number;
+    checkpoint?: () => Promise<void>;
 }) {
     const pending: string[] = [];
     const getList = jest.fn<void, [string, Record<string, unknown>?]>(key => {
@@ -85,6 +92,7 @@ function createContext(options: {
         portalModel,
         partitions: partitions as never,
         settings: options.settings,
+        checkpoint: options.checkpoint,
         logger: new Logger('test'),
     });
     return { section, getList, historyList, portalModel };
@@ -194,5 +202,128 @@ describe('DigestTasksSection: задачи дня в дайджесте', () => 
             overdueMs: expect.any(Number) as number,
             tasks: { ms: expect.any(Number) as number, tasks: 0, history: 0 },
         });
+    });
+});
+
+describe('DigestTasksSection: часть B дайджеста по частям', () => {
+    /** Порядок загрузчиков части B (сами загрузчики — подставные). */
+    const spyLoaders = (tasks: 'есть' | 'сбой' = 'есть') => {
+        const order: string[] = [];
+        jest.spyOn(
+            DigestTasksLoader.prototype,
+            'loadForDay',
+        ).mockImplementation(() => {
+            order.push('задачи дня');
+            return Promise.resolve(
+                tasks === 'есть'
+                    ? {
+                          byUser: {},
+                          dayStart: NOW.toISOString(),
+                          computedAt: NOW.toISOString(),
+                          truncated: false,
+                      }
+                    : null,
+            );
+        });
+        jest.spyOn(
+            DigestOverdueTasksLoader.prototype,
+            'loadForDay',
+        ).mockImplementation(() => {
+            order.push('просрочено сейчас');
+            return Promise.resolve({ byUser: {}, builtAt: NOW.toISOString() });
+        });
+        return order;
+    };
+
+    it('задачи дня — раньше «просрочено сейчас» (оно последнее: влияет только на «Ø все»)', async () => {
+        const order = spyLoaders();
+        const ctx = createContext({ settings: settingsOf(true), groupId: 89 });
+
+        const result = await ctx.section.load(
+            DAY,
+            filters,
+            [day, planned],
+            { now: NOW, force: false },
+            [],
+        );
+
+        expect(order).toEqual(['задачи дня', 'просрочено сейчас']);
+        expect(result.status).toBe('ready');
+        expect(result.overdue).not.toBeNull();
+    });
+
+    it('«Пересчитать» новее между задачами и «просрочено» — «просрочено» не читается, остановка не глотается', async () => {
+        const order = spyLoaders();
+        const ctx = createContext({
+            settings: settingsOf(true),
+            groupId: 89,
+            checkpoint: () =>
+                Promise.reject(new DigestSupersededError('a.bitrix24.ru', DAY)),
+        });
+
+        await expect(
+            ctx.section.load(
+                DAY,
+                filters,
+                [day, planned],
+                { now: NOW, force: false },
+                [],
+            ),
+        ).rejects.toBeInstanceOf(DigestSupersededError);
+        expect(order).toEqual(['задачи дня']);
+    });
+
+    it('состояние раздела: выключено и без группы — off, сбой Битрикса — failed', async () => {
+        spyLoaders('сбой');
+        const cases = [
+            { settings: settingsOf(false), groupId: 89, status: 'off' },
+            { settings: settingsOf(true), groupId: undefined, status: 'off' },
+            { settings: settingsOf(true), groupId: 89, status: 'failed' },
+        ];
+        for (const item of cases) {
+            const ctx = createContext(item);
+            const result = await ctx.section.load(
+                DAY,
+                filters,
+                [day, planned],
+                { now: NOW, force: false },
+                [],
+            );
+            expect(result.status).toBe(item.status);
+        }
+    });
+
+    it('настройки прочитаны заранее (до промежуточного ответа) — секция их не перечитывает', async () => {
+        spyLoaders();
+        const read = jest.fn(() =>
+            Promise.resolve({ enabled: true, dayStartHour: 9 }),
+        );
+        const ctx = createContext({ settings: { read }, groupId: 89 });
+
+        await expect(ctx.section.readSettings()).resolves.toEqual({
+            enabled: true,
+            dayStartHour: 9,
+        });
+        const result = await ctx.section.load(
+            DAY,
+            filters,
+            [day, planned],
+            { now: NOW, force: false },
+            [],
+            { enabled: true, dayStartHour: 9 },
+        );
+
+        expect(read).toHaveBeenCalledTimes(1);
+        expect(result.status).toBe('ready');
+    });
+
+    it('настроек нет или чтение упало — readSettings: null, задачи выключены', async () => {
+        const broken: DigestTasksSettingsPort = {
+            read: jest.fn(() => Promise.reject(new Error('db down'))),
+        };
+        for (const settings of [undefined, broken]) {
+            const ctx = createContext({ settings, groupId: 89 });
+            await expect(ctx.section.readSettings()).resolves.toBeNull();
+        }
     });
 });

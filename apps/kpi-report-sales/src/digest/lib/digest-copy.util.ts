@@ -2,9 +2,16 @@
  * Готовая копия в строке «[digest]»: сколько частей ответа взято из кэша без
  * сборки и сколько им лет. Чистые функции.
  */
-import { KPI_DIGEST_SOURCES } from '../constants/digest.const';
+import {
+    KPI_DIGEST_SOURCES,
+    type KpiDigestSource,
+} from '../constants/digest.const';
 import { earliestBuiltAt } from './digest-built-at.util';
-import type { DigestDayPartitions } from '../use-cases/digest-day-partitions.loader';
+import type {
+    DigestDayPartitions,
+    DigestPartitionSources,
+} from '../use-cases/digest-day-partitions.loader';
+import type { DigestPresentationsPartition } from '../types/digest-presentations.type';
 import type { DigestTasksDay } from '../types/digest-tasks.type';
 import type { DigestCopyInfo } from '../types/digest-timings.type';
 
@@ -13,8 +20,22 @@ interface CopyPart {
     cached: boolean;
 }
 
+/**
+ * Общие части дня, которые есть в ответе: у итога — все партиции дня, у
+ * промежуточного ответа до презентаций — без них.
+ */
+export type DigestCopyDayParts = Pick<
+    DigestDayPartitions,
+    'day' | 'planned' | 'calls'
+> & {
+    presentations?: DigestPresentationsPartition | null;
+    sources: Pick<DigestPartitionSources, 'day' | 'planned' | 'calls'> & {
+        presentations?: KpiDigestSource;
+    };
+};
+
 /** Общие части дня (записи, план, звонки, презентации) — те, что есть в ответе. */
-function dayParts(parts: DigestDayPartitions): CopyPart[] {
+function dayParts(parts: DigestCopyDayParts): CopyPart[] {
     const { sources } = parts;
     const cached = (source: string) => source === KPI_DIGEST_SOURCES.cache;
     const list: CopyPart[] = [
@@ -27,7 +48,7 @@ function dayParts(parts: DigestDayPartitions): CopyPart[] {
             cached: cached(sources.calls),
         });
     }
-    if (parts.presentations) {
+    if (parts.presentations && sources.presentations) {
         list.push({
             builtAt: parts.presentations.builtAt,
             cached: cached(sources.presentations),
@@ -50,7 +71,7 @@ function taskParts(tasks: DigestTasksDay | null, startedAt: number) {
 }
 
 interface CopyInput {
-    parts: DigestDayPartitions;
+    parts: DigestCopyDayParts;
     tasks: DigestTasksDay | null;
     /** Начало генерации, мс. */
     startedAt: number;

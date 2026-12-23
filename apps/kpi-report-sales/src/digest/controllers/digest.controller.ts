@@ -26,6 +26,7 @@ import {
     KpiDigestReportDto,
     KpiDigestResponseDto,
 } from '../dto/digest-response.dto';
+import { KPI_DIGEST_PARTIAL_STATUS } from '../constants/digest-progressive.const';
 import type { KpiDigestJob } from '../dto/digest.job.dto';
 import { digestDateOr400 } from '../lib/digest-date-request.util';
 
@@ -54,10 +55,15 @@ export class KpiDigestController {
             'звонки по подтипам), что запланировано на будущее, продажи и ' +
             'отказы, документы, фактические звонки и эфир по часам, записи с ' +
             'комментариями, сводка по всему порталу. Мгновенный ответ ' +
-            '{status: ready|queued|error}; готовый дайджест приходит ' +
+            '{status: ready|partial|queued|error}; готовый дайджест приходит ' +
             `WS-событием ${KPI_DIGEST_WS_EVENTS.DONE} на socketId либо ` +
-            'поллингом (повторный POST до status ready). Партиции дня ' +
-            'кэшируются: закрытый день — 30 дней, сегодня — 120 с.',
+            'поллингом (повторный POST до status ready). С progressive: ' +
+            'после основы (записи и план дня, звонки) и после задач — ' +
+            `промежуточный ответ (status partial, WS ${KPI_DIGEST_WS_EVENTS.PARTIAL}; ` +
+            'что ещё считается — data.sections), итог — как без флага; без ' +
+            'флага промежуточный конверт отдаётся как queued. Партиции дня ' +
+            'кэшируются: закрытый день — 30 дней, сегодня — 120 с (при ' +
+            'фоновом обновлении — до конца дня).',
     })
     @ApiBody({ type: KpiDigestRequestDto })
     @ApiOkResponse({
@@ -75,6 +81,8 @@ export class KpiDigestController {
         const requestKey = buildDigestRequestKey(date, usersKey);
 
         const forceRefresh = dto.forceRefresh === true;
+        const progressive = dto.progressive === true;
+        let partial: KpiDigestReportDto | null = null;
         if (forceRefresh) {
             // Повторный POST поллинга идёт уже без флага — без удаления он
             // выдал бы прежний конверт за свежий (как у отчёта).
@@ -100,6 +108,11 @@ export class KpiDigestController {
                     requestKey,
                 };
             }
+            // Промежуточный — не итог: расчёт ставится (идущую задачу Bull
+            // не удвоит, повисший конверт после выкладки досчитается).
+            if (envelope?.status === KPI_DIGEST_PARTIAL_STATUS) {
+                partial = envelope.data;
+            }
         }
 
         const jobData: KpiDigestJob = {
@@ -110,6 +123,7 @@ export class KpiDigestController {
             resultKey,
             forceRefresh,
             autoRefresh: dto.autoRefresh === true,
+            progressive,
         };
         // «Пересчитать» — как у отчёта (ReportJobScheduler): ждущая обычная
         // задача удаляется, идущая обычная — отметка «идёт пересчёт» и своя
@@ -125,6 +139,14 @@ export class KpiDigestController {
             recountGuard: true,
             options: KPI_DIGEST_JOB_OPTIONS,
         });
+        // Без `progressive` (старый фронт) промежуточный — «ещё считается».
+        if (partial && progressive) {
+            return {
+                status: KPI_DIGEST_PARTIAL_STATUS,
+                data: partial,
+                requestKey,
+            };
+        }
         return { status: 'queued', requestKey };
     }
 

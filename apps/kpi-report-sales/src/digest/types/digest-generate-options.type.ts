@@ -1,3 +1,4 @@
+import type { KpiDigestReportDto } from '../dto/digest-response.dto';
 import type { DigestCheckpoint } from '../lib/digest-superseded.error';
 
 export interface DigestGenerateOptions {
@@ -25,4 +26,17 @@ export interface DigestGenerateOptions {
      * нет — копия берётся как есть до конца дня.
      */
     copyMaxAgeMs?: number;
+    /**
+     * Дайджест по частям: после основы и после задач, если следующая часть
+     * не успела за окно, пишется конверт `partial` и зовётся `onPartial`.
+     * Нет — только итог, как раньше.
+     */
+    progressive?: boolean;
+    /**
+     * Промежуточный ответ записан в конверт: отправить клиенту (воркер — WS
+     * `kpi-report:digest:partial`). Сбой — только предупреждение в журнал.
+     */
+    onPartial?: (report: KpiDigestReportDto) => Promise<void>;
+    /** Окно «следующая часть успела» (мс); нет — KPI_DIGEST_PARTIAL_GRACE_MS. */
+    partialGraceMs?: number;
 }

@@ -22,6 +22,7 @@ import {
     KPI_DIGEST_RESULT_ERROR_TTL_SECONDS,
     KPI_DIGEST_WS_EVENTS,
 } from '../constants/digest.const';
+import { KPI_DIGEST_PARTIAL_STATUS } from '../constants/digest-progressive.const';
 import type { KpiDigestJob } from '../dto/digest.job.dto';
 import { DayStoreReportSource } from '../../day-store/report-source/day-store-report.source';
 import { assertIsoDate } from '../lib/digest-period.util';
@@ -46,6 +47,10 @@ import { DigestUseCase } from '../use-cases/digest.use-case';
  * чьему ключу идёт пересчёт (или нажатие было позже её начала), не пишет
  * части и конверт (кэши под защитой) и останавливается на ближайшей
  * проверке между этапами — без «готово» и без error-конверта.
+ *
+ * Дайджест по частям (`progressive` в задаче): промежуточные ответы пишутся
+ * конвертом `partial` (под той же защитой) и уходят WS
+ * `kpi-report:digest:partial` на socketId запроса; `done` — только итог.
  *
  * Ошибка: Bull ретраит (attempts/backoff из контроллера); на ФИНАЛЬНОЙ
  * попытке — error-конверт в кэш (короткий TTL: поллинг получает status
@@ -150,6 +155,18 @@ export class KpiDigestQueueProcessor {
                     if (await recount.superseded()) {
                         throw new DigestSupersededError(domain, filters.date);
                     }
+                },
+                progressive: job.data.progressive === true,
+                // Конверт `partial` уже записан (у обычной задачи — под
+                // защитой «Пересчитать»); промежуточный ответ устаревшей
+                // задачи клиенту не уходит.
+                onPartial: async report => {
+                    if (await recount.supersedes()) return;
+                    this.notify(socketId, KPI_DIGEST_WS_EVENTS.PARTIAL, {
+                        requestKey,
+                        status: KPI_DIGEST_PARTIAL_STATUS,
+                        data: report,
+                    });
                 },
             });
             if (await recount.superseded()) return;

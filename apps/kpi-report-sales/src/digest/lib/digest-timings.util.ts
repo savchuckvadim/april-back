@@ -94,6 +94,12 @@ const copyNote = (timings: DigestTimings): string => {
     return `, готовая копия: из кэша ${copy.fromCache} из ${copy.parts} частей${age}`;
 };
 
+/** «, промежуточные ответы через A, B мс» (не было — пусто). */
+const partialsNote = (timings: DigestTimings): string =>
+    timings.partialsMs?.length
+        ? `, промежуточные ответы через ${timings.partialsMs.join(', ')} мс`
+        : '';
+
 export function formatDigestTimings(
     domain: string,
     date: IsoDate,
@@ -109,6 +115,7 @@ export function formatDigestTimings(
         `просрочки ${timings.overdueMs} мс, ` +
         `презентации ${timings.presentationsMs} мс${presentationsNote(timings)}, ` +
         `всего ${timings.totalMs} мс` +
+        partialsNote(timings) +
         copyNote(timings) +
         (run ? `; ${formatDigestRun(run)}` : '')
     );
