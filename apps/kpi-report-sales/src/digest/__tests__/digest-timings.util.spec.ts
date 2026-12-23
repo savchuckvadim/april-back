@@ -180,4 +180,22 @@ describe('formatDigestTimings: готовая копия', () => {
         expect(line).toContain('готовая копия: из кэша 0 из 4 частей');
         expect(line).not.toContain('возраст');
     });
+
+    it('дайджест по частям: когда ушли промежуточные ответы; не было — без пометки', () => {
+        const sent = formatDigestTimings(
+            'a.bitrix24.ru',
+            '2026-12-23' as IsoDate,
+            { ...base, partialsMs: [2100, 8000] },
+        );
+        expect(sent).toContain(
+            'всего 6 мс, промежуточные ответы через 2100, 8000 мс',
+        );
+
+        const none = formatDigestTimings(
+            'a.bitrix24.ru',
+            '2026-12-23' as IsoDate,
+            { ...base, partialsMs: [] },
+        );
+        expect(none).not.toContain('промежуточные');
+    });
 });

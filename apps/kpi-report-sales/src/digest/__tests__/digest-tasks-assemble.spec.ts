@@ -188,6 +188,10 @@ describe('assembleDigest: задачи дня', () => {
             listId: '55',
             warnings: [],
             generatedAt: '',
+            sections: {
+                tasks: tasks ? 'ready' : 'off',
+                presentations: 'failed',
+            },
         });
 
     it('у сотрудника — его числа, в сводке — сумма по всем ответственным дня', () => {

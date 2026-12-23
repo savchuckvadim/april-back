@@ -75,8 +75,8 @@ export class KpiDigestRequestDto {
     @ApiPropertyOptional({
         description:
             'ID WebSocket-соединения — на него адресно придут события ' +
-            'kpi-report:digest:done / :error. Без socketId работает поллинг ' +
-            '(повторный POST до status ready).',
+            'kpi-report:digest:done / :error (и :partial при progressive). ' +
+            'Без socketId работает поллинг (повторный POST до status ready).',
         type: String,
         example: 'H4tbA2vBQ1e6bBv-AAAB',
     })
@@ -110,6 +110,24 @@ export class KpiDigestRequestDto {
     @IsOptional()
     @IsBoolean()
     autoRefresh?: boolean;
+
+    @ApiPropertyOptional({
+        description:
+            'Дайджест по частям: клиент умеет показывать промежуточный ответ. ' +
+            'Тогда после основы (записи и план дня, звонки) и после задач ' +
+            'приходит status partial — WS-событием ' +
+            'kpi-report:digest:partial и на повторный POST, — а итог, как ' +
+            'раньше, kpi-report:digest:done или status ready. Что ещё ' +
+            'считается — data.sections. Без флага (false) — только итог, ' +
+            'пока он не готов, ответ queued. На ключ кэша и дедупликацию ' +
+            'задач не влияет.',
+        type: Boolean,
+        default: false,
+        example: true,
+    })
+    @IsOptional()
+    @IsBoolean()
+    progressive?: boolean;
 }
 
 /** Сброс кэша дайджеста по домену (все дни или один день). */

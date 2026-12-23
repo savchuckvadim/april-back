@@ -252,6 +252,7 @@ describe('assembleDigest: «просрочено» из снимка задач'
             listId: '55',
             warnings: [],
             generatedAt: '',
+            sections: { tasks: 'ready', presentations: 'failed' },
         });
 
     it('по сотрудникам и в сводке; по типам не делится', () => {

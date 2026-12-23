@@ -14,4 +14,9 @@ export interface KpiDigestJob {
     forceRefresh?: boolean;
     /** Запрос автообновления: работа фоновая, с паузами (нет — ждёт человек). */
     autoRefresh?: boolean;
+    /**
+     * Клиент задачи показывает промежуточные ответы: задача пишет конверт
+     * `partial` и шлёт `kpi-report:digest:partial` (нет — только итог).
+     */
+    progressive?: boolean;
 }
