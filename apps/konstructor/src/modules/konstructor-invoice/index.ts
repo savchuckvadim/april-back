@@ -6,6 +6,7 @@ export {
 export { KonstructorInvoiceRepository } from './repositories/konstructor-invoice.repository';
 export { InvoiceCancelledError } from './lib/invoice-cancelled.error';
 export { describeIssuedInvoice } from './lib/describe-issued-invoice';
+export { invoiceManagerId } from './lib/invoice-manager-id';
 export {
     fingerprintInvoice,
     fingerprintOf,

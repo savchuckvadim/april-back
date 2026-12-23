@@ -1,10 +1,21 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { InitSupplyDto } from '../../dto/init-supply.dto';
 import { PortalModel } from '@lib/portal-lib/portal/services/portal.model';
 import { BitrixService, IBxRpaItem } from '@lib/bitrix';
+import { toPositiveId } from '../../lib/init-supply-contacts';
 
 @Injectable()
 export class InitSupplyRpaCrmFieldsService {
+    private readonly logger = new Logger(InitSupplyRpaCrmFieldsService.name);
+
+    /**
+     * Поля CRM заявки: компания, базовая сделка, менеджер ОП, контакты,
+     * лиды компании, сервисное предложение.
+     *
+     * Менеджер ОС (`manager_os`) конструктор не заполняет: его назначают уже
+     * в заявке, на него заводится следующая сделка. Поле в запрос не идёт,
+     * поэтому при обновлении заявки назначенный менеджер ОС не стирается.
+     */
     public async get(
         dto: InitSupplyDto,
         PortalModel: PortalModel,
@@ -28,10 +39,6 @@ export class InitSupplyRpaCrmFieldsService {
             'supply',
             'manager_op',
         );
-        const managerOsFieldBitrixId = PortalModel.getRpaFieldBitrixIdByCode(
-            'supply',
-            'manager_os',
-        );
         const contactsFieldBitrixId = PortalModel.getRpaFieldBitrixIdByCode(
             'supply',
             'rpa_crm_contacts',
@@ -46,7 +53,11 @@ export class InitSupplyRpaCrmFieldsService {
             'supply',
             'rpa_supply_lids',
         );
-        const leadIds = await this.getCompanyLeadIds(dto, bitrix);
+        // чтения независимы: ответственный сделки не удлиняет запуск
+        const [leadIds, managerOpId] = await Promise.all([
+            this.getCompanyLeadIds(dto, bitrix),
+            this.getManagerOpId(dto, bitrix),
+        ]);
 
         return {
             ...(leadsFieldBitrixId && leadIds.length
@@ -54,13 +65,45 @@ export class InitSupplyRpaCrmFieldsService {
                 : {}),
             [`${companyFieldBitrixId}`]: dto.companyId,
             [`${baseDealFieldBitrixId}`]: dto.dealId,
-            [`${managerOpFieldBitrixId}`]: dto.userId,
-            [`${managerOsFieldBitrixId}`]: dto.userId,
+            [`${managerOpFieldBitrixId}`]: managerOpId,
             [`${contactsFieldBitrixId}`]: contactIds
                 ? contactIds.map(id => String(id))
                 : dto.bxContacts.map(contact => contact.ID),
             [`${serviceSmartIdFieldBitrixId}`]: dto.serviceSmartId,
         } as Partial<IBxRpaItem>;
+    }
+
+    /**
+     * Менеджер ОП — ответственный сделки, из которой запущена заявка (и в
+     * поставке, и в перезаключении). Сделки нет, у неё нет ответственного
+     * или Битрикс её не отдал — тот, кто открыл конструктор, как раньше.
+     */
+    private async getManagerOpId(
+        dto: InitSupplyDto,
+        bitrix: BitrixService,
+    ): Promise<number | null> {
+        const dealId = toPositiveId(dto.dealId);
+        if (!dealId) {
+            return dto.userId;
+        }
+        try {
+            const response = await bitrix.deal.get(dealId, [
+                'ID',
+                'ASSIGNED_BY_ID',
+            ]);
+            const assignedId = toPositiveId(response?.result?.ASSIGNED_BY_ID);
+            if (assignedId) {
+                return assignedId;
+            }
+            this.logger.warn(
+                `${dto.domain}: у сделки ${dealId} нет ответственного, менеджер ОП заявки — открывший конструктор`,
+            );
+        } catch (error) {
+            this.logger.warn(
+                `${dto.domain}: ответственный сделки ${dealId} не прочитан, менеджер ОП заявки — открывший конструктор: ${error instanceof Error ? error.message : String(error)}`,
+            );
+        }
+        return dto.userId;
     }
 
     /**

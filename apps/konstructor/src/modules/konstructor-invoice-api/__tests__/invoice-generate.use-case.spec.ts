@@ -364,13 +364,18 @@ describe('KonstructorInvoiceGenerateUseCase', () => {
             const run = ctx.useCase.execute(
                 makeDto({
                     sets: { general: [set(45000)], alternative: [set(7000)] },
-                    invoice: { needGeneralInvoice: true, needManyInvoices: true },
+                    invoice: {
+                        needGeneralInvoice: true,
+                        needManyInvoices: true,
+                    },
                     alternativeIndexes: [3],
                 }),
                 '447',
             );
             await expect(run).rejects.toBeInstanceOf(UserInputException);
-            await expect(run).rejects.toThrow('Набор для сравнения № 4 не найден в запросе');
+            await expect(run).rejects.toThrow(
+                'Набор для сравнения № 4 не найден в запросе',
+            );
         });
     });
 
@@ -713,6 +718,28 @@ describe('KonstructorInvoiceGenerateUseCase', () => {
             expect(ctx.markInvoice).toHaveBeenCalledWith(DOMAIN, [
                 { variantSmartId: 5231 },
             ]);
+        });
+
+        it('менеджер из подписи (ответственный сделки) идёт в журнал рядом с автором из сессии', async () => {
+            const ctx = await setup();
+
+            await ctx.useCase.execute(makeDto({ managerUserId: 501 }), '447');
+
+            const [event] = ctx.journal.registerIssuedWithRefs.mock.calls[0];
+            expect(event).toEqual(
+                expect.objectContaining({ userId: 447, managerUserId: 501 }),
+            );
+        });
+
+        it('старый фронт без managerUserId: менеджер в журнале не задан', async () => {
+            const ctx = await setup();
+
+            await ctx.useCase.execute(makeDto(), '447');
+
+            const [event] = ctx.journal.registerIssuedWithRefs.mock.calls[0];
+            expect(event).toEqual(
+                expect.objectContaining({ userId: 447, managerUserId: null }),
+            );
         });
 
         it('без variantSmartId стадия не ставится, вариант не проверяется', async () => {

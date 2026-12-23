@@ -1,7 +1,10 @@
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { PageSlice, PageWindow } from '@lib/shared';
 import { ProviderService } from '@lib/portal-lib/konstructor/provider';
-import type { IssuedInvoice } from '@app/konstructor/modules/konstructor-invoice';
+import {
+    invoiceManagerId,
+    type IssuedInvoice,
+} from '@app/konstructor/modules/konstructor-invoice';
 import {
     OnecCatalogItemFilter,
     OnecCatalogItemPatch,
@@ -417,6 +420,7 @@ export class OnecCatalogService {
         const supplyCode = textOf(supply.code);
         const supplyType = textOf(supply.type) ?? 'internet';
         const budget = invoice.clientType === 'org_state';
+        const managerId = invoiceManagerId(invoice);
         const complectNumber = firstComplectNumber(snapshot?.set);
         const complectCode = complectNumber
             ? await this.repository.complectCodeByNumber(complectNumber)
@@ -467,12 +471,13 @@ export class OnecCatalogService {
                 ),
                 `вид договора ${supplyType}:${budget ? 'budget' : 'common'}`,
             ),
+            // менеджер счёта: ответственный сделки; у старых строк — кто выставил
             manager: need(
                 mapped(
                     ONEC_MAPPING_ENTITY.manager,
-                    invoice.userId ? String(invoice.userId) : null,
+                    managerId ? String(managerId) : null,
                 ),
-                `менеджер ${invoice.userId ?? '—'}`,
+                `менеджер ${managerId ?? '—'}`,
             ),
             blocks,
             unmapped,

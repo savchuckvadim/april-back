@@ -31,6 +31,7 @@ import {
     InvoiceDataDto,
     IOfferWordGenerateManagerDto,
     IOfferWordGenerateRecipientDto,
+    MANAGER_USER_ID_PROPERTY,
 } from '@app/konstructor/offer-word/dto/offer-word-generate-request.dto';
 import {
     INVOICE_SET_KIND,
@@ -280,6 +281,14 @@ export class KonstructorInvoiceGenerateDto {
     @ValidateNested()
     @Type(() => IOfferWordGenerateManagerDto)
     manager: IOfferWordGenerateManagerDto;
+
+    @ApiPropertyOptional(MANAGER_USER_ID_PROPERTY)
+    // строка цифр тоже число: у `number | null` неявного приведения нет
+    @Type(() => Number)
+    @IsOptional()
+    @IsInt()
+    @Min(1)
+    managerUserId?: number | null;
 
     @ApiProperty({
         description: 'Наполнение комплекта (снимок для журнала счетов).',

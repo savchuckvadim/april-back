@@ -50924,6 +50924,7 @@ export namespace Prisma {
     dealId: number | null
     variantSmartId: number | null
     userId: number | null
+    managerUserId: number | null
     providerRqId: number | null
     version: number | null
     sum: Decimal | null
@@ -50938,6 +50939,7 @@ export namespace Prisma {
     dealId: number | null
     variantSmartId: number | null
     userId: number | null
+    managerUserId: number | null
     providerRqId: bigint | null
     version: number | null
     sum: Decimal | null
@@ -50956,6 +50958,7 @@ export namespace Prisma {
     dealId: number | null
     variantSmartId: number | null
     userId: number | null
+    managerUserId: number | null
     providerRqId: bigint | null
     providerName: string | null
     providerInn: string | null
@@ -50992,6 +50995,7 @@ export namespace Prisma {
     dealId: number | null
     variantSmartId: number | null
     userId: number | null
+    managerUserId: number | null
     providerRqId: bigint | null
     providerName: string | null
     providerInn: string | null
@@ -51028,6 +51032,7 @@ export namespace Prisma {
     dealId: number
     variantSmartId: number
     userId: number
+    managerUserId: number
     providerRqId: number
     providerName: number
     providerInn: number
@@ -51064,6 +51069,7 @@ export namespace Prisma {
     dealId?: true
     variantSmartId?: true
     userId?: true
+    managerUserId?: true
     providerRqId?: true
     version?: true
     sum?: true
@@ -51078,6 +51084,7 @@ export namespace Prisma {
     dealId?: true
     variantSmartId?: true
     userId?: true
+    managerUserId?: true
     providerRqId?: true
     version?: true
     sum?: true
@@ -51096,6 +51103,7 @@ export namespace Prisma {
     dealId?: true
     variantSmartId?: true
     userId?: true
+    managerUserId?: true
     providerRqId?: true
     providerName?: true
     providerInn?: true
@@ -51132,6 +51140,7 @@ export namespace Prisma {
     dealId?: true
     variantSmartId?: true
     userId?: true
+    managerUserId?: true
     providerRqId?: true
     providerName?: true
     providerInn?: true
@@ -51168,6 +51177,7 @@ export namespace Prisma {
     dealId?: true
     variantSmartId?: true
     userId?: true
+    managerUserId?: true
     providerRqId?: true
     providerName?: true
     providerInn?: true
@@ -51293,6 +51303,7 @@ export namespace Prisma {
     dealId: number
     variantSmartId: number | null
     userId: number | null
+    managerUserId: number | null
     providerRqId: bigint
     providerName: string | null
     providerInn: string | null
@@ -51350,6 +51361,7 @@ export namespace Prisma {
     dealId?: boolean
     variantSmartId?: boolean
     userId?: boolean
+    managerUserId?: boolean
     providerRqId?: boolean
     providerName?: boolean
     providerInn?: boolean
@@ -51395,6 +51407,7 @@ export namespace Prisma {
     dealId?: boolean
     variantSmartId?: boolean
     userId?: boolean
+    managerUserId?: boolean
     providerRqId?: boolean
     providerName?: boolean
     providerInn?: boolean
@@ -51424,7 +51437,7 @@ export namespace Prisma {
     cancelledByUserId?: boolean
   }
 
-  export type KonstructorInvoiceOmit<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetOmit<"id" | "createdAt" | "updatedAt" | "portalId" | "domain" | "dealId" | "variantSmartId" | "userId" | "providerRqId" | "providerName" | "providerInn" | "number" | "fingerprint" | "version" | "supersededAt" | "issuedAt" | "clientInn" | "clientName" | "clientType" | "sum" | "setKind" | "setIndex" | "complectCode" | "complectTitle" | "contractType" | "supplyTitle" | "rows" | "snapshot" | "fileUrl" | "diskFileId" | "status" | "paidAt" | "paidSum" | "cancelledAt" | "cancelledByUserId", ExtArgs["result"]["konstructorInvoice"]>
+  export type KonstructorInvoiceOmit<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetOmit<"id" | "createdAt" | "updatedAt" | "portalId" | "domain" | "dealId" | "variantSmartId" | "userId" | "managerUserId" | "providerRqId" | "providerName" | "providerInn" | "number" | "fingerprint" | "version" | "supersededAt" | "issuedAt" | "clientInn" | "clientName" | "clientType" | "sum" | "setKind" | "setIndex" | "complectCode" | "complectTitle" | "contractType" | "supplyTitle" | "rows" | "snapshot" | "fileUrl" | "diskFileId" | "status" | "paidAt" | "paidSum" | "cancelledAt" | "cancelledByUserId", ExtArgs["result"]["konstructorInvoice"]>
   export type KonstructorInvoiceInclude<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
     portal?: boolean | PortalDefaultArgs<ExtArgs>
     payments?: boolean | KonstructorInvoice$paymentsArgs<ExtArgs>
@@ -51452,7 +51465,15 @@ export namespace Prisma {
        * Элемент смарта «Варианты комплекта», по которому выставлен счёт
        */
       variantSmartId: number | null
+      /**
+       * Кто нажал «Выставить» (пользователь сессии портала)
+       */
       userId: number | null
+      /**
+       * Менеджер, чьё имя в счёте: ответственный сделки (миграция 2026_12_23_140000).
+       * Пусто у строк до неё и у старых фронтов: менеджером считается user_id
+       */
+      managerUserId: number | null
       /**
        * Реквизиты поставщика (`rqs.id`): счётчик номеров считает по ним
        */
@@ -51900,6 +51921,7 @@ export namespace Prisma {
     readonly dealId: FieldRef<"KonstructorInvoice", 'Int'>
     readonly variantSmartId: FieldRef<"KonstructorInvoice", 'Int'>
     readonly userId: FieldRef<"KonstructorInvoice", 'Int'>
+    readonly managerUserId: FieldRef<"KonstructorInvoice", 'Int'>
     readonly providerRqId: FieldRef<"KonstructorInvoice", 'BigInt'>
     readonly providerName: FieldRef<"KonstructorInvoice", 'String'>
     readonly providerInn: FieldRef<"KonstructorInvoice", 'String'>
@@ -152933,6 +152955,7 @@ export namespace Prisma {
     dealId: 'dealId',
     variantSmartId: 'variantSmartId',
     userId: 'userId',
+    managerUserId: 'managerUserId',
     providerRqId: 'providerRqId',
     providerName: 'providerName',
     providerInn: 'providerInn',
@@ -159941,6 +159964,7 @@ export namespace Prisma {
     dealId?: IntFilter<"KonstructorInvoice"> | number
     variantSmartId?: IntNullableFilter<"KonstructorInvoice"> | number | null
     userId?: IntNullableFilter<"KonstructorInvoice"> | number | null
+    managerUserId?: IntNullableFilter<"KonstructorInvoice"> | number | null
     providerRqId?: BigIntFilter<"KonstructorInvoice"> | bigint | number
     providerName?: StringNullableFilter<"KonstructorInvoice"> | string | null
     providerInn?: StringNullableFilter<"KonstructorInvoice"> | string | null
@@ -159983,6 +160007,7 @@ export namespace Prisma {
     dealId?: SortOrder
     variantSmartId?: SortOrderInput | SortOrder
     userId?: SortOrderInput | SortOrder
+    managerUserId?: SortOrderInput | SortOrder
     providerRqId?: SortOrder
     providerName?: SortOrderInput | SortOrder
     providerInn?: SortOrderInput | SortOrder
@@ -160030,6 +160055,7 @@ export namespace Prisma {
     dealId?: IntFilter<"KonstructorInvoice"> | number
     variantSmartId?: IntNullableFilter<"KonstructorInvoice"> | number | null
     userId?: IntNullableFilter<"KonstructorInvoice"> | number | null
+    managerUserId?: IntNullableFilter<"KonstructorInvoice"> | number | null
     providerRqId?: BigIntFilter<"KonstructorInvoice"> | bigint | number
     providerName?: StringNullableFilter<"KonstructorInvoice"> | string | null
     providerInn?: StringNullableFilter<"KonstructorInvoice"> | string | null
@@ -160072,6 +160098,7 @@ export namespace Prisma {
     dealId?: SortOrder
     variantSmartId?: SortOrderInput | SortOrder
     userId?: SortOrderInput | SortOrder
+    managerUserId?: SortOrderInput | SortOrder
     providerRqId?: SortOrder
     providerName?: SortOrderInput | SortOrder
     providerInn?: SortOrderInput | SortOrder
@@ -160118,6 +160145,7 @@ export namespace Prisma {
     dealId?: IntWithAggregatesFilter<"KonstructorInvoice"> | number
     variantSmartId?: IntNullableWithAggregatesFilter<"KonstructorInvoice"> | number | null
     userId?: IntNullableWithAggregatesFilter<"KonstructorInvoice"> | number | null
+    managerUserId?: IntNullableWithAggregatesFilter<"KonstructorInvoice"> | number | null
     providerRqId?: BigIntWithAggregatesFilter<"KonstructorInvoice"> | bigint | number
     providerName?: StringNullableWithAggregatesFilter<"KonstructorInvoice"> | string | null
     providerInn?: StringNullableWithAggregatesFilter<"KonstructorInvoice"> | string | null
@@ -173773,6 +173801,7 @@ export namespace Prisma {
     dealId: number
     variantSmartId?: number | null
     userId?: number | null
+    managerUserId?: number | null
     providerRqId: bigint | number
     providerName?: string | null
     providerInn?: string | null
@@ -173815,6 +173844,7 @@ export namespace Prisma {
     dealId: number
     variantSmartId?: number | null
     userId?: number | null
+    managerUserId?: number | null
     providerRqId: bigint | number
     providerName?: string | null
     providerInn?: string | null
@@ -173855,6 +173885,7 @@ export namespace Prisma {
     dealId?: IntFieldUpdateOperationsInput | number
     variantSmartId?: NullableIntFieldUpdateOperationsInput | number | null
     userId?: NullableIntFieldUpdateOperationsInput | number | null
+    managerUserId?: NullableIntFieldUpdateOperationsInput | number | null
     providerRqId?: BigIntFieldUpdateOperationsInput | bigint | number
     providerName?: NullableStringFieldUpdateOperationsInput | string | null
     providerInn?: NullableStringFieldUpdateOperationsInput | string | null
@@ -173897,6 +173928,7 @@ export namespace Prisma {
     dealId?: IntFieldUpdateOperationsInput | number
     variantSmartId?: NullableIntFieldUpdateOperationsInput | number | null
     userId?: NullableIntFieldUpdateOperationsInput | number | null
+    managerUserId?: NullableIntFieldUpdateOperationsInput | number | null
     providerRqId?: BigIntFieldUpdateOperationsInput | bigint | number
     providerName?: NullableStringFieldUpdateOperationsInput | string | null
     providerInn?: NullableStringFieldUpdateOperationsInput | string | null
@@ -173938,6 +173970,7 @@ export namespace Prisma {
     dealId: number
     variantSmartId?: number | null
     userId?: number | null
+    managerUserId?: number | null
     providerRqId: bigint | number
     providerName?: string | null
     providerInn?: string | null
@@ -173975,6 +174008,7 @@ export namespace Prisma {
     dealId?: IntFieldUpdateOperationsInput | number
     variantSmartId?: NullableIntFieldUpdateOperationsInput | number | null
     userId?: NullableIntFieldUpdateOperationsInput | number | null
+    managerUserId?: NullableIntFieldUpdateOperationsInput | number | null
     providerRqId?: BigIntFieldUpdateOperationsInput | bigint | number
     providerName?: NullableStringFieldUpdateOperationsInput | string | null
     providerInn?: NullableStringFieldUpdateOperationsInput | string | null
@@ -174013,6 +174047,7 @@ export namespace Prisma {
     dealId?: IntFieldUpdateOperationsInput | number
     variantSmartId?: NullableIntFieldUpdateOperationsInput | number | null
     userId?: NullableIntFieldUpdateOperationsInput | number | null
+    managerUserId?: NullableIntFieldUpdateOperationsInput | number | null
     providerRqId?: BigIntFieldUpdateOperationsInput | bigint | number
     providerName?: NullableStringFieldUpdateOperationsInput | string | null
     providerInn?: NullableStringFieldUpdateOperationsInput | string | null
@@ -188543,6 +188578,7 @@ export namespace Prisma {
     dealId?: SortOrder
     variantSmartId?: SortOrder
     userId?: SortOrder
+    managerUserId?: SortOrder
     providerRqId?: SortOrder
     providerName?: SortOrder
     providerInn?: SortOrder
@@ -188577,6 +188613,7 @@ export namespace Prisma {
     dealId?: SortOrder
     variantSmartId?: SortOrder
     userId?: SortOrder
+    managerUserId?: SortOrder
     providerRqId?: SortOrder
     version?: SortOrder
     sum?: SortOrder
@@ -188595,6 +188632,7 @@ export namespace Prisma {
     dealId?: SortOrder
     variantSmartId?: SortOrder
     userId?: SortOrder
+    managerUserId?: SortOrder
     providerRqId?: SortOrder
     providerName?: SortOrder
     providerInn?: SortOrder
@@ -188631,6 +188669,7 @@ export namespace Prisma {
     dealId?: SortOrder
     variantSmartId?: SortOrder
     userId?: SortOrder
+    managerUserId?: SortOrder
     providerRqId?: SortOrder
     providerName?: SortOrder
     providerInn?: SortOrder
@@ -188663,6 +188702,7 @@ export namespace Prisma {
     dealId?: SortOrder
     variantSmartId?: SortOrder
     userId?: SortOrder
+    managerUserId?: SortOrder
     providerRqId?: SortOrder
     version?: SortOrder
     sum?: SortOrder
@@ -212400,6 +212440,7 @@ export namespace Prisma {
     dealId: number
     variantSmartId?: number | null
     userId?: number | null
+    managerUserId?: number | null
     providerRqId: bigint | number
     providerName?: string | null
     providerInn?: string | null
@@ -212440,6 +212481,7 @@ export namespace Prisma {
     dealId: number
     variantSmartId?: number | null
     userId?: number | null
+    managerUserId?: number | null
     providerRqId: bigint | number
     providerName?: string | null
     providerInn?: string | null
@@ -214484,6 +214526,7 @@ export namespace Prisma {
     dealId?: IntFilter<"KonstructorInvoice"> | number
     variantSmartId?: IntNullableFilter<"KonstructorInvoice"> | number | null
     userId?: IntNullableFilter<"KonstructorInvoice"> | number | null
+    managerUserId?: IntNullableFilter<"KonstructorInvoice"> | number | null
     providerRqId?: BigIntFilter<"KonstructorInvoice"> | bigint | number
     providerName?: StringNullableFilter<"KonstructorInvoice"> | string | null
     providerInn?: StringNullableFilter<"KonstructorInvoice"> | string | null
@@ -215650,6 +215693,7 @@ export namespace Prisma {
     dealId: number
     variantSmartId?: number | null
     userId?: number | null
+    managerUserId?: number | null
     providerRqId: bigint | number
     providerName?: string | null
     providerInn?: string | null
@@ -215691,6 +215735,7 @@ export namespace Prisma {
     dealId: number
     variantSmartId?: number | null
     userId?: number | null
+    managerUserId?: number | null
     providerRqId: bigint | number
     providerName?: string | null
     providerInn?: string | null
@@ -215927,6 +215972,7 @@ export namespace Prisma {
     dealId?: IntFieldUpdateOperationsInput | number
     variantSmartId?: NullableIntFieldUpdateOperationsInput | number | null
     userId?: NullableIntFieldUpdateOperationsInput | number | null
+    managerUserId?: NullableIntFieldUpdateOperationsInput | number | null
     providerRqId?: BigIntFieldUpdateOperationsInput | bigint | number
     providerName?: NullableStringFieldUpdateOperationsInput | string | null
     providerInn?: NullableStringFieldUpdateOperationsInput | string | null
@@ -215968,6 +216014,7 @@ export namespace Prisma {
     dealId?: IntFieldUpdateOperationsInput | number
     variantSmartId?: NullableIntFieldUpdateOperationsInput | number | null
     userId?: NullableIntFieldUpdateOperationsInput | number | null
+    managerUserId?: NullableIntFieldUpdateOperationsInput | number | null
     providerRqId?: BigIntFieldUpdateOperationsInput | bigint | number
     providerName?: NullableStringFieldUpdateOperationsInput | string | null
     providerInn?: NullableStringFieldUpdateOperationsInput | string | null
@@ -216182,6 +216229,7 @@ export namespace Prisma {
     dealId: number
     variantSmartId?: number | null
     userId?: number | null
+    managerUserId?: number | null
     providerRqId: bigint | number
     providerName?: string | null
     providerInn?: string | null
@@ -216223,6 +216271,7 @@ export namespace Prisma {
     dealId: number
     variantSmartId?: number | null
     userId?: number | null
+    managerUserId?: number | null
     providerRqId: bigint | number
     providerName?: string | null
     providerInn?: string | null
@@ -216493,6 +216542,7 @@ export namespace Prisma {
     dealId?: IntFieldUpdateOperationsInput | number
     variantSmartId?: NullableIntFieldUpdateOperationsInput | number | null
     userId?: NullableIntFieldUpdateOperationsInput | number | null
+    managerUserId?: NullableIntFieldUpdateOperationsInput | number | null
     providerRqId?: BigIntFieldUpdateOperationsInput | bigint | number
     providerName?: NullableStringFieldUpdateOperationsInput | string | null
     providerInn?: NullableStringFieldUpdateOperationsInput | string | null
@@ -216534,6 +216584,7 @@ export namespace Prisma {
     dealId?: IntFieldUpdateOperationsInput | number
     variantSmartId?: NullableIntFieldUpdateOperationsInput | number | null
     userId?: NullableIntFieldUpdateOperationsInput | number | null
+    managerUserId?: NullableIntFieldUpdateOperationsInput | number | null
     providerRqId?: BigIntFieldUpdateOperationsInput | bigint | number
     providerName?: NullableStringFieldUpdateOperationsInput | string | null
     providerInn?: NullableStringFieldUpdateOperationsInput | string | null
@@ -216811,6 +216862,7 @@ export namespace Prisma {
     dealId: number
     variantSmartId?: number | null
     userId?: number | null
+    managerUserId?: number | null
     providerRqId: bigint | number
     providerName?: string | null
     providerInn?: string | null
@@ -216852,6 +216904,7 @@ export namespace Prisma {
     dealId: number
     variantSmartId?: number | null
     userId?: number | null
+    managerUserId?: number | null
     providerRqId: bigint | number
     providerName?: string | null
     providerInn?: string | null
@@ -217141,6 +217194,7 @@ export namespace Prisma {
     dealId?: IntFieldUpdateOperationsInput | number
     variantSmartId?: NullableIntFieldUpdateOperationsInput | number | null
     userId?: NullableIntFieldUpdateOperationsInput | number | null
+    managerUserId?: NullableIntFieldUpdateOperationsInput | number | null
     providerRqId?: BigIntFieldUpdateOperationsInput | bigint | number
     providerName?: NullableStringFieldUpdateOperationsInput | string | null
     providerInn?: NullableStringFieldUpdateOperationsInput | string | null
@@ -217182,6 +217236,7 @@ export namespace Prisma {
     dealId?: IntFieldUpdateOperationsInput | number
     variantSmartId?: NullableIntFieldUpdateOperationsInput | number | null
     userId?: NullableIntFieldUpdateOperationsInput | number | null
+    managerUserId?: NullableIntFieldUpdateOperationsInput | number | null
     providerRqId?: BigIntFieldUpdateOperationsInput | bigint | number
     providerName?: NullableStringFieldUpdateOperationsInput | string | null
     providerInn?: NullableStringFieldUpdateOperationsInput | string | null
@@ -242319,6 +242374,7 @@ export namespace Prisma {
     dealId: number
     variantSmartId?: number | null
     userId?: number | null
+    managerUserId?: number | null
     providerRqId: bigint | number
     providerName?: string | null
     providerInn?: string | null
@@ -244473,6 +244529,7 @@ export namespace Prisma {
     dealId?: IntFieldUpdateOperationsInput | number
     variantSmartId?: NullableIntFieldUpdateOperationsInput | number | null
     userId?: NullableIntFieldUpdateOperationsInput | number | null
+    managerUserId?: NullableIntFieldUpdateOperationsInput | number | null
     providerRqId?: BigIntFieldUpdateOperationsInput | bigint | number
     providerName?: NullableStringFieldUpdateOperationsInput | string | null
     providerInn?: NullableStringFieldUpdateOperationsInput | string | null
@@ -244513,6 +244570,7 @@ export namespace Prisma {
     dealId?: IntFieldUpdateOperationsInput | number
     variantSmartId?: NullableIntFieldUpdateOperationsInput | number | null
     userId?: NullableIntFieldUpdateOperationsInput | number | null
+    managerUserId?: NullableIntFieldUpdateOperationsInput | number | null
     providerRqId?: BigIntFieldUpdateOperationsInput | bigint | number
     providerName?: NullableStringFieldUpdateOperationsInput | string | null
     providerInn?: NullableStringFieldUpdateOperationsInput | string | null
@@ -244553,6 +244611,7 @@ export namespace Prisma {
     dealId?: IntFieldUpdateOperationsInput | number
     variantSmartId?: NullableIntFieldUpdateOperationsInput | number | null
     userId?: NullableIntFieldUpdateOperationsInput | number | null
+    managerUserId?: NullableIntFieldUpdateOperationsInput | number | null
     providerRqId?: BigIntFieldUpdateOperationsInput | bigint | number
     providerName?: NullableStringFieldUpdateOperationsInput | string | null
     providerInn?: NullableStringFieldUpdateOperationsInput | string | null

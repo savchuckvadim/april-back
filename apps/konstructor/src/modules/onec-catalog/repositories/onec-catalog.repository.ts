@@ -115,7 +115,11 @@ export abstract class OnecCatalogRepository {
     abstract infoblocks(): Promise<OnecMappableEntity[]>;
     /** Типы поставок каталога: из них виды договора «тип:бюджет». */
     abstract supplyTypes(): Promise<string[]>;
-    /** Менеджеры, выставлявшие счета на портале: id пользователя Битрикса и имя из снимка. */
+    /**
+     * Менеджеры счетов портала: id пользователя Битрикса и имя из снимка.
+     * Менеджер счёта — ответственный сделки из подписи (`manager_user_id`),
+     * у старых строк — кто выставил счёт (`user_id`).
+     */
     abstract managers(portalId: number): Promise<OnecMappableEntity[]>;
     /** Код комплекта по легаси-номеру строки счёта. */
     abstract complectCodeByNumber(number: number): Promise<string | null>;

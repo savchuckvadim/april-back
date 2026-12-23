@@ -52,7 +52,10 @@ export interface IssuedInvoiceInput {
     readonly dealId: number;
     /** Элемент смарта «Варианты комплекта», по которому выставлен счёт. */
     readonly variantSmartId?: number | null;
+    /** Кто выставил счёт (пользователь сессии или запроса КП). */
     readonly userId?: number | null;
+    /** Менеджер из подписи счёта (ответственный сделки); не известен — null. */
+    readonly managerUserId?: number | null;
 
     /** Реквизиты поставщика (`rqs.id`): счётчик номеров считает по ним. */
     readonly providerRqId: number;
@@ -110,6 +113,12 @@ export interface IssuedInvoice {
     readonly variantSmartId: number | null;
     /** Кто выдал счёт (пользователь Битрикса). */
     readonly userId: number | null;
+    /**
+     * Менеджер, чьё имя в счёте: ответственный сделки. У строк до 23.12 и у
+     * счетов старых фронтов пусто; менеджером счёта тогда считается `userId`
+     * (см. `invoiceManagerId`).
+     */
+    readonly managerUserId: number | null;
     readonly providerRqId: number;
     readonly providerName: string | null;
     readonly providerInn: string | null;

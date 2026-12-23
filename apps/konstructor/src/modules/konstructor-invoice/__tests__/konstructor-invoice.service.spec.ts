@@ -54,6 +54,7 @@ const stored = (patch: Partial<IssuedInvoice> = {}): IssuedInvoice => ({
     paidAt: null,
     paidSum: null,
     userId: null,
+    managerUserId: null,
     fingerprint: null,
     version: 1,
     supersededAt: null,
@@ -324,6 +325,38 @@ describe('KonstructorInvoiceService', () => {
                 diskFileId: 41,
             });
             expect(calls[1][0].variantSmartId).toBeNull();
+        });
+
+        it('менеджер из подписи счёта пишется рядом с тем, кто выставил; нет его — null', async () => {
+            repository.findPortalId.mockResolvedValue(refs.portalId);
+            providers.findById.mockResolvedValue({
+                id: refs.providerRqId,
+                fullname: refs.providerName,
+                inn: refs.providerInn,
+            });
+            repository.saveIssued.mockResolvedValue(written(stored()));
+
+            await service.registerIssuedEvent({
+                ...event,
+                managerUserId: 501,
+                invoices: [draft('112-551')],
+            });
+            await service.registerIssuedEvent({
+                ...event,
+                invoices: [draft('112-550')],
+            });
+
+            const calls = repository.saveIssued.mock.calls as Array<
+                [{ userId: number | null; managerUserId: number | null }]
+            >;
+            expect(calls[0][0]).toMatchObject({
+                userId: 7,
+                managerUserId: 501,
+            });
+            expect(calls[1][0]).toMatchObject({
+                userId: 7,
+                managerUserId: null,
+            });
         });
 
         it('на портале «Счета и оплаты из 1С» выключены — журнал не пишется', async () => {

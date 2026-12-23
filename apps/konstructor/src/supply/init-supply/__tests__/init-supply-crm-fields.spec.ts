@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { BitrixService } from '@lib/bitrix';
 import { PortalModel } from '@lib/portal-lib/portal/services/portal.model';
 import { InitSupplyDto } from '../dto/init-supply.dto';
@@ -47,5 +48,82 @@ describe('InitSupplyRpaCrmFieldsService: поле контактов заявк�
         const fields = await service.get(dtoOf(), portalModel, bitrix, []);
 
         expect(fields[CONTACTS_FIELD as never]).toEqual([]);
+    });
+});
+
+describe('InitSupplyRpaCrmFieldsService: менеджеры заявки', () => {
+    const service = new InitSupplyRpaCrmFieldsService();
+
+    beforeEach(() => {
+        jest.spyOn(Logger.prototype, 'warn').mockImplementation(
+            () => undefined,
+        );
+    });
+    afterEach(() => jest.restoreAllMocks());
+
+    const bitrixWithDeal = (get: jest.Mock) =>
+        ({
+            lead: { all: jest.fn().mockResolvedValue([]) },
+            deal: { get },
+        }) as unknown as BitrixService;
+
+    it('менеджер ОП — ответственный сделки, из которой запущена заявка', async () => {
+        const get = jest
+            .fn()
+            .mockResolvedValue({
+                result: { ID: '35018', ASSIGNED_BY_ID: '501' },
+            });
+
+        const fields = await service.get(
+            dtoOf(),
+            portalModel,
+            bitrixWithDeal(get),
+        );
+
+        expect(get).toHaveBeenCalledWith(35018, ['ID', 'ASSIGNED_BY_ID']);
+        expect(fields['UF_manager_op' as never]).toBe(501);
+    });
+
+    it('менеджера ОС конструктор не заполняет: поля нет в запросе', async () => {
+        const get = jest
+            .fn()
+            .mockResolvedValue({ result: { ASSIGNED_BY_ID: '501' } });
+
+        const fields = await service.get(
+            dtoOf(),
+            portalModel,
+            bitrixWithDeal(get),
+        );
+
+        expect(fields).not.toHaveProperty('UF_manager_os');
+    });
+
+    it('без сделки менеджер ОП — открывший конструктор, сделку не читаем', async () => {
+        const get = jest.fn();
+
+        const fields = await service.get(
+            Object.assign(dtoOf(), { dealId: null }),
+            portalModel,
+            bitrixWithDeal(get),
+        );
+
+        expect(get).not.toHaveBeenCalled();
+        expect(fields['UF_manager_op' as never]).toBe(12);
+    });
+
+    it('сделка не прочиталась или без ответственного — открывший конструктор', async () => {
+        const failed = await service.get(
+            dtoOf(),
+            portalModel,
+            bitrixWithDeal(jest.fn().mockRejectedValue(new Error('timeout'))),
+        );
+        const empty = await service.get(
+            dtoOf(),
+            portalModel,
+            bitrixWithDeal(jest.fn().mockResolvedValue({ result: {} })),
+        );
+
+        expect(failed['UF_manager_op' as never]).toBe(12);
+        expect(empty['UF_manager_op' as never]).toBe(12);
     });
 });

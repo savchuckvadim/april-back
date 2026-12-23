@@ -23,6 +23,7 @@ const row = (patch: Partial<KonstructorInvoice> = {}): KonstructorInvoice =>
         dealId: 220625,
         variantSmartId: 512,
         userId: 1,
+        managerUserId: null,
         providerRqId: BigInt(15),
         providerName: 'ООО фирма «Апрель»',
         providerInn: '2626006843',
@@ -196,6 +197,55 @@ describe('KonstructorInvoicePrismaRepository', () => {
                 prisma.onecPaymentAllocation.findMany,
             ).not.toHaveBeenCalled();
             expect(prisma.onecPayment.findMany).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('менеджер счёта', () => {
+        it('новый номер: менеджер из подписи пишется рядом с тем, кто выставил', async () => {
+            prisma.konstructorInvoice.findMany.mockResolvedValue([]);
+            prisma.konstructorInvoice.create.mockResolvedValue(
+                row({ managerUserId: 501 }),
+            );
+
+            const result = await repository.saveIssued(
+                input({ userId: 7, managerUserId: 501 }),
+            );
+
+            const [[args]] = prisma.konstructorInvoice.create.mock
+                .calls as Array<[{ data: Record<string, unknown> }]>;
+            expect(args.data).toMatchObject({
+                userId: 7,
+                managerUserId: 501,
+            });
+            expect(result.invoice.managerUserId).toBe(501);
+        });
+
+        it('менеджер не пришёл: в колонке null', async () => {
+            prisma.konstructorInvoice.findMany.mockResolvedValue([]);
+            prisma.konstructorInvoice.create.mockResolvedValue(row());
+
+            await repository.saveIssued(input({ userId: 7 }));
+
+            const [[args]] = prisma.konstructorInvoice.create.mock
+                .calls as Array<[{ data: Record<string, unknown> }]>;
+            expect(args.data).toMatchObject({
+                userId: 7,
+                managerUserId: null,
+            });
+        });
+
+        it('повтор того же состава обновляет менеджера вместе со снимком', async () => {
+            prisma.konstructorInvoice.findMany.mockResolvedValue([row()]);
+            prisma.konstructorInvoice.updateMany.mockResolvedValue({
+                count: 1,
+            });
+            prisma.konstructorInvoice.findUnique.mockResolvedValue(row());
+
+            await repository.saveIssued(input({ managerUserId: 501 }));
+
+            const [[args]] = prisma.konstructorInvoice.updateMany.mock
+                .calls as Array<[{ data: Record<string, unknown> }]>;
+            expect(args.data).toMatchObject({ managerUserId: 501 });
         });
     });
 

@@ -103,6 +103,19 @@ describe('InvoiceIssuedPublisherService', () => {
             );
         });
 
+        it('запрос КП с managerUserId: менеджер счёта в событии рядом с автором', () => {
+            const { service, emit } = make();
+
+            service.emitIssued({ ...SOURCE, managerUserId: 501 }, [invoice()], {
+                links: [],
+            });
+
+            expect(emit).toHaveBeenCalledWith(
+                KONSTRUCTOR_INVOICES_ISSUED,
+                expect.objectContaining({ userId: 5, managerUserId: 501 }),
+            );
+        });
+
         it('без EventEmitter2 (админка) молчит', () => {
             const { service } = make(false);
 
