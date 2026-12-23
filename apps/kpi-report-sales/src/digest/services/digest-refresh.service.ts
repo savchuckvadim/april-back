@@ -31,6 +31,7 @@ import {
 } from '../lib/digest-refresh-state.util';
 import { isDigestRecountAfter } from '../lib/digest-recount-stamp.util';
 import { DigestUseCase } from '../use-cases/digest.use-case';
+import { KpiTaskStoreSource } from '../../task-store/source';
 import { DigestBuildLockService } from './digest-build-lock.service';
 import { DigestRefreshSettingsReader } from './digest-refresh-settings.reader';
 import { DigestTasksSettingsReader } from './digest-tasks-settings.reader';
@@ -64,6 +65,7 @@ export class DigestRefreshService {
         private readonly buildLocks: DigestBuildLockService,
         private readonly lane: PortalBackgroundLaneService,
         private readonly topUps: DayStoreTopUpRegistry,
+        private readonly taskStore: KpiTaskStoreSource,
     ) {}
 
     /**
@@ -201,6 +203,7 @@ export class DigestRefreshService {
                     this.tasksSettings,
                     this.dayStore,
                     this.buildLocks,
+                    this.taskStore,
                 );
                 await useCase.refreshToday({
                     date,

@@ -846,6 +846,35 @@ exports.Prisma.KpiPlanOverrideScalarFieldEnum = {
   updatedBy: 'updatedBy'
 };
 
+exports.Prisma.KpiTaskFactScalarFieldEnum = {
+  id: 'id',
+  portalId: 'portalId',
+  taskId: 'taskId',
+  groupId: 'groupId',
+  responsibleId: 'responsibleId',
+  status: 'status',
+  taskCreatedAt: 'taskCreatedAt',
+  deadlineAt: 'deadlineAt',
+  closedAt: 'closedAt',
+  changedAt: 'changedAt',
+  syncedAt: 'syncedAt'
+};
+
+exports.Prisma.KpiTaskSyncScalarFieldEnum = {
+  id: 'id',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt',
+  portalId: 'portalId',
+  groupId: 'groupId',
+  cursorChangedAt: 'cursorChangedAt',
+  fullLoadedAt: 'fullLoadedAt',
+  openReloadedAt: 'openReloadedAt',
+  deltaAt: 'deltaAt',
+  status: 'status',
+  rowsCount: 'rowsCount',
+  error: 'error'
+};
+
 exports.Prisma.PortalUserScalarFieldEnum = {
   id: 'id',
   portalId: 'portalId',
@@ -2712,6 +2741,16 @@ exports.Prisma.KpiPlanOverrideOrderByRelevanceFieldEnum = {
   comment: 'comment'
 };
 
+exports.Prisma.KpiTaskFactOrderByRelevanceFieldEnum = {
+  id: 'id'
+};
+
+exports.Prisma.KpiTaskSyncOrderByRelevanceFieldEnum = {
+  id: 'id',
+  status: 'status',
+  error: 'error'
+};
+
 exports.Prisma.PortalUserOrderByRelevanceFieldEnum = {
   id: 'id',
   bitrixUserId: 'bitrixUserId',
@@ -3664,6 +3703,8 @@ exports.Prisma.ModelName = {
   KpiPlanNorm: 'KpiPlanNorm',
   KpiPlanDay: 'KpiPlanDay',
   KpiPlanOverride: 'KpiPlanOverride',
+  KpiTaskFact: 'KpiTaskFact',
+  KpiTaskSync: 'KpiTaskSync',
   PortalUser: 'PortalUser',
   TelegramBinding: 'TelegramBinding',
   SupportDialog: 'SupportDialog',

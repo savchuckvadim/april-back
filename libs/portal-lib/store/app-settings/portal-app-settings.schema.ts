@@ -56,6 +56,11 @@ import {
     REPORT_DAY_STORE_TOP_UP_INTERVAL,
 } from './lib/report-day-store.const';
 import {
+    REPORT_TASK_STORE_MODE,
+    REPORT_TASK_STORE_MODE_OPTIONS,
+    REPORT_TASK_STORE_REFRESH_INTERVAL,
+} from './lib/report-task-store.const';
+import {
     REPORT_SHEET_BACKFILL_DAYS_LIMITS,
     REPORT_SHEET_DEFAULTS,
 } from './lib/report-sheet.const';
@@ -1345,6 +1350,49 @@ export const PORTAL_APP_SETTINGS_SCHEMA = {
                 'отчёта и ночная).',
             type: 'number',
             default: REPORT_DAY_STORE_TOP_UP_INTERVAL.default,
+        }),
+        // Задачи группы обзвона в нашей базе (решения владельца 18.12 и
+        // 22.12.2026): только номера, сроки, даты и статусы — без названий
+        // и описаний. Загружают и читают воркер и расписание kpi-report-sales
+        // (apps/kpi-report-sales/src/task-store), состояние — админка.
+        reportTaskStoreMode: setting({
+            code: 'report_task_store_mode',
+            name: 'KPI-отчёт: задачи группы обзвона в базе April',
+            description:
+                'Выключено (по умолчанию) — задачи в базу не загружаются, ' +
+                '«Просрочено (задачи)» в отчёте, задачи дня в дайджесте и ' +
+                '«Просрочено на конец дня» для Google-таблицы считаются ' +
+                'перебором задач Битрикса, как раньше. «Сверка» — задачи ' +
+                'группы обзвона загружаются в базу (первая загрузка и полная ' +
+                'перечитка раз в неделю — ночью, каждую ночь — перечитка ' +
+                'открытых задач, днём — дочитка изменившихся), числа ' +
+                'считаются обоими способами, показываются числа из Битрикса, ' +
+                'а расхождения пишутся в журнал. «Числа из базы» — загрузка ' +
+                'как у «Сверки», а числа берутся из базы, когда она загружена ' +
+                'и свежая; не готова или сбой — из Битрикса, как раньше. В ' +
+                'базе только номера, сроки, даты и статусы задач — названий, ' +
+                'описаний и привязок к CRM там нет.',
+            type: 'string',
+            default: REPORT_TASK_STORE_MODE.off,
+            options: REPORT_TASK_STORE_MODE_OPTIONS,
+        }),
+        reportTaskStoreRefreshIntervalMin: setting({
+            code: 'report_task_store_refresh_interval_min',
+            name: 'Задачи в базе: как часто дочитывать в рабочее время и за час до начала, мин',
+            description:
+                'Работает, когда задачи группы обзвона загружаются в базу ' +
+                '(режим не «Выключено»). В рабочее время портала и за час до ' +
+                'его начала сервер сам дочитывает задачи, изменившиеся с ' +
+                'прошлой дочитки, не чаще, чем раз в указанное число минут, — ' +
+                'фоном, уступая запросам сотрудников. Чем реже, тем дольше ' +
+                'отчёт и дайджест дочитывают изменения сами при открытии. ' +
+                'Допустимо от ' +
+                `${REPORT_TASK_STORE_REFRESH_INTERVAL.min} до ` +
+                `${REPORT_TASK_STORE_REFRESH_INTERVAL.max}; по умолчанию ` +
+                `${REPORT_TASK_STORE_REFRESH_INTERVAL.default}. Пусто или ` +
+                'непонятное значение — по умолчанию.',
+            type: 'number',
+            default: REPORT_TASK_STORE_REFRESH_INTERVAL.default,
         }),
         // Запись KPI в Google-таблицу клиента (решение владельца 21.12.2026,
         // alfacentr: Дарья не заполняет свою таблицу руками). Пишем на НАШ

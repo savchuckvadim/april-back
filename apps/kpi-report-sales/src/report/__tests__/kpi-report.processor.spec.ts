@@ -68,6 +68,7 @@ const createProcessor = (recounting = false) => {
             }),
         ),
     };
+    const taskStore = { begin: jest.fn() };
     const processor = new SalesKpiReportQueueProcessor(
         ws as never,
         pbx as never,
@@ -76,6 +77,7 @@ const createProcessor = (recounting = false) => {
         dayStore as never,
         recounts as never,
         plans as never,
+        taskStore as never,
     );
     return {
         processor,
@@ -87,6 +89,7 @@ const createProcessor = (recounting = false) => {
         recounts,
         dayStoreChecks,
         dayStore,
+        taskStore,
     };
 };
 
@@ -260,7 +263,8 @@ describe('SalesKpiReportQueueProcessor (WS-события готовности)'
     });
 
     it('флаги вида отчёта из задачи уходят в use-case; без флагов — выключено', async () => {
-        const { processor, pbx, resultCache, dayStore } = createProcessor();
+        const { processor, pbx, resultCache, dayStore, taskStore } =
+            createProcessor();
         mockGenerateKpiReport.mockResolvedValue([]);
 
         await processor.handleReport(reportJob('2026-10-01', '2026-10-31'));
@@ -281,6 +285,7 @@ describe('SalesKpiReportQueueProcessor (WS-события готовности)'
                 clientTypeCommerceMerge: false,
             },
             dayStore,
+            taskStore,
         );
 
         const dueJob = reportJob('2026-10-01', '2026-10-31');
@@ -306,6 +311,7 @@ describe('SalesKpiReportQueueProcessor (WS-события готовности)'
                 clientTypeCommerceMerge: false,
             },
             dayStore,
+            taskStore,
         );
     });
 

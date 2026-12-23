@@ -296,6 +296,25 @@ describe('KpiTasksOverdueCache', () => {
         expect(cache.entries.size).toBe(0);
     });
 
+    it('lookup: прочитано — cached null; повтор из кэша — запись с моментом (для сверки shadow)', async () => {
+        const cache = memoryCache();
+        const first = await new KpiTasksOverdueCache(
+            cache as never,
+            target(),
+        ).lookup(() => read());
+        expect(first).toEqual({
+            counts: new Map([['1', 2]]),
+            cached: null,
+        });
+        const second = await new KpiTasksOverdueCache(
+            cache as never,
+            target(),
+        ).lookup(() => read());
+        expect(second.counts).toEqual(new Map([['1', 2]]));
+        expect(second.cached).not.toBeNull();
+        expect(typeof second.cached?.generatedAt).toBe('string');
+    });
+
     it('кэш недоступен — число читается, отчёт не падает', async () => {
         const cache = memoryCache();
         cache.getEnvelope.mockRejectedValueOnce(new Error('redis down'));

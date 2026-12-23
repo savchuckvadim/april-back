@@ -141,6 +141,28 @@ export const KPI_DIGEST_TASKS_PAGE_SIZE_MAX = 100;
 export const KPI_DIGEST_TASKS_BATCH_CONTEXT = 'дайджест: задачи дня' as const;
 export const KPI_DIGEST_TASK_HISTORY_BATCH_CONTEXT =
     'дайджест: история задач' as const;
+export const KPI_DIGEST_TASK_TEXTS_BATCH_CONTEXT =
+    'дайджест: названия задач за числом' as const;
+
+/**
+ * Названия и привязки CRM задач страницы списка за числом, когда задачи дня
+ * собраны из базы (тексты клиента в базе не храним): `tasks.task.list` по
+ * `ID: [...]` — до 50 номеров на команду, одной пачкой, интерактивом.
+ */
+export const KPI_DIGEST_TASK_TEXT_SELECT: readonly string[] = [
+    'ID',
+    'TITLE',
+    'UF_CRM_TASK',
+];
+export const KPI_DIGEST_TASK_TEXTS_CHUNK = 50;
+/** Кэш названий задач — только Redis, сутки. */
+export const KPI_DIGEST_TASK_TEXT_TTL_SECONDS = 24 * 60 * 60;
+/** Источник вызовов дочитки названий (журнал и тревоги). */
+export const KPI_DIGEST_TASK_TEXTS_CALL_SOURCE =
+    'kpi-digest:task-texts' as const;
+/** Название задачи, которую Битрикс не отдал (удалена, нет доступа). */
+export const digestTaskTitleFallback = (taskId: number): string =>
+    `Задача №${taskId}`;
 
 /** Предупреждения дайджеста (клиентский текст — без кодов). */
 export const KPI_DIGEST_TASKS_WARNINGS = {

@@ -56,6 +56,7 @@ import { AiRagAdminModule } from '@lib/ai-rag';
 import { SalesAiAnalyticsAdminModule } from '@lib/sales-ai-analytics';
 import { KpiDayStoreAdminModule } from '@lib/kpi-day-store';
 import { KpiSheetAdminModule } from '@lib/kpi-sheet';
+import { KpiTaskStoreAdminModule } from '@lib/kpi-task-store';
 import { AdminGarantPackageModule } from '@lib/garant/package';
 import { AdminGarantProfPriceModule } from '@lib/garant/price';
 // Легаси-контроллеры справочников Гаранта (`/region`, `/portal-region/*`,
@@ -179,6 +180,11 @@ import {
         // kpi-google-sheet, пишет воркер kpi-report-sales); только
         // SUPER_USER. Выкладывать вместе с kpi-report-sales.
         KpiSheetAdminModule,
+        // Хранилище задач группы обзвона: состояние загрузки, полная
+        // перечитка и перечитка открытых через свою очередь kpi-task-store;
+        // только SUPER_USER, перечитывает воркер kpi-report-sales.
+        // Выкладывать вместе с kpi-report-sales.
+        KpiTaskStoreAdminModule,
         // Гарант/портал: админ-контроллеры, вынесенные из сервисных модулей
         // (чтобы не протекали в Swagger konstructor).
         AdminGarantPackageModule,

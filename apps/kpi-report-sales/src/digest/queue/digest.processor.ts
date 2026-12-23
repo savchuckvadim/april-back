@@ -34,6 +34,7 @@ import { isDigestRefreshHealthy } from '../lib/digest-refresh-state.util';
 import { DigestRefreshSettingsReader } from '../services/digest-refresh-settings.reader';
 import { DigestTasksSettingsReader } from '../services/digest-tasks-settings.reader';
 import { DigestUseCase } from '../use-cases/digest.use-case';
+import { KpiTaskStoreSource } from '../../task-store/source';
 
 /**
  * Воркер дневного дайджеста (очередь SALES_KPI_REPORT, паттерн —
@@ -66,6 +67,7 @@ export class KpiDigestQueueProcessor {
         private readonly buildLocks: DigestBuildLockService,
         private readonly recounts: ReportRecountMarkService,
         private readonly refreshSettings: DigestRefreshSettingsReader,
+        private readonly taskStore: KpiTaskStoreSource,
     ) {}
 
     /**
@@ -138,6 +140,7 @@ export class KpiDigestQueueProcessor {
                 this.tasksSettings,
                 this.dayStore,
                 this.buildLocks,
+                this.taskStore,
             );
             const data = await useCase.generate(filters, {
                 forceRefresh,

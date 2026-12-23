@@ -215,6 +215,9 @@ export const KPI_REPORT_BITRIX_TIMEOUT_MS = 120_000;
 /** Источник вызовов чтения задач на пути хранилища (журнал и тревоги). */
 export const KPI_REPORT_TASKS_CALL_SOURCE = 'kpi-report:tasks-overdue' as const;
 
+/** Метка строк журнала расчёта отчёта («просрочки задач N мс (база|Битрикс)»). */
+export const KPI_REPORT_LOG_TAG = '[report]' as const;
+
 /** Ретраи job'ов отчёта: backoff больше окна восстановления лимитера. */
 export const KPI_JOB_ATTEMPTS = 2;
 export const KPI_JOB_BACKOFF_DELAY_MS = 30_000;

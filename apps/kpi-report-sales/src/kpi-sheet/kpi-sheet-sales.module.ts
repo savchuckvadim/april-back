@@ -10,6 +10,7 @@ import { DayStoreLoadModule } from '../day-store/day-store-load.module';
 import { PlanDaysModule } from '../plans/by-day/plan-days.module';
 import { PortalViewReaderModule } from '../portal-view/portal-view-reader.module';
 import { ReportModule } from '../report/report.module';
+import { KpiTaskStoreSourceModule } from '../task-store/source';
 import { KpiSheetOverdueScheduler } from './cron/kpi-sheet-overdue.scheduler';
 import { KpiSheetScheduler } from './cron/kpi-sheet.scheduler';
 import { KpiSheetQueueProcessor } from './queue/kpi-sheet.processor';
@@ -36,7 +37,9 @@ import { KpiSheetWriteService } from './services/kpi-sheet-write.service';
  * DayStoreLoadModule — дочитка сегодняшнего дня; PlanDaysModule — планы
  * по дням и конфиг планов; ReportModule — вид отчёта (его роуты
  * приложение публикует и так); PortalViewReaderModule — свои названия;
- * PortalWorkingHoursModule — рабочее время для сегодняшних строк.
+ * PortalWorkingHoursModule — рабочее время для сегодняшних строк;
+ * KpiTaskStoreSourceModule — «Просрочено на конец дня» из хранилища задач по
+ * режиму портала.
  *
  * ПОРЯДОК ВЫКЛАДКИ: kpi-report-sales и admin выкладываются вместе —
  * админка ставит джобы в новую очередь, выполняет их только этот воркер.
@@ -54,6 +57,7 @@ import { KpiSheetWriteService } from './services/kpi-sheet-write.service';
         ReportModule,
         PortalViewReaderModule,
         PortalWorkingHoursModule,
+        KpiTaskStoreSourceModule,
     ],
     providers: [
         KpiSheetContextReader,

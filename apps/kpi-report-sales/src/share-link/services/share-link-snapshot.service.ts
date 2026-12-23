@@ -7,6 +7,7 @@ import { CallingStatisticUseCase } from '../../report/use-cases/kpi-calling-stat
 import { ReportResultCacheService } from '../../report/cache/report-result-cache.service';
 import { EventTagTitlesReader, ReportViewSettingsReader } from '../../report';
 import { DayStoreReportSource } from '../../day-store/report-source/day-store-report.source';
+import { KpiTaskStoreSource } from '../../task-store/source';
 import { ClosedSalesUseCase } from '../../sales-finance/domain/use-cases/closed-sales.use-case';
 import { HotClientsUseCase } from '../../sales-finance/domain/use-cases/hot-clients.use-case';
 import { SalesFinanceCacheService } from '../../sales-finance/cache/sales-finance-cache.service';
@@ -58,6 +59,8 @@ export class ShareLinkSnapshotService {
         private readonly dayStore: DayStoreReportSource,
         /** Названия источников продажи в «Финансах» снимка. */
         private readonly tagTitles: EventTagTitlesReader,
+        /** «Просрочено (задачи)» из хранилища задач — как в отчёте. */
+        private readonly taskStore: KpiTaskStoreSource,
     ) {}
 
     /** Полная регенерация снимка + запись в кэш. */
@@ -81,6 +84,7 @@ export class ShareLinkSnapshotService {
             resultCache,
             await this.viewSettings.read(link.domain),
             this.dayStore,
+            this.taskStore,
         );
         const report = await reportUseCase.generateKpiReport(
             snapshot.reportFilters,

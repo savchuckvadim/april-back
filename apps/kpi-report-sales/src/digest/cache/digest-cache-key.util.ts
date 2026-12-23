@@ -58,6 +58,13 @@ export const buildDigestTaskHistoryKey = (
 ): string => `${V}:task-hist:${taskId}:${changedAt ?? 'none'}`;
 
 /**
+ * Название и привязки CRM задачи для списка за числом (задачи дня из базы —
+ * без текстов): только Redis, сутки; от дня не зависит.
+ */
+export const buildDigestTaskTextKey = (taskId: number): string =>
+    `${V}:task-text:${taskId}`;
+
+/**
  * Товарные строки сделки (названия товаров): id и момент DATE_MODIFY (мс) —
  * изменилась сделка — новый ключ; от дня не зависит.
  */

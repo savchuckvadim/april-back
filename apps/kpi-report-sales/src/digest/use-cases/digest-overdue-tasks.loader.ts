@@ -1,16 +1,13 @@
 import type { Logger } from '@nestjs/common';
-import {
-    buildReportUsersKey,
-    KpiTasksCounter,
-    type KpiTasksBitrix,
-} from '../../report';
+import { buildReportUsersKey, type KpiTasksBitrix } from '../../report';
+import type { KpiTaskStoreRunPort } from '../../task-store/source';
 import {
     buildDigestOverdueKey,
     buildDigestOverdueRosterKey,
 } from '../cache/digest-cache-key.util';
 import {
     KPI_DIGEST_CACHE_GROUPS,
-    KPI_DIGEST_OVERDUE_BATCH_CONTEXT,
+    KPI_DIGEST_SOURCES,
     KPI_DIGEST_OVERDUE_TTL_SECONDS,
 } from '../constants/digest.const';
 import type { DigestPartitionCacheService } from '../cache/digest-partition-cache.service';
@@ -20,6 +17,7 @@ import {
     type DigestExclusive,
 } from '../lib/digest-exclusive.util';
 import { isBuiltBefore } from '../lib/digest-built-at.util';
+import { DigestOverdueCounter } from './digest-overdue.counter';
 import type { DigestOverdueSnapshot } from '../types/digest-partition.type';
 import {
     toIsoDateOf,
@@ -47,9 +45,15 @@ export interface DigestOverduePortal {
  * перечитывает. Сборка — под замком «уже считается» по ключу снимка
  * (`exclusive`): одновременный расчёт с тем же составом ждёт соседа и берёт
  * снимок из кэша, с другим составом — читает свой; «Пересчитать» не ждёт.
- * НЕ Injectable: инстанс Битрикса — параметр конструктора.
+ * Хранилище задач (режим портала, `taskStore`): число — группировкой строк
+ * базы (не закрыта, срок раньше «сейчас», ответственные выборки), `shadow`
+ * — оба со сверкой. НЕ Injectable: инстанс Битрикса — параметр
+ * конструктора.
  */
 export class DigestOverdueTasksLoader {
+    /** Откуда взят последний снимок (строка «[digest]»); не считался — null. */
+    source: string | null = null;
+
     constructor(
         private readonly bitrix: KpiTasksBitrix,
         /** Портал читается только когда снимок действительно собирается. */
@@ -57,6 +61,8 @@ export class DigestOverdueTasksLoader {
         private readonly partitions: DigestPartitionCacheService,
         private readonly logger: Logger,
         private readonly exclusive: DigestExclusive = runDigestDirectly,
+        /** Счёт хранилища задач (режим портала); нет — только Битрикс. */
+        private readonly taskStore?: KpiTaskStoreRunPort,
     ) {}
 
     /**
@@ -115,6 +121,7 @@ export class DigestOverdueTasksLoader {
             )
             .catch(() => null);
         if (!roster?.covered) return null;
+        this.source = KPI_DIGEST_SOURCES.cache;
         const covered = new Set(roster.covered);
         const byUser: Record<string, number> = {};
         for (const id of userIds) {
@@ -156,9 +163,12 @@ export class DigestOverdueTasksLoader {
                 portal.domain,
                 key,
             );
-            return hit && !isBuiltBefore(hit.builtAt, options.freshSince)
-                ? hit
-                : null;
+            const fresh =
+                hit && !isBuiltBefore(hit.builtAt, options.freshSince)
+                    ? hit
+                    : null;
+            if (fresh) this.source = KPI_DIGEST_SOURCES.cache;
+            return fresh;
         };
         try {
             const fresh = await cachedOf();
@@ -215,7 +225,10 @@ export class DigestOverdueTasksLoader {
                       key,
                   );
         const hit = await cachedOf();
-        if (hit) return hit;
+        if (hit) {
+            this.source ??= KPI_DIGEST_SOURCES.cache;
+            return hit;
+        }
         return runDigestPart(this.exclusive, key, force, cachedOf, async () => {
             const snapshot = await this.read(portal, userIds, now);
             await this.partitions.set(
@@ -229,10 +242,7 @@ export class DigestOverdueTasksLoader {
         });
     }
 
-    /**
-     * Число открытых задач со сроком раньше «сейчас» — total команды на
-     * сотрудника (`KpiTasksCounter`), без выкачки самих задач.
-     */
+    /** Снимок: число открытых задач со сроком раньше «сейчас» по сотрудникам. */
     private async read(
         portal: DigestOverduePortal & { taskGroupId: number },
         userIds: readonly number[],
@@ -242,21 +252,12 @@ export class DigestOverdueTasksLoader {
         if (!userIds.length) {
             return { byUser, builtAt: now.toISOString() };
         }
-        const counts = await new KpiTasksCounter(this.bitrix).count(
-            {
-                domain: portal.domain,
-                departament: userIds.map(id => ({
-                    ID: String(id),
-                    NAME: '',
-                    LAST_NAME: '',
-                })),
-                groupId: portal.taskGroupId,
-                deadlineTo: now.toISOString(),
-                openOnly: true,
-            },
-            KPI_DIGEST_OVERDUE_BATCH_CONTEXT,
-        );
-        for (const [userId, count] of counts) {
+        const { value, source } = await new DigestOverdueCounter(
+            this.bitrix,
+            this.taskStore,
+        ).count(portal, userIds, now);
+        this.source = source;
+        for (const [userId, count] of value) {
             if (count > 0) byUser[userId] = count;
         }
         return { byUser, builtAt: now.toISOString() };

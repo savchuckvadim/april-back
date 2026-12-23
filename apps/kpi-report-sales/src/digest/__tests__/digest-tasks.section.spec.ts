@@ -192,7 +192,12 @@ describe('DigestTasksSection: задачи дня в дайджесте', () => 
         // Замер: мс «просрочено» и задач дня, счётчики задач из Битрикса.
         expect(result.timings).toEqual({
             overdueMs: expect.any(Number) as number,
-            tasks: { ms: expect.any(Number) as number, tasks: 0, history: 0 },
+            tasks: {
+                ms: expect.any(Number) as number,
+                tasks: 0,
+                history: 0,
+                source: 'Битрикс',
+            },
         });
     });
 });
