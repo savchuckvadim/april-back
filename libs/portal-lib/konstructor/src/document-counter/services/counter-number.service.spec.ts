@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/unbound-method */
+import { Logger } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { rq_counter } from 'generated/prisma';
 import { CounterNumberService } from './counter-number.service';
@@ -103,6 +104,75 @@ describe('CounterNumberService', () => {
             );
 
             expect(result).toBeNull();
+            expect(repo.incrementAndGet).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('номер счёта длиннее поля 1С', () => {
+        let warn: jest.SpyInstance;
+
+        beforeEach(() => {
+            warn = jest
+                .spyOn(Logger.prototype, 'warn')
+                .mockImplementation(() => undefined);
+        });
+
+        afterEach(() => jest.restoreAllMocks());
+
+        it('выдаётся без сокращения, владельцу warn с подсказкой', async () => {
+            repo.findPivot.mockResolvedValue(
+                buildPivot({ prefix: 'Г1', year: true }),
+            );
+            repo.incrementAndGet.mockResolvedValue(1000);
+
+            const result = await service.getNextNumberIfConfigured(
+                15,
+                CounterType.INVOICE,
+            );
+
+            expect(result).toMatch(/^Г1-1000-\d{4}$/);
+            expect(result).toHaveLength(12);
+            expect(warn).toHaveBeenCalledTimes(1);
+            const [[text]] = warn.mock.calls as Array<[string]>;
+            expect(text).toContain('Реквизиты 15: нумератор счетов выдал №');
+            expect(text).toContain('вмещает 11 знаков');
+        });
+
+        it('тот же длинный номер у getNextNumber (экран КП) — тоже warn', async () => {
+            repo.findPivot.mockResolvedValue(
+                buildPivot({ prefix: 'Г1', year: true }),
+            );
+            repo.incrementAndGet.mockResolvedValue(1000);
+
+            await service.getNextNumber(15, CounterType.INVOICE);
+
+            expect(warn).toHaveBeenCalledTimes(1);
+        });
+
+        it('номер счёта до 11 знаков и длинный номер коммерческого предложения — без warn', async () => {
+            repo.findPivot.mockResolvedValue(
+                buildPivot({ prefix: 'Г1', year: true }),
+            );
+            repo.incrementAndGet.mockResolvedValue(15);
+
+            await service.getNextNumberIfConfigured(15, CounterType.INVOICE);
+            repo.incrementAndGet.mockResolvedValue(1000);
+            await service.getNextNumber(15, CounterType.OFFER);
+
+            expect(warn).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('fallbackNumber', () => {
+        it('запасной номер тем же правилом, что getNextNumber без нумератора; счётчик не трогается', () => {
+            const plain = service.fallbackNumber(9999);
+            const short = service.fallbackNumber(9999, 9);
+
+            expect(plain.startsWith('9999')).toBe(true);
+            expect(plain.length).toBeLessThanOrEqual(11);
+            expect(short.startsWith('9999')).toBe(true);
+            expect(short.length).toBeLessThanOrEqual(9);
+            expect(repo.findPivot).not.toHaveBeenCalled();
             expect(repo.incrementAndGet).not.toHaveBeenCalled();
         });
     });

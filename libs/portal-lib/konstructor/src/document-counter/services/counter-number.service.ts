@@ -1,14 +1,18 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
+import type { rq_counter } from 'generated/prisma';
 import { CounterRepository } from '../repository/counter.repository';
 import { CounterType } from '../lib/counter-type.enum';
 import {
     formatDocumentNumber,
     fallbackDocumentNumber,
     nextCounterValue,
+    ONEC_DOCUMENT_NUMBER_MAX_LENGTH,
 } from '../lib/counter-format.util';
 
 @Injectable()
 export class CounterNumberService {
+    private readonly logger = new Logger(CounterNumberService.name);
+
     constructor(private readonly repo: CounterRepository) {}
 
     /**
@@ -23,19 +27,13 @@ export class CounterNumberService {
             return fallbackDocumentNumber(rqId);
         }
 
-        const newCount = await this.repo.incrementAndGet(
-            pivot.rq_id,
-            pivot.counter_id,
-            pivot.size,
-        );
-
-        return formatDocumentNumber(pivot, newCount);
+        return this.issue(rqId, type, pivot);
     }
 
     /**
      * Следующий номер только у настроенного нумератора: у реквизитов нет
      * счётчика этого типа — `null` (вместо случайного запасного номера, как
-     * у `getNextNumber`). Нужен там, где выдать номер «из воздуха» нельзя.
+     * у `getNextNumber`). Вызывающий сам решает, чем заменить номер.
      */
     async getNextNumberIfConfigured(
         rqId: number,
@@ -45,12 +43,45 @@ export class CounterNumberService {
         if (!pivot) {
             return null;
         }
+        return this.issue(rqId, type, pivot);
+    }
+
+    /**
+     * Запасной номер тем же правилом, что `getNextNumber` без нумератора
+     * (`fallbackDocumentNumber`). `maxLength` — сколько знаков номеру можно
+     * занять (по умолчанию поле номера счёта 1С). Счётчик не трогается.
+     */
+    fallbackNumber(rqId: number, maxLength?: number): string {
+        return fallbackDocumentNumber(rqId, maxLength);
+    }
+
+    /**
+     * Шаг счётчика в транзакции и номер по формату связи. Номер счёта длиннее
+     * поля 1С выдаётся как есть (обрезанный номер разошёлся бы с журналом и
+     * документом), владельцу уходит warn с подсказкой, что поправить.
+     */
+    private async issue(
+        rqId: number,
+        type: CounterType,
+        pivot: rq_counter,
+    ): Promise<string> {
         const newCount = await this.repo.incrementAndGet(
             pivot.rq_id,
             pivot.counter_id,
             pivot.size,
         );
-        return formatDocumentNumber(pivot, newCount);
+        const number = formatDocumentNumber(pivot, newCount);
+        if (
+            type === CounterType.INVOICE &&
+            number.length > ONEC_DOCUMENT_NUMBER_MAX_LENGTH
+        ) {
+            this.logger.warn(
+                `Реквизиты ${rqId}: нумератор счетов выдал № ${number} длиной ${number.length} знаков. ` +
+                    `В 1С номер счёта вмещает ${ONEC_DOCUMENT_NUMBER_MAX_LENGTH} знаков: номер выдан без сокращения, бухгалтер не введёт его целиком. ` +
+                    'Укоротите префикс или постфикс нумератора либо уберите из него день, месяц или год (админка, нумераторы реквизитов)',
+            );
+        }
+        return number;
     }
 
     /**

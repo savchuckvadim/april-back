@@ -1,4 +1,5 @@
 import type {
+    AllocatedInvoiceNumber,
     InvoiceNumberDecision,
     InvoiceNumberRequest,
 } from '../../services/invoice-number-guard.service';
@@ -21,7 +22,9 @@ export const makeNumberGuardMock = (decision?: InvoiceNumberDecision) => ({
     decide: jest.fn((request: InvoiceNumberRequest) =>
         Promise.resolve(decision ?? keepNumberDecision(request)),
     ),
-    allocate: jest.fn(() => Promise.resolve<string | null>(null)),
+    allocate: jest.fn(() =>
+        Promise.resolve<AllocatedInvoiceNumber | null>(null),
+    ),
     writeDealNumber: jest.fn(() =>
         Promise.resolve({ written: true, reason: 'записано' }),
     ),
