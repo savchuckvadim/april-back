@@ -7,6 +7,8 @@ import {
 } from '../constants/day-store-gate.const';
 import { DAY_STORE_LOG_TAG } from '../constants/day-store.const';
 import { DayStoreScheduledTopUpService } from '../services/day-store-scheduled-top-up.service';
+import { KPI_WORK } from '../../shared/constants/kpi-work.const';
+import { KpiCallSource } from '../../shared/lib/kpi-call-source.decorator';
 
 /**
  * Тик дочитки по расписанию — раз в минуту; кто из порталов и когда
@@ -23,6 +25,7 @@ export class DayStoreTopUpScheduler {
 
     @CronOncePerCluster(DAY_STORE_TOP_UP_CRON_NAME)
     @Cron(DAY_STORE_TOP_UP_CRON, { name: DAY_STORE_TOP_UP_CRON_NAME })
+    @KpiCallSource(KPI_WORK.dayStoreTopUp)
     async tick(): Promise<void> {
         if (this.running) return;
         this.running = true;

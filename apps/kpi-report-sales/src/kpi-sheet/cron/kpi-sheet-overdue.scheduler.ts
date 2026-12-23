@@ -29,6 +29,8 @@ import {
     KPI_SHEET_OVERDUE_CRON_NAME,
     KPI_SHEET_OVERDUE_SLOT,
 } from '../constants/kpi-sheet-app.const';
+import { KPI_WORK } from '../../shared/constants/kpi-work.const';
+import { KpiCallSource } from '../../shared/lib/kpi-call-source.decorator';
 
 /** Ежечасный тик на минуте слота снимка (:50). */
 export const KPI_SHEET_OVERDUE_CRON = hourlyTickCron(KPI_SHEET_OVERDUE_SLOT);
@@ -60,6 +62,7 @@ export class KpiSheetOverdueScheduler {
 
     @CronOncePerCluster(KPI_SHEET_OVERDUE_CRON_NAME)
     @Cron(KPI_SHEET_OVERDUE_CRON, { name: KPI_SHEET_OVERDUE_CRON_NAME })
+    @KpiCallSource(KPI_WORK.kpiSheetOverdue)
     async tick(): Promise<void> {
         await this.dispatchAll();
     }

@@ -8,6 +8,8 @@ import type {
 import { JobNames } from '@/modules/queue/constants/job-names.enum';
 import { QueueNames } from '@/modules/queue/constants/queue-names.enum';
 import { OwnerReportExportUseCase } from '../domain/use-cases/owner-report-export.use-case';
+import { KPI_WORK } from '../../shared/constants/kpi-work.const';
+import { KpiCallSource } from '../../shared/lib/kpi-call-source.decorator';
 
 /**
  * Воркер выгрузки PDF отчёта собственнику для админки на общей очереди
@@ -21,6 +23,7 @@ export class OwnerReportExportProcessor {
     constructor(private readonly exportUseCase: OwnerReportExportUseCase) {}
 
     @Process(JobNames.SALES_AI_ANALYTICS_OWNER_REPORT_EXPORT)
+    @KpiCallSource(KPI_WORK.aiOwnerReportExport)
     async handle(
         job: Job<OwnerReportExportJobData>,
     ): Promise<OwnerReportExportState> {

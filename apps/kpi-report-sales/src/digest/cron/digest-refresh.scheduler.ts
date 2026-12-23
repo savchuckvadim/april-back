@@ -2,11 +2,14 @@ import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { CronOncePerCluster } from '@lib/core/schedule';
 import {
+    KPI_DIGEST_REFRESH_CALL_OPERATION,
+    KPI_DIGEST_REFRESH_CALL_SOURCE,
     KPI_DIGEST_REFRESH_CRON,
     KPI_DIGEST_REFRESH_CRON_NAME,
 } from '../constants/digest-refresh.const';
 import { KPI_DIGEST_LOG_TAG } from '../constants/digest.const';
 import { DigestRefreshService } from '../services/digest-refresh.service';
+import { KpiCallSource } from '../../shared/lib/kpi-call-source.decorator';
 
 /**
  * Тик фонового обновления готовой копии дайджеста — раз в минуту; кто из
@@ -23,6 +26,12 @@ export class DigestRefreshScheduler {
 
     @CronOncePerCluster(KPI_DIGEST_REFRESH_CRON_NAME)
     @Cron(KPI_DIGEST_REFRESH_CRON, { name: KPI_DIGEST_REFRESH_CRON_NAME })
+    // Те же источник и описание, что у прохода внутри (DigestRefreshService):
+    // вложенный runAsCallSource берёт описание у внешнего контекста.
+    @KpiCallSource({
+        source: KPI_DIGEST_REFRESH_CALL_SOURCE,
+        operation: KPI_DIGEST_REFRESH_CALL_OPERATION,
+    })
     async tick(): Promise<void> {
         if (this.running) return;
         this.running = true;

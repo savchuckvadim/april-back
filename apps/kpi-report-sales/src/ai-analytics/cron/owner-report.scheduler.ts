@@ -21,6 +21,8 @@ import {
 } from '../owner-report/owner-report-delivery.types';
 import { dueLocalClock } from './local-hour.util';
 import { CronOncePerCluster } from '@lib/core/schedule';
+import { KPI_WORK } from '../../shared/constants/kpi-work.const';
+import { KpiCallSource } from '../../shared/lib/kpi-call-source.decorator';
 
 /** Слот выпуска: 09:05 по TZ портала во второй рабочий день месяца. */
 export const OWNER_REPORT_RELEASE_SLOT: AiLocalSlot = { hour: 9, minute: 5 };
@@ -47,6 +49,7 @@ export class OwnerReportScheduler {
 
     @CronOncePerCluster('owner-report')
     @Cron(hourlyTickCron(OWNER_REPORT_RELEASE_SLOT))
+    @KpiCallSource(KPI_WORK.ownerReportRelease)
     async tick(): Promise<void> {
         await this.dispatchAll();
     }

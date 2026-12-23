@@ -9,6 +9,8 @@ import {
 import { PLAN_MIRROR_JOB_KIND } from '../constants/plan-mirror.const';
 import { PlanMirrorQueue } from '../services/plan-mirror.queue';
 import { PlansByDayReader } from '../services/plans-by-day.reader';
+import { KPI_WORK } from '../../../shared/constants/kpi-work.const';
+import { KpiCallSource } from '../../../shared/lib/kpi-call-source.decorator';
 
 const messageOf = (error: unknown): string =>
     error instanceof Error ? error.message : String(error);
@@ -32,6 +34,7 @@ export class PlanMirrorScheduler {
 
     @CronOncePerCluster(PLAN_MIRROR_CRON_NAME)
     @Cron(PLAN_MIRROR_NIGHTLY_CRON, { name: PLAN_MIRROR_CRON_NAME })
+    @KpiCallSource(KPI_WORK.planMirrorNightly)
     async tick(): Promise<void> {
         await this.dispatchAll();
     }
