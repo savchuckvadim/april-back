@@ -1,0 +1,86 @@
+# next.april-app.ru — все клиентские фронты на одном домене, каждый под своим префиксом.
+# Внутри server{}; обёртку (listen, server_name, ssl, client_max_body_size) пишет render.sh.
+# Правила location перенесены из прежнего конфига сервера без изменений.
+#
+#   /, /kpi-sales/  -> kpi-sales      5034  без basePath
+#   /sales          -> event-sales    5031  basePath /sales
+#   /service        -> event-service  5038  basePath /service
+#   /konstructor    -> konstructor    5035  basePath /konstructor
+#   /kpi-service    -> kpi-service    5037  basePath /kpi-service
+#
+# Правила для приложений с basePath:
+#  - префикс НЕ режем: корень домена занят kpi-sales, туда ушли бы /_next/* и навигация;
+#  - `/<префикс>` проксируем: редирект на `/<префикс>/` даёт петлю с Next (уже ронял прод);
+#  - POST на страницу -> 303 GET: Bitrix открывает обработчик POST-ом, page.tsx отвечает 405.
+#    Тело теряется, это безопасно: auth и placement приложения берут из BX24-фрейма;
+#  - /<префикс>/api/ вне этого правила: route-хендлерам нужен настоящий POST.
+#    Появятся Server Actions — правило их сломает.
+
+# Общее для приложений с basePath (заголовки и повторы на соседей — из общего набора).
+include /opt/april/nginx/proxy.inc;
+proxy_read_timeout 300s;
+proxy_send_timeout 300s;
+
+# ─── event-sales ───
+location ^~ /sales/api/ {
+    proxy_pass http://april_p5031;
+}
+location ~ ^/sales(/|$) {
+    absolute_redirect off;
+    if ($request_method = POST) { return 303 $request_uri; }
+    proxy_pass http://april_p5031;
+}
+
+# ─── event-service ───
+location ^~ /service/api/ {
+    proxy_pass http://april_p5038;
+}
+location ~ ^/service(/|$) {
+    absolute_redirect off;
+    if ($request_method = POST) { return 303 $request_uri; }
+    proxy_pass http://april_p5038;
+}
+
+# ─── konstructor (открывается из сделки и из компании; публичная ссылка: /konstructor/p/<token>) ───
+location ^~ /konstructor/api/ {
+    proxy_pass http://april_p5035;
+}
+location ~ ^/konstructor(/|$) {
+    absolute_redirect off;
+    if ($request_method = POST) { return 303 $request_uri; }
+    proxy_pass http://april_p5035;
+}
+
+# ─── kpi-service (обработчик в Bitrix: /kpi-service/report/kpi) ───
+location ^~ /kpi-service/api/ {
+    proxy_pass http://april_p5037;
+}
+location ~ ^/kpi-service(/|$) {
+    absolute_redirect off;
+    if ($request_method = POST) { return 303 $request_uri; }
+    proxy_pass http://april_p5037;
+}
+
+# ─── kpi-sales: /kpi-sales и / ───
+# НЕ ТРОГАТЬ — поведение как в рабочем проде. 60s вместо 300s уровня server.
+# Приложение без basePath, поэтому префикс режем. Правило 303 накрывает и route-хендлеры
+# под /kpi-sales/ — оставлено по решению.
+
+location /kpi-sales/ {
+    if ($request_method = POST) {
+        return 303 /kpi-sales/report;
+    }
+
+    proxy_pass http://april_p5034;  # внутренний контейнер Nginx
+    proxy_read_timeout 60s;
+    proxy_send_timeout 60s;
+
+    # Удалить /kpi-sales префикс при проксировании
+    rewrite ^/kpi-sales(/.*)$ $1 break;
+}
+
+location / {
+    proxy_pass http://april_p5034/;  # внутренний контейнер Nginx
+    proxy_read_timeout 60s;
+    proxy_send_timeout 60s;
+}

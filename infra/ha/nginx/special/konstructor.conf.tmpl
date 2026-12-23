@@ -1,0 +1,18 @@
+# konstructor.april-app.ru — фронт конструктора КП. Внутри server{}; обёртку (listen, server_name,
+# ssl, client_max_body_size) пишет render.sh. Правила перенесены из прежнего конфига сервера без изменений.
+include /opt/april/nginx/proxy.inc;
+
+location / {
+    proxy_pass http://april_p5035/;
+}
+
+location /bitrix/ {
+    if ($request_method = POST) {
+        return 303 /bitrix;
+    }
+
+    proxy_pass http://april_p5035/;  # внутренний контейнер Nginx
+
+    # Удалить /bitrix префикс при проксировании
+    rewrite ^/bitrix(/.*)$ $1 break;
+}

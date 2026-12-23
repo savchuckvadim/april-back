@@ -6,6 +6,9 @@
 #   deploy-back.sh <тег образов> admin event-sales
 #
 # Тег — полный sha коммита: образы с ним собирает обычная выкладка. Откат — тот же скрипт с прошлым тегом.
+# Обычная выкладка собирает для коммита только изменённые приложения. Поэтому all обновляет те, для кого
+# образ с этим тегом есть; остальные остаются на своей версии — как на проде.
+# Первый запуск на пустом узле: deploy-back.sh latest all — последняя собранная версия каждого приложения.
 # Узел ничего не собирает и репозиторий не скачивает: файлы infra кладёт выкладка или provision.sh.
 #
 # Настройки узла лежат ВНЕ каталога infra (его целиком заменяет выкладка):
@@ -47,12 +50,54 @@ clean_images() {
 }
 
 # Приложения — сервисы с нашими образами (ghcr.io/…/april-*); остальное в файле — инфраструктура
-ALL_APPS="$(compose config --format json | jq -r '.services | to_entries[] | select((.value.image // "") | test("/april-")) | .key' | sort | tr '\n' ' ')"
+CONFIG_JSON="$(compose config --format json)"
+ALL_APPS="$(jq -r '.services | to_entries[] | select((.value.image // "") | test("/april-")) | .key' <<<"$CONFIG_JSON" | sort | tr '\n' ' ')"
 [ -n "$ALL_APPS" ] || die "не удалось прочитать список приложений из compose"
-if [ "$1" = all ]; then APPS="$ALL_APPS"; else APPS="$*"; fi
+if [ "$1" = all ]; then ASKED_ALL=1; APPS="$ALL_APPS"; else ASKED_ALL=0; APPS="$*"; fi
 for app in $APPS; do
     case " $ALL_APPS " in *" $app "*) ;; *) die "нет приложения «$app». Есть: $ALL_APPS" ;; esac
 done
+
+# Образы с частным доступом: логин только если выкладка передала токен
+if [ -n "${GHCR_PAT:-}" ] && [ -n "${GHCR_USER:-}" ]; then
+    printf '%s' "$GHCR_PAT" | docker login ghcr.io -u "$GHCR_USER" --password-stdin >/dev/null
+fi
+
+# Есть ли образы с этим тегом — проверяем ДО любых изменений на узле. Обычная выкладка собирает
+# для коммита только изменённые приложения, поэтому образ с тегом коммита есть не у всех:
+#   приложение названо явно, образа нет                — ошибка;
+#   all, образа нет, приложение на узле уже есть       — пропускаем, оно остаётся на своей версии (как на проде);
+#   all, образа нет и приложения на узле ещё нет       — ошибка: первый раз ставится с тегом latest.
+image_of() { jq -r --arg svc "$1" '.services[$svc].image' <<<"$CONFIG_JSON"; }
+# 0 — образ есть, 1 — такого тега нет, 2 — реестр не ответил или не пустил
+probe_image() {
+    local out
+    if out="$(docker manifest inspect "$1" 2>&1 >/dev/null)"; then return 0; fi
+    case "$out" in
+        *"manifest unknown"*|*"no such manifest"*) return 1 ;;
+        *) printf '%s\n' "$out" >&2; return 2 ;;
+    esac
+}
+if [ "$TAG" != latest ]; then
+    READY="" SKIPPED="" ABSENT=""
+    for app in $APPS; do
+        rc=0
+        probe_image "$(image_of "$app")" || rc=$?
+        if [ "$rc" = 0 ]; then
+            READY="$READY $app"
+        elif [ "$rc" = 1 ] && [ "$ASKED_ALL" = 1 ] && docker inspect "app-$app" >/dev/null 2>&1; then
+            SKIPPED="$SKIPPED $app"
+        elif [ "$rc" = 1 ]; then
+            ABSENT="$ABSENT $app"
+        else
+            die "реестр образов не ответил на проверку «$app» (причина выше) — на узле ничего не изменено"
+        fi
+    done
+    [ -z "$ABSENT" ] || die "нет образа с тегом $TAG:$ABSENT. Обычная выкладка собирает только изменённые приложения. На узле ничего не изменено. Что делать: указать коммит, в котором приложение собиралось, или поставить последнюю собранную версию: $0 latest$ABSENT"
+    [ -n "$READY" ] || die "для коммита $TAG обычная выкладка не собрала ни одного приложения — обновлять нечего, на узле ничего не изменено"
+    [ -z "$SKIPPED" ] || log "образа с этим тегом нет, остаются на своей версии:$SKIPPED"
+    APPS="${READY# }"
+fi
 
 wait_healthy() {
     local svc="$1" cname="app-$1" elapsed=0 status health
@@ -81,11 +126,6 @@ clean_images
 # Redis, Prometheus и Grafana на узле не запускаются (compose.ha.yml): Redis кластерный, мониторинг — на своём сервере
 compose up -d gotenberg clickhouse node-exporter
 compose up -d cadvisor || log "cadvisor не поднялся — метрик по контейнерам с этого узла не будет"
-
-# Образы с частным доступом: логин только если выкладка передала токен
-if [ -n "${GHCR_PAT:-}" ] && [ -n "${GHCR_USER:-}" ]; then
-    printf '%s' "$GHCR_PAT" | docker login ghcr.io -u "$GHCR_USER" --password-stdin >/dev/null
-fi
 
 for app in $APPS; do
     started=$(date +%s)

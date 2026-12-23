@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Поставить nginx и сертификаты на узел. Запускается на узле от root: infra/ha/nginx/install.sh
+# Поставить nginx и сертификаты на узел. Запускается на узле от root: bash infra/ha/nginx/install.sh
 # Повторный запуск безопасен: каждый шаг сначала проверяет, сделан ли он.
 #
-# Порядок: ставим nginx → ждём, пока вы заполните /opt/april/nginx/{domains,yandex.env,ключ}
+# Порядок: ставим nginx → раскладываем таблицы и общие правила, ждём, пока вы заполните /opt/april/nginx/{yandex.env, ключ}
 # → пишем конфиг только с портом 80 → выпускаем сертификат → пишем полный конфиг с https
 # → ставим ночной таймер продления. Если файлов нет — подскажет, что заполнить, и остановится.
 set -euo pipefail
@@ -19,17 +19,38 @@ install -d -m 755 "$APRIL_NGINX_DIR"
 install -d -m 700 "$CERT_DIR"
 echo "nginx: $(nginx -v 2>&1)"
 
+log "таблицы, шаблоны и общие правила → $APRIL_NGINX_DIR"
+# Скрипты запускаются из этого каталога репозитория; на узел кладутся данные. Таблицы и шаблоны
+# из репозитория перезаписываются при каждом запуске (правда — в репозитории), лишние локальные файлы не удаляются.
+install -d -m 755 "$SITES_DIR" "$SPECIAL_DIR"
+for f in "$SELF_DIR"/sites/*.sites; do install -m 644 "$f" "$SITES_DIR/"; done
+for f in "$SELF_DIR"/special/*; do [ -f "$f" ] && install -m 644 "$f" "$SPECIAL_DIR/"; done
+install -m 644 "$SELF_DIR/proxy.inc" "$PROXY_INC"
+install -m 644 "$SELF_DIR/proxy-base.inc" "$PROXY_BASE_INC"
+if [ ! -f "$NODE_ENV" ]; then
+    cat > "$NODE_ENV" <<'EOT'
+# Настройки этого узла для nginx. Читает render.sh.
+# PEERS — адреса соседних узлов в закрытой сети через пробел, например: PEERS="10.10.0.1 10.10.0.3"
+# Пока приложение на этом узле перезапускается или упало, nginx отдаёт запрос соседу.
+# Пусто — соседей нет, при перезапуске приложения клиенты увидят ошибку.
+PEERS=
+EOT
+    chmod 644 "$NODE_ENV"
+    warn "создан $NODE_ENV с пустым PEERS — впишите адреса соседей и запустите render.sh"
+fi
+
 log "файлы узла в $APRIL_NGINX_DIR"
 missing=0
-[ -f "$DOMAINS_FILE" ] || { warn "нет $DOMAINS_FILE — скопировать $SELF_DIR/domains.example и заполнить"; missing=1; }
 if [ ! -f "$YANDEX_ENV" ]; then
     warn "нет $YANDEX_ENV — скопировать $SELF_DIR/yandex.env.example и заполнить (chmod 600), ключ сервисного аккаунта положить в yc-private.pem"
     missing=1
 fi
 [ "$missing" = 0 ] || die "заполните файлы выше и запустите install.sh ещё раз"
 
-"$SELF_DIR/render.sh"
-"$SELF_DIR/cert.sh" issue
+# Соседние скрипты зовём через bash, а не напрямую: каталог infra на узле каждый раз кладётся заново,
+# и бит исполнения у файла может не доехать — ночное продление тогда молча перестало бы работать
+bash "$SELF_DIR/render.sh"
+bash "$SELF_DIR/cert.sh" issue
 
 # Ночное продление. Узлы идут с разницей в 20 минут: три узла с одним набором имён не должны
 # одновременно писать проверочные записи _acme-challenge в одну зону DNS.
@@ -40,7 +61,7 @@ cat > /etc/systemd/system/april-cert-renew.service <<EOT
 Description=April: продлить сертификат nginx
 [Service]
 Type=oneshot
-ExecStart=$SELF_DIR/cert.sh renew
+ExecStart=/bin/bash $SELF_DIR/cert.sh renew
 EOT
 cat > /etc/systemd/system/april-cert-renew.timer <<EOT
 [Unit]
