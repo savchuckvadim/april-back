@@ -20,7 +20,8 @@ import { withRedisTimeout } from '../redis/redis-timeout';
  * снимает при закрытии: Prisma-расширению DI недоступен. Нет клиента —
  * подъём молча пропускается; Redis недоступен — подъём повторяется по
  * таймеру, чтение отдаёт null; Redis только для чтения (реплика зеркала) —
- * запись в него приостанавливается на 10 минут.
+ * запись в него приостанавливается на 10 минут, а отброшенный на паузе
+ * подъём делается один раз по её окончании.
  */
 
 /** Ключ версии: один на все порталы и все приложения. */
@@ -48,18 +49,24 @@ export const CATALOG_VERSION_REBUMP_MS = 4_000;
  */
 export const CATALOG_VERSION_BUMP_MIN_INTERVAL_MS = 100;
 
-/** Сколько раз повторять подъём, если Redis не принял его (≈10 минут). */
-export const CATALOG_VERSION_RETRY_LIMIT = 150;
-
 /** Сколько ждать версию при чтении, мс: дольше — дешевле собрать каталог из базы. */
 export const CATALOG_VERSION_READ_TIMEOUT_MS = 300;
 
 /**
  * Пауза записи в Redis после ответа READONLY, мс. Так отвечает реплика
- * (зеркало): писать в неё бесполезно, а без паузы каждый подъём и каждая
- * пересборка каталога давали бы предупреждение в лог.
+ * (зеркало, Redis в момент смены главного узла): писать в неё бесполезно,
+ * а без паузы каждый подъём и каждая пересборка каталога шли бы в Redis.
+ * Подъём, отброшенный на паузе, не теряется: по её окончании идёт один.
  */
 export const CATALOG_REDIS_READONLY_PAUSE_MS = 10 * 60 * 1000;
+
+/**
+ * Сколько раз повторять подъём, если Redis не принял его. Запас строго
+ * больше паузы записи (≈10 мин 4 с): Redis, недоступный дольше паузы,
+ * всё равно получит подъём, как только вернётся в эти пределы.
+ */
+export const CATALOG_VERSION_RETRY_LIMIT =
+    Math.ceil(CATALOG_REDIS_READONLY_PAUSE_MS / CATALOG_VERSION_REBUMP_MS) + 1;
 
 /** Команды Redis, которыми пользуется версия каталога. */
 export type CatalogVersionRedis = Pick<Redis, 'get' | 'set' | 'status'>;
@@ -76,6 +83,11 @@ let failedRebumps = 0;
 let lastWarnAt = 0;
 let lastBumpAt = Number.NEGATIVE_INFINITY;
 let writesPausedUntil = 0;
+let pauseEndTimer: NodeJS.Timeout | null = null;
+/** Подъём пришёлся на паузу записи: по её окончании нужен один */
+let droppedDuringPause = false;
+/** Предупреждение про READONLY уже было: постоянное зеркало пишет его один раз */
+let readonlyWarned = false;
 
 /**
  * Клиент Redis для подъёма версии. Регистрирует RedisService при создании.
@@ -91,10 +103,16 @@ export const registerCatalogVersionRedis = (
         clearTimeout(rebumpTimer);
         rebumpTimer = null;
     }
+    if (pauseEndTimer) {
+        clearTimeout(pauseEndTimer);
+        pauseEndTimer = null;
+    }
     failedRebumps = 0;
     lastWarnAt = 0;
     lastBumpAt = Number.NEGATIVE_INFINITY;
     writesPausedUntil = 0;
+    droppedDuringPause = false;
+    readonlyWarned = false;
 };
 
 /**
@@ -113,18 +131,21 @@ export const catalogRedisWritesPaused = (now: number = Date.now()): boolean =>
 
 /**
  * Разбор ошибки записи в Redis — для версии и для кэша каталога. READONLY —
- * одно предупреждение и пауза записи; остальное — предупреждение не чаще
- * раза в минуту.
+ * пауза записи; предупреждение об этом одно за жизнь клиента (постоянное
+ * зеркало дальше пишет в debug). Остальное — предупреждение не чаще раза в
+ * минуту.
  */
 export function noteCatalogRedisWriteError(error: unknown): void {
     const text = errorText(error);
-    if (text.includes('READONLY')) {
-        if (!catalogRedisWritesPaused()) {
-            logger.warn(
-                `Redis только для чтения (реплика): запись версии и кэша каталога приостановлена на ${CATALOG_REDIS_READONLY_PAUSE_MS / 60_000} мин`,
-            );
+    if (isReadonlyError(text)) {
+        const message = `Redis только для чтения (реплика): запись версии и кэша каталога приостановлена на ${CATALOG_REDIS_READONLY_PAUSE_MS / 60_000} мин`;
+        if (readonlyWarned) {
+            logger.debug(message);
+        } else {
+            readonlyWarned = true;
+            logger.warn(message);
         }
-        writesPausedUntil = Date.now() + CATALOG_REDIS_READONLY_PAUSE_MS;
+        pauseWrites();
         return;
     }
     const now = Date.now();
@@ -184,6 +205,28 @@ async function ensureToken(redis: CatalogVersionRedis): Promise<string | null> {
     return redis.get(CATALOG_VERSION_KEY);
 }
 
+/**
+ * Пауза записи с этого момента. По её окончании — один подъём, если на паузу
+ * пришёлся хоть один: каталог мог меняться, пока Redis не принимал запись.
+ */
+function pauseWrites(): void {
+    writesPausedUntil = Date.now() + CATALOG_REDIS_READONLY_PAUSE_MS;
+    if (pauseEndTimer) clearTimeout(pauseEndTimer);
+    pauseEndTimer = setTimeout(() => {
+        pauseEndTimer = null;
+        if (!droppedDuringPause) return;
+        droppedDuringPause = false;
+        void writeToken().then(written => {
+            // не READONLY (Redis недоступен) — дальше обычные повторы
+            if (!written && !catalogRedisWritesPaused()) {
+                failedRebumps = 0;
+                scheduleRebump();
+            }
+        });
+    }, CATALOG_REDIS_READONLY_PAUSE_MS);
+    pauseEndTimer.unref();
+}
+
 function scheduleRebump(): void {
     if (rebumpTimer) clearTimeout(rebumpTimer);
     rebumpTimer = setTimeout(() => {
@@ -193,6 +236,9 @@ function scheduleRebump(): void {
                 failedRebumps = 0;
                 return;
             }
+            // На паузе повторы не нужны: подъём отмечен отброшенным, его
+            // сделает конец паузы (pauseWrites)
+            if (catalogRedisWritesPaused()) return;
             // Redis не принял: без повтора записи кэша, собранные до правки,
             // продержались бы до конца срока
             failedRebumps += 1;
@@ -213,7 +259,10 @@ function scheduleRebump(): void {
 async function writeToken(): Promise<boolean> {
     const source = redisSource;
     if (!source) return true;
-    if (catalogRedisWritesPaused()) return false;
+    if (catalogRedisWritesPaused()) {
+        droppedDuringPause = true;
+        return false;
+    }
     try {
         await source().set(
             CATALOG_VERSION_KEY,
@@ -224,9 +273,13 @@ async function writeToken(): Promise<boolean> {
         return true;
     } catch (error) {
         noteCatalogRedisWriteError(error);
+        // подъём не записан из-за паузы — сделать его по окончании паузы
+        if (catalogRedisWritesPaused()) droppedDuringPause = true;
         return false;
     }
 }
+
+const isReadonlyError = (text: string): boolean => text.includes('READONLY');
 
 const errorText = (error: unknown): string =>
     error instanceof Error ? error.message : String(error);

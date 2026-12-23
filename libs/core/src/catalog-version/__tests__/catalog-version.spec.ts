@@ -6,6 +6,7 @@ import {
     CATALOG_VERSION_TTL_SEC,
     CATALOG_REDIS_READONLY_PAUSE_MS,
     CATALOG_VERSION_BUMP_MIN_INTERVAL_MS,
+    CATALOG_VERSION_RETRY_LIMIT,
     catalogRedisWritesPaused,
     readCatalogVersion,
     registerCatalogVersionRedis,
@@ -228,31 +229,90 @@ describe('версия каталога: подъём', () => {
         expect(redis.set).toHaveBeenCalledTimes(3);
     });
 
-    it('READONLY (реплика) — один warn и пауза записи на 10 мин', async () => {
+    it('READONLY: пауза не с нуля, отброшенные подъёмы — ровно один по её окончании', async () => {
         const warn = jest.spyOn(Logger.prototype, 'warn');
+        const debug = jest
+            .spyOn(Logger.prototype, 'debug')
+            .mockImplementation(() => undefined);
+        const readonly = new Error(
+            "READONLY You can't write against a read only replica.",
+        );
+        // часы ушли вперёд, до паузы обычные подъёмы проходят
+        await jest.advanceTimersByTimeAsync(7_321);
+        bumpCatalogVersion();
+        await jest.advanceTimersByTimeAsync(CATALOG_VERSION_REBUMP_MS);
+        expect(redis.set).toHaveBeenCalledTimes(2);
+
+        // Redis стал репликой: подъём не принят, с этой минуты пауза
+        redis.set.mockRejectedValue(readonly);
+        bumpCatalogVersion();
+        await jest.advanceTimersByTimeAsync(0);
+        expect(redis.set).toHaveBeenCalledTimes(3);
+        expect(catalogRedisWritesPaused()).toBe(true);
+        expect(warn).toHaveBeenCalledTimes(1);
+
+        // правки на паузе: в Redis ничего не уходит, повторы не крутятся
+        await jest.advanceTimersByTimeAsync(3 * 60_000);
+        bumpCatalogVersion();
+        await jest.advanceTimersByTimeAsync(60_000);
+        expect(redis.set).toHaveBeenCalledTimes(3);
+
+        // реплику повысили до главного: по окончании паузы — ровно один подъём
+        redis.set.mockResolvedValue('OK');
+        await jest.advanceTimersByTimeAsync(
+            CATALOG_REDIS_READONLY_PAUSE_MS - 4 * 60_000 - 1,
+        );
+        expect(redis.set).toHaveBeenCalledTimes(3);
+        await jest.advanceTimersByTimeAsync(1);
+        expect(catalogRedisWritesPaused()).toBe(false);
+        expect(redis.set).toHaveBeenCalledTimes(4);
+        await jest.advanceTimersByTimeAsync(
+            CATALOG_REDIS_READONLY_PAUSE_MS * 2,
+        );
+        expect(redis.set).toHaveBeenCalledTimes(4);
+
+        // снова READONLY (постоянное зеркало): предупреждение уже было — debug
+        redis.set.mockRejectedValue(readonly);
+        bumpCatalogVersion();
+        await jest.advanceTimersByTimeAsync(0);
+        expect(warn).toHaveBeenCalledTimes(1);
+        expect(debug).toHaveBeenCalledWith(
+            expect.stringContaining('только для чтения'),
+        );
+    });
+
+    it('READONLY на одном подъёме: повтор через 4 с отброшен, по окончании паузы — один подъём', async () => {
+        redis.set.mockRejectedValueOnce(
+            new Error("READONLY You can't write against a read only replica."),
+        );
+        bumpCatalogVersion();
+        await jest.advanceTimersByTimeAsync(0);
+        // повтор через 4 с пришёлся на паузу и отмечен отброшенным: один подъём
+        await jest.advanceTimersByTimeAsync(CATALOG_REDIS_READONLY_PAUSE_MS);
+        expect(redis.set).toHaveBeenCalledTimes(2);
+
+        // ключа нет, запись не на паузе — токен ставится как обычно
+        redis.store.delete(CATALOG_VERSION_KEY);
+        await expect(readCatalogVersion(redis.client)).resolves.toEqual(
+            expect.any(String),
+        );
+    });
+
+    it('ключа нет, запись на паузе — новый токен не ставится', async () => {
         redis.set.mockRejectedValue(
             new Error("READONLY You can't write against a read only replica."),
         );
-
         bumpCatalogVersion();
-        await jest.advanceTimersByTimeAsync(CATALOG_VERSION_REBUMP_MS * 5);
-        bumpCatalogVersion();
-        await jest.advanceTimersByTimeAsync(CATALOG_VERSION_REBUMP_MS * 5);
+        await jest.advanceTimersByTimeAsync(0);
 
-        // в Redis ушла одна команда, повторы на паузе не шлются
-        expect(redis.set).toHaveBeenCalledTimes(1);
-        expect(warn).toHaveBeenCalledTimes(1);
-        expect(catalogRedisWritesPaused()).toBe(true);
-
-        // ключа нет — новый токен на паузе не ставится
         await expect(readCatalogVersion(redis.client)).resolves.toBeNull();
         expect(redis.set).toHaveBeenCalledTimes(1);
+    });
 
-        // реплику повысили до главного: после паузы повтор проходит
-        redis.set.mockResolvedValue('OK');
-        await jest.advanceTimersByTimeAsync(CATALOG_REDIS_READONLY_PAUSE_MS);
-        expect(catalogRedisWritesPaused()).toBe(false);
-        expect(redis.set).toHaveBeenCalledTimes(2);
+    it('запас повторов строго больше паузы записи', () => {
+        expect(
+            CATALOG_VERSION_RETRY_LIMIT * CATALOG_VERSION_REBUMP_MS,
+        ).toBeGreaterThan(CATALOG_REDIS_READONLY_PAUSE_MS);
     });
 
     it('снятие клиента при закрытии: отложенный повтор не стучится, чужой клиент не снимается', async () => {

@@ -151,25 +151,29 @@ describe('catalog-version: Prisma-расширение', () => {
         expect(set).not.toHaveBeenCalled();
     });
 
-    it('Redis упал — запись успешна, необработанных отказов нет', async () => {
-        const unhandled: unknown[] = [];
-        const onUnhandled = (reason: unknown) => unhandled.push(reason);
-        process.on('unhandledRejection', onUnhandled);
-        try {
-            set.mockRejectedValue(new Error('ECONNREFUSED'));
-            const { client } = makeClient();
+    it('Redis упал — запись успешна, отказ Redis подхвачен обработчиком', async () => {
+        const warn = jest.spyOn(Logger.prototype, 'warn');
+        // ответ Redis — thenable: видно, что на отказ повешен обработчик
+        const handlers: unknown[] = [];
+        set.mockImplementation(() => ({
+            then: (_ok: unknown, onRejected?: (reason: unknown) => void) => {
+                handlers.push(onRejected);
+                onRejected?.(new Error('ECONNREFUSED'));
+            },
+        }));
+        const { client } = makeClient();
 
-            await expect(
-                client.supplies.update({ where: { id: BigInt(5) }, data: {} }),
-            ).resolves.toEqual({ id: BigInt(1) });
-            await flush();
-            await flush();
+        await expect(
+            client.supplies.update({ where: { id: BigInt(5) }, data: {} }),
+        ).resolves.toEqual({ id: BigInt(1) });
+        await flush();
 
-            expect(set).toHaveBeenCalledTimes(1);
-            expect(unhandled).toEqual([]);
-        } finally {
-            process.off('unhandledRejection', onUnhandled);
-        }
+        expect(set).toHaveBeenCalledTimes(1);
+        expect(handlers).toEqual([expect.any(Function)]);
+        // отказ дошёл до catch подъёма: предупреждение с текстом ошибки
+        expect(warn).toHaveBeenCalledWith(
+            expect.stringContaining('ECONNREFUSED'),
+        );
     });
 
     it('Redis не зарегистрирован (приложение без Redis) — запись как обычно', async () => {

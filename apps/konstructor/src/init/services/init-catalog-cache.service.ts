@@ -18,11 +18,14 @@ import {
     INIT_CATALOG_CACHE_TTL_SEC,
     INIT_CATALOG_ENTRY_TIMEOUT_MS,
     INIT_CATALOG_FRESH_MS,
-    INIT_CATALOG_PAUSED_REFRESH_MS,
+    INIT_CATALOG_STORE_FAILED_REFRESH_MS,
     initCatalogCacheKey,
+    initCatalogMetaKey,
     isInitCatalogCacheEntry,
+    isInitCatalogCacheMeta,
     serializeInitCatalogEntry,
     type InitCatalogCacheEntry,
+    type InitCatalogCacheMeta,
 } from '../lib/init-catalog-cache';
 import {
     composeInitCatalogSource,
@@ -47,7 +50,8 @@ interface BuiltCatalog {
  * Версия ответа — отпечаток содержимого (initCatalogContentVersion): фронт
  * сравнивает его с POST init/version и скачивает каталог, только когда
  * содержимое действительно поменялось. Источник (токен, НДС, код) решает
- * лишь, пора ли пересобрать запись.
+ * лишь, пора ли пересобрать запись. Рядом с записью лежит короткая мета
+ * (версия, источник, время сборки): init/version читает только её.
  *
  * В кэш кладётся только полная сборка (ни один раздел не вернул null) и
  * только если источник не сменился, пока шла сборка: иначе под новым
@@ -55,19 +59,23 @@ interface BuiltCatalog {
  * процессе идут по одной (single-flight).
  *
  * Redis не подключён, не ответил вовремя или упал — каталог собирается из
- * базы. Redis только для чтения — запись приостанавливается, фоновые
- * пересборки устаревшей записи идут не чаще раза в 10 минут на домен.
+ * базы. Запись в Redis не прошла (любая ошибка, в том числе READONLY
+ * зеркала) — фоновые пересборки устаревшей записи этого домена идут не чаще
+ * раза в 10 минут: положить результат всё равно некуда.
  */
 @Injectable()
 export class InitCatalogCacheService {
     private readonly logger = new Logger(InitCatalogCacheService.name);
     private readonly cache: RedisJsonCache<InitCatalogCacheEntry>;
+    private readonly meta: RedisJsonCache<InitCatalogCacheMeta>;
     private readonly builds = new SingleFlight<BuiltCatalog>();
-    /**
-     * Последняя фоновая пересборка домена: пока запись в Redis приостановлена
-     * (READONLY), следующая — не раньше чем через 10 минут
-     */
+    /** Последняя фоновая пересборка домена */
     private readonly lastRefreshAt = new Map<string, number>();
+    /**
+     * Домены, чья последняя запись в Redis не прошла: следующая фоновая
+     * пересборка — не раньше чем через 10 минут после предыдущей
+     */
+    private readonly failedStores = new Set<string>();
 
     constructor(
         private readonly useCase: KonstructorInitUseCase,
@@ -79,22 +87,28 @@ export class InitCatalogCacheService {
             ttlSec: INIT_CATALOG_CACHE_TTL_SEC,
             guard: isInitCatalogCacheEntry,
         });
+        this.meta = new RedisJsonCache(redis, {
+            name: 'konstructor-init-meta',
+            ttlSec: INIT_CATALOG_CACHE_TTL_SEC,
+            guard: isInitCatalogCacheMeta,
+        });
     }
 
     /**
      * Версия каталога домена — та, что отдаст init/data: версия записи кэша,
      * свежей или устаревшей (устаревшая заодно пересобирается в фоне).
+     * Читается только мета записи; записи прошлого кода без меты — сама запись.
      * Записи нет или Redis недоступен — null: фронт скачает init/data.
      * Синхронно каталог здесь не собирается.
      */
     async version(domain: string): Promise<string | null> {
-        const [source, entry] = await Promise.all([
+        const [source, meta] = await Promise.all([
             this.source(),
-            this.readEntry(domain),
+            this.readMeta(domain),
         ]);
-        if (source === null || !entry) return null;
-        if (this.isStale(entry, source)) this.refresh(domain, source);
-        return entry.version;
+        if (source === null || !meta) return null;
+        if (this.isStale(meta, source)) this.refresh(domain, source);
+        return meta.version;
     }
 
     async data(domain: string): Promise<KonstructorInitDataResponseDto> {
@@ -120,10 +134,14 @@ export class InitCatalogCacheService {
         );
     }
 
+    private redisReady(): boolean {
+        return this.redis?.getClient().status === 'ready';
+    }
+
     private async readEntry(
         domain: string,
     ): Promise<InitCatalogCacheEntry | undefined> {
-        if (this.redis?.getClient().status !== 'ready') return undefined;
+        if (!this.redisReady()) return undefined;
         return withRedisTimeout(
             this.cache.get(initCatalogCacheKey(domain)),
             INIT_CATALOG_ENTRY_TIMEOUT_MS,
@@ -131,10 +149,31 @@ export class InitCatalogCacheService {
         );
     }
 
-    private isStale(entry: InitCatalogCacheEntry, source: string): boolean {
+    /** Мета записи; меты нет (запись прошлого кода) — берётся из самой записи */
+    private async readMeta(
+        domain: string,
+    ): Promise<InitCatalogCacheMeta | undefined> {
+        if (!this.redisReady()) return undefined;
+        const meta = await withRedisTimeout(
+            this.meta.get(initCatalogMetaKey(domain)),
+            INIT_CATALOG_ENTRY_TIMEOUT_MS,
+            undefined,
+        );
+        if (meta) return meta;
+        const entry = await this.readEntry(domain);
+        return entry
+            ? {
+                  version: entry.version,
+                  source: entry.source,
+                  builtAt: entry.builtAt,
+              }
+            : undefined;
+    }
+
+    private isStale(meta: InitCatalogCacheMeta, source: string): boolean {
         return (
-            entry.source !== source ||
-            Date.now() - entry.builtAt >= INIT_CATALOG_FRESH_MS
+            meta.source !== source ||
+            Date.now() - meta.builtAt >= INIT_CATALOG_FRESH_MS
         );
     }
 
@@ -142,10 +181,12 @@ export class InitCatalogCacheService {
     private refresh(domain: string, source: string): void {
         const now = Date.now();
         const last = this.lastRefreshAt.get(domain);
+        const storeBlocked =
+            catalogRedisWritesPaused() || this.failedStores.has(domain);
         if (
-            catalogRedisWritesPaused() &&
+            storeBlocked &&
             last !== undefined &&
-            now - last < INIT_CATALOG_PAUSED_REFRESH_MS
+            now - last < INIT_CATALOG_STORE_FAILED_REFRESH_MS
         ) {
             return;
         }
@@ -182,29 +223,43 @@ export class InitCatalogCacheService {
         const version = initCatalogContentVersion(catalogJson);
         if (source !== null && (await this.source()) === source) {
             // Запись не ждём: ответ уже собран, сбой Redis store гасит сам
-            void this.store(
-                domain,
-                serializeInitCatalogEntry(
-                    { version, source, builtAt },
-                    catalogJson,
-                ),
-            );
+            void this.store(domain, { version, source, builtAt }, catalogJson);
         }
         return { catalog, version };
     }
 
-    private async store(domain: string, payload: string): Promise<void> {
+    /**
+     * Сначала запись, потом мета: мета без записи не появляется. Не прошла
+     * запись меты — init/version какое-то время видит прежнюю мету; она
+     * устаревает так же, как запись, и следующая пересборка её обновит.
+     */
+    private async store(
+        domain: string,
+        meta: InitCatalogCacheMeta,
+        catalogJson: string,
+    ): Promise<void> {
         const client = this.redis?.getClient();
         if (!client || client.status !== 'ready') return;
-        if (catalogRedisWritesPaused()) return;
+        if (catalogRedisWritesPaused()) {
+            this.failedStores.add(domain);
+            return;
+        }
         try {
             await client.set(
                 initCatalogCacheKey(domain),
-                payload,
+                serializeInitCatalogEntry(meta, catalogJson),
                 'EX',
                 INIT_CATALOG_CACHE_TTL_SEC,
             );
+            await client.set(
+                initCatalogMetaKey(domain),
+                JSON.stringify(meta),
+                'EX',
+                INIT_CATALOG_CACHE_TTL_SEC,
+            );
+            this.failedStores.delete(domain);
         } catch (error) {
+            this.failedStores.add(domain);
             noteCatalogRedisWriteError(error);
         }
     }

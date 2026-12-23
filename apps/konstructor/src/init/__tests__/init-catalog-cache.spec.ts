@@ -18,8 +18,9 @@ import type {
 import {
     INIT_CATALOG_CACHE_TTL_SEC,
     INIT_CATALOG_FRESH_MS,
-    INIT_CATALOG_PAUSED_REFRESH_MS,
+    INIT_CATALOG_STORE_FAILED_REFRESH_MS,
     initCatalogCacheKey,
+    initCatalogMetaKey,
     type InitCatalogCacheEntry,
 } from '../lib/init-catalog-cache';
 import {
@@ -416,6 +417,114 @@ describe('init/data: кэш каталога', () => {
     });
 });
 
+describe('init/version: мета записи', () => {
+    beforeEach(() => {
+        registerCatalogVersionRedis(null);
+        jest.spyOn(Logger.prototype, 'warn').mockImplementation(
+            () => undefined,
+        );
+    });
+
+    afterEach(() => {
+        registerCatalogVersionRedis(null);
+        jest.restoreAllMocks();
+    });
+
+    it('рядом с записью кладётся мета; init/version читает только её', async () => {
+        const { memory, assemble, service } = setup();
+        memory.store.set(CATALOG_VERSION_KEY, 'tok-1');
+        assemble.mockResolvedValue(assembly(1));
+
+        await service.data(DOMAIN);
+        await settle();
+
+        const raw = memory.store.get(initCatalogMetaKey(DOMAIN));
+        expect(raw && JSON.parse(raw)).toEqual({
+            version: versionOf(1),
+            source: sourceOf('tok-1'),
+            builtAt: expect.any(Number),
+        });
+        expect(memory.ttlByKey.get(initCatalogMetaKey(DOMAIN))).toBe(
+            INIT_CATALOG_CACHE_TTL_SEC,
+        );
+        // запись каталога пропала (вытеснена) — версия всё равно из меты
+        memory.store.delete(KEY);
+        await expect(service.version(DOMAIN)).resolves.toBe(versionOf(1));
+        expect(assemble).toHaveBeenCalledTimes(1);
+    });
+
+    it('запись без меты (прошлый код) — версия берётся из самой записи', async () => {
+        const { memory, assemble, service, putEntry } = setup();
+        memory.store.set(CATALOG_VERSION_KEY, 'tok-1');
+        putEntry(4, 'tok-1');
+
+        await expect(service.version(DOMAIN)).resolves.toBe(versionOf(4));
+        expect(assemble).not.toHaveBeenCalled();
+    });
+
+    it('запись каталога не прошла — мета не пишется', async () => {
+        const { memory, assemble, service } = setup();
+        memory.store.set(CATALOG_VERSION_KEY, 'tok-1');
+        const client = memory.redis.getClient();
+        jest.spyOn(client, 'set').mockRejectedValue(new Error('OOM'));
+        assemble.mockResolvedValue(assembly(1));
+
+        await service.data(DOMAIN);
+        await settle();
+
+        expect(memory.store.has(initCatalogMetaKey(DOMAIN))).toBe(false);
+        await expect(service.version(DOMAIN)).resolves.toBeNull();
+    });
+});
+
+describe('init/data: запись в Redis не прошла — пересборка сдерживается', () => {
+    beforeEach(() => {
+        jest.useFakeTimers({ doNotFake: ['setImmediate'] });
+        registerCatalogVersionRedis(null);
+        jest.spyOn(Logger.prototype, 'warn').mockImplementation(
+            () => undefined,
+        );
+    });
+
+    afterEach(() => {
+        registerCatalogVersionRedis(null);
+        jest.useRealTimers();
+        jest.restoreAllMocks();
+    });
+
+    it('любая ошибка записи (не только READONLY) — фоновая пересборка домена не чаще раза в 10 мин', async () => {
+        const { memory, assemble, service, putEntry } = setup();
+        memory.store.set(CATALOG_VERSION_KEY, 'tok-2');
+        putEntry(1, 'tok-1');
+        const client = memory.redis.getClient();
+        const set = jest
+            .spyOn(client, 'set')
+            .mockRejectedValue(new Error('OOM command not allowed'));
+        assemble.mockResolvedValue(assembly(2));
+
+        await service.data(DOMAIN);
+        await settle();
+        expect(assemble).toHaveBeenCalledTimes(1);
+        expect(set).toHaveBeenCalledTimes(1);
+
+        // открытия и проверки версии в ближайшие минуты — без пересборок
+        await service.data(DOMAIN);
+        await service.version(DOMAIN);
+        jest.advanceTimersByTime(5 * 60_000);
+        await service.data(DOMAIN);
+        await settle();
+        expect(assemble).toHaveBeenCalledTimes(1);
+
+        // через 10 минут после прошлой — одна новая; запись прошла — сдерживания нет
+        set.mockRestore();
+        jest.advanceTimersByTime(INIT_CATALOG_STORE_FAILED_REFRESH_MS);
+        await service.data(DOMAIN);
+        await settle();
+        expect(assemble).toHaveBeenCalledTimes(2);
+        expect(memory.store.has(initCatalogMetaKey(DOMAIN))).toBe(true);
+    });
+});
+
 describe('init/data: Redis только для чтения (зеркало)', () => {
     beforeEach(() => {
         jest.useFakeTimers({ doNotFake: ['setImmediate'] });
@@ -465,7 +574,7 @@ describe('init/data: Redis только для чтения (зеркало)', (
         // через 10 минут — снова одна пересборка
         jest.advanceTimersByTime(
             Math.max(
-                INIT_CATALOG_PAUSED_REFRESH_MS,
+                INIT_CATALOG_STORE_FAILED_REFRESH_MS,
                 CATALOG_REDIS_READONLY_PAUSE_MS,
             ) + 1000,
         );

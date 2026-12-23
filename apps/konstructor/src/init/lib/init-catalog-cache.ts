@@ -17,24 +17,35 @@ export const INIT_CATALOG_CACHE_TTL_SEC = 7 * 24 * 60 * 60;
 export const INIT_CATALOG_ENTRY_TIMEOUT_MS = 500;
 
 /**
- * Redis только для чтения (зеркало): пересобранный каталог положить некуда,
- * поэтому фоновая пересборка устаревшей записи — не чаще раза в 10 минут
- * на домен.
+ * Запись в Redis не прошла (любая ошибка, в том числе READONLY зеркала):
+ * пересобранный каталог положить некуда, поэтому фоновая пересборка
+ * устаревшей записи домена — не чаще раза в 10 минут.
  */
-export const INIT_CATALOG_PAUSED_REFRESH_MS = 10 * 60 * 1000;
+export const INIT_CATALOG_STORE_FAILED_REFRESH_MS = 10 * 60 * 1000;
 
 /** Ключ записи кэша каталога портала */
 export const initCatalogCacheKey = (domain: string): string =>
     `konstructor:init:${INIT_CATALOG_SCHEMA}:${domain}`;
 
-/** Каталог портала в Redis: его версия, при каком источнике и когда собран */
-export interface InitCatalogCacheEntry {
+/**
+ * Ключ меты записи: init/version читает только её, без каталога в сотни
+ * килобайт. Пишется после записи, тем же сроком.
+ */
+export const initCatalogMetaKey = (domain: string): string =>
+    `${initCatalogCacheKey(domain)}:meta`;
+
+/** Мета записи: её версия, при каком источнике и когда собрана */
+export interface InitCatalogCacheMeta {
     /** Версия для фронта — отпечаток содержимого (initCatalogContentVersion) */
     version: string;
     /** Источник сборки (composeInitCatalogSource): по нему видно, устарела ли запись */
     source: string;
     /** Начало сборки, мс с эпохи: по нему считается «моложе 6 ч» */
     builtAt: number;
+}
+
+/** Каталог портала в Redis вместе с метой */
+export interface InitCatalogCacheEntry extends InitCatalogCacheMeta {
     catalog: KonstructorInitDataDto;
 }
 
@@ -43,7 +54,7 @@ export interface InitCatalogCacheEntry {
  * строку ради отпечатка содержимого, а весит он сотни килобайт.
  */
 export const serializeInitCatalogEntry = (
-    meta: Omit<InitCatalogCacheEntry, 'catalog'>,
+    meta: InitCatalogCacheMeta,
     catalogJson: string,
 ): string =>
     `{"version":${JSON.stringify(meta.version)},"source":${JSON.stringify(meta.source)},"builtAt":${meta.builtAt},"catalog":${catalogJson}}`;
@@ -62,12 +73,20 @@ const isCatalog = (value: unknown): value is KonstructorInitDataDto =>
     isRecord(value.services) &&
     Array.isArray(value.measures);
 
+/** Форма меты, которую могла оставить прошлая версия кода */
+export const isInitCatalogCacheMeta = (
+    value: unknown,
+): value is InitCatalogCacheMeta =>
+    isRecord(value) &&
+    typeof value.version === 'string' &&
+    typeof value.source === 'string' &&
+    typeof value.builtAt === 'number';
+
 /** Форма записи, которую могла оставить прошлая версия кода */
 export const isInitCatalogCacheEntry = (
     value: unknown,
 ): value is InitCatalogCacheEntry =>
+    // сначала Record: у меты поля catalog нет, а проверить его нужно
     isRecord(value) &&
-    typeof value.version === 'string' &&
-    typeof value.source === 'string' &&
-    typeof value.builtAt === 'number' &&
+    isInitCatalogCacheMeta(value) &&
     isCatalog(value.catalog);
