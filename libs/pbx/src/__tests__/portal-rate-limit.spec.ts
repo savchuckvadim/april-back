@@ -66,6 +66,23 @@ describe('toBitrixRateLimitOverrides', () => {
         ).toEqual({ enabled: true });
     });
 
+    it('место фона портала: включается только явным «да», по умолчанию выключено', () => {
+        expect(
+            toBitrixRateLimitOverrides(
+                resolvedOf({ bitrixBackgroundLaneEnabled: true }),
+            ),
+        ).toEqual({ backgroundLaneEnabled: true });
+        expect(
+            toBitrixRateLimitOverrides(
+                resolvedOf({ bitrixBackgroundLaneEnabled: false }),
+            ),
+        ).toEqual({ backgroundLaneEnabled: false });
+        expect(
+            getPortalAppDefaults(EnumPortalAppCode.portal)
+                .bitrixBackgroundLaneEnabled,
+        ).toBe(false);
+    });
+
     it('доля меньше 10% поднимается до 10, больше 100% — не передаётся', () => {
         expect(
             toBitrixRateLimitOverrides(

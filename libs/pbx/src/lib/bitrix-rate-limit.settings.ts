@@ -50,5 +50,10 @@ export const toBitrixRateLimitOverrides = (
         overrides.backgroundMaxWaitMs =
             values.bitrixBackgroundMaxWaitSec * 1000;
     }
+    // Место фона портала: включается только явным «да» на портале.
+    if (stored.has('bitrixBackgroundLaneEnabled')) {
+        overrides.backgroundLaneEnabled =
+            values.bitrixBackgroundLaneEnabled === true;
+    }
     return overrides;
 };
