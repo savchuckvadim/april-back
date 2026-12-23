@@ -168,8 +168,9 @@ export class BitrixCore {
      * одновременных повторов на одном экземпляре блокировали друг друга.
      *
      * Лимит времени метода (OPERATION_TIME_LIMIT, в том числе у всех команд
-     * пачки) — свой вид сбоя, см. core/operation-limit. Ждать сброса окна
-     * фон может только на портале с местом фона и один раз на вызов.
+     * пачки) — свой вид сбоя, см. core/operation-limit. Фон ждёт сброса окна
+     * на всех порталах, один раз на вызов; от места фона зависит только
+     * отказ пачки, которую ждать нельзя.
      */
     public async request<T = any>(
         method: string,
@@ -191,10 +192,10 @@ export class BitrixCore {
         const limitAttempt = (): BitrixOperationLimitAttempt => ({
             context,
             retriesLeft,
-            // Ждать сброса и отказывать пачке — только на портале с местом
-            // фона; без настройки поведение прежнее (задача 9).
-            enabled: this.rateLimit?.backgroundLaneEnabled === true,
             waitedForReset,
+            // Пачку, которую ждать нельзя, отказываем только на портале с
+            // местом фона; без настройки — ответ как есть (задача 13).
+            refuseBlockedBatch: this.rateLimit?.backgroundLaneEnabled === true,
         });
 
         for (;;) {
@@ -242,8 +243,9 @@ export class BitrixCore {
             if (response) {
                 this.operationLimit.noteResponse(method, data, response.data);
                 // Все команды пачки отказаны по лимиту времени метода: фон
-                // ждёт сброса окна и повторяет пачку целиком, нельзя ждать —
-                // отказ вместо тихого пустого ответа.
+                // ждёт сброса окна и повторяет пачку целиком; нельзя ждать —
+                // на портале с местом фона отказ вместо тихого пустого
+                // ответа, без настройки — ответ как есть.
                 const blocked = this.operationLimit.blockedBatch(
                     method,
                     data,
@@ -255,6 +257,15 @@ export class BitrixCore {
                         noteBitrixCallMethod(blocked.error, method);
                         throw blocked.error;
                     }
+                    // Тревога на каждую попытку с пометкой «повтор», как у
+                    // одиночного вызова (решение владельца 10.11.2026): без
+                    // неё пачка, ожившая после паузы, прошла бы бесследно.
+                    this.reportError(blocked.error, method, data, {
+                        attempt,
+                        total: totalAttempts,
+                        retryInMs: blocked.pauseMs,
+                        retryable: true,
+                    });
                     retriesLeft -= 1;
                     waitedForReset = true;
                     await delay(blocked.pauseMs);

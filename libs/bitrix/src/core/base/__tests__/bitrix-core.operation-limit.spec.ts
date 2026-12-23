@@ -2,6 +2,7 @@ import type { AxiosInstance } from 'axios';
 import { TelegramService } from '@lib/telegram/telegram.service';
 import { runAsAwaitedCallSource } from '@/core/call-context/call-context';
 import {
+    BitrixCallContext,
     runAsBackground,
     runAsInteractive,
     runWithBitrixCallContext,
@@ -16,19 +17,30 @@ import { BitrixCore } from '../bitrix-core.service';
 import { BxAuthType } from '../bx-auth-type.enum';
 
 /**
- * Лимит времени метода (OPERATION_TIME_LIMIT, HTTP 429) в ядре: человек —
- * без повтора и с понятным текстом, фон — одна пауза до сброса окна вместо
- * лестницы 10/30/60 с; пачка, в которой не выполнилась ни одна команда, —
- * так же, а ждать нельзя — отказ (план 22.12.2026, шаг 8; задача 9,
- * пункт 4). Ожидание и отказ пачки — только на портале с местом фона:
- * без настройки поведение прежнее.
+ * Лимит времени метода (OPERATION_TIME_LIMIT) в ядре: человек — без
+ * повтора и с понятным текстом, фон — одна пауза до сброса окна вместо
+ * лестницы 10/30/60 с, в том числе когда отказ пришёл с 5xx; пачка, в
+ * которой не выполнилась ни одна команда, — так же (план 22.12.2026,
+ * шаг 8; задача 9, пункт 4). Ожидание — на всех порталах (задача 13): от
+ * места фона зависит только пачка, которую ждать нельзя, — с ним отказ,
+ * без него ответ как есть, как на проде.
  */
 
 const NOW = Date.UTC(2026, 11, 23, 7, 5, 0);
 const SEC = 1_000;
 const LANE_ON: BitrixRateLimitOverrides = { backgroundLaneEnabled: true };
-/** Портал без настройки: место фона и ожидание сброса выключены. */
+/** Портал без настройки (по умолчанию): место фона выключено. */
 const LANE_OFF: BitrixRateLimitOverrides = {};
+const SETTINGS: [string, BitrixRateLimitOverrides][] = [
+    ['настройка выключена (по умолчанию)', LANE_OFF],
+    ['настройка включена', LANE_ON],
+];
+/** Фон, который держит HTTP-соединение (ручка с @BackgroundCalls). */
+const httpHook = (): BitrixCallContext => ({
+    callClass: 'background',
+    source: 'POST /event-sales-hook/pozvon',
+    answersHttpRequest: true,
+});
 
 /** Свой портал на каждый тест: книга сбросов общая на процесс. */
 let portal = 0;
@@ -94,14 +106,14 @@ const batchBlocked = () => ({
 });
 
 interface CoreOptions {
-    /** Настройки портала; по умолчанию место фона включено. */
+    /** Настройки портала; по умолчанию место фона выключено. */
     overrides?: BitrixRateLimitOverrides;
     lane?: (events: string[]) => BitrixPortalLaneService;
 }
 
 const makeCore = (
     responses: unknown[],
-    { overrides = LANE_ON, lane }: CoreOptions = {},
+    { overrides = LANE_OFF, lane }: CoreOptions = {},
 ) => {
     const events: string[] = [];
     const alert = jest.fn().mockResolvedValue(undefined);
@@ -154,6 +166,10 @@ const fakeLane = (events: string[]) =>
         },
     }) as unknown as BitrixPortalLaneService;
 
+/** Пауза до сброса через `inSec` секунд с запасом, в секундах тревоги. */
+const pauseSec = (inSec: number): number =>
+    (inSec * SEC + BITRIX_OPERATION_LIMIT_RESET_MARGIN_MS) / 1000;
+
 describe('BitrixCore.request: лимит времени метода (OPERATION_TIME_LIMIT)', () => {
     beforeEach(() => {
         jest.useFakeTimers();
@@ -164,12 +180,12 @@ describe('BitrixCore.request: лимит времени метода (OPERATION_
         jest.restoreAllMocks();
     });
 
-    describe('одиночный вызов', () => {
+    describe.each(SETTINGS)('одиночный вызов, %s', (_name, overrides) => {
         it('человек: одна попытка, понятный текст со временем сброса, без «попытки исчерпаны»', async () => {
-            const { core, post, alert } = makeCore([
-                okWithReset(600),
-                limitError(),
-            ]);
+            const { core, post, alert } = makeCore(
+                [okWithReset(600), limitError()],
+                { overrides },
+            );
             await runAsInteractive('GET /card', () =>
                 core.request('crm.item.list', {}),
             );
@@ -189,11 +205,10 @@ describe('BitrixCore.request: лимит времени метода (OPERATION_
         });
 
         it('фон: пауза до известного сброса (не лестница 10/30/60 с), затем повтор', async () => {
-            const { core, post, alert } = makeCore([
-                okWithReset(60),
-                limitError(),
-                { result: 'ok' },
-            ]);
+            const { core, post, alert } = makeCore(
+                [okWithReset(60), limitError(), { result: 'ok' }],
+                { overrides },
+            );
             await runAsBackground('cron:test', () =>
                 core.request('crm.item.list', {}),
             );
@@ -206,8 +221,9 @@ describe('BitrixCore.request: лимит времени метода (OPERATION_
             });
             await jest.advanceTimersByTimeAsync(0);
             expect(post).toHaveBeenCalledTimes(2);
+            // Счёт попыток профиля фона прежний: пауза — один из повторов.
             expect(alertTexts(alert)[0]).toContain(
-                `повтор через ${(60 * SEC + BITRIX_OPERATION_LIMIT_RESET_MARGIN_MS) / 1000} с`,
+                `Попытка 1 из 3, повтор через ${pauseSec(60)} с.`,
             );
 
             // Лестница 5xx повторила бы через 10 с — здесь ждём сброса окна.
@@ -220,24 +236,73 @@ describe('BitrixCore.request: лимит времени метода (OPERATION_
             expect(result).toBe('ok');
         });
 
+        it('фон: отказ пришёл с 5xx — та же пауза до сброса, не лестница 5xx', async () => {
+            const { core, post, alert } = makeCore(
+                [okWithReset(40), limitError(503), { result: 'ok' }],
+                { overrides },
+            );
+            await runAsBackground('cron:test', () =>
+                core.request('crm.item.list', {}),
+            );
+
+            const request = runAsBackground('cron:test', () =>
+                core.request('crm.item.list', {}),
+            );
+            await jest.advanceTimersByTimeAsync(0);
+            // Бюджет попыток 5xx не поднимается: это лимит времени, не всплеск.
+            expect(alertTexts(alert)[0]).toContain(
+                `Попытка 1 из 3, повтор через ${pauseSec(40)} с.`,
+            );
+
+            await jest.advanceTimersByTimeAsync(20 * SEC);
+            expect(post).toHaveBeenCalledTimes(2);
+
+            await jest.advanceTimersByTimeAsync(21 * SEC);
+            await request;
+            expect(post).toHaveBeenCalledTimes(3);
+        });
+
         it.each([429, 503])(
             'фон: сброс неизвестен (HTTP %s) — сразу отказ «повторите позже», без повторов',
             async status => {
-                const { core, post } = makeCore([limitError(status)]);
+                const { core, post } = makeCore([limitError(status)], {
+                    overrides,
+                });
 
                 const failure = await runAsBackground('cron:test', () =>
                     core.request('crm.item.list', {}),
                 ).catch((error: unknown) => error);
 
                 expect(post).toHaveBeenCalledTimes(1);
+                expect(failure).toBeInstanceOf(BitrixMethodBusyError);
                 expect((failure as Error).message).toBe(
                     'Метод Битрикса временно занят — повторите позже',
                 );
             },
         );
 
+        it('фон: сброс дальше 10 минут — сразу отказ со временем сброса', async () => {
+            const { core, post } = makeCore([okWithReset(900), limitError()], {
+                overrides,
+            });
+            await runAsBackground('cron:test', () =>
+                core.request('crm.item.list', {}),
+            );
+
+            const failure = await runAsBackground('cron:test', () =>
+                core.request('crm.item.list', {}),
+            ).catch((error: unknown) => error);
+
+            expect(post).toHaveBeenCalledTimes(2);
+            expect((failure as Error).message).toBe(
+                'Метод Битрикса занят до 10:20 МСК — повторите позже',
+            );
+        });
+
         it('фон, который ждёт человек (отчёт), — без паузы и повтора', async () => {
-            const { core, post } = makeCore([okWithReset(60), limitError()]);
+            const { core, post } = makeCore([okWithReset(60), limitError()], {
+                overrides,
+            });
             await runAsBackground('cron:test', () =>
                 core.request('crm.item.list', {}),
             );
@@ -252,12 +317,27 @@ describe('BitrixCore.request: лимит времени метода (OPERATION_
             expect(failure).toBeInstanceOf(BitrixMethodBusyError);
         });
 
-        it('после паузы метод снова закрыт — отказ, а не новая пауза', async () => {
-            const { core, post } = makeCore([
-                okWithReset(20),
-                limitError(),
-                limitError(),
-            ]);
+        it('хук держит HTTP-соединение (@BackgroundCalls) — отказ сразу, без паузы', async () => {
+            const { core, post } = makeCore([okWithReset(60), limitError()], {
+                overrides,
+            });
+            await runAsBackground('cron:test', () =>
+                core.request('crm.item.list', {}),
+            );
+
+            const failure = await runWithBitrixCallContext(httpHook(), () =>
+                core.request('crm.item.list', {}),
+            ).catch((error: unknown) => error);
+
+            expect(post).toHaveBeenCalledTimes(2);
+            expect(failure).toBeInstanceOf(BitrixMethodBusyError);
+        });
+
+        it('после паузы метод снова закрыт — отказ, второй паузы нет', async () => {
+            const { core, post, alert } = makeCore(
+                [okWithReset(20), limitError(), limitError()],
+                { overrides },
+            );
             await runAsBackground('cron:test', () =>
                 core.request('crm.item.list', {}),
             );
@@ -269,15 +349,26 @@ describe('BitrixCore.request: лимит времени метода (OPERATION_
 
             expect(await request).toBeInstanceOf(BitrixMethodBusyError);
             expect(post).toHaveBeenCalledTimes(3);
+            const texts = alertTexts(alert);
+            expect(texts).toHaveLength(2);
+            expect(texts[0]).toContain(
+                `Попытка 1 из 3, повтор через ${pauseSec(20)} с.`,
+            );
+            // Без повтора — без пометки: текст ошибки сам говорит «повторите позже».
+            expect(texts[1]).not.toContain('Попытка');
+            expect(texts[1]).not.toContain('ПОПЫТКИ ИСЧЕРПАНЫ');
         });
 
         it('пауза — одна на вызов: метод снова закрыт и сброс снова известен — отказ', async () => {
-            const { core, post } = makeCore([
-                okWithReset(20),
-                limitError(),
-                limitErrorWithReset(NOW + 90 * SEC),
-                { result: 'ok' },
-            ]);
+            const { core, post } = makeCore(
+                [
+                    okWithReset(20),
+                    limitError(),
+                    limitErrorWithReset(NOW + 90 * SEC),
+                    { result: 'ok' },
+                ],
+                { overrides },
+            );
             await runAsBackground('cron:test', () =>
                 core.request('crm.item.list', {}),
             );
@@ -291,201 +382,314 @@ describe('BitrixCore.request: лимит времени метода (OPERATION_
             expect(post).toHaveBeenCalledTimes(3);
         });
 
-        it('настройка портала выключена: фон — отказ сразу, без паузы (как раньше)', async () => {
+        it('повторов у вызова нет (retries: 0) — отказ без паузы', async () => {
             const { core, post } = makeCore([okWithReset(60), limitError()], {
-                overrides: LANE_OFF,
+                overrides,
             });
             await runAsBackground('cron:test', () =>
                 core.request('crm.item.list', {}),
             );
 
             const failure = await runAsBackground('cron:test', () =>
-                core.request('crm.item.list', {}),
+                core.request('crm.item.list', {}, 0),
             ).catch((error: unknown) => error);
 
             expect(post).toHaveBeenCalledTimes(2);
             expect(failure).toBeInstanceOf(BitrixMethodBusyError);
-        });
-
-        it('хук держит HTTP-соединение (@BackgroundCalls) — отказ сразу, без паузы', async () => {
-            const { core, post } = makeCore([okWithReset(60), limitError()]);
-            await runAsBackground('cron:test', () =>
-                core.request('crm.item.list', {}),
-            );
-
-            const failure = await runWithBitrixCallContext(
-                {
-                    callClass: 'background',
-                    source: 'POST /event-sales-hook/pozvon-v2',
-                    answersHttpRequest: true,
-                },
-                () => core.request('crm.item.list', {}),
-            ).catch((error: unknown) => error);
-
-            expect(post).toHaveBeenCalledTimes(2);
-            expect(failure).toBeInstanceOf(BitrixMethodBusyError);
-        });
-
-        it('место фона снято до паузы до сброса, повтор берёт его заново', async () => {
-            const { core, events } = makeCore(
-                [okWithReset(30), limitError(), { result: 1 }],
-                { lane: fakeLane },
-            );
-            await runAsBackground('cron:test', () =>
-                core.request('crm.item.list', {}),
-            );
-            events.length = 0;
-
-            const request = runAsBackground('cron:test', () =>
-                core.request('crm.item.list', {}),
-            );
-            await jest.advanceTimersByTimeAsync(0);
-            expect(events).toEqual(['acquire', 'enter', 'post', 'release']);
-
-            await jest.advanceTimersByTimeAsync(31 * SEC);
-            await request;
-            expect(events).toEqual([
-                'acquire',
-                'enter',
-                'post',
-                'release',
-                'acquire',
-                'enter',
-                'post',
-                'release',
-            ]);
         });
     });
 
+    it('место фона снято до паузы до сброса, повтор берёт его заново', async () => {
+        const { core, events } = makeCore(
+            [okWithReset(30), limitError(), { result: 1 }],
+            { overrides: LANE_ON, lane: fakeLane },
+        );
+        await runAsBackground('cron:test', () =>
+            core.request('crm.item.list', {}),
+        );
+        events.length = 0;
+
+        const request = runAsBackground('cron:test', () =>
+            core.request('crm.item.list', {}),
+        );
+        await jest.advanceTimersByTimeAsync(0);
+        expect(events).toEqual(['acquire', 'enter', 'post', 'release']);
+
+        await jest.advanceTimersByTimeAsync(31 * SEC);
+        await request;
+        expect(events).toEqual([
+            'acquire',
+            'enter',
+            'post',
+            'release',
+            'acquire',
+            'enter',
+            'post',
+            'release',
+        ]);
+    });
+
     describe('пачка (ошибки команд при HTTP 200)', () => {
-        it('фон: все команды отказаны — пауза до сброса и повтор пачки', async () => {
-            const { core, post, warn } = makeCore([
-                batchOk(45),
-                batchBlocked(),
-                batchOk(600),
-            ]);
-            await runAsBackground('cron:test', () =>
-                core.request('batch', PAGES),
-            );
+        it.each(SETTINGS)(
+            'фон, %s: все команды отказаны — пауза до сброса и повтор пачки',
+            async (_name, overrides) => {
+                const { core, post, warn, alert } = makeCore(
+                    [batchOk(45), batchBlocked(), batchOk(600)],
+                    { overrides },
+                );
+                await runAsBackground('cron:test', () =>
+                    core.request('batch', PAGES),
+                );
 
-            const request = runAsBackground('cron:test', () =>
-                core.request<ReturnType<typeof batchOk>>('batch', PAGES),
-            );
-            await jest.advanceTimersByTimeAsync(0);
-            expect(post).toHaveBeenCalledTimes(2);
-            expect(warn).toHaveBeenCalledWith(
-                expect.stringContaining('пачка повторится после сброса'),
-            );
+                const request = runAsBackground('cron:test', () =>
+                    core.request<ReturnType<typeof batchOk>>('batch', PAGES),
+                );
+                await jest.advanceTimersByTimeAsync(0);
+                expect(post).toHaveBeenCalledTimes(2);
+                expect(warn).toHaveBeenCalledWith(
+                    expect.stringContaining('пачка повторится после сброса'),
+                );
+                // Тревога на попытку с пометкой «повтор», как у одиночного вызова.
+                const texts = alertTexts(alert);
+                expect(texts).toHaveLength(1);
+                expect(texts[0]).toContain(
+                    `Попытка 1 из 3, повтор через ${pauseSec(45)} с.`,
+                );
+                expect(texts[0]).toContain('Bitrix API error (batch)');
 
-            await jest.advanceTimersByTimeAsync(46 * SEC);
-            const response = await request;
-            expect(post).toHaveBeenCalledTimes(3);
-            expect(response.data.result.result_error).toEqual([]);
-        });
+                await jest.advanceTimersByTimeAsync(46 * SEC);
+                const response = await request;
+                expect(post).toHaveBeenCalledTimes(3);
+                expect(response.data.result.result_error).toEqual([]);
+                expect(alertTexts(alert)).toHaveLength(1);
+            },
+        );
 
-        it('человек: все команды отказаны — без повтора, понятный отказ со временем сброса', async () => {
-            const { core, post } = makeCore([batchOk(600), batchBlocked()]);
-            await runAsInteractive('GET /report', () =>
-                core.request('batch', PAGES),
-            );
+        it.each(SETTINGS)(
+            'фон, %s: часть команд выполнилась — ответ как есть, без повтора',
+            async (_name, overrides) => {
+                const partial = {
+                    result: {
+                        result: { page_0: [] },
+                        result_error: { page_1: COMMAND_LIMIT },
+                        result_time: [],
+                    },
+                };
+                const { core, post } = makeCore([batchOk(45), partial], {
+                    overrides,
+                });
+                await runAsBackground('cron:test', () =>
+                    core.request('batch', PAGES),
+                );
 
-            const failure = await runAsInteractive('GET /report', () =>
-                core.request('batch', PAGES),
-            ).catch((error: unknown) => error);
+                const response = await runAsBackground('cron:test', () =>
+                    core.request<typeof partial>('batch', PAGES),
+                );
 
-            expect(post).toHaveBeenCalledTimes(2);
-            expect(failure).toBeInstanceOf(BitrixMethodBusyError);
-            expect((failure as Error).message).toBe(
-                'Метод Битрикса занят до 10:15 МСК — повторите позже',
-            );
-        });
+                expect(post).toHaveBeenCalledTimes(2);
+                expect(response.data).toBe(partial);
+            },
+        );
 
-        it('фон: часть команд выполнилась — ответ как есть, без повтора', async () => {
-            const partial = {
-                result: {
-                    result: { page_0: [] },
-                    result_error: { page_1: COMMAND_LIMIT },
-                    result_time: [],
-                },
+        describe('ждать нельзя, настройка выключена — ответ как есть, без исключения (как на проде)', () => {
+            /** Пачка отдана вызывающему с ошибками команд как есть. */
+            const expectAsIs = (
+                response: { data: ReturnType<typeof batchBlocked> },
+                post: jest.Mock,
+                calls: number,
+            ) => {
+                expect(post).toHaveBeenCalledTimes(calls);
+                expect(response.data.result.result_error).toEqual({
+                    page_0: COMMAND_LIMIT,
+                    page_1: COMMAND_LIMIT,
+                });
             };
-            const { core, post } = makeCore([batchOk(45), partial]);
-            await runAsBackground('cron:test', () =>
-                core.request('batch', PAGES),
-            );
 
-            await runAsBackground('cron:test', () =>
-                core.request('batch', PAGES),
-            );
+            it('человек', async () => {
+                const { core, post } = makeCore([batchOk(60), batchBlocked()]);
+                await runAsBackground('cron:test', () =>
+                    core.request('batch', PAGES),
+                );
 
-            expect(post).toHaveBeenCalledTimes(2);
-        });
+                const response = await runAsInteractive('GET /report', () =>
+                    core.request<ReturnType<typeof batchBlocked>>(
+                        'batch',
+                        PAGES,
+                    ),
+                );
 
-        it('фон: сброс неизвестен (книга пуста после перезапуска) — отказ «повторите позже», а не пустой ответ', async () => {
-            const { core, post } = makeCore([batchBlocked()]);
-
-            const failure = await runAsBackground('cron:test', () =>
-                core.request('batch', PAGES),
-            ).catch((error: unknown) => error);
-
-            expect(post).toHaveBeenCalledTimes(1);
-            expect(failure).toBeInstanceOf(BitrixMethodBusyError);
-            expect((failure as Error).message).toBe(
-                'Метод Битрикса временно занят — повторите позже',
-            );
-        });
-
-        it('фон: сброс дальше 10 минут — отказ без паузы', async () => {
-            const { core, post } = makeCore([batchOk(900), batchBlocked()]);
-            await runAsBackground('cron:test', () =>
-                core.request('batch', PAGES),
-            );
-
-            const failure = await runAsBackground('cron:test', () =>
-                core.request('batch', PAGES),
-            ).catch((error: unknown) => error);
-
-            expect(post).toHaveBeenCalledTimes(2);
-            expect(failure).toBeInstanceOf(BitrixMethodBusyError);
-        });
-
-        it('строгий отчётный воркер останавливается с понятной причиной, а не пишет пустой результат', async () => {
-            const { core } = makeCore([batchBlocked()]);
-            const batch = new BatchApiService(core, {} as AxiosInstance);
-            batch.addCmdBatch('page_0', 'crm.item.list', {
-                entityTypeId: 2,
-                start: 0,
-            });
-            batch.addCmdBatch('page_1', 'crm.item.list', {
-                entityTypeId: 2,
-                start: 50,
+                expectAsIs(response, post, 2);
             });
 
-            const failure = await runAsBackground('cron:kpi-sheet-hourly', () =>
-                batch.callBatchWithConcurrency(1, { strict: true }),
-            ).catch((error: unknown) => error);
+            it('хук держит HTTP-соединение', async () => {
+                const { core, post } = makeCore([batchOk(60), batchBlocked()]);
+                await runAsBackground('cron:test', () =>
+                    core.request('batch', PAGES),
+                );
 
-            expect(failure).toBeInstanceOf(Error);
-            expect((failure as Error).message).toContain(
-                'Метод Битрикса временно занят — повторите позже',
-            );
+                const response = await runWithBitrixCallContext(
+                    httpHook(),
+                    () =>
+                        core.request<ReturnType<typeof batchBlocked>>(
+                            'batch',
+                            PAGES,
+                        ),
+                );
+
+                expectAsIs(response, post, 2);
+            });
+
+            it('фон: сброс неизвестен (книга пуста после перезапуска)', async () => {
+                const { core, post } = makeCore([batchBlocked()]);
+
+                const response = await runAsBackground('cron:test', () =>
+                    core.request<ReturnType<typeof batchBlocked>>(
+                        'batch',
+                        PAGES,
+                    ),
+                );
+
+                expectAsIs(response, post, 1);
+            });
+
+            it('фон: сброс дальше 10 минут', async () => {
+                const { core, post } = makeCore([batchOk(900), batchBlocked()]);
+                await runAsBackground('cron:test', () =>
+                    core.request('batch', PAGES),
+                );
+
+                const response = await runAsBackground('cron:test', () =>
+                    core.request<ReturnType<typeof batchBlocked>>(
+                        'batch',
+                        PAGES,
+                    ),
+                );
+
+                expectAsIs(response, post, 2);
+            });
+
+            it('фон: после паузы снова отказаны все — второй паузы нет', async () => {
+                const { core, post, alert } = makeCore([
+                    batchOk(20),
+                    batchBlocked(),
+                    batchBlocked(),
+                ]);
+                await runAsBackground('cron:test', () =>
+                    core.request('batch', PAGES),
+                );
+
+                const request = runAsBackground('cron:test', () =>
+                    core.request<ReturnType<typeof batchBlocked>>(
+                        'batch',
+                        PAGES,
+                    ),
+                );
+                await jest.advanceTimersByTimeAsync(21 * SEC);
+
+                expectAsIs(await request, post, 3);
+                // Тревога — только на паузу; ошибки команд ответа «как есть»
+                // разбирает и шлёт слой пачки, как на проде.
+                expect(alertTexts(alert)).toHaveLength(1);
+            });
         });
 
-        it('настройка портала выключена — ответ как есть, без паузы и отказа (как раньше)', async () => {
-            const { core, post } = makeCore([batchOk(45), batchBlocked()], {
-                overrides: LANE_OFF,
+        describe('ждать нельзя, настройка включена — отказ «повторите позже»', () => {
+            it('человек: без повтора, понятный отказ со временем сброса', async () => {
+                const { core, post } = makeCore(
+                    [batchOk(600), batchBlocked()],
+                    { overrides: LANE_ON },
+                );
+                await runAsInteractive('GET /report', () =>
+                    core.request('batch', PAGES),
+                );
+
+                const failure = await runAsInteractive('GET /report', () =>
+                    core.request('batch', PAGES),
+                ).catch((error: unknown) => error);
+
+                expect(post).toHaveBeenCalledTimes(2);
+                expect(failure).toBeInstanceOf(BitrixMethodBusyError);
+                expect((failure as Error).message).toBe(
+                    'Метод Битрикса занят до 10:15 МСК — повторите позже',
+                );
             });
-            await runAsBackground('cron:test', () =>
-                core.request('batch', PAGES),
-            );
 
-            const response = await runAsBackground('cron:test', () =>
-                core.request<ReturnType<typeof batchBlocked>>('batch', PAGES),
-            );
+            it('фон: сброс неизвестен (книга пуста после перезапуска) — отказ, а не пустой ответ', async () => {
+                const { core, post } = makeCore([batchBlocked()], {
+                    overrides: LANE_ON,
+                });
 
-            expect(post).toHaveBeenCalledTimes(2);
-            expect(response.data.result.result_error).toEqual({
-                page_0: COMMAND_LIMIT,
-                page_1: COMMAND_LIMIT,
+                const failure = await runAsBackground('cron:test', () =>
+                    core.request('batch', PAGES),
+                ).catch((error: unknown) => error);
+
+                expect(post).toHaveBeenCalledTimes(1);
+                expect(failure).toBeInstanceOf(BitrixMethodBusyError);
+                expect((failure as Error).message).toBe(
+                    'Метод Битрикса временно занят — повторите позже',
+                );
+            });
+
+            it('фон: сброс дальше 10 минут — отказ без паузы', async () => {
+                const { core, post } = makeCore(
+                    [batchOk(900), batchBlocked()],
+                    { overrides: LANE_ON },
+                );
+                await runAsBackground('cron:test', () =>
+                    core.request('batch', PAGES),
+                );
+
+                const failure = await runAsBackground('cron:test', () =>
+                    core.request('batch', PAGES),
+                ).catch((error: unknown) => error);
+
+                expect(post).toHaveBeenCalledTimes(2);
+                expect(failure).toBeInstanceOf(BitrixMethodBusyError);
+            });
+
+            it('фон: после паузы снова отказаны все — отказ, второй паузы нет', async () => {
+                const { core, post, alert } = makeCore(
+                    [batchOk(20), batchBlocked(), batchBlocked()],
+                    { overrides: LANE_ON },
+                );
+                await runAsBackground('cron:test', () =>
+                    core.request('batch', PAGES),
+                );
+
+                const request = runAsBackground('cron:test', () =>
+                    core.request('batch', PAGES),
+                ).catch((error: unknown) => error);
+                await jest.advanceTimersByTimeAsync(21 * SEC);
+
+                expect(await request).toBeInstanceOf(BitrixMethodBusyError);
+                expect(post).toHaveBeenCalledTimes(3);
+                // Тревога ядра — на паузу; об отказе тревожит слой пачки.
+                expect(alertTexts(alert)).toHaveLength(1);
+            });
+
+            it('строгий отчётный воркер останавливается с понятной причиной, а не пишет пустой результат', async () => {
+                const { core } = makeCore([batchBlocked()], {
+                    overrides: LANE_ON,
+                });
+                const batch = new BatchApiService(core, {} as AxiosInstance);
+                batch.addCmdBatch('page_0', 'crm.item.list', {
+                    entityTypeId: 2,
+                    start: 0,
+                });
+                batch.addCmdBatch('page_1', 'crm.item.list', {
+                    entityTypeId: 2,
+                    start: 50,
+                });
+
+                const failure = await runAsBackground(
+                    'cron:kpi-sheet-hourly',
+                    () => batch.callBatchWithConcurrency(1, { strict: true }),
+                ).catch((error: unknown) => error);
+
+                expect(failure).toBeInstanceOf(Error);
+                expect((failure as Error).message).toContain(
+                    'Метод Битрикса временно занят — повторите позже',
+                );
             });
         });
     });
