@@ -14,6 +14,11 @@ import {
     KPI_DIGEST_PERIOD_KINDS,
     KpiDigestPeriodKind,
 } from '../constants/digest.const';
+import {
+    KPI_DIGEST_PRESENTATIONS_MODE,
+    KPI_DIGEST_PRESENTATIONS_MODES,
+    type KpiDigestPresentationsMode,
+} from '../constants/digest-presentations-mode.const';
 
 /**
  * Фильтры дневного дайджеста. Период задаётся одной датой: партиция дня
@@ -128,6 +133,28 @@ export class KpiDigestRequestDto {
     @IsOptional()
     @IsBoolean()
     progressive?: boolean;
+
+    @ApiPropertyOptional({
+        description:
+            'Когда считать презентации и продажи дня (самая дорогая часть ' +
+            'для Битрикса). now — сразу, как раньше. onDemand — только если ' +
+            'они уже готовы в кэше (фоновое обновление, прошлое открытие); ' +
+            'иначе не считаются: data.presentations — null, ' +
+            'data.sections.presentations — deferred (и в итоге). Открывая ' +
+            'вкладку «Презентации» или «Продажи», фронт шлёт тот же запрос с ' +
+            'now: основа и задачи берутся из кэша частей, считаются только ' +
+            'презентации; итог без них запросу с now готовым не отдаётся. ' +
+            '«Пересчитать» (forceRefresh) считает их при любом значении. На ' +
+            'ключ кэша и дедупликацию задач не влияет.',
+        type: String,
+        enum: KPI_DIGEST_PRESENTATIONS_MODES,
+        default: KPI_DIGEST_PRESENTATIONS_MODE.now,
+        example: KPI_DIGEST_PRESENTATIONS_MODE.onDemand,
+    })
+    @IsOptional()
+    @IsString()
+    @IsIn(KPI_DIGEST_PRESENTATIONS_MODES)
+    presentations?: KpiDigestPresentationsMode;
 }
 
 /** Сброс кэша дайджеста по домену (все дни или один день). */

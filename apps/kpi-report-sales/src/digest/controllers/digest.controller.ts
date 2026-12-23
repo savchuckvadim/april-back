@@ -27,8 +27,13 @@ import {
     KpiDigestResponseDto,
 } from '../dto/digest-response.dto';
 import { KPI_DIGEST_PARTIAL_STATUS } from '../constants/digest-progressive.const';
+import { KPI_DIGEST_PRESENTATIONS_MODE } from '../constants/digest-presentations-mode.const';
 import type { KpiDigestJob } from '../dto/digest.job.dto';
 import { digestDateOr400 } from '../lib/digest-date-request.util';
+import {
+    digestDeferredAsPending,
+    servesDigestPresentationsMode,
+} from '../lib/digest-presentations-mode.util';
 
 /**
  * Дневной дайджест ОП — только режим очереди («кэш-синхронно + очередь при
@@ -61,7 +66,11 @@ export class KpiDigestController {
             'после основы (записи и план дня, звонки) и после задач — ' +
             `промежуточный ответ (status partial, WS ${KPI_DIGEST_WS_EVENTS.PARTIAL}; ` +
             'что ещё считается — data.sections), итог — как без флага; без ' +
-            'флага промежуточный конверт отдаётся как queued. Партиции дня ' +
+            'флага промежуточный конверт отдаётся как queued. С ' +
+            'presentations: onDemand презентации и продажи берутся только ' +
+            'готовыми из кэша (иначе data.sections.presentations = deferred); ' +
+            'такой итог запросу с now готовым не отдаётся — ставится расчёт ' +
+            'презентаций (с progressive — status partial). Партиции дня ' +
             'кэшируются: закрытый день — 30 дней, сегодня — 120 с (при ' +
             'фоновом обновлении — до конца дня).',
     })
@@ -82,6 +91,8 @@ export class KpiDigestController {
 
         const forceRefresh = dto.forceRefresh === true;
         const progressive = dto.progressive === true;
+        const presentations =
+            dto.presentations ?? KPI_DIGEST_PRESENTATIONS_MODE.now;
         let partial: KpiDigestReportDto | null = null;
         if (forceRefresh) {
             // Повторный POST поллинга идёт уже без флага — без удаления он
@@ -99,7 +110,11 @@ export class KpiDigestController {
                     resultKey,
                 );
             if (envelope?.status === 'ready') {
-                return { status: 'ready', data: envelope.data, requestKey };
+                if (servesDigestPresentationsMode(envelope.data, presentations))
+                    return { status: 'ready', data: envelope.data, requestKey };
+                // Итог без презентаций (по требованию) запросу `now` — не
+                // полный: ставим расчёт (основа и задачи — из кэша частей).
+                partial = digestDeferredAsPending(envelope.data);
             }
             if (envelope?.status === 'error') {
                 return {
@@ -124,6 +139,7 @@ export class KpiDigestController {
             forceRefresh,
             autoRefresh: dto.autoRefresh === true,
             progressive,
+            presentations,
         };
         // «Пересчитать» — как у отчёта (ReportJobScheduler): ждущая обычная
         // задача удаляется, идущая обычная — отметка «идёт пересчёт» и своя

@@ -2,6 +2,7 @@ import { IncompleteBatchError } from '../../shared/lib/batch-completeness.util';
 import {
     DigestCursorPageDroppedError,
     loadCursorLists,
+    loadCursorListsWith,
 } from '../lib/digest-cursor-lists.util';
 import { FakeDealsBitrix, presDeal } from './digest-fake-deals.fixture';
 
@@ -129,5 +130,77 @@ describe('loadCursorLists', () => {
 
         expect(lists.size).toBe(0);
         expect(bitrix.requests()).toBe(0);
+    });
+});
+
+describe('loadCursorListsWith: первый раунд — вместе с прочими командами', () => {
+    const rowsCommand = (dealId: number) => ({
+        key: `rows_${dealId}`,
+        method: 'crm.item.productrow.list',
+        params: { filter: { '=ownerType': 'D', '=ownerId': dealId } },
+    });
+
+    it('прочие команды — в первой пачке со списками, дальше — только курсоры полных; их ответы — по ключам', async () => {
+        const bitrix = new FakeDealsBitrix({
+            lists: { plan: range(100, 60).map(id => presDeal(id)) },
+            productRows: { '7': [{ productName: 'Юрист' }] },
+        });
+
+        const { lists, extra } = await loadCursorListsWith(
+            bitrix.api as never,
+            [query('a', PLAN)],
+            [rowsCommand(7), rowsCommand(8)],
+            'тест',
+        );
+
+        expect(bitrix.batches).toEqual([['a_0', 'rows_7', 'rows_8'], ['a_1']]);
+        expect(lists.get('a')?.rows).toHaveLength(60);
+        expect(Object.keys(extra)).toEqual(['rows_7', 'rows_8']);
+        expect(extra.rows_7).toEqual({
+            productRows: [{ productName: 'Юрист' }],
+        });
+    });
+
+    it('списков нет — одна пачка из прочих команд; нет ничего — без обращений', async () => {
+        const bitrix = new FakeDealsBitrix({ lists: {} });
+
+        const only = await loadCursorListsWith(
+            bitrix.api as never,
+            [],
+            [rowsCommand(7)],
+            'тест',
+        );
+        expect(bitrix.batches).toEqual([['rows_7']]);
+        expect(only.lists.size).toBe(0);
+
+        const none = await loadCursorListsWith(
+            bitrix.api as never,
+            [],
+            [],
+            'тест',
+        );
+        expect(none.extra).toEqual({});
+        expect(bitrix.requests()).toBe(1);
+    });
+
+    it('пропавшая прочая команда — громкая ошибка, как у списков', async () => {
+        const bitrix = new FakeDealsBitrix({ lists: {} });
+        bitrix.api.callBatchWithConcurrency.mockResolvedValueOnce([
+            {
+                result: { a_0: [] },
+                result_total: {},
+                result_error: {},
+                result_next: {},
+            },
+        ] as never);
+
+        await expect(
+            loadCursorListsWith(
+                bitrix.api as never,
+                [query('a', PLAN)],
+                [rowsCommand(7)],
+                'тест',
+            ),
+        ).rejects.toBeInstanceOf(IncompleteBatchError);
     });
 });

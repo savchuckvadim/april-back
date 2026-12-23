@@ -109,8 +109,14 @@ describe('DigestPresentationsLoader', () => {
             ),
         ).toBe(true);
         expect(bitrix.calls).toEqual([]);
-        // Основная сделка и названия — одной пачкой.
-        expect(bitrix.batches[1]).toEqual(['base_0', 'co_0', 'l_0']);
+        // Основная сделка, названия и товарные строки — одной пачкой.
+        expect(bitrix.batches).toHaveLength(2);
+        expect(bitrix.batches[1]).toEqual([
+            'base_0',
+            'co_0',
+            'l_0',
+            'rows_267683',
+        ]);
     });
 
     it('продажи дня с презентациями по to_base_sales (ID и D_ID)', async () => {

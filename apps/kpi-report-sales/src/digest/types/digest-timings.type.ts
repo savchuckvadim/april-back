@@ -49,6 +49,8 @@ export interface DigestPartitionsTimings {
      * партиция из кэша (или не собиралась) — нет.
      */
     presentationsStats?: DigestPresentationsStats | null;
+    /** По требованию не считались (готовых в кэше не было); нет — считались. */
+    presentationsDeferred?: boolean;
 }
 
 /**

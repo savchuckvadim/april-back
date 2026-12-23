@@ -77,11 +77,16 @@ export function formatDigestRun(run: DigestRunInfo): string {
  * звонки N мс (источник), задачи N мс (задач K, история M), просрочки
  * N мс, презентации N мс, всего N мс[; запуск — см. formatDigestRun]».
  */
-/** Сборка презентаций: « (обращений K, из кэша M)»; из кэша партиции — пусто. */
-const presentationsNote = (timings: DigestTimings): string =>
-    timings.presentationsStats
+/**
+ * Сборка презентаций: « (обращений K, из кэша M)»; из кэша партиции — пусто;
+ * по требованию не считались — « (по требованию — не считались)».
+ */
+const presentationsNote = (timings: DigestTimings): string => {
+    if (timings.presentationsDeferred) return ' (по требованию — не считались)';
+    return timings.presentationsStats
         ? ` (обращений ${timings.presentationsStats.requests}, из кэша ${timings.presentationsStats.cached})`
         : '';
+};
 
 /** « готовая копия: из кэша K из N частей, возраст до M с» (нет данных — пусто). */
 const copyNote = (timings: DigestTimings): string => {

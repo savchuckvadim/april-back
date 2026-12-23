@@ -79,6 +79,28 @@ export async function loadCursorLists(
     queries: readonly CursorListQuery[],
     context: string,
 ): Promise<Map<string, CursorListResult>> {
+    return (await loadCursorListsWith(api, queries, [], context)).lists;
+}
+
+/** Списки и ответы прочих команд первого раунда. */
+export interface CursorListsWithExtra {
+    lists: Map<string, CursorListResult>;
+    /** Ответы прочих команд (`extra`) по их ключам. */
+    extra: Record<string, unknown>;
+}
+
+/**
+ * Списки, как `loadCursorLists`, но первый раунд уходит ОДНОЙ пачкой с
+ * прочими независимыми командами (`extra`, ключи — не `<список>_<раунд>`):
+ * пачка вместо двух. Следующие раунды — только курсоры полных списков.
+ * Списков нет — одна пачка из прочих команд; нет ничего — без обращений.
+ */
+export async function loadCursorListsWith(
+    api: ListElementsApi,
+    queries: readonly CursorListQuery[],
+    extra: readonly BatchCommand[],
+    context: string,
+): Promise<CursorListsWithExtra> {
     const out = new Map<string, CursorListResult>(
         queries.map(query => [query.key, { rows: [], truncated: false }]),
     );
@@ -87,9 +109,19 @@ export async function loadCursorLists(
         lastId: 0,
         probe: false,
     }));
-    for (let round = 0; pending.length; round += 1) {
+    let extraLeft = extra;
+    const extraResult: Record<string, unknown> = {};
+    for (let round = 0; pending.length || extraLeft.length; round += 1) {
         const commands = pending.map(stream => commandOf(stream, round));
-        const result = await runBatch(api, commands, context);
+        const result = await runBatch(
+            api,
+            [...commands, ...extraLeft],
+            context,
+        );
+        for (const command of extraLeft) {
+            extraResult[command.key] = result[command.key];
+        }
+        extraLeft = [];
         const next: CursorStream[] = [];
         pending.forEach((stream, index) => {
             const page = result[commands[index].key];
@@ -126,5 +158,5 @@ export async function loadCursorLists(
         });
         pending = next;
     }
-    return out;
+    return { lists: out, extra: extraResult };
 }

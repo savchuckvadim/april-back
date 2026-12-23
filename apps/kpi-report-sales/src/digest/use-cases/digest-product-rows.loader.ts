@@ -8,8 +8,13 @@ import type {
     KpiDigestSaleDto,
 } from '../dto/digest-presentations.dto';
 import { runBatch, type BatchCommand } from '../lib/digest-batch.util';
-import { dealText } from '../lib/digest-deal-fields.util';
 import type { ListElementsApi } from '../lib/digest-page-loader';
+import {
+    applyProductNames,
+    productNamesOf,
+    productRowCandidatesOf,
+    productRowOwnersOf,
+} from '../lib/digest-product-owners.util';
 import {
     readRefs,
     writeRefs,
@@ -27,55 +32,40 @@ const NO_TOTAL_START = -1;
 
 const rowsKey = (dealId: number): string => `rows_${dealId}`;
 
-/** Названия товаров ответа `crm.item.productrow.list`: без пустых и дублей. */
-function productNamesOf(payload: unknown): string[] {
-    const rows =
-        (payload as { productRows?: { productName?: unknown }[] } | undefined)
-            ?.productRows ?? [];
-    return [
-        ...new Set(
-            rows.map(row => dealText(row.productName).trim()).filter(Boolean),
-        ),
-    ];
-}
-
-/**
- * Сделка, чьи товарные строки показываются у презентации или продажи:
- * свои — у презентации с суммой; у остальных — строки основной сделки;
- * у продажи с суммой — свои. Ключ — id презентации, у продаж — минус id.
- */
-function ownersOf(
-    items: readonly KpiDigestPresentationDto[],
-    sales: readonly KpiDigestSaleDto[],
-): Map<number, number> {
-    const ownerOf = new Map<number, number>();
-    for (const item of items) {
-        const owner =
-            item.complectSource === 'presentation' && item.sum > 0
-                ? item.dealId
-                : item.complectSource === 'base'
-                  ? (item.baseDeal?.id ?? null)
-                  : null;
-        if (owner) ownerOf.set(item.dealId, owner);
-    }
-    for (const sale of sales) {
-        if (sale.opportunity > 0) ownerOf.set(-sale.dealId, sale.dealId);
-    }
-    return ownerOf;
-}
+const rowsCommand = (dealId: number): BatchCommand => ({
+    key: rowsKey(dealId),
+    method: PRODUCT_ROWS_METHOD,
+    params: {
+        filter: { '=ownerType': DEAL_OWNER_TYPE, '=ownerId': dealId },
+        start: NO_TOTAL_START,
+    },
+});
 
 /**
  * Товарные строки презентаций и продаж дня — названия комплектов. Сделок не
- * больше 200 за день, команды — одной пачкой без подсчёта total. Кэш по
- * id сделки и её DATE_MODIFY (сделка изменилась — новый ключ, строки
- * перечитываются; живёт как закрытый день): листание прошлых дней читает
- * строки только изменённых сделок. Сегодняшний день и «Пересчитать» из
- * кэша не читают (только пишут) — см. `readCache`. Нет DATE_MODIFY — без
- * кэша. НЕ Injectable: api портала — параметр.
+ * больше 200 за день, команды — без подсчёта total. Строки идут в общую
+ * пачку с основными сделками (`prepare` до пачки — все возможные владельцы,
+ * `finish` после — чьи строки показывать, как раньше); возможных владельцев
+ * больше потолка — строки отдельной пачкой после неё по настоящим (числа и
+ * потолок те же). Кэш по id сделки и её DATE_MODIFY (сделка изменилась —
+ * новый ключ; живёт как закрытый день): листание прошлых дней читает строки
+ * только изменённых сделок. У основной сделки DATE_MODIFY приходит той же
+ * пачкой — при чтении кэша её строки берутся после пачки (из кэша, промахи —
+ * дочиткой). Сегодняшний день и «Пересчитать» из кэша не читают (только
+ * пишут) — см. `readCache`. Нет DATE_MODIFY — без кэша.
+ * НЕ Injectable: api портала — параметр; живёт одну сборку.
  */
 export class DigestProductRowsLoader {
     /** Сделок, чьи строки взяты из кэша. */
     cached = 0;
+    /** Возможных владельцев больше потолка — строки после пачки. */
+    private overflow = false;
+    /** Строки, уже взятые из кэша до пачки. */
+    private readonly hits = new Map<number, string[]>();
+    /** Строки в общей пачке. */
+    private early: number[] = [];
+    /** Ключ кэша узнаем только из пачки (основные сделки) — после неё. */
+    private late: number[] = [];
 
     constructor(
         private readonly api: ListElementsApi,
@@ -88,34 +78,65 @@ export class DigestProductRowsLoader {
         private readonly readCache = true,
     ) {}
 
-    async fill(
+    /** Команды строк в общую пачку: возможные владельцы без кэша. */
+    async prepare(
+        items: readonly KpiDigestPresentationDto[],
+        sales: readonly KpiDigestSaleDto[],
+        modifiedAt: ReadonlyMap<number, number>,
+    ): Promise<BatchCommand[]> {
+        const candidates = productRowCandidatesOf(items, sales);
+        if (candidates.length > PRODUCT_ROWS_CAP) {
+            this.overflow = true;
+            return [];
+        }
+        if (this.readCache && this.cache) {
+            this.late = candidates.filter(id => !modifiedAt.has(id));
+            const cached = await this.readCached(candidates, modifiedAt);
+            for (const [id, names] of cached) this.hits.set(id, names);
+        }
+        const late = new Set(this.late);
+        this.early = candidates.filter(
+            id => !this.hits.has(id) && !late.has(id),
+        );
+        return this.early.map(rowsCommand);
+    }
+
+    /**
+     * Ответ пачки (основные сделки уже применены): чьи строки показывать —
+     * как раньше; поздние — из кэша, промахи — дочиткой; прочитанное — в кэш.
+     */
+    async finish(
         items: KpiDigestPresentationDto[],
         sales: KpiDigestSaleDto[],
+        result: Readonly<Record<string, unknown>>,
         modifiedAt: ReadonlyMap<number, number>,
     ): Promise<void> {
-        const ownerOf = ownersOf(items, sales);
-        const dealIds = [...new Set(ownerOf.values())].slice(
-            0,
-            PRODUCT_ROWS_CAP,
+        const ownerOf = productRowOwnersOf(items, sales);
+        if (this.overflow) {
+            const dealIds = [...new Set(ownerOf.values())].slice(
+                0,
+                PRODUCT_ROWS_CAP,
+            );
+            const names = await this.namesOf(dealIds, modifiedAt);
+            applyProductNames(items, sales, ownerOf, names);
+            return;
+        }
+        const owners = new Set(ownerOf.values());
+        const fetched = new Map(
+            this.early.map(id => [id, productNamesOf(result[rowsKey(id)])]),
         );
-        if (!dealIds.length) return;
-        const names = await this.namesOf(dealIds, modifiedAt);
-        const namesOf = (dealId: number): string[] => names.get(dealId) ?? [];
-
-        for (const item of items) {
-            const owner = ownerOf.get(item.dealId);
-            if (!owner) continue;
-            item.productNames = namesOf(owner);
-            if (!item.complectName && item.productNames.length) {
-                item.complectName = item.productNames[0];
-            }
+        await this.write(fetched, modifiedAt);
+        const late = await this.namesOf(
+            this.late.filter(id => owners.has(id)),
+            modifiedAt,
+        );
+        const names = new Map<number, string[]>();
+        for (const id of owners) {
+            const value = this.hits.get(id) ?? fetched.get(id) ?? late.get(id);
+            if (value) names.set(id, value);
         }
-        for (const sale of sales) {
-            sale.productNames = namesOf(sale.dealId);
-            if (!sale.complectName && sale.productNames.length) {
-                sale.complectName = sale.productNames[0];
-            }
-        }
+        this.cached += [...owners].filter(id => this.hits.has(id)).length;
+        applyProductNames(items, sales, ownerOf, names);
     }
 
     /** id сделки → названия товаров: из кэша, остальные — одной пачкой. */
@@ -123,53 +144,67 @@ export class DigestProductRowsLoader {
         dealIds: readonly number[],
         modifiedAt: ReadonlyMap<number, number>,
     ): Promise<Map<number, string[]>> {
-        const keyOf = (dealId: number): string | null => {
-            const at = modifiedAt.get(dealId);
-            return at === undefined
-                ? null
-                : buildDigestProductRowsKey(dealId, at);
-        };
-        const keyed = dealIds.filter(dealId => keyOf(dealId) !== null);
-        const hits = await readRefs<string[]>(
-            this.readCache ? this.cache : undefined,
-            keyed.map(dealId => keyOf(dealId) ?? ''),
-        );
-        const names = new Map<number, string[]>();
-        keyed.forEach((dealId, index) => {
-            const hit = hits[index];
-            if (hit) names.set(dealId, hit);
-        });
-        this.cached = names.size;
-
+        const names = await this.readCached(dealIds, modifiedAt);
+        this.cached += names.size;
         const missing = dealIds.filter(dealId => !names.has(dealId));
-        const commands: BatchCommand[] = missing.map(dealId => ({
-            key: rowsKey(dealId),
-            method: PRODUCT_ROWS_METHOD,
-            params: {
-                filter: { '=ownerType': DEAL_OWNER_TYPE, '=ownerId': dealId },
-                start: NO_TOTAL_START,
-            },
-        }));
         const result = await runBatch(
             this.api,
-            commands,
+            missing.map(rowsCommand),
             `${KPI_DIGEST_BATCH_CONTEXT}: товарные строки`,
         );
+        const fetched = new Map(
+            missing.map(id => [id, productNamesOf(result[rowsKey(id)])]),
+        );
+        await this.write(fetched, modifiedAt);
+        for (const [id, value] of fetched) names.set(id, value);
+        return names;
+    }
+
+    /** Строки из кэша по id и DATE_MODIFY (не читаем или нет даты — промах). */
+    private async readCached(
+        dealIds: readonly number[],
+        modifiedAt: ReadonlyMap<number, number>,
+    ): Promise<Map<number, string[]>> {
+        const names = new Map<number, string[]>();
+        if (!this.readCache) return names;
+        const keyed = dealIds.filter(id => modifiedAt.has(id));
+        const hits = await readRefs<string[]>(
+            this.cache,
+            keyed.map(id => keyOf(id, modifiedAt) ?? ''),
+        );
+        keyed.forEach((id, index) => {
+            const hit = hits[index];
+            if (hit) names.set(id, hit);
+        });
+        return names;
+    }
+
+    /** Прочитанные из Битрикса строки — в кэш (у кого есть DATE_MODIFY). */
+    private async write(
+        fetched: ReadonlyMap<number, string[]>,
+        modifiedAt: ReadonlyMap<number, number>,
+    ): Promise<void> {
         const entries: { key: string; data: string[]; ttlSeconds: number }[] =
             [];
-        for (const dealId of missing) {
-            const fetched = productNamesOf(result[rowsKey(dealId)]);
-            names.set(dealId, fetched);
-            const key = keyOf(dealId);
+        for (const [id, data] of fetched) {
+            const key = keyOf(id, modifiedAt);
             if (key) {
                 entries.push({
                     key,
-                    data: fetched,
+                    data,
                     ttlSeconds: KPI_DIGEST_PRODUCT_ROWS_TTL_SECONDS,
                 });
             }
         }
         await writeRefs(this.cache, entries);
-        return names;
     }
+}
+
+/** Ключ кэша строк сделки; нет DATE_MODIFY — null (без кэша). */
+function keyOf(
+    dealId: number,
+    modifiedAt: ReadonlyMap<number, number>,
+): string | null {
+    const at = modifiedAt.get(dealId);
+    return at === undefined ? null : buildDigestProductRowsKey(dealId, at);
 }
