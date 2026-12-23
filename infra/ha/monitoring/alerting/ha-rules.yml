@@ -102,6 +102,41 @@ groups:
             Запаса нет: следующий отказ остановит запись. Узел обычно возвращается сам (autoRejoin). Не вернулся за 5 минут — rejoinInstance
             или замена узла по регламенту.
 
+      - uid: ha-mysql-voter-primary
+        title: MySQL — главным стал голосующий узел
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: {from: 600, to: 0}
+            datasourceUid: prometheus
+            model:
+              refId: A
+              # Узел с весом 0 (голосующий) открыт на запись — значит, главный сейчас он.
+              # У реплики и у узла вне группы super_read_only = 1; у полных узлов вес 50.
+              expr: >-
+                max by (node) (mysql_global_variables_group_replication_member_weight == bool 0)
+                * on (node) max by (node) (mysql_global_variables_super_read_only == bool 0)
+              instant: true
+              range: false
+          - refId: B
+            relativeTimeRange: {from: 0, to: 0}
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [0]}
+        noDataState: OK
+        execErrState: KeepLast
+        for: 30s
+        labels: {kind: warn}
+        annotations:
+          summary: '{{ $labels.node }}'
+          description: >-
+            Приложения работают, но вся запись идёт через маленький сервер. Сам главный обратно не перейдёт: в тихое время
+            вернуть его на полный узел — setPrimaryInstance (infra/ha/README.md, «Голосующий узел»).
+
       - uid: ha-redis-primary-changed
         title: Redis — сменился главный
         condition: B
@@ -214,3 +249,71 @@ groups:
           description: >-
             При смене главного новый сначала применит весь хвост — переключение затянется.
             Причина — тяжёлая запись (импорт, миграция) или слабый узел.
+
+      - uid: ha-node-disk-low
+        title: Узел — мало места на диске
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: {from: 600, to: 0}
+            datasourceUid: prometheus
+            model:
+              refId: A
+              # Свободно на корневом диске, %
+              expr: >-
+                min by (node) (100 * node_filesystem_avail_bytes{job="node", mountpoint="/"}
+                / node_filesystem_size_bytes{job="node", mountpoint="/"})
+              instant: true
+              range: false
+          - refId: B
+            relativeTimeRange: {from: 0, to: 0}
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: lt, params: [25]}
+        noDataState: OK
+        execErrState: KeepLast
+        for: 5m
+        labels: {kind: warn}
+        annotations:
+          summary: '{{ $labels.node }}: свободно {{ printf "%.0f" $values.A.Value }}% диска'
+          description: >-
+            Следующая выкладка может не поместиться: одна версия всех образов — около 40 ГБ.
+            На узле: april-image-clean (удалит старые версии образов), затем df -h и docker system df.
+
+      - uid: ha-node-memory-low
+        title: Узел — мало свободной памяти
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: {from: 600, to: 0}
+            datasourceUid: prometheus
+            model:
+              refId: A
+              # Доступно памяти, %
+              expr: >-
+                min by (node) (100 * node_memory_MemAvailable_bytes{job="node"}
+                / node_memory_MemTotal_bytes{job="node"})
+              instant: true
+              range: false
+          - refId: B
+            relativeTimeRange: {from: 0, to: 0}
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: lt, params: [10]}
+        noDataState: OK
+        execErrState: KeepLast
+        for: 3m
+        labels: {kind: warn}
+        annotations:
+          summary: '{{ $labels.node }}: доступно {{ printf "%.0f" $values.A.Value }}% памяти'
+          description: >-
+            Узел близок к подкачке: в ней приложения и база перестают отвечать (так было на проде 21.12.2026).
+            Кто занял память — дашборд «Контейнеры»; тяжёлый запрос или отчёт остановить, контейнер перезапустить.

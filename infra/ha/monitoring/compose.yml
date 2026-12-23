@@ -1,0 +1,77 @@
+# Compose-проект «monitoring» — сервер мониторинга отказоустойчивой схемы.
+# Отдельный сервер у отдельного хостера, участник сети WireGuard с адресом 10.10.0.10:
+# если мониторинг живёт на узле, он умирает вместе с узлом и молчит именно тогда, когда нужен.
+#
+#   Prometheus — опрашивает узлы по WireGuard (prometheus.yml) и принимает метрики нагрузочных тестов k6;
+#   blackbox   — проверяет готовность приложений каждого узла глазами клиента (targets/ready.yml);
+#   Grafana    — графики и тревоги; тревоги уходят вебхуком в админку, она шлёт их в Telegram.
+#
+# Запуск (настройки и цели проверок лежат ВНЕ каталога infra — его целиком заменяет provision.sh):
+#   docker compose --env-file /opt/april/monitoring/.env -f /opt/april/back/infra/ha/monitoring/compose.yml up -d
+# Порядок первого запуска — infra/ha/README.md, «Сервер мониторинга».
+# Порты — только на 127.0.0.1: наружу Grafana выходит через nginx с сертификатом, Prometheus не выходит вовсе.
+
+name: monitoring
+
+x-logging: &logging
+  driver: json-file
+  options: {max-size: '10m', max-file: '3'}
+
+services:
+  prometheus:
+    image: mirror.gcr.io/prom/prometheus:v3.5.0
+    restart: unless-stopped
+    logging: *logging
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      # Что наступит раньше: срок или объём — диск сервера мониторинга делит место с бэкапами
+      - --storage.tsdb.retention.time=${PROMETHEUS_RETENTION:-30d}
+      - --storage.tsdb.retention.size=${PROMETHEUS_MAX_SIZE:-15GB}
+      # k6 пишет сюда метрики нагрузочных тестов — нагрузка и состояние кластера на одном графике
+      - --web.enable-remote-write-receiver
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./ha.rules.yml:/etc/prometheus/rules/ha.rules.yml:ro
+      - ${MONITORING_HOME:-/opt/april/monitoring}/targets:/etc/prometheus/targets:ro
+      - prometheus-data:/prometheus
+    ports: ['127.0.0.1:9090:9090']
+    mem_limit: 1500m
+
+  blackbox:
+    image: mirror.gcr.io/prom/blackbox-exporter:v0.27.0
+    restart: unless-stopped
+    logging: *logging
+    mem_limit: 128m
+
+  grafana:
+    image: mirror.gcr.io/grafana/grafana:12.1.1
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?задай в .env}
+      GF_USERS_ALLOW_SIGN_UP: 'false'
+      GF_SERVER_ROOT_URL: ${GRAFANA_ROOT_URL:?адрес, по которому Grafana открывается в браузере}
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/dashboards-ha/ha-incidents.json
+      # Получатель тревог (grafana/provisioning/alerting/contact.yml)
+      GRAFANA_ALERT_WEBHOOK_URL: ${GRAFANA_ALERT_WEBHOOK_URL:?адрес ручки админки для тревог}
+      GRAFANA_ALERT_WEBHOOK_TOKEN: ${GRAFANA_ALERT_WEBHOOK_TOKEN:?тот же секрет, что в корневом .env узлов}
+    # Подпапки provisioning монтируются по отдельности: правила тревог общие с лабораторией
+    # (alerting/ha-rules.yml), получатель — свой
+    volumes:
+      - ./grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
+      - ./grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ./grafana/provisioning/alerting/contact.yml:/etc/grafana/provisioning/alerting/contact.yml:ro
+      - ./alerting/ha-rules.yml:/etc/grafana/provisioning/alerting/ha-rules.yml:ro
+      - ./dashboards:/etc/grafana/dashboards-ha:ro
+      # Дашборды «Сервер» и «Контейнеры» нынешнего прода — как есть: выбора узла в них пока нет
+      - ../../grafana/provisioning/dashboards/json/server.json:/etc/grafana/dashboards-node/server.json:ro
+      - ../../grafana/provisioning/dashboards/json/containers.json:/etc/grafana/dashboards-node/containers.json:ro
+      - grafana-data:/var/lib/grafana
+    ports: ['127.0.0.1:3000:3000']
+    mem_limit: 512m
+
+volumes:
+  prometheus-data: {}
+  grafana-data: {}

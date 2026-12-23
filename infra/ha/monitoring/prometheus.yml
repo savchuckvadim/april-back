@@ -1,0 +1,63 @@
+# Prometheus сервера мониторинга: опрашивает узлы по WireGuard (10.10.0.N — адреса закрытой сети,
+# публичных адресов здесь нет). Метка node — имя узла, как в конфиге сторожей: node1, node2, node3.
+# Опрос напрямую, а не пересылкой с узлов: упавший узел сразу виден как «нет ответа»,
+# а не «замирает» с последними значениями — на этом построены правила ha.rules.yml.
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+rule_files:
+  - /etc/prometheus/rules/*.yml
+
+scrape_configs:
+  # Состав группы MySQL глазами каждого узла (mysqld-exporter, проект cluster). Раз в 5 с — шаг формул простоя
+  - job_name: mysql
+    scrape_interval: 5s
+    static_configs:
+      - {targets: ['10.10.0.1:9104'], labels: {node: node1}}
+      - {targets: ['10.10.0.2:9104'], labels: {node: node2}}
+      - {targets: ['10.10.0.3:9104'], labels: {node: node3}}
+
+  - job_name: redis
+    scrape_interval: 5s
+    static_configs:
+      - {targets: ['10.10.0.1:9121'], labels: {node: node1}}
+      - {targets: ['10.10.0.2:9121'], labels: {node: node2}}
+      - {targets: ['10.10.0.3:9121'], labels: {node: node3}}
+
+  # Сервер целиком: процессор, память, диск (node-exporter, проект back)
+  - job_name: node
+    static_configs:
+      - {targets: ['10.10.0.1:9100'], labels: {node: node1}}
+      - {targets: ['10.10.0.2:9100'], labels: {node: node2}}
+      - {targets: ['10.10.0.3:9100'], labels: {node: node3}}
+
+  # Память и процессор по контейнерам (cadvisor сам обновляет данные раз в 30 с)
+  - job_name: cadvisor
+    scrape_interval: 30s
+    static_configs:
+      - {targets: ['10.10.0.1:8080'], labels: {node: node1}}
+      - {targets: ['10.10.0.2:8080'], labels: {node: node2}}
+      - {targets: ['10.10.0.3:8080'], labels: {node: node3}}
+
+  # Готовность глазами клиента: blackbox запрашивает /api/health/ready у каждого узла по его
+  # публичному адресу с именем сервиса в TLS (как сторожа). Цели — в targets/ready.yml на сервере:
+  # публичных адресов в репозитории нет. Образец — targets/ready.example.yml.
+  - job_name: ready
+    scrape_interval: 5s    # на этот шаг опираются формулы простоя (ha.rules.yml)
+    scrape_timeout: 3s
+    metrics_path: /probe
+    params: {module: [http_2xx]}
+    file_sd_configs:
+      - files: ['/etc/prometheus/targets/ready*.yml']
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: target
+      - target_label: __address__
+        replacement: blackbox:9115
+
+  - job_name: prometheus
+    static_configs:
+      - targets: ['localhost:9090']
