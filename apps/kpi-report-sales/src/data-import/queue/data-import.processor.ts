@@ -25,6 +25,8 @@ import {
 } from '../write/data-import-write.job';
 import { DataImportWriteRunner } from '../write/data-import-write.runner';
 import { DataImportSlotGate } from './data-import-slot.gate';
+import { KPI_WORK } from '../../shared/constants/kpi-work.const';
+import { KpiCallSource } from '../../shared/lib/kpi-call-source.decorator';
 
 type AnyImportJobData = DataImportDuplicatesJobData | DataImportWriteJobData;
 
@@ -67,6 +69,7 @@ export class DataImportQueueProcessor {
         name: JobNames.DATA_IMPORT_DUPLICATES,
         concurrency: CONCURRENCY,
     })
+    @KpiCallSource(KPI_WORK.dataImportDuplicates)
     async handleDuplicates(job: DataImportJob): Promise<void> {
         const { domain, importId, runId } = job.data;
         // Перекладка прошлого запуска (после отмены и перезапуска) — мимо.
@@ -92,6 +95,7 @@ export class DataImportQueueProcessor {
     }
 
     @Process({ name: JobNames.DATA_IMPORT_WRITE, concurrency: CONCURRENCY })
+    @KpiCallSource(KPI_WORK.dataImportWrite)
     async handleWrite(
         job: DataImportJob<DataImportWriteJobData>,
     ): Promise<void> {
@@ -101,6 +105,7 @@ export class DataImportQueueProcessor {
     }
 
     @Process({ name: JobNames.DATA_IMPORT_ROLLBACK, concurrency: CONCURRENCY })
+    @KpiCallSource(KPI_WORK.dataImportRollback)
     async handleRollback(
         job: DataImportJob<DataImportWriteJobData>,
     ): Promise<void> {

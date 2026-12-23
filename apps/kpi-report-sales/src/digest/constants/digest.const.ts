@@ -28,6 +28,8 @@ export const KPI_DIGEST_CACHE_GROUPS = {
      * сделки (id + DATE_MODIFY), названия компаний/контактов/лидов.
      */
     REFS: 'refs',
+    /** Состояние фонового обновления готовой копии (последняя попытка). */
+    REFRESH: 'refresh',
 } as const;
 
 // ---------------------------------------------------------------------
@@ -130,15 +132,23 @@ export const KPI_DIGEST_CALL_SOURCES = {
 
 export const KPI_DIGEST_CALL_OPERATION = 'Дайджест KPI продаж';
 
-/** События WS на socketId клиента. */
+/**
+ * События WS на socketId клиента. PARTIAL — промежуточный ответ (только
+ * запросам с `progressive`), DONE — только итог.
+ */
 export const KPI_DIGEST_WS_EVENTS = {
     DONE: 'kpi-report:digest:done',
+    PARTIAL: 'kpi-report:digest:partial',
     ERROR: 'kpi-report:digest:error',
 } as const;
 
-/** Статусы ответа очереди (тот же конверт, что у kpi-report/get). */
+/**
+ * Статусы ответа очереди (тот же конверт, что у kpi-report/get); partial —
+ * данные есть, часть разделов ещё считается (только с `progressive`).
+ */
 export const KPI_DIGEST_RESPONSE_STATUSES = [
     'ready',
+    'partial',
     'queued',
     'error',
 ] as const;

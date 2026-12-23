@@ -99,6 +99,12 @@ export interface BitrixRateLimitOverrides {
     interactiveMaxWaitMs?: number;
     /** Сколько фоновая задача ждёт слот, мс. */
     backgroundMaxWaitMs?: number;
+    /**
+     * Тяжёлый фон портала идёт строго по одному и уступает человеку (место
+     * фона, `core/lane`). Ограничитель это поле не читает — оно едет к ядру
+     * тем же путём, что и лимит портала. Не задано — выключено.
+     */
+    backgroundLaneEnabled?: boolean;
 }
 
 /** Правила ограничителя для одного портала. */

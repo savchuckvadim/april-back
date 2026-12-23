@@ -12,6 +12,10 @@
 #   mirror.sh standby    вернуть режим ожидания
 #   mirror.sh status
 #   mirror.sh notify [текст]   проверить, что итог доходит до Telegram
+#
+# MIRROR_MODE=backup-only в mirror.env — зеркало с сервера снято (он стал узлом кластера):
+# ночной цикл только забирает копию с прода в архив, без восстановления и запуска приложений;
+# restore, up, down, check, activate, certs и standby в этом режиме отказывают.
 set -Eeuo pipefail
 
 CONF=/etc/april-mirror/mirror.env
@@ -25,6 +29,7 @@ FRONT_DIR="${FRONT_DIR:-/opt/april-mirror/front}"
 NGINX_PROD_DIR=/opt/april-mirror/nginx-prod
 STATE_DIR=/var/lib/april-mirror
 export RESTIC_REPOSITORY="${RESTIC_REPOSITORY:-$STATE_DIR/restic}" RESTIC_PASSWORD_FILE
+MIRROR_MODE="${MIRROR_MODE:-full}"
 
 log() { echo "$(date '+%F %T') mirror: $*"; }
 die() { log "ОШИБКА: $*"; exit 1; }
@@ -67,6 +72,9 @@ cmd_fetch() {
 # .env с прода может быть с CRLF (правился в Windows): без tr -d '\r' порт приходит как «5037\r» и curl не соединяется.
 env_value() { tr -d '\r' < "$1" | grep -E "^$2=" | tail -n1 | cut -d= -f2- | sed -e 's/^["'\'']//' -e 's/["'\'']$//'; }
 
+# Время последней копии базы в архиве (как его пишет restic)
+latest_db_time() { restic snapshots latest --tag db --json | grep -o '"time":"[^"]*"' | head -n1 | cut -d'"' -f4; }
+
 cmd_restore() {
     local tmp="$STATE_DIR/restore/$(date +%Y%m%d-%H%M%S)"
     rm -rf "$STATE_DIR/restore/"*
@@ -107,7 +115,7 @@ cmd_restore() {
     tables=$(docker exec -e MYSQL_PWD="$MIRROR_MYSQL_ROOT_PASSWORD" mirror-mysql mysql -uroot -N -e \
         "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='$db'")
     [ "${tables:-0}" -gt 0 ] || die "после восстановления в базе $db нет таблиц"
-    restic snapshots latest --tag db --json | grep -o '"time":"[^"]*"' | head -n1 | cut -d'"' -f4 > "$STATE_DIR/last-restore"
+    latest_db_time > "$STATE_DIR/last-restore"
     rm -rf "$tmp"
     log "восстановлено: база $db, таблиц $tables, копия от $(cat "$STATE_DIR/last-restore")"
 }
@@ -175,6 +183,11 @@ cmd_nightly() {
     started=$(date +%s)
     trap 'notify "❌ Зеркало: ночная проверка упала на шаге «${step:-?}». Журнал: /var/log/april-mirror.log"' ERR
     step="копия с прода"; cmd_fetch
+    if [ "$MIRROR_MODE" = backup-only ]; then
+        trap - ERR
+        notify "✅ Копия прода в архиве: база от $(latest_db_time | cut -c1-16 | tr T ' '), $(( $(date +%s) - started )) с. Зеркало с сервера снято: восстановление и проверка приложений не идут"
+        return 0
+    fi
     step="восстановление"; cmd_restore
     step="запуск в ожидании"; APP_ROLE=standby cmd_up
     # Упавшая проверка не должна оставить приложения запущенными: сначала остановка, потом итог.
@@ -238,9 +251,19 @@ cmd_standby() {
 }
 
 cmd_status() {
+    if [ "$MIRROR_MODE" = backup-only ]; then
+        echo "зеркало снято (MIRROR_MODE=backup-only): ночью только копия с прода в архив; последняя копия базы: $(latest_db_time 2>/dev/null || echo нет)"
+        return 0
+    fi
     echo "роль: ${APP_ROLE:-standby}; выход контейнеров: $("$KIT/host/egress-guard.sh" status); последняя копия: $(cat "$STATE_DIR/last-restore" 2>/dev/null || echo нет)"
     docker ps --format '{{.Names}}\t{{.Status}}' | sort
 }
+
+case "${1:-status}" in
+    restore|up|down|check|activate|certs|standby)
+        [ "$MIRROR_MODE" != backup-only ] ||
+            die "зеркало с этого сервера снято (MIRROR_MODE=backup-only), он узел кластера. Работают только fetch, nightly, status и notify" ;;
+esac
 
 case "${1:-status}" in
     fetch|restore|down|check|nightly|certs|standby|status) "cmd_$1" ;;

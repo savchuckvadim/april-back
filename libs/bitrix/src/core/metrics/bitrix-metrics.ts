@@ -48,7 +48,7 @@ export type RateLimitOutcome =
  * загружается повторно — второй `new Counter` с тем же именем бросил бы
  * исключение. Берём уже зарегистрированную метрику, если она есть.
  */
-const getOrCreate = <T>(name: string, create: () => T): T =>
+export const getOrCreate = <T>(name: string, create: () => T): T =>
     (register.getSingleMetric(name) as T | undefined) ?? create();
 
 const requestsTotal = getOrCreate(

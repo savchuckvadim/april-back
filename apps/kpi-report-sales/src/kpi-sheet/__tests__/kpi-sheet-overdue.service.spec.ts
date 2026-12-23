@@ -1,4 +1,15 @@
-import { resolveReportSheetSettings } from '@lib/portal-lib/store/app-settings';
+import {
+    REPORT_TASK_STORE_MODE,
+    resolveReportSheetSettings,
+} from '@lib/portal-lib/store/app-settings';
+import {
+    factRow,
+    readySync,
+    taskStoreFixture,
+    type TaskStoreFixtureOptions,
+} from '../../task-store/source/__tests__/task-store-source.fixture';
+
+const readySyncOf = (groupId: number) => readySync({ groupId });
 import { KpiSheetOverdueService } from '../services/kpi-sheet-overdue.service';
 
 const mockCount = jest.fn<Promise<Map<string, number>>, [unknown, string]>();
@@ -19,6 +30,7 @@ const setup = (
         groupId?: number | undefined;
         active?: boolean;
         users?: unknown[];
+        store?: TaskStoreFixtureOptions;
     } = {},
 ) => {
     const groupId = 'groupId' in options ? options.groupId : 15;
@@ -60,14 +72,16 @@ const setup = (
             ),
         ),
     };
+    const store = taskStoreFixture(options.store);
     const service = new KpiSheetOverdueService(
         pbx as never,
         structure as never,
         portals as never,
         values as never,
         settings as never,
+        store.source as never,
     );
-    return { service, pbx, values };
+    return { service, pbx, values, store };
 };
 
 describe('KpiSheetOverdueService', () => {
@@ -147,6 +161,86 @@ describe('KpiSheetOverdueService', () => {
                 [8, 4],
             ]),
             now,
+        );
+    });
+
+    it('режим on, строки загрузки нет — прежний путь (Битрикс) с причиной в журнале', async () => {
+        const { service, values, store } = setup({
+            store: { mode: REPORT_TASK_STORE_MODE.on, sync: null },
+        });
+        const now = new Date('2026-12-20T16:50:00.000Z');
+        await service.snapshot('alfacentr.bitrix24.ru', '2026-12-20', now);
+        expect(mockCount).toHaveBeenCalledTimes(1);
+        expect(store.lines()).toEqual([
+            '[task-store] alfacentr.bitrix24.ru лист Google «Просрочено на конец дня»: считаем из Битрикса — задачи портала в базу ещё не загружались',
+        ]);
+        expect(values.upsertDay).toHaveBeenCalledTimes(1);
+    });
+
+    it('режим on, база готова — без счётчиков Битрикса; после конца дня плюс закрытые позже (без двойного счёта переоткрытых)', async () => {
+        const rows = [
+            factRow(1, {
+                groupId: 15,
+                deadlineAt: new Date('2026-12-20T10:00:00Z'),
+            }),
+            factRow(2, {
+                groupId: 15,
+                deadlineAt: new Date('2026-12-20T17:30:00Z'),
+            }),
+            factRow(4, {
+                groupId: 15,
+                status: 5,
+                deadlineAt: new Date('2026-12-20T10:00:00Z'),
+                closedAt: new Date('2026-12-20T17:20:00Z'),
+            }),
+            // Переоткрыта, дата закрытия осталась — считается один раз (открытая).
+            factRow(5, {
+                groupId: 15,
+                responsibleId: 8,
+                deadlineAt: new Date('2026-12-20T10:00:00Z'),
+                closedAt: new Date('2026-12-20T17:40:00Z'),
+            }),
+        ];
+        const before = setup({
+            store: {
+                mode: REPORT_TASK_STORE_MODE.on,
+                rows,
+                sync: readySyncOf(15),
+            },
+        });
+        await before.service.snapshot(
+            'alfacentr.bitrix24.ru',
+            '2026-12-20',
+            new Date('2026-12-20T16:50:00.000Z'),
+        );
+        expect(mockCount).not.toHaveBeenCalled();
+        // Перед снимком — дочитка («Пересчитать»-вид: всегда).
+        expect(before.store.entry.refresh).toHaveBeenCalledWith(
+            'alfacentr.bitrix24.ru',
+        );
+        expect(before.values.upsertDay.mock.calls[0][3]).toEqual(
+            new Map([
+                [7, 1],
+                [8, 1],
+            ]),
+        );
+        const after = setup({
+            store: {
+                mode: REPORT_TASK_STORE_MODE.on,
+                rows,
+                sync: readySyncOf(15),
+            },
+        });
+        await after.service.snapshot(
+            'alfacentr.bitrix24.ru',
+            '2026-12-20',
+            new Date('2026-12-20T18:50:00.000Z'),
+        );
+        expect(after.values.upsertDay.mock.calls[0][3]).toEqual(
+            new Map([
+                [7, 2],
+                [8, 1],
+            ]),
         );
     });
 

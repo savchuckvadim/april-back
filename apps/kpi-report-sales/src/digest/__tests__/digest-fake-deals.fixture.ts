@@ -5,6 +5,9 @@
  * `start` (с total), и курсором `>ID` + `start: -1` (без total); названия
  * компаний/контактов/лидов, товарные строки. Отвечает и одиночным вызовом,
  * и пачкой — чтобы старый и новый путь читали одни и те же «ответы».
+ * Товарные строки несуществующей сделки (нет ни в списках, ни среди сделок
+ * по ID, ни в товарных строках) — как у Битрикса: ошибка команды
+ * ACCESS_DENIED (result_error, ключа в result нет), одиночный вызов падает.
  */
 import type { IBitrixBatchResponseResult } from '@/modules/bitrix/core/interface/bitrix-api-http.intterface';
 
@@ -46,9 +49,17 @@ function kindOf(filter: Record<string, unknown>): FakeListKind {
 }
 
 interface Envelope {
-    result: unknown;
+    result?: unknown;
     total?: number;
+    /** Ошибка команды (как result_error у пачки Битрикса). */
+    error?: { error: string; error_description: string };
 }
+
+/** Ответ Битрикса на товарные строки несуществующей сделки. */
+export const PRODUCT_ROWS_NO_OWNER_ERROR = {
+    error: 'ACCESS_DENIED',
+    error_description: 'Access denied.',
+} as const;
 
 /** Страница по `start` (с total) или курсором `>ID` + `start: -1`. */
 function page(rows: FakeRow[], params: Record<string, unknown>): Envelope {
@@ -82,7 +93,10 @@ export class FakeDealsBitrix {
     readonly api = {
         call: jest.fn((method: string, params: Record<string, unknown>) => {
             this.calls.push([method, params]);
-            return Promise.resolve(this.serve(method, params));
+            const envelope = this.serve(method, params);
+            return envelope.error
+                ? Promise.reject(new Error(envelope.error.error))
+                : Promise.resolve(envelope);
         }),
         addCmdBatch: jest.fn(
             (key: string, method: string, params: Record<string, unknown>) => {
@@ -95,8 +109,13 @@ export class FakeDealsBitrix {
             this.batches.push(pending.map(([key]) => key));
             const result: Record<string, unknown> = {};
             const totals: Record<string, number> = {};
+            const errors: Record<string, unknown> = {};
             for (const [key, method, params] of pending) {
                 const envelope = this.serve(method, params);
+                if (envelope.error) {
+                    errors[key] = envelope.error;
+                    continue;
+                }
                 result[key] = envelope.result;
                 if (envelope.total !== undefined) totals[key] = envelope.total;
             }
@@ -104,7 +123,7 @@ export class FakeDealsBitrix {
                 {
                     result,
                     result_total: totals,
-                    result_error: {},
+                    result_error: errors,
                     result_next: {},
                 },
             ] as unknown as IBitrixBatchResponseResult[]);
@@ -134,17 +153,33 @@ export class FakeDealsBitrix {
             case 'crm.lead.list':
                 return { result: pickIds(this.data.leads, filter.ID) };
             case 'crm.item.productrow.list':
-                return {
-                    result: {
-                        productRows:
-                            this.data.productRows?.[
-                                String(filter['=ownerId'])
-                            ] ?? [],
-                    },
-                };
+                return this.productRows(Number(filter['=ownerId']));
             default:
                 return { result: [] };
         }
+    }
+
+    /** Товарные строки сделки; сделки нет — ACCESS_DENIED, как у Битрикса. */
+    private productRows(ownerId: number): Envelope {
+        if (!this.dealExists(ownerId)) {
+            return { error: { ...PRODUCT_ROWS_NO_OWNER_ERROR } };
+        }
+        return {
+            result: {
+                productRows: this.data.productRows?.[String(ownerId)] ?? [],
+            },
+        };
+    }
+
+    private dealExists(id: number): boolean {
+        const rows = [
+            ...Object.values(this.data.lists).flatMap(list => list ?? []),
+            ...(this.data.deals ?? []),
+        ];
+        return (
+            rows.some(row => idOf(row) === id) ||
+            String(id) in (this.data.productRows ?? {})
+        );
     }
 
     private deals(

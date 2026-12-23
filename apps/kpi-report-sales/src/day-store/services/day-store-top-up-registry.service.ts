@@ -39,6 +39,13 @@ export class DayStoreTopUpRegistry {
         };
     }
 
+    /** Идёт ли дочитка портала любого вида (записи или звонки). */
+    hasRunning(domain: string): boolean {
+        return Object.values(this.flights).some(flights =>
+            flights.isRunning(domain),
+        );
+    }
+
     /** Полёты дочитки нужного вида: `start`, `within`. */
     of(kind: DayStoreTopUpKind): DayStoreTopUpFlights {
         return this.flights[kind];

@@ -1,4 +1,4 @@
-import { runAsInteractive } from '@lib/core/call-context';
+import { isAwaitedByPerson, runAsInteractive } from '@lib/core/call-context';
 import {
     KPI_REPORT_BITRIX_TIMEOUT_MS,
     KPI_REPORT_TASKS_CALL_SOURCE,
@@ -25,6 +25,12 @@ export interface KpiTasksOverdueReads {
  * (`get`) берёт уже идущее чтение, а не читает задачи второй раз; не было
  * — читает как на проде. Упавшее чтение забывается раньше, чем сбой
  * увидит ждущий: путь Битрикса после сбоя пути хранилища читает заново.
+ *
+ * Интерактивом — только когда отчёт ждёт человек (HTTP или очередь его
+ * отчёта, `isAwaitedByPerson`). Отчёт, которого никто не ждёт (снимок
+ * публичной ссылки), читает задачи в своём фоновом контексте: подпись
+ * работы в журнале остаётся его, а место фона портала задачи не обходят и
+ * остальной фон портала не держат.
  * Не @Injectable: живёт в одном вызове `generateKpiReport`.
  */
 export class KpiTasksOverdueFlight {
@@ -35,11 +41,13 @@ export class KpiTasksOverdueFlight {
     /** Путь хранилища: запустить чтение параллельно (или взять идущее). */
     start(): Promise<KpiTasksOverdueCounts> {
         if (this.pending) return this.pending;
-        const pending = runAsInteractive(
-            KPI_REPORT_TASKS_CALL_SOURCE,
-            this.reads.parallel,
-            { requestTimeoutMs: KPI_REPORT_BITRIX_TIMEOUT_MS },
-        );
+        const pending = isAwaitedByPerson()
+            ? runAsInteractive(
+                  KPI_REPORT_TASKS_CALL_SOURCE,
+                  this.reads.parallel,
+                  { requestTimeoutMs: KPI_REPORT_BITRIX_TIMEOUT_MS },
+              )
+            : this.reads.parallel();
         this.pending = pending;
         void pending.catch(() => {
             if (this.pending === pending) this.pending = null;

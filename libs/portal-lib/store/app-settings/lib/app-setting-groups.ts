@@ -121,8 +121,9 @@ export const PORTAL_APP_SETTING_GROUPS = {
     portal_bitrix_limits: {
         title: 'Лимиты запросов к Битрикс24',
         description:
-            'Очередь запросов к порталу: тариф, доля для фоновых задач и ' +
-            'сколько ждать. Защищает портал от перегрузки нашими запросами.',
+            'Очередь запросов к порталу: тариф, доля для фоновых задач, ' +
+            'сколько ждать и тяжёлый фон по одному запросу. Защищает портал ' +
+            'от перегрузки нашими запросами.',
         links: [],
     },
     support_monitor: {
@@ -180,12 +181,23 @@ export const PORTAL_APP_SETTING_GROUPS = {
             'трогаются.',
         links: [LINK.lists, LINK.callGroup],
     },
+    kpi_task_store: {
+        title: 'KPI-отчёт: задачи группы обзвона в базе April',
+        description:
+            'Копия задач группы обзвона в базе April — только номера, сроки, ' +
+            'даты и статусы, без названий и описаний: просрочки отчёта и ' +
+            'задачи дайджеста считаются из неё, а не перебором задач ' +
+            'Битрикса при каждом открытии. Загрузка и полная перечитка — ' +
+            'ночью, днём — дочитка изменений.',
+        links: [LINK.callGroup, LINK.tasks],
+    },
     kpi_digest: {
         title: 'KPI-отчёт: дневной дайджест',
         description:
             'Что показывает дневной дайджест KPI-отчёта сверх событий ' +
             'списка: числа по задачам Битрикса группы обзвона рядом с ' +
-            '«План CRM».',
+            '«План CRM», и как часто сервер сам обновляет готовую копию ' +
+            'сегодняшнего дайджеста.',
         links: [LINK.callGroup, LINK.tasks],
     },
     kpi_call_view: {
@@ -393,6 +405,15 @@ export const PORTAL_APP_SETTING_GROUPS = {
             'задачу ему).',
         links: [LINK.dealFields],
     },
+    pozvon: {
+        title: 'Прозвон роботом',
+        description:
+            'Обзвон роботом автодозвона (gsr, «Бот Манго»): в какую стадию ' +
+            'вести сделку, чтобы робот начал звонить, через какую стадию ' +
+            'перезапускать его, каких клиентов не трогать и включена ли ' +
+            'подстраховка недошедших запусков.',
+        links: [LINK.dealFields],
+    },
     xo_rescue: {
         title: 'Подстраховка ХО',
         description:
@@ -533,6 +554,7 @@ const GROUP_RULES: Record<EnumPortalAppCode, readonly GroupRule[]> = {
         { group: 'kpi_plans', prefixes: ['report_plans_'] },
         { group: 'kpi_day_store', prefixes: ['report_day_store_'] },
         { group: 'kpi_sheet', prefixes: ['report_sheet_'] },
+        { group: 'kpi_task_store', prefixes: ['report_task_store_'] },
         { group: 'kpi_digest', prefixes: ['digest_'] },
         { group: 'kpi_call_view', prefixes: ['call_view_'] },
         { group: 'data_import', prefixes: ['data_import_'] },
@@ -554,6 +576,8 @@ const GROUP_RULES: Record<EnumPortalAppCode, readonly GroupRule[]> = {
             prefixes: ['report_takeover_', 'xo_start_bot_'],
         },
         { group: 'base_deal', prefixes: ['base_deal_'] },
+        // Раньше общего xo_start_: первое совпавшее правило решает.
+        { group: 'pozvon', prefixes: ['xo_start_pozvon_'] },
         { group: 'xo_start', prefixes: ['xo_start_'] },
         { group: 'tmc_approval_rescue', prefixes: ['tmc_approval_rescue_'] },
         { group: 'lead_sla', prefixes: ['lead_intake_sla_'] },

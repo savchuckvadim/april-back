@@ -33,9 +33,11 @@
 
 | Что | Как | Норма |
 |---|---|---|
-| Сеть между узлами | `ping -c 100 10.10.0.2` (и до третьего) с каждого узла | в одном городе — единицы миллисекунд, без потерь |
-| Кластер | `docker exec cluster-mysql-1 mysqlsh --js --uri clusteradmin@127.0.0.1:3306 -e "print(dba.getCluster().status())"` | три узла ONLINE, один PRIMARY |
-| Router на каждом узле | из сети `april`: `mysql -h mysql-router -P 6446 --ssl-mode=REQUIRED -e 'SELECT @@report_host'` | отвечает адрес главного |
+| Сеть между узлами | `ping -c 100 10.10.0.2` (и до третьего) с каждого узла | между полными узлами (один город) — единицы миллисекунд, без потерь; до голосующего в другом городе — записать число: в лаборатории мерилось 10 мс |
+| Кластер | `docker exec cluster-mysql-1 mysqlsh --js --uri clusteradmin@127.0.0.1:3306 -e "print(dba.getCluster().status())"` | три узла ONLINE, один PRIMARY — полный узел |
+| Вес голосующего узла | на нём: `docker exec cluster-mysql-1 mysql -uroot -p -e 'SELECT @@group_replication_member_weight'` | 0; на полных узлах — 50 |
+| Состав голосующего узла | на нём: `docker ps --format '{{.Names}}'` | только `cluster-mysql-1` и `cluster-sentinel-1` |
+| Router на каждом полном узле | из сети `april`: `mysql -h mysql-router -P 6446 --ssl-mode=REQUIRED -e 'SELECT @@report_host'` | отвечает адрес главного |
 | Таймауты Router | `docker exec cluster-mysql-router-1 grep -E '^(connect_timeout\|read_timeout\|use_gr_notifications)=' /router/mysqlrouter.conf` | 1, 5, 0. С настройками по умолчанию запись после падения сервера стоит ~30 с вместо ~9 (README, «Выводы») |
 | Sentinel | `docker exec cluster-sentinel-1 redis-cli -p 26379 sentinel get-master-addr-by-name april` на каждом узле | у всех трёх один и тот же главный |
 | Перезагрузка | `sudo reboot` каждого узла по очереди | WireGuard, Docker и контейнеры поднялись сами; узел вернулся в группу ONLINE, Redis — репликой |
@@ -72,6 +74,9 @@ GRANT INSERT, SELECT, DELETE ON drill.* TO 'drill'@'%';
 | Плохая сеть | `tc qdisc add dev wg0 root netem delay 50ms loss 5%`, потом `tc qdisc del dev wg0 root` | группа не разваливается; если узлы исключаются — поднять `expelTimeout` |
 | Упал главный Redis | `docker kill cluster-redis-1` на главном; потом `docker start` | смена главного ≈ 6 с, вернувшийся стал репликой |
 | Упал Router | убить процесс `mysqlrouter` внутри контейнера, как в `test-router-down` | меньше секунды, Docker поднимает сам |
+| Упал голосующий узел | выключить его сервер; через несколько минут включить | клиенты не замечают: оба полных узла в строю, главный прежний; тревога «MySQL — узел вне группы»; вернулся сам, вес остался 0 |
+| Упал главный при двух оставшихся — полном и голосующем | `docker kill cluster-mysql-1` на главном | главным стал второй **полный** узел, не голосующий (`lab.sh test-voter`) |
+| Главным стал голосующий | `setPrimaryInstance` на его адрес, затем обратно на полный узел | приложения работают, запись медленнее; возврат одной командой — README, «Голосующий узел» |
 | Упали два узла | выключить два сервера | запись встаёт; тренировка регламента `forceQuorumUsingPartitionOf` |
 | Упали все три | выключить все, включить | `rebootClusterFromCompleteOutage`, данные целы |
 | Замена узла | по регламенту в [README.md](README.md) | время clone на настоящем объёме базы |

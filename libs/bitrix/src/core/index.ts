@@ -7,10 +7,12 @@ export {
     bitrixErrorText,
     isBitrixAccessDenied,
     isBitrixNotFound,
+    isBitrixOperationTimeLimit,
     readBitrixErrorBody,
     readBitrixMaxOperating,
     readBitrixTime,
 } from './base/bitrix-response.util';
+export { BitrixMethodBusyError } from './operation-limit/bitrix-method-busy.error';
 export * from './http/bitrix-request-api.service';
 
 export * from './domain/consts/bitrix-api.enum';

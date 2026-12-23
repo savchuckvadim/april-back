@@ -83,6 +83,65 @@ describe('ReportResultCacheService', () => {
         );
     });
 
+    it('setPartial пишет промежуточный конверт (не итог) с датой и своим сроком хранения', async () => {
+        const appCache = createAppCache();
+        jest.useFakeTimers().setSystemTime(
+            new Date('2026-12-23T09:19:02.000Z'),
+        );
+
+        try {
+            await createService(appCache).setPartial(
+                'kpi-digest',
+                'example.bitrix24.ru',
+                'v1:result:2026-12-23:42',
+                { employees: [] },
+                600,
+            );
+        } finally {
+            jest.useRealTimers();
+        }
+
+        expect(appCache.set).toHaveBeenCalledWith({
+            app: 'kpi-digest',
+            domain: 'example.bitrix24.ru',
+            key: 'v1:result:2026-12-23:42',
+            group: 'result',
+            data: {
+                status: 'partial',
+                data: { employees: [] },
+                generatedAt: '2026-12-23T09:19:02.000Z',
+            },
+            ttlSeconds: 600,
+        });
+    });
+
+    it('guarded: промежуточный устаревшей задачи не пишется поверх «Пересчитать»; потом — пишется', async () => {
+        const appCache = createAppCache();
+        let recounting = true;
+        const guarded = createService(appCache).guarded(() =>
+            Promise.resolve(recounting),
+        );
+
+        await guarded.setPartial(
+            'kpi-digest',
+            'example.bitrix24.ru',
+            'k',
+            {},
+            600,
+        );
+        expect(appCache.set).not.toHaveBeenCalled();
+
+        recounting = false;
+        await guarded.setPartial(
+            'kpi-digest',
+            'example.bitrix24.ru',
+            'k',
+            {},
+            600,
+        );
+        expect(appCache.set).toHaveBeenCalledTimes(1);
+    });
+
     it('guarded: ready не пишется, пока идёт «Пересчитать» по ключу; потом — пишется', async () => {
         const appCache = createAppCache();
         let recounting = true;

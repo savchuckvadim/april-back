@@ -1,3 +1,4 @@
+import type { KpiDigestPresentationsMode } from '../constants/digest-presentations-mode.const';
 import { KpiDigestFiltersDto } from './digest-request.dto';
 
 /**
@@ -14,4 +15,14 @@ export interface KpiDigestJob {
     forceRefresh?: boolean;
     /** Запрос автообновления: работа фоновая, с паузами (нет — ждёт человек). */
     autoRefresh?: boolean;
+    /**
+     * Клиент задачи показывает промежуточные ответы: задача пишет конверт
+     * `partial` и шлёт `kpi-report:digest:partial` (нет — только итог).
+     */
+    progressive?: boolean;
+    /**
+     * Когда считать презентации и продажи: `onDemand` — только готовые из
+     * кэша (иначе раздел `deferred`); нет — `now`, как раньше.
+     */
+    presentations?: KpiDigestPresentationsMode;
 }

@@ -109,6 +109,34 @@ export class DigestPartitionCacheService {
         }
     }
 
+    /**
+     * Пакетная запись только в Redis (без строки в app_cache): мелкие
+     * значения на сутки, которым не нужна регидрация (названия задач за
+     * числом). Некритична: ошибка — warn.
+     */
+    async setVolatileMany(
+        domain: string,
+        entries: readonly Omit<DigestCacheEntry, 'group'>[],
+    ): Promise<void> {
+        try {
+            for (const entry of entries) {
+                await this.appCache.setVolatile({
+                    app: KPI_DIGEST_CACHE_APP,
+                    domain,
+                    key: entry.key,
+                    data: entry.data,
+                    ttlSeconds: entry.ttlSeconds,
+                });
+            }
+        } catch (error) {
+            this.logger.warn(
+                `[${domain}] ${entries.length} записей кэша не записаны: ${
+                    (error as Error).message
+                }`,
+            );
+        }
+    }
+
     /** Сброс: все партиции домена либо только партиции одного дня. */
     async reset(
         domain: string,

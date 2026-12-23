@@ -26,6 +26,11 @@ export interface DigestStageTiming {
 export interface DigestTasksStats {
     tasks: number;
     history: number;
+    /**
+     * Откуда собраны партиции: база задач, Битрикс (или оба, если сборок
+     * было несколько); ничего не собиралось — нет.
+     */
+    source?: string;
 }
 
 /** Задачи дня: мс и счётчики. */
@@ -36,6 +41,8 @@ export interface DigestTasksTiming extends DigestTasksStats {
 /** Этапы секции задач: «просрочено сейчас» и задачи дня. */
 export interface DigestTasksSectionTimings {
     overdueMs: number;
+    /** Откуда «просрочено сейчас»: база, Битрикс, кэш; не считалось — нет. */
+    overdueSource?: string;
     tasks: DigestTasksTiming;
 }
 
@@ -49,6 +56,19 @@ export interface DigestPartitionsTimings {
      * партиция из кэша (или не собиралась) — нет.
      */
     presentationsStats?: DigestPresentationsStats | null;
+    /** По требованию не считались (готовых в кэше не было); нет — считались. */
+    presentationsDeferred?: boolean;
+}
+
+/**
+ * Готовая копия: частей ответа всего (общие части дня и партиции задач
+ * сотрудников), из них взято из кэша без сборки и возраст самой старой из
+ * них (мс; из кэша ничего — null).
+ */
+export interface DigestCopyInfo {
+    parts: number;
+    fromCache: number;
+    oldestAgeMs: number | null;
 }
 
 /** Все этапы генерации. */
@@ -56,6 +76,13 @@ export interface DigestTimings
     extends DigestPartitionsTimings,
         DigestTasksSectionTimings {
     totalMs: number;
+    /** Нет — строка без пометки о копии (старые вызовы, тесты). */
+    copy?: DigestCopyInfo;
+    /**
+     * Дайджест по частям: когда ушли промежуточные ответы (мс от начала
+     * генерации). Пусто или нет — строка без пометки.
+     */
+    partialsMs?: readonly number[];
 }
 
 /**

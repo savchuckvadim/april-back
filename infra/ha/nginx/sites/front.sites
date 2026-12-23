@@ -1,0 +1,22 @@
+# Таблица сайтов: фронты. Формат и пометки — в ../README.md.
+# Порты фронтов — из прежнего конфига сервера (nginx -T на старом проде); сверять по `docker ps` / PORT_* в .env фронта:
+#   5030  bitrix.april-app.ru            фронт приложения для Bitrix
+#   5031  event-sales                    (шаблон next, префикс /sales)
+#   5034  kpi-sales                      (шаблон next, корень и /kpi-sales)
+#   5035  konstructor                    (домен konstructor.april-app.ru и шаблон next, префикс /konstructor)
+#   5037  kpi-service                    (шаблон next, префикс /kpi-service)
+#   5038  event-service                  (шаблон next, префикс /service)
+#   5039  admin.april-app.ru             фронт админки
+#
+# имя                        вид      порт-или-файл          пометки
+admin.april-app.ru           front    5039                   body=50m
+bitrix.april-app.ru          front    5030                   body=20m alias=www.bitrix.april-app.ru
+konstructor.april-app.ru     special  konstructor.conf.tmpl  body=20m alias=www.konstructor.april-app.ru
+next.april-app.ru            special  next.conf.tmpl         body=20m
+
+# порты, которые нужны только шаблонам special (группа серверов april_p<порт> с запасными соседями)
+-    upstream  5031
+-    upstream  5034
+-    upstream  5035
+-    upstream  5037
+-    upstream  5038

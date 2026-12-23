@@ -4,7 +4,10 @@ import { Job } from 'bull';
 import { QueueNames } from 'src/modules/queue/constants/queue-names.enum';
 import { JobNames } from 'src/modules/queue/constants/job-names.enum';
 import { WsService } from '@/core/ws';
-import { runAsAwaitedCallSource } from '@lib/core/call-context';
+import {
+    annotateCallContext,
+    runAsAwaitedCallSource,
+} from '@lib/core/call-context';
 import { PBXService } from '@/modules/pbx';
 import { ReportKpiUseCase } from '../use-cases/kpi-report.use-case';
 import { CallingStatisticUseCase } from '../use-cases/kpi-calling-statistic.use-case';
@@ -30,6 +33,7 @@ import {
 import { DAY_STORE_GATE_WAIT } from '../../day-store/constants/day-store-gate.const';
 import { DayStoreReportSource } from '../../day-store/report-source/day-store-report.source';
 import { ReportPlansAttacher } from '../services/report-plans.attacher';
+import { KpiTaskStoreSource } from '../../task-store/source';
 
 /**
  * Воркер KPI-отчёта и статистики звонков (очередь SALES_KPI_REPORT,
@@ -67,6 +71,7 @@ export class SalesKpiReportQueueProcessor {
         private readonly dayStore: DayStoreReportSource,
         private readonly recounts: ReportRecountMarkService,
         private readonly plans: ReportPlansAttacher,
+        private readonly taskStore: KpiTaskStoreSource,
     ) {}
 
     /** Отчёт запросил человек: работа помечена «ждёт человек». */
@@ -75,7 +80,10 @@ export class SalesKpiReportQueueProcessor {
         return runAsAwaitedCallSource(
             KPI_REPORT_CALL_SOURCES.report,
             KPI_REPORT_CALL_OPERATIONS.report,
-            () => this.generateReport(job),
+            () => {
+                annotateCallContext({ domain: job.data.domain });
+                return this.generateReport(job);
+            },
         );
     }
 
@@ -95,6 +103,7 @@ export class SalesKpiReportQueueProcessor {
                 recount.cache(this.resultCache),
                 view,
                 this.dayStore,
+                this.taskStore,
             );
             const data = await useCase.generateKpiReport(filters, new Date(), {
                 forceRefresh: job.data.forceRefresh === true,
@@ -154,7 +163,10 @@ export class SalesKpiReportQueueProcessor {
         return runAsAwaitedCallSource(
             KPI_REPORT_CALL_SOURCES.calling,
             KPI_REPORT_CALL_OPERATIONS.calling,
-            () => this.generateCallingStatistic(job),
+            () => {
+                annotateCallContext({ domain: job.data.domain });
+                return this.generateCallingStatistic(job);
+            },
         );
     }
 

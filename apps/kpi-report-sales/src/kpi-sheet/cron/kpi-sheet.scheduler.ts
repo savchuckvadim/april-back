@@ -25,6 +25,8 @@ import {
     KPI_SHEET_NIGHTLY_SLOT,
 } from '../constants/kpi-sheet-app.const';
 import { kpiSheetNightlyRange } from '../lib/kpi-sheet-days.util';
+import { KPI_WORK } from '../../shared/constants/kpi-work.const';
+import { KpiCallSource } from '../../shared/lib/kpi-call-source.decorator';
 
 /** Ежечасный тик на минуте ночного слота (:30). */
 export const KPI_SHEET_HOURLY_CRON = hourlyTickCron(KPI_SHEET_NIGHTLY_SLOT);
@@ -51,6 +53,7 @@ export class KpiSheetScheduler {
 
     @CronOncePerCluster(KPI_SHEET_HOURLY_CRON_NAME)
     @Cron(KPI_SHEET_HOURLY_CRON, { name: KPI_SHEET_HOURLY_CRON_NAME })
+    @KpiCallSource(KPI_WORK.kpiSheetHourly)
     async tick(): Promise<void> {
         await this.dispatchAll();
     }

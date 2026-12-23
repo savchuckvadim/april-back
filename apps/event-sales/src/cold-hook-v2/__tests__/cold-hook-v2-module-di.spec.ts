@@ -111,7 +111,7 @@ const missingIn = (module: Ctor): string[] => {
 };
 
 describe('DI-граф холодного обзвона v2 (event-sales)', () => {
-    it('контроллеры и сервисы, включая прозвон, получают свои зависимости', () => {
+    it('контроллеры и сервисы получают свои зависимости', () => {
         expect(missingIn(ColdHookV2Module)).toEqual([]);
     });
 });

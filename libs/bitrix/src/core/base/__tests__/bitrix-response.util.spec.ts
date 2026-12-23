@@ -3,9 +3,12 @@ import {
     isBitrixConnectionReset,
     isBitrixAccessDenied,
     isBitrixNotFound,
+    isBitrixOperationTimeLimit,
+    isBitrixOperationTimeLimitCommand,
     isBitrixQueryLimitExceeded,
     isBitrixTimeout,
     readBitrixMaxOperating,
+    readBitrixOperatingResetAt,
     readBitrixTime,
 } from '../bitrix-response.util';
 
@@ -165,6 +168,74 @@ describe('разбор ответов Битрикса', () => {
                 }),
             ).toBe(false);
             expect(isBitrixQueryLimitExceeded({})).toBe(false);
+        });
+    });
+
+    // Документация Битрикса: «Error Codes», «REST API Limits».
+    describe('OPERATION_TIME_LIMIT', () => {
+        it('одиночный вызов: HTTP 429 с кодом в теле', () => {
+            expect(
+                isBitrixOperationTimeLimit({
+                    message: 'Request failed with status code 429',
+                    response: {
+                        status: 429,
+                        data: {
+                            error: 'OPERATION_TIME_LIMIT',
+                            error_description:
+                                'Method is blocked due to operation time limit.',
+                        },
+                    },
+                }),
+            ).toBe(true);
+        });
+
+        it('лимит запросов, другая ошибка, нет ответа — не лимит времени', () => {
+            expect(
+                isBitrixOperationTimeLimit({
+                    response: {
+                        status: 503,
+                        data: { error: 'QUERY_LIMIT_EXCEEDED' },
+                    },
+                }),
+            ).toBe(false);
+            expect(isBitrixOperationTimeLimit({})).toBe(false);
+            expect(isBitrixOperationTimeLimit(null)).toBe(false);
+        });
+
+        it('ошибка команды пачки (result_error[ключ])', () => {
+            expect(
+                isBitrixOperationTimeLimitCommand({
+                    error: 'OPERATION_TIME_LIMIT',
+                    error_description: '…',
+                }),
+            ).toBe(true);
+            expect(
+                isBitrixOperationTimeLimitCommand({
+                    error: '',
+                    error_description: 'Not found',
+                }),
+            ).toBe(false);
+            expect(isBitrixOperationTimeLimitCommand(undefined)).toBe(false);
+        });
+
+        it('time.operating_reset_at — unix-секунды в миллисекунды; нет, ноль, мусор — null', () => {
+            expect(
+                readBitrixOperatingResetAt({
+                    time: { operating_reset_at: 1778747792 },
+                }),
+            ).toBe(1778747792000);
+            expect(readBitrixOperatingResetAt({ time: {} })).toBeNull();
+            expect(
+                readBitrixOperatingResetAt({
+                    time: { operating_reset_at: 0 },
+                }),
+            ).toBeNull();
+            expect(
+                readBitrixOperatingResetAt({
+                    time: { operating_reset_at: 'n/a' },
+                }),
+            ).toBeNull();
+            expect(readBitrixOperatingResetAt(null)).toBeNull();
         });
     });
 

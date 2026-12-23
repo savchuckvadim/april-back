@@ -252,6 +252,7 @@ describe('assembleDigest: «просрочено» из снимка задач'
             listId: '55',
             warnings: [],
             generatedAt: '',
+            sections: { tasks: 'ready', presentations: 'failed' },
         });
 
     it('по сотрудникам и в сводке; по типам не делится', () => {
@@ -271,5 +272,142 @@ describe('assembleDigest: «просрочено» из снимка задач'
         const report = assemble(null);
         expect(report.summary.totals.expired.total).toBe(0);
         expect(report.employees[0].expired.total).toBe(0);
+    });
+});
+
+describe('DigestOverdueTasksLoader: снимок по ростеру (фон)', () => {
+    const ROSTER_KEY = 'v1:overdue-roster';
+    const roster = (
+        byUser: Record<string, number>,
+        covered: number[],
+        builtAt = NOW.toISOString(),
+    ) => ({ byUser, covered, builtAt });
+
+    it('выборка человека берётся из снимка по ростеру — без запросов к Битриксу', async () => {
+        const { loader, getList, partitions } = createLoader({});
+        await partitions.set(
+            PORTAL.domain,
+            ROSTER_KEY,
+            roster({ '1': 5, '2': 3 }, [1, 2, 3]),
+        );
+
+        const snapshot = await loader.loadForDay(
+            TODAY,
+            [1, 3],
+            { now: NOW, force: false },
+            [],
+        );
+
+        // Сотрудник 3 охвачен ростером и не в карте — значит 0.
+        expect(snapshot?.byUser).toEqual({ '1': 5 });
+        expect(getList).not.toHaveBeenCalled();
+    });
+
+    it('сотрудник вне ростера считается маленькой своей выборкой', async () => {
+        const { loader, batches, partitions } = createLoader({
+            [keyOf(9)]: 4,
+        });
+        await partitions.set(
+            PORTAL.domain,
+            ROSTER_KEY,
+            roster({ '1': 5 }, [1, 2]),
+        );
+
+        const snapshot = await loader.loadForDay(
+            TODAY,
+            [1, 9],
+            { now: NOW, force: false },
+            [],
+        );
+
+        expect(snapshot?.byUser).toEqual({ '1': 5, '9': 4 });
+        expect(batches).toEqual([[keyOf(9)]]);
+    });
+
+    it('«Пересчитать» снимок ростера не читает — свежая своя выборка', async () => {
+        const { loader, batches, partitions } = createLoader({ [keyOf(1)]: 8 });
+        await partitions.set(
+            PORTAL.domain,
+            ROSTER_KEY,
+            roster({ '1': 5 }, [1]),
+        );
+
+        const snapshot = await loader.loadForDay(
+            TODAY,
+            [1],
+            { now: NOW, force: true },
+            [],
+        );
+
+        expect(snapshot?.byUser).toEqual({ '1': 8 });
+        expect(batches).toHaveLength(1);
+    });
+
+    it('нет снимка ростера — считается как раньше', async () => {
+        const { loader, batches } = createLoader({ [keyOf(1)]: 2 });
+        const snapshot = await loader.loadForDay(
+            TODAY,
+            [1],
+            { now: NOW, force: false },
+            [],
+        );
+        expect(snapshot?.byUser).toEqual({ '1': 2 });
+        expect(batches).toHaveLength(1);
+    });
+
+    it('фон: снимок по всему ростеру пишется с охватом и своим TTL', async () => {
+        const { loader, partitions } = createLoader({
+            [keyOf(1)]: 7,
+            [keyOf(2)]: 0,
+        });
+        const snapshot = await loader.refreshRoster(
+            PORTAL,
+            [1, 2],
+            { now: NOW, freshSince: NOW.getTime() - 1, ttlSeconds: 1800 },
+            [],
+        );
+
+        expect(snapshot).toEqual({
+            byUser: { '1': 7 },
+            builtAt: NOW.toISOString(),
+            covered: [1, 2],
+        });
+        expect(partitions.set).toHaveBeenCalledWith(
+            PORTAL.domain,
+            ROSTER_KEY,
+            snapshot,
+            1800,
+            'overdue',
+        );
+    });
+
+    it('фон: свежий снимок (собран после порога) не пересобирается', async () => {
+        const { loader, getList, partitions } = createLoader({});
+        await partitions.set(
+            PORTAL.domain,
+            ROSTER_KEY,
+            roster({ '1': 5 }, [1], NOW.toISOString()),
+        );
+        await loader.refreshRoster(
+            PORTAL,
+            [1],
+            { now: NOW, freshSince: NOW.getTime() - 60_000, ttlSeconds: 60 },
+            [],
+        );
+        expect(getList).not.toHaveBeenCalled();
+    });
+
+    it('фон: сбой Битрикса — предупреждение и null, не исключение', async () => {
+        const { loader } = createLoader({}, { fail: true });
+        const warnings: string[] = [];
+        await expect(
+            loader.refreshRoster(
+                PORTAL,
+                [1],
+                { now: NOW, freshSince: NOW.getTime(), ttlSeconds: 60 },
+                warnings,
+            ),
+        ).resolves.toBeNull();
+        expect(warnings).toHaveLength(1);
     });
 });

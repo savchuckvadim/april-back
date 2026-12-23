@@ -50,6 +50,13 @@ export interface DigestPlannedPartition {
 export interface DigestOverdueSnapshot {
     byUser: Record<string, number>;
     builtAt: string;
+    /**
+     * Снимок по всему ростеру отделов продаж (собирает фоновое обновление):
+     * кого он охватывает. У сотрудника из этого списка нет записи в byUser —
+     * значит 0; у остальных снимок ничего не говорит. Нет поля — снимок по
+     * выборке одного запроса.
+     */
+    covered?: number[];
 }
 
 /** Фактические звонки дня по сотрудникам (voximplant). */

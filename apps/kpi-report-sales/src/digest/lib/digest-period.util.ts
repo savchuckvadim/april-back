@@ -6,11 +6,13 @@
  * внутренних ключах. «Закрытость» дня — по серверному локальному времени,
  * как у splitIntoMonthSegments.
  */
+import type { ETimeZone } from '@lib/shared/lib/date';
 import {
     IsoDate,
     nextDay,
     toIsoDateOf,
 } from '../../shared/lib/month-segments.util';
+import { secondsToPortalDayEnd } from './digest-day-end.util';
 import {
     KPI_DIGEST_CLOSED_DAY_TTL_SECONDS,
     KPI_DIGEST_OPEN_DAY_TTL_SECONDS,
@@ -77,8 +79,20 @@ export function isClosedDay(date: IsoDate, now: Date = new Date()): boolean {
     return date < toIsoDateOf(now);
 }
 
-/** TTL партиции дня: закрытый — долго, сегодня/будущее — короткий буфер. */
-export function ttlForDigestDay(date: IsoDate, now: Date = new Date()): number {
+/**
+ * TTL партиции дня: закрытый — долго, сегодня/будущее — короткий буфер. С
+ * `keepTodayTz` (готовая копия, решение владельца 22.12.2026) сегодняшний
+ * день портала живёт до конца местного дня.
+ */
+export function ttlForDigestDay(
+    date: IsoDate,
+    now: Date = new Date(),
+    keepTodayTz?: ETimeZone,
+): number {
+    const untilDayEnd = keepTodayTz
+        ? secondsToPortalDayEnd(date, now, keepTodayTz)
+        : null;
+    if (untilDayEnd !== null) return untilDayEnd;
     return isClosedDay(date, now)
         ? KPI_DIGEST_CLOSED_DAY_TTL_SECONDS
         : KPI_DIGEST_OPEN_DAY_TTL_SECONDS;

@@ -2,20 +2,23 @@ import { Injectable } from '@nestjs/common';
 import { AppCacheService } from '@lib/app-cache';
 
 /**
- * Конверт результата отчёта в кэше: ready с данными или error с причиной.
- * error-конверт (короткий TTL) нужен поллингу — иначе упавший job оставил
- * бы клиента в вечном 'queued'.
+ * Конверт результата отчёта в кэше: ready с данными, partial с
+ * промежуточными данными (часть разделов ещё считается; короткий TTL) или
+ * error с причиной. error-конверт (короткий TTL) нужен поллингу — иначе
+ * упавший job оставил бы клиента в вечном 'queued'. partial — НЕ итог:
+ * читатель без поддержки промежуточных ответов считает его «ещё считается».
  */
 export type ReportResultEnvelope<T> =
     | { status: 'ready'; data: T; generatedAt: string }
+    | { status: 'partial'; data: T; generatedAt: string }
     | { status: 'error'; message: string; generatedAt: string };
 
 /**
  * Универсальный кэш конвертов отчётных результатов поверх центрального
  * AppCache (Redis + MySQL, write-through). Используется обоими тяжёлыми
- * эндпоинтами report-модуля (kpi-report/get и calling-statistic) —
- * пространства разводятся параметром app. Изоляция порталов — domain
- * в каждом ключе AppCache.
+ * эндпоинтами report-модуля (kpi-report/get и calling-statistic) и
+ * дайджестом — пространства разводятся параметром app. Изоляция порталов —
+ * domain в каждом ключе AppCache.
  *
  * @Injectable без bitrix-состояния; в share-link-снапшоте создаётся
  * вручную `new ReportResultCacheService(appCache)` (прецедент —
@@ -53,25 +56,36 @@ export class ReportResultCacheService {
         data: T,
         ttlSeconds: number,
     ): Promise<void> {
-        const envelope: ReportResultEnvelope<T> = {
-            status: 'ready',
-            data,
-            generatedAt: new Date().toISOString(),
-        };
-        await this.appCache.set({
-            app,
-            domain,
-            key,
-            group: 'result',
-            data: envelope,
+        await this.write(
+            { app, domain, key },
+            { status: 'ready', data, generatedAt: new Date().toISOString() },
             ttlSeconds,
-        });
+        );
     }
 
     /**
-     * Тот же кэш для обычной задачи отчёта: ready-конверт не пишется, пока
-     * `superseded()` — true (идёт «Пересчитать» по этому ключу — итоговым
-     * будет его результат, обычная задача не пишет поверх).
+     * Промежуточный конверт: данные есть, часть разделов ещё считается.
+     * Итог (`setReady`) перезапишет его по тому же ключу.
+     */
+    async setPartial<T>(
+        app: string,
+        domain: string,
+        key: string,
+        data: T,
+        ttlSeconds: number,
+    ): Promise<void> {
+        await this.write(
+            { app, domain, key },
+            { status: 'partial', data, generatedAt: new Date().toISOString() },
+            ttlSeconds,
+        );
+    }
+
+    /**
+     * Тот же кэш для обычной задачи отчёта: ready- и partial-конверты не
+     * пишутся, пока `superseded()` — true (идёт «Пересчитать» по этому
+     * ключу — итоговым будет его результат, обычная задача не пишет поверх
+     * ни итог, ни промежуточный).
      */
     guarded(superseded: () => Promise<boolean>): ReportResultCacheService {
         return new GuardedReportResultCache(this.appCache, superseded);
@@ -84,15 +98,20 @@ export class ReportResultCacheService {
         message: string,
         ttlSeconds: number,
     ): Promise<void> {
-        const envelope: ReportResultEnvelope<never> = {
-            status: 'error',
-            message,
-            generatedAt: new Date().toISOString(),
-        };
+        await this.write(
+            { app, domain, key },
+            { status: 'error', message, generatedAt: new Date().toISOString() },
+            ttlSeconds,
+        );
+    }
+
+    private async write<T>(
+        at: { app: string; domain: string; key: string },
+        envelope: ReportResultEnvelope<T>,
+        ttlSeconds: number,
+    ): Promise<void> {
         await this.appCache.set({
-            app,
-            domain,
-            key,
+            ...at,
             group: 'result',
             data: envelope,
             ttlSeconds,
@@ -100,7 +119,10 @@ export class ReportResultCacheService {
     }
 }
 
-/** Кэш обычной задачи: ready не пишется, пока идёт «Пересчитать» по ключу. */
+/**
+ * Кэш обычной задачи: ready и partial не пишутся, пока идёт «Пересчитать»
+ * по ключу.
+ */
 class GuardedReportResultCache extends ReportResultCacheService {
     constructor(
         appCache: AppCacheService,
@@ -118,5 +140,16 @@ class GuardedReportResultCache extends ReportResultCacheService {
     ): Promise<void> {
         if (await this.superseded()) return;
         await super.setReady(app, domain, key, data, ttlSeconds);
+    }
+
+    override async setPartial<T>(
+        app: string,
+        domain: string,
+        key: string,
+        data: T,
+        ttlSeconds: number,
+    ): Promise<void> {
+        if (await this.superseded()) return;
+        await super.setPartial(app, domain, key, data, ttlSeconds);
     }
 }

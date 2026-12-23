@@ -5,6 +5,7 @@ import { QueueNames } from 'src/modules/queue/constants/queue-names.enum';
 import { JobNames } from 'src/modules/queue/constants/job-names.enum';
 import { WsService } from '@/core/ws';
 import {
+    annotateCallContext,
     runAsAwaitedCallSource,
     runAsCallSource,
 } from '@lib/core/call-context';
@@ -22,13 +23,20 @@ import {
     KPI_DIGEST_RESULT_ERROR_TTL_SECONDS,
     KPI_DIGEST_WS_EVENTS,
 } from '../constants/digest.const';
+import { KPI_DIGEST_PARTIAL_STATUS } from '../constants/digest-progressive.const';
 import type { KpiDigestJob } from '../dto/digest.job.dto';
 import { DayStoreReportSource } from '../../day-store/report-source/day-store-report.source';
+import { assertIsoDate } from '../lib/digest-period.util';
 import { DigestSupersededError } from '../lib/digest-superseded.error';
 import { digestRunOf, formatDigestRun } from '../lib/digest-timings.util';
 import { DigestBuildLockService } from '../services/digest-build-lock.service';
+import { digestCopyMaxAgeMs } from '../lib/digest-freshness.util';
+import { markDigestRecount } from '../lib/digest-recount-stamp.util';
+import { isDigestRefreshHealthy } from '../lib/digest-refresh-state.util';
+import { DigestRefreshSettingsReader } from '../services/digest-refresh-settings.reader';
 import { DigestTasksSettingsReader } from '../services/digest-tasks-settings.reader';
 import { DigestUseCase } from '../use-cases/digest.use-case';
+import { KpiTaskStoreSource } from '../../task-store/source';
 
 /**
  * Воркер дневного дайджеста (очередь SALES_KPI_REPORT, паттерн —
@@ -41,6 +49,10 @@ import { DigestUseCase } from '../use-cases/digest.use-case';
  * чьему ключу идёт пересчёт (или нажатие было позже её начала), не пишет
  * части и конверт (кэши под защитой) и останавливается на ближайшей
  * проверке между этапами — без «готово» и без error-конверта.
+ *
+ * Дайджест по частям (`progressive` в задаче): промежуточные ответы пишутся
+ * конвертом `partial` (под той же защитой) и уходят WS
+ * `kpi-report:digest:partial` на socketId запроса; `done` — только итог.
  *
  * Ошибка: Bull ретраит (attempts/backoff из контроллера); на ФИНАЛЬНОЙ
  * попытке — error-конверт в кэш (короткий TTL: поллинг получает status
@@ -60,6 +72,8 @@ export class KpiDigestQueueProcessor {
         private readonly dayStore: DayStoreReportSource,
         private readonly buildLocks: DigestBuildLockService,
         private readonly recounts: ReportRecountMarkService,
+        private readonly refreshSettings: DigestRefreshSettingsReader,
+        private readonly taskStore: KpiTaskStoreSource,
     ) {}
 
     /**
@@ -79,9 +93,10 @@ export class KpiDigestQueueProcessor {
                   run: runAsAwaitedCallSource,
                   source: KPI_DIGEST_CALL_SOURCES.person,
               };
-        return run(source, KPI_DIGEST_CALL_OPERATION, () =>
-            this.generateDigest(job),
-        );
+        return run(source, KPI_DIGEST_CALL_OPERATION, () => {
+            annotateCallContext({ domain: job.data.domain });
+            return this.generateDigest(job);
+        });
     }
 
     private async generateDigest(job: Job<KpiDigestJob>): Promise<void> {
@@ -101,6 +116,26 @@ export class KpiDigestQueueProcessor {
         const recount = this.recountOf(job);
         try {
             await recount.start();
+            // «Пересчитать»: отметка по порталу и дню — фон, начавший проход
+            // раньше, не перезапишет части пересчёта.
+            if (forceRefresh === true) {
+                await markDigestRecount(
+                    this.partitionCache,
+                    domain,
+                    assertIsoDate(filters.date),
+                );
+            }
+            // Готовая копия: сегодняшние части живут до конца дня только пока
+            // фон портала реально жив (удачное обновление не старше трёх
+            // интервалов); вне рабочего окна, при сбоях и после выключения
+            // части свежеют коротким буфером, а не застывают.
+            const interval =
+                await this.refreshSettings.intervalOfDomain(domain);
+            const keepToday = await isDigestRefreshHealthy(
+                this.partitionCache,
+                domain,
+                interval,
+            );
             const useCase = new DigestUseCase();
             await useCase.init(
                 domain,
@@ -112,14 +147,32 @@ export class KpiDigestQueueProcessor {
                 this.tasksSettings,
                 this.dayStore,
                 this.buildLocks,
+                this.taskStore,
             );
             const data = await useCase.generate(filters, {
                 forceRefresh,
                 attempt,
+                keepToday,
+                copyMaxAgeMs: keepToday
+                    ? digestCopyMaxAgeMs(interval)
+                    : undefined,
                 checkpoint: async () => {
                     if (await recount.superseded()) {
                         throw new DigestSupersededError(domain, filters.date);
                     }
+                },
+                progressive: job.data.progressive === true,
+                presentations: job.data.presentations,
+                // Конверт `partial` уже записан (у обычной задачи — под
+                // защитой «Пересчитать»); промежуточный ответ устаревшей
+                // задачи клиенту не уходит.
+                onPartial: async report => {
+                    if (await recount.supersedes()) return;
+                    this.notify(socketId, KPI_DIGEST_WS_EVENTS.PARTIAL, {
+                        requestKey,
+                        status: KPI_DIGEST_PARTIAL_STATUS,
+                        data: report,
+                    });
                 },
             });
             if (await recount.superseded()) return;

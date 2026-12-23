@@ -1,0 +1,143 @@
+#!/usr/bin/env bash
+# Обновить приложения бэка на ЭТОМ узле до заданной версии образов. Запускается на узле от root —
+# руками или выкладкой (.github/workflows/deploy-ha.yml), которая обходит узлы по одному.
+#
+#   deploy-back.sh <тег образов> all
+#   deploy-back.sh <тег образов> admin event-sales
+#
+# Тег — полный sha коммита: образы с ним собирает обычная выкладка. Откат — тот же скрипт с прошлым тегом.
+# Обычная выкладка собирает для коммита только изменённые приложения. Поэтому all обновляет те, для кого
+# образ с этим тегом есть; остальные остаются на своей версии — как на проде.
+# Первый запуск на пустом узле: deploy-back.sh latest all — последняя собранная версия каждого приложения.
+# Узел ничего не собирает и репозиторий не скачивает: файлы infra кладёт выкладка или provision.sh.
+#
+# Настройки узла лежат ВНЕ каталога infra (его целиком заменяет выкладка):
+#   /opt/april/back/.env        окружение приложений — то же, что корневой .env прода
+#   /opt/april/back/ports.env   порты приложений на 127.0.0.1 (по infra/compose/ports.env.example)
+#   /opt/april/back/node.env    своё у узла: NODE_ID, WG_IP, GHCR_OWNER, HA_DATABASE_URL, HA_REDIS_PASSWORD
+set -euo pipefail
+
+TAG="${1:?укажи тег образов (sha коммита)}"
+shift
+[ $# -gt 0 ] || { echo "укажи приложения или all" >&2; exit 1; }
+
+HOME_DIR=/opt/april/back
+PORTS_ENV="$HOME_DIR/ports.env"
+NODE_ENV_FILE="$HOME_DIR/node.env"
+HEALTH_TIMEOUT="${HEALTH_TIMEOUT:-600}"
+
+log() { printf '%s %s\n' "$(date +%T)" "$*"; }
+die() { printf 'ОШИБКА: %s\n' "$*" >&2; exit 1; }
+
+[[ "$TAG" =~ ^[0-9a-f]{40}$|^latest$ ]] || die "тег — полный sha коммита (40 знаков) или latest, получено «$TAG»"
+for file in "$HOME_DIR/.env" "$PORTS_ENV" "$NODE_ENV_FILE" "$HOME_DIR/infra/ha/back/compose.ha.yml"; do
+    [ -f "$file" ] || die "нет файла $file (infra/ha/README.md, «Узел: первый запуск»)"
+done
+
+# Две выкладки на одном узле одновременно пересоздавали бы одни и те же контейнеры
+exec 9>/run/lock/april-deploy-back.lock
+flock -n 9 || die "на узле уже идёт выкладка бэка"
+
+cd "$HOME_DIR"
+# Переменная окружения важнее файлов --env-file: версия образов — та, что передана
+export IMAGE_TAG="$TAG"
+compose() {
+    docker compose -p back --env-file "$PORTS_ENV" --env-file "$NODE_ENV_FILE" \
+        -f infra/compose/docker-compose.prod.yml -f infra/ha/back/compose.ha.yml "$@"
+}
+clean_images() {
+    if command -v april-image-clean >/dev/null; then april-image-clean || true; else docker image prune -f >/dev/null || true; fi
+}
+
+# Приложения — сервисы с нашими образами (ghcr.io/…/april-*); остальное в файле — инфраструктура
+CONFIG_JSON="$(compose config --format json)"
+ALL_APPS="$(jq -r '.services | to_entries[] | select((.value.image // "") | test("/april-")) | .key' <<<"$CONFIG_JSON" | sort | tr '\n' ' ')"
+[ -n "$ALL_APPS" ] || die "не удалось прочитать список приложений из compose"
+if [ "$1" = all ]; then ASKED_ALL=1; APPS="$ALL_APPS"; else ASKED_ALL=0; APPS="$*"; fi
+for app in $APPS; do
+    case " $ALL_APPS " in *" $app "*) ;; *) die "нет приложения «$app». Есть: $ALL_APPS" ;; esac
+done
+
+# Образы с частным доступом: логин только если выкладка передала токен
+if [ -n "${GHCR_PAT:-}" ] && [ -n "${GHCR_USER:-}" ]; then
+    printf '%s' "$GHCR_PAT" | docker login ghcr.io -u "$GHCR_USER" --password-stdin >/dev/null
+fi
+
+# Есть ли образы с этим тегом — проверяем ДО любых изменений на узле. Обычная выкладка собирает
+# для коммита только изменённые приложения, поэтому образ с тегом коммита есть не у всех:
+#   приложение названо явно, образа нет                — ошибка;
+#   all, образа нет, приложение на узле уже есть       — пропускаем, оно остаётся на своей версии (как на проде);
+#   all, образа нет и приложения на узле ещё нет       — ошибка: первый раз ставится с тегом latest.
+image_of() { jq -r --arg svc "$1" '.services[$svc].image' <<<"$CONFIG_JSON"; }
+# 0 — образ есть, 1 — такого тега нет, 2 — реестр не ответил или не пустил
+probe_image() {
+    local out
+    if out="$(docker manifest inspect "$1" 2>&1 >/dev/null)"; then return 0; fi
+    case "$out" in
+        *"manifest unknown"*|*"no such manifest"*) return 1 ;;
+        *) printf '%s\n' "$out" >&2; return 2 ;;
+    esac
+}
+if [ "$TAG" != latest ]; then
+    READY="" SKIPPED="" ABSENT=""
+    for app in $APPS; do
+        rc=0
+        probe_image "$(image_of "$app")" || rc=$?
+        if [ "$rc" = 0 ]; then
+            READY="$READY $app"
+        elif [ "$rc" = 1 ] && [ "$ASKED_ALL" = 1 ] && docker inspect "app-$app" >/dev/null 2>&1; then
+            SKIPPED="$SKIPPED $app"
+        elif [ "$rc" = 1 ]; then
+            ABSENT="$ABSENT $app"
+        else
+            die "реестр образов не ответил на проверку «$app» (причина выше) — на узле ничего не изменено"
+        fi
+    done
+    [ -z "$ABSENT" ] || die "нет образа с тегом $TAG:$ABSENT. Обычная выкладка собирает только изменённые приложения. На узле ничего не изменено. Что делать: указать коммит, в котором приложение собиралось, или поставить последнюю собранную версию: $0 latest$ABSENT"
+    [ -n "$READY" ] || die "для коммита $TAG обычная выкладка не собрала ни одного приложения — обновлять нечего, на узле ничего не изменено"
+    [ -z "$SKIPPED" ] || log "образа с этим тегом нет, остаются на своей версии:$SKIPPED"
+    APPS="${READY# }"
+fi
+
+wait_healthy() {
+    local svc="$1" cname="app-$1" elapsed=0 status health
+    while true; do
+        status="$(docker inspect -f '{{.State.Status}}' "$cname" 2>/dev/null || echo missing)"
+        health="$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$cname" 2>/dev/null || echo unknown)"
+        if [ "$status" = running ] && { [ "$health" = healthy ] || [ "$health" = none ]; }; then
+            log "готово: $svc ($status/$health)"
+            return 0
+        fi
+        if [ "$elapsed" -ge "$HEALTH_TIMEOUT" ]; then
+            log "не поднялся за $HEALTH_TIMEOUT с: $svc (status=$status health=$health)"
+            docker logs "$cname" --tail 100 || true
+            return 1
+        fi
+        sleep 5
+        elapsed=$((elapsed + 5))
+    done
+}
+
+log "узел $(hostname): версия $TAG, приложения: $APPS"
+# Место под новую версию — до скачивания: одна версия всех образов занимает десятки гигабайт
+clean_images
+
+# Вспомогательные сервисы: приложения стартуют с --no-deps и сами их не поднимут.
+# Redis, Prometheus и Grafana на узле не запускаются (compose.ha.yml): Redis кластерный, мониторинг — на своём сервере
+compose up -d gotenberg clickhouse node-exporter
+compose up -d cadvisor || log "cadvisor не поднялся — метрик по контейнерам с этого узла не будет"
+
+for app in $APPS; do
+    started=$(date +%s)
+    log "скачиваю и запускаю: $app"
+    compose pull -q "$app"
+    pulled=$(date +%s)
+    compose up -d --no-deps "$app"
+    # Не поднялось — останавливаемся: остальные приложения узла и остальные узлы остаются на прежней версии
+    wait_healthy "$app" || die "$app не поднялся — выкладка остановлена. Откат: $0 <прошлый тег> $app"
+    log "$app: скачивание $((pulled - started)) с, запуск $(($(date +%s) - pulled)) с"
+done
+
+clean_images
+compose ps --format 'table {{.Name}}\t{{.Status}}'
+log "узел $(hostname) обновлён до $TAG"

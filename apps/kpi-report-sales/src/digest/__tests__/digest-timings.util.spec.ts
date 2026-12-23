@@ -1,6 +1,8 @@
 import type { IsoDate } from '../../shared/lib/month-segments.util';
 import { KPI_DIGEST_SOURCES } from '../constants/digest.const';
+import type { DigestTasksStats } from '../types/digest-timings.type';
 import {
+    addDigestTasksSource,
     digestRunOf,
     digestUsersHash,
     emptyDigestTasksStats,
@@ -34,6 +36,30 @@ describe('formatDigestTimings', () => {
                 'задачи 9310 мс (задач 412, история 118), просрочки 2205 мс, ' +
                 'презентации 640 мс, всего 14020 мс',
         );
+    });
+
+    it('источник частей задач (база/Битрикс) — в скобках задач и у просрочек', () => {
+        const stats: DigestTasksStats = { tasks: 412, history: 3 };
+        addDigestTasksSource(stats, 'база');
+        addDigestTasksSource(stats, 'база');
+        const line = formatDigestTimings(
+            'garantservisvoronezh.bitrix24.ru',
+            '2026-12-16' as IsoDate,
+            {
+                records: { ms: 1840, source: KPI_DIGEST_SOURCES.store },
+                calls: { ms: 12, source: KPI_DIGEST_SOURCES.store },
+                tasks: { ms: 41, ...stats },
+                overdueMs: 7,
+                overdueSource: 'база',
+                presentationsMs: 640,
+                totalMs: 2600,
+            },
+        );
+        expect(line).toContain(
+            'задачи 41 мс (задач 412, история 3, база), просрочки 7 мс (база), ',
+        );
+        addDigestTasksSource(stats, 'Битрикс');
+        expect(stats.source).toBe('база, Битрикс');
     });
 
     it('кэш — своим словом; секундомер не уходит в минус; счётчики задач с нуля', () => {
@@ -118,5 +144,58 @@ describe('formatDigestTimings: презентации', () => {
                 presentationsStats: null,
             }),
         ).toContain('презентации 4210 мс, всего');
+    });
+});
+
+describe('formatDigestTimings: готовая копия', () => {
+    const base = {
+        records: { ms: 3, source: KPI_DIGEST_SOURCES.cache },
+        calls: { ms: 1, source: KPI_DIGEST_SOURCES.cache },
+        tasks: { ms: 0, ...emptyDigestTasksStats() },
+        overdueMs: 0,
+        presentationsMs: 1,
+        totalMs: 6,
+    };
+
+    it('сколько частей из кэша и возраст самой старой — в секундах', () => {
+        const line = formatDigestTimings(
+            'a.bitrix24.ru',
+            '2026-12-22' as IsoDate,
+            {
+                ...base,
+                copy: { parts: 30, fromCache: 28, oldestAgeMs: 14 * 60_000 },
+            },
+        );
+        expect(line).toContain(
+            'всего 6 мс, готовая копия: из кэша 28 из 30 частей, возраст до 840 с',
+        );
+    });
+
+    it('из кэша ничего — без возраста', () => {
+        const line = formatDigestTimings(
+            'a.bitrix24.ru',
+            '2026-12-22' as IsoDate,
+            { ...base, copy: { parts: 4, fromCache: 0, oldestAgeMs: null } },
+        );
+        expect(line).toContain('готовая копия: из кэша 0 из 4 частей');
+        expect(line).not.toContain('возраст');
+    });
+
+    it('дайджест по частям: когда ушли промежуточные ответы; не было — без пометки', () => {
+        const sent = formatDigestTimings(
+            'a.bitrix24.ru',
+            '2026-12-23' as IsoDate,
+            { ...base, partialsMs: [2100, 8000] },
+        );
+        expect(sent).toContain(
+            'всего 6 мс, промежуточные ответы через 2100, 8000 мс',
+        );
+
+        const none = formatDigestTimings(
+            'a.bitrix24.ru',
+            '2026-12-23' as IsoDate,
+            { ...base, partialsMs: [] },
+        );
+        expect(none).not.toContain('промежуточные');
     });
 });

@@ -5,6 +5,8 @@
  */
 import type { IsoDate } from '../../shared/lib/month-segments.util';
 import type { BXUserDto } from '../../shared/dto/bx-user.dto';
+import { KPI_DIGEST_SECTION_STATUS } from '../constants/digest-progressive.const';
+import type { KpiDigestSectionsDto } from '../dto/digest-sections.dto';
 import type {
     KpiDigestCallsDto,
     KpiDigestCatalogDto,
@@ -55,6 +57,14 @@ export interface AssembleDigestInput {
     listId: string;
     warnings: readonly string[];
     generatedAt: string;
+    /** Самое раннее время сборки частей ответа (ISO); нет — null. */
+    dataAsOf?: string | null;
+    /**
+     * Состояние разделов задач и презентаций. Задачи `pending` (промежуточный
+     * ответ до части B) — `summary.usersCount: null`: состав «Ø все» зависит
+     * от «просрочено сейчас», которого ещё нет.
+     */
+    sections: KpiDigestSectionsDto;
 }
 
 interface RequestedUser {
@@ -112,6 +122,7 @@ function buildSummary(
     calls: DigestCallsPartition | null,
     overdue: DigestOverdueSnapshot | null,
     tasks: DigestTasksDay | null,
+    tasksPending: boolean,
 ): KpiDigestSummaryDto {
     const userIds = new Set<string>([
         ...digestPortalUserIds(day, planned),
@@ -133,7 +144,8 @@ function buildSummary(
     }
 
     return {
-        usersCount: userIds.size,
+        // Делитель «Ø все» без «просрочено» дал бы другое число, чем итог.
+        usersCount: tasksPending ? null : userIds.size,
         totals,
         calls: callsTotal,
         callsUsersCount,
@@ -187,10 +199,18 @@ export function assembleDigest(input: AssembleDigestInput): KpiDigestReportDto {
     return {
         period: { kind: 'day', from: date, to: date },
         generatedAt: input.generatedAt,
+        dataAsOf: input.dataAsOf ?? null,
         catalog: input.catalog,
         listId: input.listId,
         employees,
-        summary: buildSummary(day, planned, calls, overdue, tasks),
+        summary: buildSummary(
+            day,
+            planned,
+            calls,
+            overdue,
+            tasks,
+            input.sections.tasks === KPI_DIGEST_SECTION_STATUS.pending,
+        ),
         warnings: [...input.warnings, ...(input.presentations?.warnings ?? [])],
         truncated:
             day.truncated ||
@@ -213,5 +233,6 @@ export function assembleDigest(input: AssembleDigestInput): KpiDigestReportDto {
                   ),
               })
             : null,
+        sections: { ...input.sections },
     };
 }

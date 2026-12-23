@@ -12,10 +12,14 @@ import {
 } from '../constants/digest.const';
 import { KpiDigestRequestDto } from '../dto/digest-request.dto';
 import type { KpiDigestJob } from '../dto/digest.job.dto';
+import type { DigestGenerateOptions } from '../types/digest-generate-options.type';
 import { KpiDigestQueueProcessor } from '../queue/digest.processor';
 
 const mockInit = jest.fn();
-const mockGenerate = jest.fn();
+const mockGenerate = jest.fn<
+    Promise<unknown>,
+    [unknown, DigestGenerateOptions]
+>();
 
 jest.mock('../use-cases/digest.use-case', () => ({
     DigestUseCase: jest.fn().mockImplementation(() => ({
@@ -42,6 +46,8 @@ const createProcessor = () => {
         {} as never,
         {} as never,
         recounts as never,
+        { intervalOfDomain: jest.fn(() => Promise.resolve(0)) } as never,
+        undefined as never,
     );
 };
 
@@ -73,7 +79,7 @@ describe('KpiDigestQueueProcessor: «ждёт человек» и автообн
         });
     });
 
-    it('без autoRefresh: фоновый класс, источник подписан, «ждёт человек»', async () => {
+    it('без autoRefresh: фоновый класс, источник и портал подписаны, «ждёт человек»', async () => {
         await createProcessor().handleDigest(digestJob());
 
         expect(seen).toEqual([
@@ -81,6 +87,7 @@ describe('KpiDigestQueueProcessor: «ждёт человек» и автообн
                 callClass: CALL_CLASS.background,
                 source: KPI_DIGEST_CALL_SOURCES.person,
                 operation: KPI_DIGEST_CALL_OPERATION,
+                domain: DOMAIN,
                 awaitedByPerson: true,
             },
         ]);
@@ -105,6 +112,88 @@ describe('KpiDigestQueueProcessor: «ждёт человек» и автообн
         await createProcessor().handleDigest(digestJob());
 
         expect(getCallContext().awaitedByPerson).toBeUndefined();
+    });
+});
+
+describe('KpiDigestQueueProcessor: свежесть копии и «Пересчитать»', () => {
+    const build = (interval: number) => {
+        const partitionCache = {
+            get: jest.fn(() =>
+                Promise.resolve({
+                    at: new Date().toISOString(),
+                    okAt: new Date().toISOString(),
+                }),
+            ),
+            set: jest.fn(() => Promise.resolve()),
+            guarded: jest.fn(() => ({})),
+        };
+        const recounts = {
+            renew: jest.fn(() => Promise.resolve()),
+            release: jest.fn(() => Promise.resolve()),
+            supersedes: jest.fn(() => Promise.resolve(false)),
+        };
+        const processor = new KpiDigestQueueProcessor(
+            { sendToClient: jest.fn() } as never,
+            { init: jest.fn() } as never,
+            { guarded: jest.fn(() => ({})) } as never,
+            partitionCache as never,
+            {} as never,
+            {} as never,
+            {} as never,
+            recounts as never,
+            {
+                intervalOfDomain: jest.fn(() => Promise.resolve(interval)),
+            } as never,
+            undefined as never,
+        );
+        return {
+            processor,
+            partitionCache,
+            get setCalls(): unknown[][] {
+                return partitionCache.set.mock.calls as unknown[][];
+            },
+        };
+    };
+
+    beforeEach(() => {
+        mockInit.mockReset().mockResolvedValue(undefined);
+        mockGenerate.mockReset().mockResolvedValue({ rows: [] });
+    });
+
+    it('фон жив: keepToday и предельный возраст копии — два интервала', async () => {
+        await build(15).processor.handleDigest(digestJob());
+        expect(mockGenerate.mock.calls[0][1]).toMatchObject({
+            keepToday: true,
+            copyMaxAgeMs: 30 * 60_000,
+        });
+    });
+
+    it('интервал 2 мин: предельный возраст не меньше 10 минут', async () => {
+        await build(2).processor.handleDigest(digestJob());
+        expect(mockGenerate.mock.calls[0][1]).toMatchObject({
+            copyMaxAgeMs: 10 * 60_000,
+        });
+    });
+
+    it('фон не жив (интервал 0): копии нет, предельного возраста нет', async () => {
+        await build(0).processor.handleDigest(digestJob());
+        const options = mockGenerate.mock.calls[0][1];
+        expect(options.keepToday).toBe(false);
+        expect(options.copyMaxAgeMs).toBeUndefined();
+    });
+
+    it('«Пересчитать» ставит отметку по порталу и дню для защиты фона; обычная — нет', async () => {
+        const forced = build(15);
+        await forced.processor.handleDigest(digestJob({ forceRefresh: true }));
+        const stamp = forced.setCalls.find(
+            call => call[1] === 'recount:2026-12-22',
+        );
+        expect(stamp?.[0]).toBe(DOMAIN);
+        expect(typeof (stamp?.[2] as { at: unknown }).at).toBe('number');
+
+        const regular = build(15);
+        await regular.processor.handleDigest(digestJob());
+        expect(regular.partitionCache.set).not.toHaveBeenCalled();
     });
 });
 

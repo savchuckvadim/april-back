@@ -11,6 +11,8 @@ import {
 } from '@lib/kpi-sheet';
 import { KpiSheetOverdueService } from '../services/kpi-sheet-overdue.service';
 import { KpiSheetWriteService } from '../services/kpi-sheet-write.service';
+import { KPI_WORK } from '../../shared/constants/kpi-work.const';
+import { KpiCallSource } from '../../shared/lib/kpi-call-source.decorator';
 
 /**
  * Воркер очереди записи в Google-таблицы (`QueueNames.KPI_GOOGLE_SHEET`,
@@ -30,6 +32,7 @@ export class KpiSheetQueueProcessor {
     ) {}
 
     @Process(KPI_SHEET_JOB_NAME)
+    @KpiCallSource(KPI_WORK.kpiSheet)
     async handle(job: Job<KpiSheetQueueJob>): Promise<void> {
         const data = job.data;
         if (data.kind === KPI_SHEET_JOB_KIND.overdueSnapshot) {

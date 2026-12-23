@@ -10,9 +10,21 @@ import {
 import { isReportSheetActive } from '@lib/portal-lib/store/app-settings';
 import { KPI_SHEET_LOG_TAG, KpiSheetSettingsReader } from '@lib/kpi-sheet';
 import { portalHourStart } from '../../day-store/lib/day-store-clock.util';
-import { KpiTasksCounter } from '../../report';
+import { KpiTasksCounter, type KpiTasksBitrix } from '../../report';
+import type { BXUserDto } from '../../shared/dto/bx-user.dto';
+import {
+    compareTaskStoreCounts,
+    KPI_TASK_STORE_CONSUMER,
+    KPI_TASK_STORE_REFRESH,
+    KpiTaskStoreSource,
+    type KpiTaskStoreSourced,
+} from '../../task-store/source';
 import { SalesRosterReader } from '../../shared/lib/sales-roster.reader';
 import { KPI_SHEET_OVERDUE_BATCH_CONTEXT } from '../constants/kpi-sheet-app.const';
+import {
+    kpiSheetOverdueRanges,
+    kpiSheetRosterCounts,
+} from '../lib/kpi-sheet-overdue-ranges.util';
 
 /**
  * Снимок «Просрочено на конец дня» для листа: в 23:50 по местному времени
@@ -26,7 +38,19 @@ import { KPI_SHEET_OVERDUE_BATCH_CONTEXT } from '../constants/kpi-sheet-app.cons
  * инстанса). Нули пишутся: «0» ≠ «снимка не было». Группа обзвона не
  * задана — в Битрикс не ходим, строка в журнал. Только у порталов с
  * включённой записью в таблицу. Битрикс — `pbx.init` внутри вызова.
+ * Хранилище задач (режим портала): перед снимком — дочитка, числа — из
+ * базы (`on`) или Битрикс со сверкой (`shadow`); база не готова — Битрикс.
  */
+/** Чей снимок: портал, день, группа обзвона, ростер, конец дня, момент. */
+interface OverdueTarget {
+    domain: string;
+    day: string;
+    groupId: number;
+    roster: readonly BXUserDto[];
+    dayEnd: Date;
+    now: Date;
+}
+
 @Injectable()
 export class KpiSheetOverdueService {
     private readonly logger = new Logger(KpiSheetOverdueService.name);
@@ -37,6 +61,7 @@ export class KpiSheetOverdueService {
         private readonly portals: KpiDayStorePortalResolver,
         private readonly values: KpiDayValueRepository,
         private readonly settings: KpiSheetSettingsReader,
+        private readonly taskStore: KpiTaskStoreSource,
     ) {}
 
     /** Снять снимок дня; не снимали — null (с причиной в журнале). */
@@ -69,6 +94,65 @@ export class KpiSheetOverdueService {
             return null;
         }
         const dayEnd = portalHourStart(domain, shiftIsoDay(day, 1), 0);
+        const { value: counts, source } = await this.counts(
+            { domain, day, groupId, roster, dayEnd, now },
+            bitrix,
+        );
+        const portalId = await this.portals.requirePortalId(domain);
+        const written = await this.values.upsertDay(
+            portalId,
+            day,
+            KPI_DAY_VALUE_CODE.tasksOpenOverdueEod,
+            new Map(
+                [...counts].map(([userId, count]) => [Number(userId), count]),
+            ),
+            now,
+        );
+        this.logger.log(
+            `${KPI_SHEET_LOG_TAG} ${domain}: просрочено на конец ${day} — сотрудников ${written}, задач ${[...counts.values()].reduce((sum, count) => sum + count, 0)} (${source})`,
+        );
+        return written;
+    }
+
+    /**
+     * Числа снимка: перед ним — дочитка задач (днём тик идёт только в
+     * рабочее время, к 23:50 база отстала бы), дальше — по режиму портала.
+     */
+    private counts(
+        target: OverdueTarget,
+        bitrix: KpiTasksBitrix,
+    ): Promise<KpiTaskStoreSourced<Map<string, number>>> {
+        const { domain, day, groupId, roster, dayEnd, now } = target;
+        const userIds = roster.map(user => String(user.ID));
+        return this.taskStore
+            .begin({
+                domain,
+                groupId,
+                refresh: KPI_TASK_STORE_REFRESH.force,
+                now,
+            })
+            .compute(KPI_TASK_STORE_CONSUMER.sheetOverdue, {
+                period: day,
+                bitrix: () => this.fromBitrix(target, bitrix),
+                store: async reads =>
+                    kpiSheetRosterCounts(
+                        userIds,
+                        await reads.counts(
+                            userIds.map(Number),
+                            kpiSheetOverdueRanges(dayEnd, now),
+                        ),
+                    ),
+                check: (fromBitrix, fromStore) =>
+                    compareTaskStoreCounts(fromBitrix, fromStore, { userIds }),
+            });
+    }
+
+    /** Счётчики Битрикса (total одной команды на сотрудника), как раньше. */
+    private async fromBitrix(
+        target: OverdueTarget,
+        bitrix: KpiTasksBitrix,
+    ): Promise<Map<string, number>> {
+        const { domain, groupId, roster, dayEnd, now } = target;
         const end = dayEnd.toISOString();
         const counter = new KpiTasksCounter(bitrix);
         const base = {
@@ -93,19 +177,6 @@ export class KpiSheetOverdueService {
                 counts.set(userId, (counts.get(userId) ?? 0) + count);
             }
         }
-        const portalId = await this.portals.requirePortalId(domain);
-        const written = await this.values.upsertDay(
-            portalId,
-            day,
-            KPI_DAY_VALUE_CODE.tasksOpenOverdueEod,
-            new Map(
-                [...counts].map(([userId, count]) => [Number(userId), count]),
-            ),
-            now,
-        );
-        this.logger.log(
-            `${KPI_SHEET_LOG_TAG} ${domain}: просрочено на конец ${day} — сотрудников ${written}, задач ${[...counts.values()].reduce((sum, count) => sum + count, 0)}`,
-        );
-        return written;
+        return counts;
     }
 }

@@ -1,0 +1,9 @@
+# uid тот же, что в лаборатории и на проде: на него ссылаются правила тревог и дашборды
+apiVersion: 1
+datasources:
+  - name: Prometheus
+    uid: prometheus
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090
+    isDefault: true

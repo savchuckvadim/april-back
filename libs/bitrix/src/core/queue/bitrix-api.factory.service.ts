@@ -4,6 +4,7 @@ import { TelegramService } from '@lib/telegram/telegram.service';
 import { BxAuthType } from '../base/bx-auth-type.enum';
 import { BitrixBaseApi } from '../base/bitrix-base-api';
 import { BitrixRateLimiterService } from '../rate-limit/bitrix-rate-limiter.service';
+import { BitrixPortalLaneService } from '../lane/bitrix-portal-lane.service';
 import { BitrixCredentials } from '../interface/bitrix-credentials.interface';
 
 @Injectable()
@@ -11,6 +12,7 @@ export class BitrixApiFactoryService {
     constructor(
         private readonly telegram: TelegramService,
         private readonly rateLimiter: BitrixRateLimiterService,
+        private readonly lane: BitrixPortalLaneService,
     ) {}
 
     //NEW//
@@ -27,6 +29,7 @@ export class BitrixApiFactoryService {
             authType,
             this.rateLimiter,
             credentials.rateLimit,
+            this.lane,
         );
         api.init();
         return api;

@@ -22,6 +22,8 @@ import { PlanMirrorCalendarWaitService } from '../services/plan-mirror-calendar-
 import { PlanMirrorQueue } from '../services/plan-mirror.queue';
 import { PlanCalendarUnavailableError } from '../services/plan-work-calendar.service';
 import { PlansByDayReader } from '../services/plans-by-day.reader';
+import { KPI_WORK } from '../../../shared/constants/kpi-work.const';
+import { KpiCallSource } from '../../../shared/lib/kpi-call-source.decorator';
 
 const messageOf = (error: unknown): string =>
     error instanceof Error ? error.message : String(error);
@@ -81,6 +83,7 @@ export class PlanMirrorProcessor {
         name: JobNames.SALES_KPI_PLAN_MIRROR,
         concurrency: PLAN_MIRROR_PROCESS_CONCURRENCY,
     })
+    @KpiCallSource(KPI_WORK.planMirror)
     async handle(job: Job<PlanMirrorJob>): Promise<void> {
         const { domain, kind } = job.data;
         if (!(await this.settings.enabled(domain))) {

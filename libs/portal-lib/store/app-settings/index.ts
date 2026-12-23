@@ -13,6 +13,8 @@ export * from './lib/report-view-labels.const';
 export * from './lib/report-view-breakdowns.const';
 export * from './lib/report-view-table.const';
 export * from './lib/report-day-store.const';
+export * from './lib/report-task-store.const';
+export * from './lib/digest-refresh.const';
 export * from './lib/report-sheet.const';
 export * from './lib/transcription-chunking.const';
 export * from './portal-app-settings.repository';

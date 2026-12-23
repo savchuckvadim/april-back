@@ -19,7 +19,6 @@ import {
 } from '../../shared/lib/date-util';
 import { ReportResultCacheService } from '../cache/report-result-cache.service';
 import { writeKpiReportResult } from '../cache/kpi-report-result.writer';
-import { KpiTasksOverdueCache } from '../cache/kpi-tasks-overdue.cache';
 import type { ReportResultSource } from '../cache/report-cache-ttl.util';
 import { KPI_REPORT_BATCH_CONTEXT } from '../constants/report-queue.const';
 import {
@@ -40,12 +39,14 @@ import {
 } from '../lib/report-view-options';
 import {
     countOf,
-    hasTasksOverdueColumn,
     KpiReportExtrasLoader,
     type KpiReportExtrasBitrix,
+    type KpiReportExtrasPortal,
 } from './kpi-report-extras.loader';
 import type { DayStoreGateWait } from '../../day-store/constants/day-store-gate.const';
-import { KpiTasksOverdueFlight } from './kpi-tasks-overdue.flight';
+import type { KpiTasksOverdueFlight } from './kpi-tasks-overdue.flight';
+import { KpiTasksOverdueReads } from './kpi-tasks-overdue.reads';
+import type { KpiTaskStoreSourcePort } from '../../task-store/source';
 import {
     KpiReportFromStore,
     type KpiReportStorePort,
@@ -81,7 +82,9 @@ export interface KpiReportRequest {
  *
  * Режим хранилища `on` (store передан): числа — из хранилища, если ему
  * можно верить (`KpiReportFromStore`), иначе — как раньше. Самопроверка
- * store не передаёт. НЕ Injectable: `new` + init(...) per-domain.
+ * store не передаёт. «Просрочено (задачи)» — из хранилища задач по режиму
+ * портала (`taskStore` передан, `KpiTasksOverdueReads`), иначе из Битрикса.
+ * НЕ Injectable: `new` + init(...) per-domain.
  */
 export class ReportKpiUseCase {
     private readonly logger = new Logger(ReportKpiUseCase.name);
@@ -96,6 +99,7 @@ export class ReportKpiUseCase {
     private domain: string;
     private cache?: ReportResultCacheService;
     private store?: KpiReportStorePort;
+    private taskStore?: KpiTaskStoreSourcePort;
     private view: ResolvedReportViewOptions = resolveReportViewOptions();
     /** Ячейки последнего расчёта, посчитанные по неполной выборке. */
     private truncated: ReportTruncatedCells = new Set<string>();
@@ -108,6 +112,7 @@ export class ReportKpiUseCase {
         cache?: ReportResultCacheService,
         options?: ReportKpiOptions,
         store?: KpiReportStorePort,
+        taskStore?: KpiTaskStoreSourcePort,
     ) {
         const { portal, PortalModel, bitrix } = await pbx.init(domain);
         this.portalModel = PortalModel;
@@ -121,6 +126,7 @@ export class ReportKpiUseCase {
         this.domain = domain;
         this.cache = cache;
         this.store = store;
+        this.taskStore = taskStore;
         this.view = resolveReportViewOptions(options);
         this.hook = this.portalModel.getHook();
 
@@ -265,12 +271,12 @@ export class ReportKpiUseCase {
     }
 
     /**
-     * «Просрочено (задачи)» расчёта (`KpiTasksOverdueFlight`). Параллельно
-     * с путём хранилища — СВОИМ экземпляром: путь Битрикса может начаться,
-     * пока чтение идёт, и пачки батча одного экземпляра смешались бы
-     * (колонки нет — без init). Путь Битрикса — как на проде: основной
-     * экземпляр, после батча. Закрытый период — из своего кэша
-     * (`KpiTasksOverdueCache`): тогда в Битрикс не ходим вовсе.
+     * «Просрочено (задачи)» расчёта (`KpiTasksOverdueReads`): хранилище
+     * задач (режим портала), иначе Битрикс. Параллельно с путём хранилища —
+     * СВОИМ экземпляром: путь Битрикса может начаться, пока чтение идёт, и
+     * пачки батча одного экземпляра смешались бы (колонки нет — без init).
+     * Путь Битрикса — как на проде: основной экземпляр, после батча.
+     * Закрытый период — из своего кэша (`KpiTasksOverdueCache`).
      */
     private tasksOverdue(
         departament: readonly BXUserDto[],
@@ -279,49 +285,41 @@ export class ReportKpiUseCase {
         now: Date,
         force: boolean,
     ): KpiTasksOverdueFlight {
-        const enabled = hasTasksOverdueColumn(plan.columns);
-        const cached = new KpiTasksOverdueCache(this.cache, {
-            domain: this.domain,
-            period,
+        return new KpiTasksOverdueReads({
             departament,
+            period,
+            columns: plan.columns,
             now,
             force,
-            enabled,
-            groupId: () => this.portalModel.getConfiguredSalesTaskGroupId(),
-        });
-        const read = (bitrixOf: () => Promise<KpiReportExtrasBitrix>) =>
-            cached.through(async () => {
-                const cells: ReportTruncatedCells = new Set<string>();
-                const counts = await this.extrasLoader(
-                    await bitrixOf(),
-                ).tasksOverdue(departament, period, plan.columns, now, cells);
-                cells.forEach(cell => this.truncated.add(cell));
-                return { counts, truncated: cells.size > 0 };
-            });
-        return new KpiTasksOverdueFlight({
-            parallel: async () =>
-                enabled
-                    ? read(
-                          async () => (await this.pbx.init(this.domain)).bitrix,
-                      )
-                    : new Map(),
-            inline: () => read(() => Promise.resolve(this.bitrix)),
-        });
+            portal: this.extrasPortal(),
+            cache: this.cache,
+            taskStore: this.taskStore,
+            bitrix: {
+                own: async () => (await this.pbx.init(this.domain)).bitrix,
+                main: this.bitrix,
+            },
+            loaderOf: bitrix => this.extrasLoader(bitrix),
+            truncated: this.truncated,
+            logger: this.logger,
+        }).flight();
     }
 
     private extrasLoader(bitrix: KpiReportExtrasBitrix): KpiReportExtrasLoader {
         return new KpiReportExtrasLoader(
             bitrix,
-            {
-                domain: this.domain,
-                timezone: () => this.portalModel.getTimezone(),
-                // Группа обзвона портала (PortalDB) — только заданная
-                // явно: запасная 41 из getSalesTaskGroupId — чужая группа.
-                taskGroupId: () =>
-                    this.portalModel.getConfiguredSalesTaskGroupId(),
-            },
+            this.extrasPortal(),
             this.logger,
         );
+    }
+
+    private extrasPortal(): KpiReportExtrasPortal {
+        return {
+            domain: this.domain,
+            timezone: () => this.portalModel.getTimezone(),
+            // Группа обзвона портала (PortalDB) — только заданная явно:
+            // запасная 41 из getSalesTaskGroupId — чужая группа.
+            taskGroupId: () => this.portalModel.getConfiguredSalesTaskGroupId(),
+        };
     }
 
     /** Write-through конверта результата (воркер, легаси-sync, снапшот). */

@@ -9,6 +9,16 @@ import { catalogVersionExtension } from '../catalog-version/catalog-version.exte
 import { dbRetryExtension, isDbRetryEnabled } from './db-retry';
 import { laravelTimestampsExtension } from './laravel-timestamps.extension';
 
+/**
+ * Клиент, к которому подключается расширение, — без типов моделей: тип
+ * расширенного клиента наружу не отдаётся (обращения идут через Proxy), а
+ * вывод его типа (ещё и объединением двух веток) на большой схеме упирается
+ * в предел TypeScript «Type instantiation is excessively deep» (TS2589).
+ */
+interface ExtendableClient {
+    $extends(extension: unknown): unknown;
+}
+
 /** Привязывает функции к нужному `this`, оставляя остальные значения как есть. */
 function bindIfFunction(value: unknown, thisArg: object): unknown {
     if (typeof value !== 'function') return value;
@@ -44,9 +54,14 @@ export class PrismaService
     constructor() {
         super();
 
-        const base = this.$extends(laravelTimestampsExtension).$extends(
+        // Каждая ступень — через ExtendableClient: вывод типа цепочки расширений
+        // на большой схеме упирается в предел TS2589 (см. комментарий выше)
+        const withTimestamps = (this as unknown as ExtendableClient).$extends(
+            laravelTimestampsExtension,
+        ) as ExtendableClient;
+        const base = withTimestamps.$extends(
             catalogVersionExtension,
-        );
+        ) as ExtendableClient;
         // Повтор при обрыве связи с базой — за флагом DB_RETRY (db-retry/)
         const extended = (
             isDbRetryEnabled() ? base.$extends(dbRetryExtension) : base

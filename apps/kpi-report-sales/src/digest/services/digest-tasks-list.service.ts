@@ -1,9 +1,14 @@
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { PBXService } from '@/modules/pbx';
+import {
+    KPI_TASK_STORE_REFRESH,
+    KpiTaskStoreSource,
+} from '../../task-store/source';
 import type { IsoDate } from '../../shared/lib/month-segments.util';
 import { buildDigestTasksKey } from '../cache/digest-cache-key.util';
 import { DigestPartitionCacheService } from '../cache/digest-partition-cache.service';
 import {
+    digestTaskTitleFallback,
     digestTaskUrl,
     KPI_DIGEST_TASKS_PAGE_SIZE_DEFAULT,
     KPI_DIGEST_TASKS_PAGE_SIZE_MAX,
@@ -20,6 +25,8 @@ import type {
     DigestTaskRow,
     DigestTasksUserPartition,
 } from '../types/digest-tasks.type';
+import type { DigestTaskText } from '../lib/digest-task-candidate.mapper';
+import { DigestTaskTextsReader } from '../use-cases/digest-task-texts.reader';
 import { DigestTasksLoader } from '../use-cases/digest-tasks.loader';
 import { DigestTasksSettingsReader } from './digest-tasks-settings.reader';
 
@@ -69,7 +76,11 @@ export function digestTaskRowDto(
  * по колонке (и разбивке) постранично. Партиция — та же, из которой
  * посчитано число (кэш дайджеста); нет в кэше — собирается тем же
  * загрузчиком и кладётся в кэш (тогда нужны включённая настройка и группа
- * обзвона портала, иначе 400).
+ * обзвона портала, иначе 400; задачи — из базы по режиму портала).
+ * Партиция из базы задач — без названий и привязок CRM: они дочитываются
+ * только для строк своей страницы (`DigestTaskTextsReader`, кэш на сутки);
+ * Битрикс не отдал или недоступен — «Задача №…» без привязок, список не
+ * падает.
  *
  * @Injectable без bitrix-состояния: инстанс берётся `pbx.init(domain)` на
  * вызов и уходит параметром в DigestTasksLoader (CLAUDE.md, race condition).
@@ -82,6 +93,7 @@ export class DigestTasksListService {
         private readonly pbx: PBXService,
         private readonly partitions: DigestPartitionCacheService,
         private readonly settings: DigestTasksSettingsReader,
+        private readonly taskStore: KpiTaskStoreSource,
     ) {}
 
     async list(
@@ -104,10 +116,17 @@ export class DigestTasksListService {
             query.pageSize ?? KPI_DIGEST_TASKS_PAGE_SIZE_DEFAULT,
             KPI_DIGEST_TASKS_PAGE_SIZE_MAX,
         );
+        const pageRows = rows.slice((page - 1) * pageSize, page * pageSize);
+        const texts = partition.textless
+            ? await this.texts(query.domain, pageRows)
+            : null;
         return {
-            rows: rows
-                .slice((page - 1) * pageSize, page * pageSize)
-                .map(row => digestTaskRowDto(row, query.domain)),
+            rows: pageRows.map(row =>
+                digestTaskRowDto(
+                    texts ? withText(row, texts) : row,
+                    query.domain,
+                ),
+            ),
             total: rows.length,
             page,
             pageSize,
@@ -154,6 +173,13 @@ export class DigestTasksListService {
             () => portal,
             this.partitions,
             this.logger,
+            undefined,
+            this.taskStore.begin({
+                domain: query.domain,
+                groupId: taskGroupId,
+                refresh: KPI_TASK_STORE_REFRESH.auto,
+                now,
+            }),
         ).load(portal, query.date, [query.userId], {
             now,
             force: false,
@@ -167,4 +193,42 @@ export class DigestTasksListService {
         }
         return partition;
     }
+
+    /**
+     * Названия и привязки CRM строк страницы (партиция из базы). Сбой
+     * Битрикса — предупреждение и пустая карта: строки получат «Задача №…».
+     */
+    private async texts(
+        domain: string,
+        rows: readonly DigestTaskRow[],
+    ): Promise<Map<number, DigestTaskText>> {
+        if (!rows.length) return new Map();
+        try {
+            const { bitrix } = await this.pbx.init(domain);
+            return await new DigestTaskTextsReader(
+                bitrix,
+                this.partitions,
+                domain,
+                this.logger,
+            ).read(rows.map(row => row.id));
+        } catch (error) {
+            this.logger.warn(
+                `[${domain}] названия задач за числом не дочитаны: ${(error as Error).message}`,
+            );
+            return new Map();
+        }
+    }
+}
+
+/** Строка партиции из базы + название и привязки (нет — «Задача №…»). */
+function withText(
+    row: DigestTaskRow,
+    texts: ReadonlyMap<number, DigestTaskText>,
+): DigestTaskRow {
+    const text = texts.get(row.id);
+    return {
+        ...row,
+        title: text?.title || digestTaskTitleFallback(row.id),
+        crm: text ? [...text.crm] : [],
+    };
 }

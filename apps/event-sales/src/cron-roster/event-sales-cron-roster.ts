@@ -75,6 +75,12 @@ const APP_SETTINGS_CRONS: readonly AppSettingsCron[] = [
         note: xoOrphanNote,
     },
     {
+        name: 'pozvon-rescue',
+        purpose:
+            'подстраховка прозвона: досылка запусков, чья метка «поставлен в очередь» висит',
+        enabled: SETTINGS.xoStartPozvonRescueEnabled,
+    },
+    {
         name: 'lead-intake-rescue',
         purpose: 'страховка входа заявок',
         enabled: SETTINGS.leadIntakeRescueEnabled,

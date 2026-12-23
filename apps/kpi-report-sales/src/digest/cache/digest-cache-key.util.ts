@@ -36,6 +36,13 @@ export const buildDigestOverdueKey = (
     usersKey: string,
 ): string => `${V}:overdue:${date}:${usersKey}`;
 
+/**
+ * Снимок «просрочено сейчас» по ВСЕМУ ростеру отделов продаж портала (его
+ * собирает фоновое обновление; выборка человека берёт из него своих
+ * сотрудников). От дня не зависит: это «сейчас», TTL — часы.
+ */
+export const buildDigestOverdueRosterKey = (): string => `${V}:overdue-roster`;
+
 /** Партиция задач дня одного сотрудника (колонки рядом с «План CRM»). */
 export const buildDigestTasksKey = (date: IsoDate, userId: number): string =>
     `${V}:tasks:${date}:${userId}`;
@@ -49,6 +56,13 @@ export const buildDigestTaskHistoryKey = (
     taskId: number,
     changedAt: number | null,
 ): string => `${V}:task-hist:${taskId}:${changedAt ?? 'none'}`;
+
+/**
+ * Название и привязки CRM задачи для списка за числом (задачи дня из базы —
+ * без текстов): только Redis, сутки; от дня не зависит.
+ */
+export const buildDigestTaskTextKey = (taskId: number): string =>
+    `${V}:task-text:${taskId}`;
 
 /**
  * Товарные строки сделки (названия товаров): id и момент DATE_MODIFY (мс) —

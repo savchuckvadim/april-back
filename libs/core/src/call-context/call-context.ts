@@ -79,10 +79,18 @@ export interface CallContext {
      * Результат фоновой по классу работы ждёт человек (отчёт, дайджест по
      * кнопке). Класс, доля ограничителя, таймауты и повторы остаются
      * фоновыми; признак читает ядро Битрикса: такой работе не нужна пауза
-     * после тяжёлого ответа, пока лимит времени метода далёк от предела.
+     * после тяжёлого ответа, пока лимит времени метода далёк от предела, а
+     * место фона портала пропускает её сразу, как человека (core/lane).
      * Нет признака — работа никого не ждёт.
      */
     awaitedByPerson?: boolean;
+    /**
+     * Фоновая работа — ответ на HTTP-запрос (ручка с `@BackgroundCalls`):
+     * соединение открыто, пока она идёт, и прокси оборвёт его через
+     * несколько минут. Долгих пауз такой работе нельзя — ядро Битрикса не
+     * ждёт ей сброса лимита времени метода. Нет признака — не HTTP.
+     */
+    answersHttpRequest?: boolean;
 }
 
 /** Настройки интерактивной работы. */
@@ -111,6 +119,18 @@ const DEFAULT_CONTEXT: CallContext = {
 
 export const getCallContext = (): CallContext =>
     storage.getStore() ?? DEFAULT_CONTEXT;
+
+/**
+ * Результат работы ждёт человек: интерактив или фон с признаком
+ * `awaitedByPerson` (отчёт, дайджест по кнопке). Одно правило для ядра
+ * Битрикса (место фона, лимит времени метода) и для работы, которая решает,
+ * каким классом читать.
+ */
+export const isAwaitedByPerson = (
+    context: CallContext = getCallContext(),
+): boolean =>
+    context.callClass === CALL_CLASS.interactive ||
+    context.awaitedByPerson === true;
 
 export const runWithCallContext = <T>(context: CallContext, work: () => T): T =>
     storage.run(context, work);
@@ -187,6 +207,8 @@ export const runAsCallSource = <T>(
     if (outer?.domain) context.domain = outer.domain;
     if (outer?.entity) context.entity = outer.entity;
     if (outer?.actor) context.actor = outer.actor;
+    // Ручной запуск крона из HTTP: соединение по-прежнему ждёт ответа.
+    if (outer?.answersHttpRequest) context.answersHttpRequest = true;
     return runWithCallContext(context, work);
 };
 

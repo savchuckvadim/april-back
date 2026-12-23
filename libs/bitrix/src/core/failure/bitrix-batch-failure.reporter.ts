@@ -1,4 +1,7 @@
 import { benignBitrixErrorMarker } from '../base/bitrix-benign-error.util';
+import { isBitrixOperationTimeLimitCommand } from '../base/bitrix-response.util';
+import { bitrixMethodBusyText } from '../operation-limit/bitrix-method-busy.error';
+import { BITRIX_OPERATING_RESETS } from '../operation-limit/bitrix-operating-reset.book';
 import { BitrixRateLimitTimeoutError } from '../rate-limit/bitrix-rate-limiter.service';
 import {
     formatCommandsLine,
@@ -80,8 +83,6 @@ export class BitrixBatchFailureReporter extends BitrixFailureReporter {
         error: unknown,
         cmd: Record<string, string>,
     ): void {
-        const message = `[${context}] Ошибка в ${key}: ${JSON.stringify(error)}\n\nDomain: ${this.host.domain}`;
-        const logText = `result_error: ${message}`;
         const parsed = failOpen(() => {
             const command = parseBatchCommand(key, cmd[key] ?? '');
             const benign = benignBitrixErrorMarker(
@@ -89,6 +90,7 @@ export class BitrixBatchFailureReporter extends BitrixFailureReporter {
                 JSON.stringify(error),
             );
             return {
+                method: command.method,
                 record: benign ? undefined : commandFailureOf(command, error),
                 line: command.method
                     ? `Команда: ${command.method} ` +
@@ -96,11 +98,31 @@ export class BitrixBatchFailureReporter extends BitrixFailureReporter {
                     : '',
             };
         }, undefined);
+        const busy = failOpen(() => this.busyNote(error, parsed?.method), '');
+        const message = `[${context}] Ошибка в ${key}: ${busy}${JSON.stringify(error)}\n\nDomain: ${this.host.domain}`;
+        const logText = `result_error: ${message}`;
         if (parsed?.record) {
             this.journal('log', logText, parsed.record);
         } else {
             this.host.logger.log(logText);
         }
         this.alert(message, parsed?.line ? [parsed.line] : []);
+    }
+
+    /**
+     * Команда отказана по лимиту времени метода — текст для людей перед
+     * телом ошибки: «Метод Битрикса занят до 10:15 МСК — повторите позже · ».
+     * Время — из книги сбросов (последний удачный ответ того же метода).
+     */
+    private busyNote(error: unknown, method: string | undefined): string {
+        if (!isBitrixOperationTimeLimitCommand(error)) return '';
+        const resetAt = method
+            ? BITRIX_OPERATING_RESETS.upcoming(
+                  this.host.domain,
+                  method,
+                  Date.now(),
+              )
+            : null;
+        return `${bitrixMethodBusyText(resetAt)} · `;
     }
 }

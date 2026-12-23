@@ -1,32 +1,25 @@
 import type { Logger } from '@nestjs/common';
 import type { ETimeZone } from '@lib/shared/lib/date';
-import {
-    KpiTasksReader,
-    type KpiTasksBitrix,
-    type KpiTasksRange,
-} from '../../report';
+import type { KpiTasksBitrix } from '../../report';
+import type { KpiTaskStoreRunPort } from '../../task-store/source';
 import type { IsoDate } from '../../shared/lib/month-segments.util';
 import { buildDigestTasksKey } from '../cache/digest-cache-key.util';
 import type { DigestCacheEntry } from '../cache/digest-partition-cache.service';
 import { KPI_DIGEST_CACHE_GROUPS } from '../constants/digest.const';
-import {
-    KPI_DIGEST_TASK_SELECT,
-    KPI_DIGEST_TASKS_WARNINGS,
-} from '../constants/digest-tasks.const';
+import { KPI_DIGEST_TASKS_WARNINGS } from '../constants/digest-tasks.const';
 import {
     runDigestDirectly,
     type DigestExclusive,
 } from '../lib/digest-exclusive.util';
+import { isBuiltBefore } from '../lib/digest-built-at.util';
 import { needsDigestTaskHistory } from '../lib/digest-task-classify.util';
-import { digestTaskCandidateOf } from '../lib/digest-task-candidate.mapper';
 import {
     digestTasksBounds,
-    isoOf,
     ttlForDigestTasks,
 } from '../lib/digest-tasks-bounds.util';
+import { addDigestTasksSource } from '../lib/digest-timings.util';
 import { buildDigestTasksPartition } from '../lib/digest-tasks-partition.util';
 import type {
-    DigestTaskCandidate,
     DigestTasksBounds,
     DigestTasksDay,
     DigestTasksUserPartition,
@@ -37,6 +30,10 @@ import {
     type DigestTaskHistoryBitrix,
     type DigestTaskHistoryCache,
 } from './digest-task-history.reader';
+import { DigestTaskCandidatesReader } from './digest-task-candidates.reader';
+
+// Выборки дня — у читателя кандидатов (общие у Битрикса и базы задач).
+export { digestTaskRanges } from './digest-task-candidates.reader';
 
 /** Инстанс Битрикса задач дня: список задач и их история — один инстанс. */
 export type DigestTasksBitrix = KpiTasksBitrix & DigestTaskHistoryBitrix;
@@ -56,38 +53,23 @@ export interface DigestTasksLoadOptions {
     dayStartHour: number;
     /** Счётчики замера дайджеста: сюда добавляются задачи и вызовы истории. */
     stats?: DigestTasksStats;
+    /** Готовая копия: сегодняшние партиции живут до конца местного дня. */
+    keepToday?: boolean;
+    /**
+     * Фоновое обновление: партиции, собранные раньше этого момента (мс),
+     * считаются устаревшими и пересобираются (см. DigestGenerateTiming).
+     */
+    freshSince?: number;
 }
 
 /** Кэш дайджеста: партиции и история — пакетно (DigestPartitionCacheService). */
 export type DigestTasksCache = DigestTaskHistoryCache;
 
 /**
- * Кандидаты дня (задание 2026-12-12): Q1 — срок в дне, создана до конца дня
- * (любой статус); Q2a — закрыта в дне (любой срок, для «Закрыто»); Q3 —
- * открыта, срок после дня, изменена с начала дня (могла стоять в дне и
- * уехать); Q2b — только у прошедшего дня: закрыта после дня, срок после
- * дня, создана до конца дня. У Q2b в задании «срок ≥ D0»; задачи со сроком
- * в самом дне уже приходят в Q1, поэтому здесь «срок ≥ D1» — тот же набор
- * кандидатов без дублей.
- */
-export function digestTaskRanges(bounds: DigestTasksBounds): KpiTasksRange[] {
-    const d0 = isoOf(bounds.d0) ?? undefined;
-    const d1 = isoOf(bounds.d1) ?? undefined;
-    const ranges: KpiTasksRange[] = [
-        { deadlineFrom: d0, deadlineTo: d1, createdTo: d1 },
-        { closedFrom: d0, closedTo: d1 },
-        { openOnly: true, deadlineFrom: d1, changedFrom: d0, createdTo: d1 },
-    ];
-    if (bounds.now >= bounds.d1) {
-        ranges.push({ closedFrom: d1, deadlineFrom: d1, createdTo: d1 });
-    }
-    return ranges;
-}
-
-/**
  * Задачи Битрикса дня по сотрудникам (колонки дайджеста рядом с «План
- * CRM»): кандидаты (`KpiTasksReader`, свой select) → история тех, кому она
- * нужна (`DigestTaskHistoryReader`, с кэшем) → классификация → партиция на
+ * CRM»): кандидаты (`DigestTaskCandidatesReader`: база задач по режиму
+ * портала или Битрикс) → история тех, кому она нужна
+ * (`DigestTaskHistoryReader`, с кэшем) → классификация → партиция на
  * сотрудника. Партиция кэшируется на сотрудника и день: закрытый день —
  * долго, сегодня и обрезанная — 5 минут. Сборка недостающих — под замками
  * «уже считается» по ключу партиции (день + сотрудник, `exclusive`):
@@ -104,6 +86,8 @@ export class DigestTasksLoader {
         private readonly cache: DigestTasksCache,
         private readonly logger: Logger,
         private readonly exclusive: DigestExclusive = runDigestDirectly,
+        /** Счёт хранилища задач (режим портала); нет — только Битрикс. */
+        private readonly taskStore?: KpiTaskStoreRunPort,
     ) {}
 
     /**
@@ -160,7 +144,12 @@ export class DigestTasksLoader {
         const ids = [...new Set(userIds)];
         const cached = options.force
             ? ids.map(() => null)
-            : await this.readPartitions(portal.domain, date, ids);
+            : await this.readPartitions(
+                  portal.domain,
+                  date,
+                  ids,
+                  options.freshSince,
+              );
         const byUser: Record<string, DigestTasksUserPartition> = {};
         const missing: number[] = [];
         ids.forEach((userId, index) => {
@@ -177,7 +166,12 @@ export class DigestTasksLoader {
                 nameOf: userId => buildDigestTasksKey(date, userId),
                 force: options.force,
                 read: users =>
-                    this.readPartitionMap(portal.domain, date, users),
+                    this.readPartitionMap(
+                        portal.domain,
+                        date,
+                        users,
+                        options.freshSince,
+                    ),
                 build: users =>
                     this.buildAndStore(portal, bounds, users, options),
             });
@@ -206,7 +200,9 @@ export class DigestTasksLoader {
         const built = await this.build(portal, bounds, userIds, options.stats);
         await this.cache.setMany(
             portal.domain,
-            built.map(partition => partitionEntry(partition, bounds)),
+            built.map(partition =>
+                partitionEntry(partition, bounds, options.keepToday === true),
+            ),
         );
         return new Map(built.map(partition => [partition.userId, partition]));
     }
@@ -216,8 +212,14 @@ export class DigestTasksLoader {
         domain: string,
         date: IsoDate,
         userIds: readonly number[],
+        freshSince?: number,
     ): Promise<Map<number, DigestTasksUserPartition>> {
-        const cached = await this.readPartitions(domain, date, userIds);
+        const cached = await this.readPartitions(
+            domain,
+            date,
+            userIds,
+            freshSince,
+        );
         const ready = new Map<number, DigestTasksUserPartition>();
         userIds.forEach((userId, index) => {
             const partition = cached[index];
@@ -236,36 +238,12 @@ export class DigestTasksLoader {
         userIds: readonly number[],
         stats?: DigestTasksStats,
     ): Promise<DigestTasksUserPartition[]> {
-        const raw = await new KpiTasksReader(
+        const found = await new DigestTaskCandidatesReader(
             this.bitrix,
-            portal.timezone,
             this.logger,
-        ).loadRaw(
-            {
-                domain: portal.domain,
-                departament: userIds.map(id => ({
-                    ID: String(id),
-                    NAME: '',
-                    LAST_NAME: '',
-                })),
-                groupId: portal.taskGroupId,
-            },
-            digestTaskRanges(bounds),
-            KPI_DIGEST_TASK_SELECT,
-        );
-        const candidates = new Map<number, DigestTaskCandidate[]>(
-            userIds.map(userId => [
-                userId,
-                (raw.tasks.get(String(userId)) ?? []).flatMap(row => {
-                    const task = digestTaskCandidateOf(
-                        row,
-                        userId,
-                        portal.timezone,
-                    );
-                    return task ? [task] : [];
-                }),
-            ]),
-        );
+            this.taskStore,
+        ).read(portal, bounds, userIds);
+        const candidates = found.byUser;
         const all = [...candidates.values()].flat();
         const history = await new DigestTaskHistoryReader(
             this.bitrix,
@@ -280,6 +258,7 @@ export class DigestTasksLoader {
         if (stats) {
             stats.tasks += all.length;
             stats.history += history.calls;
+            addDigestTasksSource(stats, found.source);
         }
         return userIds.map(userId =>
             buildDigestTasksPartition({
@@ -287,7 +266,8 @@ export class DigestTasksLoader {
                 candidates: candidates.get(userId) ?? [],
                 history,
                 bounds,
-                pagesTruncated: raw.truncatedUserIds.includes(String(userId)),
+                pagesTruncated: found.truncatedUserIds.includes(String(userId)),
+                textless: found.textless,
             }),
         );
     }
@@ -297,11 +277,17 @@ export class DigestTasksLoader {
         domain: string,
         date: IsoDate,
         userIds: readonly number[],
+        freshSince?: number,
     ): Promise<(DigestTasksUserPartition | null)[]> {
         try {
-            return await this.cache.getMany<DigestTasksUserPartition>(
+            const cached = await this.cache.getMany<DigestTasksUserPartition>(
                 domain,
                 userIds.map(userId => buildDigestTasksKey(date, userId)),
+            );
+            return cached.map(partition =>
+                partition && isBuiltBefore(partition.computedAt, freshSince)
+                    ? null
+                    : partition,
             );
         } catch (error) {
             this.logger.warn(
@@ -315,11 +301,12 @@ export class DigestTasksLoader {
 function partitionEntry(
     partition: DigestTasksUserPartition,
     bounds: DigestTasksBounds,
+    keepToday: boolean,
 ): DigestCacheEntry {
     return {
         key: buildDigestTasksKey(partition.date, partition.userId),
         data: partition,
-        ttlSeconds: ttlForDigestTasks(bounds, partition.truncated),
+        ttlSeconds: ttlForDigestTasks(bounds, partition.truncated, keepToday),
         group: KPI_DIGEST_CACHE_GROUPS.TASKS,
     };
 }

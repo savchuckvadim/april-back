@@ -35,6 +35,8 @@ import { DayStoreNightlyService } from '../services/day-store-nightly.service';
 import { DayStoreRereadMarkService } from '../services/day-store-reread-mark.service';
 import { DayStoreSyncService } from '../services/day-store-sync.service';
 import { DayStoreTopUpService } from '../services/day-store-top-up.service';
+import { KPI_WORK } from '../../shared/constants/kpi-work.const';
+import { KpiCallSource } from '../../shared/lib/kpi-call-source.decorator';
 
 /** Вид работы в значении замка записи по причине загрузки диапазона. */
 const RANGE_LOCK_KIND: Record<KpiDayStoreSyncReason, DayStoreLockKind> = {
@@ -96,6 +98,7 @@ export class DayStoreQueueProcessor {
     ) {}
 
     @Process(KPI_DAY_STORE_JOB_NAME)
+    @KpiCallSource(KPI_WORK.dayStore)
     async handle(job: Job<DayStoreQueueJob>): Promise<void> {
         const data = job.data;
         switch (data.kind) {
