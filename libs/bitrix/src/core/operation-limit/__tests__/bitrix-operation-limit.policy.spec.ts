@@ -12,7 +12,8 @@ import { BitrixMethodBusyError } from '../bitrix-method-busy.error';
 
 /**
  * Лимит времени метода (OPERATION_TIME_LIMIT): человек — без повтора,
- * фон — одна пауза до известного сброса не дольше 10 минут, иначе отказ;
+ * фон — одна пауза до известного сброса не дольше 10 минут (сброс
+ * неизвестен, а отказ с 5xx — до границы минутной корзины), иначе отказ;
  * пачка повторяется, только если не выполнилась ни одна её команда.
  * Ожидание — на всех порталах (задача 13); от места фона зависит только
  * пачка, которую ждать нельзя: с ним — отказ, без него — ответ как есть.
@@ -57,13 +58,13 @@ const attemptOf = (
     ...extra,
 });
 
-const makePolicy = () => {
+const makePolicy = (now = NOW) => {
     const book = new BitrixOperatingResetBook();
     const warn = jest.fn();
     const policy = new BitrixOperationLimitPolicy(
         { domain: DOMAIN, logger: { warn } },
         book,
-        () => NOW,
+        () => now,
     );
     return { policy, book, warn };
 };
@@ -202,7 +203,7 @@ describe('BitrixOperationLimitPolicy.onFailure — одиночный вызов
         expect(decision?.error.response?.status).toBe(503);
     });
 
-    it('фон: сброс неизвестен — отказ «повторите позже» без лестницы пауз', () => {
+    it('фон: сброс неизвестен (HTTP 429) — отказ «повторите позже» без лестницы пауз', () => {
         const { policy } = makePolicy();
 
         const decision = policy.onFailure(
@@ -215,6 +216,59 @@ describe('BitrixOperationLimitPolicy.onFailure — одиночный вызов
         expect(decision?.error.message).toBe(
             'Метод Битрикса временно занят — повторите позже',
         );
+    });
+
+    it.each([500, 502, 503, 504])(
+        'фон: сброс неизвестен, отказ с HTTP %s — одна пауза до границы минутной корзины с запасом',
+        status => {
+            // 07:05:25 — до границы корзины 07:06:00 ровно 35 с.
+            const { policy } = makePolicy(NOW + 25 * SEC);
+
+            const decision = policy.onFailure(
+                'crm.item.list',
+                limitError(undefined, status),
+                attemptOf(BACKGROUND, 2),
+            );
+
+            expect(decision?.pauseMs).toBe(
+                35 * SEC + BITRIX_OPERATION_LIMIT_RESET_MARGIN_MS,
+            );
+            // Для людей сброс по-прежнему неизвестен: «временно занят».
+            expect(decision?.error.resetAt).toBeNull();
+            expect(decision?.error.message).toBe(
+                'Метод Битрикса временно занят — повторите позже',
+            );
+        },
+    );
+
+    it('фон: сброс неизвестен, 5xx ровно на границе корзины — ждём следующую, не ноль', () => {
+        const { policy } = makePolicy(NOW);
+
+        expect(
+            policy.onFailure(
+                'crm.item.list',
+                limitError(undefined, 503),
+                attemptOf(BACKGROUND, 2),
+            )?.pauseMs,
+        ).toBe(60 * SEC + BITRIX_OPERATION_LIMIT_RESET_MARGIN_MS);
+    });
+
+    it.each<[string, BitrixCallContext, Partial<BitrixOperationLimitAttempt>]>([
+        ['человек', INTERACTIVE, {}],
+        ['фон, который ждёт человек', AWAITED, {}],
+        ['фон держит HTTP-соединение', HTTP_HOOK, {}],
+        ['фон уже ждал сброса', BACKGROUND, { waitedForReset: true }],
+        ['фон без повторов', BACKGROUND, { retriesLeft: 0 }],
+    ])('сброс неизвестен, 5xx: %s — без паузы', (_name, context, extra) => {
+        const { policy } = makePolicy(NOW + 25 * SEC);
+
+        expect(
+            policy.onFailure(
+                'crm.item.list',
+                limitError(undefined, 503),
+                attemptOf(context, 2, extra),
+            )?.pauseMs,
+        ).toBeNull();
     });
 
     it('фон: сброс дальше 10 минут — отказ', () => {

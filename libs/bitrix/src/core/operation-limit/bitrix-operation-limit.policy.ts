@@ -1,3 +1,4 @@
+import type { AxiosError } from 'axios';
 import type { Logger } from '@nestjs/common';
 import {
     BitrixCallContext,
@@ -8,11 +9,13 @@ import {
     isBitrixOperationTimeLimitCommand,
     readBitrixOperatingResetAt,
 } from '../base/bitrix-response.util';
+import { TRANSIENT_BITRIX_STATUSES } from '../base/bitrix-retry.util';
 import {
     BITRIX_OPERATING_RESETS,
     BitrixOperatingResetBook,
 } from './bitrix-operating-reset.book';
 import {
+    BITRIX_OPERATION_LIMIT_BUCKET_MS,
     BITRIX_OPERATION_LIMIT_MAX_WAIT_MS,
     BITRIX_OPERATION_LIMIT_RESET_MARGIN_MS,
 } from './bitrix-operation-limit.const';
@@ -69,7 +72,8 @@ export interface BitrixOperationLimitFailure {
  *   известен и не дальше 10 минут, затем повтор; иначе отказ «повторите
  *   позже». Фон, который держит HTTP-соединение (`answersHttpRequest`), не
  *   ждёт: прокси оборвёт ответ раньше. Лестницы 10/30/60 с по закрытому
- *   методу нет, даже если отказ пришёл с 5xx.
+ *   методу нет, даже если отказ пришёл с 5xx: сброс неизвестен — одна
+ *   пауза до границы минутной корзины (на проде такой отказ повторялся).
  * - Пачка, в которой ни одна команда не выполнилась из-за лимита, — так
  *   же: пауза и повтор целиком. Ждать нельзя — на портале с местом фона
  *   отказ `BitrixMethodBusyError` вместо тихого пустого ответа, без
@@ -125,9 +129,29 @@ export class BitrixOperationLimitPolicy {
             this.future(readBitrixOperatingResetAt(body)) ??
             this.book.upcoming(this.host.domain, method, this.now());
         return {
+            // В тексте для людей — только известный сброс.
             error: new BitrixMethodBusyError(method, resetAt, error),
-            pauseMs: this.pauseMs(resetAt, attempt),
+            pauseMs: this.pauseMs(
+                resetAt ?? this.serverErrorRetryAt(error),
+                attempt,
+            ),
         };
+    }
+
+    /**
+     * Сброс неизвестен, а отказ пришёл с 5xx: на проде такой отказ шёл
+     * лестницей 5xx и повторялся, и владелец велел его повторять после
+     * паузы (23.12.2026). Пауза — до ближайшей границы минутной корзины
+     * окна (≤ 61 с с запасом): раньше метод не откроется. С 429 сброс
+     * неизвестен — отказ, как и на проде; null — не 5xx.
+     */
+    private serverErrorRetryAt(error: unknown): number | null {
+        const status = (error as AxiosError | null)?.response?.status;
+        if (status === undefined || !TRANSIENT_BITRIX_STATUSES.has(status)) {
+            return null;
+        }
+        const bucket = BITRIX_OPERATION_LIMIT_BUCKET_MS;
+        return (Math.floor(this.now() / bucket) + 1) * bucket;
     }
 
     /**

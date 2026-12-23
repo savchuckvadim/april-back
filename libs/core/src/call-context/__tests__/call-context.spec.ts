@@ -7,6 +7,7 @@ import {
     getCallContext,
     runAsBackground,
     runAsCallSource,
+    runAsHttpAnswer,
     runAsInteractive,
 } from '../call-context';
 import { interactiveCallContextMiddleware } from '../call-context.middleware';
@@ -218,5 +219,39 @@ describe('BackgroundCallsInterceptor', () => {
                 interceptor.intercept(httpContext('POST', '/api/x'), handler),
             ),
         ).rejects.toThrow('сбой хука');
+    });
+});
+
+describe('runAsHttpAnswer — общая сборка, которую подхватывают ручки', () => {
+    it('копия текущего контекста с признаком HTTP: класс и описание прежние, внешний не меняется', async () => {
+        const { inner, outer } = await runAsCallSource(
+            'cron:call-report-scan',
+            'Крон: разбор звонков',
+            async () => {
+                const seen = await runAsHttpAnswer(async () => {
+                    await Promise.resolve();
+                    return getCallContext();
+                });
+                return { inner: seen, outer: getCallContext() };
+            },
+        );
+
+        expect(inner).toEqual({
+            callClass: CALL_CLASS.background,
+            source: 'cron:call-report-scan',
+            operation: 'Крон: разбор звонков',
+            answersHttpRequest: true,
+        });
+        // Остальная работа крона ждать сброса по-прежнему может.
+        expect(outer.answersHttpRequest).toBeUndefined();
+    });
+
+    it('вне контекста — фон без разметки, но с признаком HTTP', () => {
+        expect(runAsHttpAnswer(() => getCallContext())).toEqual({
+            callClass: CALL_CLASS.background,
+            source: 'unmarked',
+            answersHttpRequest: true,
+        });
+        expect(getCallContext().answersHttpRequest).toBeUndefined();
     });
 });

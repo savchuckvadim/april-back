@@ -2,7 +2,7 @@ import { Logger } from '@nestjs/common';
 import dayjs, { Dayjs } from 'dayjs';
 import Redis from 'ioredis';
 import { EDepartamentGroup } from '@lib/portal-lib/portal/interfaces/portal.interface';
-import { runAsBackground } from '@/core/call-context';
+import { runAsBackground, runAsHttpAnswer } from '@/core/call-context';
 import { BxDepartmentResponseDto } from '../dto/bx-department.dto';
 import { DepartmentMode } from '../lib/department-mode.util';
 import {
@@ -131,6 +131,13 @@ export class DepartmentSnapshotCache {
         );
     }
 
+    /**
+     * Сборка одна на всех, и её ждут ручки (открытие приложения, структура
+     * отдела), кто бы её ни начал — крон, очередь или фоновая пересборка.
+     * Поэтому она идёт как ответ на HTTP (`runAsHttpAnswer`): ядро Битрикса
+     * не ждёт ей сброса лимита времени метода (до 10 минут), а отказывает
+     * сразу, как и до задачи 13.
+     */
     private buildOnce(
         key: string,
         build: () => Promise<DepartmentSnapshotBuild>,
@@ -139,7 +146,7 @@ export class DepartmentSnapshotCache {
         if (pending) return pending;
 
         const building = (async () => {
-            const { snapshot, ttlSec } = await build();
+            const { snapshot, ttlSec } = await runAsHttpAnswer(build);
             await this.redis.set(key, JSON.stringify(snapshot), 'EX', ttlSec);
             return snapshot;
         })().finally(() => {

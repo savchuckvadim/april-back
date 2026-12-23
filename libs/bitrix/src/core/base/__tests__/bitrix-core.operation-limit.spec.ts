@@ -19,7 +19,8 @@ import { BxAuthType } from '../bx-auth-type.enum';
 /**
  * Лимит времени метода (OPERATION_TIME_LIMIT) в ядре: человек — без
  * повтора и с понятным текстом, фон — одна пауза до сброса окна вместо
- * лестницы 10/30/60 с, в том числе когда отказ пришёл с 5xx; пачка, в
+ * лестницы 10/30/60 с, в том числе когда отказ пришёл с 5xx (сброс
+ * неизвестен — пауза до границы минутной корзины); пачка, в
  * которой не выполнилась ни одна команда, — так же (план 22.12.2026,
  * шаг 8; задача 9, пункт 4). Ожидание — на всех порталах (задача 13): от
  * места фона зависит только пачка, которую ждать нельзя, — с ним отказ,
@@ -262,24 +263,67 @@ describe('BitrixCore.request: лимит времени метода (OPERATION_
             expect(post).toHaveBeenCalledTimes(3);
         });
 
-        it.each([429, 503])(
-            'фон: сброс неизвестен (HTTP %s) — сразу отказ «повторите позже», без повторов',
-            async status => {
-                const { core, post } = makeCore([limitError(status)], {
-                    overrides,
-                });
+        it('фон: сброс неизвестен (HTTP 429) — сразу отказ «повторите позже», без повторов', async () => {
+            const { core, post } = makeCore([limitError(429)], {
+                overrides,
+            });
 
-                const failure = await runAsBackground('cron:test', () =>
-                    core.request('crm.item.list', {}),
-                ).catch((error: unknown) => error);
+            const failure = await runAsBackground('cron:test', () =>
+                core.request('crm.item.list', {}),
+            ).catch((error: unknown) => error);
 
-                expect(post).toHaveBeenCalledTimes(1);
-                expect(failure).toBeInstanceOf(BitrixMethodBusyError);
-                expect((failure as Error).message).toBe(
-                    'Метод Битрикса временно занят — повторите позже',
-                );
-            },
-        );
+            expect(post).toHaveBeenCalledTimes(1);
+            expect(failure).toBeInstanceOf(BitrixMethodBusyError);
+            expect((failure as Error).message).toBe(
+                'Метод Битрикса временно занят — повторите позже',
+            );
+        });
+
+        it('фон: сброс неизвестен, отказ с 5xx — пауза до границы минутной корзины и повтор (на проде повторялся)', async () => {
+            // 07:05:25 — до границы корзины 35 с, с запасом 36 с.
+            jest.setSystemTime(NOW + 25 * SEC);
+            const { core, post, alert } = makeCore(
+                [limitError(503), { result: 'ok' }],
+                { overrides },
+            );
+
+            const request = runAsBackground('cron:test', () =>
+                core.request<{ result: string }>('crm.item.list', {}),
+            );
+            await jest.advanceTimersByTimeAsync(0);
+            expect(alertTexts(alert)[0]).toContain(
+                `Попытка 1 из 3, повтор через ${pauseSec(35)} с.`,
+            );
+
+            await jest.advanceTimersByTimeAsync(35 * SEC);
+            expect(post).toHaveBeenCalledTimes(1);
+
+            await jest.advanceTimersByTimeAsync(1 * SEC);
+            const response = await request;
+            expect(post).toHaveBeenCalledTimes(2);
+            expect(response.data.result).toBe('ok');
+        });
+
+        it('фон: сброс неизвестен, отказ с 5xx, после паузы снова закрыт — отказ «попытки исчерпаны», второй паузы нет', async () => {
+            const { core, post, alert } = makeCore(
+                [limitError(503), limitError(503)],
+                { overrides },
+            );
+
+            const request = runAsBackground('cron:test', () =>
+                core.request('crm.item.list', {}),
+            ).catch((error: unknown) => error);
+            await jest.advanceTimersByTimeAsync(61 * SEC);
+
+            expect(await request).toBeInstanceOf(BitrixMethodBusyError);
+            expect(post).toHaveBeenCalledTimes(2);
+            const texts = alertTexts(alert);
+            expect(texts).toHaveLength(2);
+            expect(texts[0]).toContain(
+                `Попытка 1 из 3, повтор через ${pauseSec(60)} с.`,
+            );
+            expect(texts[1]).toContain('ПОПЫТКИ ИСЧЕРПАНЫ (2 из 3)');
+        });
 
         it('фон: сброс дальше 10 минут — сразу отказ со временем сброса', async () => {
             const { core, post } = makeCore([okWithReset(900), limitError()], {
@@ -354,9 +398,36 @@ describe('BitrixCore.request: лимит времени метода (OPERATION_
             expect(texts[0]).toContain(
                 `Попытка 1 из 3, повтор через ${pauseSec(20)} с.`,
             );
-            // Без повтора — без пометки: текст ошибки сам говорит «повторите позже».
-            expect(texts[1]).not.toContain('Попытка');
-            expect(texts[1]).not.toContain('ПОПЫТКИ ИСЧЕРПАНЫ');
+            // Повтор был обещан, а запрос так и не выполнен: в тревоге —
+            // тело ответа Битрикса, и без пометки этого не видно.
+            expect(texts[1]).toContain('ПОПЫТКИ ИСЧЕРПАНЫ (2 из 3)');
+        });
+
+        it('после повтора иного сбоя (5xx) метод закрыт, ждать нельзя — отказ «попытки исчерпаны»', async () => {
+            const serverError = Object.assign(
+                new Error('Request failed with status code 500'),
+                {
+                    response: {
+                        status: 500,
+                        data: { error: 'INTERNAL_SERVER_ERROR' },
+                    },
+                },
+            );
+            const { core, post, alert } = makeCore(
+                [serverError, limitError(429)],
+                { overrides },
+            );
+
+            const request = runAsBackground('cron:test', () =>
+                core.request('crm.item.list', {}),
+            ).catch((error: unknown) => error);
+            await jest.advanceTimersByTimeAsync(10 * SEC);
+
+            expect(await request).toBeInstanceOf(BitrixMethodBusyError);
+            expect(post).toHaveBeenCalledTimes(2);
+            const texts = alertTexts(alert);
+            expect(texts[0]).toContain('Попытка 1 из 4, повтор через 10 с.');
+            expect(texts[1]).toContain('ПОПЫТКИ ИСЧЕРПАНЫ (2 из 4)');
         });
 
         it('пауза — одна на вызов: метод снова закрыт и сброс снова известен — отказ', async () => {
