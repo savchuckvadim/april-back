@@ -46,8 +46,12 @@ export const normalizeInvoiceNumber = (
  * строка. Нормализация цифр не трогает, поэтому у совпадающих номеров
  * группы одни и те же: по ней журнал отбирает кандидатов одним запросом.
  */
-export const longestDigitGroup = (value: string): string =>
-    (value.match(/\d+/g) ?? []).reduce(
+export const longestDigitGroup = (value: string): string => {
+    // Тип задан явно: у пустого массива из «?? []» тип never[], и reduce
+    // по объединению массивов теряет тип строки (TS2339)
+    const groups: readonly string[] = value.match(/\d+/g) ?? [];
+    return groups.reduce(
         (longest, group) => (group.length > longest.length ? group : longest),
         '',
     );
+};
