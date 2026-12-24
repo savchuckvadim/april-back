@@ -169,4 +169,11 @@ describe('TelegramWebhookRegistrarBase', () => {
         await jest.advanceTimersByTimeAsync(TELEGRAM_WEBHOOK_RESYNC_MS * 3);
         expect(registrar.setWebhookMock).not.toHaveBeenCalled();
     });
+
+    it('репетиция — вебхук у прода не перехватывает: ни регистрации, ни таймера', async () => {
+        process.env[APP_ROLE_ENV] = 'rehearsal';
+        registrar.onApplicationBootstrap();
+        await jest.advanceTimersByTimeAsync(TELEGRAM_WEBHOOK_RESYNC_MS * 3);
+        expect(registrar.setWebhookMock).not.toHaveBeenCalled();
+    });
 });
