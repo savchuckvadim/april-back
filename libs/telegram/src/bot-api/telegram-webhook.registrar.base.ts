@@ -5,7 +5,7 @@ import {
 } from '@nestjs/common';
 import {
     APP_ROLE_ENV,
-    AppRole,
+    isActiveRole,
     resolveAppRole,
 } from '@lib/core/bootstrap/app-role';
 
@@ -46,9 +46,12 @@ export abstract class TelegramWebhookRegistrarBase
     private syncing = false;
 
     onApplicationBootstrap(): void {
-        if (resolveAppRole(process.env[APP_ROLE_ENV]) === AppRole.STANDBY) {
+        // Вебхук у бота один на всех: узел, который не прод, перехватил бы
+        // его — и сообщения клиентов перестали бы доходить до прода.
+        const role = resolveAppRole(process.env[APP_ROLE_ENV]);
+        if (!isActiveRole(role)) {
             this.logger.log(
-                `${this.botName}: режим ожидания — вебхук не регистрируем`,
+                `${this.botName}: роль «${role}», не рабочий прод — вебхук не регистрируем`,
             );
             return;
         }

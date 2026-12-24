@@ -10,7 +10,8 @@ export interface StandbyReport {
     readonly queues: readonly string[];
 }
 
-type ScheduleReport = Pick<
+/** Остановленное расписание — общая часть отчётов резерва и репетиции. */
+export type ScheduleReport = Pick<
     StandbyReport,
     'cronJobs' | 'intervals' | 'timeouts'
 >;
@@ -101,13 +102,18 @@ export const pauseQueues = async (
 const list = (names: readonly string[]): string =>
     names.length ? `${names.length} (${names.join(', ')})` : 'нет';
 
+/** Строки отчёта об остановленном расписании. */
+export const formatScheduleLines = (report: ScheduleReport): string[] => [
+    `• кроны остановлены: ${list(report.cronJobs)}`,
+    `• интервалы сняты: ${list(report.intervals)}`,
+    `• таймауты сняты: ${list(report.timeouts)}`,
+];
+
 /** Текст предупреждения о режиме ожидания для лога и Telegram. */
 export const formatStandbyReport = (report: StandbyReport): string =>
     [
         '⏸ Режим ожидания (APP_ROLE=standby): приложение отвечает, но само не действует.',
-        `• кроны остановлены: ${list(report.cronJobs)}`,
-        `• интервалы сняты: ${list(report.intervals)}`,
-        `• таймауты сняты: ${list(report.timeouts)}`,
+        ...formatScheduleLines(report),
         `• воркеры очередей на паузе: ${list(report.queues)}`,
     ].join('\n');
 
@@ -152,6 +158,24 @@ export const findSchedulerRegistry = (
     return undefined;
 };
 
+const modulesContainerOf = (
+    app: INestApplication,
+): ModulesContainer | undefined =>
+    optionalProvider<ModulesContainer>(app, ModulesContainer);
+
+/**
+ * Остановить расписание уже инициализированного приложения — общий шаг
+ * резерва и репетиции.
+ */
+export const stopAppSchedule = (
+    app: INestApplication,
+): Promise<ScheduleReport> => {
+    const container = modulesContainerOf(app);
+    return stopSchedule(
+        container ? findSchedulerRegistry(container) : undefined,
+    );
+};
+
 /**
  * Перевести уже инициализированное приложение в режим ожидания: кроны,
  * интервалы и таймауты остановлены, воркеры Bull на локальной паузе.
@@ -162,10 +186,8 @@ export const applyStandbyMode = async (
     app: INestApplication,
     logger: LoggerService = new Logger('StandbyMode'),
 ): Promise<StandbyReport> => {
-    const container = optionalProvider<ModulesContainer>(app, ModulesContainer);
-    const schedule = await stopSchedule(
-        container ? findSchedulerRegistry(container) : undefined,
-    );
+    const schedule = await stopAppSchedule(app);
+    const container = modulesContainerOf(app);
     const queues = await pauseQueues(
         container ? collectBullQueues(container) : [],
     );
