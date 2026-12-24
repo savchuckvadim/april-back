@@ -53,7 +53,7 @@ export class OrkUserReportQueueProcessor {
                 }
 
                 // 🧩 Проверяем, жив ли сокет. Если нет, то удаляем задачу и выходим
-                if (!this.ws.isConnected(socketId)) {
+                if (!(await this.ws.isConnectedAnywhere(socketId))) {
                     this.logger.warn(
                         `Socket ${socketId} disconnected — aborting job ${job.id}`,
                     );

@@ -45,7 +45,7 @@ export class SalesUserReportQueueProcessor {
                 }
 
                 // Сокет умер — стриминг некому доставлять, снимаем задачу.
-                if (!this.ws.isConnected(socketId)) {
+                if (!(await this.ws.isConnectedAnywhere(socketId))) {
                     this.logger.warn(
                         `Socket ${socketId} disconnected — aborting job ${job.id}`,
                     );
