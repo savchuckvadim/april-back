@@ -52,11 +52,12 @@ describe('DTO полей импорта', () => {
     it('ответ называет цель колонкой', () => {
         const row = buildImportFieldReportRow('region', {
             override: {},
-            live: {},
+            live: { company: {}, contact: {} },
             modelFieldName: () => null,
         });
         const dto = toDataImportFieldRowDto(row);
         expect(dto.column).toBe('region');
+        expect(dto.entity).toBe('company');
         expect(dto).not.toHaveProperty('target');
     });
 });

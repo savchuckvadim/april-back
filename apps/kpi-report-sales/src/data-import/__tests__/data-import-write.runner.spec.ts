@@ -89,6 +89,7 @@ const setup = async (companies: ImportCompanyDraft[]) => {
             bitrix,
             PortalModel: {
                 getCompanyFieldByCode: () => undefined,
+                getContactField: () => undefined,
                 getFieldBitrixId: () => '',
             },
         }),

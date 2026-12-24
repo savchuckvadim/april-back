@@ -60,6 +60,7 @@ const setup = async (
                   },
                   PortalModel: {
                       getCompanyFieldByCode: () => undefined,
+                      getContactField: () => undefined,
                       getFieldBitrixId: () => '',
                   },
               }),

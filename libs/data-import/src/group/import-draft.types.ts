@@ -49,6 +49,14 @@ export interface ImportContactDraft {
     position: string | null;
     phones: ParsedPhone[];
     emails: string[];
+    /**
+     * Сколько платят по лицензии этого человека (своя строка файла). У
+     * разборов, загруженных до 24.12.2026, поля нет (живут в Redis 7 дней).
+     */
+    amount?: number | null;
+    currency?: ImportCurrency;
+    /** Конкурент своей строки; разбор до 24.12.2026 — поля нет. */
+    competitors?: CompetitorMatch[];
 }
 
 /** Компания после склейки строк. */
@@ -67,8 +75,10 @@ export interface ImportCompanyDraft {
     source: string | null;
     segment: string | null;
     listName: string | null;
+    /** Сумма всех строк компании (решение владельца 24.12.2026). */
     amount: number | null;
     currency: ImportCurrency;
+    /** Конкуренты всех строк, без повторов исходного текста. */
     competitors: CompetitorMatch[];
     comment: string | null;
     phones: ParsedPhone[];

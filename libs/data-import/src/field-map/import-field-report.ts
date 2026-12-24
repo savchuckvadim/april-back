@@ -1,7 +1,10 @@
 import {
+    IMPORT_FIELD_ENTITY,
+    IMPORT_FIELD_TARGET_ENTITY,
     IMPORT_FIELD_TARGET_KIND,
     IMPORT_FIELD_TARGET_LABEL,
     IMPORT_FIELD_TARGETS,
+    ImportFieldEntity,
     ImportFieldKind,
     ImportFieldMapOverride,
     ImportFieldTarget,
@@ -12,6 +15,7 @@ import {
     isImportFieldCompatible,
     LiveCompanyFields,
     liveFieldTitle,
+    LivePortalFields,
 } from './company-live-field';
 import { ImportOwnField, importTargetOwnField } from './import-own-field';
 import type { IField } from '@lib/portal-lib/portal/interfaces/portal.interface';
@@ -40,6 +44,7 @@ export const IMPORT_FIELD_STATUS = Object.freeze({
 /** Что отчёту и preflight нужно от PortalModel. */
 export interface ImportPortalFields {
     getCompanyFieldByCode(code: string): IField | undefined;
+    getContactField(code: string): IField | undefined;
     getFieldBitrixId(field: IField): string;
 }
 
@@ -78,6 +83,8 @@ export interface ImportFieldCandidate {
 
 export interface ImportFieldReportRow {
     target: ImportFieldTarget;
+    /** Чьё это поле: компании или контакта. */
+    entity: ImportFieldEntity;
     label: string;
     kind: ImportFieldKind;
     ownField: ImportOwnFieldState | null;
@@ -95,17 +102,34 @@ export interface ImportFieldReportRow {
 
 export interface ImportFieldReportInput {
     override: ImportFieldMapOverride;
-    live: LiveCompanyFields;
+    /** Живые поля компании и контакта. */
+    live: LivePortalFields;
     /** UF-имя нашего поля из модели портала по коду; нет — null. */
-    modelFieldName: (code: string) => string | null;
+    modelFieldName: ImportModelFieldName;
 }
 
-/** PortalModel → функция «код → UF-имя» для отчёта. */
+/** «Сущность, код» → UF-имя поля в модели портала; поля нет — null. */
+export type ImportModelFieldName = (
+    entity: ImportFieldEntity,
+    code: string,
+) => string | null;
+
+/** Наше поле сущности в модели портала. */
+export const portalFieldByCode = (
+    portal: ImportPortalFields,
+    entity: ImportFieldEntity,
+    code: string,
+): IField | undefined =>
+    entity === IMPORT_FIELD_ENTITY.contact
+        ? portal.getContactField(code)
+        : portal.getCompanyFieldByCode(code);
+
+/** PortalModel → функция «сущность, код → UF-имя» для отчёта. */
 export function portalModelFieldName(
     portal: ImportPortalFields,
-): (code: string) => string | null {
-    return code => {
-        const field = portal.getCompanyFieldByCode(code);
+): ImportModelFieldName {
+    return (entity, code) => {
+        const field = portalFieldByCode(portal, entity, code);
         return field ? portal.getFieldBitrixId(field) : null;
     };
 }
@@ -114,9 +138,9 @@ function ownState(
     own: ImportOwnField,
     input: ImportFieldReportInput,
 ): ImportOwnFieldState {
-    const modelName = input.modelFieldName(own.code);
+    const modelName = input.modelFieldName(own.entity, own.code);
     const fieldName = modelName ?? own.fieldName;
-    const live = input.live[fieldName];
+    const live = input.live[own.entity][fieldName];
     return {
         code: own.code,
         name: own.name,
@@ -202,12 +226,12 @@ export function buildImportFieldReportRow(
     input: ImportFieldReportInput,
 ): ImportFieldReportRow {
     const kind = IMPORT_FIELD_TARGET_KIND[target];
+    const entity = IMPORT_FIELD_TARGET_ENTITY[target];
+    const live = input.live[entity];
     const ownSpec = importTargetOwnField(target);
     const own = ownSpec ? ownState(ownSpec, input) : null;
     const mappedName = input.override[target];
-    const mapping = mappedName
-        ? mappingState(mappedName, kind, input.live)
-        : null;
+    const mapping = mappedName ? mappingState(mappedName, kind, live) : null;
     const status: ImportFieldStatus = mapping
         ? mapping.compatible
             ? IMPORT_FIELD_STATUS.mapped
@@ -217,14 +241,15 @@ export function buildImportFieldReportRow(
           : IMPORT_FIELD_STATUS.missing;
     return {
         target,
+        entity,
         label: IMPORT_FIELD_TARGET_LABEL[target],
         kind,
         ownField: own,
         mapping,
         status,
-        problem: problemOf(kind, status, mapping, own, input.live),
-        canInstall: canInstallOwn(kind, own, input.live),
-        candidates: candidates(kind, input.live),
+        problem: problemOf(kind, status, mapping, own, live),
+        canInstall: canInstallOwn(kind, own, live),
+        candidates: candidates(kind, live),
     };
 }
 

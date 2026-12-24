@@ -89,3 +89,44 @@ describe('normalizeImportRow', () => {
         expect(row.contact).toBeNull();
     });
 });
+
+describe('сумма с лишними знаками', () => {
+    it('знак рубля потерялся в кодировке — сумму всё равно грузим', () => {
+        const row = normalizeImportRow(
+            parsed({ title: 'Рога', amount: '267 435 ?', currency: 'RUB' }),
+        );
+
+        expect(row.amount).toBe(267435);
+        expect(row.issues).toEqual([]);
+    });
+
+    it('приписка рядом с числом — грузим и предупреждаем', () => {
+        const row = normalizeImportRow(
+            parsed({
+                title: 'Рога',
+                amount: 'от 54 000 в год',
+                currency: 'RUB',
+            }),
+        );
+
+        expect(row.amount).toBe(54000);
+        expect(row.issues.map(i => i.message).join()).toMatch(
+            /лишние знаки убрали, загрузим 54000/,
+        );
+    });
+
+    it('два числа в ячейке — не выбираем за человека', () => {
+        const row = normalizeImportRow(
+            parsed({
+                title: 'Рога',
+                amount: '54 000 / 60 000',
+                currency: 'RUB',
+            }),
+        );
+
+        expect(row.amount).toBeNull();
+        expect(row.issues.map(i => i.message).join()).toMatch(
+            /несколько чисел/,
+        );
+    });
+});

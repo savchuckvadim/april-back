@@ -58,6 +58,7 @@ const setup = (options: { pbxFails?: boolean } = {}) => {
                   bitrix: { api },
                   PortalModel: {
                       getCompanyFieldByCode: () => undefined,
+                      getContactField: () => undefined,
                       getFieldBitrixId: () => '',
                   },
               }),

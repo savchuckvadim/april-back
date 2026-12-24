@@ -10,7 +10,8 @@ import { parseEmailCell } from './email-cell.util';
 import { parseInn } from './inn.util';
 import {
     DEFAULT_IMPORT_CURRENCY,
-    parseAmount,
+    AMOUNT_PARSE,
+    parseAmountFlexible,
     parseCurrency,
 } from './money.util';
 import {
@@ -160,13 +161,23 @@ function moneyOf(
     rawCurrency: string,
     issues: RowIssueCollector,
 ) {
-    let amount = parseAmount(rawAmount);
-    if (amount !== null && Number.isNaN(amount)) {
+    const parsed = parseAmountFlexible(rawAmount);
+    if (parsed.status === AMOUNT_PARSE.cleaned) {
+        issues.warning(
+            `Сумма «${rawAmount}» — лишние знаки убрали, загрузим ${parsed.value}. Проверьте.`,
+        );
+    }
+    if (parsed.status === AMOUNT_PARSE.ambiguous) {
+        issues.warning(
+            `Сумма «${rawAmount}»: в ячейке несколько чисел — не загрузим.`,
+        );
+    }
+    if (parsed.status === AMOUNT_PARSE.nonNumeric) {
         issues.warning(
             `Сумма «${rawAmount}» не похожа на число — не загрузим.`,
         );
-        amount = null;
     }
+    const amount = parsed.value;
     let currency = parseCurrency(rawCurrency);
     if (!currency) {
         issues.warning(

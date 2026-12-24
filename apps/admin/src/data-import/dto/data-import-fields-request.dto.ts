@@ -16,14 +16,15 @@ const DOMAIN_PATTERN = /^[a-z0-9.-]+\.[a-z]{2,}$/i;
 const DOMAIN_MESSAGE =
     'domain — домен портала без протокола (например, example.bitrix24.ru)';
 
-/** Имя пользовательского поля компании (регистр приводится на сервере). */
+/** Имя пользовательского поля компании или контакта (регистр — на сервере). */
 const UF_FIELD_PATTERN = /^UF_CRM_[A-Z0-9_]+$/i;
 
 export class DataImportFieldsQueryDto {
     @ApiProperty({
         description:
             'Домен портала Битрикс24, для которого показываются колонки ' +
-            'импорта и поля компании. Без протокола и завершающего слэша.',
+            'импорта и поля компании и контакта. Без протокола и ' +
+            'завершающего слэша.',
         example: 'garantservisvoronezh.bitrix24.ru',
         type: String,
     })
@@ -37,8 +38,8 @@ export class DataImportFieldsListQueryDto extends DataImportFieldsQueryDto {
     @ApiPropertyOptional({
         description:
             'true — перечитать модель портала мимо кэшей (кнопка «Обновить» ' +
-            'после правки полей в Битриксе руками). Поля компании из ' +
-            'Битрикса читаются заново всегда.',
+            'после правки полей в Битриксе руками). Поля компании и ' +
+            'контакта из Битрикса читаются заново всегда.',
         example: false,
         type: Boolean,
     })
@@ -56,7 +57,10 @@ export class DataImportFieldColumnDto extends DataImportFieldsQueryDto {
             'название списка в поле-список, amount — сумма, source — ' +
             'источник, competitors — конкуренты, competitorKit — комплект ' +
             'конкурента, competitorRaw — конкурент исходным текстом, inn — ' +
-            'ИНН, innPool — все ИНН компании.',
+            'ИНН, innPool — все ИНН компании; поля контакта: contactAmount — ' +
+            'сумма, contactCompetitors — конкуренты, contactCompetitorKit — ' +
+            'комплект конкурента, contactCompetitorRaw — конкурент исходным ' +
+            'текстом.',
         enum: IMPORT_FIELD_TARGETS,
         example: 'region',
         type: String,
@@ -69,10 +73,11 @@ export class DataImportFieldColumnDto extends DataImportFieldsQueryDto {
 export class DataImportFieldMappingSaveDto extends DataImportFieldColumnDto {
     @ApiProperty({
         description:
-            'UF-имя существующего поля компании портала, в которое импорт ' +
-            'будет писать колонку. null — убрать сопоставление: импорт ' +
-            'пишет в наше поле, если оно установлено. Поле должно быть на ' +
-            'портале и подходить колонке по типу.',
+            'UF-имя существующего поля портала той сущности, чья колонка ' +
+            '(компании или контакта), в которое импорт будет писать ' +
+            'колонку. null — убрать сопоставление: импорт пишет в наше ' +
+            'поле, если оно установлено. Поле должно быть у этой сущности ' +
+            'и подходить колонке по типу.',
         example: 'UF_CRM_1791463469310',
         type: String,
         nullable: true,
@@ -80,7 +85,7 @@ export class DataImportFieldMappingSaveDto extends DataImportFieldColumnDto {
     @ValidateIf((_, value) => value !== null)
     @IsString()
     @Matches(UF_FIELD_PATTERN, {
-        message: 'fieldName — поле компании вида UF_CRM_… или null',
+        message: 'fieldName — поле портала вида UF_CRM_… или null',
     })
     fieldName: string | null;
 }

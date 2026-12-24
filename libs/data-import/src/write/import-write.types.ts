@@ -27,8 +27,10 @@ export interface ImportResolvedField {
  */
 export interface ImportWriteFieldMap {
     fields: Partial<Record<ImportFieldTarget, ImportResolvedField>>;
-    /** ID вариантов «Конкурентов» на портале по item-коду. */
+    /** ID вариантов «Конкурентов» КОМПАНИИ на портале по item-коду. */
     competitorItemIds: Partial<Record<PbxConcurentBrandCode, number>>;
+    /** То же для КОНТАКТА: у одинакового списка на другой сущности ID другие. */
+    contactCompetitorItemIds: Partial<Record<PbxConcurentBrandCode, number>>;
     /** ID вариантов списка «Название списка»: ключ — значение в нижнем регистре. */
     listNameItemIds: Record<string, number>;
 }
