@@ -21,8 +21,11 @@ die() { printf 'ОШИБКА: %s\n' "$*" >&2; exit 1; }
 for file in "$HOME_DIR/docker-compose.prod.yml" "$HOME_DIR/.env" "$HOME_DIR/node.env" "$OVERLAY"; do
     [ -f "$file" ] || die "нет файла $file — сначала infra/ha/front/setup.sh с рабочей машины"
 done
-exec 9>/run/lock/april-deploy-front.lock
-flock -n 9 || die "на узле уже идёт выкладка фронта"
+# Одна выкладка на узле за раз — общий замок бэка, фронта и ночной чистки образов: чистка в конце одной
+# выкладки удаляла слои, которые в эту секунду скачивала другая (24.12.2026, два узла из трёх)
+exec 9>/run/lock/april-deploy.lock
+flock -w 1800 9 || die "полчаса ждал, пока закончится другая выкладка на этом узле — фронт не тронут"
+export APRIL_DEPLOY_LOCKED=1
 
 cd "$HOME_DIR"
 export IMAGE_TAG="$TAG"

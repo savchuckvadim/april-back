@@ -264,6 +264,11 @@ set -uo pipefail
 KEEP="${KEEP:-2}"
 MIN_FREE_GB="${MIN_FREE_GB:-40}"
 removed=0
+# Во время выкладки не чистим: удалились бы слои образа, который сейчас скачивается
+if [ -z "${APRIL_DEPLOY_LOCKED:-}" ]; then
+    exec 9>/run/lock/april-deploy.lock
+    flock -n 9 || { echo "идёт выкладка — чистка образов пропущена"; exit 0; }
+fi
 free_gb() { df --output=avail -BG / | tail -1 | tr -dc '0-9'; }
 # Удалить у каждого образа april-* всё, кроме $1 самых свежих версий
 clean() {
