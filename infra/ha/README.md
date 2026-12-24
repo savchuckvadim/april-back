@@ -228,6 +228,7 @@ infra/ha/lab/lab.sh down                    # удалить всё вместе
 | обновления безопасности ставятся сами, Docker и перезагрузка — нет | иначе все узлы перезапустили бы контейнеры в одно утро; Docker обновляется вручную, по одному узлу |
 | вход по SSH только по ключам | пароль выключается, только если у root уже есть ключ |
 | ufw: 22, 51820/udp, всё на `wg0`; на полном узле 80 и 443 | база, Router, Redis и Sentinel слушают только адрес WireGuard |
+| ufw на полном узле: из `172.16.0.0/12` на `10.10.0.N`, порты 3306, 33060, 6379, 26379 | контейнеры идут к базе и Redis своего узла через адрес WireGuard, но не через `wg0`; без правила Router не видит базу на своём же узле |
 | `swappiness = 10`, подкачка 2 ГБ, если её нет | база не должна уходить в подкачку раньше времени |
 | часовой пояс Москвы, синхронизация времени | кластер базы и подписи сторожей не терпят расхождения часов |
 | ключи WireGuard | закрытый ключ создаётся на сервере и не покидает его |
@@ -287,8 +288,14 @@ docker compose -p cluster up -d mysql redis sentinel
 
 Подготовить каждый узел (создаёт пользователя `clusteradmin`):
 
+> `mysqlsh` — с `--no-defaults`: в образе есть `/etc/my.cnf` с разделом `[client]`, без ключа Shell сам
+> подключается как `root` без пароля и падает с `Access denied`. `addInstance` с `clone` запускать только
+> **с другого узла** или из отдельного контейнера: clone перезапускает MySQL, и Shell, запущенный внутри
+> этого же контейнера, гибнет до записи узла в метаданные. Узел тогда виден как ONLINE, но Router и
+> `group_replication_group_seeds` о нём не знают, и смена главного не срабатывает (так было 24.12.2026).
+
 ```bash
-docker compose -p cluster exec mysql mysqlsh --js --uri root@127.0.0.1:3306 \
+docker compose -p cluster exec mysql mysqlsh --no-defaults --js --uri root@127.0.0.1:3306 \
   -e "dba.configureInstance('root@127.0.0.1:3306', {clusterAdmin: 'clusteradmin', clusterAdminPassword: '<CLUSTER_ADMIN_PASSWORD>', restart: false})"
 ```
 
@@ -297,11 +304,11 @@ docker compose -p cluster exec mysql mysqlsh --js --uri root@127.0.0.1:3306 \
 `ha-mysql-primary-not-preferred` скажет, если главный оказался на узле с весом меньше.
 
 ```bash
-docker compose -p cluster exec mysql mysqlsh --js --uri clusteradmin@10.10.0.2:3306 -e "
+docker compose -p cluster exec mysql mysqlsh --no-defaults --js --uri clusteradmin@10.10.0.2:3306 -e "
   var c = dba.createCluster('april', {consistency: 'BEFORE_ON_PRIMARY_FAILOVER',
           expelTimeout: 0, autoRejoinTries: 3, exitStateAction: 'OFFLINE_MODE', memberWeight: 80});
   c.addInstance('clusteradmin@10.10.0.1:3306', {recoveryMethod: 'clone'});   // вес по умолчанию 50
-  c.addInstance('clusteradmin@10.10.0.3:3306', {recoveryMethod: 'clone'});   // голосующему было бы memberWeight: 0
+  c.addInstance('clusteradmin@10.10.0.3:3306', {recoveryMethod: 'clone', memberWeight: 30});   // медленный диск; голосующему — 0
   print(c.status());"
 ```
 
@@ -316,7 +323,7 @@ Router — на каждом полном узле, один раз:
 `docker compose -p cluster up -d …`.
 
 ```bash
-./join-node.sh --first                       # первый узел: создать кластер (после загрузки дампа), спросит подтверждение
+./join-node.sh --first --weight 80           # первый узел: создать кластер (после загрузки дампа), спросит подтверждение
 ./join-node.sh --via 10.10.0.1               # ввести этот узел в кластер через живой узел
 ./join-node.sh --via 10.10.0.1 --weight 30   # узел с медленным диском: главным станет в последнюю очередь (обычный вес 50)
 ./join-node.sh --via 10.10.0.1 --weight 0    # голосующий узел
@@ -325,8 +332,18 @@ Router — на каждом полном узле, один раз:
 
 Он ждёт состояния ONLINE (до 15 минут, `--timeout`), на полном узле настраивает Router, если тот ещё
 не настроен, и показывает, кто главный. Узел, который числится в кластере, но не в строю, скрипт
-не трогает — подсказывает `rejoinInstance` из «Регламентов». В лаборатории и на серверах скрипт
-не запускался (22.12.2026): ручные команды выше остаются проверенным описанием.
+не трогает — подсказывает `rejoinInstance` из «Регламентов». Узел, который в группе ONLINE, но не записан
+в метаданных кластера (`UNMANAGED`), — подсказывает `rescan`.
+
+Проверен 24.12.2026 на трёх серверах с копией базы прода (130 таблиц, 861 665 строк, на всех узлах поровну):
+
+| Проверка | Результат |
+|---|---|
+| `docker kill` главной базы, запись через Router соседнего узла | пауза записи 6,6 с; 154 подтверждённые записи из 154 на месте; узел после старта вернулся в кластер сам |
+| `docker kill` главного Redis, запись по адресу от Sentinel | пауза 6,7 с; узел вернулся репликой |
+| загрузка дампа 1,5 ГБ на узел 2 | 59 с |
+
+Не проверено: пропажа узла целиком (питание, сеть) и работа приложений через кластер — их на узлах ещё нет.
 
 ## Выкладка на узлы
 
@@ -387,7 +404,7 @@ Router — на каждом полном узле, один раз:
 (плановая смена главного — пауза записи 2–3 с):
 
 ```bash
-docker compose exec mysql mysqlsh --js --uri clusteradmin@127.0.0.1:3306 \
+docker compose exec mysql mysqlsh --no-defaults --js --uri clusteradmin@127.0.0.1:3306 \
   -e "dba.getCluster().setPrimaryInstance('<адрес полного узла>:3306')"
 ```
 
@@ -538,7 +555,9 @@ blackbox проверяет готовность приложений каждо
 
 Group Replication требует первичный ключ у каждой таблицы и только InnoDB.
 Проверка 12.12.2026 на копии прода: 117 таблиц, все InnoDB; без первичного ключа одна —
-`password_resets` (таблица Laravel). Решить при отключении Laravel: удалить или добавить ключ.
+`password_resets` (таблица Laravel). При загрузке дампа 24.12.2026 (130 таблиц) она получила скрытый ключ
+сама — `sql_generate_invisible_primary_key=ON` на время загрузки; на проде таблица не менялась.
+Решить при отключении Laravel: удалить или добавить ключ.
 Внешних ключей с CASCADE — 76: в режиме одного главного это работает.
 Кодировка всех таблиц — utf8mb4 / utf8mb4_unicode_ci, как в `node.cnf`. Часовой пояс сервера
 Selectel не проверен: перед переездом `SELECT @@global.time_zone, @@system_time_zone` и та же
