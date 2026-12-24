@@ -102,7 +102,11 @@ describe('сумма с лишними знаками', () => {
 
     it('приписка рядом с числом — грузим и предупреждаем', () => {
         const row = normalizeImportRow(
-            parsed({ title: 'Рога', amount: 'от 54 000 в год', currency: 'RUB' }),
+            parsed({
+                title: 'Рога',
+                amount: 'от 54 000 в год',
+                currency: 'RUB',
+            }),
         );
 
         expect(row.amount).toBe(54000);
@@ -113,7 +117,11 @@ describe('сумма с лишними знаками', () => {
 
     it('два числа в ячейке — не выбираем за человека', () => {
         const row = normalizeImportRow(
-            parsed({ title: 'Рога', amount: '54 000 / 60 000', currency: 'RUB' }),
+            parsed({
+                title: 'Рога',
+                amount: '54 000 / 60 000',
+                currency: 'RUB',
+            }),
         );
 
         expect(row.amount).toBeNull();
@@ -122,4 +130,3 @@ describe('сумма с лишними знаками', () => {
         );
     });
 });
-

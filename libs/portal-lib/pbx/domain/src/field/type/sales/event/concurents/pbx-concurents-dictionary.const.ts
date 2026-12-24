@@ -88,6 +88,9 @@ const ACTION_KITS: readonly PbxConcurentKit[] = [
     { name: 'Консилиум', synonyms: ['консилиум'] },
     { name: 'Строительство', synonyms: ['строительство'] },
     { name: 'Актион 360', synonyms: ['360'] },
+    // Линейки из выгрузки 23.12.2026 (garantservisvoronezh), решение владельца 24.12.2026.
+    { name: 'Методист детского сада', synonyms: ['методист детского сада'] },
+    { name: 'Продажи', synonyms: ['продажи'] },
 ];
 
 /**
@@ -176,7 +179,14 @@ export const PBX_CONCURENTS_DICTIONARY: readonly PbxConcurentDictionaryEntry[] =
             brand: B.action,
             synonyms: ['актион', 'aktion', 'action', 'актион медиа'],
             prefixes: ['актион', 'система актион', ...ACTION_LINE_PREFIXES],
-            kitOnlyPrefixes: ['система', 'системы', 'журнал'],
+            // «Справочная система» — общие слова: в prefixes любой хвост стал бы комплектом Актиона.
+            kitOnlyPrefixes: [
+                'система',
+                'системы',
+                'журнал',
+                'справочная система',
+                'справочная система система',
+            ],
             kits: ACTION_KITS,
             standaloneKits: true,
             freeKit: true,

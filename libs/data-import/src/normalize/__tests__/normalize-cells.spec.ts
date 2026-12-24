@@ -259,11 +259,13 @@ describe('parseAmountFlexible — сумма «как получится»', () 
         });
     });
 
-    it.each(['', '   ', null, undefined])('пусто (%s) — грузить нечего', raw => {
-        expect(parseAmountFlexible(raw)).toEqual({
-            value: null,
-            status: AMOUNT_PARSE.empty,
-        });
-    });
+    it.each(['', '   ', null, undefined])(
+        'пусто (%s) — грузить нечего',
+        raw => {
+            expect(parseAmountFlexible(raw)).toEqual({
+                value: null,
+                status: AMOUNT_PARSE.empty,
+            });
+        },
+    );
 });
-

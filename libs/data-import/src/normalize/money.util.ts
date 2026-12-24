@@ -82,15 +82,15 @@ const NUMBER_GROUP = /-?\d[\d.,]*/g;
 
 export const AMOUNT_PARSE = {
     /** Ячейка пустая. */
-    empty: "empty",
+    empty: 'empty',
     /** Число как есть. */
-    exact: "exact",
+    exact: 'exact',
     /** Число получилось после отбрасывания лишних знаков — сказать человеку. */
-    cleaned: "cleaned",
+    cleaned: 'cleaned',
     /** В ячейке несколько чисел — какое из них сумма, не знаем. */
-    ambiguous: "ambiguous",
+    ambiguous: 'ambiguous',
     /** Цифр нет вовсе. */
-    nonNumeric: "nonNumeric",
+    nonNumeric: 'nonNumeric',
 } as const;
 
 export type AmountParseStatus =
@@ -124,8 +124,8 @@ export function parseAmountFlexible(
         return { value: strict, status: AMOUNT_PARSE.exact };
     }
 
-    const groups = String(raw ?? "")
-        .replace(/\s/g, "")
+    const groups = String(raw ?? '')
+        .replace(/\s/g, '')
         .match(NUMBER_GROUP);
     if (!groups?.length) {
         return { value: null, status: AMOUNT_PARSE.nonNumeric };
@@ -138,4 +138,3 @@ export function parseAmountFlexible(
         ? { value: null, status: AMOUNT_PARSE.nonNumeric }
         : { value, status: AMOUNT_PARSE.cleaned };
 }
-
