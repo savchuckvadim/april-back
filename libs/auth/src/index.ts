@@ -31,6 +31,8 @@ export type {
     AuthModuleOptions,
     AuthForRootOptions,
 } from './config/auth.config';
+export { isDevInsecureAuthSecret } from './config/auth.config';
+export { AUTH_OPTIONS } from './config/auth.constants';
 
 // Portal-context сессия фрейма Bitrix24: обмен AUTH_ID на JWT и guard
 // мутирующих ручек (kpi-report-sales и другие витрины во фрейме).

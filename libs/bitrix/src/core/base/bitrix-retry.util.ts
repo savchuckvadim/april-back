@@ -2,6 +2,7 @@ import { AxiosError } from 'axios';
 import {
     isBitrixConnectionReset,
     isBitrixDiskSaveFailed,
+    isBitrixOperationTimeLimit,
     isBitrixQueryLimitExceeded,
     isBitrixTimeout,
 } from './bitrix-response.util';
@@ -31,6 +32,12 @@ export const BITRIX_RETRY_KIND = {
      * сам запрос, и повтор вернул бы то же самое.
      */
     diskSave: 'disk-save',
+    /**
+     * Метод заблокирован по лимиту времени (OPERATION_TIME_LIMIT, HTTP 429).
+     * Лестница пауз 10/30/60 с ему не помогает: метод закрыт до сброса
+     * окна. Как его повторять, решает core/operation-limit, а не профиль.
+     */
+    operationTimeLimit: 'operation-time-limit',
 } as const;
 
 export type BitrixRetryKind =
@@ -41,6 +48,11 @@ export function bitrixRetryKind(error: unknown): BitrixRetryKind | null {
     if (isBitrixTimeout(error)) return BITRIX_RETRY_KIND.timeout;
     if (isBitrixConnectionReset(error)) {
         return BITRIX_RETRY_KIND.connectionReset;
+    }
+    // До 5xx: придёт лимит времени с 5xx — лестница 5xx по закрытому
+    // методу всё равно бесполезна.
+    if (isBitrixOperationTimeLimit(error)) {
+        return BITRIX_RETRY_KIND.operationTimeLimit;
     }
     if (isBitrixQueryLimitExceeded(error)) return BITRIX_RETRY_KIND.queryLimit;
     if (isBitrixDiskSaveFailed(error)) return BITRIX_RETRY_KIND.diskSave;

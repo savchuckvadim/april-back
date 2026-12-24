@@ -181,6 +181,12 @@ const CONTRACT: Record<
         type: 'boolean',
         default: false,
     },
+    // Фоновое обновление готовой копии дайджеста (22.12.2026) — раз в 15 минут.
+    digestRefreshIntervalMin: {
+        code: 'digest_refresh_interval_min',
+        type: 'number',
+        default: 15,
+    },
     // Планы по дням (15.12.2026) — выключено: план из полей, как раньше.
     reportPlansByDay: {
         code: 'report_plans_by_day',
@@ -192,6 +198,50 @@ const CONTRACT: Record<
         code: 'report_day_store_mode',
         type: 'string',
         default: 'off',
+    },
+    // Дочитка записей по расписанию (22.12.2026) — раз в 10 минут.
+    reportDayStoreTopUpIntervalMin: {
+        code: 'report_day_store_top_up_interval_min',
+        type: 'number',
+        default: 10,
+    },
+    // Задачи группы обзвона в базе (18.12 и 22.12.2026) — выключено,
+    // дочитка в рабочее время раз в 15 минут.
+    reportTaskStoreMode: {
+        code: 'report_task_store_mode',
+        type: 'string',
+        default: 'off',
+    },
+    reportTaskStoreRefreshIntervalMin: {
+        code: 'report_task_store_refresh_interval_min',
+        type: 'number',
+        default: 15,
+    },
+    // Запись KPI в Google-таблицу клиента (21.12.2026) — выключено.
+    reportSheetEnabled: {
+        code: 'report_sheet_enabled',
+        type: 'boolean',
+        default: false,
+    },
+    reportSheetSpreadsheet: {
+        code: 'report_sheet_spreadsheet',
+        type: 'string',
+        default: '',
+    },
+    reportSheetTab: {
+        code: 'report_sheet_tab',
+        type: 'string',
+        default: 'April: данные',
+    },
+    reportSheetTodayHourly: {
+        code: 'report_sheet_today_hourly',
+        type: 'boolean',
+        default: false,
+    },
+    reportSheetBackfillDays: {
+        code: 'report_sheet_backfill_days',
+        type: 'number',
+        default: 3,
     },
     reportViewUpdatedBy: {
         code: 'report_view_updated_by',

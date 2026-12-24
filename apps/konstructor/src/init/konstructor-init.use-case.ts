@@ -55,6 +55,14 @@ export interface IKonstruktorInit {
     services: ServicesInitDto;
     measures: MeasureInitDto[];
 }
+
+/** Собранный каталог и признак полноты (см. InitSection) */
+export interface KonstructorInitAssembly {
+    catalog: KonstructorInitDataDto;
+    /** false — какой-то раздел не прочитался и ушёл пустым: в кэш не класть */
+    complete: boolean;
+}
+
 @Injectable()
 export class KonstructorInitUseCase {
     constructor(
@@ -78,6 +86,16 @@ export class KonstructorInitUseCase {
      * сервисов) — читаются один раз: это самый тяжёлый запрос init.
      */
     async init(domain: string): Promise<KonstructorInitDataDto> {
+        return (await this.assemble(domain)).catalog;
+    }
+
+    /**
+     * Каталог и признак полноты. Комплекты, пакеты и регионы на сбое базы
+     * приходят null (репозитории гасят ошибку) и уходят пустыми: показать
+     * такой каталог можно, запомнить в кэше нельзя. Остальные разделы на
+     * сбое бросают, и ошибка уходит наверх целиком.
+     */
+    async assemble(domain: string): Promise<KonstructorInitAssembly> {
         const portal = await this.portalStoreService.getPortalByDomain(domain);
         if (!portal) {
             throw new Error('Portal not found');
@@ -96,22 +114,22 @@ export class KonstructorInitUseCase {
         ] = await Promise.all([
             complectEntities.then(entities => this.complect.get(entities)),
             this.infoblock.get(),
-            this.region.get(portalId),
+            this.region.read(portalId),
             this.contract.findByPortalId(portalId),
             this.supplyService.findMany(),
             this.priceService.findMany(),
             complectEntities.then(entities =>
-                this.servicesService.get(entities),
+                this.servicesService.read(entities),
             ),
             this.getMeasures(portalId),
         ]);
 
-        return {
+        const catalog: KonstructorInitDataDto = {
             complects: this.getComplectsDto(
                 complects || { prof: [], universal: [] },
             ),
             infoblocks: this.getInfogroups(infoblocks || []),
-            regions: this.getRegions(regions || []),
+            regions: this.getRegions(regions.value),
             contracts: {
                 current: contracts?.map(contract => Number(contract.id)) || [],
                 items:
@@ -120,9 +138,17 @@ export class KonstructorInitUseCase {
             },
             supplies: (supplies || []).map(supply => this.getSupply(supply)),
             prices: (prices || []).map(price => this.getPrice(price)),
-            services,
+            services: services.value,
             measures,
         };
+        const complete =
+            complects !== null &&
+            infoblocks !== null &&
+            regions.complete &&
+            contracts !== null &&
+            supplies !== null &&
+            services.complete;
+        return { catalog, complete };
     }
 
     private getSupply(supply: SupplyEntity): SupplyInitDto {
@@ -325,6 +351,7 @@ export class KonstructorInitUseCase {
             isSet: infoblock.isSet,
             isFree: infoblock.isFree,
             isLa: infoblock.isLa,
+            isShowing: infoblock.isShowing,
         } as InfoblockDto;
     }
     private getRegions(regions: IInitRegion[]): RegionInitDto[] {

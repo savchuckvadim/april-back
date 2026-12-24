@@ -13,6 +13,11 @@ export interface InvoicesIssuedSource {
     readonly domain: string;
     readonly dealId: string | number;
     readonly userId?: number | null;
+    /**
+     * Менеджер из подписи счёта (ответственный сделки), поле запроса
+     * `managerUserId`. Число или строка цифр; иначе null.
+     */
+    readonly managerUserId?: number | string | null;
     readonly providerId: number;
     /** Участники КП: счета идут по открытому варианту, он участник один. */
     readonly variants?: ReadonlyArray<{
@@ -24,6 +29,8 @@ export interface InvoicesIssuedSource {
 export interface IssuedInvoiceFile {
     readonly meta: PreparedInvoiceMeta;
     readonly fileUrl: string | null;
+    /** Id файла счёта на Диске Битрикса; Диск его не вернул — null. */
+    readonly diskFileId?: number | null;
 }
 
 const positiveInt = (value: unknown): number | null => {
@@ -32,8 +39,10 @@ const positiveInt = (value: unknown): number | null => {
 };
 
 /**
- * КП делается по одному варианту: участник один — он и есть вариант счетов.
- * Участников нет или их несколько — вариант неизвестен.
+ * Запасной вариант счетов: у счёта своего варианта в метке нет, а участник
+ * КП один — он и есть вариант. Участников нет или их несколько — вариант
+ * неизвестен. Вариант из метки счёта (`PreparedInvoiceMeta.variantSmartId`)
+ * сильнее и записывается журналом первым.
  */
 const variantOf = (source: InvoicesIssuedSource): number | null => {
     const variants = source.variants ?? [];
@@ -45,6 +54,7 @@ const variantOf = (source: InvoicesIssuedSource): number | null => {
 const draftOf = (file: IssuedInvoiceFile): IssuedInvoiceDraft => ({
     ...file.meta,
     fileUrl: file.fileUrl,
+    diskFileId: file.diskFileId ?? null,
 });
 
 /**
@@ -69,6 +79,7 @@ export const buildInvoicesIssuedEvent = (
         domain: source.domain,
         dealId,
         userId: positiveInt(source.userId),
+        managerUserId: positiveInt(source.managerUserId),
         providerId: source.providerId,
         variantSmartId: variantOf(source),
         issuedAt,

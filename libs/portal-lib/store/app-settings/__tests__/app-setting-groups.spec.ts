@@ -50,7 +50,7 @@ describe('внутренняя документация категорий на�
      * отправила бы сотрудника искать несуществующую настройку.
      */
     const SETTING_ONLY_PREFIX =
-        /^(lead_intake_|lead_work_|lead_client_|xo_rescue_|tmc_approval_rescue_|init_deal_rescue_|reject_revive_|deal_audit_|deal_movement_|duplicate_report_|period_digest_|with_|checklist_|ai_analytics_|bitrix_|visibility_|report_view_|report_plans_|report_day_store_|digest_|call_view_|support_monitor_|call_transcription_|data_import_)[a-z0-9_]*[a-z0-9]$/;
+        /^(lead_intake_|lead_work_|lead_client_|xo_rescue_|tmc_approval_rescue_|init_deal_rescue_|invoice_pay_link_|reject_revive_|deal_audit_|deal_movement_|duplicate_report_|period_digest_|with_|checklist_|ai_analytics_|bitrix_|visibility_|report_view_|report_plans_|report_day_store_|report_sheet_|report_task_store_|digest_|call_view_|support_monitor_|call_transcription_|data_import_)[a-z0-9_]*[a-z0-9]$/;
 
     it.each(Object.entries(APP_SETTING_GROUP_DOCS))(
         '%s: упомянутые коды настроек существуют, клиентских оборотов нет',
@@ -116,6 +116,53 @@ describe('категории настроек приложений', () => {
         ).toBe('ai_analytics_main');
     });
 
+    it('Google-таблица kpi-sales — своя группа сразу после хранилища, с документацией', () => {
+        const codes = [
+            'report_sheet_enabled',
+            'report_sheet_spreadsheet',
+            'report_sheet_tab',
+            'report_sheet_today_hourly',
+            'report_sheet_backfill_days',
+        ];
+        for (const code of codes) {
+            expect(
+                resolveAppSettingGroup(EnumPortalAppCode.kpiSales, code),
+            ).toBe('kpi_sheet');
+            expect(APP_SETTING_GROUP_DOCS.kpi_sheet).toContain(code);
+        }
+        const order = Object.keys(PORTAL_APP_SETTING_GROUPS);
+        expect(order.indexOf('kpi_sheet')).toBe(
+            order.indexOf('kpi_day_store') + 1,
+        );
+    });
+
+    it('задачи в базе kpi-sales — своя группа сразу после Google-таблицы, с документацией', () => {
+        for (const code of [
+            'report_task_store_mode',
+            'report_task_store_refresh_interval_min',
+        ]) {
+            expect(
+                resolveAppSettingGroup(EnumPortalAppCode.kpiSales, code),
+            ).toBe('kpi_task_store');
+            expect(APP_SETTING_GROUP_DOCS.kpi_task_store).toContain(code);
+        }
+        // Хранилище показателей по дням (report_day_store_*) — отдельно.
+        expect(
+            resolveAppSettingGroup(
+                EnumPortalAppCode.kpiSales,
+                'report_day_store_mode',
+            ),
+        ).toBe('kpi_day_store');
+        const order = Object.keys(PORTAL_APP_SETTING_GROUPS);
+        expect(order.indexOf('kpi_task_store')).toBe(
+            order.indexOf('kpi_sheet') + 1,
+        );
+        // Текст группы — для людей: без кодов настроек и таблиц.
+        expect(
+            PORTAL_APP_SETTING_GROUPS.kpi_task_store.description,
+        ).not.toMatch(/[a-z]+_[a-z_]+/);
+    });
+
     it('планы по дням kpi-sales — своя группа рядом с видом отчёта', () => {
         expect(
             resolveAppSettingGroup(
@@ -154,6 +201,9 @@ describe('категории настроек приложений', () => {
             'calls_event_signs',
         );
         expect(resolveAppSettingGroup(app, 'require_client_type')).toBe(
+            'calls_event_signs',
+        );
+        expect(resolveAppSettingGroup(app, 'require_sale_source')).toBe(
             'calls_event_signs',
         );
         expect(resolveAppSettingGroup(app, 'taken_to_work_pause_days')).toBe(

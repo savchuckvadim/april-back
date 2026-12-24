@@ -40,6 +40,16 @@ export class EventDocumentContext {
     get userId(): number {
         return this.event.userId;
     }
+    /**
+     * Ответственный основной сделки: на него засчитывается KPI документа.
+     * Документ в чужой сделке сделку на нажавшего не переводит, и KPI тоже
+     * остаётся у ответственного (решение владельца 21.12.2026). Нет
+     * ответственного в снимке: сотрудник, сформировавший документ.
+     */
+    get dealResponsibleId(): number {
+        const owner = Number(this.snapshot.baseDeal?.ASSIGNED_BY_ID);
+        return Number.isInteger(owner) && owner > 0 ? owner : this.userId;
+    }
     get companyId(): number {
         return this.event.companyId;
     }

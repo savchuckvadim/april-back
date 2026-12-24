@@ -23,6 +23,12 @@ const invoice = (patch: Partial<IssuedInvoice> = {}): IssuedInvoice =>
         paidSum: null,
         version: 1,
         supersededAt: null,
+
+        diskFileId: null,
+
+        cancelledAt: null,
+
+        cancelledByUserId: null,
         fingerprint: 'f1',
         ...patch,
     }) as IssuedInvoice;

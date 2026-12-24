@@ -268,6 +268,24 @@
         "tsConfigPath": "libs/sales-ai-analytics/tsconfig.lib.json"
       }
     },
+    "google-sheets": {
+      "type": "library",
+      "root": "libs/google-sheets",
+      "entryFile": "index",
+      "sourceRoot": "libs/google-sheets/src",
+      "compilerOptions": {
+        "tsConfigPath": "libs/google-sheets/tsconfig.lib.json"
+      }
+    },
+    "kpi-sheet": {
+      "type": "library",
+      "root": "libs/kpi-sheet",
+      "entryFile": "index",
+      "sourceRoot": "libs/kpi-sheet/src",
+      "compilerOptions": {
+        "tsConfigPath": "libs/kpi-sheet/tsconfig.lib.json"
+      }
+    },
     "kpi-day-store": {
       "type": "library",
       "root": "libs/kpi-day-store",
@@ -275,6 +293,15 @@
       "sourceRoot": "libs/kpi-day-store/src",
       "compilerOptions": {
         "tsConfigPath": "libs/kpi-day-store/tsconfig.lib.json"
+      }
+    },
+    "kpi-task-store": {
+      "type": "library",
+      "root": "libs/kpi-task-store",
+      "entryFile": "index",
+      "sourceRoot": "libs/kpi-task-store/src",
+      "compilerOptions": {
+        "tsConfigPath": "libs/kpi-task-store/tsconfig.lib.json"
       }
     },
     "bitrix-auth": {

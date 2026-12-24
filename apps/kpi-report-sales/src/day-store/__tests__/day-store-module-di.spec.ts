@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { AppCacheService } from '@lib/app-cache';
 import { PrismaService } from '@/core/prisma/prisma.service';
 import { WsService } from '@/core/ws';
+import { RedisModule } from '@/core/redis/redis.module';
 import { KpiDayStoreAdminModule, KpiDayStoreModule } from '@lib/kpi-day-store';
 import {
     metadataList,
@@ -16,6 +17,8 @@ import { DayStoreCheckDispatchModule } from '../day-store-check-dispatch.module'
 import { DayStoreLoadModule } from '../day-store-load.module';
 import { DayStoreReportSourceModule } from '../day-store-report-source.module';
 import { DayStoreModule } from '../day-store.module';
+import { DigestModule } from '../../digest/digest.module';
+import { PortalBackgroundLaneModule } from '../../portal-background-lane';
 
 /**
  * Статическая проверка DI-графа хранилища показателей по дням (без
@@ -49,8 +52,22 @@ describe('DI хранилища показателей по дням', () => {
         ['ReportModule (воркер отчёта со сверкой и хранилищем)', ReportModule],
         ['ShareLinkModule (снимок ссылки из хранилища)', ShareLinkModule],
         ['AirtimeModule (эфир из хранилища)', AirtimeModule],
+        [
+            'PortalBackgroundLaneModule (фоновая полоса портала)',
+            PortalBackgroundLaneModule,
+        ],
+        ['DigestModule (фон дайджеста уступает дочитке)', DigestModule],
     ])('%s: все зависимости закрыты', (_name, module) => {
         expect(missingDependencies(module as Ctor, GLOBALS)).toEqual([]);
+    });
+
+    it('фоновая полоса — нейтральный модуль: без контроллеров, без импорта day-store и digest', () => {
+        expect(metadataList(PortalBackgroundLaneModule, 'controllers')).toEqual(
+            [],
+        );
+        expect(metadataList(PortalBackgroundLaneModule, 'imports')).toEqual([
+            RedisModule,
+        ]);
     });
 
     it('контроллеры — только у админ-модуля', () => {

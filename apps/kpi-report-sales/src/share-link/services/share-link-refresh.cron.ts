@@ -5,6 +5,8 @@ import { JobNames } from '@/modules/queue/constants/job-names.enum';
 import { QueueNames } from '@/modules/queue/constants/queue-names.enum';
 import { ShareLinkService } from './share-link.service';
 import { CronOncePerCluster } from '@lib/core/schedule';
+import { KPI_WORK } from '../../shared/constants/kpi-work.const';
+import { KpiCallSource } from '../../shared/lib/kpi-call-source.decorator';
 
 export interface ShareLinkRefreshJobData {
     token: string;
@@ -32,6 +34,7 @@ export class ShareLinkRefreshCron {
 
     @CronOncePerCluster('share-link-refresh')
     @Cron('*/5 * * * *')
+    @KpiCallSource(KPI_WORK.shareLinkDue)
     async dispatchDue(): Promise<void> {
         const due = await this.shareLinks.findDue();
         if (due.length === 0) return;

@@ -496,6 +496,62 @@ describe('OfferWordMultiBuildService', () => {
             expect(result.warnings).toEqual([]);
         });
 
+        it('multi_contract: каждый счёт строится по своему варианту, участников несколько', async () => {
+            await service.build(
+                request({
+                    invoice: generalInvoice,
+                    variants: [
+                        { ...lawyer(), variantSmartId: 11 },
+                        { ...accountant(), variantSmartId: 22 },
+                    ],
+                    composition: composition(ComplectModeEnum.MULTI_CONTRACT),
+                }),
+            );
+
+            const sent = renderInvoice.mock.calls.map(
+                call =>
+                    (call[0] as { variantSmartId?: number | null })
+                        .variantSmartId,
+            );
+            expect(sent).toEqual([11, 22]);
+        });
+
+        it('single_contract: один счёт на несколько вариантов — варианта у счёта нет', async () => {
+            await service.build(
+                request({
+                    invoice: generalInvoice,
+                    variants: [
+                        { ...lawyer(), variantSmartId: 11 },
+                        { ...accountant(), variantSmartId: 22 },
+                    ],
+                    composition: composition(ComplectModeEnum.SINGLE_CONTRACT),
+                }),
+            );
+
+            const [[sent]] = renderInvoice.mock.calls as unknown as Array<
+                [{ variantSmartId?: number | null }]
+            >;
+            expect(sent.variantSmartId ?? null).toBeNull();
+        });
+
+        it('compare: счёт на открытый вариант несёт его вариант', async () => {
+            await service.build(
+                request({
+                    invoice: generalInvoice,
+                    variants: [
+                        { ...lawyer(), variantSmartId: 11 },
+                        { ...accountant(), variantSmartId: 22 },
+                    ],
+                    composition: composition(ComplectModeEnum.COMPARE),
+                }),
+            );
+
+            const [[sent]] = renderInvoice.mock.calls as unknown as Array<
+                [{ variantSmartId?: number | null }]
+            >;
+            expect(sent.variantSmartId).toBe(11);
+        });
+
         it('multi_contract: нумерация счетов сквозная — счета второго договора продолжают номера первого', async () => {
             // на каждый договор по два счёта: основной набор и набор для сравнения
             invoiceSets = [

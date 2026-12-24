@@ -6,6 +6,7 @@ import { DownloadModule } from '../download';
 import { PortalViewModule } from '../portal-view';
 import { ReportModule } from '../report';
 import { DayStoreReportSourceModule } from '../day-store/day-store-report-source.module';
+import { KpiTaskStoreSourceModule } from '../task-store/source';
 import { ShareLinkController } from './controllers/share-link.controller';
 import { ShareLinkPublicController } from './controllers/share-link-public.controller';
 import { ShareLinkService } from './services/share-link.service';
@@ -45,6 +46,7 @@ import { ShareLinkViewReader } from './services/share-link-view.reader';
         PortalViewModule,
         ReportModule,
         DayStoreReportSourceModule,
+        KpiTaskStoreSourceModule,
     ],
     controllers: [ShareLinkController, ShareLinkPublicController],
     providers: [

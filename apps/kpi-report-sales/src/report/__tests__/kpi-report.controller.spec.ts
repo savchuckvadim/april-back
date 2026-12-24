@@ -39,6 +39,8 @@ const createMocks = () => {
             isMarked: jest.fn(() => Promise.resolve(false)),
             begin: jest.fn(() => Promise.resolve(undefined)),
             release: jest.fn(() => Promise.resolve(undefined)),
+            generationOf: jest.fn(() => Promise.resolve(null)),
+            releaseStale: jest.fn(() => Promise.resolve(undefined)),
         },
         resultCache: {
             getEnvelope: jest.fn(() => Promise.resolve(null)),
@@ -596,7 +598,9 @@ describe('KpiReportController (режим queue)', () => {
             getState: jest.fn(() => Promise.resolve('waiting')),
             remove: jest.fn(() => Promise.resolve(undefined)),
         };
-        mocks.queue.getJob.mockResolvedValue(waiting as never);
+        // Основной jobId — ждущая обычная; задачи пересчёта :force нет.
+        mocks.queue.getJob.mockImplementation(((_queue: string, id: string) =>
+            Promise.resolve(id.endsWith(':force') ? null : waiting)) as never);
         const controller = createController(mocks);
 
         await controller.getReport(reportDto({ forceRefresh: true }));
@@ -614,11 +618,23 @@ describe('KpiReportController (режим queue)', () => {
     it('режим on: «Пересчитать» при выполняющейся обычной — своя задача и отметка; опрос новую обычную не ставит', async () => {
         const mocks = createMocks();
         mocks.dayStore.isOn.mockResolvedValue(true);
-        mocks.queue.getJob.mockResolvedValue({
+        const job = (state: string) => ({
             data: {},
-            getState: jest.fn(() => Promise.resolve('active')),
+            getState: jest.fn(() => Promise.resolve(state)),
             remove: jest.fn(),
-        } as never);
+        });
+        // Основной jobId — выполняющаяся обычная; задача :force появляется
+        // в очереди, когда её поставили.
+        mocks.queue.getJob.mockImplementation(((_queue: string, id: string) =>
+            Promise.resolve(
+                id.endsWith(':force')
+                    ? (mocks.queue.dispatch.mock.calls as unknown[][]).some(
+                          call => call[3] === id,
+                      )
+                        ? job('waiting')
+                        : null
+                    : job('active'),
+            )) as never);
         const controller = createController(mocks);
 
         await controller.getReport(reportDto({ forceRefresh: true }));

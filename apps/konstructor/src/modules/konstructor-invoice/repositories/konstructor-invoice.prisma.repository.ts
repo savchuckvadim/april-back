@@ -7,22 +7,37 @@ import {
     PageSlice,
     PageWindow,
 } from '@lib/shared';
-import { OnecPaymentAllocation, Prisma } from 'generated/prisma';
+import {
+    KonstructorInvoice,
+    OnecPaymentAllocation,
+    Prisma,
+} from 'generated/prisma';
 import {
     AllocationRelease,
     INVOICE_SET_KIND,
     INVOICE_STATUS,
+    InvoiceActionResult,
     InvoiceAllocation,
     InvoiceAllocationInput,
     InvoiceFilter,
     InvoicePaymentChange,
+    InvoicePaymentFootprint,
     InvoiceStatus,
     IssuedInvoice,
     IssuedInvoiceInput,
+    IssuedNumberQuery,
+    IssuedNumberRow,
     JOURNAL_WRITE_OUTCOME,
     JournalWriteResult,
 } from '../type/konstructor-invoice.type';
 import { toIssuedInvoice } from '../lib/to-issued-invoice';
+import {
+    InvoiceActionsPrisma,
+    lockInvoices,
+    RESTORED_FIELDS,
+    ROW_LOCK_TX_OPTIONS,
+} from './invoice-actions.prisma';
+import { InvoiceCancelledError } from '../lib/invoice-cancelled.error';
 import { fingerprintInvoice } from '../lib/invoice-fingerprint';
 import {
     resolveInvoicePaidStatus,
@@ -30,12 +45,18 @@ import {
 } from '../lib/invoice-paid-status';
 import { KonstructorInvoiceRepository } from './konstructor-invoice.repository';
 
-/** Строки счёта в колонку json: пустой список кладём как null. */
+/**
+ * Строки счёта в колонку json: пустой список кладём как null. Суммы строк —
+ * до копеек и здесь: json хранит число как есть, с хвостом плавающей точки.
+ */
 const toRowsJson = (
     input: IssuedInvoiceInput,
 ): Prisma.InputJsonValue | undefined =>
     input.rows?.length
-        ? (input.rows as unknown as Prisma.InputJsonValue)
+        ? (input.rows.map(row => ({
+              ...row,
+              sum: roundMoney(row.sum),
+          })) as unknown as Prisma.InputJsonValue)
         : undefined;
 
 const toSnapshotJson = (
@@ -45,20 +66,27 @@ const toSnapshotJson = (
         ? (input.snapshot as unknown as Prisma.InputJsonValue)
         : undefined;
 
+/** Id файла на Диске в колонку bigint; нет id — null. */
+const toDiskFileId = (input: IssuedInvoiceInput): bigint | null =>
+    input.diskFileId && input.diskFileId > 0
+        ? convertToBigint(input.diskFileId)
+        : null;
+
 /** Поля состава: одинаковы у новой версии и у повтора того же состава. */
 const toWritableFields = (input: IssuedInvoiceInput) => ({
     domain: input.domain,
     dealId: input.dealId,
     variantSmartId: input.variantSmartId ?? null,
     userId: input.userId ?? null,
+    managerUserId: input.managerUserId ?? null,
     providerName: input.providerName ?? null,
     providerInn: input.providerInn ?? null,
     issuedAt: input.issuedAt,
     clientInn: input.clientInn ?? null,
     clientName: input.clientName ?? null,
     clientType: input.clientType ?? null,
-    // Decimal-колонка: Prisma принимает обычное число
-    sum: input.sum,
+    // Decimal-колонка: Prisma принимает обычное число; копейки — половина вверх
+    sum: roundMoney(input.sum),
     setKind: input.setKind ?? INVOICE_SET_KIND.general,
     setIndex: input.setIndex ?? null,
     complectCode: input.complectCode ?? null,
@@ -68,6 +96,7 @@ const toWritableFields = (input: IssuedInvoiceInput) => ({
     rows: toRowsJson(input),
     snapshot: toSnapshotJson(input),
     fileUrl: input.fileUrl ?? null,
+    diskFileId: toDiskFileId(input),
 });
 
 /**
@@ -80,9 +109,12 @@ const toTouchFields = (input: IssuedInvoiceInput, now: Date) => ({
     dealId: input.dealId,
     variantSmartId: input.variantSmartId ?? null,
     userId: input.userId ?? null,
+    managerUserId: input.managerUserId ?? null,
     clientName: input.clientName ?? null,
     snapshot: toSnapshotJson(input),
     fileUrl: input.fileUrl ?? null,
+    // Диск в этот раз файл не принял — прежний известный id остаётся
+    ...(toDiskFileId(input) ? { diskFileId: toDiskFileId(input) } : {}),
 });
 
 const isUniqueViolation = (error: unknown): boolean =>
@@ -117,10 +149,15 @@ const sumOf = (rows: readonly { sum: Prisma.Decimal }[]): number =>
 export class KonstructorInvoicePrismaRepository
     implements KonstructorInvoiceRepository
 {
-    constructor(private readonly prisma: PrismaService) {}
+    private readonly actions: InvoiceActionsPrisma;
+
+    constructor(private readonly prisma: PrismaService) {
+        this.actions = new InvoiceActionsPrisma(prisma);
+    }
 
     async saveIssued(
         input: IssuedInvoiceInput & { readonly fingerprint: string },
+        attempt = 0,
     ): Promise<JournalWriteResult> {
         const now = new Date();
         const providerRqId = convertToBigint(input.providerRqId);
@@ -135,19 +172,36 @@ export class KonstructorInvoicePrismaRepository
                 (invoice.fingerprint ?? fingerprintInvoice(invoice)) ===
                 input.fingerprint,
         );
-        if (same) {
-            const row = await this.prisma.konstructorInvoice.update({
-                where: { id: same.id },
-                data: {
-                    ...toTouchFields(input, now),
-                    fingerprint: input.fingerprint,
-                },
-            });
+        if (same && same.dealId !== input.dealId) {
+            // тот же номер и состав у другой сделки: строку не переносим
             return {
-                invoice: toIssuedInvoice(row),
-                outcome: JOURNAL_WRITE_OUTCOME.same,
+                invoice: same,
+                outcome: JOURNAL_WRITE_OUTCOME.taken,
                 previous: siblings.filter(invoice => invoice.id !== same.id),
             };
+        }
+        if (same) {
+            const touched = await this.touchSame(same, input, now);
+            if (touched) {
+                return {
+                    invoice: toIssuedInvoice(touched.row),
+                    outcome: touched.restored
+                        ? JOURNAL_WRITE_OUTCOME.restored
+                        : JOURNAL_WRITE_OUTCOME.same,
+                    previous: siblings.filter(
+                        invoice => invoice.id !== same.id,
+                    ),
+                };
+            }
+            // строку удалили между чтением и записью (удаление аннулированного
+            // счёта): документ без строки журнала не остаётся, версия
+            // создаётся обычным путём по свежему списку версий
+            if (attempt >= 2) {
+                throw new Error(
+                    `счёт № ${input.number}: строка журнала пропала во время записи`,
+                );
+            }
+            return this.saveIssued(input, attempt + 1);
         }
 
         const version =
@@ -155,6 +209,13 @@ export class KonstructorInvoicePrismaRepository
                 (max, invoice) => Math.max(max, invoice.version),
                 0,
             ) + 1;
+        // заменёнными становятся только версии этой же сделки: номер,
+        // выданный по другой сделке (гонка запасных номеров, ручной дубль),
+        // остаётся действующим, а запись — конфликтом номера
+        const ownDeal = siblings.filter(
+            invoice => invoice.dealId === input.dealId,
+        );
+        const otherDeals = siblings.length - ownDeal.length;
         try {
             const row = await this.prisma.$transaction(async tx => {
                 const created = await tx.konstructorInvoice.create({
@@ -171,11 +232,12 @@ export class KonstructorInvoicePrismaRepository
                         ...toWritableFields(input),
                     },
                 });
-                if (siblings.length) {
+                if (ownDeal.length) {
                     await tx.konstructorInvoice.updateMany({
                         where: {
                             providerRqId,
                             number: input.number,
+                            dealId: input.dealId,
                             supersededAt: null,
                             id: { not: created.id },
                         },
@@ -186,9 +248,11 @@ export class KonstructorInvoicePrismaRepository
             });
             return {
                 invoice: toIssuedInvoice(row),
-                outcome: siblings.length
-                    ? JOURNAL_WRITE_OUTCOME.version
-                    : JOURNAL_WRITE_OUTCOME.created,
+                outcome: otherDeals
+                    ? JOURNAL_WRITE_OUTCOME.conflict
+                    : siblings.length
+                      ? JOURNAL_WRITE_OUTCOME.version
+                      : JOURNAL_WRITE_OUTCOME.created,
                 previous: siblings,
             };
         } catch (error) {
@@ -208,12 +272,55 @@ export class KonstructorInvoicePrismaRepository
             if (!raced) {
                 throw error;
             }
+            const racedInvoice = toIssuedInvoice(raced);
             return {
-                invoice: toIssuedInvoice(raced),
-                outcome: JOURNAL_WRITE_OUTCOME.same,
+                invoice: racedInvoice,
+                outcome:
+                    racedInvoice.dealId === input.dealId
+                        ? JOURNAL_WRITE_OUTCOME.same
+                        : JOURNAL_WRITE_OUTCOME.taken,
                 previous: siblings,
             };
         }
+    }
+
+    /**
+     * Повтор того же состава: свежие файл, менеджер, вариант и снимок.
+     * Аннулированная строка возвращается в работу только условным
+     * \`updateMany\` (статус всё ещё \`cancelled\`). null — строки уже нет.
+     */
+    private async touchSame(
+        same: IssuedInvoice,
+        input: IssuedInvoiceInput & { readonly fingerprint: string },
+        now: Date,
+    ): Promise<{ row: KonstructorInvoice; restored: boolean } | null> {
+        const touch = {
+            ...toTouchFields(input, now),
+            fingerprint: input.fingerprint,
+        };
+        const read = () =>
+            this.prisma.konstructorInvoice.findUnique({
+                where: { id: same.id },
+            });
+        if (same.status === INVOICE_STATUS.cancelled) {
+            const restored = await this.prisma.konstructorInvoice.updateMany({
+                where: { id: same.id, status: INVOICE_STATUS.cancelled },
+                data: { ...touch, ...RESTORED_FIELDS },
+            });
+            if (restored.count) {
+                const row = await read();
+                return row ? { row, restored: true } : null;
+            }
+        }
+        const updated = await this.prisma.konstructorInvoice.updateMany({
+            where: { id: same.id },
+            data: touch,
+        });
+        if (!updated.count) {
+            return null;
+        }
+        const row = await read();
+        return row ? { row, restored: false } : null;
     }
 
     async findById(id: string): Promise<IssuedInvoice | null> {
@@ -258,6 +365,71 @@ export class KonstructorInvoicePrismaRepository
         return rows.map(toIssuedInvoice);
     }
 
+    async findIssuedNumbers(
+        portalId: number,
+        query: IssuedNumberQuery,
+    ): Promise<IssuedNumberRow[]> {
+        const anyOf: Prisma.KonstructorInvoiceWhereInput[] = [
+            // группы цифр — только цифры: подстановочных знаков LIKE в них нет
+            ...query.digits.map(digits => ({ number: { contains: digits } })),
+            ...(query.exact.length
+                ? [{ number: { in: [...query.exact] } }]
+                : []),
+        ];
+        if (!anyOf.length) {
+            return [];
+        }
+        const rows = await this.prisma.konstructorInvoice.groupBy({
+            by: ['number', 'providerInn'],
+            where: {
+                portalId: convertToBigint(portalId),
+                status: { not: INVOICE_STATUS.cancelled },
+                OR: anyOf,
+            },
+        });
+        return rows.map(row => ({
+            number: row.number,
+            providerInn: row.providerInn,
+        }));
+    }
+
+    async findByNumbers(
+        portalId: number,
+        numbers: readonly string[],
+        providerInn?: string | null,
+    ): Promise<IssuedInvoice[]> {
+        if (!numbers.length) {
+            return [];
+        }
+        const rows = await this.prisma.konstructorInvoice.findMany({
+            where: {
+                portalId: convertToBigint(portalId),
+                number: { in: [...new Set(numbers)] },
+                ...(providerInn ? { providerInn } : {}),
+            },
+            orderBy: [{ version: 'desc' }, { issuedAt: 'desc' }],
+        });
+        return rows.map(toIssuedInvoice);
+    }
+
+    async findOpenByClientInns(
+        portalId: number,
+        clientInns: readonly string[],
+    ): Promise<IssuedInvoice[]> {
+        if (!clientInns.length) {
+            return [];
+        }
+        const rows = await this.prisma.konstructorInvoice.findMany({
+            where: {
+                portalId: convertToBigint(portalId),
+                clientInn: { in: [...new Set(clientInns)] },
+                status: { in: [INVOICE_STATUS.issued, INVOICE_STATUS.partial] },
+            },
+            orderBy: { issuedAt: 'desc' },
+        });
+        return rows.map(toIssuedInvoice);
+    }
+
     async findOpenByClientInn(
         portalId: number,
         clientInn: string,
@@ -285,6 +457,9 @@ export class KonstructorInvoicePrismaRepository
             portalId: convertToBigint(portalId),
             ...(Object.keys(issuedAt).length ? { issuedAt } : {}),
             ...(filter.dealId ? { dealId: filter.dealId } : {}),
+            ...(filter.variantSmartId
+                ? { variantSmartId: filter.variantSmartId }
+                : {}),
             ...(filter.clientInn ? { clientInn: filter.clientInn } : {}),
             ...(filter.clientType ? { clientType: filter.clientType } : {}),
             ...(filter.number ? { number: filter.number } : {}),
@@ -389,9 +564,24 @@ export class KonstructorInvoicePrismaRepository
             if (!touched.length) {
                 return [];
             }
+            // счета под замком: аннулирование и удаление ждут конца раскладки
+            await lockInvoices(tx, touched);
             const before = await tx.konstructorInvoice.findMany({
                 where: { id: { in: touched } },
             });
+            // аннулированному счёту доля не пишется: транзакция откатывается,
+            // оплата уходит в спорные
+            const allocatedIds = new Set(
+                allocate.map(entry => entry.invoiceId),
+            );
+            const cancelled = before.filter(
+                row =>
+                    allocatedIds.has(row.id) &&
+                    row.status === INVOICE_STATUS.cancelled,
+            );
+            if (cancelled.length) {
+                throw new InvoiceCancelledError(cancelled.map(row => row.id));
+            }
 
             if (released.length) {
                 await tx.onecPaymentAllocation.updateMany({
@@ -449,7 +639,7 @@ export class KonstructorInvoicePrismaRepository
                 });
             }
             return changes;
-        });
+        }, ROW_LOCK_TX_OPTIONS);
     }
 
     async findAllocations(invoiceId: string): Promise<InvoiceAllocation[]> {
@@ -485,12 +675,52 @@ export class KonstructorInvoicePrismaRepository
         return rows.map(toAllocation);
     }
 
-    async markCancelled(id: string): Promise<IssuedInvoice | null> {
-        return this.updateStatus(id, {
-            status: INVOICE_STATUS.cancelled,
-            paidAt: null,
-            paidSum: null,
+    async findByDeal(
+        portalId: number,
+        dealId: number,
+        variantSmartId?: number | null,
+    ): Promise<IssuedInvoice[]> {
+        const rows = await this.prisma.konstructorInvoice.findMany({
+            where: this.buildWhere(portalId, { dealId, variantSmartId }),
+            orderBy: [
+                { issuedAt: 'desc' },
+                { createdAt: 'desc' },
+                { version: 'desc' },
+            ],
         });
+        return rows.map(toIssuedInvoice);
+    }
+
+    async findPayLinkedIds(
+        invoiceIds: readonly string[],
+    ): Promise<Set<string>> {
+        if (invoiceIds.length === 0) return new Set();
+        const rows = await this.prisma.konstructorInvoicePayLink.findMany({
+            where: { invoiceId: { in: [...invoiceIds] } },
+            select: { invoiceId: true },
+        });
+        return new Set(rows.map(row => row.invoiceId));
+    }
+
+    async findPaymentFootprint(
+        invoiceIds: readonly string[],
+    ): Promise<InvoicePaymentFootprint> {
+        return this.actions.footprint(invoiceIds);
+    }
+
+    async cancel(
+        id: string,
+        userId: number | null,
+    ): Promise<InvoiceActionResult> {
+        return this.actions.cancel(id, userId);
+    }
+
+    async restore(id: string): Promise<InvoiceActionResult> {
+        return this.actions.restore(id);
+    }
+
+    async remove(id: string): Promise<InvoiceActionResult> {
+        return this.actions.remove(id);
     }
 
     async setFingerprint(id: string, fingerprint: string): Promise<void> {
@@ -520,20 +750,5 @@ export class KonstructorInvoicePrismaRepository
             },
         });
         return result.count;
-    }
-
-    /** Строки уже нет (чистка журнала прошла раньше оплаты) — null без исключения. */
-    private async updateStatus(
-        id: string,
-        data: Prisma.KonstructorInvoiceUpdateInput,
-    ): Promise<IssuedInvoice | null> {
-        const updated = await this.prisma.konstructorInvoice.updateMany({
-            where: { id },
-            data: { ...data, updatedAt: new Date() },
-        });
-        if (!updated.count) {
-            return null;
-        }
-        return this.findById(id);
     }
 }

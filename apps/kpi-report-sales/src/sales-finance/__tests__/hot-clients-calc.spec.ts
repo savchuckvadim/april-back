@@ -12,6 +12,7 @@ const UF: SalesFinanceUfFields = {
     opHistory: 'UF_CRM_OP_HISTORY',
     opMHistory: 'UF_CRM_OP_MHISTORY',
     presComments: 'UF_CRM_PRES_COMMENTS',
+    saleSource: 'UF_CRM_OP_SALE_SOURCE',
 };
 
 /** Живой словарь «Типа договора»: numeric id элемента → {code, name}. */

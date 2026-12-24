@@ -29,6 +29,7 @@ export interface IInfoblock {
     isSet: boolean;
     isFree: boolean;
     isLa: boolean;
+    isShowing: boolean;
 }
 @Injectable()
 export class InitInfoblockService {
@@ -80,6 +81,7 @@ export class InitInfoblockService {
             isSet: infoblock.isSet || false,
             isFree: infoblock.isFree || false,
             isLa: infoblock.isLa || false,
+            isShowing: infoblock.isShowing ?? true,
         };
     }
 }

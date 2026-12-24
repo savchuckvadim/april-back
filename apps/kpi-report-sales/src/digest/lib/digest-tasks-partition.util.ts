@@ -30,6 +30,8 @@ export interface DigestTasksPartitionInput {
     bounds: DigestTasksBounds;
     /** Выгрузка задач сотрудника упёрлась в предохранитель страниц. */
     pagesTruncated: boolean;
+    /** Кандидаты из хранилища задач — без названий и привязок CRM. */
+    textless?: boolean;
 }
 
 function rowOf(
@@ -99,5 +101,6 @@ export function buildDigestTasksPartition(
         pagesTruncated: input.pagesTruncated,
         truncated: historyMissing > 0 || input.pagesTruncated,
         computedAt: new Date(bounds.now).toISOString(),
+        ...(input.textless ? { textless: true } : {}),
     };
 }

@@ -270,6 +270,40 @@ describe('EventDocumentKpiPayloadBuilder — строки «ОП KPI» и «ОП
             });
         });
 
+        it('ответственный строки — ответственный основной сделки, автор и su — кто сформировал документ', () => {
+            const { history, kpi } = build(
+                {},
+                {
+                    baseDeal: {
+                        ID: String(DOCUMENT_BASE_DEAL_ID),
+                        ASSIGNED_BY_ID: '815',
+                    },
+                },
+            );
+
+            for (const row of [...history, ...kpi]) {
+                expect(row.values).toMatchObject({
+                    author: DOCUMENT_USER_ID,
+                    responsible: 815,
+                    su: DOCUMENT_USER_ID,
+                });
+            }
+        });
+
+        it('нет ответственного у сделки — ответственный строки тот, кто сформировал документ', () => {
+            const { history } = build(
+                {},
+                {
+                    baseDeal: {
+                        ID: String(DOCUMENT_BASE_DEAL_ID),
+                        ASSIGNED_BY_ID: '0',
+                    },
+                },
+            );
+
+            expect(history[0].values.responsible).toBe(DOCUMENT_USER_ID);
+        });
+
         it('комментарий менеджера — summary события без пробелов по краям', () => {
             const { history, kpi } = build({
                 summary: '  КП: 3 позиции, 15 000 руб.  \n',

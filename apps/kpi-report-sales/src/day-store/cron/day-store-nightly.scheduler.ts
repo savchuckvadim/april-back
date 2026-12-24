@@ -17,6 +17,8 @@ import {
     DAY_STORE_NIGHTLY_SLOT,
 } from '../constants/day-store.const';
 import { DayStoreModeReader } from '../services/day-store-mode.reader';
+import { KPI_WORK } from '../../shared/constants/kpi-work.const';
+import { KpiCallSource } from '../../shared/lib/kpi-call-source.decorator';
 
 /** Ежечасный тик на минуте слота; местный час проверяется по порталу. */
 export const DAY_STORE_NIGHTLY_CRON = hourlyTickCron(DAY_STORE_NIGHTLY_SLOT);
@@ -44,6 +46,7 @@ export class DayStoreNightlyScheduler {
 
     @CronOncePerCluster(DAY_STORE_NIGHTLY_CRON_NAME)
     @Cron(DAY_STORE_NIGHTLY_CRON, { name: DAY_STORE_NIGHTLY_CRON_NAME })
+    @KpiCallSource(KPI_WORK.dayStoreNightly)
     async tick(): Promise<void> {
         await this.dispatchAll();
     }

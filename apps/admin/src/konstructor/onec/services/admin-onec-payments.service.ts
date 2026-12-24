@@ -3,9 +3,9 @@ import { PageSlice, PageWindow } from '@lib/shared';
 import {
     IssuedInvoice,
     KonstructorInvoiceService,
+    normalizeInvoiceNumber,
 } from '@app/konstructor/modules/konstructor-invoice';
 import {
-    buildPaymentRefs,
     ManualAllocation,
     OnecPaymentFilter,
     OnecPaymentMatchService,
@@ -56,11 +56,10 @@ export class AdminOnecPaymentsService {
         window: PageWindow,
     ): Promise<PageSlice<AdminOnecPaymentDto>> {
         const slice = await this.payments.listRecords(portalId, filter, window);
-        const items: AdminOnecPaymentDto[] = [];
-        for (const record of slice.items) {
-            items.push(await this.toAdmin(record));
-        }
-        return { items, total: slice.total };
+        return {
+            items: await this.toAdminMany(portalId, slice.items),
+            total: slice.total,
+        };
     }
 
     async resolve(
@@ -98,35 +97,67 @@ export class AdminOnecPaymentsService {
     private async toAdmin(
         record: OnecPaymentRecord,
     ): Promise<AdminOnecPaymentDto> {
-        const refs = buildPaymentRefs(record);
-        const found = new Map<string, IssuedInvoice>();
-        for (const ref of refs) {
-            for (const invoice of await this.invoices.findByNumber(
-                record.portalId,
-                ref.number,
-            )) {
-                found.set(invoice.id, invoice);
-            }
+        const [item] = await this.toAdminMany(record.portalId, [record]);
+        return item;
+    }
+
+    /**
+     * Платежи страницы с кандидатами: номера всех платежей сверяются с
+     * журналом одним запросом, счета по найденным номерам и открытые счета
+     * плательщиков без номера читаются по одному запросу на страницу. Счёт,
+     * выставленный другому клиенту, тоже кандидат: оплата третьим лицом
+     * привязывается руками.
+     */
+    private async toAdminMany(
+        portalId: number,
+        records: readonly OnecPaymentRecord[],
+    ): Promise<AdminOnecPaymentDto[]> {
+        const resolved = await this.matcher.resolveRefs(records);
+        const numbersOf = resolved.map(({ refs, spellings }) =>
+            refs.flatMap(
+                ref =>
+                    spellings.get(normalizeInvoiceNumber(ref.number)) ?? [
+                        ref.number,
+                    ],
+            ),
+        );
+        const inns = records
+            .filter((record, index) => !resolved[index].refs.length)
+            .map(record => record.inn)
+            .filter((inn): inn is string => Boolean(inn));
+        const [byNumber, open] = await Promise.all([
+            this.invoices.findByNumbers(portalId, numbersOf.flat()),
+            this.invoices.findOpenByClientInns(portalId, inns),
+        ]);
+
+        const items: AdminOnecPaymentDto[] = [];
+        for (const [index, record] of records.entries()) {
+            const { refs } = resolved[index];
+            const numbers = new Set(numbersOf[index]);
+            const found = refs.length
+                ? byNumber.filter(invoice => numbers.has(invoice.number))
+                : open.filter(
+                      invoice =>
+                          Boolean(record.inn) &&
+                          invoice.clientInn === record.inn,
+                  );
+            items.push({
+                ...(await this.payments.operationOf(record)),
+                number: record.number,
+                paymentDate: day(record.paymentDate),
+                inn: record.inn,
+                orgInn: record.orgInn,
+                sum: record.sum,
+                purpose: record.purpose,
+                refs: refs.map(ref => ({ ...ref })),
+                candidates: [
+                    ...new Map(
+                        found.map(invoice => [invoice.id, invoice] as const),
+                    ).values(),
+                ].map(toCandidate),
+            });
         }
-        if (!refs.length && record.inn) {
-            for (const invoice of await this.invoices.findOpenByClientInn(
-                record.portalId,
-                record.inn,
-            )) {
-                found.set(invoice.id, invoice);
-            }
-        }
-        return {
-            ...(await this.payments.operationOf(record)),
-            number: record.number,
-            paymentDate: day(record.paymentDate),
-            inn: record.inn,
-            orgInn: record.orgInn,
-            sum: record.sum,
-            purpose: record.purpose,
-            refs: refs.map(ref => ({ ...ref })),
-            candidates: [...found.values()].map(toCandidate),
-        };
+        return items;
     }
 
     private async requireOwn(portalId: number, operationId: string) {

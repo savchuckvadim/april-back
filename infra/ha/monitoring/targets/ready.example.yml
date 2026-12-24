@@ -1,0 +1,10 @@
+# Образец целей проверки готовности. На сервере мониторинга — /opt/april/monitoring/targets/ready.yml
+# (в репозиторий не попадает: в нём публичные адреса узлов).
+# Запрос идёт на адрес узла, а __param_hostname подставляет имя сервиса в заголовок Host и в TLS —
+# так проверяется именно этот узел, куда бы сейчас ни указывал DNS.
+- targets: ['https://<ПУБЛИЧНЫЙ_IP_УЗЛА_1>/api/health/ready']
+  labels: {node: node1, check: event-sales, __param_hostname: api.event-sales.april-app.ru}
+- targets: ['https://<ПУБЛИЧНЫЙ_IP_УЗЛА_2>/api/health/ready']
+  labels: {node: node2, check: event-sales, __param_hostname: api.event-sales.april-app.ru}
+- targets: ['https://<ПУБЛИЧНЫЙ_IP_УЗЛА_3>/api/health/ready']
+  labels: {node: node3, check: event-sales, __param_hostname: api.event-sales.april-app.ru}

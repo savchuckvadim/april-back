@@ -6,6 +6,7 @@ import {
 import { setProcessAppName } from '@/core/call-context/process-app-name';
 import { runAsInteractive } from '../../context/bitrix-call-context';
 import { markBitrixFailureReported } from '../../failure/bitrix-failure-record.util';
+import { BITRIX_OPERATING_RESETS } from '../../operation-limit/bitrix-operating-reset.book';
 import { BitrixRateLimitTimeoutError } from '../../rate-limit/bitrix-rate-limiter.service';
 import { BatchApiService } from '../batch-api.service';
 import { BitrixCore } from '../bitrix-core.service';
@@ -202,6 +203,43 @@ describe('BatchApiService: журнал сбоев и подпись трево�
                 app: 'event-sales',
             },
         });
+    });
+
+    it('команда отказана по лимиту времени метода — в тексте «занят до ЧЧ:ММ МСК» из книги сбросов', async () => {
+        jest.useFakeTimers({ now: Date.UTC(2026, 11, 23, 7, 5, 0) });
+        try {
+            BITRIX_OPERATING_RESETS.remember(
+                DOMAIN,
+                'crm.item.list',
+                Date.UTC(2026, 11, 23, 7, 15, 20),
+            );
+            const { service, alert } = makeService(
+                jest.fn().mockResolvedValue({
+                    data: {
+                        result: {
+                            result: {},
+                            result_error: {
+                                page_0: {
+                                    error: 'OPERATION_TIME_LIMIT',
+                                    error_description:
+                                        'Method is blocked due to operation time limit.',
+                                },
+                            },
+                        },
+                    },
+                }),
+            );
+
+            await service.run([['page_0', 'crm.item.list?entityTypeId=2']]);
+
+            expect(alertLines(alert)[0]).toBe(
+                '[executeBatch] Ошибка в page_0: Метод Битрикса занят до ' +
+                    '10:15 МСК — повторите позже · {"error":"OPERATION_TIME_LIMIT",' +
+                    '"error_description":"Method is blocked due to operation time limit."}',
+            );
+        } finally {
+            jest.useRealTimers();
+        }
     });
 
     it('ожидаемая ошибка команды (дело уже привязано): тревога как раньше, но не в журнал', async () => {

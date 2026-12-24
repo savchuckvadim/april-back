@@ -3,8 +3,12 @@ import {
     isBitrixConnectionReset,
     isBitrixAccessDenied,
     isBitrixNotFound,
+    isBitrixOperationTimeLimit,
+    isBitrixOperationTimeLimitCommand,
     isBitrixQueryLimitExceeded,
     isBitrixTimeout,
+    readBitrixMaxOperating,
+    readBitrixOperatingResetAt,
     readBitrixTime,
 } from '../bitrix-response.util';
 
@@ -167,6 +171,74 @@ describe('разбор ответов Битрикса', () => {
         });
     });
 
+    // Документация Битрикса: «Error Codes», «REST API Limits».
+    describe('OPERATION_TIME_LIMIT', () => {
+        it('одиночный вызов: HTTP 429 с кодом в теле', () => {
+            expect(
+                isBitrixOperationTimeLimit({
+                    message: 'Request failed with status code 429',
+                    response: {
+                        status: 429,
+                        data: {
+                            error: 'OPERATION_TIME_LIMIT',
+                            error_description:
+                                'Method is blocked due to operation time limit.',
+                        },
+                    },
+                }),
+            ).toBe(true);
+        });
+
+        it('лимит запросов, другая ошибка, нет ответа — не лимит времени', () => {
+            expect(
+                isBitrixOperationTimeLimit({
+                    response: {
+                        status: 503,
+                        data: { error: 'QUERY_LIMIT_EXCEEDED' },
+                    },
+                }),
+            ).toBe(false);
+            expect(isBitrixOperationTimeLimit({})).toBe(false);
+            expect(isBitrixOperationTimeLimit(null)).toBe(false);
+        });
+
+        it('ошибка команды пачки (result_error[ключ])', () => {
+            expect(
+                isBitrixOperationTimeLimitCommand({
+                    error: 'OPERATION_TIME_LIMIT',
+                    error_description: '…',
+                }),
+            ).toBe(true);
+            expect(
+                isBitrixOperationTimeLimitCommand({
+                    error: '',
+                    error_description: 'Not found',
+                }),
+            ).toBe(false);
+            expect(isBitrixOperationTimeLimitCommand(undefined)).toBe(false);
+        });
+
+        it('time.operating_reset_at — unix-секунды в миллисекунды; нет, ноль, мусор — null', () => {
+            expect(
+                readBitrixOperatingResetAt({
+                    time: { operating_reset_at: 1778747792 },
+                }),
+            ).toBe(1778747792000);
+            expect(readBitrixOperatingResetAt({ time: {} })).toBeNull();
+            expect(
+                readBitrixOperatingResetAt({
+                    time: { operating_reset_at: 0 },
+                }),
+            ).toBeNull();
+            expect(
+                readBitrixOperatingResetAt({
+                    time: { operating_reset_at: 'n/a' },
+                }),
+            ).toBeNull();
+            expect(readBitrixOperatingResetAt(null)).toBeNull();
+        });
+    });
+
     describe('readBitrixTime', () => {
         it('читает processing и operating, округляя до сотых', () => {
             const body = { time: { processing: 3.14159, operating: 12.345 } };
@@ -223,6 +295,49 @@ describe('разбор ответов Битрикса', () => {
             expect(bitrixErrorText(new Error('socket hang up'))).toBe(
                 'socket hang up',
             );
+        });
+    });
+
+    describe('readBitrixMaxOperating', () => {
+        it('batch: максимум по командам, а не верхний operating', () => {
+            const body = {
+                result: {
+                    result_time: {
+                        a: { operating: 12.5 },
+                        b: { operating: 237 },
+                        c: { operating: 0 },
+                    },
+                },
+                time: { operating: 133 },
+            };
+
+            expect(readBitrixMaxOperating(body)).toBe(237);
+        });
+
+        it('нет времени по командам: верхний time.operating', () => {
+            expect(
+                readBitrixMaxOperating({
+                    result: { result: {} },
+                    time: { operating: 174 },
+                }),
+            ).toBe(174);
+            expect(
+                readBitrixMaxOperating({ result: [], time: { operating: 9 } }),
+            ).toBe(9);
+        });
+
+        it('по командам нули или мусор: верхний time.operating', () => {
+            expect(
+                readBitrixMaxOperating({
+                    result: { result_time: { a: { operating: 0 }, b: null } },
+                    time: { operating: 50 },
+                }),
+            ).toBe(50);
+        });
+
+        it('ничего нет — null', () => {
+            expect(readBitrixMaxOperating(null)).toBeNull();
+            expect(readBitrixMaxOperating({ result: {} })).toBeNull();
         });
     });
 });

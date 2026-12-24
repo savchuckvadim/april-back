@@ -12,6 +12,7 @@
 export {
     CALL_CLASS as BITRIX_CALL_CLASS,
     getCallContext as getBitrixCallContext,
+    isAwaitedByPerson,
     runAsBackground,
     runAsInteractive,
     runWithCallContext as runWithBitrixCallContext,

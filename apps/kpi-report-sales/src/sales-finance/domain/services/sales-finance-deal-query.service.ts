@@ -22,6 +22,11 @@ export interface SalesFinanceUfFields {
     /** «ОП История (Комментарии)» — multiple; '' если не настроено. */
     opMHistory: string;
     presComments: string;
+    /**
+     * «ОП Источник продажи» (`op_sale_source`, код из каталога признаков);
+     * '' — поле не установлено на портале.
+     */
+    saleSource: string;
 }
 
 export class SalesFinanceDealQueryService {
@@ -73,6 +78,9 @@ export class SalesFinanceDealQueryService {
                 PBX_SALES_EVENT_FIELD_CODES.op_mhistory,
             ),
             presComments: resolve(PBX_SALES_EVENT_FIELD_CODES.pres_comments),
+            saleSource: resolveOptional(
+                PBX_SALES_EVENT_FIELD_CODES.op_sale_source,
+            ),
         };
     }
 
@@ -115,6 +123,7 @@ export class SalesFinanceDealQueryService {
                 uf.contractStart,
                 uf.contractEnd,
                 uf.contractType,
+                uf.saleSource,
             ].filter(Boolean),
         );
     }

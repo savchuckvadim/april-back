@@ -17,6 +17,7 @@ import {
     ApiParam,
     ApiTags,
 } from '@nestjs/swagger';
+import { AprilConnectHealthClient } from '@lib/april-connect';
 import { CurrentUser } from '@lib/auth';
 import { VendorSettingsService } from '@lib/portal-lib/store/vendor-settings/vendor-settings.service';
 import { VENDOR_SETTING_KEYS, isVendorSettingKey } from '@lib/vendor-settings';
@@ -25,6 +26,7 @@ import {
     VendorSettingDto,
     VendorSettingsResponseDto,
 } from './dto/vendor-settings.dto';
+import { AprilConnectHealthReportDto } from './dto/vendor-april-connect-health.dto';
 import {
     VendorTelegramBotsResponseDto,
     VendorTelegramBotTestDto,
@@ -50,6 +52,7 @@ export class VendorSettingsController {
         private readonly service: VendorSettingsService,
         private readonly telegramBotsCheck: VendorTelegramBotsService,
         private readonly telegramBotTest: VendorTelegramBotTestService,
+        private readonly aprilConnectHealth: AprilConnectHealthClient,
     ) {}
 
     @Get()
@@ -112,6 +115,23 @@ export class VendorSettingsController {
             throw new NotFoundException(`Бота «${key}» нет`);
         }
         return this.telegramBotTest.send(key, dto.chatId);
+    }
+
+    @Post('april-connect/check')
+    @HttpCode(200)
+    @ApiOperation({
+        summary: 'Проверить сервер ссылок на оплату',
+        description:
+            'Опрашивает сервер оплат april-connect с ключом из настроек: /api/health (жив и принял ключ) и /api/ready (настройки магазина, БД, ЮKassa) параллельно, с повторами на сетевые сбои. Всегда 200: сбой виден в отчёте (ok=false и причина по-русски). Ключ не задан — сервер не опрашивается, configured=false. Ответ может идти до ~20 с, если сервер завис. Ключ наружу не отдаётся.',
+    })
+    @ApiOkResponse({
+        type: AprilConnectHealthReportDto,
+        description: 'Отчёт проверки.',
+    })
+    async checkAprilConnect(): Promise<AprilConnectHealthReportDto> {
+        return new AprilConnectHealthReportDto(
+            await this.aprilConnectHealth.check(),
+        );
     }
 
     @Put(':key')

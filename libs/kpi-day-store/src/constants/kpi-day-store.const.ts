@@ -30,6 +30,12 @@ export const KPI_DAY_SYNC_SOURCE = {
     callsTopup: 'calls_topup',
     /** Неудачная дочитка телефонии — отдельной строкой (курсор не откатывается). */
     callsTopupError: 'calls_topup_error',
+    /**
+     * Запись дня в Google-таблицу клиента (@lib/kpi-sheet): строк
+     * записано, когда, ошибка; итог записи — в JSON check_result
+     * (`sheetWrite`). Хранилище эти строки не читает.
+     */
+    sheet: 'sheet',
 } as const;
 export type KpiDaySyncSource =
     (typeof KPI_DAY_SYNC_SOURCE)[keyof typeof KPI_DAY_SYNC_SOURCE];

@@ -10,6 +10,8 @@ import { Logger } from '@nestjs/common';
 import { RedisService } from '@/core/redis/redis.service';
 import { SalesUserReportJobDataDto } from '../dto/sales-user-report.dto';
 import { SalesUserReportService } from '../services/sales-user-report.service';
+import { KPI_WORK } from '../../shared/constants/kpi-work.const';
+import { KpiCallSource } from '../../shared/lib/kpi-call-source.decorator';
 export enum SALES_USER_REPORT_EVENT {
     PROGRESS = 'sales-user-report:progress',
     DONE = 'sales-user-report:done',
@@ -26,6 +28,7 @@ export class SalesUserReportQueueProcessor {
     ) {}
 
     @Process(JobNames.SALES_USER_REPORT_GENERATE)
+    @KpiCallSource(KPI_WORK.userReport)
     async handle(job: Job<SalesUserReportJobDataDto>): Promise<boolean> {
         const { userId, socketId, _hash } = job.data;
         this.logger.log('SALES_USER_REPORT_GENERATE');

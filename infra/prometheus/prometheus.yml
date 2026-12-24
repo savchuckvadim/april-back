@@ -22,12 +22,15 @@ scrape_configs:
           - event-service:3000
           - kpi-report-sales:3000
           - kpi-report-service:3000
+          - bitrix-app-client:3000
 
   # Фронты (Next): метрики браузеров — первая загрузка, доставка отчётов,
   # прямые вызовы Битрикса (event_sales_*). Фронт живёт в своей сети
   # (front/docker-compose.prod.yml), поэтому цель — адрес, по которому
   # контейнер виден отсюда: общий docker-сеть или порт хоста
   # (${PORT_EVENT_SALES}). Раскомментируйте и подставьте адрес.
+  # Это Next-фронт, а не Nest-бэк: правило «Host — одна метка» из @lib/metrics
+  # его не касается, поэтому host.docker.internal здесь работает.
   # - job_name: 'front'
   #   metrics_path: /api/metrics
   #   static_configs:
@@ -53,8 +56,11 @@ scrape_configs:
   # Сценарий base (docker-compose.base.yml): приложения запущены ЛОКАЛЬНО
   # (nest start), а Prometheus — в контейнере. Раскомментируйте и перечислите
   # локальные порты нужных приложений (defaultPort из apps/<app>/src/main.ts).
+  # Цель — псевдоним без точек apps-host (extra_hosts "apps-host:host-gateway"
+  # у prometheus в docker-compose.base.yml). host.docker.internal содержит точки,
+  # и /api/metrics ответит на него 404 (см. libs/metrics/README.md).
   # - job_name: 'apps-local'
   #   metrics_path: /api/metrics
   #   static_configs:
   #     - targets:
-  #         - host.docker.internal:3000
+  #         - apps-host:3000

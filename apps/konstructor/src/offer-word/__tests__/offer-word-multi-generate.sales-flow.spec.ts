@@ -7,6 +7,9 @@ import { SALES_DOCUMENT_EVENT_ATTEMPTS } from '@lib/queue/constants/sales-docume
 import { InnerDealService } from '@app/konstructor/modules/inner-deal/services/inner-deal.service';
 import { OfferTemplateService } from '@app/konstructor/modules/offer-template/offer-template';
 import { WordTemplate } from '@app/konstructor/modules/offer-template/word';
+import { InvoiceNumberGuardService } from '@app/konstructor/modules/invoice-number-guard';
+import { makeNumberGuardMock } from '@app/konstructor/modules/invoice-number-guard/__tests__/fixtures/number-guard.mock';
+import { InvoiceIssuedPublisherService } from '@app/konstructor/modules/invoice-issue';
 import { SalesDocumentFlowService } from '@app/konstructor/modules/sales-document-flow/services/sales-document-flow.service';
 import {
     DispatchMock,
@@ -123,6 +126,11 @@ const setup = async (options: SetupOptions = {}) => {
         providers: [
             OfferWordMultiGenerateUseCase,
             SalesDocumentFlowService,
+            InvoiceIssuedPublisherService,
+            {
+                provide: InvoiceNumberGuardService,
+                useValue: makeNumberGuardMock(),
+            },
             { provide: QueueDispatcherService, useValue: { dispatch } },
             { provide: PBXService, useValue: {} },
             {
@@ -250,9 +258,12 @@ describe('КП v2: событие в поток продаж', () => {
     it('presentation: пустой объект уходит в событие пустым', async () => {
         const { useCase, dispatch } = await setup();
 
-        await useCase.execute(requestOf({ salesFlow: true, presentation: {} }), {
-            operationId: 'op-5',
-        });
+        await useCase.execute(
+            requestOf({ salesFlow: true, presentation: {} }),
+            {
+                operationId: 'op-5',
+            },
+        );
 
         expect(eventOfCall(dispatch).presentation).toEqual({});
     });
@@ -312,7 +323,9 @@ describe('КП v2: событие в поток продаж', () => {
 
     it('документы не сохранились: событие не ставится', async () => {
         const { useCase, dispatch } = await setup({
-            saveDocuments: jest.fn().mockRejectedValue(new Error('Диск недоступен')),
+            saveDocuments: jest
+                .fn()
+                .mockRejectedValue(new Error('Диск недоступен')),
         });
 
         await expect(
@@ -355,7 +368,10 @@ describe('КП v2: событие в поток продаж', () => {
         await useCase.execute(
             requestOf({
                 salesFlow: true,
-                variants: [variantOf(first, 'Максимум'), variantOf(second, 'Оптимум')],
+                variants: [
+                    variantOf(first, 'Максимум'),
+                    variantOf(second, 'Оптимум'),
+                ],
                 composition: {
                     mode: 'multi_contract',
                     offer: {

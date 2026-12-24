@@ -109,6 +109,34 @@ export class DigestPartitionCacheService {
         }
     }
 
+    /**
+     * Пакетная запись только в Redis (без строки в app_cache): мелкие
+     * значения на сутки, которым не нужна регидрация (названия задач за
+     * числом). Некритична: ошибка — warn.
+     */
+    async setVolatileMany(
+        domain: string,
+        entries: readonly Omit<DigestCacheEntry, 'group'>[],
+    ): Promise<void> {
+        try {
+            for (const entry of entries) {
+                await this.appCache.setVolatile({
+                    app: KPI_DIGEST_CACHE_APP,
+                    domain,
+                    key: entry.key,
+                    data: entry.data,
+                    ttlSeconds: entry.ttlSeconds,
+                });
+            }
+        } catch (error) {
+            this.logger.warn(
+                `[${domain}] ${entries.length} записей кэша не записаны: ${
+                    (error as Error).message
+                }`,
+            );
+        }
+    }
+
     /** Сброс: все партиции домена либо только партиции одного дня. */
     async reset(
         domain: string,
@@ -133,5 +161,44 @@ export class DigestPartitionCacheService {
             deletedRedis += res.deletedRedis;
         }
         return { deletedDb, deletedRedis };
+    }
+
+    /**
+     * Тот же кэш для обычной задачи: части не пишутся, пока `superseded()` —
+     * true (идёт «Пересчитать» по ключу или нажатие было позже её начала —
+     * свежие части пишет пересчёт, старая задача поверх не пишет).
+     */
+    guarded(superseded: () => Promise<boolean>): DigestPartitionCacheService {
+        return new GuardedDigestPartitionCache(this.appCache, superseded);
+    }
+}
+
+/** Кэш частей обычной задачи: запись молча пропускается поверх пересчёта. */
+class GuardedDigestPartitionCache extends DigestPartitionCacheService {
+    constructor(
+        appCache: AppCacheService,
+        private readonly superseded: () => Promise<boolean>,
+    ) {
+        super(appCache);
+    }
+
+    override async set(
+        domain: string,
+        key: string,
+        data: unknown,
+        ttlSeconds: number,
+        group: string,
+    ): Promise<void> {
+        if (await this.superseded()) return;
+        await super.set(domain, key, data, ttlSeconds, group);
+    }
+
+    override async setMany(
+        domain: string,
+        entries: readonly DigestCacheEntry[],
+        chunkSize?: number,
+    ): Promise<void> {
+        if (await this.superseded()) return;
+        await super.setMany(domain, entries, chunkSize);
     }
 }

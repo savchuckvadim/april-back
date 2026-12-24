@@ -623,6 +623,7 @@ exports.Prisma.KonstructorInvoiceScalarFieldEnum = {
   dealId: 'dealId',
   variantSmartId: 'variantSmartId',
   userId: 'userId',
+  managerUserId: 'managerUserId',
   providerRqId: 'providerRqId',
   providerName: 'providerName',
   providerInn: 'providerInn',
@@ -644,9 +645,29 @@ exports.Prisma.KonstructorInvoiceScalarFieldEnum = {
   rows: 'rows',
   snapshot: 'snapshot',
   fileUrl: 'fileUrl',
+  diskFileId: 'diskFileId',
   status: 'status',
   paidAt: 'paidAt',
-  paidSum: 'paidSum'
+  paidSum: 'paidSum',
+  cancelledAt: 'cancelledAt',
+  cancelledByUserId: 'cancelledByUserId'
+};
+
+exports.Prisma.KonstructorInvoicePayLinkScalarFieldEnum = {
+  id: 'id',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt',
+  portalId: 'portalId',
+  invoiceId: 'invoiceId',
+  provider: 'provider',
+  siteKey: 'siteKey',
+  externalId: 'externalId',
+  payUrl: 'payUrl',
+  qrUrl: 'qrUrl',
+  status: 'status',
+  customerEmail: 'customerEmail',
+  amount: 'amount',
+  createdByUserId: 'createdByUserId'
 };
 
 exports.Prisma.OnecPaymentScalarFieldEnum = {
@@ -824,6 +845,35 @@ exports.Prisma.KpiPlanOverrideScalarFieldEnum = {
   value: 'value',
   comment: 'comment',
   updatedBy: 'updatedBy'
+};
+
+exports.Prisma.KpiTaskFactScalarFieldEnum = {
+  id: 'id',
+  portalId: 'portalId',
+  taskId: 'taskId',
+  groupId: 'groupId',
+  responsibleId: 'responsibleId',
+  status: 'status',
+  taskCreatedAt: 'taskCreatedAt',
+  deadlineAt: 'deadlineAt',
+  closedAt: 'closedAt',
+  changedAt: 'changedAt',
+  syncedAt: 'syncedAt'
+};
+
+exports.Prisma.KpiTaskSyncScalarFieldEnum = {
+  id: 'id',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt',
+  portalId: 'portalId',
+  groupId: 'groupId',
+  cursorChangedAt: 'cursorChangedAt',
+  fullLoadedAt: 'fullLoadedAt',
+  openReloadedAt: 'openReloadedAt',
+  deltaAt: 'deltaAt',
+  status: 'status',
+  rowsCount: 'rowsCount',
+  error: 'error'
 };
 
 exports.Prisma.PortalUserScalarFieldEnum = {
@@ -2592,6 +2642,18 @@ exports.Prisma.KonstructorInvoiceOrderByRelevanceFieldEnum = {
   status: 'status'
 };
 
+exports.Prisma.KonstructorInvoicePayLinkOrderByRelevanceFieldEnum = {
+  id: 'id',
+  invoiceId: 'invoiceId',
+  provider: 'provider',
+  siteKey: 'siteKey',
+  externalId: 'externalId',
+  payUrl: 'payUrl',
+  qrUrl: 'qrUrl',
+  status: 'status',
+  customerEmail: 'customerEmail'
+};
+
 exports.Prisma.OnecPaymentOrderByRelevanceFieldEnum = {
   id: 'id',
   paymentId: 'paymentId',
@@ -2678,6 +2740,16 @@ exports.Prisma.KpiPlanOverrideOrderByRelevanceFieldEnum = {
   id: 'id',
   indicatorCode: 'indicatorCode',
   comment: 'comment'
+};
+
+exports.Prisma.KpiTaskFactOrderByRelevanceFieldEnum = {
+  id: 'id'
+};
+
+exports.Prisma.KpiTaskSyncOrderByRelevanceFieldEnum = {
+  id: 'id',
+  status: 'status',
+  error: 'error'
 };
 
 exports.Prisma.PortalUserOrderByRelevanceFieldEnum = {
@@ -3620,6 +3692,7 @@ exports.Prisma.ModelName = {
   portal_measure: 'portal_measure',
   Portal: 'Portal',
   KonstructorInvoice: 'KonstructorInvoice',
+  KonstructorInvoicePayLink: 'KonstructorInvoicePayLink',
   OnecPayment: 'OnecPayment',
   OnecPaymentAllocation: 'OnecPaymentAllocation',
   OnecCatalogItem: 'OnecCatalogItem',
@@ -3631,6 +3704,8 @@ exports.Prisma.ModelName = {
   KpiPlanNorm: 'KpiPlanNorm',
   KpiPlanDay: 'KpiPlanDay',
   KpiPlanOverride: 'KpiPlanOverride',
+  KpiTaskFact: 'KpiTaskFact',
+  KpiTaskSync: 'KpiTaskSync',
   PortalUser: 'PortalUser',
   TelegramBinding: 'TelegramBinding',
   SupportDialog: 'SupportDialog',

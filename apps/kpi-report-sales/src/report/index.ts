@@ -9,6 +9,11 @@ export type { ReportKpiOptions } from './use-cases/kpi-report.use-case';
 export { CallingStatisticUseCase } from './use-cases/kpi-calling-statistic.use-case';
 export { ReportResultCacheService } from './cache/report-result-cache.service';
 export type { ReportResultEnvelope } from './cache/report-result-cache.service';
+// «Пересчитать» без двойного расчёта (постановка, отметка, защита задачи) —
+// общее с дневным дайджестом (та же очередь SALES_KPI_REPORT).
+export { ReportJobScheduler } from './services/report-job.scheduler';
+export { ReportRecountMarkService } from './cache/report-recount-mark.service';
+export { ReportRecountGuard } from './queue/report-recount.guard';
 export {
     buildReportUsersKey,
     buildKpiReportResultKey,
@@ -60,17 +65,17 @@ export {
     REPORT_LOWER_IS_BETTER_CODES,
     REPORT_TASKS_OVERDUE_COLUMN,
 } from './lib/report-extra-columns.util';
-// Читатель задач группы обзвона и правило «просрочено сейчас» — для
-// счётчика «просрочено» дайджеста (снимок на момент запроса) и задач дня
-// дайджеста (несколько выборок одним проходом, свой select).
+// Читатель задач группы обзвона — для задач дня дайджеста (несколько
+// выборок одним проходом, свой select); счётчик задач по сотрудникам (total
+// одной командой) — для «просрочено сейчас» дайджеста.
 export { KpiTasksReader } from './use-cases/kpi-tasks.reader';
+export { KpiTasksCounter } from './use-cases/kpi-tasks.counter';
 export type {
     KpiTasksBitrix,
     KpiTasksRange,
     KpiTasksRawResult,
 } from './use-cases/kpi-tasks.reader';
 export {
-    isReportTaskOverdueNow,
     REPORT_TASK_CLOSED_STATUSES,
     REPORT_TASK_SELECT,
     reportTaskRowOf,

@@ -113,6 +113,7 @@ async function generate(
 const comparable = (report: KpiDigestReportDto) => ({
     ...report,
     generatedAt: '',
+    dataAsOf: '',
 });
 
 /** Партиция звонков, записанная в кэш дайджеста. */
@@ -130,7 +131,10 @@ const timingPattern = (records: string, calls: string): RegExp =>
     new RegExp(
         `^\\[digest\\] ${DOMAIN} ${DAY}: записи \\d+ мс \\(${records}\\), ` +
             `звонки \\d+ мс \\(${calls}\\), задачи \\d+ мс \\(задач 0, история 0\\), ` +
-            'просрочки \\d+ мс, презентации \\d+ мс, всего \\d+ мс$',
+            'просрочки \\d+ мс, ' +
+            'презентации \\d+ мс( \\(обращений \\d+, из кэша \\d+\\))?, ' +
+            'всего \\d+ мс(, готовая копия: [^;]+)?; ' +
+            'выборка \\d+ \\(хэш [0-9a-f]{8}\\), в задачах \\d+, запуск обычный$',
     );
 
 let log: jest.SpyInstance;

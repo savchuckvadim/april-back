@@ -32,6 +32,8 @@ import {
 import { AiPushResult } from '../domain/use-cases/push.types';
 import { DossierJobUseCase } from '../domain/use-cases/dossier-job.use-case';
 import { AiDossierDto, AiDossierJobData } from '../dto/ai-dossier.dto';
+import { KPI_WORK } from '../../shared/constants/kpi-work.const';
+import { KpiCallSource } from '../../shared/lib/kpi-call-source.decorator';
 
 /** Тексты ошибок процессора, когда срез не подключён сборкой приложения. */
 export const AI_ANALYTICS_PROCESSOR_ERRORS = {
@@ -93,6 +95,7 @@ export class AiAnalyticsQueueProcessor {
      * :error внутри use-case — здесь warn + rethrow.
      */
     @Process(JobNames.SALES_AI_ANALYTICS_OVERVIEW)
+    @KpiCallSource(KPI_WORK.aiOverview)
     async handleOverview(job: Job<AiOverviewJobData>): Promise<void> {
         const { domain, from, to, requestKey } = job.data;
         this.logger.log(
@@ -116,6 +119,7 @@ export class AiAnalyticsQueueProcessor {
      * чтобы Bull пометил джобу failed.
      */
     @Process(JobNames.SALES_AI_ANALYTICS_BRIEF)
+    @KpiCallSource(KPI_WORK.aiBrief)
     async handleBrief(job: Job<AiBriefJobData>): Promise<AiBriefDto> {
         const { domain, from, to, requestKey } = job.data;
         this.logger.log(`SALES_AI_ANALYTICS_BRIEF: ${domain} ${from}..${to}`);
@@ -143,6 +147,7 @@ export class AiAnalyticsQueueProcessor {
      * сюда доходит только провал всей джобы.
      */
     @Process(JobNames.SALES_AI_ANALYTICS_OWNER_REPORT)
+    @KpiCallSource(KPI_WORK.aiOwnerReport)
     async handleOwnerReport(
         job: Job<AiOwnerReportJobData>,
     ): Promise<AiOwnerReportDto> {
@@ -165,6 +170,7 @@ export class AiAnalyticsQueueProcessor {
 
     /** Выпуск отчёта собственнику: снапшот → PDF на Диск → личные сообщения. */
     @Process(JobNames.SALES_AI_ANALYTICS_OWNER_REPORT_DELIVERY)
+    @KpiCallSource(KPI_WORK.aiOwnerReportDelivery)
     async handleOwnerReportDelivery(
         job: Job<AiOwnerReportDeliveryJobData>,
     ): Promise<OwnerReportDeliveryResult> {
@@ -179,6 +185,7 @@ export class AiAnalyticsQueueProcessor {
     }
 
     @Process(JobNames.SALES_AI_ANALYTICS_DOSSIER)
+    @KpiCallSource(KPI_WORK.aiDossier)
     async handleDossier(job: Job<AiDossierJobData>): Promise<AiDossierDto> {
         const { domain, managerId, requestKey } = job.data;
         this.logger.log(`SALES_AI_ANALYTICS_DOSSIER: ${domain} ${managerId}`);
@@ -202,6 +209,7 @@ export class AiAnalyticsQueueProcessor {
      * Telegram, а не тихим warn (расследование дайджеста 30.09.2026).
      */
     @Process(JobNames.SALES_AI_ANALYTICS_PUSH)
+    @KpiCallSource(KPI_WORK.aiPush)
     async handlePush(job: Job<AiPushJobData>): Promise<AiPushResult> {
         const { domain, kind, date } = job.data;
         this.logger.log(`SALES_AI_ANALYTICS_PUSH ${kind}: ${domain} ${date}`);
@@ -227,6 +235,7 @@ export class AiAnalyticsQueueProcessor {
     }
 
     @Process(JobNames.SALES_AI_ANALYTICS_SNAPSHOT)
+    @KpiCallSource(KPI_WORK.aiSnapshot)
     async handleSnapshot(
         job: Job<AiSnapshotJobData>,
     ): Promise<AiAuditSnapshotResult | AiPipelineRunSummary> {

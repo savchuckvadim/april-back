@@ -10,3 +10,4 @@ export * from './lib/forced-visibility.util';
 export * from './lib/subordinates.util';
 export * from './repositories/vendor-super-user.repository';
 export * from './bx-department.module';
+export * from './lib/structure-requested.event';

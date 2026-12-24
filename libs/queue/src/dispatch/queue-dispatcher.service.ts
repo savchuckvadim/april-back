@@ -103,6 +103,12 @@ export class QueueDispatcherService {
 
         @InjectQueue(QueueNames.KPI_DAY_STORE)
         private readonly kpiDayStoreQueue: Queue,
+
+        @InjectQueue(QueueNames.KPI_TASK_STORE)
+        private readonly kpiTaskStoreQueue: Queue,
+
+        @InjectQueue(QueueNames.KPI_GOOGLE_SHEET)
+        private readonly kpiGoogleSheetQueue: Queue,
     ) {
         this.logger.log('QueueDispatcherService initialized');
     }
@@ -224,6 +230,12 @@ export class QueueDispatcherService {
 
             case QueueNames.KPI_DAY_STORE:
                 return this.kpiDayStoreQueue;
+
+            case QueueNames.KPI_TASK_STORE:
+                return this.kpiTaskStoreQueue;
+
+            case QueueNames.KPI_GOOGLE_SHEET:
+                return this.kpiGoogleSheetQueue;
 
             default: {
                 const error = `Unknown queue name: ${name}`;

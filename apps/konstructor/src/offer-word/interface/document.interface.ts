@@ -41,6 +41,12 @@ export interface PreparedInvoiceMeta {
     clientName: string | null;
     /** Тип клиента запроса (`ClientTypeEnum`). */
     clientType: string | null;
+    /**
+     * Элемент смарта «Варианты комплекта», по которому выставлен счёт. Есть,
+     * когда счёт строится по одному варианту (в том числе при нескольких
+     * участниках КП); счёт на объединённые варианты его не имеет.
+     */
+    variantSmartId?: number | null;
     /** Замороженный состав для журнала и детализации 1С. */
     snapshot?: InvoiceSnapshot | null;
 }

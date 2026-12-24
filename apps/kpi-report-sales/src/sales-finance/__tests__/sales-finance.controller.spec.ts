@@ -5,6 +5,7 @@ import { SalesFinanceCacheService } from '../cache/sales-finance-cache.service';
 import { SalesFinanceController } from '../sales-finance.controller';
 import { ClosedSalesRequestDto } from '../dto/closed-sales-request.dto';
 import { HotClientsRequestDto } from '../dto/hot-clients-request.dto';
+import type { EventTagTitlesReader } from '../../report/services/event-tag-titles.reader';
 
 function makeMocks(cachedValue: unknown = null) {
     const queue = {
@@ -17,10 +18,18 @@ function makeMocks(cachedValue: unknown = null) {
         getJson: jest.Mock;
         resetByPattern: jest.Mock;
     };
+    const titles = {
+        read: jest.fn().mockResolvedValue({ sale_src_xo: 'ХО' }),
+    };
     return {
         queue,
         cache,
-        controller: new SalesFinanceController(queue, cache),
+        titles,
+        controller: new SalesFinanceController(
+            queue,
+            cache,
+            titles as unknown as EventTagTitlesReader,
+        ),
     };
 }
 
@@ -41,7 +50,7 @@ const hotDto: HotClientsRequestDto = {
 
 describe('SalesFinanceController', () => {
     it('cache hit → status ready с данными, очередь не трогается', async () => {
-        const report = { totals: { dealsCount: 1 } };
+        const report = { totals: { dealsCount: 1 }, employees: [] };
         const { controller, queue } = makeMocks(report);
 
         const response = await controller.getClosedSales(closedDto);
@@ -49,6 +58,34 @@ describe('SalesFinanceController', () => {
         expect(response.status).toBe('ready');
         expect(response.data).toBe(report);
         expect(queue.dispatch).not.toHaveBeenCalled();
+    });
+
+    it('cache hit: в кэше итога — только коды, названия источников — на выдаче', async () => {
+        const report = {
+            totals: { dealsCount: 1 },
+            employees: [
+                {
+                    deals: [
+                        {
+                            id: 1,
+                            saleSourceCodes: ['sale_src_xo', 'old'],
+                            saleSourceNames: [],
+                        },
+                    ],
+                },
+            ],
+        };
+        const { controller, titles } = makeMocks(report);
+
+        const response = await controller.getClosedSales(closedDto);
+
+        expect(titles.read).toHaveBeenCalledWith('april.bitrix24.ru');
+        expect(response.data?.employees[0].deals[0].saleSourceNames).toEqual([
+            'ХО',
+            'old',
+        ]);
+        // Сам кэш не мутируется.
+        expect(report.employees[0].deals[0].saleSourceNames).toEqual([]);
     });
 
     it('cache miss → dispatch с верными Queue/JobNames и status queued', async () => {
@@ -109,11 +146,11 @@ describe('SalesFinanceController', () => {
         });
 
         expect(cache.resetByPattern).toHaveBeenCalledWith(
-            'sales-finance:v8:april.bitrix24.ru:closed:*',
+            'sales-finance:v9:april.bitrix24.ru:closed:*',
         );
         expect(response).toEqual({
             deletedCount: 5,
-            pattern: 'sales-finance:v8:april.bitrix24.ru:closed:*',
+            pattern: 'sales-finance:v9:april.bitrix24.ru:closed:*',
         });
     });
 
@@ -123,7 +160,7 @@ describe('SalesFinanceController', () => {
         await controller.resetCache({ domain: 'd.ru' });
 
         expect(cache.resetByPattern).toHaveBeenCalledWith(
-            'sales-finance:v8:d.ru:*',
+            'sales-finance:v9:d.ru:*',
         );
     });
 });

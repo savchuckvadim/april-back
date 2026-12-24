@@ -235,3 +235,43 @@ describe('OfferPdfGenerateDto: настройка showDiscount', () => {
         expect(shown.dto.settings?.showDiscount).toBe(true);
     });
 });
+
+describe('OfferPdfGenerateDto: менеджер счёта managerUserId', () => {
+    const managerPaths = (paths: string[]) =>
+        paths.filter(path => path === 'managerUserId');
+
+    it('без поля допустимо: старый фронт его не шлёт', async () => {
+        const { dto, paths } = await check({});
+
+        expect(managerPaths(paths)).toEqual([]);
+        expect(dto.managerUserId).toBeUndefined();
+    });
+
+    it('число и строка цифр проходят whitelist и становятся числом', async () => {
+        for (const managerUserId of [501, '501']) {
+            const { dto, paths } = await check({ managerUserId });
+
+            expect(managerPaths(paths)).toEqual([]);
+            expect(dto.managerUserId).toBe(501);
+        }
+    });
+
+    it('ноль и не число — ошибка поля', async () => {
+        for (const managerUserId of [0, 'Петров', 1.5]) {
+            const { paths } = await check({ managerUserId });
+
+            expect(managerPaths(paths)).toEqual(['managerUserId']);
+        }
+    });
+
+    it('в Swagger поле необязательное и описано по-русски', () => {
+        const meta: unknown = Reflect.getMetadata(
+            'swagger/apiModelProperties',
+            OfferPdfGenerateDto.prototype,
+            'managerUserId',
+        );
+
+        expect(meta).toMatchObject({ required: false, type: Number });
+        expect(JSON.stringify(meta)).toMatch(/"description":"[^"]*[а-яё]/i);
+    });
+});

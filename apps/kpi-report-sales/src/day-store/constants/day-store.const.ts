@@ -165,12 +165,12 @@ export const DAY_STORE_REPORT_TOP_UP_WAIT_MS = 20 * 1000;
 export const DAY_STORE_REPORT_CLOSED_TOP_UP_MAX_WAIT_MS = 90 * 1000;
 
 /**
- * Источник вызовов дочитки, запущенной отчётом: она фоновая, даже если
- * отчёт идёт интерактивом (класс из асинхронного контекста иначе
+ * Источник вызовов дочитки (любой запуск через реестр полётов: отчёт,
+ * расписание, открытие приложения, Google-таблица): она фоновая, даже если
+ * запросивший идёт интерактивом (класс из асинхронного контекста иначе
  * унаследовался бы — с его приоритетом и коротким таймаутом).
  */
-export const DAY_STORE_REPORT_TOP_UP_CALL_SOURCE =
-    'kpi-day-store:report-top-up' as const;
+export const DAY_STORE_TOP_UP_CALL_SOURCE = 'kpi-day-store:top-up' as const;
 
 /** Причина отчёта из Битрикса, когда замок записи портала занят. */
 export const DAY_STORE_BUSY_REASON = 'идёт загрузка' as const;

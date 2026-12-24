@@ -4,6 +4,10 @@ import { Job } from 'bull';
 import { QueueNames } from 'src/modules/queue/constants/queue-names.enum';
 import { JobNames } from 'src/modules/queue/constants/job-names.enum';
 import { WsService } from '@/core/ws';
+import {
+    annotateCallContext,
+    runAsAwaitedCallSource,
+} from '@lib/core/call-context';
 import { PBXService } from '@/modules/pbx';
 import { ReportKpiUseCase } from '../use-cases/kpi-report.use-case';
 import { CallingStatisticUseCase } from '../use-cases/kpi-calling-statistic.use-case';
@@ -15,6 +19,8 @@ import { normalizeReportPeriod } from '../../shared/lib/date-util';
 import {
     CALLING_STAT_CACHE_APP,
     KPI_REPORT_CACHE_APP,
+    KPI_REPORT_CALL_OPERATIONS,
+    KPI_REPORT_CALL_SOURCES,
     KPI_REPORT_WS_EVENTS,
     KPI_RESULT_ERROR_TTL_SECONDS,
 } from '../constants/report-queue.const';
@@ -24,8 +30,10 @@ import {
     DayStoreCheckDispatcher,
     type DayStoreReportForCheck,
 } from '../../day-store/services/day-store-check-dispatcher.service';
+import { DAY_STORE_GATE_WAIT } from '../../day-store/constants/day-store-gate.const';
 import { DayStoreReportSource } from '../../day-store/report-source/day-store-report.source';
 import { ReportPlansAttacher } from '../services/report-plans.attacher';
+import { KpiTaskStoreSource } from '../../task-store/source';
 
 /**
  * Воркер KPI-отчёта и статистики звонков (очередь SALES_KPI_REPORT,
@@ -63,10 +71,23 @@ export class SalesKpiReportQueueProcessor {
         private readonly dayStore: DayStoreReportSource,
         private readonly recounts: ReportRecountMarkService,
         private readonly plans: ReportPlansAttacher,
+        private readonly taskStore: KpiTaskStoreSource,
     ) {}
 
+    /** Отчёт запросил человек: работа помечена «ждёт человек». */
     @Process(JobNames.SALES_KPI_REPORT_GENERATE)
-    async handleReport(job: Job<ReportKpiJob>): Promise<void> {
+    handleReport(job: Job<ReportKpiJob>): Promise<void> {
+        return runAsAwaitedCallSource(
+            KPI_REPORT_CALL_SOURCES.report,
+            KPI_REPORT_CALL_OPERATIONS.report,
+            () => {
+                annotateCallContext({ domain: job.data.domain });
+                return this.generateReport(job);
+            },
+        );
+    }
+
+    private async generateReport(job: Job<ReportKpiJob>): Promise<void> {
         const { domain, filters, socketId, requestKey } = job.data;
         this.logger.log(`SALES_KPI_REPORT_GENERATE: ${domain}`);
         const recount = this.recountOf(job, KPI_REPORT_CACHE_APP);
@@ -82,10 +103,12 @@ export class SalesKpiReportQueueProcessor {
                 recount.cache(this.resultCache),
                 view,
                 this.dayStore,
+                this.taskStore,
             );
             const data = await useCase.generateKpiReport(filters, new Date(), {
                 forceRefresh: job.data.forceRefresh === true,
                 dayStore: job.data.dayStore === true,
+                topUpWait: DAY_STORE_GATE_WAIT.long,
             });
             if (await recount.superseded()) return;
             await recount.finish();
@@ -134,8 +157,22 @@ export class SalesKpiReportQueueProcessor {
         }
     }
 
+    /** Статистику звонков запросил человек: работа помечена «ждёт человек». */
     @Process(JobNames.SALES_CALLING_STATISTIC)
-    async handleCallingStatistic(job: Job<CallingStatisticJob>): Promise<void> {
+    handleCallingStatistic(job: Job<CallingStatisticJob>): Promise<void> {
+        return runAsAwaitedCallSource(
+            KPI_REPORT_CALL_SOURCES.calling,
+            KPI_REPORT_CALL_OPERATIONS.calling,
+            () => {
+                annotateCallContext({ domain: job.data.domain });
+                return this.generateCallingStatistic(job);
+            },
+        );
+    }
+
+    private async generateCallingStatistic(
+        job: Job<CallingStatisticJob>,
+    ): Promise<void> {
         const { domain, filters, socketId, requestKey } = job.data;
         this.logger.log(`SALES_CALLING_STATISTIC: ${domain}`);
         const recount = this.recountOf(job, CALLING_STAT_CACHE_APP);
@@ -151,6 +188,7 @@ export class SalesKpiReportQueueProcessor {
                 {
                     forceRefresh: job.data.forceRefresh === true,
                     dayStore: job.data.dayStore === true,
+                    topUpWait: DAY_STORE_GATE_WAIT.long,
                 },
             );
             if (await recount.superseded()) return;

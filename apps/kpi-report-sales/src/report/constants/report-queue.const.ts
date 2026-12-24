@@ -6,7 +6,23 @@
 
 /** Пространства AppCache (инспекция: POST /app-cache/list { app }). */
 export const KPI_REPORT_CACHE_APP = 'kpi-report' as const;
+
 export const CALLING_STAT_CACHE_APP = 'calling-stat' as const;
+
+/**
+ * Источники и описания работы очереди отчёта для журнала Битрикса и тревог.
+ * Результат ждёт человек (он нажал кнопку), поэтому паузу после тяжёлых
+ * ответов ядро делает только вблизи лимита времени метода.
+ */
+export const KPI_REPORT_CALL_SOURCES = {
+    report: 'queue:kpi-report',
+    calling: 'queue:kpi-calling-statistic',
+} as const;
+
+export const KPI_REPORT_CALL_OPERATIONS = {
+    report: 'Отчёт KPI продаж',
+    calling: 'Статистика звонков KPI',
+} as const;
 
 /**
  * Версия формата ключей — входит в ключ (дешёвая инвалидация).
@@ -44,6 +60,12 @@ export const KPI_REPORT_KEY_VARIANT_DECISION_CALLS = 'dc' as const;
 
 /** Хвост ключа отчёта с колонкой «Просрочено (задачи)» (report_view_tasks_overdue). */
 export const KPI_REPORT_KEY_VARIANT_TASKS_OVERDUE = 'to' as const;
+
+/**
+ * Вид записи кэша «Просрочено (задачи)» закрытого периода (отдельно от
+ * конверта отчёта, `buildKpiTasksOverdueKey`).
+ */
+export const KPI_REPORT_KEY_TASKS_OVERDUE = 'tasks-overdue' as const;
 
 /**
  * Хвост ключа отчёта с колонками «Взято в работу» (report_view_taken_to_work;
@@ -104,6 +126,12 @@ export const KPI_REPORT_BREAKDOWN_ROWS_CAP = 5_000;
  * сотрудника за период. Больше — учитываются первые, предупреждение.
  */
 export const KPI_REPORT_TASKS_PAGES_CAP = 40;
+
+/**
+ * Команд-счётчиков задач (`KpiTasksCounter`, по команде на сотрудника) в
+ * одной пачке батча — лимит Битрикса на батч; пачки идут последовательно.
+ */
+export const KPI_TASKS_COUNT_CHUNK = 50;
 
 /**
  * Предохранитель объёма выборки «К исполнению» на одного сотрудника за
@@ -186,6 +214,9 @@ export const KPI_REPORT_BITRIX_TIMEOUT_MS = 120_000;
 
 /** Источник вызовов чтения задач на пути хранилища (журнал и тревоги). */
 export const KPI_REPORT_TASKS_CALL_SOURCE = 'kpi-report:tasks-overdue' as const;
+
+/** Метка строк журнала расчёта отчёта («просрочки задач N мс (база|Битрикс)»). */
+export const KPI_REPORT_LOG_TAG = '[report]' as const;
 
 /** Ретраи job'ов отчёта: backoff больше окна восстановления лимитера. */
 export const KPI_JOB_ATTEMPTS = 2;

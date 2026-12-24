@@ -1,12 +1,15 @@
 import { Process, Processor } from '@nestjs/bull';
 import { Logger, NotFoundException } from '@nestjs/common';
 import { Job } from 'bull';
+import { annotateCallContext } from '@lib/core/call-context';
 import { QueueNames } from '@/modules/queue/constants/queue-names.enum';
 import { JobNames } from '@/modules/queue/constants/job-names.enum';
 import { ShareLinkService } from '../services/share-link.service';
 import { ShareLinkSnapshotService } from '../services/share-link-snapshot.service';
 import { ShareLinkRefreshJobData } from '../services/share-link-refresh.cron';
 import { EShareLinkStatus } from '../dto/share-link.dto';
+import { KPI_WORK } from '../../shared/constants/kpi-work.const';
+import { KpiCallSource } from '../../shared/lib/kpi-call-source.decorator';
 
 /**
  * Воркер регенерации снимков публичных ссылок. Очередной процессор на
@@ -26,9 +29,12 @@ export class ShareLinkRefreshProcessor {
     ) {}
 
     @Process(JobNames.SHARE_LINK_REFRESH)
+    @KpiCallSource(KPI_WORK.shareLinkRefresh)
     async handleRefresh(job: Job<ShareLinkRefreshJobData>): Promise<void> {
         const { token } = job.data;
         const link = await this.shareLinks.findByToken(token);
+        // В задаче только токен — портал подписи берётся у ссылки.
+        if (link) annotateCallContext({ domain: link.domain });
 
         // Обрабатываем и PENDING (первая генерация после создания), и
         // ACTIVE (плановое/ручное обновление). Отозвана/протухла/error — стоп.

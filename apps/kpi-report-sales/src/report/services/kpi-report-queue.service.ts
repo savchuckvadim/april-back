@@ -136,7 +136,7 @@ export class KpiReportQueueService {
             ),
             data: jobData,
             forceRefresh,
-            dayStore,
+            recountGuard: dayStore,
         });
         return { status: 'queued', requestKey };
     }
@@ -196,7 +196,7 @@ export class KpiReportQueueService {
             ),
             data: jobData,
             forceRefresh,
-            dayStore,
+            recountGuard: dayStore,
         });
         return { status: 'queued', requestKey };
     }

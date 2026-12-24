@@ -6,6 +6,7 @@ export * from './vendor-settings.call-scan';
 export * from './vendor-settings.transcription';
 export * from './vendor-settings.konstructor';
 export * from './vendor-settings.april-connect';
+export * from './vendor-settings.dadata';
 export * from './vendor-settings.widgets';
 export * from './vendor-settings.widget-places';
 export {
@@ -13,4 +14,5 @@ export {
     decimalSettingValue,
     type IntegerSettingRule,
     integerSettingValue,
+    validateHttpsUrl,
 } from './vendor-settings.validators';

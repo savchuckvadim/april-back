@@ -4,9 +4,15 @@ import {
     SALES_FINANCE_PAST_MONTH_TTL_SECONDS,
     SALES_FINANCE_RECENT_MONTH_TTL_SECONDS,
 } from '../constants/sales-finance.const';
-import { ClosedSalesDealDto } from '../dto/closed-sales-response.dto';
+import {
+    ClosedSalesDealDto,
+    ClosedSalesReportDto,
+} from '../dto/closed-sales-response.dto';
 import { ClosedSalesJobData } from '../dto/sales-finance-job.dto';
-import { ClosedSalesUseCase } from '../domain/use-cases/closed-sales.use-case';
+import {
+    ClosedSalesUseCase,
+    SaleSourceTitlesReader,
+} from '../domain/use-cases/closed-sales.use-case';
 
 /**
  * Юнит-тесты оркестрации use-case'а закрытых продаж: общий на домен кэш
@@ -16,7 +22,7 @@ import { ClosedSalesUseCase } from '../domain/use-cases/closed-sales.use-case';
  */
 
 const DOMAIN = 'april.bitrix24.ru';
-const MONTH_KEY_MARCH = `sales-finance:v8:${DOMAIN}:closed:month:2026-03`;
+const MONTH_KEY_MARCH = `sales-finance:v9:${DOMAIN}:closed:month:2026-03`;
 
 type DealAllMock = jest.Mock;
 
@@ -79,14 +85,18 @@ function makeCacheMock(monthCacheValue: unknown = null) {
     };
 }
 
-function makeUseCase(dealAll: DealAllMock, cache: SalesFinanceCacheService) {
+function makeUseCase(
+    dealAll: DealAllMock,
+    cache: SalesFinanceCacheService,
+    titles?: SaleSourceTitlesReader,
+) {
     const pbx = {
         init: jest.fn().mockResolvedValue({
             bitrix: makeBitrixMock(dealAll),
             PortalModel: makePortalMock(),
         }),
     } as unknown as PBXService;
-    return new ClosedSalesUseCase(pbx, cache);
+    return new ClosedSalesUseCase(pbx, cache, titles);
 }
 
 function jobData(
@@ -105,7 +115,11 @@ function jobData(
 }
 
 /** Сделка общей ячейки месяца (как её пишет use-case). */
-function cachedDeal(id: number, assignedId: number): ClosedSalesDealDto {
+function cachedDeal(
+    id: number,
+    assignedId: number,
+    saleSourceCodes: string[] = [],
+): ClosedSalesDealDto {
     return {
         id,
         title: `Сделка ${id}`,
@@ -121,6 +135,8 @@ function cachedDeal(id: number, assignedId: number): ClosedSalesDealDto {
         contractMonths: 0,
         contractTypeCode: null,
         contractTypeName: null,
+        saleSourceCodes,
+        saleSourceNames: [],
         expectedContractAmount: 0,
         companyId: null,
         companyName: null,
@@ -192,7 +208,7 @@ describe('ClosedSalesUseCase', () => {
         );
         expect(writtenKeys).toContain(MONTH_KEY_MARCH);
         expect(writtenKeys).toContain(
-            `sales-finance:v8:${DOMAIN}:closed:result:2026-03-01_2026-03-31_10`,
+            `sales-finance:v9:${DOMAIN}:closed:result:2026-03-01_2026-03-31_10`,
         );
         // март при «сейчас» в июле — старый закрытый месяц: 30 дней
         expect(ttlOf(cache, MONTH_KEY_MARCH)).toBe(
@@ -216,7 +232,7 @@ describe('ClosedSalesUseCase', () => {
         );
 
         const monthKey = (month: string) =>
-            `sales-finance:v8:${DOMAIN}:closed:month:${month}`;
+            `sales-finance:v9:${DOMAIN}:closed:month:${month}`;
         expect(ttlOf(cache, monthKey('2026-06'))).toBe(
             SALES_FINANCE_RECENT_MONTH_TTL_SECONDS,
         );
@@ -261,6 +277,82 @@ describe('ClosedSalesUseCase', () => {
         expect(dealAll).toHaveBeenCalledTimes(1);
         expect(firstFilter(dealAll)['=ASSIGNED_BY_ID']).toEqual(['10']);
         expect(cache.setJson).toHaveBeenCalledTimes(1); // только итог
+    });
+
+    it('источники продажи: названия из каталога ПОСЛЕ кэша; кода нет в каталоге — код', async () => {
+        const cache = makeCacheMock([
+            cachedDeal(1, 10, ['sale_src_xo', 'law_forum']),
+            cachedDeal(2, 10, ['sale_src_old']),
+            cachedDeal(3, 10, []),
+        ]);
+        const read = jest
+            .fn()
+            .mockResolvedValue({ sale_src_xo: 'ХО', law_forum: 'Юрфорум' });
+        const useCase = makeUseCase(jest.fn(), cache, { read });
+
+        const report = await useCase.execute(jobData());
+
+        expect(read).toHaveBeenCalledWith(DOMAIN);
+        expect(
+            report.employees[0].deals.map(deal => deal.saleSourceNames),
+        ).toEqual([['ХО', 'Юрфорум'], ['sale_src_old'], []]);
+    });
+
+    it('источники продажи: месяц из Bitrix читает поле сделки, в кэш месяца — только коды', async () => {
+        const dealAll = jest.fn().mockResolvedValue([
+            {
+                ID: 5,
+                ASSIGNED_BY_ID: '10',
+                CLOSEDATE: '2026-03-10T10:00:00+03:00',
+                UF_CRM_OP_SALE_SOURCE: 'law_forum,sale_src_xo',
+            },
+        ]);
+        const cache = makeCacheMock(null);
+        const read = jest
+            .fn()
+            .mockResolvedValue({ sale_src_xo: 'ХО', law_forum: 'Юрфорум' });
+        const useCase = makeUseCase(dealAll, cache, { read });
+
+        const report = await useCase.execute(jobData());
+
+        const [, select] = (dealAll.mock.calls as unknown[][])[0] as [
+            unknown,
+            string[],
+        ];
+        expect(select).toContain('UF_CRM_OP_SALE_SOURCE');
+        const monthCall = (cache.setJson.mock.calls as unknown[][]).find(
+            call => call[0] === MONTH_KEY_MARCH,
+        );
+        expect(monthCall?.[1]).toEqual([
+            expect.objectContaining({
+                saleSourceCodes: ['law_forum', 'sale_src_xo'],
+                saleSourceNames: [],
+            }),
+        ]);
+        expect(report.employees[0].deals[0].saleSourceNames).toEqual([
+            'Юрфорум',
+            'ХО',
+        ]);
+        // Итог в общем кэше — только коды: его читают и пути без названий.
+        const resultCall = (cache.setJson.mock.calls as unknown[][]).find(
+            call => String(call[0]).includes(':closed:result:'),
+        ) as [string, ClosedSalesReportDto] | undefined;
+        expect(resultCall?.[1].employees[0].deals[0].saleSourceNames).toEqual(
+            [],
+        );
+    });
+
+    it('источников у сделок нет — каталог не читается', async () => {
+        const read = jest.fn();
+        const useCase = makeUseCase(
+            jest.fn(),
+            makeCacheMock([cachedDeal(1, 10)]),
+            { read },
+        );
+
+        await useCase.execute(jobData());
+
+        expect(read).not.toHaveBeenCalled();
     });
 
     it('executeDetailed: закрытые месяцы из кэша перечислены, живой — нет', async () => {

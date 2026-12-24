@@ -135,6 +135,12 @@ export class InfoblockDto implements IInfoblock {
     isFree: boolean;
     @ApiProperty({ description: 'Is La', type: Boolean })
     isLa: boolean;
+    @ApiProperty({
+        description:
+            'Отображается в выборе блоков. false — блок предлагается только у комплектов, в чьём составе по умолчанию он есть (например «Интернет-семинары» только у Юриста)',
+        type: Boolean,
+    })
+    isShowing: boolean;
 }
 export class InfoGroupsDto implements IInfoGroups {
     @ApiProperty({ description: 'Id', type: Number })
@@ -435,4 +441,42 @@ export class KonstructorInitDataDto implements IKonstruktorInit {
         type: [MeasureInitDto],
     })
     measures: MeasureInitDto[];
+}
+
+const CATALOG_VERSION_DESCRIPTION =
+    'Версия каталога — отпечаток его содержимого: непрозрачная строка, ' +
+    'меняется тогда, когда меняется сам каталог (правка в админке, ручная ' +
+    'правка базы, новый код, коэффициент НДС рабса). Совпала с ответом ' +
+    'POST konstructor/init/version — копия актуальна.';
+
+/**
+ * Ответ POST konstructor/init/data: каталог и его версия. Версия последним
+ * полем — старые фронты её не читают. Публичная ссылка отдаёт каталог без
+ * версии (KonstructorInitDataDto).
+ */
+export class KonstructorInitDataResponseDto extends KonstructorInitDataDto {
+    @ApiProperty({
+        description:
+            CATALOG_VERSION_DESCRIPTION +
+            ' Устаревшую запись сервер отдаёт сразу со своей версией и ' +
+            'пересобирает в фоне, следующее открытие получит новую. null — ' +
+            'каталог собран не полностью (раздел не прочитался из базы): ' +
+            'копию не сохранять.',
+        type: String,
+        nullable: true,
+    })
+    version: string | null;
+}
+
+/** Ответ POST konstructor/init/version: дешёвая проверка «каталог не менялся» */
+export class KonstructorInitVersionDto {
+    @ApiProperty({
+        description:
+            CATALOG_VERSION_DESCRIPTION +
+            ' null — записи кэша нет или кэш недоступен: запросить init/data.',
+        type: String,
+        nullable: true,
+        example: 'c1.3f0c2b8e6a514f0e',
+    })
+    version: string | null;
 }

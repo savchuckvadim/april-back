@@ -1,0 +1,12 @@
+# Настоящие файлы узлов живут на серверах. Если их готовят в рабочей копии рядом с образцами,
+# в git они попасть не должны: репозиторий открытый. Образцы (*.example, *.template) остаются.
+node.env
+yandex.env
+wg*.conf
+*.pem
+*.key
+key.json
+*authorized_key*.json
+# настоящие адреса узлов для сервера мониторинга
+monitoring/targets/*.yml
+!monitoring/targets/*.example.yml

@@ -142,6 +142,17 @@ const VIEW_AS_CLOSED_HANDLERS = [
     'DataImportSessionController.startDuplicates',
     'DataImportWriteController.rollback',
     'DataImportWriteController.start',
+    'PlanDaysController.deleteOverride',
+    'PlanDaysController.saveDay',
+    'PlanDaysController.saveOverride',
+    'PlanMirrorController.run',
+    'PlanNormsCommonController.apply',
+    'PlanNormsCommonController.preview',
+    'PlanNormsController.add',
+    'PlanNormsController.delete',
+    'PlanNormsController.importLegacy',
+    'PlansController.saveConfig',
+    'PlansController.saveTargets',
     'PortalViewController.saveView',
 ];
 
@@ -178,6 +189,7 @@ const VIEW_AS_OPEN_HANDLERS = [
     'DealMovementVitrinaController.getDeals',
     'DealMovementVitrinaController.getOverview',
     'KpiDigestTasksController.tasks',
+    'PlansController.getConfig',
     'PortalViewController.getView',
 ];
 

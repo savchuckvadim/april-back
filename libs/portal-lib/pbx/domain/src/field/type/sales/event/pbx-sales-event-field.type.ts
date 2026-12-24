@@ -1418,6 +1418,33 @@ export const PBX_SALES_EVENT_FIELDS = [
         isMultiple: false,
     },
     {
+        /*
+         * ИСТОЧНИК ПРОДАЖИ (21.12.2026) — не путать с `client_source` /
+         * `op_source_select` (откуда пришёл КЛИЕНТ, их читает конструктор).
+         * Код источника из каталога портала (`event_tags`, группа
+         * `sale_source`: ХО, заявка с сайта, семинар, Юрфорум…), который
+         * менеджер выбрал в отчёте о продаже. Пишет event-sales в основную
+         * сделку при продаже (и «Изменить признаки»), читает «Финансы →
+         * Продажи» (колонка, фильтр, Excel). В поле — КОД, не название:
+         * переименование источника в админке не ломает фильтр.
+         */
+        name: 'ОП Источник продажи',
+        appType: 'calling',
+        type: 'string',
+        items: [],
+        code: 'op_sale_source',
+        lead: '',
+        company: '',
+        deal: 'OP_SALE_SOURCE',
+        smart: '',
+        task: '',
+        app: 'calling',
+        order: 703,
+        is_rewrite: '',
+        isNeedUpdate: true,
+        isMultiple: false,
+    },
+    {
         name: 'Конкуренты договор до',
         appType: 'calling',
         type: 'date',
@@ -1756,6 +1783,81 @@ export const PBX_SALES_EVENT_FIELDS = [
         task: '',
         app: 'calling',
         order: 718,
+        is_rewrite: '',
+        isNeedUpdate: true,
+        isMultiple: false,
+    },
+    {
+        /*
+         * СЛЕД ПРОЗВОНА (gsr, Бот Манго, 21.12.2026): когда клиента в
+         * последний раз отправляли роботу автодозвона или перезапускали.
+         * Нужен владельцу портала для фильтров Битрикса («запущенные
+         * сегодня»): в режиме прозвона не создаётся ни задачи, ни сделки ХО,
+         * ни строки KPI — без этих полей по клиенту не осталось бы вообще
+         * никакого следа, кроме стадии сделки, а стадию отчёт «Звонков»
+         * может увести (её кода нет в каноне, см. группу настроек xo_start).
+         */
+        name: 'ОП Прозвон: дата запуска',
+        appType: 'xo',
+        type: 'datetime',
+        items: [],
+        code: 'op_pozvon_last_at',
+        lead: '',
+        company: 'OP_POZVON_LAST_AT',
+        deal: 'OP_POZVON_LAST_AT',
+        smart: '',
+        task: '',
+        app: 'calling',
+        order: 720,
+        is_rewrite: '',
+        isNeedUpdate: true,
+        isMultiple: false,
+    },
+    {
+        /*
+         * Сколько раз клиента отправляли в прозвон (отправка + перезапуски).
+         * По нему владелец фильтрует «звонили N раз и не дозвонились» —
+         * иначе настойчивость обзвона видно только в истории сделки.
+         * Лида у прозвона не бывает (робот звонит по компании и сделке),
+         * поэтому поля только компании и сделки.
+         */
+        name: 'ОП Прозвон: сколько раз',
+        appType: 'xo',
+        type: 'integer',
+        items: [],
+        code: 'op_pozvon_count',
+        lead: '',
+        company: 'OP_POZVON_COUNT',
+        deal: 'OP_POZVON_COUNT',
+        smart: '',
+        task: '',
+        app: 'calling',
+        order: 721,
+        is_rewrite: '',
+        isNeedUpdate: true,
+        isMultiple: false,
+    },
+    {
+        /*
+         * Метка подстраховки прозвона (23.12.2026): БП ставит её шагом
+         * «Изменение документа» ({=System:Now}) прямо перед вебхуком, прозвон
+         * стирает, когда отработал. Непустая метка старше 15 минут = запуск
+         * потерян, его досылает крон подстраховки прозвона. Одна метка, а не
+         * пара «в очереди / отправлен», как у ХО: непустое поле Битрикс
+         * фильтрует одним условием, а сравнить два поля между собой не умеет.
+         */
+        name: 'ОП Прозвон: поставлен в очередь',
+        appType: 'xo',
+        type: 'datetime',
+        items: [],
+        code: 'op_pozvon_queued_at',
+        lead: '',
+        company: 'OP_POZVON_QUEUED_AT',
+        deal: 'OP_POZVON_QUEUED_AT',
+        smart: '',
+        task: '',
+        app: 'calling',
+        order: 722,
         is_rewrite: '',
         isNeedUpdate: true,
         isMultiple: false,

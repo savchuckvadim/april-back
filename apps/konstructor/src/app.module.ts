@@ -2,7 +2,10 @@ import { Module } from '@nestjs/common';
 import { ScheduleModule } from '@nestjs/schedule';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 import { KonstructorInvoiceModule } from './modules/konstructor-invoice';
+import { KonstructorInvoiceApiModule } from './modules/konstructor-invoice-api';
+import { RequisitesLookupModule } from './modules/requisites-lookup';
 import { OnecExchangeModule } from './modules/onec-exchange/onec-exchange.module';
+import { AprilConnectHealthModule } from './modules/april-connect-health';
 import { VendorSettingsModule } from '@lib/portal-lib/store/vendor-settings/vendor-settings.module';
 import { ConfigModule } from '@nestjs/config';
 import { LoggerModule } from '@lib/logger';
@@ -93,15 +96,23 @@ import { DocumentTemplatePublicModule } from '@lib/portal-lib/konstructor/docume
         TelegramModule,
         HealthModule,
         // Кроны приложения: подстраховка сервисной сделки после поставки
-        // (supply/init-deal, konstructor-init-deal-rescue) и чистка
-        // протухшего app_cache (AppCacheService, app-cache-purge).
+        // (supply/init-deal, konstructor-init-deal-rescue), чистка
+        // протухшего app_cache (AppCacheService, app-cache-purge) и
+        // ежедневная проверка сервера оплат (konstructor-april-connect-health).
         ScheduleModule.forRoot(),
         // События приложения внутри процесса: генерация КП бросает «счета
         // выданы», журнал выданных счетов их слушает (konstructor-invoice).
         EventEmitterModule.forRoot(),
         KonstructorInvoiceModule,
+        // вкладка «Счета» конструктора: ручки konstructor/invoices/* (только
+        // здесь, не в admin: иначе контроллер попадёт в её Swagger)
+        KonstructorInvoiceApiModule,
+        // реквизиты клиента по ИНН и БИК (DaData): ручки konstructor/requisites/*
+        RequisitesLookupModule,
         // обмен с 1С бухгалтера: ручки onec/* и воркер оплат
         OnecExchangeModule,
+        // сервер ссылок на оплату (april-connect): проверка раз в день в 09:00 МСК
+        AprilConnectHealthModule,
         KonstructorModule,
         OfferWordModule,
         // Воркеры очередей КП и превью — только здесь, не в admin

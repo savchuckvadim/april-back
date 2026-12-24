@@ -710,6 +710,7 @@ model Portal {
   portalUsers                    PortalUser[]
   telegramBindings               TelegramBinding[]
   konstructorInvoices            KonstructorInvoice[]
+  konstructorInvoicePayLinks     KonstructorInvoicePayLink[]
   onecPayments                   OnecPayment[]
   onecPaymentAllocations         OnecPaymentAllocation[]
   onecCatalogItems               OnecCatalogItem[]
@@ -721,6 +722,8 @@ model Portal {
   kpiPlanNorms                   KpiPlanNorm[]
   kpiPlanDays                    KpiPlanDay[]
   kpiPlanOverrides               KpiPlanOverride[]
+  kpiTaskFacts                   KpiTaskFact[]
+  kpiTaskSync                    KpiTaskSync?
 
   @@index([client_id], map: "portals_client_id_foreign")
   @@map("portals")
@@ -752,7 +755,11 @@ model KonstructorInvoice {
   dealId         Int  @map("deal_id") @db.UnsignedInt
   /// Элемент смарта «Варианты комплекта», по которому выставлен счёт
   variantSmartId Int? @map("variant_smart_id") @db.UnsignedInt
+  /// Кто нажал «Выставить» (пользователь сессии портала)
   userId         Int? @map("user_id") @db.UnsignedInt
+  /// Менеджер, чьё имя в счёте: ответственный сделки (миграция 2026_12_23_140000).
+  /// Пусто у строк до неё и у старых фронтов: менеджером считается user_id
+  managerUserId  Int? @map("manager_user_id") @db.UnsignedInt
 
   /// Реквизиты поставщика (`rqs.id`): счётчик номеров считает по ним
   providerRqId BigInt  @map("provider_rq_id") @db.UnsignedBigInt
@@ -788,15 +795,23 @@ model KonstructorInvoice {
   /// Замороженный состав счёта (версия 1): набор с ценами, получатель, менеджер, поставка, договор
   snapshot      Json?
   fileUrl       String? @map("file_url") @db.VarChar(1000)
+  /// Id файла счёта на Диске Битрикса (миграция 2026_12_16_120000); пусто, если Диск его не вернул
+  diskFileId    BigInt? @map("disk_file_id") @db.UnsignedBigInt
 
   /// 'issued' | 'partial' | 'paid' | 'cancelled'; partial и paid считаются по распределениям оплат
   status  String    @default("issued") @db.VarChar(16)
   paidAt  DateTime? @map("paid_at") @db.DateTime(0)
   paidSum Decimal?  @map("paid_sum") @db.Decimal(15, 2)
 
-  portal      Portal                  @relation(fields: [portalId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "konstructor_invoices_portal_id_foreign")
+  /// Когда счёт аннулировали (status = 'cancelled'); у возвращённого в работу пусто
+  cancelledAt       DateTime? @map("cancelled_at") @db.DateTime(0)
+  /// Кто аннулировал: пользователь Битрикса
+  cancelledByUserId Int?      @map("cancelled_by_user_id") @db.UnsignedInt
+
+  portal      Portal                      @relation(fields: [portalId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "konstructor_invoices_portal_id_foreign")
   payments    OnecPayment[]
   allocations OnecPaymentAllocation[]
+  payLinks    KonstructorInvoicePayLink[]
 
   @@unique([providerRqId, number, fingerprint], map: "konstructor_invoices_rq_number_fingerprint_unique")
   @@index([portalId, number], map: "konstructor_invoices_portal_number_index")
@@ -804,6 +819,41 @@ model KonstructorInvoice {
   @@index([portalId, clientInn], map: "konstructor_invoices_portal_id_client_inn_index")
   @@index([portalId, dealId], map: "konstructor_invoices_portal_id_deal_id_index")
   @@map("konstructor_invoices")
+}
+
+/// Ссылка на оплату счёта физлица на сервере оплат (миграция 2026_12_21_120000).
+///
+/// Одна строка на версию счёта и сервис ссылок: повторный запрос того же
+/// счёта обновляет её (почта, ответ сервиса). external_id — id версии счёта
+/// в журнале: по нему сервис оплат возвращает ту же ссылку при повторе.
+model KonstructorInvoicePayLink {
+  id        String    @id @db.Char(36)
+  createdAt DateTime? @map("created_at") @db.Timestamp(0)
+  updatedAt DateTime? @map("updated_at") @db.Timestamp(0)
+
+  portalId  BigInt @map("portal_id") @db.UnsignedBigInt
+  invoiceId String @map("invoice_id") @db.Char(36)
+
+  /// Сервис ссылок: 'april_connect'
+  provider        String  @db.VarChar(32)
+  /// Организация на сервере оплат: 'april' | 'kavkaz' | 'ip'
+  siteKey         String  @map("site_key") @db.VarChar(16)
+  externalId      String  @map("external_id") @db.VarChar(128)
+  payUrl          String  @map("pay_url") @db.VarChar(1000)
+  qrUrl           String? @map("qr_url") @db.VarChar(1000)
+  /// 'pending' | 'paid' | 'unknown': то, что вернул сервис при выдаче
+  status          String  @default("pending") @db.VarChar(16)
+  customerEmail   String  @map("customer_email") @db.VarChar(254)
+  /// Сумма, на которую выдана ссылка (остаток у частично оплаченного счёта)
+  amount          Decimal @db.Decimal(15, 2)
+  createdByUserId Int?    @map("created_by_user_id") @db.UnsignedInt
+
+  portal  Portal             @relation(fields: [portalId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "konstructor_invoice_pay_links_portal_id_foreign")
+  invoice KonstructorInvoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "konstructor_invoice_pay_links_invoice_id_foreign")
+
+  @@unique([invoiceId, provider], map: "konstructor_invoice_pay_links_invoice_provider_unique")
+  @@index([portalId], map: "konstructor_invoice_pay_links_portal_id_foreign")
+  @@map("konstructor_invoice_pay_links")
 }
 
 /// Оплата или отмена оплаты, пришедшая из 1С (миграция 2026_12_05_120000).
@@ -1120,6 +1170,64 @@ model KpiPlanOverride {
 
   @@unique([portalId, userId, day, indicatorCode], map: "kpi_plan_overrides_portal_user_day_code_unique")
   @@map("kpi_plan_overrides")
+}
+
+/// Копия задач группы обзвона портала (миграция online
+/// 2026_12_18_130000_create_kpi_task_facts). Одна строка на задачу Битрикса;
+/// только номера, даты и статус — названий, описаний и привязок CRM нет.
+/// ВСЕ даты — UTC (момент времени), в отличие от kpi_event_facts.
+model KpiTaskFact {
+  id            String    @id @db.Char(36)
+  portalId      BigInt    @map("portal_id") @db.UnsignedBigInt
+  /// id задачи в Битриксе
+  taskId        BigInt    @map("task_id") @db.UnsignedBigInt
+  groupId       Int?      @map("group_id") @db.UnsignedInt
+  responsibleId Int?      @map("responsible_id") @db.UnsignedInt
+  /// REAL_STATUS задачи Битрикса (1..7; 4 и 5 — завершена)
+  status        Int       @db.UnsignedTinyInt
+  taskCreatedAt DateTime? @map("task_created_at") @db.DateTime(0)
+  deadlineAt    DateTime? @map("deadline_at") @db.DateTime(0)
+  closedAt      DateTime? @map("closed_at") @db.DateTime(0)
+  /// CHANGED_DATE Битрикса — по нему идёт дочитка
+  changedAt     DateTime? @map("changed_at") @db.DateTime(0)
+  syncedAt      DateTime? @map("synced_at") @db.Timestamp(0)
+
+  portal Portal @relation(fields: [portalId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "kpi_task_facts_portal_id_foreign")
+
+  @@unique([portalId, taskId], map: "kpi_task_facts_portal_task_unique")
+  @@index([portalId, responsibleId, deadlineAt], map: "kpi_task_facts_portal_user_deadline_index")
+  @@index([portalId, deadlineAt], map: "kpi_task_facts_portal_deadline_index")
+  @@index([portalId, closedAt], map: "kpi_task_facts_portal_closed_index")
+  @@map("kpi_task_facts")
+}
+
+/// Состояние загрузки задач портала (миграции 2026_12_18_130000 и
+/// 2026_12_23_100000_add_open_reloaded_at_to_kpi_task_sync): одна строка на
+/// портал — группа, курсор дочитки, отметки проходов, статус, ошибка.
+model KpiTaskSync {
+  id        String    @id @db.Char(36)
+  createdAt DateTime? @map("created_at") @db.Timestamp(0)
+  updatedAt DateTime? @map("updated_at") @db.Timestamp(0)
+
+  portalId        BigInt    @unique(map: "kpi_task_sync_portal_unique") @map("portal_id") @db.UnsignedBigInt
+  /// группа обзвона, для которой загружены задачи
+  groupId         Int?      @map("group_id") @db.UnsignedInt
+  /// до какого CHANGED_DATE дочитано (UTC)
+  cursorChangedAt DateTime? @map("cursor_changed_at") @db.DateTime(0)
+  /// конец последней удачной полной перечитки
+  fullLoadedAt    DateTime? @map("full_loaded_at") @db.Timestamp(0)
+  /// конец последней удачной ночной перечитки открытых задач
+  openReloadedAt  DateTime? @map("open_reloaded_at") @db.Timestamp(0)
+  /// конец последней удачной дочитки
+  deltaAt         DateTime? @map("delta_at") @db.Timestamp(0)
+  /// ok | error | loading
+  status          String    @db.VarChar(20)
+  rowsCount       Int       @default(0) @map("rows_count") @db.UnsignedInt
+  error           String?   @db.Text
+
+  portal Portal @relation(fields: [portalId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "kpi_task_sync_portal_id_foreign")
+
+  @@map("kpi_task_sync")
 }
 
 /// Членство учётной записи кабинета клиента (`users`) в портале (libs/cabinet):
@@ -2131,6 +2239,9 @@ model BxDocumentDeal {
 
   @@index([portalId, kind, isArchived], map: "bx_document_deals_kind_index")
   @@index([parentId], map: "bx_document_deals_parent_id_index")
+  // слепок и варианты сделки ищутся по (dealId, domain); индекс на проде
+  // с 21.12 — миграция online 2026_12_21_200000_add_deal_domain_index_to_bx_document_deals_table
+  @@index([dealId, domain], map: "bx_document_deals_deal_domain_index")
   @@map("bx_document_deals")
 }
 

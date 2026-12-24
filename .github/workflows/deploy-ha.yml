@@ -1,0 +1,121 @@
+name: Deploy HA nodes (manual)
+
+# Выкладка бэка на узлы отказоустойчивой схемы — отдельно от выкладки прода (deploy-monorepo.yml),
+# запускается только вручную. Ничего не собирает: берёт образы, которые уже собрала обычная
+# выкладка для указанного коммита, и обновляет узлы ПО ОДНОМУ. Узел не обновился — остановка:
+# остальные узлы остаются на прежней версии и продолжают работать.
+#
+# На узле работу делает infra/ha/node/deploy-back.sh; этот файл только кладёт на узел свежий
+# каталог infra и запускает скрипт.
+#
+# Секреты репозитория (адресов и ключей в репозитории нет — он публичный):
+#   HA_DEPLOY_SSH_KEY        закрытый ключ выкладки; открытый — в /root/.ssh/authorized_keys узлов
+#   HA_NODE1_HOST …3_HOST    адрес узла
+#   HA_NODE1_HOST_KEY …      строка known_hosts узла (ssh-keyscan -t ed25519 <адрес>) — без неё не подключаемся
+#
+# Не сделано: вывод узла из DNS на время обновления (появится вместе со сторожами). Сейчас клиенты,
+# попавшие на обновляемый узел, видят то же короткое обновление приложения, что и на нынешнем проде.
+
+on:
+    workflow_dispatch:
+        inputs:
+            tag:
+                description: 'Версия образов: полный sha коммита, для которого уже прошла обычная выкладка'
+                required: true
+            apps:
+                description: '"all" — все, что собраны для этого коммита (остальные остаются на своей версии), или приложения через пробел (напр. "admin event-sales")'
+                required: false
+                default: 'all'
+            nodes:
+                description: 'Узлы по порядку, через пробел'
+                required: false
+                default: 'node1 node2 node3'
+
+permissions:
+    contents: read
+
+# Одна выкладка на узлы за раз
+concurrency:
+    group: deploy-ha-nodes
+    cancel-in-progress: false
+
+jobs:
+    plan:
+        runs-on: ubuntu-latest
+        outputs:
+            nodes: ${{ steps.check.outputs.nodes }}
+        steps:
+            # Значения из формы запуска попадают в команды только через переменные окружения
+            - name: Проверить введённое
+              id: check
+              env:
+                  TAG: ${{ inputs.tag }}
+                  APPS: ${{ inputs.apps }}
+                  NODES: ${{ inputs.nodes }}
+              run: |
+                  set -euo pipefail
+                  [[ "$TAG" =~ ^[0-9a-f]{40}$ ]] || { echo "tag — полный sha коммита (40 знаков)"; exit 1; }
+                  [[ "$APPS" =~ ^[a-z0-9\ -]+$ ]] || { echo "apps — all или имена приложений через пробел"; exit 1; }
+                  [[ "$NODES" =~ ^(node[1-3]\ ?)+$ ]] || { echo "nodes — node1, node2, node3 через пробел"; exit 1; }
+                  echo "nodes=$(printf '%s\n' $NODES | jq -R . | jq -sc .)" >> "$GITHUB_OUTPUT"
+
+    deploy:
+        needs: plan
+        runs-on: ubuntu-latest
+        strategy:
+            # По одному узлу; первый же сбой отменяет остальные
+            max-parallel: 1
+            fail-fast: true
+            matrix:
+                node: ${{ fromJSON(needs.plan.outputs.nodes) }}
+        steps:
+            - uses: actions/checkout@v4
+              with:
+                  ref: ${{ inputs.tag }}
+
+            - name: Подключение к узлу
+              env:
+                  SSH_KEY: ${{ secrets.HA_DEPLOY_SSH_KEY }}
+                  HOST: ${{ secrets[format('HA_{0}_HOST', matrix.node)] }}
+                  HOST_KEY: ${{ secrets[format('HA_{0}_HOST_KEY', matrix.node)] }}
+                  NODE: ${{ matrix.node }}
+              run: |
+                  set -euo pipefail
+                  [ -n "$SSH_KEY" ] && [ -n "$HOST" ] && [ -n "$HOST_KEY" ] || { echo "нет секретов для $NODE"; exit 1; }
+                  install -d -m 700 ~/.ssh
+                  printf '%s\n' "$SSH_KEY" > ~/.ssh/ha_deploy && chmod 600 ~/.ssh/ha_deploy
+                  printf '%s\n' "$HOST_KEY" > ~/.ssh/known_hosts
+                  {
+                      echo "Host ha-node"
+                      echo "    HostName $HOST"
+                      echo "    User root"
+                      echo "    IdentityFile ~/.ssh/ha_deploy"
+                      echo "    IdentitiesOnly yes"
+                      echo "    StrictHostKeyChecking yes"
+                      echo "    ServerAliveInterval 30"
+                  } > ~/.ssh/config
+                  ssh ha-node 'hostname'
+
+            # Каталог infra заменяется целиком и разом; настройки узла (.env, ports.env, node.env) лежат рядом и не трогаются
+            - name: Файлы infra на узел
+              run: |
+                  set -euo pipefail
+                  git archive HEAD infra | ssh ha-node 'set -e
+                      cd /opt/april/back
+                      rm -rf infra.new && mkdir infra.new
+                      tar -x -C infra.new --strip-components=1
+                      rm -rf infra.old && { [ ! -d infra ] || mv infra infra.old; } && mv infra.new infra
+                      find infra -name "*.sh" -exec chmod +x {} +'
+
+            - name: Обновить приложения на узле
+              env:
+                  TAG: ${{ inputs.tag }}
+                  APPS: ${{ inputs.apps }}
+              run: |
+                  set -euo pipefail
+                  # Значения проверены в задании plan: только [0-9a-f] и [a-z0-9 -]
+                  ssh ha-node "bash /opt/april/back/infra/ha/node/deploy-back.sh $TAG $APPS"
+
+            - name: Убрать ключ
+              if: always()
+              run: rm -f ~/.ssh/ha_deploy

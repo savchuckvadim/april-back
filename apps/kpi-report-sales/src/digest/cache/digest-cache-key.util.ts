@@ -28,10 +28,20 @@ export const buildDigestPresentationsKey = (date: IsoDate): string =>
 
 /**
  * Снимок «просрочено сейчас» по выборке сотрудников (запрошенные и все
- * ответственные дня): от дня не зависит, короткий TTL.
+ * ответственные дня) на день портала: TTL у снимка 30 минут, и снятый около
+ * полуночи снимок не должен отдаваться дайджесту следующего дня.
  */
-export const buildDigestOverdueKey = (usersKey: string): string =>
-    `${V}:overdue:${usersKey}`;
+export const buildDigestOverdueKey = (
+    date: IsoDate,
+    usersKey: string,
+): string => `${V}:overdue:${date}:${usersKey}`;
+
+/**
+ * Снимок «просрочено сейчас» по ВСЕМУ ростеру отделов продаж портала (его
+ * собирает фоновое обновление; выборка человека берёт из него своих
+ * сотрудников). От дня не зависит: это «сейчас», TTL — часы.
+ */
+export const buildDigestOverdueRosterKey = (): string => `${V}:overdue-roster`;
 
 /** Партиция задач дня одного сотрудника (колонки рядом с «План CRM»). */
 export const buildDigestTasksKey = (date: IsoDate, userId: number): string =>
@@ -47,10 +57,36 @@ export const buildDigestTaskHistoryKey = (
     changedAt: number | null,
 ): string => `${V}:task-hist:${taskId}:${changedAt ?? 'none'}`;
 
+/**
+ * Название и привязки CRM задачи для списка за числом (задачи дня из базы —
+ * без текстов): только Redis, сутки; от дня не зависит.
+ */
+export const buildDigestTaskTextKey = (taskId: number): string =>
+    `${V}:task-text:${taskId}`;
+
+/**
+ * Товарные строки сделки (названия товаров): id и момент DATE_MODIFY (мс) —
+ * изменилась сделка — новый ключ; от дня не зависит.
+ */
+export const buildDigestProductRowsKey = (
+    dealId: number,
+    modifiedAt: number,
+): string => `${V}:ref-rows:${dealId}:${modifiedAt}`;
+
+/** Название компании (`co`), контакта (`c`) или лида (`l`); от дня не зависит. */
+export const buildDigestEntityTitleKey = (kind: string, id: number): string =>
+    `${V}:ref-title:${kind}:${id}`;
+
 /** Конверт результата по выборке сотрудников. */
 export const buildDigestResultKey = (date: IsoDate, usersKey: string): string =>
     `${V}:result:${date}:${usersKey}`;
 
+/**
+ * jobId генерации: точный запрос (портал, день, итоговый набор сотрудников)
+ * — одинаковые запросы Bull схлопывает в один расчёт. «Пересчитать» при
+ * идущей обычной задаче получает свою (хвост `:force` ставит
+ * ReportJobScheduler).
+ */
 export const buildDigestJobId = (
     domain: string,
     date: IsoDate,

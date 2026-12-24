@@ -18,7 +18,7 @@ export interface InvoiceSetSlot {
  * сборкой: номер, проверенный по журналу, совпадает с напечатанным.
  */
 export const selectInvoiceSets = (
-    dto: Pick<InvoiceBuildRequest, 'sets' | 'invoice'>,
+    dto: Pick<InvoiceBuildRequest, 'sets' | 'invoice' | 'alternativeIndexes'>,
 ): InvoiceSetSlot[] => {
     const slots: InvoiceSetSlot[] = [];
     if (dto.invoice?.needGeneralInvoice) {
@@ -28,9 +28,13 @@ export const selectInvoiceSets = (
     }
     const alternative = dto.sets.alternative ?? [];
     if (dto.invoice?.needManyInvoices && alternative.length > 0) {
-        alternative.forEach((_set, setIndex) =>
-            slots.push({ setKind: 'alternative', setIndex }),
-        );
+        const only = dto.alternativeIndexes
+            ? new Set(dto.alternativeIndexes)
+            : null;
+        alternative.forEach((_set, setIndex) => {
+            if (only && !only.has(setIndex)) return;
+            slots.push({ setKind: 'alternative', setIndex });
+        });
     }
     return slots;
 };

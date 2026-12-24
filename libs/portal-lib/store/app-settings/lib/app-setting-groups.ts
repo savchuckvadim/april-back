@@ -121,8 +121,9 @@ export const PORTAL_APP_SETTING_GROUPS = {
     portal_bitrix_limits: {
         title: 'Лимиты запросов к Битрикс24',
         description:
-            'Очередь запросов к порталу: тариф, доля для фоновых задач и ' +
-            'сколько ждать. Защищает портал от перегрузки нашими запросами.',
+            'Очередь запросов к порталу: тариф, доля для фоновых задач, ' +
+            'сколько ждать и тяжёлый фон по одному запросу. Защищает портал ' +
+            'от перегрузки нашими запросами.',
         links: [],
     },
     support_monitor: {
@@ -171,12 +172,32 @@ export const PORTAL_APP_SETTING_GROUPS = {
             'отчёта из Битрикса со счётом из хранилища.',
         links: [LINK.lists],
     },
+    kpi_sheet: {
+        title: 'KPI-отчёт: Google-таблица клиента',
+        description:
+            'Запись строк «дата × менеджер» на наш лист в Google-таблице ' +
+            'клиента: ночью за последние дни из хранилища показателей, по ' +
+            'желанию — сегодняшние строки каждый час. Листы клиента не ' +
+            'трогаются.',
+        links: [LINK.lists, LINK.callGroup],
+    },
+    kpi_task_store: {
+        title: 'KPI-отчёт: задачи группы обзвона в базе April',
+        description:
+            'Копия задач группы обзвона в базе April — только номера, сроки, ' +
+            'даты и статусы, без названий и описаний: просрочки отчёта и ' +
+            'задачи дайджеста считаются из неё, а не перебором задач ' +
+            'Битрикса при каждом открытии. Загрузка и полная перечитка — ' +
+            'ночью, днём — дочитка изменений.',
+        links: [LINK.callGroup, LINK.tasks],
+    },
     kpi_digest: {
         title: 'KPI-отчёт: дневной дайджест',
         description:
             'Что показывает дневной дайджест KPI-отчёта сверх событий ' +
             'списка: числа по задачам Битрикса группы обзвона рядом с ' +
-            '«План CRM».',
+            '«План CRM», и как часто сервер сам обновляет готовую копию ' +
+            'сегодняшнего дайджеста.',
         links: [LINK.callGroup, LINK.tasks],
     },
     kpi_call_view: {
@@ -317,8 +338,9 @@ export const PORTAL_APP_SETTING_GROUPS = {
         title: 'Признаки событий и тип клиента',
         description:
             'Признаки, которые менеджер отмечает в отчёте («Юрфорум» и ' +
-            'другие), и обязательный тип клиента: оба уходят в записи KPI и ' +
-            '«ОП История» для подколонок отчёта.',
+            'другие), источники продажи (признаки с типом «sale») и ' +
+            'обязательные тип клиента и источник: уходят в записи KPI и ' +
+            '«ОП История» для подколонок отчёта, источники — ещё и в сделку.',
         links: [LINK.lists, LINK.companyFields],
     },
     calls_checklists: {
@@ -383,6 +405,15 @@ export const PORTAL_APP_SETTING_GROUPS = {
             'задачу ему).',
         links: [LINK.dealFields],
     },
+    pozvon: {
+        title: 'Прозвон роботом',
+        description:
+            'Обзвон роботом автодозвона (gsr, «Бот Манго»): в какую стадию ' +
+            'вести сделку, чтобы робот начал звонить, через какую стадию ' +
+            'перезапускать его, каких клиентов не трогать и включена ли ' +
+            'подстраховка недошедших запусков.',
+        links: [LINK.dealFields],
+    },
     xo_rescue: {
         title: 'Подстраховка ХО',
         description:
@@ -401,10 +432,25 @@ export const PORTAL_APP_SETTING_GROUPS = {
         links: [],
     },
     onec_invoices: {
-        title: 'Счета и оплаты из 1С',
+        title: 'Счета: журнал, вкладка и оплаты из 1С',
         description:
-            'Журнал выданных счетов конструктора и приём оплат из 1С ' +
-            'бухгалтера: оплата находит сделку и комплект по номеру счёта.',
+            'Журнал выданных счетов конструктора, вкладка «Счета» и приём ' +
+            'оплат из 1С бухгалтера: оплата находит сделку и комплект по ' +
+            'номеру счёта.',
+        links: [],
+    },
+    requisites_lookup: {
+        title: 'Реквизиты клиента по ИНН и БИК (DaData)',
+        description:
+            'Автозаполнение формы реквизитов клиента в конструкторе: ' +
+            'организация или ИП по ИНН и банк по БИК из открытых реестров.',
+        links: [],
+    },
+    invoice_pay_link: {
+        title: 'Ссылка на оплату счёта (СБП, физлица)',
+        description:
+            'Кнопка «Ссылка на оплату» во вкладке «Счета» конструктора: ' +
+            'постоянная ссылка СБП для счетов физических лиц.',
         links: [],
     },
     init_deal_rescue: {
@@ -507,6 +553,8 @@ const GROUP_RULES: Record<EnumPortalAppCode, readonly GroupRule[]> = {
         { group: 'kpi_report_view', prefixes: ['report_view_'] },
         { group: 'kpi_plans', prefixes: ['report_plans_'] },
         { group: 'kpi_day_store', prefixes: ['report_day_store_'] },
+        { group: 'kpi_sheet', prefixes: ['report_sheet_'] },
+        { group: 'kpi_task_store', prefixes: ['report_task_store_'] },
         { group: 'kpi_digest', prefixes: ['digest_'] },
         { group: 'kpi_call_view', prefixes: ['call_view_'] },
         { group: 'data_import', prefixes: ['data_import_'] },
@@ -528,6 +576,8 @@ const GROUP_RULES: Record<EnumPortalAppCode, readonly GroupRule[]> = {
             prefixes: ['report_takeover_', 'xo_start_bot_'],
         },
         { group: 'base_deal', prefixes: ['base_deal_'] },
+        // Раньше общего xo_start_: первое совпавшее правило решает.
+        { group: 'pozvon', prefixes: ['xo_start_pozvon_'] },
         { group: 'xo_start', prefixes: ['xo_start_'] },
         { group: 'tmc_approval_rescue', prefixes: ['tmc_approval_rescue_'] },
         { group: 'lead_sla', prefixes: ['lead_intake_sla_'] },
@@ -567,6 +617,7 @@ const GROUP_RULES: Record<EnumPortalAppCode, readonly GroupRule[]> = {
             codes: [
                 'event_tags',
                 'require_client_type',
+                'require_sale_source',
                 'kpi_history_signs_enabled',
                 'taken_to_work_pause_days',
             ],
@@ -596,7 +647,13 @@ const GROUP_RULES: Record<EnumPortalAppCode, readonly GroupRule[]> = {
     [EnumPortalAppCode.konstructor]: [
         { group: 'konstructor_features', codes: ['zakupki_enabled'] },
         { group: 'init_deal_rescue', prefixes: ['init_deal_rescue_'] },
-        { group: 'onec_invoices', prefixes: ['onec_invoices_'] },
+        { group: 'requisites_lookup', prefixes: ['requisites_lookup_'] },
+        { group: 'invoice_pay_link', prefixes: ['invoice_pay_link_'] },
+        {
+            group: 'onec_invoices',
+            codes: ['konstructor_invoices_enabled'],
+            prefixes: ['onec_invoices_'],
+        },
     ],
     [EnumPortalAppCode.skap]: [{ group: 'skap_import', prefixes: [''] }],
 };

@@ -5,7 +5,10 @@ import {
     type CallContext,
 } from '@lib/core/call-context';
 import { SalesKpiReportQueueProcessor } from '../queue/kpi-report.processor';
-import { KPI_REPORT_WS_EVENTS } from '../constants/report-queue.const';
+import {
+    KPI_REPORT_CALL_SOURCES,
+    KPI_REPORT_WS_EVENTS,
+} from '../constants/report-queue.const';
 import type {
     CallingStatisticJob,
     ReportKpiJob,
@@ -65,6 +68,7 @@ const createProcessor = (recounting = false) => {
             }),
         ),
     };
+    const taskStore = { begin: jest.fn() };
     const processor = new SalesKpiReportQueueProcessor(
         ws as never,
         pbx as never,
@@ -73,6 +77,7 @@ const createProcessor = (recounting = false) => {
         dayStore as never,
         recounts as never,
         plans as never,
+        taskStore as never,
     );
     return {
         processor,
@@ -84,6 +89,7 @@ const createProcessor = (recounting = false) => {
         recounts,
         dayStoreChecks,
         dayStore,
+        taskStore,
     };
 };
 
@@ -257,7 +263,8 @@ describe('SalesKpiReportQueueProcessor (WS-события готовности)'
     });
 
     it('флаги вида отчёта из задачи уходят в use-case; без флагов — выключено', async () => {
-        const { processor, pbx, resultCache, dayStore } = createProcessor();
+        const { processor, pbx, resultCache, dayStore, taskStore } =
+            createProcessor();
         mockGenerateKpiReport.mockResolvedValue([]);
 
         await processor.handleReport(reportJob('2026-10-01', '2026-10-31'));
@@ -278,6 +285,7 @@ describe('SalesKpiReportQueueProcessor (WS-события готовности)'
                 clientTypeCommerceMerge: false,
             },
             dayStore,
+            taskStore,
         );
 
         const dueJob = reportJob('2026-10-01', '2026-10-31');
@@ -303,6 +311,7 @@ describe('SalesKpiReportQueueProcessor (WS-события готовности)'
                 clientTypeCommerceMerge: false,
             },
             dayStore,
+            taskStore,
         );
     });
 
@@ -357,7 +366,7 @@ describe('SalesKpiReportQueueProcessor (WS-события готовности)'
         expect(mockGenerateKpiReport).toHaveBeenCalledWith(
             expect.anything(),
             expect.any(Date),
-            { forceRefresh: true, dayStore: true },
+            { forceRefresh: true, dayStore: true, topUpWait: 'long' },
         );
         expect(dayStoreChecks.enqueueFromReport).not.toHaveBeenCalled();
     });
@@ -447,7 +456,7 @@ describe('SalesKpiReportQueueProcessor (WS-события готовности)'
 
         expect(mockCallingGet).toHaveBeenCalledWith(
             { domain: DOMAIN, filters: job.data.filters },
-            { forceRefresh: true, dayStore: false },
+            { forceRefresh: true, dayStore: false, topUpWait: 'long' },
         );
     });
 });
@@ -479,5 +488,40 @@ describe('SalesKpiReportQueueProcessor: класс вызовов Битрикс
             expect(context.callClass).toBe(CALL_CLASS.background);
             expect(context.requestTimeoutMs).toBeUndefined();
         }
+    });
+
+    it('отчёт и звонки подписаны источником и помечены «ждёт человек»', async () => {
+        const { processor } = createProcessor();
+        const seen: CallContext[] = [];
+        const record = () => {
+            seen.push({ ...getCallContext() });
+            return Promise.resolve([]);
+        };
+        mockGenerateKpiReport.mockImplementation(record);
+        mockCallingGet.mockImplementation(record);
+
+        await processor.handleReport(reportJob('2026-10-01', '2026-10-31'));
+        await processor.handleCallingStatistic(
+            callingJob('2026-10-01', '2026-10-31'),
+        );
+
+        expect(seen.map(context => context.source)).toEqual([
+            KPI_REPORT_CALL_SOURCES.report,
+            KPI_REPORT_CALL_SOURCES.calling,
+        ]);
+        for (const context of seen) {
+            expect(context.awaitedByPerson).toBe(true);
+            expect(context.source).not.toBe('unmarked');
+        }
+    });
+
+    it('соседняя работа вне задачи отчёта признака не получает', async () => {
+        const { processor } = createProcessor();
+        mockGenerateKpiReport.mockResolvedValue([]);
+
+        await processor.handleReport(reportJob('2026-10-01', '2026-10-31'));
+
+        expect(getCallContext().awaitedByPerson).toBeUndefined();
+        expect(getCallContext().source).toBe('unmarked');
     });
 });

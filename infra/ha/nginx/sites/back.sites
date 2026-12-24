@@ -1,0 +1,19 @@
+# Таблица сайтов: API бэка (монорепо). Формат и пометки — в ../README.md.
+# Порты — host-порты приложений из infra/compose/ports.env.example (поменяли там — поменяйте здесь).
+# Вид api отдаёт наружу только /socket.io/, /api/ и /docs/; всё остальное — 404.
+# На старом сервере корень отдавал 302 на старую страницу Vercel, здесь — 404.
+# У rq (RQ_HOST_PORT, 8342) и bitrix-app-client (BITRIX_APP_CLIENT_HOST_PORT, 8345) имён снаружи нет — строк нет.
+#
+# имя                            вид      порт   пометки
+api.back.april-app.ru            api      8334   body=150m          # BACK_HOST_PORT
+api.install.april-app.ru         api      8336   body=150m          # PBX_INSTALL_HOST_PORT
+api.kpi-sales.april-app.ru       api      8335   body=150m          # KPI_REPORT_SALES_HOST_PORT
+api.kpi-service.april-app.ru     api      8337   body=150m          # KPI_REPORT_SERVICE_HOST_PORT
+api.admin.april-app.ru           api      8338   body=150m          # ADMIN_HOST_PORT
+api.event-sales.april-app.ru     api      8339   body=150m          # EVENT_SALES_HOST_PORT
+api.event-service.april-app.ru   api      8340   body=150m          # EVENT_SERVICE_HOST_PORT
+api.konstructor.april-app.ru     api      8341   body=150m          # KONSTRUCTOR_HOST_PORT
+# pbx: наружу открыто всё; ws-long — как в прежнем конфиге, где /socket.io/ жил сутки
+api.pbx.april-app.ru             api-all  8343   body=500m timeout=300s ws-long   # PBX_HOST_PORT
+# bot: в прежнем конфиге таймауты были 60s
+api.bot.april-app.ru             api-all  8344   body=10m timeout=60s              # BOT_HOST_PORT

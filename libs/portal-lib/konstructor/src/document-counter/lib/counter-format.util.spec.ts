@@ -1,7 +1,10 @@
 import {
     fallbackDocumentNumber,
+    fallbackInvoiceNumber,
     formatDocumentNumber,
+    INVOICE_FALLBACK_BASE_MAX_LENGTH,
     nextCounterValue,
+    ONEC_DOCUMENT_NUMBER_MAX_LENGTH,
 } from './counter-format.util';
 
 interface FormatPivot {
@@ -119,6 +122,70 @@ describe('counter-format.util', () => {
             const result = fallbackDocumentNumber(5);
             expect(result).toMatch(/^5\d+-1\d+$/);
             jest.spyOn(Math, 'random').mockRestore();
+        });
+    });
+
+    describe('fallbackInvoiceNumber: запасной номер счёта под 1С', () => {
+        afterEach(() => jest.restoreAllMocks());
+
+        it('поле номера счёта 1С — 11 знаков, запасному номеру по умолчанию 9: место под «-9»', () => {
+            expect(ONEC_DOCUMENT_NUMBER_MAX_LENGTH).toBe(11);
+            expect(INVOICE_FALLBACK_BASE_MAX_LENGTH).toBe(9);
+        });
+
+        it('rqId через дефис, случайная часть на всё место: худший случай при rqId из 4 знаков', () => {
+            jest.spyOn(Math, 'random').mockReturnValue(0.999999);
+
+            // экран КП: число счетов неизвестно, «1234-9999-9» — 11
+            expect(fallbackInvoiceNumber(1234)).toBe('1234-9999');
+            // ручка «только счёт», один счёт: всё поле 1С
+            expect(fallbackInvoiceNumber(1234, 11)).toBe('1234-999999');
+            // до десяти счетов: место под «-9»
+            expect(fallbackInvoiceNumber(1234, 9)).toBe('1234-9999');
+        });
+
+        it('ведущие нули случайной части сохраняются, ширина не больше 6 цифр', () => {
+            jest.spyOn(Math, 'random').mockReturnValue(0.000042);
+
+            expect(fallbackInvoiceNumber(7, 11)).toBe('7-000042');
+            expect(fallbackInvoiceNumber(7)).toBe('7-000042');
+        });
+
+        it('номера разных реквизитов не склеиваются: «1-112…» и «11-12…» различимы', () => {
+            jest.spyOn(Math, 'random').mockReturnValue(0.1212);
+
+            expect(fallbackInvoiceNumber(1)).not.toBe(
+                fallbackInvoiceNumber(11),
+            );
+        });
+
+        it('rqId длиннее, чем позволяет место: его последние цифры', () => {
+            jest.spyOn(Math, 'random').mockReturnValue(0.999999);
+
+            expect(fallbackInvoiceNumber(1234567, 9)).toBe('234567-99');
+            expect(fallbackInvoiceNumber(9999, 3)).toBe('9999-999');
+        });
+
+        it('любой rqId и случайное: не длиннее места (не меньше 8), один дефис, без 9 цифр подряд', () => {
+            const rqIds = [
+                1, 9, 42, 99, 100, 999, 1000, 9999, 10000, 99999, 123456,
+                9999999, 123456789012,
+            ];
+            for (const random of [0, 0.5, 0.999999]) {
+                jest.spyOn(Math, 'random').mockReturnValue(random);
+                for (const rqId of rqIds) {
+                    for (const budget of [11, 9, 8, undefined]) {
+                        const result = fallbackInvoiceNumber(rqId, budget);
+                        expect(result.length).toBeLessThanOrEqual(budget ?? 9);
+                        expect(result.split('-')).toHaveLength(2);
+                        // 9 и больше цифр подряд поиск оплат считает реквизитами
+                        expect(result).not.toMatch(/\d{9}/);
+                        if (String(rqId).length + 3 <= (budget ?? 9)) {
+                            expect(result.startsWith(`${rqId}-`)).toBe(true);
+                        }
+                    }
+                }
+            }
         });
     });
 });

@@ -16,7 +16,23 @@ export const LEGAL_PARTY: DadataPartyData = {
         short_with_opf: 'ООО "МОТОРИКА"',
     },
     opf: { short: 'ООО' },
-    address: { value: 'г Москва, Волгоградский пр-кт, д 42 к 5, помещ 1Н' },
+    address: {
+        value: 'г Москва, Волгоградский пр-кт, д 42 к 5, помещ 1Н',
+        data: {
+            postal_code: '109316',
+            region_with_type: 'г Москва',
+            area_with_type: null,
+            city_with_type: 'г Москва',
+            settlement_with_type: null,
+            street_with_type: 'Волгоградский пр-кт',
+            house_type: 'д',
+            house: '42',
+            block_type: 'к',
+            block: '5',
+            flat_type: 'помещ',
+            flat: '1Н',
+        },
+    },
     management: {
         name: 'Давидюк Андрей Павлович',
         post: 'ГЕНЕРАЛЬНЫЙ ДИРЕКТОР',
@@ -52,11 +68,3 @@ export const BANK: DadataBankData = {
     address: { value: 'г Москва, ул Вавилова, д 19' },
     state: { status: 'ACTIVE' },
 };
-
-export const suggestions = <T>(...items: T[]) => ({
-    suggestions: items.map(data => ({
-        value: 'x',
-        unrestricted_value: 'x',
-        data,
-    })),
-});

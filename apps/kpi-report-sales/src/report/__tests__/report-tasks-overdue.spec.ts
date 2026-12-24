@@ -4,7 +4,6 @@ import type { IBitrixBatchResponseResult } from '@/modules/bitrix/core/interface
 import { IncompleteBatchError } from '../../shared/lib/batch-completeness.util';
 import {
     isReportTaskOverdue,
-    isReportTaskOverdueNow,
     reportTaskRowOf,
     type ReportTaskRow,
 } from '../lib/report-tasks-overdue.util';
@@ -76,13 +75,6 @@ describe('просрочка задачи', () => {
         expect(isReportTaskOverdue(task({ deadlineAt: null }), NOW)).toBe(
             false,
         );
-    });
-
-    it('«просрочено сейчас» — только открытые с прошедшим сроком', () => {
-        expect(isReportTaskOverdueNow(task({}), NOW)).toBe(true);
-        expect(
-            isReportTaskOverdueNow(task({ closed: true, closedAt: NOW }), NOW),
-        ).toBe(false);
     });
 });
 

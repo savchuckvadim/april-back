@@ -23,6 +23,8 @@ export const createInMemoryRedis = (): InMemoryRedis => {
     const calls = { get: 0, set: 0, del: 0 };
 
     const client = {
+        // как у подключённого ioredis: кэши с проверкой готовности идут в Redis
+        status: 'ready',
         get: (key: string): Promise<string | null> => {
             calls.get += 1;
             return Promise.resolve(store.get(key) ?? null);
@@ -36,8 +38,13 @@ export const createInMemoryRedis = (): InMemoryRedis => {
             value: string,
             _mode?: string,
             ttlSec?: number,
-        ): Promise<'OK'> => {
+            condition?: string,
+        ): Promise<'OK' | null> => {
             calls.set += 1;
+            // SET ... NX: ключ уже занят, запись не делается
+            if (condition === 'NX' && store.has(key)) {
+                return Promise.resolve(null);
+            }
             store.set(key, value);
             if (typeof ttlSec === 'number') ttlByKey.set(key, ttlSec);
             return Promise.resolve('OK');

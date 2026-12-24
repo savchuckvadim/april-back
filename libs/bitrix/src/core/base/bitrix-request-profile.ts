@@ -28,6 +28,23 @@ export interface BitrixRequestProfile {
     timeoutPauseMs: number;
     /** Пауза перед повтором, когда Битрикс ответил «занят» (503), мс. */
     busyPauseMs: number;
+    /**
+     * Сколько ВСЕГО попыток у сбоя 5xx («Internal server error» облака);
+     * не задано — столько же, сколько у остальных (`retries` + 1).
+     *
+     * Зачем отдельно (gsv, 21.12.2026): 500 Битрикс отдаёт всплесками по
+     * несколько минут, и двух попыток с паузой 10 с на такой всплеск не
+     * хватает — за сутки 25 запросов исчерпали попытки, из них 4 на ЗАПИСЬ.
+     * Прочие повторяемые сбои (таймаут, обрыв, лимит) лечатся быстро,
+     * им лишние попытки ни к чему.
+     */
+    transientRetries?: number;
+    /**
+     * Паузы перед повторами после 5xx, мс — по одной на повтор. Короче
+     * списка повторов — дальше берётся последняя. Не задано — `busyPauseMs`
+     * на каждый повтор.
+     */
+    transientPausesMs?: readonly number[];
     /** Пауза перед повтором при превышении лимита запросов, мс. */
     queryLimitPauseMs: number;
     /** Пауза перед повтором после обрыва соединения (socket hang up), мс. */
@@ -45,6 +62,13 @@ export const BITRIX_REQUEST_PROFILES: Record<
         busyPauseMs: 2_000,
         queryLimitPauseMs: 3_000,
         connectionResetPauseMs: 500,
+        /*
+         * Интерактиву лишние попытки ни к чему: менеджер ждёт ответа, а
+         * nginx рвёт запрос. Одна повторная, как и было, только пауза чуть
+         * больше — всплеск 500 за 2 секунды обычно не проходит.
+         */
+        transientRetries: 2,
+        transientPausesMs: [3_000],
     },
     [BITRIX_CALL_CLASS.background]: {
         timeoutMs: 300_000,
@@ -53,6 +77,13 @@ export const BITRIX_REQUEST_PROFILES: Record<
         busyPauseMs: 10_000,
         queryLimitPauseMs: 35_000,
         connectionResetPauseMs: 2_000,
+        /*
+         * Фону торопиться некуда, а всплеск 500 длится минутами: три
+         * попытки с растущими паузами перекрывают около полутора минут
+         * против прежних 10 секунд (gsv 21.12.2026 — 4 потерянных записи).
+         */
+        transientRetries: 4,
+        transientPausesMs: [10_000, 30_000, 60_000],
     },
 };
 
@@ -79,6 +110,41 @@ export const backgroundCooldownMs = (processingSec: number | null): number =>
     processingSec !== null && processingSec > HEAVY_BACKGROUND_PROCESSING_SEC
         ? Math.min(Math.round(processingSec * 1000), MAX_BACKGROUND_COOLDOWN_MS)
         : 0;
+
+/**
+ * Порог лимита времени метода, секунды: пока Битрикс отдаёт `operating`
+ * ниже, работе, которую ждёт человек, пауза после тяжёлого ответа не нужна.
+ * Лимит — 480 с за 10 минут на метод; порог — половина, до предела остаётся
+ * запас на всплеск (решение владельца 22.12.2026).
+ */
+export const AWAITED_COOLDOWN_OPERATING_SEC = 240;
+
+/** Что известно об ответе, чтобы решить, нужна ли пауза. */
+export interface BackgroundCooldownInput {
+    /** `time.processing` ответа, секунды. */
+    processingSec: number | null;
+    /** Самое большое `operating` ответа (по командам пачки), секунды. */
+    operatingSec: number | null;
+    /** Результат ждёт человек (`CallContext.awaitedByPerson`). */
+    awaitedByPerson: boolean;
+}
+
+/**
+ * Пауза после ответа на фоновый запрос. Прочей фоновой работе — как раньше
+ * (`backgroundCooldownMs`). Работе, которую ждёт человек, — только если
+ * Битрикс близок к лимиту времени метода (`operating` не ниже порога).
+ */
+export const backgroundPauseMs = ({
+    processingSec,
+    operatingSec,
+    awaitedByPerson,
+}: BackgroundCooldownInput): number => {
+    const cooldown = backgroundCooldownMs(processingSec);
+    if (!awaitedByPerson) return cooldown;
+    const nearLimit =
+        operatingSec !== null && operatingSec >= AWAITED_COOLDOWN_OPERATING_SEC;
+    return nearLimit ? cooldown : 0;
+};
 
 /**
  * Общий пул соединений с Битриксом — один на процесс.

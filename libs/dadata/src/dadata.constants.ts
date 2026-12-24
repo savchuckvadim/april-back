@@ -1,4 +1,8 @@
 /** Адреса и ограничения API DaData (suggestions API 4_1). */
+import {
+    DADATA_API_KEY_KEY,
+    DADATA_SECRET_KEY_KEY,
+} from '@lib/vendor-settings';
 
 export const DADATA_BASE_URL =
     'https://suggestions.dadata.ru/suggestions/api/4_1/rs';
@@ -12,10 +16,13 @@ export const DADATA_ENDPOINTS = {
 export type DadataEndpoint =
     (typeof DADATA_ENDPOINTS)[keyof typeof DADATA_ENDPOINTS];
 
-/** Ключи настроек вендора (админка → настройки, либо env с тем же именем). */
-export const DADATA_SETTING_KEYS = {
-    apiKey: 'DADATA_API_KEY',
-    secretKey: 'DADATA_SECRET_KEY',
+/**
+ * Ключи настроек вендора (админка → настройки, либо env с тем же именем).
+ * Значения живут в @lib/vendor-settings: единственный источник правды.
+ */
+export const DADATA_CREDENTIAL_KEYS = {
+    apiKey: DADATA_API_KEY_KEY,
+    secretKey: DADATA_SECRET_KEY_KEY,
 } as const;
 
 /** Тип организации в DaData: юрлицо или индивидуальный предприниматель. */
@@ -54,8 +61,18 @@ export const DADATA_BANK_STATUSES = {
 export type DadataBankStatus =
     (typeof DADATA_BANK_STATUSES)[keyof typeof DADATA_BANK_STATUSES];
 
-/** Таймаут запроса к DaData, мс. */
-export const DADATA_REQUEST_TIMEOUT_MS = 10_000;
+/** Таймаут одной попытки запроса к DaData, мс. */
+export const DADATA_REQUEST_TIMEOUT_MS = 4_000;
+
+/** Повторы: всего 3 попытки, общий бюджет на запрос ~11 с. */
+export const DADATA_RETRY_POLICY = {
+    maxAttempts: 3,
+    backoffMs: [300, 900],
+    retryAfterCapMs: 2_000,
+    attemptTimeoutMs: DADATA_REQUEST_TIMEOUT_MS,
+    budgetMs: 11_000,
+    minAttemptMs: 1_000,
+} as const;
 
 /** Сколько результатов просим по умолчанию (у DaData — 10, максимум 300). */
 export const DADATA_DEFAULT_COUNT = 10;

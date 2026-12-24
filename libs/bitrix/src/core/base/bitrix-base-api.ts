@@ -13,6 +13,7 @@ import {
 } from '../interface/bitrix-api-http.intterface';
 import { BitrixRateLimiterService } from '../rate-limit/bitrix-rate-limiter.service';
 import type { BitrixRateLimitOverrides } from '../rate-limit/bitrix-rate-limiter.config';
+import type { BitrixPortalLaneService } from '../lane/bitrix-portal-lane.service';
 
 export class BitrixBaseApi {
     private readonly core: BitrixCore;
@@ -28,6 +29,8 @@ export class BitrixBaseApi {
         authType: BxAuthType,
         rateLimiter: BitrixRateLimiterService,
         rateLimit?: BitrixRateLimitOverrides,
+        // Место фона портала (core/lane); включается настройкой портала.
+        lane?: BitrixPortalLaneService,
     ) {
         const http = axios.create({ timeout: 25000 });
         this.core = new BitrixCore(
@@ -38,6 +41,7 @@ export class BitrixBaseApi {
             apiKey,
             rateLimiter,
             rateLimit,
+            lane,
         );
         this.callApi = new CallApiService(this.core, http);
         this.batchApi = new BatchApiService(this.core, http);

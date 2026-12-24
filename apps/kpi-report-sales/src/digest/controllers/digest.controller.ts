@@ -1,19 +1,22 @@
 import { Body, Controller, HttpCode, Post } from '@nestjs/common';
 import { ApiBody, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { QueueDispatcherService } from '@/modules/queue/dispatch/queue-dispatcher.service';
-import { QueueNames } from '@/modules/queue/constants/queue-names.enum';
 import { JobNames } from '@/modules/queue/constants/job-names.enum';
-import { buildReportUsersKey, ReportResultCacheService } from '../../report';
+import type { IsoDate } from '../../shared/lib/month-segments.util';
+import {
+    buildReportUsersKey,
+    ReportJobScheduler,
+    ReportResultCacheService,
+} from '../../report';
 import { DigestPartitionCacheService } from '../cache/digest-partition-cache.service';
 import {
     buildDigestJobId,
+    buildDigestPresentationsKey,
     buildDigestRequestKey,
     buildDigestResultKey,
 } from '../cache/digest-cache-key.util';
 import {
     KPI_DIGEST_CACHE_APP,
-    KPI_DIGEST_JOB_ATTEMPTS,
-    KPI_DIGEST_JOB_BACKOFF_DELAY_MS,
+    KPI_DIGEST_JOB_OPTIONS,
     KPI_DIGEST_WS_EVENTS,
 } from '../constants/digest.const';
 import {
@@ -25,8 +28,20 @@ import {
     KpiDigestReportDto,
     KpiDigestResponseDto,
 } from '../dto/digest-response.dto';
+import { KPI_DIGEST_PARTIAL_STATUS } from '../constants/digest-progressive.const';
+import {
+    KPI_DIGEST_PRESENTATIONS_MODE,
+    type KpiDigestPresentationsMode,
+} from '../constants/digest-presentations-mode.const';
 import type { KpiDigestJob } from '../dto/digest.job.dto';
 import { digestDateOr400 } from '../lib/digest-date-request.util';
+import {
+    digestDeferredAsPending,
+    isDigestPresentationsBuiltSince,
+    isDigestPresentationsDeferred,
+    servesDigestPresentationsMode,
+} from '../lib/digest-presentations-mode.util';
+import type { DigestPresentationsPartition } from '../types/digest-presentations.type';
 
 /**
  * Дневной дайджест ОП — только режим очереди («кэш-синхронно + очередь при
@@ -37,7 +52,7 @@ import { digestDateOr400 } from '../lib/digest-date-request.util';
 @Controller('kpi-report/digest')
 export class KpiDigestController {
     constructor(
-        private readonly queue: QueueDispatcherService,
+        private readonly jobs: ReportJobScheduler,
         private readonly resultCache: ReportResultCacheService,
         private readonly partitionCache: DigestPartitionCacheService,
     ) {}
@@ -53,10 +68,24 @@ export class KpiDigestController {
             'звонки по подтипам), что запланировано на будущее, продажи и ' +
             'отказы, документы, фактические звонки и эфир по часам, записи с ' +
             'комментариями, сводка по всему порталу. Мгновенный ответ ' +
-            '{status: ready|queued|error}; готовый дайджест приходит ' +
+            '{status: ready|partial|queued|error}; готовый дайджест приходит ' +
             `WS-событием ${KPI_DIGEST_WS_EVENTS.DONE} на socketId либо ` +
-            'поллингом (повторный POST до status ready). Партиции дня ' +
-            'кэшируются: закрытый день — 30 дней, сегодня — 120 с.',
+            'поллингом (повторный POST до status ready). С progressive: ' +
+            'после основы (записи и план дня, звонки) и после задач — ' +
+            `промежуточный ответ (status partial, WS ${KPI_DIGEST_WS_EVENTS.PARTIAL}; ` +
+            'что ещё считается — data.sections), итог — как без флага; без ' +
+            'флага промежуточный конверт отдаётся как queued. С ' +
+            'presentations: onDemand презентации и продажи берутся только ' +
+            'готовыми из кэша (иначе data.sections.presentations = deferred); ' +
+            'такой итог запросу с now готовым не отдаётся — ставится расчёт ' +
+            'презентаций (с progressive — status partial), а запросу onDemand ' +
+            '— тоже нет, если презентации дня собраны позже него (расчёт, ' +
+            'они — из кэша). Исключение — WS: запрос с now, пришедший, пока ' +
+            'ждёт или идёт задача onDemand той же выборки, схлопывается в неё ' +
+            '(режим не входит в ключ задачи), и событие done может принести ' +
+            'итог с deferred — тогда повторить запрос с now. Партиции дня ' +
+            'кэшируются: закрытый день — 30 дней, сегодня — 120 с (при ' +
+            'фоновом обновлении — до конца дня).',
     })
     @ApiBody({ type: KpiDigestRequestDto })
     @ApiOkResponse({
@@ -73,7 +102,20 @@ export class KpiDigestController {
         const resultKey = buildDigestResultKey(date, usersKey);
         const requestKey = buildDigestRequestKey(date, usersKey);
 
-        if (dto.forceRefresh !== true) {
+        const forceRefresh = dto.forceRefresh === true;
+        const progressive = dto.progressive === true;
+        const presentations =
+            dto.presentations ?? KPI_DIGEST_PRESENTATIONS_MODE.now;
+        let partial: KpiDigestReportDto | null = null;
+        if (forceRefresh) {
+            // Повторный POST поллинга идёт уже без флага — без удаления он
+            // выдал бы прежний конверт за свежий (как у отчёта).
+            await this.resultCache.drop(
+                KPI_DIGEST_CACHE_APP,
+                dto.domain,
+                resultKey,
+            );
+        } else {
             const envelope =
                 await this.resultCache.getEnvelope<KpiDigestReportDto>(
                     KPI_DIGEST_CACHE_APP,
@@ -81,7 +123,20 @@ export class KpiDigestController {
                     resultKey,
                 );
             if (envelope?.status === 'ready') {
-                return { status: 'ready', data: envelope.data, requestKey };
+                if (
+                    await this.servesReady(
+                        dto.domain,
+                        date,
+                        envelope.data,
+                        presentations,
+                    )
+                ) {
+                    return { status: 'ready', data: envelope.data, requestKey };
+                }
+                // Итог без презентаций запросу `now` — не полный, запросу
+                // `onDemand` — устарел (они уже собраны): ставим расчёт
+                // (основа, задачи и готовые презентации — из кэша частей).
+                partial = digestDeferredAsPending(envelope.data);
             }
             if (envelope?.status === 'error') {
                 return {
@@ -89,6 +144,11 @@ export class KpiDigestController {
                     message: envelope.message,
                     requestKey,
                 };
+            }
+            // Промежуточный — не итог: расчёт ставится (идущую задачу Bull
+            // не удвоит, повисший конверт после выкладки досчитается).
+            if (envelope?.status === KPI_DIGEST_PARTIAL_STATUS) {
+                partial = envelope.data;
             }
         }
 
@@ -98,24 +158,63 @@ export class KpiDigestController {
             socketId: dto.socketId,
             requestKey,
             resultKey,
-            forceRefresh: dto.forceRefresh,
+            forceRefresh,
+            autoRefresh: dto.autoRefresh === true,
+            progressive,
+            presentations,
         };
-        await this.queue.dispatch(
-            QueueNames.SALES_KPI_REPORT,
-            JobNames.SALES_DIGEST_GENERATE,
-            jobData,
-            buildDigestJobId(dto.domain, date, usersKey),
-            {
-                attempts: KPI_DIGEST_JOB_ATTEMPTS,
-                backoff: {
-                    type: 'fixed' as const,
-                    delay: KPI_DIGEST_JOB_BACKOFF_DELAY_MS,
-                },
-                removeOnComplete: true,
-                removeOnFail: true,
-            },
-        );
+        // «Пересчитать» — как у отчёта (ReportJobScheduler): ждущая обычная
+        // задача удаляется, идущая обычная — отметка «идёт пересчёт» и своя
+        // задача `:force`; обычная, пока идёт пересчёт, не ставится.
+        await this.jobs.schedule({
+            name: JobNames.SALES_DIGEST_GENERATE,
+            app: KPI_DIGEST_CACHE_APP,
+            domain: dto.domain,
+            resultKey,
+            jobId: buildDigestJobId(dto.domain, date, usersKey),
+            data: jobData,
+            forceRefresh,
+            recountGuard: true,
+            options: KPI_DIGEST_JOB_OPTIONS,
+        });
+        // Без `progressive` (старый фронт) промежуточный — «ещё считается».
+        if (partial && progressive) {
+            return {
+                status: KPI_DIGEST_PARTIAL_STATUS,
+                data: partial,
+                requestKey,
+            };
+        }
         return { status: 'queued', requestKey };
+    }
+
+    /**
+     * Отдать ли готовый итог как есть: `now` — только с презентациями;
+     * `onDemand` — любой, кроме итога без них (`deferred`), если часть C
+     * дня собрана позже него (`isDigestPresentationsBuiltSince`): тогда —
+     * расчёт, она берётся из кэша. Сбой чтения кэша — итог как есть.
+     */
+    private async servesReady(
+        domain: string,
+        date: IsoDate,
+        report: KpiDigestReportDto,
+        mode: KpiDigestPresentationsMode,
+    ): Promise<boolean> {
+        if (!servesDigestPresentationsMode(report, mode)) return false;
+        if (
+            mode !== KPI_DIGEST_PRESENTATIONS_MODE.onDemand ||
+            !isDigestPresentationsDeferred(report)
+        ) {
+            return true;
+        }
+        try {
+            const partition = await this.partitionCache.get<
+                Pick<DigestPresentationsPartition, 'builtAt'>
+            >(domain, buildDigestPresentationsKey(date));
+            return !isDigestPresentationsBuiltSince(report, partition);
+        } catch {
+            return true;
+        }
     }
 
     @Post('cache/reset')

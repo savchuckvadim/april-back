@@ -47,12 +47,30 @@ export class ComplectPrismaRepository implements ComplectRepository {
         complect: Partial<ComplectEntity>,
     ): Promise<ComplectEntity | null> {
         try {
-            const { id, ...data } = complect;
+            // только колонки таблицы: в сущность приходят и чужие поля формы
+            // (например infoblockIds — состав пишется отдельной ручкой), а
+            // Prisma отвергает неизвестное поле, и обновление молча не шло
+            const { id } = complect;
             const result = await this.prisma.complects.update({
                 where: { id: BigInt(id!) },
                 data: {
-                    ...data,
-                    abs: data.abs ? parseFloat(data.abs) : undefined,
+                    name: complect.name,
+                    fullName: complect.fullName,
+                    shortName: complect.shortName,
+                    description: complect.description,
+                    code: complect.code,
+                    type: complect.type,
+                    color: complect.color,
+                    weight: complect.weight,
+                    abs: complect.abs ? parseFloat(complect.abs) : undefined,
+                    number: complect.number,
+                    productType: complect.productType,
+                    withABS: complect.withABS,
+                    withConsalting: complect.withConsalting,
+                    withServices: complect.withServices,
+                    withLt: complect.withLt,
+                    isChanging: complect.isChanging,
+                    withDefault: complect.withDefault,
                 },
             });
             return createComplectEntityFromPrisma(result);

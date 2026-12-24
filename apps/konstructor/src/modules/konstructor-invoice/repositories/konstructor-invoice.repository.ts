@@ -2,12 +2,16 @@ import { PageSlice, PageWindow } from '@lib/shared';
 import {
     AllocationRelease,
     InvoiceAllocation,
+    InvoiceActionResult,
     InvoiceAllocationInput,
     InvoiceFilter,
     InvoicePaymentChange,
+    InvoicePaymentFootprint,
     InvoiceStatus,
     IssuedInvoice,
     IssuedInvoiceInput,
+    IssuedNumberQuery,
+    IssuedNumberRow,
     JournalWriteResult,
 } from '../type/konstructor-invoice.type';
 
@@ -23,9 +27,12 @@ export abstract class KonstructorInvoiceRepository {
      * Записать выданный счёт как версию номера. Ключ версии — «реквизиты +
      * номер + отпечаток состава». Тот же состав — та же строка (обновляются
      * файл и время), другой состав под тем же номером — новая строка
-     * `version = max + 1`, прежние версии получают `superseded_at`. Строки
-     * до 14.12 без отпечатка сравниваются по отпечатку, посчитанному из
-     * их полей, и получают его при совпадении.
+     * `version = max + 1`, прежние версии этой же сделки получают
+     * `superseded_at`. Номер уже выдан по другой сделке: её версии не
+     * трогаются, исход `conflict` (новая строка) или `taken` (тот же состав:
+     * строка другой сделки не переносится, счёт не записан). Строки до 14.12
+     * без отпечатка сравниваются по отпечатку, посчитанному из их полей, и
+     * получают его при совпадении.
      */
     abstract saveIssued(
         input: IssuedInvoiceInput & { readonly fingerprint: string },
@@ -51,6 +58,34 @@ export abstract class KonstructorInvoiceRepository {
         portalId: number,
         number: string,
         providerInn?: string | null,
+    ): Promise<IssuedInvoice[]>;
+
+    /**
+     * Номера неаннулированных счетов портала, в которых есть хотя бы одна
+     * подстрока `query.digits` или которые равны одному из `query.exact`.
+     * Только номер и ИНН организации, без повторов (GROUP BY): дальше номера
+     * сравнивает вызывающий. Один запрос.
+     */
+    abstract findIssuedNumbers(
+        portalId: number,
+        query: IssuedNumberQuery,
+    ): Promise<IssuedNumberRow[]>;
+
+    /**
+     * Все версии счетов портала с одним из номеров (разные написания одного
+     * номера, номера страницы админки). `providerInn` сужает до поставщика.
+     * Один запрос.
+     */
+    abstract findByNumbers(
+        portalId: number,
+        numbers: readonly string[],
+        providerInn?: string | null,
+    ): Promise<IssuedInvoice[]>;
+
+    /** Неоплаченные и частично оплаченные счета нескольких клиентов: один запрос. */
+    abstract findOpenByClientInns(
+        portalId: number,
+        clientInns: readonly string[],
     ): Promise<IssuedInvoice[]>;
 
     /**
@@ -113,7 +148,52 @@ export abstract class KonstructorInvoiceRepository {
         operationId: string,
     ): Promise<InvoiceAllocation[]>;
 
-    abstract markCancelled(id: string): Promise<IssuedInvoice | null>;
+    /**
+     * Счета сделки, свежие первыми, все версии; `variantSmartId` сужает до
+     * одного варианта комплекта. Один запрос к базе.
+     */
+    abstract findByDeal(
+        portalId: number,
+        dealId: number,
+        variantSmartId?: number | null,
+    ): Promise<IssuedInvoice[]>;
+
+    /**
+     * Следы оплат по счетам: активные доли платежей 1С (`released_at` пуст) и
+     * любая история (доли в том числе снятые, операции `onec_payments` со
+     * ссылкой на счёт). Фиксированное число запросов на все счета.
+     */
+    abstract findPaymentFootprint(
+        invoiceIds: readonly string[],
+    ): Promise<InvoicePaymentFootprint>;
+
+    /**
+     * Аннулировать счёт: статус `cancelled`, время и автор. Проверка и
+     * запись в одной транзакции. Отказ — при оплате, активных долях и уже
+     * аннулированном счёте.
+     */
+    abstract cancel(
+        id: string,
+        userId: number | null,
+    ): Promise<InvoiceActionResult>;
+
+    /** Вернуть аннулированный счёт в `issued`, очистив `cancelled_*`. */
+    abstract restore(id: string): Promise<InvoiceActionResult>;
+
+    /**
+     * Удалить строку журнала совсем. Только аннулированный счёт без активных
+     * долей; доли платежей удаляются каскадом, оплаты 1С остаются без счёта.
+     * В ответе удалённый счёт (до удаления).
+     */
+    abstract remove(id: string): Promise<InvoiceActionResult>;
+
+    /**
+     * Какие из счетов имеют выданную ссылку на оплату (таблица
+     * `konstructor_invoice_pay_links`). Один запрос на все счета.
+     */
+    abstract findPayLinkedIds(
+        invoiceIds: readonly string[],
+    ): Promise<Set<string>>;
 
     /** Временная ручка backfill: записать отпечаток строке без него. */
     abstract setFingerprint(id: string, fingerprint: string): Promise<void>;

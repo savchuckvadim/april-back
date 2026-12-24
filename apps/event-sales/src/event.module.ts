@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ColdHookModule } from './cold-hook/hook.module';
 import { ColdHookV2Module } from './cold-hook-v2/hook.module';
 import { XoDispatchRescueModule } from './shared/xo-dispatch/xo-dispatch-rescue.module';
+import { PozvonModule } from './pozvon/pozvon.module';
 import { LeadHookModule } from './lead-hook/lead-hook.module';
 import { EventReportModule } from './event-report/event-report.module';
 import { EventReportDeferredModule } from './event-report-deferred/event-report-deferred.module';
@@ -21,6 +22,9 @@ import { PresentationFlowModule } from './presentation-flow/presentation-flow.mo
         // Подстраховка ХО: крон досылает холодный звонок, который не
         // доехал по компании или сделке (хук упал). Контроллеров нет.
         XoDispatchRescueModule,
+        // Прозвон роботом автодозвона (gsr): свои ручки, окно, очереди и
+        // подстраховка — отдельно от холодного обзвона, удаляется целиком.
+        PozvonModule,
         LeadHookModule,
         EventReportModule,
         // Досылка хвоста прямого исполнения отчёта (POST /flow/deferred):

@@ -61,6 +61,23 @@ const setup = (on: boolean, counts: Map<number, typeof COUNTS> | null) => {
 };
 
 describe('CallingStatisticUseCase: режим хранилища показателей по дням', () => {
+    it('срок ожидания дочитки из задачи очереди доходит до запроса к хранилищу; без него — не задан (коротко)', async () => {
+        const { api, cache, store } = setup(true, new Map([[1, COUNTS]]));
+        const useCase = new CallingStatisticUseCase(
+            api as never,
+            cache as never,
+            store,
+        );
+        await useCase.get(dto(), { topUpWait: 'long' });
+        await useCase.get(dto());
+        const [withWait, without] = store.callCounts.mock.calls as unknown as [
+            [{ topUpWait?: string }],
+            [{ topUpWait?: string }],
+        ];
+        expect(withWait[0].topUpWait).toBe('long');
+        expect(without[0].topUpWait).toBeUndefined();
+    });
+
     it('on и дни готовы — бакеты из часов хранилища той же формы, батча нет; ключ ds, TTL буфера', async () => {
         const { api, cache, store } = setup(true, new Map([[1, COUNTS]]));
         const result = await new CallingStatisticUseCase(

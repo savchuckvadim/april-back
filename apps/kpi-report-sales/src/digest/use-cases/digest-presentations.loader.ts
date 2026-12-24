@@ -4,87 +4,132 @@ import {
     KPI_DIGEST_DEALS_CAP,
 } from '../constants/digest.const';
 import type {
-    KpiDigestEntityRefDto,
     KpiDigestPresentationDto,
     KpiDigestSaleDto,
 } from '../dto/digest-presentations.dto';
-import { chunk, runBatch, type BatchCommand } from '../lib/digest-batch.util';
+import { countingApi } from '../lib/digest-api-counter.util';
 import {
+    loadCursorLists,
+    loadCursorListsWith,
+    type CursorListQuery,
+    type CursorListResult,
+} from '../lib/digest-cursor-lists.util';
+import {
+    dealText,
     digestDealSelect,
     type DigestDealFields,
 } from '../lib/digest-deal-fields.util';
+import type {
+    ListElementRow,
+    ListElementsApi,
+} from '../lib/digest-page-loader';
 import {
     detectUfSkewHours,
-    linkedDealId,
     mapPresentationDeal,
     mapSaleDeal,
 } from '../lib/digest-presentation.mapper';
-import { firstScalar, scalarsOf } from '../lib/digest-record.mapper';
 import {
-    loadDeals,
-    type ListElementRow,
-    type ListElementsApi,
-} from '../lib/digest-page-loader';
-import { dayBounds } from '../lib/digest-period.util';
-import type { DigestPresentationsPartition } from '../types/digest-presentations.type';
+    presentationDayFilters,
+    salesDayFilter,
+} from '../lib/digest-presentation-filters.util';
+import {
+    modifiedAtOf,
+    type DigestRefsCache,
+} from '../lib/digest-refs-cache.util';
+import {
+    applySalePresentations,
+    salePresentationQueries,
+} from '../lib/digest-sale-presentations.util';
+import type {
+    DigestPresentationsPartition,
+    DigestPresentationsStats,
+} from '../types/digest-presentations.type';
+import { DigestPresentationRefsLoader } from './digest-presentation-refs.loader';
+import { DigestProductRowsLoader } from './digest-product-rows.loader';
 
-/** Команд в одном списочном запросе по ID (лимит страницы Битрикса). */
-const IDS_PER_CALL = 50;
-/** Значений связи в одном фильтре to_base_sales (ID и D_ID на каждую сделку). */
-const BASE_IDS_PER_FILTER = 25;
-/** Не больше стольких сделок за день читаем товарные строки. */
-const PRODUCT_ROWS_CAP = 200;
+const DEAL_LIST_METHOD = 'crm.deal.list';
+const PRES_LIST_KEY = 'pres';
+const SALES_LIST_KEY = 'sales';
 
-interface BaseDealInfo {
-    title: string;
-    opportunity: number;
-    complectName: string | null;
+const WARNINGS = {
+    NO_PRES_FUNNEL:
+        'Воронка «ОП Презентации» не настроена на портале — презентации дня недоступны.',
+    NO_BASE_FUNNEL:
+        'Воронка «ОП Основная» не настроена — продажи дня недоступны.',
+} as const;
+
+/** Кэш справочников и режим сборки презентаций дня. */
+export interface DigestPresentationsOptions {
+    /** Кэш справочников (товарные строки, названия); нет — без кэша. */
+    refs?: DigestRefsCache;
+    /** «Пересчитать»: кэш справочников не читать (запись — всегда). */
+    force?: boolean;
+    /** День закрыт: товарные строки можно брать из кэша по DATE_MODIFY. */
+    closedDay?: boolean;
 }
 
 /**
  * Презентации и продажи дня по всему порталу.
  *
- * Сделки «ОП Презентации» попадают в день по любой из дат: назначена на
- * день (next_pres_plan_date), проведена (last_pres_done_date), создана,
- * сменила стадию (MOVED_TIME). OR в фильтре crm.deal.list нет — четыре
- * выборки, объединение по ID. Комплект и сумма — с самой сделки
- * презентации, иначе с основной сделки (to_base_sales): конструктор пишет
- * их туда, где его открыли.
+ * Сделки «ОП Презентации» попадают в день по любой из дат (назначена,
+ * проведена, создана, сменила стадию — до четырёх выборок,
+ * `presentationDayFilters`), объединение по ID; комплект и сумма — с самой
+ * сделки презентации, иначе с основной (to_base_sales). Продажи дня —
+ * выигранные в день сделки «ОП Основная» и их презентации.
  *
+ * Обращения к Битриксу (21.12, пачки объединены 23.12): списки — без
+ * подсчёта total, курсором `>ID` (`loadCursorLists`), первые страницы всех
+ * выборок и продаж — одной пачкой, дальше — только полные. Затем ОДНА
+ * пачка: презентации продаж, основные сделки и названия
+ * (`DigestPresentationRefsLoader`), товарные строки сделок из списков дня
+ * (`DigestProductRowsLoader`: все возможные владельцы — чьи показывать,
+ * решается после пачки; кэш по DATE_MODIFY читается только у закрытого
+ * дня) — все они зависят только от первой пачки. Строки основных сделок не
+ * из списков — после неё и только у настоящих владельцев (удалённая
+ * основная — ACCESS_DENIED у строк). «Пересчитать» кэш справочников не
+ * читает. Числа те же, что у прежнего пути (тест на эталоне). Замер —
+ * `stats`: обращения к Битриксу и взятое из кэша.
  * НЕ Injectable: держит bitrix-api домена (правило CLAUDE.md).
  */
 export class DigestPresentationsLoader {
+    private readonly api: ListElementsApi;
+    private readonly counter: { requests: number };
     private ufShiftHours = 0;
+    /** Замер последней сборки. */
+    readonly stats: DigestPresentationsStats = { requests: 0, cached: 0 };
 
     constructor(
-        private readonly api: ListElementsApi,
+        api: ListElementsApi,
         private readonly fields: DigestDealFields,
-    ) {}
+        private readonly options: DigestPresentationsOptions = {},
+    ) {
+        const counted = countingApi(api);
+        this.api = counted.api;
+        this.counter = counted.counter;
+    }
 
     async load(date: IsoDate): Promise<DigestPresentationsPartition> {
         const builtAt = new Date().toISOString();
         const warnings: string[] = [];
         if (!this.fields.presCategoryId) {
-            warnings.push(
-                'Воронка «ОП Презентации» не настроена на портале — презентации дня недоступны.',
-            );
+            warnings.push(WARNINGS.NO_PRES_FUNNEL);
         }
-
-        const pres = this.fields.presCategoryId
-            ? await this.loadDayPresentations(date)
-            : { items: [] as KpiDigestPresentationDto[], truncated: false };
-        const sales = this.fields.baseCategoryId
-            ? await this.loadDaySales(date)
-            : { sales: [] as KpiDigestSaleDto[], truncated: false };
+        const lists = await this.loadDayLists(date);
+        const pres = this.presentationsOf(lists, date);
+        const modifiedAt = new Map<number, number>();
+        remember(modifiedAt, pres.rows);
+        const sales = this.salesOf(lists, modifiedAt);
         if (!this.fields.baseCategoryId) {
-            warnings.push(
-                'Воронка «ОП Основная» не настроена — продажи дня недоступны.',
-            );
+            warnings.push(WARNINGS.NO_BASE_FUNNEL);
         }
-
-        await this.fillBaseDeals(pres.items, sales.sales);
-        await this.fillProductRows(pres.items, sales.sales);
-        await this.fillEntityTitles(pres.items, sales.sales);
+        const stats = await this.fillDetails(
+            pres.items,
+            sales.sales,
+            modifiedAt,
+            date,
+        );
+        this.stats.requests = this.counter.requests;
+        this.stats.cached = stats.cached;
 
         return {
             date,
@@ -96,58 +141,111 @@ export class DigestPresentationsLoader {
         };
     }
 
-    // -----------------------------------------------------------------
-    // Презентации дня
-    // -----------------------------------------------------------------
-
-    private async loadDayPresentations(
+    /**
+     * Одна пачка после списков: презентации продаж, основные сделки и
+     * названия, товарные строки сделок из списков (всё зависит только от
+     * списков). Затем — основные сделки (комплект и сумма), и только после
+     * них — чьи товарные строки показывать, как раньше (строки основных не
+     * из списков — дочиткой после пачки).
+     */
+    private async fillDetails(
+        items: KpiDigestPresentationDto[],
+        sales: KpiDigestSaleDto[],
+        modifiedAt: Map<number, number>,
         date: IsoDate,
-    ): Promise<{ items: KpiDigestPresentationDto[]; truncated: boolean }> {
-        const { uf } = this.fields;
-        const bounds = dayBounds(date);
-        const ufFrom = `${bounds.bitrixFrom} 00:00:00`;
-        const ufTo = `${bounds.bitrixTo} 00:00:00`;
-        const isoFrom = `${date}T00:00:00`;
-        const isoTo = `${bounds.nextDate}T00:00:00`;
+    ): Promise<{ cached: number }> {
+        const { refs: cache, force = false, closedDay = false } = this.options;
+        // «Пересчитать» кэш справочников не читает (запись остаётся).
+        const refs = new DigestPresentationRefsLoader(
+            this.fields,
+            cache,
+            !force,
+        );
+        // Товарные строки из кэша — только у закрытого дня: что DATE_MODIFY
+        // сделки меняется при правке её товаров, на Битриксе не проверено.
+        const rows = new DigestProductRowsLoader(
+            this.api,
+            cache,
+            !force && closedDay,
+        );
+        const salePres = salePresentationQueries(this.fields, sales);
+        const extra = [
+            ...(await refs.prepare(items, sales, modifiedAt)),
+            ...(await rows.prepare(items, sales, modifiedAt)),
+        ];
+        const batch = await loadCursorListsWith(
+            this.api,
+            salePres,
+            extra,
+            `${KPI_DIGEST_BATCH_CONTEXT}: презентации продаж, основные сделки, названия и товары ${date}`,
+        );
+        applySalePresentations(
+            this.fields,
+            sales,
+            salePres,
+            batch.lists,
+            date,
+            this.ufShiftHours,
+        );
+        await refs.apply(items, sales, batch.extra);
+        await rows.finish(items, sales, batch.extra, modifiedAt);
+        return { cached: refs.cached + rows.cached };
+    }
 
-        const filters: Record<string, unknown>[] = [];
-        if (uf.nextPresPlanDate) {
-            filters.push({
-                [`>=${uf.nextPresPlanDate}`]: ufFrom,
-                [`<${uf.nextPresPlanDate}`]: ufTo,
+    /** Выборки презентаций дня и продажи дня — одной пачкой первых страниц. */
+    private loadDayLists(
+        date: IsoDate,
+    ): Promise<Map<string, CursorListResult>> {
+        const select = digestDealSelect(this.fields);
+        const queries: CursorListQuery[] = presentationDayFilters(
+            this.fields,
+            date,
+        ).map((filter, index) => ({
+            key: `${PRES_LIST_KEY}${index}`,
+            method: DEAL_LIST_METHOD,
+            filter,
+            select,
+            cap: KPI_DIGEST_DEALS_CAP,
+        }));
+        const salesFilter = salesDayFilter(this.fields, date);
+        if (salesFilter) {
+            queries.push({
+                key: SALES_LIST_KEY,
+                method: DEAL_LIST_METHOD,
+                filter: salesFilter,
+                select,
+                cap: KPI_DIGEST_DEALS_CAP,
             });
         }
-        if (uf.lastPresDoneDate) {
-            filters.push({
-                [`>=${uf.lastPresDoneDate}`]: ufFrom,
-                [`<${uf.lastPresDoneDate}`]: ufTo,
-            });
-        }
-        filters.push({ '>=DATE_CREATE': isoFrom, '<DATE_CREATE': isoTo });
-        filters.push({ '>=MOVED_TIME': isoFrom, '<MOVED_TIME': isoTo });
+        return loadCursorLists(
+            this.api,
+            queries,
+            `${KPI_DIGEST_BATCH_CONTEXT}: презентации и продажи ${date}`,
+        );
+    }
 
+    /** Презентации дня: объединение выборок по ID, отсев чужой воронки. */
+    private presentationsOf(
+        lists: ReadonlyMap<string, CursorListResult>,
+        date: IsoDate,
+    ): {
+        items: KpiDigestPresentationDto[];
+        rows: ListElementRow[];
+        truncated: boolean;
+    } {
         const rows = new Map<number, ListElementRow>();
         let truncated = false;
-        for (const [index, filter] of filters.entries()) {
-            const result = await loadDeals(
-                this.api,
-                { CATEGORY_ID: this.fields.presCategoryId, ...filter },
-                digestDealSelect(this.fields),
-                KPI_DIGEST_DEALS_CAP,
-                `${KPI_DIGEST_BATCH_CONTEXT}: презентации ${date} (${index + 1})`,
-            );
+        for (const [key, result] of lists) {
+            if (!key.startsWith(PRES_LIST_KEY)) continue;
             truncated = truncated || result.truncated;
             for (const row of result.rows) {
                 // Битрикс молча игнорирует фильтр по неустановленному полю —
                 // повторная проверка воронки отсекает чужие сделки.
-                if (
-                    String(row.CATEGORY_ID ?? '') !== this.fields.presCategoryId
-                )
+                if (dealText(row.CATEGORY_ID) !== this.fields.presCategoryId)
                     continue;
                 rows.set(Number(row.ID), row);
             }
         }
-
         // UF-даты пишутся стенным временем портала — выравниваем их к поясу
         // системных дат, записей KPI и звонков (одна шкала часов в дайджесте).
         this.ufShiftHours = -detectUfSkewHours([...rows.values()], this.fields);
@@ -156,304 +254,34 @@ export class DigestPresentationsLoader {
                 mapPresentationDeal(row, this.fields, date, this.ufShiftHours),
             )
             .filter(item => item.dealId > 0 && item.dayStatus !== 'other');
-        return { items, truncated };
+        return { items, rows: [...rows.values()], truncated };
     }
 
-    // -----------------------------------------------------------------
-    // Продажи дня и их презентации
-    // -----------------------------------------------------------------
-
-    private async loadDaySales(
-        date: IsoDate,
-    ): Promise<{ sales: KpiDigestSaleDto[]; truncated: boolean }> {
-        const bounds = dayBounds(date);
-        const result = await loadDeals(
-            this.api,
-            {
-                CATEGORY_ID: this.fields.baseCategoryId,
-                STAGE_SEMANTIC_ID: 'S',
-                '>=CLOSEDATE': date,
-                '<CLOSEDATE': bounds.nextDate,
-            },
-            digestDealSelect(this.fields),
-            KPI_DIGEST_DEALS_CAP,
-            `${KPI_DIGEST_BATCH_CONTEXT}: продажи ${date}`,
-        );
+    /** Продажи дня (их презентации — общей пачкой, `fillDetails`). */
+    private salesOf(
+        lists: ReadonlyMap<string, CursorListResult>,
+        modifiedAt: Map<number, number>,
+    ): { sales: KpiDigestSaleDto[]; truncated: boolean } {
+        const result = lists.get(SALES_LIST_KEY);
+        if (!result) return { sales: [], truncated: false };
+        remember(modifiedAt, result.rows);
         const sales = result.rows
             .filter(
-                row =>
-                    String(row.CATEGORY_ID ?? '') ===
-                    this.fields.baseCategoryId,
+                row => dealText(row.CATEGORY_ID) === this.fields.baseCategoryId,
             )
             .map(row => mapSaleDeal(row, this.fields))
             .filter(sale => sale.dealId > 0);
-        await this.fillSalePresentations(sales, date);
         return { sales, truncated: result.truncated };
     }
+}
 
-    private async fillSalePresentations(
-        sales: KpiDigestSaleDto[],
-        date: IsoDate,
-    ): Promise<void> {
-        const key = this.fields.uf.toBaseSales;
-        if (!sales.length || !key || !this.fields.presCategoryId) return;
-        const byId = new Map(sales.map(sale => [sale.dealId, sale]));
-        for (const ids of chunk([...byId.keys()], BASE_IDS_PER_FILTER)) {
-            const result = await loadDeals(
-                this.api,
-                {
-                    CATEGORY_ID: this.fields.presCategoryId,
-                    [key]: ids.flatMap(id => [String(id), `D_${id}`]),
-                },
-                digestDealSelect(this.fields),
-                KPI_DIGEST_DEALS_CAP,
-                `${KPI_DIGEST_BATCH_CONTEXT}: презентации продаж ${date}`,
-            );
-            for (const row of result.rows) {
-                const baseId = linkedDealId(row[key]);
-                const sale = baseId ? byId.get(baseId) : undefined;
-                if (
-                    !sale ||
-                    String(row.CATEGORY_ID ?? '') !== this.fields.presCategoryId
-                )
-                    continue;
-                const item = mapPresentationDeal(
-                    row,
-                    this.fields,
-                    date,
-                    this.ufShiftHours,
-                );
-                sale.presentations.push({
-                    dealId: item.dealId,
-                    title: item.title,
-                    assignedId: item.assignedId,
-                    stageName: item.stageName,
-                    doneDate: item.doneDate,
-                });
-            }
-        }
-    }
-
-    // -----------------------------------------------------------------
-    // Основные сделки презентаций: название, сумма, комплект
-    // -----------------------------------------------------------------
-
-    private async fillBaseDeals(
-        items: KpiDigestPresentationDto[],
-        sales: KpiDigestSaleDto[],
-    ): Promise<void> {
-        const known = new Map<number, BaseDealInfo>(
-            sales.map(sale => [
-                sale.dealId,
-                {
-                    title: sale.title,
-                    opportunity: sale.opportunity,
-                    complectName: sale.complectName,
-                },
-            ]),
-        );
-        const missing = [
-            ...new Set(
-                items
-                    .map(item => item.baseDeal?.id)
-                    .filter((id): id is number => !!id && !known.has(id)),
-            ),
-        ];
-        const complectKey = this.fields.uf.complectName;
-        const select = [
-            'ID',
-            'TITLE',
-            'OPPORTUNITY',
-            ...(complectKey ? [complectKey] : []),
-        ];
-        const commands: BatchCommand[] = chunk(missing, IDS_PER_CALL).map(
-            (ids, index) => ({
-                key: `base_${index}`,
-                method: 'crm.deal.list',
-                params: { filter: { ID: ids }, select, start: -1 },
-            }),
-        );
-        const result = await runBatch(
-            this.api,
-            commands,
-            `${KPI_DIGEST_BATCH_CONTEXT}: основные сделки`,
-        );
-        for (const command of commands) {
-            const rows = result[command.key];
-            if (!Array.isArray(rows)) continue;
-            for (const row of rows as ListElementRow[]) {
-                known.set(Number(row.ID), {
-                    title: typeof row.TITLE === 'string' ? row.TITLE : '',
-                    opportunity: Number(row.OPPORTUNITY) || 0,
-                    complectName: complectKey
-                        ? firstScalar(row[complectKey]) || null
-                        : null,
-                });
-            }
-        }
-
-        for (const item of items) {
-            const base = item.baseDeal
-                ? known.get(item.baseDeal.id)
-                : undefined;
-            if (!item.baseDeal || !base) continue;
-            item.baseDeal.title = base.title;
-            if (!item.complectName && base.complectName) {
-                item.complectName = base.complectName;
-                item.complectSource = 'base';
-            }
-            if (item.sum <= 0 && base.opportunity > 0) {
-                item.sum = base.opportunity;
-                item.complectSource = item.complectSource ?? 'base';
-            }
-        }
-    }
-
-    // -----------------------------------------------------------------
-    // Товарные строки: названия комплектов
-    // -----------------------------------------------------------------
-
-    private async fillProductRows(
-        items: KpiDigestPresentationDto[],
-        sales: KpiDigestSaleDto[],
-    ): Promise<void> {
-        // Свои строки — у презентаций с суммой; у остальных — строки основной сделки.
-        const ownerOf = new Map<number, number>();
-        for (const item of items) {
-            const owner =
-                item.complectSource === 'presentation' && item.sum > 0
-                    ? item.dealId
-                    : item.complectSource === 'base'
-                      ? (item.baseDeal?.id ?? null)
-                      : null;
-            if (owner) ownerOf.set(item.dealId, owner);
-        }
-        for (const sale of sales) {
-            if (sale.opportunity > 0) ownerOf.set(-sale.dealId, sale.dealId);
-        }
-        const dealIds = [...new Set(ownerOf.values())].slice(
-            0,
-            PRODUCT_ROWS_CAP,
-        );
-        if (!dealIds.length) return;
-
-        const commands: BatchCommand[] = dealIds.map(id => ({
-            key: `rows_${id}`,
-            method: 'crm.item.productrow.list',
-            params: { filter: { '=ownerType': 'D', '=ownerId': id } },
-        }));
-        const result = await runBatch(
-            this.api,
-            commands,
-            `${KPI_DIGEST_BATCH_CONTEXT}: товарные строки`,
-        );
-        const namesOf = (dealId: number): string[] => {
-            const payload = result[`rows_${dealId}`] as
-                | { productRows?: { productName?: unknown }[] }
-                | undefined;
-            return [
-                ...new Set(
-                    (payload?.productRows ?? [])
-                        .map(row => String(row.productName ?? '').trim())
-                        .filter(Boolean),
-                ),
-            ];
-        };
-
-        for (const item of items) {
-            const owner = ownerOf.get(item.dealId);
-            if (!owner) continue;
-            item.productNames = namesOf(owner);
-            if (!item.complectName && item.productNames.length) {
-                item.complectName = item.productNames[0];
-            }
-        }
-        for (const sale of sales) {
-            sale.productNames = namesOf(sale.dealId);
-            if (!sale.complectName && sale.productNames.length) {
-                sale.complectName = sale.productNames[0];
-            }
-        }
-    }
-
-    // -----------------------------------------------------------------
-    // Названия компаний, контактов, лидов
-    // -----------------------------------------------------------------
-
-    private async fillEntityTitles(
-        items: KpiDigestPresentationDto[],
-        sales: KpiDigestSaleDto[],
-    ): Promise<void> {
-        const refs = [...items, ...sales];
-        const idsOf = (
-            pick: (ref: (typeof refs)[number]) => KpiDigestEntityRefDto | null,
-        ) => [
-            ...new Set(
-                refs
-                    .map(pick)
-                    .filter((ref): ref is KpiDigestEntityRefDto => !!ref)
-                    .map(ref => ref.id),
-            ),
-        ];
-        const specs = [
-            {
-                kind: 'co',
-                method: 'crm.company.list',
-                select: ['ID', 'TITLE'],
-                ids: idsOf(ref => ref.company),
-            },
-            {
-                kind: 'c',
-                method: 'crm.contact.list',
-                select: ['ID', 'NAME', 'LAST_NAME'],
-                ids: idsOf(ref => ref.contact),
-            },
-            {
-                kind: 'l',
-                method: 'crm.lead.list',
-                select: ['ID', 'TITLE'],
-                ids: idsOf(ref => ref.lead),
-            },
-        ];
-        const commands: BatchCommand[] = specs.flatMap(spec =>
-            chunk(spec.ids, IDS_PER_CALL).map((ids, index) => ({
-                key: `${spec.kind}_${index}`,
-                method: spec.method,
-                params: { filter: { ID: ids }, select: spec.select, start: -1 },
-            })),
-        );
-        const result = await runBatch(
-            this.api,
-            commands,
-            `${KPI_DIGEST_BATCH_CONTEXT}: названия`,
-        );
-
-        const titles: Record<string, Map<number, string>> = {
-            co: new Map(),
-            c: new Map(),
-            l: new Map(),
-        };
-        for (const command of commands) {
-            const kind = command.key.split('_')[0];
-            const rows = result[command.key];
-            if (!Array.isArray(rows)) continue;
-            for (const row of rows as ListElementRow[]) {
-                const title =
-                    kind === 'c'
-                        ? scalarsOf([row.NAME, row.LAST_NAME]).join(' ')
-                        : typeof row.TITLE === 'string'
-                          ? row.TITLE
-                          : '';
-                titles[kind].set(Number(row.ID), title);
-            }
-        }
-        const named = (ref: KpiDigestEntityRefDto | null, kind: string) => {
-            if (ref) ref.title = titles[kind].get(ref.id) || `#${ref.id}`;
-        };
-        for (const ref of refs) {
-            named(ref.company, 'co');
-            named(ref.contact, 'c');
-            named(ref.lead, 'l');
-        }
+/** DATE_MODIFY строк сделок — для кэша товарных строк. */
+function remember(
+    modifiedAt: Map<number, number>,
+    rows: readonly ListElementRow[],
+): void {
+    for (const row of rows) {
+        const at = modifiedAtOf(row.DATE_MODIFY);
+        if (at !== null) modifiedAt.set(Number(row.ID), at);
     }
 }

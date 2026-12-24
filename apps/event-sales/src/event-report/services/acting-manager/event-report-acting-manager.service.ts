@@ -174,7 +174,7 @@ export class EventReportActingManagerService {
 }
 
 /** Имя руководителя из структуры отдела; '' — в структуре его нет. */
-const nameFromStructure = (
+export const nameFromStructure = (
     response: BxDepartmentStructureResponseDto,
     userId: number,
 ): string => {

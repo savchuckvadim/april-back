@@ -170,7 +170,8 @@ describe('BitrixCore: журнал сбоев и подпись тревог', (
             response: { status: 500 },
         });
         await jest.advanceTimersByTimeAsync(
-            BITRIX_REQUEST_PROFILES.interactive.busyPauseMs,
+            BITRIX_REQUEST_PROFILES.interactive.transientPausesMs?.[0] ??
+                BITRIX_REQUEST_PROFILES.interactive.busyPauseMs,
         );
         await assertion;
 

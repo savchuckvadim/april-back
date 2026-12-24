@@ -28,6 +28,8 @@ import { PortalViewModule } from './portal-view';
 import { PortalSessionViewAsModule } from './portal-session-view-as';
 import { DataImportModule } from './data-import';
 import { DayStoreModule } from './day-store';
+import { KpiSheetSalesModule } from './kpi-sheet';
+import { KpiTaskStoreSalesModule } from './task-store';
 
 /**
  * Корневой модуль приложения kpi-report-sales.
@@ -51,6 +53,10 @@ import { DayStoreModule } from './day-store';
  *   DataImportModule     → «Data Import» (загрузка базы клиентов: шаблон, предпросмотр)
  *   DayStoreModule       → без ручек (хранилище показателей KPI по дням: ночная
  *                          перечитка, воркер загрузки, сверка отчёта; ручки — в админке)
+ *   KpiSheetSalesModule  → без ручек (запись KPI в Google-таблицу клиента: ночь,
+ *                          сегодня по часу, снимок просрочек, воркер; ручки — в админке)
+ *   KpiTaskStoreSalesModule → без ручек (задачи группы обзвона в нашей базе: ночная
+ *                          перечитка, дочитка днём, воркер; ручки — в админке)
  *
  * BxDepartmentModule подключён, чтобы эндпоинты отделов/команд Bitrix
  * были доступны и из этого приложения (как в event-sales).
@@ -111,6 +117,12 @@ import { DayStoreModule } from './day-store';
         // Хранилище показателей KPI по дням (этап 1а): ночная перечитка,
         // воркер загрузки и сверка отчёта; контроллеров нет.
         DayStoreModule,
+        // Запись KPI в Google-таблицу клиента: расписание, снимок «Просрочено
+        // на конец дня», воркер очереди kpi-google-sheet; контроллеров нет.
+        KpiSheetSalesModule,
+        // Задачи группы обзвона в нашей базе: расписание (ночь 03:30,
+        // дочитка днём), воркер очереди kpi-task-store; контроллеров нет.
+        KpiTaskStoreSalesModule,
         // Обмен AUTH_ID фрейма на portal-context JWT (POST auth/portal-session)
         // для guard'а мутирующих ручек ai-analytics (PORTAL_SESSION_GUARD_MODE).
         PortalSessionApiModule,

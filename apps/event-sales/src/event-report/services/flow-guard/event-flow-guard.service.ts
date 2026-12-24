@@ -6,6 +6,8 @@ import {
 import { EventSalesFlowDto } from '../../dto/event-sale-flow/event-sales-flow.dto';
 import { EnumWorkStatusCode } from '../../types/report-types';
 import { assertEventFlowDtoValid } from './event-flow-guard';
+import { checkSaleSource } from './event-flow-sale-source.check';
+import { TMC_DEPARTMENT_CODE } from '../../dto/event-sale-flow/department.dto';
 
 /**
  * Гард POST /flow, зависящий от настроек портала.
@@ -17,6 +19,7 @@ import { assertEventFlowDtoValid } from './event-flow-guard';
  * Что здесь МОЖЕТ отвергнуть отправку: только рассинхрон самого DTO
  * (assertEventFlowDtoValid). Правило продажи с 15.09 предупреждающее —
  * см. комментарий в теле: отчёт о продаже дороже любой недостающей ячейки.
+ * Источник продажи (21.12.2026) — так же: только предупреждение.
  *
  * Тексты по-русски: 400 из POST фронт показывает менеджеру баннером
  * (flowStatus.setError); 400 из очереди не увидел бы никто.
@@ -52,6 +55,55 @@ export class EventFlowGuardService {
             );
             return;
         }
+        this.warnSaleSource(dto, settings);
+        this.warnSaleChecklist(dto, settings);
+    }
+
+    /**
+     * Источники продажи: не выбран ни один при обязательном, присланы коды
+     * не из источников каталога — след в журнале; пишутся только источники
+     * каталога.
+     */
+    private warnSaleSource(
+        dto: EventSalesFlowDto,
+        settings: Record<string, unknown>,
+    ): void {
+        const check = checkSaleSource({
+            sources: dto.sale?.sources,
+            isPostSale: Boolean(dto.isPostSale),
+            isTmcMode: dto.departament?.mode?.code === TMC_DEPARTMENT_CODE,
+            settings,
+        });
+        const where =
+            `${dto.domain}, сделка ${dto.context?.dealId ?? '—'}, ` +
+            `компания ${dto.context?.companyId ?? '—'}`;
+        if (check.malformed) {
+            // Одно предупреждение: пришло не списком строк — пишутся только
+            // строки-коды источников каталога (не массив — ничего).
+            this.logger.warn(
+                `flow-guard: источники продажи пришли не списком строк — ` +
+                    `лишнее отброшено (${where})`,
+            );
+            return;
+        }
+        if (check.missing) {
+            this.logger.warn(
+                `flow-guard: продажа без источника продажи — ${where}: ` +
+                    'отчёт отправлен как есть',
+            );
+        }
+        if (check.dropped.length) {
+            this.logger.warn(
+                `flow-guard: в источниках продажи коды не из каталога ` +
+                    `[${check.dropped.join(', ')}] — не записаны (${where})`,
+            );
+        }
+    }
+
+    private warnSaleChecklist(
+        dto: EventSalesFlowDto,
+        settings: Record<string, unknown>,
+    ): void {
         if (!settings['withChecklistSale']) return;
 
         const sale = dto.sale;

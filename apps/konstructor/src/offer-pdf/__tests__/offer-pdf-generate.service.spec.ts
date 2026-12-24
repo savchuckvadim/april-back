@@ -12,6 +12,9 @@ import { FileLinkService } from '@lib/core/file-link/file-link.service';
 import { StorageService } from '@lib/core/storage/storage.service';
 import { SupplyPayloadEnricherService } from '@app/konstructor/document-generate/supply/supply-payload-enricher.service';
 import { ComplectVariantOfferStageService } from '@app/konstructor/modules/complect-variant-lifecycle/services/complect-variant-offer-stage.service';
+import { InvoiceNumberGuardService } from '@app/konstructor/modules/invoice-number-guard';
+import { makeNumberGuardMock } from '@app/konstructor/modules/invoice-number-guard/__tests__/fixtures/number-guard.mock';
+import { InvoiceIssuedPublisherService } from '@app/konstructor/modules/invoice-issue';
 import { SalesDocumentFlowService } from '@app/konstructor/modules/sales-document-flow/services/sales-document-flow.service';
 import {
     ComplectModeEnum,
@@ -183,11 +186,16 @@ const setup = async ({
                 provide: InvoicePdfBuildService,
                 useValue: { build: jest.fn() },
             },
+            {
+                provide: InvoiceNumberGuardService,
+                useValue: makeNumberGuardMock(),
+            },
             // поток продаж: запросы без salesFlow, событие не ставится
             {
                 provide: SalesDocumentFlowService,
                 useValue: { publish: jest.fn(() => Promise.resolve(false)) },
             },
+            InvoiceIssuedPublisherService,
         ],
     }).compile();
 
@@ -312,8 +320,9 @@ describe('генерация PDF-КП: запрос без вариантов', 
                     bitrixLink: `${BITRIX_LINK}/1`,
                 },
             ],
-            // счёта в запросе нет — список пуст
+            // счёта в запросе нет — список пуст, номера нет
             invoiceLinks: [],
+            invoiceNumber: null,
             warnings: [],
         });
     });

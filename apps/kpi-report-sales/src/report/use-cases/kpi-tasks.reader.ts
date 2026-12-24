@@ -75,6 +75,12 @@ export interface KpiTasksRawResult {
     truncatedUserIds: string[];
 }
 
+/** Задачи по сотрудникам в отчётном виде и кого обрезал предохранитель. */
+export interface KpiTasksReportRows {
+    rows: Map<string, ReportTaskRow[]>;
+    truncatedUserIds: string[];
+}
+
 /** Поток чтения: сотрудник × выборка, курсор `>ID`. */
 interface TasksStream {
     userId: string;
@@ -114,7 +120,15 @@ export class KpiTasksReader {
 
     /** userId → задачи сотрудника (отчётный select). */
     async load(query: KpiTasksQuery): Promise<Map<string, ReportTaskRow[]>> {
-        const { tasks } = await this.loadRaw(
+        return (await this.loadReport(query)).rows;
+    }
+
+    /**
+     * userId → задачи сотрудника (отчётный select) и у кого выборка упёрлась
+     * в предохранитель страниц (число по нему занижено).
+     */
+    async loadReport(query: KpiTasksQuery): Promise<KpiTasksReportRows> {
+        const { tasks, truncatedUserIds } = await this.loadRaw(
             query,
             [query],
             REPORT_TASK_SELECT,
@@ -129,7 +143,7 @@ export class KpiTasksReader {
                 }),
             );
         }
-        return rows;
+        return { rows, truncatedUserIds };
     }
 
     /**
@@ -221,21 +235,33 @@ export class KpiTasksReader {
         range: KpiTasksRange,
         stream: TasksStream,
     ): ITaskFilter {
-        return {
-            RESPONSIBLE_ID: stream.userId,
-            GROUP_ID: groupId,
-            ...(range.deadlineFrom ? { '>=DEADLINE': range.deadlineFrom } : {}),
-            ...(range.deadlineTo ? { '<DEADLINE': range.deadlineTo } : {}),
-            ...(range.createdTo ? { '<CREATED_DATE': range.createdTo } : {}),
-            ...(range.closedFrom ? { '>=CLOSED_DATE': range.closedFrom } : {}),
-            ...(range.closedTo ? { '<CLOSED_DATE': range.closedTo } : {}),
-            ...(range.changedFrom
-                ? { '>=CHANGED_DATE': range.changedFrom }
-                : {}),
-            ...(range.openOnly
-                ? { '!REAL_STATUS': [...REPORT_TASK_CLOSED_STATUSES] }
-                : {}),
-            '>ID': stream.lastId,
-        };
+        return kpiTasksFilter(groupId, range, stream.userId, stream.lastId);
     }
+}
+
+/**
+ * Фильтр `tasks.task.list` задач группы обзвона сотрудника в границах
+ * выборки; `afterId` — курсор страниц (`>ID`), не задан — без курсора
+ * (команда-счётчик `KpiTasksCounter`).
+ */
+export function kpiTasksFilter(
+    groupId: number,
+    range: KpiTasksRange,
+    userId: string,
+    afterId?: number,
+): ITaskFilter {
+    return {
+        RESPONSIBLE_ID: userId,
+        GROUP_ID: groupId,
+        ...(range.deadlineFrom ? { '>=DEADLINE': range.deadlineFrom } : {}),
+        ...(range.deadlineTo ? { '<DEADLINE': range.deadlineTo } : {}),
+        ...(range.createdTo ? { '<CREATED_DATE': range.createdTo } : {}),
+        ...(range.closedFrom ? { '>=CLOSED_DATE': range.closedFrom } : {}),
+        ...(range.closedTo ? { '<CLOSED_DATE': range.closedTo } : {}),
+        ...(range.changedFrom ? { '>=CHANGED_DATE': range.changedFrom } : {}),
+        ...(range.openOnly
+            ? { '!REAL_STATUS': [...REPORT_TASK_CLOSED_STATUSES] }
+            : {}),
+        ...(afterId === undefined ? {} : { '>ID': afterId }),
+    };
 }

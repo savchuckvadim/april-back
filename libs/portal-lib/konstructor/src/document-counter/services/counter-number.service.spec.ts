@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/unbound-method */
+import { Logger } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { rq_counter } from 'generated/prisma';
 import { CounterNumberService } from './counter-number.service';
@@ -77,6 +78,142 @@ describe('CounterNumberService', () => {
 
             expect(repo.incrementAndGet).not.toHaveBeenCalled();
             expect(result.startsWith('99')).toBe(true);
+        });
+    });
+
+    describe('getNextNumberIfConfigured', () => {
+        it('счётчик настроен: инкрементирует и форматирует номер', async () => {
+            repo.findPivot.mockResolvedValue(buildPivot({ prefix: 'INV' }));
+            repo.incrementAndGet.mockResolvedValue(6);
+
+            const result = await service.getNextNumberIfConfigured(
+                1,
+                CounterType.INVOICE,
+            );
+
+            expect(repo.incrementAndGet).toHaveBeenCalledWith(1n, 2n, 1);
+            expect(result).toBe('INV-6');
+        });
+
+        it('счётчика нет: null, без запасного номера и без инкремента', async () => {
+            repo.findPivot.mockResolvedValue(null);
+
+            const result = await service.getNextNumberIfConfigured(
+                99,
+                CounterType.INVOICE,
+            );
+
+            expect(result).toBeNull();
+            expect(repo.incrementAndGet).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('номер счёта длиннее поля 1С', () => {
+        let warn: jest.SpyInstance;
+
+        beforeEach(() => {
+            warn = jest
+                .spyOn(Logger.prototype, 'warn')
+                .mockImplementation(() => undefined);
+        });
+
+        afterEach(() => jest.restoreAllMocks());
+
+        it('выдаётся без сокращения, владельцу warn с подсказкой', async () => {
+            repo.findPivot.mockResolvedValue(
+                buildPivot({ prefix: 'Г1', year: true }),
+            );
+            repo.incrementAndGet.mockResolvedValue(1000);
+
+            const result = await service.getNextNumberIfConfigured(
+                15,
+                CounterType.INVOICE,
+            );
+
+            expect(result).toMatch(/^Г1-1000-\d{4}$/);
+            expect(result).toHaveLength(12);
+            expect(warn).toHaveBeenCalledTimes(1);
+            const [[text]] = warn.mock.calls as Array<[string]>;
+            expect(text).toContain('Реквизиты 15: нумератор счетов выдал №');
+            expect(text).toContain('вмещает 11 знаков');
+        });
+
+        it('тот же длинный номер у getNextNumber (экран КП) — тоже warn', async () => {
+            repo.findPivot.mockResolvedValue(
+                buildPivot({ prefix: 'Г1', year: true }),
+            );
+            repo.incrementAndGet.mockResolvedValue(1000);
+
+            await service.getNextNumber(15, CounterType.INVOICE);
+
+            expect(warn).toHaveBeenCalledTimes(1);
+        });
+
+        it('номер счёта до 11 знаков и длинный номер коммерческого предложения — без warn', async () => {
+            repo.findPivot.mockResolvedValue(
+                buildPivot({ prefix: 'Г1', year: true }),
+            );
+            repo.incrementAndGet.mockResolvedValue(15);
+
+            await service.getNextNumberIfConfigured(15, CounterType.INVOICE);
+            repo.incrementAndGet.mockResolvedValue(1000);
+            await service.getNextNumber(15, CounterType.OFFER);
+
+            expect(warn).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('fallbackInvoiceNumber', () => {
+        it('запасной номер счёта; счётчик не трогается', () => {
+            const plain = service.fallbackInvoiceNumber(9999);
+            const wide = service.fallbackInvoiceNumber(9999, 11);
+
+            expect(plain).toMatch(/^9999-\d{4}$/);
+            expect(wide).toMatch(/^9999-\d{6}$/);
+            expect(repo.findPivot).not.toHaveBeenCalled();
+            expect(repo.incrementAndGet).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('путь экрана КП без нумератора: длина номера', () => {
+        it('счёт: запасной номер с местом под «-9», вместе с ним не длиннее 11', async () => {
+            repo.findPivot.mockResolvedValue(null);
+
+            for (const rqId of [7, 112, 9999, 99999]) {
+                const next = await service.getNextNumber(
+                    rqId,
+                    CounterType.INVOICE,
+                );
+                const peek = await service.peekCurrentNumber(
+                    rqId,
+                    CounterType.INVOICE,
+                );
+                const preview = await service.previewNextNumber(
+                    rqId,
+                    CounterType.INVOICE,
+                );
+                for (const number of [next, peek, preview]) {
+                    expect(number.length).toBeLessThanOrEqual(9);
+                    expect(`${number}-9`.length).toBeLessThanOrEqual(11);
+                }
+                expect(next.startsWith(`${rqId}-`)).toBe(true);
+            }
+        });
+
+        it('КП-предложение и договор: прежний вид запасного номера', async () => {
+            repo.findPivot.mockResolvedValue(null);
+
+            const offer = await service.getNextNumber(
+                123456,
+                CounterType.OFFER,
+            );
+            const contract = await service.getNextNumber(
+                123456,
+                CounterType.CONTRACT,
+            );
+
+            expect(offer).toMatch(/^123456\d{1,2}-\d{2,4}$/);
+            expect(contract).toMatch(/^123456\d{1,2}-\d{2,4}$/);
         });
     });
 

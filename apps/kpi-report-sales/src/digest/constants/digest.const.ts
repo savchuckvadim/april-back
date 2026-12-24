@@ -23,6 +23,13 @@ export const KPI_DIGEST_CACHE_GROUPS = {
     TASKS: 'tasks',
     /** История задачи (id + момент изменения) — общая для всех дней. */
     TASK_HISTORY: 'task-history',
+    /**
+     * Справочники презентаций по id — общие для всех дней: товарные строки
+     * сделки (id + DATE_MODIFY), названия компаний/контактов/лидов.
+     */
+    REFS: 'refs',
+    /** Состояние фонового обновления готовой копии (последняя попытка). */
+    REFRESH: 'refresh',
 } as const;
 
 // ---------------------------------------------------------------------
@@ -87,11 +94,27 @@ export const KPI_DIGEST_CLOSED_DAY_TTL_SECONDS = 30 * 24 * 60 * 60;
 export const KPI_DIGEST_OPEN_DAY_TTL_SECONDS = 120;
 
 /**
- * TTL снимка «просрочено сейчас» (открытые задачи группы обзвона со сроком
- * раньше момента запроса): короткий — снимок живой, но повторные запросы
- * дайджеста в пределах TTL Битрикс не дёргают.
+ * Товарные строки сделки в кэше справочников: ключ — id и DATE_MODIFY
+ * сделки (изменилась — новый ключ, строки перечитываются), живут как
+ * закрытый день — дайджест листают на дни и недели назад.
  */
-export const KPI_DIGEST_OVERDUE_TTL_SECONDS = 120;
+export const KPI_DIGEST_PRODUCT_ROWS_TTL_SECONDS =
+    KPI_DIGEST_CLOSED_DAY_TTL_SECONDS;
+
+/**
+ * Названия компаний/контактов/лидов в кэше справочников — сутки: на числа
+ * не влияют, признака изменения у них в выборке нет.
+ */
+export const KPI_DIGEST_TITLE_TTL_SECONDS = 24 * 60 * 60;
+
+/**
+ * TTL снимка «просрочено сейчас» (открытые задачи группы обзвона со сроком
+ * раньше момента запроса): 30 минут. Число на экране не показывается, оно
+ * влияет только на «Ø все», поэтому свежесть минутами не нужна, а повторные
+ * запросы дайджеста в пределах TTL Битрикс не дёргают (решение владельца
+ * 22.12.2026: «можно и дольше»; было 120 с).
+ */
+export const KPI_DIGEST_OVERDUE_TTL_SECONDS = 30 * 60;
 
 /** TTL ready-конверта — транспортный буфер доставки очереди (как у отчёта). */
 export const KPI_DIGEST_RESULT_TTL_SECONDS = 180;
@@ -99,15 +122,33 @@ export const KPI_DIGEST_RESULT_TTL_SECONDS = 180;
 /** TTL error-конверта: ломает вечный queued у поллинга. */
 export const KPI_DIGEST_RESULT_ERROR_TTL_SECONDS = 120;
 
-/** События WS на socketId клиента. */
+/** Источник и описание работы воркера дайджеста (журнал Битрикса, тревоги). */
+export const KPI_DIGEST_CALL_SOURCES = {
+    /** Дайджест открыл человек: результат ждут — пауз нет вдали от лимита. */
+    person: 'queue:kpi-digest',
+    /** Автообновление: фон с паузами. */
+    autoRefresh: 'queue:kpi-digest-auto',
+} as const;
+
+export const KPI_DIGEST_CALL_OPERATION = 'Дайджест KPI продаж';
+
+/**
+ * События WS на socketId клиента. PARTIAL — промежуточный ответ (только
+ * запросам с `progressive`), DONE — только итог.
+ */
 export const KPI_DIGEST_WS_EVENTS = {
     DONE: 'kpi-report:digest:done',
+    PARTIAL: 'kpi-report:digest:partial',
     ERROR: 'kpi-report:digest:error',
 } as const;
 
-/** Статусы ответа очереди (тот же конверт, что у kpi-report/get). */
+/**
+ * Статусы ответа очереди (тот же конверт, что у kpi-report/get); partial —
+ * данные есть, часть разделов ещё считается (только с `progressive`).
+ */
 export const KPI_DIGEST_RESPONSE_STATUSES = [
     'ready',
+    'partial',
     'queued',
     'error',
 ] as const;
@@ -124,6 +165,17 @@ export type KpiDigestPeriodKind = (typeof KPI_DIGEST_PERIOD_KINDS)[number];
 /** Ретраи job'ов: backoff больше окна восстановления лимитера. */
 export const KPI_DIGEST_JOB_ATTEMPTS = 2;
 export const KPI_DIGEST_JOB_BACKOFF_DELAY_MS = 30_000;
+
+/** Опции задачи дайджеста (постановка — ReportJobScheduler, как у отчёта). */
+export const KPI_DIGEST_JOB_OPTIONS = {
+    attempts: KPI_DIGEST_JOB_ATTEMPTS,
+    backoff: {
+        type: 'fixed' as const,
+        delay: KPI_DIGEST_JOB_BACKOFF_DELAY_MS,
+    },
+    removeOnComplete: true,
+    removeOnFail: true,
+};
 
 /** Страница lists.element.get — Битрикс отдаёт по 50 элементов. */
 export const KPI_DIGEST_LIST_PAGE_SIZE = 50;
@@ -155,6 +207,12 @@ export const KPI_DIGEST_HOURS_IN_DAY = 24;
 
 /** Тег строки замера этапов дайджеста. */
 export const KPI_DIGEST_LOG_TAG = '[digest]' as const;
+
+/** Причина запуска генерации в журнале (поллинг и автообновление — «обычный»). */
+export const KPI_DIGEST_RUN_KINDS = {
+    normal: 'обычный',
+    force: '«Пересчитать»',
+} as const;
 
 /** Откуда взяты данные этапа (в строке замера). */
 export const KPI_DIGEST_SOURCES = {
@@ -238,3 +296,7 @@ export const KPI_DIGEST_PLAN_ACTION_CODES = [
 
 /** Контекст для сообщений об ошибках полноты батча. */
 export const KPI_DIGEST_BATCH_CONTEXT = 'дайджест дня' as const;
+
+/** Контекст сообщений о полноте батча счётчиков «просрочено сейчас». */
+export const KPI_DIGEST_OVERDUE_BATCH_CONTEXT =
+    'дайджест дня: просрочено сейчас' as const;

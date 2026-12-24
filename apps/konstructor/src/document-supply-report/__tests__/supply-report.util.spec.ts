@@ -27,6 +27,12 @@ describe('supply-report.util', () => {
             expect(toMoneyString('1234.5')).toBe('1234.50');
             expect(toMoneyString(undefined)).toBe('0.00');
         });
+
+        it('копейки по правилу бухгалтерии: хвост уходит, половина копейки — вверх', () => {
+            expect(toMoneyString(64814.399999999994)).toBe('64814.40');
+            expect(toMoneyString(1.005)).toBe('1.01');
+            expect(toMoneyString('2.675')).toBe('2.68');
+        });
     });
 
     describe('resolveClientTypeCode', () => {

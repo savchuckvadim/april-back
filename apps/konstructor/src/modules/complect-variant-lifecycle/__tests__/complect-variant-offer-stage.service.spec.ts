@@ -99,4 +99,108 @@ describe('ComplectVariantOfferStageService', () => {
             service.markOffer('test.bitrix24.ru', [{ variantSmartId: 11 }]),
         ).resolves.toBeUndefined();
     });
+    it('markInvoice ставит стадию «Счёт» только вперёд и не бросает при сбое', async () => {
+        const markStageForward = jest
+            .spyOn(
+                ComplectVariantLifecycleService.prototype,
+                'markStageForward',
+            )
+            .mockResolvedValueOnce({ requested: 1, moved: 1, skipped: 0 })
+            .mockRejectedValueOnce(new Error('портал недоступен'));
+        const { service } = await setup();
+
+        await service.markInvoice('test.bitrix24.ru', [
+            { variantSmartId: 5231 },
+        ]);
+        expect(markStageForward).toHaveBeenCalledWith(
+            'test.bitrix24.ru',
+            [5231],
+            COMPLECT_VARIANT_STAGE.INVOICE,
+        );
+
+        await expect(
+            service.markInvoice('test.bitrix24.ru', [{ variantSmartId: 5231 }]),
+        ).resolves.toBeUndefined();
+    });
+
+    describe('belongsToDeal', () => {
+        const portalWith = (entityTypeId: number | null) => ({
+            getSmartByType: jest.fn(() =>
+                entityTypeId ? { entityTypeId } : null,
+            ),
+        });
+        /** Сервис на портале с заданным смартом и ответом `item.get`. */
+        const serviceWith = async (
+            item: unknown,
+            smart: number | null = 1040,
+            get: jest.Mock = jest.fn().mockResolvedValue({ result: { item } }),
+        ) => {
+            const ctx = await setup();
+            ctx.init.mockResolvedValue({
+                bitrix: { item: { get } },
+                PortalModel: portalWith(smart),
+            });
+            return { service: ctx.service, get };
+        };
+
+        it('родитель элемента равен сделке: true', async () => {
+            const { service, get } = await serviceWith({
+                id: 5231,
+                parentId2: 105819,
+            });
+
+            await expect(
+                service.belongsToDeal('test.bitrix24.ru', 105819, 5231),
+            ).resolves.toBe(true);
+            expect(get).toHaveBeenCalledWith('5231', '1040', [
+                'id',
+                'parentId2',
+            ]);
+        });
+
+        it('родитель строкой: сравнивается как число', async () => {
+            const { service } = await serviceWith({
+                id: 5231,
+                parentId2: '105819',
+            });
+
+            await expect(
+                service.belongsToDeal('test.bitrix24.ru', 105819, 5231),
+            ).resolves.toBe(true);
+        });
+
+        it('чужая сделка: false', async () => {
+            const { service } = await serviceWith({
+                id: 5231,
+                parentId2: 777,
+            });
+
+            await expect(
+                service.belongsToDeal('test.bitrix24.ru', 105819, 5231),
+            ).resolves.toBe(false);
+        });
+
+        it('элемента нет или смарта нет на портале: false', async () => {
+            const missing = await serviceWith(undefined);
+            await expect(
+                missing.service.belongsToDeal('test.bitrix24.ru', 105819, 5231),
+            ).resolves.toBe(false);
+            const noSmart = await serviceWith({ parentId2: 105819 }, null);
+            await expect(
+                noSmart.service.belongsToDeal('test.bitrix24.ru', 105819, 5231),
+            ).resolves.toBe(false);
+        });
+
+        it('сбой портала: false, исключения нет', async () => {
+            const { service } = await serviceWith(
+                null,
+                1040,
+                jest.fn().mockRejectedValue(new Error('портал недоступен')),
+            );
+
+            await expect(
+                service.belongsToDeal('test.bitrix24.ru', 105819, 5231),
+            ).resolves.toBe(false);
+        });
+    });
 });

@@ -4,6 +4,7 @@ import { WordTemplate } from '@app/konstructor/modules/offer-template/word';
 import { DocumentVariantDto } from '@app/konstructor/document-generate/dto/document-variant/document-variant.dto';
 import { ComplectModeEnum } from '@app/konstructor/modules/inner-deal/type/complect-composition.type';
 import { OfferWordByTemplateGenerateDto } from '../../dto/offer-word-generate-request.dto';
+import type { InvoiceBuildRequest } from '../../types/invoice-build-request.type';
 import { OfferWordCoreGenerateService } from '../../services/offer-word-core/offer-word-core-generate.service';
 import { InvoiceDocumentsBuildService } from '../../services/invoice-word-core/invoice-documents-build.service';
 import { OfferWordPdfExportService } from '../../services/pdf-export/offer-word-pdf-export.service';
@@ -64,6 +65,10 @@ interface InvoiceNumbering {
      */
     planned?: PlannedInvoice[];
 }
+
+/** Запрос одного участника на счёт: плюс вариант комплекта для метки счёта. */
+type InvoiceVariantRequest = OfferWordByTemplateGenerateDto &
+    Pick<InvoiceBuildRequest, 'variantSmartId'>;
 
 interface RenderedOffers {
     core: OfferWordCoreGenerateResult;
@@ -301,7 +306,7 @@ export class OfferWordMultiBuildService {
             default:
                 // счёт выставляется на то, что выбрано, — на открытый вариант
                 return this.buildInvoiceDocuments(
-                    withVariant(dto, resolved.variants[0]),
+                    this.invoiceRequestOf(dto, resolved.variants[0]),
                     year,
                     isPdf,
                     warnings,
@@ -335,7 +340,7 @@ export class OfferWordMultiBuildService {
             const variant = this.mergeIntoSingleInvoiceVariant(group, warnings);
             invoices.push(
                 ...(await this.buildInvoiceDocuments(
-                    withVariant(dto, variant),
+                    this.invoiceRequestOf(dto, variant),
                     year,
                     isPdf,
                     warnings,
@@ -359,7 +364,7 @@ export class OfferWordMultiBuildService {
         for (const variant of resolved.variants) {
             invoices.push(
                 ...(await this.buildInvoiceDocuments(
-                    withVariant(dto, variant),
+                    this.invoiceRequestOf(dto, variant),
                     year,
                     isPdf,
                     warnings,
@@ -471,12 +476,27 @@ export class OfferWordMultiBuildService {
     }
 
     /**
+     * Запрос на счёт одного участника: вариант комплекта идёт в метку счёта
+     * и попадает в журнал, сколько бы участников ни было у КП. Объединённый
+     * участник (один счёт на несколько вариантов) варианта не имеет.
+     */
+    private invoiceRequestOf(
+        dto: OfferWordMultiGenerateDto,
+        variant: DocumentVariantDto,
+    ): InvoiceVariantRequest {
+        return {
+            ...withVariant(dto, variant),
+            variantSmartId: variant.variantSmartId,
+        };
+    }
+
+    /**
      * Счета одного вызова: сборку делает общий с PDF-КП сервис. Номер
      * продолжает нумерацию прежних вызовов этой генерации. В режиме плана
      * (`numbering.planned`) счета только планируются.
      */
     private async buildInvoiceDocuments(
-        dto: OfferWordByTemplateGenerateDto,
+        dto: InvoiceVariantRequest,
         year: string,
         isPdf: boolean,
         warnings: string[],

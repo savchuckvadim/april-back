@@ -18,6 +18,7 @@ import {
     ParsedCatalogItem,
 } from '../type/onec-catalog.type';
 import { CatalogImportPlan } from '../lib/plan-catalog-import';
+import { invoiceManagers } from '../lib/invoice-managers';
 import {
     OnecCatalogItemFilter,
     OnecCatalogItemPatch,
@@ -72,15 +73,6 @@ const toMapping = (row: {
     itemKey: row.itemKey,
     source: row.source === 'auto' ? 'auto' : 'manual',
 });
-
-/** Имя менеджера из снимка счёта: снимок пишем сами, читаем осторожно. */
-const managerNameOf = (snapshot: unknown): string | null => {
-    if (!snapshot || typeof snapshot !== 'object') return null;
-    const manager = (snapshot as { manager?: unknown }).manager;
-    if (!manager || typeof manager !== 'object') return null;
-    const name = (manager as { name?: unknown }).name;
-    return typeof name === 'string' && name.trim() ? name.trim() : null;
-};
 
 @Injectable()
 export class OnecCatalogPrismaRepository implements OnecCatalogRepository {
@@ -383,29 +375,38 @@ export class OnecCatalogPrismaRepository implements OnecCatalogRepository {
             .sort();
     }
 
+    /**
+     * Менеджер счёта — `manager_user_id` (ответственный сделки); у строк без
+     * него — `user_id`, как раньше. Два запроса с distinct: по каждому id
+     * самая свежая строка, слияние в `invoiceManagers`.
+     */
     async managers(portalId: number): Promise<OnecMappableEntity[]> {
-        const rows = await this.prisma.konstructorInvoice.findMany({
-            where: {
-                portalId: convertToBigint(portalId),
-                userId: { not: null },
-            },
-            distinct: ['userId'],
-            select: { userId: true, snapshot: true },
-            orderBy: { createdAt: 'desc' },
-        });
-        return rows.flatMap(row => {
-            if (!row.userId) return [];
-            const name = managerNameOf(row.snapshot);
-            return [
-                {
-                    code: String(row.userId),
-                    name: name ?? `Сотрудник ${row.userId}`,
-                    // в 1С менеджеры записаны по имени: подсказка по первому слову
-                    names: name ? [name, name.split(/\s+/)[0]] : [],
-                    hint: `id ${row.userId}`,
+        const portal = convertToBigint(portalId);
+        const select = {
+            userId: true,
+            managerUserId: true,
+            snapshot: true,
+            createdAt: true,
+        } as const;
+        const [signed, legacy] = await Promise.all([
+            this.prisma.konstructorInvoice.findMany({
+                where: { portalId: portal, managerUserId: { not: null } },
+                distinct: ['managerUserId'],
+                select,
+                orderBy: { createdAt: 'desc' },
+            }),
+            this.prisma.konstructorInvoice.findMany({
+                where: {
+                    portalId: portal,
+                    managerUserId: null,
+                    userId: { not: null },
                 },
-            ];
-        });
+                distinct: ['userId'],
+                select,
+                orderBy: { createdAt: 'desc' },
+            }),
+        ]);
+        return invoiceManagers([...signed, ...legacy]);
     }
 
     async complectCodeByNumber(number: number): Promise<string | null> {

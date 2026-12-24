@@ -5,14 +5,20 @@ import type {
     ReportRecountKey,
     ReportRecountMarkService,
 } from '../cache/report-recount-mark.service';
-import type {
-    CallingStatisticJob,
-    ReportKpiJob,
-} from '../dto/report-kpi.job.dto';
+
+/** Что guard'у нужно от задачи: портал, ключ результата, «Пересчитать». */
+export interface ReportRecountJobData {
+    domain: string;
+    resultKey: string;
+    forceRefresh?: boolean;
+    /** Режим хранилища `on` — у отчёта только тогда защита пересчёта. */
+    dayStore?: boolean;
+}
 
 /**
- * «Пересчитать» для одной задачи воркера отчёта — только в режиме
- * хранилища `on` (флаг из задачи; иначе всё как раньше):
+ * «Пересчитать» для одной задачи воркера отчёта (только в режиме
+ * хранилища `on`, флаг из задачи) или дневного дайджеста (всегда —
+ * `active`); иначе всё как раньше:
  *  - задача пересчёта, взявшись в работу (и при повторе), продлевает свою
  *    отметку «идёт пересчёт», а закончив (или окончательно упав) — снимает
  *    только свою (токен — id задачи);
@@ -23,12 +29,15 @@ import type {
 export class ReportRecountGuard {
     private readonly at: ReportRecountKey;
     private readonly startedAt: number;
+    private readonly active: boolean;
 
     constructor(
         private readonly recounts: ReportRecountMarkService,
         private readonly logger: Pick<Logger, 'log'>,
-        private readonly job: Job<ReportKpiJob | CallingStatisticJob>,
+        private readonly job: Job<ReportRecountJobData>,
         app: string,
+        /** Защита включена; не задано — режим хранилища `on` из задачи. */
+        active?: boolean,
     ) {
         this.at = {
             app,
@@ -36,10 +45,7 @@ export class ReportRecountGuard {
             resultKey: job.data.resultKey,
         };
         this.startedAt = job.processedOn ?? Date.now();
-    }
-
-    private get active(): boolean {
-        return this.job.data.dayStore === true;
+        this.active = active ?? job.data.dayStore === true;
     }
 
     private get recount(): boolean {
@@ -57,20 +63,29 @@ export class ReportRecountGuard {
         }
     }
 
-    /** Кэш задачи: обычная не пишет ready поверх пересчёта. */
-    cache(base: ReportResultCacheService): ReportResultCacheService {
-        if (!this.active || this.recount) return base;
-        return base.guarded(() =>
-            this.recounts.supersedes(this.at, this.startedAt),
-        );
+    /** Защита есть, и это обычная задача (её результат может устареть). */
+    get guardsRegular(): boolean {
+        return this.active && !this.recount;
     }
 
-    /** Обычная задача, чей результат уже не итоговый. */
+    /** Кэш задачи: обычная не пишет ready поверх пересчёта. */
+    cache(base: ReportResultCacheService): ReportResultCacheService {
+        if (!this.guardsRegular) return base;
+        return base.guarded(() => this.supersedes());
+    }
+
+    /**
+     * Результат обычной задачи уже не итоговый (идёт пересчёт или нажатие
+     * позже её начала) — без записи в журнал: для проверок между этапами.
+     */
+    async supersedes(): Promise<boolean> {
+        if (!this.guardsRegular) return false;
+        return this.recounts.supersedes(this.at, this.startedAt);
+    }
+
+    /** Обычная задача, чей результат уже не итоговый (с записью в журнал). */
     async superseded(): Promise<boolean> {
-        if (!this.active || this.recount) return false;
-        if (!(await this.recounts.supersedes(this.at, this.startedAt))) {
-            return false;
-        }
+        if (!(await this.supersedes())) return false;
         this.logger.log(
             `[${this.at.domain}] ${this.at.app}: «Пересчитать» новее — результат обычной задачи не отдаём`,
         );
