@@ -77,7 +77,7 @@ describe('init: сервисы LT', () => {
     const servicesOf = async (groups: unknown[]) => {
         const service = new InitServicesService(
             { findAll: async () => [] } as never,
-            { findAll: async () => [] } as never,
+            { findAllOrNull: async () => [] } as never,
             { findMany: async () => groups } as never,
         );
         return (await service.get()).lt;

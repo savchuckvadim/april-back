@@ -28,6 +28,7 @@ const invoice = (patch: Partial<IssuedInvoice> = {}): IssuedInvoice => ({
     paidAt: null,
     paidSum: null,
     userId: null,
+    managerUserId: null,
     fingerprint: null,
     version: 1,
     supersededAt: null,

@@ -9,7 +9,11 @@ import { ProviderService } from '@lib/portal-lib/konstructor/provider';
 import { SupplyPayloadEnricherService } from '@app/konstructor/document-generate/supply/supply-payload-enricher.service';
 import { ComplectVariantOfferStageService } from '@app/konstructor/modules/complect-variant-lifecycle/services/complect-variant-offer-stage.service';
 import { InvoiceIssuedPublisherService } from '@app/konstructor/modules/invoice-issue';
-import { InvoiceNumberGuardService } from '@app/konstructor/modules/invoice-number-guard';
+import {
+    ALLOCATED_NUMBER_SOURCE,
+    InvoiceNumberGuardService,
+    type AllocatedInvoiceNumber,
+} from '@app/konstructor/modules/invoice-number-guard';
 import { makeNumberGuardMock } from '@app/konstructor/modules/invoice-number-guard/__tests__/fixtures/number-guard.mock';
 import { InvoiceTemplateService } from '@app/konstructor/modules/invoice-template';
 import {
@@ -137,7 +141,7 @@ interface SetupOptions {
     saveFails?: boolean;
     /** Диск не принял файл: поток сохранения вернул серверные ссылки. */
     diskDown?: boolean;
-    allocated?: string | null;
+    allocated?: AllocatedInvoiceNumber | null;
     variantOwned?: boolean;
     enrich?: (payload: object) => object;
     redisBroken?: boolean;
@@ -364,13 +368,18 @@ describe('KonstructorInvoiceGenerateUseCase', () => {
             const run = ctx.useCase.execute(
                 makeDto({
                     sets: { general: [set(45000)], alternative: [set(7000)] },
-                    invoice: { needGeneralInvoice: true, needManyInvoices: true },
+                    invoice: {
+                        needGeneralInvoice: true,
+                        needManyInvoices: true,
+                    },
                     alternativeIndexes: [3],
                 }),
                 '447',
             );
             await expect(run).rejects.toBeInstanceOf(UserInputException);
-            await expect(run).rejects.toThrow('Набор для сравнения № 4 не найден в запросе');
+            await expect(run).rejects.toThrow(
+                'Набор для сравнения № 4 не найден в запросе',
+            );
         });
     });
 
@@ -602,7 +611,12 @@ describe('KonstructorInvoiceGenerateUseCase', () => {
             };
 
             it('журнал включён, нумератор есть: номер берётся у нумератора и пишется в сделку', async () => {
-                const ctx = await setup({ allocated: '9-3' });
+                const ctx = await setup({
+                    allocated: {
+                        number: '9-3',
+                        source: ALLOCATED_NUMBER_SOURCE.counter,
+                    },
+                });
 
                 const result = await ctx.useCase.execute(
                     makeDto(emptyNumber),
@@ -611,6 +625,11 @@ describe('KonstructorInvoiceGenerateUseCase', () => {
 
                 expect(ctx.guard.allocate).toHaveBeenCalledWith(
                     expect.objectContaining({ providerRqId: 7 }),
+                    expect.objectContaining({
+                        domain: DOMAIN,
+                        dealId: 105819,
+                        planned: [expect.objectContaining({ position: 0 })],
+                    }),
                 );
                 expect(ctx.guard.decide).not.toHaveBeenCalled();
                 expect(
@@ -627,18 +646,58 @@ describe('KonstructorInvoiceGenerateUseCase', () => {
                 );
             });
 
-            it('журнал включён, нумератора нет: 400, ничего не собрано', async () => {
+            it('журнал включён, нумератора нет: запасной номер, счёт выдан без ошибки', async () => {
+                const ctx = await setup({
+                    allocated: {
+                        number: '71223-5523',
+                        source: ALLOCATED_NUMBER_SOURCE.fallback,
+                    },
+                });
+
+                const result = await ctx.useCase.execute(
+                    makeDto(emptyNumber),
+                    '447',
+                );
+
+                expect(
+                    ctx.pdfBuild.mock.calls[0][0].invoice.invoiceNumber,
+                ).toBe('71223-5523');
+                expect(result.invoiceNumber).toBe('71223-5523');
+                expect(result.warnings).toEqual([
+                    'Номер счёта не указан, нумератор счетов у поставщика не настроен: выдан запасной номер № 71223-5523',
+                ]);
+                expect(ctx.saveDocuments).toHaveBeenCalledTimes(1);
+                expect(ctx.guard.writeDealNumber).toHaveBeenCalledWith(
+                    DOMAIN,
+                    105819,
+                    '71223-5523',
+                );
+            });
+
+            it('свободного номера сторож не подобрал: 400, ничего не собрано', async () => {
                 const ctx = await setup({ allocated: null });
 
                 const run = ctx.useCase.execute(makeDto(emptyNumber), '447');
 
                 await expect(run).rejects.toBeInstanceOf(UserInputException);
                 await expect(run).rejects.toThrow(
-                    'У поставщика не настроен нумератор счетов: укажите номер счёта',
+                    'Не удалось подобрать свободный номер счёта: укажите номер счёта',
                 );
                 expect(ctx.pdfBuild).not.toHaveBeenCalled();
                 expect(ctx.saveDocuments).not.toHaveBeenCalled();
                 expect(ctx.guard.writeDealNumber).not.toHaveBeenCalled();
+            });
+
+            it('портала нет в базе: реквизитов нет, понятная ошибка без обращения к сторожу', async () => {
+                const ctx = await setup({ portalId: null });
+
+                const run = ctx.useCase.execute(makeDto(emptyNumber), '447');
+
+                await expect(run).rejects.toThrow(
+                    'Не найдены реквизиты поставщика: укажите номер счёта',
+                );
+                expect(ctx.guard.allocate).not.toHaveBeenCalled();
+                expect(ctx.pdfBuild).not.toHaveBeenCalled();
             });
 
             it('журнал выключен: как у КП, счёт без номера и предупреждение', async () => {
@@ -713,6 +772,28 @@ describe('KonstructorInvoiceGenerateUseCase', () => {
             expect(ctx.markInvoice).toHaveBeenCalledWith(DOMAIN, [
                 { variantSmartId: 5231 },
             ]);
+        });
+
+        it('менеджер из подписи (ответственный сделки) идёт в журнал рядом с автором из сессии', async () => {
+            const ctx = await setup();
+
+            await ctx.useCase.execute(makeDto({ managerUserId: 501 }), '447');
+
+            const [event] = ctx.journal.registerIssuedWithRefs.mock.calls[0];
+            expect(event).toEqual(
+                expect.objectContaining({ userId: 447, managerUserId: 501 }),
+            );
+        });
+
+        it('старый фронт без managerUserId: менеджер в журнале не задан', async () => {
+            const ctx = await setup();
+
+            await ctx.useCase.execute(makeDto(), '447');
+
+            const [event] = ctx.journal.registerIssuedWithRefs.mock.calls[0];
+            expect(event).toEqual(
+                expect.objectContaining({ userId: 447, managerUserId: null }),
+            );
         });
 
         it('без variantSmartId стадия не ставится, вариант не проверяется', async () => {

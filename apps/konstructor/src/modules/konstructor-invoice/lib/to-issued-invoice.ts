@@ -84,6 +84,7 @@ export const toIssuedInvoice = (row: KonstructorInvoice): IssuedInvoice => ({
     dealId: row.dealId,
     variantSmartId: row.variantSmartId,
     userId: row.userId,
+    managerUserId: row.managerUserId,
     providerRqId: bigintConvertToNumber(row.providerRqId),
     providerName: row.providerName,
     providerInn: row.providerInn,

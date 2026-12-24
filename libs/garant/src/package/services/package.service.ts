@@ -20,8 +20,17 @@ export class PackageService {
     }
 
     async findAll(): Promise<PackageEntityDto[]> {
+        return (await this.findAllOrNull()) ?? [];
+    }
+
+    /**
+     * Все пакеты; null — справочник не прочитался: репозиторий гасит ошибку
+     * базы и отдаёт null. Нужно тем, кому «пусто» и «не прочиталось» не одно
+     * и то же (кэш каталога конструктора не должен запомнить пустой раздел).
+     */
+    async findAllOrNull(): Promise<PackageEntityDto[] | null> {
         const packages = await this.packageRepository.findMany();
-        if (!packages) return [];
+        if (!packages) return null;
         return packages.map(pkg => new PackageEntityDto(pkg));
     }
     async findById(id: string): Promise<PackageEntityDto> {

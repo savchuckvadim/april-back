@@ -25,6 +25,8 @@ import {
     InvoiceStatus,
     IssuedInvoice,
     IssuedInvoiceInput,
+    IssuedNumberQuery,
+    IssuedNumberRow,
     JOURNAL_WRITE_OUTCOME,
     JournalWriteResult,
 } from '../type/konstructor-invoice.type';
@@ -76,6 +78,7 @@ const toWritableFields = (input: IssuedInvoiceInput) => ({
     dealId: input.dealId,
     variantSmartId: input.variantSmartId ?? null,
     userId: input.userId ?? null,
+    managerUserId: input.managerUserId ?? null,
     providerName: input.providerName ?? null,
     providerInn: input.providerInn ?? null,
     issuedAt: input.issuedAt,
@@ -106,6 +109,7 @@ const toTouchFields = (input: IssuedInvoiceInput, now: Date) => ({
     dealId: input.dealId,
     variantSmartId: input.variantSmartId ?? null,
     userId: input.userId ?? null,
+    managerUserId: input.managerUserId ?? null,
     clientName: input.clientName ?? null,
     snapshot: toSnapshotJson(input),
     fileUrl: input.fileUrl ?? null,
@@ -168,6 +172,14 @@ export class KonstructorInvoicePrismaRepository
                 (invoice.fingerprint ?? fingerprintInvoice(invoice)) ===
                 input.fingerprint,
         );
+        if (same && same.dealId !== input.dealId) {
+            // тот же номер и состав у другой сделки: строку не переносим
+            return {
+                invoice: same,
+                outcome: JOURNAL_WRITE_OUTCOME.taken,
+                previous: siblings.filter(invoice => invoice.id !== same.id),
+            };
+        }
         if (same) {
             const touched = await this.touchSame(same, input, now);
             if (touched) {
@@ -197,6 +209,13 @@ export class KonstructorInvoicePrismaRepository
                 (max, invoice) => Math.max(max, invoice.version),
                 0,
             ) + 1;
+        // заменёнными становятся только версии этой же сделки: номер,
+        // выданный по другой сделке (гонка запасных номеров, ручной дубль),
+        // остаётся действующим, а запись — конфликтом номера
+        const ownDeal = siblings.filter(
+            invoice => invoice.dealId === input.dealId,
+        );
+        const otherDeals = siblings.length - ownDeal.length;
         try {
             const row = await this.prisma.$transaction(async tx => {
                 const created = await tx.konstructorInvoice.create({
@@ -213,11 +232,12 @@ export class KonstructorInvoicePrismaRepository
                         ...toWritableFields(input),
                     },
                 });
-                if (siblings.length) {
+                if (ownDeal.length) {
                     await tx.konstructorInvoice.updateMany({
                         where: {
                             providerRqId,
                             number: input.number,
+                            dealId: input.dealId,
                             supersededAt: null,
                             id: { not: created.id },
                         },
@@ -228,9 +248,11 @@ export class KonstructorInvoicePrismaRepository
             });
             return {
                 invoice: toIssuedInvoice(row),
-                outcome: siblings.length
-                    ? JOURNAL_WRITE_OUTCOME.version
-                    : JOURNAL_WRITE_OUTCOME.created,
+                outcome: otherDeals
+                    ? JOURNAL_WRITE_OUTCOME.conflict
+                    : siblings.length
+                      ? JOURNAL_WRITE_OUTCOME.version
+                      : JOURNAL_WRITE_OUTCOME.created,
                 previous: siblings,
             };
         } catch (error) {
@@ -250,9 +272,13 @@ export class KonstructorInvoicePrismaRepository
             if (!raced) {
                 throw error;
             }
+            const racedInvoice = toIssuedInvoice(raced);
             return {
-                invoice: toIssuedInvoice(raced),
-                outcome: JOURNAL_WRITE_OUTCOME.same,
+                invoice: racedInvoice,
+                outcome:
+                    racedInvoice.dealId === input.dealId
+                        ? JOURNAL_WRITE_OUTCOME.same
+                        : JOURNAL_WRITE_OUTCOME.taken,
                 previous: siblings,
             };
         }
@@ -335,6 +361,71 @@ export class KonstructorInvoicePrismaRepository
                 ...(providerInn ? { providerInn } : {}),
             },
             orderBy: [{ version: 'desc' }, { issuedAt: 'desc' }],
+        });
+        return rows.map(toIssuedInvoice);
+    }
+
+    async findIssuedNumbers(
+        portalId: number,
+        query: IssuedNumberQuery,
+    ): Promise<IssuedNumberRow[]> {
+        const anyOf: Prisma.KonstructorInvoiceWhereInput[] = [
+            // группы цифр — только цифры: подстановочных знаков LIKE в них нет
+            ...query.digits.map(digits => ({ number: { contains: digits } })),
+            ...(query.exact.length
+                ? [{ number: { in: [...query.exact] } }]
+                : []),
+        ];
+        if (!anyOf.length) {
+            return [];
+        }
+        const rows = await this.prisma.konstructorInvoice.groupBy({
+            by: ['number', 'providerInn'],
+            where: {
+                portalId: convertToBigint(portalId),
+                status: { not: INVOICE_STATUS.cancelled },
+                OR: anyOf,
+            },
+        });
+        return rows.map(row => ({
+            number: row.number,
+            providerInn: row.providerInn,
+        }));
+    }
+
+    async findByNumbers(
+        portalId: number,
+        numbers: readonly string[],
+        providerInn?: string | null,
+    ): Promise<IssuedInvoice[]> {
+        if (!numbers.length) {
+            return [];
+        }
+        const rows = await this.prisma.konstructorInvoice.findMany({
+            where: {
+                portalId: convertToBigint(portalId),
+                number: { in: [...new Set(numbers)] },
+                ...(providerInn ? { providerInn } : {}),
+            },
+            orderBy: [{ version: 'desc' }, { issuedAt: 'desc' }],
+        });
+        return rows.map(toIssuedInvoice);
+    }
+
+    async findOpenByClientInns(
+        portalId: number,
+        clientInns: readonly string[],
+    ): Promise<IssuedInvoice[]> {
+        if (!clientInns.length) {
+            return [];
+        }
+        const rows = await this.prisma.konstructorInvoice.findMany({
+            where: {
+                portalId: convertToBigint(portalId),
+                clientInn: { in: [...new Set(clientInns)] },
+                status: { in: [INVOICE_STATUS.issued, INVOICE_STATUS.partial] },
+            },
+            orderBy: { issuedAt: 'desc' },
         });
         return rows.map(toIssuedInvoice);
     }

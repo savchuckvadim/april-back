@@ -18,6 +18,7 @@ export const payInvoice = (
     dealId: 105819,
     variantSmartId: null,
     userId: 447,
+    managerUserId: null,
     providerRqId: 15,
     providerName: 'ООО «Апрель»',
     providerInn: INN_APRIL,

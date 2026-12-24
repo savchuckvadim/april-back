@@ -58,7 +58,6 @@ export class ContractPrismaRepository implements ContractRepository {
     async findByPortalId(
         portalId: number,
     ): Promise<PortalContractEntity[] | null> {
-        console.log(portalId);
         return await this.prisma.portal_contracts.findMany({
             where: { portal_id: portalId },
             include: {

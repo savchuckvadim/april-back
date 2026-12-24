@@ -11,6 +11,8 @@ import {
     InvoicePaymentChange,
     IssuedInvoice,
     KonstructorInvoiceService,
+    normalizeInvoiceNumber,
+    type IssuedNumberMatch,
     roundMoney,
     sameMoney,
 } from '@app/konstructor/modules/konstructor-invoice';
@@ -23,6 +25,7 @@ import {
     OnecPaymentResult,
 } from '../type/onec-payment.type';
 import { buildPaymentRefs, PaymentRef } from '../lib/payment-refs';
+import { extractInvoiceNumberCandidates } from '../lib/extract-invoice-numbers';
 import {
     chooseInvoiceVersion,
     VersionChoice,
@@ -39,6 +42,13 @@ interface PaymentOutcome {
         readonly candidates: readonly IssuedInvoice[];
         readonly reason: string;
     } | null;
+}
+
+/** Ссылки платежа и все написания их номеров в журнале. */
+export interface ResolvedPaymentRefs {
+    readonly refs: PaymentRef[];
+    /** Нормализованный номер → как он записан в журнале (все написания). */
+    readonly spellings: ReadonlyMap<string, readonly string[]>;
 }
 
 /** Доля ручной привязки из админки: счёт и сумма (без суммы — вся сумма платежа). */
@@ -97,7 +107,10 @@ const mergeAllocations = (
  * 1. Прежние доли этого платежа (перепроведение, исправленный документ)
  *    снимаются, платёж раскладывается заново.
  * 2. Ссылки на счета — из расшифровки 1С (`invoices[]`: номер и сумма), без
- *    неё — номера из назначения платежа.
+ *    неё — номера из назначения платежа (за «№», «сч.», «счёт…», затем
+ *    прочие номероподобные токены). Номером считается только номер
+ *    выданного счёта: кандидаты сверяются с журналом одним запросом
+ *    (`paymentRefs`).
  * 3. По каждой ссылке кандидаты — все версии номера (сужаются по ИНН нашей
  *    организации и ИНН клиента), версию выбирает `chooseInvoiceVersion`:
  *    совпадение суммы с остатком, дата счёта, единственная версия
@@ -218,10 +231,10 @@ export class OnecPaymentMatchService {
                         (priorByInvoice.get(invoice.id) ?? 0)),
             );
 
-        const refs = buildPaymentRefs(record);
+        const [{ refs, spellings }] = await this.resolveRefs([record], trail);
         if (!refs.length) {
             trail.push(
-                'номера счёта нет ни в счетах 1С, ни в назначении после «№»',
+                'номеров выданных счетов нет ни в расшифровке 1С, ни в назначении платежа',
             );
             return this.payByInnSum(
                 record,
@@ -233,8 +246,22 @@ export class OnecPaymentMatchService {
 
         const choices: VersionChoice[] = [];
         for (const ref of refs) {
-            const candidates = await this.candidatesFor(record, ref, trail);
-            const choice = chooseInvoiceVersion(ref, candidates, remainingOf);
+            const { list, otherPayer } = await this.candidatesFor(
+                record,
+                ref,
+                spellings,
+                trail,
+            );
+            const found = chooseInvoiceVersion(ref, list, remainingOf);
+            // счёт выставлен другому клиенту: оплата третьим лицом — к человеку
+            const choice: VersionChoice =
+                found.kind === 'none' && otherPayer.length
+                    ? {
+                          kind: 'ambiguous',
+                          candidates: otherPayer,
+                          note: `№ ${ref.number}: счёт выставлен клиенту с другим ИНН, оплатил ${record.inn} — разбор вручную`,
+                      }
+                    : found;
             trail.push(choice.note);
             choices.push(choice);
         }
@@ -573,19 +600,93 @@ export class OnecPaymentMatchService {
     }
 
     /**
-     * Версии номера для ссылки: сначала у нашей организации (`orgInn`), без
-     * совпадений — по порталу. Отменённые счета не берутся, версии с другим
-     * непустым ИНН клиента отбрасываются.
+     * Ссылки платежей на счета журнала. Номера-кандидаты из расшифровки 1С и
+     * назначения сверяются с журналом одним запросом на портал (для страницы
+     * админки — на все её платежи): номером счёта считается номер выданного
+     * неаннулированного счёта, с любым ИНН клиента (оплата третьим лицом
+     * разбирается дальше, итог — спор). Сначала счета нашей
+     * организации-получателя (`orgInn`), весь портал — запасной уровень.
+     * Остальные кандидаты пропускаются и идут в журнал обработки (`trail`).
+     *
+     * У каждой ссылки — все написания её номера в журнале (`spellings`).
+     */
+    async resolveRefs(
+        records: readonly OnecPaymentRecord[],
+        trail?: string[],
+    ): Promise<ResolvedPaymentRefs[]> {
+        const candidatesOf = records.map(record =>
+            extractInvoiceNumberCandidates(record),
+        );
+        const byPortal = new Map<number, string[]>();
+        records.forEach((record, index) => {
+            const numbers = byPortal.get(record.portalId) ?? [];
+            numbers.push(...candidatesOf[index].map(c => c.number));
+            byPortal.set(record.portalId, numbers);
+        });
+        const issuedByPortal = new Map<number, IssuedNumberMatch[]>();
+        for (const [portalId, numbers] of byPortal) {
+            issuedByPortal.set(
+                portalId,
+                numbers.length
+                    ? await this.invoices.matchIssuedNumbers(portalId, numbers)
+                    : [],
+            );
+        }
+        return records.map((record, index) => {
+            const issued = issuedByPortal.get(record.portalId) ?? [];
+            const keys = new Set(issued.map(match => match.key));
+            const skipped = candidatesOf[index].filter(
+                candidate =>
+                    !keys.has(normalizeInvoiceNumber(candidate.number)),
+            );
+            if (trail && skipped.length) {
+                trail.push(
+                    `нет среди выданных счетов (или аннулированы), пропущены: ${skipped.map(candidate => candidate.number).join(', ')}`,
+                );
+            }
+            const spellings = new Map<string, string[]>();
+            for (const match of issued) {
+                const list = spellings.get(match.key) ?? [];
+                if (!list.includes(match.number)) {
+                    list.push(match.number);
+                }
+                spellings.set(match.key, list);
+            }
+            return {
+                refs: buildPaymentRefs(record, issued, candidatesOf[index]),
+                spellings,
+            };
+        });
+    }
+
+    /** Ссылки одного платежа (`resolveRefs`). */
+    async paymentRefs(
+        record: OnecPaymentRecord,
+        trail?: string[],
+    ): Promise<PaymentRef[]> {
+        const [resolved] = await this.resolveRefs([record], trail);
+        return resolved.refs;
+    }
+
+    /**
+     * Версии номера для ссылки (все его написания в журнале): сначала у
+     * нашей организации (`orgInn`), без совпадений — по порталу.
+     * Отменённые счета не берутся. Версии с другим непустым ИНН клиента
+     * отделяются (`otherPayer`): платил не тот клиент, кому выставлен счёт.
      */
     private async candidatesFor(
         record: OnecPaymentRecord,
         ref: PaymentRef,
+        spellings: ReadonlyMap<string, readonly string[]>,
         trail: string[],
-    ): Promise<IssuedInvoice[]> {
+    ): Promise<{ list: IssuedInvoice[]; otherPayer: IssuedInvoice[] }> {
+        const numbers = spellings.get(normalizeInvoiceNumber(ref.number)) ?? [
+            ref.number,
+        ];
         let list = record.orgInn
-            ? await this.invoices.findByNumber(
+            ? await this.invoices.findByNumbers(
                   record.portalId,
-                  ref.number,
+                  numbers,
                   record.orgInn,
               )
             : [];
@@ -595,27 +696,26 @@ export class OnecPaymentMatchService {
             );
         }
         if (!list.length) {
-            list = await this.invoices.findByNumber(
-                record.portalId,
-                ref.number,
-            );
+            list = await this.invoices.findByNumbers(record.portalId, numbers);
         }
         list = list.filter(
             invoice => invoice.status !== INVOICE_STATUS.cancelled,
         );
-        if (record.inn) {
-            const byInn = list.filter(
-                invoice =>
-                    !invoice.clientInn || invoice.clientInn === record.inn,
-            );
-            if (byInn.length < list.length) {
-                trail.push(
-                    `№ ${ref.number}: отброшено версий с другим ИНН клиента — ${list.length - byInn.length}`,
-                );
-            }
-            list = byInn;
+        if (!record.inn) {
+            return { list, otherPayer: [] };
         }
-        return list;
+        const otherPayer = list.filter(
+            invoice => invoice.clientInn && invoice.clientInn !== record.inn,
+        );
+        if (otherPayer.length) {
+            trail.push(
+                `№ ${ref.number}: версий с другим ИНН клиента — ${otherPayer.length} (${[...new Set(otherPayer.map(invoice => invoice.clientInn))].join(', ')}), плательщик ${record.inn}`,
+            );
+        }
+        return {
+            list: list.filter(invoice => !otherPayer.includes(invoice)),
+            otherPayer,
+        };
     }
 
     private allocationOf(

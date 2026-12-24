@@ -5,6 +5,7 @@ import {
     RegionService,
     withRabsVat,
 } from '@lib/garant';
+import type { InitSection } from '../lib/init-section';
 
 export type IInitRegion = RegionEntity & {
     /** Привязан к порталу (portal_region): по умолчанию выбор идёт из таких */
@@ -31,6 +32,11 @@ export class InitRegionService {
     ) {}
 
     async get(portalId: number): Promise<IInitRegion[]> {
+        return (await this.read(portalId)).value;
+    }
+
+    /** Регионы и признак полноты: справочник и связи портала прочитались */
+    async read(portalId: number): Promise<InitSection<IInitRegion[]>> {
         const [all, portalRegions, vat] = await Promise.all([
             this.regionService.findAll(),
             this.regionService.findByPortalId(portalId),
@@ -39,7 +45,7 @@ export class InitRegionService {
         const own = new Map(
             (portalRegions ?? []).map(region => [region.code, region]),
         );
-        return (all ?? []).map(region => {
+        const value = (all ?? []).map(region => {
             const portalRegion = own.get(region.code);
             return withRabsVat(
                 portalRegion
@@ -48,5 +54,6 @@ export class InitRegionService {
                 vat,
             );
         });
+        return { value, complete: all !== null && portalRegions !== null };
     }
 }

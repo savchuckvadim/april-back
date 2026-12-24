@@ -4,6 +4,7 @@ import {
     NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from 'src/core/prisma';
+import { bumpCatalogVersion } from 'src/core/catalog-version';
 import { InfoblockRepository } from './infoblock.repository';
 import { InfoblockEntity } from './infoblock.entity';
 import { createInfoblockEntityFromPrisma } from './lib/infoblock-entity.util';
@@ -311,6 +312,8 @@ export class InfoblockPrismaRepository implements InfoblockRepository {
                     ${BigInt(0)}
                 )
             `;
+            // Сырой SQL Prisma-расширение версии каталога не видит
+            bumpCatalogVersion();
 
             const result = await this.prisma.infoblock.findFirst({
                 where: { code: infoblock.code!, number: infoblock.number! },

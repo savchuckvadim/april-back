@@ -54,6 +54,7 @@ const stored = (patch: Partial<IssuedInvoice> = {}): IssuedInvoice => ({
     paidAt: null,
     paidSum: null,
     userId: null,
+    managerUserId: null,
     fingerprint: null,
     version: 1,
     supersededAt: null,
@@ -80,6 +81,9 @@ const makeMocks = () => ({
     findByRqNumber: jest.fn().mockResolvedValue([]),
     findPortalId: jest.fn(),
     findByNumber: jest.fn(),
+    findIssuedNumbers: jest.fn().mockResolvedValue([]),
+    findByNumbers: jest.fn().mockResolvedValue([]),
+    findOpenByClientInns: jest.fn().mockResolvedValue([]),
     findOpenByClientInn: jest.fn(),
     reallocate: jest.fn(),
     findAllocations: jest.fn(),
@@ -182,6 +186,145 @@ describe('KonstructorInvoiceService', () => {
             '112-551',
             '2626006843',
         );
+    });
+
+    describe('сверка номеров из оплаты 1С с журналом', () => {
+        /**
+         * Журнал в памяти с тем же отбором, что SQL репозитория: подстрока
+         * цифр или точное значение, без аннулированных, без повторов пары
+         * «номер + ИНН организации».
+         */
+        const journalOf = (
+            rows: Array<{
+                number: string;
+                status?: IssuedInvoice['status'];
+                clientInn?: string | null;
+                providerInn?: string | null;
+            }>,
+        ) =>
+            jest.fn(
+                (
+                    _portalId: number,
+                    query: {
+                        digits: readonly string[];
+                        exact: readonly string[];
+                    },
+                ) => {
+                    const picked = rows.filter(
+                        row =>
+                            row.status !== INVOICE_STATUS.cancelled &&
+                            (query.digits.some(digits =>
+                                row.number.includes(digits),
+                            ) ||
+                                query.exact.includes(row.number)),
+                    );
+                    const unique = new Map(
+                        picked.map(row => [
+                            `${row.number}|${row.providerInn ?? ''}`,
+                            {
+                                number: row.number,
+                                providerInn: row.providerInn ?? null,
+                            },
+                        ]),
+                    );
+                    return Promise.resolve([...unique.values()]);
+                },
+            );
+
+        it('один запрос: самая длинная группа цифр, короткие номера — точным значением', async () => {
+            repository.findIssuedNumbers.mockResolvedValue([]);
+
+            await service.matchIssuedNumbers(1, [
+                'г1 - 15',
+                'CT-15',
+                'Г1-15',
+                '7',
+                'Г1',
+                '112-6813',
+            ]);
+
+            expect(repository.findIssuedNumbers).toHaveBeenCalledTimes(1);
+            expect(repository.findIssuedNumbers).toHaveBeenCalledWith(1, {
+                digits: ['15', '6813'],
+                exact: ['7', 'Г1'],
+            });
+        });
+
+        it('связка с журналом: регистр, пробелы у дефиса, похожие буквы, все написания и ИНН организации', async () => {
+            repository.findIssuedNumbers = journalOf([
+                { number: 'Г1-15', providerInn: '2629006843' },
+                { number: 'СТ-15', providerInn: '2629006843' },
+                { number: 'CT-15', providerInn: '7700000000' },
+                { number: 'Г1-150' },
+                { number: '7', providerInn: '2629006843' },
+                { number: 'Г1-16', status: INVOICE_STATUS.cancelled },
+            ]);
+
+            const found = await service.matchIssuedNumbers(1, [
+                'г1 - 15',
+                'ct-15',
+                '7',
+                'Г1-16',
+                'оплата',
+            ]);
+
+            expect(found).toEqual([
+                { key: 'Г1-15', number: 'Г1-15', providerInn: '2629006843' },
+                { key: 'CT-15', number: 'СТ-15', providerInn: '2629006843' },
+                { key: 'CT-15', number: 'CT-15', providerInn: '7700000000' },
+                { key: '7', number: '7', providerInn: '2629006843' },
+            ]);
+        });
+
+        it('счёт другого клиента тоже найден: ИНН клиента сверка не сужает', async () => {
+            repository.findIssuedNumbers = journalOf([
+                { number: 'Г1-15', clientInn: '1111111111' },
+            ]);
+
+            const found = await service.matchIssuedNumbers(1, ['Г1-15']);
+
+            expect(found.map(match => match.number)).toEqual(['Г1-15']);
+        });
+
+        it('кандидатов нет: журнал не читается', async () => {
+            const found = await service.matchIssuedNumbers(1, ['', '  ']);
+
+            expect(found).toEqual([]);
+            expect(repository.findIssuedNumbers).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('номер уже выдан по другой сделке', () => {
+        it('конфликт: строка записана, в лог warn с Telegram', async () => {
+            const warn = jest.spyOn(Logger.prototype, 'warn');
+            const row = stored({ dealId: 220626, version: 2 });
+            repository.saveIssued.mockResolvedValue({
+                invoice: row,
+                outcome: JOURNAL_WRITE_OUTCOME.conflict,
+                previous: [stored()],
+            });
+
+            await expect(
+                service.registerIssued(input({ dealId: 220626 })),
+            ).resolves.toBe(row);
+            const [[text, meta]] = warn.mock.calls as Array<
+                [string, Record<string, unknown>]
+            >;
+            expect(text).toContain('конфликт номера');
+            expect(meta).toEqual(expect.objectContaining({ telegram: true }));
+        });
+
+        it('тот же состав у другой сделки: строку другой сделки не отдаём, счёт не записан', async () => {
+            repository.saveIssued.mockResolvedValue({
+                invoice: stored(),
+                outcome: JOURNAL_WRITE_OUTCOME.taken,
+                previous: [],
+            });
+
+            await expect(
+                service.registerIssued(input({ dealId: 220626 })),
+            ).resolves.toBeNull();
+        });
     });
 
     it('перераспределение оплаты идёт в репозиторий одной операцией', async () => {
@@ -324,6 +467,38 @@ describe('KonstructorInvoiceService', () => {
                 diskFileId: 41,
             });
             expect(calls[1][0].variantSmartId).toBeNull();
+        });
+
+        it('менеджер из подписи счёта пишется рядом с тем, кто выставил; нет его — null', async () => {
+            repository.findPortalId.mockResolvedValue(refs.portalId);
+            providers.findById.mockResolvedValue({
+                id: refs.providerRqId,
+                fullname: refs.providerName,
+                inn: refs.providerInn,
+            });
+            repository.saveIssued.mockResolvedValue(written(stored()));
+
+            await service.registerIssuedEvent({
+                ...event,
+                managerUserId: 501,
+                invoices: [draft('112-551')],
+            });
+            await service.registerIssuedEvent({
+                ...event,
+                invoices: [draft('112-550')],
+            });
+
+            const calls = repository.saveIssued.mock.calls as Array<
+                [{ userId: number | null; managerUserId: number | null }]
+            >;
+            expect(calls[0][0]).toMatchObject({
+                userId: 7,
+                managerUserId: 501,
+            });
+            expect(calls[1][0]).toMatchObject({
+                userId: 7,
+                managerUserId: null,
+            });
         });
 
         it('на портале «Счета и оплаты из 1С» выключены — журнал не пишется', async () => {

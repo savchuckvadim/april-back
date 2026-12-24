@@ -6,6 +6,11 @@ export {
 export { KonstructorInvoiceRepository } from './repositories/konstructor-invoice.repository';
 export { InvoiceCancelledError } from './lib/invoice-cancelled.error';
 export { describeIssuedInvoice } from './lib/describe-issued-invoice';
+export { invoiceManagerId } from './lib/invoice-manager-id';
+export {
+    longestDigitGroup,
+    normalizeInvoiceNumber,
+} from './lib/normalize-invoice-number';
 export {
     fingerprintInvoice,
     fingerprintOf,
@@ -38,6 +43,9 @@ export {
     type InvoiceAllocationInput,
     type InvoicePaymentChange,
     type InvoiceProviderRefs,
+    type IssuedNumberMatch,
+    type IssuedNumberQuery,
+    type IssuedNumberRow,
     type InvoiceSnapshot,
     type InvoiceDealGroup,
     type InvoiceFilter,

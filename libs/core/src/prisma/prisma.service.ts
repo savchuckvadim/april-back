@@ -5,6 +5,7 @@ import {
     Global,
 } from '@nestjs/common';
 import { PrismaClient } from 'generated/prisma';
+import { catalogVersionExtension } from '../catalog-version/catalog-version.extension';
 import { dbRetryExtension, isDbRetryEnabled } from './db-retry';
 import { laravelTimestampsExtension } from './laravel-timestamps.extension';
 
@@ -33,7 +34,11 @@ function bindIfFunction(value: unknown, thisArg: object): unknown {
  * Laravel/Eloquent), потому что в общей с Laravel БД у этих колонок нет
  * DB-дефолта.
  *
- * За флагом DB_RETRY подключается второе расширение — {@link dbRetryExtension}:
+ * Второе — {@link catalogVersionExtension}: запись в таблицы каталога
+ * конструктора поднимает версию каталога в Redis, и конструктор пересобирает
+ * свой кэш каталога (libs/core/src/catalog-version).
+ *
+ * За флагом DB_RETRY подключается третье — {@link dbRetryExtension}:
  * запросы пережидают обрыв связи с базой (смену главного узла) вместо ошибки.
  *
  * Технически `$extends` возвращает новый (иммутабельный) клиент, поэтому
@@ -49,14 +54,17 @@ export class PrismaService
     constructor() {
         super();
 
+        // Каждая ступень — через ExtendableClient: вывод типа цепочки расширений
+        // на большой схеме упирается в предел TS2589 (см. комментарий выше)
         const withTimestamps = (this as unknown as ExtendableClient).$extends(
             laravelTimestampsExtension,
         ) as ExtendableClient;
+        const base = withTimestamps.$extends(
+            catalogVersionExtension,
+        ) as ExtendableClient;
         // Повтор при обрыве связи с базой — за флагом DB_RETRY (db-retry/)
         const extended = (
-            isDbRetryEnabled()
-                ? withTimestamps.$extends(dbRetryExtension)
-                : withTimestamps
+            isDbRetryEnabled() ? base.$extends(dbRetryExtension) : base
         ) as Record<string | symbol, unknown>;
 
         return new Proxy(this, {
