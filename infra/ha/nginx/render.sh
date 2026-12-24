@@ -34,7 +34,9 @@ done
 if [ "$PRINT" = 0 ]; then
     require_root
     command -v nginx >/dev/null || die "nginx не установлен — сначала install.sh"
-    [ -f "$PROXY_INC" ] && [ -f "$PROXY_BASE_INC" ] || die "нет $PROXY_INC или $PROXY_BASE_INC — их кладёт install.sh"
+    for inc in "$PROXY_INC" "$PROXY_BASE_INC" "$PROXY_FILES_INC"; do
+        [ -f "$inc" ] || die "нет $inc — его кладёт install.sh"
+    done
 fi
 load_sites
 load_peers
@@ -91,11 +93,11 @@ $(emit_ssl_lines)
 EOT
 }
 
-emit_loc() { # $1 заголовок location, $2 порт, $3 таймаут чтения/отправки (пусто — не задавать), $4 доп. строки
+emit_loc() { # $1 заголовок location, $2 порт, $3 таймаут чтения/отправки (пусто — не задавать), $4 доп. строки, $5 набор proxy_* (по умолчанию общий)
     echo
     echo "    location $1 {"
     echo "        proxy_pass http://april_p$2;"
-    echo "        include $PROXY_INC;"
+    echo "        include ${5:-$PROXY_INC};"
     if [ -n "${3:-}" ]; then
         echo "        proxy_read_timeout $3;"
         echo "        proxy_send_timeout $3;"
@@ -105,6 +107,16 @@ emit_loc() { # $1 заголовок location, $2 порт, $3 таймаут ч
 }
 
 emit_ws() { emit_loc "/socket.io/" "$1" 86400s; }
+
+# Адреса, по которым приложения отдают файлы из storage (ссылки на документы конструктора,
+# картинки и видео сайта). Свежий файл первые секунды есть только на узле, где создан, поэтому
+# при 404 nginx спрашивает соседей (proxy-files.inc). Пишутся у каждого сайта видов api и api-all:
+# где такого адреса нет, приложение ответит 404 — как и раньше.
+FILE_PREFIXES=("/api/files/" "/api/site-media/")
+emit_files() { # $1 порт, $2 таймаут
+    local prefix
+    for prefix in "${FILE_PREFIXES[@]}"; do emit_loc "^~ $prefix" "$1" "$2" "" "$PROXY_FILES_INC"; done
+}
 
 # Готовность для сторожей: только свой сервер (мимо группы и без повторов на соседей),
 # без кэша и без подмены ошибок nginx'ом.
@@ -133,12 +145,14 @@ emit_site() { # $1 индекс
         api)
             emit_ws "$port"
             emit_health "$port"
+            emit_files "$port" "${S_TIMEOUT[$i]}"
             emit_loc "^~ /api/" "$port" "${S_TIMEOUT[$i]}"
             emit_loc "^~ /docs/" "$port" "${S_TIMEOUT[$i]}"
             printf '\n    location / {\n        return 404;\n    }\n' ;;
         api-all)
             [ "${S_WS[$i]}" = 0 ] || emit_ws "$port"
             emit_health "$port"
+            emit_files "$port" "${S_TIMEOUT[$i]}"
             emit_loc "/" "$port" "${S_TIMEOUT[$i]}" ;;
         front)
             [ "${S_WS[$i]}" = 0 ] || emit_ws "$port"

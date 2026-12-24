@@ -5,6 +5,9 @@
 #
 #   cert.sh issue     поставить acme.sh, выпустить (или перевыпустить при смене списка доменов)
 #   cert.sh renew     продлить, если пора; вызывается ночным таймером april-cert-renew
+#   cert.sh check     репетиция: пробный выпуск на тестовом сервере Let's Encrypt, рабочие файлы не трогает.
+#                     Запускать на первом узле перед issue: у настоящего сервера лимит — 5 выпусков
+#                     одного набора имён в неделю и 5 неудачных проверок имени в час
 #
 # Почему DNS-01: у каждого узла свой сертификат, а проверка по http может попасть на соседний узел.
 # Почему без wildcard: «*.example.ru» не покрывает «api.admin.example.ru» — перечисляем имена явно.
@@ -28,6 +31,12 @@ grep -v '^#' "$YANDEX_ENV" | grep -q '<' && die "в $YANDEX_ENV остались
 [ -n "${ACME_EMAIL:-}" ] || die "в $YANDEX_ENV нужен ACME_EMAIL"
 [ -s "${YC_SA_Key_File_Path:-/nonexistent}" ] || [ -n "${YC_SA_Key_File_PEM_b64:-}" ] \
     || die "нет файла закрытого ключа YC_SA_Key_File_Path (или YC_SA_Key_File_PEM_b64)"
+
+# Let's Encrypt стоит за Cloudflare, из России отдельные соединения не открываются (24.12.2026, FirstVDS:
+# 2 из 12), а curl внутри acme.sh без предела ждёт каждое около двух минут. Свой .curlrc: ждать 5 с и повторить
+install -d -m 755 "$ACME_HOME"
+printf 'connect-timeout = 5\nretry = 6\nretry-delay = 2\nretry-connrefused\n' > "$ACME_HOME/.curlrc"
+export CURL_HOME="$ACME_HOME"
 
 install_acme() {
     [ -x "$ACME" ] && return
@@ -55,8 +64,8 @@ issue() {
     if [ ! -f "$HASH_FILE" ] || [ "$(cat "$HASH_FILE")" != "$(domains_hash)" ]; then
         force=(--force); echo "список доменов новый или изменился — выпускаю заново"
     fi
-    "$ACME" --home "$ACME_HOME" --issue --dns dns_yc --server letsencrypt "${args[@]}" "${force[@]}" \
-        --keylength ec-256 --dnssleep 60 || rc=$?
+    "$ACME" --home "$ACME_HOME" --log "$ACME_HOME/acme.log" --issue --dns dns_yc --server letsencrypt "${args[@]}" "${force[@]}" \
+        --keylength ec-384 --dnssleep 60 || rc=$?
     # код 2 у acme.sh — «пока не пора продлевать», это не ошибка
     [ "$rc" = 0 ] || [ "$rc" = 2 ] || die "acme.sh не выпустил сертификат (код $rc) — см. вывод выше"
     install -d -m 700 "$CERT_DIR"
@@ -68,6 +77,19 @@ issue() {
     echo "сертификат на ${#CERT_NAMES[@]} имён лежит в $CERT_DIR"
 }
 
+check() {
+    load_sites
+    install_acme
+    local args=() d tmp rc=0
+    for d in "${CERT_NAMES[@]}"; do args+=(-d "$d"); done
+    tmp="$(mktemp -d)"
+    "$ACME" --home "$ACME_HOME" --config-home "$tmp" --cert-home "$tmp/certs" --issue --dns dns_yc --server letsencrypt_test \
+        "${args[@]}" --keylength ec-384 --dnssleep 60 || rc=$?
+    rm -rf "$tmp"
+    [ "$rc" = 0 ] || die "пробный выпуск не прошёл (код $rc) — настоящий пока не запускать"
+    echo "пробный выпуск на ${#CERT_NAMES[@]} имён прошёл"
+}
+
 renew() {
     [ -x "$ACME" ] || die "acme.sh не установлен — сначала cert.sh issue"
     # Тот же issue: если пора — продлит и вызовет render.sh (nginx -t + reload), если рано — ничего
@@ -77,5 +99,6 @@ renew() {
 case "${1:-}" in
     issue) issue ;;
     renew) renew ;;
-    *) sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+    check) check ;;
+    *) sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac

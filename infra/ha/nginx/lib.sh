@@ -7,6 +7,7 @@ SPECIAL_DIR="$APRIL_NGINX_DIR/special"      # шаблоны для вида spe
 NODE_ENV="$APRIL_NGINX_DIR/node.env"        # настройки узла: PEERS="адрес адрес"
 PROXY_INC="$APRIL_NGINX_DIR/proxy.inc"      # общий набор proxy_* для трафика через группы серверов
 PROXY_BASE_INC="$APRIL_NGINX_DIR/proxy-base.inc"  # то же без повторов на соседей (для проверки готовности)
+PROXY_FILES_INC="$APRIL_NGINX_DIR/proxy-files.inc"  # для адресов файлов storage: сосед спрашивается и при 404
 YANDEX_ENV="$APRIL_NGINX_DIR/yandex.env"
 CERT_DIR="$APRIL_NGINX_DIR/certs"
 CERT_FULLCHAIN="$CERT_DIR/fullchain.pem"

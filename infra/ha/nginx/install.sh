@@ -27,6 +27,7 @@ for f in "$SELF_DIR"/sites/*.sites; do install -m 644 "$f" "$SITES_DIR/"; done
 for f in "$SELF_DIR"/special/*; do [ -f "$f" ] && install -m 644 "$f" "$SPECIAL_DIR/"; done
 install -m 644 "$SELF_DIR/proxy.inc" "$PROXY_INC"
 install -m 644 "$SELF_DIR/proxy-base.inc" "$PROXY_BASE_INC"
+install -m 644 "$SELF_DIR/proxy-files.inc" "$PROXY_FILES_INC"
 if [ ! -f "$NODE_ENV" ]; then
     cat > "$NODE_ENV" <<'EOT'
 # Настройки этого узла для nginx. Читает render.sh.

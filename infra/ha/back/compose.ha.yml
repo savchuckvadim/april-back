@@ -26,6 +26,10 @@
 # 9,6 с при пределе по умолчанию 10 с (infra/ha/README.md; замером с 20 не проверено).
 
 x-ha-env: &ha-env
+  # standby — кроны и очереди стоят; rehearsal — кроны стоят, очереди работают (проверка вживую,
+  # нужен образ с этой ролью); active — рабочий узел. Без значения приложения не запустятся:
+  # в коде пустая роль означает active, и узел до переезда молча стал бы вторым продом
+  APP_ROLE: ${APP_ROLE:?задай APP_ROLE в node.env — standby до переезда, active после}
   # База — через MySQL Router своего узла (проект cluster, сеть april)
   DATABASE_URL: ${HA_DATABASE_URL:?задай HA_DATABASE_URL в окружении узла}
   # Redis — через Sentinel всех трёх узлов; REDIS_HOST/REDIS_PORT больше не используются

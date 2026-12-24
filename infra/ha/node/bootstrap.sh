@@ -264,6 +264,11 @@ set -uo pipefail
 KEEP="${KEEP:-2}"
 MIN_FREE_GB="${MIN_FREE_GB:-40}"
 removed=0
+# Во время выкладки не чистим: удалились бы слои образа, который сейчас скачивается
+if [ -z "${APRIL_DEPLOY_LOCKED:-}" ]; then
+    exec 9>/run/lock/april-deploy.lock
+    flock -n 9 || { echo "идёт выкладка — чистка образов пропущена"; exit 0; }
+fi
 free_gb() { df --output=avail -BG / | tail -1 | tr -dc '0-9'; }
 # Удалить у каждого образа april-* всё, кроме $1 самых свежих версий
 clean() {
@@ -358,6 +363,12 @@ ufw allow 22/tcp comment 'ssh' >/dev/null
 ufw allow "$WG_PORT"/udp comment 'wireguard' >/dev/null
 # Внутри WireGuard — всё: база, Router, Redis, Sentinel слушают только 10.10.0.N
 ufw allow in on wg0 comment 'узлы по wireguard' >/dev/null
+# Контейнеры сети Docker идут к базе и Redis СВОЕГО узла через адрес 10.10.0.N, но не через wg0 —
+# без правила Router и приложения не видят соседнюю базу (24.12.2026: таймаут 110 на всех трёх узлах)
+if [ "$ROLE" = full ]; then
+    ufw allow proto tcp from 172.16.0.0/12 to "10.10.0.$NODE" port 3306,33060,6379,26379 \
+        comment 'свои контейнеры к базе и redis' >/dev/null
+fi
 # monitor: Grafana открывается через nginx с сертификатом
 if [ "$ROLE" = full ] || [ "$ROLE" = monitor ]; then
     ufw allow 80/tcp comment 'http' >/dev/null
