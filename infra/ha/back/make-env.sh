@@ -7,8 +7,10 @@
 #   infra/ha/back/make-env.sh april-two april-two:2 april-one:1 april-three:3
 #
 # Откуда что берётся:
-#   .env, apps/*/.env, ports.env — из последней ночной копии настроек прода (restic, метка config);
+#   .env, apps/*/.env            — из последней ночной копии настроек прода (restic, метка config);
 #                                  повторный запуск обновляет их — так и надо в день переезда;
+#   ports.env                    — из репозитория (ports.env.example, его кладёт provision.sh): на проде порты
+#                                  другие, а таблицы nginx узла (infra/ha/nginx/sites) написаны под эти;
 #   node.env                     — создаётся один раз и больше не меняется (APP_ROLE остаётся какой была).
 # Пользователь базы april_app создаётся через Router первого узла; пароль общий на все узлы.
 # Новый узел получает APP_ROLE=standby: кроны и очереди стоят, пока роль не сменят руками.
@@ -26,17 +28,17 @@ EXPORT='set -euo pipefail; umask 077
 export RESTIC_REPOSITORY=/var/lib/april-mirror/restic RESTIC_PASSWORD_FILE=/etc/april-mirror/restic-password
 T=$(mktemp -d); trap "rm -rf $T" EXIT
 restic dump latest --tag config /config.tar.gz | tar -xz -C "$T"
-cd "$T/back"; [ -s .env ] && [ -s infra/compose/ports.env ]
-cp infra/compose/ports.env ports.env
-tar -c .env ports.env $(find apps -maxdepth 2 -name .env | sort)'
+cd "$T/back"; [ -s .env ]
+tar -c .env $(find apps -maxdepth 2 -name .env | sort)'
 
 # ---------- на узле: настройки прода ----------
 IMPORT='set -euo pipefail; umask 077
-install -d -m 755 /opt/april/back; cd /opt/april/back
+cd /opt/april/back; PORTS=infra/compose/ports.env.example
+[ -s "$PORTS" ] || { echo "$(hostname): нет $PORTS — сначала infra/ha/provision.sh" >&2; exit 1; }
 rm -rf .env-new; mkdir .env-new; trap "rm -rf /opt/april/back/.env-new" EXIT
 tar -x --no-same-owner -C .env-new
-[ -s .env-new/.env ] && [ -s .env-new/ports.env ] || { echo "$(hostname): настройки пришли неполными — ничего не тронуто" >&2; exit 1; }
-cp -a .env-new/. .; find .env ports.env apps -type f -exec chmod 600 {} +
+[ -s .env-new/.env ] || { echo "$(hostname): настройки пришли неполными — ничего не тронуто" >&2; exit 1; }
+cp -a .env-new/. .; tr -d "\r" < "$PORTS" > ports.env; find .env ports.env apps -type f -exec chmod 600 {} +
 echo "$(hostname): .env ($(grep -c = .env) строк), ports.env, приложений со своим .env: $(ls apps/*/.env | wc -l)"'
 
 # ---------- на узле: node.env; в stdin пароль базы (у первого узла пусто — создаёт сам) ----------

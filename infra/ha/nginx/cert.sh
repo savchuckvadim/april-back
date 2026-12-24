@@ -5,6 +5,9 @@
 #
 #   cert.sh issue     поставить acme.sh, выпустить (или перевыпустить при смене списка доменов)
 #   cert.sh renew     продлить, если пора; вызывается ночным таймером april-cert-renew
+#   cert.sh check     репетиция: пробный выпуск на тестовом сервере Let's Encrypt, рабочие файлы не трогает.
+#                     Запускать на первом узле перед issue: у настоящего сервера лимит — 5 выпусков
+#                     одного набора имён в неделю и 5 неудачных проверок имени в час
 #
 # Почему DNS-01: у каждого узла свой сертификат, а проверка по http может попасть на соседний узел.
 # Почему без wildcard: «*.example.ru» не покрывает «api.admin.example.ru» — перечисляем имена явно.
@@ -68,6 +71,19 @@ issue() {
     echo "сертификат на ${#CERT_NAMES[@]} имён лежит в $CERT_DIR"
 }
 
+check() {
+    load_sites
+    install_acme
+    local args=() d tmp rc=0
+    for d in "${CERT_NAMES[@]}"; do args+=(-d "$d"); done
+    tmp="$(mktemp -d)"
+    "$ACME" --home "$ACME_HOME" --config-home "$tmp" --cert-home "$tmp/certs" --issue --dns dns_yc --server letsencrypt_test \
+        "${args[@]}" --keylength ec-256 --dnssleep 60 || rc=$?
+    rm -rf "$tmp"
+    [ "$rc" = 0 ] || die "пробный выпуск не прошёл (код $rc) — настоящий пока не запускать"
+    echo "пробный выпуск на ${#CERT_NAMES[@]} имён прошёл"
+}
+
 renew() {
     [ -x "$ACME" ] || die "acme.sh не установлен — сначала cert.sh issue"
     # Тот же issue: если пора — продлит и вызовет render.sh (nginx -t + reload), если рано — ничего
@@ -77,5 +93,6 @@ renew() {
 case "${1:-}" in
     issue) issue ;;
     renew) renew ;;
-    *) sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+    check) check ;;
+    *) sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac
