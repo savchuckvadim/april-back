@@ -64,7 +64,7 @@ issue() {
     if [ ! -f "$HASH_FILE" ] || [ "$(cat "$HASH_FILE")" != "$(domains_hash)" ]; then
         force=(--force); echo "список доменов новый или изменился — выпускаю заново"
     fi
-    "$ACME" --home "$ACME_HOME" --issue --dns dns_yc --server letsencrypt "${args[@]}" "${force[@]}" \
+    "$ACME" --home "$ACME_HOME" --log "$ACME_HOME/acme.log" --issue --dns dns_yc --server letsencrypt "${args[@]}" "${force[@]}" \
         --keylength ec-384 --dnssleep 60 || rc=$?
     # код 2 у acme.sh — «пока не пора продлевать», это не ошибка
     [ "$rc" = 0 ] || [ "$rc" = 2 ] || die "acme.sh не выпустил сертификат (код $rc) — см. вывод выше"
